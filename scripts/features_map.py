@@ -31,6 +31,8 @@ FEATURES = {
         ("Match my paper (AI)", R), ("One link for the whole deal", R), ("QR for delivery link", R), ("5-sen rounding, discount", R)],
     "Look and Home": [("Dark mode", G), ("Glass skin", G), ("Bento Home", G), ("Trade Orbit", A), ("Needs-you strip", A), ("Business report", G)],
     "3D printing": [("STL analysis", A), ("3D price engine", A), ("Wired into quotes", R)],
+    "LARIS 2.0 additions": [("30/60/90 aging report", G), ("Overdue reminders", A), ("DuitNow QR", A), ("LHDN MyInvois e-invoice", A), ("Consolidated e-invoice", A),
+        ("Accounting CSV export", A), ("Signage, printing, fabrication, 3D templates", G), ("Free plan", G), ("FPX, cards, BNPL links", R), ("Live accounting sync", R), ("e-invoice digital signature", R)],
     "Integration": [("Recipes API", G), ("Price check API", G), ("Usage metering", G), ("Monthly AI limits", G), ("Read-only MCP", G), ("Orbyte API", A)],
 }
 

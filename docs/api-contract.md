@@ -270,3 +270,41 @@ How the numbers are counted: **Sales** is the value of the orders won in the per
 | `PUT /api/settings/doc-templates/{stage}` | Owner only. Multipart `file` (.docx, 2 MB). 201 `{stage, filename, size, uploaded_at, placeholders, unknown, repeats_lines, warnings}`; 422 `bad_template` with a plain reason. Replaces any earlier one. |
 | `DELETE /api/settings/doc-templates/{stage}` | Owner only. Back to the standard layout. 404 when none. |
 | `GET /api/settings/doc-templates/{stage}/starter` | Owner only. A ready-to-edit `.docx` with the placeholders in place. |
+
+## LARIS 2.0: Malaysian finance additions
+Owner-only unless a permission is named. Money is a string with two decimals. Back end only; no web screen yet.
+
+### Receivables (`src/receivables.py`, `src/api/receivables.py`, `db/receivables.sql`)
+| Route | Notes |
+|---|---|
+| `GET /api/receivables/aging` | `record_payments`. `{as_of, buckets, totals {current, 1-30, 31-60, 61-90, 90+}, outstanding, overdue, customers [{customer, total, buckets}], invoices [{invoice_no, customer, due_on, days_overdue, bucket, balance}]}`. An invoice with no due date is `current`; a paid one is left out. |
+| `GET /api/receivables/aging.csv` | Same data as CSV (`aging-report.csv`). |
+| `POST /api/receivables/reminders/run` | Owner. `{dry_run?: bool}` -> `{dry_run, reminders [{invoice_no, customer, level, days_overdue, balance, status: sent\|failed\|skipped\|would_send, detail}]}`. Fixed wording in the business's document language (en, ms, zh; others English) on the customer's Telegram or WhatsApp. Levels go out 3 days before the due date and 7, 14 and 30 days after; each level once per invoice. |
+| `GET /api/jobs/{id}/reminders` | `record_payments`. The reminders sent or tried for one order. |
+| `GET` / `PUT /api/settings/payment-reminders` | `PUT {enabled}` is the owner's. Off by default; on lets the scheduler send them (`source: scheduler`, a miss is retried once a day). |
+
+### DuitNow QR (`src/duitnow.py`, `src/api/payment_qr.py`, `db/payments_my.sql`)
+| Route | Notes |
+|---|---|
+| `GET` / `PUT /api/settings/duitnow` | `PUT {proxy_type: mobile\|nric\|passport\|brn, proxy_value, city?, mcc?}` is the owner's; 422 `bad_duitnow_id`. `GET` needs `record_payments`. |
+| `GET /api/jobs/{id}/pay-qr?amount=` | `record_payments`. `{payload, svg, amount, balance, reference, merchant, note}`. `amount` defaults to the balance and may not exceed it (422 `too_much`; 409 `nothing_due`, `duitnow_off`). The reference is the invoice or proforma number. LARIS never receives the money; record the payment as usual. The PayNet identifier constant must be confirmed with a real banking app scan before going live (see the module docstring). |
+
+### LHDN MyInvois e-invoice (`src/myinvois.py`, `src/api/einvoice.py`, `db/einvoice.sql`)
+| Route | Notes |
+|---|---|
+| `GET` / `PUT /api/settings/einvoice` | Owner. `{tin, msic, msic_desc?, state (01 to 17), postcode, city, tax_type: 01\|02, production}`. `production` false = LHDN's pre-production sandbox. `GET` also says whether the installation has `MYINVOIS_CLIENT_ID` / `MYINVOIS_CLIENT_SECRET`. |
+| `PUT /api/contacts/{id}/einvoice` | `manage_contacts`. `{tin, postcode, city, state_code}` of a customer. |
+| `GET /api/deal-docs/{id}/einvoice` | `{ready, problems [plain sentences], document, totals, submission, environment}`. Sends nothing. Invoice or credit note only (409 `not_einvoiceable`). |
+| `POST /api/deal-docs/{id}/einvoice/submit` | 422 `einvoice_not_ready` listing the problems; 409 `already_submitted` (one live submission per document); 409 `einvoice_off` without credentials; LHDN errors map to `einvoice_*` codes (502 unreachable, 429 rate limited, 422 refused). A credit note needs its invoice accepted first. |
+| `GET /api/einvoice`, `POST /api/einvoice/{id}/refresh`, `POST /api/einvoice/{id}/cancel {reason}` | The log, LHDN's current status (`submitted\|valid\|invalid\|cancelled`, with reasons), and cancel at LHDN. |
+| `POST /api/einvoice/consolidated` | `{month: "YYYY-MM", dry_run?}`. One document for a finished month's invoices to customers with no TIN, credit notes taken off, each invoice covered once (409 `nothing_to_consolidate`, 422 `month_not_over`). |
+Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHDN's sandbox before production.
+
+### Accounting export (`src/accounting_export.py`, `src/api/accounting.py`)
+| Route | Notes |
+|---|---|
+| `GET /api/accounting/formats` | `generic`, `xero`, `quickbooks` (file export; no live sync). |
+| `GET /api/accounting/export?kind=invoices\|payments&format=&from=&to=&account_code=&tax_label=` | `record_payments`. CSV download. Credit notes and payment reversals are negative. `from..to` at most 731 days. |
+
+### Free plan (`src/license.py`)
+`FREE_TIER=1` makes an enforced business with no licence a Free plan business (1 seat, 20 quotes sent a month). `GET /api/license` adds `quotes {plan, limit, used, resets_at}`; sending past the limit is 402 `quote_limit`.

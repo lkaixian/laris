@@ -43,6 +43,9 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 | `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME` | the From address (must be on the verified domain for live sending) and name |
 | `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` is set |
 | `SECRET_KEY` | optional key for the code HMAC (see above) |
+| `FREE_TIER` = `1` | LARIS 2.0: an enforced installation's business with no licence runs on the Free plan (1 seat, 20 quotes sent a month) instead of read-only. Unset = today's behaviour |
+| `MYINVOIS_CLIENT_ID`, `MYINVOIS_CLIENT_SECRET` | LARIS 2.0: the intermediary login for LHDN MyInvois. Unset = e-invoice submission answers `einvoice_off`. Each business also saves its TIN under Settings; it stays on LHDN's sandbox until its owner switches to production |
+| `DUITNOW_AID` | LARIS 2.0: overrides the DuitNow network identifier in pay-by-QR codes. Confirm the default with your bank and a real banking-app scan before showing a code to a customer |
 
 Limits: per email 3 signups an hour, 3 resends or 3 reset requests per 15 minutes and 10 codes a day in all (in memory, a restart clears them). Wrong guesses are counted per account over the last hour across all its codes, so asking for a new code does not give 5 fresh tries; after 5 the account waits for the hour. Mails use a fixed greeting ("Hello,"), never a name typed by the user. `SIGNUP_DEV_ECHO` is ignored whenever `REPLIT_DEPLOYMENT` or `REPL_DEPLOYMENT` is set.
 

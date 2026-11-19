@@ -103,6 +103,15 @@ def remind_jobs(c, tid) -> int:
     return sent
 
 
+def remind_payments(c, tid, svc=None) -> int:
+    """Overdue-payment reminders to customers, only for a business whose owner turned automatic reminders on (off by default). Returns the number sent."""
+    if lic.status(c, tid)["read_only"] or not c.execute("select auto_payment_reminders as on_ from tenants where id=%s", (tid,)).fetchone()["on_"]:
+        return 0
+    from .api import receivables
+    from .api.deps import Services
+    return sum(x["status"] == "sent" for x in receivables.send_due(c, svc or Services(), tid, source="scheduler"))
+
+
 SCHED_LOCK = 7412340002  # pg_try_advisory_lock key: with two instances running, only one does a pass at a time
 
 
@@ -134,7 +143,7 @@ def _run() -> dict:
         log.warning("scheduler: purge failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")  # a database error names the column or table, never row values
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]))):
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     out[key] += step(c)

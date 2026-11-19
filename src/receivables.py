@@ -13,6 +13,8 @@ from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from .safe import safe
+
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 BUCKETS = ("current", "1-30", "31-60", "61-90", "90+")
@@ -102,8 +104,7 @@ def aging_csv(report: dict) -> str:
     import io
 
     def cell(v):
-        s = "" if v is None else str(v)
-        return "'" + s if s[:1] in ("=", "+", "-", "@") else s
+        return safe("" if v is None else str(v))
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\r\n")
     w.writerow(CSV_HEAD)

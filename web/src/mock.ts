@@ -279,7 +279,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
   const email = String(body?.email ?? '').trim()
   if (method === 'POST' && p === '/signup/check') return { available: !/^(taken|demo|acme)/i.test(String(body.name).trim()) }  // mock: names starting taken, demo or acme are in use
   if (method === 'POST' && p === '/signup') {
-    if (!['made_to_order', 'fnb_catering', 'tailoring', 'aircon_service'].includes(body.trade_template)) throw new ApiError(422, 'unknown_template', 'That business type is not available.')
+    if (!['made_to_order', 'fnb_catering', 'tailoring', 'aircon_service', 'signage', 'printing', 'fabrication', 'printing_3d'].includes(body.trade_template)) throw new ApiError(422, 'unknown_template', 'That business type is not available.')
     if (String(body.password).length < 10) throw new ApiError(422, 'weak_password', 'That password is too weak. Use at least 10 characters.')
     if (/^(password|1234567890)/i.test(String(body.password))) throw new ApiError(422, 'weak_password', 'That password is too common. Pick a longer, less guessable one.')
     return { ok: true, message: NEUTRAL, ...devCode() }

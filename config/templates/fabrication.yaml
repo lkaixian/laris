@@ -1,0 +1,73 @@
+# SAMPLE template (invented, synthetic numbers). Metal and wood fabrication: gates, grilles, railings, brackets. Priced per metre, per sq ft or per piece, plus welding and site hours.
+key: fabrication
+min_margin_pct: 25
+resale_markup_pct: 30   # SAMPLE (invented): sells a raw material from item_catalog as it is, cost + this %; remove the line to stop quoting raw materials
+followup_hours: 48
+required_enquiry_fields: [item, dimensions, material, deadline]
+item_catalog:
+  - {item_key: mild_steel_tube_m, uom: m, aliases: [mild steel tube, square tube, besi hollow, tiub besi, 方管]}
+  - {item_key: steel_plate_kg, uom: kg, aliases: [steel plate, mild steel plate, plat besi, 钢板]}
+  - {item_key: stainless_sheet_sqft, uom: sqft, aliases: [stainless sheet, stainless steel, keluli tahan karat, 不锈钢板]}
+  - {item_key: aluminium_profile_m, uom: m, aliases: [aluminium profile, aluminium extrusion, profil aluminium, 铝材]}
+  - {item_key: welding_rod_kg, uom: kg, aliases: [welding rod, welding wire, batang kimpalan, 焊条]}
+  - {item_key: paint_litre, uom: litre, aliases: [paint, primer, cat, 油漆]}
+  - {item_key: fasteners_pack, uom: pack, aliases: [bolts, fasteners, bolt dan nat, 螺丝]}
+rate_card:            # RM/hour
+  welding_hour: 28.00
+  labour_hour: 18.00
+  install_hour: 35.00
+recipes:
+  gate_per_metre:
+    description: Mild steel gate with paint (pintu pagar besi), per metre of width
+    uom: m
+    markup_pct: 45
+    bom:
+      - {item_key: mild_steel_tube_m, qty: 12}
+      - {item_key: welding_rod_kg, qty: 0.3}
+      - {item_key: paint_litre, qty: 0.5}
+    hours: {welding_hour: 2.5, labour_hour: 1}
+  window_grille:
+    description: Window grille, mild steel, painted (gril tingkap), per sq ft
+    uom: sqft
+    markup_pct: 45
+    bom:
+      - {item_key: mild_steel_tube_m, qty: 1.5}
+      - {item_key: welding_rod_kg, qty: 0.03}
+      - {item_key: paint_litre, qty: 0.05}
+    hours: {welding_hour: 0.3, labour_hour: 0.1}
+  stainless_railing:
+    description: Stainless steel railing (penghadang stainless), per metre
+    uom: m
+    markup_pct: 40
+    bom:
+      - {item_key: stainless_sheet_sqft, qty: 4}
+      - {item_key: fasteners_pack, qty: 0.5}
+    hours: {welding_hour: 1.5, labour_hour: 0.5}
+  steel_bracket:
+    description: Custom steel bracket (pendakap besi), per piece
+    uom: pcs
+    markup_pct: 60
+    bom:
+      - {item_key: steel_plate_kg, qty: 0.8}
+      - {item_key: fasteners_pack, qty: 0.1}
+    hours: {welding_hour: 0.3, labour_hour: 0.15}
+  aluminium_frame:
+    description: Aluminium frame (rangka aluminium), per metre
+    uom: m
+    markup_pct: 45
+    bom:
+      - {item_key: aluminium_profile_m, qty: 1.1}
+      - {item_key: fasteners_pack, qty: 0.2}
+    hours: {labour_hour: 0.4}
+  welding_service:
+    description: Welding and repair work (kerja kimpalan), per hour
+    uom: hour
+    fixed_rate: welding_hour
+  installation:
+    description: Installation on site (pemasangan), per hour
+    uom: hour
+    fixed_rate: install_hour
+fields:
+  - {key: dimensions, label: Dimensions, type: text, applies_to: [in, out]}
+  - {key: finish, label: Finish, type: select, options: [raw, primed, painted, galvanised], applies_to: [in, out]}
+  - {key: install_required, label: Installation needed, type: boolean, applies_to: [in]}

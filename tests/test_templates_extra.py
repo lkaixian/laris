@@ -1,4 +1,4 @@
-"""SAMPLE trade templates: tailoring and aircon_service."""
+"""SAMPLE trade templates: tailoring, aircon_service and the 2.0 industry templates (signage, printing, fabrication, printing_3d)."""
 from decimal import Decimal as D
 
 import pytest
@@ -7,7 +7,7 @@ from src.pricing import margin_guard, price_quote
 from src.templates import load_template
 from support.fixtures import env, pg_url, same  # noqa: F401
 
-KEYS = ["tailoring", "aircon_service"]
+KEYS = ["tailoring", "aircon_service", "signage", "printing", "fabrication", "printing_3d"]
 
 
 def costs(t):  # synthetic cost book: every catalog item RM10 per uom

@@ -17,6 +17,7 @@ from openpyxl import Workbook
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from .. import license as lic
 from .. import pipeline, quote_doc, quote_pdf
 from .. import track_rules as tr
 from ..errors import ApiError
@@ -237,6 +238,8 @@ def transition(doc_id: UUID, body: Transition, request: Request, ctx: Ctx = Depe
     c, to = ctx.conn, body.to
     if to == d["status"]:  # the DB guard treats same-status as a no-op; we must not re-send / re-stamp
         raise ApiError(409, "conflict", f"document is already {to}")
+    if to == "sent" and d["direction"] == "out":
+        lic.check_quote_quota(c, ctx.tenant_id)  # the Free plan's quotes a month; a paid plan or an unenforced installation has no limit
     move(ctx, doc_id, d, to, body.reason)
     out = summary(ctx, get_doc(ctx, doc_id))
     if to == "sent":
@@ -277,6 +280,7 @@ def send_quote(doc_id: UUID, body: SendQuote, request: Request, ctx: Ctx = Depen
                     "error": f"the provider refused it (HTTP {e.response.status_code})" if isinstance(e, httpx.HTTPStatusError)
                     else str(e) if isinstance(e, RuntimeError) else "could not reach the provider"}
     if delivery["status"] == "delivered" and d["status"] == "approved":
+        lic.check_quote_quota(ctx.conn, ctx.tenant_id)
         move(ctx, doc_id, d, "sent")
     audit(ctx, "documents", doc_id, f"quote send by {body.channel}: {delivery['status']}")
     return reply(ctx, {"delivery": delivery, "status": get_doc(ctx, doc_id)["status"]})

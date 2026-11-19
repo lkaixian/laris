@@ -20,6 +20,7 @@ const S = {
   navStatus: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态' },
   h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数' },
   lead: { en: 'Pick the number of seats your team needs. Every plan includes quoting from chat, rules-based pricing, the margin guard and the tracker.', ms: 'Pilih bilangan tempat untuk pasukan anda. Setiap pelan termasuk sebut harga dari sembang, harga berasaskan peraturan, pelindung margin dan penjejak.', zh: '按团队需要的席位数选择。每个套餐都包含聊天报价、规则定价、利润保护和追踪。' },
+  freeNote: { en: 'Just starting? The Free plan has 1 seat and 20 quotes sent a month, at no charge. Create an account to begin.', ms: 'Baru bermula? Pelan Percuma ada 1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran. Cipta akaun untuk bermula.', zh: '刚起步？免费套餐包含 1 个席位，每月可发送 20 份报价，无需付费。创建账户即可开始。' },
   indicative: { en: 'Prices in MYR, per business, before SST.', ms: 'Harga dalam MYR, setiap perniagaan, sebelum SST.', zh: '价格为每家企业的马币价格，未含 SST。' },
   month: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
   billing: { en: 'Billing period', ms: 'Tempoh bil', zh: '计费周期' }, monthly: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, yearly: { en: 'Yearly', ms: 'Tahunan', zh: '按年' },
@@ -91,6 +92,7 @@ export function Pricing({ dark, setDark }: Props) {
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-12 outline-none md:py-16">
         <h1 className="text-3xl font-bold md:text-4xl">{t(S.h1)}</h1>
         <p className="mt-4 max-w-2xl text-md text-muted">{t(S.lead)}</p>
+        <p className="mt-2 max-w-2xl text-sm font-semibold text-accent">{t(S.freeNote)}</p>
         <div role="radiogroup" aria-label={t(S.billing)} className="mt-6 inline-flex rounded-full border border-hairline bg-surface p-1">
           {(['month', 'year'] as const).map(k => (
             <button key={k} type="button" role="radio" aria-checked={per === k} onClick={() => setPer(k)}

@@ -174,7 +174,7 @@ def edit_breach(bid: UUID, body: BreachEdit, ctx: Ctx = Depends(write_ctx)):
 def export_data(c, t, pid: UUID) -> dict:
     """Everything held about one contact. Sold prices only, never a cost or margin figure. Each list holds at most CAP rows. Shared by the
     owner endpoint below and the customer's /mydata chat command (which passes only the sender's own party)."""
-    p = c.execute("select id, role, name, contact, email, attention, ssm_no, sst_no, address, notes from parties where id=%s and tenant_id=%s", (pid, t)).fetchone()
+    p = c.execute("select id, role, name, contact, email, attention, ssm_no, sst_no, address, notes, tin, postcode, city, state_code from parties where id=%s and tenant_id=%s", (pid, t)).fetchone()
     if not p:
         raise ApiError(404, "not_found", "party not found")
     enq = c.execute("select id, channel, status, created_at from enquiries where party_id=%s and tenant_id=%s order by created_at limit %s", (pid, t, CAP)).fetchall()

@@ -4,12 +4,14 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import briefing, pipeline
 from ..errors import ApiError
 from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
+from .routes import read_capped
 
 r = APIRouter(prefix="/api")
 PERMIT_DAYS = (60, 30, 7, 0)  # days before expiry at which the owner is emailed
@@ -175,3 +177,42 @@ def add_comment(job_id: UUID, body: CommentIn, ctx: Ctx = Depends(write_ctx)):
     cid = ctx.conn.execute("insert into job_comments(tenant_id, job_id, body, created_by) values (%s,%s,%s,%s) returning id",
                            (ctx.tenant_id, job_id, body.body.strip(), ctx.user_id)).fetchone()["id"]
     return reply(ctx, {"id": cid}, 201)
+
+
+MAX_PHOTO = 3_000_000
+PHOTO_SIGS = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
+
+
+@r.post("/deal-docs/{doc_id}/proof")
+def add_proof(doc_id: UUID, photo: UploadFile = File(...), lat: Decimal | None = Form(None, ge=-90, le=90), lng: Decimal | None = Form(None, ge=-180, le=180),
+              ctx: Ctx = Depends(write_ctx)):
+    """A photo (and optionally the place) taken on delivery, for a delivery order."""
+    require_perm(ctx, "issue_delivery")
+    d = ctx.conn.execute("select job_id, doc_no from deal_docs where id=%s and tenant_id=%s and kind='delivery_order' and status <> 'void'", (doc_id, ctx.tenant_id)).fetchone()
+    if not d:
+        raise ApiError(404, "not_found", "delivery order not found")
+    data = read_capped(photo, MAX_PHOTO, "photo over 3 MB")
+    mime = next((m for sig, m in PHOTO_SIGS.items() if data.startswith(sig)), None)  # from the bytes, never from what the client says
+    if not mime:
+        raise ApiError(415, "unsupported_media", "the photo must be a JPEG or PNG image")
+    pid = ctx.conn.execute("insert into delivery_proofs(tenant_id, job_id, deal_doc_id, photo, mime, lat, lng, created_by) values (%s,%s,%s,%s,%s,%s,%s,%s) returning id",
+                           (ctx.tenant_id, d["job_id"], doc_id, data, mime, lat, lng, ctx.user_id)).fetchone()["id"]
+    audit(ctx, "jobs", d["job_id"], f"delivery photo added for {d['doc_no']}")
+    return reply(ctx, {"id": pid}, 201)
+
+
+@r.get("/jobs/{job_id}/proofs")
+def proofs(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "issue_delivery")
+    _own_job(ctx, job_id)
+    return reply(ctx, ctx.conn.execute("""select p.id, d.doc_no, p.lat::text as lat, p.lng::text as lng, p.created_at from delivery_proofs p join deal_docs d on d.id = p.deal_doc_id
+                                          where p.tenant_id=%s and p.job_id=%s order by p.created_at""", (ctx.tenant_id, job_id)).fetchall())
+
+
+@r.get("/delivery-proofs/{proof_id}/photo")
+def proof_photo(proof_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "issue_delivery")
+    p = ctx.conn.execute("select photo, mime from delivery_proofs where id=%s and tenant_id=%s", (proof_id, ctx.tenant_id)).fetchone()
+    if not p:
+        raise ApiError(404, "not_found", "photo not found")
+    return Response(bytes(p["photo"]), media_type=p["mime"], headers={"Content-Disposition": "inline"})

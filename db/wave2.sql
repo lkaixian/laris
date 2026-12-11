@@ -77,3 +77,24 @@ ALTER TABLE job_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_comments FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON job_comments;
 CREATE POLICY tenant_scope ON job_comments USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- Proof of delivery: the driver's photo and, when the phone allows it, where it was taken. Kept like the customer's signature.
+CREATE TABLE IF NOT EXISTS delivery_proofs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  job_id uuid NOT NULL,
+  deal_doc_id uuid NOT NULL,
+  photo bytea NOT NULL CHECK (length(photo) BETWEEN 1 AND 3000000),
+  mime text NOT NULL CHECK (mime IN ('image/jpeg','image/png')),
+  lat numeric(9,6) CHECK (lat BETWEEN -90 AND 90),
+  lng numeric(9,6) CHECK (lng BETWEEN -180 AND 180),
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id),
+  FOREIGN KEY (tenant_id, deal_doc_id) REFERENCES deal_docs (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS delivery_proofs_idx ON delivery_proofs (tenant_id, job_id);
+ALTER TABLE delivery_proofs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE delivery_proofs FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON delivery_proofs;
+CREATE POLICY tenant_scope ON delivery_proofs USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));

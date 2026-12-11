@@ -89,3 +89,16 @@ def test_job_comments(env):
     assert [x["body"] for x in e.c.get(f"/api/jobs/{j}/comments", headers=e.O).json()] == ["Paint ordered"]
     from test_rfq import other_tenant
     assert e.c.get(f"/api/jobs/{j}/comments", headers=other_tenant(e)).status_code == 404
+
+
+def test_delivery_proof_photo_and_place(env):
+    from test_chain_api import quote_job
+    from test_rfq import JPEG
+    e = env
+    j = quote_job(e)
+    d = e.c.post(f"/api/jobs/{j}/delivery-orders", json={"override_reason": "paid on delivery"}, headers=e.O).json()["id"]
+    err(e.c.post(f"/api/deal-docs/{d}/proof", files={"photo": ("a.jpg", b"<svg/>", "image/jpeg")}, headers=e.O), 415, "unsupported_media")
+    assert e.c.post(f"/api/deal-docs/{d}/proof", files={"photo": ("a.jpg", JPEG, "image/jpeg")}, data={"lat": "1.485", "lng": "103.76"}, headers=e.O).status_code == 201
+    p = e.c.get(f"/api/jobs/{j}/proofs", headers=e.O).json()[0]
+    assert p["lat"] == "1.485000" and e.c.get(f"/api/delivery-proofs/{p['id']}/photo", headers=e.O).content == JPEG
+    err(e.c.get(f"/api/delivery-proofs/{p['id']}/photo", headers=e.S), 403, "permission_required")

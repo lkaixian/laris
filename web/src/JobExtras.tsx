@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MOCK, api, can } from './api'
+import { MOCK, api, can, download } from './api'
 import { Async, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { locale, t, useLang } from './i18n'
@@ -25,6 +25,49 @@ export function JobComments({ jobId }: { jobId: string }) {
         <input className="input min-w-0 flex-1" required maxLength={1000} aria-label={t(S.write)} placeholder={t(S.write)} value={body} onChange={e => setBody(e.target.value)} />
         <button type="submit" className="btn">{t(S.add)}</button>
       </form>}
+    </section>
+  )
+}
+
+const P = {
+  h: { en: 'Proof of delivery', ms: 'Bukti penghantaran', zh: '送货凭证', ta: 'விநியோகச் சான்று' },
+  photo: { en: 'Take or choose a photo for {0}', ms: 'Ambil atau pilih foto untuk {0}', zh: '为 {0} 拍照或选择照片', ta: '{0} க்கான புகைப்படம்' },
+  view: { en: 'Photo', ms: 'Foto', zh: '照片', ta: 'புகைப்படம்' }, map: { en: 'Map', ms: 'Peta', zh: '地图', ta: 'வரைபடம்' },
+  saved: { en: 'Photo saved.', ms: 'Foto disimpan.', zh: '照片已保存。', ta: 'புகைப்படம் சேமிக்கப்பட்டது.' },
+} satisfies Record<string, Text>
+
+// Phone photos are several MB with location tags inside: redraw at 1600 px, which also drops the tags (the place is sent separately).
+async function shrink(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file)
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height))
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) })
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('photo')), 'image/jpeg', 0.8))
+}
+// The place is a bonus: refused or unavailable just means a photo without it.
+const where = () => new Promise<GeolocationPosition | null>(done => navigator.geolocation ? navigator.geolocation.getCurrentPosition(done, () => done(null), { timeout: 8000 }) : done(null))
+
+export function DeliveryProof({ jobId, orders }: { jobId: string; orders: { id: string; doc_no: string }[] }) {
+  useLang()
+  const s = useFetch<{ id: string; doc_no: string; lat: string | null; lng: string | null; created_at: string }[]>(`/jobs/${jobId}/proofs`)
+  const toast = useToast()
+  if (MOCK || !can('issue_delivery') || orders.length === 0) return null
+  const send = async (id: string, file: File) => {
+    const [photo, pos] = await Promise.all([shrink(file), where()])
+    const body = new FormData()
+    body.append('photo', photo, 'delivery.jpg')
+    if (pos) { body.append('lat', pos.coords.latitude.toFixed(6)); body.append('lng', pos.coords.longitude.toFixed(6)) }
+    await api('POST', `/deal-docs/${id}/proof`, body)
+    toast(t(P.saved)); s.reload()
+  }
+  return (
+    <section className="card mb-4 grid gap-2" aria-label={t(P.h)}>
+      <h2 className="text-lg font-semibold">{t(P.h)}</h2>
+      {orders.map(o => <label key={o.id} className="grid gap-1 text-sm"><span>{t(P.photo).replace('{0}', o.doc_no)}</span>
+        <input type="file" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(o.id, f).catch(x => toast(msg(x))) }} /></label>)}
+      <ul className="grid gap-1 text-sm">{s.data?.map(p => <li key={p.id} className="flex flex-wrap items-center gap-2"><span>{p.doc_no} · {new Date(p.created_at).toLocaleString(locale())}</span>
+        <button type="button" className="btn btn-sm" onClick={() => void download(`/delivery-proofs/${p.id}/photo`, `${p.doc_no}.jpg`).catch(x => toast(msg(x)))}>{t(P.view)}</button>
+        {p.lat && <a className="link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`}>{t(P.map)}</a>}</li>)}</ul>
     </section>
   )
 }

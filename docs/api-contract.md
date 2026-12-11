@@ -326,3 +326,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET/PUT /api/settings/followup-auto {enabled, daily_max, max_value}` (owner).
 - `POST /api/waste {item, qty, uom, reason, cost?, note?, wasted_on?}`, `GET /api/waste?days=30`, `DELETE /api/waste/{id}` (owner).
 - `GET/POST /api/jobs/{job_id}/comments {body}` (post needs manage_contacts).
+- `POST /api/deal-docs/{id}/proof` multipart `photo` (JPEG/PNG <= 3 MB), `lat?`, `lng?`; `GET /api/jobs/{job_id}/proofs`; `GET /api/delivery-proofs/{id}/photo` (issue_delivery).

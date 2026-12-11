@@ -164,7 +164,7 @@ async def _secure_headers(request, call_next):
     h = resp.headers
     h["X-Content-Type-Options"] = "nosniff"
     h["Referrer-Policy"] = "no-referrer"
-    h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
+    h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(self)"
     h["Content-Security-Policy"] = CSP
     h["X-Frame-Options"] = "DENY"
     proto = request.url.scheme

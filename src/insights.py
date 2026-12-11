@@ -22,3 +22,20 @@ def outcome_summary(rows: list[dict]) -> list[dict]:
         c[k] += 1
         c[k + "_value"] += r["value"]
     return sorted(({"category": k, **v} for k, v in out.items()), key=lambda x: (-x["lost"], -x["won"], x["category"]))
+
+
+def profile(orders: list[dict], today) -> dict:
+    """One customer's orders ({on, sales}) -> how much, how often and how long ago. days_between is None until there are two order days."""
+    days = sorted({o["on"] for o in orders})
+    return {"orders": len(orders), "value": sum((o["sales"] for o in orders), 0), "first_on": days[0] if days else None, "last_on": days[-1] if days else None,
+            "days_between": round((days[-1] - days[0]).days / (len(days) - 1)) if len(days) > 1 else None,
+            "days_since_last": (today - days[-1]).days if days else None}
+
+
+def pay_behaviour(invoices: list[dict], today) -> dict:
+    """invoices: {due_on, balance, last_paid_on}. Late = paid in full after the due date, or still owing past it."""
+    due = [i for i in invoices if i["due_on"]]
+    late = [((i["last_paid_on"] or today) if i["balance"] <= 0 else today) - i["due_on"] for i in due]
+    late = [d.days for d in late if d.days > 0]
+    return {"invoices": len(invoices), "outstanding": sum((max(i["balance"], 0) for i in invoices), 0), "late": len(late),
+            "with_due_date": len(due), "avg_days_late": round(sum(late) / len(late)) if late else 0}

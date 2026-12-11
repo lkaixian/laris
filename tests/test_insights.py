@@ -34,3 +34,13 @@ def test_won_lost_reason_is_recorded_and_counted(env):
     assert e.c.put(f"/api/documents/{doc}/outcome-reason", json={"category": "quality"}, headers=e.O).status_code == 422
     line = e.c.get("/api/insights/outcomes", headers=e.O).json()["summary"]
     assert [(x["category"], x["won"], x["lost"]) for x in line] == [("price", 1, 0)]
+
+
+def test_customer_profile_value_frequency_and_payment(env):
+    from test_receivables_api import invoiced
+    e = env
+    j, _ = invoiced(e, "400.00")
+    pid = e.sql("select party_id from jobs where id=%s", (j,))[0]["party_id"]
+    r = e.c.get(f"/api/contacts/{pid}/profile", headers=e.O).json()
+    assert (r["orders"], r["value"], r["payments"]["outstanding"], r["payments"]["late"]) == (1, "400.00", "400.00", 0)
+    assert "payments" not in e.c.get(f"/api/contacts/{pid}/profile", headers=e.S).json()

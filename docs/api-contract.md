@@ -314,3 +314,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET /api/insights/staff?days=30` (owner): `{days, people: [{id, name, done, done_with_due, on_time, open, overdue}]}`.
 - `GET /api/insights/health` (view_business_report + view_revenue): `{score|null, parts: {collections, on_time, quotes_won, sales_trend}}`.
 - `GET /api/insights/outcomes?days=90`, `PUT /api/documents/{id}/outcome-reason {category}` (manage_followups).
+- `GET /api/contacts/{id}/profile` (manage_contacts): `{orders, value, first_on, last_on, days_between, days_since_last, payments?}`; `payments` only with record_payments.

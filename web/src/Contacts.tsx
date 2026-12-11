@@ -9,6 +9,7 @@ import type { Col } from './kit'
 import { useToast } from './Toast'
 import { PersonData } from './Privacy'
 import { BuyerEinvoice } from './Einvoice'
+import { CustomerProfile } from './CustomerProfile'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -206,6 +207,7 @@ export function ContactDetail({ id, owner }: { id: string; owner: boolean }) {
               {!c.contact && !c.email && !c.attention && !c.address && !c.notes && <p className="text-muted">{t({ en: 'No details saved yet.', ms: 'Belum ada butiran disimpan.', zh: '尚未保存任何详细信息。', ta: 'இன்னும் விவரங்கள் சேமிக்கப்படவில்லை.' })}</p>}
             </section>
           )}
+          {c.role === 'customer' && <CustomerProfile id={c.id} />}
           {c.role === 'customer' && can('manage_contacts') && <BuyerEinvoice key={c.id} id={c.id} saved={c} />}
           {c.current_costs && c.current_costs.length > 0 && (
             <section className="mt-6" aria-labelledby="costs">

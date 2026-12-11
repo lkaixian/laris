@@ -1,5 +1,5 @@
 """The Performance page: staff performance and the figures worked out from the records by fixed rules (src/insights.py). Read-only. No AI."""
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -88,3 +88,34 @@ def put_outcome(doc_id: UUID, body: OutcomeIn, ctx: Ctx = Depends(write_ctx)):
                      (ctx.tenant_id, doc_id, body.category, ctx.user_id))
     audit(ctx, "documents", doc_id, f"won/lost reason set: {body.category}")
     return reply(ctx, {"category": body.category})
+
+
+def orders_by_customer(ctx: Ctx) -> dict:
+    """Every order (the Revenue page's definition of one) grouped by customer id."""
+    out: dict = {}
+    for o in ctx.conn.execute(ORDERS, (ctx.tenant_id, ctx.tenant_id, ctx.tenant_id, date(2000, 1, 1), pipeline.today_my())).fetchall():
+        if o["party_id"]:
+            out.setdefault(o["party_id"], []).append(o)
+    return out
+
+
+PAID = """
+select nullif(i.extra->>'due_on', '')::date as due_on, coalesce(j.order_total, i.total) - coalesce(pay.paid, 0) as balance, pay.last_paid_on
+from deal_docs i join jobs j on j.id = i.job_id and j.tenant_id = i.tenant_id left join documents q on q.id = j.quote_id
+left join lateral (select sum(case when reverses_payment_id is null then amount else -amount end) as paid, max(paid_on) filter (where reverses_payment_id is null) as last_paid_on
+                   from payments where job_id = j.id and tenant_id = i.tenant_id) pay on true
+where i.tenant_id = %s and i.kind = 'invoice' and i.status <> 'void' and coalesce(q.party_id, j.party_id) = %s
+"""
+
+
+@r.get("/contacts/{pid}/profile")
+def customer_profile(pid: UUID, ctx: Ctx = Depends(read_ctx)):
+    """A customer's sales value and order frequency; how they pay is added only for people who may record payments."""
+    require_perm(ctx, "manage_contacts")
+    if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='customer'", (pid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "customer not found")
+    today = pipeline.today_my()
+    out = insights.profile(orders_by_customer(ctx).get(pid, []), today)
+    if "record_payments" in ctx.perms:
+        out["payments"] = insights.pay_behaviour(ctx.conn.execute(PAID, (ctx.tenant_id, pid)).fetchall(), today)
+    return reply(ctx, out)

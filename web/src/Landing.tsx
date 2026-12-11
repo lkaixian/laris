@@ -27,7 +27,7 @@ const S = {
   open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS' },
   kicker: { en: 'Customer, business and supplier in one place', ms: 'Pelanggan, perniagaan dan pembekal di satu tempat', zh: '客户、企业与供应商，一站管理', ta: 'வாடிக்கையாளர், வணிகம், விநியோகஸ்தர் ஓரிடத்தில்' },
   h1: { en: 'Quote from the chat you already use. Price it by rules, not guesses.', ms: 'Beri sebut harga dari sembang yang anda sudah guna. Harga ikut peraturan, bukan agakan.', zh: '在您已经在用的聊天里报价。价格由规则决定，而不是凭猜。' },
-  lead: { en: 'A customer asks on Telegram, text or voice note. LARIS reads the request, your cost book and margin floor set the price, you approve, and it chases the quotes nobody answered.', ms: 'Pelanggan bertanya di Telegram, melalui teks atau nota suara. LARIS membaca permintaan, buku kos dan lantai margin anda menetapkan harga, anda lulus, dan ia mengejar sebut harga yang tidak dijawab.', zh: '客户在 Telegram 上发文字或语音询价。LARIS 读取需求，由您的成本表和最低利润率定价，您审批，并跟进无人回复的报价。' },
+  lead: { en: 'A customer asks on WhatsApp or Telegram, by text or voice note. LARIS reads the request, your cost book and margin floor set the price, you approve, and it chases the quotes nobody answered.', ms: 'Pelanggan bertanya di WhatsApp atau Telegram, melalui teks atau nota suara. LARIS membaca permintaan, buku kos dan lantai margin anda menetapkan harga, anda lulus, dan ia mengejar sebut harga yang tidak dijawab.', zh: '客户在 WhatsApp 或 Telegram 上发文字或语音询价。LARIS 读取需求，由您的成本表和最低利润率定价，您审批，并跟进无人回复的报价。' },
   exTag: { en: 'Example enquiry', ms: 'Contoh pertanyaan', zh: '询价示例' },
   exMsg: { en: '“Boss, 3 pcs 4×2 ft acrylic signboard, white LED, need by Friday.”', ms: '“Boss, 3 keping papan tanda akrilik 4×2 kaki, LED putih, perlu hari Jumaat.”', zh: '“老板，3 块 4×2 尺亚克力招牌，白色 LED，周五要。”' },
   exVoice: { en: '“Boss, nak 2 pcs banner 3×6 kaki, full colour, boleh siap Isnin ah?”', ms: '“Boss, nak 2 pcs banner 3×6 kaki, full colour, boleh siap Isnin ah?”', zh: '“Boss, nak 2 pcs banner 3×6 kaki, full colour, boleh siap Isnin ah?”' },
@@ -41,6 +41,9 @@ const S = {
   exLine: { en: 'Acrylic signboard, LED', ms: 'Papan tanda akrilik, LED', zh: '亚克力招牌，LED' },
   exMargin: { en: 'Margin 34%, above your 25% floor', ms: 'Margin 34%, melebihi lantai 25% anda', zh: '利润率 34%，高于您设定的 25% 下限' },
   exNote: { en: 'Illustration with made-up numbers, not a real quote.', ms: 'Ilustrasi dengan nombor rekaan, bukan sebut harga sebenar.', zh: '示意图，数字为虚构，并非真实报价。' },
+  chips: [{ en: 'WhatsApp and Telegram', ms: 'WhatsApp dan Telegram', zh: 'WhatsApp 与 Telegram' }, { en: 'English, Bahasa Malaysia, 中文', ms: 'English, Bahasa Malaysia, 中文', zh: 'English, Bahasa Malaysia, 中文' }, { en: 'Made for Malaysian SMEs', ms: 'Dibuat untuk PKS Malaysia', zh: '为马来西亚中小企业而设' }, { en: 'Start free, no card needed', ms: 'Mula percuma, tanpa kad', zh: '免费开始，无需信用卡' }] satisfies Text[],
+  contactH: { en: 'Questions? Talk to us', ms: 'Ada soalan? Hubungi kami', zh: '有疑问？联系我们' },
+  contactP: { en: 'Tell us about your business and we will show you how LARIS would quote for it.', ms: 'Ceritakan tentang perniagaan anda dan kami tunjukkan cara LARIS membuat sebut harga untuknya.', zh: '告诉我们您的业务，我们演示 LARIS 如何为它报价。' },
   statusUp: { en: 'Service is up', ms: 'Perkhidmatan aktif', zh: '服务正常' },
   statusDown: { en: 'Service not reachable right now', ms: 'Perkhidmatan tidak dapat dicapai sekarang', zh: '服务暂时无法连接' },
   statusPage: { en: 'Service status page', ms: 'Halaman status perkhidmatan', zh: '服务状态页' },
@@ -280,6 +283,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
             <h1 id="hero-h" className="mt-3 text-3xl font-bold leading-tight md:text-5xl md:leading-[1.1]">{t(S.h1)}</h1>
             <p className="mt-5 max-w-xl text-md text-muted">{t(S.lead)}</p>
             <div className="mt-7 flex flex-wrap gap-3">{primary}</div>
+            <ul className="mt-6 flex flex-wrap gap-2 text-sm">{S.chips.map(c => <li key={c.en} className="rounded-full border border-hairline bg-surface px-3 py-1 text-muted">{t(c)}</li>)}</ul>
             <a href="/status" title={t(S.statusPage)} role="status" className="mt-6 inline-flex items-center gap-2 rounded-ui border border-hairline bg-surface px-3 py-2 text-sm hover:bg-tint">
               <span aria-hidden className={`size-2.5 rounded-full ${up ? 'bg-accent' : up === false ? 'bg-warn' : 'bg-line'}`} />
               {up === undefined ? t(S.statusWait) : up ? t(S.statusUp) : t(S.statusDown)}
@@ -357,10 +361,12 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
         <section className="mx-auto w-full max-w-6xl px-4 pb-16" aria-labelledby="cta-h">
           <div className="rounded-tile bg-accent p-8 text-on-accent md:p-12">
             <h2 id="cta-h" className="text-xl font-semibold md:text-2xl">{t(S.ctaH)}</h2>
+            <p className="mt-2 max-w-xl text-sm opacity-90">{t(S.contactP)}</p>
             <div className="mt-5 flex flex-wrap gap-3">
               {signedIn
                 ? <a className="btn min-h-11 px-6" href="#/home">{t(S.open)}</a>
                 : <><a className="btn min-h-11 px-6" href="#/register">{t(S.create)}</a><a className="btn btn-quiet min-h-11 px-6 text-on-accent hover:bg-white/15" href="#/login">{t(S.signIn)}</a></>}
+              <a className="btn btn-quiet min-h-11 px-6 text-on-accent hover:bg-white/15" href="mailto:larismalaysiaofficial@gmail.com">larismalaysiaofficial@gmail.com</a>
             </div>
           </div>
         </section>

@@ -284,17 +284,17 @@ def public_status(request: Request):
 
 @app.get("/privacy", response_class=HTMLResponse)
 def public_privacy(request: Request):
-    return HTMLResponse(privacypage.privacy(request.url.hostname or ""), headers={"Cache-Control": "public, max-age=3600"})
+    return HTMLResponse(privacypage.privacy(request.url.hostname or ""), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/terms", response_class=HTMLResponse)
 def public_terms(request: Request):
-    return HTMLResponse(privacypage.terms(request.url.hostname or ""), headers={"Cache-Control": "public, max-age=3600"})
+    return HTMLResponse(privacypage.terms(request.url.hostname or ""), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/data-deletion", response_class=HTMLResponse)
 def public_data_deletion():
-    return HTMLResponse(privacypage.deletion(), headers={"Cache-Control": "public, max-age=3600"})
+    return HTMLResponse(privacypage.deletion(), headers={"Cache-Control": "no-cache"})
 
 
 class SPA(StaticFiles):

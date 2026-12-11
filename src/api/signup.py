@@ -141,6 +141,8 @@ def check(body: Check, request: Request):
 
 @r.post("/signup", status_code=202)
 def signup(body: Signup, request: Request, bg: BackgroundTasks):
+    if os.environ.get("SIGNUP_OFF") == "1":  # no new businesses; pending codes, password reset and invites still work
+        raise ApiError(403, "signup_off", "Sign-up is closed on this server.")
     _guard(request, "signup", body.email, 5, 3, 3600)
     if why := auth.weak_password(body.password, body.email.split("@")[0]):
         raise ApiError(422, "weak_password", why)

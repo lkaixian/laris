@@ -8,6 +8,7 @@ import pytest
 
 from src import auth, outbound
 from src.api import signup
+from support.fixtures import env, pg_url  # noqa: F401
 
 
 def peak_concurrency(fn, calls=6):
@@ -56,3 +57,11 @@ def test_signup_code_is_never_echoed_on_a_server_with_a_public_address(monkeypat
     assert signup._echo("123456") == {"dev_code": "123456"}
     monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
     assert signup._echo("123456") == {}
+
+
+def test_signup_can_be_switched_off(env, monkeypatch):
+    body = {"business_name": "New Shop", "owner_name": "Ann", "email": "ann@example.test", "password": "a long password 9", "trade_template": "made_to_order"}
+    monkeypatch.setenv("SIGNUP_OFF", "1")
+    before = env.sql("select count(*) n from tenants")[0]["n"]
+    r = env.c.post("/api/signup", json=body)
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "signup_off") and env.sql("select count(*) n from tenants")[0]["n"] == before

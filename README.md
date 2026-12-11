@@ -207,6 +207,16 @@ uvicorn src.app:app --port 8000
 
 The app reads environment variables directly and does not load `.env`. Leave API keys unset for offline work.
 
+### Update or restore a Docker Compose install (for example the Raspberry Pi)
+
+```bash
+./scripts/deploy.sh                          # back up, git pull, docker compose up -d --build, wait for /ready
+./scripts/restore.sh --list                  # saved dumps
+./scripts/restore.sh backups/laris-<time>.sql.gz   # replace the data with a dump (saves the current data first, asks you to type "restore")
+```
+
+Details and what to do if the app does not come up are in [docs/deploy.md](docs/deploy.md).
+
 ### Run Tests
 
 ```bash

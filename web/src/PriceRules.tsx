@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { askList } from './askList'
 import { MOCK, api } from './api'
 import { msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
@@ -29,7 +30,6 @@ const S = {
 } satisfies Record<string, Text>
 
 interface Area { key?: string | null; name: string; unit: 'sqft' | 'm2'; rate: string; cost: string | null; min_area: string; ask?: string[]; askText?: string }
-const askList = (s: string) => [...new Set(s.split(/[,\n]/).map(x => x.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')).filter(Boolean))].slice(0, 5)
 interface Rules { markup_pct: string | null; volume: { min_subtotal: string; discount_pct: string }[]; minimum_charge: string; rush_pct: string; peak_pct: string; peak_from: string | null; peak_to: string | null; area: Area[]; loyalty: { name: string; discount_pct: string }[] }
 interface Data { rules: Rules; products: { key: string; name: string; by_area: boolean }[] }
 interface Result { lines: { description: string; qty: string; line_total: string }[]; total: string; below_margin_floor: boolean }

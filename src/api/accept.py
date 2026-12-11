@@ -81,13 +81,15 @@ def view(token: str, request: Request):
         link, bad = _open(c, token)
         if bad:
             return bad
-        m = quote_doc.load(c, link["quote_id"])
+        m = quote_doc.load(c, link["quote_id"], convert=True)
+        fx = c.execute("select fx_rate from documents where id=%s and fx_currency is not null", (link["quote_id"],)).fetchone()
+        rate = (fx and fx["fx_rate"]) or 1
         d = link["decision"]
-        options = [] if d else [{**{k: o[k] for k in ("id", "kind", "name", "details")}, "price": str(add)}
+        options = [] if d else [{**{k: o[k] for k in ("id", "kind", "name", "details")}, "price": str(pricing._q(add / rate))}
                                 for o, add, _ in _options(c, link["quote_id"])]
         return JR({"simulated": True, "notice": SIM,
                    "issuer": {"name": m["issuer"]["name"], "logo_url": m["issuer"]["logo_url"]},
-                   "quote": {"doc_no": m["doc_no"], "valid_until": m["valid_until"], "status": link["status"], "currency": "RM", "total": m["total"],
+                   "quote": {"doc_no": m["doc_no"], "valid_until": m["valid_until"], "status": link["status"], "currency": "RM" if m["currency"] == "MYR" else m["currency"], "total": m["total"],
                              "note": m["terms_text"],
                              "lines": [{"description": x["description"], "qty": x["qty"], "uom": x["uom"], "unit_price": x["unit_price"],
                                         "line_total": x["amount"]} for x in m["lines"] if not x["is_header"]]},

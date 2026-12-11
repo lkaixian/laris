@@ -120,7 +120,7 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = get_doc(ctx, doc_id)
     full = ctx.conn.execute(
         """select payment_terms, lead_time_days, deposit_pct, terms_text, customer_ref, tax_inclusive, tax_total,
-                  sent_at, read_at, decided_at, decision_reason, approved_at, parent_id, options from documents where id=%s""",
+                  sent_at, read_at, decided_at, decision_reason, approved_at, parent_id, options, fx_currency, fx_rate from documents where id=%s""",
         (doc_id,)).fetchone()
     if not ctx.costs:
         full.pop("tax_total")
@@ -171,7 +171,7 @@ def document_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     """The quotation exactly as the PDF and the customer exports show it (same model), plus which channels can send it. Selling prices only."""
     d = _out_doc(ctx, doc_id)
     p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
-    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id), "channels": _channels(p)})
+    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "channels": _channels(p)})
 
 
 MIMES = {"pdf": "application/pdf", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "csv": "text/csv; charset=utf-8"}
@@ -190,7 +190,7 @@ def document_export(doc_id: UUID, format: str = Query("pdf"), variant: str = Que
     _out_doc(ctx, doc_id)
     if internal and format == "pdf":
         raise ApiError(415, "unsupported_media", "the internal export is XLSX or CSV; the PDF is the customer copy")
-    m = quote_doc.load(ctx.conn, doc_id)
+    m = quote_doc.load(ctx.conn, doc_id, convert=not internal)  # the internal file stays in the business currency, beside the costs
     cost = quote_doc.costs(ctx.conn, doc_id) if internal else None
     data = {"pdf": lambda: quote_pdf.render_model(m), "xlsx": lambda: quote_doc.xlsx(m, cost), "csv": lambda: quote_doc.csv_bytes(m, cost)}[format]()
     if internal:

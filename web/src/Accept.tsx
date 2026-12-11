@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { publicApi, ApiError } from './api'
-import { rm, Skeleton } from './ui'
+import { money, Skeleton } from './ui'
 import { useLang, t, locale, LANGS } from './i18n'
 
 /*
@@ -59,6 +59,8 @@ const S = {
 const T = (k: keyof typeof S) => t(S[k])
 
 export default function Accept({ token }: { token: string }) {
+  const [cur, setCur] = useState('RM')
+  const rm = (s: string) => money(s, cur)
   const [lang, setLang] = useLang()
   const [state, setState] = useState<'loading' | 'ok' | Kind>('loading')
   const [v, setV] = useState<View>()
@@ -83,7 +85,7 @@ export default function Accept({ token }: { token: string }) {
     let live = true
     setState('loading')
     publicApi<View>('GET', `/public/quote/${encodeURIComponent(token)}`).then(
-      d => { if (live) { setV(d); setState('ok') } },
+      d => { if (live) { setV(d); setCur(d.quote.currency); setState('ok') } },
       e => { if (live) setState(kindFrom(e) === 'gone' ? 'gone' : kindFrom(e) === 'rate' ? 'rate' : 'other') })
     return () => { live = false }
   }, [token, tries])

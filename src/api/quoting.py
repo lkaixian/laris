@@ -424,3 +424,42 @@ def price_suggestions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
         now = l["unit_price"] * (1 - (l["discount_pct"] or 0) / Decimal(100))
         out.append({"line_id": l["id"], "description": l["description"], "current": l["unit_price"], **suggest(history, now, floor)})
     return reply(ctx, {"lines": out, "min_decided": MIN_DECIDED})
+
+
+# ---- showing quotes in another currency at the business's own rate. The books stay in the business currency.
+Code = Literal["SGD", "USD", "EUR", "GBP", "AUD", "CNY", "JPY", "HKD", "THB", "IDR", "BND"]
+
+
+class Currency(BaseModel, extra="forbid"):
+    currency: Code | None = None  # none: the business's own currency
+    rate: Decimal | None = Field(None, gt=0, lt=BIG, decimal_places=6)  # business currency per 1 unit of `currency`
+
+    def pair(self):
+        if self.currency and not self.rate:
+            raise ApiError(422, "rate_needed", "type the exchange rate you want to use")
+        return (self.currency, self.rate) if self.currency else (None, None)
+
+
+@r.get("/settings/quote-currency")
+def get_currency(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    t = ctx.conn.execute("select currency, fx_currency, fx_rate from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    return reply(ctx, {"business": t["currency"], "currency": t["fx_currency"], "rate": t["fx_rate"]})
+
+
+@r.put("/settings/quote-currency")
+def put_currency(body: Currency, ctx: Ctx = Depends(write_ctx)):
+    """The default for NEW draft quotes; quotes already made keep theirs."""
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set fx_currency=%s, fx_rate=%s where id=%s", (*body.pair(), ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"quote currency set to {body.currency or 'business currency'}")
+    return get_currency(ctx)
+
+
+@r.put("/documents/{doc_id}/currency")
+def put_quote_currency(doc_id: UUID, body: Currency, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    draft_quote(ctx, doc_id)
+    ctx.conn.execute("update documents set fx_currency=%s, fx_rate=%s where id=%s", (*body.pair(), doc_id))
+    audit(ctx, "documents", doc_id, f"quote currency set to {body.currency or 'business currency'}")
+    return reply(ctx, {"currency": body.currency, "rate": body.rate})

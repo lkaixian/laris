@@ -200,3 +200,26 @@ def test_price_suggestion_is_rules_only(env):
     calls = e.ai.calls
     x = e.c.get(url, headers=e.O).json()["lines"][0]
     assert x["won"] == 5 and D(x["suggested"]) == D(x["current"]).quantize(D("0.01")) and e.ai.calls == calls
+
+
+def test_quote_in_another_currency_at_a_typed_rate(env, monkeypatch):
+    from decimal import Decimal as D
+    from test_accept import link
+    e = env
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    e.stock_costs()
+    part = [{"item_key": "print_part_small", "qty": 10}]
+    err(e.c.put("/api/settings/quote-currency", json={"currency": "SGD"}, headers=e.O), 422, "rate_needed")
+    assert e.c.put("/api/settings/quote-currency", json={"currency": "SGD", "rate": "3.5"}, headers=e.O).status_code == 200
+    q = e.enquire(part, headers=e.O).json()["id"]
+    d = e.c.get(f"/api/documents/{q}", headers=e.O).json()
+    assert d["doc"]["fx_currency"] == "SGD" and d["doc"]["currency"] == "MYR"  # the books stay in MYR
+    myr = D(d["doc"]["total"])
+    p = e.c.get(f"/api/documents/{q}/preview", headers=e.O).json()
+    assert p["currency"] == "SGD" and D(p["total"]) == (D(d["lines"][0]["unit_price"]) * 10 / D("3.5")).quantize(D("0.01"), "ROUND_HALF_UP")
+    assert "1 SGD = MYR 3.5" in p["terms_text"] and f"{myr:,.2f}" in p["terms_text"]
+    for to in ("approved", "sent"):
+        assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
+    err(e.c.put(f"/api/documents/{q}/currency", json={}, headers=e.O), 409, "locked")
+    shown = e.c.get(f"/api/public/quote/{link(e, q)}").json()["quote"]
+    assert shown["currency"] == "SGD" and shown["total"] == p["total"]

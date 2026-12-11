@@ -30,6 +30,8 @@ const S = {
 
 // ---------- helpers ----------
 export const rm = (s: string | null | undefined) => (s == null ? t(S.notSet) : 'RM ' + Number(s).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+export const money = (s: string | null | undefined, code?: string) => (s != null && code && code !== 'MYR' && code !== 'RM'
+  ? `${code} ${Number(s).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : rm(s))
 export const label = (s: string) => s.replace(/_/g, ' ')
 const errText = (e: unknown) => (e instanceof ApiError && e.status === 403 && (e.code === 'permission_required' || e.code === 'owner_only') ? t(S.denied) : e instanceof Error ? (e.message === DENIED ? t(S.denied) : e.message) : t(S.wrong))
 // Text for putting an error in front of the user; marks it shown so api.ts does not also raise the global error toast for it.

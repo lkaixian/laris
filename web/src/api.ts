@@ -30,7 +30,7 @@ export interface Me { id: string; role: Role; role_key?: string; role_name?: str
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
 export interface DocDetail {
-  doc: DocSummary & { accept_link?: AcceptLink | null; options?: QuoteOption[] | null }
+  doc: DocSummary & { accept_link?: AcceptLink | null; options?: QuoteOption[] | null; fx_currency?: string | null; fx_rate?: string | null }
   lines: Line[]
   provenance?: Provenance[]
   messages: { direction: string; channel: string; body: string; at: string }[]

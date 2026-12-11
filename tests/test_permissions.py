@@ -63,6 +63,8 @@ REQ = {
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
     ("PUT", "/api/settings/price-rules"): {"json": {}},
+    ("PUT", "/api/settings/quote-currency"): {"json": {}},
+    ("PUT", "/api/documents/{doc_id}/currency"): {"json": {}},
     ("POST", "/api/documents/{doc_id}/revise"): {"json": {"lines": [{"description": "x", "qty": 1, "uom": "u", "unit_price": 1}]}},
     ("PUT", "/api/settings/discount-limits"): {"json": {"limits": {}}},
     ("POST", "/api/documents/{doc_id}/discount"): {"json": {"pct": "1"}},

@@ -32,6 +32,7 @@ import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
 import { InsightsView } from './Insights'
+import { InboxView, WebFormCard } from './Inbox'
 import { PermitsCard } from './Permits'
 import { IpAllowlist } from './IpAllowlist'
 import { BriefingCard } from './Briefing'
@@ -326,6 +327,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       {tab === 'business' && <PermitsCard />}
       {tab === 'business' && <IpAllowlist />}
       {tab === 'channels' && <ChannelsCard />}
+      {tab === 'channels' && <WebFormCard />}
       {tab === 'channels' && <BriefingCard />}
       {tab === 'channels' && <CalendarFeed />}
       {tab === 'channels' && <WebhooksCard />}
@@ -467,6 +469,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   receivables: { render: c => <ReceivablesView owner={c.owner} /> },
   alerts: { render: () => <AlertsView /> },
   followups: { render: c => <>{c.owner && <AutoFollowups />}<Followups /></> },
+  inbox: { render: () => <InboxView /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
   approvals: { render: () => <TrackerView owner={can('view_costs')} arg="review" approvals /> },  // what needs a person to check or approve
   suppliers: { render: c => <SuppliersView owner={c.owner} /> },

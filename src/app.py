@@ -34,6 +34,7 @@ from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
 from .api import insights as insights_routes
 from .api import ops as ops_routes
+from .api import inbox as inbox_routes
 from .api.deps import JR, Services, throttle
 from .errors import ApiError
 
@@ -81,6 +82,7 @@ app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(insights_routes.r)
 app.include_router(ops_routes.r)
+app.include_router(inbox_routes.r)
 app.include_router(signup.r)
 app.include_router(invites.r)
 app.include_router(license_routes.r)
@@ -132,7 +134,7 @@ async def _cap_body(request, call_next):
         cl = request.headers.get("content-length")
         if "chunked" in request.headers.get("transfer-encoding", "").lower() or cl is None:
             return _err(411, "length_required", "send a Content-Length (chunked bodies are not accepted)")
-        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
+        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
             return _err(413, "too_large", "request body too large")
     return await call_next(request)
 
@@ -169,6 +171,9 @@ async def _secure_headers(request, call_next):
     h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(self)"
     h["Content-Security-Policy"] = CSP
     h["X-Frame-Options"] = "DENY"
+    if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
+        h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
+        del h["X-Frame-Options"]
     proto = request.url.scheme
     if os.environ.get("TRUST_PROXY") == "1":
         proto = request.headers.get("x-forwarded-proto", proto).split(",")[-1].strip().lower()

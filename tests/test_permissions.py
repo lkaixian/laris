@@ -29,6 +29,7 @@ OPEN = {
     ("POST", "/api/public/delivery/{token}/feedback"),  # the customer's own link, tests/test_wave2_ops.py
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
+    ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
     ("POST", "/api/mcp"),  # no user session: an owner-issued MCP key bound to a staff role is the credential; read-only search, tests/test_mcp.py
     ("POST", "/api/assistant"),  # answers questions with the caller's own scrubbed read access; changes nothing
     ("POST", "/api/contracts/{cid}/transition"),  # gated inside, after the contract is found (404 for an unknown id): approval limits and manage_contracts, tests/test_suppliers_api.py
@@ -58,6 +59,7 @@ REQ = {
     ("PUT", "/api/settings/stripe"): {"json": {"secret_key": "sk_test_abcdefgh"}},
     ("DELETE", "/api/settings/stripe"): {},
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
+    ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
     ("POST", "/api/jobs/{job_id}/deposit/check"): {},
     ("POST", "/api/deal-docs/{doc_id}/send"): {},
     ("POST", "/api/jobs/{job_id}/payments"): {"json": {"amount": "1.00", "method": "cash", "paid_on": "2026-01-01", "purpose": "deposit", "idempotency_key": "k" * 12}},

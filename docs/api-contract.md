@@ -335,3 +335,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET /status` (public HTML).
 - `POST /api/login` takes `code`; 401 `totp_required` / `bad_code`. `GET /api/me/2fa`, `POST /api/me/2fa/setup {password}`, `/enable {code}`, `/disable {password, code}`; `DELETE /api/users/{id}/2fa` (owner, not self).
 - `GET/PUT /api/settings/ip-allowlist {addresses}` (owner); signed-in requests from elsewhere get 403 `ip_blocked`.
+- `GET/POST /api/public/enquire/{token}` (public HTML form, may be framed; fields name, phone, email, message). `GET/PUT /api/settings/web-form {enabled}` (owner). `GET /api/inbox` (manage_contacts).

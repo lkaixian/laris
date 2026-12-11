@@ -130,3 +130,19 @@ def test_a_recipe_can_ask_for_details_the_customer_left_out():
     for lang in ("en", "ms", "zh", "ta"):
         text = webhooks._ask_text(lang, gaps + [{"item_key": "area_banner", "name": "Banner", "needs": "size"}])
         assert "Banner" in text and "Neon sign: colour, delivery_date" in text
+
+
+def test_the_owner_can_set_what_to_ask_for_and_the_model_is_told_the_names(env):
+    from src import pipeline
+    e = env
+    rules = {"minimum_charge": "0", "rush_pct": "0", "peak_pct": "0", "area": [{"name": "Banner", "key": "area_banner", "unit": "sqft", "rate": "5", "cost": "2", "min_area": "6", "ask": ["colour", "delivery_date"]}]}
+    r = e.c.put("/api/settings/price-rules", json=rules, headers=e.O)
+    assert r.status_code == 200 and r.json()["rules"]["area"][0]["ask"] == ["colour", "delivery_date"]
+    bad = {**rules, "area": [{**rules["area"][0], "ask": ["Colour!"]}]}
+    assert e.c.put("/api/settings/price-rules", json=bad, headers=e.O).status_code == 422
+    t = e.sql("select * from tenants limit 1")[0]
+    tpl = pipeline.pricing.with_rules(pipeline.load_template(t["trade_template"]), dict(t))
+    assert "For area_banner put colour, delivery_date in attrs" in pipeline._items_schema(tpl)["properties"]["items"]["items"]["properties"]["item_key"]["description"]
+    sized = {"item_key": "area_banner", "qty": 1, "attrs": {"width": "4", "height": "2", "size_unit": "ft"}}
+    assert pipeline.missing_info(tpl, [sized])[0]["details"] == ["colour", "delivery_date"]
+    assert pipeline.missing_info(tpl, [{**sized, "attrs": {**sized["attrs"], "colour": "red", "delivery_date": "Friday"}}]) == []

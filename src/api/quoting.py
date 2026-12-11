@@ -10,7 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from .. import pipeline, pricing
 from ..errors import ApiError
@@ -35,6 +35,7 @@ class AreaProduct(BaseModel, extra="forbid"):
     rate: Decimal = Field(gt=0, lt=BIG, decimal_places=2)
     cost: Decimal | None = Field(None, ge=0, lt=BIG, decimal_places=2)
     min_area: Decimal = Field(Decimal(0), ge=0, lt=10000, decimal_places=2)
+    ask: list[Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,29}$")]] = Field(default_factory=list, max_length=5)  # details to ask the customer for when an enquiry leaves them out
 
 
 class Loyalty(BaseModel, extra="forbid"):

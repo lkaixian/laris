@@ -371,6 +371,9 @@ def _items_schema(tpl):
     sized = [k for k, r in tpl["recipes"].items() if "area" in r]
     if sized:
         names += f". For {', '.join(sized)} put width, height (numbers as the customer gave them) and size_unit (mm, cm, m, in or ft) in attrs"
+    asked = {k: r.get("ask") or (r.get("area") or {}).get("ask") for k, r in tpl["recipes"].items()}
+    if asked := {k: v for k, v in asked.items() if v}:  # the model must use these exact names, or a detail the customer did give would be asked for again
+        names += ". " + "; ".join(f"For {k} put {', '.join(v)} in attrs when the customer gives them, using exactly these names" for k, v in asked.items())
     return {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
         "item_key": {"type": "string", "enum": [*tpl["recipes"], *(c["item_key"] for c in raw)], "description": names},
         "qty": {"type": "number"}, "attrs": {"type": "object"}}, "required": ["item_key", "qty"]}},

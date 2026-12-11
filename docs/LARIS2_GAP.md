@@ -31,7 +31,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Feedback request after delivery (9)
 - [x] Calendar .ics feed (12); outbound webhooks (12)
 - [x] Scheduled database backup (15); public status page (15)
-- [ ] 2FA and IP allowlist (10)
+- [x] 2FA and IP allowlist (10)
 
 ### Wave 3: medium features
 - [ ] Web enquiry form and shop QR (1); inbox assignment and response timers (1); customer image to lines (1)

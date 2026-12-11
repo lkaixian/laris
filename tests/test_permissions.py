@@ -145,6 +145,7 @@ REQ = {
     ("POST", "/api/webhooks-out"): {"json": {"url": "https://93.184.216.34/x"}},
     ("DELETE", "/api/webhooks-out/{hook_id}"): {},
     ("DELETE", "/api/users/{uid}/2fa"): {},
+    ("PUT", "/api/settings/ip-allowlist"): {"json": {"addresses": []}},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},

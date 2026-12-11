@@ -1,4 +1,5 @@
 """Day-to-day operations records (LARIS 2.0 wave 2). Licence and permit renewals: the owner lists them; the scheduler emails the owner before each expires."""
+import ipaddress
 import secrets
 from datetime import date, timedelta
 from decimal import Decimal
@@ -338,3 +339,30 @@ def remove_hook(hook_id: UUID, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "not found")
     audit(ctx, "outbound_webhooks", hook_id, "webhook removed")
     return reply(ctx, {"removed": True})
+
+
+class AllowIn(BaseModel, extra="forbid"):
+    addresses: list[str] = Field(max_length=20)
+
+
+@r.get("/settings/ip-allowlist")
+def get_allowlist(request: Request, ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    allow = ctx.conn.execute("select ip_allowlist from tenants where id=%s", (ctx.tenant_id,)).fetchone()["ip_allowlist"]
+    return reply(ctx, {"addresses": allow or [], "your_address": auth.client_ip(request)})
+
+
+@r.put("/settings/ip-allowlist")
+def put_allowlist(body: AllowIn, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """Limit signed-in use to these addresses (owner). Empty = anywhere. The address you save from must be on the list, so you cannot lock yourself out."""
+    require_owner(ctx)
+    try:
+        allow = [str(ipaddress.ip_network(x.strip(), strict=False)) for x in body.addresses if x.strip()]
+    except ValueError:
+        raise ApiError(422, "bad_address", "each line must be an IP address or a range such as 203.0.113.0/24") from None
+    mine = auth.client_ip(request)
+    if allow and not auth.ip_allowed(mine, allow):
+        raise ApiError(409, "would_lock_you_out", f"your own address ({mine}) is not on the list")
+    ctx.conn.execute("update tenants set ip_allowlist=%s where id=%s", (allow or None, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"IP allowlist set ({len(allow)} entries)" if allow else "IP allowlist cleared")
+    return reply(ctx, {"addresses": allow, "your_address": mine})

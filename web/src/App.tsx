@@ -33,6 +33,7 @@ import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
 import { InsightsView } from './Insights'
 import { PermitsCard } from './Permits'
+import { IpAllowlist } from './IpAllowlist'
 import { BriefingCard } from './Briefing'
 import { CalendarFeed } from './CalendarFeed'
 import { WebhooksCard } from './Webhooks'
@@ -323,6 +324,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       {tab === 'quotes' && <QuoteSettingsCard />}
       {tab === 'business' && <EinvoiceSettings />}
       {tab === 'business' && <PermitsCard />}
+      {tab === 'business' && <IpAllowlist />}
       {tab === 'channels' && <ChannelsCard />}
       {tab === 'channels' && <BriefingCard />}
       {tab === 'channels' && <CalendarFeed />}

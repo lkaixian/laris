@@ -158,3 +158,6 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_enc text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_enc text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step bigint;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery text[];
+
+-- Where signed-in people may use the business from (addresses or CIDR ranges). Null or empty = anywhere.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS ip_allowlist text[];

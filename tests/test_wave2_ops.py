@@ -221,3 +221,19 @@ def test_two_step_sign_in(env, monkeypatch):
     err(e.c.post("/api/login", json={**creds, "code": codes[0]}), 401, "bad_code")
     assert e.c.post("/api/me/2fa/disable", json={"password": creds["password"], "code": codes[1]}, headers=H).status_code == 200
     assert e.c.post("/api/login", json=creds).status_code == 200
+
+
+def test_ip_allowlist_limits_signed_in_use(env, monkeypatch):
+    from src import auth
+    e = env
+    at = {"ip": "203.0.113.9"}
+    monkeypatch.setattr(auth, "client_ip", lambda request: at["ip"])
+    url = "/api/settings/ip-allowlist"
+    err(e.c.put(url, json={"addresses": ["10.0.0.0/8"]}, headers=e.O), 409, "would_lock_you_out")
+    err(e.c.put(url, json={"addresses": ["nonsense"]}, headers=e.O), 422, "bad_address")
+    assert e.c.put(url, json={"addresses": ["203.0.113.0/24"]}, headers=e.O).status_code == 200
+    assert e.c.get("/api/jobs", headers=e.S).status_code == 200
+    at["ip"] = "198.51.100.1"
+    err(e.c.get("/api/jobs", headers=e.O), 403, "ip_blocked")
+    monkeypatch.setenv("IP_ALLOWLIST_OFF", "1")
+    assert e.c.get("/api/jobs", headers=e.O).status_code == 200

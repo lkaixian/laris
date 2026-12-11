@@ -1,5 +1,6 @@
 """Passwords (scrypt, stdlib), login sessions (random token, only its SHA-256 stored) and a login rate limit."""
 import hashlib
+import ipaddress
 import hmac
 import os
 import secrets
@@ -148,3 +149,15 @@ def header_mode_allowed(conn) -> bool:
     if os.environ.get("REQUIRE_USER_TOKEN") == "1" or conn.execute("select 1 from users where password_hash is not null limit 1").fetchone():
         return False
     return os.environ.get("DEMO_MODE") == "1" or _local()
+
+
+def ip_allowed(ip: str, allow: list[str] | None) -> bool:
+    """True when there is no list, or `ip` is inside one of its addresses / CIDR ranges. An address that cannot be read is outside every list."""
+    if not allow:
+        return True
+    try:
+        a = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return any(a in ipaddress.ip_network(n, strict=False) for n in allow)

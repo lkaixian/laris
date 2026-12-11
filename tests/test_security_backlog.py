@@ -1,4 +1,5 @@
 """One small check per item of the security and reliability backlog (docs/IMPROVEMENTS.md)."""
+import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -6,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 import pytest
 
-from src import auth, outbound
+from src import auth, logsetup, outbound
 from src.api import signup
 from support.fixtures import env, pg_url  # noqa: F401
 
@@ -65,3 +66,13 @@ def test_signup_can_be_switched_off(env, monkeypatch):
     before = env.sql("select count(*) n from tenants")[0]["n"]
     r = env.c.post("/api/signup", json=body)
     assert (r.status_code, r.json()["error"]["code"]) == (403, "signup_off") and env.sql("select count(*) n from tenants")[0]["n"] == before
+
+
+def test_calendar_token_is_masked_in_the_logs(env, caplog):
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, "%s %s %s %s %s", ("1.2.3.4", "GET", "/api/public/calendar/SECRETTOKEN.ics?x=1", "1.1", 200), None)
+    logsetup.MaskQuery().filter(rec)
+    assert rec.args[2] == "/api/public/calendar/***?***"
+    with caplog.at_level(logging.WARNING, logger="laris"):
+        assert env.c.get("/api/public/calendar/SECRETTOKEN.ics").status_code == 404  # our own error line prints the path too
+    ours = " ".join(x.getMessage() for x in caplog.records if x.name == "laris")
+    assert "/api/public/calendar/***" in ours and "SECRETTOKEN" not in ours

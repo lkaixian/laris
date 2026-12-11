@@ -126,7 +126,7 @@ def _err(status, code, msg, headers=None, **extra):
 
 def _log_err(request, status, code, cause=None):
     """One line per ApiError / 5xx: never the query string, the body or the cause's text."""
-    log.log(logging.ERROR if status >= 500 else logging.WARNING, "%s %s -> %s %s cause=%s", request.method, request.url.path, status, code,
+    log.log(logging.ERROR if status >= 500 else logging.WARNING, "%s %s -> %s %s cause=%s", request.method, logsetup.mask_path(request.url.path), status, code,
             type(cause).__name__ if cause else "-")
 
 
@@ -166,7 +166,7 @@ async def _secure_headers(request, call_next):
         resp = await call_next(request)
     except Exception as e:  # ServerErrorMiddleware sits outside this one, so build the 500 here to keep the headers
         s = request.state
-        log.error("unhandled error: %s %s tenant=%s user=%s", request.method, request.url.path,
+        log.error("unhandled error: %s %s tenant=%s user=%s", request.method, logsetup.mask_path(request.url.path),
                   getattr(s, "tenant_id", "-"), getattr(s, "user_id", "-"), exc_info=e)
         resp = _err(500, "internal", "Something went wrong on our side. Quote this reference if you contact support.")
     h = resp.headers

@@ -15,7 +15,11 @@ class RequestIdFilter(logging.Filter):
         return True
 
 
-PUBLIC_TOKEN = re.compile(r"(/api/public/(?:quote|delivery)/)[^/?\s]+")  # the customer accept and delivery links carry their token in the path
+PUBLIC_TOKEN = re.compile(r"(/api/public/(?:quote|delivery|calendar)/)[^/?\s]+")  # customer accept / delivery links and calendar feeds carry their token in the path
+
+
+def mask_path(path: str) -> str:
+    return PUBLIC_TOKEN.sub(r"\1***", path)
 
 
 class MaskQuery(logging.Filter):
@@ -25,7 +29,7 @@ class MaskQuery(logging.Filter):
     def filter(self, record):
         a = record.args
         if isinstance(a, tuple) and len(a) > 2 and isinstance(a[2], str):
-            path = PUBLIC_TOKEN.sub(r"\1***", a[2])
+            path = mask_path(a[2])
             if "?" in path:
                 path = path.split("?", 1)[0] + "?***"
             record.args = (*a[:2], path, *a[3:])

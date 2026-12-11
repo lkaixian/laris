@@ -9,7 +9,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] Webhook delivery: stream, check status only, never read the body (`src/outbound.py`)
 - [x] `SIGNUP_DEV_ECHO` must be ignored when `APP_PUBLIC_URL` is set (`src/api/signup.py`)
 - [x] `SIGNUP_OFF=1` switch for public signup
-- [ ] Mask calendar feed tokens in the access log (`src/logsetup.py`)
+- [x] Mask calendar feed tokens in the access log (`src/logsetup.py`)
 - [ ] Re-check login throttle after hashing; key the lock on username plus IP with an account ceiling
 - [ ] Apply the IP allowlist to API and MCP keys
 - [ ] Staff without "See costs" can read unit prices on inbound documents under review (`src/api/routes.py`)

@@ -76,6 +76,8 @@ const S = {
   speed: { en: 'Speed to quote', ms: 'Kelajuan sebut harga', zh: '报价速度', ta: 'மேற்கோள் வேகம்' },
   min: { en: 'min', ms: 'min', zh: '分钟', ta: 'நிமி' },
   replies: { en: 'Customer replies', ms: 'Balasan pelanggan', zh: '客户回复', ta: 'வாடிக்கையாளர் பதில்கள்' },
+  waitTitle: { en: 'Customers we asked for a size', ms: 'Pelanggan yang kami minta saiz', zh: '我们已向其询问尺寸的客户', ta: 'அளவு கேட்கப்பட்ட வாடிக்கையாளர்கள்' },
+  waitNote: { en: 'LARIS asked them for the width and height. They have not answered yet; you may want to message them yourself.', ms: 'LARIS telah meminta lebar dan tinggi. Mereka belum menjawab; anda boleh menghubungi mereka sendiri.', zh: 'LARIS 已询问宽度和高度，他们尚未回复；您可以自行联系他们。', ta: 'LARIS அகலம், உயரம் கேட்டது. அவர்கள் இன்னும் பதிலளிக்கவில்லை; நீங்களே தொடர்புகொள்ளலாம்.' },
   repliedTitle: { en: 'Customers who replied to a quote', ms: 'Pelanggan yang membalas sebut harga', zh: '回复报价的客户', ta: 'மேற்கோளுக்குப் பதிலளித்த வாடிக்கையாளர்கள்' },
   repliedNote: { en: 'Only you can accept or decline. Open the quote to record it.', ms: 'Hanya anda boleh menerima atau menolak. Buka sebut harga untuk merekodkannya.', zh: '只有您可以接受或拒绝。请打开报价单进行记录。', ta: 'நீங்கள் மட்டுமே ஏற்கவோ நிராகரிக்கவோ முடியும். பதிவு செய்ய மேற்கோளைத் திறக்கவும்.' },
   yes: { en: 'Looks like a yes', ms: 'Nampaknya ya', zh: '看来是同意', ta: 'ஆம் போல் தெரிகிறது' },
@@ -115,6 +117,7 @@ interface Dash {
   needs_review: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
   recent_contacts: { id: string; name: string; role: string; last_activity: string }[]
   recent_documents: DocSummary[]
+  waiting_for_info?: { party_id: string; customer: string; text: string; at: string }[]
   customer_replies: { document_id: string; doc_no: string; customer: string; text: string; at: string; kind: 'accept' | 'decline' | null }[]
   stale_quotes?: number; stale_margin_lost?: string; followups_pending?: number
   jobs_overdue?: number | null; jobs_due_today?: number | null
@@ -313,6 +316,17 @@ function homeTiles(d: Dash, owner: boolean): BentoTile[] {
               <p className="mt-1 text-sm text-muted">{t({ en: `No quotes sent in the last ${speed.days} days yet.`, ms: `Belum ada sebut harga dihantar dalam ${speed.days} hari lalu.`, zh: `过去 ${speed.days} 天尚未发送报价。`, ta: `கடந்த ${speed.days} நாட்களில் மேற்கோள் எதுவும் அனுப்பப்படவில்லை.` })}</p>
             </div>}
           </Tile>
+    ) },
+    (d.waiting_for_info?.length ?? 0) > 0 && { id: 'waiting', size: 'M', title: t(S.waitTitle), node: (
+      <Tile label={t(S.waitTitle)}>
+          <TileHead title={t(S.waitTitle)} />
+          <p className="-mt-2 mb-2 text-sm text-muted">{t(S.waitNote)}</p>
+          <ul className="divide-y divide-hairline">
+            {d.waiting_for_info!.map((w, i) => (
+              <li key={i} className="py-2"><span className={rowLink}>{w.customer}</span><span className="block text-sm text-muted">"{w.text}"</span></li>
+            ))}
+          </ul>
+        </Tile>
     ) },
     d.customer_replies.length > 0 && { id: 'replies', size: 'M', title: t(S.repliedTitle), node: (
       <Tile label={t(S.replies)}>

@@ -1,16 +1,53 @@
+<p align="center"><img src="docs/banner.svg" alt="LARIS: quote from the chat you already use. Price it by rules, not guesses." width="100%"></p>
+
+<p align="center">
+<a href="https://github.com/lkaixian/laris/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lkaixian/laris/actions/workflows/ci.yml/badge.svg"></a>
+<a href="https://github.com/lkaixian/laris/actions/workflows/desktop.yml"><img alt="Desktop build" src="https://github.com/lkaixian/laris/actions/workflows/desktop.yml/badge.svg"></a>
+<img alt="Tests" src="https://img.shields.io/badge/tests-1500%2B-2e9e5b">
+<img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue">
+<img alt="Python" src="https://img.shields.io/badge/python-3.13-3776ab?logo=python&logoColor=white">
+<img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
+<img alt="React" src="https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black">
+<img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white">
+<img alt="Rust" src="https://img.shields.io/badge/desktop-Rust-b7410e?logo=rust&logoColor=white">
+<img alt="Docker" src="https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white">
+<img alt="SDG 8" src="https://img.shields.io/badge/UN%20SDG-8-a21942">
+</p>
+
 # LARIS: Quotation Tracker for Malaysian SMEs
 
-[![ci](https://github.com/lkaixian/laris/actions/workflows/ci.yml/badge.svg)](https://github.com/lkaixian/laris/actions/workflows/ci.yml)
+LARIS lets a small made-to-order business quote from the chat apps it already uses. A customer asks on **WhatsApp or Telegram**, by text or voice note. AI reads the request, **rules set the price** (never the AI), and the owner approves before anything is sent. Then LARIS tracks the job, the delivery, the invoice and the payment, and chases quotes nobody answered.
 
-LARIS lets a small made-to-order business quote from the chat apps it already uses: customers ask on Telegram (WhatsApp is built but not connected to Meta), AI reads the request, rules set the price, and the owner approves.
+**Live:** https://laris.larmkx.com · [Status](https://laris.larmkx.com/status) · [Privacy](https://laris.larmkx.com/privacy) · [Terms](https://laris.larmkx.com/terms)
+
+## What is in it
+
+| Area | What it does |
+|---|---|
+| **Quote from chat** | WhatsApp and Telegram enquiries, voice notes and photos become a draft quote. Items are pulled out as a list; the owner edits and approves. |
+| **Rules pricing** | Cost book, supplier price tiers and a margin floor set every price. Thin margins are flagged. Price changes are caught before you quote. |
+| **Approvals** | Quote value levels with a named approver, delegates while someone is away, and an activity log of every sensitive action. |
+| **Order chain** | Accepted quote, job board, schedule and delays, delivery with signed proof and photos, returns, and customer feedback. |
+| **Money** | Invoices, deposits, receivables and reminders, recurring bills, DuitNow and card payments (Stripe), Malaysian e-invoice fields, SST. |
+| **Stock and suppliers** | Stock and costs, waste, supplier directory, price comparison, contracts and purchase orders. |
+| **Your business, your rules** | Per-business home screen, public storefront page, custom loyalty rules and documents templates. No single ruleset. |
+| **Reach** | English, Bahasa Malaysia, Chinese and Tamil screens. Owner reports by email or chat. Calendar feed. Orbyte connection and API access. |
+| **Safe by design** | Each business isolated inside the database (row-level security), roles and permissions, two-step sign-in, signed webhooks, PDPA tools: consent, export and erase, breach register. |
+| **Run it anywhere** | Docker Compose with daily backups and a Cloudflare tunnel, a public [status page](https://laris.larmkx.com/status) with 90-day history, and a native desktop client. |
+
+## Desktop app (beta)
+
+A native Rust client (not a browser wrapper) for Windows and Linux, English and Bahasa Malaysia, 64-bit x86 only. Built by [`desktop.yml`](.github/workflows/desktop.yml) on every change; download the build from the workflow run's artifacts. See [`desktop/README.md`](desktop/README.md).
 
 ## Tests
+
+About **1,500 automated tests** run on every push in GitHub Actions: backend tests against a real PostgreSQL database in parallel groups, a row-level-security and roles check, the web tests and type check, and the desktop build. One box per area, sized by test count, one square per test:
 
 ![Automated tests per area of the app: one box per area sized by test count, one square per test](docs/tests.svg)
 
 Regenerate with `python scripts/tests_map.py`.
 
-## Features
+## Feature progress
 
 ![How far each feature got: one box per area sized by feature count, one coloured cell per feature](docs/features.svg)
 
@@ -32,7 +69,7 @@ Regenerate with `python scripts/features_map.py` (statuses are kept by hand in t
 | Resource | Link |
 |---|---|
 | GitHub Repository | https://github.com/lkaixian/laris |
-| Live Demo | https://laris-malaysia.replit.app |
+| Live Demo | https://laris.larmkx.com (earlier: https://laris-malaysia.replit.app) |
 | RunPod Endpoint | vLLM GPU pod serving Qwen2.5-VL-7B (private, key required). See the RunPod proof of use |
 | Slide Deck | [PDF](submission/SDC2026_SparkSurge_SlideDeck.pdf) · [PPTX](submission/SDC2026_SparkSurge_SlideDeck.pptx) |
 | Demo Video | https://youtu.be/JVA05hTM_HU |

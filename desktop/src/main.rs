@@ -6,6 +6,7 @@
 mod api;
 mod i18n;
 mod screens;
+mod theme;
 mod view;
 
 use api::{ApiError, Body, Client, Load, Reply};
@@ -37,15 +38,23 @@ fn main() -> eframe::Result {
 /// Customer names may be in Chinese or Tamil: borrow the Windows fonts as fallbacks when they exist.
 fn add_system_fonts(ctx: &egui::Context) {
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
-    let dir = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from).join("Fonts");
-    for name in ["msyh.ttc", "Nirmala.ttc"] {
-        if let Ok(bytes) = std::fs::read(dir.join(name)) {
+    let win = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from).join("Fonts");
+    let found = [
+        win.join("msyh.ttc"),
+        win.join("Nirmala.ttc"),
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf".into(),
+    ];
+    for path in found {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("font").to_string();
+        if let Ok(bytes) = std::fs::read(&path) {
             let lowest = |family| InsertFontFamily {
                 family,
                 priority: FontPriority::Lowest,
             };
             ctx.add_font(FontInsert::new(
-                name,
+                &name,
                 egui::FontData::from_owned(bytes),
                 vec![lowest(egui::FontFamily::Proportional), lowest(egui::FontFamily::Monospace)],
             ));
@@ -56,23 +65,56 @@ fn add_system_fonts(ctx: &egui::Context) {
 // ------------------------------------------------------------------ preferences (no secrets)
 
 fn prefs_file() -> Option<std::path::PathBuf> {
-    Some(std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("laris-desktop").join("prefs.txt"))
+    let var = |k| std::env::var_os(k).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    // Windows: %APPDATA%; Linux: $XDG_CONFIG_HOME or ~/.config; macOS-style fallbacks are not supported in this beta
+    let base = var("APPDATA").or_else(|| var("XDG_CONFIG_HOME")).or_else(|| var("HOME").map(|h| h.join(".config")))?;
+    Some(base.join("laris-desktop").join("prefs.txt"))
 }
 
-fn load_server() -> String {
-    let text = prefs_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k));
-    i18n::set_malay(get("lang=") == Some("ms"));
-    get("server=").filter(|s| api::base_url(s).is_ok()).unwrap_or(api::DEFAULT_SERVER).to_string()
+/// What is kept between runs: no secrets, nothing about the business.
+#[derive(Clone, Debug, PartialEq)]
+struct Prefs {
+    server: String,
+    malay: bool,
+    theme: theme::Theme,
+    zoom: f32,
+    sidebar: bool,
 }
 
-fn save_prefs(server: &str) {
+impl Prefs {
+    fn parse(text: &str) -> Prefs {
+        let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k));
+        Prefs {
+            server: get("server=").filter(|s| api::base_url(s).is_ok()).unwrap_or(api::DEFAULT_SERVER).to_string(),
+            malay: get("lang=") == Some("ms"),
+            theme: theme::Theme::from_key(get("theme=").unwrap_or("")),
+            zoom: get("zoom=").and_then(|z| z.parse::<f32>().ok()).filter(|z| (0.5..=3.0).contains(z)).unwrap_or(1.0),
+            sidebar: get("sidebar=") != Some("off"),
+        }
+    }
+
+    fn text(&self) -> String {
+        let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
+        format!(
+            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\n",
+            if self.malay { "ms" } else { "en" },
+            self.theme.key(),
+            self.zoom,
+            if self.sidebar { "on" } else { "off" }
+        )
+    }
+}
+
+fn load_prefs() -> Prefs {
+    Prefs::parse(&prefs_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default())
+}
+
+fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let server = api::base_url(server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
-    let lang = if i18n::malay() { "ms" } else { "en" };
+    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
-    let _ = std::fs::write(path, format!("lang={lang}\nserver={server}\n"));
+    let _ = std::fs::write(path, p.text());
 }
 
 // ------------------------------------------------------------------ updates and feedback
@@ -90,21 +132,10 @@ fn parse_version(s: &str) -> Option<(u32, u32, u32, u32)> {
     Some((a, b, c, beta))
 }
 
-/// The newest desktop release above `current`: (tag, page). Only a github.com page is ever offered.
-fn newer_release(releases: &Value, current: &str) -> Option<(String, String)> {
-    let mine = parse_version(current)?;
-    releases
-        .as_array()?
-        .iter()
-        .filter(|r| r["draft"] != true)
-        .filter_map(|r| {
-            let tag = r["tag_name"].as_str()?;
-            let url = r["html_url"].as_str()?;
-            let v = parse_version(tag.strip_prefix("desktop-v")?)?;
-            (v > mine && url.starts_with("https://github.com/lkaixian/laris/")).then(|| (v, tag.to_string(), url.to_string()))
-        })
-        .max()
-        .map(|(_, tag, url)| (tag, url))
+/// The newest desktop version the server hosts (`/download/latest.json`), if it is above `current`: (version, download page).
+fn newer_version(latest: &Value, server: &str, current: &str) -> Option<(String, String)> {
+    let version = latest["version"].as_str()?;
+    (parse_version(version)? > parse_version(current)?).then(|| (version.to_string(), format!("{server}/download")))
 }
 
 /// Carries the app version and operating system, nothing about the person or their data.
@@ -283,6 +314,49 @@ struct Session {
     form: Option<Form>,
     result: Option<Value>,
     status: String,
+    group: usize,
+    tabs: Vec<&'static str>,
+    filter: String,
+    palette: Option<Palette>,
+}
+
+/// The quick-open box (Ctrl+P). `commands` starts it in command mode (Ctrl+Shift+P).
+struct Palette {
+    query: String,
+    sel: usize,
+    commands: bool,
+}
+
+/// What the palette or a shortcut asks the app itself to do.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Cmd {
+    ToggleSidebar,
+    Theme(theme::Theme),
+    Zoom(i8),
+    Language,
+    SignOut,
+    About,
+    Feedback,
+}
+
+enum Entry {
+    Go(&'static str),
+    Do(Cmd),
+    Refresh,
+    CloseTab,
+}
+
+/// Case-blind "letters in order" match. Lower is better: a match that starts early and stays together wins.
+fn fuzzy(query: &str, text: &str) -> Option<usize> {
+    let (q, t): (Vec<char>, Vec<char>) = (query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect(), text.to_lowercase().chars().collect());
+    let (mut at, mut score, mut last) = (0, 0, None::<usize>);
+    for c in q {
+        let i = t[at..].iter().position(|x| *x == c)? + at;
+        score += last.map_or(i, |l| i - l - 1);
+        last = Some(i);
+        at = i + 1;
+    }
+    Some(score)
 }
 
 enum Ev {
@@ -358,7 +432,112 @@ impl Session {
             form: None,
             result: None,
             status: String::new(),
+            group: screen("home").group,
+            tabs: vec!["home"],
+            filter: String::new(),
+            palette: None,
         }
+    }
+
+    /// Every screen this person may open, then the commands, as (label, what it does).
+    fn entries(&self) -> Vec<(String, Entry)> {
+        let mut v: Vec<(String, Entry)> = visible(&self.me).map(|s| (format!("{}: {}", t(GROUPS[s.group]), t(s.title)), Entry::Go(s.id))).collect();
+        let c = |label: (&'static str, &'static str)| t(label).to_string();
+        v.push((c(("Refresh this screen", "Muat semula skrin ini")), Entry::Refresh));
+        v.push((c(("Close tab", "Tutup tab")), Entry::CloseTab));
+        v.push((c(("View: show or hide the side bar", "Lihat: tunjuk atau sembunyi bar sisi")), Entry::Do(Cmd::ToggleSidebar)));
+        for th in theme::ALL {
+            v.push((format!("{}: {}", t(("Colour theme", "Tema warna")), t(th.name())), Entry::Do(Cmd::Theme(th))));
+        }
+        v.push((c(("View: zoom in", "Lihat: zum masuk")), Entry::Do(Cmd::Zoom(1))));
+        v.push((c(("View: zoom out", "Lihat: zum keluar")), Entry::Do(Cmd::Zoom(-1))));
+        v.push((c(("View: reset zoom", "Lihat: set semula zum")), Entry::Do(Cmd::Zoom(0))));
+        v.push((c(("Language: English / Bahasa Melayu", "Bahasa: English / Bahasa Melayu")), Entry::Do(Cmd::Language)));
+        v.push((c(("Send feedback", "Hantar maklum balas")), Entry::Do(Cmd::Feedback)));
+        v.push((c(("About LARIS desktop", "Perihal LARIS desktop")), Entry::Do(Cmd::About)));
+        v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
+        v
+    }
+
+    fn go(&mut self, ctx: &egui::Context, id: &'static str) {
+        self.doc = None;
+        self.group = screen(id).group;
+        if !self.tabs.contains(&id) {
+            if self.tabs.len() >= 8 {
+                self.tabs.remove(0);
+            }
+            self.tabs.push(id);
+        }
+        self.page = Page::open(ctx, &self.client, screen(id));
+    }
+
+    fn close_tab(&mut self, ctx: &egui::Context, id: &'static str) {
+        let Some(i) = self.tabs.iter().position(|x| *x == id) else { return };
+        if self.tabs.len() == 1 {
+            return;
+        }
+        self.tabs.remove(i);
+        if self.page.screen.id == id {
+            let next = self.tabs[i.saturating_sub(1).min(self.tabs.len() - 1)];
+            self.go(ctx, next);
+        }
+    }
+
+    /// The quick-open box. Returns what to do when something is chosen.
+    fn palette_ui(&mut self, ctx: &egui::Context) -> Option<Entry> {
+        let mut chosen = None;
+        let all = self.entries();
+        let Some(p) = &mut self.palette else { return None };
+        let want: Vec<usize> = {
+            let q = p.query.trim_start_matches('>').trim();
+            let mut hits: Vec<(usize, usize)> = all
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, e))| p.commands || p.query.starts_with('>') || matches!(e, Entry::Go(_)))
+                .filter_map(|(i, (label, _))| fuzzy(q, label).map(|sc| (sc, i)))
+                .collect();
+            hits.sort();
+            hits.into_iter().take(12).map(|(_, i)| i).collect()
+        };
+        p.sel = p.sel.min(want.len().saturating_sub(1));
+        let (down, up, enter, esc) = ctx.input(|i| {
+            (i.key_pressed(egui::Key::ArrowDown), i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape))
+        });
+        if down && p.sel + 1 < want.len() {
+            p.sel += 1;
+        }
+        if up {
+            p.sel = p.sel.saturating_sub(1);
+        }
+        let mut close = esc;
+        #[allow(deprecated)]
+        egui::Area::new(egui::Id::new("palette")).anchor(egui::Align2::CENTER_TOP, [0.0, 56.0]).order(egui::Order::Foreground).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_width(560.0);
+                let hint = if p.commands { t(("Type a command", "Taip arahan")) } else { t(("Go to a screen (type > for commands)", "Pergi ke skrin (taip > untuk arahan)")) };
+                let r = ui.add(egui::TextEdit::singleline(&mut p.query).hint_text(hint).desired_width(f32::INFINITY));
+                r.request_focus();
+                for (n, i) in want.iter().enumerate() {
+                    if ui.selectable_label(n == p.sel, &all[*i].0).clicked() {
+                        p.sel = n;
+                        chosen = Some(*i);
+                    }
+                }
+                if want.is_empty() {
+                    ui.weak(t(("Nothing matches", "Tiada padanan")));
+                }
+            });
+        });
+        if enter {
+            chosen = want.get(p.sel).copied();
+        }
+        if chosen.is_some() || close {
+            close = true;
+        }
+        if close {
+            self.palette = None;
+        }
+        chosen.map(|i| all.into_iter().nth(i).unwrap().1)
     }
 
     fn reload(&mut self, ctx: &egui::Context) {
@@ -368,8 +547,33 @@ impl Session {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui) {
+    fn ui(&mut self, ui: &mut egui::Ui, sidebar: bool) -> Option<Cmd> {
         let ctx = ui.ctx().clone();
+        let mut cmd = None;
+        // shortcuts, as in VS Code: the longer combination is looked at first
+        let (cmd_palette, quick, toggle, close, refresh) = ctx.input_mut(|i| {
+            use egui::{Key, KeyboardShortcut as K, Modifiers as M};
+            (
+                i.consume_shortcut(&K::new(M::COMMAND | M::SHIFT, Key::P)),
+                i.consume_shortcut(&K::new(M::COMMAND, Key::P)),
+                i.consume_shortcut(&K::new(M::COMMAND, Key::B)),
+                i.consume_shortcut(&K::new(M::COMMAND, Key::W)),
+                i.consume_shortcut(&K::new(M::NONE, Key::F5)) | i.consume_shortcut(&K::new(M::COMMAND, Key::R)),
+            )
+        });
+        if cmd_palette || quick {
+            self.palette = Some(Palette { query: String::new(), sel: 0, commands: cmd_palette });
+        }
+        if toggle {
+            cmd = Some(Cmd::ToggleSidebar);
+        }
+        if close {
+            let id = self.page.screen.id;
+            self.close_tab(&ctx, id);
+        }
+        if refresh {
+            self.reload(&ctx);
+        }
         self.page.poll(&ctx, &self.client, &self.me);
         if let Some(d) = &mut self.doc {
             d.detail.poll();
@@ -378,13 +582,60 @@ impl Session {
         }
         let mut events = Vec::new();
 
-        egui::Panel::left("nav").resizable(false).default_size(210.0).show(ui, |ui| self.sidebar(ui, &mut events));
-        if !self.status.is_empty() {
-            egui::Panel::bottom("status").show(ui, |ui| {
-                ui.horizontal(|ui| {
+        let th = theme::current();
+        egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::accent(th)).inner_margin(egui::Margin::symmetric(8, 2))).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.visuals_mut().override_text_color = Some(egui::Color32::WHITE);
+                let role = self.me["role_name"].as_str().or(self.me["role"].as_str()).unwrap_or("");
+                ui.label(format!("{} - {} ({role})", self.me["org"]["name"].as_str().unwrap_or("LARIS"), self.me["name"].as_str().unwrap_or("")));
+                if !self.status.is_empty() {
+                    ui.label("|");
                     ui.label(&self.status);
-                    if ui.small_button("OK").clicked() {
+                    if ui.small_button("x").clicked() {
                         self.status.clear();
+                    }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(t(("Ctrl+P go to... | Ctrl+Shift+P commands", "Ctrl+P pergi ke... | Ctrl+Shift+P arahan")));
+                    ui.label("|");
+                    if ui.small_button(t(th.name())).clicked() {
+                        let next = theme::ALL[(theme::ALL.iter().position(|x| *x == th).unwrap_or(0) + 1) % theme::ALL.len()];
+                        cmd = Some(Cmd::Theme(next));
+                    }
+                });
+            });
+        });
+        egui::Panel::left("activity").resizable(false).default_size(44.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(4))).show(ui, |ui| {
+            for (g, title) in GROUPS.iter().enumerate() {
+                if visible(&self.me).all(|s| s.group != g) {
+                    continue;
+                }
+                let on = self.group == g;
+                let letter = t(*title).chars().next().unwrap_or('?').to_uppercase().to_string();
+                let b = egui::Button::new(egui::RichText::new(letter).strong().size(16.0)).min_size(egui::vec2(34.0, 34.0)).selected(on);
+                if ui.add(b).on_hover_text(t(*title)).clicked() {
+                    self.group = g;
+                    if !sidebar {
+                        cmd = Some(Cmd::ToggleSidebar);
+                    }
+                }
+            }
+        });
+        if sidebar {
+            egui::Panel::left("nav").resizable(true).default_size(220.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(8))).show(ui, |ui| self.sidebar(ui, &mut events));
+        }
+        if self.tabs.len() > 1 {
+            egui::Panel::top("tabs").frame(egui::Frame::new().fill(theme::sidebar_fill(th))).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for id in self.tabs.clone() {
+                        let on = self.page.screen.id == id;
+                        if ui.selectable_label(on, t(screen(id).title)).clicked() {
+                            events.push(Ev::Go(id));
+                        }
+                        if ui.small_button("x").on_hover_text(t(("Close tab (Ctrl+W)", "Tutup tab (Ctrl+W)"))).clicked() {
+                            self.close_tab(&ctx, id);
+                        }
+                        ui.add_space(6.0);
                     }
                 });
             });
@@ -404,10 +655,7 @@ impl Session {
 
         for ev in events {
             match ev {
-                Ev::Go(id) => {
-                    self.doc = None;
-                    self.page = Page::open(&ctx, &self.client, screen(id));
-                }
+                Ev::Go(id) => self.go(&ctx, id),
                 Ev::OpenDoc(id) => self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id)),
                 Ev::Do(click) => self.form = Some(Form::open(&ctx, &self.client, click)),
             }
@@ -457,28 +705,30 @@ impl Session {
                 self.result = None;
             }
         }
+        match self.palette_ui(&ctx) {
+            Some(Entry::Go(id)) => self.go(&ctx, id),
+            Some(Entry::Do(c)) => cmd = Some(c),
+            Some(Entry::Refresh) => self.reload(&ctx),
+            Some(Entry::CloseTab) => {
+                let id = self.page.screen.id;
+                self.close_tab(&ctx, id);
+            }
+            None => {}
+        }
+        cmd
     }
 
-    fn sidebar(&self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
-        ui.add_space(6.0);
-        ui.strong(self.me["org"]["name"].as_str().unwrap_or("LARIS"));
-        let role = self.me["role_name"].as_str().or(self.me["role"].as_str()).unwrap_or("");
-        ui.weak(format!("{} ({role})", self.me["name"].as_str().unwrap_or("")));
-        ui.separator();
+    fn sidebar(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
+        ui.strong(t(GROUPS[self.group]).to_uppercase());
+        ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text(t(("Filter screens", "Tapis skrin"))).desired_width(f32::INFINITY));
+        ui.add_space(4.0);
+        let q = self.filter.trim().to_string();
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
-            for (g, title) in GROUPS.iter().enumerate() {
-                let items: Vec<_> = visible(&self.me).filter(|s| s.group == g).collect();
-                if items.is_empty() {
-                    continue;
+            // a filter looks in every group; otherwise just the chosen one
+            for s in visible(&self.me).filter(|s| if q.is_empty() { s.group == self.group } else { fuzzy(&q, t(s.title)).is_some() }) {
+                if ui.selectable_label(self.page.screen.id == s.id, t(s.title)).clicked() {
+                    events.push(Ev::Go(s.id));
                 }
-                let current = self.page.screen.group == g;
-                egui::CollapsingHeader::new(t(*title)).id_salt(g).default_open(g == 0 || current).show(ui, |ui| {
-                    for s in items {
-                        if ui.selectable_label(self.page.screen.id == s.id, t(s.title)).clicked() {
-                            events.push(Ev::Go(s.id));
-                        }
-                    }
-                });
             }
         });
     }
@@ -805,43 +1055,138 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
 struct App {
     server: String,
     login: Login,
-    session: Option<Box<Session>>,
+    /// Every signed-in account, kept in memory only; `active` is the one on screen. Switching needs no password.
+    sessions: Vec<Box<Session>>,
+    active: usize,
+    /// Signing in to another account or business while the others stay open.
+    adding: bool,
+    /// Businesses seen for an email at sign-in, so they can be offered in the switcher: (user name, business id, business name).
+    known: Vec<(String, String, String)>,
     update: Load<Value>,
+    update_server: String,
     about: bool,
+    sidebar: bool,
 }
 
 impl App {
     fn new(ctx: &egui::Context) -> Self {
-        let server = load_server();
-        let update = Load::start(ctx, || {
-            Client::new("https://api.github.com".into())
-                .call("GET", "/repos/lkaixian/laris/releases?per_page=30", Body::None)
+        let prefs = load_prefs();
+        i18n::set_malay(prefs.malay);
+        theme::set(ctx, prefs.theme);
+        ctx.set_zoom_factor(prefs.zoom);
+        let server_for_update = api::base_url(&prefs.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
+        let update_server = server_for_update.clone();
+        let update = Load::start(ctx, move || {
+            Client::new(update_server.clone())
+                .call("GET", "/download/latest.json", Body::None)
                 .map(|r| r.json())
         });
         App {
-            server,
+            server: prefs.server,
+            sidebar: prefs.sidebar,
             login: Login::default(),
-            session: None,
+            sessions: Vec::new(),
+            active: 0,
+            adding: false,
+            known: Vec::new(),
             update,
+            update_server: server_for_update,
             about: false,
         }
     }
 
-    fn sign_out(&mut self, notice: &str) {
-        if let Some(s) = self.session.take() {
-            let c = s.client;
+    /// Signs out the account on screen (or `which`); the others stay open.
+    fn sign_out_at(&mut self, which: usize, notice: &str) {
+        if which < self.sessions.len() {
+            let c = self.sessions.remove(which).client;
             // best effort: the token is gone from this app either way
             if !c.expired.load(Ordering::Relaxed) {
                 std::thread::spawn(move || {
                     let _ = c.call("POST", "/api/logout", Body::Json(json!({})));
                 });
             }
+            self.active = if self.active > which || self.active >= self.sessions.len() { self.active.saturating_sub(1) } else { self.active };
         }
+        self.adding = false;
         self.login = Login {
             username: std::mem::take(&mut self.login.username),
             notice: notice.into(),
             ..Default::default()
         };
+    }
+
+    fn sign_out(&mut self, notice: &str) {
+        self.sign_out_at(self.active, notice);
+    }
+
+    /// Account and business switcher for the top bar. Returns true when a different session was picked or "add" was chosen.
+    fn switcher(&mut self, ui: &mut egui::Ui) {
+        let label = |s: &Session| format!("{} - {}", s.me["org"]["name"].as_str().unwrap_or("LARIS"), s.me["name"].as_str().unwrap_or(""));
+        let shown = if self.adding { t(("Signing in...", "Log masuk...")).to_string() } else { label(&self.sessions[self.active]) };
+        let mut pick = None;
+        let mut add = None;
+        egui::ComboBox::from_id_salt("accounts").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+            ui.weak(t(("Signed in", "Telah log masuk")));
+            for (i, s) in self.sessions.iter().enumerate() {
+                if ui.selectable_label(i == self.active && !self.adding, label(s)).clicked() {
+                    pick = Some(i);
+                }
+            }
+            // other businesses of an email that is already signed in: one click to the sign-in with that business chosen
+            let open: Vec<&str> = self.sessions.iter().filter_map(|s| s.me["org"]["name"].as_str()).collect();
+            let others: Vec<_> = self.known.iter().filter(|k| !open.contains(&k.2.as_str())).collect();
+            if !others.is_empty() {
+                ui.separator();
+                ui.weak(t(("Other businesses for your email", "Perniagaan lain untuk e-mel anda")));
+                for k in others {
+                    if ui.selectable_label(false, format!("{} ({})", k.2, k.0)).clicked() {
+                        add = Some((k.0.clone(), k.1.clone(), k.2.clone()));
+                    }
+                }
+            }
+            ui.separator();
+            if ui.selectable_label(false, t(("+ Add another account", "+ Tambah akaun lain"))).clicked() {
+                add = Some((String::new(), String::new(), String::new()));
+            }
+            if ui.selectable_label(false, t(("Sign out of this account", "Log keluar akaun ini"))).clicked() {
+                pick = Some(usize::MAX);
+            }
+        });
+        if let Some(i) = pick {
+            if i == usize::MAX {
+                self.sign_out("");
+            } else {
+                self.active = i;
+                self.adding = false;
+            }
+        }
+        if let Some((user, id, name)) = add {
+            self.adding = true;
+            self.login = Login { username: user, business: id.clone(), businesses: if id.is_empty() { Vec::new() } else { vec![(id, name)] }, ..Default::default() };
+        }
+    }
+
+    fn run(&mut self, ctx: &egui::Context, c: Cmd) {
+        match c {
+            Cmd::ToggleSidebar => self.sidebar = !self.sidebar,
+            Cmd::Theme(th) => theme::set(ctx, th),
+            Cmd::Zoom(0) => ctx.set_zoom_factor(1.0),
+            Cmd::Zoom(d) => ctx.set_zoom_factor((ctx.zoom_factor() + 0.1 * f32::from(d)).clamp(0.6, 2.0)),
+            Cmd::Language => i18n::set_malay(!i18n::malay()),
+            Cmd::SignOut => {
+                self.sign_out("");
+                return;
+            }
+            Cmd::About => {
+                self.about = true;
+                return;
+            }
+            Cmd::Feedback => {
+                open(ctx, feedback_url());
+                return;
+            }
+        }
+        save_prefs(ctx, &self.server, self.sidebar);
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
@@ -854,15 +1199,16 @@ impl App {
                     .background_color(egui::Color32::from_rgb(255, 196, 0)),
             );
             ui.weak(VERSION);
-            if let Some((tag, url)) = self.update.ok().and_then(|r| newer_release(r, VERSION)) {
+            if let Some((tag, url)) = self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
                 if ui.link(format!("{} {tag} - {}", t(("New beta", "Beta baharu")), t(("download", "muat turun")))).clicked() {
                     open(ui.ctx(), url);
                 }
             }
+            if !self.sessions.is_empty() {
+                ui.separator();
+                self.switcher(ui);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.session.is_some() && ui.button(t(("Sign out", "Log keluar"))).clicked() {
-                    self.sign_out("");
-                }
                 if ui.button(t(("About", "Perihal"))).clicked() {
                     self.about = true;
                 }
@@ -873,7 +1219,7 @@ impl App {
                 for (on, name) in [(true, "BM"), (false, "EN")] {
                     if ui.selectable_label(ms == on, name).clicked() && ms != on {
                         i18n::set_malay(on);
-                        save_prefs(&self.server);
+                        save_prefs(ui.ctx(), &self.server, self.sidebar);
                     }
                 }
             });
@@ -885,10 +1231,12 @@ impl App {
         if self.login.pending.poll() {
             match self.login.pending.val.take() {
                 Some(Ok((client, me))) => {
-                    save_prefs(&self.server);
+                    save_prefs(&ctx, &self.server, self.sidebar);
                     self.login.password.clear();
                     self.login.code.clear();
-                    self.session = Some(Box::new(Session::new(&ctx, client, me)));
+                    self.sessions.push(Box::new(Session::new(&ctx, client, me)));
+                    self.active = self.sessions.len() - 1;
+                    self.adding = false;
                     return;
                 }
                 Some(Err(e)) => {
@@ -899,6 +1247,12 @@ impl App {
                                 .as_array()
                                 .map(|a| a.iter().map(|b| (view::plain(&b["id"]), view::plain(&b["name"]))).collect())
                                 .unwrap_or_default();
+                            for (id, name) in &self.login.businesses {
+                                let k = (self.login.username.trim().to_string(), id.clone(), name.clone());
+                                if !self.known.contains(&k) {
+                                    self.known.push(k);
+                                }
+                            }
                         }
                         _ => {}
                     }
@@ -949,6 +1303,9 @@ impl App {
                 if busy {
                     ui.spinner();
                 }
+                if !self.sessions.is_empty() && ui.button(t(("Cancel", "Batal"))).clicked() {
+                    self.adding = false;
+                }
                 if !l.notice.is_empty() {
                     ui.colored_label(ui.visuals().warn_fg_color, &l.notice);
                 }
@@ -980,14 +1337,16 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.update.poll(); // a failed check shows nothing
-        if self.session.as_ref().is_some_and(|s| s.client.expired.load(Ordering::Relaxed)) {
-            self.sign_out(t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
+        if let Some(i) = self.sessions.iter().position(|s| s.client.expired.load(Ordering::Relaxed)) {
+            self.sign_out_at(i, t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
         }
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
-        match &mut self.session {
-            Some(s) => s.ui(ui),
-            None => {
-                egui::CentralPanel::default().show(ui, |ui| self.login_screen(ui));
+        if self.sessions.is_empty() || self.adding {
+            egui::CentralPanel::default().show(ui, |ui| self.login_screen(ui));
+        } else {
+            let (sidebar, i) = (self.sidebar, self.active);
+            if let Some(c) = self.sessions[i].ui(ui, sidebar) {
+                self.run(ui.ctx(), c);
             }
         }
         if self.about {
@@ -1002,16 +1361,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn quick_open_matching_and_saved_preferences() {
+        assert!(fuzzy("qte", "Quotes and documents").is_some());
+        assert!(fuzzy("xyz", "Quotes").is_none());
+        assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
+        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false };
+        assert_eq!(Prefs::parse(&p.text()), p);
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Dark, zoom: 1.0, sidebar: true });
+    }
+
+    #[test]
     fn updates_and_feedback() {
-        let r = json!([
-            {"tag_name": "v9.9.9", "html_url": "https://github.com/lkaixian/laris/releases/tag/v9.9.9"},
-            {"tag_name": "desktop-v0.1.0-beta.2", "html_url": "https://github.com/lkaixian/laris/releases/tag/b2"},
-            {"tag_name": "desktop-v0.1.0-beta.10", "html_url": "https://github.com/lkaixian/laris/releases/tag/b10"},
-            {"tag_name": "desktop-v0.3.0", "html_url": "https://evil.example/x"},
-        ]);
-        assert_eq!(newer_release(&r, "0.1.0-beta.1").unwrap().0, "desktop-v0.1.0-beta.10");
-        assert!(newer_release(&r, "0.1.0").is_none());
-        assert!(newer_release(&json!({"message": "rate limited"}), VERSION).is_none());
+        let at = |v: &str| newer_version(&json!({ "version": v }), "https://laris.larmkx.com", "0.1.0-beta.1");
+        assert_eq!(at("0.1.0-beta.10").unwrap().1, "https://laris.larmkx.com/download");
+        assert!(at("0.1.0-beta.1").is_none() && at("0.0.9").is_none());
+        assert!(newer_version(&json!({ "version": null, "files": [] }), "x", VERSION).is_none());
+        assert!(newer_version(&json!({}), "x", VERSION).is_none());
         assert!(parse_version(VERSION).is_some());
         assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
     }
@@ -1033,7 +1398,7 @@ mod tests {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
             ..Default::default()
         };
-        let mut out = ctx.run_ui(input, |ui| s.ui(ui));
+        let mut out = ctx.run_ui(input, |ui| { s.ui(ui, true); });
         out.textures_delta.clear();
     }
 

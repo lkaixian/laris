@@ -206,7 +206,7 @@ def test_public_status_page_says_only_working_or_not(env):
     statuspage.sample(t - timedelta(minutes=30))
     statuspage.sample(t)  # 30 minutes with no sample: recorded as an outage
     r = env.c.get("/status")
-    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text
+    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text and "Back to LARIS" in r.text
 
 
 def test_two_step_sign_in(env, monkeypatch):
@@ -244,3 +244,36 @@ def test_ip_allowlist_limits_signed_in_use(env, monkeypatch):
     err(e.c.get("/api/jobs", headers=e.O), 403, "ip_blocked")
     monkeypatch.setenv("IP_ALLOWLIST_OFF", "1")
     assert e.c.get("/api/jobs", headers=e.O).status_code == 200
+
+def test_public_privacy_page(env):
+    r = env.c.get("/privacy")
+    assert r.status_code == 200 and "LARIS privacy policy" in r.text and "Personal Data Protection Act" in r.text and "Back to LARIS" in r.text and "Transfers outside Malaysia" in r.text
+
+def test_public_terms_and_data_deletion_pages(env):
+    assert "Limit of liability" in env.c.get("/terms").text
+    r = env.c.get("/data-deletion")
+    assert r.status_code == 200 and "Delete your data" in r.text and "21 days" in r.text and "Back to LARIS" in r.text
+
+
+def test_download_page_lists_only_github_release_files(env):
+    from src import downloadpage as d
+    assert "No download is published yet" in d.render([])
+    html = d.render([{"tag_name": "desktop-v0.1.0-beta.2", "prerelease": True, "assets": [
+        {"name": "laris-desktop-linux-x86_64.tar.gz", "size": 5242880, "browser_download_url": "https://github.com/lkaixian/laris/releases/download/x/a.tar.gz"},
+        {"name": "evil.exe", "size": 1, "browser_download_url": "https://evil.example/evil.exe"}]}])
+    assert "0.1.0-beta.2 (beta)" in html and "a.tar.gz" in html and "5.0 MB" in html and "evil" not in html
+    assert env.c.get("/download").status_code == 200
+
+
+def test_downloads_are_served_only_from_the_manifest(env, tmp_path, monkeypatch):
+    import json
+    from src import downloadpage as d
+    monkeypatch.setattr(d, "DIR", tmp_path)
+    assert env.c.get("/download/latest.json").json()["files"] == []
+    (tmp_path / "a.tar.gz").write_bytes(b"x" * 10)
+    (tmp_path / "secret.txt").write_text("no")
+    (tmp_path / "latest.json").write_text(json.dumps({"tag": "desktop-v1.0.0", "version": "1.0.0", "files": [{"name": "a.tar.gz", "size": 10, "sha256": "ab" * 32}]}))
+    assert env.c.get("/download/files/a.tar.gz").content == b"x" * 10
+    assert env.c.get("/download/files/secret.txt").status_code == 404 and env.c.get("/download/files/..%2Fsecret.txt").text != "no"
+    assert env.c.get("/download/latest.json").json()["version"] == "1.0.0"
+    assert "Hosted on this server" in env.c.get("/download").text and "/download/files/a.tar.gz" in env.c.get("/download").text

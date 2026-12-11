@@ -162,11 +162,11 @@ def test_status_page_shows_a_hung_or_failing_scheduler(env, monkeypatch):
     monkeypatch.setattr(scheduler, "last_run", {"at": None, "ok": None, "errors": 0, "last_error": None})
     monkeypatch.setattr(scheduler, "started_at", now)
     page = lambda: env.c.get("/status").text
-    assert "Background tasks</td><td>Working" in page()  # just started
+    assert "Background tasks</b><span>Working" in page()  # just started
     monkeypatch.setattr(scheduler, "started_at", now - timedelta(hours=2))  # the first pass never finished
-    assert "Background tasks</td><td>Problem" in page()
+    assert "Background tasks</b><span>Problem" in page()
     scheduler.last_run.update(at=now.isoformat(), ok=True)
-    assert "Background tasks</td><td>Working" in page()
+    assert "Background tasks</b><span>Working" in page()
     monkeypatch.setenv("DATABASE_URL", "postgresql://x:x@127.0.0.1:1/x")  # a pass that cannot start
     with pytest.raises(Exception):
         scheduler.run_once()

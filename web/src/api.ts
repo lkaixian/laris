@@ -351,7 +351,7 @@ export const api = <T,>(method: Method, path: string, body?: unknown, opts?: Req
 
 // ---- Telegram bot settings (GET/POST /settings/telegram/bot-settings). days: ISO weekdays, 1 = Monday ... 7 = Sunday.
 export interface BotSettingsView {
-  welcome: string; help: string; language: 'auto' | 'en' | 'ms'; quick_replies: string[]; reactions: boolean
+  welcome: string; help: string; language: 'auto' | 'en' | 'ms' | 'zh' | 'ta'; quick_replies: string[]; reactions: boolean
   after_hours: { enabled: boolean; message: string; open: string; close: string; days: number[] }
   defaults: { welcome: string; help: string; after_hours_message: string }
 }

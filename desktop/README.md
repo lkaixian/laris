@@ -1,6 +1,6 @@
-# LARIS desktop (Windows, beta)
+# LARIS desktop (Windows and Linux, beta)
 
-A native client (Rust, egui, no web view) for the LARIS REST API. Windows x86_64 only. English and Malay.
+A native client (Rust, egui, no web view) for the LARIS REST API. Windows and Linux, x86_64 only (no ARM). English and Malay.
 
 ## Run
 
@@ -8,15 +8,32 @@ Start `laris-desktop.exe`. The server defaults to `https://laris.larmkx.com` and
 
 The sign-in token is kept in memory only: closing the app signs you out of it. The only file it writes by itself is `%APPDATA%\laris-desktop\prefs.txt` (language and server address). Exports go where you choose in the save dialog. On start it asks GitHub whether a newer `desktop-v*` release exists and shows a link; it never downloads or runs anything.
 
+## Using it (like a code editor)
+
+| Do this | To |
+|---|---|
+| `Ctrl+P` | go to any screen by typing a few letters |
+| `Ctrl+Shift+P` (or type `>` in the box) | run a command: theme, zoom, language, sign out, feedback |
+| `Ctrl+B` | show or hide the side bar |
+| `Ctrl+W` | close the current tab (screens you open stay as tabs) |
+| `F5` or `Ctrl+R` | refresh the screen |
+| `Ctrl` + `+` / `-` | zoom |
+
+The strip on the far left switches between groups of screens; the side bar lists them and has a filter. The bar at the bottom shows who is signed in and the colour theme (Dark, Light, High contrast; click to change). Theme, zoom, language, server and side bar are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
+
+## Linux
+
+Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It needs a desktop with X11 or Wayland, GTK 3 (for the open and save dialogs) and OpenSSL 3 (on Debian and Ubuntu: `sudo apt install libgtk-3-0 libssl3`). To show Chinese and Tamil customer names, install Noto fonts (`fonts-noto-cjk`).
+
 ## Build and release
 
     cd desktop
     cargo test
     cargo build --release      # target/release/laris-desktop.exe
 
-Needs Rust and the Microsoft C++ build tools. Run cargo from PowerShell: in Git Bash, Git's `link.exe` hides the MSVC one.
+On Windows it needs Rust and the Microsoft C++ build tools; run cargo from PowerShell, because in Git Bash Git's `link.exe` hides the MSVC one. On Linux, install `pkg-config libssl-dev libgtk-3-dev libxkbcommon-dev libwayland-dev` first.
 
-The `desktop` GitHub Actions workflow tests and builds on every change and uploads the exe and zip. Pushing a tag `desktop-v<version in Cargo.toml>` also publishes them as a GitHub pre-release.
+The `desktop` GitHub Actions workflow tests and builds on every change and uploads the Windows exe and zip and the Linux tar.gz. Pushing a tag `desktop-v<version in Cargo.toml>` also publishes them as a GitHub pre-release.
 
 ## How it is put together
 

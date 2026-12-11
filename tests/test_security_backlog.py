@@ -10,7 +10,7 @@ import httpx
 import pytest
 import yaml
 
-from src import auth, logsetup, outbound, pipeline, scheduler
+from src import auth, db, logsetup, ocr, outbound, pipeline, scheduler
 from src.api import signup
 from support.fixtures import env, pg_url  # noqa: F401
 
@@ -167,3 +167,17 @@ def test_status_page_shows_a_hung_or_failing_scheduler(env, monkeypatch):
     with pytest.raises(Exception):
         scheduler.run_once()
     assert scheduler.status()["ok"] is False
+
+
+def test_at_most_two_ocr_runs_at_once(monkeypatch):
+    fake, peak = peak_concurrency(lambda: [])
+    monkeypatch.setattr(ocr, "_paddle", fake)
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(ocr.ocr_image, [b""] * 6))
+    assert peak[0] == 2
+
+
+def test_every_transaction_has_lock_and_statement_timeouts(env):
+    with db.tx(tenant=db.ALL_TENANTS) as c:
+        got = c.execute("select current_setting('lock_timeout') l, current_setting('statement_timeout') s").fetchone()
+    assert got == {"l": "10s", "s": "1min"}

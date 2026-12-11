@@ -19,6 +19,7 @@ def url() -> str:
 
 
 ALL_TENANTS = "*"
+LOCK_TIMEOUT, STATEMENT_TIMEOUT = "10s", "60s"  # per transaction; schema setup and backups use their own connections
 
 
 @contextmanager
@@ -27,8 +28,10 @@ def tx(role="staff", actor="", tenant="", timeout=15):
     A call that names no tenant sees no tenant rows (db/rls.sql); work that crosses tenants on purpose passes ALL_TENANTS,
     and request code narrows it once the user is known."""
     with psycopg.connect(url(), row_factory=dict_row, prepare_threshold=None, connect_timeout=timeout) as conn:
-        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true)",
-                     (role, str(actor or ""), str(tenant)))
+        # the two timeouts: a statement stuck on a lock or running away gives up (503) instead of holding its connection for good
+        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true),"
+                     " set_config('lock_timeout', %s, true), set_config('statement_timeout', %s, true)",
+                     (role, str(actor or ""), str(tenant), LOCK_TIMEOUT, STATEMENT_TIMEOUT))
         yield conn
 
 

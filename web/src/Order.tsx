@@ -7,7 +7,7 @@ import { useToast } from './Toast'
 import { BuyLane } from './BuyLane'
 import { PayQrCard } from './DuitNow'
 import { EinvoiceOrderCard } from './Einvoice'
-import { DeliveryProof, JobComments, JobReturns } from './JobExtras'
+import { DeliveryProof, JobComments, JobMaterials, JobReturns } from './JobExtras'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
 
@@ -24,7 +24,7 @@ interface DepLink { status: 'open' | 'paid' | 'expired' | 'failed'; amount: stri
 interface Sent { status: 'sent' | 'failed' | 'skipped'; detail: string | null; at: string }
 interface Chain {
   deposit_link?: DepLink | null; stripe_on?: boolean; sent?: Record<string, Sent>
-  job: { id: string; title: string; quote_id: string | null; customer: string | null; quote_deposit_pct: string | null }
+  job: { id: string; title: string; quote_id: string | null; status: string; customer: string | null; quote_deposit_pct: string | null }
   total: string | null; paid: string; balance: string | null; credited?: string; deposit: { pct: string; amount: string; paid: string } | null; stage: Stage; overdue: string | null
   delivery: { lines: { no: number; ordered: string; issued: string; signed: string }[]; complete: boolean }
   delivery_orders: DO[]; problems: { doc_no: string; note: string; at: string }[]
@@ -343,6 +343,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
           {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}
           {owner && <EinvoiceOrderCard docs={c.documents.filter(d => (d.kind === 'invoice' || d.kind === 'credit_note') && d.status !== 'void')} />}
           <DeliveryProof jobId={c.job.id} orders={c.documents.filter(d => d.kind === 'delivery_order' && d.status !== 'void')} />
+          <JobMaterials jobId={c.job.id} stamp={c.job.status} />
           <JobReturns jobId={c.job.id} />
           <JobComments jobId={c.job.id} />
           {(linked.length > 0 || c.job.quote_id) && <section aria-label={TT('linked')} className="card mb-4 grid gap-2"><h2 className="text-lg font-semibold">{TT('linked')}</h2>

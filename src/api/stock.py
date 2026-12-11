@@ -242,3 +242,12 @@ def approve_reorder(item_id: UUID, body: Reorder, ctx: Ctx = Depends(write_ctx))
                      (doc["id"], ctx.tenant_id, item_id, per))
     audit(ctx, "stock_items", item_id, f"reorder approved: {doc['doc_no']}")
     return reply(ctx, {"id": doc["id"], "doc_no": doc["doc_no"]}, 201)
+
+
+@r.get("/jobs/{job_id}")
+def job_materials(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    """What this order's bill of materials holds or has taken from stock."""
+    if not ctx.conn.execute("select 1 from jobs where id=%s and tenant_id=%s", (job_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "no such order")
+    return reply(ctx, ctx.conn.execute("""select i.name, i.uom, v.qty, v.state, v.short from stock_reservations v join stock_items i on i.id = v.stock_item_id
+                                          join jobs j on j.quote_id = v.document_id where j.id=%s and v.tenant_id=%s order by i.name""", (job_id, ctx.tenant_id)).fetchall())

@@ -358,3 +358,7 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 ## Stock reservation
 
 No new route. Database triggers on `documents.status` and `chain_docs.status`. `GET /api/stock` items carry `reserved` and `available` (= on_hand - reserved); reorder suggestions use `available`.
+
+## BOM material deduction
+
+`GET /api/stock/jobs/{job_id}` -> `[{name, uom, qty, state: held|used|released, short}]`. Deduction is a database trigger on `jobs.status`.

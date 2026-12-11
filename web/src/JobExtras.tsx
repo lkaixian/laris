@@ -8,6 +8,9 @@ import type { Text } from './i18n'
 // Extra cards on an order page (src/api/ops.py): team comments.
 const S = {
   comments: { en: 'Team comments', ms: 'Komen pasukan', zh: '团队备注', ta: 'குழு கருத்துகள்' },
+  materials: { en: 'Materials from stock', ms: 'Bahan daripada stok', zh: '库存用料', ta: 'இருப்பிலிருந்து பொருட்கள்' },
+  held: { en: 'Reserved', ms: 'Ditempah', zh: '已预留', ta: 'ஒதுக்கப்பட்டது' }, used: { en: 'Taken from stock', ms: 'Dikeluarkan', zh: '已领料', ta: 'எடுக்கப்பட்டது' },
+  released: { en: 'Released', ms: 'Dilepaskan', zh: '已释放', ta: 'விடுவிக்கப்பட்டது' }, short: { en: 'Short', ms: 'Kurang', zh: '缺料', ta: 'பற்றாக்குறை' },
   write: { en: 'Add a comment', ms: 'Tambah komen', zh: '添加备注', ta: 'கருத்து சேர்' }, add: { en: 'Add', ms: 'Tambah', zh: '添加', ta: 'சேர்' },
 } satisfies Record<string, Text>
 
@@ -100,6 +103,20 @@ export function JobReturns({ jobId }: { jobId: string }) {
         <input className="input min-w-0 flex-1" required maxLength={500} aria-label={t(R.why)} placeholder={t(R.why)} value={reason} onChange={e => setReason(e.target.value)} />
         <button type="submit" className="btn">{t(R.add)}</button>
       </form>}
+    </section>
+  )
+}
+
+// `stamp` changes with the order's status, so the card reloads when work starts and the materials are taken.
+export function JobMaterials({ jobId, stamp }: { jobId: string; stamp: string }) {
+  useLang()
+  const s = useFetch<{ name: string; uom: string; qty: string; state: 'held' | 'used' | 'released'; short: string }[]>(MOCK ? null : `/stock/jobs/${jobId}?v=${stamp}`)
+  if (!s.data?.length) return null
+  return (
+    <section className="card mb-4 grid gap-2" aria-label={t(S.materials)}>
+      <h2 className="text-lg font-semibold">{t(S.materials)}</h2>
+      <ul className="grid gap-1 text-sm">{s.data.map(m => <li key={m.name} className="flex flex-wrap gap-2"><span className="font-semibold">{m.name}</span>
+        <span className="tabular-nums">{Number(m.qty)} {m.uom}</span><span className="text-muted">{t(S[m.state])}</span>{Number(m.short) > 0 && <span className="font-semibold">{t(S.short)}: {Number(m.short)} {m.uom}</span>}</li>)}</ul>
     </section>
   )
 }

@@ -113,3 +113,24 @@ def test_approving_a_quote_reserves_and_cancelling_releases(env):
     assert D(x["reserved"]) == 2 * need and D(x["available"]) == D("0.1") - 2 * need and D(x["on_hand"]) == D("0.1")
     status(e, a, "cancelled")
     assert D(stock(e, iid)["reserved"]) == need
+
+
+def test_starting_the_job_takes_the_materials_once_oldest_first(env):
+    e = env
+    e.stock_costs()
+    iid = new_item(e, "pla_1kg_black")
+    box = new_item(e, "packaging_box", "pcs")
+    move(e, iid, "receive", "0.3", batch="late", expires_on="2030-01-01")
+    move(e, iid, "receive", "0.3", batch="soon", expires_on="2029-01-01")
+    move(e, iid, "receive", "9", batch="old", expires_on="2020-01-01")
+    doc = quote(e)  # 10 parts: 0.5 kg and 10 boxes, none of the boxes on the shelf
+    status(e, doc, "approved")
+    job = e.sql("insert into jobs(tenant_id, quote_id) select tenant_id, id from documents where id=%s returning id", (doc,))[0]["id"]
+    for to in ("doing", "todo", "doing", "done"):
+        r = e.c.post(f"/api/jobs/{job}", json={"status": to}, headers=e.O)
+        assert r.status_code == 200, r.text
+    x = stock(e, iid)
+    assert D(x["reserved"]) == 0 and [(l["batch"], D(l["qty"])) for l in x["lots"]] == [("old", D(9)), ("late", D("0.1"))]
+    assert D(stock(e, box)["on_hand"]) == 0
+    got = {m["uom"]: (m["state"], D(m["qty"]), D(m["short"])) for m in e.c.get(f"/api/stock/jobs/{job}", headers=e.S).json()}
+    assert got == {"kg": ("used", D("0.5"), D(0)), "pcs": ("used", D(10), D(10))}

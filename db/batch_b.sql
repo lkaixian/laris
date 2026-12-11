@@ -162,6 +162,40 @@ END $$;
 DROP TRIGGER IF EXISTS chain_docs_stock ON chain_docs;
 CREATE TRIGGER chain_docs_stock AFTER UPDATE OF status ON chain_docs FOR EACH ROW EXECUTE FUNCTION stock_on_order_cancel();
 
+-- Deduction: when work on an order starts (or it is finished without that step) its bill of materials comes off the shelf, once:
+-- first to expire first, expired batches left alone. A shortage never stops the work: what was not there is recorded as `short`.
+CREATE OR REPLACE FUNCTION stock_on_job_start() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record; l record; res stock_reservations; take numeric(14,3); rest numeric(14,3);
+        today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+        actor uuid := (SELECT id FROM users WHERE id::text = current_setting('laris.actor', true));
+BEGIN
+  IF NEW.status::text NOT IN ('doing','done') OR OLD.status::text IN ('doing','done') OR NEW.quote_id IS NULL THEN RETURN NULL; END IF;
+  FOR r IN SELECT s.id, round(sum(d.qty * b.qty_consumed), 3) AS need
+             FROM document_lines d JOIN line_cost_basis b ON b.out_line_id = d.id JOIN cost_items c ON c.id = b.cost_item_id
+             JOIN stock_items s ON s.tenant_id = NEW.tenant_id AND s.item_key = c.item_key
+            WHERE d.document_id = NEW.quote_id AND NOT d.is_header AND d.qty > 0
+            GROUP BY s.id HAVING round(sum(d.qty * b.qty_consumed), 3) > 0 ORDER BY s.id LOOP
+    PERFORM 1 FROM stock_items WHERE id = r.id FOR UPDATE;
+    SELECT * INTO res FROM stock_reservations WHERE document_id = NEW.quote_id AND stock_item_id = r.id FOR UPDATE;
+    CONTINUE WHEN res.state = 'used';
+    rest := r.need;
+    FOR l IN SELECT location_id, batch, qty FROM stock_lots WHERE stock_item_id = r.id AND qty > 0 AND (expires_on IS NULL OR expires_on >= today)
+              ORDER BY expires_on NULLS LAST, location_id, batch FOR UPDATE LOOP
+      EXIT WHEN rest <= 0;
+      take := least(rest, l.qty);
+      INSERT INTO stock_moves(tenant_id, stock_item_id, location_id, batch, qty, kind, job_id, created_by)
+      VALUES (NEW.tenant_id, r.id, l.location_id, l.batch, -take, 'bom', NEW.id, actor);
+      rest := rest - take;
+    END LOOP;
+    IF res.state = 'held' THEN UPDATE stock_items SET reserved = reserved - res.qty WHERE id = r.id; END IF;
+    INSERT INTO stock_reservations(tenant_id, document_id, stock_item_id, qty, state, short) VALUES (NEW.tenant_id, NEW.quote_id, r.id, r.need, 'used', rest)
+      ON CONFLICT (document_id, stock_item_id) DO UPDATE SET qty = excluded.qty, state = 'used', short = excluded.short;
+  END LOOP;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS jobs_stock ON jobs;
+CREATE TRIGGER jobs_stock AFTER UPDATE OF status ON jobs FOR EACH ROW EXECUTE FUNCTION stock_on_job_start();
+
 DO $$
 DECLARE t text;
 BEGIN

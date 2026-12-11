@@ -986,7 +986,7 @@ def test_customer_yes_is_recorded_not_acted_on(env, monkeypatch):
     assert tr(e, d, "approved").status_code == 200 and tr(e, d, "sent").status_code == 200
     n_enq = e.sql("select count(*) n from enquiries")[0]["n"]
     assert wa_post(e, wa_msg(id="wamid.yes", type="text", text={"body": "ok boleh"})).status_code == 200
-    assert "will confirm" in e.svc.sent[-1][2] and e.sql("select count(*) n from enquiries")[0]["n"] == n_enq  # no new enquiry
+    assert "akan sahkan" in e.svc.sent[-1][2] and e.sql("select count(*) n from enquiries")[0]["n"] == n_enq  # no new enquiry; a Malay customer gets Malay
     assert e.sql("select status from documents where id=%s", (d,))[0]["status"] == "sent"  # still the owner's call
     for who in (e.O, e.S):
         reps = e.c.get("/api/dashboard", headers=who).json()["customer_replies"]

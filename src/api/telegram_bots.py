@@ -272,7 +272,7 @@ class AfterHoursIn(BaseModel, extra="forbid"):
 class BotSettingsIn(BaseModel, extra="forbid"):
     welcome: _txt(600) | None = None
     help: _txt(1000) | None = None
-    language: Literal["auto", "en", "ms"] | None = None
+    language: Literal["auto", "en", "ms", "zh", "ta"] | None = None
     quick_replies: Annotated[list[_txt(40, 1)], Field(max_length=4)] | None = None
     after_hours: AfterHoursIn | None = None
     reactions: bool | None = None

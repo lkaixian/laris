@@ -13,7 +13,7 @@ const DAYS: Text[] = [
   { en: 'Friday', ms: 'Jumaat', zh: '星期五', ta: 'வெள்ளி' }, { en: 'Saturday', ms: 'Sabtu', zh: '星期六', ta: 'சனி' },
   { en: 'Sunday', ms: 'Ahad', zh: '星期日', ta: 'ஞாயிறு' },
 ]
-const LANGS: [Form['language'], Text][] = [['auto', { en: "Detect from the customer's message", ms: 'Kesan daripada mesej pelanggan', zh: '根据客户的消息自动识别', ta: 'வாடிக்கையாளர் செய்தியிலிருந்து கண்டறி' }], ['en', { en: 'English', ms: 'English', zh: 'English', ta: 'English' }], ['ms', { en: 'Bahasa Melayu', ms: 'Bahasa Melayu', zh: 'Bahasa Melayu', ta: 'Bahasa Melayu' }]]
+const LANGS: [Form['language'], Text][] = [['auto', { en: "Detect from the customer's message", ms: 'Kesan daripada mesej pelanggan', zh: '根据客户的消息自动识别', ta: 'வாடிக்கையாளர் செய்தியிலிருந்து கண்டறி' }], ['en', { en: 'English', ms: 'English', zh: 'English', ta: 'English' }], ['ms', { en: 'Bahasa Melayu', ms: 'Bahasa Melayu', zh: 'Bahasa Melayu', ta: 'Bahasa Melayu' }], ['zh', { en: '中文', ms: '中文', zh: '中文', ta: '中文' }], ['ta', { en: 'தமிழ்', ms: 'தமிழ்', zh: 'தமிழ்', ta: 'தமிழ்' }]]
 const DEF: Text = { en: 'Use the default', ms: 'Guna nilai lalai', zh: '使用默认值', ta: 'இயல்புநிலையைப் பயன்படுத்து' }
 const EMPTY: Text = { en: '(empty)', ms: '(kosong)', zh: '（空）', ta: '(காலி)' }
 const MAX = { welcome: 600, help: 1000, after_hours: 300 }

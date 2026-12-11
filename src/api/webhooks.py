@@ -265,7 +265,7 @@ def _handle(conn, s, m):
     if tid is None:  # fail closed: no reply, no processing, no number or text in the log; 200 so the provider does not retry
         log.warning("inbound from %s dropped: %s", _h(digits), why)
         return None
-    cfg = bot_settings(conn, tid) if m.channel == "telegram" else {**NO_ROW, "language": "en"}  # the customisation is for the Telegram bots only
+    cfg = bot_settings(conn, tid) if m.channel == "telegram" else NO_ROW  # the customisation is for the Telegram bots only; WhatsApp follows the customer's language
     if m.text and not m.media_kind and (cmd := HELP_CMD.match(m.text)):  # /start and /help: no record, no model call
         start, lang = cmd.group(1).lower() == "start", _lang(cfg, None)
         out = Reply(cfg["welcome" if start else "help"] or T[lang]["welcome" if start else "help"])

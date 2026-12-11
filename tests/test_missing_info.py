@@ -86,3 +86,16 @@ def test_staff_drafting_from_the_inbox_is_told_what_to_ask(env):
     assert r.status_code == 422, r.text
     err = r.json()["error"]
     assert err["code"] == "missing_info" and "Banner" in err["message"] and err["missing"] == [{"item_key": "area_banner", "name": "Banner", "needs": "size"}]
+
+
+def test_a_chinese_customer_on_whatsapp_is_asked_in_chinese(env, monkeypatch):
+    e = env
+    setup(e, monkeypatch)
+    e.ai.payload = {"items": [BARE]}
+    say(e, "wamid.d1", "我要两张横幅")
+    body = e.svc.sent[-1][2]
+    assert "Banner" in body and "宽度" in body and "4 x 2 ft" in body
+    say(e, "wamid.d2", "hello")
+    e.ai.payload = {"items": [SIZED]}
+    say(e, "wamid.d3", "4 x 2 ft")
+    assert "Thanks, we received your enquiry" in e.svc.sent[-1][2]  # an English answer gets an English reply

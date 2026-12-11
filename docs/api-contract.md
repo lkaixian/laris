@@ -398,3 +398,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Customer account page with reorder
 
 `GET|POST|DELETE /api/contacts/{id}/account-link` (manage_contacts). `GET /api/public/account/{token}` -> `{business, name, orders[], invoices[{doc_no,total,issued_on}]}`; `POST .../orders/{job_id}/reorder` (201, or 200 when a draft already waits). `GET /api/reorder-requests` (manage_contacts).
+
+## Appointment booking
+
+`GET /api/booking` (manage_contacts); `PUT /api/settings/booking {enabled}` (owner); `POST /api/booking/slots {starts_at, minutes, weeks?}`, `POST .../{id}/free`, `DELETE .../{id}`. `GET /api/public/book/{slug}` -> free times only; `POST /api/public/book/{slug}/{slot_id} {name, phone?, email?, note?}`.

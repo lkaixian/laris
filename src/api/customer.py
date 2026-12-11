@@ -7,10 +7,12 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 
 from .. import auth, db, pipeline
 from ..errors import ApiError
-from .deps import JR, Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
+from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .inbox import EMAIL, PHONE
 
 r = APIRouter(prefix="/api")
 LINK_DAYS = 90
@@ -181,4 +183,123 @@ def reorder(token: str, job_id: UUID, request: Request):
             c.execute("""insert into line_cost_basis(out_line_id,cost_item_id,qty_consumed,cost_snapshot)
                          select %s,cost_item_id,qty_consumed,cost_snapshot from line_cost_basis where out_line_id=%s""", (lid, line["id"]))
         c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'customer:link','documents',%s,'reorder asked for by the customer')", (tid, new))
+    return JR({"ok": True}, status_code=201)
+
+
+# ---------- appointments ----------
+def _booking(ctx: Ctx) -> dict:
+    token = ctx.conn.execute("select booking_token from tenants where id=%s", (ctx.tenant_id,)).fetchone()["booking_token"]
+    slots = ctx.conn.execute("""select id, starts_at, minutes, name, phone, email, note, booked_at from booking_slots
+                                where tenant_id=%s and starts_at > now() - interval '1 day' order by starts_at limit 500""", (ctx.tenant_id,)).fetchall()
+    return {"enabled": bool(token), "path": f"/#/b/{token}" if token else None, "slots": slots}
+
+
+@r.get("/booking")
+def booking(ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "manage_contacts")
+    return reply(ctx, _booking(ctx))
+
+
+class Switch(BaseModel, extra="forbid"):
+    enabled: bool
+
+
+@r.put("/settings/booking")
+def set_booking(body: Switch, ctx: Ctx = Depends(write_ctx)):
+    """Off clears the address; on again makes a new one."""
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set booking_token = case when %s then coalesce(booking_token, %s) end where id=%s",
+                     (body.enabled, secrets.token_urlsafe(16), ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"online booking switched {'on' if body.enabled else 'off'}")
+    return reply(ctx, _booking(ctx))
+
+
+class SlotsIn(BaseModel, extra="forbid"):
+    starts_at: datetime  # Malaysia time when no offset is given
+    minutes: int = Field(ge=5, le=480)
+    weeks: int = Field(1, ge=1, le=12)  # the same time every week
+
+
+@r.post("/booking/slots")
+def add_slots(body: SlotsIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    first = body.starts_at if body.starts_at.tzinfo else body.starts_at.replace(tzinfo=pipeline.MY)
+    now = datetime.now(timezone.utc)
+    if not now < first < now + timedelta(days=365):
+        raise ApiError(422, "bad_time", "pick a time within the next year")
+    added = 0
+    for n in range(body.weeks):
+        added += ctx.conn.execute("insert into booking_slots(tenant_id,starts_at,minutes) values (%s,%s,%s) on conflict (tenant_id,starts_at) do nothing",
+                                  (ctx.tenant_id, first + timedelta(weeks=n), body.minutes)).rowcount
+    audit(ctx, "tenants", ctx.tenant_id, f"{added} booking time(s) opened")
+    return reply(ctx, {"added": added}, 201)
+
+
+@r.post("/booking/slots/{slot_id}/free")
+def free_slot(slot_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    """Cancel the booking; the time is open again. Nobody is told by LARIS."""
+    require_perm(ctx, "manage_contacts")
+    if not ctx.conn.execute("update booking_slots set name=null, phone=null, email=null, note=null, booked_at=null where id=%s and tenant_id=%s returning id",
+                            (slot_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    audit(ctx, "tenants", ctx.tenant_id, "a booking was cancelled")
+    return reply(ctx, {"ok": True})
+
+
+@r.delete("/booking/slots/{slot_id}")
+def remove_slot(slot_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    if not ctx.conn.execute("delete from booking_slots where id=%s and tenant_id=%s returning id", (slot_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    return reply(ctx, {"removed": True})
+
+
+@contextmanager
+def _by_slug(request: Request, col: str, token: str, write: bool = False):
+    """A business's own public address (booking, storefront): nothing behind it belongs to any one customer."""
+    ip = auth.client_ip(request)
+    throttle(f"slug{'w' if write else ''}:{ip}", 10 if write else 60, 3600 if write else 600, "Too many requests. Try again later.")
+    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
+        t = c.execute(f"select id, coalesce(display_name, name) as business, web_form_token from tenants where {col}=%s",
+                      (token,)).fetchone() if len(token) <= 64 else None
+        if not t:
+            raise ApiError(404, "not_found", "This page is not available.")
+        c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
+        yield c, t
+
+
+FREE = "select id, starts_at, minutes from booking_slots where tenant_id=%s and booked_at is null and starts_at > now() order by starts_at limit 200"
+
+
+@r.get("/public/book/{token}")
+def public_slots(token: str, request: Request):
+    with _by_slug(request, "booking_token", token) as (c, t):
+        return JR({"business": t["business"], "slots": c.execute(FREE, (t["id"],)).fetchall()})
+
+
+class Book(BaseModel, extra="forbid"):
+    name: str = Field(min_length=2, max_length=80)
+    phone: str = Field("", max_length=20)
+    email: str = Field("", max_length=254)
+    note: str = Field("", max_length=500)
+
+
+@r.post("/public/book/{token}/{slot_id}")
+def public_book(token: str, slot_id: UUID, body: Book, request: Request):
+    name, phone, email = " ".join(body.name.split()), body.phone.strip(), body.email.strip().lower()
+    if len(name) < 2:
+        raise ApiError(422, "bad_name", "Type your name.")
+    if not (phone or email) or phone and not PHONE.fullmatch(phone) or email and not EMAIL.fullmatch(email):
+        raise ApiError(422, "bad_contact", "Give a phone number or an email address we can reach you on.")
+    with _by_slug(request, "booking_token", token, write=True) as (c, t):
+        throttle(f"bookshop:{t['id']}", 100, 86400, "Booking is busy today. Please contact the business directly.")
+        c.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"book:{t['id']}",))
+        if c.execute("""select count(*) as n from booking_slots where tenant_id=%s and starts_at > now()
+                        and (phone=nullif(%s,'') or email=nullif(%s,''))""", (t["id"], phone, email)).fetchone()["n"] >= 2:
+            raise ApiError(409, "already_booked", "You already have bookings coming up. Contact the business to change them.")
+        if not c.execute("""update booking_slots set name=%s, phone=nullif(%s,''), email=nullif(%s,''), note=nullif(%s,''), booked_at=now()
+                            where id=%s and tenant_id=%s and booked_at is null and starts_at > now() returning id""",
+                         (name, phone, email, body.note.strip(), slot_id, t["id"])).fetchone():
+            raise ApiError(409, "taken", "That time has just been taken. Pick another.")
+        c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'public:web','tenants',%s,'an appointment was booked online')", (t["id"], t["id"]))
     return JR({"ok": True}, status_code=201)

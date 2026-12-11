@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { can, publicApi } from './api'
-import { msg, rm, useFetch } from './ui'
+import { api, can, publicApi } from './api'
+import { Async, msg, rm, useFetch } from './ui'
+import { useToast } from './Toast'
 import { LANGS, locale, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { LinkCard } from './PortalCards'
@@ -23,6 +24,17 @@ const S = {
   accountHint: { en: 'The customer sees their orders and invoices and can ask to order the same again; that only makes a draft for you. Copy the link and send it yourself; it is shown once.', ms: 'Pelanggan melihat pesanan dan invois mereka serta boleh meminta pesanan yang sama; ia hanya membuat draf untuk anda. Salin pautan dan hantar sendiri; ia dipaparkan sekali sahaja.', zh: '客户可查看自己的订单和发票，并申请再订一次；这只会为您生成草稿。请复制链接自行发送；仅显示一次。', ta: 'வாடிக்கையாளர் தம் ஆர்டர்கள், விலைப்பட்டியல்களைப் பார்த்து மீண்டும் ஆர்டர் கோரலாம்; அது உங்களுக்கான வரைவை மட்டுமே உருவாக்கும். இணைப்பை நகலெடுத்து நீங்களே அனுப்புங்கள்; ஒருமுறை மட்டுமே காட்டப்படும்.' },
   reorders: { en: 'Reorder requests from customers', ms: 'Permintaan pesanan semula daripada pelanggan', zh: '客户的再订请求', ta: 'வாடிக்கையாளர்களின் மறு ஆர்டர் கோரிக்கைகள்' },
   copyOf: { en: 'same as', ms: 'sama seperti', zh: '同', ta: 'இதைப் போல' },
+  book: { en: 'Book a time', ms: 'Tempah masa', zh: '预约时间', ta: 'நேரம் முன்பதிவு' }, noSlots: { en: 'No free times at the moment.', ms: 'Tiada masa kosong buat masa ini.', zh: '目前没有可预约的时间。', ta: 'தற்போது காலி நேரம் இல்லை.' },
+  pick: { en: 'Pick a time', ms: 'Pilih masa', zh: '选择时间', ta: 'நேரத்தைத் தேர்வு செய்' }, yourName: { en: 'Your name', ms: 'Nama anda', zh: '您的姓名', ta: 'உங்கள் பெயர்' },
+  phone: { en: 'Phone', ms: 'Telefon', zh: '电话', ta: 'தொலைபேசி' }, email: { en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' }, note: { en: 'What is it about? (optional)', ms: 'Tentang apa? (pilihan)', zh: '预约事由（可选）', ta: 'எதைப் பற்றி? (விருப்பம்)' },
+  contactUse: { en: 'Give a phone number or an email. Your details are used only for this booking.', ms: 'Beri nombor telefon atau e-mel. Maklumat anda hanya digunakan untuk tempahan ini.', zh: '请留下电话或电子邮件。您的资料仅用于本次预约。', ta: 'தொலைபேசி அல்லது மின்னஞ்சல் தரவும். உங்கள் விவரங்கள் இந்த முன்பதிவுக்கு மட்டுமே.' },
+  confirmBook: { en: 'Book', ms: 'Tempah', zh: '预约', ta: 'முன்பதிவு செய்' }, booked: { en: 'Booked. See you then.', ms: 'Sudah ditempah. Jumpa nanti.', zh: '预约成功，到时见。', ta: 'முன்பதிவு ஆனது. அப்போது சந்திப்போம்.' },
+  appts: { en: 'Appointments', ms: 'Temu janji', zh: '预约', ta: 'சந்திப்புகள்' },
+  apptsHint: { en: 'Open times that customers can book from your booking address. LARIS sends no message: contact them yourself.', ms: 'Buka masa yang boleh ditempah pelanggan dari alamat tempahan anda. LARIS tidak menghantar mesej: hubungi mereka sendiri.', zh: '开放客户可通过预约网址预订的时间。LARIS 不发送任何消息，请自行联系客户。', ta: 'உங்கள் முன்பதிவு முகவரியில் வாடிக்கையாளர்கள் பதிவு செய்யக்கூடிய நேரங்கள். LARIS செய்தி அனுப்பாது: நீங்களே தொடர்பு கொள்ளுங்கள்.' },
+  turnOn: { en: 'Switch booking on', ms: 'Hidupkan tempahan', zh: '开启预约', ta: 'முன்பதிவை இயக்கு' }, turnOff: { en: 'Switch booking off', ms: 'Matikan tempahan', zh: '关闭预约', ta: 'முன்பதிவை நிறுத்து' },
+  start: { en: 'Start', ms: 'Mula', zh: '开始时间', ta: 'தொடக்கம்' }, mins: { en: 'Minutes', ms: 'Minit', zh: '分钟', ta: 'நிமிடங்கள்' }, weeks: { en: 'Weekly for (weeks)', ms: 'Setiap minggu (minggu)', zh: '每周重复（周数）', ta: 'வாரந்தோறும் (வாரங்கள்)' },
+  open: { en: 'Open time', ms: 'Buka masa', zh: '开放时间', ta: 'நேரத்தைத் திற' }, free: { en: 'Free', ms: 'Kosong', zh: '空闲', ta: 'காலி' },
+  cancelB: { en: 'Cancel booking', ms: 'Batalkan tempahan', zh: '取消预约', ta: 'பதிவை ரத்துசெய்' }, removeT: { en: 'Remove time', ms: 'Buang masa', zh: '删除时段', ta: 'நேரத்தை நீக்கு' },
 } satisfies Record<string, Text>
 
 const Shell = ({ title, children }: { title: Text; children: React.ReactNode }) => {
@@ -114,6 +126,68 @@ export function ReorderRequests() {
   return (
     <section className="card mb-4 grid gap-2" aria-label={t(S.reorders)}><h2 className="text-lg font-semibold">{t(S.reorders)}</h2>
       <ul className="grid gap-1 text-sm">{s.data.map(x => <li key={x.id}><a className="link" href={`#/doc/${x.id}`}>{x.doc_no}</a> · {x.customer} · {t(S.copyOf)} {x.copy_of}</li>)}</ul>
+    </section>
+  )
+}
+
+const when = (d: string) => new Date(d).toLocaleString(locale(), { timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+export function BookingPage({ token }: { token: string }) {
+  const base = `/public/book/${encodeURIComponent(token)}`
+  const { v, state, setError, reload } = usePublic<{ business: string; slots: { id: string; starts_at: string; minutes: number }[] }>(base)
+  const [done, setDone] = useState('')
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+    const { slot, ...body } = f
+    const at = v?.slots.find(s => s.id === slot)?.starts_at ?? ''
+    void publicApi('POST', `${base}/${slot}`, body).then(() => { reload(); setDone(at) }, err => { reload(); setError(msg(err)) })
+  }
+  return (
+    <Shell title={S.book}>
+      {state}
+      {v && <>
+        <p><b>{v.business}</b></p>
+        {done ? <p role="status">{t(S.booked)} {when(done)}</p> : v.slots.length === 0 ? <p className="text-muted">{t(S.noSlots)}</p> :
+          <form className="card grid gap-3" onSubmit={submit}>
+            <label className="grid gap-1"><span>{t(S.pick)}</span><select className="input" name="slot" required>{v.slots.map(s => <option key={s.id} value={s.id}>{when(s.starts_at)} ({s.minutes} min)</option>)}</select></label>
+            <label className="grid gap-1"><span>{t(S.yourName)}</span><input className="input" name="name" required minLength={2} maxLength={80} autoComplete="name" /></label>
+            <label className="grid gap-1"><span>{t(S.phone)}</span><input className="input" name="phone" type="tel" maxLength={20} autoComplete="tel" /></label>
+            <label className="grid gap-1"><span>{t(S.email)}</span><input className="input" name="email" type="email" maxLength={254} autoComplete="email" /></label>
+            <label className="grid gap-1"><span>{t(S.note)}</span><textarea className="input" name="note" maxLength={500} rows={3} /></label>
+            <p className="text-muted text-sm">{t(S.contactUse)}</p>
+            <button type="submit" className="btn btn-primary">{t(S.confirmBook)}</button>
+          </form>}
+      </>}
+    </Shell>
+  )
+}
+
+interface Slot { id: string; starts_at: string; minutes: number; name: string | null; phone: string | null; email: string | null; note: string | null; booked_at: string | null }
+
+export function Appointments({ owner }: { owner: boolean }) {
+  useLang()
+  const s = useFetch<{ enabled: boolean; path: string | null; slots: Slot[] }>('/booking')
+  const toast = useToast()
+  const go = (p: Promise<unknown>) => void p.then(s.reload).catch(e => toast(msg(e)))
+  return (
+    <section className="card mt-6 grid gap-3" aria-label={t(S.appts)}>
+      <h2 className="text-lg font-semibold">{t(S.appts)}</h2><p className="text-muted text-sm">{t(S.apptsHint)}</p>
+      <Async s={s}>{s.data && <>
+        {s.data.path && <input className="input" readOnly value={location.origin + s.data.path} aria-label={t(S.appts)} onFocus={e => e.target.select()} />}
+        {owner && <div><button type="button" className="btn" onClick={() => go(api('PUT', '/settings/booking', { enabled: !s.data!.enabled }))}>{t(s.data.enabled ? S.turnOff : S.turnOn)}</button></div>}
+        <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); go(api('POST', '/booking/slots', { starts_at: f.get('start'), minutes: Number(f.get('minutes')), weeks: Number(f.get('weeks')) })) }}>
+          <label className="grid gap-1 text-sm"><span>{t(S.start)}</span><input className="input" type="datetime-local" name="start" required /></label>
+          <label className="grid gap-1 text-sm"><span>{t(S.mins)}</span><input className="input w-24" type="number" name="minutes" min={5} max={480} defaultValue={30} required /></label>
+          <label className="grid gap-1 text-sm"><span>{t(S.weeks)}</span><input className="input w-24" type="number" name="weeks" min={1} max={12} defaultValue={1} required /></label>
+          <button type="submit" className="btn">{t(S.open)}</button>
+        </form>
+        <ul className="grid gap-2">{s.data.slots.map(x => <li key={x.id} className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="font-semibold">{when(x.starts_at)} ({x.minutes} min)</span>
+          {x.booked_at ? <><span>{[x.name, x.phone, x.email, x.note].filter(Boolean).join(' · ')}</span><button type="button" className="btn btn-sm" onClick={() => go(api('POST', `/booking/slots/${x.id}/free`))}>{t(S.cancelB)}</button></>
+            : <><span className="text-muted">{t(S.free)}</span><button type="button" className="btn btn-sm" onClick={() => go(api('DELETE', `/booking/slots/${x.id}`))}>{t(S.removeT)}</button></>}
+        </li>)}</ul>
+      </>}</Async>
     </section>
   )
 }

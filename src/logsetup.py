@@ -15,7 +15,7 @@ class RequestIdFilter(logging.Filter):
         return True
 
 
-PUBLIC_TOKEN = re.compile(r"(/api/public/(?:quote|delivery|calendar|supplier|order|account)/)[^/?\s]+")  # customer accept / delivery links, supplier portal links and calendar feeds carry their token in the path
+PUBLIC_TOKEN = re.compile(r"(/api/public/(?:quote|delivery|calendar|supplier|order|account|book)/)[^/?\s]+")  # customer accept / delivery links, supplier portal links and calendar feeds carry their token in the path
 
 
 def mask_path(path: str) -> str:

@@ -20,10 +20,26 @@ CREATE TABLE IF NOT EXISTS customer_links (
 -- A draft quote a customer asked for from their account page: which accepted quote it copies. The owner approves and sends it, as any draft.
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS reorder_of uuid REFERENCES documents;
 
+-- Appointments: the owner opens times; anyone with the booking address takes a free one. Off until the owner switches it on.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS booking_token text;
+CREATE UNIQUE INDEX IF NOT EXISTS tenants_booking_uq ON tenants (booking_token) WHERE booking_token IS NOT NULL;
+CREATE TABLE IF NOT EXISTS booking_slots (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  starts_at timestamptz NOT NULL,
+  minutes int NOT NULL CHECK (minutes BETWEEN 5 AND 480),
+  name text CHECK (length(name) <= 80),
+  phone text CHECK (length(phone) <= 20),
+  email text CHECK (length(email) <= 254),
+  note text CHECK (length(note) <= 500),
+  booked_at timestamptz,
+  UNIQUE (tenant_id, starts_at)
+);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['customer_links'] LOOP
+  FOREACH t IN ARRAY ARRAY['customer_links','booking_slots'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

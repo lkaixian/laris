@@ -446,3 +446,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Approval levels and delegation
 
 `GET /api/approvals/setup`; `PUT /api/settings/approval-levels {levels[{min_total,user_id}]}` (owner); `POST /api/documents/{id}/signoff` (the level's person or delegate); `POST /api/approval-delegations {to_user,starts_on,ends_on,from_user?}`, `DELETE .../{id}`. Approving without them: 403.
+
+## Installable app
+
+No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).

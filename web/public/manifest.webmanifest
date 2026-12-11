@@ -1,0 +1,11 @@
+{
+  "name": "LARIS",
+  "short_name": "LARIS",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/brand/laris-mark.png", "sizes": "1024x1024", "type": "image/png" }]
+}

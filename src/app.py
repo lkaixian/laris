@@ -321,7 +321,7 @@ class SPA(StaticFiles):
             p, resp = "index.html", await super().get_response("index.html", scope)
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-        elif p in (".", "index.html") or p.endswith(".html"):
+        elif p in (".", "index.html", "sw.js") or p.endswith(".html"):
             resp.headers["Cache-Control"] = "no-cache"  # always revalidate, so a deploy is seen at once
         return resp
 

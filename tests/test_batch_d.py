@@ -125,3 +125,12 @@ def test_a_large_quote_needs_each_sign_off_and_a_delegate_can_give_one(env):
     assert e.sql("select count(*) n from document_signoffs")[0]["n"] == 0  # a changed quote is signed again
     assert e.c.post(f"/api/documents/{doc}/signoff", headers=e.O).status_code == 201
     status(e, doc, "approved")
+
+
+def test_service_worker_file_is_never_held_stale():
+    import asyncio
+    from src.app import DIST, SPA
+    if not (DIST / "sw.js").is_file():
+        return  # the web app is not built here
+    r = asyncio.run(SPA(directory=DIST, html=True).get_response("sw.js", {"type": "http", "method": "GET", "headers": []}))
+    assert r.headers["Cache-Control"] == "no-cache"

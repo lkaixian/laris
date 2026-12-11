@@ -422,3 +422,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Customer credit
 
 `GET|PUT /api/contacts/{id}/credit {credit_limit, payment_terms_days}` (record_payments / owner); `GET /api/jobs/{id}/credit`; `POST /api/jobs/{id}/credit-release` (owner). 409 `credit_hold`.
+
+## Recurring invoices
+
+`GET /api/recurring` (record_payments); `POST /api/recurring {party_id,title,amount,every_months,next_on}`, `POST .../{id} {auto?,active?}`, `POST .../{id}/run` (owner).

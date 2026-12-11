@@ -28,3 +28,22 @@ def test_credit_limit_holds_the_order_until_the_owner_releases_it(env):
     inv = e.c.post(f"/api/jobs/{job}/invoice", json={"override_reason": "collected at the counter"}, headers=e.O)
     assert inv.status_code == 201, inv.text
     assert e.sql("select extra->>'due_on' d from deal_docs where kind='invoice'")[0]["d"] > str(date.today() + timedelta(days=12))
+
+
+def test_recurring_invoice_is_raised_once_a_period_and_sends_nothing(env):
+    from src import db, scheduler
+    e = env
+    _, doc = order(e)
+    body = {"party_id": str(party_of(e, doc)), "title": "Monthly upkeep", "amount": "250.00", "next_on": str(date.today())}
+    assert e.c.post("/api/recurring", json=body, headers=e.S).status_code == 403
+    rid = e.c.post("/api/recurring", json=body, headers=e.O).json()["id"]
+    tid = e.sql("select tenant_id from users where id=%s", (e.owner,))[0]["tenant_id"]
+    run = lambda: scheduler.recurring(c, tid)
+    with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+        assert run() == 0  # not automatic until the owner says so
+    assert e.c.post(f"/api/recurring/{rid}", json={"auto": True}, headers=e.O).status_code == 200
+    with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+        assert run() == 1 and run() == 0
+    inv = e.sql("select d.total, j.recurring_on from deal_docs d join jobs j on j.id=d.job_id where d.kind='invoice'")
+    assert [x["total"] for x in inv] == [D("250.00")] and e.svc.sent == [] and e.svc.outbox == []
+    assert e.c.post(f"/api/recurring/{rid}/run", headers=e.O).json()["error"]["code"] == "not_due"

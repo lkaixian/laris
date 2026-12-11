@@ -1,15 +1,16 @@
 """Money tools (batch D): customer credit and order hold, recurring invoices, bank statement matching, cash flow forecast, job profitability and
 receipt-photo expenses. Amounts are Decimal and come from the ledger or from the person; no model sets a price."""
-from datetime import timedelta
+from calendar import monthrange
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from .. import pipeline
+from .. import perms, pipeline
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
 
@@ -90,3 +91,92 @@ def release_credit(job_id: UUID, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "order not found")
     audit(ctx, "jobs", job_id, "credit hold released")
     return reply(ctx, {"released": True})
+
+
+# ---------------------------------------------------------------- recurring invoices and retainers
+REC_COLS = "id, party_id, title, amount, every_months, next_on, auto, active"
+
+
+class RecurringIn(BaseModel, extra="forbid"):
+    party_id: UUID
+    title: str = Field(min_length=1, max_length=160)
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    every_months: int = Field(1, ge=1, le=12)
+    next_on: date
+
+
+class RecurringEdit(BaseModel, extra="forbid"):
+    auto: bool | None = None
+    active: bool | None = None
+
+
+def add_months(d: date, n: int, day: int) -> date:
+    y, m = divmod(d.month - 1 + n, 12)
+    return date(d.year + y, m + 1, min(day, monthrange(d.year + y, m + 1)[1]))
+
+
+def raise_invoice(ctx: Ctx, rec_id) -> dict:
+    """One period of a retainer: an order for the agreed amount and its invoice. The row lock and the unique (recurring_id, date) stop a second one."""
+    from .chain import InvoiceIn, issue_invoice  # local: chain imports a lot; finance is imported by jobs
+    c = ctx.conn
+    x = c.execute(f"select {REC_COLS}, day from recurring_invoices where id=%s and tenant_id=%s for update", (rec_id, ctx.tenant_id)).fetchone()
+    if not x:
+        raise ApiError(404, "not_found", "no such recurring invoice")
+    if not x["active"] or x["next_on"] > pipeline.today_my():
+        raise ApiError(409, "not_due", "it is paused, or its next date has not come yet")
+    jid = c.execute("""insert into jobs(tenant_id, title, party_id, amount, due_on, created_by, recurring_id, recurring_on)
+                       values (%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                    (ctx.tenant_id, f"{x['title']} ({x['next_on']:%b %Y})", x["party_id"], x["amount"], x["next_on"], ctx.user_id, x["id"], x["next_on"])).fetchone()["id"]
+    issue_invoice(jid, InvoiceIn(override_reason="recurring invoice"), ctx)
+    c.execute("update recurring_invoices set next_on=%s where id=%s", (add_months(x["next_on"], x["every_months"], x["day"]), x["id"]))
+    return {"job_id": jid, "invoice_no": c.execute("select doc_no from deal_docs where job_id=%s and kind='invoice'", (jid,)).fetchone()["doc_no"]}
+
+
+def run_recurring(c, tenant_id) -> int:
+    """Scheduler step: the due ones the owner switched to automatic."""
+    from .. import license as lic
+    due = c.execute("select id from recurring_invoices where tenant_id=%s and auto and active and next_on <= %s", (tenant_id, pipeline.today_my())).fetchall()
+    o = c.execute("select id from users where tenant_id=%s and role='owner' and active order by created_at, id limit 1", (tenant_id,)).fetchone()
+    if not due or not o or lic.status(c, tenant_id)["read_only"]:
+        return 0
+    ctx = Ctx(c, "owner", o["id"], tenant_id, "scheduler", perms.ALL)
+    for x in due:
+        raise_invoice(ctx, x["id"])
+    return len(due)
+
+
+@r.get("/recurring")
+def list_recurring(ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "record_payments")
+    return reply(ctx, ctx.conn.execute(f"""select {', '.join('x.' + k for k in REC_COLS.split(', '))}, p.name as customer from recurring_invoices x
+                                           join parties p on p.id = x.party_id where x.tenant_id=%s order by x.next_on""", (ctx.tenant_id,)).fetchall())
+
+
+@r.post("/recurring")
+def new_recurring(body: RecurringIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='customer'", (body.party_id, ctx.tenant_id)).fetchone():
+        raise ApiError(422, "bad_customer", "party_id is not one of your customers")
+    x = ctx.conn.execute(f"""insert into recurring_invoices(tenant_id, party_id, title, amount, every_months, day, next_on)
+                             values (%s,%s,%s,%s,%s,%s,%s) returning {REC_COLS}""",
+                         (ctx.tenant_id, body.party_id, body.title.strip(), body.amount, body.every_months, body.next_on.day, body.next_on)).fetchone()
+    audit(ctx, "tenants", ctx.tenant_id, f"recurring invoice set up: {x['title']}", None, {"recurring_id": x["id"]})
+    return reply(ctx, x, 201)
+
+
+@r.post("/recurring/{rec_id}")
+def edit_recurring(rec_id: UUID, body: RecurringEdit, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    x = ctx.conn.execute(f"""update recurring_invoices set auto=coalesce(%s, auto), active=coalesce(%s, active) where id=%s and tenant_id=%s
+                             returning {REC_COLS}""", (body.auto, body.active, rec_id, ctx.tenant_id)).fetchone()
+    if not x:
+        raise ApiError(404, "not_found", "no such recurring invoice")
+    audit(ctx, "tenants", ctx.tenant_id, f"recurring invoice changed: {x['title']}", None, body.model_dump(exclude_none=True))
+    return reply(ctx, x)
+
+
+@r.post("/recurring/{rec_id}/run")
+def run_one(rec_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    with guarded():
+        return reply(ctx, raise_invoice(ctx, rec_id), 201)

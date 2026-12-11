@@ -139,3 +139,20 @@ def quiet_customers(days: int = Query(90, ge=14, le=730), ctx: Ctx = Depends(rea
     """Customers who ordered before but not in the last `days`, the most valuable first."""
     require_perm(ctx, "manage_contacts")
     return reply(ctx, sorted((p for p in customer_profiles(ctx) if p["days_since_last"] >= days), key=lambda p: -p["value"]))
+
+
+@r.get("/insights/leads")
+def leads(ctx: Ctx = Depends(read_ctx)):
+    """Quotes sent and still undecided, the most promising first, by fixed rules (insights.lead_score). Selling prices only."""
+    require_perm(ctx, "manage_followups")
+    today = pipeline.today_my()
+    rows = ctx.conn.execute(
+        f"""select d.id, d.doc_no, p.name as customer, d.read_at is not null as read, p.referred_by is not null as referred, {KL % 'd.sent_at'} as sent_on,
+                   (select count(*) from jobs j left join documents q on q.id = j.quote_id where j.tenant_id = d.tenant_id and coalesce(q.party_id, j.party_id) = d.party_id) as earlier_orders,
+                   (select coalesce(sum(round(l.qty * l.unit_price * (1 - coalesce(l.discount_pct, 0) / 100), 2)), 0) from document_lines l where l.document_id = d.id and not l.is_header) as value
+            from documents d left join parties p on p.id = d.party_id
+            where d.tenant_id=%s and d.direction='out' and d.status in ('sent','read') and d.sent_at is not null and not exists (select 1 from jobs j where j.quote_id = d.id)""",
+        (ctx.tenant_id,)).fetchall()
+    for x in rows:
+        x["score"] = insights.lead_score(read=x["read"], earlier_orders=x["earlier_orders"], referred=x["referred"], days_since_sent=(today - x["sent_on"]).days)
+    return reply(ctx, sorted(rows, key=lambda x: (-x["score"], -x["value"]))[:30])

@@ -44,3 +44,8 @@ def pay_behaviour(invoices: list[dict], today) -> dict:
 def repeat_due(p: dict, *, early: int = 7) -> bool:
     """Is this customer's next order about due? Needs two order days (a usual gap); true from `early` days before it."""
     return p["days_between"] is not None and p["days_since_last"] >= p["days_between"] - early
+
+
+def lead_score(*, read: bool, earlier_orders: int, referred: bool, days_since_sent: int) -> int:
+    """0-100 for an open quote: opened by the customer 30, ordered before 30, referred 15, and up to 25 for being fresh (7 days: 25, 30 days: 10)."""
+    return 30 * read + 30 * (earlier_orders > 0) + 15 * referred + (25 if days_since_sent <= 7 else 10 if days_since_sent <= 30 else 0)

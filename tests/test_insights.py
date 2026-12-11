@@ -78,3 +78,16 @@ def test_referral_is_saved_shown_and_erased(env):
     assert e.c.get(f"/api/contacts/{pid}", headers=e.O).json()["referred_by"] == "Bee"
     assert e.c.post(f"/api/parties/{pid}/erase", headers=e.O).status_code == 200
     assert e.sql("select referred_by from parties where id=%s", (pid,))[0]["referred_by"] is None
+
+
+def test_lead_scoring_ranks_open_quotes(env):
+    from src.insights import lead_score
+    assert lead_score(read=True, earlier_orders=2, referred=True, days_since_sent=3) == 100
+    assert lead_score(read=False, earlier_orders=0, referred=False, days_since_sent=60) == 0
+    from test_api import seed_quote
+    env.shock()
+    q = seed_quote(env)
+    env.sql("update documents set status='approved' where id=%s", (q,))
+    env.sql("update documents set status='sent', sent_at=now() where id=%s", (q,))
+    r = env.c.get("/api/insights/leads", headers=env.O).json()
+    assert next(x["score"] for x in r if x["id"] == str(q)) == 25

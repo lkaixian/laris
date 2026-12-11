@@ -318,3 +318,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET /api/insights/repeat` (manage_contacts): customers due to reorder with `days_between`, `days_since_last`.
 - `GET /api/insights/quiet?days=90` (manage_contacts).
 - `referred_by` (<=120) accepted by `POST /api/contacts` and `/api/contacts/{id}`, returned by `GET /api/contacts/{id}`.
+- `GET /api/insights/leads` (manage_followups): open quotes with `score`, `value`.

@@ -28,6 +28,9 @@ const S = {
   last: { en: 'Last order', ms: 'Pesanan terakhir', zh: '上次订单', ta: 'கடைசி ஆர்டர்' }, usual: { en: 'Usual gap (days)', ms: 'Jarak biasa (hari)', zh: '常见间隔（天）', ta: 'வழக்கமான இடைவெளி (நாள்)' },
   nobody: { en: 'Nobody right now.', ms: 'Tiada buat masa ini.', zh: '目前没有。', ta: 'இப்போது யாரும் இல்லை.' },
   quiet: { en: 'Quiet for 90 days or more', ms: 'Senyap 90 hari atau lebih', zh: '90 天以上未下单', ta: '90 நாட்களுக்கு மேல் ஆர்டர் இல்லை' },
+  leads: { en: 'Most promising open quotes', ms: 'Sebut harga terbuka paling berpotensi', zh: '最有希望的未决报价', ta: 'நம்பிக்கையான நிலுவை விலைப்புள்ளிகள்' },
+  score: { en: 'Score', ms: 'Skor', zh: '评分', ta: 'மதிப்பெண்' }, value: { en: 'Value', ms: 'Nilai', zh: '金额', ta: 'மதிப்பு' },
+  leadRule: { en: 'Points for: opened by the customer, ordered before, referred, recently sent.', ms: 'Markah untuk: dibuka pelanggan, pernah memesan, dirujuk, baru dihantar.', zh: '加分项：客户已打开、曾下单、经介绍、最近发送。', ta: 'புள்ளிகள்: திறக்கப்பட்டது, முன்பு ஆர்டர், பரிந்துரை, சமீபத்தில் அனுப்பியது.' },
 } satisfies Record<string, Text>
 const CATS = ['price', 'timing', 'competitor', 'product', 'relationship', 'no_reply', 'other'] as const
 type Cat = (typeof CATS)[number] | 'none'
@@ -71,6 +74,18 @@ function CustomerList({ title, path }: { title: Text; path: string }) {
   )
 }
 
+function Leads() {
+  const s = useFetch<{ id: string; doc_no: string; customer: string | null; score: number; value: string }[]>('/insights/leads')
+  return (
+    <section className="card mb-4 grid gap-3" aria-label={t(S.leads)}>
+      <h2 className="text-lg font-semibold">{t(S.leads)}</h2>
+      <p className="text-sm text-muted">{t(S.leadRule)}</p>
+      <Async s={s} shape="table">{s.data && (s.data.length === 0 ? <p className="text-muted">{t(S.nobody)}</p> : <Table label={t(S.leads)} head={[t(S.quote), t(S.who), t(S.value), t(S.score)]}
+        rows={s.data.map(q => [<a className="link" href={`#/doc/${q.id}`}>{q.doc_no}</a>, q.customer ?? '', rm(q.value), q.score])} />)}</Async>
+    </section>
+  )
+}
+
 function Health() {
   const s = useFetch<{ score: number | null; parts: Record<'collections' | 'on_time' | 'quotes_won' | 'sales_trend', number | null> }>('/insights/health')
   return (
@@ -104,6 +119,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
         {can('view_business_report') && can('view_revenue') && <Health />}
         {can('manage_contacts') && <CustomerList title={S.repeat} path="/insights/repeat" />}
         {can('manage_contacts') && <CustomerList title={S.quiet} path="/insights/quiet" />}
+        {can('manage_followups') && <Leads />}
         {can('manage_followups') && <WonLost />}
         {owner && <Staff />}
       </>}

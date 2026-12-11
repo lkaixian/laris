@@ -121,7 +121,7 @@ def key_conn(request: Request):
 
 def _tenant(conn, tid):
     t = conn.execute("select * from tenants where id=%s", (tid,)).fetchone()
-    return t, load_template(t["trade_template"])
+    return t, pricing.with_rules(load_template(t["trade_template"]), dict(t))
 
 
 @r.get("/v1/recipes")
@@ -167,10 +167,10 @@ def price_items(conn, tid, items) -> dict:
         try:
             pricing.price_quote([{"item_key": k, "qty": q}], costs, tpl, dict(t))
             ok.append({"item_key": k, "qty": q})
-        except pricing.MissingCost:
+        except (pricing.MissingCost, ValueError):  # no cost on file, or priced by size, which this API does not take
             review.append(k)
     quote = pricing.price_quote(ok, costs, tpl, dict(t)) if ok else {"lines": [], "subtotal": Decimal(0), "margin_pct": None}
-    return {"lines": [{"recipe_key": l["item_key"], "description": tpl["recipes"][l["item_key"]].get("description", l["item_key"]), "qty": l["qty"],
+    return {"lines": [{"recipe_key": l["item_key"], "description": l["description"] or tpl["recipes"][l["item_key"]].get("description", l["item_key"]), "qty": l["qty"],
                        "uom": l["uom"], "unit_price": l["unit_price"], "line_total": l["line_total"]} for l in quote["lines"]],
             "total": quote["subtotal"], "below_margin_floor": bool(ok and pricing.margin_guard(quote, t["min_margin_pct"])),
             "needs_review": list(dict.fromkeys(review)), "ai_used": False, "currency": "RM"}

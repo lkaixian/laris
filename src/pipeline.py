@@ -354,16 +354,20 @@ def _items_schema(tpl):
     names = "; ".join(f"{k}: {r.get('description', k)}" for k, r in tpl["recipes"].items())
     raw = [c for c in tpl["item_catalog"] if tpl.get("resale_markup_pct") is not None and c["item_key"] not in tpl["recipes"]]  # raw materials sold as they are
     names += "".join(f"; {c['item_key']}: raw material ({', '.join(c['aliases'][:4])})" for c in raw)
+    sized = [k for k, r in tpl["recipes"].items() if "area" in r]
+    if sized:
+        names += f". For {', '.join(sized)} put width, height (numbers as the customer gave them) and size_unit (mm, cm, m, in or ft) in attrs"
     return {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
         "item_key": {"type": "string", "enum": [*tpl["recipes"], *(c["item_key"] for c in raw)], "description": names},
-        "qty": {"type": "number"}, "attrs": {"type": "object"}}, "required": ["item_key", "qty"]}}},
+        "qty": {"type": "number"}, "attrs": {"type": "object"}}, "required": ["item_key", "qty"]}},
+        "rush": {"type": "boolean", "description": "true only if the customer says it is urgent or needed in a hurry"}},
         "required": ["items"], "description": "Extract ONLY what the customer wants and how many. Never include prices."}
 
 
 def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, external_id=None, ilmu_client=None, enquiry_id=None) -> dict:
     """enquiry_id: quote an enquiry already in the inbox (its message is stored) instead of opening a new one."""
     t = conn.execute("select * from tenants where id=%s", (tenant_id,)).fetchone()
-    tpl = load_template(t["trade_template"])
+    tpl = pricing.with_rules(load_template(t["trade_template"]), dict(t))
     with ai_log.logged(conn, tenant_id, actor, "enquiry"):
         out = _ilmu(ilmu.extract_json, text[:4000], _items_schema(tpl), client=ilmu_client, names=contact_names(conn, tenant_id))
     items = out.get("items")
@@ -379,7 +383,7 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
             first[2].setdefault(r["min_qty"], (r["min_qty"], r["unit_cost"], r["id"]))
     costs = {k: list(v[2].values()) for k, v in costs.items()}
     try:
-        quote = pricing.price_quote(clean_items(items), costs, tpl, dict(t))
+        quote = pricing.price_quote(clean_items(items), costs, tpl, dict(t), rush=out.get("rush") is True, today=today_my())
     except pricing.PriceInjection as e:
         raise ApiError(422, "price_injection", str(e))
     except pricing.MissingCost as e:
@@ -409,7 +413,7 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
             """insert into document_lines(document_id,line_no,description,item_key,qty,uom,unit_price,price_source,
                    needs_review,attrs,attrs_unmapped,other_cost_per_unit,review_reason)
                    values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
-            (doc_id, l["line_no"], pricing.resolve(tpl, l["item_key"]).get("description", l["item_key"]), l["item_key"],
+            (doc_id, l["line_no"], l["description"] or pricing.resolve(tpl, l["item_key"]).get("description", l["item_key"]), l["item_key"],
              l["qty"], l["uom"], l["unit_price"], l["price_source"], l["line_no"] in flagged, Jsonb(attrs), Jsonb(unmapped),
              sum((q * u for _, q, u, cid in l["basis"] if cid is None), Decimal(0)) / l["qty"],  # labour + machine per unit
              "; ".join(f"below supplier MOQ for {k}: need {need:f}, minimum {mq:f}; priced at the lowest tier"

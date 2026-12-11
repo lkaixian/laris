@@ -55,3 +55,31 @@ def test_inbox_assignment_timer_and_draft(env):
     assert e.c.get("/api/inbox", headers=e.O).json()["average_response_minutes_30d"] >= 300
     e.c.post(url, json={"action": "close"}, headers=e.O)
     assert e.c.get("/api/inbox", headers=e.O).json()["enquiries"] == []
+
+
+def test_area_price_rush_peak_and_minimum(env):
+    from datetime import date
+    from decimal import Decimal as D
+    from src import pricing
+    e = env
+    rules = {"minimum_charge": "100", "rush_pct": "20", "peak_pct": "10", "peak_from": "12-01", "peak_to": "01-15",
+             "area": [{"name": "Banner", "unit": "sqft", "rate": "5", "cost": "2", "min_area": "6"}]}
+    tpl = {"recipes": {}, "rate_card": {}, "item_catalog": []}
+    tenant = {"price_rules": {**rules, "area": [{**rules["area"][0], "key": "area_banner"}]}}
+    item = {"item_key": "area_banner", "qty": 2, "attrs": {"width": "4", "height": "2", "size_unit": "ft"}}
+    q = pricing.price_quote([item], {}, tpl, tenant, rush=True, today=date(2027, 1, 2))  # season runs over the new year
+    assert [l["line_total"] for l in q["lines"]] == [D("80.00"), D("16.00"), D("8.00")]
+    q = pricing.price_quote([{**item, "qty": 1, "attrs": {"width": "30", "height": "30", "size_unit": "cm"}}], {}, tpl, tenant, today=date(2027, 6, 1))
+    assert [l["line_total"] for l in q["lines"]] == [D("30.00"), D("70.00")] and "minimum" in q["lines"][0]["description"]
+
+    err(e.c.put("/api/settings/price-rules", json=rules, headers=e.S), 403, "owner_only")
+    assert e.c.put("/api/settings/price-rules", json={**rules, "peak_from": "13-40"}, headers=e.O).status_code == 422
+    assert e.c.put("/api/settings/price-rules", json={**rules, "peak_pct": "0"}, headers=e.O).status_code == 200
+    r = e.enquire([{"item_key": "area_banner", "qty": 2, "attrs": item["attrs"]}], headers=e.O)
+    assert r.status_code == 201, r.text
+    lines = e.c.get(f"/api/documents/{r.json()['id']}", headers=e.O).json()["lines"]
+    assert [x["description"] for x in lines] == ["Banner (4 x 2 ft, 8.00 sqft)", "Minimum charge top-up"]
+    assert r.json()["total"] == "100.0000" or D(r.json()["total"]) == 100
+    err(e.enquire([{"item_key": "area_banner", "qty": 1}]), 422, "bad_items")  # no size: ask, never guess
+    p = e.c.post("/api/price-preview", json={"rush": True, "items": [{"key": "area_banner", "qty": "10", "width": "4", "height": "2", "size_unit": "ft"}]}, headers=e.O)
+    assert D(p.json()["total"]) == 480, p.text

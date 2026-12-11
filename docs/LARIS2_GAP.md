@@ -37,7 +37,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Web enquiry form and shop QR (1)
 - [x] Inbox assignment and response timers (1)
 - [ ] Customer image to lines (1)
-- [ ] Width x height pricing, rush/peak/minimum charges (2)
+- [x] Width x height pricing, rush/peak/minimum charges (2)
 - [ ] STL upload screen (2)
 - [ ] Good/better/best options and add-ons (2)
 - [ ] Customer price lists (2)

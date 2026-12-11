@@ -7,3 +7,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS tenants_web_form_uq ON tenants (web_form_token
 -- Inbox: who is looking after an enquiry, and when someone first answered it outside LARIS (a call, a visit).
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS assigned_to uuid REFERENCES users;
 ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS responded_at timestamptz;
+
+-- The owner's own pricing rules for the rules engine (src/pricing.py): area products, rush and peak-season percentages, minimum charge.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS price_rules jsonb;

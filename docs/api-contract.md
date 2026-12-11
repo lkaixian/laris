@@ -337,3 +337,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET/PUT /api/settings/ip-allowlist {addresses}` (owner); signed-in requests from elsewhere get 403 `ip_blocked`.
 - `GET/POST /api/public/enquire/{token}` (public HTML form, may be framed; fields name, phone, email, message). `GET/PUT /api/settings/web-form {enabled}` (owner). `GET /api/inbox` (manage_contacts).
 - `GET /api/inbox` also returns waiting_minutes, late, people, average_response_minutes_30d; `POST /api/inbox/{id} {assigned_to?, action?: replied|close}`, `POST /api/inbox/{id}/draft` (manage_contacts; 409 `already_quoted`).
+- `GET/PUT /api/settings/price-rules {minimum_charge, rush_pct, peak_pct, peak_from, peak_to (MM-DD), area:[{key?, name, unit: sqft|m2, rate, cost?, min_area}]}`, `POST /api/price-preview {items:[{key, qty, width?, height?, size_unit?}], rush}` (owner).

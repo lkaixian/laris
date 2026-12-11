@@ -3,14 +3,17 @@ call: it only stores what the visitor typed, for a person to read. Nothing is se
 import html
 import re
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from .. import auth, db, duitnow, mailer, pipeline
-from .deps import Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, write_ctx
+from ..errors import ApiError
+from .deps import Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 MAX_FORM = 16_384  # bytes; app.py refuses a bigger body before it is parsed
@@ -147,14 +150,83 @@ def set_web_form(body: WebForm, request: Request, ctx: Ctx = Depends(write_ctx))
 
 
 # ---- inbox
+LATE_MINUTES = 240  # ponytail: fixed 4 clock hours, nights and weekends included; a per-business target and working hours if owners ask
+# the first answer: marked by hand, a quote sent, or a message out on the enquiry or its quote (least() skips nulls)
+ROWS = """select e.id, e.channel, e.status, e.created_at, e.assigned_to, u.name as assignee, p.id as party_id, p.name as customer, p.phone, p.email,
+         (select coalesce(m.transcript, m.body) from messages m where m.enquiry_id=e.id and m.direction='in' order by m.created_at, m.id limit 1) as text,
+         d.id as doc_id, d.doc_no,
+         least(e.responded_at,
+               (select min(x.sent_at) from documents x where x.enquiry_id=e.id and x.direction='out'),
+               (select min(m.created_at) from messages m where m.direction='out'
+                  and (m.enquiry_id=e.id or m.document_id in (select id from documents where enquiry_id=e.id)))) as responded_at
+  from enquiries e join parties p on p.id=e.party_id left join users u on u.id=e.assigned_to
+  left join lateral (select id, doc_no from documents where enquiry_id=e.id and direction='out' order by created_at desc limit 1) d on true
+  where e.tenant_id=%s """
+
+
+def _minutes(a: datetime, b: datetime) -> int:
+    return max(0, int((b - a).total_seconds() // 60))
+
+
 @r.get("/inbox")
 def inbox(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
-    rows = ctx.conn.execute(
-        """select e.id, e.channel, e.status, e.created_at, p.id as party_id, p.name as customer, p.phone, p.email,
-                  (select coalesce(m.transcript, m.body) from messages m where m.enquiry_id=e.id and m.direction='in' order by m.created_at, m.id limit 1) as text,
-                  d.id as doc_id, d.doc_no
-           from enquiries e join parties p on p.id=e.party_id
-           left join lateral (select id, doc_no from documents where enquiry_id=e.id and direction='out' order by created_at desc limit 1) d on true
-           where e.tenant_id=%s and e.status<>'closed' order by e.created_at desc limit 200""", (ctx.tenant_id,)).fetchall()
-    return reply(ctx, {"enquiries": rows})
+    c, now = ctx.conn, datetime.now(timezone.utc)
+    rows = c.execute(ROWS + "and e.status<>'closed' order by e.created_at desc limit 200", (ctx.tenant_id,)).fetchall()
+    for x in rows:
+        x["waiting_minutes"] = _minutes(x["created_at"], x["responded_at"] or now)
+        x["late"] = x["responded_at"] is None and x["waiting_minutes"] >= LATE_MINUTES
+    avg = c.execute("select avg(greatest(0, extract(epoch from (responded_at - created_at)) / 60)) as m from (" + ROWS +
+                    "and e.created_at >= now() - interval '30 days') q where responded_at is not null", (ctx.tenant_id,)).fetchone()["m"]
+    people = c.execute("select id, name from users where tenant_id=%s and active order by name, id", (ctx.tenant_id,)).fetchall()
+    return reply(ctx, {"enquiries": rows, "people": people, "me": ctx.user_id, "late_after_minutes": LATE_MINUTES,
+                       "average_response_minutes_30d": None if avg is None else int(avg)})
+
+
+def _mine(ctx: Ctx, eid: UUID) -> dict:
+    require_perm(ctx, "manage_contacts")
+    e = ctx.conn.execute("select id, party_id, channel, status from enquiries where id=%s and tenant_id=%s for update",
+                         (eid, ctx.tenant_id)).fetchone()
+    if not e:
+        raise ApiError(404, "not_found", "enquiry not found")
+    return e
+
+
+class EnquiryEdit(BaseModel, extra="forbid"):
+    assigned_to: UUID | None = None  # sent as null: nobody
+    action: Literal["replied", "close"] | None = None
+
+
+@r.post("/inbox/{eid}")
+def edit_enquiry(eid: UUID, body: EnquiryEdit, ctx: Ctx = Depends(write_ctx)):
+    _mine(ctx, eid)
+    c = ctx.conn
+    if "assigned_to" in body.model_fields_set:
+        if body.assigned_to and not c.execute("select 1 from users where id=%s and tenant_id=%s and active",
+                                              (body.assigned_to, ctx.tenant_id)).fetchone():
+            raise ApiError(422, "bad_assignee", "choose an active person of this business")
+        c.execute("update enquiries set assigned_to=%s where id=%s", (body.assigned_to, eid))
+        audit(ctx, "enquiries", eid, "enquiry assigned" if body.assigned_to else "enquiry unassigned", None,
+              {"assigned_to": body.assigned_to})
+    if body.action:
+        c.execute("update enquiries set " + ("responded_at=coalesce(responded_at, now())" if body.action == "replied" else "status='closed'")
+                  + " where id=%s", (eid,))
+        audit(ctx, "enquiries", eid, "enquiry marked answered" if body.action == "replied" else "enquiry closed")
+    return reply(ctx, {"id": eid})
+
+
+@r.post("/inbox/{eid}/draft")
+def draft(eid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """A person asks for a draft quote from the stored message: same rules engine as any enquiry, nothing is sent."""
+    e = _mine(ctx, eid)
+    if e["status"] != "new":
+        raise ApiError(409, "already_quoted", "this enquiry already has a quote or is closed")
+    m = ctx.conn.execute("""select coalesce(transcript, body) as text from messages where enquiry_id=%s and direction='in'
+                            order by created_at, id limit 1""", (eid,)).fetchone()
+    if not m or not m["text"]:
+        raise ApiError(422, "no_text", "this enquiry has no text to read")
+    throttle(f"ai:{ctx.tenant_id}", 30, 600, "Too many requests in 10 minutes. Wait a while.")
+    res = pipeline.handle_enquiry(ctx.conn, ctx.tenant_id, e["party_id"], e["channel"], m["text"], actor=ctx.user_id,
+                                  ilmu_client=svc(request).ilmu, enquiry_id=eid)
+    ctx.conn.execute("update documents set created_by=%s where id=%s", (ctx.user_id, res["doc_id"]))
+    return reply(ctx, {"doc_id": res["doc_id"], "doc_no": res["doc_no"]}, 201)

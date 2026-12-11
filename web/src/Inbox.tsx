@@ -15,25 +15,57 @@ const S = {
   on: { en: 'Switch on', ms: 'Hidupkan', zh: '开启', ta: 'இயக்கு' }, off: { en: 'Switch off (the address and QR stop working)', ms: 'Matikan (alamat dan QR berhenti berfungsi)', zh: '关闭（地址和二维码失效）', ta: 'அணை (முகவரியும் QR-உம் செயலிழக்கும்)' },
   link: { en: 'Form address', ms: 'Alamat borang', zh: '表单地址', ta: 'படிவ முகவரி' }, embed: { en: 'Code to put on your website', ms: 'Kod untuk laman web anda', zh: '嵌入网站的代码', ta: 'உங்கள் இணையதளக் குறியீடு' },
   qr: { en: 'Download the QR to print', ms: 'Muat turun QR untuk dicetak', zh: '下载二维码打印', ta: 'அச்சிட QR பதிவிறக்கு' },
+  nobody: { en: 'Nobody', ms: 'Tiada', zh: '无人', ta: 'யாருமில்லை' }, who: { en: 'Looked after by', ms: 'Dijaga oleh', zh: '负责人', ta: 'பொறுப்பாளர்' },
+  mine: { en: 'Only mine', ms: 'Milik saya sahaja', zh: '只看我的', ta: 'என்னுடையவை மட்டும்' },
+  waiting: { en: 'Waiting {0}', ms: 'Menunggu {0}', zh: '已等待 {0}', ta: '{0} காத்திருக்கிறது' }, answered: { en: 'Answered after {0}', ms: 'Dijawab selepas {0}', zh: '{0}后回复', ta: '{0} பின் பதில்' },
+  avg: { en: 'Average first answer, last 30 days: {0}', ms: 'Purata jawapan pertama, 30 hari lepas: {0}', zh: '近 30 天平均首次回复时间：{0}', ta: '30 நாள் சராசரி முதல் பதில்: {0}' },
+  replied: { en: 'I have answered', ms: 'Sudah dijawab', zh: '已回复', ta: 'பதிலளித்தேன்' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
+  draft: { en: 'Draft a quote', ms: 'Draf sebut harga', zh: '生成报价草稿', ta: 'மேற்கோள் வரைவு' },
 } satisfies Record<string, Text>
 
-interface Enquiry { id: string; channel: string; status: string; created_at: string; customer: string; phone: string | null; email: string | null; text: string | null; doc_id: string | null; doc_no: string | null }
+interface Enquiry {
+  id: string; channel: string; status: string; created_at: string; customer: string; phone: string | null; email: string | null; text: string | null
+  doc_id: string | null; doc_no: string | null; assigned_to: string | null; responded_at: string | null; waiting_minutes: number; late: boolean
+}
+interface Box { enquiries: Enquiry[]; people: { id: string; name: string }[]; me: string; average_response_minutes_30d: number | null }
+const dur = (m: number) => (m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`)
+const say = (x: Text, v: string) => t(x).replace('{0}', v)
 
 export function InboxView() {
   useLang()
-  const s = useFetch<{ enquiries: Enquiry[] }>('/inbox')
+  const toast = useToast()
+  const s = useFetch<Box>('/inbox')
+  const [mine, setMine] = useState(false)
+  const [busy, setBusy] = useState('')
+  const go = (id: string, p: () => Promise<unknown>) => { setBusy(id); void p().then(s.reload).catch(e => toast(msg(e))).finally(() => setBusy('')) }
+  const rows = (s.data?.enquiries ?? []).filter(x => !mine || x.assigned_to === s.data?.me)
   return (
     <>
       <PageHeader title={t(S.title)} />
-      <Async s={s}>{s.data && (s.data.enquiries.length === 0 ? <EmptyState title={t(S.none)} /> : (
-        <ul className="grid gap-3">{s.data.enquiries.map(x => (
-          <li key={x.id} className="card grid gap-1">
+      <Async s={s}>{s.data && <>
+        <p className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t(S.mine)}</label>
+          {s.data.average_response_minutes_30d != null && <span className="text-muted">{say(S.avg, dur(s.data.average_response_minutes_30d))}</span>}
+        </p>
+        {rows.length === 0 ? <EmptyState title={t(S.none)} /> : <ul className="grid gap-3">{rows.map(x => (
+          <li key={x.id} className="card grid gap-2">
             <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="chip">{x.channel}</span>
+              <span className={x.late ? 'chip chip-warn' : 'chip'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
               <span className="text-sm text-muted">{new Date(x.created_at).toLocaleString(locale())}</span></p>
             {(x.phone || x.email) && <p className="text-sm">{[x.phone, x.email].filter(Boolean).join(' · ')}</p>}
             <p className="whitespace-pre-wrap break-words">{x.text}</p>
-            {x.doc_id && <a className="link" href={`#/doc/${x.doc_id}`}>{t(S.open)} {x.doc_no}</a>}
-          </li>))}</ul>))}</Async>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1 text-sm"><span>{t(S.who)}</span>
+                <select className="input" value={x.assigned_to ?? ''} disabled={busy === x.id} onChange={e => go(x.id, () => api('POST', `/inbox/${x.id}`, { assigned_to: e.target.value || null }))}>
+                  <option value="">{t(S.nobody)}</option>{s.data!.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></label>
+              {x.doc_id ? <a className="btn" href={`#/doc/${x.doc_id}`}>{t(S.open)} {x.doc_no}</a>
+                : <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api<{ doc_id: string }>('POST', `/inbox/${x.id}/draft`).then(r => { location.hash = `#/doc/${r.doc_id}` }))}>{t(S.draft)}</button>}
+              {!x.responded_at && <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api('POST', `/inbox/${x.id}`, { action: 'replied' }))}>{t(S.replied)}</button>}
+              <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api('POST', `/inbox/${x.id}`, { action: 'close' }))}>{t(S.close)}</button>
+            </div>
+          </li>))}</ul>}
+      </>}</Async>
     </>
   )
 }

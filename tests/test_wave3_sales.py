@@ -28,3 +28,30 @@ def test_web_form_stores_an_enquiry_only_when_on(env):
     assert e.c.post(path, data=body).status_code == 429
     e.c.put("/api/settings/web-form", json={"enabled": False}, headers=e.O)
     assert e.c.get(path).status_code == 404
+
+
+def test_inbox_assignment_timer_and_draft(env):
+    from test_rfq import other_tenant
+    e = env
+    e.stock_costs()
+    path = e.c.put("/api/settings/web-form", json={"enabled": True}, headers=e.O).json()["url"]
+    e.c.post(path[path.index("/api/"):], data={"name": "Aina", "email": "a@example.test", "message": "10 small parts"})
+    e.sql("update enquiries set created_at = now() - interval '5 hours'")
+    box = e.c.get("/api/inbox", headers=e.S).json()
+    x = box["enquiries"][0]
+    assert x["late"] and x["waiting_minutes"] >= 300 and box["average_response_minutes_30d"] is None
+    url = f"/api/inbox/{x['id']}"
+    other = other_tenant(e)
+    err(e.c.post(url, json={"action": "close"}, headers=other), 404, "not_found")
+    err(e.c.post(url, json={"assigned_to": other["X-User"]}, headers=e.O), 422, "bad_assignee")
+    assert e.c.post(url, json={"assigned_to": e.staff}, headers=e.O).status_code == 200
+    e.ai.payload = {"items": [{"item_key": "print_part_small", "qty": 10}]}
+    r = e.c.post(url + "/draft", headers=e.S)
+    assert r.status_code == 201, r.text
+    err(e.c.post(url + "/draft", headers=e.S), 409, "already_quoted")
+    assert e.c.post(url, json={"action": "replied"}, headers=e.S).status_code == 200
+    x = e.c.get("/api/inbox", headers=e.O).json()["enquiries"][0]
+    assert x["assigned_to"] == e.staff and x["doc_id"] == r.json()["doc_id"] and not x["late"] and e.svc.sent == []
+    assert e.c.get("/api/inbox", headers=e.O).json()["average_response_minutes_30d"] >= 300
+    e.c.post(url, json={"action": "close"}, headers=e.O)
+    assert e.c.get("/api/inbox", headers=e.O).json()["enquiries"] == []

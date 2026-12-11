@@ -3,3 +3,7 @@
 -- Public web enquiry form: the token is part of the address printed on the shop's QR, so it is not a secret. Null = the form is off.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS web_form_token text;
 CREATE UNIQUE INDEX IF NOT EXISTS tenants_web_form_uq ON tenants (web_form_token) WHERE web_form_token IS NOT NULL;
+
+-- Inbox: who is looking after an enquiry, and when someone first answered it outside LARIS (a call, a visit).
+ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS assigned_to uuid REFERENCES users;
+ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS responded_at timestamptz;

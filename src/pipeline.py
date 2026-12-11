@@ -360,7 +360,8 @@ def _items_schema(tpl):
         "required": ["items"], "description": "Extract ONLY what the customer wants and how many. Never include prices."}
 
 
-def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, external_id=None, ilmu_client=None) -> dict:
+def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, external_id=None, ilmu_client=None, enquiry_id=None) -> dict:
+    """enquiry_id: quote an enquiry already in the inbox (its message is stored) instead of opening a new one."""
     t = conn.execute("select * from tenants where id=%s", (tenant_id,)).fetchone()
     tpl = load_template(t["trade_template"])
     with ai_log.logged(conn, tenant_id, actor, "enquiry"):
@@ -388,8 +389,12 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
     flagged = {v["line_no"] for v in pricing.margin_guard(quote, t["min_margin_pct"]) if v["line_no"]}
     flagged |= {l["line_no"] for l in quote["lines"] if l["below_moq"]}
 
-    enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'quoted') returning id",
-                       (tenant_id, party_id, channel)).fetchone()["id"]
+    if enquiry_id:
+        enq = enquiry_id
+        conn.execute("update enquiries set status='quoted' where id=%s and tenant_id=%s", (enq, tenant_id))
+    else:
+        enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'quoted') returning id",
+                           (tenant_id, party_id, channel)).fetchone()["id"]
     doc_no = next_quote_no(conn, tenant_id, t["quote_prefix"])
     doc_id = conn.execute(
         """insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,enquiry_id,source_channel,created_by,
@@ -417,5 +422,6 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
                              (lid, cid, q / l["qty"], uc))  # per unit of the sold line, as in the seed
     _log_ai(conn, tenant_id, "extract_items", doc_id,
             {"items": [{"item_key": i["item_key"], "qty": str(i["qty"])} for i in items]})
-    _record_message(conn, enq, doc_id, "in", channel, text[:2000], external_id)
+    if not enquiry_id:
+        _record_message(conn, enq, doc_id, "in", channel, text[:2000], external_id)
     return {"doc_id": doc_id, "doc_no": doc_no, "flagged_lines": sorted(flagged)}

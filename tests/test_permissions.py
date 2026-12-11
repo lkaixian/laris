@@ -60,6 +60,8 @@ REQ = {
     ("DELETE", "/api/settings/stripe"): {},
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
     ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
+    ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
+    ("POST", "/api/inbox/{eid}/draft"): {},
     ("POST", "/api/jobs/{job_id}/deposit/check"): {},
     ("POST", "/api/deal-docs/{doc_id}/send"): {},
     ("POST", "/api/jobs/{job_id}/payments"): {"json": {"amount": "1.00", "method": "cash", "paid_on": "2026-01-01", "purpose": "deposit", "idempotency_key": "k" * 12}},

@@ -169,3 +169,29 @@ def upsell(pid: UUID, ctx: Ctx = Depends(read_ctx)):
            from jobs j join documents q on q.id = j.quote_id join document_lines l on l.document_id = q.id and not l.is_header
            where j.tenant_id=%s and btrim(coalesce(l.description, '')) <> ''""", (ctx.tenant_id,)).fetchall()
     return reply(ctx, insights.bought_together(rows, pid))
+
+
+ODD_DISCOUNT, THIN_MARGIN, FAT_MARGIN = 20, 0, 80   # percent: a discount this big, a line sold under cost, or a margin so high a cost is probably wrong
+
+
+@r.get("/insights/anomalies")
+def anomalies(days: int = Query(90, ge=1, le=730), ctx: Ctx = Depends(read_ctx)):
+    """Things worth a second look, by fixed rules: the same bill twice, a line under cost or with an implausible margin, a large discount."""
+    require_perm(ctx, "view_costs")
+    c, t, since = ctx.conn, ctx.tenant_id, pipeline.today_my() - timedelta(days=days)
+    supplier = c.execute(
+        f"""select p.name, x.total, count(*) as n, string_agg(coalesce(d.doc_no, '?'), ', ') as nos from documents d join parties p on p.id = d.party_id
+            cross join lateral (select sum(round(l.qty * l.unit_price, 2)) as total from document_lines l where l.document_id = d.id and not l.is_header) x
+            where d.tenant_id=%s and d.direction='in' and x.total > 0 and d.status not in ('cancelled','superseded','rejected') and {KL % 'd.created_at'} > %s
+            group by p.id, p.name, x.total having count(*) > 1""", (t, since)).fetchall()
+    sales = c.execute(
+        f"""select coalesce(p.name, j.title) as name, d.total, count(*) as n, string_agg(d.doc_no, ', ') as nos
+            from deal_docs d join jobs j on j.id = d.job_id and j.tenant_id = d.tenant_id left join documents q on q.id = j.quote_id left join parties p on p.id = coalesce(q.party_id, j.party_id)
+            where d.tenant_id=%s and d.kind='invoice' and d.status <> 'void' and {KL % 'd.issued_at'} > %s group by 1, d.total having count(*) > 1""", (t, since)).fetchall()
+    lines = c.execute(
+        f"""select d.id, d.doc_no, l.description, l.discount_pct, case when vm.line_total > 0 then round((vm.line_total - vm.line_cost) / vm.line_total * 100, 1) end as margin_pct
+            from documents d join document_lines l on l.document_id = d.id and not l.is_header left join v_quote_margin vm on vm.line_id = l.id
+            where d.tenant_id=%s and d.direction='out' and d.status not in ('cancelled','superseded') and {KL % 'd.created_at'} > %s order by d.created_at desc""", (t, since)).fetchall()
+    odd = [x for x in lines if x["margin_pct"] is not None and (x["margin_pct"] < THIN_MARGIN or x["margin_pct"] > FAT_MARGIN)]
+    big = [x for x in lines if (x["discount_pct"] or 0) >= ODD_DISCOUNT]
+    return reply(ctx, {"duplicate_supplier_bills": supplier, "duplicate_invoices": sales, "odd_margins": odd[:50], "big_discounts": big[:50]})

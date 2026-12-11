@@ -98,3 +98,21 @@ def test_upsell_suggests_what_goes_with_their_items(env):
     assert bought_together(rows, "a") == [{"item": "Stand", "orders": 1}]
     pid = ordered(env, "NoQuotes", 5)
     assert env.c.get(f"/api/contacts/{pid}/upsell", headers=env.S).json() == []
+
+
+def test_anomalies_duplicate_invoices_and_big_discounts(env):
+    from test_receivables_api import invoiced
+    from test_api import seed_quote
+    e = env
+    e.shock()
+    q = seed_quote(e)
+    e.sql("update document_lines set discount_pct=50 where document_id=%s", (q,))
+    invoiced(e, "123.00", customer="Twice", title="A")
+    pid = e.sql("select id from parties where name='Twice'")[0]["id"]
+    j = hand_job(e, "123.00", title="B")
+    e.sql("update jobs set party_id=%s where id=%s", (pid, j))
+    assert e.c.post(f"/api/jobs/{j}/invoice", json={"override_reason": "tested before delivery"}, headers=e.O).status_code == 201
+    r = e.c.get("/api/insights/anomalies", headers=e.O).json()
+    assert [(x["name"], x["n"]) for x in r["duplicate_invoices"]] == [("Twice", 2)]
+    assert any(x["id"] == str(q) for x in r["big_discounts"])
+    err(e.c.get("/api/insights/anomalies", headers=e.S), 403, "permission_required")

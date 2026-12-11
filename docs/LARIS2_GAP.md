@@ -24,7 +24,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Repeat-order reminders, quiet-customer list, lead scoring, upsell suggestions, referral field (3)
 - [x] Licence and permit renewal reminders (7)
 - [x] Daily briefing on Telegram (8)
-- [ ] Anomaly list: duplicate invoices, odd margins, unusual discounts (8)
+- [x] Anomaly list: duplicate invoices, odd margins, unusual discounts (8)
 - [ ] Follow-up auto-send within owner limits (8)
 - [ ] Waste log and report (5, 11)
 - [ ] Task comments per job (10); proof-of-delivery photo and GPS (6); returns and rework (6)

@@ -31,6 +31,11 @@ const S = {
   leads: { en: 'Most promising open quotes', ms: 'Sebut harga terbuka paling berpotensi', zh: '最有希望的未决报价', ta: 'நம்பிக்கையான நிலுவை விலைப்புள்ளிகள்' },
   score: { en: 'Score', ms: 'Skor', zh: '评分', ta: 'மதிப்பெண்' }, value: { en: 'Value', ms: 'Nilai', zh: '金额', ta: 'மதிப்பு' },
   leadRule: { en: 'Points for: opened by the customer, ordered before, referred, recently sent.', ms: 'Markah untuk: dibuka pelanggan, pernah memesan, dirujuk, baru dihantar.', zh: '加分项：客户已打开、曾下单、经介绍、最近发送。', ta: 'புள்ளிகள்: திறக்கப்பட்டது, முன்பு ஆர்டர், பரிந்துரை, சமீபத்தில் அனுப்பியது.' },
+  odd: { en: 'Worth a second look', ms: 'Perlu disemak semula', zh: '值得复查', ta: 'மீண்டும் பார்க்க வேண்டியவை' },
+  dupBill: { en: 'Same supplier and amount twice', ms: 'Pembekal dan jumlah sama dua kali', zh: '同一供应商同一金额出现两次', ta: 'ஒரே சப்ளையர், ஒரே தொகை இருமுறை' },
+  dupInv: { en: 'Same customer invoiced the same amount twice', ms: 'Pelanggan sama diinvois jumlah sama dua kali', zh: '同一客户同一金额开票两次', ta: 'ஒரே வாடிக்கையாளருக்கு ஒரே தொகை இருமுறை' },
+  margin: { en: 'Margin below zero or above 80%', ms: 'Margin bawah sifar atau melebihi 80%', zh: '利润率为负或超过 80%', ta: 'இலாபம் பூஜ்யத்துக்குக் கீழ் அல்லது 80% மேல்' },
+  discount: { en: 'Discount of 20% or more', ms: 'Diskaun 20% atau lebih', zh: '折扣 20% 或以上', ta: '20% அல்லது அதிக தள்ளுபடி' },
 } satisfies Record<string, Text>
 const CATS = ['price', 'timing', 'competitor', 'product', 'relationship', 'no_reply', 'other'] as const
 type Cat = (typeof CATS)[number] | 'none'
@@ -86,6 +91,23 @@ function Leads() {
   )
 }
 
+interface Dup { name: string; total: string; n: number; nos: string }
+interface OddLine { id: string; doc_no: string; description: string; discount_pct: string | null; margin_pct: string | null }
+function Anomalies() {
+  const s = useFetch<{ duplicate_supplier_bills: Dup[]; duplicate_invoices: Dup[]; odd_margins: OddLine[]; big_discounts: OddLine[] }>('/insights/anomalies')
+  const dups = (title: Text, rows: Dup[]) => rows.length > 0 && <div><h3 className="font-semibold">{t(title)}</h3><ul className="text-sm">{rows.map((x, i) => <li key={i}>{x.name} · {rm(x.total)} × {x.n} ({x.nos})</li>)}</ul></div>
+  const lines = (title: Text, rows: OddLine[], figure: (x: OddLine) => string | null) => rows.length > 0 && <div><h3 className="font-semibold">{t(title)}</h3><ul className="text-sm">{rows.map((x, i) => <li key={i}><a className="link" href={`#/doc/${x.id}`}>{x.doc_no}</a> · {x.description} · {figure(x)}%</li>)}</ul></div>
+  return (
+    <section className="card mb-4 grid gap-3" aria-label={t(S.odd)}>
+      <h2 className="text-lg font-semibold">{t(S.odd)}</h2>
+      <Async s={s}>{s.data && (Object.values(s.data).every(a => a.length === 0) ? <p className="text-muted">{t(S.nobody)}</p> : <>
+        {dups(S.dupBill, s.data.duplicate_supplier_bills)}{dups(S.dupInv, s.data.duplicate_invoices)}
+        {lines(S.margin, s.data.odd_margins, x => x.margin_pct)}{lines(S.discount, s.data.big_discounts, x => x.discount_pct)}
+      </>)}</Async>
+    </section>
+  )
+}
+
 function Health() {
   const s = useFetch<{ score: number | null; parts: Record<'collections' | 'on_time' | 'quotes_won' | 'sales_trend', number | null> }>('/insights/health')
   return (
@@ -119,6 +141,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
         {can('view_business_report') && can('view_revenue') && <Health />}
         {can('manage_contacts') && <CustomerList title={S.repeat} path="/insights/repeat" />}
         {can('manage_contacts') && <CustomerList title={S.quiet} path="/insights/quiet" />}
+        {can('view_costs') && <Anomalies />}
         {can('manage_followups') && <Leads />}
         {can('manage_followups') && <WonLost />}
         {owner && <Staff />}

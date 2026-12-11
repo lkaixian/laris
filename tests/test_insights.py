@@ -68,3 +68,13 @@ def test_quiet_customers(env):
     old = ordered(e, "Gone", 200)
     ordered(e, "Active", 5)
     assert [x["id"] for x in e.c.get("/api/insights/quiet", headers=e.S).json()] == [old]
+
+
+def test_referral_is_saved_shown_and_erased(env):
+    e = env
+    pid = e.c.post("/api/contacts", json={"role": "customer", "name": "Ref Co", "referred_by": "Ali"}, headers=e.O).json()["id"]
+    assert e.c.get(f"/api/contacts/{pid}", headers=e.O).json()["referred_by"] == "Ali"
+    assert e.c.post(f"/api/contacts/{pid}", json={"referred_by": "Bee"}, headers=e.O).status_code == 200
+    assert e.c.get(f"/api/contacts/{pid}", headers=e.O).json()["referred_by"] == "Bee"
+    assert e.c.post(f"/api/parties/{pid}/erase", headers=e.O).status_code == 200
+    assert e.sql("select referred_by from parties where id=%s", (pid,))[0]["referred_by"] is None

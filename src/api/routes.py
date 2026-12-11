@@ -617,7 +617,7 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     if p["role"] != "customer":
         raise ApiError(409, "not_customer", "only customer records can be erased here")
     c.execute("""update parties set name = 'Erased customer ' || left(id::text, 8), contact = null, address = null, email = null, notes = null,
-                   attention = null, ssm_no = null, sst_no = null, tin = null, postcode = null, city = null, state_code = null where id=%s""", (party_id,))
+                   attention = null, ssm_no = null, sst_no = null, tin = null, postcode = null, city = null, state_code = null, referred_by = null where id=%s""", (party_id,))
     n = c.execute("""update messages set body = '[erased]', transcript = null, media_key = null
                      where enquiry_id in (select id from enquiries where party_id=%s)
                         or document_id in (select id from documents where party_id=%s)""", (party_id, party_id)).rowcount

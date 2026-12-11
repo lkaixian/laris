@@ -16,7 +16,7 @@ import type { Text } from './i18n'
 type Kind = 'customer' | 'supplier' | 'contractor'
 interface Contact {
   id: string; role: Kind; name: string; contact: string | null; phone?: string | null; tg_username?: string | null; email: string | null; attention: string | null
-  ssm_no: string | null; address: string | null; notes: string | null; documents: number; last_activity: string | null; value: string | null
+  ssm_no: string | null; address: string | null; notes: string | null; referred_by?: string | null; documents: number; last_activity: string | null; value: string | null
 }
 interface ContactDetail extends Contact {
   sst_no: string | null; recent_documents: DocSummary[]
@@ -62,7 +62,7 @@ const cols = (owner: boolean): Col<Contact>[] => [
   { key: 'last', head: t({ en: 'Last activity', ms: 'Aktiviti terakhir', zh: '最近活动', ta: 'கடைசி செயல்பாடு' }), cell: c => day(c.last_activity), mobile: 'meta' as const, className: 'whitespace-nowrap tabular-nums' },
 ]
 
-const empty = { role: 'customer' as Kind, name: '', contact: '', email: '', attention: '', ssm_no: '', sst_no: '', address: '', notes: '' }
+const empty = { role: 'customer' as Kind, name: '', contact: '', email: '', attention: '', ssm_no: '', sst_no: '', address: '', notes: '', referred_by: '' }
 type Form = typeof empty
 const clean = (f: Partial<Form>) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v]))
 
@@ -90,6 +90,7 @@ function Fields({ f, set, kind, kindRef, lock }: { f: Form; set: (f: Form) => vo
       {fld('attention', t({ en: 'Person to contact', ms: 'Orang untuk dihubungi', zh: '联系人', ta: 'தொடர்பு கொள்ள வேண்டியவர்' }))}
       {fld('ssm_no', t({ en: 'SSM number (company registration)', ms: 'Nombor SSM (pendaftaran syarikat)', zh: 'SSM 号码（公司注册）', ta: 'SSM எண் (நிறுவனப் பதிவு)' }))}
       {fld('sst_no', t({ en: 'SST number (sales and service tax)', ms: 'Nombor SST (cukai jualan dan perkhidmatan)', zh: 'SST 号码（销售与服务税）', ta: 'SST எண் (விற்பனை மற்றும் சேவை வரி)' }))}
+      {f.role === 'customer' ? fld('referred_by', t({ en: 'Referred by', ms: 'Dirujuk oleh', zh: '介绍人', ta: 'பரிந்துரைத்தவர்' })) : null}
       {fld('address', t({ en: 'Address', ms: 'Alamat', zh: '地址', ta: 'முகவரி' }), 'sm:col-span-2')}
       <label className="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">{t({ en: 'Notes', ms: 'Nota', zh: '备注', ta: 'குறிப்புகள்' })}
         <textarea className="input min-h-20 py-2 font-normal" value={f.notes} onChange={e => set({ ...f, notes: e.target.value })} /></label>
@@ -168,7 +169,7 @@ export function ContactDetail({ id, owner }: { id: string; owner: boolean }) {
   const c = s.data
   const start = () => {
     if (!c) return
-    setF({ role: c.role, name: c.name, contact: c.contact ?? '', email: c.email ?? '', attention: c.attention ?? '', ssm_no: c.ssm_no ?? '', sst_no: c.sst_no ?? '', address: c.address ?? '', notes: c.notes ?? '' })
+    setF({ role: c.role, name: c.name, contact: c.contact ?? '', email: c.email ?? '', attention: c.attention ?? '', ssm_no: c.ssm_no ?? '', sst_no: c.sst_no ?? '', address: c.address ?? '', notes: c.notes ?? '', referred_by: c.referred_by ?? '' })
     setEditing(true)
   }
   const save = async () => {
@@ -201,7 +202,7 @@ export function ContactDetail({ id, owner }: { id: string; owner: boolean }) {
             <section className="card mt-3" aria-label={t({ en: 'Details', ms: 'Butiran', zh: '详细信息', ta: 'விவரங்கள்' })}>
               <dl className="grid gap-3 sm:grid-cols-2">
                 {row(t({ en: 'WhatsApp or Telegram', ms: 'WhatsApp atau Telegram', zh: 'WhatsApp 或 Telegram', ta: 'WhatsApp அல்லது Telegram' }), c.contact)}{row(t({ en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' }), c.email)}{row(t({ en: 'Person to contact', ms: 'Orang untuk dihubungi', zh: '联系人', ta: 'தொடர்பு கொள்ள வேண்டியவர்' }), c.attention)}
-                {row(t({ en: 'SSM number', ms: 'Nombor SSM', zh: 'SSM 号码', ta: 'SSM எண்' }), c.ssm_no)}{row(t({ en: 'SST number', ms: 'Nombor SST', zh: 'SST 号码', ta: 'SST எண்' }), c.sst_no)}{row(t({ en: 'Address', ms: 'Alamat', zh: '地址', ta: 'முகவரி' }), c.address)}
+                {row(t({ en: 'SSM number', ms: 'Nombor SSM', zh: 'SSM 号码', ta: 'SSM எண்' }), c.ssm_no)}{row(t({ en: 'SST number', ms: 'Nombor SST', zh: 'SST 号码', ta: 'SST எண்' }), c.sst_no)}{row(t({ en: 'Referred by', ms: 'Dirujuk oleh', zh: '介绍人', ta: 'பரிந்துரைத்தவர்' }), c.referred_by ?? null)}{row(t({ en: 'Address', ms: 'Alamat', zh: '地址', ta: 'முகவரி' }), c.address)}
               </dl>
               {c.notes && <p className="mt-3 whitespace-pre-wrap border-t border-soft pt-3 text-sm">{c.notes}</p>}
               {!c.contact && !c.email && !c.attention && !c.address && !c.notes && <p className="text-muted">{t({ en: 'No details saved yet.', ms: 'Belum ada butiran disimpan.', zh: '尚未保存任何详细信息。', ta: 'இன்னும் விவரங்கள் சேமிக்கப்படவில்லை.' })}</p>}

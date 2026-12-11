@@ -12,3 +12,6 @@ ALTER TABLE quote_outcomes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE quote_outcomes FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON quote_outcomes;
 CREATE POLICY tenant_scope ON quote_outcomes USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- Who sent this customer to the business (free text typed by the owner or staff). Cleared when the person is erased.
+ALTER TABLE parties ADD COLUMN IF NOT EXISTS referred_by text CHECK (length(referred_by) <= 120);

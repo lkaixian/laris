@@ -14,7 +14,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] Apply the IP allowlist to API and MCP keys
 - [x] Staff without "See costs" can read unit prices on inbound documents under review (`src/api/routes.py`)
 - [x] Only the owner can unblock a blocked supplier (`src/api/suppliers.py`)
-- [ ] Formula guard on quotation CSV/XLSX exports (`src/quote_doc.py`)
+- [x] Formula guard on quotation CSV/XLSX exports (`src/quote_doc.py`) Not a defect: `_sheet` already passes every text cell through `safe()` (tests/test_quotes.py)
 - [ ] Container hardening: `cap_drop`, `no-new-privileges`, pin `cloudflared`
 
 ## Reliability and performance

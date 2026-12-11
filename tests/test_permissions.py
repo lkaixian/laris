@@ -139,6 +139,8 @@ REQ = {
     ("POST", "/api/deal-docs/{doc_id}/proof"): {"files": {"photo": ("p.jpg", JPEG, "image/jpeg")}},
     ("POST", "/api/jobs/{job_id}/returns"): {"json": {"kind": "return", "reason": "x"}},
     ("POST", "/api/returns/{return_id}/close"): {"json": {"resolution": "x"}},
+    ("POST", "/api/settings/calendar-feed"): {},
+    ("DELETE", "/api/settings/calendar-feed"): {},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},

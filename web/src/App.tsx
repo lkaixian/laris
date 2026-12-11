@@ -34,6 +34,7 @@ import { ReceivablesView } from './Receivables'
 import { InsightsView } from './Insights'
 import { PermitsCard } from './Permits'
 import { BriefingCard } from './Briefing'
+import { CalendarFeed } from './CalendarFeed'
 import { AutoFollowups } from './AutoFollowups'
 import { EinvoiceSettings } from './Einvoice'
 import { CustomersView } from './Customers'
@@ -323,6 +324,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       {tab === 'business' && <PermitsCard />}
       {tab === 'channels' && <ChannelsCard />}
       {tab === 'channels' && <BriefingCard />}
+      {tab === 'channels' && <CalendarFeed />}
     </>
   )
 }

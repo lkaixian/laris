@@ -129,3 +129,16 @@ def test_customer_feedback_only_after_signing(env):
     assert e.c.post(url + "/feedback", json={"rating": 4, "comment": "on time"}).status_code == 201
     r = e.c.get("/api/feedback", headers=e.S).json()
     assert r["n"] == 1 and r["latest"][0]["rating"] == 4
+
+
+def test_calendar_feed_needs_the_secret_address(env):
+    from test_chain_api import hand_job
+    e = env
+    j = hand_job(e, "10.00", title="Fit, sign")
+    e.sql("update jobs set due_on='2026-03-05' where id=%s", (j,))
+    path = e.c.post("/api/settings/calendar-feed", headers=e.O).json()["path"]
+    r = e.c.get(path)
+    assert r.status_code == 200 and "DTSTART;VALUE=DATE:20260305" in r.text and "Fit\\, sign" in r.text
+    assert e.c.get("/api/public/calendar/wrong.ics").status_code == 404
+    assert e.c.delete("/api/settings/calendar-feed", headers=e.O).status_code == 200
+    assert e.c.get(path).status_code == 404

@@ -329,3 +329,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `POST /api/deal-docs/{id}/proof` multipart `photo` (JPEG/PNG <= 3 MB), `lat?`, `lng?`; `GET /api/jobs/{job_id}/proofs`; `GET /api/delivery-proofs/{id}/photo` (issue_delivery).
 - `GET/POST /api/jobs/{job_id}/returns {kind, reason}`, `POST /api/returns/{id}/close {resolution}` (writes need manage_contacts).
 - `POST /api/public/delivery/{token}/feedback {rating 1-5, comment?}` (409 `not_signed`; rate limited), `GET /api/feedback` (manage_contacts).
+- `POST/DELETE /api/settings/calendar-feed` (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).

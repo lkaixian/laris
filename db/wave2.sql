@@ -131,3 +131,7 @@ ALTER TABLE delivery_feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE delivery_feedback FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON delivery_feedback;
 CREATE POLICY tenant_scope ON delivery_feedback USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- Calendar feed: only the SHA-256 of the secret in the feed address is kept. Null = no feed.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS ics_token_hash text;
+CREATE UNIQUE INDEX IF NOT EXISTS tenants_ics_uq ON tenants (ics_token_hash) WHERE ics_token_hash IS NOT NULL;

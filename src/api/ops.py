@@ -1,16 +1,17 @@
 """Day-to-day operations records (LARIS 2.0 wave 2). Licence and permit renewals: the owner lists them; the scheduler emails the owner before each expires."""
+import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import briefing, pipeline
+from .. import auth, briefing, db, ics, pipeline
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")
@@ -264,3 +265,39 @@ def feedback_summary(ctx: Ctx = Depends(read_ctx)):
     rows = ctx.conn.execute("""select f.rating, f.comment, f.created_at, d.doc_no, d.job_id from delivery_feedback f join deal_docs d on d.id = f.deal_doc_id
                                where f.tenant_id=%s order by f.created_at desc limit 20""", (ctx.tenant_id,)).fetchall()
     return reply(ctx, {**s, "latest": rows})
+
+
+@r.post("/settings/calendar-feed")
+def new_calendar_feed(ctx: Ctx = Depends(write_ctx)):
+    """A new secret calendar address (owner). The old one stops working. Shown once: only its hash is stored."""
+    require_owner(ctx)
+    tok = secrets.token_urlsafe(24)
+    ctx.conn.execute("update tenants set ics_token_hash=%s where id=%s", (auth.token_hash(tok), ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, "calendar feed address created")
+    return reply(ctx, {"path": f"/api/public/calendar/{tok}.ics"}, 201)
+
+
+@r.delete("/settings/calendar-feed")
+def stop_calendar_feed(ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set ics_token_hash=null where id=%s", (ctx.tenant_id,))
+    audit(ctx, "tenants", ctx.tenant_id, "calendar feed switched off")
+    return reply(ctx, {"ok": True})
+
+
+@r.get("/public/calendar/{token}.ics")
+def calendar_feed(token: str, request: Request):
+    """Open jobs by due date and permit expiries, for a calendar app (which cannot sign in): the secret in the address is the credential.
+    Titles carry the job number and customer name only, never an amount."""
+    throttle(f"ics:{auth.client_ip(request)}", 60, 3600, "Too many requests. Try again later.")
+    with db.tx("staff", "calendar:feed", tenant=db.ALL_TENANTS) as c:
+        t = c.execute("select id, coalesce(display_name, name) as name from tenants where ics_token_hash=%s", (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
+        if not t:
+            raise ApiError(404, "not_found", "no such calendar")
+        c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
+        jobs = c.execute("""select j.id, j.due_on, coalesce(d.doc_no, j.title) as ref, p.name as customer from jobs j left join documents d on d.id = j.quote_id
+                            left join parties p on p.id = coalesce(d.party_id, j.party_id) where j.tenant_id=%s and j.status <> 'done' and j.due_on is not null""", (t["id"],)).fetchall()
+        permits = c.execute("select id, name, expires_on from permits where tenant_id=%s", (t["id"],)).fetchall()
+    events = [(f"job-{j['id']}", j["due_on"], " - ".join(x for x in (j["ref"], j["customer"]) if x)) for j in jobs]
+    events += [(f"permit-{p['id']}", p["expires_on"], f"Expires: {p['name']}") for p in permits]
+    return Response(ics.calendar(t["name"], events), media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "no-store"})

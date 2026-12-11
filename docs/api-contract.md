@@ -386,3 +386,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Capacity scheduling
 
 `GET /api/capacity?start=`; `POST /api/capacity/resources {name, kind: machine|staff, hours_per_day}`, `DELETE .../{id}` (owner); `POST /api/capacity/bookings {resource_id, job_id, day, hours}` (409 `over_capacity`), `DELETE .../{id}`.
+
+## Demand forecast
+
+`GET /api/stock/forecast` (manage_contacts) -> `[{name, uom, weekly[], weeks, per_week, available, weeks_left, lead_days, suggested_point}]`; items with no use in the window are left out.

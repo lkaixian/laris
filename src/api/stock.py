@@ -258,3 +258,36 @@ def job_materials(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
         raise ApiError(404, "not_found", "no such order")
     return reply(ctx, ctx.conn.execute("""select i.name, i.uom, v.qty, v.state, v.short from stock_reservations v join stock_items i on i.id = v.stock_item_id
                                           join jobs j on j.quote_id = v.document_id where j.id=%s and v.tenant_id=%s order by i.name""", (job_id, ctx.tenant_id)).fetchall())
+
+
+WEEKS = 4
+
+
+@r.get("/forecast")
+def forecast(ctx: Ctx = Depends(read_ctx)):
+    """Demand per item as a simple moving average of what the ledger shows as used (by hand or by jobs) in the last four 7-day weeks.
+    An item first stocked more recently is averaged over the weeks it has existed. The numbers behind each figure come with it."""
+    require_perm(ctx, "manage_contacts")
+    today = pipeline.today_my()
+    rows = ctx.conn.execute("""select i.id, i.name, i.uom, i.item_key, i.on_hand - i.reserved as available, i.reorder_point,
+                                 (min(m.created_at) at time zone 'Asia/Kuala_Lumpur')::date as since
+                               from stock_items i join stock_moves m on m.stock_item_id = i.id
+                               where i.tenant_id=%s group by i.id order by lower(i.name)""", (ctx.tenant_id,)).fetchall()
+    used: dict = {}
+    for x in ctx.conn.execute("""select stock_item_id, (%s::date - (created_at at time zone 'Asia/Kuala_Lumpur')::date) / 7 as ago, -sum(qty) as qty
+                                 from stock_moves where tenant_id=%s and kind in ('use','bom') group by 1, 2""", (today, ctx.tenant_id)).fetchall():
+        used[x["stock_item_id"], x["ago"]] = x["qty"]
+    items = []
+    for it in rows:
+        n = min(WEEKS, (today - it["since"]).days // 7 + 1)
+        weekly = [used.get((it["id"], ago), Decimal(0)) for ago in range(n - 1, -1, -1)]  # oldest first; the last one is the seven days up to today
+        per_week = (sum(weekly) / n).quantize(Decimal("0.001"), ROUND_HALF_UP)
+        if not per_week:
+            continue
+        offer = best_offer(ctx, it, per_week)
+        lead = offer["lead_days"] if offer else None
+        items.append({"id": it["id"], "name": it["name"], "uom": it["uom"], "weekly": weekly, "weeks": n, "per_week": per_week, "available": it["available"],
+                      "weeks_left": max(it["available"] / per_week, Decimal(0)).quantize(Decimal("0.1"), ROUND_HALF_UP),
+                      "lead_days": lead, "reorder_point": it["reorder_point"],
+                      "suggested_point": (per_week * lead / 7).quantize(Decimal("0.001"), ROUND_HALF_UP) if lead else None})
+    return reply(ctx, items)

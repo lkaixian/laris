@@ -288,3 +288,19 @@ def test_a_day_cannot_be_booked_past_its_hours(env):
     assert len(plan["days"]) == 7 and sum(D(b["hours"]) for b in plan["bookings"] if b["day"] == "2027-03-01") == 8
     assert e.c.post("/api/capacity/bookings", json=book, headers=other_tenant(e)).status_code == 404
     assert e.c.delete(f"/api/capacity/bookings/{plan['bookings'][0]['id']}", headers=e.S).status_code == 200
+
+
+def test_forecast_is_the_average_of_recent_use(env):
+    e = env
+    iid = new_item(e)
+    new_item(e, "unused", "pcs")
+    assert e.c.get("/api/stock/forecast", headers=e.S).json() == []
+    move(e, iid, "receive", "100")
+    move(e, iid, "use", "12")
+    f = e.c.get("/api/stock/forecast", headers=e.S).json()
+    assert [(x["weeks"], D(x["per_week"]), D(x["weeks_left"])) for x in f] == [(1, D(12), D("7.3"))]
+    # a use two weeks ago
+    e.sql("insert into stock_moves(tenant_id,stock_item_id,location_id,qty,kind,created_at) select tenant_id, stock_item_id, location_id, -3, 'use', now() - interval '15 days' "
+          "from stock_moves where stock_item_id=%s and kind='receive'", (iid,))
+    x = e.c.get("/api/stock/forecast", headers=e.S).json()[0]
+    assert [D(w) for w in x["weekly"]] == [3, 0, 12] and D(x["per_week"]) == 5 and x["lead_days"] is None

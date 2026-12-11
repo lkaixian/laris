@@ -22,6 +22,12 @@ const S = {
   reserved: { en: 'Reserved for orders', ms: 'Ditempah untuk pesanan', zh: '订单预留', ta: 'ஆர்டர்களுக்கு ஒதுக்கியது' }, available: { en: 'Available', ms: 'Boleh digunakan', zh: '可用', ta: 'கிடைக்கக்கூடியது' },
   barcode: { en: 'Barcode', ms: 'Kod bar', zh: '条码', ta: 'பார்கோடு' },
   unknown: { en: 'No item has this code. Type it in the Barcode box of an item, or add a new item with it.', ms: 'Tiada item dengan kod ini. Taip dalam kotak Kod bar pada item, atau tambah item baharu.', zh: '没有物品使用此条码。请填入某个物品的条码栏，或新增物品。', ta: 'இந்தக் குறியீட்டில் பொருள் இல்லை. ஒரு பொருளின் பார்கோடு பெட்டியில் இடுங்கள் அல்லது புதிய பொருளைச் சேர்க்கவும்.' },
+  forecast: { en: 'Demand forecast', ms: 'Ramalan permintaan', zh: '需求预测', ta: 'தேவை முன்கணிப்பு' },
+  forecastHow: { en: 'The average of what was used in each of the last four weeks (fewer if the item is newer). It does not know about seasons or one-off orders.', ms: 'Purata penggunaan setiap minggu dalam empat minggu lepas (kurang jika item lebih baharu). Ia tidak mengambil kira musim atau pesanan sekali sahaja.', zh: '最近四周每周用量的平均值（较新的物品按实际周数）。不考虑季节或一次性订单。', ta: 'கடந்த நான்கு வாரங்களின் வாராந்திரப் பயன்பாட்டின் சராசரி (புதிய பொருளுக்குக் குறைவான வாரங்கள்). பருவகாலம் அல்லது ஒருமுறை ஆர்டர்களைக் கணக்கில் கொள்ளாது.' },
+  forecastNone: { en: 'Nothing has been used from stock yet.', ms: 'Belum ada stok digunakan.', zh: '库存尚无领用记录。', ta: 'இருப்பிலிருந்து இன்னும் எதுவும் பயன்படுத்தப்படவில்லை.' },
+  usedWeeks: { en: 'Used per week, oldest first', ms: 'Diguna seminggu, paling lama dahulu', zh: '每周用量（从早到晚）', ta: 'வாரப் பயன்பாடு, பழையது முதலில்' },
+  average: { en: 'Average a week', ms: 'Purata seminggu', zh: '周均用量', ta: 'வார சராசரி' }, lasts: { en: 'Weeks the available stock lasts', ms: 'Minggu stok tersedia bertahan', zh: '可用库存可撑周数', ta: 'கிடைக்கும் இருப்பு நீடிக்கும் வாரங்கள்' },
+  suggestPoint: { en: 'Usage while an order is on the way (a reorder point to consider)', ms: 'Penggunaan semasa pesanan dalam perjalanan (titik pesan semula untuk dipertimbang)', zh: '到货前的预计用量（可作补货点参考）', ta: 'ஆர்டர் வரும் வரை பயன்பாடு (மறு ஆர்டர் அளவாகக் கருதலாம்)' },
   receive: { en: 'Receive', ms: 'Terima', zh: '入库', ta: 'பெறு' }, use: { en: 'Use', ms: 'Guna', zh: '出库', ta: 'பயன்படுத்து' },
   count: { en: 'Count', ms: 'Kira', zh: '盘点', ta: 'எண்ணு' }, transfer: { en: 'Transfer', ms: 'Pindah', zh: '调拨', ta: 'இடமாற்று' },
   action: { en: 'Action', ms: 'Tindakan', zh: '操作', ta: 'செயல்' }, qty: { en: 'Quantity', ms: 'Kuantiti', zh: '数量', ta: 'அளவு' },
@@ -74,9 +80,26 @@ export function StockView({ owner }: { owner: boolean }) {
         <label className="grid gap-1 text-sm"><span>{t(S.newPlace)}</span><input className="input w-40" name="name" required maxLength={60} /></label>
         <button type="submit" className="btn">{t(S.save)}</button>
       </form>
+      <Forecast />
       <Async s={s}>{s.data && (s.data.items.length === 0 ? <p className="text-muted">{t(S.none)}</p> :
         <ul className="grid gap-3">{(shown.length ? shown : s.data.items).map(x => <Row key={x.id} x={x} vendors={s.data!.vendors} places={s.data!.locations} today={s.data!.today} owner={owner} go={go} />)}</ul>)}</Async>
     </>
+  )
+}
+
+function Forecast() {
+  const [open, setOpen] = useState(false)
+  const s = useFetch<{ id: string; name: string; uom: string; weekly: string[]; per_week: string; weeks_left: string; lead_days: number | null; suggested_point: string | null }[]>(open ? '/stock/forecast' : null)
+  return (
+    <section className="card mb-4 grid gap-2" aria-label={t(S.forecast)}>
+      <div><button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(S.forecast)}</button></div>
+      {open && <><p className="text-muted text-sm">{t(S.forecastHow)}</p>
+        <Async s={s}>{s.data && (s.data.length === 0 ? <p className="text-muted">{t(S.forecastNone)}</p> : <ul className="grid gap-2 text-sm">{s.data.map(x => <li key={x.id} className="border-t pt-2">
+          <p className="font-semibold">{x.name}</p>
+          <p className="tabular-nums">{t(S.usedWeeks)}: {x.weekly.map(w => n(w)).join(', ')} {x.uom}. {t(S.average)}: {n(x.per_week)} {x.uom}. {t(S.lasts)}: {n(x.weeks_left)}</p>
+          {x.suggested_point && <p className="tabular-nums">{t(S.suggestPoint)}: {n(x.suggested_point)} {x.uom} ({x.lead_days} {t(S.days)})</p>}
+        </li>)}</ul>)}</Async></>}
+    </section>
   )
 }
 

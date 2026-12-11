@@ -55,7 +55,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Barcode scan (5)
 - [x] Production stages with QC checkpoints and photo (5)
 - [x] Machine and staff capacity scheduling (5)
-- [ ] Demand forecast (8)
+- [x] Demand forecast: moving average from the stock ledger, explained (8)
 - [ ] Customer tracking page, portal with reorder, booking, loyalty, storefront (6, 9)
 - [ ] Credit limits and terms, recurring invoices, bank CSV matching, cash flow forecast, job profitability, receipt-photo expenses (7)
 - [ ] Multi-level approvals (10); PWA (10); scheduled PDF reports (11)

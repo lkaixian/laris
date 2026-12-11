@@ -1,7 +1,7 @@
 """Quoting settings and tools (owner): the pricing rules the engine in src/pricing.py reads, and a price calculator."""
 import re
 import secrets
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import pipeline, pricing
 from ..errors import ApiError
 from ..templates import load_template
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
 from .public_api import current_costs
 from .routes import get_doc
 
@@ -282,3 +282,104 @@ def decide_discount(doc_id: UUID, body: DiscountDecision, ctx: Ctx = Depends(wri
         ctx.conn.execute("update documents set discount_request=null where id=%s", (doc_id,))
         audit(ctx, "documents", doc_id, f"discount {req['pct']}% refused")
     return reply(ctx, {"status": "applied" if body.approve else "refused"})
+
+
+# ---- revisions: a new draft version of a quote; the old one stays as it was, as history
+class RevLine(BaseModel, extra="forbid"):
+    id: UUID | None = None  # a line of the quote being revised: keeps its item and cost basis
+    description: str = Field(min_length=1, max_length=500)
+    qty: Decimal = Field(gt=0, lt=BIG)
+    uom: str = Field(min_length=1, max_length=20)
+    unit_price: Decimal = Field(ge=0, lt=BIG, decimal_places=4)
+    discount_pct: Decimal | None = Field(None, ge=0, le=90, decimal_places=2)
+
+
+class Revision(BaseModel, extra="forbid"):
+    lines: list[RevLine] = Field(min_length=1, max_length=200)
+
+
+# a quote that can no longer be answered once it has a newer version; others (rejected, expired) simply stay
+RETIRE = {"draft": "cancelled", "approved": "cancelled", "sent": "superseded", "read": "superseded"}
+CHAIN = """with recursive up(id, parent_id) as (select id, parent_id from documents where id=%(d)s and tenant_id=%(t)s
+              union all select d.id, d.parent_id from documents d join up on d.id=up.parent_id),
+           tree(id) as (select id from up where parent_id is null
+              union all select d.id from documents d join tree on d.parent_id=tree.id where d.tenant_id=%(t)s and d.direction='out')
+           select d.id, d.parent_id, d.doc_no, d.status, d.created_at,
+             (select coalesce(sum(round(l.qty * coalesce(l.unit_price, 0) * (1 - coalesce(l.discount_pct, 0) / 100), 2)), 0)
+              from document_lines l where l.document_id=d.id and not l.is_header) as total
+           from documents d join tree on tree.id=d.id order by d.created_at, d.doc_no"""
+
+
+def _lines(ctx: Ctx, doc_id) -> list:
+    return ctx.conn.execute("""select item_key, description, qty, uom, unit_price, discount_pct from document_lines
+                               where document_id=%s and not is_header order by line_no""", (doc_id,)).fetchall()
+
+
+def diff(old: list, new: list) -> dict:
+    """Lines are paired by item and wording (in order, so two equal lines pair one to one)."""
+    left: dict = {}
+    for x in old:
+        left.setdefault((x["item_key"], x["description"]), []).append(x)
+    added, changed = [], []
+    for y in new:
+        same = left.get((y["item_key"], y["description"]))
+        if not same:
+            added.append(y)
+            continue
+        x = same.pop(0)
+        what = {k: [x[k], y[k]] for k in ("qty", "uom", "unit_price", "discount_pct") if x[k] != y[k]}
+        if what:
+            changed.append({"description": y["description"], "changes": what})
+    return {"added": added, "removed": [x for rest in left.values() for x in rest], "changed": changed}
+
+
+@r.get("/documents/{doc_id}/versions")
+def versions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    """Every version of this quote, and what this one changed from the one before it. Selling figures only."""
+    if get_doc(ctx, doc_id)["direction"] != "out":
+        raise ApiError(404, "not_found", "not a customer quote")
+    rows = ctx.conn.execute(CHAIN, {"d": doc_id, "t": ctx.tenant_id}).fetchall()
+    parent = next((x["parent_id"] for x in rows if x["id"] == doc_id), None)
+    return reply(ctx, {"versions": rows, "diff": diff(_lines(ctx, parent), _lines(ctx, doc_id)) if parent else None})
+
+
+@r.post("/documents/{doc_id}/revise")
+def revise(doc_id: UUID, body: Revision, ctx: Ctx = Depends(write_ctx)):
+    """Owner only. ponytail: prices are the ones typed; changing a quantity does not pick another supplier or quantity tier."""
+    require_owner(ctx)
+    d = get_doc(ctx, doc_id, lock=True)
+    c = ctx.conn
+    if d["direction"] != "out" or d["status"] not in (*RETIRE, "rejected", "expired"):
+        raise ApiError(409, "not_revisable", f"quote is {d['status']}; an accepted or replaced quote cannot be revised")
+    if c.execute("select 1 from documents where parent_id=%s and tenant_id=%s and direction='out'", (doc_id, ctx.tenant_id)).fetchone():
+        raise ApiError(409, "already_revised", "there is already a newer version; revise that one")
+    old = {x["id"]: x for x in c.execute("select * from document_lines where document_id=%s", (doc_id,))}
+    if any(l.id and l.id not in old for l in body.lines):
+        raise ApiError(422, "bad_line", "a line does not belong to this quote")
+    base = re.sub(r"-R\d+$", "", d["doc_no"] or "")
+    n = 2
+    while c.execute("select 1 from documents where tenant_id=%s and direction='out' and doc_no=%s", (ctx.tenant_id, f"{base}-R{n}")).fetchone():
+        n += 1
+    validity = c.execute("select quote_validity_days from tenants where id=%s", (ctx.tenant_id,)).fetchone()["quote_validity_days"]
+    new = c.execute("""insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,enquiry_id,source_channel,
+                                             created_by,payment_terms,terms_text,lead_time_days,deposit_pct,customer_ref,tax_inclusive,options,parent_id)
+                       select tenant_id,direction,kind,party_id,%s,'draft',%s,currency,enquiry_id,source_channel,%s,payment_terms,terms_text,
+                              lead_time_days,deposit_pct,customer_ref,tax_inclusive,options,id from documents where id=%s returning id""",
+                    (f"{base}-R{n}", pipeline.today_my() + timedelta(days=validity), ctx.user_id, doc_id)).fetchone()["id"]
+    for no, l in enumerate(body.lines, 1):
+        o = old.get(l.id) or {}
+        same_price = o and o["unit_price"] == l.unit_price
+        lid = c.execute("""insert into document_lines(document_id,line_no,description,item_key,qty,uom,unit_price,price_source,discount_pct,tax_rate,
+                                                      section,attrs,other_cost_per_unit)
+                           values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                        (new, no, l.description, o.get("item_key"), l.qty, l.uom, l.unit_price, o["price_source"] if same_price else "owner_override",
+                         l.discount_pct, o.get("tax_rate"), o.get("section"), Jsonb(o.get("attrs") or {}), o.get("other_cost_per_unit") or 0)).fetchone()["id"]
+        if l.id:
+            c.execute("""insert into line_cost_basis(out_line_id,cost_item_id,qty_consumed,cost_snapshot)
+                         select %s, cost_item_id, qty_consumed, cost_snapshot from line_cost_basis where out_line_id=%s""", (lid, l.id))
+    if to := RETIRE.get(d["status"]):
+        with guarded():
+            c.execute("update documents set status=%s::doc_status where id=%s", (to, doc_id))
+    c.execute("update followups set state='skipped' where document_id=%s and state='pending'", (doc_id,))
+    audit(ctx, "documents", new, f"quote revised: {base}-R{n} replaces {d['doc_no']}")
+    return reply(ctx, {"id": new, "doc_no": f"{base}-R{n}"}, 201)

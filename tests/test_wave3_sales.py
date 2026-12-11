@@ -152,3 +152,30 @@ def test_discount_limits_by_role_and_margin_floor(env):
     assert e.c.post(url, json={"pct": "80"}, headers=e.S).status_code == 202 and D(off()) == 8  # in the limit, under the floor
     e.c.post(url + "/decide", json={"approve": False}, headers=e.O)
     assert e.c.get(url, headers=e.O).json()["request"] is None
+
+
+def test_quote_revision_history_and_diff(env, monkeypatch):
+    from decimal import Decimal as D
+    from test_accept import link
+    e = env
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    e.stock_costs()
+    q = e.enquire([{"item_key": "print_part_small", "qty": 10}], headers=e.O).json()["id"]
+    for to in ("approved", "sent"):
+        assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
+    token = link(e, q)
+    line = e.c.get(f"/api/documents/{q}", headers=e.O).json()["lines"][0]
+    keep = {k: line[k] for k in ("id", "description", "uom", "unit_price")}
+    body = {"lines": [{**keep, "qty": 20}, {"description": "Delivery", "qty": 1, "uom": "trip", "unit_price": "30"}]}
+    err(e.c.post(f"/api/documents/{q}/revise", json=body, headers=e.S), 403, "owner_only")
+    r = e.c.post(f"/api/documents/{q}/revise", json=body, headers=e.O)
+    assert r.status_code == 201 and r.json()["doc_no"].endswith("-R2"), r.text
+    new = r.json()["id"]
+    assert e.c.get(f"/api/public/quote/{token}").status_code == 404  # the old link is dead
+    err(e.c.post(f"/api/documents/{q}/revise", json=body, headers=e.O), 409, "not_revisable")
+    v = e.c.get(f"/api/documents/{new}/versions", headers=e.S).json()
+    assert [x["status"] for x in v["versions"]] == ["superseded", "draft"] and "cost" not in str(v)
+    assert [x["description"] for x in v["diff"]["added"]] == ["Delivery"] and v["diff"]["removed"] == []
+    assert D(v["diff"]["changed"][0]["changes"]["qty"][1]) == 20
+    got = e.c.get(f"/api/documents/{new}", headers=e.O).json()
+    assert D(got["doc"]["total"]) == 20 * D(line["unit_price"]) + 30 and got["provenance"]  # cost basis carried over

@@ -341,3 +341,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `PUT /api/documents/{id}/options {options:[{kind: tier|addon, name, details, price}]}` (owner, draft only). `GET /api/public/quote/{token}` returns `options`; `POST .../accept` takes `options: [id]` (422 `bad_options`).
 - `GET/PUT /api/customers/{id}/prices {tier, prices:{product_key: price}}` (owner); `price-rules` has `loyalty:[{name, discount_pct}]`; `price-preview` takes `customer_id`.
 - `GET/PUT /api/settings/discount-limits {limits:{role_id: pct}}` (owner). `GET/POST /api/documents/{id}/discount {pct, reason?}` (manage_contacts, draft; 202 `needs_owner`), `POST .../discount/decide {approve}` (owner).
+- `POST /api/documents/{id}/revise {lines:[{id?, description, qty, uom, unit_price, discount_pct?}]}` (owner; 409 `not_revisable`, `already_revised`). `GET /api/documents/{id}/versions` returns versions and diff.

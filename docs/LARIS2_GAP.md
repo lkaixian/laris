@@ -42,7 +42,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Good/better/best options and add-ons (2)
 - [x] Customer price lists (2)
 - [x] Discount limits (2)
-- [ ] Quote revisions (2)
+- [x] Quote revisions (2)
 - [ ] Win-rate suggestion (2)
 - [ ] Currency choice (2)
 - [ ] Reorder points (4); supplier scorecards (4); supplier portal (4); re-price drafts on supplier change (4)

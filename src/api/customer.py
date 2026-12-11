@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 
-from .. import auth, db
+from .. import auth, db, pipeline
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
 
@@ -107,3 +107,78 @@ def order_view(c, tenant_id, job_id) -> dict:
 def public_order(token: str, request: Request):
     with _public(request, token, "job_id") as (c, link):
         return JR({"business": link["business"], **order_view(c, link["tenant_id"], link["ref"])})
+
+
+@r.get("/contacts/{pid}/account-link")
+def account_link(pid: UUID, ctx: Ctx = Depends(read_ctx)):
+    return _link_status(ctx, "party_id", pid)
+
+
+@r.post("/contacts/{pid}/account-link")
+def new_account_link(pid: UUID, ctx: Ctx = Depends(write_ctx)):
+    return _new_link(ctx, "party_id", pid, "c", "parties")
+
+
+@r.delete("/contacts/{pid}/account-link")
+def drop_account_link(pid: UUID, ctx: Ctx = Depends(write_ctx)):
+    return _drop_link(ctx, "party_id", pid, "parties")
+
+
+@r.get("/reorder-requests")
+def reorder_requests(ctx: Ctx = Depends(read_ctx)):
+    """Drafts customers asked for that nobody has acted on yet."""
+    require_perm(ctx, "manage_contacts")
+    return reply(ctx, ctx.conn.execute("""select d.id, d.doc_no, d.created_at, p.name as customer, o.doc_no as copy_of from documents d
+                                          join parties p on p.id=d.party_id join documents o on o.id=d.reorder_of
+                                          where d.tenant_id=%s and d.status='draft' order by d.created_at limit 100""", (ctx.tenant_id,)).fetchall())
+
+
+# an order of this customer: the quote's party, or the one typed on a hand-made job
+THEIRS = """from jobs j left join documents d on d.id=j.quote_id
+            where j.tenant_id=%(t)s and coalesce(d.party_id, j.party_id)=%(p)s"""
+
+
+@r.get("/public/account/{token}")
+def public_account(token: str, request: Request):
+    with _public(request, token, "party_id") as (c, link):
+        who = {"t": link["tenant_id"], "p": link["ref"]}
+        name = c.execute("select name from parties where id=%s and tenant_id=%s", (link["ref"], link["tenant_id"])).fetchone()["name"]
+        orders = c.execute(f"""select j.id, coalesce(d.doc_no, j.title) as label, j.status, (j.created_at at time zone 'Asia/Kuala_Lumpur')::date as ordered_on,
+                                 j.quote_id is not null as can_reorder,
+                                 exists (select 1 from documents n where n.reorder_of=j.quote_id and n.status='draft') as requested,
+                                 (select string_agg(l.description, ', ' order by l.line_no) from document_lines l where l.document_id=j.quote_id and not l.is_header) as items
+                               {THEIRS} order by j.created_at desc limit 50""", who).fetchall()
+        invoices = c.execute(f"""select i.doc_no, i.total, (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date as issued_on from deal_docs i
+                                 where i.tenant_id=%(t)s and i.kind='invoice' and i.status <> 'void' and i.job_id in (select j.id {THEIRS})
+                                 order by i.issued_at desc limit 50""", who).fetchall()
+    return JR({"business": link["business"], "name": name, "orders": orders, "invoices": invoices})
+
+
+@r.post("/public/account/{token}/orders/{job_id}/reorder")
+def reorder(token: str, job_id: UUID, request: Request):
+    """"The same again": a draft copy of that quote at the prices agreed then (cost basis copied, so the stale-cost check still works).
+    Nothing is priced by a model, approved or sent; the owner decides."""
+    with _public(request, token, "party_id", write=True) as (c, link):
+        tid = link["tenant_id"]
+        c.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"reorder:{job_id}",))  # two taps make one draft
+        old = c.execute(f"select j.quote_id {THEIRS} and j.id=%(j)s and j.quote_id is not null", {"t": tid, "p": link["ref"], "j": job_id}).fetchone()
+        if not old:
+            raise ApiError(404, "not_found", "no such order")
+        old = old["quote_id"]
+        if c.execute("select 1 from documents where reorder_of=%s and tenant_id=%s and status='draft'", (old, tid)).fetchone():
+            return JR({"ok": True})
+        t = c.execute("select quote_prefix, quote_validity_days from tenants where id=%s", (tid,)).fetchone()
+        new = c.execute("""insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,source_channel,
+                                                 payment_terms,terms_text,lead_time_days,deposit_pct,tax_inclusive,reorder_of)
+                           select tenant_id,direction,kind,party_id,%s,'draft',%s,currency,'web',payment_terms,terms_text,lead_time_days,deposit_pct,tax_inclusive,id
+                           from documents where id=%s returning id""",
+                        (pipeline.next_quote_no(c, tid, t["quote_prefix"]), pipeline.today_my() + timedelta(days=t["quote_validity_days"]), old)).fetchone()["id"]
+        for line in c.execute("select id from document_lines where document_id=%s order by line_no", (old,)).fetchall():
+            lid = c.execute("""insert into document_lines(document_id,line_no,description,item_key,qty,uom,unit_price,price_source,discount_pct,tax_rate,
+                                                          section,is_header,is_provisional,attrs,other_cost_per_unit)
+                               select %s,line_no,description,item_key,qty,uom,unit_price,price_source,discount_pct,tax_rate,section,is_header,is_provisional,
+                                      attrs,other_cost_per_unit from document_lines where id=%s returning id""", (new, line["id"])).fetchone()["id"]
+            c.execute("""insert into line_cost_basis(out_line_id,cost_item_id,qty_consumed,cost_snapshot)
+                         select %s,cost_item_id,qty_consumed,cost_snapshot from line_cost_basis where out_line_id=%s""", (lid, line["id"]))
+        c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'customer:link','documents',%s,'reorder asked for by the customer')", (tid, new))
+    return JR({"ok": True}, status_code=201)

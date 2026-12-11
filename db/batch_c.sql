@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS customer_links (
   CHECK ((job_id IS NULL) <> (party_id IS NULL))
 );
 
+-- A draft quote a customer asked for from their account page: which accepted quote it copies. The owner approves and sends it, as any draft.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS reorder_of uuid REFERENCES documents;
+
 DO $$
 DECLARE t text;
 BEGIN

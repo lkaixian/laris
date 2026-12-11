@@ -30,6 +30,7 @@ OPEN = {
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
+    ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
     ("POST", "/api/public/supplier/{token}/orders/{po_id}/confirm"), ("POST", "/api/public/supplier/{token}/prices"),  # the supplier's own link, tests/test_batch_b.py
     ("POST", "/api/mcp"),  # no user session: an owner-issued MCP key bound to a staff role is the credential; read-only search, tests/test_mcp.py
     ("POST", "/api/assistant"),  # answers questions with the caller's own scrubbed read access; changes nothing
@@ -182,6 +183,8 @@ REQ = {
     ("POST", "/api/suppliers/{sid}/portal-link"): {},
     ("POST", "/api/jobs/{job_id}/track-link"): {},
     ("DELETE", "/api/jobs/{job_id}/track-link"): {},
+    ("POST", "/api/contacts/{pid}/account-link"): {},
+    ("DELETE", "/api/contacts/{pid}/account-link"): {},
     ("DELETE", "/api/suppliers/{sid}/portal-link"): {},
     ("POST", "/api/portal-updates/{uid}/decide"): {"json": {"approve": True}},
     ("POST", "/api/stock/items/{item_id}/reorder"): {"json": {"vendor_id": ID, "qty": 1}},

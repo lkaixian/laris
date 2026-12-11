@@ -394,3 +394,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Customer order tracking link
 
 `GET|POST|DELETE /api/jobs/{id}/track-link` (manage_contacts; POST returns `{path}` once). `GET /api/public/order/{token}` -> `{business, label, status, due_on, lines[], stages[{name,status}], deliveries[{doc_no,status,issued_on}]}`.
+
+## Customer account page with reorder
+
+`GET|POST|DELETE /api/contacts/{id}/account-link` (manage_contacts). `GET /api/public/account/{token}` -> `{business, name, orders[], invoices[{doc_no,total,issued_on}]}`; `POST .../orders/{job_id}/reorder` (201, or 200 when a draft already waits). `GET /api/reorder-requests` (manage_contacts).

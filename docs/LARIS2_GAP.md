@@ -57,7 +57,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Machine and staff capacity scheduling (5)
 - [x] Demand forecast: moving average from the stock ledger, explained (8)
 - [x] Customer tracking page (6)
-- [ ] Customer portal with history and reorder (9)
+- [x] Customer portal with history and reorder (9)
 - [ ] Appointment booking (9)
 - [ ] Review request after delivery (9)
 - [ ] Loyalty points (9)

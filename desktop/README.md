@@ -19,6 +19,8 @@ The sign-in token is kept in memory only: closing the app signs you out of it. T
 | `F5` or `Ctrl+R` | refresh the screen |
 | `Ctrl` + `+` / `-` | zoom |
 
+Settings (`Ctrl+,` or the gear) has General, Appearance, Accounts, Updates and Advanced (developer mode shows a log of the requests the app sends: method, path, result, time; never content or sign-in).
+
 The strip on the far left switches between groups of screens; the side bar lists them and has a filter. The bar at the bottom shows who is signed in and the colour theme (Dark, Light, High contrast; click to change). Theme, zoom, language, server and side bar are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
 
 ## Linux

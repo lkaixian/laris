@@ -212,8 +212,25 @@ impl Client {
         self.token = Some(token.into());
     }
 
-    /// `path` starts with /api/.
+    /// `path` starts with /api/. With developer mode on, each request is noted in `log()`.
     pub fn call(&self, method: &str, path: &str, body: Body) -> Result<Reply, ApiError> {
+        let start = std::time::Instant::now();
+        let out = self.send(method, path, body);
+        if DEV_LOG.load(Ordering::Relaxed) {
+            let status = match &out {
+                Ok(_) => "ok".to_string(),
+                Err(e) => e.code.clone(),
+            };
+            let mut q = LOG.lock().unwrap_or_else(|p| p.into_inner());
+            if q.len() >= 200 {
+                q.pop_front();
+            }
+            q.push_back(LogLine { method: method.to_string(), path: path.split('?').next().unwrap_or("").to_string(), status, ms: start.elapsed().as_millis() as u64 });
+        }
+        out
+    }
+
+    fn send(&self, method: &str, path: &str, body: Body) -> Result<Reply, ApiError> {
         let (ctype, bytes) = match body {
             Body::None => (None, None),
             Body::Json(v) => (Some("application/json".to_string()), Some(v.to_string().into_bytes())),
@@ -365,4 +382,25 @@ mod tests {
             b"--B\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a_.csv\"\r\nContent-Type: text/csv\r\n\r\n1\r\n--B--\r\n"
         );
     }
+}
+
+// ---------------------------------------------------------------- developer request log (method, path and outcome only: no bodies, no tokens)
+
+pub static DEV_LOG: AtomicBool = AtomicBool::new(false);
+static LOG: std::sync::Mutex<std::collections::VecDeque<LogLine>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+#[derive(Clone)]
+pub struct LogLine {
+    pub method: String,
+    pub path: String,
+    pub status: String,
+    pub ms: u64,
+}
+
+pub fn log() -> Vec<LogLine> {
+    LOG.lock().unwrap_or_else(|p| p.into_inner()).iter().rev().cloned().collect()
+}
+
+pub fn clear_log() {
+    LOG.lock().unwrap_or_else(|p| p.into_inner()).clear();
 }

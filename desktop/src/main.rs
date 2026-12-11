@@ -6,6 +6,7 @@
 mod api;
 mod i18n;
 mod screens;
+mod settings;
 mod theme;
 mod view;
 
@@ -21,7 +22,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "https://github.com/lkaixian/laris";
 
 fn main() -> eframe::Result {
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([900.0, 560.0]);
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 700.0]).with_min_inner_size([900.0, 560.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")) {
         viewport = viewport.with_icon(icon);
     }
@@ -79,6 +80,8 @@ struct Prefs {
     theme: theme::Theme,
     zoom: f32,
     sidebar: bool,
+    dev: bool,
+    compact: bool,
 }
 
 impl Prefs {
@@ -90,17 +93,21 @@ impl Prefs {
             theme: theme::Theme::from_key(get("theme=").unwrap_or("")),
             zoom: get("zoom=").and_then(|z| z.parse::<f32>().ok()).filter(|z| (0.5..=3.0).contains(z)).unwrap_or(1.0),
             sidebar: get("sidebar=") != Some("off"),
+            dev: get("dev=") == Some("on"),
+            compact: get("compact=") == Some("on"),
         }
     }
 
     fn text(&self) -> String {
         let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
         format!(
-            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\n",
+            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\n",
             if self.malay { "ms" } else { "en" },
             self.theme.key(),
             self.zoom,
-            if self.sidebar { "on" } else { "off" }
+            if self.sidebar { "on" } else { "off" },
+            if self.dev { "on" } else { "off" },
+            if self.compact { "on" } else { "off" }
         )
     }
 }
@@ -111,7 +118,7 @@ fn load_prefs() -> Prefs {
 
 fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar };
+    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact() };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(path, p.text());
@@ -336,6 +343,7 @@ enum Cmd {
     Language,
     SignOut,
     About,
+    Settings,
     Feedback,
 }
 
@@ -454,6 +462,7 @@ impl Session {
         v.push((c(("View: reset zoom", "Lihat: set semula zum")), Entry::Do(Cmd::Zoom(0))));
         v.push((c(("Language: English / Bahasa Melayu", "Bahasa: English / Bahasa Melayu")), Entry::Do(Cmd::Language)));
         v.push((c(("Send feedback", "Hantar maklum balas")), Entry::Do(Cmd::Feedback)));
+        v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
         v.push((c(("About LARIS desktop", "Perihal LARIS desktop")), Entry::Do(Cmd::About)));
         v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
         v
@@ -551,7 +560,7 @@ impl Session {
         let ctx = ui.ctx().clone();
         let mut cmd = None;
         // shortcuts, as in VS Code: the longer combination is looked at first
-        let (cmd_palette, quick, toggle, close, refresh) = ctx.input_mut(|i| {
+        let (cmd_palette, quick, toggle, close, refresh, prefs_key) = ctx.input_mut(|i| {
             use egui::{Key, KeyboardShortcut as K, Modifiers as M};
             (
                 i.consume_shortcut(&K::new(M::COMMAND | M::SHIFT, Key::P)),
@@ -559,6 +568,7 @@ impl Session {
                 i.consume_shortcut(&K::new(M::COMMAND, Key::B)),
                 i.consume_shortcut(&K::new(M::COMMAND, Key::W)),
                 i.consume_shortcut(&K::new(M::NONE, Key::F5)) | i.consume_shortcut(&K::new(M::COMMAND, Key::R)),
+                i.consume_shortcut(&K::new(M::COMMAND, Key::Comma)),
             )
         });
         if cmd_palette || quick {
@@ -566,6 +576,9 @@ impl Session {
         }
         if toggle {
             cmd = Some(Cmd::ToggleSidebar);
+        }
+        if prefs_key {
+            cmd = Some(Cmd::Settings);
         }
         if close {
             let id = self.page.screen.id;
@@ -620,6 +633,11 @@ impl Session {
                     }
                 }
             }
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                if ui.add(egui::Button::new(egui::RichText::new("\u{2699}").size(18.0)).min_size(egui::vec2(34.0, 34.0))).on_hover_text(format!("{} (Ctrl+,)", t(("Settings", "Tetapan")))).clicked() {
+                    cmd = Some(Cmd::Settings);
+                }
+            });
         });
         if sidebar {
             egui::Panel::left("nav").resizable(true).default_size(220.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(8))).show(ui, |ui| self.sidebar(ui, &mut events));
@@ -1066,24 +1084,28 @@ struct App {
     update_server: String,
     about: bool,
     sidebar: bool,
+    logo: Option<egui::TextureHandle>,
+    settings: Option<settings::Tab>,
+    confirm_reset: bool,
 }
 
 impl App {
     fn new(ctx: &egui::Context) -> Self {
         let prefs = load_prefs();
         i18n::set_malay(prefs.malay);
+        theme::set_dev(prefs.dev);
+        theme::set_compact_quiet(prefs.compact);
         theme::set(ctx, prefs.theme);
+        let logo = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")).ok().map(|i| ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([i.width as usize, i.height as usize], &i.rgba), Default::default()));
         ctx.set_zoom_factor(prefs.zoom);
         let server_for_update = api::base_url(&prefs.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
-        let update_server = server_for_update.clone();
-        let update = Load::start(ctx, move || {
-            Client::new(update_server.clone())
-                .call("GET", "/download/latest.json", Body::None)
-                .map(|r| r.json())
-        });
+        let update = Self::start_update_check(ctx, &server_for_update);
         App {
             server: prefs.server,
             sidebar: prefs.sidebar,
+            logo,
+            settings: None,
+            confirm_reset: false,
             login: Login::default(),
             sessions: Vec::new(),
             active: 0,
@@ -1096,6 +1118,15 @@ impl App {
     }
 
     /// Signs out the account on screen (or `which`); the others stay open.
+    fn start_update_check(ctx: &egui::Context, server: &str) -> Load<Value> {
+        let server = server.to_string();
+        Load::start(ctx, move || Client::new(server).call("GET", "/download/latest.json", Body::None).map(|r| r.json()))
+    }
+
+    pub fn check_update(&mut self, ctx: &egui::Context) {
+        self.update = Self::start_update_check(ctx, &self.update_server);
+    }
+
     fn sign_out_at(&mut self, which: usize, notice: &str) {
         if which < self.sessions.len() {
             let c = self.sessions.remove(which).client;
@@ -1181,6 +1212,10 @@ impl App {
                 self.about = true;
                 return;
             }
+            Cmd::Settings => {
+                self.settings = Some(settings::Tab::General);
+                return;
+            }
             Cmd::Feedback => {
                 open(ctx, feedback_url());
                 return;
@@ -1191,6 +1226,9 @@ impl App {
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
+            if let Some(l) = self.logo_image(24.0) {
+                ui.add(l);
+            }
             ui.heading("LARIS");
             ui.label(
                 egui::RichText::new(" BETA ")
@@ -1211,6 +1249,9 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(t(("About", "Perihal"))).clicked() {
                     self.about = true;
+                }
+                if ui.button(t(("Settings", "Tetapan"))).on_hover_text("Ctrl+,").clicked() {
+                    self.settings = Some(self.settings.unwrap_or(settings::Tab::General));
                 }
                 if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
                     open(ui.ctx(), feedback_url());
@@ -1265,7 +1306,12 @@ impl App {
             ui.vertical_centered(|ui| {
                 ui.set_max_width(360.0);
                 ui.add_space(40.0);
-                ui.heading(t(("Sign in", "Log masuk")));
+                if let Some(l) = self.logo_image(84.0) {
+                    ui.add(l);
+                }
+                ui.heading("LARIS");
+                ui.weak(t(("Sign in to your business", "Log masuk ke perniagaan anda")));
+                ui.add_space(10.0);
                 let l = &mut self.login;
                 let busy = l.pending.busy();
                 let mut enter = false;
@@ -1312,26 +1358,6 @@ impl App {
             });
         });
     }
-
-    fn about_window(&mut self, ctx: &egui::Context) {
-        let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
-            ui.set_width(420.0);
-            ui.heading(format!("LARIS desktop {VERSION} (BETA)"));
-            ui.label(t((
-                "A test version. Things may change or break: please send feedback.",
-                "Versi ujian. Perkara mungkin berubah atau rosak: sila hantar maklum balas.",
-            )));
-            ui.label(t((
-                "Still on the web: customer pages (quote, delivery signing, tracking, shop, booking), supplier portal, camera features, 3D print quoting, document layout and price-rule editors.",
-                "Masih di web: halaman pelanggan (sebut harga, tandatangan penghantaran, jejak, kedai, tempahan), portal pembekal, ciri kamera, sebut harga cetakan 3D, penyunting susun atur dokumen dan peraturan harga.",
-            )));
-            ui.hyperlink_to(REPO, REPO);
-            ui.button(t(("Close", "Tutup"))).clicked()
-        });
-        if modal.inner || modal.should_close() {
-            self.about = false;
-        }
-    }
 }
 
 impl eframe::App for App {
@@ -1341,7 +1367,9 @@ impl eframe::App for App {
             self.sign_out_at(i, t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
         }
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
-        if self.sessions.is_empty() || self.adding {
+        if self.settings.is_some() {
+            self.settings_page(ui);
+        } else if self.sessions.is_empty() || self.adding {
             egui::CentralPanel::default().show(ui, |ui| self.login_screen(ui));
         } else {
             let (sidebar, i) = (self.sidebar, self.active);
@@ -1365,9 +1393,9 @@ mod tests {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false };
+        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Dark, zoom: 1.0, sidebar: true });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Dark, zoom: 1.0, sidebar: true, dev: false, compact: false });
     }
 
     #[test]

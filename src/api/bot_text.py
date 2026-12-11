@@ -1,4 +1,4 @@
-"""The customer bot's fixed texts (English and Malay), the owner's bot settings and the reply type. Re-exported by webhooks.py."""
+"""The customer bot's fixed texts (English, Malay, Chinese and Tamil), the owner's bot settings and the reply type. Re-exported by webhooks.py."""
 import os
 import re
 
@@ -60,6 +60,47 @@ T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
             "mydata": "Salinan data anda yang kami simpan.",
             "mydata_fail": "Maaf, kami tidak dapat menghantar fail data anda. Sila cuba lagi nanti atau hubungi perniagaan."}}
 T["ms"]["help"] = T["ms"]["welcome"]
+# Chinese and Tamil: the everyday replies only. The privacy notice, the data-protection contact, the erase refusal and the YES/YA consent prompt stay in
+# English (the notice also goes out in Malay) until a lawyer and a native reader have checked a translation; every other key falls back to English.
+T["zh"] = {**T["en"],
+           "welcome": "您好！请用文字或语音留言告诉我们您需要什么，例如“50 公斤 PLA，多少钱？”，我们会发送报价给您。\n员工：转发供应商的 PDF 或照片以记录价格，或发送产品照片并加上说明 /catalog。",
+           "sorry": "抱歉，我们无法处理这条消息。我们的团队会跟进。",
+           "voice": "抱歉，我没能听清这条语音。请重新发送语音，或直接输入您的需求。",
+           "noted": "好的，谢谢。我们很快会与您确认 {doc}。",
+           "received": "已收到 {doc}，正在等待审核。", "doc": "您的文件",
+           "thanks": "谢谢，我们已收到您的询价（{doc}）。我们很快会发送报价。",
+           "ask_info": "谢谢！要为 {items} 报价，我们还需要尺寸。请回复宽度、高度和单位（mm、cm、m、in 或 ft），例如 4 x 2 ft。",
+           "clarify": "抱歉，我们不确定您需要什么或要多少。我们可以报价的有：{names}。请回复项目和数量。",
+           "after": "我们现在已休息，营业后会尽快回复您。",
+           "ask_profile": "在为您准备报价之前，请回复您的姓名和电话号码，例如：Ah Seng 012-3456789",
+           "ask_profile_again": "抱歉，我们没有找到电话号码。请回复您的姓名和电话号码，例如：Ah Seng 012-3456789",
+           "profile_ok": "谢谢，{name}。",
+           "limit": "感谢您的留言。我们的助手暂时已达上限，团队成员会尽快回复您。",
+           "forget": "我们已收到您的请求。商家会在核对必须保留的报价后确认。",
+           "erased": "您的数据已被删除。",
+           "mydata": "这是我们持有的您的数据副本。",
+           "mydata_fail": "抱歉，我们无法发送您的数据文件。请稍后再试，或联系商家。"}
+T["zh"]["help"] = T["zh"]["welcome"]
+T["ta"] = {**T["en"],
+           "welcome": "வணக்கம்! உங்களுக்குத் தேவையானதை செய்தியாகவோ குரல் பதிவாகவோ அனுப்புங்கள், எடுத்துக்காட்டு: \"50 கிலோ PLA, விலை எவ்வளவு?\", நாங்கள் விலைப்புள்ளி அனுப்புவோம்.\n"
+                      "ஊழியர்கள்: விலைகளைப் பதிவு செய்ய விநியோகஸ்தரின் PDF அல்லது படத்தை அனுப்புங்கள், அல்லது தயாரிப்புப் படத்தை /catalog என்ற தலைப்புடன் அனுப்புங்கள்.",
+           "sorry": "மன்னிக்கவும், அந்தச் செய்தியைச் செயலாக்க முடியவில்லை. எங்கள் குழு உங்களைத் தொடர்புகொள்ளும்.",
+           "voice": "மன்னிக்கவும், குரல் பதிவு தெளிவாகக் கேட்கவில்லை. தயவுசெய்து மீண்டும் அனுப்புங்கள் அல்லது உங்கள் கோரிக்கையை எழுதுங்கள்.",
+           "noted": "சரி, நன்றி. {doc} பற்றி விரைவில் உங்களுடன் உறுதிசெய்வோம்.",
+           "received": "{doc} பெறப்பட்டது; மதிப்பாய்வுக்காகக் காத்திருக்கிறது.", "doc": "உங்கள் ஆவணம்",
+           "thanks": "நன்றி, உங்கள் விசாரணை ({doc}) எங்களுக்குக் கிடைத்தது. விரைவில் விலைப்புள்ளி அனுப்புவோம்.",
+           "ask_info": "நன்றி! {items} க்கு விலைப்புள்ளி தர எங்களுக்கு அளவு தேவை. தயவுசெய்து அகலம், உயரம், அலகு (mm, cm, m, in அல்லது ft) ஆகியவற்றுடன் பதிலளியுங்கள், எ.கா. 4 x 2 ft.",
+           "clarify": "மன்னிக்கவும், உங்களுக்கு என்ன, எத்தனை தேவை என்று புரியவில்லை. நாங்கள் விலைப்புள்ளி தருபவை: {names}. பொருளும் எண்ணிக்கையும் குறிப்பிட்டு பதிலளியுங்கள்.",
+           "after": "இப்போது நாங்கள் மூடியுள்ளோம். திறந்ததும் பதிலளிப்போம்.",
+           "ask_profile": "விலைப்புள்ளி தயாரிக்கும் முன், உங்கள் பெயரையும் தொலைபேசி எண்ணையும் அனுப்புங்கள், எ.கா: Ah Seng 012-3456789",
+           "ask_profile_again": "மன்னிக்கவும், தொலைபேசி எண் கிடைக்கவில்லை. உங்கள் பெயரையும் தொலைபேசி எண்ணையும் அனுப்புங்கள், எ.கா: Ah Seng 012-3456789",
+           "profile_ok": "நன்றி, {name}.",
+           "limit": "உங்கள் செய்திக்கு நன்றி. எங்கள் உதவியாளர் தற்போது வரம்பை எட்டியுள்ளார், எனவே குழுவில் ஒருவர் உங்களுக்குப் பதிலளிப்பார்.",
+           "forget": "உங்கள் கோரிக்கை கிடைத்தது. வைத்திருக்க வேண்டிய விலைப்புள்ளிகளைச் சரிபார்த்த பின் வணிகம் உறுதிப்படுத்தும்.",
+           "erased": "உங்கள் தரவு அழிக்கப்பட்டது.",
+           "mydata": "எங்களிடம் உள்ள உங்கள் தரவின் நகல்.",
+           "mydata_fail": "மன்னிக்கவும், உங்கள் தரவுக் கோப்பை அனுப்ப முடியவில்லை. பின்னர் முயலுங்கள் அல்லது வணிகத்தைத் தொடர்புகொள்ளுங்கள்."}
+T["ta"]["help"] = T["ta"]["welcome"]
 SORRYS = {t[k] for t in T.values() for k in ("sorry", "voice")}
 MALAY = {"nak", "ada", "tak", "tidak", "berapa", "tolong", "harga", "boleh", "saya", "kita", "kami", "terima", "kasih", "mahu", "hendak", "tempah", "sila", "untuk"}
 AH = {"enabled": False, "message": "", "open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5, 6, 7]}  # days: ISO weekdays, Monday = 1
@@ -82,7 +123,12 @@ def bot_settings(conn, tid) -> dict:
 def _lang(cfg, text) -> str:
     if cfg["language"] != "auto":
         return cfg["language"]
-    return "ms" if MALAY & set(re.findall(r"[a-z]+", (text or "").lower())) else "en"
+    text = text or ""
+    if re.search(r"[\u4e00-\u9fff]", text):  # Chinese characters, then Tamil script, then Malay words; anything else is English
+        return "zh"
+    if re.search(r"[\u0b80-\u0bff]", text):
+        return "ta"
+    return "ms" if MALAY & set(re.findall(r"[a-z]+", text.lower())) else "en"
 
 
 def dpo_line(conn, tid, lang) -> str:

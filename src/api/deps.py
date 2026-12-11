@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import db, mailer, ocr, perms
+from .. import ai_log, db, mailer, ocr, perms
 from .. import license as lic
 from .. import auth
 from ..auth import header_mode_allowed, token_hash
@@ -92,7 +92,7 @@ def require_perm(ctx: Ctx, key: str):
         raise ApiError(403, "permission_required", f"your role lacks the '{key}' permission")
 
 
-def _open(request: Request, write: bool):
+def _open(request: Request, write: bool, seen: list | None = None):
     """Identity, strongest first:
     1. a per-user API token (`Authorization: Bearer <token>`, stored only as SHA-256): user, role and tenant come from the DB row,
        X-Role / X-User are ignored;
@@ -104,6 +104,9 @@ def _open(request: Request, write: bool):
     shared = os.environ.get("APP_TOKEN")
     shared_ok = bool(shared) and tok is not None and hmac.compare_digest(tok.encode(), shared.encode())
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as conn:
+        if seen is not None:
+            ai_log.defer_failures(conn)
+            seen.append(conn)
         u = conn.execute("""select u.id, u.tenant_id, u.name, u.role, r.permissions from users u left join roles r on r.id = u.role_id
                             left join sessions s on s.user_id = u.id and s.token_sha256 = %(h)s and s.expires_at > now()
                             where u.active and (s.token_sha256 is not null
@@ -160,12 +163,23 @@ def check_ip(conn, tenant_id, request: Request):
         raise ApiError(403, "ip_blocked", "This business only allows sign-in from approved network addresses.")
 
 
+def _with_failed_ai_calls(opened):
+    """Runs the request, and once its transaction has ended writes the model calls that failed during it (src/ai_log.py)."""
+    seen = []
+    try:
+        for ctx in opened(seen):
+            yield ctx
+    finally:
+        for conn in seen:
+            ai_log.flush_failures(conn)
+
+
 def read_ctx(request: Request):
-    yield from _open(request, False)
+    yield from _with_failed_ai_calls(lambda seen: _open(request, False, seen))
 
 
 def write_ctx(request: Request):
-    yield from _open(request, True)
+    yield from _with_failed_ai_calls(lambda seen: _open(request, True, seen))
 
 
 GENERIC = "the change conflicts with existing data"

@@ -39,15 +39,49 @@ def record(conn, tenant_id, user_id, kind: str) -> Counter:
     return hidden
 
 
+_deferred: dict[int, list] = {}  # id(request connection) -> failed calls waiting to be written after the request has ended
+
+
+def defer_failures(conn) -> None:
+    """A request connection calls this when it opens, and flush_failures(conn) when it has closed. Until then a model call that fails is kept in memory
+    instead of being written on that connection, because the route may answer 502 and roll the whole request back, row included."""
+    _deferred[id(conn)] = []
+
+
+def flush_failures(conn) -> None:
+    """After the request's transaction has ended (committed or rolled back): write what failed, on a connection of its own. Logging never raises."""
+    from . import db  # local: db is not needed to import this module
+    for tenant_id, user_id, kind, calls in _deferred.pop(id(conn), []):
+        try:
+            with db.tx("staff", "system:ai_log", tenant=tenant_id) as c2:
+                _pending.set(calls)
+                record(c2, tenant_id, user_id, kind)
+        except Exception:  # noqa: BLE001
+            _pending.set([])
+
+
 @contextmanager
 def logged(conn, tenant_id, user_id, kind: str, into: Counter | None = None):
-    """Wrap the code that calls the model. ponytail: when the call fails and the route then raises, the request rolls back
-    and so does the row; failures the route handles itself (assistant, availability, rfq reply) are kept."""
+    """Wrap the code that calls the model. In a request the row of a FAILED call is written after the request has ended (see defer_failures), so it
+    survives a 502 and the rollback that goes with it. Everywhere else (the scheduler, the chat webhooks) it is written on the given connection."""
     from . import ai_quota  # local: license imports db
     ai_quota.check(conn, tenant_id, "ai")
+    failed = False
     try:
         yield
+    except BaseException:
+        failed = True
+        raise
     finally:
-        n = record(conn, tenant_id, user_id, kind)
+        later = _deferred.get(id(conn))
+        if failed and later is not None:
+            calls, _ = _pending.get() or [], _pending.set([])
+            hidden = Counter()
+            for _p, _ok, _ms, masked in calls:
+                hidden.update(masked)
+            later.append((tenant_id, user_id, kind, calls))
+            n = hidden
+        else:
+            n = record(conn, tenant_id, user_id, kind)
         if into is not None:
             into.update(n)

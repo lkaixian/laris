@@ -41,6 +41,7 @@ from .api import portal as portal_routes
 from .api import customer as customer_routes
 from .api import production as production_routes
 from .api import quoting as quoting_routes
+from .api import finance as finance_routes
 from .api.deps import JR, Services, throttle
 from .errors import ApiError
 
@@ -88,6 +89,7 @@ app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(insights_routes.r)
 app.include_router(ops_routes.r)
+app.include_router(finance_routes.r)
 app.include_router(inbox_routes.r)
 app.include_router(print3d_routes.r)
 app.include_router(stock_routes.r)

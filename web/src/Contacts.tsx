@@ -11,6 +11,7 @@ import { useToast } from './Toast'
 import { PersonData } from './Privacy'
 import { BuyerEinvoice } from './Einvoice'
 import { CustomerProfile } from './CustomerProfile'
+import { CreditTerms } from './Finance'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -210,6 +211,7 @@ export function ContactDetail({ id, owner }: { id: string; owner: boolean }) {
             </section>
           )}
           {c.role === 'customer' && <CustomerProfile id={c.id} />}
+          {c.role === 'customer' && <CreditTerms pid={c.id} />}
           {c.role === 'customer' && can('manage_contacts') && <AccountLink pid={c.id} />}
           {c.role === 'customer' && can('manage_contacts') && <Loyalty pid={c.id} />}
           {c.role === 'customer' && can('manage_contacts') && <BuyerEinvoice key={c.id} id={c.id} saved={c} />}

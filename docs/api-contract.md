@@ -418,3 +418,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Driver route list
 
 `GET /api/route`, `PUT /api/route {job_ids}` (issue_delivery).
+
+## Customer credit
+
+`GET|PUT /api/contacts/{id}/credit {credit_limit, payment_terms_days}` (record_payments / owner); `GET /api/jobs/{id}/credit`; `POST /api/jobs/{id}/credit-release` (owner). 409 `credit_hold`.

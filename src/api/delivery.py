@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .. import auth, clock, db, doc_layout, mailer, pipeline, quote_doc
 from ..errors import ApiError
+from . import finance
 from .accept import TOKEN, _err, _gone, _name, _slow
 from .chain import _delivery, _issue, _job, _net, _order_model, _total, money, stage
 from .deps import JR, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
@@ -48,6 +49,7 @@ def issue_delivery_order(job_id: UUID, request: Request, body: DeliveryIn = Deli
         require_owner(ctx)
     c = ctx.conn
     j = _job(ctx, job_id, lock=True)
+    finance.require_not_held(c, ctx.tenant_id, job_id)
     m = _order_model(ctx, j)
     paid, dep = _net(c, job_id)
     pf = c.execute("select extra from deal_docs where job_id=%s and kind='proforma' and status <> 'void'", (job_id,)).fetchone()

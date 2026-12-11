@@ -236,7 +236,10 @@ def issue_invoice(job_id: UUID, body: InvoiceIn = InvoiceIn(), ctx: Ctx = Depend
     if not delivered and not body.override_reason:
         raise ApiError(409, "not_delivered", "no delivery order is signed yet; wait for it or give override_reason")
     paid = _net(c, job_id)[0]
-    due = body.due_on or _due(m["payment_terms"], today)
+    # the customer's own terms (set by the owner) come before the wording on the quote
+    days = c.execute("""select p.payment_terms_days as d from jobs j left join documents q on q.id = j.quote_id
+                        join parties p on p.id = coalesce(q.party_id, j.party_id) where j.id = %s""", (job_id,)).fetchone()
+    due = body.due_on or (today + timedelta(days=days["d"]) if days and days["d"] is not None else _due(m["payment_terms"], today))
     why = None if delivered else body.override_reason.strip()
     d = _issue(ctx, job_id, "invoice", m, {"deposit_paid": paid, "balance_due": total - paid, "due_on": due, **({"override_reason": why} if why else {})})
     audit(ctx, "jobs", job_id, f"invoice {d['doc_no']} issued, {_rm(total - paid)} due" + (f" (before delivery, override: {why})" if why else ""), None, {"deal_doc_id": d["id"]})

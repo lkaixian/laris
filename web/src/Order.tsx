@@ -9,6 +9,7 @@ import { BuyLane } from './BuyLane'
 import { PayQrCard } from './DuitNow'
 import { EinvoiceOrderCard } from './Einvoice'
 import { DeliveryProof, JobComments, JobMaterials, JobReturns } from './JobExtras'
+import { CreditHold } from './Finance'
 import { JobStages } from './Stages'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
@@ -345,6 +346,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
           {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}
           {owner && <EinvoiceOrderCard docs={c.documents.filter(d => (d.kind === 'invoice' || d.kind === 'credit_note') && d.status !== 'void')} />}
           <DeliveryProof jobId={c.job.id} orders={c.documents.filter(d => d.kind === 'delivery_order' && d.status !== 'void')} />
+          <CreditHold jobId={c.job.id} stamp={c.job.status} />
           <JobMaterials jobId={c.job.id} stamp={c.job.status} />
           <JobStages jobId={c.job.id} />
           {can('manage_contacts') && <TrackLink jobId={c.job.id} />}

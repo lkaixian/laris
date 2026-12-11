@@ -48,6 +48,8 @@ REQ = {
     ("POST", "/api/documents/{doc_id}/lines/{line_id}"): {"json": {"qty": 1}},
     ("POST", "/api/settings"): {"json": {"brand_color": "#112233"}},
     ("POST", "/api/jobs"): {"json": {"title": "Fix the shop sign"}},
+    ("PUT", "/api/contacts/{contact_id}/credit"): {"json": {"credit_limit": "100.00"}},
+    ("POST", "/api/jobs/{job_id}/credit-release"): {},
     ("POST", "/api/chain"): {"json": {"kind": "so", "customer_id": ID, "lines": [{"description": "x", "qty": 1, "unit_price": 1}]}},
     ("POST", "/api/chain/from-quote/{quote_id}"): {"json": {}},
     ("POST", "/api/chain/{doc_id}/convert"): {"json": {"to": "so"}},

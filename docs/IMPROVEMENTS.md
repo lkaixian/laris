@@ -27,7 +27,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] OCR concurrency limit; `lock_timeout` and `statement_timeout`
 - [x] No SPA fallback for `assets/`; cache headers
 - [x] CI on Python 3.13 / Node 24; drop the duplicate PGlite matrix
-- [ ] Indexes on `messages` and `followups`
+- [x] Indexes on `messages` and `followups`
 - [ ] External uptime monitor on `/ready` (needs an account: owner)
 
 ## UX, UI and accessibility

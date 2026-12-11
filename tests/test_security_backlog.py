@@ -209,3 +209,8 @@ def test_ci_uses_the_image_versions_and_still_runs_every_test():
     assert versions == {"3.13", "24"} and "python:3.13" in (root / "Dockerfile").read_text()
     groups = "".join(jobs["backend-pg"]["strategy"]["matrix"]["group"])
     assert not [f.name for f in (root / "tests").glob("test_*.py") if not re.match(f"test_[{groups}]", f.name)]
+
+
+def test_messages_and_followups_are_indexed(env):
+    have = {x["indexname"] for x in env.sql("select indexname from pg_indexes where tablename in ('messages', 'followups')")}
+    assert {"messages_document_idx", "messages_enquiry_idx", "followups_document_idx"} <= have

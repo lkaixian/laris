@@ -27,6 +27,7 @@ const S = {
   repeat: { en: 'Due to order again', ms: 'Hampir masa memesan semula', zh: '该再次下单的客户', ta: 'மீண்டும் ஆர்டர் செய்ய வேண்டியவர்கள்' },
   last: { en: 'Last order', ms: 'Pesanan terakhir', zh: '上次订单', ta: 'கடைசி ஆர்டர்' }, usual: { en: 'Usual gap (days)', ms: 'Jarak biasa (hari)', zh: '常见间隔（天）', ta: 'வழக்கமான இடைவெளி (நாள்)' },
   nobody: { en: 'Nobody right now.', ms: 'Tiada buat masa ini.', zh: '目前没有。', ta: 'இப்போது யாரும் இல்லை.' },
+  quiet: { en: 'Quiet for 90 days or more', ms: 'Senyap 90 hari atau lebih', zh: '90 天以上未下单', ta: '90 நாட்களுக்கு மேல் ஆர்டர் இல்லை' },
 } satisfies Record<string, Text>
 const CATS = ['price', 'timing', 'competitor', 'product', 'relationship', 'no_reply', 'other'] as const
 type Cat = (typeof CATS)[number] | 'none'
@@ -102,6 +103,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
       {MOCK ? <p className="card text-muted">{t(S.demo)}</p> : <>
         {can('view_business_report') && can('view_revenue') && <Health />}
         {can('manage_contacts') && <CustomerList title={S.repeat} path="/insights/repeat" />}
+        {can('manage_contacts') && <CustomerList title={S.quiet} path="/insights/quiet" />}
         {can('manage_followups') && <WonLost />}
         {owner && <Staff />}
       </>}

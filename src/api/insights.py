@@ -132,3 +132,10 @@ def repeat_orders(ctx: Ctx = Depends(read_ctx)):
     """Customers whose usual gap between orders has about passed: a list to act on. Nothing is sent to them."""
     require_perm(ctx, "manage_contacts")
     return reply(ctx, sorted((p for p in customer_profiles(ctx) if insights.repeat_due(p)), key=lambda p: p["days_between"] - p["days_since_last"]))
+
+
+@r.get("/insights/quiet")
+def quiet_customers(days: int = Query(90, ge=14, le=730), ctx: Ctx = Depends(read_ctx)):
+    """Customers who ordered before but not in the last `days`, the most valuable first."""
+    require_perm(ctx, "manage_contacts")
+    return reply(ctx, sorted((p for p in customer_profiles(ctx) if p["days_since_last"] >= days), key=lambda p: -p["value"]))

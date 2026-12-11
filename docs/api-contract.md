@@ -316,3 +316,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET /api/insights/outcomes?days=90`, `PUT /api/documents/{id}/outcome-reason {category}` (manage_followups).
 - `GET /api/contacts/{id}/profile` (manage_contacts): `{orders, value, first_on, last_on, days_between, days_since_last, payments?}`; `payments` only with record_payments.
 - `GET /api/insights/repeat` (manage_contacts): customers due to reorder with `days_between`, `days_since_last`.
+- `GET /api/insights/quiet?days=90` (manage_contacts).

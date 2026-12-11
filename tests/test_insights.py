@@ -61,3 +61,10 @@ def test_repeat_order_due(env):
     ordered(e, "NotYet", 100, 1)          # every 99 days, just ordered
     ordered(e, "Once", 200)
     assert [x["id"] for x in e.c.get("/api/insights/repeat", headers=e.S).json()] == [due]
+
+
+def test_quiet_customers(env):
+    e = env
+    old = ordered(e, "Gone", 200)
+    ordered(e, "Active", 5)
+    assert [x["id"] for x in e.c.get("/api/insights/quiet", headers=e.S).json()] == [old]

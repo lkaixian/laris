@@ -103,3 +103,13 @@ def test_right_password_is_refused_if_the_lock_fell_while_it_was_hashing(env, mo
     r = env.c.post("/api/login", json={"username": "boss", "password": "a long password 9"})
     assert r.status_code == 429
     auth._ACCT.clear(); auth._IPS.clear()
+
+
+def test_ip_allowlist_covers_api_and_mcp_keys(env, monkeypatch):
+    key = env.c.post("/api/settings/api-keys", json={"name": "ERP"}, headers=env.O).json()["key"]
+    env.sql("update tenants set ip_allowlist=%s", (["203.0.113.0/24"],))
+    for r in (env.c.get("/api/v1/recipes", headers={"X-API-Key": key}),
+              env.c.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers={"X-API-Key": key})):
+        assert (r.status_code, r.json()["error"]["code"]) == (403, "ip_blocked")
+    monkeypatch.setenv("IP_ALLOWLIST_OFF", "1")  # the operator's way back in still works
+    assert env.c.get("/api/v1/recipes", headers={"X-API-Key": key}).status_code == 200

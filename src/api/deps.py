@@ -143,9 +143,7 @@ def _open(request: Request, write: bool):
                 raise ApiError(403, "not_owner", "this user is not an owner")
         conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true)",
                      (role, str(u["id"]), str(u["tenant_id"])))  # from here the database only shows this tenant's rows
-        allow = conn.execute("select ip_allowlist from tenants where id=%s", (u["tenant_id"],)).fetchone()["ip_allowlist"]
-        if allow and os.environ.get("IP_ALLOWLIST_OFF") != "1" and not auth.ip_allowed(auth.client_ip(request), allow):  # the env switch is the server operator's way out
-            raise ApiError(403, "ip_blocked", "This business only allows sign-in from approved network addresses.")
+        check_ip(conn, u["tenant_id"], request)
         # demo header "staff" on an owner's id acts with the staff defaults, never the owner's everything
         granted = perms.ALL if role == "owner" else perms.grant(u["permissions"]) if u["role"] == "staff" else perms.DEFAULT_STAFF
         ctx = Ctx(conn, role, u["id"], u["tenant_id"], u["name"], granted)
@@ -153,6 +151,13 @@ def _open(request: Request, write: bool):
         if write:
             lic.gate(request.url.path, ctx)  # 402 while an enforced installation has no usable licence (reads stay open)
         yield ctx
+
+
+def check_ip(conn, tenant_id, request: Request):
+    """403 when the business limits access to listed addresses and this is not one. IP_ALLOWLIST_OFF=1 is the server operator's way out."""
+    allow = conn.execute("select ip_allowlist from tenants where id=%s", (tenant_id,)).fetchone()["ip_allowlist"]
+    if allow and os.environ.get("IP_ALLOWLIST_OFF") != "1" and not auth.ip_allowed(auth.client_ip(request), allow):
+        raise ApiError(403, "ip_blocked", "This business only allows sign-in from approved network addresses.")
 
 
 def read_ctx(request: Request):

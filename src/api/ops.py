@@ -354,7 +354,7 @@ def get_allowlist(request: Request, ctx: Ctx = Depends(read_ctx)):
 
 @r.put("/settings/ip-allowlist")
 def put_allowlist(body: AllowIn, request: Request, ctx: Ctx = Depends(write_ctx)):
-    """Limit signed-in use to these addresses (owner). Empty = anywhere. The address you save from must be on the list, so you cannot lock yourself out."""
+    """Limit signed-in use, API keys and AI tool (MCP) keys to these addresses (owner). Empty = anywhere. The address you save from must be on the list, so you cannot lock yourself out."""
     require_owner(ctx)
     try:
         allow = [str(ipaddress.ip_network(x.strip(), strict=False)) for x in body.addresses if x.strip()]

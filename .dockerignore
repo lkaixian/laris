@@ -13,3 +13,6 @@ backups
 *.pptx
 *.docx
 *.xlsx
+**/*.pem
+**/*.key
+!src/license_public.key

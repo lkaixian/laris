@@ -31,7 +31,7 @@ services:
     volumes:
       - ./backups:/backups:ro
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"  # tunnel only: TRUST_PROXY trusts X-Forwarded-For, so no direct LAN access
 
   # scripts/backup.sh every day into ./backups. Same disk, and old dumps are kept: copy them elsewhere and clear old ones yourself.
   backup:

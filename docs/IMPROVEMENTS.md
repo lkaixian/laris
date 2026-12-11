@@ -34,6 +34,6 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] Lazy-load route views, Help and Guide
 - [x] Confirm before removing permits, quick replies, price tiers; replace `window.confirm`
 - [x] zh and ta for the first-run card and tour; translate English-only aria-labels
-- [ ] Plain nav labels (Schedule/Tracker, Contacts/Customers, jargon)
+- [x] Plain nav labels (Schedule/Tracker, Contacts/Customers, jargon)
 - [ ] 44 px touch targets; first-run card height on phones
 - [ ] Click-through of every new screen in a browser

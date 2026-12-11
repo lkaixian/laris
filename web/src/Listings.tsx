@@ -378,7 +378,7 @@ function ItemCard({ lid, n, it, cats, showPrice, suppliers, supErr, onChanged }:
         <form id={`${id}-ask`} className="mt-3 grid gap-3 border-t border-soft pt-3" onSubmit={e => { e.preventDefault(); ask() }}>
           <fieldset className="min-w-0">
             <legend className="mb-1 text-sm font-semibold">{t(S.chooseSup)}</legend>
-            {supErr?.error ? <div role="alert" className="text-sm text-warn"><p>{supErr.error}</p><button type="button" className="btn mt-2" onClick={supErr.reload}>{t({ en: 'Retry loading', ms: 'Cuba muat semula', zh: '重新加载', ta: 'மீண்டும் ஏற்று' })}</button></div> : suppliers.length === 0 ? <p className="text-sm text-muted">{t({ en: 'No suppliers yet. Add one under Contacts first.', ms: 'Belum ada pembekal. Tambah satu di bawah Kenalan dahulu.', zh: '还没有供应商。请先在“联系人”中添加。', ta: 'இன்னும் சப்ளையர்கள் இல்லை. முதலில் தொடர்புகளில் ஒன்றைச் சேர்க்கவும்.' })}</p> : (
+            {supErr?.error ? <div role="alert" className="text-sm text-warn"><p>{supErr.error}</p><button type="button" className="btn mt-2" onClick={supErr.reload}>{t({ en: 'Retry loading', ms: 'Cuba muat semula', zh: '重新加载', ta: 'மீண்டும் ஏற்று' })}</button></div> : suppliers.length === 0 ? <p className="text-sm text-muted">{t({ en: 'No suppliers yet. Add one under Address book first.', ms: 'Belum ada pembekal. Tambah satu di bawah Kenalan dahulu.', zh: '还没有供应商。请先在“联系人”中添加。', ta: 'இன்னும் சப்ளையர்கள் இல்லை. முதலில் தொடர்புகளில் ஒன்றைச் சேர்க்கவும்.' })}</p> : (
               <ul className="grid gap-1">
                 {suppliers.map(s => (
                   <li key={s.id}>

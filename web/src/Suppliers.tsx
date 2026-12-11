@@ -38,7 +38,7 @@ const T = {
   expiresIn: { en: 'ends in', ms: 'tamat dalam', zh: '距到期', ta: 'முடிய' },
   loadDemo: { en: 'Load demo suppliers', ms: 'Muat pembekal demo', zh: '加载演示供应商', ta: 'டெமோ சப்ளையர்களை ஏற்று' },
   none: { en: 'No suppliers match.', ms: 'Tiada pembekal sepadan.', zh: '没有符合的供应商。', ta: 'பொருந்தும் சப்ளையர் இல்லை.' },
-  noneHint: { en: 'Clear a filter, or add suppliers under Contacts. The demo button adds invented ones.', ms: 'Kosongkan penapis, atau tambah pembekal di Kenalan. Butang demo menambah yang rekaan.', zh: '清除筛选，或在“联系人”中添加供应商。演示按钮会添加虚构的供应商。', ta: 'வடிகட்டியை நீக்கு, அல்லது தொடர்புகளில் சப்ளையர்களைச் சேர். டெமோ பொத்தான் போலி சப்ளையர்களைச் சேர்க்கும்.' },
+  noneHint: { en: 'Clear a filter, or add suppliers under Address book. The demo button adds invented ones.', ms: 'Kosongkan penapis, atau tambah pembekal di Kenalan. Butang demo menambah yang rekaan.', zh: '清除筛选，或在“联系人”中添加供应商。演示按钮会添加虚构的供应商。', ta: 'வடிகட்டியை நீக்கு, அல்லது தொடர்புகளில் சப்ளையர்களைச் சேர். டெமோ பொத்தான் போலி சப்ளையர்களைச் சேர்க்கும்.' },
   reliability: { en: 'Reliability', ms: 'Kebolehpercayaan', zh: '可靠度', ta: 'நம்பகத்தன்மை' },
   terms: { en: 'Payment', ms: 'Pembayaran', zh: '付款', ta: 'கட்டணம்' },
   lastOrder: { en: 'Last order', ms: 'Pesanan terakhir', zh: '最近订单', ta: 'கடைசி ஆர்டர்' },
@@ -97,7 +97,7 @@ const T = {
     contracts: { en: 'Contracts', ms: 'Kontrak', zh: '合同', ta: 'ஒப்பந்தங்கள்' }, orders: { en: 'Orders & deliveries', ms: 'Pesanan & penghantaran', zh: '订单与交货', ta: 'ஆர்டர்கள் & விநியோகம்' },
     docs: { en: 'Documents', ms: 'Dokumen', zh: '文件', ta: 'ஆவணங்கள்' }, activity: { en: 'Activity', ms: 'Aktiviti', zh: '活动', ta: 'செயல்பாடு' },
   },
-  roadmap: { en: 'Roadmap: not built yet. Use Contacts and the Audit log for now.', ms: 'Pelan hala tuju: belum dibina. Guna Kenalan dan Log audit buat masa ini.', zh: '路线图：尚未开发。目前请使用“联系人”和“审计日志”。', ta: 'திட்டத்தில் உள்ளது: இன்னும் உருவாக்கப்படவில்லை. இப்போது தொடர்புகள், தணிக்கைப் பதிவைப் பயன்படுத்தவும்.' },
+  roadmap: { en: 'Roadmap: not built yet. Use Address book and the Audit log for now.', ms: 'Pelan hala tuju: belum dibina. Guna Kenalan dan Log audit buat masa ini.', zh: '路线图：尚未开发。目前请使用“联系人”和“审计日志”。', ta: 'திட்டத்தில் உள்ளது: இன்னும் உருவாக்கப்படவில்லை. இப்போது தொடர்புகள், தணிக்கைப் பதிவைப் பயன்படுத்தவும்.' },
   radar: { en: 'Supplier profile', ms: 'Profil pembekal', zh: '供应商画像', ta: 'சப்ளையர் விவரம்' },
   axes: { price: { en: 'Price', ms: 'Harga', zh: '价格', ta: 'விலை' }, speed: { en: 'Speed', ms: 'Kelajuan', zh: '速度', ta: 'வேகம்' }, reliability: { en: 'Reliability', ms: 'Kebolehpercayaan', zh: '可靠度', ta: 'நம்பகத்தன்மை' }, quality: { en: 'Quality', ms: 'Kualiti', zh: '质量', ta: 'தரம்' }, flexibility: { en: 'Flexibility', ms: 'Fleksibiliti', zh: '灵活性', ta: 'நெகிழ்வு' } },
   pack: { en: 'Pack', ms: 'Pek', zh: '包装', ta: 'பொதி' },
@@ -281,7 +281,7 @@ export function SupplierDetail({ id }: { id: string }) {
                 <div><dt className="text-muted">{t(T.reliability)}</dt><dd><Ring value={d.reliability} label={t(T.reliability)} /></dd></div>
                 <div><dt className="text-muted">{t(T.terms)}</dt><dd>{d.payment_days ? `${d.payment_days} ${t(S.days)}` : 'COD'}</dd></div>
                 <div><dt className="text-muted">{t({ en: 'On time', ms: 'Tepat masa', zh: '准时率', ta: 'சரியான நேரம்' })}</dt><dd className="tabular-nums">{d.on_time_pct ? `${num(d.on_time_pct, 0)}%` : '-'}</dd></div>
-                <div className="col-span-2"><dt className="text-muted">{t({ en: 'Contact', ms: 'Hubungan', zh: '联系方式', ta: 'தொடர்பு' })}</dt><dd>{d.contact ?? '-'} <a className="ml-2" href={`#/contact/${d.id}`}>{t({ en: 'Edit in Contacts', ms: 'Edit di Kenalan', zh: '在联系人中编辑', ta: 'தொடர்புகளில் திருத்து' })}</a></dd></div>
+                <div className="col-span-2"><dt className="text-muted">{t({ en: 'Contact', ms: 'Hubungan', zh: '联系方式', ta: 'தொடர்பு' })}</dt><dd>{d.contact ?? '-'} <a className="ml-2" href={`#/contact/${d.id}`}>{t({ en: 'Edit in Address book', ms: 'Edit di Kenalan', zh: '在联系人中编辑', ta: 'தொடர்புகளில் திருத்து' })}</a></dd></div>
                 <div className="col-span-2 flex flex-wrap gap-1">{d.certs.map(x => <span key={x} className="badge">{x}</span>)}</div>
               </dl></section>
             </div>

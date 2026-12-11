@@ -8,7 +8,7 @@ const S = {
   count: (n: number): Text => ({ en: `${n} ${n === 1 ? 'result' : 'results'}`, ms: `${n} hasil`, zh: `${n} 条结果`, ta: `${n} முடிவுகள்` }),
   short: { en: 'Type at least 2 characters.', ms: 'Taip sekurang-kurangnya 2 aksara.', zh: '请至少输入 2 个字符。', ta: 'குறைந்தது 2 எழுத்துகளை உள்ளிடவும்.' },
   none: { en: 'Nothing matches. Try a document number, a name, or an item.', ms: 'Tiada yang sepadan. Cuba nombor dokumen, nama atau item.', zh: '没有符合的结果。请试试文件编号、名称或项目。', ta: 'பொருந்தும் முடிவு இல்லை. ஆவண எண், பெயர் அல்லது பொருளை முயலவும்.' },
-  contacts: { en: 'Contacts', ms: 'Kenalan', zh: '联系人', ta: 'தொடர்புகள்' },
+  contacts: { en: 'Address book', ms: 'Buku alamat', zh: '通讯录', ta: 'முகவரிப் புத்தகம்' },
   noDetails: { en: 'No contact details', ms: 'Tiada butiran hubungan', zh: '没有联系方式', ta: 'தொடர்பு விவரங்கள் இல்லை' },
   docs: { en: 'Documents', ms: 'Dokumen', zh: '文件', ta: 'ஆவணங்கள்' },
   noNo: { en: 'No document number', ms: 'Tiada nombor dokumen', zh: '没有文件编号', ta: 'ஆவண எண் இல்லை' },

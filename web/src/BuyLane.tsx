@@ -49,7 +49,7 @@ const B = {
   order: { en: 'Draft purchase order from the best quote', ms: 'Draf pesanan belian daripada sebut harga terbaik', zh: '按最佳报价起草采购订单', ta: 'சிறந்த விலைப்புள்ளியிலிருந்து கொள்முதல் ஆணை வரைவு' },
   orderHint: { en: 'Made as a draft. The owner approves it before it is sent to the supplier.', ms: 'Dibuat sebagai draf. Pemilik meluluskannya sebelum dihantar kepada pembekal.', zh: '以草稿形式生成，由业主批准后才会发给供应商。', ta: 'வரைவாக உருவாக்கப்படும். விநியோகஸ்தருக்கு அனுப்பும் முன் உரிமையாளர் அனுமதிக்க வேண்டும்.' },
   pickSup: { en: 'Which supplier record is this for?', ms: 'Rekod pembekal yang mana?', zh: '属于哪位供应商记录？', ta: 'எந்த விநியோகஸ்தர் பதிவு?' },
-  noSup: { en: 'Add the supplier under Contacts first.', ms: 'Tambah pembekal di Kenalan dahulu.', zh: '请先在联系人中添加供应商。', ta: 'முதலில் தொடர்புகளில் விநியோகஸ்தரைச் சேர்.' },
+  noSup: { en: 'Add the supplier under Address book first.', ms: 'Tambah pembekal di Kenalan dahulu.', zh: '请先在联系人中添加供应商。', ta: 'முதலில் தொடர்புகளில் விநியோகஸ்தரைச் சேர்.' },
   made: { en: 'Draft purchase order made', ms: 'Draf pesanan belian dibuat', zh: '已生成采购订单草稿', ta: 'கொள்முதல் ஆணை வரைவு உருவாக்கப்பட்டது' },
   match: { en: 'Orders, goods and bills', ms: 'Pesanan, barang dan bil', zh: '订单、收货与账单', ta: 'ஆணைகள், பொருட்கள், பில்கள்' },
   matchOk: { en: 'Everything lines up', ms: 'Semuanya sepadan', zh: '全部吻合', ta: 'எல்லாம் பொருந்துகிறது' },

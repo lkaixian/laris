@@ -41,52 +41,54 @@ const SH = {
   unfold: { en: 'Show {0}', ms: 'Tunjuk {0}', zh: '展开{0}', ta: '{0} ஐக் காட்டு' },
 } satisfies Record<string, Text>
 export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale' }
-// The order follows the work: what needs a person today, then the business flow, then the supplier side, then who may do what (Governance) and the
-// plumbing (Platform). A badge counts what is waiting: Approvals = things a person must check or approve, Stale costs = quotes whose cost has moved.
+// Grouped by what an owner is looking for: today's work, selling, money, buying, then settings; rarely used pages are under Advanced.
+// A badge counts what is waiting: Approvals = things a person must check or approve, Cost changes = quotes whose cost has moved.
 export const NAV: { label: string; items: NavItem[] }[] = [
   { label: 'Work', items: [
     { key: 'home', label: 'Home', icon: 'home' },
     { key: 'approvals', label: 'Approvals', icon: 'check', badge: 'review' },
     { key: 'inbox', label: 'Enquiries', icon: 'ask' },
-    { key: 'stl', label: '3D print quote', icon: 'upload', when: me => ['printing_3d', 'made_to_order'].includes(me?.trade ?? '') },
-    { key: 'customers', label: 'Customers', icon: 'contacts' },
-    { key: 'receivables', label: 'Money owed', icon: 'revenue' },
     { key: 'jobs', label: 'Jobs', icon: 'jobs' },
-    { key: 'capacity', label: 'Capacity', icon: 'team' },
-    { key: 'track', label: 'Schedule', icon: 'pipeline' },
-    { key: 'tracker', label: 'Tracker', icon: 'tracker' },
+    { key: 'track', label: 'Progress and delays', icon: 'pipeline' },
+    { key: 'capacity', label: 'Bookings', icon: 'team' },
+  ] },
+  { label: 'Sales', items: [
+    { key: 'customers', label: 'Customers', icon: 'contacts' },
+    { key: 'tracker', label: 'Quotes and documents', icon: 'tracker' },
     { key: 'followups', label: 'Follow-ups', icon: 'clock' },
-  ] },
-  { label: 'Suppliers', items: [
-    { key: 'suppliers', label: 'Supplier directory', icon: 'contacts' },
-    { key: 'stock', label: 'Stock', icon: 'tracker' },
+    { key: 'contacts', label: 'Address book', icon: 'contacts' },
     { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
-    { key: 'products', label: 'Compare prices', icon: 'pipeline' },
-    { key: 'alerts', label: 'Stale costs', icon: 'alerts', badge: 'stale' },
-    { key: 'ask', label: 'Request quotes', icon: 'ask' },
-    { key: 'buying', label: 'Supplier orders', icon: 'tracker' },
-    { key: 'contracts', label: 'Contracts', icon: 'tracker' },
-    { key: 'contacts', label: 'Contacts', icon: 'contacts' },
+    { key: 'stl', label: '3D print quote', icon: 'upload', when: me => ['printing_3d', 'made_to_order'].includes(me?.trade ?? '') },
   ] },
-  { label: 'Insight', items: [
+  { label: 'Money', items: [
+    { key: 'receivables', label: 'Money owed', icon: 'revenue' },
     { key: 'revenue', label: 'Revenue', icon: 'revenue' },
     { key: 'reports', label: 'Business report', icon: 'tracker' },
     { key: 'performance', label: 'Performance', icon: 'tracker' },
   ] },
+  { label: 'Suppliers', items: [
+    { key: 'suppliers', label: 'Supplier directory', icon: 'contacts' },
+    { key: 'ask', label: 'Request quotes', icon: 'ask' },
+    { key: 'products', label: 'Compare prices', icon: 'pipeline' },
+    { key: 'buying', label: 'Supplier orders', icon: 'tracker' },
+    { key: 'stock', label: 'Stock', icon: 'tracker' },
+    { key: 'alerts', label: 'Cost changes', icon: 'alerts', badge: 'stale' },
+    { key: 'contracts', label: 'Contracts', icon: 'tracker' },
+  ] },
   // Ask Laris (the assistant) is the floating button on every page, so it has no sidebar entry; #/assistant still opens it full page.
-  { label: 'Governance', items: [
-    { key: 'activity', label: 'Activity log', icon: 'activity' },
+  { label: 'Admin', items: [
+    { key: 'settings', label: 'Settings', icon: 'settings' },
     { key: 'team', label: 'Team', icon: 'team' },
     { key: 'roles', label: 'Roles', icon: 'roles' },
-    { key: 'privacy', label: 'Privacy and data', icon: 'lock' },
-  ] },
-  { label: 'Platform', items: [
-    { key: 'api-access', label: 'Orbyte connections', icon: 'plug' },
-    { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
     { key: 'templates', label: 'Document templates', icon: 'upload' },
-    { key: 'settings', label: 'Settings', icon: 'settings' },
-    { key: 'status', label: 'System status', icon: 'warn' },
+    { key: 'privacy', label: 'Privacy and data', icon: 'lock' },
     { key: 'licence', label: 'Licence', icon: 'key', when: () => licenceOn() },
+  ] },
+  { label: 'Advanced', items: [
+    { key: 'activity', label: 'Activity log', icon: 'activity' },
+    { key: 'status', label: 'System status', icon: 'warn' },
+    { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
+    { key: 'api-access', label: 'Connect other software', icon: 'plug' },
     { key: 'issuer', label: 'Issue licences', icon: 'key', when: () => issuerOn() },
   ] },
 ]

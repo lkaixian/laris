@@ -35,7 +35,7 @@ const S = {
   suppliers: { en: 'Suppliers', ms: 'Pembekal', zh: '供应商', ta: 'சப்ளையர்கள்' },
   contractors: { en: 'Contractors', ms: 'Kontraktor', zh: '承包商', ta: 'ஒப்பந்ததாரர்கள்' },
   none: { en: 'None', ms: 'Tiada', zh: '无', ta: 'எதுவுமில்லை' },
-  contacts: { en: 'Contacts', ms: 'Kenalan', zh: '联系人', ta: 'தொடர்புகள்' },
+  contacts: { en: 'Address book', ms: 'Buku alamat', zh: '通讯录', ta: 'முகவரிப் புத்தகம்' },
   documents: { en: 'Documents', ms: 'Dokumen', zh: '文件', ta: 'ஆவணங்கள்' },
   cancel: { en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து செய்' },
   saving: { en: 'Saving...', ms: 'Menyimpan...', zh: '正在保存...', ta: 'சேமிக்கிறது...' },

@@ -7,7 +7,7 @@ import type { Text } from './i18n'
 
 // Seven days of machine and staff hours (src/api/production.py). The server refuses a booking past a day's hours.
 const S = {
-  title: { en: 'Capacity', ms: 'Kapasiti', zh: '产能排班', ta: 'திறன் அட்டவணை' },
+  title: { en: 'Bookings', ms: 'Tempahan', zh: '预约排班', ta: 'முன்பதிவுகள்' },
   earlier: { en: 'Earlier week', ms: 'Minggu sebelumnya', zh: '上一周', ta: 'முந்தைய வாரம்' }, later: { en: 'Next week', ms: 'Minggu depan', zh: '下一周', ta: 'அடுத்த வாரம்' },
   who: { en: 'Machine or person', ms: 'Mesin atau orang', zh: '机器或人员', ta: 'இயந்திரம் அல்லது நபர்' }, none: { en: 'Add a machine or a person to start planning.', ms: 'Tambah mesin atau orang untuk mula merancang.', zh: '添加机器或人员后即可排班。', ta: 'திட்டமிட இயந்திரம் அல்லது நபரைச் சேர்க்கவும்.' },
   book: { en: 'Book time', ms: 'Tempah masa', zh: '排工', ta: 'நேரம் ஒதுக்கு' }, job: { en: 'Order', ms: 'Pesanan', zh: '订单', ta: 'ஆர்டர்' },

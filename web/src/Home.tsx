@@ -81,7 +81,7 @@ const S = {
   yes: { en: 'Looks like a yes', ms: 'Nampaknya ya', zh: '看来是同意', ta: 'ஆம் போல் தெரிகிறது' },
   no: { en: 'Looks like a no', ms: 'Nampaknya tidak', zh: '看来是拒绝', ta: 'இல்லை போல் தெரிகிறது' },
   latest: { en: 'Latest documents', ms: 'Dokumen terkini', zh: '最新文档', ta: 'சமீபத்திய ஆவணங்கள்' },
-  openTracker: { en: 'Open tracker', ms: 'Buka penjejak', zh: '打开报价追踪', ta: 'கண்காணிப்பைத் திற' },
+  openTracker: { en: 'Open quotes and documents', ms: 'Buka sebut harga dan dokumen', zh: '打开报价与单据', ta: 'மேற்கோள்களும் ஆவணங்களும் திற' },
   noDocs: { en: 'No documents yet.', ms: 'Belum ada dokumen.', zh: '暂无文档。', ta: 'இன்னும் ஆவணங்கள் இல்லை.' },
   noDocsHint: { en: 'Quotes you upload or send are listed here.', ms: 'Sebut harga yang anda muat naik atau hantar disenaraikan di sini.', zh: '您上传或发送的报价会列在这里。', ta: 'நீங்கள் பதிவேற்றிய அல்லது அனுப்பிய மேற்கோள்கள் இங்கே பட்டியலிடப்படும்.' },
   uploadAQuote: { en: 'Upload a quote', ms: 'Muat naik sebut harga', zh: '上传报价', ta: 'மேற்கோளைப் பதிவேற்று' },
@@ -92,16 +92,16 @@ const S = {
   done2: { en: 'Done', ms: 'Selesai', zh: '已完成', ta: 'முடிந்தது' },
   overdueJobs: { en: 'Overdue jobs', ms: 'Kerja lewat tempoh', zh: '逾期工单', ta: 'காலம் கடந்த வேலைகள்' },
   onTrack: { en: 'On schedule', ms: 'Ikut jadual', zh: '日程', ta: 'அட்டவணை' },
-  openTrack: { en: 'Open Schedule', ms: 'Buka Jadual', zh: '打开日程', ta: 'அட்டவணையைத் திற' },
+  openTrack: { en: 'Open progress and delays', ms: 'Buka kemajuan dan kelewatan', zh: '打开进度与延误', ta: 'முன்னேற்றமும் தாமதமும் திற' },
   overdueItems: { en: 'Overdue items', ms: 'Item lewat tempoh', zh: '逾期项目', ta: 'காலம் கடந்த உருப்படிகள்' },
   waitSupplier: { en: 'Waiting for a supplier', ms: 'Menunggu pembekal', zh: '等待供应商', ta: 'சப்ளையருக்காகக் காத்திருப்பு' },
   waitApproval: { en: 'Quotes waiting for approval', ms: 'Sebut harga menunggu kelulusan', zh: '待批准报价', ta: 'அங்கீகாரத்திற்காகக் காத்திருக்கும் மேற்கோள்கள்' },
   book: { en: 'Contact book', ms: 'Buku kenalan', zh: '通讯录', ta: 'தொடர்பு புத்தகம்' },
-  openContacts: { en: 'Open all contacts', ms: 'Buka semua kenalan', zh: '打开全部联系人', ta: 'எல்லா தொடர்புகளையும் திற' },
+  openContacts: { en: 'Open the address book', ms: 'Buka buku alamat', zh: '打开通讯录', ta: 'முகவரிப் புத்தகத்தைத் திற' },
   customers: { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
   contractors: { en: 'Contractors', ms: 'Kontraktor', zh: '承包商', ta: 'ஒப்பந்ததாரர்கள்' },
   recent: { en: 'Recently active', ms: 'Aktif baru-baru ini', zh: '最近活跃', ta: 'சமீபத்தில் செயலில்' },
-  noContacts: { en: 'Contacts show up here once you exchange documents with them.', ms: 'Kenalan akan muncul di sini selepas anda bertukar dokumen dengan mereka.', zh: '与联系人交换文档后，他们会显示在这里。', ta: 'தொடர்புகளுடன் ஆவணங்களைப் பரிமாறிய பின் அவர்கள் இங்கே தோன்றுவார்கள்.' },
+  noContacts: { en: 'Names appear here once you exchange messages or add them.', ms: 'Nama muncul di sini selepas anda bertukar mesej atau menambahnya.', zh: '互相发过消息或手动添加后，联系人会显示在这里。', ta: 'செய்திகள் பரிமாறியதும் அல்லது சேர்த்ததும் பெயர்கள் இங்கே தெரியும்.' },
 } satisfies Record<string, Text>
 // Contact role from the server, shown in the current language when it is a known one.
 const ROLE: Record<string, Text> = {

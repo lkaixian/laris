@@ -62,10 +62,10 @@ export function Palette({ ctx, onClose, onAction }: { ctx: Ctx; onClose: () => v
         const r = await api<Found>('GET', `/search?q=${encodeURIComponent(term)}`, undefined, { quiet: true })
         if (stale) return
         setRecs([
-          ...r.contacts.slice(0, 4).map((c): Row => ({ key: 'c:' + c.id, title: c.name, path: `Suppliers > Contacts > ${c.name}`, href: `#/contact/${c.id}`, icon: 'contacts', group: 'rec' })),
+          ...r.contacts.slice(0, 4).map((c): Row => ({ key: 'c:' + c.id, title: c.name, path: `Sales > Address book > ${c.name}`, href: `#/contact/${c.id}`, icon: 'contacts', group: 'rec' })),
           ...r.documents.slice(0, 4).map((d): Row => {
             const no = d.doc_no ?? t(S.noDoc, lang)
-            return { key: 'd:' + d.id, title: `${no}  ${d.party.name}`, path: `Work > Tracker > ${no}`, href: `#/doc/${d.id}`, icon: 'tracker', group: 'rec' }
+            return { key: 'd:' + d.id, title: `${no}  ${d.party.name}`, path: `Sales > Quotes and documents > ${no}`, href: `#/doc/${d.id}`, icon: 'tracker', group: 'rec' }
           }),
         ])
       } catch { /* records are a bonus: functions still work */ }

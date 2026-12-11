@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { api } from './api'
+import { ConfirmDialog } from './kit'
 import { Async, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
@@ -19,10 +21,12 @@ export function Reprice({ owner }: { owner: boolean }) {
   useLang()
   const s = useFetch<Quote[]>('/quotes/outdated')
   const toast = useToast()
-  const go = (q: Quote) => {
-    if (q.status !== 'draft' && !window.confirm(t(S.retire))) return
+  const [ask, setAsk] = useState<Quote>()  // a sent quote: its customer link dies, so ask first
+  const make = (q: Quote) => {
+    setAsk(undefined)
     void api<{ id: string; doc_no: string }>('POST', `/documents/${q.quote_id}/reprice`).then(d => { toast(`${t(S.made)}: ${d.doc_no}`); location.hash = `#/doc/${d.id}` }).catch(e => toast(msg(e)))
   }
+  const go = (q: Quote) => (q.status === 'draft' ? make(q) : setAsk(q))
   if (s.data && s.data.length === 0) return null
   return (
     <section className="card mb-4 grid gap-2" aria-label={t(S.h)}>
@@ -31,6 +35,7 @@ export function Reprice({ owner }: { owner: boolean }) {
         <a className="link font-semibold" href={`#/doc/${q.quote_id}`}>{q.doc_no}</a><span>{q.customer}</span>
         <span className="text-sm">{q.lines.map(l => `${l.description}: ${rm(l.price)} → ${rm(l.new_price)}`).join(' · ')}</span>
         {owner && <button type="button" className="btn" aria-label={`${t(S.go)} ${q.doc_no}`} onClick={() => go(q)}>{t(S.go)}</button>}</li>)}</ul></Async>
+      <ConfirmDialog open={!!ask} title={`${t(S.go)} ${ask?.doc_no ?? ''}`} body={t(S.retire)} confirmLabel={t(S.go)} onCancel={() => setAsk(undefined)} onConfirm={() => ask && make(ask)} />
     </section>
   )
 }

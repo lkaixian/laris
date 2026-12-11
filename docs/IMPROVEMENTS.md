@@ -32,7 +32,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 
 ## UX, UI and accessibility
 - [x] Lazy-load route views, Help and Guide
-- [ ] Confirm before removing permits, quick replies, price tiers; replace `window.confirm`
+- [x] Confirm before removing permits, quick replies, price tiers; replace `window.confirm`
 - [ ] zh and ta for the first-run card and tour; translate English-only aria-labels
 - [ ] Plain nav labels (Schedule/Tracker, Contacts/Customers, jargon)
 - [ ] 44 px touch targets; first-run card height on phones

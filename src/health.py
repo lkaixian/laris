@@ -54,7 +54,7 @@ def scheduler_off(ctx):
 def scheduler_failing(ctx):
     st = scheduler.status()
     if st["errors"] or st["ok"] is False:
-        return _item("warn", "scheduler_failing", "The last background run had errors, so some follow-ups or reminders may have been skipped.", "Check the server log for 'scheduler' lines.")
+        return _item("warn", "scheduler_failing", "The last background run had errors or is overdue, so some follow-ups or reminders may have been skipped.", "Check the server log for 'scheduler' lines.")
 
 
 def ntp_offline(ctx):

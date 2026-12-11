@@ -3,13 +3,14 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 import yaml
 
-from src import auth, logsetup, outbound
+from src import auth, logsetup, outbound, pipeline, scheduler
 from src.api import signup
 from support.fixtures import env, pg_url  # noqa: F401
 
@@ -149,3 +150,20 @@ def test_containers_are_locked_down():
 
 def test_every_service_has_a_memory_limit():
     assert all(s.get("mem_limit") for s in compose().values())
+
+
+def test_status_page_shows_a_hung_or_failing_scheduler(env, monkeypatch):
+    now = datetime.now(pipeline.MY)
+    monkeypatch.setenv("SCHEDULER", "1")
+    monkeypatch.setattr(scheduler, "last_run", {"at": None, "ok": None, "errors": 0, "last_error": None})
+    monkeypatch.setattr(scheduler, "started_at", now)
+    page = lambda: env.c.get("/status").text
+    assert "Background tasks</td><td>Working" in page()  # just started
+    monkeypatch.setattr(scheduler, "started_at", now - timedelta(hours=2))  # the first pass never finished
+    assert "Background tasks</td><td>Problem" in page()
+    scheduler.last_run.update(at=now.isoformat(), ok=True)
+    assert "Background tasks</td><td>Working" in page()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://x:x@127.0.0.1:1/x")  # a pass that cannot start
+    with pytest.raises(Exception):
+        scheduler.run_once()
+    assert scheduler.status()["ok"] is False

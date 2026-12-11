@@ -2,7 +2,7 @@
 Every step runs per tenant in its own transaction and try/except, so one broken tenant cannot roll back or block the others."""
 import logging
 import os
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from . import db, mailer, pipeline
 from . import license as lic
@@ -12,8 +12,20 @@ log = logging.getLogger("laris")
 last_run = {"at": None, "ok": None, "errors": 0, "last_error": None}  # updated by every run_once; read it through status()
 
 
+started_at = None  # set by start(): until the first pass is due there is nothing to be late with
+
+
+def minutes() -> int:
+    return int(os.environ.get("SCHEDULER_MINUTES", "15"))
+
+
 def status() -> dict:
-    return dict(last_run)
+    """The last pass, shown as failed when no pass has finished for three intervals: a hung or dying runner records nothing by itself."""
+    out = dict(last_run)
+    since = datetime.fromisoformat(out["at"]) if out["at"] else started_at
+    if started_at and datetime.now(pipeline.MY) - since > timedelta(minutes=3 * minutes()):
+        out.update(ok=False, last_error=out["last_error"] or "overdue")
+    return out
 
 
 def send_mail(*a, **kw) -> bool:
@@ -204,11 +216,15 @@ SCHED_LOCK = 7412340002  # pg_try_advisory_lock key: with two instances running,
 def run_once() -> dict:
     """One pass, skipped (all zeros) when another instance holds the lock. See _run."""
     import psycopg
-    with psycopg.connect(db.url(), autocommit=True, prepare_threshold=None, connect_timeout=15) as lk:
-        if not lk.execute("select pg_try_advisory_lock(%s)", (SCHED_LOCK,)).fetchone()[0]:
-            log.info("scheduler: another instance is running a pass, skipped")
-            return {"expired": 0, "followups": 0, "purged": 0, "reminders": 0}
-        return _run()  # the lock is released when `lk` closes
+    try:
+        with psycopg.connect(db.url(), autocommit=True, prepare_threshold=None, connect_timeout=15) as lk:
+            if not lk.execute("select pg_try_advisory_lock(%s)", (SCHED_LOCK,)).fetchone()[0]:
+                log.info("scheduler: another instance is running a pass, skipped")
+                return {"expired": 0, "followups": 0, "purged": 0, "reminders": 0}
+            return _run()  # the lock is released when `lk` closes
+    except Exception as e:  # a pass that could not even start (database unreachable) is a failed pass
+        last_run.update(at=datetime.now(pipeline.MY).isoformat(), ok=False, errors=1, last_error=type(e).__name__)
+        raise
 
 
 def _run() -> dict:
@@ -245,7 +261,9 @@ def _run() -> dict:
 
 def start():
     from apscheduler.schedulers.background import BackgroundScheduler
+    global started_at
+    started_at = datetime.now(pipeline.MY)
     s = BackgroundScheduler()
-    s.add_job(run_once, "interval", minutes=int(os.environ.get("SCHEDULER_MINUTES", "15")), max_instances=1)
+    s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
     s.start()
     return s

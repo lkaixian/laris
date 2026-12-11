@@ -23,7 +23,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] Working restore instructions, rehearsed once (scratch database on the Pi, 76 tables)
 - [x] Log rotation, app healthcheck, `init` for the backup loop
 - [x] Memory limits (check the Pi has the memory cgroup) Limits set; still to check on the Pi that `docker info` shows no "No memory limit support" warning
-- [ ] Scheduler failure or hang must show on `/status`
+- [x] Scheduler failure or hang must show on `/status`
 - [ ] OCR concurrency limit; `lock_timeout` and `statement_timeout`
 - [ ] No SPA fallback for `assets/`; cache headers
 - [ ] CI on Python 3.13 / Node 24; drop the duplicate PGlite matrix

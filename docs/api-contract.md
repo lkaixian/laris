@@ -426,3 +426,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Recurring invoices
 
 `GET /api/recurring` (record_payments); `POST /api/recurring {party_id,title,amount,every_months,next_on}`, `POST .../{id} {auto?,active?}`, `POST .../{id}/run` (owner).
+
+## Bank statement matching
+
+`POST /api/bank/preview` (owner; multipart `file`) -> `[{date,amount,text,key,recorded,maybe_recorded,matches[]}]`. Confirm with `POST /api/jobs/{id}/payments`, `idempotency_key=key`.

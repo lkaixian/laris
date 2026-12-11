@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { MOCK, api, can, getRole } from './api'
 import { ActionError, rm, useAction, useFetch } from './ui'
@@ -104,6 +105,43 @@ export function Recurring() {
         <label className="grid gap-1 text-sm">{t(R.next)}<input name="next" className="input" type="date" required /></label>
         <button className="btn" disabled={a.busy}>{t(R.add)}</button>
       </form>}
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  )
+}
+
+const B = {
+  h: T('Match a bank statement', 'Padankan penyata bank', '核对银行流水', 'வங்கி அறிக்கையைப் பொருத்து'),
+  hint: T('Upload a CSV from your bank. Check each match, then confirm it. Nothing is recorded before that.', 'Muat naik CSV daripada bank anda. Semak setiap padanan, kemudian sahkan. Tiada apa direkodkan sebelum itu.', '上传银行的 CSV。逐条核对后确认，确认前不会记账。', 'வங்கியின் CSV ஐப் பதிவேற்றவும். ஒவ்வொன்றையும் சரிபார்த்து உறுதிசெய்யவும். அதற்கு முன் எதுவும் பதிவாகாது.'),
+  file: T('Statement (CSV, up to 1 MB)', 'Penyata (CSV, hingga 1 MB)', '流水文件（CSV，最大 1 MB）', 'அறிக்கை (CSV, 1 MB வரை)'),
+  confirm: T('Record for {0}', 'Rekod untuk {0}', '记到 {0}', '{0} க்குப் பதிவு செய்'),
+  done: T('Recorded', 'Direkodkan', '已记账', 'பதிவானது'), none: T('No matching order', 'Tiada pesanan sepadan', '没有匹配的订单', 'பொருந்தும் ஆர்டர் இல்லை'),
+  maybe: T('A payment of this amount on this date was already entered by hand.', 'Bayaran jumlah dan tarikh ini sudah dimasukkan secara manual.', '同日同金额的付款已手工录入过。', 'இதே தேதி, தொகையில் கட்டணம் ஏற்கெனவே கைமுறையாக உள்ளிடப்பட்டது.'),
+  empty: T('No money-in lines found.', 'Tiada baris wang masuk.', '没有收款记录。', 'வரவு வரிகள் இல்லை.'),
+}
+interface BankRow { key: string; date: string; amount: string; text: string; recorded: boolean; maybe_recorded: boolean; matches: { job_id: string; customer: string; ref: string; balance: string; purpose: string }[] }
+
+export function BankMatch() {
+  useLang()
+  const a = useAction()
+  const [rows, setRows] = useState<BankRow[]>()
+  if (MOCK || getRole() !== 'owner') return null
+  const upload = (file?: File) => { if (!file) return; const f = new FormData(); f.set('file', file); void a.run(async () => setRows(await api<BankRow[]>('POST', '/bank/preview', f))) }
+  const record = (x: BankRow, m: BankRow['matches'][number]) => void a.run(async () => {
+    await api('POST', `/jobs/${m.job_id}/payments`, { amount: x.amount, method: 'transfer', reference: x.text, paid_on: x.date, purpose: m.purpose, idempotency_key: x.key })
+    setRows(r => r?.map(y => (y.key === x.key ? { ...y, recorded: true } : y)))
+  })
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(B.h)}>
+      <h2 className="text-lg font-semibold">{t(B.h)}</h2><p className="text-muted text-sm">{t(B.hint)}</p>
+      <label className="grid gap-1 text-sm">{t(B.file)}<input type="file" accept=".csv,text/csv" className="input" onChange={e => upload(e.target.files?.[0])} /></label>
+      {rows && !rows.length && <p>{t(B.empty)}</p>}
+      <ul className="grid gap-3">{rows?.map(x => (
+        <li key={x.key} className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="min-w-0 flex-1 basis-60">{x.date} · <b>{rm(x.amount)}</b> · {x.text}{x.maybe_recorded && <span className="block text-warn">{t(B.maybe)}</span>}</span>
+          {x.recorded ? <span className="badge">{t(B.done)}</span> : !x.matches.length ? <span className="text-muted">{t(B.none)}</span>
+            : x.matches.map(m => <button key={m.job_id} type="button" className="btn btn-sm" disabled={a.busy} onClick={() => record(x, m)}>{fill(B.confirm, `${m.customer} (${m.ref}, ${rm(m.balance)})`)}</button>)}
+        </li>))}</ul>
       <ActionError err={a.err} onRetry={() => undefined} label="" />
     </section>
   )

@@ -31,7 +31,7 @@ import { GuidePanel } from './Guide'
 import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
-import { Recurring } from './Finance'
+import { BankMatch, Recurring } from './Finance'
 import { InsightsView } from './Insights'
 import { InboxView, WebFormCard } from './Inbox'
 import { PriceRulesCard } from './PriceRules'
@@ -484,7 +484,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   reports: { render: () => <ReportsView /> },
   revenue: { render: () => <RevenueView /> },
   performance: { render: c => <InsightsView owner={c.owner} /> },
-  receivables: { render: c => <><ReceivablesView owner={c.owner} /><Recurring /></> },
+  receivables: { render: c => <><ReceivablesView owner={c.owner} /><Recurring /><BankMatch /></> },
   stock: { render: c => <StockView owner={c.owner} /> },
   capacity: { render: c => <><CapacityView owner={c.owner} />{can('manage_contacts') && <Appointments owner={c.owner} />}</> },
   alerts: { render: c => <><AlertsView /><Reprice owner={c.owner} /></> },

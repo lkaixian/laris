@@ -47,3 +47,19 @@ def test_recurring_invoice_is_raised_once_a_period_and_sends_nothing(env):
     inv = e.sql("select d.total, j.recurring_on from deal_docs d join jobs j on j.id=d.job_id where d.kind='invoice'")
     assert [x["total"] for x in inv] == [D("250.00")] and e.svc.sent == [] and e.svc.outbox == []
     assert e.c.post(f"/api/recurring/{rid}/run", headers=e.O).json()["error"]["code"] == "not_due"
+
+
+def test_bank_statement_suggests_the_order_and_records_only_on_confirm(env):
+    e = env
+    job, _ = order(e)
+    e.sql("update jobs set order_total=118.50 where id=%s", (job,))
+    csv_ = b"Account 123\nDate,Description,Debit,Credit\n01/12/2026,TRANSFER,,\"118.50\"\n02/12/2026,FEE,2.00,\n03/12/2026,OTHER,,9.99\n"
+    up = lambda h: e.c.post("/api/bank/preview", files={"file": ("s.csv", csv_, "text/csv")}, headers=h)
+    assert up(e.S).status_code == 403
+    rows = up(e.O).json()
+    assert [r["amount"] for r in rows] == ["118.50", "9.99"] and rows[0]["matches"][0]["job_id"] == str(job) and rows[1]["matches"] == []
+    assert e.sql("select count(*) n from payments")[0]["n"] == 0
+    pay = {"amount": rows[0]["amount"], "method": "transfer", "paid_on": rows[0]["date"], "purpose": "balance", "idempotency_key": rows[0]["key"]}
+    assert e.c.post(f"/api/jobs/{job}/payments", json=pay, headers=e.O).status_code == 201
+    assert e.c.post(f"/api/jobs/{job}/payments", json=pay, headers=e.O).status_code == 200  # the same line again is the same payment
+    assert up(e.O).json()[0]["recorded"] and e.sql("select count(*) n from payments")[0]["n"] == 1

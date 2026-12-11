@@ -53,6 +53,7 @@ REQ = {
     ("POST", "/api/recurring"): {"json": {"party_id": ID, "title": "Retainer", "amount": "100.00", "next_on": "2026-01-01"}},
     ("POST", "/api/recurring/{rec_id}"): {"json": {"active": False}},
     ("POST", "/api/recurring/{rec_id}/run"): {},
+    ("POST", "/api/bank/preview"): {"files": {"file": ("s.csv", b"date,amount", "text/csv")}},
     ("POST", "/api/chain"): {"json": {"kind": "so", "customer_id": ID, "lines": [{"description": "x", "qty": 1, "unit_price": 1}]}},
     ("POST", "/api/chain/from-quote/{quote_id}"): {"json": {}},
     ("POST", "/api/chain/{doc_id}/convert"): {"json": {"to": "so"}},

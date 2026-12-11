@@ -1,16 +1,22 @@
 """Money tools (batch D): customer credit and order hold, recurring invoices, bank statement matching, cash flow forecast, job profitability and
 receipt-photo expenses. Amounts are Decimal and come from the ledger or from the person; no model sets a price."""
+import csv
+import io
 from calendar import monthrange
-from datetime import date, timedelta
+from collections import Counter
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import perms, pipeline
 from ..errors import ApiError
+from ..parse_util import _dec
 from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
+from .routes import read_capped
 
 r = APIRouter(prefix="/api")
 
@@ -180,3 +186,68 @@ def run_one(rec_id: UUID, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     with guarded():
         return reply(ctx, raise_invoice(ctx, rec_id), 201)
+
+
+# ---------------------------------------------------------------- bank statement matching
+MAX_CSV = 1_000_000
+HEADS = {"date": ("date", "transaction date", "posting date", "tarikh"), "text": ("description", "details", "transaction description", "particulars", "reference", "narrative"),
+         "amount": ("credit", "money in", "deposit", "credit amount", "amount")}
+# Orders with money still to come. ponytail: only orders whose total is frozen or typed (a proforma, invoice or payment freezes it).
+OPEN_ORDERS = """
+select j.id as job_id, coalesce(p.name, j.title) as customer, coalesce(i.doc_no, q.doc_no, j.title) as ref, array_remove(array[i.doc_no, q.doc_no], null) as nos,
+       coalesce(j.order_total, j.amount) - coalesce(pay.paid, 0) as balance
+from jobs j left join documents q on q.id = j.quote_id left join parties p on p.id = coalesce(q.party_id, j.party_id)
+left join deal_docs i on i.job_id = j.id and i.kind = 'invoice' and i.status <> 'void'
+left join lateral (select sum(case when reverses_payment_id is null then amount else -amount end) as paid from payments where job_id = j.id and tenant_id = %(t)s) pay on true
+where j.tenant_id = %(t)s and coalesce(j.order_total, j.amount) - coalesce(pay.paid, 0) > 0
+"""
+
+
+def bank_date(s: str) -> date | None:
+    for f in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d/%m/%y", "%d %b %Y", "%Y%m%d"):  # Malaysian banks write day first
+        try:
+            return datetime.strptime(s, f).date()
+        except ValueError:
+            pass
+    return None
+
+
+def statement_rows(data: bytes) -> list[dict]:
+    """Money-in rows of a bank CSV: {date, amount, text, key}. The key is the same for the same line in a re-upload, so it records only once."""
+    rows = [[c.strip() for c in x] for x in csv.reader(io.StringIO(data.decode("utf-8-sig", errors="replace"))) if any(x)]
+    for n, head in enumerate(rows[:30]):
+        low = [h.lower() for h in head]
+        col = {k: next((low.index(a) for a in names if a in low), None) for k, names in HEADS.items()}
+        if col["date"] is not None and col["amount"] is not None:
+            break
+    else:
+        raise ApiError(422, "no_columns", "no header row with a date column and a credit or amount column was found")
+    out, seen = [], Counter()
+    for x in rows[n + 1:n + 2001]:
+        cell = lambda k: x[col[k]] if col[k] is not None and col[k] < len(x) else ""
+        d, amount = bank_date(cell("date")), _dec(cell("amount"))
+        if not d or amount is None or amount <= 0 or amount >= 10 ** 12:
+            continue
+        amount, text = amount.quantize(Decimal("0.01")), " ".join(cell("text").split())[:100]
+        same = f"{d}|{amount}|{text}"
+        seen[same] += 1
+        out.append({"date": d, "amount": amount, "text": text, "key": "bank:" + sha256(f"{same}|{seen[same]}".encode()).hexdigest()[:40]})
+    return out
+
+
+@r.post("/bank/preview")
+def bank_preview(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    """Read a statement and suggest which order each money-in line pays. Records nothing: the owner confirms each through POST /api/jobs/{id}/payments."""
+    require_owner(ctx)
+    rows = statement_rows(read_capped(file, MAX_CSV, "statement over 1 MB"))
+    c, t = ctx.conn, ctx.tenant_id
+    open_ = c.execute(OPEN_ORDERS, {"t": t}).fetchall()
+    done = {x["idempotency_key"] for x in c.execute("select idempotency_key from payments where tenant_id=%s and idempotency_key like 'bank:%%'", (t,)).fetchall()}
+    by_hand = {(x["paid_on"], x["amount"]) for x in c.execute("""select paid_on, amount from payments where tenant_id=%s and reverses_payment_id is null
+                                                                and idempotency_key not like 'bank:%%'""", (t,)).fetchall()}
+    for x in rows:
+        named = lambda o: any(n.lower() in x["text"].lower() for n in o["nos"])
+        found = sorted((o for o in open_ if o["balance"] >= x["amount"] and (o["balance"] == x["amount"] or named(o))), key=lambda o: not named(o))
+        x["recorded"], x["maybe_recorded"] = x["key"] in done, (x["date"], x["amount"]) in by_hand
+        x["matches"] = [{**{k: o[k] for k in ("job_id", "customer", "ref", "balance")}, "purpose": "balance" if x["amount"] >= o["balance"] else "deposit"} for o in found[:5]]
+    return reply(ctx, rows)

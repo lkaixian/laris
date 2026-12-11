@@ -6,7 +6,7 @@ import type { IconName } from './icons'
 import { t, useLang } from './i18n'
 import { SiteFooter, SiteHeader } from './SiteChrome'
 import type { NavItem } from './SiteChrome'
-import { Journey, JOURNEY_TITLE, P, PRICING_TEASER_TITLE, PriceBuild, PricingTeaser, Ticker, TradeStory } from './LandingParts'
+import { Journey, JOURNEY_TITLE, PRICING_TEASER_TITLE, PriceBuild, PricingTeaser, Ticker, TradeStory } from './LandingParts'
 import type { Text } from './i18n'
 
 // Public homepage for signed-out visitors (#/welcome, and the bare address). Same section order as the CLARION site: hero, flow, tour, modules, audiences, privacy, footer.

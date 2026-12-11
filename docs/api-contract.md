@@ -340,3 +340,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET/PUT /api/settings/price-rules {minimum_charge, rush_pct, peak_pct, peak_from, peak_to (MM-DD), area:[{key?, name, unit: sqft|m2, rate, cost?, min_area}]}`, `POST /api/price-preview {items:[{key, qty, width?, height?, size_unit?}], rush}` (owner).
 - `PUT /api/documents/{id}/options {options:[{kind: tier|addon, name, details, price}]}` (owner, draft only). `GET /api/public/quote/{token}` returns `options`; `POST .../accept` takes `options: [id]` (422 `bad_options`).
 - `GET/PUT /api/customers/{id}/prices {tier, prices:{product_key: price}}` (owner); `price-rules` has `loyalty:[{name, discount_pct}]`; `price-preview` takes `customer_id`.
+- `GET/PUT /api/settings/discount-limits {limits:{role_id: pct}}` (owner). `GET/POST /api/documents/{id}/discount {pct, reason?}` (manage_contacts, draft; 202 `needs_owner`), `POST .../discount/decide {approve}` (owner).

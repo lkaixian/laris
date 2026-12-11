@@ -34,6 +34,7 @@ import { ReceivablesView } from './Receivables'
 import { InsightsView } from './Insights'
 import { InboxView, WebFormCard } from './Inbox'
 import { PriceRulesCard } from './PriceRules'
+import { DiscountLimits } from './Discount'
 import { PermitsCard } from './Permits'
 import { IpAllowlist } from './IpAllowlist'
 import { BriefingCard } from './Briefing'
@@ -325,6 +326,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       </Async>}
       {tab === 'quotes' && <QuoteSettingsCard />}
       {tab === 'quotes' && <PriceRulesCard />}
+      {tab === 'quotes' && <DiscountLimits />}
       {tab === 'business' && <EinvoiceSettings />}
       {tab === 'business' && <PermitsCard />}
       {tab === 'business' && <IpAllowlist />}

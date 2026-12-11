@@ -17,3 +17,7 @@ ALTER TABLE documents ADD COLUMN IF NOT EXISTS options jsonb;
 -- This customer's own prices {item_key: price} and loyalty tier name (the tiers and their discounts are in tenants.price_rules).
 ALTER TABLE parties ADD COLUMN IF NOT EXISTS price_list jsonb;
 ALTER TABLE parties ADD COLUMN IF NOT EXISTS price_tier text CHECK (length(price_tier) <= 40);
+
+-- Discounts: the most each staff role may give on a draft quote by itself, and a bigger one waiting for the owner {pct, reason, by, name, at}.
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS max_discount_pct numeric(5,2) NOT NULL DEFAULT 0 CHECK (max_discount_pct BETWEEN 0 AND 90);
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS discount_request jsonb;

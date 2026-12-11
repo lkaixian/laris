@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import pipeline, pricing
 from ..errors import ApiError
 from ..templates import load_template
-from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
+from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
 from .public_api import current_costs
 from .routes import get_doc
 
@@ -187,3 +187,98 @@ def put_prices(cid: UUID, body: CustomerPrices, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("update parties set price_list=%s, price_tier=%s where id=%s", (Jsonb(new), body.tier or None, cid))
     audit(ctx, "parties", cid, "customer prices changed", {"tier": p["price_tier"], "prices": p["price_list"]}, {"tier": body.tier, "prices": new})
     return get_prices(cid, ctx)
+
+
+# ---- discounts: each staff role may give up to its own limit; more, or below the margin floor, waits for the owner
+CHARGE = "(item_key is null and price_source='fixed_rate_card')"  # rush / peak / minimum charge lines are never discounted
+
+
+class Limits(BaseModel, extra="forbid"):
+    limits: dict[UUID, Annotated[Decimal, Field(ge=0, le=90, decimal_places=2)]] = Field(max_length=50)
+
+
+@r.get("/settings/discount-limits")
+def get_limits(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, ctx.conn.execute("""select id, name, max_discount_pct from roles where tenant_id=%s and class='staff'
+                                          order by is_system desc, name""", (ctx.tenant_id,)).fetchall())
+
+
+@r.put("/settings/discount-limits")
+def put_limits(body: Limits, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    for rid, pct in body.limits.items():
+        ctx.conn.execute("update roles set max_discount_pct=%s where id=%s and tenant_id=%s and class='staff'", (pct, rid, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, "discount limits changed", None, {str(k): str(v) for k, v in body.limits.items()})
+    return get_limits(ctx)
+
+
+def _limit(ctx: Ctx):
+    """None = no limit (owner)."""
+    if ctx.owner:
+        return None
+    return ctx.conn.execute("""select coalesce((select r.max_discount_pct from users u join roles r on r.id=u.role_id where u.id=%s),
+                                  (select max_discount_pct from roles where tenant_id=%s and key='staff'), 0) as pct""",
+                            (ctx.user_id, ctx.tenant_id)).fetchone()["pct"]
+
+
+def _under_floor(ctx: Ctx, doc_id: UUID, pct: Decimal) -> bool:
+    return ctx.conn.execute("""select 1 from v_quote_margin m, tenants t where m.quote_id=%(d)s and t.id=%(t)s and m.sell_price > 0
+                                 and (m.qty * m.sell_price * (1 - %(p)s::numeric / 100) - m.line_cost)
+                                     < t.min_margin_pct / 100 * (m.qty * m.sell_price * (1 - %(p)s::numeric / 100)) limit 1""",
+                            {"d": doc_id, "t": ctx.tenant_id, "p": pct}).fetchone() is not None
+
+
+def _apply(ctx: Ctx, doc_id: UUID, pct: Decimal):
+    ctx.conn.execute(f"update document_lines set discount_pct=%s where document_id=%s and not is_header and not {CHARGE}",
+                     (pct or None, doc_id))
+    ctx.conn.execute("update documents set discount_request=null where id=%s", (doc_id,))
+    audit(ctx, "documents", doc_id, f"discount {pct}% put on the quote")
+
+
+class Discount(BaseModel, extra="forbid"):
+    pct: Decimal = Field(ge=0, le=90, decimal_places=2)
+    reason: str = Field("", max_length=200)
+
+
+@r.get("/documents/{doc_id}/discount")
+def get_discount(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "manage_contacts")
+    get_doc(ctx, doc_id)
+    req = ctx.conn.execute("select discount_request from documents where id=%s", (doc_id,)).fetchone()["discount_request"]
+    return reply(ctx, {"limit": _limit(ctx), "request": req})
+
+
+@r.post("/documents/{doc_id}/discount")
+def discount(doc_id: UUID, body: Discount, ctx: Ctx = Depends(write_ctx)):
+    """Sets this discount on every priced line of a draft (replacing line discounts). Over the person's limit, or under the margin
+    floor, it is only recorded as a request."""
+    require_perm(ctx, "manage_contacts")
+    draft_quote(ctx, doc_id)
+    limit = _limit(ctx)
+    if limit is not None and (body.pct > limit or (body.pct > 0 and _under_floor(ctx, doc_id, body.pct))):
+        req = {"pct": str(body.pct), "reason": body.reason, "by": str(ctx.user_id), "name": ctx.name}
+        ctx.conn.execute("update documents set discount_request=%s where id=%s", (Jsonb(req), doc_id))
+        audit(ctx, "documents", doc_id, f"discount {body.pct}% asked for", None, req)
+        return reply(ctx, {"status": "needs_owner"}, 202)
+    _apply(ctx, doc_id, body.pct)
+    return reply(ctx, {"status": "applied"})
+
+
+class DiscountDecision(BaseModel, extra="forbid"):
+    approve: bool
+
+
+@r.post("/documents/{doc_id}/discount/decide")
+def decide_discount(doc_id: UUID, body: DiscountDecision, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    draft_quote(ctx, doc_id)
+    req = ctx.conn.execute("select discount_request from documents where id=%s", (doc_id,)).fetchone()["discount_request"]
+    if not req:
+        raise ApiError(409, "no_request", "no discount is waiting")
+    if body.approve:
+        _apply(ctx, doc_id, Decimal(req["pct"]))
+    else:
+        ctx.conn.execute("update documents set discount_request=null where id=%s", (doc_id,))
+        audit(ctx, "documents", doc_id, f"discount {req['pct']}% refused")
+    return reply(ctx, {"status": "applied" if body.approve else "refused"})

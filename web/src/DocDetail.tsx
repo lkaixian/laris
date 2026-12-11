@@ -1,4 +1,5 @@
 import { QuoteOptions } from './QuoteOptions'
+import { DiscountPanel } from './Discount'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, download, NEXT, MOCK, can, needs, why, ApiError } from './api'
@@ -200,6 +201,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
             <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
             <div className="min-w-0 lg:order-1">
             {d.doc.direction === 'out' && <QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} />}
+            {d.doc.direction === 'out' && d.doc.status === 'draft' && can('manage_contacts') && !MOCK && <DiscountPanel key={`dsc-${id}`} id={id} owner={owner} onChanged={s.reload} />}
             {d.doc.direction === 'out' && !MOCK && <QuoteOptions key={`opt-${id}`} id={id} editable={owner && d.doc.status === 'draft'} saved={d.doc.options ?? []} onSaved={s.reload} />}
             <h2 className="mb-2 text-md font-semibold">{t(S.lines)}</h2>
             {edit && !can('upload_documents') && <p className="mb-2 text-sm text-muted">{why('upload_documents')}{t(S.editNeeds)}</p>}

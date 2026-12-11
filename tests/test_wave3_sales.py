@@ -133,3 +133,22 @@ def test_customer_price_list_and_loyalty_tier(env):
     assert e.c.put(url, json={"tier": "Gold", "prices": {"print_part_small": "99.00"}}, headers=e.O).status_code == 200
     d = e.c.get(f"/api/documents/{e.enquire(part, headers=e.O).json()['id']}", headers=e.O).json()
     assert D(d["lines"][0]["unit_price"]) == 99 and d["lines"][0]["discount_pct"] is None and D(d["doc"]["total"]) == 990
+
+
+def test_discount_limits_by_role_and_margin_floor(env):
+    from decimal import Decimal as D
+    e = env
+    e.stock_costs()
+    q = e.enquire([{"item_key": "print_part_small", "qty": 10}], headers=e.O).json()["id"]
+    url = f"/api/documents/{q}/discount"
+    off = lambda: e.c.get(f"/api/documents/{q}", headers=e.O).json()["lines"][0]["discount_pct"]
+    assert e.c.post(url, json={"pct": "5", "reason": "regular"}, headers=e.S).status_code == 202  # default limit is 0
+    assert off() is None and e.c.get(url, headers=e.O).json()["request"]["pct"] == "5"
+    err(e.c.post(url + "/decide", json={"approve": True}, headers=e.S), 403, "owner_only")
+    assert e.c.post(url + "/decide", json={"approve": True}, headers=e.O).status_code == 200 and D(off()) == 5
+    role = e.c.get("/api/settings/discount-limits", headers=e.O).json()[0]["id"]
+    e.c.put("/api/settings/discount-limits", json={"limits": {role: "90"}}, headers=e.O)
+    assert e.c.post(url, json={"pct": "8"}, headers=e.S).json() == {"status": "applied"} and D(off()) == 8
+    assert e.c.post(url, json={"pct": "80"}, headers=e.S).status_code == 202 and D(off()) == 8  # in the limit, under the floor
+    e.c.post(url + "/decide", json={"approve": False}, headers=e.O)
+    assert e.c.get(url, headers=e.O).json()["request"] is None

@@ -41,7 +41,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [ ] STL upload screen (2)
 - [x] Good/better/best options and add-ons (2)
 - [x] Customer price lists (2)
-- [ ] Discount limits (2)
+- [x] Discount limits (2)
 - [ ] Quote revisions (2)
 - [ ] Win-rate suggestion (2)
 - [ ] Currency choice (2)

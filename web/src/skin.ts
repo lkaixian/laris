@@ -28,13 +28,13 @@ export const liteVisuals = () => get('laris.lite') === '1'
 export function setLiteVisuals(on: boolean) { put('laris.lite', on ? '1' : null); applySkin() }
 
 export const BACKDROPS = ['ocean', 'aurora', 'graphite', 'sand', 'sunset'] as const
-export const GLASSES = ['clear', 'ice', 'grey', 'champagne', 'rose'] as const
+export const GLASSES = ['clear', 'white', 'grey', 'smoke', 'champagne', 'ice', 'rose'] as const
 export type Backdrop = typeof BACKDROPS[number]
 export type Glass = typeof GLASSES[number]
 export const backdrop = (): Backdrop => BACKDROPS.find(b => b === get('laris.bg')) ?? 'ocean'
-export const glass = (): Glass => GLASSES.find(g => g === get('laris.glass')) ?? 'clear'
+export const glass = (): Glass => GLASSES.find(g => g === get('laris.glass')) ?? 'white'
 export function setBackdrop(b: Backdrop) { put('laris.bg', b === 'ocean' ? null : b); applySkin() }
-export function setGlass(g: Glass) { put('laris.glass', g === 'clear' ? null : g); applySkin() }
+export function setGlass(g: Glass) { put('laris.glass', g === 'white' ? null : g); applySkin() }
 
 function applySkin() {
   const r = root()

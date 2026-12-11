@@ -233,3 +233,44 @@ body, #root { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Dis
     linear-gradient(160deg, #021626, #063d62);
 }
 body::before { inset: 0 !important; animation: none !important; }
+
+/* ---- glass choices (light theme): --oc-card fills the dashboard cards, --surface-glass the cards on other pages ---- */
+:root { --sg-white: #fff; --sg-clear: rgb(255 255 255 / 0.35); --sg-smoke: #1d3a4d; }
+:root[data-theme="light"] .oc-card { background: linear-gradient(155deg, rgb(255 255 255 / 0.2), transparent 42%), var(--oc-card, rgb(255 255 255 / 0.62)); }
+:root[data-theme="light"][data-glass="clear"] { --oc-card: rgb(255 255 255 / 0.4); --surface-glass: rgba(255, 255, 255, 0.5); }
+:root[data-theme="light"][data-glass="white"] { --oc-card: rgb(255 255 255 / 0.62); --surface-glass: rgba(255, 255, 255, 0.72); }
+:root[data-theme="light"][data-glass="grey"] { --oc-card: rgb(226 230 234 / 0.7); }
+:root[data-theme="light"][data-glass="champagne"] { --oc-card: rgb(250 238 214 / 0.7); }
+:root[data-theme="light"][data-glass="ice"] { --oc-card: rgb(222 240 255 / 0.7); }
+:root[data-theme="light"][data-glass="rose"] { --oc-card: rgb(255 230 240 / 0.7); }
+/* smoke is dark glass, so its text turns light */
+:root[data-theme="light"][data-glass="smoke"] { --oc-card: rgb(18 40 56 / 0.62); --surface-glass: rgba(20, 42, 58, 0.78); --surface-solid: #16303f; }
+:root[data-theme="light"][data-glass="smoke"] #main, :root[data-theme="light"][data-glass="smoke"] .oc { --ink: #f2f8fb; --muted: rgb(242 248 251 / 0.72); color: var(--ink); }
+:root[data-theme="light"][data-glass="smoke"] .oc-chip, :root[data-theme="light"][data-glass="smoke"] .oc-q, :root[data-theme="light"][data-glass="smoke"] .oc-mini, :root[data-theme="light"][data-glass="smoke"] .oc-pill-soft { background: rgb(255 255 255 / 0.12); }
+:root[data-theme="light"][data-glass="smoke"] .oc-pill-dark, :root[data-theme="light"][data-glass="smoke"] .oc-seg button[aria-pressed="true"] { background: #eef6f8; color: #121417; }
+:root[data-theme="light"][data-glass="smoke"] .oc-seg { background: rgb(255 255 255 / 0.14); }
+:root[data-theme="light"][data-glass="smoke"] .oc-prog em, :root[data-theme="light"][data-glass="smoke"] .oc-donut svg circle:first-child { background: rgb(255 255 255 / 0.18); stroke: rgb(255 255 255 / 0.2); }
+:root[data-theme="light"][data-glass="smoke"] .oc-bar b, :root[data-theme="light"][data-glass="smoke"] .oc-bar span { color: var(--ink); }
+
+/* ---- the Background & glass dialog ---- */
+.lk-scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgb(2 22 38 / 0.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.lk-dialog { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; border-radius: 30px; padding: 26px 28px 28px; background: rgb(246 249 251 / 0.96); color: #121417; box-shadow: 0 30px 80px rgb(0 20 40 / 0.45); outline: none; }
+.lk-top { display: flex; justify-content: space-between; gap: 12px; }
+.lk-top h2 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.lk-top p, .lk-sub { margin: 4px 0 0; font-size: 0.8125rem; color: rgb(18 20 23 / 0.62); }
+.lk-dialog h3 { margin: 20px 0 0; font-size: 0.9375rem; font-weight: 700; }
+.lk-x { width: 32px; height: 32px; border: 0; background: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: #121417; border-radius: 50%; }
+.lk-x:hover { background: rgb(18 20 23 / 0.08); }
+.lk-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 12px; }
+.lk-row-7 { grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.lk-row button { display: grid; justify-items: center; gap: 8px; padding: 0; border: 0; background: none; cursor: pointer; font-size: 0.75rem; font-weight: 600; color: #121417; }
+.lk-sw { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1.15; border-radius: 18px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12); overflow: hidden; }
+.lk-row-7 .lk-sw { aspect-ratio: 1; border-radius: 16px; }
+.lk-row button[aria-pressed="true"] .lk-sw { box-shadow: 0 0 0 3px #121417, 0 0 0 5px #fff; }
+.lk-check { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.3); position: relative; z-index: 1; }
+.lk-gsw { background: radial-gradient(circle at 25% 25%, #00b4d8 0 34%, transparent 35%), linear-gradient(135deg, #04293f, #0a5a8a); }
+.lk-gsw i { position: absolute; inset: 22%; border-radius: 12px; background: var(--tint); border: 1px solid rgb(255 255 255 / 0.5); }
+.lk-gsw .lk-check { position: absolute; }
+@media (max-width: 520px) { .lk-row { grid-template-columns: repeat(3, 1fr); } .lk-row-7 { grid-template-columns: repeat(4, 1fr); } }
+.oc-card-top { flex-wrap: wrap; } .oc-card-top > div:first-child { flex: 1 1 140px; min-width: 0; }
+.oc-legend { min-width: 0; } .oc-legend span, .oc-legend a { white-space: nowrap; }

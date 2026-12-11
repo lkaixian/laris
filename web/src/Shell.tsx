@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { MOCK, canOpen, getToken, logout, canUpload } from './api'
 import { setThemePref } from './skin'
 import { Palette } from './Palette'
+import { LookPicker } from './LookPicker'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -340,6 +341,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
               </div>
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>
               <div className="hidden md:ml-auto md:block">{picker}</div>
+              <LookPicker />
               <ThemeToggle dark={dark} setDark={setDark} compact />
               <UserMenu me={me} signedIn={signedIn} loc={hash} />
             </div>

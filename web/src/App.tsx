@@ -32,7 +32,7 @@ import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
 import { SandboxBanner, SandboxEntry, SetupWizard } from './Setup'
-import { Approvals, PriceImport, ReportSchedule } from './Extras'
+import { Approvals, PriceImport, ReportSchedule, Workflow } from './Extras'
 import { BankMatch, CashFlow, Profitability, ReceiptCapture, Recurring } from './Finance'
 import { InsightsView } from './Insights'
 import { InboxView, WebFormCard } from './Inbox'
@@ -494,7 +494,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   inbox: { render: () => <InboxView /> },
   stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
-  approvals: { render: () => <><Approvals /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></> },  // what needs a person to check or approve
+  approvals: { render: () => <><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },

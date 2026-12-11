@@ -470,3 +470,7 @@ No API: web only.
 ## Chinese tour text
 
 No API change.
+
+## Workflow rules
+
+`GET /api/workflow`; `POST /api/workflow/rules {trigger,threshold,action,note}`, `POST .../{id} {enabled}`, `DELETE .../{id}`; `POST /api/workflow/check`; `POST /api/workflow/runs/{id} {approve}` (all owner).

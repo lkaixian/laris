@@ -81,10 +81,31 @@ CREATE TRIGGER document_lines_signoffs AFTER INSERT OR DELETE OR UPDATE OF qty, 
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS report_pdf_every text CHECK (report_pdf_every IN ('weekly','monthly'));
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS report_pdf_sent_for date;   -- last day of the period already sent
 
+-- Workflow rules: if X then Y, after the owner approves each one. A rule does nothing until the owner switches it on.
+CREATE TABLE IF NOT EXISTS workflow_rules (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  trigger text NOT NULL CHECK (trigger IN ('invoice_overdue','order_done','large_order')),
+  threshold numeric(14,2) NOT NULL DEFAULT 0 CHECK (threshold >= 0),   -- days overdue, or RM for a large order
+  action text NOT NULL CHECK (action IN ('raise_priority','add_note','email_owner')),
+  note text CHECK (length(note) <= 200),
+  enabled_at timestamptz,                                              -- null = off
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS workflow_runs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  rule_id uuid NOT NULL REFERENCES workflow_rules ON DELETE CASCADE,
+  job_id uuid NOT NULL REFERENCES jobs ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','done','dismissed')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (rule_id, job_id)
+);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['recurring_invoices','approval_levels','approval_delegations','document_signoffs'] LOOP
+  FOREACH t IN ARRAY ARRAY['recurring_invoices','approval_levels','approval_delegations','document_signoffs','workflow_rules','workflow_runs'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

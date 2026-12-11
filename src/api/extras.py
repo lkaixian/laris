@@ -4,14 +4,14 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import license as lic
 from .. import pipeline, quote_pdf, revenue, tabular
 from ..errors import ApiError
-from .deps import Ctx, Services, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Ctx, Services, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, write_ctx
 from .receivables import report as aging_report
 from .revenue import EXPENSES, ORDERS, PAYMENTS
 from .routes import read_capped
@@ -217,3 +217,111 @@ def price_list_preview(file: UploadFile = File(...), ctx: Ctx = Depends(write_ct
         raise ApiError(422, "unreadable", "could not read that file") from e
     rows = [x.split("\t") for x in text.split("\n") if x and not x.startswith(("## sheet:", "[truncated"))]
     return reply(ctx, {"rows": rows[:201], "more": len(rows) > 201})
+
+
+# ---------------------------------------------------------------- workflow rules: if X then Y, wait for the owner
+# What each trigger matches. %(since)s keeps a newly switched-on rule from reaching back over old orders.
+MATCH = {
+    "invoice_overdue": """select j.id from jobs j join deal_docs i on i.job_id = j.id and i.kind = 'invoice' and i.status <> 'void'
+        left join lateral (select sum(case when reverses_payment_id is null then amount else -amount end) as paid from payments where job_id = j.id) pay on true
+        where j.tenant_id = %(t)s and j.order_total > coalesce(pay.paid, 0) and nullif(i.extra->>'due_on', '')::date < %(today)s::date - %(n)s::int""",
+    "order_done": "select j.id from jobs j where j.tenant_id = %(t)s and j.status = 'done' and j.done_at >= %(since)s",
+    "large_order": """select j.id from jobs j where j.tenant_id = %(t)s and j.created_at >= %(since)s and coalesce(j.order_total, j.amount,
+        (select sum(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100)) from document_lines where document_id = j.quote_id and not is_header)) >= %(n)s""",
+}
+RUNS = """select w.id, w.job_id, r.trigger, r.threshold, r.action, r.note, coalesce(d.doc_no, j.title) as ref
+          from workflow_runs w join workflow_rules r on r.id = w.rule_id join jobs j on j.id = w.job_id left join documents d on d.id = j.quote_id
+          where w.tenant_id = %s and w.status = 'waiting' order by w.created_at limit 200"""
+
+
+def find_matches(c, tenant_id) -> int:
+    """Queue (never perform) each enabled rule's new matches, once per rule and order. Returns how many are new."""
+    n = 0
+    for x in c.execute("select * from workflow_rules where tenant_id=%s and enabled_at is not null", (tenant_id,)).fetchall():
+        found = MATCH[x["trigger"]]
+        n += len(c.execute(f"insert into workflow_runs(tenant_id, rule_id, job_id) select %(t)s, %(rule)s, m.id from ({found}) m on conflict do nothing returning id",
+                           {"t": tenant_id, "rule": x["id"], "today": pipeline.today_my(), "n": x["threshold"], "since": x["enabled_at"]}).fetchall())
+    return n
+
+
+class RuleIn(BaseModel, extra="forbid"):
+    trigger: Literal["invoice_overdue", "order_done", "large_order"]
+    threshold: Decimal = Field(Decimal(0), ge=0, max_digits=14, decimal_places=2)
+    action: Literal["raise_priority", "add_note", "email_owner"]
+    note: str | None = Field(None, max_length=200)
+
+
+class RuleSwitch(BaseModel, extra="forbid"):
+    enabled: bool
+
+
+class Decide(BaseModel, extra="forbid"):
+    approve: bool
+
+
+@r.get("/workflow")
+def workflow(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    rules = ctx.conn.execute("""select id, trigger, threshold, action, note, enabled_at is not null as enabled from workflow_rules
+                                where tenant_id=%s order by created_at""", (ctx.tenant_id,)).fetchall()
+    return reply(ctx, {"rules": rules, "waiting": ctx.conn.execute(RUNS, (ctx.tenant_id,)).fetchall()})
+
+
+@r.post("/workflow/rules")
+def new_rule(body: RuleIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if ctx.conn.execute("select count(*) as n from workflow_rules where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= 20:
+        raise ApiError(409, "too_many", "20 rules at most")
+    x = ctx.conn.execute("insert into workflow_rules(tenant_id, trigger, threshold, action, note) values (%s,%s,%s,%s,%s) returning id",
+                         (ctx.tenant_id, body.trigger, body.threshold, body.action, (body.note or "").strip() or None)).fetchone()
+    audit(ctx, "tenants", ctx.tenant_id, "workflow rule added (off)", None, body.model_dump(mode="json"))
+    return reply(ctx, x, 201)
+
+
+@r.post("/workflow/rules/{rule_id}")
+def switch_rule(rule_id: UUID, body: RuleSwitch, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("update workflow_rules set enabled_at = case when %s then coalesce(enabled_at, now()) end where id=%s and tenant_id=%s returning id",
+                            (body.enabled, rule_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "no such rule")
+    audit(ctx, "tenants", ctx.tenant_id, f"workflow rule switched {'on' if body.enabled else 'off'}", None, {"rule_id": rule_id})
+    return reply(ctx, {"enabled": body.enabled})
+
+
+@r.delete("/workflow/rules/{rule_id}")
+def delete_rule(rule_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("delete from workflow_rules where id=%s and tenant_id=%s returning id", (rule_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "no such rule")
+    audit(ctx, "tenants", ctx.tenant_id, "workflow rule removed")
+    return reply(ctx, {"deleted": True})
+
+
+@r.post("/workflow/check")
+def check_now(ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    return reply(ctx, {"new": find_matches(ctx.conn, ctx.tenant_id)})
+
+
+@r.post("/workflow/runs/{run_id}")
+def decide_run(run_id: UUID, body: Decide, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """The owner's yes or no. Only a yes performs the action, once."""
+    require_owner(ctx)
+    c = ctx.conn
+    x = c.execute("""select w.job_id, r.action, r.note, coalesce(d.doc_no, j.title) as ref from workflow_runs w join workflow_rules r on r.id = w.rule_id
+                     join jobs j on j.id = w.job_id left join documents d on d.id = j.quote_id
+                     where w.id=%s and w.tenant_id=%s and w.status='waiting' for update of w""", (run_id, ctx.tenant_id)).fetchone()
+    if not x:
+        raise ApiError(404, "not_found", "nothing waiting under that id")
+    if body.approve:
+        if x["action"] == "raise_priority":
+            c.execute("update jobs set priority='high' where id=%s", (x["job_id"],))
+        elif x["action"] == "add_note":
+            c.execute("update jobs set notes = left(concat_ws(E'\\n', notes, %s::text), 2000) where id=%s", (x["note"] or "Follow up", x["job_id"]))
+        else:
+            to = c.execute("select email from users where id=%s", (ctx.user_id,)).fetchone()["email"]
+            if not to or not svc(request).mail(to, f"LARIS reminder: {x['ref']}", x["note"] or f"Check order {x['ref']}."):
+                raise ApiError(409, "not_sent", "the email could not be sent; add your email address or try again")
+        audit(ctx, "jobs", x["job_id"], f"workflow action approved: {x['action']}")
+    c.execute("update workflow_runs set status=%s where id=%s", ("done" if body.approve else "dismissed", run_id))
+    return reply(ctx, {"done": body.approve})

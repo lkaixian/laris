@@ -76,7 +76,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] 10-minute setup wizard (13)
 - [x] Practice sandbox with sample data (13)
 - [x] Chinese tour text (13)
-- [ ] Workflow rules (8)
+- [x] Workflow rules (8)
 - [ ] White-label branding (12)
 - [ ] Multi-branch (14)
 

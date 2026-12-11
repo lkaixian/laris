@@ -183,3 +183,22 @@ def test_setup_wizard_steps_save_for_the_owner_only(env):
     assert e.c.post("/api/settings", json=body, headers=e.O).status_code == 200
     assert e.c.post("/api/contacts", json={"role": "customer", "name": "First", "contact": None}, headers=e.O).status_code == 201
     assert e.c.get("/api/settings", headers=e.O).json()["doc_language"] == "ms"
+
+
+def test_a_workflow_rule_is_off_until_switched_on_and_acts_only_when_approved(env):
+    e = env
+    job, _ = order(e)
+    body = {"trigger": "large_order", "threshold": "1.00", "action": "raise_priority"}
+    assert e.c.post("/api/workflow/rules", json=body, headers=e.S).status_code == 403
+    rid = e.c.post("/api/workflow/rules", json=body, headers=e.O).json()["id"]
+    check = lambda: e.c.post("/api/workflow/check", headers=e.O).json()["new"]
+    assert check() == 0
+    assert e.c.post(f"/api/workflow/rules/{rid}", json={"enabled": True}, headers=e.O).status_code == 200
+    assert check() == 0  # an order from before the switch is left alone
+    e.sql("update jobs set created_at = now() + interval '1 second' where id=%s", (job,))
+    assert check() == 1 and check() == 0
+    prio = lambda: e.sql("select priority from jobs where id=%s", (job,))[0]["priority"]
+    run, = e.c.get("/api/workflow", headers=e.O).json()["waiting"]
+    assert prio() == "normal"
+    assert e.c.post(f"/api/workflow/runs/{run['id']}", json={"approve": True}, headers=e.O).status_code == 200
+    assert prio() == "high" and e.c.post(f"/api/workflow/runs/{run['id']}", json={"approve": True}, headers=e.O).status_code == 404

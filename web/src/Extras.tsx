@@ -151,3 +151,56 @@ export function PriceImport() {
     </section>
   )
 }
+
+const W = {
+  h: T('Rules: if this, then that', 'Peraturan: jika ini, maka itu', '规则：如果…就…', 'விதிகள்: இது நடந்தால், அது'),
+  hint: T('A rule only queues a suggestion. Nothing happens until you approve it. New rules are off.', 'Peraturan hanya menyediakan cadangan. Tiada apa berlaku sehingga anda luluskan. Peraturan baharu ditutup.', '规则只会生成待办，经您批准后才执行。新规则默认关闭。', 'விதி பரிந்துரையை மட்டுமே வரிசைப்படுத்தும். நீங்கள் ஒப்புதல் தரும் வரை எதுவும் நடக்காது. புதிய விதிகள் முடக்கத்தில்.'),
+  if: T('If', 'Jika', '如果', 'எனில்'), then: T('then', 'maka', '则', 'பிறகு'), num: T('Days or RM', 'Hari atau RM', '天数或金额', 'நாள் அல்லது RM'), note: T('Note (optional)', 'Nota (pilihan)', '备注（选填）', 'குறிப்பு (விருப்பம்)'),
+  invoice_overdue: T('an invoice is overdue by more than (days)', 'invois lewat lebih daripada (hari)', '发票逾期超过（天）', 'இன்வாய்ஸ் தாமதம் (நாட்கள்) மீறினால்'),
+  order_done: T('an order is marked done', 'pesanan ditanda siap', '订单标记完成', 'ஆர்டர் முடிந்ததாகக் குறிக்கப்பட்டால்'),
+  large_order: T('a new order is at least (RM)', 'pesanan baharu sekurang-kurangnya (RM)', '新订单金额达到（RM）', 'புதிய ஆர்டர் குறைந்தது (RM)'),
+  raise_priority: T('make the order high priority', 'jadikan pesanan keutamaan tinggi', '把订单设为高优先级', 'ஆர்டருக்கு உயர் முன்னுரிமை'),
+  add_note: T('add a note to the order', 'tambah nota pada pesanan', '在订单上加备注', 'ஆர்டரில் குறிப்புச் சேர்'),
+  email_owner: T('email me a reminder', 'e-mel saya peringatan', '给我发提醒邮件', 'எனக்கு நினைவூட்டல் மின்னஞ்சல்'),
+  add: T('Add rule', 'Tambah peraturan', '添加规则', 'விதி சேர்'), on: T('On', 'Hidup', '启用', 'இயக்கு'), check: T('Check now', 'Semak sekarang', '立即检查', 'இப்போது சரிபார்'),
+  waiting: T('Waiting for your approval', 'Menunggu kelulusan anda', '等待您批准', 'உங்கள் ஒப்புதலுக்காக'), yes: T('Approve', 'Luluskan', '批准', 'ஒப்புதல்'), no: T('Dismiss', 'Abaikan', '忽略', 'நிராகரி'),
+}
+const IFS = ['invoice_overdue', 'order_done', 'large_order'] as const, THENS = ['raise_priority', 'add_note', 'email_owner'] as const
+interface Rule { id: string; trigger: typeof IFS[number]; threshold: string; action: typeof THENS[number]; note: string | null; enabled: boolean }
+
+export function Workflow() {
+  useLang()
+  const s = useFetch<{ rules: Rule[]; waiting: (Omit<Rule, 'enabled'> & { ref: string; job_id: string })[] }>(!MOCK && getRole() === 'owner' ? '/workflow' : null)
+  const a = useAction()
+  if (!s.data) return null
+  const act = (fn: () => Promise<unknown>) => void a.run(async () => { await fn(); s.reload() })
+  const say = (r: { trigger: Rule['trigger']; threshold: string; action: Rule['action']; note: string | null }) =>
+    `${t(W.if)} ${t(W[r.trigger])}${r.trigger === 'order_done' ? '' : ` ${Number(r.threshold)}`}, ${t(W.then)} ${t(W[r.action])}${r.note ? ` (${r.note})` : ''}`
+  const add = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = e.currentTarget, f = new FormData(form)
+    act(async () => { await api('POST', '/workflow/rules', { trigger: f.get('trigger'), threshold: f.get('threshold') || '0', action: f.get('action'), note: f.get('note') || null }); form.reset() })
+  }
+  return (
+    <section className="card mb-4 grid gap-3" aria-label={t(W.h)}>
+      <h2 className="text-lg font-semibold">{t(W.h)}</h2><p className="text-muted text-sm">{t(W.hint)}</p>
+      {!!s.data.waiting.length && <><h3 className="font-semibold">{t(W.waiting)}</h3><ul className="grid gap-2">{s.data.waiting.map(x => (
+        <li key={x.id} className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-0 flex-1 basis-60"><a className="link" href={`#/deals/${x.job_id}`}>{x.ref}</a>: {say(x)}</span>
+          <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => act(() => api('POST', `/workflow/runs/${x.id}`, { approve: true }))}>{t(W.yes)}</button>
+          <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => act(() => api('POST', `/workflow/runs/${x.id}`, { approve: false }))}>{t(W.no)}</button></li>))}</ul></>}
+      <ul className="grid gap-2">{s.data.rules.map(x => (
+        <li key={x.id} className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-0 flex-1 basis-60">{say(x)}</span>
+          <label className="flex items-center gap-1"><input type="checkbox" checked={x.enabled} onChange={e => { const enabled = e.target.checked; act(() => api('POST', `/workflow/rules/${x.id}`, { enabled })) }} />{t(W.on)}</label>
+          <button type="button" className="btn btn-sm" onClick={() => act(() => api('DELETE', `/workflow/rules/${x.id}`))}>{t(A.remove)}</button></li>))}</ul>
+      <form onSubmit={add} className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">{t(W.if)}<select name="trigger" className="input">{IFS.map(k => <option key={k} value={k}>{t(W[k])}</option>)}</select></label>
+        <label className="grid gap-1 text-sm">{t(W.num)}<input name="threshold" className="input w-28" inputMode="decimal" pattern="\d+(\.\d{1,2})?" /></label>
+        <label className="grid gap-1 text-sm">{t(W.then)}<select name="action" className="input">{THENS.map(k => <option key={k} value={k}>{t(W[k])}</option>)}</select></label>
+        <label className="grid gap-1 text-sm">{t(W.note)}<input name="note" className="input" maxLength={200} /></label>
+        <button className="btn" disabled={a.busy}>{t(W.add)}</button>
+      </form>
+      <div><button type="button" className="btn" disabled={a.busy} onClick={() => act(() => api('POST', '/workflow/check'))}>{t(W.check)}</button></div>
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  )
+}

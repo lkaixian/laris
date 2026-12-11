@@ -4,6 +4,7 @@ import ipaddress
 import hmac
 import os
 import secrets
+import threading
 import time
 from collections import deque
 from urllib.parse import urlparse
@@ -26,13 +27,21 @@ _ACCT: dict[str, list] = {}  # key -> [failures since last lock, lock level, loc
 _IPS: dict[str, deque] = {}
 
 
+_SCRYPT = threading.BoundedSemaphore(2)  # each run takes 64 MiB: parallel logins queue here instead of exhausting the Pi's memory
+
+
+def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
+    with _SCRYPT:
+        return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32, maxmem=MAXMEM)
+
+
 def _now() -> float:
     return time.monotonic()
 
 
 def hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
-    h = hashlib.scrypt(password.encode(), salt=salt, n=N, r=R, p=P, dklen=32, maxmem=MAXMEM)
+    h = _scrypt(password, salt, N, R, P)
     return f"scrypt${N}${R}${P}${salt.hex()}${h.hex()}"
 
 
@@ -40,7 +49,7 @@ def verify_password(password: str, stored: str | None) -> bool:
     """Always spends one scrypt, also for unknown users (stored=None), so timing does not reveal which usernames exist."""
     try:
         _, n, r, p, salt, h = (stored or DUMMY).split("$")
-        calc = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=int(n), r=int(r), p=int(p), dklen=32, maxmem=MAXMEM)
+        calc = _scrypt(password, bytes.fromhex(salt), int(n), int(r), int(p))
         return bool(stored) and hmac.compare_digest(calc, bytes.fromhex(h))
     except (ValueError, TypeError):
         return False

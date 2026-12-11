@@ -15,7 +15,7 @@ from .deps import Ctx, Jsonb, audit, read_ctx, reply, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
 COLS = ("id, kind, doc_no, status, deal_id, parent_id, job_id, quote_id, party_id, ref, lines, discount_pct, sst_rate, round5, subtotal, discount, sst, "
-        "rounding, total, note, void_reason, created_at")
+        "rounding, total, note, void_reason, created_at, expected_on, supplier_confirmed_at, supplier_date, supplier_note")
 
 
 class Line(BaseModel, extra="forbid"):

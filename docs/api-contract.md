@@ -374,3 +374,7 @@ No new route. Database triggers on `documents.status` and `chain_docs.status`. `
 ## Re-price on supplier cost change
 
 `GET /api/quotes/outdated` (view_costs); `POST /api/documents/{id}/reprice` (owner) -> 201 `{id, doc_no}`, 409 `nothing_to_reprice`. Uses the quote revision rules: the replaced version is cancelled or superseded.
+
+## Supplier portal
+
+Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-updates` (view_costs), `POST /api/portal-updates/{id}/decide {approve}` (owner). Public: `GET /api/public/supplier/{token}`, `POST .../orders/{po_id}/confirm {delivery_date?, note?}`, `POST .../prices {offer_id, min_packs, price, note?}`. Unknown, revoked, expired or blocked-supplier link: one 404. Page: `/#/s/{token}`.

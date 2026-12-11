@@ -47,7 +47,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Currency choice (2)
 - [x] Reorder points and owner-approved reorder suggestions (4)
 - [x] Supplier scorecards from orders, receipts and price history (4)
-- [ ] Supplier portal (4)
+- [x] Supplier portal: token link, view and confirm POs, price updates the owner approves (4)
 - [x] Re-price draft revisions on supplier cost change, on the owner's click (4)
 - [x] Stock ledger with places, batches and expiry (5)
 - [x] Stock reservation on approval (5)

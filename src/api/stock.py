@@ -45,12 +45,13 @@ def suggested_qty(it: dict) -> Decimal | None:
     return it["reorder_qty"] or max(point * 2 - available(it), Decimal(1))
 
 
-def best_offer(ctx: Ctx, it: dict, qty: Decimal) -> dict | None:
+def best_offer(ctx: Ctx, it: dict, qty: Decimal, vendor_id: UUID | None = None) -> dict | None:
     """The cheapest per unit among suppliers' offers for this item key in this unit: whole packs, the minimum order and the price tier respected."""
     rows = ctx.conn.execute(OFFER_SQL.replace("where o.tenant_id=%s", "join products pr on pr.id=o.product_id where o.tenant_id=%s")
                             + " and pr.item_key=%s and lower(pr.base_uom)=lower(%s) and coalesce(sp.standing,'') <> 'blocked'"
                               " and (o.valid_until is null or o.valid_until >= %s)", (ctx.tenant_id, it["item_key"], it["uom"], pipeline.today_my())).fetchall()
     best = None
+    rows = [o for o in rows if vendor_id is None or o["supplier_id"] == vendor_id]
     for o in rows:
         packs = math.ceil(max(qty, o["moq"] or 0) / o["pack_size"])
         tiers = sorted((int(t["min_packs"]), Decimal(str(t["price"]))) for t in o["tiers"])
@@ -232,9 +233,9 @@ def approve_reorder(item_id: UUID, body: Reorder, ctx: Ctx = Depends(write_ctx))
     if po := open_po(ctx, item_id):
         raise ApiError(409, "already_ordered", f"{po['doc_no']} is already open for this item")
     deals.party(ctx, body.vendor_id, "supplier")
-    offer = best_offer(ctx, it, body.qty)
+    offer = best_offer(ctx, it, body.qty, body.vendor_id)
     expected = None
-    if offer and offer["vendor_id"] == body.vendor_id and body.unit_price is None:
+    if offer and body.unit_price is None:
         qty, uom, price, per = offer["packs"], offer["pack_label"], offer["pack_price"], offer["pack_size"]
         expected = pipeline.today_my() + timedelta(days=offer["lead_days"])
     elif body.unit_price is not None:

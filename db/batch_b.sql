@@ -200,10 +200,39 @@ END $$;
 DROP TRIGGER IF EXISTS jobs_stock ON jobs;
 CREATE TRIGGER jobs_stock AFTER UPDATE OF status ON jobs FOR EACH ROW EXECUTE FUNCTION stock_on_job_start();
 
+-- Supplier portal: one secret link per supplier (only its SHA-256 is kept), and the prices they propose, which wait for the owner.
+CREATE TABLE IF NOT EXISTS supplier_links (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  supplier_id uuid NOT NULL REFERENCES parties ON DELETE CASCADE,
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  last_used_at timestamptz,
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS supplier_price_updates (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  offer_id uuid NOT NULL REFERENCES supplier_offers ON DELETE CASCADE,
+  min_packs int NOT NULL CHECK (min_packs > 0),
+  price numeric(14,4) NOT NULL CHECK (price > 0),
+  note text CHECK (length(note) <= 300),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  decided_by uuid REFERENCES users,
+  decided_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS supplier_price_updates_one ON supplier_price_updates (offer_id, min_packs) WHERE status = 'pending';
+ALTER TABLE chain_docs ADD COLUMN IF NOT EXISTS supplier_confirmed_at timestamptz;
+ALTER TABLE chain_docs ADD COLUMN IF NOT EXISTS supplier_date date;      -- the delivery date the supplier promised
+ALTER TABLE chain_docs ADD COLUMN IF NOT EXISTS supplier_note text CHECK (length(supplier_note) <= 300);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves','stock_reservations'] LOOP
+  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves','stock_reservations','supplier_links','supplier_price_updates'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

@@ -191,3 +191,53 @@ def test_supplier_price_change_drafts_a_repriced_revision(env):
     assert new["doc"]["status"] == "draft" and D(new["lines"][0]["unit_price"]) == D(line["new_price"])
     assert e.c.get(f"/api/documents/{old}", headers=e.O).json()["doc"]["status"] == "cancelled"
     assert e.c.get("/api/quotes/outdated", headers=e.O).json() == [] and e.svc.sent == [] and e.svc.outbox == []
+
+
+def test_supplier_portal_shows_only_their_own_and_changes_nothing_without_the_owner(env):
+    from src import logsetup
+    from test_rfq import other_tenant
+    e = env
+    v, other = new_vendor(e), new_vendor(e, "SAMPLE Other Vendor")
+    p = e.c.post("/api/products", json={"name": "PLA", "base_uom": "kg", "item_key": "pla_black"}, headers=e.O).json()["id"]
+    oid = e.c.put("/api/offers", json={"supplier_id": v, "product_id": p, "tiers": [[1, "50.00"]]}, headers=e.O).json()["id"]
+    theirs = e.c.put("/api/offers", json={"supplier_id": other, "product_id": p, "tiers": [[1, "31.37"]]}, headers=e.O).json()["id"]
+    iid = new_item(e)
+    po = e.c.post(f"/api/stock/items/{iid}/reorder", json={"vendor_id": v, "qty": 2}, headers=e.O).json()["id"]
+    link = f"/api/suppliers/{v}/portal-link"
+    err(e.c.post(link, headers=e.S), 403, "owner_only")
+    assert e.c.post(link, headers=other_tenant(e)).status_code == 404
+    tok = e.c.post(link, headers=e.O).json()["path"].rsplit("/", 1)[1]
+    url = f"/api/public/supplier/{tok}"
+    assert e.sql("select token_hash from supplier_links")[0]["token_hash"] != tok
+    assert tok not in logsetup.mask_path(url + "/prices")
+    assert e.c.get(url).json()["orders"] == []  # still a draft
+    err(e.c.post(f"{url}/orders/{po}/confirm", json={}), 404, "not_found")
+    for to in ("pending_approval", "sent"):
+        e.c.post(f"/api/chain/{po}/transition", json={"to": to}, headers=e.O)
+    r = e.c.get(url)
+    assert r.headers["cache-control"] == "no-store" and "31.37" not in r.text and "Other Vendor" not in r.text and "margin" not in r.text and "Reorder of" not in r.text
+    assert [o["id"] for o in r.json()["orders"]] == [po] and [o["id"] for o in r.json()["offers"]] == [oid]
+    assert e.c.post(f"{url}/orders/{po}/confirm", json={"delivery_date": "2020-01-01"}).status_code == 422
+    day = e.sql("select (current_date + 3)::text d")[0]["d"]
+    assert e.c.post(f"{url}/orders/{po}/confirm", json={"delivery_date": day, "note": "ok"}).status_code == 200
+    d = e.c.get(f"/api/chain/{po}", headers=e.O).json()
+    assert d["supplier_date"] == day and d["supplier_confirmed_at"]
+    err(e.c.post(url + "/prices", json={"offer_id": theirs, "min_packs": 1, "price": "1"}), 404, "not_found")
+    assert e.c.post(url + "/prices", json={"offer_id": oid, "min_packs": 1, "price": "1", "note": "x" * 5000}).status_code == 413
+    for price in ("60", "55.50"):
+        assert e.c.post(url + "/prices", json={"offer_id": oid, "min_packs": 1, "price": price}).status_code == 201
+    stored = "select tiers->0->>'price' p from supplier_offers where id=%s"
+    assert D(e.sql(stored, (oid,))[0]["p"]) == 50
+    waiting = e.c.get("/api/portal-updates", headers=e.O).json()
+    assert [(D(u["old_price"]), D(u["price"])) for u in waiting] == [(D(50), D("55.50"))]
+    err(e.c.get("/api/portal-updates", headers=e.S), 403, "permission_required")
+    err(e.c.post(f"/api/portal-updates/{waiting[0]['id']}/decide", json={"approve": True}, headers=e.S), 403, "owner_only")
+    assert e.c.post(f"/api/portal-updates/{waiting[0]['id']}/decide", json={"approve": True}, headers=e.O).status_code == 200
+    assert D(e.sql(stored, (oid,))[0]["p"]) == D("55.50")
+    e.sql("update supplier_links set expires_at = now() - interval '1 second'")
+    assert e.c.get(url).status_code == 404
+    tok2 = e.c.post(link, headers=e.O).json()["path"].rsplit("/", 1)[1]
+    assert e.c.get(f"/api/public/supplier/{tok2}").status_code == 200
+    e.c.delete(link, headers=e.O)
+    assert e.c.get(f"/api/public/supplier/{tok2}").status_code == 404
+    assert [e.c.get("/api/public/supplier/nope").status_code for _ in range(70)][-1] == 429

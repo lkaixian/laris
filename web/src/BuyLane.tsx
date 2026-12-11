@@ -9,7 +9,7 @@ import type { Text } from './i18n'
 // Business <-> Supplier side of a deal: the supplier lane of the document ribbon, the deal profit ring, supplier quote comparison and
 // "order from a supplier" (demand pass-through). The comparison and margin are rules in src/buyside.py; nothing is ordered until the owner approves.
 // Saving RFQs, goods-received notes and supplier invoices is Roadmap and is labelled so below. Sample numbers in the form are examples to edit.
-interface Doc { id: string; kind: string; doc_no: string; status: string; total: string; lines: { description: string; qty: string; uom: string; unit_price: string }[] }
+interface Doc { id: string; kind: string; doc_no: string; status: string; total: string; supplier_confirmed_at?: string | null; supplier_date?: string | null; lines: { description: string; qty: string; uom: string; unit_price: string }[] }
 interface Cmp { quotes: { supplier: string; total: string; lead_days: number; on_time_pct: number; rank: number; best: boolean; why: string }[]; best: string; fastest: string; note: string }
 interface Mg { sell: string; cost: string; profit: string; margin_pct: string; target_pct: string; state: 'ok' | 'below_target' | 'loss' }
 interface Supplier { id: string; name: string }
@@ -62,6 +62,7 @@ const B = {
   arrGo: { en: 'Record goods received', ms: 'Rekod barang diterima', zh: '记录收货', ta: 'பெற்ற பொருட்களைப் பதிவு செய்' },
   arrDone: { en: 'Goods received recorded', ms: 'Penerimaan barang direkodkan', zh: '收货已记录', ta: 'பெற்ற பொருட்கள் பதிவு செய்யப்பட்டன' },
   arrAll: { en: 'Everything on this purchase order has arrived.', ms: 'Semua dalam pesanan belian ini telah sampai.', zh: '这张采购订单的货已全部到齐。', ta: 'இந்தக் கொள்முதல் ஆணையின் அனைத்தும் வந்துவிட்டன.' },
+  supOk: { en: 'Supplier confirmed', ms: 'Disahkan pembekal', zh: '供应商已确认', ta: 'சப்ளையர் உறுதிசெய்தார்' },
   arrLeft: { en: 'still to come', ms: 'belum sampai', zh: '未到', ta: 'வர வேண்டியது' },
   needOwner: { en: 'Only the owner can approve a purchase order.', ms: 'Hanya pemilik boleh meluluskan pesanan belian.', zh: '只有业主可以批准采购订单。', ta: 'கொள்முதல் ஆணையை உரிமையாளர் மட்டுமே அனுமதிக்கலாம்.' },
 }
@@ -105,7 +106,7 @@ function Receive({ po, onChanged }: { po: Doc; onChanged: () => void }) {
   if (!d.data) return null
   return (
     <form className="grid gap-3 rounded-ui border border-hairline p-3" aria-label={t(B.arrH)} onSubmit={e => { e.preventDefault(); void go() }}>
-      <div><h3 className="font-semibold">{t(B.arrH)} <span className="text-sm font-normal text-muted">{po.doc_no}</span></h3>{open.length ? <p className="text-sm text-muted">{t(B.arrHint)}</p> : <p className="text-sm">{t(B.arrAll)}</p>}</div>
+      <div><h3 className="font-semibold">{t(B.arrH)} <span className="text-sm font-normal text-muted">{po.doc_no}</span>{po.supplier_confirmed_at && <span className="badge">{t(B.supOk)} {po.supplier_date}</span>}</h3>{open.length ? <p className="text-sm text-muted">{t(B.arrHint)}</p> : <p className="text-sm">{t(B.arrAll)}</p>}</div>
       {open.map(r => (
         <label key={r.no} className="grid gap-1 text-sm sm:grid-cols-[1fr_8rem_6rem] sm:items-center"><span>{r.description} <span className="text-muted">({r.received}/{r.ordered} {r.uom}; {r.left} {t(B.arrLeft)})</span></span>
           <input className="input" inputMode="decimal" aria-label={`${t(B.arrQty)}: ${r.description}`} value={qty[r.no] ?? r.left} onChange={e => setQty(q => ({ ...q, [r.no]: e.target.value }))} />

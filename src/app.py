@@ -37,6 +37,7 @@ from .api import ops as ops_routes
 from .api import inbox as inbox_routes
 from .api import print3d as print3d_routes
 from .api import stock as stock_routes
+from .api import portal as portal_routes
 from .api import quoting as quoting_routes
 from .api.deps import JR, Services, throttle
 from .errors import ApiError
@@ -88,6 +89,7 @@ app.include_router(ops_routes.r)
 app.include_router(inbox_routes.r)
 app.include_router(print3d_routes.r)
 app.include_router(stock_routes.r)
+app.include_router(portal_routes.r)
 app.include_router(quoting_routes.r)
 app.include_router(signup.r)
 app.include_router(invites.r)
@@ -140,7 +142,7 @@ async def _cap_body(request, call_next):
         cl = request.headers.get("content-length")
         if "chunked" in request.headers.get("transfer-encoding", "").lower() or cl is None:
             return _err(411, "length_required", "send a Content-Length (chunked bodies are not accepted)")
-        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
+        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (portal_routes.MAX_BODY if p.startswith("/api/public/supplier/") else inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
             return _err(413, "too_large", "request body too large")
     return await call_next(request)
 

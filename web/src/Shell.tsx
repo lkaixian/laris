@@ -68,6 +68,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
   { label: 'Insight', items: [
     { key: 'revenue', label: 'Revenue', icon: 'revenue' },
     { key: 'reports', label: 'Business report', icon: 'tracker' },
+    { key: 'performance', label: 'Performance', icon: 'tracker' },
   ] },
   // Ask Laris (the assistant) is the floating button on every page, so it has no sidebar entry; #/assistant still opens it full page.
   { label: 'Governance', items: [

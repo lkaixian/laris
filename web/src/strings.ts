@@ -23,6 +23,7 @@ const D = {
   'nav.tracker': { en: 'Tracker', ms: 'Penjejak', zh: '报价追踪', ta: 'மேற்கோள் கண்காணிப்பு' },
   'nav.track': { en: 'Schedule', ms: 'Jadual', zh: '日程', ta: 'அட்டவணை' },
   'nav.jobs': { en: 'Jobs', ms: 'Kerja', zh: '工单', ta: 'வேலைகள்' },
+  'nav.performance': { en: 'Performance', ms: 'Prestasi', zh: '经营表现', ta: 'செயல்திறன்' },
   'nav.receivables': { en: 'Money owed', ms: 'Wang tertunggak', zh: '应收账款', ta: 'வரவேண்டிய பணம்' },
   'nav.customers': { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
   'nav.buying': { en: 'Supplier orders', ms: 'Pesanan pembekal', zh: '供应商订单', ta: 'சப்ளையர் ஆர்டர்கள்' },

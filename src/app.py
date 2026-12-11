@@ -30,6 +30,7 @@ from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
+from .api import insights as insights_routes
 from .api.deps import JR, Services
 from .errors import ApiError
 
@@ -75,6 +76,7 @@ app.include_router(receivables_routes.r)
 app.include_router(payment_qr_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
+app.include_router(insights_routes.r)
 app.include_router(signup.r)
 app.include_router(invites.r)
 app.include_router(license_routes.r)

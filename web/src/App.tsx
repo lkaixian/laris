@@ -31,6 +31,7 @@ import { GuidePanel } from './Guide'
 import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
+import { InsightsView } from './Insights'
 import { EinvoiceSettings } from './Einvoice'
 import { CustomersView } from './Customers'
 import { TemplatesView } from './Templates'
@@ -451,6 +452,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
   revenue: { render: () => <RevenueView /> },
+  performance: { render: c => <InsightsView owner={c.owner} /> },
   receivables: { render: c => <ReceivablesView owner={c.owner} /> },
   alerts: { render: () => <AlertsView /> },
   followups: { render: () => <Followups /> },

@@ -438,3 +438,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Job profitability
 
 `GET /api/profitability` (view_revenue and view_costs). `POST /api/expenses` also takes `job_id`.
+
+## Receipt capture
+
+`POST /api/expenses/propose-from-receipt` (record_expenses; multipart `image`) -> `{amount, spent_on, note, category}`; records nothing.

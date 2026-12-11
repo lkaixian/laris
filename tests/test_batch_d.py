@@ -89,3 +89,18 @@ def test_profitability_sets_quoted_cost_against_what_was_spent(env):
     x, = [r for r in e.c.get("/api/profitability", headers=e.O).json() if r["job_id"] == str(job)]
     assert D(x["actual_cost"]) == D("12.50") and D(x["quoted_cost"]) > 0
     assert D(x["actual_profit"]) == D(x["sales"]) - D("12.50") and D(x["quoted_profit"]) == D(x["sales"]) - D(x["quoted_cost"])
+
+
+def test_receipt_photo_proposes_a_cost_and_records_nothing(env):
+    class Ocr:
+        def ocr_image(self, b):
+            return [{"text": "KEDAI ABC TOTAL 45.90", "conf": 0.9, "bbox": [0, 0, 9, 9]}]
+    e = env
+    e.svc.ocr = Ocr()
+    e.ai.payload = {"amount": 45.9, "spent_on": "2026-12-01", "merchant": "Kedai ABC", "category": "nonsense"}
+    up = lambda body, h: e.c.post("/api/expenses/propose-from-receipt", files={"image": ("r.png", body, "image/png")}, headers=h)
+    assert up(b"\x89PNG\r\n\x1a\n0000", e.S).status_code == 403
+    assert up(b"MZ not a picture", e.O).status_code == 415
+    r = up(b"\x89PNG\r\n\x1a\n0000", e.O)
+    assert r.json() == {"amount": "45.90", "spent_on": "2026-12-01", "note": "Kedai ABC", "category": "other"}, r.text
+    assert e.sql("select count(*) n from expenses")[0]["n"] == 0

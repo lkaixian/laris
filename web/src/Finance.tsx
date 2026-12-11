@@ -199,3 +199,44 @@ export function Profitability() {
     </section>
   )
 }
+
+const E = {
+  h: T('Capture a receipt', 'Rakam resit', '拍收据记账', 'ரசீதைப் பதிவு செய்'),
+  hint: T('Take a photo, check what was read, then save. Nothing is recorded before you save.', 'Ambil gambar, semak bacaan, kemudian simpan. Tiada apa direkodkan sebelum anda simpan.', '拍照后核对识别结果再保存，保存前不会记账。', 'படம் எடுத்து, சரிபார்த்து, சேமிக்கவும். சேமிக்கும் முன் எதுவும் பதிவாகாது.'),
+  photo: T('Receipt photo', 'Gambar resit', '收据照片', 'ரசீது படம்'), date: T('Date', 'Tarikh', '日期', 'தேதி'), note: T('Note', 'Nota', '备注', 'குறிப்பு'),
+  amt: T('Amount (RM)', 'Jumlah (RM)', '金额 (RM)', 'தொகை (RM)'), kind: T('Kind of cost', 'Jenis kos', '开支类别', 'செலவு வகை'), job: T('For order (optional)', 'Untuk pesanan (pilihan)', '所属订单（选填）', 'ஆர்டருக்கு (விருப்பம்)'),
+  rent: T('Rent', 'Sewa', '租金', 'வாடகை'), wages: T('Wages', 'Gaji', '工资', 'சம்பளம்'), utilities: T('Utilities', 'Utiliti', '水电', 'பயன்பாடு'), transport: T('Transport', 'Pengangkutan', '运输', 'போக்குவரத்து'),
+  marketing: T('Marketing', 'Pemasaran', '营销', 'சந்தைப்படுத்தல்'), tax: T('Tax', 'Cukai', '税款', 'வரி'), other: T('Other', 'Lain-lain', '其他', 'மற்றவை'),
+}
+const KINDS = ['rent', 'wages', 'utilities', 'transport', 'marketing', 'tax', 'other'] as const
+interface Proposal { amount: string | null; spent_on: string | null; note: string | null; category: string }
+
+export function ReceiptCapture() {
+  useLang()
+  const a = useAction()
+  const toast = useToast()
+  const [p, setP] = useState<Proposal>()
+  const jobs = useFetch<{ id: string; label: string; customer: string | null }[]>(!MOCK && p ? '/jobs' : null)
+  if (MOCK || !can('record_expenses')) return null
+  const read = (file?: File) => { if (!file) return; const f = new FormData(); f.set('image', file); setP(undefined); void a.run(async () => setP(await api<Proposal>('POST', '/expenses/propose-from-receipt', f))) }
+  const save = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    void a.run(async () => { await api('POST', '/expenses', { spent_on: f.get('date'), category: f.get('kind'), amount: f.get('amount'), note: f.get('note') || null, job_id: f.get('job') || null }); setP(undefined); toast(t(S.saved)) })
+  }
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(E.h)}>
+      <h2 className="text-lg font-semibold">{t(E.h)}</h2><p className="text-muted text-sm">{t(E.hint)}</p>
+      <label className="grid gap-1 text-sm">{t(E.photo)}<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="input" onChange={e => read(e.target.files?.[0])} /></label>
+      {p && <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">{t(E.date)}<input name="date" type="date" className="input" required defaultValue={p.spent_on ?? ''} /></label>
+        <label className="grid gap-1 text-sm">{t(E.amt)}<input name="amount" className="input" required inputMode="decimal" pattern="\d+(\.\d{1,2})?" defaultValue={p.amount ?? ''} /></label>
+        <label className="grid gap-1 text-sm">{t(E.kind)}<select name="kind" className="input" defaultValue={p.category}>{KINDS.map(k => <option key={k} value={k}>{t(E[k])}</option>)}</select></label>
+        <label className="grid gap-1 text-sm">{t(E.note)}<input name="note" className="input" maxLength={200} defaultValue={p.note ?? ''} /></label>
+        <label className="grid gap-1 text-sm">{t(E.job)}<select name="job" className="input"><option value="">-</option>{jobs.data?.map(j => <option key={j.id} value={j.id}>{j.label} {j.customer}</option>)}</select></label>
+        <button className="btn" disabled={a.busy}>{t(S.save)}</button>
+      </form>}
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  )
+}

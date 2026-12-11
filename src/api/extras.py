@@ -325,3 +325,66 @@ def decide_run(run_id: UUID, body: Decide, request: Request, ctx: Ctx = Depends(
         audit(ctx, "jobs", x["job_id"], f"workflow action approved: {x['action']}")
     c.execute("update workflow_runs set status=%s where id=%s", ("done" if body.approve else "dismissed", run_id))
     return reply(ctx, {"done": body.approve})
+
+
+# ---------------------------------------------------------------- branches
+BRANCH_JOBS = """select j.id, coalesce(d.doc_no, j.title) as ref, coalesce(p.name, j.title) as customer, j.status, j.branch_id
+                 from jobs j left join documents d on d.id = j.quote_id left join parties p on p.id = coalesce(d.party_id, j.party_id)
+                 where j.tenant_id = %s order by (j.status = 'done'), j.created_at desc limit 100"""
+BRANCH_TOTALS = """select j.branch_id, count(*) as orders, count(*) filter (where j.status <> 'done') as open,
+                   coalesce(sum(coalesce(j.order_total, j.amount, l.sales)), 0)::numeric(14,2) as value
+                   from jobs j left join lateral (select round(sum(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100)), 2) as sales
+                                                  from document_lines where document_id = j.quote_id and not is_header) l on true
+                   where j.tenant_id = %s group by j.branch_id"""
+
+
+class BranchIn(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class JobBranch(BaseModel, extra="forbid"):
+    branch_id: UUID | None
+
+
+@r.get("/branches")
+def branches(ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "manage_contacts")
+    c, t = ctx.conn, ctx.tenant_id
+    rows = c.execute("select id, name from branches where tenant_id=%s order by name", (t,)).fetchall()
+    if not rows:
+        return reply(ctx, {"branches": [], "totals": [], "jobs": []})
+    totals = c.execute(BRANCH_TOTALS, (t,)).fetchall()
+    if not ctx.owner:  # sales added up across the business are the owner's
+        totals = [{k: v for k, v in x.items() if k != "value"} for x in totals]
+    return reply(ctx, {"branches": rows, "totals": totals, "jobs": c.execute(BRANCH_JOBS, (t,)).fetchall()})
+
+
+@r.post("/branches")
+def new_branch(body: BranchIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    with guarded():
+        x = ctx.conn.execute("insert into branches(tenant_id, name) values (%s,%s) returning id, name", (ctx.tenant_id, body.name.strip())).fetchone()
+    audit(ctx, "tenants", ctx.tenant_id, f"branch added: {x['name']}")
+    return reply(ctx, x, 201)
+
+
+@r.delete("/branches/{branch_id}")
+def delete_branch(branch_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update jobs set branch_id=null where tenant_id=%s and branch_id=%s", (ctx.tenant_id, branch_id))
+    if not ctx.conn.execute("delete from branches where id=%s and tenant_id=%s returning id", (branch_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "no such branch")
+    audit(ctx, "tenants", ctx.tenant_id, "branch removed")
+    return reply(ctx, {"deleted": True})
+
+
+@r.put("/jobs/{job_id}/branch")
+def set_branch(job_id: UUID, body: JobBranch, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    c = ctx.conn
+    if body.branch_id and not c.execute("select 1 from branches where id=%s and tenant_id=%s", (body.branch_id, ctx.tenant_id)).fetchone():
+        raise ApiError(422, "bad_branch", "that is not one of your branches")
+    if not c.execute("update jobs set branch_id=%s where id=%s and tenant_id=%s returning id", (body.branch_id, job_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "order not found")
+    audit(ctx, "jobs", job_id, "order moved to a branch" if body.branch_id else "order taken off its branch")
+    return reply(ctx, {"branch_id": body.branch_id})

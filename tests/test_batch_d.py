@@ -211,3 +211,19 @@ def test_white_label_is_the_owners_switch_and_off_by_default(env):
     assert e.c.post("/api/settings", json={"white_label": True}, headers=e.O).status_code == 200
     assert e.c.get("/api/me", headers=e.S).json()["org"]["white_label"] is True
     assert e.c.post("/api/settings", json={"white_label": None}, headers=e.O).json()["white_label"] is False
+
+
+def test_branches_sort_orders_inside_one_business_only(env, pg_url):
+    from test_rfq import other_tenant
+    e = env
+    job, _ = order(e)
+    bid = e.c.post("/api/branches", json={"name": "Ipoh"}, headers=e.O).json()["id"]
+    them = other_tenant(e)
+    assert e.c.get("/api/branches", headers=them).json()["branches"] == []
+    assert e.c.put(f"/api/jobs/{job}/branch", json={"branch_id": bid}, headers=them).status_code in (404, 422)
+    assert e.c.put(f"/api/jobs/{job}/branch", json={"branch_id": bid}, headers=e.S).status_code == 200
+    got = e.c.get("/api/branches", headers=e.O).json()
+    assert [(t["branch_id"], t["orders"]) for t in got["totals"]] == [(bid, 1)] and D(got["totals"][0]["value"]) > 0
+    assert "value" not in e.c.get("/api/branches", headers=e.S).json()["totals"][0]
+    assert e.c.delete(f"/api/branches/{bid}", headers=e.O).status_code == 200
+    assert e.sql("select branch_id from jobs where id=%s", (job,))[0]["branch_id"] is None

@@ -478,3 +478,7 @@ No API change.
 ## White-label branding
 
 `POST /api/settings {white_label}` (owner); `GET /api/me` -> `org.white_label`.
+
+## Branches
+
+`GET /api/branches` (manage_contacts; sales value for the owner only), `POST /api/branches`, `DELETE /api/branches/{id}` (owner), `PUT /api/jobs/{id}/branch {branch_id}` (manage_contacts).

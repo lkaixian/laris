@@ -32,7 +32,7 @@ import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
 import { SandboxBanner, SandboxEntry, SetupWizard } from './Setup'
-import { Approvals, PriceImport, ReportSchedule, Workflow } from './Extras'
+import { Approvals, BranchesView, PriceImport, ReportSchedule, Workflow } from './Extras'
 import { BankMatch, CashFlow, Profitability, ReceiptCapture, Recurring } from './Finance'
 import { InsightsView } from './Insights'
 import { InboxView, WebFormCard } from './Inbox'
@@ -487,7 +487,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
   revenue: { render: () => <><RevenueView /><CashFlow /><Profitability /><ReceiptCapture /><ReportSchedule /></> },
-  performance: { render: c => <InsightsView owner={c.owner} /> },
+  performance: { render: c => <><InsightsView owner={c.owner} /><BranchesView /></> },
   receivables: { render: c => <><ReceivablesView owner={c.owner} /><Recurring /><BankMatch /></> },
   stock: { render: c => <StockView owner={c.owner} /> },
   capacity: { render: c => <><CapacityView owner={c.owner} />{can('manage_contacts') && <Appointments owner={c.owner} />}</> },

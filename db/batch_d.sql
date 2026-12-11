@@ -105,10 +105,26 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
 -- White label: the signed-in app shows the business's own name and logo instead of the LARIS mark. Off by default.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS white_label boolean NOT NULL DEFAULT false;
 
+-- Multi-branch: branches are a label inside one business, for sorting orders and adding up sales. Tenant isolation is unchanged (one tenant, same
+-- row level security); the composite key stops an order pointing at another business's branch. Not an access boundary between branches.
+CREATE TABLE IF NOT EXISTS branches (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  UNIQUE (tenant_id, name),
+  UNIQUE (tenant_id, id)
+);
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS branch_id uuid;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'jobs_branch_fk') THEN
+    ALTER TABLE jobs ADD CONSTRAINT jobs_branch_fk FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, id);
+  END IF;
+END $$;
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['recurring_invoices','approval_levels','approval_delegations','document_signoffs','workflow_rules','workflow_runs'] LOOP
+  FOREACH t IN ARRAY ARRAY['recurring_invoices','approval_levels','approval_delegations','document_signoffs','workflow_rules','workflow_runs','branches'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

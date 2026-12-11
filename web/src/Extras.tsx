@@ -204,3 +204,47 @@ export function Workflow() {
     </section>
   )
 }
+
+const R = {
+  h: T('Branches', 'Cawangan', '分店', 'கிளைகள்'),
+  hint: T('Sort orders by branch and see each total. Everyone with access still sees all branches.', 'Susun pesanan mengikut cawangan dan lihat jumlah setiap satu. Semua yang ada akses masih nampak semua cawangan.', '按分店归类订单并查看各店合计。有权限的人仍能看到所有分店。', 'ஆர்டர்களைக் கிளை வாரியாகப் பிரித்து மொத்தத்தைப் பாருங்கள். அணுகல் உள்ளவர்கள் எல்லாக் கிளைகளையும் காண்பர்.'),
+  name: T('New branch name', 'Nama cawangan baharu', '新分店名称', 'புதிய கிளைப் பெயர்'), add: T('Add branch', 'Tambah cawangan', '添加分店', 'கிளை சேர்'),
+  none: T('No branch', 'Tiada cawangan', '未分店', 'கிளை இல்லை'), sum: T('{0}: {1} orders, {2} open', '{0}: {1} pesanan, {2} belum siap', '{0}：{1} 个订单，{2} 个进行中', '{0}: {1} ஆர்டர், {2} நிலுவை'),
+}
+interface Branches { branches: { id: string; name: string }[]; totals: { branch_id: string | null; orders: number; open: number; value?: string }[]; jobs: { id: string; ref: string; customer: string; branch_id: string | null }[] }
+
+export function BranchesView() {
+  useLang()
+  const s = useFetch<Branches>(!MOCK && can('manage_contacts') ? '/branches' : null)
+  const a = useAction()
+  const d = s.data, owner = getRole() === 'owner'
+  if (!d || (!owner && !d.branches.length)) return null
+  const act = (fn: () => Promise<unknown>) => void a.run(async () => { await fn(); s.reload() })
+  const add = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = e.currentTarget
+    act(async () => { await api('POST', '/branches', { name: new FormData(form).get('name') }); form.reset() })
+  }
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(R.h)}>
+      <h2 className="text-lg font-semibold">{t(R.h)}</h2><p className="text-muted text-sm">{t(R.hint)}</p>
+      <ul className="grid gap-2">{[...d.branches, { id: null, name: t(R.none) }].map(b => {
+        const x = d.totals.find(y => y.branch_id === b.id)
+        return <li key={b.id ?? 'none'} className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="flex-1">{fill(R.sum, b.name, String(x?.orders ?? 0), String(x?.open ?? 0))}{x?.value !== undefined && ` · ${rm(x.value)}`}</span>
+          {owner && b.id && <button type="button" className="btn btn-sm" onClick={() => act(() => api('DELETE', `/branches/${b.id}`))}>{t(A.remove)}</button>}
+        </li>
+      })}</ul>
+      {owner && <form onSubmit={add} className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">{t(R.name)}<input name="name" className="input" required maxLength={80} /></label>
+        <button className="btn" disabled={a.busy}>{t(R.add)}</button>
+      </form>}
+      <ul className="grid max-h-80 gap-2 overflow-auto">{d.jobs.map(j => <li key={j.id} className="flex flex-wrap items-center gap-2 text-sm">
+        <a className="link min-w-0 flex-1 basis-60" href={`#/deals/${j.id}`}>{j.ref} · {j.customer}</a>
+        <select className="input" aria-label={`${t(R.h)} ${j.ref}`} value={j.branch_id ?? ''} disabled={a.busy} onChange={e => { const v = e.target.value || null; act(() => api('PUT', `/jobs/${j.id}/branch`, { branch_id: v })) }}>
+          <option value="">{t(R.none)}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select></li>)}</ul>
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  )
+}

@@ -1,4 +1,4 @@
-// Mock mode for the money screens: receivables (src/api/receivables.py), DuitNow (payment_qr.py), accounting.py. SAMPLE data only; the rules are tested against the real API.
+// Mock mode for the money screens: receivables (src/api/receivables.py), DuitNow (payment_qr.py), accounting.py, einvoice.py. SAMPLE data only; the rules are tested against the real API.
 import { ApiError } from './api'
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
@@ -8,6 +8,7 @@ const INVOICES = [
 ]
 let auto = false
 let duitnow: Record<string, unknown> | undefined
+let einvoice: Record<string, unknown> = {}
 
 export function mockMoney(method: string, p: string, _q: string, owner: boolean, body: Record<string, unknown>): unknown {
   const pay = () => { if (!owner) throw new ApiError(403, 'permission_required', 'You need the Record payments permission.') }
@@ -43,5 +44,14 @@ export function mockMoney(method: string, p: string, _q: string, owner: boolean,
     return [{ key: 'generic', label: 'Generic CSV (map the columns in SQL Account, AutoCount or Bukku on first import)', mapped: true }, { key: 'xero', label: 'Xero: Sales Invoices import', mapped: false }, { key: 'quickbooks', label: 'QuickBooks Online: invoice import', mapped: false }]
   }
   if (p === '/accounting/export') { pay(); return new Blob([`SAMPLE ${new URLSearchParams(_q).get('kind')} export (mock mode)\r\n`], { type: 'text/csv' }) }
+  // MyInvois: demo mode is never connected, so the screens show that state; nothing can be sent
+  if (p === '/settings/einvoice') {
+    own()
+    if (method === 'PUT') einvoice = body
+    return { ...einvoice, configured: !!einvoice.tin, connected: false }
+  }
+  if (p === '/einvoice') { own(); return [] }
+  if (p === '/einvoice/consolidated' && body.dry_run) { own(); return { dry_run: true, doc_no: `CONS-${body.month}`, invoices: [], totals: { payable: '0.00' }, problems: ['SAMPLE: demo mode has no invoices to consolidate.'], ready: false } }
+  if (/^\/deal-docs\/[^/]+\/einvoice$/.test(p)) { own(); return { ready: false, problems: ['SAMPLE: the customer has no TIN on file.'], submission: null, environment: 'sandbox' } }
   return undefined
 }

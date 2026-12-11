@@ -50,10 +50,10 @@ def contact(pid: UUID, ctx: Ctx = Depends(read_ctx)):
     row = next(iter(x for x in list_contacts(ctx, limit=100000) if x["id"] == pid), None)
     if not row:
         raise ApiError(404, "not_found", "contact not found")
-    p = ctx.conn.execute("select sst_no from parties where id=%s", (pid,)).fetchone()
+    p = ctx.conn.execute("select sst_no, tin, postcode, city, state_code from parties where id=%s", (pid,)).fetchone()
     docs = ctx.conn.execute(SUMMARY + " where d.party_id=%s and d.tenant_id=%s order by d.created_at desc limit 50",
                             (pid, ctx.tenant_id)).fetchall()
-    out = {**row, "sst_no": p["sst_no"], "recent_documents": [summary(ctx, d) for d in docs]}
+    out = {**row, **p, "recent_documents": [summary(ctx, d) for d in docs]}
     if ctx.costs and row["role"] == "supplier":  # what this supplier currently charges us
         out["current_costs"] = ctx.conn.execute(
             """select item_key, uom, unit_cost, effective_date from cost_items

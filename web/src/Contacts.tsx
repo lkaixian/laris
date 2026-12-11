@@ -8,6 +8,7 @@ import { DataTable, FilterBar, Tabs } from './kit'
 import type { Col } from './kit'
 import { useToast } from './Toast'
 import { PersonData } from './Privacy'
+import { BuyerEinvoice } from './Einvoice'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -18,6 +19,7 @@ interface Contact {
 }
 interface ContactDetail extends Contact {
   sst_no: string | null; recent_documents: DocSummary[]
+  tin?: string | null; postcode?: string | null; city?: string | null; state_code?: string | null
   current_costs?: { item_key: string; uom: string; unit_cost: string; effective_date: string }[]
 }
 
@@ -204,6 +206,7 @@ export function ContactDetail({ id, owner }: { id: string; owner: boolean }) {
               {!c.contact && !c.email && !c.attention && !c.address && !c.notes && <p className="text-muted">{t({ en: 'No details saved yet.', ms: 'Belum ada butiran disimpan.', zh: '尚未保存任何详细信息。', ta: 'இன்னும் விவரங்கள் சேமிக்கப்படவில்லை.' })}</p>}
             </section>
           )}
+          {c.role === 'customer' && can('manage_contacts') && <BuyerEinvoice key={c.id} id={c.id} saved={c} />}
           {c.current_costs && c.current_costs.length > 0 && (
             <section className="mt-6" aria-labelledby="costs">
               <h2 id="costs" className="mb-3 text-md font-semibold">{t({ en: 'What they charge now', ms: 'Caj semasa mereka', zh: '他们目前的报价', ta: 'அவர்கள் இப்போது வசூலிப்பது' })}</h2>

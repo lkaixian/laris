@@ -31,6 +31,7 @@ import { GuidePanel } from './Guide'
 import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
+import { EinvoiceSettings } from './Einvoice'
 import { CustomersView } from './Customers'
 import { TemplatesView } from './Templates'
 import { TrackView } from './Track'
@@ -314,6 +315,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
         )}
       </Async>}
       {tab === 'quotes' && <QuoteSettingsCard />}
+      {tab === 'business' && <EinvoiceSettings />}
       {tab === 'channels' && <ChannelsCard />}
     </>
   )

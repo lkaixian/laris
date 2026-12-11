@@ -4,6 +4,7 @@ import { MOCK, canOpen, getToken, logout, canUpload } from './api'
 import { setThemePref } from './skin'
 import { Palette } from './Palette'
 import { LookPicker } from './LookPicker'
+import { RoleMenu } from './RoleMenu'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -175,15 +176,7 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
 }
 
 function RolePicker({ role, onRole }: { role: Role; onRole: (r: Role) => void }) {
-  useLang()
-  return (
-    <label className="flex items-center gap-2 text-sm font-semibold">
-      <span className="hidden whitespace-nowrap xl:inline">{t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })}</span>
-      <select className="input" aria-label={t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })} value={role} onChange={e => onRole(e.target.value as Role)}>
-        <option value="owner">Owner</option><option value="staff">Staff</option>
-      </select>
-    </label>
-  )
+  return <RoleMenu role={role} onRole={onRole} />
 }
 
 // Avatar button + small panel (disclosure pattern): account link and sign out. Closes on Escape, outside click, focus leaving, route change.

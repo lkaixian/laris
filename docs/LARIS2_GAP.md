@@ -62,7 +62,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Review request after delivery (9)
 - [x] Loyalty points (9)
 - [x] Public catalog storefront (9)
-- [ ] Driver route list (6)
+- [x] Driver route list (6)
 - [ ] Credit limits and terms, recurring invoices, bank CSV matching, cash flow forecast, job profitability, receipt-photo expenses (7)
 - [ ] Multi-level approvals (10); PWA (10); scheduled PDF reports (11)
 - [ ] Price list import wizard (12); setup wizard, sandbox, Chinese tour text (13)

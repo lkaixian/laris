@@ -166,3 +166,18 @@ def test_shop_shows_only_opted_in_products_and_no_price(env):
     assert "Red mug &lt;b&gt;" in e.c.get(url, params={"about": "Red mug <b>"}).text
     e.c.put("/api/settings/shop", json={"enabled": False}, headers=e.O)
     assert e.c.get(f"/api/public/shop/{slug}").status_code == 404 and e.c.get(f"/api/public/shop/{slug}/image/{ids[0]}").status_code == 404
+
+
+def test_driver_route_keeps_the_hand_set_order(env, monkeypatch):
+    from test_chain_delivery import mk_do, ready_hand
+    from test_rfq import other_tenant
+    e = env
+    a, b = ready_hand(e, title="Sign A"), ready_hand(e, title="Sign B")
+    mk_do(e, a), mk_do(e, b)
+    stops = lambda h: [x["job_id"] for x in e.c.get("/api/route", headers=h).json()]
+    assert stops(e.O) == [a, b]
+    assert e.c.put("/api/route", json={"job_ids": [b, a]}, headers=e.O).status_code == 200 and stops(e.O) == [b, a]
+    other = other_tenant(e)
+    e.c.put("/api/route", json={"job_ids": [a, b]}, headers=other)
+    assert stops(e.O) == [b, a] and stops(other) == []
+    assert not any(w in e.c.get("/api/route", headers=e.O).text for w in ("total", "price", "cost"))

@@ -41,6 +41,7 @@ import { PermitsCard } from './Permits'
 import { StockView } from './Stock'
 import { CapacityView } from './Capacity'
 import SupplierPortal from './SupplierPortal'
+import { DriverRoute } from './DriverRoute'
 import { Appointments, BookingPage, CustomerAccount, OrderTrack, LoyaltyRulesCard, ReorderRequests, ReviewRequestCard, ShopCard, ShopPage } from './CustomerPages'
 import { PortalLink } from './PortalCards'
 import { Reprice } from './Reprice'
@@ -504,7 +505,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   assistant: { render: () => <AssistantView /> },
   search: { render: c => <SearchView q={safeDecode(c.arg)} /> },
   track: { render: () => <TrackView /> },
-  jobs: { render: c => <JobsView me={c.me} /> },
+  jobs: { render: c => <>{can('issue_delivery') && <DriverRoute />}<JobsView me={c.me} /></> },
   customers: { render: c => <CustomersView owner={c.owner} arg={c.arg} /> },
   buying: { render: () => <BuyingView /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },

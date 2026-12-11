@@ -92,6 +92,9 @@ ALTER TABLE tenants ADD COLUMN IF NOT EXISTS shop_token text;
 CREATE UNIQUE INDEX IF NOT EXISTS tenants_shop_uq ON tenants (shop_token) WHERE shop_token IS NOT NULL;
 ALTER TABLE listing_items ADD COLUMN IF NOT EXISTS in_shop boolean NOT NULL DEFAULT false;
 
+-- In-house driver's route: the order the stops are driven in, set by hand.
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS route_pos int;
+
 DO $$
 DECLARE t text;
 BEGIN

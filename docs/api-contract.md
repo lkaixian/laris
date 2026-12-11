@@ -414,3 +414,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Public catalog storefront
 
 `GET /api/shop`, `PUT /api/settings/shop {enabled}`, `PUT /api/catalog/items/{id}/shop {shown}` (all owner). `GET /api/public/shop/{slug}` -> `{business, items[{id,description,sizes,category}], enquiry_url}`; `GET .../image/{item_id}`. `GET /api/public/enquire/{token}?about=` pre-fills the message.
+
+## Driver route list
+
+`GET /api/route`, `PUT /api/route {job_ids}` (issue_delivery).

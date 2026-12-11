@@ -73,7 +73,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Installable PWA with offline shell (10)
 - [x] Scheduled PDF reports to the owner (11)
 - [x] Price list import wizard (12)
-- [ ] 10-minute setup wizard (13)
+- [x] 10-minute setup wizard (13)
 - [ ] Practice sandbox with sample data (13)
 - [ ] Chinese tour text (13)
 - [ ] Workflow rules (8)

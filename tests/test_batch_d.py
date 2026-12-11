@@ -174,3 +174,12 @@ def test_price_list_preview_reads_the_columns_and_the_mapped_rows_wait_for_revie
     body = {"supplier": "Kedai Plastik", "lines": [{"description": "PLA black", "qty": "1", "uom": "kg", "unit_price": "50"}]}
     d = e.c.post("/api/documents/manual", json=body, headers=e.S)
     assert d.status_code == 201 and count("cost_items") == costs, d.text
+
+
+def test_setup_wizard_steps_save_for_the_owner_only(env):
+    e = env
+    body = {"display_name": "Kedai Baru", "address": "1 Jalan Satu", "doc_language": "ms"}
+    assert e.c.post("/api/settings", json=body, headers=e.S).status_code == 403
+    assert e.c.post("/api/settings", json=body, headers=e.O).status_code == 200
+    assert e.c.post("/api/contacts", json={"role": "customer", "name": "First", "contact": None}, headers=e.O).status_code == 201
+    assert e.c.get("/api/settings", headers=e.O).json()["doc_language"] == "ms"

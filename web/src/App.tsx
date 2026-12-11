@@ -31,6 +31,7 @@ import { GuidePanel } from './Guide'
 import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
+import { SetupWizard } from './Setup'
 import { Approvals, PriceImport, ReportSchedule } from './Extras'
 import { BankMatch, CashFlow, Profitability, ReceiptCapture, Recurring } from './Finance'
 import { InsightsView } from './Insights'
@@ -494,6 +495,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
   approvals: { render: () => <><Approvals /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></> },  // what needs a person to check or approve
+  setup: { render: () => <SetupWizard /> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
   products: { render: c => <ProductsView owner={c.owner} /> },

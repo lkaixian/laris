@@ -458,3 +458,7 @@ No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).
 ## Price list import
 
 `POST /api/import/price-list/preview` (upload_documents; multipart `file`) -> `{rows, more}`; import with `POST /api/documents/manual`.
+
+## Setup wizard
+
+Web only (`#/setup`); uses `/api/settings` and `/api/contacts`.

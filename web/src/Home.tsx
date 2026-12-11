@@ -147,7 +147,7 @@ function GetStarted({ d, owner }: { d: Dash; owner: boolean }) {
   return (
     <section aria-labelledby="gs" className="card mb-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="gs" className="text-md font-semibold">{t(S.getStarted)} <span className="text-sm font-normal text-muted">{t({ en: `${n} of ${steps.length} done`, ms: `${n} daripada ${steps.length} selesai`, zh: `已完成 ${n}/${steps.length}`, ta: `${steps.length} இல் ${n} முடிந்தது` })}</span></h2>
+        <h2 id="gs" className="text-md font-semibold">{t(S.getStarted)} <span className="text-sm font-normal text-muted">{owner && <a className="link mr-2" href="#/setup">{t({ en: 'Set up in 10 minutes', ms: 'Sedia dalam 10 minit', zh: '10 分钟完成设置', ta: '10 நிமிட அமைப்பு' })}</a>}{t({ en: `${n} of ${steps.length} done`, ms: `${n} daripada ${steps.length} selesai`, zh: `已完成 ${n}/${steps.length}`, ta: `${steps.length} இல் ${n} முடிந்தது` })}</span></h2>
         <button type="button" className="btn btn-sm" onClick={() => { try { localStorage.setItem(DISMISS_KEY, '1') } catch { /* storage blocked: hidden for this visit only */ } setHidden(true) }}>{t(S.hideList)}</button>
       </div>
       <ol className="mt-2 grid gap-1">

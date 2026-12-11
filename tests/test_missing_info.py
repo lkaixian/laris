@@ -115,3 +115,18 @@ def test_the_owner_sees_who_has_not_answered_the_size_question(env, monkeypatch)
     assert waiting() == []  # answered
     e.sql("update parties set pending_info='{\"text\": \"old\", \"ext\": null, \"tries\": 1}', pending_info_at = now() - interval '4 days'")
     assert waiting() == []  # too old to chase
+
+
+def test_a_recipe_can_ask_for_details_the_customer_left_out():
+    from src import pipeline
+    from src.api import webhooks
+    tpl = {"recipes": {"neon": {"description": "Neon sign", "uom": "pcs", "ask": ["colour", "delivery_date"]}, "plain": {"description": "Plain", "uom": "pcs"}}}
+    assert pipeline.missing_info(tpl, [{"item_key": "plain", "qty": 1}]) == []
+    assert pipeline.missing_info(tpl, [{"item_key": "neon", "qty": 1, "attrs": {"colour": "red", "delivery_date": "next week"}}]) == []
+    gaps = pipeline.missing_info(tpl, [{"item_key": "neon", "qty": 1, "attrs": {"colour": " "}}, {"item_key": "neon", "qty": 2}])
+    assert gaps == [{"item_key": "neon", "name": "Neon sign", "needs": "detail", "details": ["colour", "delivery_date"]}]  # one question per product
+    only = pipeline.missing_info(tpl, [{"item_key": "neon", "qty": 1, "attrs": {"colour": "blue"}}])
+    assert only[0]["details"] == ["delivery_date"]
+    for lang in ("en", "ms", "zh", "ta"):
+        text = webhooks._ask_text(lang, gaps + [{"item_key": "area_banner", "name": "Banner", "needs": "size"}])
+        assert "Banner" in text and "Neon sign: colour, delivery_date" in text

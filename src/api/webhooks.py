@@ -115,7 +115,7 @@ def _cap(request: Request):
         raise ApiError(413, "too_large", "payload too large")
 
 
-INFO_TRIES = 2  # how many times a customer is asked for the missing size before we ask what they need instead
+INFO_TRIES = 2  # how many times a customer is asked for the missing size or detail before we ask what they need instead
 CLARIFY = ("no_items", "bad_items", "bad_qty", "too_many_items", "missing_info")  # the customer's message could not be turned into items
 
 
@@ -375,14 +375,21 @@ def _handle(conn, s, m):
         if e.code == "missing_info" and (pend or {}).get("tries", 0) < INFO_TRIES:
             conn.execute("update parties set pending_info=%s, pending_info_at=now() where id=%s",
                          (Jsonb({"text": text, "ext": ext, "tries": (pend or {}).get("tries", 0) + 1}), p["id"]))
-            pipeline._log_ai(conn, tid, "ask_clarification", None, {"reason": "missing size", "missing": [g["name"] for g in e.extra["missing"]]})
-            return thanks + T[lang]["ask_info"].format(items=", ".join(g["name"] for g in e.extra["missing"]))
+            pipeline._log_ai(conn, tid, "ask_clarification", None, {"reason": "missing size" if any(g["needs"] == "size" for g in e.extra["missing"]) else "missing detail", "missing": [g["name"] for g in e.extra["missing"]]})
+            return thanks + _ask_text(lang, e.extra["missing"])
         if e.code not in CLARIFY:  # anything else (no cost on file, AI down) is our problem, not the customer's
             raise
         return _clarify(conn, tid, lang)
     if from_file:
         pipeline.flag_from_photo(conn, res["doc_id"])
     return thanks + T[lang]["thanks"].format(doc=res["doc_no"]) + _closed(cfg, lang)
+
+
+def _ask_text(lang: str, missing: list[dict]) -> str:
+    """The question for what the enquiry left out: the size, the details a recipe asks for, or both."""
+    sizes = [g["name"] for g in missing if g["needs"] == "size"]
+    details = [f'{g["name"]}: {", ".join(g["details"])}' for g in missing if g["needs"] == "detail"]
+    return " ".join(([T[lang]["ask_info"].format(items=", ".join(sizes))] if sizes else []) + ([T[lang]["ask_detail"].format(items="; ".join(details))] if details else []))
 
 
 def _catalog(s, j: Catalog) -> str | None:

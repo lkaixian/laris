@@ -47,7 +47,7 @@ const X = {
   pipeline: { en: 'Jobs pipeline', ms: 'Saluran kerja', zh: '工作进度', ta: 'வேலை நிலை' }, pipelineN: { en: 'Where every job stands', ms: 'Status setiap kerja', zh: '每项工作的进度', ta: 'ஒவ்வொரு வேலையும்' },
   needsT: { en: 'Needs you', ms: 'Perlukan anda', zh: '需要您', ta: 'உங்களுக்காக' }, needsN: { en: 'Things waiting on a person', ms: 'Perkara menunggu seseorang', zh: '等待处理的事项', ta: 'ஒருவருக்காகக் காத்திருப்பவை' },
   items: { en: 'items', ms: 'perkara', zh: '项', ta: 'உருப்படிகள்' },
-  askedT: { en: 'Waiting for a size', ms: 'Menunggu saiz', zh: '等待尺寸', ta: 'அளவுக்காக' }, askedN: { en: 'Customers we asked, no answer yet', ms: 'Pelanggan yang kami tanya, belum menjawab', zh: '已询问、尚未回复的客户', ta: 'கேட்டோம், பதில் இல்லை' },
+  askedT: { en: 'Waiting for details', ms: 'Menunggu butiran', zh: '等待详情', ta: 'விவரங்களுக்காக' }, askedN: { en: 'Customers we asked, no answer yet', ms: 'Pelanggan yang kami tanya, belum menjawab', zh: '已询问、尚未回复的客户', ta: 'கேட்டோம், பதில் இல்லை' },
   none: { en: 'Nothing here right now', ms: 'Tiada buat masa ini', zh: '目前没有', ta: 'இப்போது எதுவும் இல்லை' },
   recentC: { en: 'Recently active', ms: 'Aktif baru-baru ini', zh: '最近活跃', ta: 'சமீபத்தில் செயலில்' },
 } satisfies Record<string, Text | Record<string, unknown>>

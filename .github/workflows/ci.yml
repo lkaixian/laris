@@ -58,7 +58,8 @@ jobs:
           python-version: "3.13" # same as the Dockerfile
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr
+      # the runner image can list a third-party source (for example packages.microsoft.com) that answers 403; that makes `apt-get update` exit 100 even though Ubuntu's own lists are fine. The install below still fails loudly if the package is really missing.
+      - run: (sudo apt-get update || echo "apt-get update had errors, going on") && sudo apt-get install -y --no-install-recommends tesseract-ocr
       - run: pip install -r requirements-dev.txt
       - run: pytest -q -rs tests/test_[${{ matrix.group }}]*.py
 

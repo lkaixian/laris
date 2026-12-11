@@ -76,7 +76,7 @@ export function SiteFooter({ dark }: { dark: boolean }) {
         <p>{t(C.foot)}</p>
         <p className="flex gap-4">
           <a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(C.pricing)}</a>
-          <a className="link inline-flex min-h-11 items-center" href="#/service-status">{t(C.status)}</a>
+          <a className="link inline-flex min-h-11 items-center" href="/status">{t(C.status)}</a>
           {!getToken() && <a className="link inline-flex min-h-11 items-center" href="#/login">{t(C.signIn)}</a>}
         </p>
       </div>

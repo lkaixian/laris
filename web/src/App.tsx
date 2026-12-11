@@ -33,7 +33,6 @@ const DealsView = lazyNamed(() => import('./Deals'), 'DealsView')
 const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
 const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
-const ServiceStatus = lazyNamed(() => import('./Pricing'), 'ServiceStatus')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
 const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
 const AcceptInvite = lazyNamed(() => import('./Invite').then(m => ({ AcceptInvite: m.default })), 'AcceptInvite')
@@ -694,7 +693,7 @@ function AppShell() {
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.
   // Public homepage: #/welcome, and the bare address for a visitor who is not signed in.
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
-  if (route === 'service-status') return <ServiceStatus dark={dark} setDark={setDark} />
+  if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
   if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} />
   if (gate === 'login' || (['login', 'register', 'forgot'].includes(route) && (MOCK || !getToken()))) {

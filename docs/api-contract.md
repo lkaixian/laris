@@ -466,3 +466,7 @@ Web only (`#/setup`); uses `/api/settings` and `/api/contacts`.
 ## Practice sandbox
 
 No API: web only.
+
+## Chinese tour text
+
+No API change.

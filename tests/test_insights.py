@@ -87,8 +87,7 @@ def test_lead_scoring_ranks_open_quotes(env):
     from test_api import seed_quote
     env.shock()
     q = seed_quote(env)
-    env.sql("update documents set status='approved' where id=%s", (q,))
-    env.sql("update documents set status='sent', sent_at=now() where id=%s", (q,))
+    env.sql("update documents set sent_at=now(), read_at=null where id=%s", (q,))
     r = env.c.get("/api/insights/leads", headers=env.O).json()
     assert next(x["score"] for x in r if x["id"] == str(q)) == 25
 

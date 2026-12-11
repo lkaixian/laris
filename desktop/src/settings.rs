@@ -1,0 +1,344 @@
+//! The settings page (General, Appearance, Accounts, Updates, Advanced with developer options) and the About window.
+use super::*;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tab {
+    General,
+    Appearance,
+    Accounts,
+    Updates,
+    Advanced,
+}
+
+const TABS: [(Tab, (&str, &str)); 5] = [
+    (Tab::General, ("General", "Umum")),
+    (Tab::Appearance, ("Appearance", "Penampilan")),
+    (Tab::Accounts, ("Accounts", "Akaun")),
+    (Tab::Updates, ("Updates", "Kemas kini")),
+    (Tab::Advanced, ("Advanced", "Lanjutan")),
+];
+
+/// What the support person needs and nothing private: version, system, server address.
+pub fn diagnostics(server: &str) -> String {
+    format!("LARIS desktop {VERSION}\nOS: {} {}\nServer: {server}\nTheme: {}\nLanguage: {}\n", std::env::consts::OS, std::env::consts::ARCH, theme::current().key(), if i18n::malay() { "ms" } else { "en" })
+}
+
+fn section(ui: &mut egui::Ui, title: &str) {
+    ui.add_space(12.0);
+    ui.label(egui::RichText::new(title).strong().size(15.0));
+    ui.separator();
+}
+
+impl App {
+    pub fn logo_image(&self, size: f32) -> Option<egui::Image<'static>> {
+        self.logo.as_ref().map(|t| egui::Image::new(egui::load::SizedTexture::new(t.id(), egui::vec2(size, size))))
+    }
+
+    pub fn settings_page(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let mut tab = self.settings.unwrap_or(Tab::General);
+        let mut save = false;
+        let th = theme::current();
+        egui::Panel::left("settings-tabs")
+            .resizable(false)
+            .default_size(190.0)
+            .frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(10)))
+            .show(ui, |ui| {
+                if ui.button(format!("<  {}", t(("Back", "Kembali")))).clicked() {
+                    self.settings = None;
+                }
+                ui.add_space(8.0);
+                ui.strong(t(("SETTINGS", "TETAPAN")));
+                for (id, name) in TABS {
+                    if ui.selectable_label(tab == id, t(name)).clicked() {
+                        tab = id;
+                    }
+                }
+            });
+        egui::CentralPanel::default().show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                ui.set_max_width(640.0);
+                ui.heading(t(TABS.iter().find(|x| x.0 == tab).map_or(("", ""), |x| x.1)));
+                match tab {
+                    Tab::General => {
+                        section(ui, t(("Language", "Bahasa")));
+                        ui.horizontal(|ui| {
+                            for (ms, name) in [(false, "English"), (true, "Bahasa Melayu")] {
+                                if ui.selectable_label(i18n::malay() == ms, name).clicked() && i18n::malay() != ms {
+                                    i18n::set_malay(ms);
+                                    save = true;
+                                }
+                            }
+                        });
+                        ui.weak(t(("Chinese and Tamil are on the web app; this app draws text with its own engine that cannot shape them yet.", "Cina dan Tamil ada di aplikasi web; aplikasi ini belum boleh memaparkannya.")));
+                        section(ui, t(("Layout", "Susun atur")));
+                        if ui.checkbox(&mut self.sidebar, t(("Show the side bar (Ctrl+B)", "Tunjuk bar sisi (Ctrl+B)"))).changed() {
+                            save = true;
+                        }
+                        section(ui, t(("Server", "Pelayan")));
+                        ui.label(&self.server);
+                        ui.weak(t(("Change it on the sign-in screen. https is required except for localhost.", "Tukar di skrin log masuk. https diperlukan kecuali localhost.")));
+                        section(ui, t(("Keyboard shortcuts", "Pintasan papan kekunci")));
+                        egui::Grid::new("keys").num_columns(2).spacing([24.0, 4.0]).show(ui, |ui| {
+                            for (k, d) in [
+                                ("Ctrl+P", t(("Go to any screen", "Pergi ke mana-mana skrin"))),
+                                ("Ctrl+Shift+P", t(("Commands", "Arahan"))),
+                                ("Ctrl+B", t(("Show or hide the side bar", "Tunjuk atau sembunyi bar sisi"))),
+                                ("Ctrl+,", t(("Settings", "Tetapan"))),
+                                ("Ctrl+W", t(("Close the tab", "Tutup tab"))),
+                                ("F5 / Ctrl+R", t(("Refresh", "Muat semula"))),
+                                ("Ctrl + / -", t(("Zoom", "Zum"))),
+                            ] {
+                                ui.monospace(k);
+                                ui.label(d);
+                                ui.end_row();
+                            }
+                        });
+                    }
+                    Tab::Appearance => {
+                        section(ui, t(("Colour theme", "Tema warna")));
+                        ui.horizontal(|ui| {
+                            for opt in theme::ALL {
+                                let on = th == opt;
+                                let (page, side, text, accent) = theme::swatch(opt);
+                                let frame = egui::Frame::new().fill(page).stroke(egui::Stroke::new(if on { 2.0 } else { 1.0 }, if on { accent } else { side })).corner_radius(6).inner_margin(egui::Margin::same(8));
+                                let r = frame
+                                    .show(ui, |ui| {
+                                        ui.set_width(120.0);
+                                        ui.label(egui::RichText::new(t(opt.name())).color(text).strong());
+                                        ui.horizontal(|ui| {
+                                            for c in [side, accent, text] {
+                                                let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 12.0), egui::Sense::hover());
+                                                ui.painter().rect_filled(rect, 2.0, c);
+                                            }
+                                        });
+                                    })
+                                    .response
+                                    .interact(egui::Sense::click());
+                                if r.clicked() {
+                                    theme::set(&ctx, opt);
+                                    save = true;
+                                }
+                            }
+                        });
+                        section(ui, t(("Size", "Saiz")));
+                        let mut z = ctx.zoom_factor() * 100.0;
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::Slider::new(&mut z, 60.0..=200.0).suffix("%")).drag_stopped() {
+                                ctx.set_zoom_factor(z / 100.0);
+                                save = true;
+                            }
+                            if ui.button(t(("Reset", "Set semula"))).clicked() {
+                                ctx.set_zoom_factor(1.0);
+                                save = true;
+                            }
+                        });
+                        let mut compact = theme::compact();
+                        if ui.checkbox(&mut compact, t(("Compact spacing (more rows on screen)", "Jarak padat (lebih banyak baris)"))).changed() {
+                            theme::set_compact(&ctx, compact);
+                            save = true;
+                        }
+                    }
+                    Tab::Accounts => {
+                        section(ui, t(("Signed in on this computer", "Log masuk pada komputer ini")));
+                        if self.sessions.is_empty() {
+                            ui.weak(t(("Nobody is signed in.", "Tiada yang log masuk.")));
+                        }
+                        let mut out = None;
+                        let mut pick = None;
+                        for (i, s) in self.sessions.iter().enumerate() {
+                            let role = s.me["role_name"].as_str().or(s.me["role"].as_str()).unwrap_or("");
+                            ui.horizontal(|ui| {
+                                ui.label(format!("{} - {} ({role})", s.me["org"]["name"].as_str().unwrap_or("LARIS"), s.me["name"].as_str().unwrap_or("")));
+                                if i == self.active {
+                                    ui.weak(t(("(current)", "(semasa)")));
+                                } else if ui.small_button(t(("Switch", "Tukar"))).clicked() {
+                                    pick = Some(i);
+                                }
+                                if ui.small_button(t(("Sign out", "Log keluar"))).clicked() {
+                                    out = Some(i);
+                                }
+                            });
+                        }
+                        if let Some(i) = pick {
+                            self.active = i;
+                            self.settings = None;
+                        }
+                        if let Some(i) = out {
+                            self.sign_out_at(i, "");
+                        }
+                        if ui.button(t(("+ Add another account", "+ Tambah akaun lain"))).clicked() {
+                            self.adding = true;
+                            self.login = Login::default();
+                            self.settings = None;
+                        }
+                        ui.weak(t(("Passwords are never kept. Sign-ins stay in memory and end when you close the app.", "Kata laluan tidak disimpan. Log masuk kekal dalam memori dan tamat apabila aplikasi ditutup.")));
+                    }
+                    Tab::Updates => {
+                        section(ui, t(("Version", "Versi")));
+                        ui.label(format!("LARIS desktop {VERSION} (beta)"));
+                        match self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
+                            Some((v, url)) => {
+                                ui.colored_label(theme::accent(th), format!("{} {v}", t(("A newer version is available:", "Versi lebih baharu tersedia:"))));
+                                if ui.button(t(("Open the download page", "Buka halaman muat turun"))).clicked() {
+                                    open(&ctx, url);
+                                }
+                            }
+                            None if self.update.busy() => {
+                                ui.horizontal(|ui| {
+                                    ui.spinner();
+                                    ui.label(t(("Checking...", "Menyemak...")));
+                                });
+                            }
+                            None if self.update.ok().is_some() => {
+                                ui.label(t(("You have the newest version.", "Anda mempunyai versi terkini.")));
+                            }
+                            None => {
+                                ui.label(t(("Could not check. The server may be unreachable.", "Tidak dapat menyemak. Pelayan mungkin tidak dapat dicapai.")));
+                            }
+                        }
+                        if ui.add_enabled(!self.update.busy(), egui::Button::new(t(("Check now", "Semak sekarang")))).clicked() {
+                            self.check_update(&ctx);
+                        }
+                        ui.weak(t(("The check asks your LARIS server for the newest hosted version. It sends nothing about you.", "Semakan bertanya pelayan LARIS anda tentang versi terkini. Tiada maklumat tentang anda dihantar.")));
+                    }
+                    Tab::Advanced => {
+                        section(ui, t(("Preferences file", "Fail keutamaan")));
+                        let file = prefs_file().map_or_else(|| "-".to_string(), |p| p.display().to_string());
+                        ui.horizontal(|ui| {
+                            ui.monospace(&file);
+                            if ui.small_button(t(("Copy", "Salin"))).clicked() {
+                                ctx.copy_text(file.clone());
+                            }
+                        });
+                        ui.weak(t(("Holds language, server, theme, zoom and side bar. No passwords or business data.", "Mengandungi bahasa, pelayan, tema, zum dan bar sisi. Tiada kata laluan atau data perniagaan.")));
+                        ui.add_space(6.0);
+                        if self.confirm_reset {
+                            ui.horizontal(|ui| {
+                                ui.label(t(("Reset everything to the defaults?", "Set semula semuanya ke asal?")));
+                                if ui.button(t(("Yes, reset", "Ya, set semula"))).clicked() {
+                                    if let Some(f) = prefs_file() {
+                                        let _ = std::fs::remove_file(f);
+                                    }
+                                    let p = Prefs::parse("");
+                                    i18n::set_malay(p.malay);
+                                    theme::set(&ctx, p.theme);
+                                    theme::set_compact(&ctx, false);
+                                    theme::set_dev(false);
+                                    ctx.set_zoom_factor(p.zoom);
+                                    self.sidebar = true;
+                                    self.confirm_reset = false;
+                                }
+                                if ui.button(t(("Cancel", "Batal"))).clicked() {
+                                    self.confirm_reset = false;
+                                }
+                            });
+                        } else if ui.button(t(("Reset preferences", "Set semula keutamaan"))).clicked() {
+                            self.confirm_reset = true;
+                        }
+
+                        section(ui, t(("Developer options", "Pilihan pembangun")));
+                        let mut dev = theme::dev();
+                        if ui.checkbox(&mut dev, t(("Developer mode", "Mod pembangun"))).changed() {
+                            theme::set_dev(dev);
+                            save = true;
+                        }
+                        ui.weak(t(("Records each request this app sends (method, path, result, time; never the content or your sign-in) and shows extra details.", "Merekod setiap permintaan (kaedah, laluan, keputusan, masa; bukan kandungan atau log masuk anda) dan menunjukkan butiran tambahan.")));
+                        if dev {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                if ui.button(t(("Copy diagnostics", "Salin diagnostik"))).clicked() {
+                                    ctx.copy_text(diagnostics(&self.server));
+                                }
+                                if ui.button(t(("Clear log", "Kosongkan log"))).clicked() {
+                                    api::clear_log();
+                                }
+                            });
+                            ui.add_space(4.0);
+                            let lines = api::log();
+                            ui.strong(format!("{} ({})", t(("Requests", "Permintaan")), lines.len()));
+                            egui::ScrollArea::vertical().id_salt("devlog").max_height(280.0).show(ui, |ui| {
+                                egui::Grid::new("devgrid").striped(true).num_columns(4).spacing([14.0, 2.0]).show(ui, |ui| {
+                                    for l in lines.iter().take(100) {
+                                        ui.monospace(&l.method);
+                                        ui.monospace(&l.path);
+                                        let bad = l.status != "ok";
+                                        ui.label(egui::RichText::new(&l.status).color(if bad { ui.visuals().warn_fg_color } else { theme::accent(th) }));
+                                        ui.monospace(format!("{} ms", l.ms));
+                                        ui.end_row();
+                                    }
+                                });
+                            });
+                        }
+                    }
+                }
+            });
+        });
+        self.settings = if self.settings.is_some() { Some(tab) } else { None };
+        if save {
+            save_prefs(&ctx, &self.server, self.sidebar);
+        }
+    }
+
+    pub fn about_window(&mut self, ctx: &egui::Context) {
+        let logo = self.logo_image(72.0);
+        let server = self.server.clone();
+        let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
+            ui.set_width(440.0);
+            ui.horizontal(|ui| {
+                if let Some(l) = logo {
+                    ui.add(l);
+                }
+                ui.vertical(|ui| {
+                    ui.heading("LARIS desktop");
+                    ui.label(format!("{} {VERSION}", t(("Version", "Versi"))));
+                    ui.label(egui::RichText::new(" BETA ").strong().color(egui::Color32::BLACK).background_color(egui::Color32::from_rgb(255, 196, 0)));
+                });
+            });
+            ui.add_space(6.0);
+            ui.label(t((
+                "Quotes, jobs, deliveries and invoices for small Malaysian businesses. A native app: it starts fast and works from the keyboard.",
+                "Sebut harga, kerja, penghantaran dan invois untuk perniagaan kecil Malaysia. Aplikasi asli: cepat dibuka dan boleh digunakan dengan papan kekunci.",
+            )));
+            ui.add_space(6.0);
+            ui.weak(t((
+                "This is a beta. Still on the web: customer pages (quote, delivery signing, tracking, shop, booking), supplier portal, camera features, 3D print quoting, and the document layout and price-rule editors.",
+                "Ini versi beta. Masih di web: halaman pelanggan, portal pembekal, ciri kamera, sebut harga cetakan 3D, penyunting susun atur dokumen dan peraturan harga.",
+            )));
+            ui.add_space(6.0);
+            ui.label(format!("{} {} / {}", t(("System:", "Sistem:")), std::env::consts::OS, std::env::consts::ARCH));
+            ui.label(format!("{} {server}", t(("Server:", "Pelayan:"))));
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                for (name, path) in [
+                    (t(("Website", "Laman web")), String::new()),
+                    ("Status", "/status".into()),
+                    (t(("Privacy", "Privasi")), "/privacy".into()),
+                    (t(("Terms", "Terma")), "/terms".into()),
+                    (t(("Download", "Muat turun")), "/download".into()),
+                ] {
+                    if ui.link(name).clicked() {
+                        open(ui.ctx(), format!("{}{path}", api::DEFAULT_SERVER));
+                    }
+                }
+                ui.hyperlink_to("GitHub", REPO);
+            });
+            ui.add_space(8.0);
+            let mut done = false;
+            ui.horizontal(|ui| {
+                if ui.button(t(("Copy details", "Salin butiran"))).clicked() {
+                    ui.ctx().copy_text(diagnostics(&server));
+                }
+                if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
+                    open(ui.ctx(), feedback_url());
+                }
+                done = ui.button(t(("Close", "Tutup"))).clicked();
+            });
+            ui.weak(t(("Apache License 2.0. Made by SPARK SURGE.", "Lesen Apache 2.0. Dibuat oleh SPARK SURGE.")));
+            done
+        });
+        if modal.inner || modal.should_close() {
+            self.about = false;
+        }
+    }
+}

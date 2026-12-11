@@ -11,6 +11,31 @@ pub enum Theme {
 
 pub const ALL: [Theme; 3] = [Theme::Dark, Theme::Light, Theme::Contrast];
 static CURRENT: AtomicU8 = AtomicU8::new(0);
+static COMPACT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn compact() -> bool {
+    COMPACT.load(Ordering::Relaxed)
+}
+
+pub fn set_compact_quiet(on: bool) {
+    COMPACT.store(on, Ordering::Relaxed);
+}
+
+pub fn set_compact(ctx: &egui::Context, on: bool) {
+    COMPACT.store(on, Ordering::Relaxed);
+    apply(ctx, current());
+}
+
+/// Developer options on: the request log fills and the extra panels show.
+pub fn dev() -> bool {
+    DEV.load(Ordering::Relaxed)
+}
+
+pub fn set_dev(on: bool) {
+    DEV.store(on, Ordering::Relaxed);
+    crate::api::DEV_LOG.store(on, Ordering::Relaxed);
+}
 
 impl Theme {
     pub fn key(self) -> &'static str {
@@ -51,6 +76,12 @@ fn palette(t: Theme) -> (Color32, Color32, Color32, Color32, Color32, Color32) {
     }
 }
 
+/// (page, side bar, text, accent) for a preview swatch.
+pub fn swatch(t: Theme) -> (Color32, Color32, Color32, Color32) {
+    let p = palette(t);
+    (p.0, p.1, p.2, p.3)
+}
+
 /// Side bar colour, for the panels that are not the editor area.
 pub fn sidebar_fill(t: Theme) -> Color32 {
     palette(t).1
@@ -65,7 +96,9 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     let mut v = if t == Theme::Light { egui::Visuals::light() } else { egui::Visuals::dark() };
     v.panel_fill = page;
     v.window_fill = side;
-    v.extreme_bg_color = if t == Theme::Light { Color32::WHITE } else { page };
+    v.extreme_bg_color = match t { Theme::Light => Color32::WHITE, Theme::Dark => Color32::from_rgb(0x31, 0x31, 0x31), Theme::Contrast => Color32::from_rgb(0x0a, 0x0a, 0x0a) };
+    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, border);
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, accent);
     v.faint_bg_color = side;
     v.override_text_color = Some(text);
     v.hyperlink_color = accent;
@@ -77,8 +110,9 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     v.widgets.active.weak_bg_fill = accent;
     ctx.set_visuals(v);
     ctx.all_styles_mut(|s| {
-        s.spacing.item_spacing = egui::vec2(8.0, 5.0);
-        s.spacing.button_padding = egui::vec2(8.0, 3.0);
+        let (gap, pad) = if compact() { (egui::vec2(6.0, 3.0), egui::vec2(6.0, 2.0)) } else { (egui::vec2(9.0, 6.0), egui::vec2(10.0, 4.0)) };
+        s.spacing.item_spacing = gap;
+        s.spacing.button_padding = pad;
     });
 }
 

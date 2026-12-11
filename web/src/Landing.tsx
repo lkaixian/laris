@@ -280,7 +280,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
             <h1 id="hero-h" className="mt-3 text-3xl font-bold leading-tight md:text-5xl md:leading-[1.1]">{t(S.h1)}</h1>
             <p className="mt-5 max-w-xl text-md text-muted">{t(S.lead)}</p>
             <div className="mt-7 flex flex-wrap gap-3">{primary}</div>
-            <a href="#/service-status" title={t(S.statusPage)} role="status" className="mt-6 inline-flex items-center gap-2 rounded-ui border border-hairline bg-surface px-3 py-2 text-sm hover:bg-tint">
+            <a href="/status" title={t(S.statusPage)} role="status" className="mt-6 inline-flex items-center gap-2 rounded-ui border border-hairline bg-surface px-3 py-2 text-sm hover:bg-tint">
               <span aria-hidden className={`size-2.5 rounded-full ${up ? 'bg-accent' : up === false ? 'bg-warn' : 'bg-line'}`} />
               {up === undefined ? t(S.statusWait) : up ? t(S.statusUp) : t(S.statusDown)}
             </a>

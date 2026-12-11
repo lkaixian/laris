@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MOCK, api, getToken } from './api'
 import type { License } from './api'
 import { Icon } from './icons'
@@ -7,7 +7,7 @@ import type { Text } from './i18n'
 import { SiteFooter, SiteHeader } from './SiteChrome'
 import type { NavItem } from './SiteChrome'
 
-// Public pricing page (#/pricing) and service status page (#/service-status). Both work signed out.
+// Public pricing page (#/pricing). Works signed out.
 // Prices in RM per business, monthly or yearly, for the plan keys the server knows (starter is sold as LARIS Lite; seats in src/license.py).
 // Yearly is the monthly price with a zero added (ten months' price for twelve). The server's /license/plans still answers "Contact us"; change PRICE here and nowhere else.
 export const PRICE = { month: { starter: 59, standard: 189, pro: 499 }, year: { starter: 590, standard: 1890, pro: 4990 } } as const
@@ -70,7 +70,7 @@ const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[]
 const NAV: NavItem[] = [
   { id: 'home', label: S.navHome, href: '#/welcome' },
   { id: 'pricing', label: S.navPricing, href: '#/pricing' },
-  { id: 'status', label: S.navStatus, href: '#/service-status' },
+  { id: 'status', label: S.navStatus, href: '/status' },
 ]
 
 type Props = { dark: boolean; setDark: (d: boolean) => void }
@@ -128,38 +128,6 @@ export function Pricing({ dark, setDark }: Props) {
         </ul>
         <p className="mt-6 text-sm text-muted">{t(S.indicative)}</p>
         <p className="mt-2 text-sm text-muted">{t(S.more)}</p>
-      </main>
-      <SiteFooter dark={dark} />
-    </div>
-  )
-}
-
-export function ServiceStatus({ dark, setDark }: Props) {
-  useLang()
-  const [r, setR] = useState<{ up: boolean; ms: number; at: Date }>()
-  const [busy, setBusy] = useState(true)
-  const check = useCallback(() => {
-    setBusy(true)
-    const t0 = performance.now()
-    return fetch('/health', { cache: 'no-store' }).then(x => x.ok, () => false)
-      .then(up => { setR({ up, ms: Math.round(performance.now() - t0), at: new Date() }); setBusy(false) })
-  }, [])
-  useEffect(() => { document.title = 'LARIS · ' + t(S.navStatus); void check() }, [check])
-  return (
-    <div className="min-h-screen">
-      <SiteHeader dark={dark} setDark={setDark} items={NAV} active="status" />
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12 outline-none md:py-16">
-        <h1 className="text-3xl font-bold">{t(S.statusH)}</h1>
-        <div role="status" className="card mt-6 flex items-center gap-3 p-6">
-          <span aria-hidden className={`size-4 rounded-full ${r ? (r.up ? 'bg-accent' : 'bg-warn') : 'bg-line'}`} />
-          <p className="text-lg font-semibold">{!r ? t(S.wait) : r.up ? t(S.up) : t(S.down)}</p>
-        </div>
-        {r && <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-          <dt className="text-muted">{t(S.checked)}</dt><dd>{r.at.toLocaleTimeString()}</dd>
-          <dt className="text-muted">{t(S.reply)}</dt><dd className="tabular-nums">{r.ms} ms</dd>
-        </dl>}
-        <button type="button" className="btn mt-6 min-h-11" disabled={busy} onClick={() => { void check() }}>{t(S.again)}</button>
-        <p className="mt-6 text-sm text-muted">{t(S.statusNote)}</p>
       </main>
       <SiteFooter dark={dark} />
     </div>

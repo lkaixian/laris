@@ -195,3 +195,8 @@ def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):
     assert health.backup_stale(None) is None
     os.utime(f, (time.time() - 40 * 3600,) * 2)
     assert health.backup_stale(None)["code"] == "backup_stale"
+
+
+def test_public_status_page_says_only_working_or_not(env):
+    r = env.c.get("/status")
+    assert r.status_code == 200 and "Database</td><td>Working" in r.text and "SAMPLE" not in r.text

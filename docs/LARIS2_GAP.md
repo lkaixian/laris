@@ -30,7 +30,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Task comments per job (10); proof-of-delivery photo and GPS (6); returns and rework (6)
 - [x] Feedback request after delivery (9)
 - [x] Calendar .ics feed (12); outbound webhooks (12)
-- [ ] Scheduled database backup (15); public status page (15)
+- [x] Scheduled database backup (15); public status page (15)
 - [ ] 2FA and IP allowlist (10)
 
 ### Wave 3: medium features

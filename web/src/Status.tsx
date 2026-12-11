@@ -214,6 +214,7 @@ export function StatusView() {
   return (
     <>
       <PageHeader title={t({ en: 'System status', ms: 'Status sistem', zh: '系统状态', ta: 'கணினி நிலை' })} description={t({ en: 'Checks that LARIS is set up and working, and what to do about anything that is not.', ms: 'Semakan bahawa LARIS telah disediakan dan berfungsi, serta apa yang perlu dilakukan jika tidak.', zh: '检查 LARIS 是否已设置好并正常运行，以及出现问题时该怎么做。', ta: 'LARIS அமைக்கப்பட்டு செயல்படுகிறதா என்பதையும், இல்லையெனில் என்ன செய்வது என்பதையும் சரிபார்க்கிறது.' })} />
+      <p className="mb-3 text-sm"><a className="link" href="/status" target="_blank" rel="noreferrer">{t({ en: 'Public status page you can share', ms: 'Halaman status awam untuk dikongsi', zh: '可分享的公开状态页', ta: 'பகிரக்கூடிய பொது நிலைப் பக்கம்' })}</a></p>
       <Async s={s} empty={!!h && !items.length && !h.services?.length} emptyText={t({ en: 'Everything is set up', ms: 'Semuanya telah disediakan', zh: '一切都已设置好', ta: 'அனைத்தும் அமைக்கப்பட்டுள்ளன' })} emptyHint={t({ en: 'Nothing needs your attention right now.', ms: 'Tiada apa yang memerlukan perhatian anda sekarang.', zh: '目前没有需要您处理的事项。', ta: 'இப்போது உங்கள் கவனம் தேவைப்படுவது எதுவும் இல்லை.' })} rows={3}>
         {h && <>
           {h.services && h.services.length > 0 && <Services list={h.services} at={h.checked_at} busy={s.loading && checks > 0} onCheck={() => setChecks(n => n + 1)} />}

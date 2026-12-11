@@ -4,13 +4,15 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from uuid import uuid4
 
 import psycopg
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -20,7 +22,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import db, scheduler
+from . import auth, db, pipeline, scheduler
 from .api import accept, ai_activity, ai_guide, assistant, audit, auth_routes, catalog, chain, deals, channel_settings, contacts, delivery, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, privacy, public_api, rfq, roles, routes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
@@ -32,7 +34,7 @@ from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
 from .api import insights as insights_routes
 from .api import ops as ops_routes
-from .api.deps import JR, Services
+from .api.deps import JR, Services, throttle
 from .errors import ApiError
 
 
@@ -250,6 +252,31 @@ def ready():
         log.warning("not ready: %s%s", reason, why)
         return JR({"status": "not_ready", "reason": reason}, status_code=503)
     return {"status": "ready"}
+
+
+STATUS_PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="60"><title>LARIS status</title>
+<style>body{{font:16px/1.5 system-ui,sans-serif;max-width:28rem;margin:2rem auto;padding:0 1rem}}td{{padding:.25rem 1rem .25rem 0}}</style>
+<h1>LARIS status</h1><table>{rows}</table><p>Checked {at}. This page reloads every minute.</p></html>"""
+
+
+@app.get("/status", response_class=HTMLResponse)
+def public_status(request: Request):
+    """Public: only whether the app, the database and the background runner work. No names, versions, counts or error text."""
+    throttle(f"status:{auth.client_ip(request)}", 60, 60, "Too many requests. Try again in a minute.")
+    try:
+        with db.tx("staff", "", timeout=3, tenant=db.ALL_TENANTS) as c:
+            c.execute("select 1")
+        database = True
+    except Exception as e:
+        log.warning("status page: database unreachable (%s)", type(e).__name__)
+        database = False
+    st = scheduler.status()
+    parts = [("Application", True), ("Database", database)]
+    if os.environ.get("SCHEDULER") == "1":
+        parts.append(("Background tasks", not st["errors"] and st["ok"] is not False))
+    rows = "".join(f"<tr><td>{name}</td><td>{'Working' if ok else 'Problem'}</td></tr>" for name, ok in parts)
+    return HTMLResponse(STATUS_PAGE.format(rows=rows, at=datetime.now(pipeline.MY).strftime("%d/%m/%Y %H:%M")), headers={"Cache-Control": "no-store"})
 
 
 class SPA(StaticFiles):

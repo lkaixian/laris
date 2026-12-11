@@ -259,8 +259,10 @@ def put_profile(sid: UUID, body: ProfileIn, ctx: Ctx = Depends(write_ctx)):
     if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='supplier'", (sid, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "supplier not found")
     sets = body.model_dump(exclude_unset=True)
-    if sets.get("standing") == "blocked":
-        require_owner(ctx)  # blocking a supplier is the owner's call
+    if "standing" in sets:
+        was = ctx.conn.execute("select standing from supplier_profiles where supplier_id=%s for update", (sid,)).fetchone()
+        if "blocked" in (sets["standing"], was and was["standing"]):
+            require_owner(ctx)  # blocking and unblocking a supplier are the owner's call
     ctx.conn.execute("insert into supplier_profiles(supplier_id,tenant_id) values (%s,%s) on conflict do nothing", (sid, ctx.tenant_id))
     if sets:
         ctx.conn.execute("update supplier_profiles set " + ",".join(f"{k}=%({k})s" for k in sets) + " where supplier_id=%(sid)s", {**sets, "sid": sid})

@@ -13,7 +13,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] Re-check login throttle after hashing; key the lock on username plus IP with an account ceiling
 - [x] Apply the IP allowlist to API and MCP keys
 - [x] Staff without "See costs" can read unit prices on inbound documents under review (`src/api/routes.py`)
-- [ ] Only the owner can unblock a blocked supplier (`src/api/suppliers.py`)
+- [x] Only the owner can unblock a blocked supplier (`src/api/suppliers.py`)
 - [ ] Formula guard on quotation CSV/XLSX exports (`src/quote_doc.py`)
 - [ ] Container hardening: `cap_drop`, `no-new-privileges`, pin `cloudflared`
 

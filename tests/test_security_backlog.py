@@ -122,3 +122,14 @@ def test_supplier_prices_under_review_need_see_costs(env):
     assert line["unit_price"] is None
     assert env.c.post(f"/api/documents/{doc}/lines/{line['id']}", json={"qty": 2}, headers=env.S).json()["unit_price"] is None  # the edit reply too
     assert env.c.get(f"/api/documents/{doc}", headers=env.O).json()["lines"][0]["unit_price"] == "40.0000"
+
+
+def test_only_the_owner_unblocks_a_supplier(env):
+    sid = env.sql("select id from parties where role='supplier' limit 1")[0]["id"]
+    url = f"/api/suppliers/{sid}/profile"
+    assert env.c.put(url, json={"standing": "preferred"}, headers=env.S).status_code == 200
+    assert env.c.put(url, json={"standing": "blocked"}, headers=env.O).status_code == 200
+    for to in ("normal", "preferred"):
+        assert env.c.put(url, json={"standing": to}, headers=env.S).status_code == 403
+    assert env.c.put(url, json={"payment_days": 30}, headers=env.S).status_code == 200  # other fields stay editable
+    assert env.c.put(url, json={"standing": "normal"}, headers=env.O).status_code == 200

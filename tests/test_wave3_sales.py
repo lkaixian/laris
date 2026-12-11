@@ -83,3 +83,31 @@ def test_area_price_rush_peak_and_minimum(env):
     err(e.enquire([{"item_key": "area_banner", "qty": 1}]), 422, "bad_items")  # no size: ask, never guess
     p = e.c.post("/api/price-preview", json={"rush": True, "items": [{"key": "area_banner", "qty": "10", "width": "4", "height": "2", "size_unit": "ft"}]}, headers=e.O)
     assert D(p.json()["total"]) == 480, p.text
+
+
+def test_options_are_picked_on_the_accept_link(env, monkeypatch):
+    from decimal import Decimal as D
+    from test_accept import link
+    e = env
+    e.stock_costs()
+    q = e.enquire([{"item_key": "print_part_small", "qty": 10}]).json()["id"]
+    body = {"options": [{"kind": "tier", "name": "Better", "price": "100.00"}, {"kind": "tier", "name": "Best", "price": "250.00"},
+                        {"kind": "addon", "name": "Install", "details": "same day", "price": "50.00"}]}
+    err(e.c.put(f"/api/documents/{q}/options", json=body, headers=e.S), 403, "owner_only")
+    ids = [o["id"] for o in e.c.put(f"/api/documents/{q}/options", json=body, headers=e.O).json()["options"]]
+    base = D(e.c.get(f"/api/documents/{q}", headers=e.O).json()["doc"]["total"])
+    for to in ("approved", "sent"):
+        assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
+    err(e.c.put(f"/api/documents/{q}/options", json=body, headers=e.O), 409, "locked")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    token = link(e, q)
+    shown = e.c.get(f"/api/public/quote/{token}").json()
+    assert [o["name"] for o in shown["options"]] == ["Better", "Best", "Install"] and "cost" not in str(shown)
+    url = f"/api/public/quote/{token}/accept"
+    sign = {"name": "Aina Binti Ali", "agree": True}
+    err(e.c.post(url, json={**sign, "options": ids[:2]}), 422, "bad_options")  # two upgrades
+    err(e.c.post(url, json={**sign, "options": ["nope"]}), 422, "bad_options")
+    assert e.c.post(url, json={**sign, "options": [ids[1], ids[2]]}).status_code == 200
+    assert e.c.post(url, json={**sign, "options": [ids[0]]}).status_code == 200  # a retry adds nothing
+    d = e.c.get(f"/api/documents/{q}", headers=e.O).json()
+    assert d["doc"]["status"] == "accepted" and D(d["doc"]["total"]) == base + 300

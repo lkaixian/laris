@@ -63,6 +63,7 @@ REQ = {
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
     ("PUT", "/api/settings/price-rules"): {"json": {}},
+    ("PUT", "/api/documents/{doc_id}/options"): {"json": {"options": []}},
     ("POST", "/api/price-preview"): {"json": {"items": [{"key": "x", "qty": 1}]}},
     ("POST", "/api/jobs/{job_id}/deposit/check"): {},
     ("POST", "/api/deal-docs/{doc_id}/send"): {},

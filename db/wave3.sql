@@ -10,3 +10,6 @@ ALTER TABLE enquiries ADD COLUMN IF NOT EXISTS responded_at timestamptz;
 
 -- The owner's own pricing rules for the rules engine (src/pricing.py): area products, rush and peak-season percentages, minimum charge.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS price_rules jsonb;
+
+-- Optional extras the customer may pick on the accept link: [{id, kind: tier|addon, name, details, price}], set by the owner on a draft quote.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS options jsonb;

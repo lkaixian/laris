@@ -120,7 +120,7 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = get_doc(ctx, doc_id)
     full = ctx.conn.execute(
         """select payment_terms, lead_time_days, deposit_pct, terms_text, customer_ref, tax_inclusive, tax_total,
-                  sent_at, read_at, decided_at, decision_reason, approved_at, parent_id from documents where id=%s""",
+                  sent_at, read_at, decided_at, decision_reason, approved_at, parent_id, options from documents where id=%s""",
         (doc_id,)).fetchone()
     if not ctx.costs:
         full.pop("tax_total")

@@ -4,6 +4,7 @@ import secrets
 from datetime import date
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from psycopg.types.json import Jsonb
@@ -14,6 +15,7 @@ from ..errors import ApiError
 from ..templates import load_template
 from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
 from .public_api import current_costs
+from .routes import get_doc
 
 r = APIRouter(prefix="/api")
 BIG = Decimal(10) ** 9
@@ -105,3 +107,37 @@ def preview(body: Preview, ctx: Ctx = Depends(write_ctx)):
                                   "qty": x["qty"], "unit_price": x["unit_price"], "line_total": x["line_total"]} for x in q["lines"]],
                        "total": q["subtotal"],
                        "below_margin_floor": bool(pricing.margin_guard(q, t["min_margin_pct"]))})
+
+
+# ---- good / better / best and add-ons on one quote
+class Option(BaseModel, extra="forbid"):
+    kind: Literal["tier", "addon"]  # tier: pick at most one instead of the quote as it stands ("good"); addon: any number
+    name: str = Field(min_length=1, max_length=80)
+    details: str = Field("", max_length=300)
+    price: Decimal = Field(ge=0, lt=BIG, decimal_places=2)  # what it ADDS to the quote as it stands
+
+
+class Options(BaseModel, extra="forbid"):
+    options: list[Option] = Field(max_length=12)
+
+
+def draft_quote(ctx: Ctx, doc_id: UUID) -> dict:
+    d = get_doc(ctx, doc_id, lock=True)
+    if d["direction"] != "out":
+        raise ApiError(404, "not_found", "not a customer quote")
+    if d["status"] != "draft":
+        raise ApiError(409, "locked", f"quote is {d['status']}; this can only be changed while it is a draft")
+    return d
+
+
+@r.put("/documents/{doc_id}/options")
+def put_options(doc_id: UUID, body: Options, ctx: Ctx = Depends(write_ctx)):
+    """Owner only and only while a draft, so approving the quote approves the option prices too."""
+    require_owner(ctx)
+    draft_quote(ctx, doc_id)
+    if sum(o.kind == "tier" for o in body.options) > 2:
+        raise ApiError(422, "too_many_tiers", "the quote itself is Good; add at most Better and Best")
+    out = [{"id": secrets.token_hex(4), **o.model_dump(mode="json")} for o in body.options]
+    ctx.conn.execute("update documents set options=%s where id=%s", (Jsonb(out), doc_id))
+    audit(ctx, "documents", doc_id, "quote options changed", None, {"options": out})
+    return reply(ctx, {"options": out})

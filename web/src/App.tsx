@@ -18,7 +18,7 @@ import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
 import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
-import { liteVisuals, reduceTransparency, setLiteVisuals, setReduceTransparency, setThemePref, themePref } from './skin'
+import { BACKDROPS, GLASSES, backdrop, glass, liteVisuals, reduceTransparency, setBackdrop, setGlass, setLiteVisuals, setReduceTransparency, setThemePref, themePref } from './skin'
 import type { ThemePref } from './skin'
 const txOrReason = (r: string) => txOr(`why.${r}`, r)
 import { TourHost } from './Tour'
@@ -129,6 +129,8 @@ const S = {
   light: { en: 'Light', ms: 'Cerah', zh: '浅色', ta: 'ஒளி' },
   system: { en: 'Match my device', ms: 'Ikut peranti saya', zh: '跟随设备', ta: 'என் சாதனத்தைப் பின்பற்று' },
   dark: { en: 'Dark', ms: 'Gelap', zh: '深色', ta: 'இருண்டது' },
+  backdrop: { en: 'Background', ms: 'Latar belakang', zh: '背景', ta: 'பின்னணி' },
+  glassTint: { en: 'Glass tint', ms: 'Warna kaca', zh: '玻璃色调', ta: 'கண்ணாடி நிறம்' },
   reduceTransparency: { en: 'Reduce transparency', ms: 'Kurangkan kelutsinaran', zh: '减少透明效果', ta: 'ஒளிஊடுருவலைக் குறைக்கவும்' },
   reduceTransparencyHint: { en: 'Solid panels instead of frosted glass. Also on when your device asks for less transparency.', ms: 'Panel pepejal, bukan kaca berfros. Turut aktif jika peranti anda meminta kurang kelutsinaran.', zh: '用实色面板代替磨砂玻璃。当设备要求减少透明效果时也会自动启用。', ta: 'பனிக்கண்ணாடிக்குப் பதிலாக திடமான பலகைகள். உங்கள் சாதனம் குறைந்த ஒளிஊடுருவலைக் கேட்டாலும் இது இயங்கும்.' },
   help: { en: 'Help', ms: 'Bantuan', zh: '帮助', ta: 'உதவி' },
@@ -235,6 +237,8 @@ function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
   const [pref, setPref] = useState<ThemePref>(themePref)
   const [calm, setCalm] = useState(reduceTransparency)
   const [lite, setLite] = useState(liteVisuals)
+  const [bg, setBg] = useState(backdrop)
+  const [gl, setGl] = useState(glass)
   const showTut = useShowTutorialButton()
   return (
     <div className="grid max-w-xl gap-4">
@@ -251,6 +255,10 @@ function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
           {([[S.light, 'light'], [S.dark, 'dark'], [S.system, 'system']] as const).map(([n, p]) => <button key={p} type="button" className="btn aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={pref === p}
             onClick={() => { setPref(p); setDark(setThemePref(p)) }}>{t(n)}</button>)}
         </div>
+        <div role="group" aria-label={t(S.backdrop)}><span className="text-sm font-semibold">{t(S.backdrop)}</span>
+          <div className="oc-pick">{BACKDROPS.map(b => <button key={b} type="button" aria-pressed={bg === b} onClick={() => { setBg(b); setBackdrop(b) }}><span className="sw" style={{ background: `var(--sw-${b})` }} />{b[0].toUpperCase() + b.slice(1)}</button>)}</div></div>
+        <div role="group" aria-label={t(S.glassTint)}><span className="text-sm font-semibold">{t(S.glassTint)}</span>
+          <div className="oc-pick">{GLASSES.map(g => <button key={g} type="button" aria-pressed={gl === g} onClick={() => { setGl(g); setGlass(g) }}><span className="sw" style={{ background: `var(--sg-${g})` }} />{g[0].toUpperCase() + g.slice(1)}</button>)}</div></div>
         <label className="mt-1 flex items-start gap-3 py-1 text-sm">
           <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-(--accent)" checked={calm} onChange={e => { setCalm(e.target.checked); setReduceTransparency(e.target.checked) }} />
           <span><span className="block font-semibold">{t(S.reduceTransparency)}</span><span className="block text-muted">{t(S.reduceTransparencyHint)}</span></span>

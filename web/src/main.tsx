@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import './theme.css'
 import './glass.css'
+import './ocean.css'
 import App from './App'
 import { ErrorBoundary } from './ErrorBoundary'
 import { initSkin } from './skin'

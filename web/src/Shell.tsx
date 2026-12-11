@@ -315,7 +315,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
           <div className={`flex shrink-0 items-center border-b border-hairline ${collapsed ? 'flex-col gap-1 px-1 py-2' : 'h-14 justify-between pl-4 pr-2'}`}>
             <a href="#/home" className="inline-flex min-h-(--control-h) items-center" aria-label={t(SH.home)}>
               {me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small={collapsed} />
-                : collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={dark} />}
+                : collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={true} />}
             </a>
             <button type="button" className="btn btn-quiet size-(--control-h) px-0" aria-expanded={!collapsed} aria-label={t(collapsed ? SH.expand : SH.collapse)} title={t(collapsed ? SH.expand : SH.collapse)} onClick={toggleCollapsed}>
               <Icon name={collapsed ? 'right' : 'left'} />

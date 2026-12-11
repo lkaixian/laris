@@ -119,3 +119,16 @@ def customer_profile(pid: UUID, ctx: Ctx = Depends(read_ctx)):
     if "record_payments" in ctx.perms:
         out["payments"] = insights.pay_behaviour(ctx.conn.execute(PAID, (ctx.tenant_id, pid)).fetchall(), today)
     return reply(ctx, out)
+
+
+def customer_profiles(ctx: Ctx) -> list[dict]:
+    """profile() of every customer with an order, with their name."""
+    today = pipeline.today_my()
+    return [{"id": pid, "name": os_[0]["customer"], **insights.profile(os_, today)} for pid, os_ in orders_by_customer(ctx).items()]
+
+
+@r.get("/insights/repeat")
+def repeat_orders(ctx: Ctx = Depends(read_ctx)):
+    """Customers whose usual gap between orders has about passed: a list to act on. Nothing is sent to them."""
+    require_perm(ctx, "manage_contacts")
+    return reply(ctx, sorted((p for p in customer_profiles(ctx) if insights.repeat_due(p)), key=lambda p: p["days_between"] - p["days_since_last"]))

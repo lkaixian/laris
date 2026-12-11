@@ -39,3 +39,8 @@ def pay_behaviour(invoices: list[dict], today) -> dict:
     late = [d.days for d in late if d.days > 0]
     return {"invoices": len(invoices), "outstanding": sum((max(i["balance"], 0) for i in invoices), 0), "late": len(late),
             "with_due_date": len(due), "avg_days_late": round(sum(late) / len(late)) if late else 0}
+
+
+def repeat_due(p: dict, *, early: int = 7) -> bool:
+    """Is this customer's next order about due? Needs two order days (a usual gap); true from `early` days before it."""
+    return p["days_between"] is not None and p["days_since_last"] >= p["days_between"] - early

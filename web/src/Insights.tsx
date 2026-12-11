@@ -24,6 +24,9 @@ const S = {
   none: { en: 'Not recorded', ms: 'Tidak direkodkan', zh: '未记录', ta: 'பதிவு இல்லை' }, price: { en: 'Price', ms: 'Harga', zh: '价格', ta: 'விலை' }, timing: { en: 'Timing', ms: 'Masa', zh: '时间', ta: 'நேரம்' },
   competitor: { en: 'Competitor', ms: 'Pesaing', zh: '竞争对手', ta: 'போட்டியாளர்' }, product: { en: 'Product or quality', ms: 'Produk atau mutu', zh: '产品或质量', ta: 'பொருள் / தரம்' },
   relationship: { en: 'Relationship', ms: 'Hubungan', zh: '客户关系', ta: 'உறவு' }, no_reply: { en: 'No reply', ms: 'Tiada balasan', zh: '没有回复', ta: 'பதில் இல்லை' }, other: { en: 'Other', ms: 'Lain-lain', zh: '其他', ta: 'மற்றவை' },
+  repeat: { en: 'Due to order again', ms: 'Hampir masa memesan semula', zh: '该再次下单的客户', ta: 'மீண்டும் ஆர்டர் செய்ய வேண்டியவர்கள்' },
+  last: { en: 'Last order', ms: 'Pesanan terakhir', zh: '上次订单', ta: 'கடைசி ஆர்டர்' }, usual: { en: 'Usual gap (days)', ms: 'Jarak biasa (hari)', zh: '常见间隔（天）', ta: 'வழக்கமான இடைவெளி (நாள்)' },
+  nobody: { en: 'Nobody right now.', ms: 'Tiada buat masa ini.', zh: '目前没有。', ta: 'இப்போது யாரும் இல்லை.' },
 } satisfies Record<string, Text>
 const CATS = ['price', 'timing', 'competitor', 'product', 'relationship', 'no_reply', 'other'] as const
 type Cat = (typeof CATS)[number] | 'none'
@@ -51,6 +54,18 @@ function WonLost() {
           <select className="input" aria-label={`${t(S.reason)} ${q.doc_no}`} value={q.category ?? ''} onChange={e => set(q.id, e.target.value)}>
             <option value="" disabled>{t(S.none)}</option>{CATS.map(c => <option key={c} value={c}>{t(S[c])}</option>)}</select>])} />
       </>}</Async>
+    </section>
+  )
+}
+
+interface Cust { id: string; name: string; orders: number; value: string; last_on: string; days_between: number | null; days_since_last: number }
+function CustomerList({ title, path }: { title: Text; path: string }) {
+  const s = useFetch<Cust[]>(path)
+  return (
+    <section className="card mb-4 grid gap-3" aria-label={t(title)}>
+      <h2 className="text-lg font-semibold">{t(title)}</h2>
+      <Async s={s} shape="table">{s.data && (s.data.length === 0 ? <p className="text-muted">{t(S.nobody)}</p> : <Table label={t(title)} head={[t(S.who), t(S.last), t(S.usual)]}
+        rows={s.data.map(c => [<a className="link" href={`#/contact/${c.id}`}>{c.name}</a>, c.last_on, c.days_between ?? '-'])} />)}</Async>
     </section>
   )
 }
@@ -86,6 +101,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
       <PageHeader title={t(S.title)} description={t(S.desc)} />
       {MOCK ? <p className="card text-muted">{t(S.demo)}</p> : <>
         {can('view_business_report') && can('view_revenue') && <Health />}
+        {can('manage_contacts') && <CustomerList title={S.repeat} path="/insights/repeat" />}
         {can('manage_followups') && <WonLost />}
         {owner && <Staff />}
       </>}

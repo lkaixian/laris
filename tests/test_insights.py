@@ -44,3 +44,20 @@ def test_customer_profile_value_frequency_and_payment(env):
     r = e.c.get(f"/api/contacts/{pid}/profile", headers=e.O).json()
     assert (r["orders"], r["value"], r["payments"]["outstanding"], r["payments"]["late"]) == (1, "400.00", "400.00", 0)
     assert "payments" not in e.c.get(f"/api/contacts/{pid}/profile", headers=e.S).json()
+
+
+def ordered(e, name, *days_ago):
+    """A customer with hand-made orders placed that many days ago. -> party id"""
+    pid = e.sql("insert into parties(tenant_id, role, name) select id, 'customer', %s from tenants order by name, id limit 1 returning id", (name,))[0]["id"]
+    for d in days_ago:
+        j = hand_job(e, "100.00", title=f"{name} {d}")
+        e.sql("update jobs set party_id=%s, created_at=now() - %s * interval '1 day' where id=%s", (pid, d, j))
+    return str(pid)
+
+
+def test_repeat_order_due(env):
+    e = env
+    due = ordered(e, "Due", 60, 30)       # every 30 days, last 30 days ago
+    ordered(e, "NotYet", 100, 1)          # every 99 days, just ordered
+    ordered(e, "Once", 200)
+    assert [x["id"] for x in e.c.get("/api/insights/repeat", headers=e.S).json()] == [due]

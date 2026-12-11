@@ -1,0 +1,88 @@
+"""An enquiry that leaves out the size of a product sold by area: LARIS asks for it, then reads the answer with the first message.
+The rule is plain code (pipeline.missing_info); the chat flow runs over the WhatsApp webhook against a real (PGlite) database."""
+from support.fixtures import env, pg_url  # noqa: F401
+from test_api import WA_SECRET, wa_msg, wa_post
+
+RULES = {"area": [{"name": "Banner", "key": "area_banner", "unit": "sqft", "rate": "5", "cost": "2", "min_area": "6"}]}
+BARE = {"item_key": "area_banner", "qty": 2, "attrs": {}}
+SIZED = {"item_key": "area_banner", "qty": 2, "attrs": {"width": "4", "height": "2", "size_unit": "ft"}}
+
+
+def test_the_rule_names_only_area_products_without_a_usable_size():
+    from src import pipeline
+    tpl = {"recipes": {"area_banner": {"description": "Banner", "uom": "pcs", "area": RULES["area"][0]}, "plain": {"description": "Plain", "uom": "pcs"}}}
+    assert pipeline.missing_info(tpl, [SIZED, {"item_key": "plain", "qty": 1}]) == []
+    gaps = pipeline.missing_info(tpl, [BARE, {**BARE, "qty": 5}, {"item_key": "plain", "qty": 1}])
+    assert gaps == [{"item_key": "area_banner", "name": "Banner", "needs": "size"}]  # one question per product, however many lines
+    for attrs in ({"width": "4", "height": "2"}, {"width": "4", "height": "2", "size_unit": "yards"}, {"width": "x", "height": "2", "size_unit": "ft"},
+                  {"width": "0", "height": "2", "size_unit": "ft"}, "4 x 2 ft", None):
+        assert pipeline.missing_info(tpl, [{**BARE, "attrs": attrs}]), attrs
+
+
+def setup(e, monkeypatch):
+    monkeypatch.setenv("WHATSAPP_APP_SECRET", WA_SECRET)
+    assert e.c.put("/api/settings/price-rules", json={"minimum_charge": "0", "rush_pct": "0", "peak_pct": "0", **RULES}, headers=e.O).status_code == 200
+
+
+def say(e, wamid, text):
+    msg = wa_msg(type="text", text={"body": text})
+    msg["entry"][0]["changes"][0]["value"]["messages"][0]["id"] = wamid
+    assert wa_post(e, msg).status_code == 200
+
+
+def test_the_customer_is_asked_for_the_size_and_the_answer_completes_the_quote(env, monkeypatch):
+    e = env
+    setup(e, monkeypatch)
+    quotes = e.sql("select count(*) n from documents where direction='out'")[0]["n"]  # the sample data already holds one
+    e.ai.payload = {"items": [BARE]}
+    say(e, "wamid.a1", "2 banners please")
+    ch, to, body = e.svc.sent[-1]
+    assert (ch, to) == ("whatsapp", "60111222333") and "Banner" in body and "width, height and unit" in body
+    assert e.sql("select count(*) n from enquiries")[0]["n"] == 0 and e.sql("select count(*) n from documents where direction='out'")[0]["n"] == quotes
+    assert e.sql("select count(*) n from ai_actions where action='ask_clarification' and payload->>'reason'='missing size'")[0]["n"] == 1
+    held = e.sql("select pending_info from parties where pending_info is not null")
+    assert held and held[0]["pending_info"]["text"] == "2 banners please" and held[0]["pending_info"]["tries"] == 1
+
+    e.ai.payload = {"items": [SIZED]}  # the model, given the two messages together, now finds the size
+    say(e, "wamid.a2", "4 x 2 ft")
+    assert "Thanks, we received your enquiry" in e.svc.sent[-1][2]
+    assert e.sql("select count(*) n from enquiries")[0]["n"] == 1
+    d = e.sql("select l.description from documents d join document_lines l on l.document_id = d.id where d.direction='out' and d.enquiry_id is not null order by l.line_no")
+    assert d and d[0]["description"] == "Banner (4 x 2 ft, 8.00 sqft)"
+    assert e.sql("select pending_info, pending_info_at from parties where pending_info is not null") == []  # asked once, answered, cleared
+    seen = e.sql("select body from messages where direction='in'")
+    assert seen and "2 banners please" in seen[0]["body"] and "4 x 2 ft" in seen[0]["body"]  # kept as one enquiry
+
+
+def test_asked_twice_then_a_plain_question_instead_of_a_loop(env, monkeypatch):
+    e = env
+    setup(e, monkeypatch)
+    e.ai.payload = {"items": [BARE]}
+    say(e, "wamid.b1", "banners")
+    say(e, "wamid.b2", "big ones")
+    assert e.sql("select count(*) n from ai_actions where action='ask_clarification' and payload->>'reason'='missing size'")[0]["n"] == 2
+    assert "width, height and unit" in e.svc.sent[-1][2]
+    say(e, "wamid.b3", "very big")
+    assert "We quote for" in e.svc.sent[-1][2] and "width, height and unit" not in e.svc.sent[-1][2]  # the third time: what do you need?
+    assert e.sql("select count(*) n from parties where pending_info is not null")[0]["n"] == 0 and e.sql("select count(*) n from enquiries")[0]["n"] == 0
+
+
+def test_an_old_question_is_forgotten(env, monkeypatch):
+    e = env
+    setup(e, monkeypatch)
+    e.ai.payload = {"items": [BARE]}
+    say(e, "wamid.c1", "2 banners please")
+    e.sql("update parties set pending_info_at = now() - interval '2 days' where pending_info is not null")
+    e.ai.payload = {"items": [{"item_key": "area_banner", "qty": 1, "attrs": {"width": "3", "height": "3", "size_unit": "ft"}}]}
+    say(e, "wamid.c2", "one banner 3 x 3 ft")
+    row = e.sql("select d.id from documents d where d.direction='out'")
+    assert row and e.sql("select body from messages where direction='in'")[0]["body"] == "one banner 3 x 3 ft"  # not joined to the stale first message
+
+
+def test_staff_drafting_from_the_inbox_is_told_what_to_ask(env):
+    e = env
+    assert e.c.put("/api/settings/price-rules", json={"minimum_charge": "0", "rush_pct": "0", "peak_pct": "0", **RULES}, headers=e.O).status_code == 200
+    r = e.enquire([BARE], headers=e.O)
+    assert r.status_code == 422, r.text
+    err = r.json()["error"]
+    assert err["code"] == "missing_info" and "Banner" in err["message"] and err["missing"] == [{"item_key": "area_banner", "name": "Banner", "needs": "size"}]

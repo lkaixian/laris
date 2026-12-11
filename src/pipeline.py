@@ -378,6 +378,23 @@ def _items_schema(tpl):
         "required": ["items"], "description": "Extract ONLY what the customer wants and how many. Never include prices."}
 
 
+def missing_info(tpl: dict, items: list) -> list[dict]:
+    """What the customer left out that a quote cannot be priced without: today, the size of a product sold by area. Plain rules, no model.
+    -> [{"item_key", "name", "needs": "size"}], one per product."""
+    out, seen = [], set()
+    for it in items:
+        rule = (tpl["recipes"].get(it.get("item_key")) or {}).get("area")
+        attrs = it.get("attrs")
+        if not rule or it["item_key"] in seen:
+            continue
+        try:
+            pricing._area_line(rule, attrs if isinstance(attrs, dict) else {}, rule["name"])
+        except ValueError:
+            seen.add(it["item_key"])
+            out.append({"item_key": it["item_key"], "name": rule["name"], "needs": "size"})
+    return out
+
+
 def customer_pricing(conn, tenant: dict, party_id) -> dict:
     """This customer's own prices and the discount of their loyalty tier, for pricing.price_quote."""
     p = conn.execute("select price_list, price_tier from parties where id=%s and tenant_id=%s", (party_id, tenant["id"])).fetchone() or {}
@@ -394,6 +411,9 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
     items = out.get("items")
     if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
         raise ApiError(422, "no_items", "could not find any items in the enquiry")
+    if gaps := missing_info(tpl, items):
+        names = ", ".join(g["name"] for g in gaps)
+        raise ApiError(422, "missing_info", f"the enquiry does not give a size for {names}: ask the customer for the width, height and unit (mm, cm, m, in or ft)", missing=gaps)
     costs = {}  # item_key -> price tiers [(min_qty, unit_cost, id)] of the newest cost's supplier and uom
     for r in conn.execute(
             """select item_key, uom, supplier_id, min_qty, unit_cost, id from cost_items

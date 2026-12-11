@@ -115,7 +115,8 @@ def _cap(request: Request):
         raise ApiError(413, "too_large", "payload too large")
 
 
-CLARIFY = ("no_items", "bad_items", "bad_qty", "too_many_items")  # the customer's message could not be turned into items
+INFO_TRIES = 2  # how many times a customer is asked for the missing size before we ask what they need instead
+CLARIFY = ("no_items", "bad_items", "bad_qty", "too_many_items", "missing_info")  # the customer's message could not be turned into items
 
 
 def _clarify(conn, tid, lang="en") -> str:
@@ -360,11 +361,22 @@ def _handle(conn, s, m):
         if not who["phone"] and who["n"] < PROFILE_TRIES:
             conn.execute("update parties set pending_enquiry=%s where id=%s", (Jsonb({"text": text, "ext": m.external_id}), p["id"]))
             return T[lang]["ask_profile"]
+    waiting = conn.execute("""select pending_info, pending_info_at > now() - interval '24 hours' as fresh from parties where id=%s for update""", (p["id"],)).fetchone()
+    pend = waiting["pending_info"] if waiting["fresh"] else None
+    if waiting["pending_info"]:
+        conn.execute("update parties set pending_info=null, pending_info_at=null where id=%s", (p["id"],))
+    if pend:  # this message answers our question about the size: read it together with the enquiry it belongs to
+        text, ext, thanks = f"{pend['text']}\n{text}"[:4000], pend["ext"], ""
     try:
         res = pipeline.handle_enquiry(conn, tid, p["id"], m.channel, text, external_id=ext, ilmu_client=s.ilmu)
     except ApiError as e:
         if e.code == "ai_limit":
             return T[lang]["limit"]
+        if e.code == "missing_info" and (pend or {}).get("tries", 0) < INFO_TRIES:
+            conn.execute("update parties set pending_info=%s, pending_info_at=now() where id=%s",
+                         (Jsonb({"text": text, "ext": ext, "tries": (pend or {}).get("tries", 0) + 1}), p["id"]))
+            pipeline._log_ai(conn, tid, "ask_clarification", None, {"reason": "missing size", "missing": [g["name"] for g in e.extra["missing"]]})
+            return thanks + T[lang]["ask_info"].format(items=", ".join(g["name"] for g in e.extra["missing"]))
         if e.code not in CLARIFY:  # anything else (no cost on file, AI down) is our problem, not the customer's
             raise
         return _clarify(conn, tid, lang)

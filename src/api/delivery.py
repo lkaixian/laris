@@ -202,3 +202,26 @@ def sign(token: str, body: Sign, request: Request):
     if res["result"] == "already_signed":
         return _err(409, "already_signed", "This delivery order has already been signed.", signed={"at": res["signed_at"], "name": res["signer_name"]})
     return JR({"status": "signed", "signed_at": res["signed_at"], "problems_reported": res["problems"]})
+
+
+class Feedback(BaseModel, extra="forbid"):
+    rating: int = Field(ge=1, le=5)
+    comment: str | None = Field(None, max_length=500)
+
+
+@r.post("/public/delivery/{token}/feedback")
+def feedback(token: str, body: Feedback, request: Request):
+    """The customer's rating, from the same link, once the delivery is signed for. The first answer stands."""
+    if bad := _slow(f"pd-fb:ip:{auth.client_ip(request)}", 10, 3600):
+        return bad
+    if not TOKEN.fullmatch(token):
+        return _gone()
+    with db.tx("staff", "customer:link", tenant=db.ALL_TENANTS) as c:
+        link, bad = _open(c, token)
+        if bad:
+            return bad
+        if link["status"] != "signed":
+            return _err(409, "not_signed", "Sign for the delivery first.")
+        c.execute("insert into delivery_feedback(deal_doc_id, tenant_id, rating, comment) values (%s,%s,%s,%s) on conflict (deal_doc_id) do nothing",
+                  (link["deal_doc_id"], link["tenant_id"], body.rating, (body.comment or "").strip() or None))
+    return JR({"received": True}, status_code=201)

@@ -3,6 +3,7 @@ import type { PointerEvent, ReactNode } from 'react'
 import { publicApi, ApiError } from './api'
 import { rm, Skeleton } from './ui'
 import { useLang, t, locale, LANGS } from './i18n'
+import { DeliveryFeedback } from './DeliveryFeedback'
 
 /*
   Public delivery page: #/d/<token>. Rendered by App before the shell, with no sign-in and no staff headers (publicApi sends none).
@@ -182,6 +183,8 @@ export default function DeliverySign({ token }: { token: string }) {
         {v.signed.problems && <p className="mt-1 text-sm">{T('reported')} {v.signed.problems}</p>}
       </section>
     )}
+
+    {(done || v.signed) && <DeliveryFeedback token={token} />}
 
     <section aria-labelledby="d-lines">
       <h2 id="d-lines" className="mb-2 text-lg font-semibold">{T('items')}</h2>

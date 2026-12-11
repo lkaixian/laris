@@ -254,3 +254,13 @@ def close_return(return_id: UUID, body: CloseIn, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "no open return with that id")
     audit(ctx, "jobs", row["job_id"], "return or rework closed")
     return reply(ctx, {"closed": True})
+
+
+@r.get("/feedback")
+def feedback_summary(ctx: Ctx = Depends(read_ctx)):
+    """Customers' delivery ratings: the average and the latest twenty."""
+    require_perm(ctx, "manage_contacts")
+    s = ctx.conn.execute("select count(*) as n, round(avg(rating), 1) as average from delivery_feedback where tenant_id=%s", (ctx.tenant_id,)).fetchone()
+    rows = ctx.conn.execute("""select f.rating, f.comment, f.created_at, d.doc_no, d.job_id from delivery_feedback f join deal_docs d on d.id = f.deal_doc_id
+                               where f.tenant_id=%s order by f.created_at desc limit 20""", (ctx.tenant_id,)).fetchall()
+    return reply(ctx, {**s, "latest": rows})

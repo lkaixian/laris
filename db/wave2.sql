@@ -117,3 +117,17 @@ ALTER TABLE job_returns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE job_returns FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON job_returns;
 CREATE POLICY tenant_scope ON job_returns USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- The customer's rating after signing for a delivery, from their own delivery link. One per delivery order.
+CREATE TABLE IF NOT EXISTS delivery_feedback (
+  deal_doc_id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  rating int NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment text CHECK (length(comment) <= 500),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, deal_doc_id) REFERENCES deal_docs (tenant_id, id)
+);
+ALTER TABLE delivery_feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE delivery_feedback FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON delivery_feedback;
+CREATE POLICY tenant_scope ON delivery_feedback USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));

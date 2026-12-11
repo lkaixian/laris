@@ -37,6 +37,7 @@ const S = {
   dupInv: { en: 'Same customer invoiced the same amount twice', ms: 'Pelanggan sama diinvois jumlah sama dua kali', zh: '同一客户同一金额开票两次', ta: 'ஒரே வாடிக்கையாளருக்கு ஒரே தொகை இருமுறை' },
   margin: { en: 'Margin below zero or above 80%', ms: 'Margin bawah sifar atau melebihi 80%', zh: '利润率为负或超过 80%', ta: 'இலாபம் பூஜ்யத்துக்குக் கீழ் அல்லது 80% மேல்' },
   discount: { en: 'Discount of 20% or more', ms: 'Diskaun 20% atau lebih', zh: '折扣 20% 或以上', ta: '20% அல்லது அதிக தள்ளுபடி' },
+  fb: { en: 'Customer ratings after delivery', ms: 'Penilaian pelanggan selepas penghantaran', zh: '送货后客户评分', ta: 'டெலிவரிக்குப் பின் வாடிக்கையாளர் மதிப்பீடுகள்' },
 } satisfies Record<string, Text>
 const CATS = ['price', 'timing', 'competitor', 'product', 'relationship', 'no_reply', 'other'] as const
 type Cat = (typeof CATS)[number] | 'none'
@@ -109,6 +110,19 @@ function Anomalies() {
   )
 }
 
+function Ratings() {
+  const s = useFetch<{ n: number; average: string | null; latest: { rating: number; comment: string | null; doc_no: string; job_id: string }[] }>('/feedback')
+  return (
+    <section className="card mb-4 grid gap-2" aria-label={t(S.fb)}>
+      <h2 className="text-lg font-semibold">{t(S.fb)}</h2>
+      <Async s={s}>{s.data && (s.data.n === 0 ? <p className="text-muted">{t(S.nobody)}</p> : <>
+        <p className="text-2xl font-semibold tabular-nums">{s.data.average}/5 <span className="text-sm text-muted">({s.data.n})</span></p>
+        <ul className="grid gap-1 text-sm">{s.data.latest.map(x => <li key={x.doc_no}><a className="link" href={`#/deals/${x.job_id}`}>{x.doc_no}</a> · {x.rating}/5 {x.comment}</li>)}</ul>
+      </>)}</Async>
+    </section>
+  )
+}
+
 function Health() {
   const s = useFetch<{ score: number | null; parts: Record<'collections' | 'on_time' | 'quotes_won' | 'sales_trend', number | null> }>('/insights/health')
   return (
@@ -146,6 +160,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
         {can('manage_followups') && <Leads />}
         {can('manage_followups') && <WonLost />}
         {can('manage_contacts') && <Waste owner={owner} />}
+        {can('manage_contacts') && <Ratings />}
         {owner && <Staff />}
       </>}
     </>

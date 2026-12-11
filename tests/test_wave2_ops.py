@@ -112,3 +112,20 @@ def test_return_is_recorded_and_closed_once(env):
     assert e.c.post(f"/api/returns/{rid}/close", json={"resolution": "reprinted"}, headers=e.S).status_code == 200
     err(e.c.post(f"/api/returns/{rid}/close", json={"resolution": "again"}, headers=e.S), 404, "not_found")
     assert e.c.get(f"/api/jobs/{j}/returns", headers=e.O).json()[0]["resolution"] == "reprinted"
+
+
+def test_customer_feedback_only_after_signing(env):
+    from test_chain_api import quote_job
+    e = env
+    j = quote_job(e)
+    d = e.c.post(f"/api/jobs/{j}/delivery-orders", json={"override_reason": "paid on delivery"}, headers=e.O).json()["id"]
+    import os
+    os.environ.setdefault("APP_PUBLIC_URL", "https://example.test")
+    tok = e.c.post(f"/api/deal-docs/{d}/delivery-link", headers=e.O).json()["url"].rsplit("/", 1)[1]
+    url = f"/api/public/delivery/{tok}"
+    err(e.c.post(url + "/feedback", json={"rating": 5}), 409, "not_signed")
+    assert e.c.post(url + "/sign", json={"name": "Ali Bin Abu", "agree": True}).status_code == 200
+    assert e.c.post(url + "/feedback", json={"rating": 6}).status_code == 422
+    assert e.c.post(url + "/feedback", json={"rating": 4, "comment": "on time"}).status_code == 201
+    r = e.c.get("/api/feedback", headers=e.S).json()
+    assert r["n"] == 1 and r["latest"][0]["rating"] == 4

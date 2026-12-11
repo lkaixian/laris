@@ -206,7 +206,7 @@ def test_public_status_page_says_only_working_or_not(env):
     statuspage.sample(t - timedelta(minutes=30))
     statuspage.sample(t)  # 30 minutes with no sample: recorded as an outage
     r = env.c.get("/status")
-    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text
+    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text and "Back to LARIS" in r.text
 
 
 def test_two_step_sign_in(env, monkeypatch):
@@ -247,10 +247,10 @@ def test_ip_allowlist_limits_signed_in_use(env, monkeypatch):
 
 def test_public_privacy_page(env):
     r = env.c.get("/privacy")
-    assert r.status_code == 200 and "LARIS privacy policy" in r.text and "Personal Data Protection Act" in r.text
+    assert r.status_code == 200 and "LARIS privacy policy" in r.text and "Personal Data Protection Act" in r.text and "Back to LARIS" in r.text and "Transfers outside Malaysia" in r.text
 
 def test_public_terms_and_data_deletion_pages(env):
-    assert "terms of service" in env.c.get("/terms").text
+    assert "Limit of liability" in env.c.get("/terms").text
     r = env.c.get("/data-deletion")
-    assert r.status_code == 200 and "Delete your data" in r.text and "21 days" in r.text
+    assert r.status_code == 200 and "Delete your data" in r.text and "21 days" in r.text and "Back to LARIS" in r.text
 

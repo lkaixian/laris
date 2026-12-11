@@ -284,7 +284,7 @@ def public_status(request: Request):
 
 @app.get("/privacy", response_class=HTMLResponse)
 def public_privacy(request: Request):
-    return HTMLResponse(privacypage.render(request.url.hostname or ""), headers={"Cache-Control": "public, max-age=3600"})
+    return HTMLResponse(privacypage.privacy(request.url.hostname or ""), headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/terms", response_class=HTMLResponse)

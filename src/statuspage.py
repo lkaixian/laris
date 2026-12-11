@@ -5,6 +5,7 @@ import os
 from datetime import datetime, timedelta
 
 from . import db, health, pipeline, scheduler
+from .sitepage import shell
 
 log = logging.getLogger("laris")
 NAMES = {"application": "Application", "database": "Database", "background": "Background tasks", "backups": "Backups"}
@@ -65,22 +66,10 @@ def sample(now: datetime | None = None):
         log.warning("status sample failed (%s)", type(e).__name__)
 
 
-PAGE = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="60"><title>LARIS status</title>
-<style>
-:root{{color-scheme:light dark;--ok:#2e9e5b;--part:#d99a00;--bad:#d64545;--none:#8884}}
-body{{font:16px/1.5 system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem}}
-.banner{{padding:.8rem 1rem;border-radius:8px;color:#fff;font-weight:600}}
-.card{{border:1px solid #8884;border-radius:8px;padding:.8rem 1rem;margin:.8rem 0}}
-.head,.foot{{display:flex;justify-content:space-between;gap:1rem}}.foot{{font-size:.8rem;opacity:.7}}
-.bars{{display:flex;gap:1px;height:34px;margin:.5rem 0 .2rem}}.bars i{{flex:1;border-radius:1px}}
-.ok{{background:var(--ok)}}.part{{background:var(--part)}}.bad{{background:var(--bad)}}.none{{background:var(--none)}}
-</style>
-<h1>LARIS status</h1><div class="banner {tone}">{banner}</div>
-{services}
-<h2>Current incidents</h2>{now}
-<h2>Past incidents, 90 days</h2>{past}
-<p class="foot">Checked {at} (Malaysia time). This page reloads every minute. It runs on the same server as LARIS: if it does not load, LARIS is down.</p></html>"""
+CSS = """.banner{padding:.8rem 1rem;border-radius:8px;color:#fff;font-weight:600}.banner.ok{background:#1f7a4a}.banner.bad{background:#b3382f}
+.card{border:1px solid #8884;border-radius:8px;padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;gap:1rem}.foot{font-size:.8rem;opacity:.75}
+.bars{display:flex;gap:1px;height:34px;margin:.5rem 0 .2rem}.bars i{flex:1;border-radius:1px}
+.ok{background:#2e9e5b}.part{background:#d99a00}.bad{background:#d64545}.none{background:#8884}"""
 
 
 def _when(t):
@@ -123,6 +112,9 @@ def render() -> str:
     broken = [k for k, up in parts.items() if not up]
     open_now = [_incident(i) for i in incidents if not i["resolved_at"]]
     past = [_incident(i) for i in incidents if i["resolved_at"]]
-    return PAGE.format(tone="bad" if broken else "ok", banner="Some services have a problem" if broken else "All services are working",
-                       services="".join(cards), now="".join(open_now) or "<p>No current incidents.</p>",
-                       past="".join(past) or "<p>No incidents recorded.</p>", at=_when(now))
+    body = (f'<h1>LARIS status</h1><div class="banner {"bad" if broken else "ok"}">'
+            f'{"Some services have a problem" if broken else "All services are working"}</div>{"".join(cards)}'
+            f'<h2>Current incidents</h2>{"".join(open_now) or "<p>No current incidents.</p>"}'
+            f'<h2>Past incidents, 90 days</h2>{"".join(past) or "<p>No incidents recorded.</p>"}'
+            f'<p class="meta">Checked {_when(now)} (Malaysia time). This page reloads every minute. It runs on the same server as LARIS: if it does not load, LARIS is down.</p>')
+    return shell("LARIS status", body, head='<meta http-equiv="refresh" content="60">', css=CSS)

@@ -145,3 +145,7 @@ def test_containers_are_locked_down():
     for name, s in compose().items():
         assert s["cap_drop"] == ["ALL"] and s["security_opt"] == ["no-new-privileges:true"], name
     assert "latest" not in compose()["tunnel"]["image"] and "cap_add" not in compose()["app"] and "cap_add" not in compose()["tunnel"]
+
+
+def test_every_service_has_a_memory_limit():
+    assert all(s.get("mem_limit") for s in compose().values())

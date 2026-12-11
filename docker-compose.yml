@@ -3,12 +3,15 @@ name: laris
 x-logging: &logging  # the Pi's card is small: keep at most 30 MB of log per service
   driver: json-file
   options: {max-size: "10m", max-file: "3"}
+# mem_limit needs the host's memory cgroup (`docker info` warns "No memory limit support" without it; on Raspberry Pi OS add
+# cgroup_enable=memory to /boot/firmware/cmdline.txt and reboot). Raise a limit with DB_MEM, APP_MEM, BACKUP_MEM or TUNNEL_MEM in .env.
 x-hardening: &hardening  # no privilege can be gained inside a container; each service keeps only the capabilities it needs
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
 services:
   db:
     <<: *hardening
+    mem_limit: ${DB_MEM:-512m}
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # the image starts as root, takes over its data folder, then becomes `postgres`
     logging: *logging
     image: postgres:16-alpine
@@ -26,6 +29,7 @@ services:
 
   app:
     <<: *hardening
+    mem_limit: ${APP_MEM:-1g}
     logging: *logging
     build: .
     restart: unless-stopped
@@ -52,6 +56,7 @@ services:
   # scripts/backup.sh every day into ./backups. Same disk, and old dumps are kept: copy them elsewhere and clear old ones yourself.
   backup:
     <<: *hardening
+    mem_limit: ${BACKUP_MEM:-256m}
     cap_add: [DAC_OVERRIDE]  # runs as root and writes into ./backups, which belongs to the host user
     logging: *logging
     image: postgres:16
@@ -70,6 +75,7 @@ services:
   # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
   tunnel:
     <<: *hardening
+    mem_limit: ${TUNNEL_MEM:-128m}
     logging: *logging
     image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2025.8.1}  # pinned: raise it on purpose (CLOUDFLARED_VERSION in .env)
     profiles: [tunnel]

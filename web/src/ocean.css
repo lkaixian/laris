@@ -290,3 +290,20 @@ body::before { inset: 0 !important; animation: none !important; }
 [aria-label="Sample data notice"] { background: rgb(255 244 214 / 0.95) !important; color: #5a3600 !important; }
 [aria-label="Sample data notice"]::before { background: transparent !important; }
 :root[data-theme="dark"] .oc-card { --muted: rgb(238 246 248 / 0.78); }
+
+/* ---- top bar controls: one height, one pill shape; the drop-down list uses dark text on white so every choice can be read ---- */
+header.glass-pane select, header.glass-pane select.input { height: 40px; min-height: 40px; padding: 0 34px 0 16px; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; color: #f4fbff;
+  background-color: rgb(255 255 255 / 0.12); border: 1px solid rgb(255 255 255 / 0.3); appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat: no-repeat; background-position: right 14px center; }
+header.glass-pane select option { color: #121417; background: #ffffff; font-weight: 500; }
+header.glass-pane select option:checked { background: #1ec3ff; color: #06283a; }
+header.glass-pane select:focus-visible { outline: 2px solid #7fd8ff; outline-offset: 2px; }
+header.glass-pane .btn, header.glass-pane button.btn { height: 40px; min-height: 40px; }
+header.glass-pane .btn.size-11 { width: 40px; min-width: 40px; }
+:root header.glass-pane select.input, :root[data-theme] header.glass-pane select { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>") !important; background-repeat: no-repeat !important; background-position: right 14px center !important; background-size: 12px 8px !important; }
+/* every drop-down list (not only the top bar): readable text on a solid background in both themes */
+select option, select optgroup { color: #121417; background-color: #ffffff; }
+:root[data-theme="dark"] select option, :root[data-theme="dark"] select optgroup { color: #eef6f8; background-color: #1f3a44; }
+:root[data-theme="dark"] header.glass-pane select option { color: #eef6f8; background: #1f3a44; }
+:root[data-theme="dark"] header.glass-pane select option:checked { background: #1ec3ff; color: #06283a; }

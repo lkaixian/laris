@@ -132,10 +132,10 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
               <a href="#/tracker" className="oc-pill oc-pill-dark"><Icon name="plus" className="size-3.5" />{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
             </div></div>
           {docs.length === 0 ? <p className="oc-empty">{t(X.noQuotes)}</p> : (
-            <div className="oc-bars" role="list" aria-label={t(X.recentQuotes)}>
+            <div className="oc-bars" role="group" aria-label={t(X.recentQuotes)}>
               <div className="oc-yaxis" aria-hidden="true"><span>{nice(top)}</span><span>{nice(top / 2)}</span><span>0</span></div>
               {docs.map(x => (
-                <a key={x.id} href={`#/doc/${x.id}`} role="listitem" className="oc-bar" aria-label={`${x.label} ${rm(String(x.v))}`}>
+                <a key={x.id} href={`#/doc/${x.id}`} className="oc-bar" aria-label={`${x.label} ${rm(String(x.v))}`}>
                   <b>{nice(x.v)}</b><i style={{ height: `${Math.max(4, (x.v / top) * 100 * 0.78)}%` }} /><span>{x.label}</span>
                 </a>))}
             </div>)}

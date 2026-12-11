@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { download } from './api'
-import { msg, useFetch } from './ui'
+import { api, download } from './api'
+import { msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
 import { range } from './revenuePeriods'
 import { t, useLang } from './i18n'
@@ -17,7 +17,14 @@ const S = {
   check: { en: 'Check these two against your accountant’s chart of accounts.', ms: 'Semak kedua-duanya dengan carta akaun akauntan anda.', zh: '请对照会计的科目表核对这两项。', ta: 'இவ்விரண்டையும் கணக்காளரின் கணக்கு அட்டவணையுடன் சரிபார்க்கவும்.' },
   invoices: { en: 'Download invoices', ms: 'Muat turun invois', zh: '下载发票', ta: 'இன்வாய்ஸ்களைப் பதிவிறக்கு' },
   payments: { en: 'Download payments', ms: 'Muat turun bayaran', zh: '下载付款记录', ta: 'கட்டணங்களைப் பதிவிறக்கு' },
+  sst: { en: 'Show SST for this period', ms: 'Tunjuk SST bagi tempoh ini', zh: '查看本期 SST', ta: 'இக்காலத்தின் SST ஐக் காட்டு' },
+  month: { en: 'Month', ms: 'Bulan', zh: '月份', ta: 'மாதம்' }, taxable: { en: 'Sales with SST', ms: 'Jualan dikenakan SST', zh: '应税销售额', ta: 'SST உள்ள விற்பனை' },
+  untaxed: { en: 'Sales without SST', ms: 'Jualan tanpa SST', zh: '免税销售额', ta: 'SST இல்லாத விற்பனை' }, charged: { en: 'SST charged', ms: 'SST dikenakan', zh: '已收 SST', ta: 'வசூலித்த SST' },
+  total: { en: 'Total', ms: 'Jumlah', zh: '总计', ta: 'மொத்தம்' },
+  basis: { en: 'By invoice date, credit notes taken off.', ms: 'Mengikut tarikh invois, nota kredit ditolak.', zh: '按发票日期计算，已扣除贷项通知单。', ta: 'இன்வாய்ஸ் தேதிப்படி, கடன் குறிப்புகள் கழிக்கப்பட்டன.' },
 } satisfies Record<string, Text>
+interface Sst { months: SstRow[]; totals: SstRow }
+interface SstRow { month?: string; taxable: string; not_taxed: string; sst: string }
 
 export function AccountingCard() {
   useLang()
@@ -31,6 +38,8 @@ export function AccountingCard() {
     const q = new URLSearchParams({ kind, format, from: p.from, to: p.to, account_code: account.trim() || '200', tax_label: tax.trim() || 'SST' })
     void download(`/accounting/export?${q}`, `${kind}-${kind === 'invoices' ? format : 'all'}-${p.from}-${p.to}.csv`).catch(e => toast(msg(e)))
   }
+  const [sst, setSst] = useState<Sst>()
+  const showSst = () => api<Sst>('GET', `/accounting/sst?from=${p.from}&to=${p.to}`).then(setSst).catch(e => toast(msg(e)))
   const ready = !!p.from && !!p.to && p.from <= p.to
   return (
     <section className="card mb-4 grid gap-3" aria-labelledby="acc-h">
@@ -50,7 +59,12 @@ export function AccountingCard() {
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn" disabled={!ready} onClick={() => get('invoices')}>{t(S.invoices)}</button>
         <button type="button" className="btn" disabled={!ready} onClick={() => get('payments')}>{t(S.payments)}</button>
+        <button type="button" className="btn" disabled={!ready} onClick={() => void showSst()}>{t(S.sst)}</button>
       </div>
+      {sst && <div className="overflow-x-auto"><table className="w-full text-sm tabular-nums">
+        <thead><tr>{[S.month, S.taxable, S.untaxed, S.charged].map(h => <th key={h.en} scope="col" className="p-1 text-left">{t(h)}</th>)}</tr></thead>
+        <tbody>{[...sst.months, { ...sst.totals, month: t(S.total) }].map(m => <tr key={m.month}><th scope="row" className="p-1 text-left">{m.month}</th><td className="p-1">{rm(m.taxable)}</td><td className="p-1">{rm(m.not_taxed)}</td><td className="p-1">{rm(m.sst)}</td></tr>)}</tbody>
+      </table><p className="text-sm text-muted">{t(S.basis)}</p></div>}
     </section>
   )
 }

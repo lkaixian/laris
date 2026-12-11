@@ -17,7 +17,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Show the review reason behind each flag (8)
 
 ### Wave 2: small features
-- [ ] SST period report (7)
+- [x] SST period report (7)
 - [ ] Staff performance (10); business health score (11)
 - [ ] Won/lost reason categories and report (3)
 - [ ] Customer profile: sales value, order frequency, payment behaviour (3)

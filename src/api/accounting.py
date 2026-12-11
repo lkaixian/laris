@@ -53,3 +53,14 @@ def export(kind: Literal["invoices", "payments"] = "invoices", fmt: str = Query(
     body = ax.invoices_csv(rows, fmt, account_code=account_code, tax_label=tax_label) if kind == "invoices" else ax.payments_csv(rows)
     name = f"{kind}-{fmt if kind == 'invoices' else 'all'}-{start}-{end}.csv"
     return Response(body, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@r.get("/accounting/sst")
+def sst(start: date = Query(alias="from"), end: date = Query(alias="to"), ctx: Ctx = Depends(read_ctx)):
+    """SST charged on the invoices (less credit notes) issued from..to, month by month, for the SST return."""
+    require_perm(ctx, "record_payments")
+    try:
+        revenue.check_period(start, end)
+    except revenue.PeriodError as e:
+        raise ApiError(422, e.code, str(e)) from e
+    return reply(ctx, {"from": start, "to": end, **ax.sst_summary(ctx.conn.execute(INVOICES, (ctx.tenant_id, start, end)).fetchall())})

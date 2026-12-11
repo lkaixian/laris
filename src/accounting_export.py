@@ -85,3 +85,19 @@ def payments_csv(payments: list[dict]) -> str:
     """payments: [{paid_on, invoice_no, customer, amount, method, reference, purpose, reverses}]. A reversal is exported as a negative amount."""
     return _write(PAYMENT_HEAD, [[_d(p["paid_on"]), p.get("invoice_no") or "", p.get("customer") or "", _money(-q(p["amount"]) if p.get("reverses") else p["amount"]), p["method"],
                                   p.get("reference") or "", p["purpose"], "yes" if p.get("reverses") else ""] for p in payments])
+
+
+def sst_summary(invoices: list[dict]) -> dict:
+    """The SST figures for a return: per month of issue, sales with SST, sales without, and the SST charged. Credit notes are taken off.
+    Rows are invoices_csv's: {kind, issued_on, tax_total, total}. Invoice (accrual) basis: service tax filed on money received needs the payments instead."""
+    zero = Decimal("0.00")
+    months: dict[str, dict] = {}
+    for inv in invoices:
+        sign = Decimal(-1) if inv.get("kind") == "credit_note" else Decimal(1)
+        tax = q(inv.get("tax_total") or 0)
+        m = months.setdefault(inv["issued_on"].strftime("%Y-%m"), {"taxable": zero, "not_taxed": zero, "sst": zero, "documents": 0})
+        m["taxable" if tax else "not_taxed"] += (q(inv["total"]) - tax) * sign
+        m["sst"] += tax * sign
+        m["documents"] += 1
+    totals = {k: sum((m[k] for m in months.values()), 0 if k == "documents" else zero) for k in ("taxable", "not_taxed", "sst", "documents")}
+    return {"months": [{"month": k, **months[k]} for k in sorted(months)], "totals": totals}

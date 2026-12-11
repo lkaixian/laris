@@ -308,3 +308,6 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 
 ### Free plan (`src/license.py`)
 `FREE_TIER=1` makes an enforced business with no licence a Free plan business (1 seat, 20 quotes sent a month). `GET /api/license` adds `quotes {plan, limit, used, resets_at}`; sending past the limit is 402 `quote_limit`.
+
+## Wave 2 (LARIS 2.0)
+- `GET /api/accounting/sst?from&to` (record_payments): `{from, to, months: [{month, taxable, not_taxed, sst, documents}], totals}`, invoice-date basis, credit notes negative.

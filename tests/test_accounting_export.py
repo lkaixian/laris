@@ -117,3 +117,15 @@ def test_other_businesses_invoices_never_appear(env):
     other = other_tenant(e)
     r = e.c.get("/api/accounting/export", params={"from": str(TODAY - timedelta(days=1)), "to": str(TODAY)}, headers=other)
     assert r.status_code == 200 and len(rows_of(r.text)) == 1
+
+
+def test_sst_summary_by_month_takes_credit_notes_off():
+    from datetime import date
+    from decimal import Decimal as D
+    from src.accounting_export import sst_summary
+    rows = [{"kind": "invoice", "issued_on": date(2026, 1, 5), "tax_total": D("6.00"), "total": D("106.00")},
+            {"kind": "invoice", "issued_on": date(2026, 2, 1), "tax_total": None, "total": D("50.00")},
+            {"kind": "credit_note", "issued_on": date(2026, 2, 9), "tax_total": D("0.60"), "total": D("10.60")}]
+    r = sst_summary(rows)
+    assert [(m["month"], m["taxable"], m["not_taxed"], m["sst"]) for m in r["months"]] == [("2026-01", D("100.00"), D("0.00"), D("6.00")), ("2026-02", D("-10.00"), D("50.00"), D("-0.60"))]
+    assert r["totals"]["sst"] == D("5.40") and r["totals"]["documents"] == 3

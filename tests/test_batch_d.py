@@ -63,3 +63,17 @@ def test_bank_statement_suggests_the_order_and_records_only_on_confirm(env):
     assert e.c.post(f"/api/jobs/{job}/payments", json=pay, headers=e.O).status_code == 201
     assert e.c.post(f"/api/jobs/{job}/payments", json=pay, headers=e.O).status_code == 200  # the same line again is the same payment
     assert up(e.O).json()[0]["recorded"] and e.sql("select count(*) n from payments")[0]["n"] == 1
+
+
+def test_cash_flow_buckets_money_in_and_out_by_week(env):
+    from src.api.finance import forecast
+    today = date(2026, 12, 11)
+    w = forecast(today, D("100"), [(None, D("10")), (today - timedelta(days=40), D("5")), (today + timedelta(days=8), D("20")), (today + timedelta(days=90), D("999"))],
+                 [(today, D("30"))], D("1"))
+    assert [(x["in"], x["out"], x["closing"]) for x in w[:2]] == [(D("15"), D("31"), D("84")), (D("20"), D("1"), D("103"))] and len(w) == 8
+    e = env
+    job, _ = order(e)
+    e.sql("update jobs set order_total=300, due_on=current_date + 3 where id=%s", (job,))
+    assert e.c.get("/api/cashflow", headers=e.S).status_code == 403
+    r = e.c.get("/api/cashflow", headers=e.O)
+    assert r.status_code == 200 and D(r.json()["weeks"][0]["in"]) == 300 and r.json()["weeks"][0]["closing"] is None

@@ -430,3 +430,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Bank statement matching
 
 `POST /api/bank/preview` (owner; multipart `file`) -> `[{date,amount,text,key,recorded,maybe_recorded,matches[]}]`. Confirm with `POST /api/jobs/{id}/payments`, `idempotency_key=key`.
+
+## Cash flow forecast
+
+`GET /api/cashflow` (view_revenue and view_costs) -> `{cash_on_hand, cash_as_of, weekly_running_costs, weeks[{from,in,out,closing}]}`.

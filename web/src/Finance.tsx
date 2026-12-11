@@ -146,3 +146,28 @@ export function BankMatch() {
     </section>
   )
 }
+
+const C = {
+  h: T('Cash flow forecast', 'Ramalan aliran tunai', '现金流预测', 'பணப்புழக்க முன்கணிப்பு'),
+  hint: T('The next 8 weeks: what customers owe by due date and recurring invoices, less open supplier orders and your average running costs ({0} a week). An estimate, not a promise.', '8 minggu akan datang: hutang pelanggan ikut tarikh akhir dan invois berulang, tolak pesanan pembekal terbuka dan purata kos operasi ({0} seminggu). Anggaran sahaja.', '未来 8 周：按到期日的应收款和定期发票，减去未到货的供应商订单和平均经营开支（每周 {0}）。仅为估算。', 'அடுத்த 8 வாரங்கள்: நிலுவைகளும் தொடர் இன்வாய்ஸ்களும், சப்ளையர் ஆர்டர்களையும் சராசரி செலவையும் (வாரம் {0}) கழித்து. இது ஒரு மதிப்பீடு.'),
+  week: T('Week from', 'Minggu dari', '周起始日', 'வாரம்'), in: T('In', 'Masuk', '收入', 'வரவு'), out: T('Out', 'Keluar', '支出', 'செலவு'), left: T('Cash left', 'Baki tunai', '现金结余', 'கையிருப்பு'),
+  nocash: T('Enter your cash on hand on the Business report to see the balance.', 'Masukkan tunai di tangan pada Laporan perniagaan untuk melihat baki.', '在经营报告中填写现有现金，即可查看结余。', 'இருப்பைக் காண வணிக அறிக்கையில் கையிருப்புப் பணத்தை உள்ளிடவும்.'),
+}
+interface Flow { cash_on_hand: string | null; weekly_running_costs: string; weeks: { from: string; in: string; out: string; closing: string | null }[] }
+
+export function CashFlow() {
+  useLang()
+  const s = useFetch<Flow>(MOCK ? null : '/cashflow')
+  const d = s.data
+  if (!d) return null
+  return (
+    <section className="card mt-4 grid gap-2" aria-label={t(C.h)}>
+      <h2 className="text-lg font-semibold">{t(C.h)}</h2><p className="text-muted text-sm">{fill(C.hint, rm(d.weekly_running_costs))}</p>
+      {d.cash_on_hand === null && <p className="text-sm">{t(C.nocash)}</p>}
+      <div className="overflow-x-auto"><table className="w-full text-sm tabular-nums">
+        <thead><tr>{[C.week, C.in, C.out, C.left].map(h => <th key={h.en} className="text-left">{t(h)}</th>)}</tr></thead>
+        <tbody>{d.weeks.map(w => <tr key={w.from}><td>{w.from}</td><td>{rm(w.in)}</td><td>{rm(w.out)}</td><td className={Number(w.closing) < 0 ? 'text-warn font-semibold' : ''}>{w.closing === null ? '-' : rm(w.closing)}</td></tr>)}</tbody>
+      </table></div>
+    </section>
+  )
+}

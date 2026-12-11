@@ -66,7 +66,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Customer credit limits and payment terms with order hold (7)
 - [x] Recurring invoices and retainers (7)
 - [x] Bank statement CSV import and matching (7)
-- [ ] Cash flow forecast (7)
+- [x] Cash flow forecast (7)
 - [ ] Job profitability, quoted vs actual (7)
 - [ ] Expense capture by receipt photo (7)
 - [ ] Multi-level approvals and delegation (10)

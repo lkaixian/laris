@@ -251,3 +251,52 @@ def bank_preview(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
         x["recorded"], x["maybe_recorded"] = x["key"] in done, (x["date"], x["amount"]) in by_hand
         x["matches"] = [{**{k: o[k] for k in ("job_id", "customer", "ref", "balance")}, "purpose": "balance" if x["amount"] >= o["balance"] else "deposit"} for o in found[:5]]
     return reply(ctx, rows)
+
+
+# ---------------------------------------------------------------- cash flow forecast
+WEEKS = 8
+
+
+def forecast(today: date, cash, money_in: list, money_out: list, weekly_costs: Decimal) -> list[dict]:
+    """Eight weeks from today. money_in/out: (date or None, amount); no date or already late counts in week 1; beyond the window is left out."""
+    zero = Decimal("0.00")
+    weeks = [{"from": today + timedelta(weeks=i), "in": zero, "out": weekly_costs, "closing": None} for i in range(WEEKS)]
+    for side, rows in (("in", money_in), ("out", money_out)):
+        for d, amount in rows:
+            i = max((d - today).days // 7, 0) if d else 0
+            if i < WEEKS:
+                weeks[i][side] += amount
+    for w in weeks:
+        if cash is not None:
+            cash += w["in"] - w["out"]
+            w["closing"] = cash
+    return weeks
+
+
+@r.get("/cashflow")
+def cashflow(ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "view_revenue")
+    require_perm(ctx, "view_costs")
+    c, t, today = ctx.conn, ctx.tenant_id, pipeline.today_my()
+    # money still to come per order: by the invoice's due date, else the order's
+    money_in = [(x["d"], x["a"]) for x in c.execute("""
+        select coalesce(nullif(i.extra->>'due_on', '')::date, j.due_on) as d, coalesce(j.order_total, j.amount, l.sales) - coalesce(pay.paid, 0) as a
+        from jobs j
+        left join lateral (select round(sum(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100)), 2) as sales from document_lines where document_id = j.quote_id and not is_header) l on true
+        left join deal_docs i on i.job_id = j.id and i.kind = 'invoice' and i.status <> 'void'
+        left join lateral (select sum(case when reverses_payment_id is null then amount else -amount end) as paid from payments where job_id = j.id) pay on true
+        where j.tenant_id = %s and coalesce(j.order_total, j.amount, l.sales) - coalesce(pay.paid, 0) > 0""", (t,)).fetchall()]
+    for x in c.execute("select amount, next_on, every_months, day from recurring_invoices where tenant_id=%s and active", (t,)).fetchall():
+        d = x["next_on"]
+        while d < today + timedelta(weeks=WEEKS):
+            money_in.append((d, x["amount"]))
+            d = add_months(d, x["every_months"], x["day"])
+    # supplier orders not yet received
+    money_out = [(x["expected_on"], x["total"]) for x in c.execute("""
+        select expected_on, total from chain_docs s where tenant_id=%s and kind='spo' and status not in ('cancelled')
+        and not exists (select 1 from chain_docs g where g.parent_id = s.id and g.kind='grn' and g.status <> 'cancelled')""", (t,)).fetchall()]
+    spent = c.execute("select coalesce(sum(amount), 0) as a from expenses where tenant_id=%s and voided_at is null and spent_on > %s", (t, today - timedelta(days=91))).fetchone()["a"]
+    weekly = (spent / 13).quantize(Decimal("0.01"))  # ponytail: the last 13 weeks' average, no seasonality
+    cash = c.execute("select cash_on_hand, cash_as_of from report_targets where tenant_id=%s", (t,)).fetchone() or {}
+    return reply(ctx, {"cash_on_hand": cash.get("cash_on_hand"), "cash_as_of": cash.get("cash_as_of"), "weekly_running_costs": weekly,
+                       "weeks": forecast(today, cash.get("cash_on_hand"), money_in, money_out, weekly)})

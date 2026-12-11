@@ -350,3 +350,7 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 ## Reorder points
 
 `GET /api/stock`, `POST /api/stock/items`, `PUT /api/stock/items/{id}`, `POST .../count` (manage_contacts); `POST .../reorder {vendor_id, qty, unit_price?}` (owner) makes a draft supplier PO, 409 `already_ordered` while one is open. Supplier prices only with view_costs.
+
+## Stock ledger
+
+`POST /api/stock/locations {name}`; `POST /api/stock/items/{id}/move {action: receive|use|count|transfer, qty, location_id?, to_location_id?, batch?, expires_on?}` (manage_contacts), 409 when a batch has too little; `GET .../moves`. Replaces `.../count`. GRN receive on a reorder PO posts a receive movement.

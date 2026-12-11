@@ -1,8 +1,9 @@
-"""Stock (LARIS 2.0 batch B): items with reorder points, and reorder suggestions the owner approves into a draft supplier PO.
+"""Stock (LARIS 2.0 batch B): a ledger by place and batch with expiry, items with reorder points, and reorder suggestions the owner approves into a draft supplier PO.
 Quantities are Decimal; anything that decides from a quantity locks the stock item row first."""
 import math
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -67,17 +68,23 @@ def best_offer(ctx: Ctx, it: dict, qty: Decimal) -> dict | None:
 def overview(ctx: Ctx = Depends(read_ctx)):
     """Every stock item, what is on order, and a reorder suggestion where it is at or below its reorder point. Supplier prices need view_costs."""
     require_perm(ctx, "manage_contacts")
+    lots: dict = {}
+    for x in ctx.conn.execute("""select l.stock_item_id, l.location_id, p.name as location, l.batch, l.expires_on, l.qty from stock_lots l
+                                 join stock_locations p on p.id = l.location_id where l.tenant_id=%s and l.qty > 0
+                                 order by l.expires_on nulls last, p.name, l.batch""", (ctx.tenant_id,)).fetchall():
+        lots.setdefault(x["stock_item_id"], []).append(x)
+    places = ctx.conn.execute("select id, name from stock_locations where tenant_id=%s order by created_at, name", (ctx.tenant_id,)).fetchall()
     items = []
     for it in ctx.conn.execute("select * from stock_items where tenant_id=%s order by lower(name), id", (ctx.tenant_id,)).fetchall():
         po, want = open_po(ctx, it["id"]), suggested_qty(it)
         s = None
         if want is not None and not po:
             s = {"qty": want, "offer": best_offer(ctx, it, want) if ctx.costs else None}
-        items.append({**it, "available": available(it), "open_po": po, "suggestion": s})
+        items.append({**it, "available": available(it), "open_po": po, "suggestion": s, "lots": lots.get(it["id"], [])})
     keys = ctx.conn.execute("""select distinct on (item_key) item_key, uom from cost_items where tenant_id=%s
                                order by item_key, effective_date desc, created_at desc""", (ctx.tenant_id,)).fetchall()
     vendors = ctx.conn.execute("select id, name from parties where tenant_id=%s and role='supplier' order by name", (ctx.tenant_id,)).fetchall()
-    return reply(ctx, {"items": items, "known_keys": keys, "vendors": vendors})
+    return reply(ctx, {"items": items, "known_keys": keys, "vendors": vendors, "locations": places, "today": pipeline.today_my()})
 
 
 class ItemIn(BaseModel, extra="forbid"):
@@ -121,18 +128,88 @@ def edit_item(item_id: UUID, body: ItemEdit, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, {"ok": True})
 
 
-class CountIn(BaseModel, extra="forbid"):
-    on_hand: Decimal = Field(ge=0, max_digits=14, decimal_places=3)
+def move_stock(ctx: Ctx, item_id, location_id, batch: str, qty: Decimal, kind: str, note=None, expires_on=None, job_id=None) -> None:
+    """One ledger line; the database applies it to the balances and refuses to go below zero."""
+    with guarded():
+        ctx.conn.execute("""insert into stock_moves(tenant_id,stock_item_id,location_id,batch,expires_on,qty,kind,note,job_id,created_by)
+                            values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                         (ctx.tenant_id, item_id, location_id, batch, expires_on, qty, kind, note, job_id, ctx.user_id))
 
 
-@r.post("/items/{item_id}/count")
-def count(item_id: UUID, body: CountIn, ctx: Ctx = Depends(write_ctx)):
-    """What was counted on the shelf replaces the figure."""
+def default_location(ctx: Ctx):
+    return ctx.conn.execute("select stock_default_location(%s) as id", (ctx.tenant_id,)).fetchone()["id"]
+
+
+def _location(ctx: Ctx, location_id: UUID | None):
+    if location_id is None:
+        return default_location(ctx)
+    if not ctx.conn.execute("select 1 from stock_locations where id=%s and tenant_id=%s", (location_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "no such location")
+    return location_id
+
+
+class LocationIn(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=60)
+
+
+@r.post("/locations")
+def add_location(body: LocationIn, ctx: Ctx = Depends(write_ctx)):
     require_perm(ctx, "manage_contacts")
-    it = item(ctx, item_id, lock=True)
-    ctx.conn.execute("update stock_items set on_hand=%s where id=%s", (body.on_hand, item_id))
-    audit(ctx, "stock_items", item_id, "stock counted", {"on_hand": it["on_hand"]}, {"on_hand": body.on_hand})
-    return reply(ctx, {"on_hand": body.on_hand})
+    default_location(ctx)  # the first place stays the default
+    with guarded():
+        lid = ctx.conn.execute("insert into stock_locations(tenant_id,name) values (%s,%s) returning id", (ctx.tenant_id, body.name.strip())).fetchone()["id"]
+    return reply(ctx, {"id": lid}, 201)
+
+
+class MoveIn(BaseModel, extra="forbid"):
+    action: Literal["receive", "use", "count", "transfer"]
+    qty: Decimal = Field(ge=0, max_digits=14, decimal_places=3)  # for 'count': what is on that shelf now
+    location_id: UUID | None = None
+    to_location_id: UUID | None = None
+    batch: str = Field("", max_length=60)
+    expires_on: date | None = None
+    note: str | None = Field(None, max_length=200)
+
+
+@r.post("/items/{item_id}/move")
+def move(item_id: UUID, body: MoveIn, ctx: Ctx = Depends(write_ctx)):
+    """Receive, use, count or transfer stock of one place and batch. Every change is a ledger line."""
+    require_perm(ctx, "manage_contacts")
+    item(ctx, item_id, lock=True)
+    loc, batch = _location(ctx, body.location_id), body.batch.strip()
+    lot = ctx.conn.execute("select qty, expires_on from stock_lots where stock_item_id=%s and location_id=%s and batch=%s", (item_id, loc, batch)).fetchone()
+    expires = body.expires_on or (lot and lot["expires_on"])
+    if body.action == "count":
+        if diff := body.qty - (lot["qty"] if lot else 0):
+            move_stock(ctx, item_id, loc, batch, diff, "count", body.note, expires)
+    elif not body.qty:
+        raise ApiError(422, "bad_qty", "the quantity must be above zero")
+    elif body.action == "transfer":
+        if body.to_location_id is None or (to := _location(ctx, body.to_location_id)) == loc:
+            raise ApiError(422, "bad_location", "choose a different place to move it to")
+        move_stock(ctx, item_id, loc, batch, -body.qty, "transfer", body.note)
+        move_stock(ctx, item_id, to, batch, body.qty, "transfer", body.note, expires)
+    else:
+        move_stock(ctx, item_id, loc, batch, body.qty if body.action == "receive" else -body.qty, body.action, body.note, expires)
+    return reply(ctx, {"on_hand": item(ctx, item_id)["on_hand"]})
+
+
+@r.get("/items/{item_id}/moves")
+def moves(item_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "manage_contacts")
+    item(ctx, item_id)
+    return reply(ctx, ctx.conn.execute("""select m.created_at, m.kind, m.qty, m.batch, m.note, l.name as location, u.name as by from stock_moves m
+                                          join stock_locations l on l.id = m.location_id left join users u on u.id = m.created_by
+                                          where m.tenant_id=%s and m.stock_item_id=%s order by m.created_at desc, m.id limit 50""", (ctx.tenant_id, item_id)).fetchall())
+
+
+def receive_into_stock(ctx: Ctx, spo_id, note: dict) -> None:
+    """Goods received against a supplier PO that came from a reorder go onto the shelf, the GRN number as the batch."""
+    links = {x["line_no"]: x for x in ctx.conn.execute("select line_no, stock_item_id, units_per from stock_reorders where chain_doc_id=%s and tenant_id=%s",
+                                                       (spo_id, ctx.tenant_id)).fetchall()}
+    for ln in note["lines"]:
+        if x := links.get(ln["src"]):
+            move_stock(ctx, x["stock_item_id"], default_location(ctx), note["doc_no"], (Decimal(ln["qty"]) * x["units_per"]).quantize(Decimal("0.001")), "receive")
 
 
 class Reorder(BaseModel, extra="forbid"):

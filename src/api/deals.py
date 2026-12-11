@@ -188,6 +188,8 @@ def receive(doc_id: UUID, body: Receive, ctx: Ctx = Depends(write_ctx)):
     got = chain.receive_lines(spo["lines"], left, [x.model_dump() for x in body.lines])
     note = make(ctx, "grn", deal_id=spo["deal_id"], parent=spo["id"], job_id=spo["job_id"], party_id=spo["party_id"], lines=got, ref=spo["doc_no"],
                 note=(body.note or "").strip() or None)
+    from .stock import receive_into_stock  # local: stock imports this module
+    receive_into_stock(ctx, doc_id, note)
     after = chain.receiving(spo["lines"], [n["lines"] for n in ctx.conn.execute("select lines from chain_docs where tenant_id=%s and parent_id=%s and kind='grn'", (ctx.tenant_id, doc_id)).fetchall()])
     status = "received" if all(Decimal(x["left"]) == 0 for x in after) else "partially_received"
     ctx.conn.execute("update chain_docs set status=%s where id=%s", (status, doc_id))

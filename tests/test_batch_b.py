@@ -42,6 +42,44 @@ def test_reorder_suggestion_becomes_a_draft_po_once(env):
     err(e.c.post(url, json={"vendor_id": v, "qty": 12}, headers=e.O), 409, "already_ordered")
     x = stock(e, iid)
     assert x["suggestion"] is None and x["open_po"]["doc_no"] == d["doc_no"] and x["open_po"]["expected_on"]
-    assert e.c.post(f"/api/stock/items/{iid}/count", json={"on_hand": -1}, headers=e.S).status_code == 422
-    assert e.c.post(f"/api/stock/items/{iid}/count", json={"on_hand": "2.5"}, headers=e.S).status_code == 200
-    assert D(stock(e, iid)["on_hand"]) == D("2.5")
+
+
+def move(e, iid, action, qty, status=200, **kw):
+    r = e.c.post(f"/api/stock/items/{iid}/move", json={"action": action, "qty": qty, **kw}, headers=e.S)
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_ledger_by_place_and_batch_never_goes_below_zero(env):
+    import psycopg
+    import pytest
+    from test_rfq import other_tenant
+    e = env
+    iid = new_item(e)
+    move(e, iid, "receive", "10", batch="A", expires_on="2027-01-31")
+    move(e, iid, "receive", "5", batch="B")
+    move(e, iid, "use", "11", 409, batch="A")
+    move(e, iid, "use", "1", 409, batch="nope")
+    place = e.c.post("/api/stock/locations", json={"name": "Workshop"}, headers=e.S).json()["id"]
+    move(e, iid, "transfer", "4", batch="A", to_location_id=place)
+    move(e, iid, "count", "2", batch="B")
+    x = stock(e, iid)
+    assert D(x["on_hand"]) == 12 and [(l["location"], l["batch"], D(l["qty"]), l["expires_on"]) for l in x["lots"]] == [
+        ("Main store", "A", D(6), "2027-01-31"), ("Workshop", "A", D(4), "2027-01-31"), ("Main store", "B", D(2), None)]
+    assert sum(D(m["qty"]) for m in e.c.get(f"/api/stock/items/{iid}/moves", headers=e.S).json()) == 12
+    assert e.c.post(f"/api/stock/items/{iid}/move", json={"action": "use", "qty": 1, "batch": "A"}, headers=other_tenant(e)).status_code == 404
+    with pytest.raises(psycopg.Error):
+        e.sql("update stock_moves set qty = 99")
+
+
+def test_goods_received_on_a_reorder_go_into_stock(env):
+    e = env
+    v = new_vendor(e)
+    iid = new_item(e, reorder_point=5, reorder_qty=8)
+    po = e.c.post(f"/api/stock/items/{iid}/reorder", json={"vendor_id": v, "qty": 8, "unit_price": "3.50"}, headers=e.O).json()["id"]
+    for to in ("pending_approval", "sent"):
+        assert e.c.post(f"/api/chain/{po}/transition", json={"to": to}, headers=e.O).status_code == 200
+    r = e.c.post(f"/api/chain/{po}/receive", json={"lines": [{"no": 1, "qty": 3}]}, headers=e.S)
+    assert r.status_code == 201, r.text
+    x = stock(e, iid)
+    assert D(x["on_hand"]) == 3 and x["lots"][0]["batch"] == r.json()["note"]["doc_no"] and x["open_po"]

@@ -11,22 +11,32 @@ const S = {
   add: { en: 'Add item', ms: 'Tambah item', zh: '添加物品', ta: 'பொருள் சேர்' }, key: { en: 'Cost-book key', ms: 'Kunci buku kos', zh: '成本簿代码', ta: 'செலவுப் புத்தகக் குறியீடு' },
   name: { en: 'Name', ms: 'Nama', zh: '名称', ta: 'பெயர்' }, uom: { en: 'Unit', ms: 'Unit', zh: '单位', ta: 'அலகு' },
   point: { en: 'Reorder at', ms: 'Pesan semula pada', zh: '补货点', ta: 'மறு ஆர்டர் அளவு' }, rqty: { en: 'Order quantity', ms: 'Kuantiti pesanan', zh: '订货量', ta: 'ஆர்டர் அளவு' },
-  onHand: { en: 'On hand', ms: 'Dalam simpanan', zh: '现有', ta: 'கையிருப்பு' }, counted: { en: 'Counted', ms: 'Kiraan', zh: '盘点数', ta: 'எண்ணியது' },
+  onHand: { en: 'On hand', ms: 'Dalam simpanan', zh: '现有', ta: 'கையிருப்பு' },
   save: { en: 'Save', ms: 'Simpan', zh: '保存', ta: 'சேமி' }, none: { en: 'No stock items yet.', ms: 'Belum ada item stok.', zh: '还没有库存物品。', ta: 'இருப்புப் பொருள் இல்லை.' },
   low: { en: 'Time to reorder', ms: 'Masa pesan semula', zh: '需要补货', ta: 'மறு ஆர்டர் நேரம்' }, onOrder: { en: 'On order', ms: 'Sudah dipesan', zh: '已下单', ta: 'ஆர்டரில்' },
   supplier: { en: 'Supplier', ms: 'Pembekal', zh: '供应商', ta: 'சப்ளையர்' }, price: { en: 'Unit price (RM)', ms: 'Harga seunit (RM)', zh: '单价 (RM)', ta: 'அலகு விலை (RM)' },
   approve: { en: 'Approve: draft purchase order', ms: 'Lulus: draf pesanan belian', zh: '批准：生成采购订单草稿', ta: 'ஒப்புதல்: கொள்முதல் ஆர்டர் வரைவு' },
   ownerOnly: { en: 'The owner approves reorders.', ms: 'Pemilik meluluskan pesanan semula.', zh: '补货需由老板批准。', ta: 'மறு ஆர்டரை உரிமையாளர் ஒப்புதல் செய்வார்.' },
   offer: { en: 'Best offer on file', ms: 'Tawaran terbaik dalam rekod', zh: '记录中的最优报价', ta: 'பதிவிலுள்ள சிறந்த விலை' },
+  receive: { en: 'Receive', ms: 'Terima', zh: '入库', ta: 'பெறு' }, use: { en: 'Use', ms: 'Guna', zh: '出库', ta: 'பயன்படுத்து' },
+  count: { en: 'Count', ms: 'Kira', zh: '盘点', ta: 'எண்ணு' }, transfer: { en: 'Transfer', ms: 'Pindah', zh: '调拨', ta: 'இடமாற்று' },
+  action: { en: 'Action', ms: 'Tindakan', zh: '操作', ta: 'செயல்' }, qty: { en: 'Quantity', ms: 'Kuantiti', zh: '数量', ta: 'அளவு' },
+  place: { en: 'Place', ms: 'Tempat', zh: '库位', ta: 'இடம்' }, toPlace: { en: 'Move to', ms: 'Pindah ke', zh: '移至', ta: 'எங்கு' }, batch: { en: 'Batch', ms: 'Kelompok', zh: '批次', ta: 'தொகுதி' },
+  expires: { en: 'Expires', ms: 'Luput', zh: '到期日', ta: 'காலாவதி' }, expired: { en: 'Expired', ms: 'Sudah luput', zh: '已过期', ta: 'காலாவதியானது' },
+  soon: { en: 'Expires soon', ms: 'Hampir luput', zh: '即将过期', ta: 'விரைவில் காலாவதி' }, history: { en: 'History', ms: 'Sejarah', zh: '记录', ta: 'வரலாறு' },
+  newPlace: { en: 'New storage place', ms: 'Tempat simpanan baharu', zh: '新增库位', ta: 'புதிய சேமிப்பிடம்' }, bom: { en: 'Used on a job', ms: 'Diguna untuk kerja', zh: '工单领料', ta: 'வேலைக்கு பயன்பட்டது' },
   days: { en: 'days to arrive', ms: 'hari untuk tiba', zh: '天到货', ta: 'நாட்களில் வரும்' },
 } satisfies Record<string, Text>
 
 export interface StockItem {
   id: string; item_key: string; name: string; uom: string; on_hand: string; available: string; reorder_point: string | null; reorder_qty: string | null
+  lots: Lot[]
   open_po: { id: string; doc_no: string; status: string; expected_on: string | null } | null
   suggestion: { qty: string; offer: { vendor_id: string; vendor: string; packs: number; pack_label: string; pack_price: string; lead_days: number } | null } | null
 }
-interface Overview { items: StockItem[]; known_keys: { item_key: string; uom: string }[]; vendors: { id: string; name: string }[] }
+interface Lot { location_id: string; location: string; batch: string; expires_on: string | null; qty: string }
+interface Place { id: string; name: string }
+interface Overview { locations: Place[]; today: string; items: StockItem[]; known_keys: { item_key: string; uom: string }[]; vendors: { id: string; name: string }[] }
 const n = (x: string | null | undefined) => (x == null ? '' : String(Number(x)))
 const blank = { item_key: '', name: '', uom: 'pcs', reorder_point: '', reorder_qty: '' }
 
@@ -51,14 +61,53 @@ export function StockView({ owner }: { owner: boolean }) {
         {field('reorder_point', t(S.point), { type: 'number', min: 0, step: 'any' })}{field('reorder_qty', t(S.rqty), { type: 'number', min: 0.001, step: 'any' })}
         <button type="submit" className="btn">{t(S.add)}</button>
       </form>
+      <form className="mb-4 flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); const form = e.currentTarget; void go(api('POST', '/stock/locations', { name: new FormData(form).get('name') }).then(() => form.reset())) }}>
+        <label className="grid gap-1 text-sm"><span>{t(S.newPlace)}</span><input className="input w-40" name="name" required maxLength={60} /></label>
+        <button type="submit" className="btn">{t(S.save)}</button>
+      </form>
       <Async s={s}>{s.data && (s.data.items.length === 0 ? <p className="text-muted">{t(S.none)}</p> :
-        <ul className="grid gap-3">{s.data.items.map(x => <Row key={x.id} x={x} vendors={s.data!.vendors} owner={owner} go={go} />)}</ul>)}</Async>
+        <ul className="grid gap-3">{s.data.items.map(x => <Row key={x.id} x={x} vendors={s.data!.vendors} places={s.data!.locations} today={s.data!.today} owner={owner} go={go} />)}</ul>)}</Async>
     </>
   )
 }
 
-function Row({ x, vendors, owner, go }: { x: StockItem; vendors: Overview['vendors']; owner: boolean; go: (p: Promise<unknown>) => Promise<unknown> }) {
-  const [count, setCount] = useState('')
+const ACTIONS = ['receive', 'use', 'count', 'transfer'] as const
+const noMove = { action: 'receive' as (typeof ACTIONS)[number], qty: '', location_id: '', to_location_id: '', batch: '', expires_on: '' }
+
+function Movements({ x, places, today, go }: { x: StockItem; places: Place[]; today: string; go: (p: Promise<unknown>) => Promise<unknown> }) {
+  const [m, setM] = useState(noMove)
+  const [open, setOpen] = useState(false)
+  const set = (k: keyof typeof noMove) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setM({ ...m, [k]: e.target.value })
+  const soon = new Date(Date.parse(today) + 30 * 86_400_000).toISOString().slice(0, 10)
+  const select = (k: 'location_id' | 'to_location_id', label: string) => (
+    <label className="grid gap-1 text-sm"><span>{label}</span><select className="input" value={m[k]} onChange={set(k)} required={k === 'to_location_id'}>
+      <option value="">{k === 'location_id' ? places[0]?.name ?? '-' : '-'}</option>{places.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>)
+  return (
+    <>
+      {x.lots.length > 0 && <ul className="grid gap-1 text-sm">{x.lots.map(l => <li key={l.location_id + l.batch} className="flex flex-wrap gap-2">
+        <span>{l.location}</span>{l.batch && <span>{t(S.batch)} {l.batch}</span>}<span className="tabular-nums">{n(l.qty)} {x.uom}</span>
+        {l.expires_on && <span className={l.expires_on <= soon ? 'font-semibold' : 'text-muted'}>{t(l.expires_on < today ? S.expired : l.expires_on <= soon ? S.soon : S.expires)}: {l.expires_on}</span>}</li>)}</ul>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/stock/items/${x.id}/move`, { ...m, location_id: m.location_id || null, to_location_id: m.to_location_id || null, expires_on: m.expires_on || null }).then(() => setM(noMove))) }}>
+        <label className="grid gap-1 text-sm"><span>{t(S.action)}</span><select className="input" value={m.action} onChange={set('action')}>{ACTIONS.map(a => <option key={a} value={a}>{t(S[a])}</option>)}</select></label>
+        <label className="grid gap-1 text-sm"><span>{t(S.qty)}</span><input className="input w-28" type="number" min={0} step="any" required value={m.qty} onChange={set('qty')} /></label>
+        {select('location_id', t(S.place))}{m.action === 'transfer' && select('to_location_id', t(S.toPlace))}
+        <label className="grid gap-1 text-sm"><span>{t(S.batch)}</span><input className="input w-32" maxLength={60} value={m.batch} onChange={set('batch')} /></label>
+        {(m.action === 'receive' || m.action === 'count') && <label className="grid gap-1 text-sm"><span>{t(S.expires)}</span><input className="input" type="date" value={m.expires_on} onChange={set('expires_on')} /></label>}
+        <button type="submit" className="btn">{t(S.save)}</button>
+        <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(S.history)}</button>
+      </form>
+      {open && <History id={x.id} uom={x.uom} stamp={x.on_hand} />}
+    </>
+  )
+}
+
+function History({ id, uom, stamp }: { id: string; uom: string; stamp: string }) {
+  const s = useFetch<{ created_at: string; kind: (typeof ACTIONS)[number] | 'bom'; qty: string; batch: string; location: string; by: string | null }[]>(`/stock/items/${id}/moves?v=${stamp}`)
+  return <Async s={s}><ul className="grid gap-1 text-sm">{s.data?.map((h, i) => <li key={i} className="flex flex-wrap gap-2"><span className="tabular-nums">{h.created_at.slice(0, 10)}</span>
+    <span>{t(S[h.kind])}</span><span className="tabular-nums">{n(h.qty)} {uom}</span><span className="text-muted">{h.location} {h.batch} {h.by}</span></li>)}</ul></Async>
+}
+
+function Row({ x, vendors, places, today, owner, go }: { x: StockItem; vendors: Overview['vendors']; places: Place[]; today: string; owner: boolean; go: (p: Promise<unknown>) => Promise<unknown> }) {
   const [point, setPoint] = useState(n(x.reorder_point))
   const [rqty, setRqty] = useState(n(x.reorder_qty))
   const o = x.suggestion?.offer
@@ -75,9 +124,8 @@ function Row({ x, vendors, owner, go }: { x: StockItem; vendors: Overview['vendo
         <span className="tabular-nums">{t(S.onHand)}: {n(x.on_hand)} {x.uom}</span>
         {x.open_po && <a className="text-sm underline" href="#/buying">{t(S.onOrder)}: {x.open_po.doc_no}</a>}
       </div>
+      <Movements x={x} places={places} today={today} go={go} />
       <div className="flex flex-wrap items-end gap-2">
-        <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/stock/items/${x.id}/count`, { on_hand: count }).then(() => setCount(''))) }}>
-          {input(t(S.counted), count, setCount, { required: true })}<button type="submit" className="btn">{t(S.save)}</button></form>
         <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); void go(api('PUT', `/stock/items/${x.id}`, { name: x.name, reorder_point: point || null, reorder_qty: rqty || null })) }}>
           {input(t(S.point), point, setPoint)}{input(t(S.rqty), rqty, setRqty)}<button type="submit" className="btn">{t(S.save)}</button></form>
       </div>

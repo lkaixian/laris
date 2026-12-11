@@ -104,3 +104,24 @@ def test_receipt_photo_proposes_a_cost_and_records_nothing(env):
     r = up(b"\x89PNG\r\n\x1a\n0000", e.O)
     assert r.json() == {"amount": "45.90", "spent_on": "2026-12-01", "note": "Kedai ABC", "category": "other"}, r.text
     assert e.sql("select count(*) n from expenses")[0]["n"] == 0
+
+
+def test_a_large_quote_needs_each_sign_off_and_a_delegate_can_give_one(env):
+    from test_batch_b import quote, status
+    e = env
+    e.stock_costs()
+    doc = quote(e)
+    levels = {"levels": [{"min_total": "1.00", "user_id": e.owner}, {"min_total": "999999.00", "user_id": e.staff}]}
+    assert e.c.put("/api/settings/approval-levels", json=levels, headers=e.S).status_code == 403
+    assert e.c.put("/api/settings/approval-levels", json=levels, headers=e.O).status_code == 200
+    r = e.c.post(f"/api/documents/{doc}/transition", json={"to": "approved"}, headers=e.O)
+    assert r.status_code == 403 and "sign-off" in r.text, r.text
+    assert e.c.post(f"/api/documents/{doc}/signoff", headers=e.S).status_code == 409  # staff sits at level 2 only
+    today = str(date.today())
+    assert e.c.post("/api/approval-delegations", json={"to_user": e.staff, "starts_on": today, "ends_on": today}, headers=e.O).status_code == 201
+    assert [p["level"] for p in e.c.get("/api/approvals/setup", headers=e.S).json()["pending"]] == [1]
+    assert e.c.post(f"/api/documents/{doc}/signoff", headers=e.S).status_code == 201
+    e.sql("update document_lines set qty = qty + 1 where document_id=%s and not is_header", (doc,))
+    assert e.sql("select count(*) n from document_signoffs")[0]["n"] == 0  # a changed quote is signed again
+    assert e.c.post(f"/api/documents/{doc}/signoff", headers=e.O).status_code == 201
+    status(e, doc, "approved")

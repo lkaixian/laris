@@ -69,7 +69,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Cash flow forecast (7)
 - [x] Job profitability, quoted vs actual (7)
 - [x] Expense capture by receipt photo (7)
-- [ ] Multi-level approvals and delegation (10)
+- [x] Multi-level approvals and delegation (10)
 - [ ] Installable PWA with offline shell (10)
 - [ ] Scheduled PDF reports to the owner (11)
 - [ ] Price list import wizard (12)

@@ -26,10 +26,61 @@ CREATE UNIQUE INDEX IF NOT EXISTS jobs_recurring_once ON jobs (recurring_id, rec
 -- A running cost may belong to one order, so quoted can be compared with actual.
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS job_id uuid REFERENCES jobs;
 
+-- Multi-level approval of quotations: levels the owner sets (by amount), each signed by its person or their delegate before the owner can approve.
+-- The owner's own approval and its database guard are unchanged; this only adds steps in front of it.
+CREATE TABLE IF NOT EXISTS approval_levels (
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  level int NOT NULL CHECK (level BETWEEN 1 AND 3),
+  min_total numeric(14,2) NOT NULL CHECK (min_total >= 0),
+  user_id uuid NOT NULL REFERENCES users,
+  PRIMARY KEY (tenant_id, level)
+);
+CREATE TABLE IF NOT EXISTS approval_delegations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  from_user uuid NOT NULL REFERENCES users,
+  to_user uuid NOT NULL REFERENCES users,
+  starts_on date NOT NULL,
+  ends_on date NOT NULL CHECK (ends_on >= starts_on),
+  CHECK (from_user <> to_user)
+);
+CREATE TABLE IF NOT EXISTS document_signoffs (
+  document_id uuid NOT NULL REFERENCES documents ON DELETE CASCADE,
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  level int NOT NULL,
+  user_id uuid NOT NULL REFERENCES users,
+  for_user uuid NOT NULL REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (document_id, level)
+);
+CREATE OR REPLACE FUNCTION quote_total(doc uuid) RETURNS numeric LANGUAGE sql STABLE AS $$
+  SELECT coalesce(sum(round(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100), 2)), 0) FROM document_lines WHERE document_id = doc AND NOT is_header $$;
+CREATE OR REPLACE FUNCTION signoffs_required() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE missing int;
+BEGIN
+  SELECT min(a.level) INTO missing FROM approval_levels a
+   WHERE a.tenant_id = NEW.tenant_id AND a.min_total <= quote_total(NEW.id)
+     AND NOT EXISTS (SELECT 1 FROM document_signoffs s WHERE s.document_id = NEW.id AND s.level = a.level);
+  IF missing IS NOT NULL THEN RAISE EXCEPTION 'approval needs the level % sign-off first', missing; END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS documents_signoffs ON documents;
+CREATE TRIGGER documents_signoffs BEFORE UPDATE OF status ON documents FOR EACH ROW
+  WHEN (NEW.status = 'approved' AND OLD.status <> 'approved' AND NEW.direction = 'out' AND NEW.kind = 'quotation') EXECUTE FUNCTION signoffs_required();
+-- A changed line is a different quote: its sign-offs are taken again.
+CREATE OR REPLACE FUNCTION signoffs_reset() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM document_signoffs WHERE document_id = coalesce(NEW.document_id, OLD.document_id);
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS document_lines_signoffs ON document_lines;
+CREATE TRIGGER document_lines_signoffs AFTER INSERT OR DELETE OR UPDATE OF qty, unit_price, discount_pct, description ON document_lines
+  FOR EACH ROW EXECUTE FUNCTION signoffs_reset();
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['recurring_invoices'] LOOP
+  FOREACH t IN ARRAY ARRAY['recurring_invoices','approval_levels','approval_delegations','document_signoffs'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

@@ -5,6 +5,8 @@ import { useToast } from './Toast'
 import { LANGS, locale, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { LinkCard } from './PortalCards'
+import { ShopBuilder } from './ShopBuilder'
+import type { ShopBlock, ShopColors, ShopData } from './ShopBuilder'
 
 // The customer's pages behind a secret link, outside the shell with no sign-in (src/api/customer.py), and the business's cards for them.
 const S = {
@@ -58,14 +60,14 @@ const S = {
   inShop: { en: 'Show on public storefront', ms: 'Papar di kedai awam', zh: '在公开店面展示', ta: 'பொது அங்காடியில் காட்டு' },
 } satisfies Record<string, Text>
 
-const Shell = ({ title, children }: { title: Text; children: React.ReactNode }) => {
+const Shell = ({ title, colors, children }: { title: Text; colors?: ShopColors | null; children: React.ReactNode }) => {
   const [lang] = useLang()
   return (
-    <main className="mx-auto grid max-w-2xl gap-4 p-4">
+    <div className="min-h-dvh" style={colors ? { background: colors.background, color: colors.text } : undefined}><main className="mx-auto grid max-w-2xl gap-4 p-4">
       <nav className="flex justify-end gap-1">{LANGS.map(([code, name]) => <button key={code} type="button" className="btn" aria-pressed={lang === code} onClick={() => setLang(code)}>{name}</button>)}</nav>
       <h1 className="text-2xl font-semibold">{t(title)}</h1>
       {children}
-    </main>
+    </main></div>
   )
 }
 
@@ -284,19 +286,36 @@ export function LoyaltyRulesCard() {
 
 export function ShopPage({ token }: { token: string }) {
   const base = `/public/shop/${encodeURIComponent(token)}`
-  const { v, state } = usePublic<{ business: string; enquiry_url: string | null; items: { id: string; description: string; sizes: string[]; category: string | null }[] }>(base)
+  const { v, state } = usePublic<{ business: string; enquiry_url: string | null; colors: ShopColors | null; blocks: ShopBlock[]; logo_url: string | null; banner: string | null
+    items: { id: string; description: string; sizes: string[]; category: string | null }[] }>(base)
+  // The business's own colours replace the app's card and muted styles, which could be unreadable on them. Text is only ever rendered as text.
+  const c = v?.colors
+  const card = c ? 'grid content-start gap-2 rounded-ui border p-3' : 'card grid content-start gap-2'
+  const muted = c ? 'text-sm' : 'text-muted text-sm'
+  const blocks: ShopBlock[] = v?.blocks.length ? v.blocks : [{ type: 'products', title: '', category: null }]
   return (
-    <Shell title={S.shop}>
+    <Shell title={S.shop} colors={c}>
       {state}
       {v && <>
+        {v.logo_url && <img src={v.logo_url} alt="" className="max-h-20 max-w-48 object-contain" />}
         <p><b>{v.business}</b></p>
-        {v.items.length === 0 && <p className="text-muted">{t(S.noItems)}</p>}
-        <ul className="grid gap-3 sm:grid-cols-2">{v.items.map(x => <li key={x.id} className="card grid content-start gap-2">
-          <img src={`/api${base}/image/${x.id}`} alt={x.description} loading="lazy" className="max-h-48 w-full object-contain" />
-          <h2 className="font-semibold">{x.description}</h2>
-          {(x.category || x.sizes.length > 0) && <p className="text-muted text-sm">{[x.category, x.sizes.join(', ')].filter(Boolean).join(' · ')}</p>}
-          {v.enquiry_url && <a className="btn" href={`${v.enquiry_url}?about=${encodeURIComponent(x.description.slice(0, 200))}`}>{t(S.ask)}</a>}
-        </li>)}</ul>
+        {blocks.map((b, i) => {
+          if (b.type === 'heading') return <h2 key={i} className="text-xl font-semibold break-words">{b.text}</h2>
+          if (b.type === 'text') return <p key={i} className="whitespace-pre-line break-words">{b.text}</p>
+          if (b.type === 'banner') return v.banner && <img key={i} src={v.banner} alt={v.business} className="w-full rounded-ui object-cover" />
+          const items = v.items.filter(x => !b.category || x.category === b.category)
+          return <section key={i} className="grid gap-3" aria-label={b.title || t(S.shop)}>
+            {b.title && <h2 className="text-lg font-semibold">{b.title}</h2>}
+            {items.length === 0 && <p className={muted}>{t(S.noItems)}</p>}
+            <ul className="grid gap-3 sm:grid-cols-2">{items.map(x => <li key={x.id} className={card}>
+              <img src={`/api${base}/image/${x.id}`} alt={x.description} loading="lazy" className="max-h-48 w-full object-contain" />
+              <h3 className="font-semibold">{x.description}</h3>
+              {(x.category || x.sizes.length > 0) && <p className={muted}>{[x.category, x.sizes.join(', ')].filter(Boolean).join(' · ')}</p>}
+              {v.enquiry_url && <a className={c ? 'rounded-ui px-4 py-2 text-center font-semibold' : 'btn'} style={c ? { background: c.accent, color: c.background } : undefined}
+                href={`${v.enquiry_url}?about=${encodeURIComponent(x.description.slice(0, 200))}`}>{t(S.ask)}</a>}
+            </li>)}</ul>
+          </section>
+        })}
       </>}
     </Shell>
   )
@@ -304,7 +323,7 @@ export function ShopPage({ token }: { token: string }) {
 
 export function ShopCard() {
   useLang()
-  const s = useFetch<{ enabled: boolean; path: string | null; items: number; web_form: boolean }>('/shop')
+  const s = useFetch<ShopData>('/shop')
   const toast = useToast()
   return (
     <section className="card mt-4 grid gap-3" aria-label={t(S.store)}>
@@ -313,6 +332,7 @@ export function ShopCard() {
         {s.data.path && <input className="input" readOnly value={location.origin + s.data.path} aria-label={t(S.store)} onFocus={e => e.target.select()} />}
         <p className="text-sm">{t(S.shownN)}: {s.data.items}</p>
         <div><button type="button" className="btn" onClick={() => void api('PUT', '/settings/shop', { enabled: !s.data!.enabled }).then(s.reload).catch(x => toast(msg(x)))}>{t(s.data.enabled ? S.storeOff : S.storeOn)}</button></div>
+        <ShopBuilder data={s.data} onSaved={s.reload} />
       </>}</Async>
     </section>
   )

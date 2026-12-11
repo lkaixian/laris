@@ -6,16 +6,20 @@ import secrets
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
+from typing import Annotated, Literal
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import auth, db, pipeline
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
+from .routes import logo_ok
 
 r = APIRouter(prefix="/api")
 log = logging.getLogger("laris")
@@ -266,8 +270,10 @@ def _by_slug(request: Request, col: str, token: str, write: bool = False):
     ip = auth.client_ip(request)
     throttle(f"slug{'w' if write else ''}:{ip}", 10 if write else 60, 3600 if write else 600, "Too many requests. Try again later.")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
-        t = c.execute(f"select id, coalesce(display_name, name) as business, web_form_token from tenants where {col}=%s",
-                      (token,)).fetchone() if len(token) <= 64 else None
+        find = "select id, coalesce(display_name, name) as business, web_form_token from tenants where "
+        t = c.execute(find + f"{col}=%s", (token,)).fetchone() if len(token) <= 64 else None
+        if not t and col == "shop_token" and len(token) <= 64:  # the chosen address works only while the storefront is on
+            t = c.execute(find + "shop_slug=%s and shop_token is not null", (token,)).fetchone()
         if not t:
             raise ApiError(404, "not_found", "This page is not available.")
         c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
@@ -473,9 +479,12 @@ SHOWN = "i.in_shop and i.status='confirmed'"
 
 
 def _shop(ctx: Ctx) -> dict:
-    t = ctx.conn.execute("select shop_token, web_form_token is not null as web_form from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    t = ctx.conn.execute("select shop_token, shop_slug, shop_banner, shop_page, web_form_token is not null as web_form from tenants where id=%s",
+                         (ctx.tenant_id,)).fetchone()
     n = ctx.conn.execute(f"select count(*) as n from listing_items i where i.tenant_id=%s and {SHOWN}", (ctx.tenant_id,)).fetchone()["n"]
-    return {"enabled": bool(t["shop_token"]), "path": f"/#/shop/{t['shop_token']}" if t["shop_token"] else None, "items": n, "web_form": t["web_form"]}
+    cats = [x["category"] for x in ctx.conn.execute(f"select distinct i.category from listing_items i where i.tenant_id=%s and {SHOWN} and i.category is not null order by 1", (ctx.tenant_id,))]
+    return {"enabled": bool(t["shop_token"]), "path": f"/#/shop/{t['shop_slug'] or t['shop_token']}" if t["shop_token"] else None, "items": n, "web_form": t["web_form"],
+            "slug": t["shop_slug"], "banner": t["shop_banner"], "page": {**NO_PAGE, **(t["shop_page"] or {})}, "categories": cats}
 
 
 @r.get("/shop")
@@ -490,6 +499,75 @@ def set_shop(body: Switch, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("update tenants set shop_token = case when %s then coalesce(shop_token, %s) end where id=%s",
                      (body.enabled, secrets.token_urlsafe(16), ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, f"public storefront switched {'on' if body.enabled else 'off'}")
+    return reply(ctx, _shop(ctx))
+
+
+# ---- the page builder: data only. Text is shown as text, block types and colour format are fixed, the picture is sniffed and capped ----
+NO_PAGE = {"show_logo": False, "colors": None, "blocks": []}
+MAX_BANNER = 500_000
+Colour = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+class Colours(BaseModel, extra="forbid"):
+    background: Colour
+    text: Colour
+    accent: Colour  # buttons: this colour behind background-coloured words
+
+
+class Heading(BaseModel, extra="forbid"):
+    type: Literal["heading"]
+    text: str = Field(min_length=1, max_length=120)
+
+
+class Para(BaseModel, extra="forbid"):
+    type: Literal["text"]
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class BannerBlock(BaseModel, extra="forbid"):
+    type: Literal["banner"]
+
+
+class Products(BaseModel, extra="forbid"):
+    type: Literal["products"]
+    title: str = Field("", max_length=120)
+    category: str | None = Field(None, max_length=200)  # null = every product shown on the storefront
+
+
+class ShopPageIn(BaseModel, extra="forbid"):
+    slug: str | None = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
+    show_logo: bool
+    colors: Colours | None
+    blocks: list[Annotated[Heading | Para | BannerBlock | Products, Field(discriminator="type")]] = Field(max_length=20)
+    banner: str | None = None  # left out = keep the picture; null = remove it
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG 2 contrast ratio of two #rrggbb colours."""
+    def lum(h: str) -> float:
+        rgb = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        return sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), rgb))
+    lo, hi = sorted((lum(a), lum(b)))
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@r.put("/settings/shop-page")
+def set_shop_page(body: ShopPageIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if body.colors and min(contrast(body.colors.text, body.colors.background), contrast(body.colors.accent, body.colors.background)) < 4.5:
+        raise ApiError(422, "low_contrast", "the text and button colours must each stand out from the background (contrast at least 4.5 to 1)")
+    banner = ctx.conn.execute("select shop_banner from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()["shop_banner"]
+    if "banner" in body.model_fields_set:
+        banner = logo_ok(body.banner, MAX_BANNER, "banner") if body.banner else None
+    n = sum(b.type == "banner" for b in body.blocks)
+    if n > 1 or (n and not banner):
+        raise ApiError(422, "bad_banner", "add a banner picture first, and place it only once")
+    page = body.model_dump(include={"show_logo", "colors", "blocks"})
+    try:
+        ctx.conn.execute("update tenants set shop_slug=%s, shop_banner=%s, shop_page=%s where id=%s", (body.slug, banner, Jsonb(page), ctx.tenant_id))
+    except psycopg.errors.UniqueViolation:
+        raise ApiError(409, "slug_taken", "That address is already taken. Choose another.")
+    audit(ctx, "tenants", ctx.tenant_id, "storefront page changed")
     return reply(ctx, _shop(ctx))
 
 
@@ -512,7 +590,11 @@ def public_shop(token: str, request: Request):
     with _by_slug(request, "shop_token", token) as (c, t):
         items = c.execute(f"""select i.id, i.description, i.sizes, i.category from listing_items i where i.tenant_id=%s and {SHOWN}
                               order by i.category nulls last, i.description limit 200""", (t["id"],)).fetchall()
-    return JR({"business": t["business"], "items": items,
+        s = c.execute("select shop_page, shop_banner, logo_data_url from tenants where id=%s", (t["id"],)).fetchone()
+    page = {**NO_PAGE, **(s["shop_page"] or {})}
+    return JR({"business": t["business"], "items": items, "colors": page["colors"], "blocks": page["blocks"],
+               "logo_url": s["logo_data_url"] if page["show_logo"] else None,
+               "banner": s["shop_banner"] if any(b["type"] == "banner" for b in page["blocks"]) else None,
                "enquiry_url": f"/api/public/enquire/{t['web_form_token']}" if t["web_form_token"] else None})
 
 

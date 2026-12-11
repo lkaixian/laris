@@ -7,7 +7,7 @@ Rule for all of it: settings and building blocks stored as data. No custom HTML,
 
 ## In order
 - [x] Home screen: choose and order cards, per role
-- [ ] Storefront page builder: logo, colours, banner, text and product blocks, ordering, own slug; images size-checked, text escaped, contrast checked
+- [x] Storefront page builder: logo, colours, banner, text and product blocks, ordering, own slug; images size-checked, text escaped, contrast checked
 - [ ] Loyalty rules: earn per RM / per order / bonus items, tiers, expiry, rewards catalogue
 - [ ] Review what batch D's workflow rules and white-label already cover, and fill the gaps in pricing and discount settings
 

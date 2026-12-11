@@ -210,6 +210,7 @@ REQ = {
     ("PUT", "/api/settings/booking"): {"json": {"enabled": True}},
     ("PUT", "/api/roles/{rid}/home-layout"): {"json": {"layout": None}},
     ("PUT", "/api/settings/shop"): {"json": {"enabled": True}},
+    ("PUT", "/api/settings/shop-page"): {"json": {"slug": None, "show_logo": False, "colors": None, "blocks": []}},
     ("PUT", "/api/route"): {"json": {"job_ids": []}},
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},

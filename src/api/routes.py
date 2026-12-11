@@ -386,10 +386,10 @@ SEL = ", ".join("coalesce(display_name, name) as display_name" if k == "display_
 MAX_LOGO = 200_000  # decoded bytes
 
 
-def logo_ok(v: str) -> str:
-    """A data URL for a real PNG, JPEG or WebP of at most MAX_LOGO bytes, rebuilt from what the bytes are (not what the client says)."""
-    if len(v) > MAX_LOGO * 4 // 3 + 100:
-        raise ApiError(413, "too_large", "logo over 200 KB")
+def logo_ok(v: str, limit: int = MAX_LOGO, what: str = "logo") -> str:
+    """A data URL for a real PNG, JPEG or WebP of at most `limit` bytes, rebuilt from what the bytes are (not what the client says)."""
+    if len(v) > limit * 4 // 3 + 100:
+        raise ApiError(413, "too_large", f"{what} over {limit // 1000} KB")
     m = re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", v)
     try:
         data = base64.b64decode(m.group(1), validate=True) if m else b""
@@ -397,9 +397,9 @@ def logo_ok(v: str) -> str:
         data = b""
     mime = next((m for sig, m in MAGIC if data.startswith(sig)), None)
     if mime not in ("image/png", "image/jpeg", "image/webp") or (mime == "image/webp" and data[8:12] != b"WEBP"):  # also refuses svg, which can carry script
-        raise ApiError(415, "unsupported_media", "logo must be a PNG, JPEG or WebP image")
-    if len(data) > MAX_LOGO:
-        raise ApiError(413, "too_large", "logo over 200 KB")
+        raise ApiError(415, "unsupported_media", f"{what} must be a PNG, JPEG or WebP image")
+    if len(data) > limit:
+        raise ApiError(413, "too_large", f"{what} over {limit // 1000} KB")
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
 

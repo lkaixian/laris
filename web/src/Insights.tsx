@@ -12,6 +12,9 @@ const S = {
   title: { en: 'Performance', ms: 'Prestasi', zh: '经营表现', ta: 'செயல்திறன்' },
   desc: { en: 'Worked out from your records by fixed rules.', ms: 'Dikira daripada rekod anda dengan peraturan tetap.', zh: '按固定规则从您的记录计算。', ta: 'உங்கள் பதிவுகளிலிருந்து நிலையான விதிகளால் கணக்கிடப்பட்டது.' },
   demo: { en: 'Not available in the demo.', ms: 'Tiada dalam demo.', zh: '演示版不提供。', ta: 'டெமோவில் இல்லை.' },
+  answered: { en: 'Enquiries answered', ms: 'Pertanyaan dijawab', zh: '已回复咨询', ta: 'பதிலளித்த விசாரணைகள்' },
+  firstAnswer: { en: 'First answer (avg)', ms: 'Jawapan pertama (purata)', zh: '首次回复（平均）', ta: 'முதல் பதில் (சராசரி)' },
+  quotesWon: { en: 'Quotes won', ms: 'Sebut harga dimenangi', zh: '成交报价', ta: 'வென்ற மேற்கோள்கள்' },
   staff: { en: 'Staff, last 30 days', ms: 'Kakitangan, 30 hari lepas', zh: '员工（最近 30 天）', ta: 'ஊழியர்கள், கடந்த 30 நாள்' },
   person: { en: 'Person', ms: 'Orang', zh: '人员', ta: 'நபர்' }, done: { en: 'Jobs done', ms: 'Kerja siap', zh: '完成工作', ta: 'முடித்த வேலை' },
   onTime: { en: 'On time', ms: 'Tepat masa', zh: '按时', ta: 'நேரத்தில்' }, open: { en: 'Open', ms: 'Belum siap', zh: '未完成', ta: 'நிலுவை' }, overdue: { en: 'Overdue', ms: 'Lewat', zh: '逾期', ta: 'தாமதம்' },
@@ -168,12 +171,14 @@ function Health() {
 }
 
 function Staff() {
-  const s = useFetch<{ people: { id: string; name: string; done: number; done_with_due: number; on_time: number; open: number; overdue: number }[] }>('/insights/staff')
+  const s = useFetch<{ people: { id: string; name: string; done: number; done_with_due: number; on_time: number; open: number; overdue: number; enquiries_answered?: number; first_answer_minutes?: number | null; quotes_sent?: number; quotes_won?: number }[] }>('/insights/staff')
   return (
     <section className="card mb-4 grid gap-3" aria-label={t(S.staff)}>
       <h2 className="text-lg font-semibold">{t(S.staff)}</h2>
-      <Async s={s} shape="table">{s.data && <Table label={t(S.staff)} head={[t(S.person), t(S.done), t(S.onTime), t(S.open), t(S.overdue)]}
-        rows={s.data.people.map(p => [p.name, p.done, p.done_with_due ? `${p.on_time}/${p.done_with_due}` : '-', p.open, p.overdue])} />}</Async>
+      <Async s={s} shape="table">{s.data && <Table label={t(S.staff)} head={[t(S.person), t(S.done), t(S.onTime), t(S.open), t(S.overdue), t(S.answered), t(S.firstAnswer), t(S.quotesWon)]}
+        rows={s.data.people.map(p => [p.name, p.done, p.done_with_due ? `${p.on_time}/${p.done_with_due}` : '-', p.open, p.overdue, p.enquiries_answered ?? 0,
+          p.first_answer_minutes == null ? '-' : p.first_answer_minutes < 60 ? `${p.first_answer_minutes}m` : `${Math.floor(p.first_answer_minutes / 60)}h ${p.first_answer_minutes % 60}m`,
+          p.quotes_sent ? `${p.quotes_won ?? 0}/${p.quotes_sent}` : '-'])} />}</Async>
     </section>
   )
 }

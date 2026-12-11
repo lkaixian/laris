@@ -19,7 +19,8 @@ KL = "(%s at time zone 'Asia/Kuala_Lumpur')::date"
 
 @r.get("/insights/staff")
 def staff(days: int = Query(30, ge=1, le=365), ctx: Ctx = Depends(read_ctx)):
-    """Jobs per active person: finished in the last `days` (and how many by their due date), still open and overdue now. Owner only: it is about people."""
+    """Per active person: jobs finished in the last `days` (and how many by their due date), still open and overdue now; enquiries they answered and how long the
+    first answer took; quotes they created that were sent, and how many of those became an order. Owner only: it is about people."""
     require_owner(ctx)
     today = pipeline.today_my()
     done = f"j.status = 'done' and {KL % 'j.done_at'} > %(since)s"
@@ -33,6 +34,19 @@ def staff(days: int = Query(30, ge=1, le=365), ctx: Ctx = Depends(read_ctx)):
             from users u left join jobs j on j.assignee_id = u.id and j.tenant_id = u.tenant_id
             where u.tenant_id = %(t)s and u.active group by u.id, u.name order by done desc, u.name""",
         {"t": ctx.tenant_id, "today": today, "since": today - timedelta(days=days)}).fetchall()
+    since = today - timedelta(days=days)
+    answered = {x["uid"]: x for x in ctx.conn.execute(
+        f"""select e.assigned_to as uid, count(*) as n, round(avg(greatest(0, extract(epoch from (e.responded_at - e.created_at)) / 60)))::int as avg_minutes
+            from enquiries e where e.tenant_id=%s and e.assigned_to is not null and e.responded_at is not null and {KL % 'e.responded_at'} > %s
+            group by e.assigned_to""", (ctx.tenant_id, since)).fetchall()}
+    quotes = {x["uid"]: x for x in ctx.conn.execute(
+        f"""select d.created_by as uid, count(*) as sent, count(*) filter (where exists (select 1 from jobs j where j.quote_id = d.id)) as won
+            from documents d where d.tenant_id=%s and d.direction='out' and d.created_by is not null and d.sent_at is not null and {KL % 'd.sent_at'} > %s
+            group by d.created_by""", (ctx.tenant_id, since)).fetchall()}
+    for p in rows:
+        a, q = answered.get(p["id"]), quotes.get(p["id"])
+        p["enquiries_answered"], p["first_answer_minutes"] = (a["n"], a["avg_minutes"]) if a else (0, None)
+        p["quotes_sent"], p["quotes_won"] = (q["sent"], q["won"]) if q else (0, 0)
     return reply(ctx, {"days": days, "people": rows})
 
 

@@ -56,6 +56,7 @@ const B = {
   look: { en: 'Needs a look', ms: 'Perlu semakan', zh: '需要核对', ta: 'பார்வை தேவை' },
   arrH: { en: 'Goods arrived?', ms: 'Barang sudah sampai?', zh: '货到了吗？', ta: 'பொருட்கள் வந்துவிட்டனவா?' },
   arrHint: { en: 'Type what came in. A part delivery is fine: the rest stays on the list until it arrives.', ms: 'Taip apa yang sampai. Penghantaran separa tidak mengapa: baki kekal dalam senarai sehingga tiba.', zh: '填写到货数量。分批到货也可以，其余的会留在清单上直到到齐。', ta: 'வந்ததை எழுதுங்கள். பகுதி டெலிவரி சரி; மீதம் வரும் வரை பட்டியலில் இருக்கும்.' },
+  arrBad: { en: 'Damaged', ms: 'Rosak', zh: '损坏', ta: 'சேதம்' },
   arrQty: { en: 'Arrived', ms: 'Sampai', zh: '到货', ta: 'வந்தது' },
   arrNote: { en: 'Note (optional), e.g. 1 spool damaged', ms: 'Nota (pilihan), cth. 1 gelendong rosak', zh: '备注（可选），例如：1 卷损坏', ta: 'குறிப்பு (விருப்பம்), எ.கா. 1 ஸ்பூல் சேதம்' },
   arrGo: { en: 'Record goods received', ms: 'Rekod barang diterima', zh: '记录收货', ta: 'பெற்ற பொருட்களைப் பதிவு செய்' },
@@ -92,21 +93,23 @@ function Receive({ po, onChanged }: { po: Doc; onChanged: () => void }) {
   const toast = useToast()
   const [qty, setQty] = useState<Record<number, string>>({})
   const [note, setNote] = useState('')
+  const [bad, setBad] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState(false)
   const rows = d.data?.receiving ?? []
   const open = rows.filter(r => Number(r.left) > 0)
   const go = async () => {
-    const lines = open.map(r => ({ no: r.no, qty: qty[r.no] ?? r.left })).filter(x => Number(x.qty) > 0)
+    const lines = open.map(r => ({ no: r.no, qty: qty[r.no] ?? r.left, defective: bad[r.no] || 0 })).filter(x => Number(x.qty) > 0)
     setBusy(true)
-    try { await api('POST', `/chain/${po.id}/receive`, { lines, note: note.trim() || undefined }); toast(t(B.arrDone)); setQty({}); setNote(''); d.reload(); onChanged() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    try { await api('POST', `/chain/${po.id}/receive`, { lines, note: note.trim() || undefined }); toast(t(B.arrDone)); setQty({}); setBad({}); setNote(''); d.reload(); onChanged() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
   }
   if (!d.data) return null
   return (
     <form className="grid gap-3 rounded-ui border border-hairline p-3" aria-label={t(B.arrH)} onSubmit={e => { e.preventDefault(); void go() }}>
       <div><h3 className="font-semibold">{t(B.arrH)} <span className="text-sm font-normal text-muted">{po.doc_no}</span></h3>{open.length ? <p className="text-sm text-muted">{t(B.arrHint)}</p> : <p className="text-sm">{t(B.arrAll)}</p>}</div>
       {open.map(r => (
-        <label key={r.no} className="grid gap-1 text-sm sm:grid-cols-[1fr_8rem] sm:items-center"><span>{r.description} <span className="text-muted">({r.received}/{r.ordered} {r.uom}; {r.left} {t(B.arrLeft)})</span></span>
-          <input className="input" inputMode="decimal" aria-label={`${t(B.arrQty)}: ${r.description}`} value={qty[r.no] ?? r.left} onChange={e => setQty(q => ({ ...q, [r.no]: e.target.value }))} /></label>))}
+        <label key={r.no} className="grid gap-1 text-sm sm:grid-cols-[1fr_8rem_6rem] sm:items-center"><span>{r.description} <span className="text-muted">({r.received}/{r.ordered} {r.uom}; {r.left} {t(B.arrLeft)})</span></span>
+          <input className="input" inputMode="decimal" aria-label={`${t(B.arrQty)}: ${r.description}`} value={qty[r.no] ?? r.left} onChange={e => setQty(q => ({ ...q, [r.no]: e.target.value }))} />
+          <input className="input" inputMode="decimal" placeholder={t(B.arrBad)} aria-label={`${t(B.arrBad)}: ${r.description}`} value={bad[r.no] ?? ''} onChange={e => setBad(q => ({ ...q, [r.no]: e.target.value }))} /></label>))}
       {open.length > 0 && <>
         <label className="grid gap-1 text-sm"><span>{t(B.arrNote)}</span><input className="input" maxLength={2000} value={note} onChange={e => setNote(e.target.value)} /></label>
         <div><button className="btn btn-primary" disabled={busy}>{t(B.arrGo)}</button></div></>}

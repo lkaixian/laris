@@ -215,6 +215,51 @@ def summary(ctx: Ctx = Depends(read_ctx)):
                       "contracts_waiting_approval": waiting, "off_contract_orders_pending": pending}})
 
 
+@r.get("/suppliers/scorecards")
+def scorecards(ctx: Ctx = Depends(read_ctx)):
+    """Worked out from records, never typed: supplier POs against their expected date, price history over 12 months, damage noted on goods received.
+    An order counts once its date is decided: received (on time or late), or still open after the date (late)."""
+    gate(ctx)
+    t, cards = today(), {}
+
+    def card(r):
+        return cards.setdefault(r["id"], {"id": r["id"], "name": r["name"], "orders": 0, "on_time": 0, "price_changes": 0, "moves": [], "lines": 0, "defective_lines": 0})
+
+    for x in ctx.conn.execute("""select p.id, p.name, d.status, d.expected_on,
+                                   (select (max(g.created_at) at time zone 'Asia/Kuala_Lumpur')::date from chain_docs g where g.parent_id=d.id and g.kind='grn') as last_in
+                                 from chain_docs d join parties p on p.id=d.party_id
+                                 where d.tenant_id=%s and d.kind='spo' and d.expected_on is not null and d.status in ('sent','partially_received','received')""",
+                              (ctx.tenant_id,)).fetchall():
+        done = x["status"] == "received" and x["last_in"] is not None
+        if not done and x["expected_on"] >= t:
+            continue
+        c = card(x)
+        c["orders"] += 1
+        c["on_time"] += done and x["last_in"] <= x["expected_on"]
+    for x in ctx.conn.execute("""select p.id, p.name, count(*) as lines, count(*) filter (where e ? 'defective') as bad
+                                 from chain_docs g join parties p on p.id=g.party_id cross join lateral jsonb_array_elements(g.lines) e
+                                 where g.tenant_id=%s and g.kind='grn' group by p.id, p.name""", (ctx.tenant_id,)).fetchall():
+        c = card(x)
+        c["lines"], c["defective_lines"] = x["lines"], x["bad"]
+    series: dict = {}
+    for x in ctx.conn.execute("""select p.id, p.name, h.offer_id, h.price_per_base as price from offer_history h join supplier_offers o on o.id=h.offer_id
+                                 join parties p on p.id=o.supplier_id where h.tenant_id=%s and h.month > %s order by h.offer_id, h.month""",
+                              (ctx.tenant_id, t - timedelta(days=366))).fetchall():
+        series.setdefault(x["offer_id"], (x, []))[1].append(x["price"])
+    for who, prices in series.values():
+        changed = sum(a != b for a, b in zip(prices, prices[1:]))
+        if changed:
+            c = card(who)
+            c["price_changes"] += changed
+            if prices[0]:
+                c["moves"].append((prices[-1] - prices[0]) / prices[0] * 100)
+    for c in cards.values():
+        moves = c.pop("moves")
+        c["on_time_pct"] = round(100 * c["on_time"] / c["orders"]) if c["orders"] else None
+        c["price_change_pct"] = round(float(sum(moves) / len(moves)), 1) if moves else None
+    return out(sorted(cards.values(), key=lambda c: c["name"].lower()))
+
+
 @r.get("/suppliers/{sid}")
 def supplier(sid: UUID, ctx: Ctx = Depends(read_ctx)):
     gate(ctx)

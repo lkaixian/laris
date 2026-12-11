@@ -46,7 +46,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Win-rate suggestion (2)
 - [x] Currency choice (2)
 - [x] Reorder points and owner-approved reorder suggestions (4)
-- [ ] Supplier scorecards (4)
+- [x] Supplier scorecards from orders, receipts and price history (4)
 - [ ] Supplier portal (4)
 - [ ] Re-price drafts on supplier change (4)
 - [x] Stock ledger with places, batches and expiry (5)

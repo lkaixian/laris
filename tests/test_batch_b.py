@@ -143,3 +143,27 @@ def test_barcode_is_saved_unique_and_camera_allowed(env):
     r = e.c.put(f"/api/stock/items/{b}", json={"name": "other", "barcode": "955000111"}, headers=e.S)
     assert r.status_code == 409, r.text
     assert "camera=(self)" in e.c.get("/health").headers["permissions-policy"]
+
+
+def test_scorecard_comes_from_orders_deliveries_and_price_history(env):
+    e = env
+    v = new_vendor(e)
+    p = e.c.post("/api/products", json={"name": "PLA", "base_uom": "kg", "item_key": "pla_black"}, headers=e.O).json()["id"]
+    offer = {"supplier_id": v, "product_id": p, "tiers": [[1, "10.00"]], "lead_days": 2}
+    oid = e.c.put("/api/offers", json=offer, headers=e.O).json()["id"]
+    e.sql("insert into offer_history(tenant_id,offer_id,month,price_per_base) select tenant_id, id, (date_trunc('month', current_date) - interval '2 months')::date, 8 "
+          "from supplier_offers where id=%s", (oid,))
+    iid = new_item(e, reorder_point=5)
+    for late in (False, True):
+        po = e.c.post(f"/api/stock/items/{iid}/reorder", json={"vendor_id": v, "qty": 2}, headers=e.O).json()["id"]
+        for to in ("pending_approval", "sent"):
+            e.c.post(f"/api/chain/{po}/transition", json={"to": to}, headers=e.O)
+        if late:
+            e.sql("update chain_docs set expected_on = current_date - 3 where id=%s", (po,))
+        url = f"/api/chain/{po}/receive"
+        assert e.c.post(url, json={"lines": [{"no": 1, "qty": 2, "defective": 3}]}, headers=e.S).status_code == 422
+        assert e.c.post(url, json={"lines": [{"no": 1, "qty": 2, "defective": 0 if late else "0.5"}]}, headers=e.S).status_code == 201
+    assert D(stock(e, iid)["on_hand"]) == D("3.5")
+    c = next(x for x in e.c.get("/api/suppliers/scorecards", headers=e.O).json() if x["id"] == v)
+    assert (c["orders"], c["on_time"], c["on_time_pct"], c["lines"], c["defective_lines"], c["price_changes"], c["price_change_pct"]) == (2, 1, 50, 2, 1, 1, 25.0)
+    err(e.c.get("/api/suppliers/scorecards", headers=e.S), 403, "permission_required")

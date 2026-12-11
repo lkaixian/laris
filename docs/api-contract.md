@@ -366,3 +366,7 @@ No new route. Database triggers on `documents.status` and `chain_docs.status`. `
 ## Barcode and QR scanning
 
 `barcode` on `POST /api/stock/items` and `PUT .../{id}` (409 when another item has it). Lookup is on the page. `Permissions-Policy: camera=(self)` is already sent.
+
+## Supplier scorecards
+
+`GET /api/suppliers/scorecards` (view_costs or manage_contracts). `POST /api/chain/{id}/receive` lines take `defective` (<= qty).

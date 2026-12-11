@@ -213,8 +213,9 @@ def receive_into_stock(ctx: Ctx, spo_id, note: dict) -> None:
     links = {x["line_no"]: x for x in ctx.conn.execute("select line_no, stock_item_id, units_per from stock_reorders where chain_doc_id=%s and tenant_id=%s",
                                                        (spo_id, ctx.tenant_id)).fetchall()}
     for ln in note["lines"]:
-        if x := links.get(ln["src"]):
-            move_stock(ctx, x["stock_item_id"], default_location(ctx), note["doc_no"], (Decimal(ln["qty"]) * x["units_per"]).quantize(Decimal("0.001")), "receive")
+        good = Decimal(ln["qty"]) - Decimal(ln.get("defective", 0))
+        if (x := links.get(ln["src"])) and good > 0:
+            move_stock(ctx, x["stock_item_id"], default_location(ctx), note["doc_no"], (good * x["units_per"]).quantize(Decimal("0.001")), "receive")
 
 
 class Reorder(BaseModel, extra="forbid"):

@@ -7,6 +7,7 @@ import { useToast } from './Toast'
 import { getLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { ContractWizard } from './Contracts'
+import { Scorecards } from './Scorecards'
 import { Dialog, ModeSwitch, Ring, S, Spark, StatusChip, fmtDate, inMode, num, reason, rm, useDetail } from './suppliersKit'
 import type { Card, Compare, Mode, Product, Row, Summary } from './suppliersKit'
 export { ContractDetail, ContractsView } from './Contracts'
@@ -185,6 +186,7 @@ export function SuppliersView({ owner }: { owner: boolean }) {
         </ul>
       </Async>
       <Nudges />
+      <Scorecards />
     </>
   )
 }

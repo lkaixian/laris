@@ -1066,7 +1066,13 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
 struct App {
     server: String,
     login: Login,
-    session: Option<Box<Session>>,
+    /// Every signed-in account, kept in memory only; `active` is the one on screen. Switching needs no password.
+    sessions: Vec<Box<Session>>,
+    active: usize,
+    /// Signing in to another account or business while the others stay open.
+    adding: bool,
+    /// Businesses seen for an email at sign-in, so they can be offered in the switcher: (user name, business id, business name).
+    known: Vec<(String, String, String)>,
     update: Load<Value>,
     about: bool,
     sidebar: bool,
@@ -1087,27 +1093,84 @@ impl App {
             server: prefs.server,
             sidebar: prefs.sidebar,
             login: Login::default(),
-            session: None,
+            sessions: Vec::new(),
+            active: 0,
+            adding: false,
+            known: Vec::new(),
             update,
             about: false,
         }
     }
 
-    fn sign_out(&mut self, notice: &str) {
-        if let Some(s) = self.session.take() {
-            let c = s.client;
+    /// Signs out the account on screen (or `which`); the others stay open.
+    fn sign_out_at(&mut self, which: usize, notice: &str) {
+        if which < self.sessions.len() {
+            let c = self.sessions.remove(which).client;
             // best effort: the token is gone from this app either way
             if !c.expired.load(Ordering::Relaxed) {
                 std::thread::spawn(move || {
                     let _ = c.call("POST", "/api/logout", Body::Json(json!({})));
                 });
             }
+            self.active = if self.active > which || self.active >= self.sessions.len() { self.active.saturating_sub(1) } else { self.active };
         }
+        self.adding = false;
         self.login = Login {
             username: std::mem::take(&mut self.login.username),
             notice: notice.into(),
             ..Default::default()
         };
+    }
+
+    fn sign_out(&mut self, notice: &str) {
+        self.sign_out_at(self.active, notice);
+    }
+
+    /// Account and business switcher for the top bar. Returns true when a different session was picked or "add" was chosen.
+    fn switcher(&mut self, ui: &mut egui::Ui) {
+        let label = |s: &Session| format!("{} - {}", s.me["org"]["name"].as_str().unwrap_or("LARIS"), s.me["name"].as_str().unwrap_or(""));
+        let shown = if self.adding { t(("Signing in...", "Log masuk...")).to_string() } else { label(&self.sessions[self.active]) };
+        let mut pick = None;
+        let mut add = None;
+        egui::ComboBox::from_id_salt("accounts").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+            ui.weak(t(("Signed in", "Telah log masuk")));
+            for (i, s) in self.sessions.iter().enumerate() {
+                if ui.selectable_label(i == self.active && !self.adding, label(s)).clicked() {
+                    pick = Some(i);
+                }
+            }
+            // other businesses of an email that is already signed in: one click to the sign-in with that business chosen
+            let open: Vec<&str> = self.sessions.iter().filter_map(|s| s.me["org"]["name"].as_str()).collect();
+            let others: Vec<_> = self.known.iter().filter(|k| !open.contains(&k.2.as_str())).collect();
+            if !others.is_empty() {
+                ui.separator();
+                ui.weak(t(("Other businesses for your email", "Perniagaan lain untuk e-mel anda")));
+                for k in others {
+                    if ui.selectable_label(false, format!("{} ({})", k.2, k.0)).clicked() {
+                        add = Some((k.0.clone(), k.1.clone(), k.2.clone()));
+                    }
+                }
+            }
+            ui.separator();
+            if ui.selectable_label(false, t(("+ Add another account", "+ Tambah akaun lain"))).clicked() {
+                add = Some((String::new(), String::new(), String::new()));
+            }
+            if ui.selectable_label(false, t(("Sign out of this account", "Log keluar akaun ini"))).clicked() {
+                pick = Some(usize::MAX);
+            }
+        });
+        if let Some(i) = pick {
+            if i == usize::MAX {
+                self.sign_out("");
+            } else {
+                self.active = i;
+                self.adding = false;
+            }
+        }
+        if let Some((user, id, name)) = add {
+            self.adding = true;
+            self.login = Login { username: user, business: id.clone(), businesses: if id.is_empty() { Vec::new() } else { vec![(id, name)] }, ..Default::default() };
+        }
     }
 
     fn run(&mut self, ctx: &egui::Context, c: Cmd) {
@@ -1148,10 +1211,11 @@ impl App {
                     open(ui.ctx(), url);
                 }
             }
+            if !self.sessions.is_empty() {
+                ui.separator();
+                self.switcher(ui);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if self.session.is_some() && ui.button(t(("Sign out", "Log keluar"))).clicked() {
-                    self.sign_out("");
-                }
                 if ui.button(t(("About", "Perihal"))).clicked() {
                     self.about = true;
                 }
@@ -1177,7 +1241,9 @@ impl App {
                     save_prefs(&ctx, &self.server, self.sidebar);
                     self.login.password.clear();
                     self.login.code.clear();
-                    self.session = Some(Box::new(Session::new(&ctx, client, me)));
+                    self.sessions.push(Box::new(Session::new(&ctx, client, me)));
+                    self.active = self.sessions.len() - 1;
+                    self.adding = false;
                     return;
                 }
                 Some(Err(e)) => {
@@ -1188,6 +1254,12 @@ impl App {
                                 .as_array()
                                 .map(|a| a.iter().map(|b| (view::plain(&b["id"]), view::plain(&b["name"]))).collect())
                                 .unwrap_or_default();
+                            for (id, name) in &self.login.businesses {
+                                let k = (self.login.username.trim().to_string(), id.clone(), name.clone());
+                                if !self.known.contains(&k) {
+                                    self.known.push(k);
+                                }
+                            }
                         }
                         _ => {}
                     }
@@ -1238,6 +1310,9 @@ impl App {
                 if busy {
                     ui.spinner();
                 }
+                if !self.sessions.is_empty() && ui.button(t(("Cancel", "Batal"))).clicked() {
+                    self.adding = false;
+                }
                 if !l.notice.is_empty() {
                     ui.colored_label(ui.visuals().warn_fg_color, &l.notice);
                 }
@@ -1269,19 +1344,16 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.update.poll(); // a failed check shows nothing
-        if self.session.as_ref().is_some_and(|s| s.client.expired.load(Ordering::Relaxed)) {
-            self.sign_out(t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
+        if let Some(i) = self.sessions.iter().position(|s| s.client.expired.load(Ordering::Relaxed)) {
+            self.sign_out_at(i, t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
         }
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
-        match &mut self.session {
-            Some(s) => {
-                let cmd = s.ui(ui, self.sidebar);
-                if let Some(c) = cmd {
-                    self.run(ui.ctx(), c);
-                }
-            }
-            None => {
-                egui::CentralPanel::default().show(ui, |ui| self.login_screen(ui));
+        if self.sessions.is_empty() || self.adding {
+            egui::CentralPanel::default().show(ui, |ui| self.login_screen(ui));
+        } else {
+            let (sidebar, i) = (self.sidebar, self.active);
+            if let Some(c) = self.sessions[i].ui(ui, sidebar) {
+                self.run(ui.ctx(), c);
             }
         }
         if self.about {

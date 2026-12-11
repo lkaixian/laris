@@ -46,9 +46,10 @@ def post(url: str, body: bytes, headers: dict) -> None:
     host, _, pinned = check_url(url)
     port = urlsplit(url).port
     with httpx.Client(timeout=10, follow_redirects=False, trust_env=False) as c:
-        r = c.post(pinned, content=body, headers={**headers, "Host": f"{host}:{port}" if port else host}, extensions={"sni_hostname": host})
-    if not r.is_success:
-        raise RuntimeError(f"the receiver answered {r.status_code}")
+        with c.stream("POST", pinned, content=body, headers={**headers, "Host": f"{host}:{port}" if port else host},
+                      extensions={"sni_hostname": host}) as r:  # status only: the receiver's body is never read into memory
+            if not r.is_success:
+                raise RuntimeError(f"the receiver answered {r.status_code}")
 
 
 EVENTS = """

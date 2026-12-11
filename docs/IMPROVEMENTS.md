@@ -6,7 +6,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] HIGH: `TRUST_PROXY` must be set behind the tunnel (set in the Pi `.env`); port 5000 bound to localhost
 - [x] `*.pem`/`*.key` kept out of the image
 - [x] Cap concurrent scrypt runs (`src/auth.py`) so parallel logins cannot exhaust memory
-- [ ] Webhook delivery: stream, check status only, never read the body (`src/outbound.py`)
+- [x] Webhook delivery: stream, check status only, never read the body (`src/outbound.py`)
 - [ ] `SIGNUP_DEV_ECHO` must be ignored when `APP_PUBLIC_URL` is set (`src/api/signup.py`)
 - [ ] `SIGNUP_OFF=1` switch for public signup
 - [ ] Mask calendar feed tokens in the access log (`src/logsetup.py`)

@@ -3,7 +3,10 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from src import auth
+import httpx
+import pytest
+
+from src import auth, outbound
 
 
 def peak_concurrency(fn, calls=6):
@@ -27,3 +30,19 @@ def test_at_most_two_scrypt_runs_at_once(monkeypatch):
     with ThreadPoolExecutor(6) as ex:
         list(ex.map(auth.hash_password, ["a long password"] * 6))
     assert peak[0] == 2
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_webhook_delivery_never_reads_the_reply_body(monkeypatch, status):
+    class Unread(httpx.SyncByteStream):
+        def __iter__(self):
+            raise AssertionError("the body was read")
+
+    real = httpx.Client
+    monkeypatch.setattr(outbound, "check_url", lambda url: ("example.com", "93.184.216.34", url))
+    monkeypatch.setattr(outbound.httpx, "Client", lambda **k: real(transport=httpx.MockTransport(lambda req: httpx.Response(status, stream=Unread()))))
+    if status == 200:
+        outbound.post("https://example.com/hook", b"{}", {})
+    else:
+        with pytest.raises(RuntimeError, match="answered 500"):
+            outbound.post("https://example.com/hook", b"{}", {})

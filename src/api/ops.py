@@ -148,3 +148,30 @@ def remove_waste(waste_id: UUID, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "not found")
     audit(ctx, "waste_log", waste_id, "waste entry removed")
     return reply(ctx, {"removed": True})
+
+
+def _own_job(ctx: Ctx, job_id) -> None:
+    if not ctx.conn.execute("select 1 from jobs where id=%s and tenant_id=%s", (job_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "no such order")
+
+
+class CommentIn(BaseModel, extra="forbid"):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+@r.get("/jobs/{job_id}/comments")
+def comments(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    _own_job(ctx, job_id)
+    return reply(ctx, ctx.conn.execute("""select c.id, c.body, c.created_at, u.name as by from job_comments c left join users u on u.id = c.created_by
+                                          where c.tenant_id=%s and c.job_id=%s order by c.created_at, c.id""", (ctx.tenant_id, job_id)).fetchall())
+
+
+@r.post("/jobs/{job_id}/comments")
+def add_comment(job_id: UUID, body: CommentIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    _own_job(ctx, job_id)
+    if not body.body.strip():
+        raise ApiError(422, "bad_param", "the comment is empty")
+    cid = ctx.conn.execute("insert into job_comments(tenant_id, job_id, body, created_by) values (%s,%s,%s,%s) returning id",
+                           (ctx.tenant_id, job_id, body.body.strip(), ctx.user_id)).fetchone()["id"]
+    return reply(ctx, {"id": cid}, 201)

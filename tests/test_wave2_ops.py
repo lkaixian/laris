@@ -79,3 +79,13 @@ def test_waste_log_totals_and_hides_cost_from_staff(env):
     assert e.c.get("/api/waste", headers=e.O).json()["by_reason"] == [{"reason": "offcut", "entries": 2, "cost": "12.50"}]
     staff = e.c.get("/api/waste", headers=e.S).json()
     assert "cost" not in staff["by_reason"][0] and all("cost" not in x for x in staff["entries"])
+
+
+def test_job_comments(env):
+    from test_chain_api import hand_job
+    e = env
+    j = hand_job(e, "10.00")
+    assert e.c.post(f"/api/jobs/{j}/comments", json={"body": "Paint ordered"}, headers=e.S).status_code == 201
+    assert [x["body"] for x in e.c.get(f"/api/jobs/{j}/comments", headers=e.O).json()] == ["Paint ordered"]
+    from test_rfq import other_tenant
+    assert e.c.get(f"/api/jobs/{j}/comments", headers=other_tenant(e)).status_code == 404

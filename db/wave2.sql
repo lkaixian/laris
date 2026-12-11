@@ -61,3 +61,19 @@ ALTER TABLE waste_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE waste_log FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON waste_log;
 CREATE POLICY tenant_scope ON waste_log USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- Internal notes between the team on one order. Never shown to a customer.
+CREATE TABLE IF NOT EXISTS job_comments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  job_id uuid NOT NULL,
+  body text NOT NULL CHECK (length(body) BETWEEN 1 AND 1000),
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS job_comments_idx ON job_comments (tenant_id, job_id, created_at);
+ALTER TABLE job_comments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE job_comments FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON job_comments;
+CREATE POLICY tenant_scope ON job_comments USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));

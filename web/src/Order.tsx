@@ -7,6 +7,7 @@ import { useToast } from './Toast'
 import { BuyLane } from './BuyLane'
 import { PayQrCard } from './DuitNow'
 import { EinvoiceOrderCard } from './Einvoice'
+import { JobComments } from './JobExtras'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
 
@@ -341,6 +342,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
           <Delivery c={c} owner={owner} run={run} links={links} onLink={onLink} />
           {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}
           {owner && <EinvoiceOrderCard docs={c.documents.filter(d => (d.kind === 'invoice' || d.kind === 'credit_note') && d.status !== 'void')} />}
+          <JobComments jobId={c.job.id} />
           {(linked.length > 0 || c.job.quote_id) && <section aria-label={TT('linked')} className="card mb-4 grid gap-2"><h2 className="text-lg font-semibold">{TT('linked')}</h2>
             <ul className="grid gap-1">{linked.map(d => <li key={d.id} className="flex flex-wrap items-center gap-2"><a href={`#/deals/d:${d.id}`}>{d.doc_no}</a><Status v={d.status} /><span className="tabular-nums text-muted">{rm(d.total)}</span></li>)}</ul>
             {c.job.quote_id && !so && (owner || can('manage_contacts')) && <div><button className="btn" disabled={busy} onClick={() => void run(async () => { await api('POST', `/chain/from-quote/${c.job.quote_id}`, { to: 'so' }); return TT('soMade') })}>{TT('mkSo')}</button></div>}

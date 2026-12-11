@@ -25,7 +25,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string
 }
-export interface Me { id: string; role: Role; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null } }
+export interface Me { id: string; role: Role; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -169,7 +169,7 @@ const isDenied = (e: unknown) => e instanceof ApiError && e.status === 403 && (e
 let lastPerms = 0
 const denied403 = (e: unknown) => { if (isDenied(e) && Date.now() - lastPerms > 10_000) { lastPerms = Date.now(); window.dispatchEvent(new Event('laris:perms')) } }
 // Pages that need a permission. Team, Roles, Settings, Privacy and API access are owner-class only (docs/roles.md, "Owner only, not assignable").
-const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts' }
+const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts' }
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])

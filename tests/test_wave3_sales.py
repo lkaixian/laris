@@ -223,3 +223,26 @@ def test_quote_in_another_currency_at_a_typed_rate(env, monkeypatch):
     err(e.c.put(f"/api/documents/{q}/currency", json={}, headers=e.O), 409, "locked")
     shown = e.c.get(f"/api/public/quote/{link(e, q)}").json()["quote"]
     assert shown["currency"] == "SGD" and shown["total"] == p["total"]
+
+
+def test_stl_upload_prices_and_drafts_a_quote(env):
+    import json
+    from decimal import Decimal as D
+    from src.print3d import samples
+    e = env
+    cube = samples.sample("cube")
+    post = lambda path, who, data=cube, spec=None, **form: e.c.post(f"/api/print3d/{path}", files={"file": ("part (1).stl", data)},
+                                                                      data={"spec": json.dumps(spec or {"quantity": 5}), **form}, headers=who)
+    r = post("estimate", e.S).json()
+    assert r["sample_rates"] and D(r["quote"]["price_ex_tax"]) > 0 and "cost_total" not in r["quote"] and "margin_pct" not in r["quote"]
+    assert "cost_total" in post("estimate", e.O).json()["quote"]
+    err(post("estimate", e.O, data=b"not an stl at all"), 422, "not_stl")
+    err(post("estimate", e.O, spec={"price": 1}), 422, "bad_input")
+    err(post("quote", e.O, customer="Aina"), 409, "sample_rates")
+    rates = e.c.get("/api/print3d/options", headers=e.O).json()["rates"]
+    err(e.c.put("/api/print3d/rates", json=rates, headers=e.S), 403, "owner_only")
+    assert e.c.put("/api/print3d/rates", json={**rates, "min_order_charge": "88"}, headers=e.O).status_code == 200
+    d = post("quote", e.S, customer="Aina")
+    assert d.status_code == 201, d.text
+    doc = e.c.get(f"/api/documents/{d.json()['doc_id']}", headers=e.O).json()
+    assert doc["doc"]["status"] == "draft" and D(doc["doc"]["total"]) == 88 and "part (1).stl" in doc["lines"][0]["description"]

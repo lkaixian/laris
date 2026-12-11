@@ -35,6 +35,7 @@ from .api import accounting as accounting_routes
 from .api import insights as insights_routes
 from .api import ops as ops_routes
 from .api import inbox as inbox_routes
+from .api import print3d as print3d_routes
 from .api import quoting as quoting_routes
 from .api.deps import JR, Services, throttle
 from .errors import ApiError
@@ -84,6 +85,7 @@ app.include_router(accounting_routes.r)
 app.include_router(insights_routes.r)
 app.include_router(ops_routes.r)
 app.include_router(inbox_routes.r)
+app.include_router(print3d_routes.r)
 app.include_router(quoting_routes.r)
 app.include_router(signup.r)
 app.include_router(invites.r)

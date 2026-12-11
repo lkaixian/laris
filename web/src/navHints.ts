@@ -14,6 +14,7 @@ export const NAV_HINTS: Record<string, Text> = {
   buying: h('What you ordered from suppliers, and what has arrived.', 'Apa yang anda pesan daripada pembekal, dan apa yang telah tiba.', '你向供应商订的货，以及已到的货。', 'சப்ளையர்களிடம் ஆர்டர் செய்தவை, வந்தவை.'),
   templates: h('Upload your own Word template for any customer document.', 'Muat naik templat Word anda sendiri untuk mana-mana dokumen pelanggan.', '为任何客户文件上传你自己的 Word 模板。', 'எந்த வாடிக்கையாளர் ஆவணத்திற்கும் உங்கள் Word வார்ப்புருவைப் பதிவேற்றுங்கள்.'),
   inbox: h('What customers asked for, waiting for an answer.', 'Permintaan pelanggan yang menunggu jawapan.', '客户提出、等待回复的询问。', 'பதிலுக்காகக் காத்திருக்கும் வாடிக்கையாளர் கேள்விகள்.'),
+  stl: h('Upload a 3D model and get a price from your own rates.', 'Muat naik model 3D dan dapatkan harga daripada kadar anda.', '上传 3D 模型，按您的费率得出价格。', '3D மாதிரியைப் பதிவேற்றி உங்கள் விகிதப்படி விலை பெறுங்கள்.'),
   followups: h('Quotes with no reply yet, and a message to chase them.', 'Sebut harga tanpa balasan, dan mesej untuk menyusul.', '尚无回复的报价，以及催办消息。', 'பதில் வராத மேற்கோள்கள், பின்தொடர ஒரு செய்தி.'),
   contacts: h('Your customers and suppliers in one book.', 'Pelanggan dan pembekal anda dalam satu buku.', '客户和供应商通讯录。', 'வாடிக்கையாளர்கள், சப்ளையர்கள் ஒரே புத்தகத்தில்.'),
   ask: h('Send a photo to suppliers and get a price back.', 'Hantar gambar kepada pembekal dan dapatkan harga.', '把照片发给供应商，获取报价。', 'சப்ளையர்களுக்குப் படம் அனுப்பி விலை பெறுங்கள்.'),

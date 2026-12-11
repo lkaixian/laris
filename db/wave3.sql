@@ -37,3 +37,6 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS documents_default_fx ON documents;
 CREATE TRIGGER documents_default_fx BEFORE INSERT ON documents FOR EACH ROW EXECUTE FUNCTION quote_default_fx();
+
+-- The business's own 3D-printing rates, laid over the sample ones in config/print3d.yaml.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS print_rates jsonb;

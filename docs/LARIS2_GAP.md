@@ -22,7 +22,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Won/lost reason categories and report (3)
 - [x] Customer profile: sales value, order frequency, payment behaviour (3)
 - [x] Repeat-order reminders, quiet-customer list, lead scoring, upsell suggestions, referral field (3)
-- [ ] Licence and permit renewal reminders (7)
+- [x] Licence and permit renewal reminders (7)
 - [ ] Daily briefing on Telegram (8)
 - [ ] Anomaly list: duplicate invoices, odd margins, unusual discounts (8)
 - [ ] Follow-up auto-send within owner limits (8)

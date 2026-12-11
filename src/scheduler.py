@@ -112,6 +112,24 @@ def remind_payments(c, tid, svc=None) -> int:
     return sum(x["status"] == "sent" for x in receivables.send_due(c, svc or Services(), tid, source="scheduler"))
 
 
+def remind_permits(c, tid) -> int:
+    """Email the owners about licences and permits close to expiry, once per threshold (api/ops.PERMIT_DAYS). Returns the emails sent."""
+    from .api.ops import PERMIT_DAYS, permit_rows
+    if lic.status(c, tid)["read_only"]:
+        return 0
+    owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
+    sent = 0
+    for p in permit_rows(c, tid):
+        due = min((d for d in PERMIT_DAYS if p["days_left"] <= d), default=None)
+        if due is None or (p["reminded_at_days"] is not None and p["reminded_at_days"] <= due):
+            continue
+        ok = sum(bool(send_mail(o["email"], *mailer.permit_mail(p["name"], p["expires_on"], p["days_left"]), category="permit_reminder")) for o in owners)
+        if ok:
+            c.execute("update permits set reminded_at_days=%s where id=%s", (due, p["id"]))
+        sent += ok
+    return sent
+
+
 SCHED_LOCK = 7412340002  # pg_try_advisory_lock key: with two instances running, only one does a pass at a time
 
 
@@ -143,7 +161,7 @@ def _run() -> dict:
         log.warning("scheduler: purge failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")  # a database error names the column or table, never row values
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]))):
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]) + remind_permits(c, t["id"]))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     out[key] += step(c)

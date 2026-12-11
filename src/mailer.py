@@ -128,6 +128,13 @@ def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None) -> t
                  blocks, "You got this email because you have job reminders turned on in LARIS.")
 
 
+def permit_mail(name: str, expires_on, days_left: int) -> tuple[str, str, str]:
+    """(subject, text, html) telling the owner a licence or permit is close to expiry or past it."""
+    when = "has expired" if days_left < 0 else "expires today" if days_left == 0 else f"expires in {days_left} day{'s' if days_left != 1 else ''}"
+    return _mail(f"{name} {when}", f"{name} {when}", f"Expiry date {expires_on}.", [("p", f"{name} {when} (expiry date {expires_on}). Renew it, then update the entry in LARIS.")],
+                 "You got this email because this licence or permit is listed in your LARIS settings.")
+
+
 def license_mail(plan: str, seats: int, token: str) -> tuple[str, str, str]:
     """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
     b = base_url()

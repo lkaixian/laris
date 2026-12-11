@@ -15,3 +15,19 @@ CREATE POLICY tenant_scope ON quote_outcomes USING (laris_tenant_ok(tenant_id)) 
 
 -- Who sent this customer to the business (free text typed by the owner or staff). Cleared when the person is erased.
 ALTER TABLE parties ADD COLUMN IF NOT EXISTS referred_by text CHECK (length(referred_by) <= 120);
+
+-- Licences and permits the business must renew. reminded_at_days is the closest threshold (days left) already emailed, so each is sent once.
+CREATE TABLE IF NOT EXISTS permits (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+  number text CHECK (length(number) <= 60),
+  expires_on date NOT NULL,
+  reminded_at_days int,
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE permits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE permits FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON permits;
+CREATE POLICY tenant_scope ON permits USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));

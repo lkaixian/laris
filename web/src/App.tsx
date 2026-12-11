@@ -32,6 +32,7 @@ import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
 import { InsightsView } from './Insights'
+import { PermitsCard } from './Permits'
 import { EinvoiceSettings } from './Einvoice'
 import { CustomersView } from './Customers'
 import { TemplatesView } from './Templates'
@@ -317,6 +318,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       </Async>}
       {tab === 'quotes' && <QuoteSettingsCard />}
       {tab === 'business' && <EinvoiceSettings />}
+      {tab === 'business' && <PermitsCard />}
       {tab === 'channels' && <ChannelsCard />}
     </>
   )

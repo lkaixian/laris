@@ -130,6 +130,8 @@ REQ = {
     ("POST", "/api/purchases/{pid}/decide"): {"params": {"approve": "true"}},
     ("POST", "/api/suppliers-demo"): {},
     ("POST", "/api/receivables/reminders/run"): {},
+    ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
+    ("DELETE", "/api/permits/{permit_id}"): {},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},
     ("PUT", "/api/settings/payment-reminders"): {"json": {"enabled": True}},
     ("PUT", "/api/settings/duitnow"): {"json": {"proxy_type": "mobile", "proxy_value": "0123456789"}},

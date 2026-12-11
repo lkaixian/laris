@@ -320,3 +320,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `referred_by` (<=120) accepted by `POST /api/contacts` and `/api/contacts/{id}`, returned by `GET /api/contacts/{id}`.
 - `GET /api/insights/leads` (manage_followups): open quotes with `score`, `value`.
 - `GET /api/contacts/{id}/upsell` (manage_contacts): `[{item, orders}]`.
+- `GET/POST /api/permits {name, number?, expires_on}`, `DELETE /api/permits/{id}` (owner).

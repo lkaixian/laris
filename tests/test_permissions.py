@@ -208,6 +208,7 @@ REQ = {
     ("POST", "/api/contacts/{pid}/account-link"): {},
     ("DELETE", "/api/contacts/{pid}/account-link"): {},
     ("PUT", "/api/settings/booking"): {"json": {"enabled": True}},
+    ("PUT", "/api/roles/{rid}/home-layout"): {"json": {"layout": None}},
     ("PUT", "/api/settings/shop"): {"json": {"enabled": True}},
     ("PUT", "/api/route"): {"json": {"job_ids": []}},
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},

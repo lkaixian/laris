@@ -482,3 +482,6 @@ No API change.
 ## Branches
 
 `GET /api/branches` (manage_contacts; sales value for the owner only), `POST /api/branches`, `DELETE /api/branches/{id}` (owner), `PUT /api/jobs/{id}/branch {branch_id}` (manage_contacts).
+## Home screen cards per role
+
+`GET /api/home-layout` (anyone signed in; their own role's `layout` or null). `PUT /api/roles/{id}/home-layout {layout: [{id, size: S|M|L|XL, hidden}] | null}` (owner). Card ids are a fixed list; unknown ids, extra fields, repeats and an all-hidden layout are refused (422). It arranges cards only and grants no access.

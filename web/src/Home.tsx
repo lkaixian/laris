@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { can, canOpen } from './api'
+import { api, can, canOpen } from './api'
 import type { DocSummary, Me, Settings } from './api'
 import { canUpload } from './Listings'
-import { Async, EmptyState, PageHeader, Status, rm, useFetch } from './ui'
+import { Async, EmptyState, PageHeader, Status, msg, rm, useFetch } from './ui'
+import { useToast } from './Toast'
+import type { Layout } from './bentoLayout'
 import { MoreMenu } from './kit'
 import { CountUp, Metric, Pipeline, Ring, StatRows, Tile, TileHead, TileIcon } from './dash'
 import { Icon } from './icons'
@@ -210,7 +212,35 @@ const PRESETS: BentoPreset[] = [
 function HomeTiles({ d, owner, userId }: { d: Dash; owner: boolean; userId: string }) {
   useLang()
   const tiles = [...strip(d), ...areaTiles(d, owner), ...homeTiles(d, owner)]
-  return <BentoGrid tiles={tiles} storageKey={`laris.bento.home.${userId}`} presets={PRESETS} defaultPreset={owner ? 'owner' : 'operator'} />
+  const business = useFetch<{ layout: Layout | null }>('/home-layout')
+  if (business.loading) return null
+  return <BentoGrid tiles={tiles} storageKey={`laris.bento.home.${userId}`} presets={PRESETS} defaultPreset={owner ? 'owner' : 'operator'}
+    business={business.data?.layout} publish={owner ? layout => <ForRole layout={layout} /> : undefined} />
+}
+
+const R = {
+  role: { en: 'Role', ms: 'Peranan', zh: '角色', ta: 'பங்கு' },
+  use: { en: 'Save for this role', ms: 'Simpan untuk peranan ini', zh: '保存给此角色', ta: 'இந்தப் பங்குக்குச் சேமி' },
+  clear: { en: 'Back to the built-in layout', ms: 'Kembali ke susun atur asal', zh: '恢复内置布局', ta: 'உள்ளமைந்த அமைப்புக்குத் திரும்பு' },
+  saved: { en: 'Saved. People with this role see it the next time they open Home.', ms: 'Disimpan. Pengguna peranan ini akan melihatnya apabila membuka Utama semula.', zh: '已保存。该角色的用户下次打开首页时会看到。', ta: 'சேமிக்கப்பட்டது. இந்தப் பங்கு உள்ளவர்கள் அடுத்த முறை முகப்பைத் திறக்கும்போது காண்பார்கள்.' },
+  hint: { en: 'This arranges cards; it does not change what a role is allowed to open.', ms: 'Ini hanya menyusun kad; ia tidak mengubah apa yang boleh dibuka oleh peranan itu.', zh: '这只调整卡片排列，不改变角色的访问权限。', ta: 'இது அட்டைகளை ஒழுங்குபடுத்துகிறது; பங்கின் அனுமதிகளை மாற்றாது.' },
+} satisfies Record<string, Text>
+
+// Owner only (the API refuses anyone else): make the layout on screen the business's default for a role.
+function ForRole({ layout }: { layout: Layout }) {
+  useLang()
+  const s = useFetch<{ roles: { id: string; name: string }[] }>('/roles')
+  const [role, setRole] = useState('')
+  const toast = useToast()
+  const id = role || s.data?.roles?.[0]?.id
+  if (!id) return null
+  const save = (value: Layout | null) => void api('PUT', `/roles/${id}/home-layout`, { layout: value }).then(() => toast(t(R.saved))).catch(e => toast(msg(e)))
+  return <>
+    <select className="input" aria-label={t(R.role)} value={id} onChange={e => setRole(e.target.value)}>{s.data!.roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
+    <button type="button" className="btn btn-sm" onClick={() => save(layout)}>{t(R.use)}</button>
+    <button type="button" className="btn btn-sm" onClick={() => save(null)}>{t(R.clear)}</button>
+    <p className="w-full text-sm text-muted">{t(R.hint)}</p>
+  </>
 }
 
 // The top block: what needs the person today.

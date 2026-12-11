@@ -1,10 +1,12 @@
 """Custom roles (owner only). Every role is class owner or staff; custom ones are always staff, so the owner-only actions that the
 database guard protects (approving quotes, promoting to the cost book) can never be handed out. Catalog: src/perms.py."""
 import re
+from typing import Literal
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import perms
@@ -116,3 +118,43 @@ def delete_role(rid: UUID, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("delete from roles where id=%s", (rid,))
     audit(ctx, "roles", rid, f"role deleted: {old['name']}")
     return reply(ctx, {"ok": True})
+
+
+# ---------- home screen cards per role (data only: card ids from this list, a size and a hidden flag). Cosmetic: it grants no access ----------
+TILES = ("needsyou", "needs", "quotes", "margin", "due", "speed", "work", "suppliers", "insight", "replies", "latest", "jobs", "track", "contacts", "audit")  # web/src/Home.tsx, Areas.tsx
+
+
+class HomeCard(BaseModel, extra="forbid"):
+    id: Literal[TILES]
+    size: Literal["S", "M", "L", "XL"]
+    hidden: bool
+
+
+class HomeLayout(BaseModel, extra="forbid"):
+    layout: list[HomeCard] | None = Field(max_length=len(TILES))  # null = back to the built-in layout
+
+
+@r.get("/home-layout")
+def home_layout(ctx: Ctx = Depends(read_ctx)):
+    """The signed-in person's role only."""
+    row = ctx.conn.execute("select r.home_layout from users u join roles r on r.id = u.role_id where u.id=%s and u.tenant_id=%s",
+                           (ctx.user_id, ctx.tenant_id)).fetchone()
+    return reply(ctx, {"layout": row["home_layout"] if row else None})
+
+
+@r.put("/roles/{rid}/home-layout")
+def set_home_layout(rid: UUID, body: HomeLayout, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    cards = None
+    if body.layout is not None:
+        cards = [c.model_dump() for c in body.layout]
+        if len({c["id"] for c in cards}) != len(cards):
+            raise ApiError(422, "repeated_card", "each card can be listed once")
+        if all(c["hidden"] for c in cards):
+            raise ApiError(422, "no_cards", "show at least one card")
+    row = ctx.conn.execute("update roles set home_layout=%s where id=%s and tenant_id=%s returning name",
+                           (Jsonb(cards) if cards else None, rid, ctx.tenant_id)).fetchone()
+    if not row:
+        raise ApiError(404, "not_found", "role not found")
+    audit(ctx, "roles", rid, f"home screen layout {'set' if cards else 'removed'}: {row['name']}")
+    return reply(ctx, {"layout": cards})

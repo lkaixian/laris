@@ -73,7 +73,7 @@ CREATE OR REPLACE VIEW v_quote_provenance AS
 SELECT m.tenant_id, m.quote_id, b.out_line_id AS line_id, ci.id AS cost_item_id, sp.name AS supplier,
        sd.id AS source_doc_id, sd.doc_no AS source_doc_no, sl.id AS source_line_id, ci.effective_date AS cost_date,
        ci.unit_cost, b.cost_snapshot, cur.unit_cost AS current_unit_cost,
-       (cur.unit_cost IS DISTINCT FROM b.cost_snapshot) AS cost_is_stale, m.line_margin
+       (cur.unit_cost IS DISTINCT FROM b.cost_snapshot) AS cost_is_stale, m.line_margin, ci.item_key
 FROM v_quote_margin m
 JOIN line_cost_basis b ON b.out_line_id = m.line_id
 JOIN cost_items ci ON ci.id = b.cost_item_id

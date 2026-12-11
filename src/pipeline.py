@@ -371,6 +371,9 @@ def _items_schema(tpl):
     sized = [k for k, r in tpl["recipes"].items() if "area" in r]
     if sized:
         names += f". For {', '.join(sized)} put width, height (numbers as the customer gave them) and size_unit (mm, cm, m, in or ft) in attrs"
+    asked = {k: r.get("ask") or (r.get("area") or {}).get("ask") for k, r in tpl["recipes"].items()}
+    if asked := {k: v for k, v in asked.items() if v}:  # the model must use these exact names, or a detail the customer did give would be asked for again
+        names += ". " + "; ".join(f"For {k} put {', '.join(v)} in attrs when the customer gives them, using exactly these names" for k, v in asked.items())
     return {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
         "item_key": {"type": "string", "enum": [*tpl["recipes"], *(c["item_key"] for c in raw)], "description": names},
         "qty": {"type": "number"}, "attrs": {"type": "object"}}, "required": ["item_key", "qty"]}},
@@ -379,19 +382,26 @@ def _items_schema(tpl):
 
 
 def missing_info(tpl: dict, items: list) -> list[dict]:
-    """What the customer left out that a quote cannot be priced without: today, the size of a product sold by area. Plain rules, no model.
-    -> [{"item_key", "name", "needs": "size"}], one per product."""
-    out, seen = [], set()
+    """What the customer left out that a quote cannot be made without. Plain rules, no model.
+    - the size of a product sold by area (width, height and a unit);
+    - any detail a recipe lists under `ask` (for example colour, material, delivery_date), when the line gives no value for it.
+    -> [{"item_key", "name", "needs": "size"}] and [{"item_key", "name", "needs": "detail", "details": [...]}], one of each per product."""
+    out, seen_size, seen_detail = [], set(), set()
     for it in items:
-        rule = (tpl["recipes"].get(it.get("item_key")) or {}).get("area")
-        attrs = it.get("attrs")
-        if not rule or it["item_key"] in seen:
-            continue
-        try:
-            pricing._area_line(rule, attrs if isinstance(attrs, dict) else {}, rule["name"])
-        except ValueError:
-            seen.add(it["item_key"])
-            out.append({"item_key": it["item_key"], "name": rule["name"], "needs": "size"})
+        recipe = tpl["recipes"].get(it.get("item_key")) or {}
+        rule, attrs = recipe.get("area"), it.get("attrs")
+        attrs = attrs if isinstance(attrs, dict) else {}
+        if rule and it["item_key"] not in seen_size:
+            try:
+                pricing._area_line(rule, attrs, rule["name"])
+            except ValueError:
+                seen_size.add(it["item_key"])
+                out.append({"item_key": it["item_key"], "name": rule["name"], "needs": "size"})
+        ask = [str(a) for a in (recipe.get("ask") or (rule or {}).get("ask") or []) if str(a).strip()]
+        lacking = [a for a in ask if not str(attrs.get(a) or "").strip()]
+        if lacking and it["item_key"] not in seen_detail:
+            seen_detail.add(it["item_key"])
+            out.append({"item_key": it["item_key"], "name": (rule or {}).get("name") or recipe.get("description") or it["item_key"], "needs": "detail", "details": lacking})
     return out
 
 
@@ -412,8 +422,10 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
     if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
         raise ApiError(422, "no_items", "could not find any items in the enquiry")
     if gaps := missing_info(tpl, items):
-        names = ", ".join(g["name"] for g in gaps)
-        raise ApiError(422, "missing_info", f"the enquiry does not give a size for {names}: ask the customer for the width, height and unit (mm, cm, m, in or ft)", missing=gaps)
+        sizes = [g["name"] for g in gaps if g["needs"] == "size"]
+        details = [f'{g["name"]} ({", ".join(g["details"])})' for g in gaps if g["needs"] == "detail"]
+        asks = ([f"the size of {', '.join(sizes)}: ask for the width, height and unit (mm, cm, m, in or ft)"] if sizes else []) + ([f"details: {'; '.join(details)}"] if details else [])
+        raise ApiError(422, "missing_info", "the enquiry leaves out " + " and ".join(asks), missing=gaps)
     costs = {}  # item_key -> price tiers [(min_qty, unit_cost, id)] of the newest cost's supplier and uom
     for r in conn.execute(
             """select item_key, uom, supplier_id, min_qty, unit_cost, id from cost_items

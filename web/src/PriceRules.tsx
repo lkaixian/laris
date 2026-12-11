@@ -18,6 +18,7 @@ const S = {
   tierName: { en: 'Tier name', ms: 'Nama peringkat', zh: '等级名称', ta: 'நிலைப் பெயர்' }, off: { en: 'Discount (%)', ms: 'Diskaun (%)', zh: '折扣 (%)', ta: 'தள்ளுபடி (%)' }, addTier: { en: 'Add a tier', ms: 'Tambah peringkat', zh: '添加等级', ta: 'நிலை சேர்' },
   area: { en: 'Products priced by width x height', ms: 'Produk berharga ikut lebar x tinggi', zh: '按宽 x 高计价的产品', ta: 'அகலம் x உயரம் விலைப் பொருட்கள்' },
   name: { en: 'Name', ms: 'Nama', zh: '名称', ta: 'பெயர்' }, unit: { en: 'Per', ms: 'Setiap', zh: '单位', ta: 'அலகு' }, rate: { en: 'Price (RM)', ms: 'Harga (RM)', zh: '价格 (RM)', ta: 'விலை (RM)' },
+  askDetails: { en: 'Ask the customer for (optional)', ms: 'Tanya pelanggan tentang (pilihan)', zh: '向客户询问（可选）', ta: 'வாடிக்கையாளரிடம் கேட்க (விருப்பம்)' },
   cost: { en: 'Your cost (RM, optional)', ms: 'Kos anda (RM, pilihan)', zh: '成本 (RM，可选)', ta: 'செலவு (RM)' }, minArea: { en: 'Smallest area billed', ms: 'Luas minimum dicaj', zh: '最小计费面积', ta: 'குறைந்த பரப்பு' },
   add: { en: 'Add a product', ms: 'Tambah produk', zh: '添加产品', ta: 'பொருள் சேர்' }, remove: { en: 'Remove', ms: 'Buang', zh: '删除', ta: 'நீக்கு' },
   save: { en: 'Save pricing rules', ms: 'Simpan peraturan harga', zh: '保存定价规则', ta: 'சேமி' }, saved: { en: 'Saved', ms: 'Disimpan', zh: '已保存', ta: 'சேமிக்கப்பட்டது' },
@@ -27,7 +28,8 @@ const S = {
   low: { en: 'Below your margin floor', ms: 'Bawah margin minimum anda', zh: '低于最低利润率', ta: 'குறைந்தபட்ச லாபத்திற்குக் கீழ்' },
 } satisfies Record<string, Text>
 
-interface Area { key?: string | null; name: string; unit: 'sqft' | 'm2'; rate: string; cost: string | null; min_area: string }
+interface Area { key?: string | null; name: string; unit: 'sqft' | 'm2'; rate: string; cost: string | null; min_area: string; ask?: string[]; askText?: string }
+const askList = (s: string) => [...new Set(s.split(/[,\n]/).map(x => x.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')).filter(Boolean))].slice(0, 5)
 interface Rules { markup_pct: string | null; volume: { min_subtotal: string; discount_pct: string }[]; minimum_charge: string; rush_pct: string; peak_pct: string; peak_from: string | null; peak_to: string | null; area: Area[]; loyalty: { name: string; discount_pct: string }[] }
 interface Data { rules: Rules; products: { key: string; name: string; by_area: boolean }[] }
 interface Result { lines: { description: string; qty: string; line_total: string }[]; total: string; below_margin_floor: boolean }
@@ -45,14 +47,15 @@ export function PriceRulesCard() {
   const [products, setProducts] = useState<Data['products']>([])
   const [c, setC] = useState({ key: '', qty: '1', width: '', height: '', size_unit: 'ft', rush: false })
   const [out, setOut] = useState<Result>()
-  useEffect(() => { if (s.data) { setF(s.data.rules); setProducts(s.data.products) } }, [s.data])
+  const withText = (r: Rules): Rules => ({ ...r, area: r.area.map(a => ({ ...a, askText: (a.ask ?? []).join(', ') })) })
+  useEffect(() => { if (s.data) { setF(withText(s.data.rules)); setProducts(s.data.products) } }, [s.data])
   if (MOCK || !f) return null
   const set = (patch: Partial<Rules>) => setF({ ...f, ...patch })
   const setArea = (i: number, patch: Partial<Area>) => set({ area: f.area.map((a, j) => (j === i ? { ...a, ...patch } : a)) })
   const save = () => void api<Data>('PUT', '/settings/price-rules', {
     ...f, markup_pct: f.markup_pct || null, minimum_charge: f.minimum_charge || '0', rush_pct: f.rush_pct || '0', peak_pct: f.peak_pct || '0',
-    area: f.area.map(a => ({ ...a, cost: a.cost || null, min_area: a.min_area || '0' })),
-  }).then(d => { setF(d.rules); setProducts(d.products); toast(t(S.saved)) }).catch(e => toast(msg(e)))
+    area: f.area.map(({ askText, ...a }) => ({ ...a, cost: a.cost || null, min_area: a.min_area || '0', ask: askList(askText ?? (a.ask ?? []).join(', ')) })),
+  }).then(d => { setF(withText(d.rules)); setProducts(d.products); toast(t(S.saved)) }).catch(e => toast(msg(e)))
   const key = c.key || products[0]?.key || ''
   const byArea = products.find(p => p.key === key)?.by_area
   const calc = () => void api<Result>('POST', '/price-preview', { rush: c.rush, items: [{ key, qty: c.qty, ...(byArea ? { width: c.width, height: c.height, size_unit: c.size_unit } : {}) }] })
@@ -93,10 +96,11 @@ export function PriceRulesCard() {
             <Field label={t(S.rate)} value={a.rate} onChange={v => setArea(i, { rate: v })} {...num} required />
             <Field label={t(S.cost)} value={a.cost ?? ''} onChange={v => setArea(i, { cost: v })} {...num} />
             <Field label={t(S.minArea)} value={a.min_area} onChange={v => setArea(i, { min_area: v })} {...num} />
+            <Field label={t(S.askDetails)} value={a.askText ?? ''} onChange={v => setArea(i, { askText: v })} placeholder="colour, delivery date" maxLength={120} />
             <button type="button" className="btn" aria-label={`${t(S.remove)} ${a.name}`} onClick={() => set({ area: f.area.filter((_, j) => j !== i) })}>{t(S.remove)}</button>
           </div>))}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn" onClick={() => set({ area: [...f.area, { name: '', unit: 'sqft', rate: '', cost: '', min_area: '0' }] })}>{t(S.add)}</button>
+          <button type="button" className="btn" onClick={() => set({ area: [...f.area, { name: '', unit: 'sqft', rate: '', cost: '', min_area: '0', askText: '' }] })}>{t(S.add)}</button>
           <button type="submit" className="btn">{t(S.save)}</button>
         </div>
       </form>

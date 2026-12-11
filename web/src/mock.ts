@@ -135,7 +135,7 @@ const prov = (d: DocDetail): Provenance[] => basis.filter(b => d.lines.some(l =>
   const cost = basis.filter(x => x.line === b.line).reduce((a, x) => a + x.per * costs[x.item], 0) + OTHER
   const src = docs[b.src]
   return {
-    line_id: b.line, cost_item_id: b.item, supplier: src.doc.party.name, source_doc_id: b.src, source_doc_no: src.doc.doc_no!,
+    line_id: b.line, cost_item_id: b.item, item_key: b.item, supplier: src.doc.party.name, source_doc_id: b.src, source_doc_no: src.doc.doc_no!,
     source_line_id: b.srcLine, cost_date: src.doc.issued_on!, unit_cost: money(b.snap), cost_snapshot: money(b.snap),
     current_unit_cost: money(costs[b.item]), cost_is_stale: costs[b.item] > b.snap, line_margin: money(Number(line.qty) * (Number(line.unit_price) - cost)),
     qty_consumed: money(b.per),

@@ -101,7 +101,7 @@ The same list was checked again, line by line, against master. Everything in "Al
 | Item | State |
 |---|---|
 | Win-back campaigns for quiet customers (3) | Done here: a draft message per quiet customer on the Performance page, to edit and send by hand. LARIS sends nothing |
-| Missing-info detection with an automatic request to the customer (8) | Done for the size of products sold by area (banners, signboards): the customer is asked on the same chat, and the answer is read with the first message. Other kinds of missing detail (colour, material, delivery date) are not detected |
+| Missing-info detection with an automatic request to the customer (8) | Done for the size of products sold by area (banners, signboards): the customer is asked on the same chat, and the answer is read with the first message. Other details are asked for too when a recipe lists them under `ask` (for example `ask: [colour, delivery_date]` in a trade template, or on an owner's area product): the customer is asked for what the enquiry left out, in the same chat. The owner sets it per area product in Settings → Price rules ("Ask the customer for"), and the extraction prompt is told the exact detail names so a detail the customer did give is not asked for again. No shipped template sets `ask` yet |
 | Carbon reporting for ESG buyers (11) | Not built. Waste is logged and reported; carbon needs the owner's emission factors |
 | Point-in-time restore (15) | Scheduled backups exist; restore to a chosen time is a hosting job |
 | Free tier (14) | Built, but off until `FREE_TIER=1` is set on the server |

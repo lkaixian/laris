@@ -10,7 +10,7 @@ import { QuotePanel, Messages } from './QuoteDoc'
 import { Timeline } from './Timeline'
 import { useToast } from './Toast'
 import { rm, stageLabel, msg, REVIEWABLE, focusTop, useFetch, Async, PageHeader, TableRegion, Status } from './ui'
-import type { DocDetail, Line, Field } from './api'
+import type { DocDetail, Line, Field, Provenance } from './api'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx } from './strings'
@@ -260,28 +260,44 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
                 <h2 id="prov" className="text-md font-semibold">{t(S.prov)} <span className="text-sm font-normal text-muted">{t(S.ownerOnly)}</span></h2>
                 {d.provenance.length === 0 ? <p className="card mt-2 text-muted">{t(S.noProv)}</p> : (
                   <ul className="mt-2 grid gap-2">
-                    {d.provenance.map(p => {
-                      const ln = lineOf(p.line_id)
-                      const perUnit = Number(p.cost_snapshot) - Number(p.current_unit_cost)
-                      // margin impact = cost change x qty of the cost item per unit sold x units sold
-                      const total = ln?.qty ? perUnit * Number(p.qty_consumed ?? 1) * Number(ln.qty) : null
-                      return (
-                        <li key={p.cost_item_id + p.line_id} className="card">
-                          <p className="font-semibold">{ln ? t({ en: `Line ${ln.line_no}: ${ln.description}`, ms: `Baris ${ln.line_no}: ${ln.description}`, zh: `第 ${ln.line_no} 行：${ln.description}`, ta: `வரி ${ln.line_no}: ${ln.description}` }) : `${t(S.costItem)} ${p.cost_item_id}`}</p>
-                          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-sm">
-                            <dt className="text-muted">{t(S.supplier)}</dt><dd>{p.supplier}</dd>
-                            <dt className="text-muted">{t(S.source)}</dt><dd><a className="link" href={`#/doc/${p.source_doc_id}`}>{p.source_doc_no}</a></dd>
-                            <dt className="text-muted">{t(S.costDate)}</dt><dd>{p.cost_date}</dd>
-                            <dt className="text-muted">{t(S.costUsed)}</dt><dd>{rm(p.cost_snapshot)}</dd>
-                            <dt className="text-muted">{t(S.costNow)}</dt><dd>{rm(p.current_unit_cost)}</dd>
-                            <dt className="text-muted">{t(S.lineMargin)}</dt><dd>{rm(p.line_margin)}</dd>
-                          </dl>
-                          {p.cost_is_stale && (
-                            <p className="badge badge-warn mt-2">{(() => { const v = rm(String(Math.abs(total ?? perUnit))), u = total === null; return t({ en: `Cost is stale: margin down ${v}${u ? ' per unit' : ''}`, ms: `Kos lapuk: margin turun ${v}${u ? ' seunit' : ''}`, zh: `成本已过时：利润减少 ${v}${u ? ' /单位' : ''}`, ta: `செலவு பழையது: மார்ஜின் குறைவு ${v}${u ? ' / அலகு' : ''}` }) })()}</p>
-                          )}
-                        </li>
-                      )
-                    })}
+                    {(() => {
+                      // One card per quote line. A line built from several cost items (sheet + vinyl, say) lists each item inside it, and the line margin shows once.
+                      const lines: Provenance[][] = []
+                      for (const p of d.provenance) { const g = lines.find(x => x[0].line_id === p.line_id); if (g) g.push(p); else lines.push([p]) }
+                      return lines.map(rows => {
+                        const ln = lineOf(rows[0].line_id)
+                        return (
+                          <li key={rows[0].line_id} className="card">
+                            <p className="font-semibold">{ln ? t({ en: `Line ${ln.line_no}: ${ln.description}`, ms: `Baris ${ln.line_no}: ${ln.description}`, zh: `第 ${ln.line_no} 行：${ln.description}`, ta: `வரி ${ln.line_no}: ${ln.description}` }) : `${t(S.costItem)} ${rows[0].cost_item_id}`}</p>
+                            <p className="mt-1 text-sm"><span className="text-muted">{t(S.lineMargin)}: </span><strong>{rm(rows[0].line_margin)}</strong>
+                              {rows.length > 1 && <span className="text-muted"> {t({ en: `· from ${rows.length} cost items`, ms: `· daripada ${rows.length} item kos`, zh: `· 由 ${rows.length} 项成本组成`, ta: `· ${rows.length} செலவு உருப்படிகளிலிருந்து` })}</span>}</p>
+                            <ul className="mt-2 grid gap-2">
+                              {rows.map((p, k) => {
+                                const perUnit = Number(p.cost_snapshot) - Number(p.current_unit_cost)
+                                // margin impact = cost change x qty of the cost item per unit sold x units sold
+                                const total = ln?.qty ? perUnit * Number(p.qty_consumed ?? 1) * Number(ln.qty) : null
+                                const name = (p.item_key ?? '').replace(/[_-]+/g, ' ').trim() || `${t(S.costItem)} ${k + 1}`
+                                return (
+                                  <li key={p.cost_item_id + p.source_line_id} className={rows.length > 1 ? 'rounded-ui border border-soft p-2' : ''}>
+                                    {rows.length > 1 && <p className="text-sm font-semibold capitalize">{name}</p>}
+                                    <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-sm">
+                                      <dt className="text-muted">{t(S.supplier)}</dt><dd>{p.supplier}</dd>
+                                      <dt className="text-muted">{t(S.source)}</dt><dd><a className="link" href={`#/doc/${p.source_doc_id}`}>{p.source_doc_no}</a></dd>
+                                      <dt className="text-muted">{t(S.costDate)}</dt><dd>{p.cost_date}</dd>
+                                      <dt className="text-muted">{t(S.costUsed)}</dt><dd>{rm(p.cost_snapshot)}</dd>
+                                      <dt className="text-muted">{t(S.costNow)}</dt><dd>{rm(p.current_unit_cost)}</dd>
+                                    </dl>
+                                    {p.cost_is_stale && (
+                                      <p className="badge badge-warn mt-2">{(() => { const v = rm(String(Math.abs(total ?? perUnit))), u = total === null; return t({ en: `Cost is stale: margin down ${v}${u ? ' per unit' : ''}`, ms: `Kos lapuk: margin turun ${v}${u ? ' seunit' : ''}`, zh: `成本已过时：利润减少 ${v}${u ? ' /单位' : ''}`, ta: `செலவு பழையது: மார்ஜின் குறைவு ${v}${u ? ' / அலகு' : ''}` }) })()}</p>
+                                    )}
+                                  </li>
+                                )
+                              })}
+                            </ul>
+                          </li>
+                        )
+                      })
+                    })()}
                   </ul>
                 )}
               </section>

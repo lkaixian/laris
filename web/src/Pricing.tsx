@@ -93,10 +93,11 @@ export function Pricing({ dark, setDark }: Props) {
         <h1 className="text-3xl font-bold md:text-4xl">{t(S.h1)}</h1>
         <p className="mt-4 max-w-2xl text-md text-muted">{t(S.lead)}</p>
         <p className="mt-2 max-w-2xl text-sm font-semibold text-accent">{t(S.freeNote)}</p>
-        <div role="radiogroup" aria-label={t(S.billing)} className="mt-6 inline-flex rounded-full border border-hairline bg-surface p-1">
+        <div role="radiogroup" aria-label={t(S.billing)} className="relative mt-6 inline-grid grid-cols-2 rounded-full border border-hairline bg-surface p-1">
+          <span aria-hidden className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-accent shadow-1 transition-transform duration-300 ease-out" style={{ transform: per === 'year' ? 'translateX(100%)' : 'none' }} />
           {(['month', 'year'] as const).map(k => (
             <button key={k} type="button" role="radio" aria-checked={per === k} onClick={() => setPer(k)}
-              className={`min-h-10 rounded-full px-5 text-sm font-semibold transition-colors ${per === k ? 'bg-accent text-on-accent' : 'text-muted hover:text-ink'}`}>
+              className={`relative z-10 min-h-11 cursor-pointer whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${per === k ? 'text-on-accent' : 'text-muted hover:text-ink'}`}>
               {t(k === 'month' ? S.monthly : S.yearly)}{k === 'year' && <span className={`ml-2 text-xs ${per === k ? 'opacity-90' : 'text-accent'}`}>{t(S.free2)}</span>}
             </button>
           ))}
@@ -110,7 +111,7 @@ export function Pricing({ dark, setDark }: Props) {
               <li key={p.key} className={`card relative flex flex-col ${mine ? 'border-2 border-accent' : p.pop && curIdx < 0 ? 'border-accent' : ''}`}>
                 {(mine || (p.pop && curIdx < 0)) && <span className="badge absolute right-4 top-4">{t(mine ? S.current : S.popular)}</span>}
                 <h2 className="text-lg font-semibold">{p.name}</h2>
-                <p className="mt-2"><span className="text-3xl font-bold tabular-nums">RM {PRICE[per][p.key].toLocaleString('en-MY')}</span> <span className="text-muted">{t(per === 'month' ? S.month : S.year)}</span></p>
+                <p className="mt-2"><span key={per} className="price-swap inline-block text-3xl font-bold tabular-nums">RM {PRICE[per][p.key].toLocaleString('en-MY')}</span> <span className="text-muted">{t(per === 'month' ? S.month : S.year)}</span></p>
                 {per === 'year' && <p className="mt-1 text-xs text-accent">{t(S.yearNote)}</p>}
                 <p className="mt-1 text-sm font-semibold text-accent">{t(S.seats(p.seats))}</p>
                 {i > 0 && <p className="mt-4 text-sm text-muted">{t(S.upsHint)}</p>}

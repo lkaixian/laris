@@ -9,6 +9,7 @@ from decimal import ROUND_DOWN, Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import auth, db, pipeline
@@ -465,3 +466,62 @@ def adjust(pid: UUID, body: PointsIn, ctx: Ctx = Depends(write_ctx)):
     if not body.points:
         raise ApiError(422, "no_points", "type the points to add or take away")
     return reply(ctx, {"balance": _move(ctx, pid, body.points, "adjust", body.note)}, 201)
+
+
+# ---------- storefront: only products the owner opted in; never a price (a catalog price is often the supplier's), labels or SKU ----------
+SHOWN = "i.in_shop and i.status='confirmed'"
+
+
+def _shop(ctx: Ctx) -> dict:
+    t = ctx.conn.execute("select shop_token, web_form_token is not null as web_form from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    n = ctx.conn.execute(f"select count(*) as n from listing_items i where i.tenant_id=%s and {SHOWN}", (ctx.tenant_id,)).fetchone()["n"]
+    return {"enabled": bool(t["shop_token"]), "path": f"/#/shop/{t['shop_token']}" if t["shop_token"] else None, "items": n, "web_form": t["web_form"]}
+
+
+@r.get("/shop")
+def shop(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _shop(ctx))
+
+
+@r.put("/settings/shop")
+def set_shop(body: Switch, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set shop_token = case when %s then coalesce(shop_token, %s) end where id=%s",
+                     (body.enabled, secrets.token_urlsafe(16), ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"public storefront switched {'on' if body.enabled else 'off'}")
+    return reply(ctx, _shop(ctx))
+
+
+class InShop(BaseModel, extra="forbid"):
+    shown: bool
+
+
+@r.put("/catalog/items/{item_id}/shop")
+def set_in_shop(item_id: UUID, body: InShop, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("update listing_items set in_shop=%s where id=%s and tenant_id=%s and (not %s or status='confirmed') returning id",
+                            (body.shown, item_id, ctx.tenant_id, body.shown)).fetchone():
+        raise ApiError(404, "not_found", "no confirmed product with that id")
+    audit(ctx, "listing_items", item_id, f"product {'shown on' if body.shown else 'removed from'} the storefront")
+    return reply(ctx, {"in_shop": body.shown})
+
+
+@r.get("/public/shop/{token}")
+def public_shop(token: str, request: Request):
+    with _by_slug(request, "shop_token", token) as (c, t):
+        items = c.execute(f"""select i.id, i.description, i.sizes, i.category from listing_items i where i.tenant_id=%s and {SHOWN}
+                              order by i.category nulls last, i.description limit 200""", (t["id"],)).fetchall()
+    return JR({"business": t["business"], "items": items,
+               "enquiry_url": f"/api/public/enquire/{t['web_form_token']}" if t["web_form_token"] else None})
+
+
+@r.get("/public/shop/{token}/image/{item_id}")
+def public_shop_image(token: str, item_id: UUID, request: Request):
+    throttle(f"shopimg:{auth.client_ip(request)}", 600, 600, "Too many requests. Try again later.")
+    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
+        x = c.execute(f"""select i.cutout, i.crop, i.crop_mime from listing_items i join tenants t on t.id=i.tenant_id
+                          where t.shop_token=%s and i.id=%s and {SHOWN}""", (token, item_id)).fetchone() if len(token) <= 64 else None
+    if not x or not (x["cutout"] or x["crop"]):
+        raise ApiError(404, "not_found", "no picture")
+    return Response(bytes(x["cutout"] or x["crop"]), media_type="image/png" if x["cutout"] else x["crop_mime"])

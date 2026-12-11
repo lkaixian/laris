@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
@@ -71,12 +71,12 @@ def _form(shop: str, error: str = "", status: int = 200, **v) -> HTMLResponse:
 
 
 @r.get("/public/enquire/{token}", response_class=HTMLResponse)
-def form(token: str, request: Request):
+def form(token: str, request: Request, about: str = Query("", max_length=200)):
     if not hit(f"enq-get:{auth.client_ip(request)}", 60, 60):
         return _page("Please wait", "<p>Too many requests. Try again in a minute.</p>", 429)
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         t = _shop(c, token)
-    return _form(t["name"]) if t else _gone()
+    return _form(t["name"], message=_clean(about, 200)) if t else _gone()  # `about`: the storefront names the product asked about
 
 
 @r.post("/public/enquire/{token}", response_class=HTMLResponse)

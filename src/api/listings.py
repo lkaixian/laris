@@ -23,7 +23,7 @@ r = APIRouter(prefix="/api")
 
 MAX_IMAGE = 8_000_000
 IMAGES = ("image/jpeg", "image/png", "image/webp")
-COLS = "id, position, description, labels, sku, sizes, price, currency, bbox, status, reasons, item_key, price_tiers, stock_qty, category, category_suggestion, cutout is not null as has_cutout"
+COLS = "id, position, description, labels, sku, sizes, price, currency, bbox, status, reasons, item_key, price_tiers, stock_qty, category, category_suggestion, cutout is not null as has_cutout, in_shop"
 CATEGORIZE = Literal["auto", "suggest", "manual"]  # auto keeps the reader's category, suggest only proposes it, manual ignores it
 
 

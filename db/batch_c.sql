@@ -87,6 +87,11 @@ END $$;
 DROP TRIGGER IF EXISTS payments_loyalty ON payments;
 CREATE TRIGGER payments_loyalty AFTER INSERT ON payments FOR EACH ROW EXECUTE FUNCTION loyalty_on_payment();
 
+-- Public storefront: off until the owner switches it on, and each product is opted in on its own.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS shop_token text;
+CREATE UNIQUE INDEX IF NOT EXISTS tenants_shop_uq ON tenants (shop_token) WHERE shop_token IS NOT NULL;
+ALTER TABLE listing_items ADD COLUMN IF NOT EXISTS in_shop boolean NOT NULL DEFAULT false;
+
 DO $$
 DECLARE t text;
 BEGIN

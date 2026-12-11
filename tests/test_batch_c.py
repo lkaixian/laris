@@ -142,3 +142,27 @@ def test_points_are_earned_on_payment_reversed_and_never_overspent(env):
         e.sql("delete from loyalty_moves")
     tok = token(e, f"/api/contacts/{cust}/account-link")
     assert e.c.get(f"/api/public/account/{tok}").json()["points"] == {"balance": -100, "worth": "0.00", "min_redeem": 100}
+
+
+def test_shop_shows_only_opted_in_products_and_no_price(env):
+    from test_rfq import JPEG, other_tenant
+    e = env
+    tid = e.sql("select tenant_id from users where role='owner'")[0]["tenant_id"]
+    lid = e.sql("insert into listings(tenant_id,image,image_mime) values (%s,%s,'image/jpeg') returning id", (tid, JPEG))[0]["id"]
+    ids = [e.sql("""insert into listing_items(listing_id,tenant_id,position,description,price,labels,sku,bbox,crop,status)
+                    values (%s,%s,%s,%s,12.34,'["SECRETLABEL"]','SKU9','[0,0,1,1]',%s,'confirmed') returning id""", (lid, tid, n, d, JPEG))[0]["id"]
+           for n, d in ((1, "Red mug"), (2, "Hidden mug"))]
+    assert e.c.put(f"/api/catalog/items/{ids[0]}/shop", json={"shown": True}, headers=other_tenant(e)).status_code == 404
+    assert e.c.put(f"/api/catalog/items/{ids[0]}/shop", json={"shown": True}, headers=e.O).status_code == 200
+    on = e.c.put("/api/settings/shop", json={"enabled": True}, headers=e.O).json()
+    slug = on["path"].rsplit("/", 1)[1]
+    r = e.c.get(f"/api/public/shop/{slug}")
+    assert [x["description"] for x in r.json()["items"]] == ["Red mug"] and r.json()["enquiry_url"] is None
+    assert not any(w in r.text for w in ("12.34", "SECRETLABEL", "SKU9", "Hidden"))
+    assert e.c.get(f"/api/public/shop/{slug}/image/{ids[0]}").content == JPEG
+    assert e.c.get(f"/api/public/shop/{slug}/image/{ids[1]}").status_code == 404
+    e.c.put("/api/settings/web-form", json={"enabled": True}, headers=e.O)
+    url = e.c.get(f"/api/public/shop/{slug}").json()["enquiry_url"]
+    assert "Red mug &lt;b&gt;" in e.c.get(url, params={"about": "Red mug <b>"}).text
+    e.c.put("/api/settings/shop", json={"enabled": False}, headers=e.O)
+    assert e.c.get(f"/api/public/shop/{slug}").status_code == 404 and e.c.get(f"/api/public/shop/{slug}/image/{ids[0]}").status_code == 404

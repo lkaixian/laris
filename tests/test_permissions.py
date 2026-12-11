@@ -187,6 +187,8 @@ REQ = {
     ("POST", "/api/contacts/{pid}/account-link"): {},
     ("DELETE", "/api/contacts/{pid}/account-link"): {},
     ("PUT", "/api/settings/booking"): {"json": {"enabled": True}},
+    ("PUT", "/api/settings/shop"): {"json": {"enabled": True}},
+    ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},
     ("PUT", "/api/settings/loyalty"): {"json": {"enabled": False, "points_per_rm": 1, "rm_per_point": "0.01", "min_redeem": 1}},
     ("POST", "/api/contacts/{pid}/loyalty/redeem"): {"json": {"points": 1, "note": "x"}},

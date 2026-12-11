@@ -1,3 +1,4 @@
+import { ShopToggle } from './CustomerPages'
 import { useEffect, useRef, useState } from 'react'
 import { api, imageUrl, ApiError } from './api'
 import type { Me } from './api'
@@ -15,7 +16,7 @@ interface Item {
   id: string; position: number; description: string; labels: string[]; sku: string | null; sizes: string[]
   price: string | number | null; currency: string | null; bbox: [number, number, number, number]
   status: Status; reasons: string[]; item_key: string | null; crop_url: string
-  price_tiers?: Tier[]; stock_qty?: string | number | null; category?: string | null; category_suggestion?: string | null; cutout_url?: string | null
+  price_tiers?: Tier[]; stock_qty?: string | number | null; category?: string | null; category_suggestion?: string | null; cutout_url?: string | null; in_shop?: boolean
 }
 // One customer price: for one size (or every size when size is null) from min_qty up. Priced by the rules engine, never the model.
 interface Tier { size: string | null; min_qty: string | number; price: string | number }
@@ -283,6 +284,8 @@ function ItemCard({ lid, n, it, cats, showPrice, suppliers, supErr, onChanged }:
           )}
         </div>
       </div>
+
+      {it.status === 'confirmed' && <ShopToggle id={it.id} shown={!!it.in_shop} onChanged={onChanged} />}
 
       {masking && <MaskEditor cropUrl={it.crop_url} cutoutUrl={it.cutout_url ?? null} bbox={it.bbox} onSave={saveCut} onRemove={dropCut} onClose={() => setMasking(false)} />}
 

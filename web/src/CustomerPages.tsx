@@ -49,6 +49,13 @@ const S = {
   adjust: { en: 'Correct balance (+/-)', ms: 'Betulkan baki (+/-)', zh: '调整余额 (+/-)', ta: 'இருப்பைத் திருத்து (+/-)' },
   earn: { en: 'Earned', ms: 'Diperoleh', zh: '获得', ta: 'பெற்றது' }, reverse: { en: 'Payment reversed', ms: 'Bayaran dibalikkan', zh: '付款撤销', ta: 'கட்டணம் திருப்பப்பட்டது' },
   redeemed: { en: 'Redeemed', ms: 'Ditebus', zh: '已兑换', ta: 'மீட்கப்பட்டது' }, adjusted: { en: 'Corrected', ms: 'Dibetulkan', zh: '已调整', ta: 'திருத்தப்பட்டது' },
+  shop: { en: 'Products', ms: 'Produk', zh: '产品', ta: 'பொருட்கள்' }, noItems: { en: 'Nothing is listed yet.', ms: 'Belum ada produk disenaraikan.', zh: '暂无产品。', ta: 'இன்னும் பொருட்கள் இல்லை.' },
+  ask: { en: 'Ask about this', ms: 'Tanya tentang ini', zh: '咨询此产品', ta: 'இதைப் பற்றிக் கேள்' },
+  store: { en: 'Public storefront', ms: 'Kedai awam', zh: '公开店面', ta: 'பொது அங்காடிப் பக்கம்' },
+  storeHint: { en: 'Off by default. Shows only the catalog products you tick, with their picture, description and sizes, never a price. Check each picture for printed prices or supplier names. The enquiry button needs the web enquiry form switched on.', ms: 'Dimatikan secara lalai. Hanya memaparkan produk katalog yang anda tandakan, dengan gambar, perihalan dan saiz, tanpa harga. Semak setiap gambar untuk harga atau nama pembekal yang tercetak. Butang pertanyaan memerlukan borang pertanyaan web dihidupkan.', zh: '默认关闭。仅显示您勾选的目录产品（图片、描述和尺寸），不显示价格。请检查图片上是否印有价格或供应商名称。咨询按钮需要先开启网页询价表单。', ta: 'இயல்பாக முடக்கம். நீங்கள் தேர்ந்த பட்டியல் பொருட்களின் படம், விளக்கம், அளவு மட்டும் காட்டும்; விலை காட்டாது. படங்களில் விலை அல்லது சப்ளையர் பெயர் உள்ளதா எனப் பாருங்கள். விசாரணைப் பொத்தானுக்கு இணைய விசாரணைப் படிவம் இயக்கத்தில் இருக்க வேண்டும்.' },
+  storeOn: { en: 'Switch storefront on', ms: 'Hidupkan kedai awam', zh: '开启店面', ta: 'அங்காடியை இயக்கு' }, storeOff: { en: 'Switch storefront off', ms: 'Matikan kedai awam', zh: '关闭店面', ta: 'அங்காடியை நிறுத்து' },
+  shownN: { en: 'Products shown', ms: 'Produk dipaparkan', zh: '展示产品数', ta: 'காட்டப்படும் பொருட்கள்' },
+  inShop: { en: 'Show on public storefront', ms: 'Papar di kedai awam', zh: '在公开店面展示', ta: 'பொது அங்காடியில் காட்டு' },
 } satisfies Record<string, Text>
 
 const Shell = ({ title, children }: { title: Text; children: React.ReactNode }) => {
@@ -273,4 +280,48 @@ export function LoyaltyRulesCard() {
       </form>}</Async>
     </section>
   )
+}
+
+export function ShopPage({ token }: { token: string }) {
+  const base = `/public/shop/${encodeURIComponent(token)}`
+  const { v, state } = usePublic<{ business: string; enquiry_url: string | null; items: { id: string; description: string; sizes: string[]; category: string | null }[] }>(base)
+  return (
+    <Shell title={S.shop}>
+      {state}
+      {v && <>
+        <p><b>{v.business}</b></p>
+        {v.items.length === 0 && <p className="text-muted">{t(S.noItems)}</p>}
+        <ul className="grid gap-3 sm:grid-cols-2">{v.items.map(x => <li key={x.id} className="card grid content-start gap-2">
+          <img src={`/api${base}/image/${x.id}`} alt={x.description} loading="lazy" className="max-h-48 w-full object-contain" />
+          <h2 className="font-semibold">{x.description}</h2>
+          {(x.category || x.sizes.length > 0) && <p className="text-muted text-sm">{[x.category, x.sizes.join(', ')].filter(Boolean).join(' · ')}</p>}
+          {v.enquiry_url && <a className="btn" href={`${v.enquiry_url}?about=${encodeURIComponent(x.description.slice(0, 200))}`}>{t(S.ask)}</a>}
+        </li>)}</ul>
+      </>}
+    </Shell>
+  )
+}
+
+export function ShopCard() {
+  useLang()
+  const s = useFetch<{ enabled: boolean; path: string | null; items: number; web_form: boolean }>('/shop')
+  const toast = useToast()
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(S.store)}>
+      <h2 className="text-lg font-semibold">{t(S.store)}</h2><p className="text-muted text-sm">{t(S.storeHint)}</p>
+      <Async s={s}>{s.data && <>
+        {s.data.path && <input className="input" readOnly value={location.origin + s.data.path} aria-label={t(S.store)} onFocus={e => e.target.select()} />}
+        <p className="text-sm">{t(S.shownN)}: {s.data.items}</p>
+        <div><button type="button" className="btn" onClick={() => void api('PUT', '/settings/shop', { enabled: !s.data!.enabled }).then(s.reload).catch(x => toast(msg(x)))}>{t(s.data.enabled ? S.storeOff : S.storeOn)}</button></div>
+      </>}</Async>
+    </section>
+  )
+}
+
+export function ShopToggle({ id, shown, onChanged }: { id: string; shown: boolean; onChanged: () => void }) {
+  useLang()
+  const toast = useToast()
+  if (getRole() !== 'owner') return null
+  return <label className="mt-3 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-(--accent)" checked={shown}
+    onChange={e => void api('PUT', `/catalog/items/${id}/shop`, { shown: e.target.checked }).then(onChanged).catch(x => toast(msg(x)))} />{t(S.inShop)}</label>
 }

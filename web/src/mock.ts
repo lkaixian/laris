@@ -695,6 +695,13 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     return { wa_phone_number_id: channels.wa, whatsapp_mapped: channels.wa !== null, telegram_mapped: false, tenants_total_hint: Q.get('tenants') !== 'one' }
   }
+  if (p === '/inbox') {  // the enquiry inbox: one waiting for a first answer, one already answered
+    const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()
+    return { me: 'mock-owner', people: [{ id: 'mock-owner', name: 'SAMPLE Owner' }], late_after_minutes: 240, average_response_minutes_30d: 42,
+      enquiries: [
+        { id: 'enq-1', channel: 'telegram', status: 'new', created_at: ago(300), customer: 'Ah Seng Trading', phone: '012-3456789', email: null, text: '2 banners please, how much?', doc_id: null, doc_no: null, assigned_to: null, responded_at: null, waiting_minutes: 300, late: true },
+        { id: 'enq-2', channel: 'web', status: 'quoted', created_at: ago(1500), customer: 'Siti Aminah', phone: null, email: 'siti@example.test', text: '10 acrylic signboards 30 x 20 cm', doc_id: 'mock-doc-1', doc_no: 'SAMPLE-QT-0001', assigned_to: 'mock-owner', assignee: 'SAMPLE Owner', responded_at: ago(1440), waiting_minutes: 60, late: false }] }
+  }
   if (p === '/followups' && Q.get('perms') === 'none' && role !== 'owner') throw new ApiError(403, 'permission_required', 'missing permission: manage_followups')
   if (p === '/followups') return FOLLOWUPS.filter(f => !followupDone.has(f.id)).map(f => ({ ...f, heat: heatOf('sent', f.days_waiting) }))
   if (p.startsWith('/followups/') && method === 'POST') { followupDone.add(p.split('/')[2]); return { id: p.split('/')[2], state: body.action === 'send' ? 'sent' : 'skipped' } }

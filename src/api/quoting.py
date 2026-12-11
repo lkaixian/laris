@@ -42,7 +42,14 @@ class Loyalty(BaseModel, extra="forbid"):
     discount_pct: Decimal = Field(ge=0, le=90, decimal_places=2)
 
 
+class Volume(BaseModel, extra="forbid"):
+    min_subtotal: Decimal = Field(gt=0, lt=BIG, decimal_places=2)  # the items before any discount or charge
+    discount_pct: Decimal = Field(gt=0, le=90, decimal_places=2)
+
+
 class PriceRules(BaseModel, extra="forbid"):
+    markup_pct: Decimal | None = Field(None, ge=0, le=1000, decimal_places=2)  # null = each product keeps the trade template's markup
+    volume: list[Volume] = Field(default_factory=list, max_length=10)
     minimum_charge: Decimal = Field(Decimal(0), ge=0, lt=BIG, decimal_places=2)
     rush_pct: Decimal = Field(Decimal(0), ge=0, le=300, decimal_places=2)
     peak_pct: Decimal = Field(Decimal(0), ge=0, le=300, decimal_places=2)

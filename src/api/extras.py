@@ -169,9 +169,10 @@ def send_owner_report(c, tenant_id, svc=None) -> int:
     if not to:
         return 0
     pdf, filename = owner_report_pdf(c, tenant_id, t["every"])
+    brand = mail_brand(c, tenant_id)
     svc, sent = svc or Services(), 0
     for email in to:
-        sent += bool(svc.mail(email, "Your LARIS report", "Your report is attached.", attachments=[{"filename": filename, "content": pdf, "mime": "application/pdf"}]))
+        sent += bool(svc.mail(email, f"Your {brand} report", "Your report is attached.", attachments=[{"filename": filename, "content": pdf, "mime": "application/pdf"}]))
     if sent:  # none went: tried again on the next pass
         c.execute("update tenants set report_pdf_sent_for=%s where id=%s", (end, tenant_id))
     return sent
@@ -217,6 +218,12 @@ def price_list_preview(file: UploadFile = File(...), ctx: Ctx = Depends(write_ct
         raise ApiError(422, "unreadable", "could not read that file") from e
     rows = [x.split("\t") for x in text.split("\n") if x and not x.startswith(("## sheet:", "[truncated"))]
     return reply(ctx, {"rows": rows[:201], "more": len(rows) > 201})
+
+
+def mail_brand(c, tenant_id) -> str:
+    """The name in a subject line: the business's own while white label is on."""
+    t = c.execute("select white_label, coalesce(display_name, name) as name from tenants where id=%s", (tenant_id,)).fetchone()
+    return " ".join(t["name"].split()) if t["white_label"] else "LARIS"
 
 
 # ---------------------------------------------------------------- workflow rules: if X then Y, wait for the owner
@@ -320,7 +327,7 @@ def decide_run(run_id: UUID, body: Decide, request: Request, ctx: Ctx = Depends(
             c.execute("update jobs set notes = left(concat_ws(E'\\n', notes, %s::text), 2000) where id=%s", (x["note"] or "Follow up", x["job_id"]))
         else:
             to = c.execute("select email from users where id=%s", (ctx.user_id,)).fetchone()["email"]
-            if not to or not svc(request).mail(to, f"LARIS reminder: {x['ref']}", x["note"] or f"Check order {x['ref']}."):
+            if not to or not svc(request).mail(to, f"{mail_brand(c, ctx.tenant_id)} reminder: {x['ref']}", x["note"] or f"Check order {x['ref']}."):
                 raise ApiError(409, "not_sent", "the email could not be sent; add your email address or try again")
         audit(ctx, "jobs", x["job_id"], f"workflow action approved: {x['action']}")
     c.execute("update workflow_runs set status=%s where id=%s", ("done" if body.approve else "dismissed", run_id))

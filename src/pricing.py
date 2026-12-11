@@ -181,7 +181,7 @@ def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush
                 rc = D(template["rate_card"][rate])
                 basis.append((rate, D(hrs) * qty, rc, None))  # ponytail: rate card has no cost_item row yet
                 unit_cost += D(hrs) * rc
-            markup = D(tenant.get("markup_pct", recipe["markup_pct"]))
+            markup = D(rules["markup_pct"] if rules.get("markup_pct") is not None else tenant.get("markup_pct", recipe["markup_pct"]))
             unit_price, source = _q(unit_cost * (1 + markup / 100)), "cost_item_markup"
             cost = sum((q * u for _, q, u, _ in basis), Decimal(0))
         own = it["item_key"] in prices
@@ -194,6 +194,12 @@ def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush
                       "attrs": attrs, "description": description, "unit_price": unit_price, "price_source": source,
                       "discount_pct": off, "line_total": _q(unit_price * qty * (1 - D(off or 0) / 100)), "line_cost": cost, "basis": basis,
                       "below_moq": below})
+    own_price = [l["item_key"] in prices for l in lines]
+    gross = sum((_q(l["unit_price"] * l["qty"]) for l in lines), Decimal(0))
+    volume = max((D(v["discount_pct"]) for v in rules.get("volume") or [] if gross >= D(v["min_subtotal"])), default=Decimal(0))
+    for l, own in zip(lines, own_price):  # order-size discount: the larger of it and the customer's tier, never both
+        if volume > D(l["discount_pct"] or 0) and not own:
+            l["discount_pct"], l["line_total"] = volume, _q(l["unit_price"] * l["qty"] * (1 - volume / 100))
     today = today or datetime.now(timezone(timedelta(hours=8))).date()  # Malaysia
     for label, amount in _charges(rules, sum((l["line_total"] for l in lines), Decimal(0)), rush, today):
         lines.append({"line_no": len(lines) + 1, "item_key": None, "qty": Decimal(1), "uom": "job", "attrs": {}, "description": label,

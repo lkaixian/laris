@@ -106,3 +106,33 @@ def test_loyalty_rules_apply_from_now_on_and_expiry_closes_only_what_is_left(env
     before = got()["balance"]
     assert e.c.post(f"/api/payments/{paid}/reverse", json={"reason": "wrong amount"}, headers=e.O).status_code in (200, 201)
     assert got()["balance"] == before
+
+
+def test_own_markup_and_order_size_discount_price_the_next_quote(env):
+    from decimal import Decimal as D
+    e = env
+    e.stock_costs()
+    key = next(p["key"] for p in e.c.get("/api/settings/price-rules", headers=e.O).json()["products"] if not p["by_area"])
+
+    def price(**rules):
+        assert e.c.put("/api/settings/price-rules", json=rules, headers=e.O).status_code == 200
+        r = e.c.post("/api/price-preview", json={"items": [{"key": key, "qty": 10}]}, headers=e.O)
+        assert r.status_code == 200, r.text
+        return D(str(r.json()["total"]))
+    base, double = price(markup_pct=0), price(markup_pct=100)
+    assert double > base * D("1.9") and abs(double - base * 2) < D("0.20")
+    assert price(markup_pct=100, volume=[{"min_subtotal": "0.01", "discount_pct": 10}]) < double
+    assert price(markup_pct=100, volume=[{"min_subtotal": "999999", "discount_pct": 10}]) == double
+    assert e.c.put("/api/settings/price-rules", json={"volume": [{"min_subtotal": 1, "discount_pct": 99}]}, headers=e.O).status_code == 422
+
+
+def test_workflow_and_report_mail_carries_the_business_name_only_when_white_label_is_on(env):
+    from src import db
+    from src.api.extras import mail_brand
+    e = env
+    tid = e.sql("select tenant_id from users where role='owner'")[0]["tenant_id"]
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        assert mail_brand(c, tid) == "LARIS"
+    assert e.c.post("/api/settings", json={"white_label": True, "display_name": "Kedai Ali"}, headers=e.O).status_code == 200
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        assert mail_brand(c, tid) == "Kedai Ali"

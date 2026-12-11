@@ -491,3 +491,6 @@ No API change.
 ## Loyalty rules
 
 `GET|PUT /api/settings/loyalty` (owner) adds `points_per_order`, `expiry_months` (null = never), `bonus: [{item_key, points}]`, `levels: [{name, from_points, multiplier 1-10}]`, `rewards: [{name, points}]`; a field left out of the PUT is unchanged; `points_per_rm` may be 0. Rules apply to payments recorded from then on. `POST /api/contacts/{id}/loyalty/redeem` takes `{points, note}` or `{reward, note?}`. `GET /api/contacts/{id}/loyalty` adds `level` and move `expires_at`, kind `expire`. The public account page's `points` adds `level`, `rewards`, `expiry_months` when set.
+## Markup and order-size discount
+
+`GET|PUT /api/settings/price-rules` (owner) adds `markup_pct` (null = each product keeps the trade template's markup) and `volume: [{min_subtotal, discount_pct}]` (up to 10). The highest threshold reached by the items before discounts applies per line; it does not add to a loyalty tier discount (the larger applies) and skips a customer's own prices. Workflow reminder and PDF report email subjects carry the business name instead of LARIS while `white_label` is on.

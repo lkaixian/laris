@@ -13,6 +13,8 @@ const S = {
   peak: { en: 'Peak season charge (%)', ms: 'Caj musim puncak (%)', zh: '旺季附加费 (%)', ta: 'உச்சப் பருவக் கட்டணம் (%)' },
   from: { en: 'Peak from (MM-DD)', ms: 'Puncak dari (BB-HH)', zh: '旺季开始 (月-日)', ta: 'தொடக்கம் (MM-DD)' }, to: { en: 'Peak to (MM-DD)', ms: 'Puncak hingga (BB-HH)', zh: '旺季结束 (月-日)', ta: 'முடிவு (MM-DD)' },
   loyalty: { en: 'Loyalty tiers (discount on every item)', ms: 'Peringkat kesetiaan (diskaun setiap item)', zh: '会员等级（每项折扣）', ta: 'விசுவாச நிலைகள் (தள்ளுபடி)' },
+  markup: { en: 'Markup on cost (%, empty = your trade default)', ms: 'Tokokan atas kos (%, kosong = lalai perniagaan)', zh: '成本加价率 (%，留空为行业默认)', ta: 'செலவின் மீதான கூட்டு விலை (%, வெற்று = தொழில் இயல்பு)' },
+  volume: { en: 'Order-size discount (not added to a loyalty discount: the larger applies)', ms: 'Diskaun saiz pesanan (tidak ditambah pada diskaun kesetiaan: yang lebih besar digunakan)', zh: '订单金额折扣（不与会员折扣叠加，取较大者）', ta: 'ஆர்டர் அளவுத் தள்ளுபடி (விசுவாசத் தள்ளுபடியுடன் சேராது: பெரியது பொருந்தும்)' }, over: { en: 'Items from (RM)', ms: 'Item dari (RM)', zh: '商品金额满 (RM)', ta: 'பொருள் தொகை (RM) முதல்' },
   tierName: { en: 'Tier name', ms: 'Nama peringkat', zh: '等级名称', ta: 'நிலைப் பெயர்' }, off: { en: 'Discount (%)', ms: 'Diskaun (%)', zh: '折扣 (%)', ta: 'தள்ளுபடி (%)' }, addTier: { en: 'Add a tier', ms: 'Tambah peringkat', zh: '添加等级', ta: 'நிலை சேர்' },
   area: { en: 'Products priced by width x height', ms: 'Produk berharga ikut lebar x tinggi', zh: '按宽 x 高计价的产品', ta: 'அகலம் x உயரம் விலைப் பொருட்கள்' },
   name: { en: 'Name', ms: 'Nama', zh: '名称', ta: 'பெயர்' }, unit: { en: 'Per', ms: 'Setiap', zh: '单位', ta: 'அலகு' }, rate: { en: 'Price (RM)', ms: 'Harga (RM)', zh: '价格 (RM)', ta: 'விலை (RM)' },
@@ -26,7 +28,7 @@ const S = {
 } satisfies Record<string, Text>
 
 interface Area { key?: string | null; name: string; unit: 'sqft' | 'm2'; rate: string; cost: string | null; min_area: string }
-interface Rules { minimum_charge: string; rush_pct: string; peak_pct: string; peak_from: string | null; peak_to: string | null; area: Area[]; loyalty: { name: string; discount_pct: string }[] }
+interface Rules { markup_pct: string | null; volume: { min_subtotal: string; discount_pct: string }[]; minimum_charge: string; rush_pct: string; peak_pct: string; peak_from: string | null; peak_to: string | null; area: Area[]; loyalty: { name: string; discount_pct: string }[] }
 interface Data { rules: Rules; products: { key: string; name: string; by_area: boolean }[] }
 interface Result { lines: { description: string; qty: string; line_total: string }[]; total: string; below_margin_floor: boolean }
 
@@ -48,7 +50,7 @@ export function PriceRulesCard() {
   const set = (patch: Partial<Rules>) => setF({ ...f, ...patch })
   const setArea = (i: number, patch: Partial<Area>) => set({ area: f.area.map((a, j) => (j === i ? { ...a, ...patch } : a)) })
   const save = () => void api<Data>('PUT', '/settings/price-rules', {
-    ...f, minimum_charge: f.minimum_charge || '0', rush_pct: f.rush_pct || '0', peak_pct: f.peak_pct || '0',
+    ...f, markup_pct: f.markup_pct || null, minimum_charge: f.minimum_charge || '0', rush_pct: f.rush_pct || '0', peak_pct: f.peak_pct || '0',
     area: f.area.map(a => ({ ...a, cost: a.cost || null, min_area: a.min_area || '0' })),
   }).then(d => { setF(d.rules); setProducts(d.products); toast(t(S.saved)) }).catch(e => toast(msg(e)))
   const key = c.key || products[0]?.key || ''
@@ -66,6 +68,15 @@ export function PriceRulesCard() {
           <Field label={t(S.from)} value={f.peak_from ?? ''} onChange={v => set({ peak_from: v || null })} placeholder="11-01" pattern="\d\d-\d\d" />
           <Field label={t(S.to)} value={f.peak_to ?? ''} onChange={v => set({ peak_to: v || null })} placeholder="12-31" pattern="\d\d-\d\d" />
         </div>
+        <Field label={t(S.markup)} value={f.markup_pct ?? ''} onChange={v => set({ markup_pct: v || null })} {...num} max={1000} />
+        <h3 className="font-semibold">{t(S.volume)}</h3>
+        {f.volume.map((l, i) => (
+          <div key={i} className="flex flex-wrap items-end gap-2">
+            <Field label={t(S.over)} value={l.min_subtotal} onChange={v => set({ volume: f.volume.map((x, j) => (j === i ? { ...x, min_subtotal: v } : x)) })} {...num} min={0.01} required />
+            <Field label={t(S.off)} value={l.discount_pct} onChange={v => set({ volume: f.volume.map((x, j) => (j === i ? { ...x, discount_pct: v } : x)) })} {...num} min={0.01} max={90} required />
+            <button type="button" className="btn" aria-label={`${t(S.remove)} ${l.min_subtotal}`} onClick={() => set({ volume: f.volume.filter((_, j) => j !== i) })}>{t(S.remove)}</button>
+          </div>))}
+        <div><button type="button" className="btn" disabled={f.volume.length >= 10} onClick={() => set({ volume: [...f.volume, { min_subtotal: '', discount_pct: '' }] })}>{t(S.addTier)}</button></div>
         <h3 className="font-semibold">{t(S.loyalty)}</h3>
         {f.loyalty.map((l, i) => (
           <div key={i} className="flex flex-wrap items-end gap-2">

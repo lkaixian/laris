@@ -8,6 +8,7 @@ import { BuyLane } from './BuyLane'
 import { PayQrCard } from './DuitNow'
 import { EinvoiceOrderCard } from './Einvoice'
 import { DeliveryProof, JobComments, JobMaterials, JobReturns } from './JobExtras'
+import { JobStages } from './Stages'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
 
@@ -344,6 +345,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
           {owner && <EinvoiceOrderCard docs={c.documents.filter(d => (d.kind === 'invoice' || d.kind === 'credit_note') && d.status !== 'void')} />}
           <DeliveryProof jobId={c.job.id} orders={c.documents.filter(d => d.kind === 'delivery_order' && d.status !== 'void')} />
           <JobMaterials jobId={c.job.id} stamp={c.job.status} />
+          <JobStages jobId={c.job.id} />
           <JobReturns jobId={c.job.id} />
           <JobComments jobId={c.job.id} />
           {(linked.length > 0 || c.job.quote_id) && <section aria-label={TT('linked')} className="card mb-4 grid gap-2"><h2 className="text-lg font-semibold">{TT('linked')}</h2>

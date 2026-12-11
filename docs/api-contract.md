@@ -378,3 +378,7 @@ No new route. Database triggers on `documents.status` and `chain_docs.status`. `
 ## Supplier portal
 
 Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-updates` (view_costs), `POST /api/portal-updates/{id}/decide {approve}` (owner). Public: `GET /api/public/supplier/{token}`, `POST .../orders/{po_id}/confirm {delivery_date?, note?}`, `POST .../prices {offer_id, min_packs, price, note?}`. Unknown, revoked, expired or blocked-supplier link: one 404. Page: `/#/s/{token}`.
+
+## Production stages with quality checks
+
+`GET|POST /api/jobs/{job_id}/stages {stages:[{name, needs_qc}]}`; `POST /api/stages/{id}` multipart `action=start|done, qc_result?=pass|fail, note?, photo?` (409 `qc_pending`); `DELETE /api/stages/{id}` (not started only); `GET /api/stages/{id}/photo`. `POST /api/jobs/{id}` status done answers 409 `qc_pending`.

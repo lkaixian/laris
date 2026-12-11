@@ -241,3 +241,33 @@ def test_supplier_portal_shows_only_their_own_and_changes_nothing_without_the_ow
     e.c.delete(link, headers=e.O)
     assert e.c.get(f"/api/public/supplier/{tok2}").status_code == 404
     assert [e.c.get("/api/public/supplier/nope").status_code for _ in range(70)][-1] == 429
+
+
+def manual_job(e, title="SAMPLE sign"):
+    r = e.c.post("/api/jobs", json={"title": title}, headers=e.O)
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
+
+
+def test_quality_check_holds_back_the_stages_after_it_and_the_job(env):
+    from test_rfq import JPEG, other_tenant
+    e = env
+    job = manual_job(e)
+    url = f"/api/jobs/{job}/stages"
+    r = e.c.post(url, json={"stages": [{"name": "make"}, {"name": "check", "needs_qc": True}, {"name": "pack"}]}, headers=e.S)
+    assert r.status_code == 201, r.text
+    make, check, pack = (x["id"] for x in e.c.get(url, headers=e.S).json())
+    assert e.c.post(f"/api/stages/{make}", data={"action": "done"}, headers=e.S).status_code == 200
+    err(e.c.post(f"/api/stages/{pack}", data={"action": "start"}, headers=e.S), 409, "qc_pending")
+    err(e.c.post(f"/api/jobs/{job}", json={"status": "done"}, headers=e.O), 409, "qc_pending")
+    err(e.c.post(f"/api/stages/{check}", data={"action": "done"}, headers=e.S), 422, "qc_needed")
+    bad = e.c.post(f"/api/stages/{check}", data={"action": "done", "qc_result": "pass"}, files={"photo": ("a.jpg", b"not a picture", "image/jpeg")}, headers=e.S)
+    err(bad, 415, "unsupported_media")
+    r = e.c.post(f"/api/stages/{check}", data={"action": "done", "qc_result": "fail", "note": "chipped"}, files={"photo": ("a.jpg", JPEG, "image/jpeg")}, headers=e.S)
+    assert r.json() == {"status": "doing"}, r.text
+    assert e.c.get(f"/api/stages/{check}/photo", headers=e.S).content == JPEG
+    assert e.c.get(f"/api/stages/{check}/photo", headers=other_tenant(e)).status_code == 404
+    assert e.c.post(f"/api/stages/{check}", data={"action": "done", "qc_result": "pass"}, headers=e.S).json() == {"status": "done"}
+    err(e.c.delete(f"/api/stages/{make}", headers=e.S), 409, "started")
+    assert e.c.post(f"/api/stages/{pack}", data={"action": "done"}, headers=e.S).status_code == 200
+    assert e.c.post(f"/api/jobs/{job}", json={"status": "done"}, headers=e.O).status_code == 200

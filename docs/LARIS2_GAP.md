@@ -53,7 +53,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Stock reservation on approval (5)
 - [x] BOM material deduction (5)
 - [x] Barcode scan (5)
-- [ ] Production stages with QC (5)
+- [x] Production stages with QC checkpoints and photo (5)
 - [ ] Capacity scheduling (5)
 - [ ] Demand forecast (8)
 - [ ] Customer tracking page, portal with reorder, booking, loyalty, storefront (6, 9)

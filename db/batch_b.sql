@@ -229,10 +229,29 @@ ALTER TABLE chain_docs ADD COLUMN IF NOT EXISTS supplier_confirmed_at timestampt
 ALTER TABLE chain_docs ADD COLUMN IF NOT EXISTS supplier_date date;      -- the delivery date the supplier promised
 ALTER TABLE chain_docs ADD COLUMN IF NOT EXISTS supplier_note text CHECK (length(supplier_note) <= 300);
 
+-- Production: the stages of one order in their order; a quality-check stage holds back everything after it until it passes.
+CREATE TABLE IF NOT EXISTS job_stages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  job_id uuid NOT NULL,
+  seq int NOT NULL,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+  needs_qc boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','doing','done')),
+  qc_result text CHECK (qc_result IN ('pass','fail')),
+  qc_note text CHECK (length(qc_note) <= 500),
+  photo bytea CHECK (length(photo) BETWEEN 1 AND 3000000),
+  mime text CHECK (mime IN ('image/jpeg','image/png')),
+  done_by uuid REFERENCES users,
+  done_at timestamptz,
+  UNIQUE (job_id, seq),
+  FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id) ON DELETE CASCADE
+);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves','stock_reservations','supplier_links','supplier_price_updates'] LOOP
+  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves','stock_reservations','supplier_links','supplier_price_updates','job_stages'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

@@ -10,7 +10,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 ## Build queue (no external account needed)
 
 ### Wave 1: screens for APIs that already exist
-- [ ] Overdue reminders and aging page (7)
+- [x] Overdue reminders and aging page (7)
 - [ ] DuitNow QR settings and QR on the order (7)
 - [ ] Accounting export buttons (7)
 - [ ] MyInvois settings, buyer TIN, submit and status (7)

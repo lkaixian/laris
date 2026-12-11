@@ -9,6 +9,7 @@ export const NAV_HINTS: Record<string, Text> = {
   track: h('What is due and what is late, by colour.', 'Apa yang perlu siap dan apa yang lewat, ikut warna.', '按颜色查看到期和逾期事项。', 'எது முடிய வேண்டும், எது தாமதம், நிறத்தால்.'),
   jobs: h('The work board: to do, in progress, done.', 'Papan kerja: akan dibuat, sedang dibuat, siap.', '工作看板：待办、进行中、已完成。', 'வேலைப் பலகை: செய்ய வேண்டியவை, நடப்பவை, முடிந்தவை.'),
   customers: h('Order to receipt: see each step, and get any document as a file.', 'Pesanan hingga resit: lihat setiap langkah dan dapatkan mana-mana dokumen sebagai fail.', '从订单到收据：查看每一步，并把任何文件下载下来。', 'ஆர்டர் முதல் ரசீது வரை: ஒவ்வொரு படியையும் பார்த்து எந்த ஆவணத்தையும் கோப்பாகப் பெறுங்கள்.'),
+  receivables: h('Unpaid invoices by age, and payment reminders.', 'Invois belum dibayar mengikut umur, dan peringatan bayaran.', '按账龄查看未付发票和付款提醒。', 'செலுத்தப்படாத இன்வாய்ஸ்கள் மற்றும் நினைவூட்டல்கள்.'),
   buying: h('What you ordered from suppliers, and what has arrived.', 'Apa yang anda pesan daripada pembekal, dan apa yang telah tiba.', '你向供应商订的货，以及已到的货。', 'சப்ளையர்களிடம் ஆர்டர் செய்தவை, வந்தவை.'),
   templates: h('Upload your own Word template for any customer document.', 'Muat naik templat Word anda sendiri untuk mana-mana dokumen pelanggan.', '为任何客户文件上传你自己的 Word 模板。', 'எந்த வாடிக்கையாளர் ஆவணத்திற்கும் உங்கள் Word வார்ப்புருவைப் பதிவேற்றுங்கள்.'),
   followups: h('Quotes with no reply yet, and a message to chase them.', 'Sebut harga tanpa balasan, dan mesej untuk menyusul.', '尚无回复的报价，以及催办消息。', 'பதில் வராத மேற்கோள்கள், பின்தொடர ஒரு செய்தி.'),

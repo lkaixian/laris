@@ -49,6 +49,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'home', label: 'Home', icon: 'home' },
     { key: 'approvals', label: 'Approvals', icon: 'check', badge: 'review' },
     { key: 'customers', label: 'Customers', icon: 'contacts' },
+    { key: 'receivables', label: 'Money owed', icon: 'revenue' },
     { key: 'jobs', label: 'Jobs', icon: 'jobs' },
     { key: 'track', label: 'Schedule', icon: 'pipeline' },
     { key: 'tracker', label: 'Tracker', icon: 'tracker' },

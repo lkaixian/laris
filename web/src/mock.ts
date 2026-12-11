@@ -14,6 +14,7 @@ import { mockAccept } from './mockAccept'
 import { mockChain, mockCustomers, mockDelivery } from './mockChain'
 import { mockReports } from './mockReports'
 import { mockRevenue } from './mockRevenue'
+import { mockMoney } from './mockMoney'
 import { mockTrack, jobStats, dashTrack, extraMembers, heatOf, mockJobMove } from './mockTrack'
 const money = (n: number) => n.toFixed(4)
 const supA = { id: 'p1', name: 'SAMPLE Supplier A Acrylic Sdn Bhd' }
@@ -220,6 +221,7 @@ const CATALOG = [
   { key: 'view_business_report', label: 'See the business report', description: 'KPIs against targets, operations and analytics. Also needs See costs and prices and See revenue and profit.', group: 'Reports', default: false },
   { key: 'set_report_targets', label: 'Set report targets and cash', description: 'Change the targets and cash on hand the business report uses.', group: 'Reports', default: false },
   { key: 'view_audit', label: 'See the activity log', description: 'The activity feed.', group: 'Activity', default: true },
+  { key: 'record_payments', label: 'Record payments', description: 'Record payments and see what customers owe.', group: 'Orders', default: false },
 ]
 const NON_ASSIGNABLE = [{ key: 'manage_team', label: 'Manage the team' }, { key: 'manage_roles', label: 'Manage roles' }, { key: 'manage_settings', label: 'Manage settings and branding' },
   { key: 'decide_quotes', label: 'Approve, accept, reject or send quotes' }, { key: 'promote_costs', label: 'Add supplier prices to the cost book' }]
@@ -635,6 +637,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     if (body.permissions !== undefined) r.permissions = body.permissions
     return { ...r, users: members.filter(x => x.role_id === r.id).length }
   }
+  { const r = mockMoney(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockReports(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockChain(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockCustomers(method, p, q, owner, body); if (r !== undefined) return r }

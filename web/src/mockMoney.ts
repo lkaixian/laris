@@ -1,0 +1,30 @@
+// Mock mode for the money screens: receivables (src/api/receivables.py). SAMPLE data only; the rules are tested against the real API.
+import { ApiError } from './api'
+
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+const INVOICES = [
+  { job_id: 'job-2', invoice_no: 'INV-2026-0002', customer: 'SAMPLE Warung Ali', due_on: day(-40), days_overdue: 40, bucket: '31-60', balance: '250.00' },
+  { job_id: 'job-1', invoice_no: 'INV-2026-0003', customer: 'SAMPLE Customer (synthetic)', due_on: day(10), days_overdue: 0, bucket: 'current', balance: '1200.00' },
+]
+let auto = false
+
+export function mockMoney(method: string, p: string, _q: string, owner: boolean, body: Record<string, unknown>): unknown {
+  const pay = () => { if (!owner) throw new ApiError(403, 'permission_required', 'You need the Record payments permission.') }
+  const own = () => { if (!owner) throw new ApiError(403, 'owner_only', 'owner role required') }
+  if (p === '/receivables/aging') {
+    pay()
+    const zero = { current: '0.00', '1-30': '0.00', '31-60': '0.00', '61-90': '0.00', '90+': '0.00' }
+    return { as_of: day(0), buckets: Object.keys(zero), totals: { ...zero, current: '1200.00', '31-60': '250.00' }, outstanding: '1450.00', overdue: '250.00', invoices: INVOICES,
+      customers: INVOICES.map(i => ({ customer: i.customer, total: i.balance, buckets: { ...zero, [i.bucket]: i.balance } })) }
+  }
+  if (p === '/receivables/aging.csv') { pay(); return new Blob(['Invoice,Customer,Due date,Days overdue,Bucket,Balance (RM)\r\n' + INVOICES.map(i => `${i.invoice_no},${i.customer},${i.due_on},${i.days_overdue},${i.bucket},${i.balance}`).join('\r\n')], { type: 'text/csv' }) }
+  if (p === '/settings/payment-reminders') {
+    if (method === 'PUT') { own(); auto = !!body.enabled }
+    return { enabled: auto, ladder: { 1: -3, 2: 7, 3: 14, 4: 30 } }
+  }
+  if (p === '/receivables/reminders/run') {
+    own()
+    return { dry_run: !!body.dry_run, reminders: [{ invoice_no: 'INV-2026-0002', customer: 'SAMPLE Warung Ali', level: 4, days_overdue: 40, balance: '250.00', status: body.dry_run ? 'would_send' : 'sent', detail: null }] }
+  }
+  return undefined
+}

@@ -30,6 +30,7 @@ import { AssistantView, AssistantWidget } from './Assistant'
 import { GuidePanel } from './Guide'
 import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
+import { ReceivablesView } from './Receivables'
 import { CustomersView } from './Customers'
 import { TemplatesView } from './Templates'
 import { TrackView } from './Track'
@@ -448,6 +449,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
   revenue: { render: () => <RevenueView /> },
+  receivables: { render: c => <ReceivablesView owner={c.owner} /> },
   alerts: { render: () => <AlertsView /> },
   followups: { render: () => <Followups /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },

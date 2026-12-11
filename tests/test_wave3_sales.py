@@ -80,7 +80,7 @@ def test_area_price_rush_peak_and_minimum(env):
     lines = e.c.get(f"/api/documents/{r.json()['id']}", headers=e.O).json()["lines"]
     assert [x["description"] for x in lines] == ["Banner (4 x 2 ft, 8.00 sqft)", "Minimum charge top-up"]
     assert r.json()["total"] == "100.0000" or D(r.json()["total"]) == 100
-    err(e.enquire([{"item_key": "area_banner", "qty": 1}]), 422, "bad_items")  # no size: ask, never guess
+    err(e.enquire([{"item_key": "area_banner", "qty": 1}]), 422, "missing_info")  # no size: ask, never guess
     p = e.c.post("/api/price-preview", json={"rush": True, "items": [{"key": "area_banner", "qty": "10", "width": "4", "height": "2", "size_unit": "ft"}]}, headers=e.O)
     assert D(p.json()["total"]) == 480, p.text
 

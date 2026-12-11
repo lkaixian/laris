@@ -101,7 +101,7 @@ The same list was checked again, line by line, against master. Everything in "Al
 | Item | State |
 |---|---|
 | Win-back campaigns for quiet customers (3) | Done here: a draft message per quiet customer on the Performance page, to edit and send by hand. LARIS sends nothing |
-| Missing-info detection with an automatic request to the customer (8) | Not built. Intake does not yet notice a missing size or quantity and ask for it |
+| Missing-info detection with an automatic request to the customer (8) | Done for the size of products sold by area (banners, signboards): the customer is asked on the same chat, and the answer is read with the first message. Other kinds of missing detail (colour, material, delivery date) are not detected |
 | Carbon reporting for ESG buyers (11) | Not built. Waste is logged and reported; carbon needs the owner's emission factors |
 | Point-in-time restore (15) | Scheduled backups exist; restore to a chosen time is a hosting job |
 | Free tier (14) | Built, but off until `FREE_TIER=1` is set on the server |

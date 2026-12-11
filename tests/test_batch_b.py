@@ -271,3 +271,20 @@ def test_quality_check_holds_back_the_stages_after_it_and_the_job(env):
     err(e.c.delete(f"/api/stages/{make}", headers=e.S), 409, "started")
     assert e.c.post(f"/api/stages/{pack}", data={"action": "done"}, headers=e.S).status_code == 200
     assert e.c.post(f"/api/jobs/{job}", json={"status": "done"}, headers=e.O).status_code == 200
+
+
+def test_a_day_cannot_be_booked_past_its_hours(env):
+    from test_rfq import other_tenant
+    e = env
+    job = manual_job(e)
+    r = e.c.post("/api/capacity/resources", json={"name": "Printer 1", "kind": "machine", "hours_per_day": 8}, headers=e.S)
+    assert r.status_code == 201, r.text
+    book = {"resource_id": r.json()["id"], "job_id": job, "day": "2027-03-01", "hours": "5"}
+    assert e.c.post("/api/capacity/bookings", json=book, headers=e.S).status_code == 201
+    err(e.c.post("/api/capacity/bookings", json=book, headers=e.S), 409, "over_capacity")
+    assert e.c.post("/api/capacity/bookings", json={**book, "hours": "3"}, headers=e.S).status_code == 201
+    assert e.c.post("/api/capacity/bookings", json={**book, "day": "2027-03-02"}, headers=e.S).status_code == 201
+    plan = e.c.get("/api/capacity?start=2027-03-01", headers=e.S).json()
+    assert len(plan["days"]) == 7 and sum(D(b["hours"]) for b in plan["bookings"] if b["day"] == "2027-03-01") == 8
+    assert e.c.post("/api/capacity/bookings", json=book, headers=other_tenant(e)).status_code == 404
+    assert e.c.delete(f"/api/capacity/bookings/{plan['bookings'][0]['id']}", headers=e.S).status_code == 200

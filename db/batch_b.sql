@@ -248,10 +248,35 @@ CREATE TABLE IF NOT EXISTS job_stages (
   FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id) ON DELETE CASCADE
 );
 
+-- Capacity: a machine or a person has so many hours a day; orders book some of them. The API locks the resource row to add a booking.
+CREATE TABLE IF NOT EXISTS capacity_resources (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+  kind text NOT NULL CHECK (kind IN ('machine','staff')),
+  hours_per_day numeric(4,2) NOT NULL CHECK (hours_per_day > 0 AND hours_per_day <= 24),
+  active boolean NOT NULL DEFAULT true,
+  UNIQUE (tenant_id, name),
+  UNIQUE (tenant_id, id)
+);
+CREATE TABLE IF NOT EXISTS capacity_bookings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  resource_id uuid NOT NULL,
+  job_id uuid NOT NULL,
+  day date NOT NULL,
+  hours numeric(4,2) NOT NULL CHECK (hours > 0 AND hours <= 24),
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, resource_id) REFERENCES capacity_resources (tenant_id, id),
+  FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS capacity_bookings_idx ON capacity_bookings (tenant_id, day);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves','stock_reservations','supplier_links','supplier_price_updates','job_stages'] LOOP
+  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves','stock_reservations','supplier_links','supplier_price_updates','job_stages','capacity_resources','capacity_bookings'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

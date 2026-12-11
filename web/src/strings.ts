@@ -29,6 +29,7 @@ const D = {
   'nav.buying': { en: 'Supplier orders', ms: 'Pesanan pembekal', zh: '供应商订单', ta: 'சப்ளையர் ஆர்டர்கள்' },
   'nav.templates': { en: 'Document templates', ms: 'Templat dokumen', zh: '文件模板', ta: 'ஆவண வார்ப்புருக்கள்' },
   'nav.inbox': { en: 'Enquiries', ms: 'Pertanyaan', zh: '询价', ta: 'விசாரணைகள்' },
+  'nav.capacity': { en: 'Capacity', ms: 'Kapasiti', zh: '产能排班', ta: 'திறன் அட்டவணை' },
   'nav.stock': { en: 'Stock', ms: 'Stok', zh: '库存', ta: 'இருப்பு' },
   'nav.stl': { en: '3D print quote', ms: 'Sebut harga cetakan 3D', zh: '3D 打印报价', ta: '3D அச்சு மேற்கோள்' },
   'nav.followups': { en: 'Follow-ups', ms: 'Susulan', zh: '跟进', ta: 'பின்தொடர்வுகள்' },

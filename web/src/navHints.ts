@@ -13,6 +13,7 @@ export const NAV_HINTS: Record<string, Text> = {
   receivables: h('Unpaid invoices by age, and payment reminders.', 'Invois belum dibayar mengikut umur, dan peringatan bayaran.', '按账龄查看未付发票和付款提醒。', 'செலுத்தப்படாத இன்வாய்ஸ்கள் மற்றும் நினைவூட்டல்கள்.'),
   buying: h('What you ordered from suppliers, and what has arrived.', 'Apa yang anda pesan daripada pembekal, dan apa yang telah tiba.', '你向供应商订的货，以及已到的货。', 'சப்ளையர்களிடம் ஆர்டர் செய்தவை, வந்தவை.'),
   templates: h('Upload your own Word template for any customer document.', 'Muat naik templat Word anda sendiri untuk mana-mana dokumen pelanggan.', '为任何客户文件上传你自己的 Word 模板。', 'எந்த வாடிக்கையாளர் ஆவணத்திற்கும் உங்கள் Word வார்ப்புருவைப் பதிவேற்றுங்கள்.'),
+  capacity: h('Which machine and person is booked on which day.', 'Mesin dan orang mana ditempah pada hari mana.', '哪台机器、哪个人在哪天被排了工。', 'எந்த இயந்திரம், யார், எந்த நாளில் ஒதுக்கப்பட்டுள்ளனர்.'),
   stock: h('What is on the shelf, and what to reorder.', 'Apa yang ada di rak, dan apa yang perlu dipesan semula.', '库存现况，以及需要补什么货。', 'அலமாரியில் உள்ளது, மறு ஆர்டர் செய்ய வேண்டியது.'),
   inbox: h('What customers asked for, waiting for an answer.', 'Permintaan pelanggan yang menunggu jawapan.', '客户提出、等待回复的询问。', 'பதிலுக்காகக் காத்திருக்கும் வாடிக்கையாளர் கேள்விகள்.'),
   stl: h('Upload a 3D model and get a price from your own rates.', 'Muat naik model 3D dan dapatkan harga daripada kadar anda.', '上传 3D 模型，按您的费率得出价格。', '3D மாதிரியைப் பதிவேற்றி உங்கள் விகிதப்படி விலை பெறுங்கள்.'),

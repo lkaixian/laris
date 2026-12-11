@@ -382,3 +382,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Production stages with quality checks
 
 `GET|POST /api/jobs/{job_id}/stages {stages:[{name, needs_qc}]}`; `POST /api/stages/{id}` multipart `action=start|done, qc_result?=pass|fail, note?, photo?` (409 `qc_pending`); `DELETE /api/stages/{id}` (not started only); `GET /api/stages/{id}/photo`. `POST /api/jobs/{id}` status done answers 409 `qc_pending`.
+
+## Capacity scheduling
+
+`GET /api/capacity?start=`; `POST /api/capacity/resources {name, kind: machine|staff, hours_per_day}`, `DELETE .../{id}` (owner); `POST /api/capacity/bookings {resource_id, job_id, day, hours}` (409 `over_capacity`), `DELETE .../{id}`.

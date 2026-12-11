@@ -1,12 +1,16 @@
-"""Production (LARIS 2.0 batch B): the stages of one order with quality-check checkpoints and a photo."""
+"""Production (LARIS 2.0 batch B): the stages of one order with quality-check checkpoints and a photo, and the daily hours of machines and staff."""
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from .. import pipeline
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_perm, write_ctx
+from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
 from .ops import MAX_PHOTO, PHOTO_SIGS
 from .routes import read_capped
 
@@ -106,3 +110,77 @@ def stage_photo(stage_id: UUID, ctx: Ctx = Depends(read_ctx)):
     if not p:
         raise ApiError(404, "not_found", "photo not found")
     return Response(bytes(p["photo"]), media_type=p["mime"], headers={"Content-Disposition": "inline"})
+
+
+# ---------- machine and staff capacity: hours booked per day, never more than the day holds ----------
+@r.get("/capacity")
+def capacity(start: date | None = None, ctx: Ctx = Depends(read_ctx)):
+    """Seven days from `start` (default today): every machine and person, what is booked on each day, and the orders that can be booked."""
+    require_perm(ctx, "manage_contacts")
+    first = start or pipeline.today_my()
+    days = [first + timedelta(days=i) for i in range(7)]
+    resources = ctx.conn.execute("select id, name, kind, hours_per_day from capacity_resources where tenant_id=%s and active order by kind, lower(name)",
+                                 (ctx.tenant_id,)).fetchall()
+    bookings = ctx.conn.execute("""select b.id, b.resource_id, b.job_id, b.day, b.hours, coalesce(d.doc_no, j.title) as job from capacity_bookings b
+                                   join jobs j on j.id = b.job_id left join documents d on d.id = j.quote_id
+                                   where b.tenant_id=%s and b.day between %s and %s order by b.day, b.created_at""", (ctx.tenant_id, days[0], days[-1])).fetchall()
+    jobs = ctx.conn.execute("""select j.id, coalesce(d.doc_no, j.title) as label, j.due_on from jobs j left join documents d on d.id = j.quote_id
+                               where j.tenant_id=%s and j.status <> 'done' order by j.due_on nulls last, j.created_at desc limit 200""", (ctx.tenant_id,)).fetchall()
+    return reply(ctx, {"days": days, "resources": resources, "bookings": bookings, "jobs": jobs})
+
+
+class ResourceIn(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=60)
+    kind: Literal["machine", "staff"]
+    hours_per_day: Decimal = Field(gt=0, le=24, max_digits=4, decimal_places=2)
+
+
+@r.post("/capacity/resources")
+def add_resource(body: ResourceIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    with guarded():
+        rid = ctx.conn.execute("insert into capacity_resources(tenant_id,name,kind,hours_per_day) values (%s,%s,%s,%s) returning id",
+                               (ctx.tenant_id, body.name.strip(), body.kind, body.hours_per_day)).fetchone()["id"]
+    return reply(ctx, {"id": rid}, 201)
+
+
+@r.delete("/capacity/resources/{resource_id}")
+def remove_resource(resource_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    """Owner. Hidden from the plan; what was booked on it stays on record."""
+    require_owner(ctx)
+    if not ctx.conn.execute("update capacity_resources set active=false, name = left(name, 40) || ' #' || left(id::text, 8) where id=%s and tenant_id=%s and active returning id",
+                            (resource_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    return reply(ctx, {"removed": True})
+
+
+class BookingIn(BaseModel, extra="forbid"):
+    resource_id: UUID
+    job_id: UUID
+    day: date
+    hours: Decimal = Field(gt=0, le=24, max_digits=4, decimal_places=2)
+
+
+@r.post("/capacity/bookings")
+def book(body: BookingIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    res = ctx.conn.execute("select hours_per_day from capacity_resources where id=%s and tenant_id=%s and active for update",  # two bookings queue here
+                           (body.resource_id, ctx.tenant_id)).fetchone()
+    if not res:
+        raise ApiError(404, "not_found", "no such machine or person")
+    _job(ctx, body.job_id)
+    used = ctx.conn.execute("select coalesce(sum(hours), 0) as h from capacity_bookings where resource_id=%s and day=%s and tenant_id=%s",
+                            (body.resource_id, body.day, ctx.tenant_id)).fetchone()["h"]
+    if used + body.hours > res["hours_per_day"]:
+        raise ApiError(409, "over_capacity", f"only {res['hours_per_day'] - used:f} hour(s) are free that day")
+    bid = ctx.conn.execute("insert into capacity_bookings(tenant_id,resource_id,job_id,day,hours,created_by) values (%s,%s,%s,%s,%s,%s) returning id",
+                           (ctx.tenant_id, body.resource_id, body.job_id, body.day, body.hours, ctx.user_id)).fetchone()["id"]
+    return reply(ctx, {"id": bid}, 201)
+
+
+@r.delete("/capacity/bookings/{booking_id}")
+def unbook(booking_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    if not ctx.conn.execute("delete from capacity_bookings where id=%s and tenant_id=%s returning id", (booking_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    return reply(ctx, {"removed": True})

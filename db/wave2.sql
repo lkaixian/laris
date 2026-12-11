@@ -135,3 +135,20 @@ CREATE POLICY tenant_scope ON delivery_feedback USING (laris_tenant_ok(tenant_id
 -- Calendar feed: only the SHA-256 of the secret in the feed address is kept. Null = no feed.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS ics_token_hash text;
 CREATE UNIQUE INDEX IF NOT EXISTS tenants_ics_uq ON tenants (ics_token_hash) WHERE ics_token_hash IS NOT NULL;
+
+-- Outbound webhooks: where to tell the business's own systems about events. The signing secret is encrypted (src/tgbots.py, SECRET_KEY).
+CREATE TABLE IF NOT EXISTS outbound_webhooks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  url text NOT NULL CHECK (length(url) <= 500),
+  secret_enc text NOT NULL,
+  sent_upto timestamptz NOT NULL DEFAULT now(),   -- events up to this time have been delivered
+  failures int NOT NULL DEFAULT 0,
+  last_error text CHECK (length(last_error) <= 200),
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE outbound_webhooks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE outbound_webhooks FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON outbound_webhooks;
+CREATE POLICY tenant_scope ON outbound_webhooks USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));

@@ -105,7 +105,7 @@ def remind_jobs(c, tid) -> int:
 
 def remind_payments(c, tid, svc=None) -> int:
     """Overdue-payment reminders to customers, only for a business whose owner turned automatic reminders on (off by default). Returns the number sent."""
-    if lic.status(c, tid)["read_only"] or not c.execute("select auto_payment_reminders as on_ from tenants where id=%s", (tid,)).fetchone()["on_"]:
+    if lic.status(c, tid)["read_only"] or not c.execute("select 1 from tenants where id=%s and auto_payment_reminders", (tid,)).fetchone():
         return 0
     from .api import receivables
     from .api.deps import Services
@@ -163,7 +163,7 @@ def auto_followups(c, tid, svc=None) -> int:
     if lic.status(c, tid)["read_only"] or not followup_hours_ok(now):
         return 0
     t = c.execute("select auto_followups as on_, auto_followup_daily_max as cap, auto_followup_max_value as top from tenants where id=%s", (tid,)).fetchone()
-    if not t["on_"]:
+    if not t or not t["on_"]:  # no row: an unverified signup the purge removed during this pass
         return 0
     start = datetime.combine(now.date(), time.min, pipeline.MY)
     used = c.execute("select count(*) as n from followups f join documents d on d.id=f.document_id where d.tenant_id=%s and f.auto_tried_at >= %s", (tid, start)).fetchone()["n"]
@@ -190,6 +190,12 @@ def auto_followups(c, tid, svc=None) -> int:
             c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:scheduler','followups',%s,'follow-up sent automatically')", (tid, f["id"]))
             sent += 1
     return sent
+
+
+def deliver_webhooks(c, tid) -> int:
+    """Tell the business's own systems about new events (src/outbound.py: public https addresses only)."""
+    from . import outbound, tgbots
+    return 0 if lic.status(c, tid)["read_only"] else outbound.deliver(c, tid, tgbots.decrypt)
 
 
 SCHED_LOCK = 7412340002  # pg_try_advisory_lock key: with two instances running, only one does a pass at a time
@@ -223,10 +229,13 @@ def _run() -> dict:
         log.warning("scheduler: purge failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")  # a database error names the column or table, never row values
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]) + remind_permits(c, t["id"]) + send_briefing(c, t["id"]) + auto_followups(c, t["id"]))):
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
+                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, send_briefing, auto_followups))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
-                    out[key] += step(c)
+                    n = step(c)
+                if key in out:  # webhooks are not part of the pass counts
+                    out[key] += n
             except Exception as e:  # no row data in the log, only the exception type
                 errors, last = errors + 1, type(e).__name__
                 log.warning("scheduler: tenant %s failed: %s", str(t["id"])[:8], type(e).__name__)

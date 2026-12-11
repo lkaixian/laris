@@ -141,6 +141,8 @@ REQ = {
     ("POST", "/api/returns/{return_id}/close"): {"json": {"resolution": "x"}},
     ("POST", "/api/settings/calendar-feed"): {},
     ("DELETE", "/api/settings/calendar-feed"): {},
+    ("POST", "/api/webhooks-out"): {"json": {"url": "https://93.184.216.34/x"}},
+    ("DELETE", "/api/webhooks-out/{hook_id}"): {},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},

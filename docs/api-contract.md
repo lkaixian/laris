@@ -330,3 +330,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET/POST /api/jobs/{job_id}/returns {kind, reason}`, `POST /api/returns/{id}/close {resolution}` (writes need manage_contacts).
 - `POST /api/public/delivery/{token}/feedback {rating 1-5, comment?}` (409 `not_signed`; rate limited), `GET /api/feedback` (manage_contacts).
 - `POST/DELETE /api/settings/calendar-feed` (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).
+- `GET/POST /api/webhooks-out {url}`, `DELETE /api/webhooks-out/{id}` (owner). Body `{event, id, ref, at}`, header `X-Laris-Signature: sha256=<hex>`; the secret is returned once.

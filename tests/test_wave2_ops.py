@@ -114,13 +114,12 @@ def test_return_is_recorded_and_closed_once(env):
     assert e.c.get(f"/api/jobs/{j}/returns", headers=e.O).json()[0]["resolution"] == "reprinted"
 
 
-def test_customer_feedback_only_after_signing(env):
+def test_customer_feedback_only_after_signing(env, monkeypatch):
     from test_chain_api import quote_job
     e = env
     j = quote_job(e)
     d = e.c.post(f"/api/jobs/{j}/delivery-orders", json={"override_reason": "paid on delivery"}, headers=e.O).json()["id"]
-    import os
-    os.environ.setdefault("APP_PUBLIC_URL", "https://example.test")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://example.test")
     tok = e.c.post(f"/api/deal-docs/{d}/delivery-link", headers=e.O).json()["url"].rsplit("/", 1)[1]
     url = f"/api/public/delivery/{tok}"
     err(e.c.post(url + "/feedback", json={"rating": 5}), 409, "not_signed")
@@ -142,3 +141,40 @@ def test_calendar_feed_needs_the_secret_address(env):
     assert e.c.get("/api/public/calendar/wrong.ics").status_code == 404
     assert e.c.delete("/api/settings/calendar-feed", headers=e.O).status_code == 200
     assert e.c.get(path).status_code == 404
+
+
+def test_webhooks_refuse_private_addresses():
+    import pytest
+    from src import outbound
+    for url in ("http://93.184.216.34/x", "https://127.0.0.1/x", "https://10.1.2.3/", "https://192.168.1.7/", "https://169.254.169.254/", "https://[::1]/",
+                "https://[::ffff:10.0.0.1]/", "https://localhost/", "https://user:pw@93.184.216.34/", "https://93.184.216.34:22/", "https://100.64.0.1/"):
+        with pytest.raises(ValueError):
+            outbound.check_url(url)
+    assert outbound.check_url("https://93.184.216.34/hook")[1] == "93.184.216.34"
+
+
+def test_webhook_events_are_signed_and_sent_once(env, monkeypatch):
+    import hashlib
+    import hmac
+    from datetime import timedelta as td
+    from src import outbound, tgbots
+    from test_chain_api import hand_job
+    e = env
+    monkeypatch.setenv("SECRET_KEY", "test-key")
+    monkeypatch.setattr(outbound, "LAG", td(0))
+    err(e.c.post("/api/webhooks-out", json={"url": "https://127.0.0.1/x"}, headers=e.O), 422, "bad_url")
+    r = e.c.post("/api/webhooks-out", json={"url": "https://93.184.216.34/hook"}, headers=e.O).json()
+    hand_job(e, "10.00", title="New one")
+    tid, got = e.sql("select id from tenants")[0]["id"], []
+
+    def run(send):
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return outbound.deliver(c, tid, tgbots.decrypt, send)
+
+    def down(*a):
+        raise RuntimeError("the receiver answered 500")
+    assert run(down) == 0 and e.c.get("/api/webhooks-out", headers=e.O).json()[0]["failures"] == 1
+    assert run(lambda url, body, headers: got.append((body, headers))) == 1
+    body, headers = got[0]
+    assert b"job.created" in body and headers["X-Laris-Signature"] == "sha256=" + hmac.new(r["secret"].encode(), body, hashlib.sha256).hexdigest()
+    assert run(lambda *a: got.append(a)) == 0

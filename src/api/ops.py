@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import auth, briefing, db, ics, pipeline
+from .. import auth, briefing, db, ics, outbound, pipeline, tgbots
 from ..errors import ApiError
 from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .routes import read_capped
@@ -301,3 +301,40 @@ def calendar_feed(token: str, request: Request):
     events = [(f"job-{j['id']}", j["due_on"], " - ".join(x for x in (j["ref"], j["customer"]) if x)) for j in jobs]
     events += [(f"permit-{p['id']}", p["expires_on"], f"Expires: {p['name']}") for p in permits]
     return Response(ics.calendar(t["name"], events), media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
+class HookIn(BaseModel, extra="forbid"):
+    url: str = Field(min_length=10, max_length=500)
+
+
+@r.get("/webhooks-out")
+def hooks(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, ctx.conn.execute("select id, url, failures, last_error, sent_upto from outbound_webhooks where tenant_id=%s order by created_at", (ctx.tenant_id,)).fetchall())
+
+
+@r.post("/webhooks-out")
+def add_hook(body: HookIn, ctx: Ctx = Depends(write_ctx)):
+    """Register an address to be told about new jobs, documents, payments and delivery signatures. The signing secret is shown once."""
+    require_owner(ctx)
+    throttle(f"hookadd:{ctx.tenant_id}", 20, 3600, "Too many changes in an hour. Wait a while.")
+    try:
+        outbound.check_url(body.url)
+    except ValueError as e:
+        raise ApiError(422, "bad_url", str(e)) from None
+    if ctx.conn.execute("select count(*) as n from outbound_webhooks where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= 5:
+        raise ApiError(409, "too_many", "at most 5 webhooks")
+    secret = secrets.token_urlsafe(32)
+    hid = ctx.conn.execute("insert into outbound_webhooks(tenant_id, url, secret_enc, created_by) values (%s,%s,%s,%s) returning id",
+                           (ctx.tenant_id, body.url, tgbots.encrypt(secret), ctx.user_id)).fetchone()["id"]
+    audit(ctx, "outbound_webhooks", hid, "webhook added")
+    return reply(ctx, {"id": hid, "secret": secret}, 201)
+
+
+@r.delete("/webhooks-out/{hook_id}")
+def remove_hook(hook_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("delete from outbound_webhooks where id=%s and tenant_id=%s returning id", (hook_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    audit(ctx, "outbound_webhooks", hook_id, "webhook removed")
+    return reply(ctx, {"removed": True})

@@ -6,5 +6,7 @@ set -euo pipefail
 dir="${1:-backups}"
 mkdir -p "$dir"
 out="$dir/laris-$(date +%Y%m%d-%H%M%S).sql.gz"
-pg_dump --no-owner --no-privileges "${DATABASE_URL_OWNER:-$DATABASE_URL}" | gzip > "$out"
+# written under another name first: a dump that failed half way must not look like a backup
+pg_dump --no-owner --no-privileges "${DATABASE_URL_OWNER:-$DATABASE_URL}" | gzip > "$out.part"
+mv "$out.part" "$out"
 echo "$out"

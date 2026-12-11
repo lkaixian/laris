@@ -1,7 +1,11 @@
 # Self-hosted LARIS (Raspberry Pi). Secrets live in .env beside this file, never in git. See .env.example.
 name: laris
+x-logging: &logging  # the Pi's card is small: keep at most 30 MB of log per service
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
 services:
   db:
+    logging: *logging
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -16,6 +20,7 @@ services:
       retries: 30
 
   app:
+    logging: *logging
     build: .
     restart: unless-stopped
     depends_on:
@@ -30,11 +35,17 @@ services:
       BACKUP_DIR: /backups  # read-only: the app only checks how old the newest dump is
     volumes:
       - ./backups:/backups:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/ready', timeout=5)"]
+      interval: 30s
+      retries: 3
+      start_period: 60s
     ports:
       - "127.0.0.1:5000:5000"  # tunnel only: TRUST_PROXY trusts X-Forwarded-For, so no direct LAN access
 
   # scripts/backup.sh every day into ./backups. Same disk, and old dumps are kept: copy them elsewhere and clear old ones yourself.
   backup:
+    logging: *logging
     image: postgres:16
     restart: unless-stopped
     depends_on:
@@ -45,10 +56,12 @@ services:
     volumes:
       - ./backups:/backups
       - ./scripts/backup.sh:/backup.sh:ro
+    init: true  # so stop and restart do not wait for the sleeping loop
     command: ["bash", "-c", "umask 077; while true; do if bash /backup.sh /backups; then sleep 86400; else echo backup failed; sleep 3600; fi; done"]
 
   # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
   tunnel:
+    logging: *logging
     image: cloudflare/cloudflared:latest
     profiles: [tunnel]
     restart: unless-stopped

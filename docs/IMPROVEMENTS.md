@@ -18,9 +18,11 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [ ] Container hardening: `cap_drop`, `no-new-privileges`, pin `cloudflared`
 
 ## Reliability and performance
-- [ ] Backup: write to `.tmp` then rename; delete dumps older than 14 days; copy off the Pi (owner)
-- [ ] Working restore instructions, rehearsed once
-- [ ] Log rotation, memory limits, app healthcheck, `init` for the backup loop
+- [x] Backup: write under a temporary name, then rename
+- [ ] Backup: delete old dumps and copy off the Pi (owner decision)
+- [x] Working restore instructions, rehearsed once (scratch database on the Pi, 76 tables)
+- [x] Log rotation, app healthcheck, `init` for the backup loop
+- [ ] Memory limits (check the Pi has the memory cgroup)
 - [ ] Scheduler failure or hang must show on `/status`
 - [ ] OCR concurrency limit; `lock_timeout` and `statement_timeout`
 - [ ] No SPA fallback for `assets/`; cache headers

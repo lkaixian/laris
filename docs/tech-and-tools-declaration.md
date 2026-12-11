@@ -48,7 +48,7 @@ Design rule shown to anyone who asks: a model extracts and drafts; prices come f
 | PyYAML 6.0.2 | Load trade templates | `src/templates.py`, `config/templates/` | MIT | implemented |
 | Pillow | Image decode for OCR | `src/ocr.py` | HPND (MIT-CMU style) | implemented |
 | pytest 9.0.3, pip-audit | Tests and dependency audit (dev only, `requirements-dev.txt`) | `tests/`, `.github/workflows/ci.yml` | MIT / Apache-2.0 | implemented |
-| GitHub Actions | CI: pytest on PGlite, SQL and role checks, web build, `pip-audit`, `npm audit` | `.github/workflows/ci.yml` | service terms | implemented |
+| GitHub Actions | CI: pytest on Postgres 16, SQL and role checks, web build, `pip-audit`, `npm audit` | `.github/workflows/ci.yml` | service terms | implemented |
 | psycopg 3, python-multipart | Postgres driver, file uploads | `src/db.py`, `src/api/routes.py` | LGPL-3.0 / Apache-2.0 | implemented |
 | React 19, react-dom | Web UI | `web/src/` | MIT | implemented (live API and mock mode) |
 | Vite 8, @vitejs/plugin-react, TypeScript | Web build | `web/package.json` | MIT / MIT / Apache-2.0 | implemented |

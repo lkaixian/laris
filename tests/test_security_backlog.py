@@ -1,5 +1,6 @@
 """One small check per item of the security and reliability backlog (docs/IMPROVEMENTS.md)."""
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -198,3 +199,13 @@ def test_missing_assets_are_404_and_files_carry_cache_headers(tmp_path):
     for url in ("/", "/index.html", "/some/page"):
         r = c.get(url)
         assert r.text == "<p>app</p>" and r.headers["cache-control"] == "no-cache", url
+
+
+def test_ci_uses_the_image_versions_and_still_runs_every_test():
+    root = Path(__file__).resolve().parents[1]
+    jobs = yaml.safe_load((root / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    assert set(jobs) == {"checks", "backend-pg", "web"}
+    versions = {str(s["with"][k]) for j in jobs.values() for s in j["steps"] for k in ("python-version", "node-version") if k in s.get("with", {})}
+    assert versions == {"3.13", "24"} and "python:3.13" in (root / "Dockerfile").read_text()
+    groups = "".join(jobs["backend-pg"]["strategy"]["matrix"]["group"])
+    assert not [f.name for f in (root / "tests").glob("test_*.py") if not re.match(f"test_[{groups}]", f.name)]

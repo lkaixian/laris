@@ -59,6 +59,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Suppliers', items: [
     { key: 'suppliers', label: 'Supplier directory', icon: 'contacts' },
+    { key: 'stock', label: 'Stock', icon: 'tracker' },
     { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
     { key: 'products', label: 'Compare prices', icon: 'pipeline' },
     { key: 'alerts', label: 'Stale costs', icon: 'alerts', badge: 'stale' },

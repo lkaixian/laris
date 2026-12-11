@@ -1,0 +1,167 @@
+"""Stock (LARIS 2.0 batch B): items with reorder points, and reorder suggestions the owner approves into a draft supplier PO.
+Quantities are Decimal; anything that decides from a quantity locks the stock item row first."""
+import math
+from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from .. import pipeline
+from ..errors import ApiError
+from . import deals
+from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
+from .suppliers import OFFER_SQL
+
+r = APIRouter(prefix="/api/stock")
+OPEN_PO = ["draft", "pending_approval", "sent", "partially_received"]
+Qty = Field(None, ge=0, max_digits=14, decimal_places=3)
+
+
+def item(ctx: Ctx, item_id: UUID, lock: bool = False) -> dict:
+    row = ctx.conn.execute("select * from stock_items where id=%s and tenant_id=%s" + (" for update" if lock else ""), (item_id, ctx.tenant_id)).fetchone()
+    if not row:
+        raise ApiError(404, "not_found", "stock item not found")
+    return row
+
+
+def open_po(ctx: Ctx, item_id) -> dict | None:
+    return ctx.conn.execute("""select d.id, d.doc_no, d.status, d.expected_on from stock_reorders s join chain_docs d on d.id = s.chain_doc_id
+                               where s.tenant_id=%s and s.stock_item_id=%s and d.status = any(%s) order by d.created_at desc limit 1""",
+                            (ctx.tenant_id, item_id, OPEN_PO)).fetchone()
+
+
+def available(it: dict) -> Decimal:
+    return it["on_hand"]
+
+
+def suggested_qty(it: dict) -> Decimal | None:
+    """None while there is enough. Otherwise the owner's reorder quantity, or what brings it back to twice the reorder point."""
+    point = it["reorder_point"]
+    if point is None or available(it) > point:
+        return None
+    return it["reorder_qty"] or max(point * 2 - available(it), Decimal(1))
+
+
+def best_offer(ctx: Ctx, it: dict, qty: Decimal) -> dict | None:
+    """The cheapest per unit among suppliers' offers for this item key in this unit: whole packs, the minimum order and the price tier respected."""
+    rows = ctx.conn.execute(OFFER_SQL.replace("where o.tenant_id=%s", "join products pr on pr.id=o.product_id where o.tenant_id=%s")
+                            + " and pr.item_key=%s and lower(pr.base_uom)=lower(%s) and coalesce(sp.standing,'') <> 'blocked'"
+                              " and (o.valid_until is null or o.valid_until >= %s)", (ctx.tenant_id, it["item_key"], it["uom"], pipeline.today_my())).fetchall()
+    best = None
+    for o in rows:
+        packs = math.ceil(max(qty, o["moq"] or 0) / o["pack_size"])
+        tiers = sorted((int(t["min_packs"]), Decimal(str(t["price"]))) for t in o["tiers"])
+        price = next((p for m, p in reversed(tiers) if m <= packs), tiers[0][1])
+        packs = max(packs, tiers[0][0])
+        price = (price * (100 - o["discount_pct"]) / 100).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        per_unit = price / o["pack_size"]
+        if best is None or per_unit < best["per_unit"]:
+            best = {"vendor_id": o["supplier_id"], "vendor": o["supplier_name"], "packs": packs, "pack_label": o["pack_label"], "pack_size": o["pack_size"],
+                    "pack_price": price, "per_unit": per_unit, "lead_days": o["lead_days"], "qty": packs * o["pack_size"]}
+    return best
+
+
+@r.get("")
+def overview(ctx: Ctx = Depends(read_ctx)):
+    """Every stock item, what is on order, and a reorder suggestion where it is at or below its reorder point. Supplier prices need view_costs."""
+    require_perm(ctx, "manage_contacts")
+    items = []
+    for it in ctx.conn.execute("select * from stock_items where tenant_id=%s order by lower(name), id", (ctx.tenant_id,)).fetchall():
+        po, want = open_po(ctx, it["id"]), suggested_qty(it)
+        s = None
+        if want is not None and not po:
+            s = {"qty": want, "offer": best_offer(ctx, it, want) if ctx.costs else None}
+        items.append({**it, "available": available(it), "open_po": po, "suggestion": s})
+    keys = ctx.conn.execute("""select distinct on (item_key) item_key, uom from cost_items where tenant_id=%s
+                               order by item_key, effective_date desc, created_at desc""", (ctx.tenant_id,)).fetchall()
+    vendors = ctx.conn.execute("select id, name from parties where tenant_id=%s and role='supplier' order by name", (ctx.tenant_id,)).fetchall()
+    return reply(ctx, {"items": items, "known_keys": keys, "vendors": vendors})
+
+
+class ItemIn(BaseModel, extra="forbid"):
+    item_key: str = Field(pattern=r"^[a-z][a-z0-9_]{0,60}$")
+    name: str = Field(min_length=1, max_length=120)
+    uom: str = Field(min_length=1, max_length=20)
+    reorder_point: Decimal | None = Qty
+    reorder_qty: Decimal | None = Field(None, gt=0, max_digits=14, decimal_places=3)
+
+
+def _check_unit(ctx: Ctx, key: str, uom: str) -> None:
+    """Bills of material count in the cost book's unit: stock of the same key must too."""
+    c = ctx.conn.execute("select uom from cost_items where tenant_id=%s and item_key=%s order by effective_date desc limit 1", (ctx.tenant_id, key)).fetchone()
+    if c and c["uom"] and c["uom"].lower() != uom.strip().lower():
+        raise ApiError(422, "bad_unit", f"the cost book counts {key} in {c['uom']}: use the same unit")
+
+
+@r.post("/items")
+def add_item(body: ItemIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    _check_unit(ctx, body.item_key, body.uom)
+    with guarded():
+        iid = ctx.conn.execute("insert into stock_items(tenant_id,item_key,name,uom,reorder_point,reorder_qty) values (%s,%s,%s,%s,%s,%s) returning id",
+                               (ctx.tenant_id, body.item_key, body.name.strip(), body.uom.strip(), body.reorder_point, body.reorder_qty)).fetchone()["id"]
+    audit(ctx, "stock_items", iid, "stock item added")
+    return reply(ctx, {"id": iid}, 201)
+
+
+class ItemEdit(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=120)
+    reorder_point: Decimal | None = Qty
+    reorder_qty: Decimal | None = Field(None, gt=0, max_digits=14, decimal_places=3)
+
+
+@r.put("/items/{item_id}")
+def edit_item(item_id: UUID, body: ItemEdit, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    item(ctx, item_id, lock=True)
+    ctx.conn.execute("update stock_items set name=%s, reorder_point=%s, reorder_qty=%s where id=%s", (body.name.strip(), body.reorder_point, body.reorder_qty, item_id))
+    audit(ctx, "stock_items", item_id, "stock item changed")
+    return reply(ctx, {"ok": True})
+
+
+class CountIn(BaseModel, extra="forbid"):
+    on_hand: Decimal = Field(ge=0, max_digits=14, decimal_places=3)
+
+
+@r.post("/items/{item_id}/count")
+def count(item_id: UUID, body: CountIn, ctx: Ctx = Depends(write_ctx)):
+    """What was counted on the shelf replaces the figure."""
+    require_perm(ctx, "manage_contacts")
+    it = item(ctx, item_id, lock=True)
+    ctx.conn.execute("update stock_items set on_hand=%s where id=%s", (body.on_hand, item_id))
+    audit(ctx, "stock_items", item_id, "stock counted", {"on_hand": it["on_hand"]}, {"on_hand": body.on_hand})
+    return reply(ctx, {"on_hand": body.on_hand})
+
+
+class Reorder(BaseModel, extra="forbid"):
+    vendor_id: UUID
+    qty: Decimal = Field(gt=0, lt=10**7, decimal_places=3)  # in the stock unit
+    unit_price: Decimal | None = Field(None, ge=0, lt=10**9)  # per stock unit; not needed when the supplier has an offer
+
+
+@r.post("/items/{item_id}/reorder")
+def approve_reorder(item_id: UUID, body: Reorder, ctx: Ctx = Depends(write_ctx)):
+    """The owner approves a suggestion: a DRAFT supplier PO is made (nothing is sent; it goes out through Supplier orders like any other)."""
+    require_owner(ctx)
+    it = item(ctx, item_id, lock=True)  # two approvals at once: the second waits here, then sees the first one's order
+    if po := open_po(ctx, item_id):
+        raise ApiError(409, "already_ordered", f"{po['doc_no']} is already open for this item")
+    deals.party(ctx, body.vendor_id, "supplier")
+    offer = best_offer(ctx, it, body.qty)
+    expected = None
+    if offer and offer["vendor_id"] == body.vendor_id and body.unit_price is None:
+        qty, uom, price, per = offer["packs"], offer["pack_label"], offer["pack_price"], offer["pack_size"]
+        expected = pipeline.today_my() + timedelta(days=offer["lead_days"])
+    elif body.unit_price is not None:
+        qty, uom, price, per = body.qty, it["uom"], body.unit_price, Decimal(1)
+    else:
+        raise ApiError(422, "price_needed", "type a unit price: this supplier has no offer on file for this item")
+    doc = deals.make(ctx, "spo", party_id=body.vendor_id, lines=[{"description": it["name"], "qty": qty, "uom": uom, "unit_price": price}],
+                     note=f"Reorder of {it['name']}")
+    ctx.conn.execute("update chain_docs set expected_on=%s where id=%s", (expected, doc["id"]))
+    ctx.conn.execute("insert into stock_reorders(chain_doc_id,line_no,tenant_id,stock_item_id,units_per) values (%s,1,%s,%s,%s)",
+                     (doc["id"], ctx.tenant_id, item_id, per))
+    audit(ctx, "stock_items", item_id, f"reorder approved: {doc['doc_no']}")
+    return reply(ctx, {"id": doc["id"], "doc_no": doc["doc_no"]}, 201)

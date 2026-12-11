@@ -454,3 +454,7 @@ No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).
 ## Scheduled PDF report
 
 `GET|PUT /api/settings/pdf-report {every: weekly|monthly|null}`, `GET /api/reports/owner.pdf?every=` (owner).
+
+## Price list import
+
+`POST /api/import/price-list/preview` (upload_documents; multipart `file`) -> `{rows, more}`; import with `POST /api/documents/manual`.

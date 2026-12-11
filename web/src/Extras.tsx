@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { MOCK, api, getRole } from './api'
+import { MOCK, api, can, getRole } from './api'
 import { ActionError, rm, useAction, useFetch } from './ui'
 import { t, useLang } from './i18n'
 import { T, fill } from './Finance'
@@ -84,6 +85,68 @@ export function ReportSchedule() {
         <select className="input" value={s.data.every ?? ''} disabled={a.busy} onChange={e => { const v = e.target.value || null; void a.run(async () => { await api('PUT', '/settings/pdf-report', { every: v }); s.reload() }) }}>
           <option value="">{t(P.off)}</option><option value="weekly">{t(P.weekly)}</option><option value="monthly">{t(P.monthly)}</option>
         </select></label>
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  )
+}
+
+const I = {
+  h: T('Import a price list', 'Import senarai harga', '导入价目表', 'விலைப் பட்டியலை இறக்குமதி செய்'),
+  hint: T('A supplier\'s CSV or Excel list. Match the columns, check the preview, then import. It waits for review like any supplier document; no price is used before that.', 'Senarai CSV atau Excel pembekal. Padankan lajur, semak pratonton, kemudian import. Ia menunggu semakan seperti dokumen pembekal lain.', '供应商的 CSV 或 Excel 价目表。匹配列、核对预览后导入；与其他供应商单据一样需审核后价格才生效。', 'சப்ளையரின் CSV/Excel பட்டியல். நெடுவரிசைகளைப் பொருத்தி, முன்னோட்டம் பார்த்து இறக்குமதி செய்யவும். மதிப்பாய்வுக்குப் பிறகே விலை பயன்படும்.'),
+  file: T('File (up to 2 MB)', 'Fail (hingga 2 MB)', '文件（最大 2 MB）', 'கோப்பு (2 MB வரை)'), supplier: T('Supplier name', 'Nama pembekal', '供应商名称', 'சப்ளையர் பெயர்'),
+  item: T('Item column', 'Lajur barang', '品名列', 'பொருள் நெடுவரிசை'), price: T('Price column', 'Lajur harga', '价格列', 'விலை நெடுவரிசை'), unit: T('Unit column', 'Lajur unit', '单位列', 'அலகு நெடுவரிசை'),
+  qty: T('Quantity column', 'Lajur kuantiti', '数量列', 'அளவு நெடுவரிசை'), none: T('none (use 1 / pcs)', 'tiada (guna 1 / pcs)', '无（按 1 / pcs）', 'இல்லை (1 / pcs)'),
+  ready: T('{0} lines ready, {1} skipped (no item or price).', '{0} baris sedia, {1} dilangkau (tiada barang atau harga).', '{0} 行可导入，{1} 行跳过（缺品名或价格）。', '{0} வரிகள் தயார், {1} தவிர்க்கப்பட்டன.'),
+  go: T('Import {0} lines', 'Import {0} baris', '导入 {0} 行', '{0} வரிகளை இறக்குமதி செய்'), open: T('Imported. Open it to review.', 'Diimport. Buka untuk semak.', '已导入，打开审核。', 'இறக்குமதியானது. மதிப்பாய்வு செய்யத் திறக்கவும்.'),
+  more: T('Only the first 200 lines are read.', 'Hanya 200 baris pertama dibaca.', '仅读取前 200 行。', 'முதல் 200 வரிகள் மட்டும்.'),
+}
+const NUM = /^\d+(\.\d+)?$/
+const guess = (head: string[], re: RegExp) => head.findIndex(h => re.test(h))
+
+export function PriceImport() {
+  useLang()
+  const a = useAction()
+  const [data, setData] = useState<{ rows: string[][]; more: boolean }>()
+  const [map, setMap] = useState({ item: 0, price: 1, unit: -1, qty: -1 })
+  const [supplier, setSupplier] = useState('')
+  const [done, setDone] = useState<string>()
+  if (MOCK || !can('upload_documents')) return null
+  const read = (file?: File) => {
+    if (!file) return
+    const f = new FormData(); f.set('file', file); setData(undefined); setDone(undefined)
+    void a.run(async () => {
+      const d = await api<{ rows: string[][]; more: boolean }>('POST', '/import/price-list/preview', f)
+      const h = d.rows[0] ?? []
+      setMap({ item: Math.max(guess(h, /item|desc|product|name|barang/i), 0), price: guess(h, /price|harga|cost|rate/i), unit: guess(h, /uom|unit(?!.*price)/i), qty: guess(h, /qty|quantity|kuantiti|moq/i) })
+      setData(d)
+    })
+  }
+  const cell = (r: string[], i: number) => (i < 0 ? '' : (r[i] ?? '').trim())
+  const body = data?.rows.slice(1) ?? []
+  const lines = body.flatMap(r => {
+    const description = cell(r, map.item), unit_price = cell(r, map.price).replace(/^rm/i, '').replace(/[,\s]/g, ''), qty = cell(r, map.qty).replace(/,/g, '') || '1'
+    return description && NUM.test(unit_price) && NUM.test(qty) && Number(qty) > 0 ? [{ description: description.slice(0, 500), qty, uom: (cell(r, map.unit) || 'pcs').slice(0, 20), unit_price }] : []
+  })
+  const pick = (k: keyof typeof map, optional: boolean) => (
+    <label className="grid gap-1 text-sm">{t(I[k])}<select className="input" value={map[k]} onChange={e => setMap({ ...map, [k]: Number(e.target.value) })}>
+      {(optional || map[k] < 0) && <option value={-1}>{optional ? t(I.none) : '-'}</option>}
+      {data?.rows[0].map((h, i) => <option key={i} value={i}>{h || i + 1}</option>)}
+    </select></label>)
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(I.h)}>
+      <h2 className="text-lg font-semibold">{t(I.h)}</h2><p className="text-muted text-sm">{t(I.hint)}</p>
+      <label className="grid gap-1 text-sm">{t(I.file)}<input type="file" accept=".csv,.xlsx" className="input" onChange={e => read(e.target.files?.[0])} /></label>
+      {!!data?.rows.length && <>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-sm">{t(I.supplier)}<input className="input" value={supplier} maxLength={120} onChange={e => setSupplier(e.target.value)} /></label>
+          {pick('item', false)}{pick('price', false)}{pick('unit', true)}{pick('qty', true)}
+        </div>
+        <p className="text-sm">{fill(I.ready, String(lines.length), String(body.length - lines.length))} {data.more && t(I.more)}</p>
+        <div className="max-h-72 overflow-auto"><table className="w-full text-sm"><tbody>{lines.slice(0, 50).map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.qty} {l.uom}</td><td>{rm(l.unit_price)}</td></tr>)}</tbody></table></div>
+        <div><button type="button" className="btn" disabled={a.busy || !lines.length || !supplier.trim()} onClick={() => void a.run(async () => {
+          const d = await api<{ id: string }>('POST', '/documents/manual', { supplier: supplier.trim(), lines }); setData(undefined); setDone(d.id) })}>{fill(I.go, String(lines.length))}</button></div>
+      </>}
+      {done && <p><a className="link" href={`#/doc/${done}`}>{t(I.open)}</a></p>}
       <ActionError err={a.err} onRetry={() => undefined} label="" />
     </section>
   )

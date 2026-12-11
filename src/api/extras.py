@@ -4,16 +4,17 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import license as lic
-from .. import pipeline, quote_pdf, revenue
+from .. import pipeline, quote_pdf, revenue, tabular
 from ..errors import ApiError
-from .deps import Ctx, Services, audit, guarded, read_ctx, reply, require_owner, write_ctx
+from .deps import Ctx, Services, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
 from .receivables import report as aging_report
 from .revenue import EXPENSES, ORDERS, PAYMENTS
+from .routes import read_capped
 
 r = APIRouter(prefix="/api")
 
@@ -199,3 +200,20 @@ def owner_pdf(every: Literal["weekly", "monthly"] = "monthly", ctx: Ctx = Depend
     require_owner(ctx)
     pdf, filename = owner_report_pdf(ctx.conn, ctx.tenant_id, every)
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ---------------------------------------------------------------- price list import
+@r.post("/import/price-list/preview")
+def price_list_preview(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    """Rows of a CSV or Excel price list, for the person to match the columns. Records nothing: the import goes through POST /api/documents/manual."""
+    require_perm(ctx, "upload_documents")
+    data = read_capped(file, 2_000_000, "file over 2 MB")
+    mime = tabular.sniff(data, file.filename, file.content_type)
+    if mime not in ("text/csv", tabular.XLSX):
+        raise ApiError(415, "unsupported_media", "send a CSV or Excel (.xlsx) price list")
+    try:
+        text = tabular.to_text(data, mime)
+    except Exception as e:
+        raise ApiError(422, "unreadable", "could not read that file") from e
+    rows = [x.split("\t") for x in text.split("\n") if x and not x.startswith(("## sheet:", "[truncated"))]
+    return reply(ctx, {"rows": rows[:201], "more": len(rows) > 201})

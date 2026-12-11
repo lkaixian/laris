@@ -160,3 +160,17 @@ def test_pdf_report_is_off_until_switched_on_and_goes_once_a_period(env, monkeyp
     assert run() == 1 and run() == 0
     assert e.svc.outbox[0][0] == "boss@example.test" and e.svc.attached[0][0]["content"].startswith(b"%PDF")
     assert e.c.get("/api/reports/owner.pdf", headers=e.O).content.startswith(b"%PDF")
+
+
+def test_price_list_preview_reads_the_columns_and_the_mapped_rows_wait_for_review(env):
+    e = env
+    up = lambda name, data: e.c.post("/api/import/price-list/preview", files={"file": (name, data, "text/csv")}, headers=e.S)
+    count = lambda t: e.sql(f"select count(*) n from {t}")[0]["n"]
+    docs, costs = count("documents"), count("cost_items")
+    r = up("p.csv", b"Product,Unit,Price\nPLA black,kg,50\n\nBox,pcs,1.50\n")
+    assert r.json() == {"rows": [["Product", "Unit", "Price"], ["PLA black", "kg", "50"], ["Box", "pcs", "1.50"]], "more": False}, r.text
+    assert up("p.exe", b"MZ\x00\x00").status_code == 415
+    assert count("documents") == docs
+    body = {"supplier": "Kedai Plastik", "lines": [{"description": "PLA black", "qty": "1", "uom": "kg", "unit_price": "50"}]}
+    d = e.c.post("/api/documents/manual", json=body, headers=e.S)
+    assert d.status_code == 201 and count("cost_items") == costs, d.text

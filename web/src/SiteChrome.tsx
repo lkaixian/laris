@@ -80,6 +80,7 @@ export function SiteFooter({ dark }: { dark: boolean }) {
         <p className="flex gap-4">
           <a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(C.pricing)}</a>
           <a className="link inline-flex min-h-11 items-center" href="/status">{t(C.status)}</a>
+          <a className="link inline-flex min-h-11 items-center" href="/download">{t({ en: 'Download', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' })}</a>
           <a className="link inline-flex min-h-11 items-center" href="/privacy">{t({ en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' })}</a>
           <a className="link inline-flex min-h-11 items-center" href="/terms">{t({ en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' })}</a>
           <a className="link inline-flex min-h-11 items-center" href="/data-deletion">{t({ en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' })}</a>

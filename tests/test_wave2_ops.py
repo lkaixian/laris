@@ -254,3 +254,12 @@ def test_public_terms_and_data_deletion_pages(env):
     r = env.c.get("/data-deletion")
     assert r.status_code == 200 and "Delete your data" in r.text and "21 days" in r.text and "Back to LARIS" in r.text
 
+
+def test_download_page_lists_only_github_release_files(env):
+    from src import downloadpage as d
+    assert "No download is published yet" in d.render([])
+    html = d.render([{"tag_name": "desktop-v0.1.0-beta.2", "prerelease": True, "assets": [
+        {"name": "laris-desktop-linux-x86_64.tar.gz", "size": 5242880, "browser_download_url": "https://github.com/lkaixian/laris/releases/download/x/a.tar.gz"},
+        {"name": "evil.exe", "size": 1, "browser_download_url": "https://evil.example/evil.exe"}]}])
+    assert "0.1.0-beta.2 (beta)" in html and "a.tar.gz" in html and "5.0 MB" in html and "evil" not in html
+    assert env.c.get("/download").status_code == 200

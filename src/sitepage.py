@@ -15,7 +15,7 @@ table{border-collapse:collapse;width:100%;font-size:.92rem;margin:1rem 0}th,td{b
 .meta{color:var(--muted);font-size:.92rem}.note{background:var(--tint);border-left:4px solid var(--accent);padding:.6rem 1rem;margin:1rem 0}
 .toc{columns:2;font-size:.95rem}@media(max-width:600px){.toc{columns:1}}.back{font-weight:600}"""
 
-LINKS = (("/", "LARIS home"), ("/#/pricing", "Pricing"), ("/status", "Status"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"))
+LINKS = (("/", "LARIS home"), ("/#/pricing", "Pricing"), ("/download", "Download"), ("/status", "Status"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"))
 
 
 def shell(title: str, body: str, *, head: str = "", css: str = "") -> str:

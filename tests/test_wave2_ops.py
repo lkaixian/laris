@@ -178,3 +178,20 @@ def test_webhook_events_are_signed_and_sent_once(env, monkeypatch):
     body, headers = got[0]
     assert b"job.created" in body and headers["X-Laris-Signature"] == "sha256=" + hmac.new(r["secret"].encode(), body, hashlib.sha256).hexdigest()
     assert run(lambda *a: got.append(a)) == 0
+
+
+def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):
+    import os
+    import time
+    from src import health
+    monkeypatch.delenv("BACKUP_DIR", raising=False)
+    assert health.backup_stale(None) is None
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
+    assert health.backup_stale(None)["code"] == "backup_stale"
+    f = tmp_path / "laris-1.sql.gz"
+    f.write_bytes(b"x")
+    assert health.backup_stale(None)["code"] == "backup_stale"   # a failed dump leaves a tiny file
+    f.write_bytes(b"x" * 2000)
+    assert health.backup_stale(None) is None
+    os.utime(f, (time.time() - 40 * 3600,) * 2)
+    assert health.backup_stale(None)["code"] == "backup_stale"

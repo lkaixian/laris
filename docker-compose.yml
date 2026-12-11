@@ -27,8 +27,25 @@ services:
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD}@db:5432/laris
       SCHEDULER: "1"
       REQUIRE_RLS: "1"
+      BACKUP_DIR: /backups  # read-only: the app only checks how old the newest dump is
+    volumes:
+      - ./backups:/backups:ro
     ports:
       - "5000:5000"
+
+  # scripts/backup.sh every day into ./backups. Same disk, and old dumps are kept: copy them elsewhere and clear old ones yourself.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    command: ["bash", "-c", "umask 077; while true; do if bash /backup.sh /backups; then sleep 86400; else echo backup failed; sleep 3600; fi; done"]
 
   # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
   tunnel:

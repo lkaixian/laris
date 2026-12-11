@@ -2,6 +2,7 @@
 import logging
 import os
 import shutil
+import time
 
 from . import auth, db, mailer, ocr, probe, scheduler, vision
 from . import license as lic
@@ -150,7 +151,21 @@ def privacy_requests_waiting(ctx):
         return _item("warn", "privacy_requests_waiting", f"{n} customer privacy request(s) have waited more than 3 days.", "Owner: open Settings, Privacy, and erase or dismiss each request.")
 
 
-CHECKS = (email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set,
+def backup_stale(ctx):
+    """Only where a backup folder is configured (docker-compose): the newest dump (scripts/backup.sh) must be less than 36 hours old.
+    A failed dump leaves a nearly empty file, so tiny ones do not count."""
+    d = os.environ.get("BACKUP_DIR", "").strip()
+    if not d:
+        return None
+    try:
+        newest = max((e.stat().st_mtime for e in os.scandir(d) if e.name.endswith(".sql.gz") and e.stat().st_size > 1024), default=0)
+    except OSError:
+        newest = 0
+    if time.time() - newest > 36 * 3600:
+        return _item("critical", "backup_stale", "There is no database backup from the last 36 hours.", "Check that the backup service is running (docker compose logs backup).")
+
+
+CHECKS = (backup_stale, email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set,
           whatsapp_not_set, telegram_not_set, telegram_helper_not_set, ocr_missing, public_url_unset, secret_key_unset, proxy_not_trusted, no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed)
 
 

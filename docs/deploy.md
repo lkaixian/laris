@@ -111,7 +111,7 @@ Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-r
 
 ## Health check and backups
 
-`GET /health` answers if the process is up; `GET /ready` also checks the database (503 `{status:"not_ready", reason}`: `db_url_missing`, `db_unreachable` or `schema_missing`; the reason is also in the log): point an uptime monitor at `/ready`. `scripts/backup.sh` writes a compressed `pg_dump`; run it on a schedule from somewhere other than the app server and keep the files private (they hold customer names, numbers and supplier prices). Restore command is in the script header. Not yet tried against Replit's Postgres.
+`GET /health` answers if the process is up; `GET /ready` also checks the database (503 `{status:"not_ready", reason}`: `db_url_missing`, `db_unreachable` or `schema_missing`; the reason is also in the log): point an uptime monitor at `/ready`. `scripts/backup.sh` writes a compressed `pg_dump`; run it on a schedule from somewhere other than the app server and keep the files private (they hold customer names, numbers and supplier prices). Restore command is in the script header. Not yet tried against Replit's Postgres. With Docker Compose the `backup` service runs it daily into `./backups` and System status warns when the newest dump is over 36 hours old. Nothing removes old dumps and they sit on the same disk: copy them elsewhere and clear old ones yourself.
 
 ## Roles and branding migration
 

@@ -9,6 +9,7 @@ pitch
 research_notes
 graphify-out
 tests
+backups
 *.pptx
 *.docx
 *.xlsx

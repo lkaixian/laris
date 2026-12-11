@@ -14,6 +14,9 @@ export interface Health { level: Level; items: HealthItem[]; services?: Service[
 // Server health text, translated here by code ([message, fix]; {n} = the first number in the server message, {v} = the setting names in a "Set ... in Secrets" fix).
 // English and any unknown code show the server's own text. demo_mode and licence_expiring read differently per level, so those are keyed code:level.
 const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
+  backup_stale: [
+    { ms: 'Tiada sandaran pangkalan data dalam 36 jam lepas.', zh: '最近 36 小时内没有数据库备份。', ta: 'கடந்த 36 மணி நேரத்தில் தரவுத்தள காப்புப்பிரதி இல்லை.' },
+    { ms: 'Semak bahawa perkhidmatan sandaran berjalan (docker compose logs backup).', zh: '请检查备份服务是否在运行（docker compose logs backup）。', ta: 'காப்புப்பிரதி சேவை இயங்குகிறதா எனச் சரிபார்க்கவும் (docker compose logs backup).' }],
   email_off: [
     { ms: 'E-mel dimatikan, jadi kod daftar, set semula kata laluan dan sebut harga tidak dapat dihantar melalui e-mel.', zh: '电子邮件已关闭，因此无法通过邮件发送注册验证码、密码重置和报价单。', ta: 'மின்னஞ்சல் அணைக்கப்பட்டுள்ளது, எனவே பதிவுக் குறியீடுகள், கடவுச்சொல் மீட்டமைப்புகள், விலைப்புள்ளிகளை மின்னஞ்சலில் அனுப்ப முடியாது.' },
     { ms: 'Tetapkan MAILTRAP_API_TOKEN dalam Secrets dan mulakan semula.', zh: '在 Secrets 中设置 MAILTRAP_API_TOKEN，然后重启。', ta: 'Secrets இல் MAILTRAP_API_TOKEN ஐ அமைத்து மீண்டும் தொடங்கவும்.' }],

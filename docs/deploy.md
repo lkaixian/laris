@@ -41,7 +41,7 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 | `MAILTRAP_API_TOKEN` | Mailtrap API token. **Unset = email is off**: signups are still created but nobody receives the code (the log says `email is off` once) |
 | `MAILTRAP_INBOX_ID` | Set = **sandbox** (Email Testing: `https://sandbox.api.mailtrap.io/api/send/<inbox>`, nothing is delivered, mails land in that Mailtrap inbox). Unset = **live** sending (`https://send.api.mailtrap.io/api/send`, needs a sender on a domain verified in Mailtrap) |
 | `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME` | the From address (must be on the verified domain for live sending) and name |
-| `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` is set |
+| `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` or `APP_PUBLIC_URL` is set |
 | `SECRET_KEY` | optional key for the code HMAC (see above) |
 | `FREE_TIER` = `1` | LARIS 2.0: an enforced installation's business with no licence runs on the Free plan (1 seat, 20 quotes sent a month) instead of read-only. Unset = today's behaviour |
 | `MYINVOIS_CLIENT_ID`, `MYINVOIS_CLIENT_SECRET` | LARIS 2.0: the intermediary login for LHDN MyInvois. Unset = e-invoice submission answers `einvoice_off`. Each business also saves its TIN under Settings; it stays on LHDN's sandbox until its owner switches to production |

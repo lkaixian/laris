@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from src import auth, outbound
+from src.api import signup
 
 
 def peak_concurrency(fn, calls=6):
@@ -46,3 +47,12 @@ def test_webhook_delivery_never_reads_the_reply_body(monkeypatch, status):
     else:
         with pytest.raises(RuntimeError, match="answered 500"):
             outbound.post("https://example.com/hook", b"{}", {})
+
+
+def test_signup_code_is_never_echoed_on_a_server_with_a_public_address(monkeypatch):
+    for k in ("MAILTRAP_API_TOKEN", "REPLIT_DEPLOYMENT", "REPL_DEPLOYMENT", "APP_PUBLIC_URL"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SIGNUP_DEV_ECHO", "1")
+    assert signup._echo("123456") == {"dev_code": "123456"}
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    assert signup._echo("123456") == {}

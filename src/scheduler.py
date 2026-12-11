@@ -286,5 +286,7 @@ def start():
     started_at = datetime.now(pipeline.MY)
     s = BackgroundScheduler()
     s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
+    from . import statuspage  # local: statuspage imports this module
+    s.add_job(statuspage.sample, "interval", minutes=1, max_instances=1, next_run_time=started_at)
     s.start()
     return s

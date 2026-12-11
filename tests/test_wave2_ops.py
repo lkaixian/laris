@@ -199,7 +199,14 @@ def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):
 
 def test_public_status_page_says_only_working_or_not(env):
     r = env.c.get("/status")
-    assert r.status_code == 200 and "Database</td><td>Working" in r.text and "SAMPLE" not in r.text
+    assert r.status_code == 200 and "All services are working" in r.text and "SAMPLE" not in r.text
+    from datetime import datetime, timedelta
+    from src import pipeline, statuspage
+    t = datetime.now(pipeline.MY).replace(hour=12)
+    statuspage.sample(t - timedelta(minutes=30))
+    statuspage.sample(t)  # 30 minutes with no sample: recorded as an outage
+    r = env.c.get("/status")
+    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text
 
 
 def test_two_step_sign_in(env, monkeypatch):

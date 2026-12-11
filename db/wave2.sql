@@ -31,3 +31,7 @@ ALTER TABLE permits ENABLE ROW LEVEL SECURITY;
 ALTER TABLE permits FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON permits;
 CREATE POLICY tenant_scope ON permits USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- The owner's daily Telegram briefing: off until switched on; the date stops a second one the same day.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS daily_briefing boolean NOT NULL DEFAULT false;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS briefing_sent_on date;

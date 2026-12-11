@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from .. import pipeline
+from .. import briefing, pipeline
 from ..errors import ApiError
 from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
 
@@ -50,3 +50,29 @@ def remove_permit(permit_id: UUID, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "not found")
     audit(ctx, "permits", permit_id, "licence or permit removed")
     return reply(ctx, {"removed": True})
+
+
+class SwitchIn(BaseModel, extra="forbid"):
+    enabled: bool
+
+
+def briefing_chats(conn, tenant_id) -> list[str]:
+    """The Telegram chats of the active owners who linked their account to the LARIS helper bot."""
+    rows = conn.execute("select channel_handle from users where tenant_id=%s and active and role='owner' and channel_handle like 'tg:%%'", (tenant_id,)).fetchall()
+    return [x["channel_handle"][3:] for x in rows]
+
+
+@r.get("/settings/briefing")
+def get_briefing(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    on = ctx.conn.execute("select daily_briefing from tenants where id=%s", (ctx.tenant_id,)).fetchone()["daily_briefing"]
+    return reply(ctx, {"enabled": on, "linked": bool(briefing_chats(ctx.conn, ctx.tenant_id)), "preview": briefing.text(ctx.conn, ctx.tenant_id)})
+
+
+@r.put("/settings/briefing")
+def put_briefing(body: SwitchIn, ctx: Ctx = Depends(write_ctx)):
+    """Turn the daily Telegram briefing to the owner on or off. Off by default."""
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set daily_briefing=%s where id=%s", (body.enabled, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"daily briefing turned {'on' if body.enabled else 'off'}")
+    return reply(ctx, {"enabled": body.enabled})

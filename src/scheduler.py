@@ -130,6 +130,28 @@ def remind_permits(c, tid) -> int:
     return sent
 
 
+def send_briefing(c, tid, svc=None) -> int:
+    """The daily briefing to the owner's own Telegram, once a day from BRIEFING_HOUR (default 8, Malaysia time), only when switched on."""
+    now, token = datetime.now(pipeline.MY), os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
+    if not token or now.hour < int(os.environ.get("BRIEFING_HOUR", "8")) or lic.status(c, tid)["read_only"]:
+        return 0
+    if not c.execute("select 1 from tenants where id=%s and daily_briefing and briefing_sent_on is distinct from %s", (tid, now.date())).fetchone():
+        return 0
+    from . import briefing
+    from .api.deps import Services
+    from .api.ops import briefing_chats
+    body, sent, svc = briefing.text(c, tid), 0, svc or Services()
+    for chat in briefing_chats(c, tid):
+        try:
+            svc.send("telegram", chat, body, token)
+            sent += 1
+        except Exception as e:  # never the exception text: it can carry a URL with a token
+            log.warning("briefing send failed: %s", type(e).__name__)
+    if sent:
+        c.execute("update tenants set briefing_sent_on=%s where id=%s", (now.date(), tid))
+    return sent
+
+
 SCHED_LOCK = 7412340002  # pg_try_advisory_lock key: with two instances running, only one does a pass at a time
 
 
@@ -161,7 +183,7 @@ def _run() -> dict:
         log.warning("scheduler: purge failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")  # a database error names the column or table, never row values
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]) + remind_permits(c, t["id"]))):
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]) + remind_permits(c, t["id"]) + send_briefing(c, t["id"]))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     out[key] += step(c)

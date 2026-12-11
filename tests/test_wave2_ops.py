@@ -23,3 +23,22 @@ def test_permit_renewal_reminders_once_per_threshold(env, monkeypatch):
     assert run() == 0
     assert e.c.delete(f"/api/permits/{pid}", headers=e.O).status_code == 200
     assert e.c.get("/api/permits", headers=e.O).json() == []
+
+
+def test_daily_briefing_is_off_by_default_and_sent_once_a_day(env, monkeypatch):
+    e = env
+    tid = e.sql("select id from tenants")[0]["id"]
+    monkeypatch.setenv("LARIS_HELPER_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("BRIEFING_HOUR", "0")
+    e.sql("update users set channel_handle='tg:42' where role='owner'")
+
+    def run():
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return scheduler.send_briefing(c, tid, e.svc)
+    assert run() == 0 and e.svc.sent == []
+    r = e.c.get("/api/settings/briefing", headers=e.O).json()
+    assert r["enabled"] is False and r["linked"] and "Jobs overdue" in r["preview"]
+    assert e.c.put("/api/settings/briefing", json={"enabled": True}, headers=e.O).status_code == 200
+    assert run() == 1 and e.svc.sent[-1][:2] == ("telegram", "42")
+    assert run() == 0
+    err(e.c.get("/api/settings/briefing", headers=e.S), 403, "owner_only")

@@ -136,7 +136,7 @@ function LineRow({ docId, l, cols, edit, showPrice, onSaved, docOut = false, doc
         : priceEdit ? <input className="input w-28" type="number" min="0" step="any" inputMode="decimal" aria-label={t({ en: `Unit cost for line ${l.line_no}`, ms: `Kos seunit untuk baris ${l.line_no}`, zh: `第 ${l.line_no} 行的单位成本`, ta: `வரி ${l.line_no} இன் அலகு செலவு` })} value={price} onChange={e => setPrice(e.target.value)} {...bad} />
         : rm(l.unit_price)}</td>
       <td className="num">{showPrice && total !== null ? <>{priceEdit && nQty > 0
-          ? <input className="input w-28 font-semibold" type="number" min="0" step="any" inputMode="decimal" aria-label={`Line total for line ${l.line_no}: sets the unit price from the quantity`} value={draft ?? total.toFixed(2)}
+          ? <input className="input w-28 font-semibold" type="number" min="0" step="any" inputMode="decimal" aria-label={t({ en: `Line total for line ${l.line_no}: sets the unit price from the quantity`, ms: `Jumlah baris ${l.line_no}: menetapkan harga seunit daripada kuantiti`, zh: `第 ${l.line_no} 行小计：按数量反推单价`, ta: `வரி ${l.line_no} மொத்தம்: அளவிலிருந்து அலகு விலையை அமைக்கும்` })} value={draft ?? total.toFixed(2)}
               onChange={e => { setDraft(e.target.value); const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) setPrice(String(+(v / (nQty * (1 - disc / 100))).toFixed(6))) }} onBlur={() => setDraft(null)} />
           : <span className="font-semibold tabular-nums">{rm(total.toFixed(2))}</span>}<span className="block text-xs text-muted tabular-nums">{nQty} × {rm(nPrice.toFixed(2))} {t(S.perUnit)} {uom || l.uom}</span></> : <span className="text-muted">–</span>}</td>
       {cols.map(f => <td key={f.key}>{cell(f, l.attrs[f.key])}</td>)}

@@ -203,28 +203,28 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
         <div aria-hidden="true" className={dim} style={{ top: r.y, height: r.h, left: r.x + r.w, right: 0 }} />
         <div aria-hidden="true" className="tour-glide pointer-events-none fixed z-[80] rounded-ui border-2 border-accent" style={{ top: r.y, left: r.x, width: r.w, height: r.h }} />
       </> : <div aria-hidden="true" className={dim} style={{ inset: 0 }} />}
-      <div ref={card} role="dialog" aria-modal="true" aria-label={t({ en: 'Guided tour', ms: 'Lawatan berpandu', zh: '导览' })} tabIndex={-1} onKeyDown={keys}
+      <div ref={card} role="dialog" aria-modal="true" aria-label={t({ en: 'Guided tour', ms: 'Lawatan berpandu', zh: '导览', ta: 'வழிகாட்டிச் சுற்றுப்பயணம்' })} tabIndex={-1} onKeyDown={keys}
         data-tour-panel="" className="tour-fade tour-glide card fixed z-[81] border-accent shadow-3 outline-none" style={pos}>
         <p aria-live="polite" className="sr-only">{`${idx + 1} / ${total}. ${title}. ${body}`}</p>
-        <p className="text-sm font-semibold text-muted">{t({ en: `${idx + 1} of ${total}`, ms: `${idx + 1} daripada ${total}`, zh: `${idx + 1}/${total}` })}</p>
+        <p className="text-sm font-semibold text-muted">{t({ en: `${idx + 1} of ${total}`, ms: `${idx + 1} daripada ${total}`, zh: `${idx + 1}/${total}`, ta: `${total} இல் ${idx + 1}` })}</p>
         <h2 className="mt-1 text-lg font-semibold">{title}</h2>
         <p className="mt-1 text-sm">{body}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {step.bot ? <>
-            <a className="btn btn-primary" href="#/settings" onClick={() => end('done')}>{t({ en: 'Create my bot in Telegram', ms: 'Cipta bot saya di Telegram', zh: '在 Telegram 创建我的机器人' })}</a>
-            <button type="button" className="btn" onClick={() => end('done')}>{t({ en: 'Maybe later', ms: 'Mungkin nanti', zh: '以后再说' })}</button>
+            <a className="btn btn-primary" href="#/settings" onClick={() => end('done')}>{t({ en: 'Create my bot in Telegram', ms: 'Cipta bot saya di Telegram', zh: '在 Telegram 创建我的机器人', ta: 'Telegram இல் என் பாட்டை உருவாக்கு' })}</a>
+            <button type="button" className="btn" onClick={() => end('done')}>{t({ en: 'Maybe later', ms: 'Mungkin nanti', zh: '以后再说', ta: 'பிறகு பார்க்கலாம்' })}</button>
           </> : <>
             {step.link && <a className="btn" href={step.link.href} onClick={() => end('done')}>{t(step.link.label)}</a>}
-            {step.sim && <button type="button" className="btn" onClick={simulate}>{t({ en: 'Simulate an enquiry', ms: 'Simulasi pertanyaan', zh: '模拟一条询价' })}</button>}
-            {(step.doRoute || step.doClick) && el && <button type="button" className="btn" onClick={doIt}>{t({ en: 'Do it for me', ms: 'Lakukan untuk saya', zh: '帮我操作' })}</button>}
+            {step.sim && <button type="button" className="btn" onClick={simulate}>{t({ en: 'Simulate an enquiry', ms: 'Simulasi pertanyaan', zh: '模拟一条询价', ta: 'ஒரு விசாரணையைப் பாவனை செய்' })}</button>}
+            {(step.doRoute || step.doClick) && el && <button type="button" className="btn" onClick={doIt}>{t({ en: 'Do it for me', ms: 'Lakukan untuk saya', zh: '帮我操作', ta: 'எனக்காகச் செய்' })}</button>}
           </>}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button type="button" className="btn" aria-keyshortcuts="p" aria-disabled={idx === 0 || undefined} onClick={() => idx > 0 && back()}>{t({ en: 'Back', ms: 'Kembali', zh: '上一步' })}{hint('p')}</button>
-          {!step.bot && <button type="button" className="btn btn-primary" aria-keyshortcuts="n" onClick={next}>{idx + 1 === total ? t({ en: 'Finish', ms: 'Selesai', zh: '完成' }) : t({ en: 'Next', ms: 'Seterusnya', zh: '下一步' })}{hint('n')}</button>}
-          <button type="button" className="link ml-auto min-h-11 px-2" aria-keyshortcuts="s" onClick={() => end('skipped')}>{t({ en: 'Skip tour', ms: 'Langkau lawatan', zh: '跳过导览' })}{hint('s')}</button>
+          <button type="button" className="btn" aria-keyshortcuts="p" aria-disabled={idx === 0 || undefined} onClick={() => idx > 0 && back()}>{t({ en: 'Back', ms: 'Kembali', zh: '上一步', ta: 'பின்செல்' })}{hint('p')}</button>
+          {!step.bot && <button type="button" className="btn btn-primary" aria-keyshortcuts="n" onClick={next}>{idx + 1 === total ? t({ en: 'Finish', ms: 'Selesai', zh: '完成', ta: 'முடி' }) : t({ en: 'Next', ms: 'Seterusnya', zh: '下一步', ta: 'அடுத்து' })}{hint('n')}</button>}
+          <button type="button" className="link ml-auto min-h-11 px-2" aria-keyshortcuts="s" onClick={() => end('skipped')}>{t({ en: 'Skip tour', ms: 'Langkau lawatan', zh: '跳过导览', ta: 'சுற்றுப்பயணத்தைத் தவிர்' })}{hint('s')}</button>
         </div>
-        <p className="mt-2 text-xs text-muted">{t({ en: 'Keys: n next, p back, s skip, e or Esc close.', ms: 'Kekunci: n seterusnya, p kembali, s langkau, e atau Esc tutup.', zh: '按键：n 下一步，p 上一步，s 跳过，e 或 Esc 关闭。' })}</p>
+        <p className="mt-2 text-xs text-muted">{t({ en: 'Keys: n next, p back, s skip, e or Esc close.', ms: 'Kekunci: n seterusnya, p kembali, s langkau, e atau Esc tutup.', zh: '按键：n 下一步，p 上一步，s 跳过，e 或 Esc 关闭。', ta: 'விசைகள்: n அடுத்து, p பின்செல், s தவிர், e அல்லது Esc மூடு.' })}</p>
       </div>
     </>
   )

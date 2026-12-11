@@ -174,10 +174,11 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
 }
 
 function RolePicker({ role, onRole }: { role: Role; onRole: (r: Role) => void }) {
+  useLang()
   return (
     <label className="flex items-center gap-2 text-sm font-semibold">
-      <span className="hidden whitespace-nowrap xl:inline">Role (simulated)</span>
-      <select className="input" aria-label="Role (simulated)" value={role} onChange={e => onRole(e.target.value as Role)}>
+      <span className="hidden whitespace-nowrap xl:inline">{t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })}</span>
+      <select className="input" aria-label={t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })} value={role} onChange={e => onRole(e.target.value as Role)}>
         <option value="owner">Owner</option><option value="staff">Staff</option>
       </select>
     </label>

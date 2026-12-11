@@ -27,6 +27,7 @@ OPEN = {
     ("POST", "/api/public/quote/{token}/accept"), ("POST", "/api/public/quote/{token}/decline"),  # the customer's own link, tests/test_accept.py
     ("POST", "/api/public/delivery/{token}/sign"),  # the customer's own link, tests/test_chain_delivery.py
     ("POST", "/api/public/delivery/{token}/feedback"),  # the customer's own link, tests/test_wave2_ops.py
+    ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/mcp"),  # no user session: an owner-issued MCP key bound to a staff role is the credential; read-only search, tests/test_mcp.py
     ("POST", "/api/assistant"),  # answers questions with the caller's own scrubbed read access; changes nothing
@@ -143,6 +144,7 @@ REQ = {
     ("DELETE", "/api/settings/calendar-feed"): {},
     ("POST", "/api/webhooks-out"): {"json": {"url": "https://93.184.216.34/x"}},
     ("DELETE", "/api/webhooks-out/{hook_id}"): {},
+    ("DELETE", "/api/users/{uid}/2fa"): {},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},

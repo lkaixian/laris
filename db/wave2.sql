@@ -152,3 +152,9 @@ ALTER TABLE outbound_webhooks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE outbound_webhooks FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON outbound_webhooks;
 CREATE POLICY tenant_scope ON outbound_webhooks USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- Two-step sign-in (TOTP). Secrets are encrypted (SECRET_KEY); recovery codes are kept as hashes; last_step stops a code being used twice.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_enc text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_enc text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_step bigint;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_recovery text[];

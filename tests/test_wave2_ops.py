@@ -200,3 +200,24 @@ def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):
 def test_public_status_page_says_only_working_or_not(env):
     r = env.c.get("/status")
     assert r.status_code == 200 and "Database</td><td>Working" in r.text and "SAMPLE" not in r.text
+
+
+def test_two_step_sign_in(env, monkeypatch):
+    import time
+    from src import auth, totp
+    e = env
+    monkeypatch.setenv("SECRET_KEY", "test-key")
+    assert totp.code_at("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59 // 30) == "287082"          # the RFC 6238 test value
+    e.sql("update users set username='boss', password_hash=%s where role='owner'", (auth.hash_password("a long password 1"),))
+    creds = {"username": "boss", "password": "a long password 1"}
+    H = {"Authorization": "Bearer " + e.c.post("/api/login", json=creds).json()["token"]}
+    err(e.c.post("/api/me/2fa/setup", json={"password": "nope"}, headers=H), 403, "bad_credentials")
+    secret = e.c.post("/api/me/2fa/setup", json={"password": creds["password"]}, headers=H).json()["secret"]
+    now = totp.code_at(secret, int(time.time()) // 30)
+    codes = e.c.post("/api/me/2fa/enable", json={"code": now}, headers=H).json()["recovery_codes"]
+    err(e.c.post("/api/login", json=creds), 401, "totp_required")
+    err(e.c.post("/api/login", json={**creds, "code": now}), 401, "bad_code")              # a used code cannot be used again
+    assert e.c.post("/api/login", json={**creds, "code": codes[0]}).status_code == 200
+    err(e.c.post("/api/login", json={**creds, "code": codes[0]}), 401, "bad_code")
+    assert e.c.post("/api/me/2fa/disable", json={"password": creds["password"], "code": codes[1]}, headers=H).status_code == 200
+    assert e.c.post("/api/login", json=creds).status_code == 200

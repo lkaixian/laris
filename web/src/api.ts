@@ -198,13 +198,13 @@ export async function authConfig(): Promise<{ login_required: boolean }> {
 
 export interface Business { id: string; name: string }
 // businessId: set after the server answered 409 choose_business (the error then carries `businesses`).
-export async function login(username: string, password: string, businessId?: string): Promise<void> {
+export async function login(username: string, password: string, businessId?: string, code?: string): Promise<void> {
   if (MOCK) {  // mock mode has no accounts: any entry signs in, except multi@demo.test which has two businesses
     if (username.toLowerCase() === 'multi@demo.test' && !businessId)
       throw new ApiError(409, 'choose_business', 'This email is used by more than one business. Choose one.', [{ id: 'biz-acme', name: 'Acme Printing' }, { id: 'biz-bright', name: 'Bright Catering' }])
     return
   }
-  const data = await publicApi<{ token: string }>('POST', '/login', businessId ? { username, password, business_id: businessId } : { username, password })
+  const data = await publicApi<{ token: string }>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
   setToken(data.token)
   try { sessionStorage.setItem('acct', username) } catch { /* storage blocked */ }
 }

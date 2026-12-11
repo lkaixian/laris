@@ -180,6 +180,8 @@ REQ = {
     ("POST", "/api/capacity/bookings"): {"json": {"resource_id": ID, "job_id": ID, "day": "2026-01-01", "hours": 1}},
     ("DELETE", "/api/capacity/bookings/{booking_id}"): {},
     ("POST", "/api/suppliers/{sid}/portal-link"): {},
+    ("POST", "/api/jobs/{job_id}/track-link"): {},
+    ("DELETE", "/api/jobs/{job_id}/track-link"): {},
     ("DELETE", "/api/suppliers/{sid}/portal-link"): {},
     ("POST", "/api/portal-updates/{uid}/decide"): {"json": {"approve": True}},
     ("POST", "/api/stock/items/{item_id}/reorder"): {"json": {"vendor_id": ID, "qty": 1}},

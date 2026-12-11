@@ -16,24 +16,27 @@ const S = {
   approve: { en: 'Approve', ms: 'Lulus', zh: '批准', ta: 'ஒப்புக்கொள்' }, reject: { en: 'Reject', ms: 'Tolak', zh: '拒绝', ta: 'நிராகரி' },
 } satisfies Record<string, Text>
 
-export function PortalLink({ sid }: { sid: string }) {
+// One secret link: whether one is active, make a new one (shown once), revoke. `path` is its API, e.g. /suppliers/<id>/portal-link.
+export function LinkCard({ path, title, hint }: { path: string; title: Text; hint: Text }) {
   useLang()
-  const s = useFetch<{ link: { expires_at: string } | null }>(`/suppliers/${sid}/portal-link`)
+  const s = useFetch<{ link: { expires_at: string } | null }>(path)
   const toast = useToast()
   const [url, setUrl] = useState('')
   const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
   return (
-    <section className="card mt-4 grid gap-2" aria-label={t(S.h)}>
-      <h2 className="text-lg font-semibold">{t(S.h)}</h2><p className="text-muted text-sm">{t(S.hint)}</p>
+    <section className="card mt-4 grid gap-2" aria-label={t(title)}>
+      <h2 className="text-lg font-semibold">{t(title)}</h2><p className="text-muted text-sm">{t(hint)}</p>
       <Async s={s}><p className="text-sm">{s.data?.link ? `${t(S.active)} ${new Date(s.data.link.expires_at).toLocaleDateString(locale())}` : t(S.none)}</p></Async>
-      {url && <input className="input" readOnly value={url} aria-label={t(S.h)} onFocus={e => e.target.select()} />}
+      {url && <input className="input" readOnly value={url} aria-label={t(title)} onFocus={e => e.target.select()} />}
       <div className="flex gap-2">
-        <button type="button" className="btn" onClick={() => void go(api<{ path: string }>('POST', `/suppliers/${sid}/portal-link`).then(x => setUrl(location.origin + x.path)))}>{t(S.make)}</button>
-        {s.data?.link && <button type="button" className="btn" onClick={() => void go(api('DELETE', `/suppliers/${sid}/portal-link`).then(() => setUrl('')))}>{t(S.revoke)}</button>}
+        <button type="button" className="btn" onClick={() => void go(api<{ path: string }>('POST', path).then(x => setUrl(location.origin + x.path)))}>{t(S.make)}</button>
+        {s.data?.link && <button type="button" className="btn" onClick={() => void go(api('DELETE', path).then(() => setUrl('')))}>{t(S.revoke)}</button>}
       </div>
     </section>
   )
 }
+
+export const PortalLink = ({ sid }: { sid: string }) => <LinkCard path={`/suppliers/${sid}/portal-link`} title={S.h} hint={S.hint} />
 
 function Updates({ owner }: { owner: boolean }) {
   const s = useFetch<{ id: string; vendor: string; product: string; pack_label: string; min_packs: number; price: string; old_price: string | null; note: string | null }[]>('/portal-updates')

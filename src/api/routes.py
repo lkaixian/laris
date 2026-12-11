@@ -623,6 +623,8 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
                         or document_id in (select id from documents where party_id=%s)""", (party_id, party_id)).rowcount
     c.execute("update documents set extraction = null, source_object_key = null where party_id=%s", (party_id,))  # raw AI / OCR output can repeat the name and number
     k = c.execute("update rfq_replies set message_text = null where send_id in (select id from rfq_sends where supplier_id=%s)", (party_id,)).rowcount
+    c.execute("""update customer_links set revoked_at=now() where revoked_at is null and (party_id=%s or job_id in
+                   (select j.id from jobs j left join documents d on d.id=j.quote_id where coalesce(d.party_id, j.party_id)=%s))""", (party_id, party_id))
     audit(ctx, "parties", party_id, "personal data erased on request", None, {"messages_erased": n, "replies_erased": k})
     return reply(ctx, {"id": party_id, "messages_erased": n, "replies_erased": k})
 

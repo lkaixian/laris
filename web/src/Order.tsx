@@ -1,3 +1,4 @@
+import { TrackLink } from './CustomerPages'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, can, download } from './api'
@@ -346,6 +347,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
           <DeliveryProof jobId={c.job.id} orders={c.documents.filter(d => d.kind === 'delivery_order' && d.status !== 'void')} />
           <JobMaterials jobId={c.job.id} stamp={c.job.status} />
           <JobStages jobId={c.job.id} />
+          {can('manage_contacts') && <TrackLink jobId={c.job.id} />}
           <JobReturns jobId={c.job.id} />
           <JobComments jobId={c.job.id} />
           {(linked.length > 0 || c.job.quote_id) && <section aria-label={TT('linked')} className="card mb-4 grid gap-2"><h2 className="text-lg font-semibold">{TT('linked')}</h2>

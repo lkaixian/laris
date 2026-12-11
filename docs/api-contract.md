@@ -390,3 +390,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Demand forecast
 
 `GET /api/stock/forecast` (manage_contacts) -> `[{name, uom, weekly[], weeks, per_week, available, weeks_left, lead_days, suggested_point}]`; items with no use in the window are left out.
+
+## Customer order tracking link
+
+`GET|POST|DELETE /api/jobs/{id}/track-link` (manage_contacts; POST returns `{path}` once). `GET /api/public/order/{token}` -> `{business, label, status, due_on, lines[], stages[{name,status}], deliveries[{doc_no,status,issued_on}]}`.

@@ -44,9 +44,39 @@ jobs:
             desktop/dist/laris-desktop-windows-x86_64.zip
           if-no-files-found: error
 
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag must match the version in Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "desktop-v$v" ] || { echo "tag $GITHUB_REF_NAME does not match Cargo.toml version $v"; exit 1; }
+      - name: System libraries (window, file dialogs, TLS)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libssl-dev libgtk-3-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Package
+        run: |
+          mkdir -p dist/laris-desktop
+          cp target/release/laris-desktop README.md dist/laris-desktop/
+          tar -C dist -czf dist/laris-desktop-linux-x86_64.tar.gz laris-desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laris-desktop-linux-x86_64
+          path: desktop/dist/laris-desktop-linux-x86_64.tar.gz
+          if-no-files-found: error
+
   prerelease:
     if: startsWith(github.ref, 'refs/tags/desktop-v')
-    needs: windows
+    needs: [windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,13 +84,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: laris-desktop-windows-x86_64
+          pattern: laris-desktop-*
+          merge-multiple: true
           path: dist
       - name: Publish a GitHub pre-release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/laris-desktop.exe dist/laris-desktop-windows-x86_64.zip \
+          gh release create "$GITHUB_REF_NAME" dist/laris-desktop.exe dist/laris-desktop-windows-x86_64.zip dist/laris-desktop-linux-x86_64.tar.gz \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
             --title "LARIS desktop ${GITHUB_REF_NAME#desktop-v}" \
-            --notes "Beta of the native Windows (x86_64) client. Not code-signed, so Windows warns on first run."
+            --notes "Beta of the native client for Windows and Linux (x86_64). Not code-signed, so Windows warns on first run."

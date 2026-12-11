@@ -117,10 +117,14 @@ def test_buttons_and_form_borders_pass(theme):
     assert not fails, f"{theme}: " + "; ".join(fails)
 
 
-def test_dark_theme_is_black_with_a_green_accent():
+def test_dark_theme_is_soft_charcoal_with_a_green_hint_and_a_mint_accent():
     d = THEMES["dark"]
-    assert d["--glass-bg-deep"].lower() == "#000000" and d["--glass-bg-brand"].lower() == "#050505"  # black, not the old brand green
-    assert d["--accent"].lower() == "#4fd6a3" and d["--ink"].lower() == "#edf3f0"
+    rgb = lambda h: [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+    for k in ("--glass-bg-deep", "--glass-bg-brand", "--surface-solid"):
+        r, g, b = rgb(d[k])
+        assert max(r, g, b) >= 0x1c, (k, d[k])          # lighter than black
+        assert g > r and g >= b and g <= 0x40, (k, d[k])  # a hint of green, not green all over
+    assert d["--accent"].lower() == "#8fe6c3" and d["--ink"].lower() == "#eef4f1"  # the light theme's pale mint is the accent
 
 
 def test_every_fallback_trigger_drops_the_blur():

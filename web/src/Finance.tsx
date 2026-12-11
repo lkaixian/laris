@@ -171,3 +171,31 @@ export function CashFlow() {
     </section>
   )
 }
+
+const P = {
+  h: T('Job profit: quoted and actual', 'Untung kerja: sebut harga dan sebenar', '订单利润：报价与实际', 'வேலை லாபம்: மேற்கோள் மற்றும் உண்மை'),
+  hint: T('Actual cost is the materials taken from stock at today\'s cost, plus costs recorded against the order. A dash means not known.', 'Kos sebenar ialah bahan dari stok pada kos semasa, tambah kos yang direkod pada pesanan. Sengkang bermaksud tidak diketahui.', '实际成本 = 按当前成本计的领料 + 记到该订单的费用。短横线表示未知。', 'உண்மைச் செலவு: இருப்பிலிருந்து எடுத்த பொருள் (இன்றைய விலை) + ஆர்டருக்குப் பதிந்த செலவு. கோடு என்றால் தெரியாது.'),
+  order: T('Order', 'Pesanan', '订单', 'ஆர்டர்'), sales: T('Sales', 'Jualan', '销售额', 'விற்பனை'), qp: T('Quoted profit', 'Untung dijangka', '预计利润', 'எதிர்பார்த்த லாபம்'),
+  ac: T('Actual cost', 'Kos sebenar', '实际成本', 'உண்மைச் செலவு'), ap: T('Actual profit', 'Untung sebenar', '实际利润', 'உண்மை லாபம்'),
+  partial: T('some materials have no cost', 'sesetengah bahan tiada kos', '部分物料没有成本', 'சில பொருட்களுக்கு விலை இல்லை'),
+}
+interface Job { job_id: string; ref: string; customer: string; sales: string | null; quoted_profit: string | null; actual_cost: string | null; actual_profit: string | null; unpriced: number | null }
+const maybe = (v: string | null) => (v === null ? '-' : rm(v))
+
+export function Profitability() {
+  useLang()
+  const s = useFetch<Job[]>(MOCK ? null : '/profitability')
+  if (!s.data?.length) return null
+  return (
+    <section className="card mt-4 grid gap-2" aria-label={t(P.h)}>
+      <h2 className="text-lg font-semibold">{t(P.h)}</h2><p className="text-muted text-sm">{t(P.hint)}</p>
+      <div className="max-h-96 overflow-auto"><table className="w-full text-sm tabular-nums">
+        <thead><tr>{[P.order, P.sales, P.qp, P.ac, P.ap].map(h => <th key={h.en} className="text-left">{t(h)}</th>)}</tr></thead>
+        <tbody>{s.data.map(x => <tr key={x.job_id}>
+          <td><a className="link" href={`#/deals/${x.job_id}`}>{x.ref}</a> {x.customer}</td><td>{maybe(x.sales)}</td><td>{maybe(x.quoted_profit)}</td>
+          <td>{maybe(x.actual_cost)}{!!x.unpriced && <span className="block text-warn">{t(P.partial)}</span>}</td><td>{maybe(x.actual_profit)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>
+  )
+}

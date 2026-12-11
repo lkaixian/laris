@@ -69,6 +69,7 @@ class ExpenseIn(BaseModel, extra="forbid"):
     category: Literal["rent", "wages", "utilities", "transport", "marketing", "tax", "other"]
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     note: str | None = Field(None, max_length=200)
+    job_id: UUID | None = None  # the order it was spent on, for quoted vs actual
 
 
 @r.post("/expenses")
@@ -77,10 +78,12 @@ def record_expense(body: ExpenseIn, ctx: Ctx = Depends(write_ctx)):
     require_perm(ctx, "record_expenses")
     if body.spent_on > pipeline.today_my():
         raise ApiError(422, "future_date", "spent_on cannot be in the future")
+    if body.job_id and not ctx.conn.execute("select 1 from jobs where id=%s and tenant_id=%s", (body.job_id, ctx.tenant_id)).fetchone():
+        raise ApiError(422, "bad_job", "job_id is not one of your orders")
     with guarded():
-        e = ctx.conn.execute(f"""insert into expenses(tenant_id, spent_on, category, amount, note, created_by) values (%s,%s,%s,%s,%s,%s)
+        e = ctx.conn.execute(f"""insert into expenses(tenant_id, spent_on, category, amount, note, created_by, job_id) values (%s,%s,%s,%s,%s,%s,%s)
                                  returning {EXPENSE_COLS}""",
-                             (ctx.tenant_id, body.spent_on, body.category, body.amount, (body.note or "").strip() or None, ctx.user_id)).fetchone()
+                             (ctx.tenant_id, body.spent_on, body.category, body.amount, (body.note or "").strip() or None, ctx.user_id, body.job_id)).fetchone()
     audit(ctx, "expenses", e["id"], f"running cost of RM{e['amount']:,.2f} recorded ({e['category']}, {e['spent_on']})", None, {"expense_id": e["id"]})
     return reply(ctx, e, 201)
 

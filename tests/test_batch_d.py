@@ -77,3 +77,15 @@ def test_cash_flow_buckets_money_in_and_out_by_week(env):
     assert e.c.get("/api/cashflow", headers=e.S).status_code == 403
     r = e.c.get("/api/cashflow", headers=e.O)
     assert r.status_code == 200 and D(r.json()["weeks"][0]["in"]) == 300 and r.json()["weeks"][0]["closing"] is None
+
+
+def test_profitability_sets_quoted_cost_against_what_was_spent(env):
+    e = env
+    job, _ = order(e)
+    body = {"spent_on": str(date.today()), "category": "other", "amount": "12.50", "job_id": str(job)}
+    assert e.c.post("/api/expenses", json={**body, "job_id": str(job)[:-4] + "0000"}, headers=e.O).status_code == 422
+    assert e.c.post("/api/expenses", json=body, headers=e.O).status_code == 201
+    assert e.c.get("/api/profitability", headers=e.S).status_code == 403
+    x, = [r for r in e.c.get("/api/profitability", headers=e.O).json() if r["job_id"] == str(job)]
+    assert D(x["actual_cost"]) == D("12.50") and D(x["quoted_cost"]) > 0
+    assert D(x["actual_profit"]) == D(x["sales"]) - D("12.50") and D(x["quoted_profit"]) == D(x["sales"]) - D(x["quoted_cost"])

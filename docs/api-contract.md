@@ -434,3 +434,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Cash flow forecast
 
 `GET /api/cashflow` (view_revenue and view_costs) -> `{cash_on_hand, cash_as_of, weekly_running_costs, weeks[{from,in,out,closing}]}`.
+
+## Job profitability
+
+`GET /api/profitability` (view_revenue and view_costs). `POST /api/expenses` also takes `job_id`.

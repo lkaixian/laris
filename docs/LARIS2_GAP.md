@@ -67,7 +67,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Recurring invoices and retainers (7)
 - [x] Bank statement CSV import and matching (7)
 - [x] Cash flow forecast (7)
-- [ ] Job profitability, quoted vs actual (7)
+- [x] Job profitability, quoted vs actual (7)
 - [ ] Expense capture by receipt photo (7)
 - [ ] Multi-level approvals and delegation (10)
 - [ ] Installable PWA with offline shell (10)

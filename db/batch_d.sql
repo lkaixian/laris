@@ -23,6 +23,9 @@ ALTER TABLE jobs ADD COLUMN IF NOT EXISTS recurring_id uuid REFERENCES recurring
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS recurring_on date;
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_recurring_once ON jobs (recurring_id, recurring_on) WHERE recurring_id IS NOT NULL;
 
+-- A running cost may belong to one order, so quoted can be compared with actual.
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS job_id uuid REFERENCES jobs;
+
 DO $$
 DECLARE t text;
 BEGIN

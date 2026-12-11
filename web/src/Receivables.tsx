@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, download } from './api'
+import { AccountingCard } from './AccountingCard'
 import { ActionError, Async, PageHeader, msg, rm, useAction, useFetch } from './ui'
 import { DataTable, StatStrip, StatTile } from './kit'
 import { useToast } from './Toast'
@@ -96,6 +97,7 @@ export function ReceivablesView({ owner }: { owner: boolean }) {
           </>}
         </>}
       </Async>
+      <AccountingCard />
     </>
   )
 }

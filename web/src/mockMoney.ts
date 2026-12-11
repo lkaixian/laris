@@ -1,4 +1,4 @@
-// Mock mode for the money screens: receivables (src/api/receivables.py), DuitNow (payment_qr.py). SAMPLE data only; the rules are tested against the real API.
+// Mock mode for the money screens: receivables (src/api/receivables.py), DuitNow (payment_qr.py), accounting.py. SAMPLE data only; the rules are tested against the real API.
 import { ApiError } from './api'
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
@@ -38,5 +38,10 @@ export function mockMoney(method: string, p: string, _q: string, owner: boolean,
     // not a scannable code: demo mode only marks where the server's QR goes
     return { payload: 'SAMPLE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff" stroke="#000"/><text x="50" y="54" font-size="11" text-anchor="middle">SAMPLE QR</text></svg>', amount, balance: '1200.00', reference: 'INV-2026-0003', merchant: 'SAMPLE Signage Works' }
   }
+  if (p === '/accounting/formats') {
+    pay()
+    return [{ key: 'generic', label: 'Generic CSV (map the columns in SQL Account, AutoCount or Bukku on first import)', mapped: true }, { key: 'xero', label: 'Xero: Sales Invoices import', mapped: false }, { key: 'quickbooks', label: 'QuickBooks Online: invoice import', mapped: false }]
+  }
+  if (p === '/accounting/export') { pay(); return new Blob([`SAMPLE ${new URLSearchParams(_q).get('kind')} export (mock mode)\r\n`], { type: 'text/csv' }) }
   return undefined
 }

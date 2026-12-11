@@ -333,3 +333,16 @@ select option, select optgroup { color: #121417; background-color: #ffffff; }
 .rm-tick { display: grid; place-items: center; width: 22px; height: 22px; margin-top: 2px; border-radius: 50%; flex: none; }
 .rm-item[aria-checked="true"] .rm-tick { background: #1ec3ff; }
 @media (prefers-reduced-motion: reduce) { .rm-menu { animation: none; } .rm-caret { transition: none; } }
+
+/* ======== One spacing rhythm for every page: 19px between blocks (the reference's gap), no double frame, no stray margins ======== */
+@media (min-width: 768px) {
+  .glass-stage { background: none !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+}
+.glass-stage, .glass-stage > .page-in { display: grid; gap: 19px; align-content: start; min-width: 0; }
+.glass-stage > *, .glass-stage > .page-in > * { margin-top: 0 !important; margin-bottom: 0 !important; min-width: 0; }
+.glass-stage > .btn, .glass-stage > .page-in > .btn, .glass-stage > a, .glass-stage > .page-in > a { justify-self: start; }
+.glass-stage > .h-24:empty { display: none; }
+.bento-shell { gap: 19px; }
+.bento-tray { margin-top: 19px; }
+/* blocks that were meant to sit together keep their own inner spacing */
+.glass-stage .card + .card, .glass-stage .glass-lite + .card { margin-top: 0; }

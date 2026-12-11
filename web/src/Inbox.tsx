@@ -21,6 +21,12 @@ const S = {
   avg: { en: 'Average first answer, last 30 days: {0}', ms: 'Purata jawapan pertama, 30 hari lepas: {0}', zh: '近 30 天平均首次回复时间：{0}', ta: '30 நாள் சராசரி முதல் பதில்: {0}' },
   replied: { en: 'I have answered', ms: 'Sudah dijawab', zh: '已回复', ta: 'பதிலளித்தேன்' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
   draft: { en: 'Draft a quote', ms: 'Draf sebut harga', zh: '生成报价草稿', ta: 'மேற்கோள் வரைவு' },
+  readH: { en: 'Quote from a customer photo or file', ms: 'Sebut harga daripada gambar atau fail pelanggan', zh: '从客户照片或文件生成报价', ta: 'வாடிக்கையாளர் படம் அல்லது கோப்பிலிருந்து' },
+  readHint: { en: 'Reads printed text from a photo, PDF or spreadsheet. Handwriting is not read reliably: type those in yourself. Check the text before drafting.', ms: 'Membaca teks bercetak daripada gambar, PDF atau hamparan. Tulisan tangan tidak dibaca dengan tepat: taip sendiri. Semak teks sebelum draf.', zh: '读取照片、PDF 或表格中的印刷文字。手写内容无法可靠识别，请自行输入。生成前请核对文字。', ta: 'அச்சு எழுத்தை மட்டுமே படிக்கும். கையெழுத்து நம்பகமாகப் படிக்கப்படாது. வரைவுக்கு முன் சரிபார்க்கவும்.' },
+  choose: { en: 'Photo or document', ms: 'Gambar atau dokumen', zh: '照片或文件', ta: 'படம் அல்லது ஆவணம்' }, cust: { en: 'Customer name', ms: 'Nama pelanggan', zh: '客户名称', ta: 'வாடிக்கையாளர் பெயர்' },
+  readText: { en: 'Text read (correct it if needed)', ms: 'Teks dibaca (betulkan jika perlu)', zh: '识别出的文字（可修改）', ta: 'படித்த உரை (திருத்தலாம்)' },
+  unsure: { en: 'The reading is unsure. Compare it carefully with the original.', ms: 'Bacaan tidak pasti. Bandingkan dengan asal.', zh: '识别结果不确定，请仔细对照原件。', ta: 'வாசிப்பு உறுதியற்றது. மூலத்துடன் ஒப்பிடவும்.' },
+  draftFrom: { en: 'Draft a quote from this text', ms: 'Draf sebut harga daripada teks ini', zh: '用此文字生成报价草稿', ta: 'இந்த உரையிலிருந்து வரைவு' },
 } satisfies Record<string, Text>
 
 interface Enquiry {
@@ -42,6 +48,7 @@ export function InboxView() {
   return (
     <>
       <PageHeader title={t(S.title)} />
+      <ReadFile />
       <Async s={s}>{s.data && <>
         <p className="mb-3 flex flex-wrap items-center gap-3 text-sm">
           <label className="flex items-center gap-2"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t(S.mine)}</label>
@@ -67,6 +74,37 @@ export function InboxView() {
           </li>))}</ul>}
       </>}</Async>
     </>
+  )
+}
+
+function ReadFile() {
+  const toast = useToast()
+  const [text, setText] = useState<string>()
+  const [unsure, setUnsure] = useState(false)
+  const [customer, setCustomer] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = (p: () => Promise<unknown>) => { setBusy(true); void p().catch(e => toast(msg(e))).finally(() => setBusy(false)) }
+  const read = (file?: File) => {
+    if (!file) return
+    const f = new FormData()
+    f.append('file', file)
+    setText(undefined)
+    run(() => api<{ text: string; unsure: boolean }>('POST', '/enquiries/read', f).then(r => { setText(r.text); setUnsure(r.unsure) }))
+  }
+  return (
+    <details className="card mb-4">
+      <summary className="cursor-pointer font-semibold">{t(S.readH)}</summary>
+      <div className="mt-3 grid gap-2">
+        <p className="text-sm text-muted">{t(S.readHint)}</p>
+        <label className="grid gap-1 text-sm"><span>{t(S.choose)}</span><input className="input py-2" type="file" accept="image/*,.pdf,.xlsx,.docx,.csv" disabled={busy} onChange={e => read(e.target.files?.[0])} /></label>
+        {text !== undefined && <form className="grid gap-2" onSubmit={e => { e.preventDefault(); run(() => api<{ id: string }>('POST', '/enquiries/simulate', { channel: 'upload', text, customer }).then(d => { location.hash = `#/doc/${d.id}` })) }}>
+          {unsure && <p className="chip chip-warn w-fit" role="alert">{t(S.unsure)}</p>}
+          <label className="grid gap-1 text-sm"><span>{t(S.readText)}</span><textarea className="input min-h-32 py-2" required maxLength={4000} value={text} onChange={e => setText(e.target.value)} /></label>
+          <label className="grid gap-1 text-sm"><span>{t(S.cust)}</span><input className="input" required maxLength={120} value={customer} onChange={e => setCustomer(e.target.value)} /></label>
+          <div><button type="submit" className="btn btn-primary" disabled={busy}>{t(S.draftFrom)}</button></div>
+        </form>}
+      </div>
+    </details>
   )
 }
 

@@ -7,12 +7,14 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from .. import auth, db, duitnow, mailer, pipeline
+from ..tabular import sniff
 from ..errors import ApiError
+from .routes import MAX_UPLOAD, read_capped
 from .deps import Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
@@ -230,3 +232,17 @@ def draft(eid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
                                   ilmu_client=svc(request).ilmu, enquiry_id=eid)
     ctx.conn.execute("update documents set created_by=%s where id=%s", (ctx.user_id, res["doc_id"]))
     return reply(ctx, {"doc_id": res["doc_id"], "doc_no": res["doc_no"]}, 201)
+
+
+@r.post("/enquiries/read")
+def read_file(request: Request, file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    """The text in a customer's photo or document, for a person to correct before drafting a quote from it. Nothing is stored.
+    Printed text only: the OCR engine cannot be trusted with handwriting (that needs a vision model that is not set up)."""
+    require_perm(ctx, "manage_contacts")
+    throttle(f"ai:{ctx.tenant_id}", 30, 600, "Too many requests in 10 minutes. Wait a while.")  # shared with the other readers
+    data = read_capped(file, MAX_UPLOAD, "file over 10 MB")
+    mime = sniff(data, file.filename, file.content_type)
+    if not mime:
+        raise ApiError(415, "unsupported_media", "upload a PDF, photo (JPEG, PNG, WebP), XLSX, DOCX or CSV")
+    text, conf = pipeline.read_attachment(data, mime, svc(request).ocr)
+    return reply(ctx, {"text": text, "confidence": conf, "unsure": conf is not None and conf < pipeline.MIN_READ_CONF})

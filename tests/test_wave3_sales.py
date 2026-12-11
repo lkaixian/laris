@@ -246,3 +246,36 @@ def test_stl_upload_prices_and_drafts_a_quote(env):
     assert d.status_code == 201, d.text
     doc = e.c.get(f"/api/documents/{d.json()['doc_id']}", headers=e.O).json()
     assert doc["doc"]["status"] == "draft" and D(doc["doc"]["total"]) == 88 and "part (1).stl" in doc["lines"][0]["description"]
+
+
+def test_customer_photo_to_enquiry_lines(env, monkeypatch):
+    from test_api import WA_SECRET, wa_msg, wa_post
+
+    class Ocr:
+        conf = 0.93
+
+        def ocr_image(self, data):
+            return [{"text": "10 small parts", "conf": self.conf, "bbox": [0, 0, 100, 20]}]
+
+    e, ocr = env, Ocr()
+    e.stock_costs()
+    e.svc.ocr = ocr
+    jpg = b"\xff\xd8\xff\xe0" + b"0" * 200
+    post = lambda who, data=jpg: e.c.post("/api/enquiries/read", files={"file": ("list.jpg", data)}, headers=who)
+    assert post(e.S).json() == {"text": "10 small parts", "confidence": 0.93, "unsure": False}
+    err(post(e.S, b"MZ not a document"), 415, "unsupported_media")
+    ocr.conf = 0.3
+    assert post(e.S).json()["unsure"] is True
+
+    monkeypatch.setenv("WHATSAPP_APP_SECRET", WA_SECRET)
+    e.sql("update parties set contact='+60 11-1222 333' where role='customer'")
+    e.ai.payload = {"items": [{"item_key": "print_part_small", "qty": 10}]}
+    drafts = lambda: [d for d in e.c.get("/api/tracker", headers=e.O).json()["sent"] if d["status"] == "draft"]
+    e.svc.media["P1"] = (jpg, "image/jpeg")
+    wa_post(e, wa_msg(type="image", image={"id": "P1"}))
+    assert drafts() == []  # unsure reading (handwriting, blur): no quote made from it
+    ocr.conf = 0.93
+    wa_post(e, {"entry": [{"changes": [{"value": {"messages": [{"id": "wamid.p2", "from": "60111222333", "timestamp": "2", "type": "image", "image": {"id": "P1"}}]}}]}]})
+    (d,) = drafts()
+    line = e.c.get(f"/api/documents/{d['id']}", headers=e.O).json()["lines"][0]
+    assert line["needs_review"] and "photo" in line["review_reason"]

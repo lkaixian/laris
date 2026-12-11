@@ -331,6 +331,16 @@ def _handle(conn, s, m):
             log.warning("inbound %s voice note failed: %s", _h(m.external_id), type(e).__name__)
         if not text:
             return T[_lang(cfg, None)]["voice"]
+    from_file = False
+    if m.media_kind in ("image", "document"):  # a customer's list or sketch with printed text: read it, then treat it as their message
+        data, mime = _dl(s, m)
+        try:
+            read, conf = pipeline.read_attachment(data, sniff(data, m.media_name, mime) or mime, s.ocr)
+        except ApiError as e:
+            log.warning("inbound %s attachment not read: %s", _h(m.external_id), e.code)
+        else:
+            if read and (conf is None or conf >= pipeline.MIN_READ_CONF):
+                text, from_file = "\n".join(x for x in (m.text, read) if x), True
     if not text:
         raise ApiError(415, "unsupported_media", "enquiries: send text or a voice note")
     lang = _lang(cfg, text)
@@ -341,9 +351,9 @@ def _handle(conn, s, m):
         if out is not None:
             return out
         text, ext, thanks = kept
-    elif (r := availability.answer(conn, tid, p["id"], text, s.ilmu, channel=m.channel, external_id=m.external_id)) is not None:
+    elif not from_file and (r := availability.answer(conn, tid, p["id"], text, s.ilmu, channel=m.channel, external_id=m.external_id)) is not None:
         return r
-    if pipeline.classify_reply(text) and (hit := pipeline.record_reply(conn, p["id"], m.channel, text, m.external_id)):
+    if not from_file and pipeline.classify_reply(text) and (hit := pipeline.record_reply(conn, p["id"], m.channel, text, m.external_id)):
         return T[lang]["noted"].format(doc=hit["doc_no"]) + _closed(cfg, lang)  # the owner records accept or decline
     if _profile_on(m) and not held:  # a new Telegram customer: name and number first, then the quote
         who = conn.execute("select phone, profile_tries n from parties where id=%s", (p["id"],)).fetchone()
@@ -358,6 +368,8 @@ def _handle(conn, s, m):
         if e.code not in CLARIFY:  # anything else (no cost on file, AI down) is our problem, not the customer's
             raise
         return _clarify(conn, tid, lang)
+    if from_file:
+        pipeline.flag_from_photo(conn, res["doc_id"])
     return thanks + T[lang]["thanks"].format(doc=res["doc_no"]) + _closed(cfg, lang)
 
 

@@ -345,3 +345,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET /api/documents/{id}/price-suggestions` (owner).
 - `GET/PUT /api/settings/quote-currency {currency, rate}`, `PUT /api/documents/{id}/currency {currency, rate}` (owner; draft only; rate = business currency per 1 unit).
 - `GET /api/print3d/options`, `PUT /api/print3d/rates` (owner), `POST /api/print3d/estimate` multipart `file, unit, spec(JSON)`, `POST /api/print3d/quote` + `customer` (manage_contacts; 409 `sample_rates`, `does_not_fit`). `GET /api/me` also returns `trade`.
+- `POST /api/enquiries/read` multipart `file` -> `{text, confidence, unsure}` (manage_contacts; nothing stored). Customer images and documents on chat are read the same way; draft lines are flagged.

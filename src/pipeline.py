@@ -193,6 +193,20 @@ def _source_text(data, mime, text, ocr):
     raise ApiError(415, "unsupported_media", f"cannot read {mime or 'unknown type'}; send text, PDF, an image, XLSX, DOCX or CSV")
 
 
+MIN_READ_CONF = 0.6  # below this OCR mean confidence the text is mostly guesses (handwriting, blur): never quote from it by itself
+
+
+def read_attachment(data: bytes, mime: str | None, ocr=ocr_mod) -> tuple[str, float | None]:
+    """A customer's photo or document -> (text, OCR confidence or None for exact text). Same reading path as supplier documents."""
+    text, conf = _source_text(data, mime, None, ocr)
+    return text.strip()[:4000], None if conf is None else round(conf, 3)
+
+
+def flag_from_photo(conn, doc_id) -> None:
+    conn.execute("""update document_lines set needs_review=true, review_reason=concat_ws('; ', review_reason, 'read from a customer photo or file: check items and quantities')
+                    where document_id=%s""", (doc_id,))
+
+
 JUMP_PCT = Decimal(20)
 
 

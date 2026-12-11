@@ -102,6 +102,7 @@ export async function resolveMe(r: Role): Promise<Me> {
 // Permissions of the signed-in person, from GET /api/me. UI only: the server answers 403 permission_required either way.
 let perms: string[] = []
 export const can = (k: string) => perms.includes(k)
+export const canUpload = (me?: Me) => (me as (Me & { permissions?: string[] }) | undefined)?.permissions?.includes('manage_catalog') ?? true
 // The ONE map of permission key -> label (same wording as the server catalog, GET /api/roles). Add a key here when you gate a control on it.
 export const PERM_LABEL: Record<string, string> = {
   view_costs: 'See costs and prices', view_reports: 'See the margin report', edit_supplier_contacts: 'Edit supplier contacts', manage_contacts: 'Manage contacts',

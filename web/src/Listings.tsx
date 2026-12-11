@@ -1,6 +1,6 @@
 import { ShopToggle } from './CustomerPages'
 import { useEffect, useRef, useState } from 'react'
-import { api, imageUrl, ApiError } from './api'
+import { api, imageUrl, ApiError, canUpload } from './api'
 import type { Me } from './api'
 import { useFetch, msg, Async, Hint, PageHeader, Status as Chip } from './ui'
 import { ConfirmDialog, MoreMenu } from './kit'
@@ -28,7 +28,6 @@ interface SendResult { rfq_id: string; sends: { supplier_id: string; status: 'se
 
 // Permissions arrive on GET /api/me. Missing (mock mode, older server): show the page and let the server say no.
 const perms = (me?: Me) => (me as (Me & { permissions?: string[] }) | undefined)?.permissions
-export const canUpload = (me?: Me) => perms(me)?.includes('manage_catalog') ?? true
 const canSeePrice = (me: Me | undefined, owner: boolean) => perms(me)?.includes('view_costs') ?? owner
 
 const BADGE: Record<Status, Text> = {

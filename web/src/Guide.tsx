@@ -4,21 +4,13 @@ import { guideFor } from './guides'
 import { t, useLang } from './i18n'
 import { tx } from './strings'
 import { bot } from './botBus'
+import { GUIDE_EVENT } from './guideOpen'
 
 // The "?" guide: one step at a time, beside the page, pointing at the part of the page each step is about.
 // A step that points at a part of the page blurs and dims the rest (a mask with a hole over that part); a step with nothing
 // to point at leaves the page alone. When the part is not there yet (an empty list) the panel shows an Example of it instead.
 // It closes by itself when you go to another page.
-const EVENT = 'laris:guide'
 const MOVE = { en: 'Move this panel', ms: 'Alih panel ini', zh: '移动此面板', ta: 'இந்த பலகையை நகர்த்து' }
-export const openGuide = (navKey: string) => dispatchEvent(new CustomEvent(EVENT, { detail: navKey }))
-export const hasGuide = (navKey: string) => !!guideFor(navKey)
-
-// Open the page first (if needed), then the guide once it has drawn.
-export function startGuide(navKey: string) {
-  if ((location.hash.split('/')[1] || 'home').split('?')[0] !== navKey) location.hash = `#/${navKey}`
-  setTimeout(() => openGuide(navKey), 350)
-}
 
 export function GuidePanel() {
   useLang()
@@ -37,8 +29,8 @@ export function GuidePanel() {
 
   useEffect(() => {
     const h = (e: Event) => { lastFocus.current = document.activeElement as HTMLElement; setKey((e as CustomEvent<string>).detail); setI(0); dir.current = 1 }
-    addEventListener(EVENT, h)
-    return () => removeEventListener(EVENT, h)
+    addEventListener(GUIDE_EVENT, h)
+    return () => removeEventListener(GUIDE_EVENT, h)
   }, [])
   const close = () => { setKey(null); setSpot(null); bot({ kind: 'home' }); lastFocus.current?.focus?.() }
   const go = (n: number) => { dir.current = n >= i ? 1 : -1; setI(n) }

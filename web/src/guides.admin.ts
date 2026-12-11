@@ -2,7 +2,7 @@ import { S, X } from './guideKit'
 import type { Guide } from './guideKit'
 
 // "?" guides for the owner/admin pages: team, roles, settings, privacy, api-access, ai-settings, status, licence, issuer.
-export const ADMIN_GUIDES: Record<string, Guide> = {
+export const ADMIN_GUIDES = {
   team: { title: { en: 'Managing your team', ms: 'Mengurus pasukan', zh: '管理团队', ta: 'குழுவை நிர்வகித்தல்' }, steps: [
     S('This table lists everyone who can sign in, and every invitation still waiting. The chips above it count them: select one to filter.', 'Jadual ini menyenaraikan semua orang yang boleh log masuk, dan setiap jemputan yang masih menunggu. Cip di atasnya mengira mereka: pilih satu untuk menapis.', '此表列出所有能登录的人，以及仍在等待的邀请。上方的标签统计数量：点击其中一个即可筛选。', 'உள்நுழையக்கூடிய அனைவரும், காத்திருக்கும் ஒவ்வொரு அழைப்பும் இந்த அட்டவணையில் உள்ளன. மேலே உள்ள சிப்புகள் அவற்றை எண்ணும்: வடிகட்ட ஒன்றைத் தேர்ந்தெடுக்கவும்.', 'tm-list',
       { sample: X(['Example: Aisyah', 'Contoh: Aisyah', '示例：Aisyah', 'எடுத்துக்காட்டு: Aisyah'], ['Staff · Active · Telegram linked', 'Staff · Aktif · Telegram dipautkan', 'Staff · 在职 · 已链接 Telegram', 'Staff · செயலில் · Telegram இணைந்தது'], ['2 devices signed in', '2 peranti log masuk', '2 台设备已登录', '2 சாதனங்கள் உள்நுழைந்துள்ளன']) }),
@@ -87,4 +87,4 @@ export const ADMIN_GUIDES: Record<string, Guide> = {
     S('On a waiting request, check Plan, Seats (never above what was asked) and Days valid, then select Issue and email. It is signed here and emailed to the owner.', 'Pada permintaan menunggu, semak Pelan, Tempat duduk (tidak melebihi yang diminta) dan Hari sah, kemudian pilih Keluarkan dan emel. Ia ditandatangani di sini dan diemel kepada pemilik.', '在待处理请求上，检查套餐、席位（不得超过申请数）和有效天数，然后点击“签发并发邮件”。系统在此签名并发给所有者。', 'காத்திருக்கும் கோரிக்கையில் திட்டம், இருக்கைகள் (கேட்டதைவிட அதிகம் கூடாது), செல்லுபடி நாட்களைச் சரிபார்த்து "வழங்கி மின்னஞ்சல் செய்". இங்கே கையொப்பமிட்டு உரிமையாளருக்கு அனுப்பப்படும்.', 'iss-issue',
       { sample: X(['Example: Maju Signs Sdn Bhd', 'Contoh: Maju Signs Sdn Bhd', '示例：Maju Signs Sdn Bhd', 'எடுத்துக்காட்டு: Maju Signs Sdn Bhd'], ['Waiting · asked for Standard, 5 seats', 'Menunggu · minta Standard, 5 tempat duduk', '等待中 · 申请 Standard，5 个席位', 'காத்திருக்கிறது · Standard, 5 இருக்கைகள்'], ['Days valid: 365 · Button: Issue and email', 'Hari sah: 365 · Butang: Keluarkan dan emel', '有效天数：365 · 按钮：签发并发邮件', 'செல்லுபடி நாட்கள்: 365 · பொத்தான்: வழங்கி மின்னஞ்சல் செய்']) }),
   ] },
-}
+} satisfies Record<string, Guide>

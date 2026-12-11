@@ -69,15 +69,7 @@ export function SetupWizard() {
 }
 
 const P = {
-  banner: T('Practice mode: sample data only. Nothing here is saved or sent.', 'Mod latihan: data contoh sahaja. Tiada apa disimpan atau dihantar.', '练习模式：仅示例数据，任何操作都不会保存或发送。', 'பயிற்சி முறை: மாதிரித் தரவு மட்டும். எதுவும் சேமிக்கப்படாது, அனுப்பப்படாது.'),
-  leave: T('Leave practice mode', 'Keluar mod latihan', '退出练习模式', 'பயிற்சி முறையிலிருந்து வெளியேறு'),
   enter: T('Practise with sample data', 'Berlatih dengan data contoh', '用示例数据练习', 'மாதிரித் தரவுடன் பயிற்சி செய்'),
-}
-
-export function SandboxBanner() {
-  useLang()
-  if (!sandboxOn()) return null
-  return <div role="status" className="card mb-3 flex flex-wrap items-center gap-3 border-l-4 border-l-amber"><span className="flex-1 font-semibold">{t(P.banner)}</span><button type="button" className="btn btn-sm" onClick={() => setSandbox(false)}>{t(P.leave)}</button></div>
 }
 
 export function SandboxEntry() {

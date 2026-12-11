@@ -1,66 +1,19 @@
-import { BuyingView, DealsView } from './Deals'
-import { ReportsView } from './Reports'
 import { HelloBanner } from './HelloBanner'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ReactNode } from 'react'
 import { api, resolveMe, getRole, setRole, MOCK, authConfig, getToken, getAccount, can, canOpen, ApiError } from './api'
 import type { License } from './api'
 import Login from './Login'
-import Landing from './Landing'
-import { Pricing, ServiceStatus } from './Pricing'
-import { Register, Forgot } from './Signup'
-import AcceptInvite from './Invite'
-import Accept from './Accept'
-import DeliverySign from './DeliverySign'
+import { lazyNamed } from './lazyPage'
 import { LicenseProvider, LicenceGate, LicenceBanner, LicenceView, PurchaseView, Frame, blocked, setLicenceOn } from './Licence'
 import { Shell } from './Shell'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ToastProvider, useToast } from './Toast'
 import IdleGuard from './Idle'
-import { AccountView, TeamView } from './Team'
-import { RolesView } from './Roles'
-import { IssuerView } from './Issuer'
-import { ChannelsCard } from './Channels'
-import { QuoteSettingsCard } from './QuoteSettings'
-import { ContactDetail, ContactsView } from './Contacts'
-import { ContractDetail, ContractsView, ProductView, ProductsView, SupplierDetail, SuppliersView } from './Suppliers'
-import { SearchView } from './Search'
 import { AssistantView, AssistantWidget } from './Assistant'
-import { GuidePanel } from './Guide'
-import { HomeView } from './Home'
-import { RevenueView } from './Revenue'
-import { ReceivablesView } from './Receivables'
-import { SandboxBanner, SandboxEntry, SetupWizard } from './Setup'
-import { Approvals, BranchesView, PriceImport, ReportSchedule, Workflow } from './Extras'
-import { BankMatch, CashFlow, Profitability, ReceiptCapture, Recurring } from './Finance'
-import { InsightsView } from './Insights'
-import { InboxView, WebFormCard } from './Inbox'
-import { PriceRulesCard } from './PriceRules'
-import { DiscountLimits } from './Discount'
-import { CurrencySettings } from './Currency'
-import { StlView } from './Stl'
-import { PermitsCard } from './Permits'
-import { StockView } from './Stock'
-import { CapacityView } from './Capacity'
-import SupplierPortal from './SupplierPortal'
-import { DriverRoute } from './DriverRoute'
-import { Appointments, BookingPage, CustomerAccount, OrderTrack, LoyaltyRulesCard, ReorderRequests, ReviewRequestCard, ShopCard, ShopPage } from './CustomerPages'
-import { PortalLink } from './PortalCards'
-import { Reprice } from './Reprice'
-import { IpAllowlist } from './IpAllowlist'
-import { BriefingCard } from './Briefing'
-import { CalendarFeed } from './CalendarFeed'
-import { WebhooksCard } from './Webhooks'
-import { AutoFollowups } from './AutoFollowups'
-import { EinvoiceSettings } from './Einvoice'
-import { CustomersView } from './Customers'
-import { TemplatesView } from './Templates'
-import { TrackView } from './Track'
-import { JobsView } from './JobsBoard'
-import { AskView } from './Ask'
+import { SandboxBanner } from './SandboxBanner'
 import { StatusView, HealthBanner } from './Status'
-import { CatalogView } from './Listings'
 import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -68,18 +21,98 @@ import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
 import { liteVisuals, reduceTransparency, setLiteVisuals, setReduceTransparency, setThemePref, themePref } from './skin'
 import type { ThemePref } from './skin'
 const txOrReason = (r: string) => txOr(`why.${r}`, r)
-import { ActivityView } from './Activity'
-import { HelpView } from './Help'
-import { PrivacyView } from './Privacy'
-import { ApiAccessView } from './ApiAccess'
-import { AiSettingsView } from './AiSettings'
 import { TourHost } from './Tour'
-import { TrackerView } from './TrackerPage'
-import { DetailView } from './DocDetail'
 import { FilterBar, Tabs, ToggleChip } from './kit'
 import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, Hint, OrgCtx, Status, applyBrand, OfflineBanner, HEAT_BANDS, HeatChip, HeatLegend, heatName } from './ui'
 import type { Heat } from './ui'
 import type { Role, Me, Alert, Followup, MarginReport, Settings, Proposal } from './api'
+
+// Route views are separate chunks, fetched when first opened (lazyPage.ts). The shell, sign-in and what shows on every page stay in the main one.
+const BuyingView = lazyNamed(() => import('./Deals'), 'BuyingView')
+const DealsView = lazyNamed(() => import('./Deals'), 'DealsView')
+const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
+const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
+const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
+const ServiceStatus = lazyNamed(() => import('./Pricing'), 'ServiceStatus')
+const Register = lazyNamed(() => import('./Signup'), 'Register')
+const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
+const AcceptInvite = lazyNamed(() => import('./Invite').then(m => ({ AcceptInvite: m.default })), 'AcceptInvite')
+const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default })), 'Accept')
+const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
+const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
+const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
+const RolesView = lazyNamed(() => import('./Roles'), 'RolesView')
+const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
+const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
+const QuoteSettingsCard = lazyNamed(() => import('./QuoteSettings'), 'QuoteSettingsCard')
+const ContactDetail = lazyNamed(() => import('./Contacts'), 'ContactDetail')
+const ContactsView = lazyNamed(() => import('./Contacts'), 'ContactsView')
+const ContractDetail = lazyNamed(() => import('./Suppliers'), 'ContractDetail')
+const ContractsView = lazyNamed(() => import('./Suppliers'), 'ContractsView')
+const ProductView = lazyNamed(() => import('./Suppliers'), 'ProductView')
+const ProductsView = lazyNamed(() => import('./Suppliers'), 'ProductsView')
+const SupplierDetail = lazyNamed(() => import('./Suppliers'), 'SupplierDetail')
+const SuppliersView = lazyNamed(() => import('./Suppliers'), 'SuppliersView')
+const SearchView = lazyNamed(() => import('./Search'), 'SearchView')
+// The guide is extra: if its file cannot be loaded the app carries on without it.
+const GuidePanel = lazy(() => import('./Guide').then(m => ({ default: m.GuidePanel }), () => ({ default: () => null })))
+const SetupWizard = lazyNamed(() => import('./Setup'), 'SetupWizard')
+const SandboxEntry = lazyNamed(() => import('./Setup'), 'SandboxEntry')
+const HomeView = lazyNamed(() => import('./Home'), 'HomeView')
+const RevenueView = lazyNamed(() => import('./Revenue'), 'RevenueView')
+const ReceivablesView = lazyNamed(() => import('./Receivables'), 'ReceivablesView')
+const Approvals = lazyNamed(() => import('./Extras'), 'Approvals')
+const BranchesView = lazyNamed(() => import('./Extras'), 'BranchesView')
+const PriceImport = lazyNamed(() => import('./Extras'), 'PriceImport')
+const ReportSchedule = lazyNamed(() => import('./Extras'), 'ReportSchedule')
+const Workflow = lazyNamed(() => import('./Extras'), 'Workflow')
+const BankMatch = lazyNamed(() => import('./Finance'), 'BankMatch')
+const CashFlow = lazyNamed(() => import('./Finance'), 'CashFlow')
+const Profitability = lazyNamed(() => import('./Finance'), 'Profitability')
+const ReceiptCapture = lazyNamed(() => import('./Finance'), 'ReceiptCapture')
+const Recurring = lazyNamed(() => import('./Finance'), 'Recurring')
+const InsightsView = lazyNamed(() => import('./Insights'), 'InsightsView')
+const InboxView = lazyNamed(() => import('./Inbox'), 'InboxView')
+const WebFormCard = lazyNamed(() => import('./Inbox'), 'WebFormCard')
+const PriceRulesCard = lazyNamed(() => import('./PriceRules'), 'PriceRulesCard')
+const DiscountLimits = lazyNamed(() => import('./Discount'), 'DiscountLimits')
+const CurrencySettings = lazyNamed(() => import('./Currency'), 'CurrencySettings')
+const StlView = lazyNamed(() => import('./Stl'), 'StlView')
+const PermitsCard = lazyNamed(() => import('./Permits'), 'PermitsCard')
+const StockView = lazyNamed(() => import('./Stock'), 'StockView')
+const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
+const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
+const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
+const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
+const BookingPage = lazyNamed(() => import('./CustomerPages'), 'BookingPage')
+const CustomerAccount = lazyNamed(() => import('./CustomerPages'), 'CustomerAccount')
+const OrderTrack = lazyNamed(() => import('./CustomerPages'), 'OrderTrack')
+const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
+const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
+const ReviewRequestCard = lazyNamed(() => import('./CustomerPages'), 'ReviewRequestCard')
+const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
+const ShopPage = lazyNamed(() => import('./CustomerPages'), 'ShopPage')
+const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
+const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
+const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
+const BriefingCard = lazyNamed(() => import('./Briefing'), 'BriefingCard')
+const CalendarFeed = lazyNamed(() => import('./CalendarFeed'), 'CalendarFeed')
+const WebhooksCard = lazyNamed(() => import('./Webhooks'), 'WebhooksCard')
+const AutoFollowups = lazyNamed(() => import('./AutoFollowups'), 'AutoFollowups')
+const EinvoiceSettings = lazyNamed(() => import('./Einvoice'), 'EinvoiceSettings')
+const CustomersView = lazyNamed(() => import('./Customers'), 'CustomersView')
+const TemplatesView = lazyNamed(() => import('./Templates'), 'TemplatesView')
+const TrackView = lazyNamed(() => import('./Track'), 'TrackView')
+const JobsView = lazyNamed(() => import('./JobsBoard'), 'JobsView')
+const AskView = lazyNamed(() => import('./Ask'), 'AskView')
+const CatalogView = lazyNamed(() => import('./Listings'), 'CatalogView')
+const ActivityView = lazyNamed(() => import('./Activity'), 'ActivityView')
+const HelpView = lazyNamed(() => import('./Help'), 'HelpView')
+const PrivacyView = lazyNamed(() => import('./Privacy'), 'PrivacyView')
+const ApiAccessView = lazyNamed(() => import('./ApiAccess'), 'ApiAccessView')
+const AiSettingsView = lazyNamed(() => import('./AiSettings'), 'AiSettingsView')
+const TrackerView = lazyNamed(() => import('./TrackerPage'), 'TrackerView')
+const DetailView = lazyNamed(() => import('./DocDetail'), 'DetailView')
 
 const S = {
   last7: { en: 'Last 7 days', ms: '7 hari lepas', zh: '最近 7 天', ta: 'கடந்த 7 நாட்கள்' },
@@ -338,21 +371,23 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
           </form>
         )}
       </Async>}
-      {tab === 'quotes' && <QuoteSettingsCard />}
-      {tab === 'quotes' && <PriceRulesCard />}
-      {tab === 'quotes' && <DiscountLimits />}
-      {tab === 'quotes' && <CurrencySettings />}
-      {tab === 'business' && <EinvoiceSettings />}
-      {tab === 'business' && <PermitsCard />}
-      {tab === 'business' && <IpAllowlist />}
-      {tab === 'channels' && <ChannelsCard />}
-      {tab === 'channels' && <WebFormCard />}
-      {tab === 'channels' && <BriefingCard />}
-      {tab === 'channels' && <ReviewRequestCard />}
-      {tab === 'channels' && <ShopCard />}
-      {tab === 'business' && <LoyaltyRulesCard />}
-      {tab === 'channels' && <CalendarFeed />}
-      {tab === 'channels' && <WebhooksCard />}
+      <Suspense key={tab} fallback={<Skeleton rows={2} />}>
+        {tab === 'quotes' && <QuoteSettingsCard />}
+        {tab === 'quotes' && <PriceRulesCard />}
+        {tab === 'quotes' && <DiscountLimits />}
+        {tab === 'quotes' && <CurrencySettings />}
+        {tab === 'business' && <EinvoiceSettings />}
+        {tab === 'business' && <PermitsCard />}
+        {tab === 'business' && <IpAllowlist />}
+        {tab === 'channels' && <ChannelsCard />}
+        {tab === 'channels' && <WebFormCard />}
+        {tab === 'channels' && <BriefingCard />}
+        {tab === 'channels' && <ReviewRequestCard />}
+        {tab === 'channels' && <ShopCard />}
+        {tab === 'business' && <LoyaltyRulesCard />}
+        {tab === 'channels' && <CalendarFeed />}
+        {tab === 'channels' && <WebhooksCard />}
+      </Suspense>
     </>
   )
 }
@@ -532,6 +567,12 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   doc: { render: c => c.arg ? <DetailView id={c.arg} owner={c.owner} /> : <NotFound /> },
 }
 
+// While a page's file is on the way. The route change could not focus a heading that was not there yet, so do it when the page arrives.
+function PageWait() {
+  useEffect(() => () => { requestAnimationFrame(() => { if (document.activeElement === document.getElementById('main')) focusTop(true) }) }, [])
+  return <Skeleton rows={4} />
+}
+
 // A malformed escape in the hash (#/search/%E0%A4%A) must not throw: treat it as empty.
 const safeDecode = (s = '') => { try { return decodeURIComponent(s) } catch { return '' } }
 const NOT_ENFORCED: License = { status: 'active', plan: null, seats: null, seats_used: 0, expires_at: null, days_left: null, enforced: false, read_only: false, clock: null }
@@ -551,7 +592,7 @@ function restoreScroll(y: number) {
 }
 
 export default function App() {
-  return <ToastProvider><AppShell /></ToastProvider>
+  return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense></ToastProvider>
 }
 
 /*
@@ -683,15 +724,15 @@ function AppShell() {
               <PageHeader title={txOr(`nav.${route}`, t(S.page))} />
               <p role="alert" className="card text-muted">{t(S.denied)}</p>
             </> : (
-              <ErrorBoundary level="page">
+              <ErrorBoundary level="page"><Suspense fallback={<PageWait />}>
                 {MOCK && route === 'contacts' && new URLSearchParams(location.search).get('crash') === '1' && <MockCrash />}
                 {entry ? entry.render({ me, owner, arg, dark, setDark }) : <NotFound />}
-              </ErrorBoundary>
+              </Suspense></ErrorBoundary>
             )}
           </div>
         )}
         {me && lic && <AssistantWidget name={me.name} uid={me.id} hidden={route === 'assistant' || !canOpen('assistant', owner)} />}
-        {me && lic && <GuidePanel />}
+        {me && lic && <Suspense fallback={null}><GuidePanel /></Suspense>}
       </Shell>
       {me && <TourHost me={me} owner={owner} />}
       {!MOCK && getAccount() && <IdleGuard />}

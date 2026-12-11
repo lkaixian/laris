@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { api, can, canOpen } from './api'
+import { api, can, canOpen, canUpload } from './api'
 import type { DocSummary, Me, Settings } from './api'
-import { canUpload } from './Listings'
 import { Async, EmptyState, PageHeader, Status, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
 import type { Layout } from './bentoLayout'

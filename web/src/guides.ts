@@ -9,7 +9,7 @@ export type { Guide, GuideStep, GuideSample } from './guideKit'
 // Step-by-step guides behind every "?" button: what to do on a page and how, one step at a time.
 // A step with `target` can point at the part of the page it talks about: an element with data-guide="<target>".
 // Pages without their own guide here use the steps of their help article (no pointing).
-export const GUIDES: Record<string, Guide> = {
+export const GUIDES = {
   ...SUPPLIER_GUIDES,
   ...ADMIN_GUIDES,
   home: { title: { en: 'Using Home', ms: 'Menggunakan Utama', zh: '使用首页', ta: 'முகப்பைப் பயன்படுத்துதல்' }, steps: [
@@ -55,11 +55,12 @@ export const GUIDES: Record<string, Guide> = {
     S('Select an entry to see its details: who did it, when, and what changed.', 'Pilih satu entri untuk melihat butiran: siapa, bila dan apa yang berubah.', '点击一条记录查看详情：谁、何时、改了什么。', 'ஒரு பதிவைத் தேர்ந்தெடுத்து விவரங்களைக் காணவும்: யார், எப்போது, என்ன மாறியது.', 'act-days'),
     S('Use Filters to narrow by person, module, action or words. To keep a copy, tick entries and download them as CSV or PDF.', 'Guna Penapis untuk menapis mengikut orang, modul, tindakan atau perkataan. Untuk simpan salinan, tanda entri dan muat turun sebagai CSV atau PDF.', '用“筛选”按人员、模块、操作或文字缩小范围。要保存副本，勾选记录并下载为 CSV 或 PDF。', 'நபர், பகுதி, செயல் அல்லது சொற்களால் சுருக்க "வடிகட்டிகள்". நகல் வேண்டுமெனில் பதிவுகளைத் தேர்ந்து CSV அல்லது PDF ஆகப் பதிவிறக்கவும்.', 'act-filters'),
   ] },
-}
+} satisfies Record<string, Guide>
 
 // Pages with a "?" guide: their own guide, else the steps of the help article for that sidebar item.
 export function guideFor(navKey: string): Guide | null {
-  if (GUIDES[navKey]) return GUIDES[navKey]
+  const own = (GUIDES as Record<string, Guide>)[navKey]
+  if (own) return own
   const a = ARTICLES.find(x => x.navKeys.includes(navKey))
   if (!a) return null
   const steps = a.body.flatMap(b => ('steps' in b ? b.steps : [])).map(text => ({ text }))

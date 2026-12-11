@@ -1,9 +1,8 @@
-import { can, canOpen } from './api'
+import { can, canOpen, canUpload } from './api'
 import type { Me } from './api'
 import type { IconName } from './icons'
 import type { Lang, Text } from './i18n'
 import { pick } from './i18n'
-import { canUpload } from './Listings'
 import { licenceOn, issuerOn } from './Licence'
 import { ARTICLES } from './help/articles'
 

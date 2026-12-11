@@ -31,7 +31,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [ ] External uptime monitor on `/ready` (needs an account: owner)
 
 ## UX, UI and accessibility
-- [ ] Lazy-load route views, Help and Guide
+- [x] Lazy-load route views, Help and Guide
 - [ ] Confirm before removing permits, quick replies, price tiers; replace `window.confirm`
 - [ ] zh and ta for the first-run card and tour; translate English-only aria-labels
 - [ ] Plain nav labels (Schedule/Tracker, Contacts/Customers, jargon)

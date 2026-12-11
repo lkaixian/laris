@@ -1,7 +1,7 @@
 import { S, X } from './guideKit'
 import type { Guide } from './guideKit'
 
-export const SUPPLIER_GUIDES: Record<string, Guide> = {
+export const SUPPLIER_GUIDES = {
   tracker: { title: { en: 'Using the quote tracker', ms: 'Menggunakan penjejak sebut harga', zh: '使用报价追踪', ta: 'மேற்கோள் கண்காணிப்பைப் பயன்படுத்துதல்' }, steps: [
     S('Received is where supplier quotes land. Sent holds the quotes you gave customers.', 'Diterima ialah tempat sebut harga pembekal. Dihantar mengandungi sebut harga yang anda beri kepada pelanggan.', '“Received”存放供应商的报价，“Sent”存放您给客户的报价。', 'Received: சப்ளையர் மேற்கோள்கள். Sent: வாடிக்கையாளருக்கு நீங்கள் கொடுத்த மேற்கோள்கள்.', 'tk-received'),
     S('Select Upload quote to open the upload form.', 'Pilih Upload quote untuk membuka borang muat naik.', '点击“Upload quote”打开上传表单。', 'பதிவேற்றப் படிவத்தைத் திறக்க "Upload quote" அழுத்தவும்.', 'tk-upload', { act: true }),
@@ -37,4 +37,4 @@ export const SUPPLIER_GUIDES: Record<string, Guide> = {
     S('Select Review on a card to open the quote, then adjust the price or tell the customer.', 'Pilih Review pada kad untuk membuka sebut harga, kemudian laraskan harga atau maklumkan pelanggan.', '点击卡片上的“Review”打开报价，然后调整价格或告知客户。', 'மேற்கோளைத் திறக்க அட்டையில் "Review" அழுத்தி விலையை மாற்றவும் அல்லது வாடிக்கையாளருக்குத் தெரிவிக்கவும்.', 'al-review', { sample: X(['Example button: Review Q-0012', 'Contoh butang: Review Q-0012', '示例按钮：Review Q-0012', 'எடுத்துக்காட்டு பொத்தான்: Review Q-0012'],
       ['Opens the quote so you can change the price', 'Membuka sebut harga untuk ubah harga', '打开报价以便修改价格', 'விலையை மாற்ற மேற்கோளைத் திறக்கும்'])}),
   ] },
-}
+} satisfies Record<string, Guide>

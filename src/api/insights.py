@@ -156,3 +156,16 @@ def leads(ctx: Ctx = Depends(read_ctx)):
     for x in rows:
         x["score"] = insights.lead_score(read=x["read"], earlier_orders=x["earlier_orders"], referred=x["referred"], days_since_sent=(today - x["sent_on"]).days)
     return reply(ctx, sorted(rows, key=lambda x: (-x["score"], -x["value"]))[:30])
+
+
+@r.get("/contacts/{pid}/upsell")
+def upsell(pid: UUID, ctx: Ctx = Depends(read_ctx)):
+    """Items this customer has not ordered that appear in the same orders as items they have, across other customers' orders. Names only, never a price."""
+    require_perm(ctx, "manage_contacts")
+    if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='customer'", (pid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "customer not found")
+    rows = ctx.conn.execute(
+        """select j.id as order_id, coalesce(q.party_id, j.party_id) as party_id, btrim(l.description) as item
+           from jobs j join documents q on q.id = j.quote_id join document_lines l on l.document_id = q.id and not l.is_header
+           where j.tenant_id=%s and btrim(coalesce(l.description, '')) <> ''""", (ctx.tenant_id,)).fetchall()
+    return reply(ctx, insights.bought_together(rows, pid))

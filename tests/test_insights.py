@@ -91,3 +91,11 @@ def test_lead_scoring_ranks_open_quotes(env):
     env.sql("update documents set status='sent', sent_at=now() where id=%s", (q,))
     r = env.c.get("/api/insights/leads", headers=env.O).json()
     assert next(x["score"] for x in r if x["id"] == str(q)) == 25
+
+
+def test_upsell_suggests_what_goes_with_their_items(env):
+    from src.insights import bought_together
+    rows = [{"order_id": o, "party_id": p, "item": i} for o, p, i in [(1, "a", "Banner"), (2, "b", "banner"), (2, "b", "Stand"), (3, "c", "Flyer")]]
+    assert bought_together(rows, "a") == [{"item": "Stand", "orders": 1}]
+    pid = ordered(env, "NoQuotes", 5)
+    assert env.c.get(f"/api/contacts/{pid}/upsell", headers=env.S).json() == []

@@ -21,7 +21,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Staff performance (10); business health score (11)
 - [x] Won/lost reason categories and report (3)
 - [x] Customer profile: sales value, order frequency, payment behaviour (3)
-- [ ] Repeat-order reminders, quiet-customer list, lead scoring, upsell suggestions, referral field (3)
+- [x] Repeat-order reminders, quiet-customer list, lead scoring, upsell suggestions, referral field (3)
 - [ ] Licence and permit renewal reminders (7)
 - [ ] Daily briefing on Telegram (8)
 - [ ] Anomaly list: duplicate invoices, odd margins, unusual discounts (8)

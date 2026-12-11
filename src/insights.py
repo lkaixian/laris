@@ -49,3 +49,18 @@ def repeat_due(p: dict, *, early: int = 7) -> bool:
 def lead_score(*, read: bool, earlier_orders: int, referred: bool, days_since_sent: int) -> int:
     """0-100 for an open quote: opened by the customer 30, ordered before 30, referred 15, and up to 25 for being fresh (7 days: 25, 30 days: 10)."""
     return 30 * read + 30 * (earlier_orders > 0) + 15 * referred + (25 if days_since_sent <= 7 else 10 if days_since_sent <= 30 else 0)
+
+
+def bought_together(rows: list[dict], party_id, top: int = 3) -> list[dict]:
+    """rows: {order_id, party_id, item}. -> items the customer never ordered, by how many orders paired them with something the customer does order."""
+    orders: dict = {}
+    for r in rows:
+        orders.setdefault(r["order_id"], set()).add(r["item"].lower())
+    names = {r["item"].lower(): r["item"] for r in rows}
+    mine = {r["item"].lower() for r in rows if r["party_id"] == party_id}
+    n: dict = {}
+    for items in orders.values():
+        if items & mine:
+            for x in items - mine:
+                n[x] = n.get(x, 0) + 1
+    return [{"item": names[k], "orders": v} for k, v in sorted(n.items(), key=lambda kv: (-kv[1], kv[0]))[:top]]

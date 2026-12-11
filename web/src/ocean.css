@@ -355,3 +355,9 @@ select option, select optgroup { color: #121417; background-color: #ffffff; }
   :root[data-theme="dark"] #main { background: rgb(20 40 48 / 0.66); border-color: rgb(255 255 255 / 0.16); --ink: #eef6f8; --muted: rgb(238 246 248 / 0.74); }
   :root[data-theme="light"][data-glass="smoke"] #main { background: rgb(20 40 48 / 0.62); --ink: #f2f8fb; --muted: rgb(242 248 251 / 0.8); }
 }
+
+/* Touch screens: small buttons and tabs are hard to hit with a finger (the minimum in WCAG 2.2 is 24px; aim for about 40). Only controls inside the page, never the bars or dialogs. */
+@media (pointer: coarse) {
+  #main button:not(.oc-bar):not([role="switch"]):not([role="checkbox"]), #main select { min-height: 40px; }
+  #main button[aria-label]:not(.btn) { min-width: 40px; }
+}

@@ -47,6 +47,8 @@ def test_recurring_invoice_is_raised_once_a_period_and_sends_nothing(env):
     inv = e.sql("select d.total, j.recurring_on from deal_docs d join jobs j on j.id=d.job_id where d.kind='invoice'")
     assert [x["total"] for x in inv] == [D("250.00")] and e.svc.sent == [] and e.svc.outbox == []
     assert e.c.post(f"/api/recurring/{rid}/run", headers=e.O).json()["error"]["code"] == "not_due"
+    assert e.c.post(f"/api/parties/{body['party_id']}/erase", headers=e.O).status_code == 200
+    assert e.sql("select active, auto from recurring_invoices where id=%s", (rid,))[0] == {"active": False, "auto": False}
 
 
 def test_bank_statement_suggests_the_order_and_records_only_on_confirm(env):
@@ -206,7 +208,7 @@ def test_a_workflow_rule_is_off_until_switched_on_and_acts_only_when_approved(en
 
 def test_white_label_is_the_owners_switch_and_off_by_default(env):
     e = env
-    assert e.c.get("/api/me", headers=e.S).json()["org"]["white_label"] is False
+    assert not e.c.get("/api/me", headers=e.S).json()["org"].get("white_label")
     assert e.c.post("/api/settings", json={"white_label": True}, headers=e.S).status_code == 403
     assert e.c.post("/api/settings", json={"white_label": True}, headers=e.O).status_code == 200
     assert e.c.get("/api/me", headers=e.S).json()["org"]["white_label"] is True

@@ -104,7 +104,7 @@ def me(ctx: Ctx = Depends(read_ctx)):
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
     return reply(ctx, {"role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
                        "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
-                       "org": {"name": t["name"], "brand_color": t["brand_color"], "white_label": t["white_label"],
+                       "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})
 
 
@@ -626,6 +626,7 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     k = c.execute("update rfq_replies set message_text = null where send_id in (select id from rfq_sends where supplier_id=%s)", (party_id,)).rowcount
     c.execute("""update customer_links set revoked_at=now() where revoked_at is null and (party_id=%s or job_id in
                    (select j.id from jobs j left join documents d on d.id=j.quote_id where coalesce(d.party_id, j.party_id)=%s))""", (party_id, party_id))
+    c.execute("update recurring_invoices set active=false, auto=false where party_id=%s", (party_id,))  # no more invoices to an erased customer
     audit(ctx, "parties", party_id, "personal data erased on request", None, {"messages_erased": n, "replies_erased": k})
     return reply(ctx, {"id": party_id, "messages_erased": n, "replies_erased": k})
 

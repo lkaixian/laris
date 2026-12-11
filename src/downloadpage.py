@@ -1,12 +1,21 @@
 """Public /download: the desktop client builds, read from the project's GitHub releases (cached 10 minutes).
 Only github.com addresses are ever linked. With no release yet, the page says so."""
+import hashlib
 import json
+import logging
+import os
+import re
 import time
 import urllib.request
 from html import escape
+from pathlib import Path
 
 from .sitepage import shell
 
+log = logging.getLogger("laris")
+DIR = Path(os.environ.get("DOWNLOAD_DIR", "/downloads"))  # a docker volume: the builds are served from here
+MAX_FILE = 150 * 1024 * 1024
+SAFE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 API = "https://api.github.com/repos/lkaixian/laris/releases?per_page=30"
 _cache: tuple[float, list] = (0.0, [])
 
@@ -25,6 +34,64 @@ def releases() -> list:
     return _cache[1]
 
 
+def manifest() -> dict | None:
+    try:
+        return json.loads((DIR / "latest.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def file_path(name: str) -> Path | None:
+    """Only a file named in the manifest, never a path the visitor made up."""
+    m = manifest()
+    if m and SAFE.match(name) and any(f["name"] == name for f in m.get("files", [])) and (DIR / name).is_file():
+        return DIR / name
+    return None
+
+
+def sync():
+    """Scheduler job: copy the newest desktop release's files from GitHub onto this server, so downloads come from here and the
+    desktop app can learn about a new version from here. Each file is checked against its size and hashed; old files are removed."""
+    r = latest(releases())
+    if not r:
+        return
+    DIR.mkdir(parents=True, exist_ok=True)
+    have = manifest() or {}
+    if have.get("tag") == r["tag_name"] and all((DIR / f["name"]).is_file() for f in have.get("files", [])):
+        return
+    files = []
+    for a in r.get("assets", []):
+        url, name = str(a.get("browser_download_url", "")), str(a.get("name", ""))
+        if not (url.startswith("https://github.com/lkaixian/laris/") and SAFE.match(name)) or not 0 < int(a.get("size", 0)) <= MAX_FILE:
+            continue
+        tmp, h = DIR / (name + ".part"), hashlib.sha256()
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "laris-site"}), timeout=60) as src, open(tmp, "wb") as out:
+            while chunk := src.read(1 << 20):
+                h.update(chunk)
+                out.write(chunk)
+        if tmp.stat().st_size != a["size"]:
+            tmp.unlink()
+            continue
+        tmp.replace(DIR / name)
+        files.append({"name": name, "size": a["size"], "sha256": h.hexdigest()})
+    if files:
+        keep = {f["name"] for f in files} | {"latest.json"}
+        (DIR / "latest.json.new").write_text(json.dumps({"tag": r["tag_name"], "version": str(r["tag_name"]).removeprefix("desktop-v"),
+                                                          "prerelease": bool(r.get("prerelease")), "files": files}))
+        (DIR / "latest.json.new").replace(DIR / "latest.json")
+        for old in DIR.iterdir():
+            if old.is_file() and old.name not in keep:
+                old.unlink()
+        log.info("downloads: mirrored %s (%d files)", r["tag_name"], len(files))
+
+
+def safe_sync():
+    try:
+        sync()
+    except Exception as e:  # the page keeps working from GitHub
+        log.warning("downloads: mirror failed (%s)", type(e).__name__)
+
+
 def _size(n) -> str:
     return f"{n / 1048576:.1f} MB" if isinstance(n, int) else ""
 
@@ -35,8 +102,12 @@ def latest(rels: list):
 
 
 def render(rels: list | None = None) -> str:
-    r = latest(releases() if rels is None else rels)
-    if r:
+    m = manifest() if rels is None else None
+    if m and m.get("files"):
+        rows = "".join(f'<tr><td><a href="/download/files/{escape(f["name"])}">{escape(f["name"])}</a></td><td>{_size(f["size"])}</td><td><code>{escape(f["sha256"][:16])}…</code></td></tr>' for f in m["files"])
+        got = (f'<h2>Latest: {escape(m["version"])}{" (beta)" if m.get("prerelease") else ""}</h2><table><tr><th>File</th><th>Size</th><th>SHA-256 (start)</th></tr>{rows}</table>'
+               '<p class="meta">Hosted on this server. The desktop app tells you here when a newer version is out.</p>')
+    elif (r := latest(releases() if rels is None else rels)):
         rows = "".join(
             f'<tr><td><a href="{escape(a["browser_download_url"])}">{escape(a["name"])}</a></td><td>{_size(a.get("size"))}</td></tr>'
             for a in r.get("assets", []) if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/"))

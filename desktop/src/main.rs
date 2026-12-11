@@ -132,21 +132,10 @@ fn parse_version(s: &str) -> Option<(u32, u32, u32, u32)> {
     Some((a, b, c, beta))
 }
 
-/// The newest desktop release above `current`: (tag, page). Only a github.com page is ever offered.
-fn newer_release(releases: &Value, current: &str) -> Option<(String, String)> {
-    let mine = parse_version(current)?;
-    releases
-        .as_array()?
-        .iter()
-        .filter(|r| r["draft"] != true)
-        .filter_map(|r| {
-            let tag = r["tag_name"].as_str()?;
-            let url = r["html_url"].as_str()?;
-            let v = parse_version(tag.strip_prefix("desktop-v")?)?;
-            (v > mine && url.starts_with("https://github.com/lkaixian/laris/")).then(|| (v, tag.to_string(), url.to_string()))
-        })
-        .max()
-        .map(|(_, tag, url)| (tag, url))
+/// The newest desktop version the server hosts (`/download/latest.json`), if it is above `current`: (version, download page).
+fn newer_version(latest: &Value, server: &str, current: &str) -> Option<(String, String)> {
+    let version = latest["version"].as_str()?;
+    (parse_version(version)? > parse_version(current)?).then(|| (version.to_string(), format!("{server}/download")))
 }
 
 /// Carries the app version and operating system, nothing about the person or their data.
@@ -1074,6 +1063,7 @@ struct App {
     /// Businesses seen for an email at sign-in, so they can be offered in the switcher: (user name, business id, business name).
     known: Vec<(String, String, String)>,
     update: Load<Value>,
+    update_server: String,
     about: bool,
     sidebar: bool,
 }
@@ -1084,9 +1074,11 @@ impl App {
         i18n::set_malay(prefs.malay);
         theme::set(ctx, prefs.theme);
         ctx.set_zoom_factor(prefs.zoom);
-        let update = Load::start(ctx, || {
-            Client::new("https://api.github.com".into())
-                .call("GET", "/repos/lkaixian/laris/releases?per_page=30", Body::None)
+        let server_for_update = api::base_url(&prefs.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
+        let update_server = server_for_update.clone();
+        let update = Load::start(ctx, move || {
+            Client::new(update_server.clone())
+                .call("GET", "/download/latest.json", Body::None)
                 .map(|r| r.json())
         });
         App {
@@ -1098,6 +1090,7 @@ impl App {
             adding: false,
             known: Vec::new(),
             update,
+            update_server: server_for_update,
             about: false,
         }
     }
@@ -1206,7 +1199,7 @@ impl App {
                     .background_color(egui::Color32::from_rgb(255, 196, 0)),
             );
             ui.weak(VERSION);
-            if let Some((tag, url)) = self.update.ok().and_then(|r| newer_release(r, VERSION)) {
+            if let Some((tag, url)) = self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
                 if ui.link(format!("{} {tag} - {}", t(("New beta", "Beta baharu")), t(("download", "muat turun")))).clicked() {
                     open(ui.ctx(), url);
                 }
@@ -1379,15 +1372,11 @@ mod tests {
 
     #[test]
     fn updates_and_feedback() {
-        let r = json!([
-            {"tag_name": "v9.9.9", "html_url": "https://github.com/lkaixian/laris/releases/tag/v9.9.9"},
-            {"tag_name": "desktop-v0.1.0-beta.2", "html_url": "https://github.com/lkaixian/laris/releases/tag/b2"},
-            {"tag_name": "desktop-v0.1.0-beta.10", "html_url": "https://github.com/lkaixian/laris/releases/tag/b10"},
-            {"tag_name": "desktop-v0.3.0", "html_url": "https://evil.example/x"},
-        ]);
-        assert_eq!(newer_release(&r, "0.1.0-beta.1").unwrap().0, "desktop-v0.1.0-beta.10");
-        assert!(newer_release(&r, "0.1.0").is_none());
-        assert!(newer_release(&json!({"message": "rate limited"}), VERSION).is_none());
+        let at = |v: &str| newer_version(&json!({ "version": v }), "https://laris.larmkx.com", "0.1.0-beta.1");
+        assert_eq!(at("0.1.0-beta.10").unwrap().1, "https://laris.larmkx.com/download");
+        assert!(at("0.1.0-beta.1").is_none() && at("0.0.9").is_none());
+        assert!(newer_version(&json!({ "version": null, "files": [] }), "x", VERSION).is_none());
+        assert!(newer_version(&json!({}), "x", VERSION).is_none());
         assert!(parse_version(VERSION).is_some());
         assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
     }

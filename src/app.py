@@ -12,7 +12,7 @@ from uuid import uuid4
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -285,6 +285,20 @@ def public_status(request: Request):
 @app.get("/download", response_class=HTMLResponse)
 def public_download():
     return HTMLResponse(downloadpage.render(), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/download/latest.json")
+def download_latest():
+    """Public: the newest desktop version, for the app's update notice."""
+    return JR(downloadpage.manifest() or {"version": None, "files": []}, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/download/files/{name}")
+def download_file(name: str):
+    p = downloadpage.file_path(name)
+    if not p:
+        raise StarletteHTTPException(404, "Not Found")
+    return FileResponse(p, filename=name, headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/privacy", response_class=HTMLResponse)

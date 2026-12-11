@@ -263,3 +263,17 @@ def test_download_page_lists_only_github_release_files(env):
         {"name": "evil.exe", "size": 1, "browser_download_url": "https://evil.example/evil.exe"}]}])
     assert "0.1.0-beta.2 (beta)" in html and "a.tar.gz" in html and "5.0 MB" in html and "evil" not in html
     assert env.c.get("/download").status_code == 200
+
+
+def test_downloads_are_served_only_from_the_manifest(env, tmp_path, monkeypatch):
+    import json
+    from src import downloadpage as d
+    monkeypatch.setattr(d, "DIR", tmp_path)
+    assert env.c.get("/download/latest.json").json()["files"] == []
+    (tmp_path / "a.tar.gz").write_bytes(b"x" * 10)
+    (tmp_path / "secret.txt").write_text("no")
+    (tmp_path / "latest.json").write_text(json.dumps({"tag": "desktop-v1.0.0", "version": "1.0.0", "files": [{"name": "a.tar.gz", "size": 10, "sha256": "ab" * 32}]}))
+    assert env.c.get("/download/files/a.tar.gz").content == b"x" * 10
+    assert env.c.get("/download/files/secret.txt").status_code == 404 and env.c.get("/download/files/..%2Fsecret.txt").text != "no"
+    assert env.c.get("/download/latest.json").json()["version"] == "1.0.0"
+    assert "Hosted on this server" in env.c.get("/download").text and "/download/files/a.tar.gz" in env.c.get("/download").text

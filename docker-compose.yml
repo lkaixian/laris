@@ -43,8 +43,10 @@ services:
       SCHEDULER: "1"
       REQUIRE_RLS: "1"
       BACKUP_DIR: /backups  # read-only: the app only checks how old the newest dump is
+      DOWNLOAD_DIR: /downloads  # desktop builds mirrored from the GitHub release; served at /download
     volumes:
       - ./backups:/backups:ro
+      - ./downloads:/downloads  # must be writable by uid 65534 (chmod 777 downloads)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/ready', timeout=5)"]
       interval: 30s

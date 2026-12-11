@@ -179,3 +179,24 @@ def test_quote_revision_history_and_diff(env, monkeypatch):
     assert D(v["diff"]["changed"][0]["changes"]["qty"][1]) == 20
     got = e.c.get(f"/api/documents/{new}", headers=e.O).json()
     assert D(got["doc"]["total"]) == 20 * D(line["unit_price"]) + 30 and got["provenance"]  # cost basis carried over
+
+
+def test_price_suggestion_is_rules_only(env):
+    from decimal import Decimal as D
+    from src.api.quoting import suggest
+    e = env
+    h = [(D(p), w) for p, w in (("10", True), ("11", True), ("12", True), ("15", False), ("16", False))]
+    assert suggest(h, D("12"), None)["suggested"] == D("11.00")
+    assert suggest(h, D("12"), D("13.00"))["suggested"] == D("13.00")  # never under the margin floor
+    assert suggest(h[:4], D("12"), None)["suggested"] is None  # too little history
+    e.stock_costs()
+    part = [{"item_key": "print_part_small", "qty": 10}]
+    ids = [e.enquire(part, headers=e.O).json()["id"] for _ in range(6)]
+    for q in ids[:5]:
+        for to in ("approved", "sent", "accepted"):
+            assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
+    url = f"/api/documents/{ids[5]}/price-suggestions"
+    err(e.c.get(url, headers=e.S), 403, "owner_only")
+    calls = e.ai.calls
+    x = e.c.get(url, headers=e.O).json()["lines"][0]
+    assert x["won"] == 5 and D(x["suggested"]) == D(x["current"]).quantize(D("0.01")) and e.ai.calls == calls

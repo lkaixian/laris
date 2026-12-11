@@ -2,7 +2,8 @@
 import re
 import secrets
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
+from statistics import median
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -383,3 +384,43 @@ def revise(doc_id: UUID, body: Revision, ctx: Ctx = Depends(write_ctx)):
     c.execute("update followups set state='skipped' where document_id=%s and state='pending'", (doc_id,))
     audit(ctx, "documents", new, f"quote revised: {base}-R{n} replaces {d['doc_no']}")
     return reply(ctx, {"id": new, "doc_no": f"{base}-R{n}"}, 201)
+
+
+# ---- price suggestion from the business's own won and lost quotes. Arithmetic only: no model, and nothing is changed here.
+MIN_DECIDED = 5  # ponytail: fixed; below this a win rate is noise. All customers and quantities are pooled; split by size band if asked.
+
+
+def suggest(history: list, current: Decimal, floor: Decimal | None) -> dict:
+    """history: [(price per unit after discount, won?)]. Suggests the middle price of the won quotes, never under the margin floor."""
+    won = sorted(p for p, w in history if w)
+    cheaper = [w for p, w in history if p <= current]
+    out = {"decided": len(history), "won": len(won), "at_or_below_current": {"won": sum(cheaper), "decided": len(cheaper)}, "suggested": None}
+    if len(history) >= MIN_DECIDED and won:
+        price = Decimal(median(won)).quantize(Decimal("0.01"))
+        out["floor_applied"] = floor is not None and price < floor
+        out["suggested"] = floor if out["floor_applied"] else price
+    return out
+
+
+@r.get("/documents/{doc_id}/price-suggestions")
+def price_suggestions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    """Owner only: the floor comes from cost."""
+    require_owner(ctx)
+    c = ctx.conn
+    if get_doc(ctx, doc_id)["direction"] != "out":
+        raise ApiError(404, "not_found", "not a customer quote")
+    min_margin = c.execute("select min_margin_pct from tenants where id=%s", (ctx.tenant_id,)).fetchone()["min_margin_pct"]
+    cost = {x["line_id"]: x["line_cost"] / x["qty"] for x in c.execute("select line_id, line_cost, qty from v_quote_margin where quote_id=%s", (doc_id,))}
+    out = []
+    for l in c.execute("""select id, item_key, description, unit_price, discount_pct from document_lines
+                          where document_id=%s and item_key is not null and unit_price is not null order by line_no""", (doc_id,)).fetchall():
+        history = [(x["price"], x["won"]) for x in c.execute(
+            """select l.unit_price * (1 - coalesce(l.discount_pct, 0) / 100) as price, d.status in ('accepted','job_created') as won
+               from document_lines l join documents d on d.id=l.document_id
+               where d.tenant_id=%s and d.direction='out' and d.id<>%s and l.item_key=%s and l.unit_price is not null
+                 and d.status in ('accepted','job_created','rejected','expired') and d.created_at >= now() - interval '365 days'""",
+            (ctx.tenant_id, doc_id, l["item_key"]))]
+        floor = (cost[l["id"]] / (1 - min_margin / 100)).quantize(Decimal("0.01"), ROUND_UP) if l["id"] in cost and min_margin < 100 else None
+        now = l["unit_price"] * (1 - (l["discount_pct"] or 0) / Decimal(100))
+        out.append({"line_id": l["id"], "description": l["description"], "current": l["unit_price"], **suggest(history, now, floor)})
+    return reply(ctx, {"lines": out, "min_decided": MIN_DECIDED})

@@ -43,7 +43,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Customer price lists (2)
 - [x] Discount limits (2)
 - [x] Quote revisions (2)
-- [ ] Win-rate suggestion (2)
+- [x] Win-rate suggestion (2)
 - [ ] Currency choice (2)
 - [ ] Reorder points (4); supplier scorecards (4); supplier portal (4); re-price drafts on supplier change (4)
 - [ ] Stock ledger with batches and expiry, reservation, BOM deduction, barcode scan (5); capacity and production stages with QC (5); demand forecast (8)

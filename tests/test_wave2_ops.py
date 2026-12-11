@@ -244,3 +244,13 @@ def test_ip_allowlist_limits_signed_in_use(env, monkeypatch):
     err(e.c.get("/api/jobs", headers=e.O), 403, "ip_blocked")
     monkeypatch.setenv("IP_ALLOWLIST_OFF", "1")
     assert e.c.get("/api/jobs", headers=e.O).status_code == 200
+
+def test_public_privacy_page(env):
+    r = env.c.get("/privacy")
+    assert r.status_code == 200 and "LARIS privacy policy" in r.text and "Personal Data Protection Act" in r.text
+
+def test_public_terms_and_data_deletion_pages(env):
+    assert "terms of service" in env.c.get("/terms").text
+    r = env.c.get("/data-deletion")
+    assert r.status_code == 200 and "Delete your data" in r.text and "21 days" in r.text
+

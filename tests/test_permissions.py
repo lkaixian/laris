@@ -132,6 +132,8 @@ REQ = {
     ("POST", "/api/receivables/reminders/run"): {},
     ("PUT", "/api/settings/briefing"): {"json": {"enabled": True}},
     ("PUT", "/api/settings/followup-auto"): {"json": {"enabled": True}},
+    ("POST", "/api/waste"): {"json": {"item": "x", "qty": 1, "uom": "m", "reason": "other"}},
+    ("DELETE", "/api/waste/{waste_id}"): {},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},

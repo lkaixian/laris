@@ -41,3 +41,23 @@ ALTER TABLE tenants ADD COLUMN IF NOT EXISTS auto_followups boolean NOT NULL DEF
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS auto_followup_daily_max int NOT NULL DEFAULT 5 CHECK (auto_followup_daily_max BETWEEN 1 AND 50);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS auto_followup_max_value numeric(14,2) NOT NULL DEFAULT 1000 CHECK (auto_followup_max_value > 0);
 ALTER TABLE followups ADD COLUMN IF NOT EXISTS auto_tried_at timestamptz;   -- when the scheduler last tried; counts toward the daily limit
+
+-- Material or work thrown away. cost is what it was worth, typed by someone who may see costs; it is never used to price anything.
+CREATE TABLE IF NOT EXISTS waste_log (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  wasted_on date NOT NULL,
+  item text NOT NULL CHECK (length(item) BETWEEN 1 AND 160),
+  qty numeric(14,3) NOT NULL CHECK (qty > 0),
+  uom text NOT NULL CHECK (length(uom) BETWEEN 1 AND 20),
+  reason text NOT NULL CHECK (reason IN ('error','damaged','expired','offcut','rework','other')),
+  cost numeric(14,2) CHECK (cost >= 0),
+  note text CHECK (length(note) <= 300),
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS waste_log_idx ON waste_log (tenant_id, wasted_on);
+ALTER TABLE waste_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE waste_log FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON waste_log;
+CREATE POLICY tenant_scope ON waste_log USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));

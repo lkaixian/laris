@@ -1,4 +1,5 @@
 import { MOCK, api, can } from './api'
+import { Waste } from './Waste'
 import { Async, PageHeader, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
@@ -144,6 +145,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
         {can('view_costs') && <Anomalies />}
         {can('manage_followups') && <Leads />}
         {can('manage_followups') && <WonLost />}
+        {can('manage_contacts') && <Waste owner={owner} />}
         {owner && <Staff />}
       </>}
     </>

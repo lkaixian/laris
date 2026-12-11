@@ -324,3 +324,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET /api/settings/briefing` `{enabled, linked, preview}`, `PUT /api/settings/briefing {enabled}` (owner). Env `BRIEFING_HOUR` (default 8, MYT), uses `LARIS_HELPER_BOT_TOKEN`.
 - `GET /api/insights/anomalies?days=90` (view_costs).
 - `GET/PUT /api/settings/followup-auto {enabled, daily_max, max_value}` (owner).
+- `POST /api/waste {item, qty, uom, reason, cost?, note?, wasted_on?}`, `GET /api/waste?days=30`, `DELETE /api/waste/{id}` (owner).

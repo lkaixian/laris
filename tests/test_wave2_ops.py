@@ -68,3 +68,14 @@ def test_followups_send_themselves_only_when_on_and_within_the_limits(env, monke
     assert run() == 1 and e.svc.sent[-1][:2] == ("telegram", "777")
     assert run() == 0 and e.sql("select state from followups")[0]["state"] == "sent"
     err(e.c.get("/api/settings/followup-auto", headers=e.S), 403, "owner_only")
+
+
+def test_waste_log_totals_and_hides_cost_from_staff(env):
+    e = env
+    body = {"item": "Vinyl", "qty": "2", "uom": "m", "reason": "offcut"}
+    assert e.c.post("/api/waste", json={**body, "cost": "12.50"}, headers=e.O).status_code == 201
+    err(e.c.post("/api/waste", json={**body, "cost": "1"}, headers=e.S), 403, "permission_required")
+    assert e.c.post("/api/waste", json=body, headers=e.S).status_code == 201
+    assert e.c.get("/api/waste", headers=e.O).json()["by_reason"] == [{"reason": "offcut", "entries": 2, "cost": "12.50"}]
+    staff = e.c.get("/api/waste", headers=e.S).json()
+    assert "cost" not in staff["by_reason"][0] and all("cost" not in x for x in staff["entries"])

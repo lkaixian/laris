@@ -1,14 +1,15 @@
 """Day-to-day operations records (LARIS 2.0 wave 2). Licence and permit renewals: the owner lists them; the scheduler emails the owner before each expires."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from .. import briefing, pipeline
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
+from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
 PERMIT_DAYS = (60, 30, 7, 0)  # days before expiry at which the owner is emailed
@@ -102,3 +103,48 @@ def put_auto_followups(body: AutoFollowupIn, ctx: Ctx = Depends(write_ctx)):
                      (body.enabled, body.daily_max, body.max_value, ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, f"automatic follow-ups {'on' if body.enabled else 'off'}: up to {body.daily_max} a day, quotes up to {body.max_value}")
     return get_auto_followups(ctx)
+
+
+class WasteIn(BaseModel, extra="forbid"):
+    item: str = Field(min_length=1, max_length=160)
+    qty: Decimal = Field(gt=0, max_digits=14, decimal_places=3)
+    uom: str = Field(min_length=1, max_length=20)
+    reason: Literal["error", "damaged", "expired", "offcut", "rework", "other"]
+    cost: Decimal | None = Field(None, ge=0, max_digits=14, decimal_places=2)
+    note: str | None = Field(None, max_length=300)
+    wasted_on: date | None = None
+
+
+@r.post("/waste")
+def add_waste(body: WasteIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    if body.cost is not None:
+        require_perm(ctx, "view_costs")
+    v = body.model_dump()
+    wid = ctx.conn.execute(
+        """insert into waste_log(tenant_id, wasted_on, item, qty, uom, reason, cost, note, created_by)
+           values (%(t)s, %(on)s, %(item)s, %(qty)s, %(uom)s, %(reason)s, %(cost)s, %(note)s, %(u)s) returning id""",
+        {**v, "t": ctx.tenant_id, "u": ctx.user_id, "on": body.wasted_on or pipeline.today_my()}).fetchone()["id"]
+    audit(ctx, "waste_log", wid, f"waste recorded ({body.reason})")
+    return reply(ctx, {"id": wid}, 201)
+
+
+@r.get("/waste")
+def waste_report(days: int = Query(30, ge=1, le=730), ctx: Ctx = Depends(read_ctx)):
+    """What was wasted in the last `days`, totalled by reason. `cost` is removed for people who may not see costs."""
+    require_perm(ctx, "manage_contacts")
+    since = pipeline.today_my() - timedelta(days=days)
+    by = ctx.conn.execute("""select reason, count(*) as entries, sum(cost) as cost from waste_log where tenant_id=%s and wasted_on > %s
+                             group by reason order by count(*) desc, reason""", (ctx.tenant_id, since)).fetchall()
+    rows = ctx.conn.execute("""select id, wasted_on, item, qty, uom, reason, cost, note from waste_log where tenant_id=%s and wasted_on > %s
+                               order by wasted_on desc, created_at desc limit 100""", (ctx.tenant_id, since)).fetchall()
+    return reply(ctx, {"days": days, "by_reason": by, "entries": rows})
+
+
+@r.delete("/waste/{waste_id}")
+def remove_waste(waste_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("delete from waste_log where id=%s and tenant_id=%s returning id", (waste_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    audit(ctx, "waste_log", waste_id, "waste entry removed")
+    return reply(ctx, {"removed": True})

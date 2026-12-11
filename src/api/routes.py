@@ -97,14 +97,14 @@ def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
 
 @r.get("/me")
 def me(ctx: Ctx = Depends(read_ctx)):
-    t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, logo_data_url, trade_template from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, logo_data_url, trade_template, white_label from tenants where id=%s", (ctx.tenant_id,)).fetchone()
     ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
     return reply(ctx, {"role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
                        "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
-                       "org": {"name": t["name"], "brand_color": t["brand_color"],
+                       "org": {"name": t["name"], "brand_color": t["brand_color"], "white_label": t["white_label"],
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})
 
 
@@ -381,7 +381,7 @@ def cost_items(ctx: Ctx = Depends(read_ctx)):
 
 SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "display_name", "brand_color", "logo_data_url",
             "quote_validity_days", "quote_payment_terms", "quote_terms_text", "quote_prefix", "issuer_email", "issuer_phone",
-            "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix")
+            "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label")
 SEL = ", ".join("coalesce(display_name, name) as display_name" if k == "display_name" else k for k in SETTINGS)  # name = the fallback
 MAX_LOGO = 200_000  # decoded bytes
 
@@ -430,6 +430,7 @@ class SettingsEdit(BaseModel, extra="forbid"):
     delivery_order_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # DO
     invoice_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # INV
     receipt_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # RC
+    white_label: bool | None = None  # null = off
 
 
 @r.post("/settings")
@@ -440,7 +441,7 @@ def edit_settings(body: SettingsEdit, ctx: Ctx = Depends(write_ctx)):
     if not sets:
         raise ApiError(422, "empty", "nothing to change")
     for k, v in (("quote_validity_days", 30), ("quote_prefix", "QT"), ("doc_language", "en"), ("proforma_prefix", "PF"),
-                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC")):
+                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC"), ("white_label", False)):
         if k in sets and sets[k] is None:  # NOT NULL columns: null puts the default back
             sets[k] = v
     if sets.get("brand_color"):

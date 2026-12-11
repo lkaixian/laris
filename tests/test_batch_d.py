@@ -202,3 +202,12 @@ def test_a_workflow_rule_is_off_until_switched_on_and_acts_only_when_approved(en
     assert prio() == "normal"
     assert e.c.post(f"/api/workflow/runs/{run['id']}", json={"approve": True}, headers=e.O).status_code == 200
     assert prio() == "high" and e.c.post(f"/api/workflow/runs/{run['id']}", json={"approve": True}, headers=e.O).status_code == 404
+
+
+def test_white_label_is_the_owners_switch_and_off_by_default(env):
+    e = env
+    assert e.c.get("/api/me", headers=e.S).json()["org"]["white_label"] is False
+    assert e.c.post("/api/settings", json={"white_label": True}, headers=e.S).status_code == 403
+    assert e.c.post("/api/settings", json={"white_label": True}, headers=e.O).status_code == 200
+    assert e.c.get("/api/me", headers=e.S).json()["org"]["white_label"] is True
+    assert e.c.post("/api/settings", json={"white_label": None}, headers=e.O).json()["white_label"] is False

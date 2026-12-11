@@ -265,6 +265,12 @@ export interface ShellProps {
   owner: boolean; role: Role; onRole: (r: Role) => void; banner?: ReactNode; children: ReactNode
 }
 
+// White label: the business's own logo, else its name, where the LARIS mark would be.
+function OwnBrand({ name, logo, small }: { name: string; logo: string | null; small?: boolean }) {
+  return logo ? <img src={logo} alt={name} className={small ? 'size-8 object-contain' : 'h-7 w-auto max-w-40 object-contain'} />
+    : <strong className="truncate text-lg font-semibold">{small ? name.slice(0, 1).toUpperCase() : name}</strong>
+}
+
 export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, banner, children }: ShellProps) {
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [drawer, setDrawer] = useState(false)
@@ -306,7 +312,8 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
         <div role="region" aria-label={t(SH.sidebar)} inert={pal || undefined} className={`glass-pane side-pane glass-open sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-150 md:flex ${collapsed ? 'w-14' : 'w-58'}`}>
           <div className={`flex shrink-0 items-center border-b border-hairline ${collapsed ? 'flex-col gap-1 px-1 py-2' : 'h-14 justify-between pl-4 pr-2'}`}>
             <a href="#/home" className="inline-flex min-h-(--control-h) items-center" aria-label={t(SH.home)}>
-              {collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={dark} />}
+              {me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small={collapsed} />
+                : collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={dark} />}
             </a>
             <button type="button" className="btn btn-quiet size-(--control-h) px-0" aria-expanded={!collapsed} aria-label={t(collapsed ? SH.expand : SH.collapse)} title={t(collapsed ? SH.expand : SH.collapse)} onClick={toggleCollapsed}>
               <Icon name={collapsed ? 'right' : 'left'} />
@@ -320,7 +327,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
           <header className="glass-pane z-30 border-b md:sticky md:top-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 md:h-14 md:flex-nowrap md:px-6 md:py-0">
               <button ref={menuBtn} type="button" className="btn size-11 px-0 md:hidden" aria-label={t(SH.open)} aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
-              <span className="shrink-0 md:hidden"><Brand dark={dark} /></span>
+              <span className="shrink-0 md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</span>
               {me && <><span aria-hidden="true" className="h-8 w-px shrink-0 bg-line md:hidden" /><div className="min-w-0 flex-1 md:hidden"><OrgMark org={me.org} /></div></>}
               {!me && <span className="flex-1 md:hidden" />}
               <div className="order-last hidden md:order-none md:block md:max-w-[560px] md:flex-1">

@@ -77,7 +77,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Practice sandbox with sample data (13)
 - [x] Chinese tour text (13)
 - [x] Workflow rules (8)
-- [ ] White-label branding (12)
+- [x] White-label branding (12)
 - [ ] Multi-branch (14)
 
 ## Blocked: needs something only the owner can supply (not faked in code)

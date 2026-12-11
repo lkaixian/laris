@@ -102,6 +102,9 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
   UNIQUE (rule_id, job_id)
 );
 
+-- White label: the signed-in app shows the business's own name and logo instead of the LARIS mark. Off by default.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS white_label boolean NOT NULL DEFAULT false;
+
 DO $$
 DECLARE t text;
 BEGIN

@@ -474,3 +474,7 @@ No API change.
 ## Workflow rules
 
 `GET /api/workflow`; `POST /api/workflow/rules {trigger,threshold,action,note}`, `POST .../{id} {enabled}`, `DELETE .../{id}`; `POST /api/workflow/check`; `POST /api/workflow/runs/{id} {approve}` (all owner).
+
+## White-label branding
+
+`POST /api/settings {white_label}` (owner); `GET /api/me` -> `org.white_label`.

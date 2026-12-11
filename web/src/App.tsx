@@ -275,7 +275,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
     setBusy(true)
     try {
       const out = await api<Settings>('POST', '/settings', {
-        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, logo_data_url: f.logo_data_url || null,
+        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
         min_margin_pct: f.min_margin_pct, ssm_no: f.ssm_no ?? '', address: f.address ?? '', bank_details: f.bank_details ?? '',
         sst_registered: f.sst_registered, sst_no: f.sst_no ?? '' })
       setF(out); toast(t(S.saved))
@@ -309,6 +309,8 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
                 <button type="button" className="btn" onClick={() => setF({ ...f, brand_color: null })}>{t(S.resetColour)}</button>
               </div>
               <p id="bc-help" className="text-sm text-muted">{colour ? (colourOk ? t({ en: `Colour ${colour.toLowerCase()} is used for main buttons and the active tab.`, ms: `Warna ${colour.toLowerCase()} digunakan untuk butang utama dan tab aktif.`, zh: `颜色 ${colour.toLowerCase()} 用于主要按钮和当前标签页。`, ta: `நிறம் ${colour.toLowerCase()} முக்கியப் பொத்தான்களுக்கும் செயலில் உள்ள தாவலுக்கும் பயன்படுத்தப்படுகிறது.` }) : t(S.colourNotValid)) : t(S.colourNone)}</p>
+              <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={!!f.white_label} onChange={e => setF({ ...f, white_label: e.target.checked })} />
+                {t({ en: 'White label: show our name and logo in place of LARIS', ms: 'Label putih: papar nama dan logo kami menggantikan LARIS', zh: '白标：以我们的名称和标志代替 LARIS', ta: 'வெள்ளை லேபிள்: LARIS-க்குப் பதிலாக எங்கள் பெயரும் லோகோவும்' })}</label>
               <div className="grid gap-2">
                 <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.logoLabel)}
                   <input type="file" accept="image/png,image/jpeg,image/webp" className="input py-2 font-normal" aria-describedby={logoErr ? 'logo-err' : undefined}

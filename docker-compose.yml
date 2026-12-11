@@ -30,5 +30,16 @@ services:
     ports:
       - "5000:5000"
 
+  # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    user: "1000:1000"  # owner of the credentials file
+    depends_on: [app]
+    command: tunnel --no-autoupdate run --url http://app:5000 --credentials-file /etc/cloudflared/tunnel.json ${TUNNEL_ID:-}
+    volumes:
+      - ${TUNNEL_CREDENTIALS:-/dev/null}:/etc/cloudflared/tunnel.json:ro
+
 volumes:
   db:

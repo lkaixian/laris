@@ -191,6 +191,7 @@ def test_margin_guard_flags_line_and_basis_is_stored(env):
     det = e.c.get(f"/api/documents/{d}", headers=e.O).json()
     assert det["lines"][0]["needs_review"] is True and det["doc"]["flags"]["needs_review"] is True
     assert len(det["provenance"]) == 2  # pla + box (machine hours have no cost_item)
+    assert all(p["item_key"] for p in det["provenance"])  # each cost row names its item, so a line with several cost items can be told apart
     assert e.c.post(f"/api/documents/{d}/lines/{det['lines'][0]['id']}", json={"needs_review": False}, headers=e.S).status_code == 403
     assert e.c.post(f"/api/documents/{d}/lines/{det['lines'][0]['id']}", json={"needs_review": False}, headers=e.O).status_code == 200
 

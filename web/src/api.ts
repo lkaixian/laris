@@ -24,7 +24,7 @@ export interface Line {
 export interface Provenance {
   cost_item_id: string; supplier: string; source_doc_id: string; source_doc_no: string
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
-  current_unit_cost: string; cost_is_stale: boolean; line_margin: string
+  current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
 export interface Me { id: string; role: Role; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null; white_label?: boolean } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.

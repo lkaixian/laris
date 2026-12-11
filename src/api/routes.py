@@ -140,7 +140,7 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     if ctx.costs and d["direction"] == "out":
         out["provenance"] = ctx.conn.execute(
             """select line_id, cost_item_id, supplier, source_doc_id, source_doc_no, source_line_id, cost_date, unit_cost,
-                      cost_snapshot, current_unit_cost, cost_is_stale, line_margin
+                      cost_snapshot, current_unit_cost, cost_is_stale, line_margin, item_key
                from v_quote_provenance where quote_id=%s order by line_id, source_doc_no""", (doc_id,)).fetchall()
     return reply(ctx, out)
 

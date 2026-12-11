@@ -1,0 +1,61 @@
+# LARIS 2.0 JIC: gap list and build plan
+
+Source: `LARIS 2.0 JIC.pdf`, audited against the code on `laris-2.0-upgrade` on 2026-12-11 (static reading, nothing run).
+Section numbers are the JIC's. Progress is recorded in `docs/BUILD_LOG.md`; this list is updated as items close.
+
+## Already done
+Industry templates (2), RFQ side by side (4), Ask LARIS (8), custom roles (10), audit export (10), dashboards (11), setup checklist (13), free tier (14).
+WhatsApp intake is code-complete but needs a Meta account.
+
+## Build queue (no external account needed)
+
+### Wave 1: screens for APIs that already exist
+- [ ] Overdue reminders and aging page (7)
+- [ ] DuitNow QR settings and QR on the order (7)
+- [ ] Accounting export buttons (7)
+- [ ] MyInvois settings, buyer TIN, submit and status (7)
+- [ ] Show the review reason behind each flag (8)
+
+### Wave 2: small features
+- [ ] SST period report (7)
+- [ ] Staff performance (10); business health score (11)
+- [ ] Won/lost reason categories and report (3)
+- [ ] Customer profile: sales value, order frequency, payment behaviour (3)
+- [ ] Repeat-order reminders, quiet-customer list, lead scoring, upsell suggestions, referral field (3)
+- [ ] Licence and permit renewal reminders (7)
+- [ ] Daily briefing on Telegram (8)
+- [ ] Anomaly list: duplicate invoices, odd margins, unusual discounts (8)
+- [ ] Follow-up auto-send within owner limits (8)
+- [ ] Waste log and report (5, 11)
+- [ ] Task comments per job (10); proof-of-delivery photo and GPS (6); returns and rework (6)
+- [ ] Feedback request after delivery (9)
+- [ ] Calendar .ics feed (12); outbound webhooks (12)
+- [ ] Scheduled database backup (15); public status page (15)
+- [ ] 2FA and IP allowlist (10)
+
+### Wave 3: medium features
+- [ ] Web enquiry form and shop QR (1); inbox assignment and response timers (1); customer image to lines (1)
+- [ ] Width x height pricing, rush/peak/minimum charges (2); STL upload screen (2)
+- [ ] Good/better/best options and add-ons (2); customer price lists (2); discount limits (2); quote revisions (2); win-rate suggestion (2); currency choice (2)
+- [ ] Reorder points (4); supplier scorecards (4); supplier portal (4); re-price drafts on supplier change (4)
+- [ ] Stock ledger with batches and expiry, reservation, BOM deduction, barcode scan (5); capacity and production stages with QC (5); demand forecast (8)
+- [ ] Customer tracking page, portal with reorder, booking, loyalty, storefront (6, 9)
+- [ ] Credit limits and terms, recurring invoices, bank CSV matching, cash flow forecast, job profitability, receipt-photo expenses (7)
+- [ ] Multi-level approvals (10); PWA (10); scheduled PDF reports (11)
+- [ ] Price list import wizard (12); setup wizard, sandbox, Chinese tour text (13)
+- [ ] Workflow builder (8); multi-branch (14); white-label (12)
+
+## Blocked: needs something only the owner can supply (not faked in code)
+| Item | Needs |
+|---|---|
+| WhatsApp live, templates, helpdesk bot | Meta Business account and number |
+| Instagram, Messenger, TikTok intake | Meta app review, TikTok partner access |
+| Email RFQ intake | Inbound mailbox or mail-provider route |
+| MyInvois live | LHDN client id/secret, signing certificate |
+| FPX, BNPL, bank feed, per-transaction fee, embedded finance | Payment or bank partner |
+| Courier booking | J&T, Pos Laju, Lalamove, Grab, NinjaVan accounts |
+| CTOS / Experian | Bureau contract, legal review |
+| SQL Account / AutoCount / Bukku live sync | Vendor API access |
+| Marketplace sync, template marketplace, group buying, benchmarks | Partner accounts, many tenants, legal consent |
+| PDPA lawyer review, ISO 27001, SLA, data residency | Lawyer, auditor, hosting decision |
+| Native app, videos, SSO, referral programme payout | Store accounts, recording, identity provider, partner terms |

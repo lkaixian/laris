@@ -93,6 +93,7 @@ class ItemIn(BaseModel, extra="forbid"):
     uom: str = Field(min_length=1, max_length=20)
     reorder_point: Decimal | None = Qty
     reorder_qty: Decimal | None = Field(None, gt=0, max_digits=14, decimal_places=3)
+    barcode: str | None = Field(None, max_length=100)
 
 
 def _check_unit(ctx: Ctx, key: str, uom: str) -> None:
@@ -107,8 +108,9 @@ def add_item(body: ItemIn, ctx: Ctx = Depends(write_ctx)):
     require_perm(ctx, "manage_contacts")
     _check_unit(ctx, body.item_key, body.uom)
     with guarded():
-        iid = ctx.conn.execute("insert into stock_items(tenant_id,item_key,name,uom,reorder_point,reorder_qty) values (%s,%s,%s,%s,%s,%s) returning id",
-                               (ctx.tenant_id, body.item_key, body.name.strip(), body.uom.strip(), body.reorder_point, body.reorder_qty)).fetchone()["id"]
+        iid = ctx.conn.execute("insert into stock_items(tenant_id,item_key,name,uom,reorder_point,reorder_qty,barcode) values (%s,%s,%s,%s,%s,%s,%s) returning id",
+                               (ctx.tenant_id, body.item_key, body.name.strip(), body.uom.strip(), body.reorder_point, body.reorder_qty,
+                                (body.barcode or "").strip() or None)).fetchone()["id"]
     audit(ctx, "stock_items", iid, "stock item added")
     return reply(ctx, {"id": iid}, 201)
 
@@ -117,13 +119,16 @@ class ItemEdit(BaseModel, extra="forbid"):
     name: str = Field(min_length=1, max_length=120)
     reorder_point: Decimal | None = Qty
     reorder_qty: Decimal | None = Field(None, gt=0, max_digits=14, decimal_places=3)
+    barcode: str | None = Field(None, max_length=100)
 
 
 @r.put("/items/{item_id}")
 def edit_item(item_id: UUID, body: ItemEdit, ctx: Ctx = Depends(write_ctx)):
     require_perm(ctx, "manage_contacts")
     item(ctx, item_id, lock=True)
-    ctx.conn.execute("update stock_items set name=%s, reorder_point=%s, reorder_qty=%s where id=%s", (body.name.strip(), body.reorder_point, body.reorder_qty, item_id))
+    with guarded():
+        ctx.conn.execute("update stock_items set name=%s, reorder_point=%s, reorder_qty=%s, barcode=%s where id=%s",
+                         (body.name.strip(), body.reorder_point, body.reorder_qty, (body.barcode or "").strip() or None, item_id))
     audit(ctx, "stock_items", item_id, "stock item changed")
     return reply(ctx, {"ok": True})
 

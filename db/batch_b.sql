@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS stock_items (
 );
 ALTER TABLE chain_docs ADD COLUMN IF NOT EXISTS expected_on date;   -- supplier PO: when the goods are due (offer lead time or the supplier's own answer)
 
+-- What the phone camera or a USB scanner reads off the packet.
+ALTER TABLE stock_items ADD COLUMN IF NOT EXISTS barcode text CHECK (length(barcode) BETWEEN 1 AND 100);
+CREATE UNIQUE INDEX IF NOT EXISTS stock_items_barcode_uq ON stock_items (tenant_id, barcode) WHERE barcode IS NOT NULL;
+
 -- A supplier PO made from a reorder suggestion: which stock item a PO line is for, and how many stock units one unit of that line holds.
 CREATE TABLE IF NOT EXISTS stock_reorders (
   chain_doc_id uuid NOT NULL REFERENCES chain_docs ON DELETE CASCADE,

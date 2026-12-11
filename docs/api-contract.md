@@ -362,3 +362,7 @@ No new route. Database triggers on `documents.status` and `chain_docs.status`. `
 ## BOM material deduction
 
 `GET /api/stock/jobs/{job_id}` -> `[{name, uom, qty, state: held|used|released, short}]`. Deduction is a database trigger on `jobs.status`.
+
+## Barcode and QR scanning
+
+`barcode` on `POST /api/stock/items` and `PUT .../{id}` (409 when another item has it). Lookup is on the page. `Permissions-Policy: camera=(self)` is already sent.

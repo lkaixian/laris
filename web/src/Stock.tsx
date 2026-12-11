@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, can } from './api'
 import { Async, PageHeader, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
+import { Scan } from './Scan'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -19,6 +20,8 @@ const S = {
   ownerOnly: { en: 'The owner approves reorders.', ms: 'Pemilik meluluskan pesanan semula.', zh: '补货需由老板批准。', ta: 'மறு ஆர்டரை உரிமையாளர் ஒப்புதல் செய்வார்.' },
   offer: { en: 'Best offer on file', ms: 'Tawaran terbaik dalam rekod', zh: '记录中的最优报价', ta: 'பதிவிலுள்ள சிறந்த விலை' },
   reserved: { en: 'Reserved for orders', ms: 'Ditempah untuk pesanan', zh: '订单预留', ta: 'ஆர்டர்களுக்கு ஒதுக்கியது' }, available: { en: 'Available', ms: 'Boleh digunakan', zh: '可用', ta: 'கிடைக்கக்கூடியது' },
+  barcode: { en: 'Barcode', ms: 'Kod bar', zh: '条码', ta: 'பார்கோடு' },
+  unknown: { en: 'No item has this code. Type it in the Barcode box of an item, or add a new item with it.', ms: 'Tiada item dengan kod ini. Taip dalam kotak Kod bar pada item, atau tambah item baharu.', zh: '没有物品使用此条码。请填入某个物品的条码栏，或新增物品。', ta: 'இந்தக் குறியீட்டில் பொருள் இல்லை. ஒரு பொருளின் பார்கோடு பெட்டியில் இடுங்கள் அல்லது புதிய பொருளைச் சேர்க்கவும்.' },
   receive: { en: 'Receive', ms: 'Terima', zh: '入库', ta: 'பெறு' }, use: { en: 'Use', ms: 'Guna', zh: '出库', ta: 'பயன்படுத்து' },
   count: { en: 'Count', ms: 'Kira', zh: '盘点', ta: 'எண்ணு' }, transfer: { en: 'Transfer', ms: 'Pindah', zh: '调拨', ta: 'இடமாற்று' },
   action: { en: 'Action', ms: 'Tindakan', zh: '操作', ta: 'செயல்' }, qty: { en: 'Quantity', ms: 'Kuantiti', zh: '数量', ta: 'அளவு' },
@@ -30,7 +33,7 @@ const S = {
 } satisfies Record<string, Text>
 
 export interface StockItem {
-  id: string; item_key: string; name: string; uom: string; on_hand: string; reserved: string; available: string; reorder_point: string | null; reorder_qty: string | null
+  id: string; item_key: string; barcode: string | null; name: string; uom: string; on_hand: string; reserved: string; available: string; reorder_point: string | null; reorder_qty: string | null
   lots: Lot[]
   open_po: { id: string; doc_no: string; status: string; expected_on: string | null } | null
   suggestion: { qty: string; offer: { vendor_id: string; vendor: string; packs: number; pack_label: string; pack_price: string; lead_days: number } | null } | null
@@ -39,7 +42,7 @@ interface Lot { location_id: string; location: string; batch: string; expires_on
 interface Place { id: string; name: string }
 interface Overview { locations: Place[]; today: string; items: StockItem[]; known_keys: { item_key: string; uom: string }[]; vendors: { id: string; name: string }[] }
 const n = (x: string | null | undefined) => (x == null ? '' : String(Number(x)))
-const blank = { item_key: '', name: '', uom: 'pcs', reorder_point: '', reorder_qty: '' }
+const blank = { item_key: '', name: '', uom: 'pcs', reorder_point: '', reorder_qty: '', barcode: '' }
 
 export function StockView({ owner }: { owner: boolean }) {
   useLang()
@@ -47,12 +50,16 @@ export function StockView({ owner }: { owner: boolean }) {
   const toast = useToast()
   const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
   const [f, setF] = useState(blank)
+  const [code, setCode] = useState('')
+  const shown = (s.data?.items ?? []).filter(x => !code || x.barcode === code || x.item_key === code)
   const field = (k: keyof typeof blank, label: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="grid gap-1 text-sm"><span>{label}</span><input className="input w-40" value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} {...extra} /></label>)
   return (
     <>
       <PageHeader title={t(S.title)} />
-      <form className="card mb-4 flex flex-wrap items-end gap-2" aria-label={t(S.add)} onSubmit={e => { e.preventDefault(); void go(api('POST', '/stock/items', { ...f, reorder_point: f.reorder_point || null, reorder_qty: f.reorder_qty || null }).then(() => setF(blank))) }}>
+      <Scan onCode={c => { setCode(c); if (c && !s.data?.items.some(x => x.barcode === c || x.item_key === c)) setF(v => ({ ...v, barcode: c })) }} />
+      {code && s.data && shown.length === 0 && <p role="status" className="mb-4 text-sm">{t(S.unknown)}</p>}
+      <form className="card mb-4 flex flex-wrap items-end gap-2" aria-label={t(S.add)} onSubmit={e => { e.preventDefault(); void go(api('POST', '/stock/items', { ...f, reorder_point: f.reorder_point || null, reorder_qty: f.reorder_qty || null, barcode: f.barcode || null }).then(() => setF(blank))) }}>
         {field('item_key', t(S.key), { required: true, list: 'stock-keys', pattern: '[a-z][a-z0-9_]*', onChange: e => {
           const k = s.data?.known_keys.find(x => x.item_key === e.target.value)
           setF({ ...f, item_key: e.target.value, ...(k ? { uom: k.uom || f.uom, name: f.name || k.item_key.replace(/_/g, ' ') } : {}) })
@@ -60,6 +67,7 @@ export function StockView({ owner }: { owner: boolean }) {
         <datalist id="stock-keys">{s.data?.known_keys.map(k => <option key={k.item_key} value={k.item_key}>{k.uom}</option>)}</datalist>
         {field('name', t(S.name), { required: true, maxLength: 120 })}{field('uom', t(S.uom), { required: true, maxLength: 20 })}
         {field('reorder_point', t(S.point), { type: 'number', min: 0, step: 'any' })}{field('reorder_qty', t(S.rqty), { type: 'number', min: 0.001, step: 'any' })}
+        {field('barcode', t(S.barcode), { maxLength: 100 })}
         <button type="submit" className="btn">{t(S.add)}</button>
       </form>
       <form className="mb-4 flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); const form = e.currentTarget; void go(api('POST', '/stock/locations', { name: new FormData(form).get('name') }).then(() => form.reset())) }}>
@@ -67,7 +75,7 @@ export function StockView({ owner }: { owner: boolean }) {
         <button type="submit" className="btn">{t(S.save)}</button>
       </form>
       <Async s={s}>{s.data && (s.data.items.length === 0 ? <p className="text-muted">{t(S.none)}</p> :
-        <ul className="grid gap-3">{s.data.items.map(x => <Row key={x.id} x={x} vendors={s.data!.vendors} places={s.data!.locations} today={s.data!.today} owner={owner} go={go} />)}</ul>)}</Async>
+        <ul className="grid gap-3">{(shown.length ? shown : s.data.items).map(x => <Row key={x.id} x={x} vendors={s.data!.vendors} places={s.data!.locations} today={s.data!.today} owner={owner} go={go} />)}</ul>)}</Async>
     </>
   )
 }
@@ -111,6 +119,7 @@ function History({ id, uom, stamp }: { id: string; uom: string; stamp: string })
 function Row({ x, vendors, places, today, owner, go }: { x: StockItem; vendors: Overview['vendors']; places: Place[]; today: string; owner: boolean; go: (p: Promise<unknown>) => Promise<unknown> }) {
   const [point, setPoint] = useState(n(x.reorder_point))
   const [rqty, setRqty] = useState(n(x.reorder_qty))
+  const [barcode, setBarcode] = useState(x.barcode ?? '')
   const o = x.suggestion?.offer
   const [vendor, setVendor] = useState(o?.vendor_id ?? '')
   const [qty, setQty] = useState(n(x.suggestion?.qty))
@@ -128,8 +137,9 @@ function Row({ x, vendors, places, today, owner, go }: { x: StockItem; vendors: 
       </div>
       <Movements x={x} places={places} today={today} go={go} />
       <div className="flex flex-wrap items-end gap-2">
-        <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); void go(api('PUT', `/stock/items/${x.id}`, { name: x.name, reorder_point: point || null, reorder_qty: rqty || null })) }}>
-          {input(t(S.point), point, setPoint)}{input(t(S.rqty), rqty, setRqty)}<button type="submit" className="btn">{t(S.save)}</button></form>
+        <form className="flex items-end gap-2" onSubmit={e => { e.preventDefault(); void go(api('PUT', `/stock/items/${x.id}`, { name: x.name, reorder_point: point || null, reorder_qty: rqty || null, barcode: barcode || null })) }}>
+          {input(t(S.point), point, setPoint)}{input(t(S.rqty), rqty, setRqty)}
+          <label className="grid gap-1 text-sm"><span>{t(S.barcode)}</span><input className="input w-40" maxLength={100} value={barcode} onChange={e => setBarcode(e.target.value)} /></label><button type="submit" className="btn">{t(S.save)}</button></form>
       </div>
       {x.suggestion && <div className="grid gap-2 border-t pt-2">
         <p className="font-semibold">{t(S.low)}: {n(x.suggestion.qty)} {x.uom}</p>

@@ -52,7 +52,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Stock ledger with places, batches and expiry (5)
 - [x] Stock reservation on approval (5)
 - [x] BOM material deduction (5)
-- [ ] Barcode scan (5)
+- [x] Barcode scan (5)
 - [ ] Production stages with QC (5)
 - [ ] Capacity scheduling (5)
 - [ ] Demand forecast (8)

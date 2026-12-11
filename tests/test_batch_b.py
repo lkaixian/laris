@@ -134,3 +134,12 @@ def test_starting_the_job_takes_the_materials_once_oldest_first(env):
     assert D(stock(e, box)["on_hand"]) == 0
     got = {m["uom"]: (m["state"], D(m["qty"]), D(m["short"])) for m in e.c.get(f"/api/stock/jobs/{job}", headers=e.S).json()}
     assert got == {"kg": ("used", D("0.5"), D(0)), "pcs": ("used", D(10), D(10))}
+
+
+def test_barcode_is_saved_unique_and_camera_allowed(env):
+    e = env
+    a, b = new_item(e, barcode="955000111"), new_item(e, "other", "pcs")
+    assert stock(e, a)["barcode"] == "955000111"
+    r = e.c.put(f"/api/stock/items/{b}", json={"name": "other", "barcode": "955000111"}, headers=e.S)
+    assert r.status_code == 409, r.text
+    assert "camera=(self)" in e.c.get("/health").headers["permissions-policy"]

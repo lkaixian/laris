@@ -216,3 +216,41 @@ def proof_photo(proof_id: UUID, ctx: Ctx = Depends(read_ctx)):
     if not p:
         raise ApiError(404, "not_found", "photo not found")
     return Response(bytes(p["photo"]), media_type=p["mime"], headers={"Content-Disposition": "inline"})
+
+
+class ReturnIn(BaseModel, extra="forbid"):
+    kind: Literal["return", "rework"]
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class CloseIn(BaseModel, extra="forbid"):
+    resolution: str = Field(min_length=1, max_length=500)
+
+
+@r.get("/jobs/{job_id}/returns")
+def returns_of(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    _own_job(ctx, job_id)
+    return reply(ctx, ctx.conn.execute("select id, kind, reason, resolution, closed_at, created_at from job_returns where tenant_id=%s and job_id=%s order by created_at, id",
+                                       (ctx.tenant_id, job_id)).fetchall())
+
+
+@r.post("/jobs/{job_id}/returns")
+def add_return(job_id: UUID, body: ReturnIn, ctx: Ctx = Depends(write_ctx)):
+    """Record a return or rework. Money is not touched: a refund is a credit note, as before."""
+    require_perm(ctx, "manage_contacts")
+    _own_job(ctx, job_id)
+    rid = ctx.conn.execute("insert into job_returns(tenant_id, job_id, kind, reason, created_by) values (%s,%s,%s,%s,%s) returning id",
+                           (ctx.tenant_id, job_id, body.kind, body.reason, ctx.user_id)).fetchone()["id"]
+    audit(ctx, "jobs", job_id, f"{body.kind} recorded")
+    return reply(ctx, {"id": rid}, 201)
+
+
+@r.post("/returns/{return_id}/close")
+def close_return(return_id: UUID, body: CloseIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    row = ctx.conn.execute("update job_returns set resolution=%s, closed_at=now() where id=%s and tenant_id=%s and closed_at is null returning job_id",
+                           (body.resolution, return_id, ctx.tenant_id)).fetchone()
+    if not row:
+        raise ApiError(404, "not_found", "no open return with that id")
+    audit(ctx, "jobs", row["job_id"], "return or rework closed")
+    return reply(ctx, {"closed": True})

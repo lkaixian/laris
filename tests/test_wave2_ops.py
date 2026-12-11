@@ -102,3 +102,13 @@ def test_delivery_proof_photo_and_place(env):
     p = e.c.get(f"/api/jobs/{j}/proofs", headers=e.O).json()[0]
     assert p["lat"] == "1.485000" and e.c.get(f"/api/delivery-proofs/{p['id']}/photo", headers=e.O).content == JPEG
     err(e.c.get(f"/api/delivery-proofs/{p['id']}/photo", headers=e.S), 403, "permission_required")
+
+
+def test_return_is_recorded_and_closed_once(env):
+    from test_chain_api import hand_job
+    e = env
+    j = hand_job(e, "10.00")
+    rid = e.c.post(f"/api/jobs/{j}/returns", json={"kind": "rework", "reason": "wrong colour"}, headers=e.S).json()["id"]
+    assert e.c.post(f"/api/returns/{rid}/close", json={"resolution": "reprinted"}, headers=e.S).status_code == 200
+    err(e.c.post(f"/api/returns/{rid}/close", json={"resolution": "again"}, headers=e.S), 404, "not_found")
+    assert e.c.get(f"/api/jobs/{j}/returns", headers=e.O).json()[0]["resolution"] == "reprinted"

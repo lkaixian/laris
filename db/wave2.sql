@@ -98,3 +98,22 @@ ALTER TABLE delivery_proofs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE delivery_proofs FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON delivery_proofs;
 CREATE POLICY tenant_scope ON delivery_proofs USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- Goods that came back or work that had to be done again, against an order. Closed with what was done about it.
+CREATE TABLE IF NOT EXISTS job_returns (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  job_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('return','rework')),
+  reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+  resolution text CHECK (length(resolution) <= 500),
+  closed_at timestamptz,
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id)
+);
+CREATE INDEX IF NOT EXISTS job_returns_idx ON job_returns (tenant_id, job_id);
+ALTER TABLE job_returns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE job_returns FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON job_returns;
+CREATE POLICY tenant_scope ON job_returns USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));

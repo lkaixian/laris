@@ -71,3 +71,35 @@ export function DeliveryProof({ jobId, orders }: { jobId: string; orders: { id: 
     </section>
   )
 }
+
+const R = {
+  h: { en: 'Returns and rework', ms: 'Pulangan dan kerja semula', zh: '退货与返工', ta: 'திருப்பல், மறுவேலை' },
+  return: { en: 'Return', ms: 'Pulangan', zh: '退货', ta: 'திருப்பல்' }, rework: { en: 'Rework', ms: 'Kerja semula', zh: '返工', ta: 'மறுவேலை' },
+  why: { en: 'What went wrong', ms: 'Apa yang tidak kena', zh: '问题描述', ta: 'என்ன தவறு' }, add: { en: 'Record', ms: 'Rekod', zh: '记录', ta: 'பதிவு செய்' },
+  close: { en: 'Close', ms: 'Tutup', zh: '结案', ta: 'மூடு' }, fix: { en: 'What was done about it?', ms: 'Apa tindakan yang diambil?', zh: '如何处理的？', ta: 'என்ன நடவடிக்கை எடுக்கப்பட்டது?' },
+  money: { en: 'A refund is still a credit note.', ms: 'Bayaran balik masih melalui nota kredit.', zh: '退款仍需开具贷项通知单。', ta: 'பணத்தைத் திருப்ப கடன் குறிப்பு தேவை.' },
+} satisfies Record<string, Text>
+
+export function JobReturns({ jobId }: { jobId: string }) {
+  useLang()
+  const s = useFetch<{ id: string; kind: 'return' | 'rework'; reason: string; resolution: string | null; closed_at: string | null }[]>(`/jobs/${jobId}/returns`)
+  const toast = useToast()
+  const [kind, setKind] = useState<'return' | 'rework'>('return')
+  const [reason, setReason] = useState('')
+  const may = can('manage_contacts')
+  if (MOCK) return null
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(x => toast(msg(x)))
+  return (
+    <section className="card mb-4 grid gap-2" aria-label={t(R.h)}>
+      <h2 className="text-lg font-semibold">{t(R.h)}</h2>
+      <p className="text-sm text-muted">{t(R.money)}</p>
+      <ul className="grid gap-1 text-sm">{s.data?.map(x => <li key={x.id} className="flex flex-wrap items-center gap-2"><span className="badge">{t(R[x.kind])}</span><span>{x.reason}</span>
+        {x.closed_at ? <span className="text-muted">{x.resolution}</span> : may && <button type="button" className="btn btn-sm" onClick={() => { const resolution = window.prompt(t(R.fix))?.trim(); if (resolution) void go(api('POST', `/returns/${x.id}/close`, { resolution })) }}>{t(R.close)}</button>}</li>)}</ul>
+      {may && <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/jobs/${jobId}/returns`, { kind, reason }).then(() => setReason(''))) }}>
+        <select className="input" aria-label={t(R.h)} value={kind} onChange={e => setKind(e.target.value as 'return' | 'rework')}><option value="return">{t(R.return)}</option><option value="rework">{t(R.rework)}</option></select>
+        <input className="input min-w-0 flex-1" required maxLength={500} aria-label={t(R.why)} placeholder={t(R.why)} value={reason} onChange={e => setReason(e.target.value)} />
+        <button type="submit" className="btn">{t(R.add)}</button>
+      </form>}
+    </section>
+  )
+}

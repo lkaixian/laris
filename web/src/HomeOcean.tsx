@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Me } from './api'
 import { can, canUpload } from './api'
@@ -26,6 +27,8 @@ const X = {
   need: { en: (n: number) => `${n} ${n === 1 ? 'thing needs' : 'things need'} your attention`, ms: (n: number) => `${n} perkara perlu perhatian anda`, zh: (n: number) => `${n} 件事需要您处理`, ta: (n: number) => `${n} விஷயங்களுக்கு உங்கள் கவனம் தேவை` },
   clear: { en: 'Nothing needs your attention', ms: 'Tiada yang perlukan perhatian anda', zh: '没有需要处理的事项', ta: 'கவனம் தேவையான எதுவும் இல்லை' },
   activity: { en: 'Activity log', ms: 'Log aktiviti', zh: '活动记录', ta: 'செயல்பாட்டுப் பதிவு' }, upload: { en: 'Upload quote', ms: 'Muat naik sebut harga', zh: '上传报价', ta: 'மேற்கோளைப் பதிவேற்று' },
+  quotesN: { en: 'quotes', ms: 'sebut harga', zh: '份报价', ta: 'மேற்கோள்கள்' },
+  jobsDone: { en: 'jobs done', ms: 'kerja siap', zh: '工作完成', ta: 'முடிந்த வேலைகள்' }, ofAll: { en: 'of all jobs', ms: 'daripada semua kerja', zh: '占全部工作', ta: 'அனைத்து வேலைகளில்' },
   recentQuotes: { en: 'Recent quotes', ms: 'Sebut harga terkini', zh: '最近的报价', ta: 'சமீபத்திய மேற்கோள்கள்' }, recentNote: { en: 'The latest documents and what each is worth', ms: 'Dokumen terkini dan nilainya', zh: '最新单据及其金额', ta: 'சமீபத்திய ஆவணங்களும் அவற்றின் மதிப்பும்' },
   noQuotes: { en: 'No quotes yet. Upload one or ask a customer to send an enquiry.', ms: 'Belum ada sebut harga. Muat naik satu atau minta pelanggan menghantar pertanyaan.', zh: '暂无报价。上传一份，或请客户发来询价。', ta: 'இன்னும் மேற்கோள்கள் இல்லை.' },
   contactsT: { en: 'Contacts', ms: 'Kenalan', zh: '联系人', ta: 'தொடர்புகள்' }, contactsNote: { en: 'Who you deal with', ms: 'Siapa yang anda berurusan', zh: '您的往来对象', ta: 'நீங்கள் யாருடன் தொடர்பு' },
@@ -84,12 +87,26 @@ function Quick({ href, icon, title, sub }: { href: string; icon: IconName; title
   return <a href={href} className="oc-q"><span className="oc-chip" aria-hidden="true"><Icon name={icon} className="size-4" /></span><span><strong>{title}</strong><small>{sub}</small></span></a>
 }
 
+function Ring({ fraction, size = 126, center, sub }: { fraction: number; size?: number; center: string; sub: string }) {
+  const stroke = 13, r = (size - stroke) / 2, C = 2 * Math.PI * r, f = Math.min(1, Math.max(0, fraction))
+  return (
+    <div className="oc-ring" style={{ width: size, height: size }} role="img" aria-label={`${center} ${sub}`}>
+      <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(0 40 70 / 0.14)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1ebfeb" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - f)} />
+      </svg>
+      <div><strong>{center}</strong><small>{sub}</small></div>
+    </div>
+  )
+}
+
 export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?: ReactNode }) {
   const l = locale()
+  const [range, setRange] = useState(6)
   const need = d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0)
   const first = (me.name || '').split(' ')[0]
   const today = new Date().toLocaleDateString(l, { weekday: 'long', month: 'long', day: 'numeric' })
-  const docs = d.recent_documents.slice(0, 6).reverse().map(x => ({ id: x.id, label: x.doc_no ?? x.party.name, v: Number(x.total ?? 0) || 0 }))
+  const docs = d.recent_documents.slice(0, range).reverse().map(x => ({ id: x.id, label: x.doc_no ?? x.party.name, v: Number(x.total ?? 0) || 0 }))
   const top = Math.max(1, ...docs.map(x => x.v))
   const nice = (v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}K` : String(Math.round(v)))
   const jobsAll = d.jobs.todo + d.jobs.doing + d.jobs.done
@@ -97,8 +114,6 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
   const speed = d.quote_speed?.median_minutes
   const speedText = speed == null ? '-' : speed < 60 ? `${Math.round(speed)}m` : `${Math.round(speed / 6) / 10}h`
   const contactsTotal = d.contacts.customers + d.contacts.suppliers + d.contacts.contractors
-  const needParts = [{ n: t(X.review), v: d.needs_review, c: BLUE, h: '#/tracker/review' }, { n: t(X.replies), v: d.customer_replies.length, c: ORANGE, h: '#/tracker' },
-    { n: t(X.follow), v: d.followups_pending ?? 0, c: GREEN, h: '#/followups' }, { n: t(X.overdue), v: d.jobs_overdue ?? 0, c: GOLD, h: '#/jobs?overdue' }]
   return (
     <div className="oc">
       <div className="oc-head">
@@ -112,7 +127,10 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
       <div className="oc-row-2">
         <section className="oc-card" aria-label={t(X.recentQuotes)}>
           <div className="oc-card-top"><div><h2>{t(X.recentQuotes)}</h2><p className="oc-sub">{t(X.recentNote)}</p></div>
-            <a href="#/tracker" className="oc-pill oc-pill-dark" style={{ minHeight: 32, padding: '0 14px' }}>{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a></div>
+            <div className="oc-tools">
+              <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>
+              <a href="#/tracker" className="oc-pill oc-pill-dark"><Icon name="plus" className="size-3.5" />{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
+            </div></div>
           {docs.length === 0 ? <p className="oc-empty">{t(X.noQuotes)}</p> : (
             <div className="oc-bars" role="list" aria-label={t(X.recentQuotes)}>
               <div className="oc-yaxis" aria-hidden="true"><span>{nice(top)}</span><span>{nice(top / 2)}</span><span>0</span></div>
@@ -163,8 +181,12 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
         </section>
         <section className="oc-card" aria-label={t(X.needsT)}>
           <h2>{t(X.needsT)}</h2><p className="oc-sub">{t(X.needsN)}</p>
-          <Donut size={118} stroke={15} parts={needParts.map(p => ({ v: p.v, c: p.c }))} center={String(need)} sub={t(X.items)} />
-          <div className="oc-legend">{needParts.map(p => <a key={p.n} href={p.h} style={{ ['--c' as string]: p.c, textDecoration: 'none', color: 'inherit' }}>{p.n}<b style={{ marginLeft: 'auto' }}>{p.v}</b></a>)}</div>
+          <Ring fraction={jobsAll ? d.jobs.done / jobsAll : 0} center={`${jobsAll ? Math.round((d.jobs.done / jobsAll) * 100) : 0}%`} sub={t(X.ofAll)} />
+          <div className="oc-minis">
+            <a href="#/tracker/review" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.needs_review}</strong><small>{t(X.review)}</small></a>
+            <a href="#/followups" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.followups_pending ?? 0}</strong><small>{t(X.follow)}</small></a>
+            <a href="#/jobs?overdue" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.jobs_overdue ?? 0}</strong><small>{t(X.overdue)}</small></a>
+          </div>
         </section>
         <section className="oc-card" aria-label={t(X.askedT)}>
           <h2>{t(X.askedT)}</h2><p className="oc-sub">{t(X.askedN)}</p>

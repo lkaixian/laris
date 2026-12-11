@@ -32,3 +32,21 @@ def test_a_failed_call_is_counted_as_failed(env):
     assert e.c.post("/api/assistant", json={"message": MSG}, headers=e.S).status_code == 200  # the Assistant falls back to keywords
     a = e.c.get("/api/ai/activity", headers=e.O).json()
     assert a["totals"]["calls"] == 1 and a["totals"]["failed"] == 1
+
+
+def test_the_list_can_be_filtered_and_paged_while_the_totals_stay_whole(env):
+    e = env
+    for _ in range(3):
+        ask(e, e.O)
+    e.ai.fail = True
+    ask(e, e.O)
+    get = lambda **q: e.c.get("/api/ai/activity", params=q, headers=e.O).json()  # noqa: E731
+    whole = get()
+    assert whole["totals"]["calls"] == 4 and len(whole["recent"]) == 4 and whole["more"] is False
+    bad = get(failed="true")
+    assert len(bad["recent"]) == 1 and not bad["recent"][0]["ok"] and bad["totals"]["calls"] == 4  # the totals do not shrink with the filter
+    assert len(get(kind="assistant")["recent"]) == 4 and get(kind="enquiry")["recent"] == []
+    p1, p2 = get(limit=3), get(limit=3, offset=3)
+    assert len(p1["recent"]) == 3 and p1["more"] is True and len(p2["recent"]) == 1 and p2["more"] is False
+    assert not {x["at"] for x in p1["recent"]} & {x["at"] for x in p2["recent"]} or len({x["at"] for x in whole["recent"]}) < 4  # pages do not repeat rows
+    assert e.c.get("/api/ai/activity", params={"limit": 5000}, headers=e.O).status_code == 422

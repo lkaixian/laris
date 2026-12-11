@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Async, useFetch } from './ui'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -8,7 +9,7 @@ interface Call { at: string; kind: string; provider: 'ilmu' | 'custom'; ok: bool
 interface Activity {
   scope: 'all' | 'own'; days: number
   totals: { calls: number; failed: number; median_ms: number; masked: Record<string, number> }
-  by_kind: Record<string, number>; recent: Call[]
+  by_kind: Record<string, number>; recent: Call[]; more?: boolean
 }
 
 const S = {
@@ -21,6 +22,8 @@ const S = {
   when: { en: 'When', ms: 'Bila', zh: '时间', ta: 'எப்போது' }, what: { en: 'What', ms: 'Apa', zh: '内容', ta: 'என்ன' }, who: { en: 'Who', ms: 'Siapa', zh: '人员', ta: 'யார்' }, result: { en: 'Result', ms: 'Hasil', zh: '结果', ta: 'முடிவு' },
   ok: { en: 'Answered', ms: 'Dijawab', zh: '已回答', ta: 'பதிலளிக்கப்பட்டது' }, bad: { en: 'Failed', ms: 'Gagal', zh: '失败', ta: 'தோல்வி' }, none: { en: 'none', ms: 'tiada', zh: '无', ta: 'எதுவுமில்லை' },
   auto: { en: 'Customer chat', ms: 'Sembang pelanggan', zh: '客户聊天', ta: 'வாடிக்கையாளர் அரட்டை' }, tool: { en: 'AI tool key', ms: 'Kunci alat AI', zh: 'AI 工具密钥', ta: 'AI கருவி விசை' },
+  allKinds: { en: 'All kinds', ms: 'Semua jenis', zh: '所有类型', ta: 'எல்லா வகைகளும்' }, onlyFailed: { en: 'Failed only', ms: 'Gagal sahaja', zh: '只看失败', ta: 'தோல்வியடைந்தவை மட்டும்' },
+  showMore: { en: 'Show more', ms: 'Tunjuk lagi', zh: '显示更多', ta: 'மேலும் காட்டு' }, noMatch: { en: 'No calls match this filter.', ms: 'Tiada panggilan sepadan dengan penapis ini.', zh: '没有符合此筛选的调用。', ta: 'இந்த வடிகட்டிக்குப் பொருந்தும் அழைப்புகள் இல்லை.' },
   emptyT: { en: 'No AI calls yet', ms: 'Belum ada panggilan AI', zh: '还没有 AI 调用', ta: 'இன்னும் AI அழைப்புகள் இல்லை' },
   emptyH: { en: 'A row appears here each time the AI reads a message, a document or a question.', ms: 'Satu baris muncul di sini setiap kali AI membaca mesej, dokumen atau soalan.', zh: '每当 AI 读取一条消息、一份文件或一个问题时，这里就会出现一行。', ta: 'AI ஒரு செய்தி, ஆவணம் அல்லது கேள்வியைப் படிக்கும் ஒவ்வொரு முறையும் இங்கே ஒரு வரி தோன்றும்.' },
 } satisfies Record<string, Text>
@@ -69,7 +72,10 @@ export function UsageBars() {
 
 export function AiActivity() {
   const [lang] = useLang()
-  const s = useFetch<Activity>('/ai/activity')
+  const [kind, setKind] = useState('')
+  const [failedOnly, setFailedOnly] = useState(false)
+  const [limit, setLimit] = useState(100)
+  const s = useFetch<Activity>(`/ai/activity?limit=${limit}${kind ? `&kind=${encodeURIComponent(kind)}` : ''}${failedOnly ? '&failed=true' : ''}`)
   const hide = (m: Record<string, number>) => Object.entries(m).map(([k, n]) => `${n} ${k in MASK ? t(MASK[k], lang) : k.toLowerCase()}`).join(', ') || t(S.none, lang)
   const d = s.data
   return (
@@ -86,6 +92,15 @@ export function AiActivity() {
               <div key={k.en} className="rounded-ui bg-tint p-3"><dt className="text-sm text-muted">{t(k, lang)}</dt><dd className="text-md font-semibold">{v}</dd></div>
             ))}
           </dl>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm"><span className="sr-only">{t(S.what, lang)}</span>
+              <select className="input" value={kind} onChange={e => { setKind(e.target.value); setLimit(100) }}>
+                <option value="">{t(S.allKinds, lang)}</option>
+                {Object.keys(d.by_kind).map(k => <option key={k} value={k}>{k in KIND ? t(KIND[k], lang) : k}</option>)}
+              </select></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={failedOnly} onChange={e => { setFailedOnly(e.target.checked); setLimit(100) }} />{t(S.onlyFailed, lang)}</label>
+          </div>
+          {d.recent.length === 0 && <p className="text-sm text-muted">{t(S.noMatch, lang)}</p>}
           <div className="scroll-table" tabIndex={0} role="region" aria-label={t(S.title, lang)}>
             <table className="w-full min-w-[34rem] text-left text-sm">
               <thead><tr className="text-muted">
@@ -105,6 +120,7 @@ export function AiActivity() {
               </tbody>
             </table>
           </div>
+          {d.more && <div><button type="button" className="btn" onClick={() => setLimit(l => l + 100)}>{t(S.showMore, lang)}</button></div>}
         </>)}
       </Async>
     </section>

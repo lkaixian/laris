@@ -312,3 +312,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 ## Wave 2 (LARIS 2.0)
 - `GET /api/accounting/sst?from&to` (record_payments): `{from, to, months: [{month, taxable, not_taxed, sst, documents}], totals}`, invoice-date basis, credit notes negative.
 - `GET /api/insights/staff?days=30` (owner): `{days, people: [{id, name, done, done_with_due, on_time, open, overdue}]}`.
+- `GET /api/insights/health` (view_business_report + view_revenue): `{score|null, parts: {collections, on_time, quotes_won, sales_trend}}`.

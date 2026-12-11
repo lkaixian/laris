@@ -130,6 +130,7 @@ REQ = {
     ("POST", "/api/purchases/{pid}/decide"): {"params": {"approve": "true"}},
     ("POST", "/api/suppliers-demo"): {},
     ("POST", "/api/receivables/reminders/run"): {},
+    ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},
     ("PUT", "/api/settings/payment-reminders"): {"json": {"enabled": True}},
     ("PUT", "/api/settings/duitnow"): {"json": {"proxy_type": "mobile", "proxy_value": "0123456789"}},
     ("PUT", "/api/settings/einvoice"): {"json": {"tin": "C1234567890", "msic": "47911", "state": "01", "postcode": "81100", "city": "Johor Bahru"}},

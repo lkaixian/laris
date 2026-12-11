@@ -23,3 +23,14 @@ def test_health_score(env):
     hand_job(e, "50.00")
     assert "score" in e.c.get("/api/insights/health", headers=e.O).json()
     err(e.c.get("/api/insights/health", headers=e.S), 403, "permission_required")
+
+
+def test_won_lost_reason_is_recorded_and_counted(env):
+    from test_chain_api import quote_job
+    e = env
+    j = quote_job(e)
+    doc = e.sql("select quote_id from jobs where id=%s", (j,))[0]["quote_id"]
+    assert e.c.put(f"/api/documents/{doc}/outcome-reason", json={"category": "price"}, headers=e.O).status_code == 200
+    assert e.c.put(f"/api/documents/{doc}/outcome-reason", json={"category": "quality"}, headers=e.O).status_code == 422
+    line = e.c.get("/api/insights/outcomes", headers=e.O).json()["summary"]
+    assert [(x["category"], x["won"], x["lost"]) for x in line] == [("price", 1, 0)]

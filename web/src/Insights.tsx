@@ -1,5 +1,6 @@
-import { MOCK, can } from './api'
-import { Async, PageHeader, useFetch } from './ui'
+import { MOCK, api, can } from './api'
+import { Async, PageHeader, msg, rm, useFetch } from './ui'
+import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -17,7 +18,15 @@ const S = {
   quotes_won: { en: 'Quotes won', ms: 'Sebut harga berjaya', zh: '报价成交', ta: 'வென்ற விலைப்புள்ளிகள்' },
   sales_trend: { en: 'Sales against the 30 days before', ms: 'Jualan berbanding 30 hari sebelumnya', zh: '销售对比前 30 天', ta: 'முந்தைய 30 நாளுடன் விற்பனை' },
   noData: { en: 'Not enough records yet', ms: 'Rekod belum mencukupi', zh: '记录还不够', ta: 'போதிய பதிவுகள் இல்லை' },
+  wl: { en: 'Won and lost quotes, last 90 days', ms: 'Sebut harga menang dan kalah, 90 hari lepas', zh: '成交与流失报价（最近 90 天）', ta: 'வென்ற, இழந்த விலைப்புள்ளிகள் (90 நாள்)' },
+  reason: { en: 'Reason', ms: 'Sebab', zh: '原因', ta: 'காரணம்' }, won: { en: 'Won', ms: 'Menang', zh: '成交', ta: 'வென்றது' }, lost: { en: 'Lost', ms: 'Kalah', zh: '流失', ta: 'இழந்தது' },
+  quote: { en: 'Quote', ms: 'Sebut harga', zh: '报价单', ta: 'விலைப்புள்ளி' }, who: { en: 'Customer', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்' },
+  none: { en: 'Not recorded', ms: 'Tidak direkodkan', zh: '未记录', ta: 'பதிவு இல்லை' }, price: { en: 'Price', ms: 'Harga', zh: '价格', ta: 'விலை' }, timing: { en: 'Timing', ms: 'Masa', zh: '时间', ta: 'நேரம்' },
+  competitor: { en: 'Competitor', ms: 'Pesaing', zh: '竞争对手', ta: 'போட்டியாளர்' }, product: { en: 'Product or quality', ms: 'Produk atau mutu', zh: '产品或质量', ta: 'பொருள் / தரம்' },
+  relationship: { en: 'Relationship', ms: 'Hubungan', zh: '客户关系', ta: 'உறவு' }, no_reply: { en: 'No reply', ms: 'Tiada balasan', zh: '没有回复', ta: 'பதில் இல்லை' }, other: { en: 'Other', ms: 'Lain-lain', zh: '其他', ta: 'மற்றவை' },
 } satisfies Record<string, Text>
+const CATS = ['price', 'timing', 'competitor', 'product', 'relationship', 'no_reply', 'other'] as const
+type Cat = (typeof CATS)[number] | 'none'
 
 export function Table({ label, head, rows }: { label: string; head: string[]; rows: React.ReactNode[][] }) {
   return (
@@ -25,6 +34,24 @@ export function Table({ label, head, rows }: { label: string; head: string[]; ro
       <thead><tr>{head.map(h => <th key={h} scope="col" className="p-1 text-left">{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="p-1">{c}</td>)}</tr>)}</tbody>
     </table></div>
+  )
+}
+
+function WonLost() {
+  const s = useFetch<{ summary: { category: Cat; won: number; lost: number; won_value: string; lost_value: string }[]; quotes: { id: string; doc_no: string; customer: string | null; won: boolean; category: Cat | null }[] }>('/insights/outcomes')
+  const toast = useToast()
+  const set = (id: string, category: string) => void api('PUT', `/documents/${id}/outcome-reason`, { category }).then(s.reload).catch(e => toast(msg(e)))
+  return (
+    <section className="card mb-4 grid gap-3" aria-label={t(S.wl)}>
+      <h2 className="text-lg font-semibold">{t(S.wl)}</h2>
+      <Async s={s} shape="table">{s.data && <>
+        <Table label={t(S.wl)} head={[t(S.reason), t(S.won), t(S.lost)]} rows={s.data.summary.map(x => [t(S[x.category]), `${x.won} · ${rm(x.won_value)}`, `${x.lost} · ${rm(x.lost_value)}`])} />
+        <Table label={t(S.quote)} head={[t(S.quote), t(S.who), t(S.won) + ' / ' + t(S.lost), t(S.reason)]} rows={s.data.quotes.map(q => [
+          <a className="link" href={`#/doc/${q.id}`}>{q.doc_no}</a>, q.customer ?? '', q.won ? t(S.won) : t(S.lost),
+          <select className="input" aria-label={`${t(S.reason)} ${q.doc_no}`} value={q.category ?? ''} onChange={e => set(q.id, e.target.value)}>
+            <option value="" disabled>{t(S.none)}</option>{CATS.map(c => <option key={c} value={c}>{t(S[c])}</option>)}</select>])} />
+      </>}</Async>
+    </section>
   )
 }
 
@@ -59,6 +86,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
       <PageHeader title={t(S.title)} description={t(S.desc)} />
       {MOCK ? <p className="card text-muted">{t(S.demo)}</p> : <>
         {can('view_business_report') && can('view_revenue') && <Health />}
+        {can('manage_followups') && <WonLost />}
         {owner && <Staff />}
       </>}
     </>

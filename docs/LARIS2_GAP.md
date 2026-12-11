@@ -19,7 +19,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 ### Wave 2: small features
 - [x] SST period report (7)
 - [x] Staff performance (10); business health score (11)
-- [ ] Won/lost reason categories and report (3)
+- [x] Won/lost reason categories and report (3)
 - [ ] Customer profile: sales value, order frequency, payment behaviour (3)
 - [ ] Repeat-order reminders, quiet-customer list, lead scoring, upsell suggestions, referral field (3)
 - [ ] Licence and permit renewal reminders (7)

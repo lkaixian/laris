@@ -11,3 +11,14 @@ def health_score(*, outstanding, overdue, done_with_due: int, on_time: int, quot
     }
     have = [v for v in parts.values() if v is not None]
     return {"score": round(sum(have) / len(have) * 100) if have else None, "parts": {k: None if v is None else round(v * 100) for k, v in parts.items()}}
+
+
+def outcome_summary(rows: list[dict]) -> list[dict]:
+    """rows: {won, category (None = not recorded), value} -> one line per category: won and lost counts and values, most lost first."""
+    out: dict = {}
+    for r in rows:
+        c = out.setdefault(r["category"] or "none", {"won": 0, "lost": 0, "won_value": 0, "lost_value": 0})
+        k = "won" if r["won"] else "lost"
+        c[k] += 1
+        c[k + "_value"] += r["value"]
+    return sorted(({"category": k, **v} for k, v in out.items()), key=lambda x: (-x["lost"], -x["won"], x["category"]))

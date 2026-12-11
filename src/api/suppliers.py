@@ -5,6 +5,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -900,9 +901,9 @@ def nudges(ctx: Ctx = Depends(read_ctx)):
 
 
 @r.post("/suppliers-demo", status_code=201)
-def load_demo(ctx: Ctx = Depends(write_ctx)):
-    """Owner: load the synthetic demo suppliers, offers and contracts (once)."""
+def load_demo(set: Literal["default", "johor"] = Query("default"), ctx: Ctx = Depends(write_ctx)):
+    """Owner: load the synthetic demo suppliers, offers and contracts (once). set=johor loads Johor-only signage suppliers and customers instead."""
     require_owner(ctx)
-    ctx.conn.execute("select seed_supplier_demo(%s)", (ctx.tenant_id,))
-    audit(ctx, "tenants", ctx.tenant_id, "demo suppliers loaded")
+    ctx.conn.execute("select seed_johor_demo(%s)" if set == "johor" else "select seed_supplier_demo(%s)", (ctx.tenant_id,))
+    audit(ctx, "tenants", ctx.tenant_id, "demo suppliers loaded" + (" (Johor)" if set == "johor" else ""))
     return out({"ok": True}, 201)

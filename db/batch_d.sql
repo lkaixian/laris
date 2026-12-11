@@ -77,6 +77,10 @@ DROP TRIGGER IF EXISTS document_lines_signoffs ON document_lines;
 CREATE TRIGGER document_lines_signoffs AFTER INSERT OR DELETE OR UPDATE OF qty, unit_price, discount_pct, description ON document_lines
   FOR EACH ROW EXECUTE FUNCTION signoffs_reset();
 
+-- Scheduled PDF report to the owner by email: off until the owner picks weekly or monthly.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS report_pdf_every text CHECK (report_pdf_every IN ('weekly','monthly'));
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS report_pdf_sent_for date;   -- last day of the period already sent
+
 DO $$
 DECLARE t text;
 BEGIN

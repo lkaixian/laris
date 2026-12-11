@@ -65,3 +65,26 @@ export function Approvals() {
     </section>
   )
 }
+
+const P = {
+  h: T('Report by email', 'Laporan melalui e-mel', '邮件报告', 'மின்னஞ்சல் அறிக்கை'),
+  hint: T('A PDF of sales, profit and money owed, sent to the owner\'s email after each week or month. Off unless you choose one.', 'PDF jualan, untung dan hutang pelanggan dihantar ke e-mel pemilik selepas setiap minggu atau bulan. Tutup melainkan anda pilih.', '每周或每月结束后，把销售、利润和应收款的 PDF 发到老板邮箱。默认关闭。', 'ஒவ்வொரு வாரம்/மாதம் முடிந்ததும் விற்பனை, லாபம், நிலுவை PDF உரிமையாளர் மின்னஞ்சலுக்கு. நீங்கள் தேர்ந்தெடுக்காவிட்டால் முடக்கம்.'),
+  every: T('Send', 'Hantar', '发送频率', 'அனுப்பு'), off: T('Off', 'Tutup', '关闭', 'முடக்கு'), weekly: T('Every week', 'Setiap minggu', '每周', 'வாரந்தோறும்'), monthly: T('Every month', 'Setiap bulan', '每月', 'மாதந்தோறும்'),
+}
+
+export function ReportSchedule() {
+  useLang()
+  const s = useFetch<{ every: string | null }>(!MOCK && getRole() === 'owner' ? '/settings/pdf-report' : null)
+  const a = useAction()
+  if (!s.data) return null
+  return (
+    <section className="card mt-4 grid gap-2" aria-label={t(P.h)}>
+      <h2 className="text-lg font-semibold">{t(P.h)}</h2><p className="text-muted text-sm">{t(P.hint)}</p>
+      <label className="grid gap-1 text-sm">{t(P.every)}
+        <select className="input" value={s.data.every ?? ''} disabled={a.busy} onChange={e => { const v = e.target.value || null; void a.run(async () => { await api('PUT', '/settings/pdf-report', { every: v }); s.reload() }) }}>
+          <option value="">{t(P.off)}</option><option value="weekly">{t(P.weekly)}</option><option value="monthly">{t(P.monthly)}</option>
+        </select></label>
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  )
+}

@@ -134,3 +134,29 @@ def test_service_worker_file_is_never_held_stale():
         return  # the web app is not built here
     r = asyncio.run(SPA(directory=DIST, html=True).get_response("sw.js", {"type": "http", "method": "GET", "headers": []}))
     assert r.headers["Cache-Control"] == "no-cache"
+
+
+def test_pdf_report_is_off_until_switched_on_and_goes_once_a_period(env, monkeypatch):
+    from src import db
+    from src.api import extras
+
+    class Noon(extras.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return super().now(tz).replace(hour=12)
+    monkeypatch.setattr(extras, "datetime", Noon)
+    e = env
+    assert extras.last_period("weekly", date(2026, 12, 11)) == (date(2026, 11, 30), date(2026, 12, 6))
+    assert extras.last_period("monthly", date(2026, 12, 11)) == (date(2026, 11, 1), date(2026, 11, 30))
+    e.sql("update users set email='boss@example.test' where id=%s", (e.owner,))
+    tid = e.sql("select tenant_id from users where id=%s", (e.owner,))[0]["tenant_id"]
+
+    def run():
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return extras.send_owner_report(c, tid, e.svc)
+    assert run() == 0 and e.svc.outbox == []
+    assert e.c.put("/api/settings/pdf-report", json={"every": "weekly"}, headers=e.S).status_code == 403
+    assert e.c.put("/api/settings/pdf-report", json={"every": "weekly"}, headers=e.O).status_code == 200
+    assert run() == 1 and run() == 0
+    assert e.svc.outbox[0][0] == "boss@example.test" and e.svc.attached[0][0]["content"].startswith(b"%PDF")
+    assert e.c.get("/api/reports/owner.pdf", headers=e.O).content.startswith(b"%PDF")

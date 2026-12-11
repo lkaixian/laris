@@ -58,6 +58,7 @@ REQ = {
     ("POST", "/api/documents/{doc_id}/signoff"): {},
     ("POST", "/api/approval-delegations"): {"json": {"to_user": ID, "starts_on": "2026-01-01", "ends_on": "2026-01-02"}},
     ("DELETE", "/api/approval-delegations/{did}"): {},
+    ("PUT", "/api/settings/pdf-report"): {"json": {"every": None}},
     ("POST", "/api/bank/preview"): {"files": {"file": ("s.csv", b"date,amount", "text/csv")}},
     ("POST", "/api/chain"): {"json": {"kind": "so", "customer_id": ID, "lines": [{"description": "x", "qty": 1, "unit_price": 1}]}},
     ("POST", "/api/chain/from-quote/{quote_id}"): {"json": {}},

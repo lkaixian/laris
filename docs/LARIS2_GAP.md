@@ -71,7 +71,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Expense capture by receipt photo (7)
 - [x] Multi-level approvals and delegation (10)
 - [x] Installable PWA with offline shell (10)
-- [ ] Scheduled PDF reports to the owner (11)
+- [x] Scheduled PDF reports to the owner (11)
 - [ ] Price list import wizard (12)
 - [ ] 10-minute setup wizard (13)
 - [ ] Practice sandbox with sample data (13)

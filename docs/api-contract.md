@@ -450,3 +450,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Installable app
 
 No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).
+
+## Scheduled PDF report
+
+`GET|PUT /api/settings/pdf-report {every: weekly|monthly|null}`, `GET /api/reports/owner.pdf?every=` (owner).

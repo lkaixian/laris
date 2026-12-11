@@ -1,14 +1,19 @@
 """Batch D, the rest: multi-level quote approval and delegation (db/batch_d.sql holds the rule itself, so every way of approving obeys it)."""
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import pipeline
+from .. import license as lic
+from .. import pipeline, quote_pdf, revenue
 from ..errors import ApiError
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, write_ctx
+from .deps import Ctx, Services, audit, guarded, read_ctx, reply, require_owner, write_ctx
+from .receivables import report as aging_report
+from .revenue import EXPENSES, ORDERS, PAYMENTS
 
 r = APIRouter(prefix="/api")
 
@@ -128,3 +133,69 @@ def undelegate(did: UUID, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "no such delegation")
     audit(ctx, "tenants", ctx.tenant_id, "approval delegation removed")
     return reply(ctx, {"deleted": True})
+
+
+# ---------------------------------------------------------------- scheduled PDF report to the owner
+def last_period(every: str, today: date) -> tuple[date, date]:
+    """The last whole week (Monday to Sunday) or calendar month before today."""
+    end = today - timedelta(days=today.weekday() + 1) if every == "weekly" else today.replace(day=1) - timedelta(days=1)
+    return (end - timedelta(days=6) if every == "weekly" else end.replace(day=1)), end
+
+
+def owner_report_pdf(c, tenant_id, every: str) -> tuple[bytes, str]:
+    start, end = last_period(every, pipeline.today_my())
+    s = revenue.summarise(c.execute(ORDERS, (tenant_id, tenant_id, tenant_id, start, end)).fetchall(), c.execute(PAYMENTS, (tenant_id, start, end)).fetchall(),
+                          c.execute(EXPENSES, (tenant_id, start, end)).fetchall(), start, end)
+    owed = aging_report(c, tenant_id)
+    name = c.execute("select coalesce(display_name, name) as n from tenants where id=%s", (tenant_id,)).fetchone()["n"]
+    rows = [[k, f"RM {v:,.2f}"] for k, v in (("Sales", s["sales"]), ("Cost of goods", s["goods"]), ("Gross profit (untung kasar)", s["gross"]),
+                                             ("Running costs", s["running"]), ("Net profit (untung bersih)", s["net"]), ("Money in", s["money_in"]),
+                                             ("Customers owe (invoiced)", owed["outstanding"]), ("of which overdue", owed["overdue"]))]
+    rows += [["Orders counted", s["orders_counted"]], ["Orders with no cost recorded", s["orders_without_cost"]]]
+    return quote_pdf.table_pdf(f"{name}: {every} report", f"{start:%d %b %Y} to {end:%d %b %Y}", ["Figure", "Amount"], rows, widths=[90 * 2.8346, 50 * 2.8346]), f"laris-report-{end}.pdf"
+
+
+def send_owner_report(c, tenant_id, svc=None) -> int:
+    """Scheduler step: once per period, from 8 am, to the owners' own email addresses, only when switched on."""
+    t = c.execute("select report_pdf_every as every, report_pdf_sent_for as sent from tenants where id=%s", (tenant_id,)).fetchone()
+    now = datetime.now(pipeline.MY)
+    if not t["every"] or now.hour < 8 or lic.status(c, tenant_id)["read_only"]:
+        return 0
+    end = last_period(t["every"], now.date())[1]
+    if t["sent"] == end:
+        return 0
+    to = [x["email"] for x in c.execute("select email from users where tenant_id=%s and role='owner' and active and email is not null", (tenant_id,)).fetchall()]
+    if not to:
+        return 0
+    pdf, filename = owner_report_pdf(c, tenant_id, t["every"])
+    svc, sent = svc or Services(), 0
+    for email in to:
+        sent += bool(svc.mail(email, "Your LARIS report", "Your report is attached.", attachments=[{"filename": filename, "content": pdf, "mime": "application/pdf"}]))
+    if sent:  # none went: tried again on the next pass
+        c.execute("update tenants set report_pdf_sent_for=%s where id=%s", (end, tenant_id))
+    return sent
+
+
+class ReportIn(BaseModel, extra="forbid"):
+    every: Literal["weekly", "monthly"] | None
+
+
+@r.get("/settings/pdf-report")
+def get_report(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, ctx.conn.execute("select report_pdf_every as every, report_pdf_sent_for as sent_for from tenants where id=%s", (ctx.tenant_id,)).fetchone())
+
+
+@r.put("/settings/pdf-report")
+def put_report(body: ReportIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set report_pdf_every=%s, report_pdf_sent_for=null where id=%s", (body.every, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"emailed PDF report: {body.every or 'off'}")
+    return reply(ctx, {"every": body.every})
+
+
+@r.get("/reports/owner.pdf")
+def owner_pdf(every: Literal["weekly", "monthly"] = "monthly", ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    pdf, filename = owner_report_pdf(ctx.conn, ctx.tenant_id, every)
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})

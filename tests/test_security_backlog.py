@@ -3,9 +3,11 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
 from src import auth, logsetup, outbound
 from src.api import signup
@@ -133,3 +135,13 @@ def test_only_the_owner_unblocks_a_supplier(env):
         assert env.c.put(url, json={"standing": to}, headers=env.S).status_code == 403
     assert env.c.put(url, json={"payment_days": 30}, headers=env.S).status_code == 200  # other fields stay editable
     assert env.c.put(url, json={"standing": "normal"}, headers=env.O).status_code == 200
+
+
+def compose():
+    return yaml.safe_load(Path(__file__).resolve().parents[1].joinpath("docker-compose.yml").read_text(encoding="utf-8"))["services"]
+
+
+def test_containers_are_locked_down():
+    for name, s in compose().items():
+        assert s["cap_drop"] == ["ALL"] and s["security_opt"] == ["no-new-privileges:true"], name
+    assert "latest" not in compose()["tunnel"]["image"] and "cap_add" not in compose()["app"] and "cap_add" not in compose()["tunnel"]

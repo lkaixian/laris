@@ -3,8 +3,13 @@ name: laris
 x-logging: &logging  # the Pi's card is small: keep at most 30 MB of log per service
   driver: json-file
   options: {max-size: "10m", max-file: "3"}
+x-hardening: &hardening  # no privilege can be gained inside a container; each service keeps only the capabilities it needs
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
 services:
   db:
+    <<: *hardening
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # the image starts as root, takes over its data folder, then becomes `postgres`
     logging: *logging
     image: postgres:16-alpine
     restart: unless-stopped
@@ -20,6 +25,7 @@ services:
       retries: 30
 
   app:
+    <<: *hardening
     logging: *logging
     build: .
     restart: unless-stopped
@@ -45,6 +51,8 @@ services:
 
   # scripts/backup.sh every day into ./backups. Same disk, and old dumps are kept: copy them elsewhere and clear old ones yourself.
   backup:
+    <<: *hardening
+    cap_add: [DAC_OVERRIDE]  # runs as root and writes into ./backups, which belongs to the host user
     logging: *logging
     image: postgres:16
     restart: unless-stopped
@@ -61,8 +69,9 @@ services:
 
   # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
   tunnel:
+    <<: *hardening
     logging: *logging
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2025.8.1}  # pinned: raise it on purpose (CLOUDFLARED_VERSION in .env)
     profiles: [tunnel]
     restart: unless-stopped
     user: "1000:1000"  # owner of the credentials file

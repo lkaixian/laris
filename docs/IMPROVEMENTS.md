@@ -15,7 +15,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] Staff without "See costs" can read unit prices on inbound documents under review (`src/api/routes.py`)
 - [x] Only the owner can unblock a blocked supplier (`src/api/suppliers.py`)
 - [x] Formula guard on quotation CSV/XLSX exports (`src/quote_doc.py`) Not a defect: `_sheet` already passes every text cell through `safe()` (tests/test_quotes.py)
-- [ ] Container hardening: `cap_drop`, `no-new-privileges`, pin `cloudflared`
+- [x] Container hardening: `cap_drop`, `no-new-privileges`, pin `cloudflared`
 
 ## Reliability and performance
 - [x] Backup: write under a temporary name, then rename

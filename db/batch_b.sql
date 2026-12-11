@@ -104,10 +104,68 @@ INSERT INTO stock_lots(tenant_id, stock_item_id, location_id, qty)
   SELECT s.tenant_id, s.id, stock_default_location(s.tenant_id), s.on_hand FROM stock_items s
    WHERE s.on_hand > 0 AND NOT EXISTS (SELECT 1 FROM stock_lots l WHERE l.stock_item_id = s.id);
 
+-- Reservation: approving a quote holds the materials of its bill of materials; cancelling it (or it being refused, expiring or replaced)
+-- lets them go. Triggers do it, so every path (screen, customer link, scheduler) behaves the same. Reserving never blocks an approval:
+-- when more is reserved than is on hand, "available" goes below zero and the reorder suggestion shows it.
+ALTER TABLE stock_items ADD COLUMN IF NOT EXISTS reserved numeric(14,3) NOT NULL DEFAULT 0 CHECK (reserved >= 0);
+CREATE TABLE IF NOT EXISTS stock_reservations (
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  document_id uuid NOT NULL REFERENCES documents ON DELETE CASCADE,
+  stock_item_id uuid NOT NULL,
+  qty numeric(14,3) NOT NULL CHECK (qty > 0),
+  state text NOT NULL DEFAULT 'held' CHECK (state IN ('held','released','used')),
+  short numeric(14,3) NOT NULL DEFAULT 0 CHECK (short >= 0),   -- when used: how much was not on the shelf
+  PRIMARY KEY (document_id, stock_item_id),
+  FOREIGN KEY (tenant_id, stock_item_id) REFERENCES stock_items (tenant_id, id) ON DELETE CASCADE
+);
+
+CREATE OR REPLACE FUNCTION stock_release(p_doc uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE r stock_reservations;
+BEGIN
+  FOR r IN SELECT * FROM stock_reservations WHERE document_id = p_doc AND state = 'held' ORDER BY stock_item_id FOR UPDATE LOOP
+    UPDATE stock_items SET reserved = reserved - r.qty WHERE id = r.stock_item_id;
+    UPDATE stock_reservations SET state = 'released' WHERE document_id = p_doc AND stock_item_id = r.stock_item_id;
+  END LOOP;
+END $$;
+
+CREATE OR REPLACE FUNCTION stock_on_quote_status() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r record;
+BEGIN
+  IF NEW.direction <> 'out' OR NEW.status = OLD.status THEN RETURN NULL; END IF;
+  IF NEW.status = 'approved' THEN
+    FOR r IN SELECT s.id, round(sum(l.qty * b.qty_consumed), 3) AS need
+               FROM document_lines l JOIN line_cost_basis b ON b.out_line_id = l.id JOIN cost_items c ON c.id = b.cost_item_id
+               JOIN stock_items s ON s.tenant_id = NEW.tenant_id AND s.item_key = c.item_key
+              WHERE l.document_id = NEW.id AND NOT l.is_header AND l.qty > 0
+              GROUP BY s.id HAVING round(sum(l.qty * b.qty_consumed), 3) > 0 ORDER BY s.id LOOP   -- one order of locking, no deadlock
+      INSERT INTO stock_reservations(tenant_id, document_id, stock_item_id, qty) VALUES (NEW.tenant_id, NEW.id, r.id, r.need)
+        ON CONFLICT (document_id, stock_item_id) DO NOTHING;
+      IF FOUND THEN UPDATE stock_items SET reserved = reserved + r.need WHERE id = r.id; END IF;
+    END LOOP;
+  ELSIF NEW.status IN ('cancelled','rejected','expired','superseded') THEN
+    PERFORM stock_release(NEW.id);
+  END IF;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS documents_stock ON documents;
+CREATE TRIGGER documents_stock AFTER UPDATE OF status ON documents FOR EACH ROW EXECUTE FUNCTION stock_on_quote_status();
+
+-- An accepted quote can no longer be cancelled itself: cancelling its last live sales order / customer PO releases the materials.
+CREATE OR REPLACE FUNCTION stock_on_order_cancel() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status = 'cancelled' AND OLD.status <> 'cancelled' AND NEW.kind IN ('so','cpo') AND NEW.job_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM chain_docs WHERE job_id = NEW.job_id AND kind IN ('so','cpo') AND status <> 'cancelled') THEN
+    PERFORM stock_release(quote_id) FROM jobs WHERE id = NEW.job_id AND quote_id IS NOT NULL;
+  END IF;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS chain_docs_stock ON chain_docs;
+CREATE TRIGGER chain_docs_stock AFTER UPDATE OF status ON chain_docs FOR EACH ROW EXECUTE FUNCTION stock_on_order_cancel();
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves'] LOOP
+  FOREACH t IN ARRAY ARRAY['stock_items','stock_reorders','stock_locations','stock_lots','stock_moves','stock_reservations'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

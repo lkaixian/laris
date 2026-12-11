@@ -34,7 +34,7 @@ def open_po(ctx: Ctx, item_id) -> dict | None:
 
 
 def available(it: dict) -> Decimal:
-    return it["on_hand"]
+    return it["on_hand"] - it["reserved"]
 
 
 def suggested_qty(it: dict) -> Decimal | None:

@@ -50,7 +50,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [ ] Supplier portal (4)
 - [ ] Re-price drafts on supplier change (4)
 - [x] Stock ledger with places, batches and expiry (5)
-- [ ] Stock reservation on approval (5)
+- [x] Stock reservation on approval (5)
 - [ ] BOM material deduction (5)
 - [ ] Barcode scan (5)
 - [ ] Production stages with QC (5)

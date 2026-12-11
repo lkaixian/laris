@@ -354,3 +354,7 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 ## Stock ledger
 
 `POST /api/stock/locations {name}`; `POST /api/stock/items/{id}/move {action: receive|use|count|transfer, qty, location_id?, to_location_id?, batch?, expires_on?}` (manage_contacts), 409 when a batch has too little; `GET .../moves`. Replaces `.../count`. GRN receive on a reorder PO posts a receive movement.
+
+## Stock reservation
+
+No new route. Database triggers on `documents.status` and `chain_docs.status`. `GET /api/stock` items carry `reserved` and `available` (= on_hand - reserved); reorder suggestions use `available`.

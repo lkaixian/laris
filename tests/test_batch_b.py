@@ -83,3 +83,33 @@ def test_goods_received_on_a_reorder_go_into_stock(env):
     assert r.status_code == 201, r.text
     x = stock(e, iid)
     assert D(x["on_hand"]) == 3 and x["lots"][0]["batch"] == r.json()["note"]["doc_no"] and x["open_po"]
+
+
+def quote(e, qty=10):
+    r = e.enquire([{"item_key": "print_part_small", "qty": qty}], headers=e.O)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def status(e, doc, to):
+    r = e.c.post(f"/api/documents/{doc}/transition", json={"to": to}, headers=e.O)
+    assert r.status_code == 200, r.text
+
+
+def test_approving_a_quote_reserves_and_cancelling_releases(env):
+    e = env
+    e.stock_costs()
+    iid = new_item(e, "pla_1kg_black")
+    move(e, iid, "receive", "0.1")
+    a, b = quote(e), quote(e)
+    assert D(stock(e, iid)["reserved"]) == 0
+    status(e, a, "approved")
+    need = D(stock(e, iid)["reserved"])
+    used = e.sql("select sum(l.qty * b.qty_consumed) n from document_lines l join line_cost_basis b on b.out_line_id=l.id join cost_items c on c.id=b.cost_item_id "
+                 "where l.document_id=%s and c.item_key='pla_1kg_black'", (a,))[0]["n"]
+    assert need == used.quantize(D("0.001")) and need > 0
+    status(e, b, "approved")
+    x = stock(e, iid)
+    assert D(x["reserved"]) == 2 * need and D(x["available"]) == D("0.1") - 2 * need and D(x["on_hand"]) == D("0.1")
+    status(e, a, "cancelled")
+    assert D(stock(e, iid)["reserved"]) == need

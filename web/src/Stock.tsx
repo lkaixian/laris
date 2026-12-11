@@ -18,6 +18,7 @@ const S = {
   approve: { en: 'Approve: draft purchase order', ms: 'Lulus: draf pesanan belian', zh: '批准：生成采购订单草稿', ta: 'ஒப்புதல்: கொள்முதல் ஆர்டர் வரைவு' },
   ownerOnly: { en: 'The owner approves reorders.', ms: 'Pemilik meluluskan pesanan semula.', zh: '补货需由老板批准。', ta: 'மறு ஆர்டரை உரிமையாளர் ஒப்புதல் செய்வார்.' },
   offer: { en: 'Best offer on file', ms: 'Tawaran terbaik dalam rekod', zh: '记录中的最优报价', ta: 'பதிவிலுள்ள சிறந்த விலை' },
+  reserved: { en: 'Reserved for orders', ms: 'Ditempah untuk pesanan', zh: '订单预留', ta: 'ஆர்டர்களுக்கு ஒதுக்கியது' }, available: { en: 'Available', ms: 'Boleh digunakan', zh: '可用', ta: 'கிடைக்கக்கூடியது' },
   receive: { en: 'Receive', ms: 'Terima', zh: '入库', ta: 'பெறு' }, use: { en: 'Use', ms: 'Guna', zh: '出库', ta: 'பயன்படுத்து' },
   count: { en: 'Count', ms: 'Kira', zh: '盘点', ta: 'எண்ணு' }, transfer: { en: 'Transfer', ms: 'Pindah', zh: '调拨', ta: 'இடமாற்று' },
   action: { en: 'Action', ms: 'Tindakan', zh: '操作', ta: 'செயல்' }, qty: { en: 'Quantity', ms: 'Kuantiti', zh: '数量', ta: 'அளவு' },
@@ -29,7 +30,7 @@ const S = {
 } satisfies Record<string, Text>
 
 export interface StockItem {
-  id: string; item_key: string; name: string; uom: string; on_hand: string; available: string; reorder_point: string | null; reorder_qty: string | null
+  id: string; item_key: string; name: string; uom: string; on_hand: string; reserved: string; available: string; reorder_point: string | null; reorder_qty: string | null
   lots: Lot[]
   open_po: { id: string; doc_no: string; status: string; expected_on: string | null } | null
   suggestion: { qty: string; offer: { vendor_id: string; vendor: string; packs: number; pack_label: string; pack_price: string; lead_days: number } | null } | null
@@ -122,6 +123,7 @@ function Row({ x, vendors, places, today, owner, go }: { x: StockItem; vendors: 
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className="text-lg font-semibold">{x.name}</h2><span className="text-muted text-sm">{x.item_key}</span>
         <span className="tabular-nums">{t(S.onHand)}: {n(x.on_hand)} {x.uom}</span>
+        {Number(x.reserved) > 0 && <span className="tabular-nums text-sm">{t(S.reserved)}: {n(x.reserved)} · <span className={Number(x.available) < 0 ? 'font-semibold' : ''}>{t(S.available)}: {n(x.available)}</span></span>}
         {x.open_po && <a className="text-sm underline" href="#/buying">{t(S.onOrder)}: {x.open_po.doc_no}</a>}
       </div>
       <Movements x={x} places={places} today={today} go={go} />

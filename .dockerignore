@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+**/node_modules
+web/dist
+**/__pycache__
+submission
+pitch
+research_notes
+graphify-out
+tests
+*.pptx
+*.docx
+*.xlsx

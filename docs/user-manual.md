@@ -50,16 +50,20 @@ Everything is reached from the left sidebar or the search bar at the top; the us
 
 ### 1.5 Home at a glance
 
-The top of **Home** has four glass tiles, one per sidebar group, each with a small picture of how it works. Select any number or shape to open that list.
+**Home** opens with a greeting, today's date and how many things need your attention, then two buttons: **Activity log** and **Upload quote**. Below that, from top to bottom:
 
-| Tile | Picture | What it shows |
-| --- | --- | --- |
-| Work | Arrows, left to right | To review, Quotes open, Follow-ups, Jobs to do, In progress, Done |
-| Suppliers | A loop | Ask, Replies, Compare, Cost book, with your supplier count in the middle |
-| Insight | Bars | Quotes hit by a cost rise, margin at risk (owner), quotes waiting for approval, jobs due today |
-| Audit Log | Day columns | Entries on each of the last active days; select a day to open it |
+| Part | What it shows |
+| --- | --- |
+| Recent quotes | A bar chart of your latest documents and what each is worth. Choose **3 quotes**, **6 quotes** or **8 quotes**; select a bar to open that document |
+| Contacts | A ring with your customers, suppliers and contractors and the total |
+| Number tiles | Waiting for review, Open quotes, Jobs overdue, Jobs to do, In progress, Jobs done, Follow-ups, Time to first quote (median of the last 30 days) and Customer replies. Select a tile to open the list behind it |
+| Quick actions | Review quotes, Answer enquiries, Open the jobs board, See customers, Send follow-ups, Ask LARIS |
+| Jobs pipeline | Where every job stands, stage by stage |
+| Needs you | Things waiting on a person, as a ring with the three biggest groups |
+| Waiting for details | Customers LARIS asked for a size or another detail (for example colour or delivery date) who have not answered in the last three days. LARIS sends nothing more by itself; you may want to message them yourself |
+| Recently active | The contacts you dealt with most recently |
 
-The detailed tiles you had before are below, under **Details**.
+Lower on the page, **More tiles and layout** opens the detailed tiles and the layout editor from earlier versions.
 
 ### 1.6 Help, tour, language and theme
 
@@ -67,7 +71,8 @@ The detailed tiles you had before are below, under **Details**.
 2. Choose **Help** for the 17 help articles, or **Take the tour** for a guided walk through the main screens.
 3. Under **Language**, choose **English**, **Bahasa Melayu**, **中文** or **தமிழ்**. The page redraws in that language and the choice is remembered on this browser.
 4. Select the moon or sun button in the header to switch between dark and light themes.
-5. Select **Sign out** when you finish on a shared computer.
+5. Select the palette button in the header to open **Background & glass**. Choose one of five backgrounds and one of seven glass tints (35 combinations); the picture on the page changes at once and the choice is remembered on this browser. The same two choices are under **Settings, General**. Light and dark themes both work with every combination.
+6. Select **Sign out** when you finish on a shared computer.
 
 > **Note:** Chinese and Tamil cover the menus, status labels and the Jobs, Follow-ups, Schedule, Audit log and Ask Laris screens. Other pages, server messages and Ask Laris answers stay in English; help, tour and palette are in English and Malay. The translations have not yet been reviewed by native speakers.
 

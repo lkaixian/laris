@@ -9,9 +9,12 @@ from pathlib import Path
 import httpx
 import pytest
 import yaml
+from starlette.applications import Starlette
+from starlette.testclient import TestClient
 
 from src import auth, db, logsetup, ocr, outbound, pipeline, scheduler
 from src.api import signup
+from src.app import SPA
 from support.fixtures import env, pg_url  # noqa: F401
 
 
@@ -181,3 +184,17 @@ def test_every_transaction_has_lock_and_statement_timeouts(env):
     with db.tx(tenant=db.ALL_TENANTS) as c:
         got = c.execute("select current_setting('lock_timeout') l, current_setting('statement_timeout') s").fetchone()
     assert got == {"l": "10s", "s": "1min"}
+
+
+def test_missing_assets_are_404_and_files_carry_cache_headers(tmp_path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "app-abc123.js").write_text("1")
+    (tmp_path / "index.html").write_text("<p>app</p>")
+    web = Starlette()
+    web.mount("/", SPA(directory=tmp_path, html=True))
+    c = TestClient(web)
+    assert c.get("/assets/app-abc123.js").headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert c.get("/assets/gone-000.js").status_code == 404
+    for url in ("/", "/index.html", "/some/page"):
+        r = c.get(url)
+        assert r.text == "<p>app</p>" and r.headers["cache-control"] == "no-cache", url

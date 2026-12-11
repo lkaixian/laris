@@ -25,7 +25,7 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 - [x] Memory limits (check the Pi has the memory cgroup) Limits set; still to check on the Pi that `docker info` shows no "No memory limit support" warning
 - [x] Scheduler failure or hang must show on `/status`
 - [x] OCR concurrency limit; `lock_timeout` and `statement_timeout`
-- [ ] No SPA fallback for `assets/`; cache headers
+- [x] No SPA fallback for `assets/`; cache headers
 - [ ] CI on Python 3.13 / Node 24; drop the duplicate PGlite matrix
 - [ ] Indexes on `messages` and `followups`
 - [ ] External uptime monitor on `/ready` (needs an account: owner)

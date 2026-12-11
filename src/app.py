@@ -299,12 +299,19 @@ class SPA(StaticFiles):
         await super().__call__(scope, receive, send)
 
     async def get_response(self, path, scope):
+        p = path.replace("\\", "/")
         try:
-            return await super().get_response(path, scope)
+            resp = await super().get_response(path, scope)
         except StarletteHTTPException as e:
-            if e.status_code == 404 and not path.replace("\\", "/").startswith(("api/", "webhooks/", "docs", "redoc", "openapi.json")):
-                return await super().get_response("index.html", scope)
-            raise
+            # a missing assets/ file (an old build's chunk) must be a 404: index.html in its place fails as a script
+            if e.status_code != 404 or p.startswith(("api/", "webhooks/", "assets/", "docs", "redoc", "openapi.json")):
+                raise
+            p, resp = "index.html", await super().get_response("index.html", scope)
+        if p.startswith("assets/"):  # Vite puts a content hash in every name
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif p in (".", "index.html") or p.endswith(".html"):
+            resp.headers["Cache-Control"] = "no-cache"  # always revalidate, so a deploy is seen at once
+        return resp
 
 
 if (DIST / "index.html").is_file():  # after every router so it never shadows /api, /webhooks, /health

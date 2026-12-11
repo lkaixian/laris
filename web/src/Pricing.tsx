@@ -71,6 +71,7 @@ const NAV: NavItem[] = [
   { id: 'home', label: S.navHome, href: '#/welcome' },
   { id: 'pricing', label: S.navPricing, href: '#/pricing' },
   { id: 'status', label: S.navStatus, href: '/status' },
+  { id: 'privacy', label: { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }, href: '/privacy' },
 ]
 
 type Props = { dark: boolean; setDark: (d: boolean) => void }

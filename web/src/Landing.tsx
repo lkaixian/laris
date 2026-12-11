@@ -20,6 +20,7 @@ const S = {
   nTour: { en: 'Product tour', ms: 'Lawatan produk', zh: '产品导览' },
   nMods: { en: 'Modules', ms: 'Modul', zh: '功能模块' },
   nWho: { en: 'Who it is for', ms: 'Untuk siapa', zh: '适用对象' },
+  nStatus: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' },
   nPriv: { en: 'Privacy', ms: 'Privasi', zh: '隐私' },
   nPrice: { en: 'Pricing', ms: 'Harga', zh: '价格' },
   signIn: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
@@ -91,21 +92,9 @@ const S = {
   ctaH: { en: 'Ready to quote faster?', ms: 'Sedia untuk beri sebut harga lebih pantas?', zh: '准备好更快报价了吗？' },
 }
 
-const SECTIONS = [['journey', P.nJourney], ['how', S.nHow], ['tour', S.nTour], ['modules', S.nMods], ['who', S.nWho], ['privacy', S.nPriv]] as const
-const NAV: NavItem[] = [...SECTIONS.map(([id, label]) => ({ id, label, href: '#' + id })), { id: 'pricing', label: S.nPrice, href: '#/pricing' }]
+const NAV: NavItem[] = [{ id: 'home', label: { en: 'Home', ms: 'Utama', zh: '首页', ta: 'முகப்பு' }, href: '#/welcome' }, { id: 'pricing', label: S.nPrice, href: '#/pricing' }, { id: 'status', label: S.nStatus, href: '/status' }, { id: 'privacy', label: S.nPriv, href: '/privacy' }]
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-
-// The section that crosses the upper third of the screen is the highlighted tab.
-function useSpy(): string {
-  const [on, setOn] = useState<string>(SECTIONS[0][0])
-  useEffect(() => {
-    const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && setOn(e.target.id)), { rootMargin: '-25% 0px -65% 0px' })
-    SECTIONS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el) })
-    return () => io.disconnect()
-  }, [])
-  return on
-}
 
 function useHealth() {
   const [up, setUp] = useState<boolean>()
@@ -264,7 +253,6 @@ function Modules() {
 export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
   const [lang] = useLang()
   const up = useHealth()
-  const spy = useSpy()
   const signedIn = !!getToken()
   useEffect(() => { document.title = 'LARIS · ' + t(S.kicker) }, [lang])
   const primary = signedIn
@@ -274,7 +262,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
   return (
     <div className="min-h-screen">
       <a href="#main" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus() }} className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-ui focus:bg-surface focus:p-3">Skip to content</a>
-      <SiteHeader dark={dark} setDark={setDark} items={NAV} active={spy} onNav={id => document.getElementById(id)?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' })} />
+      <SiteHeader dark={dark} setDark={setDark} items={NAV} active="home" />
 
       <main id="main" tabIndex={-1} className="outline-none">
         <section className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 md:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center" aria-labelledby="hero-h">

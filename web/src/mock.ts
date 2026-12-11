@@ -14,6 +14,7 @@ import { mockAccept } from './mockAccept'
 import { mockChain, mockCustomers, mockDelivery } from './mockChain'
 import { mockReports } from './mockReports'
 import { mockRevenue } from './mockRevenue'
+import { mockMoney } from './mockMoney'
 import { mockTrack, jobStats, dashTrack, extraMembers, heatOf, mockJobMove } from './mockTrack'
 const money = (n: number) => n.toFixed(4)
 const supA = { id: 'p1', name: 'SAMPLE Supplier A Acrylic Sdn Bhd' }
@@ -98,7 +99,7 @@ const newIn2 = (supplier: string): DocDetail => ({
   doc: D('in-2', 'in', 'SAMPLE-A-002', { ...supA, name: supplier }, 'parsed', 140, ago(3), { cost_is_stale: false, needs_review: true }),
   lines: [
     L('i2l1', 1, 'SAMPLE acrylic 3mm sheet', 1, 'sheet', 140, { item_key: 'acrylic_3mm_sheet', ocr_confidence: '0.970' }),
-    L('i2l2', 2, 'SAMPLE vinyl roll (quantity unclear on the photo)', null, 'm', 8, { needs_review: true, ocr_confidence: '0.580', attrs_unmapped: { thickness_mm: '3' } }),
+    L('i2l2', 2, 'SAMPLE vinyl roll (quantity unclear on the photo)', null, 'm', 8, { needs_review: true, ocr_confidence: '0.580', review_reason: 'SAMPLE: the quantity could not be read', attrs_unmapped: { thickness_mm: '3' } }),
   ],
   messages: [],
 })
@@ -220,6 +221,7 @@ const CATALOG = [
   { key: 'view_business_report', label: 'See the business report', description: 'KPIs against targets, operations and analytics. Also needs See costs and prices and See revenue and profit.', group: 'Reports', default: false },
   { key: 'set_report_targets', label: 'Set report targets and cash', description: 'Change the targets and cash on hand the business report uses.', group: 'Reports', default: false },
   { key: 'view_audit', label: 'See the activity log', description: 'The activity feed.', group: 'Activity', default: true },
+  { key: 'record_payments', label: 'Record payments', description: 'Record payments and see what customers owe.', group: 'Orders', default: false },
 ]
 const NON_ASSIGNABLE = [{ key: 'manage_team', label: 'Manage the team' }, { key: 'manage_roles', label: 'Manage roles' }, { key: 'manage_settings', label: 'Manage settings and branding' },
   { key: 'decide_quotes', label: 'Approve, accept, reject or send quotes' }, { key: 'promote_costs', label: 'Add supplier prices to the cost book' }]
@@ -279,7 +281,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
   const email = String(body?.email ?? '').trim()
   if (method === 'POST' && p === '/signup/check') return { available: !/^(taken|demo|acme)/i.test(String(body.name).trim()) }  // mock: names starting taken, demo or acme are in use
   if (method === 'POST' && p === '/signup') {
-    if (!['made_to_order', 'fnb_catering', 'tailoring', 'aircon_service'].includes(body.trade_template)) throw new ApiError(422, 'unknown_template', 'That business type is not available.')
+    if (!['made_to_order', 'fnb_catering', 'tailoring', 'aircon_service', 'signage', 'printing', 'fabrication', 'printing_3d'].includes(body.trade_template)) throw new ApiError(422, 'unknown_template', 'That business type is not available.')
     if (String(body.password).length < 10) throw new ApiError(422, 'weak_password', 'That password is too weak. Use at least 10 characters.')
     if (/^(password|1234567890)/i.test(String(body.password))) throw new ApiError(422, 'weak_password', 'That password is too common. Pick a longer, less guessable one.')
     return { ok: true, message: NEUTRAL, ...devCode() }
@@ -635,6 +637,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     if (body.permissions !== undefined) r.permissions = body.permissions
     return { ...r, users: members.filter(x => x.role_id === r.id).length }
   }
+  { const r = mockMoney(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockReports(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockChain(method, p, q, owner, body); if (r !== undefined) return r }
   { const r = mockCustomers(method, p, q, owner, body); if (r !== undefined) return r }

@@ -1,0 +1,118 @@
+"""The Performance page's figures over the API (src/api/insights.py), against a real (PGlite) database."""
+from support.fixtures import env, pg_url  # noqa: F401
+from test_chain_api import err, hand_job
+
+
+def test_staff_performance_counts_done_on_time_and_overdue(env):
+    e = env
+    uid = e.c.get("/api/me", headers=e.S).json()["id"]
+    a, b = hand_job(e, "10.00", title="A"), hand_job(e, "10.00", title="B")
+    e.sql("update jobs set assignee_id=%s, status='done', done_at=now(), due_on=current_date + 1 where id=%s", (uid, a))
+    e.sql("update jobs set assignee_id=%s, due_on=current_date - 3 where id=%s", (uid, b))
+    me = next(p for p in e.c.get("/api/insights/staff", headers=e.O).json()["people"] if p["id"] == uid)
+    assert (me["done"], me["on_time"], me["open"], me["overdue"]) == (1, 1, 1, 1)
+    err(e.c.get("/api/insights/staff", headers=e.S), 403, "owner_only")
+
+
+def test_health_score(env):
+    from decimal import Decimal as D
+    from src.insights import health_score
+    r = health_score(outstanding=D("100"), overdue=D("25"), done_with_due=4, on_time=2, quotes_sent=0, quotes_won=0, sales=D("300"), sales_before=D("200"))
+    assert r == {"score": 75, "parts": {"collections": 75, "on_time": 50, "quotes_won": None, "sales_trend": 100}}
+    e = env
+    hand_job(e, "50.00")
+    assert "score" in e.c.get("/api/insights/health", headers=e.O).json()
+    err(e.c.get("/api/insights/health", headers=e.S), 403, "permission_required")
+
+
+def test_won_lost_reason_is_recorded_and_counted(env):
+    from test_chain_api import quote_job
+    e = env
+    j = quote_job(e)
+    doc = e.sql("select quote_id from jobs where id=%s", (j,))[0]["quote_id"]
+    assert e.c.put(f"/api/documents/{doc}/outcome-reason", json={"category": "price"}, headers=e.O).status_code == 200
+    assert e.c.put(f"/api/documents/{doc}/outcome-reason", json={"category": "quality"}, headers=e.O).status_code == 422
+    line = e.c.get("/api/insights/outcomes", headers=e.O).json()["summary"]
+    assert [(x["category"], x["won"], x["lost"]) for x in line] == [("price", 1, 0)]
+
+
+def test_customer_profile_value_frequency_and_payment(env):
+    from test_receivables_api import invoiced
+    e = env
+    j, _ = invoiced(e, "400.00")
+    pid = e.sql("select party_id from jobs where id=%s", (j,))[0]["party_id"]
+    r = e.c.get(f"/api/contacts/{pid}/profile", headers=e.O).json()
+    assert (r["orders"], r["value"], r["payments"]["outstanding"], r["payments"]["late"]) == (1, "400.00", "400.00", 0)
+    assert "payments" not in e.c.get(f"/api/contacts/{pid}/profile", headers=e.S).json()
+
+
+def ordered(e, name, *days_ago):
+    """A customer with hand-made orders placed that many days ago. -> party id"""
+    pid = e.sql("insert into parties(tenant_id, role, name) select id, 'customer', %s from tenants order by name, id limit 1 returning id", (name,))[0]["id"]
+    for d in days_ago:
+        j = hand_job(e, "100.00", title=f"{name} {d}")
+        e.sql("update jobs set party_id=%s, created_at=now() - %s * interval '1 day' where id=%s", (pid, d, j))
+    return str(pid)
+
+
+def test_repeat_order_due(env):
+    e = env
+    due = ordered(e, "Due", 60, 30)       # every 30 days, last 30 days ago
+    ordered(e, "NotYet", 100, 1)          # every 99 days, just ordered
+    ordered(e, "Once", 200)
+    assert [x["id"] for x in e.c.get("/api/insights/repeat", headers=e.S).json()] == [due]
+
+
+def test_quiet_customers(env):
+    e = env
+    old = ordered(e, "Gone", 200)
+    ordered(e, "Active", 5)
+    assert [x["id"] for x in e.c.get("/api/insights/quiet", headers=e.S).json()] == [old]
+
+
+def test_referral_is_saved_shown_and_erased(env):
+    e = env
+    pid = e.c.post("/api/contacts", json={"role": "customer", "name": "Ref Co", "referred_by": "Ali"}, headers=e.O).json()["id"]
+    assert e.c.get(f"/api/contacts/{pid}", headers=e.O).json()["referred_by"] == "Ali"
+    assert e.c.post(f"/api/contacts/{pid}", json={"referred_by": "Bee"}, headers=e.O).status_code == 200
+    assert e.c.get(f"/api/contacts/{pid}", headers=e.O).json()["referred_by"] == "Bee"
+    assert e.c.post(f"/api/parties/{pid}/erase", headers=e.O).status_code == 200
+    assert e.sql("select referred_by from parties where id=%s", (pid,))[0]["referred_by"] is None
+
+
+def test_lead_scoring_ranks_open_quotes(env):
+    from src.insights import lead_score
+    assert lead_score(read=True, earlier_orders=2, referred=True, days_since_sent=3) == 100
+    assert lead_score(read=False, earlier_orders=0, referred=False, days_since_sent=60) == 0
+    from test_api import seed_quote
+    env.shock()
+    q = seed_quote(env)
+    env.sql("update documents set sent_at=now(), read_at=null where id=%s", (q,))
+    r = env.c.get("/api/insights/leads", headers=env.O).json()
+    assert next(x["score"] for x in r if x["id"] == str(q)) == 25
+
+
+def test_upsell_suggests_what_goes_with_their_items(env):
+    from src.insights import bought_together
+    rows = [{"order_id": o, "party_id": p, "item": i} for o, p, i in [(1, "a", "Banner"), (2, "b", "banner"), (2, "b", "Stand"), (3, "c", "Flyer")]]
+    assert bought_together(rows, "a") == [{"item": "Stand", "orders": 1}]
+    pid = ordered(env, "NoQuotes", 5)
+    assert env.c.get(f"/api/contacts/{pid}/upsell", headers=env.S).json() == []
+
+
+def test_anomalies_duplicate_invoices_and_big_discounts(env):
+    from test_receivables_api import invoiced
+    from test_api import seed_quote
+    e = env
+    e.shock()
+    q = seed_quote(e)
+    e.sql("update document_lines set discount_pct=50 where document_id=%s", (q,))
+    invoiced(e, "123.00", customer="Twice", title="A")
+    pid = e.sql("select id from parties where name='Twice'")[0]["id"]
+    j = hand_job(e, "123.00", title="B")
+    e.sql("update jobs set party_id=%s where id=%s", (pid, j))
+    assert e.c.post(f"/api/jobs/{j}/invoice", json={"override_reason": "tested before delivery"}, headers=e.O).status_code == 201
+    r = e.c.get("/api/insights/anomalies", headers=e.O).json()
+    assert [(x["name"], x["n"]) for x in r["duplicate_invoices"]] == [("Twice", 2)]
+    assert any(x["id"] == str(q) for x in r["big_discounts"])
+    err(e.c.get("/api/insights/anomalies", headers=e.S), 403, "permission_required")

@@ -16,9 +16,10 @@ from pydantic import BaseModel, Field
 
 from .. import auth, clock, db, doc_layout, mailer, pipeline, quote_doc
 from ..errors import ApiError
+from . import finance
 from .accept import TOKEN, _err, _gone, _name, _slow
 from .chain import _delivery, _issue, _job, _net, _order_model, _total, money, stage
-from .deps import JR, Ctx, audit, guarded, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import JR, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .routes import MAGIC
 
 r = APIRouter(prefix="/api")
@@ -48,6 +49,7 @@ def issue_delivery_order(job_id: UUID, request: Request, body: DeliveryIn = Deli
         require_owner(ctx)
     c = ctx.conn
     j = _job(ctx, job_id, lock=True)
+    finance.require_not_held(c, ctx.tenant_id, job_id)
     m = _order_model(ctx, j)
     paid, dep = _net(c, job_id)
     pf = c.execute("select extra from deal_docs where job_id=%s and kind='proforma' and status <> 'void'", (job_id,)).fetchone()
@@ -102,6 +104,31 @@ def delivery_link(doc_id: UUID, request: Request, send: bool = False, ctx: Ctx =
         from . import deposits  # local: deposits imports chain
         out["sent"] = deposits.send_text(c, request.app.state.svc, ctx.tenant_id, doc_id, f"Delivery order {d['doc_no']}: please check what arrived and confirm it here: {url}")
     return reply(ctx, out)
+
+
+# ---------------------------------------------------------------- the in-house driver's route
+@r.get("/route")
+def route(ctx: Ctx = Depends(read_ctx)):
+    """Orders with a delivery order not yet signed for, in the order set by hand; new ones go last. No prices."""
+    require_perm(ctx, "issue_delivery")
+    return reply(ctx, ctx.conn.execute(
+        """select j.id as job_id, coalesce(q.doc_no, j.title) as label, p.name as customer, coalesce(p.phone, p.contact) as phone, p.address,
+             string_agg(d.doc_no, ', ' order by d.issued_at) as delivery_orders
+           from jobs j join deal_docs d on d.job_id=j.id and d.kind='delivery_order' and d.status='issued'
+           left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
+           where j.tenant_id=%s group by j.id, q.doc_no, p.id order by j.route_pos nulls last, min(d.issued_at) limit 100""", (ctx.tenant_id,)).fetchall())
+
+
+class RouteIn(BaseModel, extra="forbid"):
+    job_ids: list[UUID] = Field(max_length=100)
+
+
+@r.put("/route")
+def set_route(body: RouteIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "issue_delivery")
+    for n, job_id in enumerate(body.job_ids, 1):
+        ctx.conn.execute("update jobs set route_pos=%s where id=%s and tenant_id=%s", (n, job_id, ctx.tenant_id))
+    return reply(ctx, {"ok": True})
 
 
 # ---------------------------------------------------------------- public
@@ -202,3 +229,26 @@ def sign(token: str, body: Sign, request: Request):
     if res["result"] == "already_signed":
         return _err(409, "already_signed", "This delivery order has already been signed.", signed={"at": res["signed_at"], "name": res["signer_name"]})
     return JR({"status": "signed", "signed_at": res["signed_at"], "problems_reported": res["problems"]})
+
+
+class Feedback(BaseModel, extra="forbid"):
+    rating: int = Field(ge=1, le=5)
+    comment: str | None = Field(None, max_length=500)
+
+
+@r.post("/public/delivery/{token}/feedback")
+def feedback(token: str, body: Feedback, request: Request):
+    """The customer's rating, from the same link, once the delivery is signed for. The first answer stands."""
+    if bad := _slow(f"pd-fb:ip:{auth.client_ip(request)}", 10, 3600):
+        return bad
+    if not TOKEN.fullmatch(token):
+        return _gone()
+    with db.tx("staff", "customer:link", tenant=db.ALL_TENANTS) as c:
+        link, bad = _open(c, token)
+        if bad:
+            return bad
+        if link["status"] != "signed":
+            return _err(409, "not_signed", "Sign for the delivery first.")
+        c.execute("insert into delivery_feedback(deal_doc_id, tenant_id, rating, comment) values (%s,%s,%s,%s) on conflict (deal_doc_id) do nothing",
+                  (link["deal_doc_id"], link["tenant_id"], body.rating, (body.comment or "").strip() or None))
+    return JR({"received": True}, status_code=201)

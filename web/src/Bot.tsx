@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BOT_EVENT } from './botBus'
 import type { BotHole, BotMsg } from './botBus'
-import { hasGuide, startGuide } from './Guide'
+import { hasGuide, startGuide } from './guideOpen'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx } from './strings'

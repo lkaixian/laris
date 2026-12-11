@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { api, fileBlob } from './api'
 import { t, useLang } from './i18n'
 import { Async, PageHeader, msg, useFetch } from './ui'
+import { ConfirmDialog } from './kit'
 import { useToast } from './Toast'
 import { STAGES, STAGE_NAME } from './Customers'
 import type { Stage } from './Customers'
@@ -53,8 +54,9 @@ export function TemplatesView({ owner }: { owner: boolean }) {
       setNote(n => ({ ...n, [st]: r })); toast(t(T.saved)); s.reload()
     } catch (e) { toast(msg(e)) } finally { setBusy(''); if (pick.current) pick.current.value = '' }
   }
+  const [ask, setAsk] = useState<Stage>()
   const drop = async (st: Stage) => {
-    if (!window.confirm(t(T.sure))) return
+    setAsk(undefined)
     setBusy(st)
     try { await api('DELETE', `/settings/doc-templates/${st}`); setNote(n => ({ ...n, [st]: undefined })); toast(t(T.removed)); s.reload() } catch (e) { toast(msg(e)) } finally { setBusy('') }
   }
@@ -76,7 +78,7 @@ export function TemplatesView({ owner }: { owner: boolean }) {
                   <div className="flex flex-wrap gap-2">
                     <button className="btn btn-sm" onClick={() => void starter(st)}>{t(T.starter)}</button>
                     <button className="btn btn-sm btn-primary" disabled={!!busy} onClick={() => { target.current = st; pick.current?.click() }}>{busy === st ? '…' : i?.filename ? t(T.replace) : t(T.upload)}</button>
-                    {i?.filename && <button className="btn btn-sm btn-danger" disabled={!!busy} onClick={() => void drop(st)}>{t(T.remove)}</button>}
+                    {i?.filename && <button className="btn btn-sm btn-danger" disabled={!!busy} onClick={() => setAsk(st)}>{t(T.remove)}</button>}
                   </div>
                 </div>
                 {r && r.warnings.length > 0 && <div role="status" className="rounded-ui border border-hairline p-2 text-sm"><strong>{t(T.check)}</strong><ul className="list-disc pl-5">{r.warnings.map(w => <li key={w}>{w}</li>)}</ul></div>}
@@ -93,6 +95,7 @@ export function TemplatesView({ owner }: { owner: boolean }) {
             </dl></details>
         </section>
       </Async>
+      <ConfirmDialog open={!!ask} danger title={ask ? t(STAGE_NAME[ask]) : ''} body={t(T.sure)} confirmLabel={t(T.remove)} onCancel={() => setAsk(undefined)} onConfirm={() => ask && void drop(ask)} />
     </>
   )
 }

@@ -22,6 +22,7 @@ const S = {
   hide: { en: 'Hide this tile', ms: 'Sembunyikan jubin ini', zh: '隐藏此卡片', ta: 'இந்த ஓட்டை மறை' },
   show: { en: 'Show', ms: 'Tunjuk', zh: '显示', ta: 'காட்டு' },
   hiddenTitle: { en: 'Hidden tiles', ms: 'Jubin tersembunyi', zh: '已隐藏的卡片', ta: 'மறைக்கப்பட்ட ஓடுகள்' },
+  forRole: { en: 'Use this layout for a role', ms: 'Guna susun atur ini untuk peranan', zh: '将此布局用于某个角色', ta: 'இந்த அமைப்பை ஒரு பங்குக்குப் பயன்படுத்து' },
   noneHidden: { en: 'No tiles are hidden.', ms: 'Tiada jubin disembunyikan.', zh: '没有隐藏的卡片。', ta: 'மறைக்கப்பட்ட ஓடுகள் எதுவும் இல்லை.' },
   editing: { en: 'Editing the layout. Your changes are saved on this device.', ms: 'Mengubah susun atur. Perubahan anda disimpan pada peranti ini.', zh: '正在编辑布局。更改会保存在此设备上。', ta: 'அமைப்பைத் திருத்துகிறீர்கள். மாற்றங்கள் இந்தச் சாதனத்தில் சேமிக்கப்படும்.' },
 } satisfies Record<string, Text>
@@ -33,16 +34,19 @@ const SIZE_NAME: Record<Size, Text> = {
 export interface BentoTile { id: string; size: Size; title: string; node: ReactNode }
 export interface BentoPreset extends Preset { label: Text }
 
-const read = (key: string): unknown => { try { const v = JSON.parse(localStorage.getItem(key) ?? 'null'); return v?.v === 1 ? v.layout : null } catch { return null } }
-const write = (key: string, layout: Layout) => { try { localStorage.setItem(key, JSON.stringify({ v: 1, layout })) } catch { /* storage blocked: the layout lasts for this visit */ } }
+// `base` is the business's layout the personal one was made from: when the owner changes it, the personal copy gives way.
+const read = (key: string, base: string): unknown => { try { const v = JSON.parse(localStorage.getItem(key) ?? 'null'); return v?.v === 1 && (v.base ?? 'null') === base ? v.layout : null } catch { return null } }
+const write = (key: string, layout: Layout, base: string) => { try { localStorage.setItem(key, JSON.stringify({ v: 1, layout, base })) } catch { /* storage blocked: the layout lasts for this visit */ } }
 
-export function BentoGrid({ tiles, storageKey, presets, defaultPreset }: { tiles: BentoTile[]; storageKey: string; presets: BentoPreset[]; defaultPreset: string }) {
+export function BentoGrid({ tiles, storageKey, presets, defaultPreset, business, publish }: { tiles: BentoTile[]; storageKey: string; presets: BentoPreset[]; defaultPreset: string; business?: unknown; publish?: (layout: Layout) => ReactNode }) {
   useLang()
   const defs = tiles.map(({ id, size }) => ({ id, size }))
   const preset = (id: string) => presets.find(p => p.id === id) ?? presets[0]
-  const [saved, setSaved] = useState<Layout>(() => normalise(read(storageKey), defs) ?? fromPreset(preset(defaultPreset), defs))
+  const base = JSON.stringify(business ?? null)
+  const start = () => normalise(business, defs) ?? fromPreset(preset(defaultPreset), defs)
+  const [saved, setSaved] = useState<Layout>(() => normalise(read(storageKey, base), defs) ?? start())
   // Tiles come and go with the data (a customer reply, an owner-only tile): repair on every render instead of trusting the saved list.
-  const layout = normalise(saved, defs) ?? fromPreset(preset(defaultPreset), defs)
+  const layout = normalise(saved, defs) ?? start()
   const cur = useRef(layout); cur.current = layout
   const [editing, setEditing] = useState(false)
   const [note, setNote] = useState('')
@@ -52,7 +56,7 @@ export function BentoGrid({ tiles, storageKey, presets, defaultPreset }: { tiles
 
   const commit = (next: Layout, id?: string) => {
     if (next === cur.current) return
-    cur.current = next; setSaved(next); write(storageKey, next)
+    cur.current = next; setSaved(next); write(storageKey, next, base)
     if (id) { const p = position(next, id); setNote(t({ en: `${byId.get(id)?.title} is now ${p.at} of ${p.of}.`, ms: `${byId.get(id)?.title} kini ke-${p.at} daripada ${p.of}.`, zh: `${byId.get(id)?.title} 现在是第 ${p.at} 个，共 ${p.of} 个。`, ta: `${byId.get(id)?.title} இப்போது ${p.of} இல் ${p.at}வது.` })) }
   }
   const apply = (p: Preset) => commit(fromPreset(p, defs))
@@ -89,10 +93,11 @@ export function BentoGrid({ tiles, storageKey, presets, defaultPreset }: { tiles
               {presets.map(p => <option key={p.id} value={p.id}>{t(p.label)}</option>)}
             </select>
           </label>
-          <button type="button" className="btn btn-sm" onClick={() => apply(preset(defaultPreset))}>{t(S.reset)}</button>
+          <button type="button" className="btn btn-sm" onClick={() => commit(start())}>{t(S.reset)}</button>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => { setEditing(false); setNote('') }}>{t(S.done)}</button>
         </> : <button type="button" className="btn btn-sm gap-2" onClick={() => { setEditing(true); setNote(t(S.editing)) }}><Icon name="settings" className="size-4" />{t(S.edit)}</button>}
       </div>
+      {editing && publish && <fieldset className="mb-2 flex flex-wrap items-end gap-2"><legend className="text-sm font-semibold">{t(S.forRole)}</legend>{publish(layout)}</fieldset>}
       <p role="status" className="sr-only">{note}</p>
       <ul className="bento-shell" data-dragging={dragging ? '' : undefined}>
         {visible(layout).map((slot, i) => {

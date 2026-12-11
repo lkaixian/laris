@@ -1,0 +1,1176 @@
+//! LARIS desktop (beta): a native client for the LARIS REST API.
+//! The sign-in token lives in memory only; the one file written besides exports holds the language and server address.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod api;
+mod i18n;
+mod screens;
+mod view;
+
+use api::{ApiError, Body, Client, Load, Reply};
+use eframe::egui;
+use i18n::t;
+use screens::{Screen, DOC_ACTIONS, DOC_SUBS, GROUPS, LINE_ACTIONS, SCREENS};
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+use view::{Click, Form, FormResult, Subs};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const REPO: &str = "https://github.com/lkaixian/laris";
+
+fn main() -> eframe::Result {
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([900.0, 560.0]);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")) {
+        viewport = viewport.with_icon(icon);
+    }
+    eframe::run_native(
+        &format!("LARIS BETA {VERSION}"),
+        eframe::NativeOptions { viewport, ..Default::default() },
+        Box::new(|cc| {
+            add_system_fonts(&cc.egui_ctx);
+            Ok(Box::new(App::new(&cc.egui_ctx)))
+        }),
+    )
+}
+
+/// Customer names may be in Chinese or Tamil: borrow the Windows fonts as fallbacks when they exist.
+fn add_system_fonts(ctx: &egui::Context) {
+    use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+    let dir = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from).join("Fonts");
+    for name in ["msyh.ttc", "Nirmala.ttc"] {
+        if let Ok(bytes) = std::fs::read(dir.join(name)) {
+            let lowest = |family| InsertFontFamily {
+                family,
+                priority: FontPriority::Lowest,
+            };
+            ctx.add_font(FontInsert::new(
+                name,
+                egui::FontData::from_owned(bytes),
+                vec![lowest(egui::FontFamily::Proportional), lowest(egui::FontFamily::Monospace)],
+            ));
+        }
+    }
+}
+
+// ------------------------------------------------------------------ preferences (no secrets)
+
+fn prefs_file() -> Option<std::path::PathBuf> {
+    Some(std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("laris-desktop").join("prefs.txt"))
+}
+
+fn load_server() -> String {
+    let text = prefs_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k));
+    i18n::set_malay(get("lang=") == Some("ms"));
+    get("server=").filter(|s| api::base_url(s).is_ok()).unwrap_or(api::DEFAULT_SERVER).to_string()
+}
+
+fn save_prefs(server: &str) {
+    let Some(path) = prefs_file() else { return };
+    let server = api::base_url(server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
+    let lang = if i18n::malay() { "ms" } else { "en" };
+    // losing a preference is harmless, so errors are ignored
+    let _ = path.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(path, format!("lang={lang}\nserver={server}\n"));
+}
+
+// ------------------------------------------------------------------ updates and feedback
+
+/// (major, minor, patch, beta); a final release sorts after its betas.
+fn parse_version(s: &str) -> Option<(u32, u32, u32, u32)> {
+    let s = s.strip_prefix("desktop-v").unwrap_or(s);
+    let (core, pre) = s.split_once('-').map_or((s, None), |(c, p)| (c, Some(p)));
+    let mut n = core.split('.').map(|x| x.parse::<u32>().ok());
+    let (a, b, c) = (n.next()??, n.next()??, n.next()??);
+    let beta = match pre {
+        None => u32::MAX,
+        Some(p) => p.strip_prefix("beta.").and_then(|x| x.parse().ok()).unwrap_or(0),
+    };
+    Some((a, b, c, beta))
+}
+
+/// The newest desktop release above `current`: (tag, page). Only a github.com page is ever offered.
+fn newer_release(releases: &Value, current: &str) -> Option<(String, String)> {
+    let mine = parse_version(current)?;
+    releases
+        .as_array()?
+        .iter()
+        .filter(|r| r["draft"] != true)
+        .filter_map(|r| {
+            let tag = r["tag_name"].as_str()?;
+            let url = r["html_url"].as_str()?;
+            let v = parse_version(tag.strip_prefix("desktop-v")?)?;
+            (v > mine && url.starts_with("https://github.com/lkaixian/laris/")).then(|| (v, tag.to_string(), url.to_string()))
+        })
+        .max()
+        .map(|(_, tag, url)| (tag, url))
+}
+
+/// Carries the app version and operating system, nothing about the person or their data.
+fn feedback_url() -> String {
+    let body = format!("App: LARIS desktop {VERSION}\nOS: {} {}\n\nWhat happened:\n", std::env::consts::OS, std::env::consts::ARCH);
+    format!("{REPO}/issues/new?title={}&body={}", api::encode("[desktop beta] "), api::encode(&body))
+}
+
+fn open(ctx: &egui::Context, url: impl Into<String>) {
+    ctx.open_url(egui::OpenUrl::new_tab(url.into()));
+}
+
+// ------------------------------------------------------------------ sign in
+
+#[derive(Default)]
+struct Login {
+    username: String,
+    password: String,
+    code: String,
+    need_code: bool,
+    businesses: Vec<(String, String)>,
+    business: String,
+    notice: String,
+    pending: Load<(Client, Value)>,
+}
+
+fn sign_in(server: &str, mut body: Value, business: &str, code: &str) -> Result<(Client, Value), ApiError> {
+    let base = api::base_url(server).map_err(|e| {
+        ApiError::local(match e {
+            "https" => t(("Use https:// (http is only allowed for localhost).", "Guna https:// (http hanya untuk localhost).")),
+            _ => t(("That server address is not valid.", "Alamat pelayan itu tidak sah.")),
+        })
+    })?;
+    if !business.is_empty() {
+        body["business_id"] = business.into();
+    }
+    if !code.trim().is_empty() {
+        body["code"] = code.trim().into();
+    }
+    let mut client = Client::new(base);
+    let reply = client.call("POST", "/api/login", Body::Json(body))?.json();
+    let token = reply["token"]
+        .as_str()
+        .ok_or_else(|| ApiError::local("The server did not return a session. Check the server address."))?;
+    client.set_token(token);
+    let me = client.call("GET", "/api/me", Body::None)?.json();
+    Ok((client, me))
+}
+
+// ------------------------------------------------------------------ signed in
+
+struct Record {
+    row: Value,
+    detail: Load<Value>,
+    subs: Subs,
+}
+
+impl Record {
+    /// The row plus whatever the detail answered.
+    fn merged(&self) -> Value {
+        let mut out = self.row.clone();
+        if let (Some(o), Some(Value::Object(d))) = (out.as_object_mut(), self.detail.ok()) {
+            o.extend(d.clone());
+        }
+        out
+    }
+}
+
+struct Page {
+    screen: &'static Screen,
+    list: Load<Value>,
+    filters: Vec<view::Field>,
+    values: Vec<String>,
+    search: String,
+    selected: Option<Record>,
+    subs: Option<Subs>,
+}
+
+impl Page {
+    fn open(ctx: &egui::Context, client: &Client, screen: &'static Screen) -> Self {
+        let filters = view::parse_fields(screen.filters);
+        let values = filters.iter().map(view::default_value).collect();
+        let mut p = Page {
+            screen,
+            list: Load::default(),
+            filters,
+            values,
+            search: String::new(),
+            selected: None,
+            subs: None,
+        };
+        p.reload(ctx, client);
+        p
+    }
+
+    fn reload(&mut self, ctx: &egui::Context, client: &Client) {
+        let mut path = self.screen.get.to_string();
+        for (f, v) in self.filters.iter().zip(&self.values) {
+            let v = v.trim();
+            if v.is_empty() || v == "all" {
+                if f.required {
+                    return; // nothing to ask for yet
+                }
+                continue;
+            }
+            path.push(if path.contains('?') { '&' } else { '?' });
+            path.push_str(&format!("{}={}", f.key, api::encode(v)));
+        }
+        self.list = api::get(ctx, client, path);
+        self.subs = None;
+    }
+
+    fn select(&mut self, ctx: &egui::Context, client: &Client, me: &Value, row: Value) {
+        let detail = match view::fill(self.screen.detail, &row, &Value::Null) {
+            Some(p) if !p.is_empty() => api::get(ctx, client, p),
+            _ => Load::default(),
+        };
+        let subs = Subs::load(ctx, client, me, self.screen.subs, &row);
+        self.selected = Some(Record { row, detail, subs });
+    }
+
+    fn rows(&self) -> &[Value] {
+        let Some(v) = self.list.ok() else { return &[] };
+        let v = if self.screen.rows.is_empty() { v } else { &v[self.screen.rows] };
+        v.as_array().map_or(&[], Vec::as_slice)
+    }
+
+    fn poll(&mut self, ctx: &egui::Context, client: &Client, me: &Value) {
+        if self.list.poll() {
+            if self.screen.rows == "." {
+                if let Some(v) = self.list.ok() {
+                    self.subs = Some(Subs::load(ctx, client, me, self.screen.subs, v));
+                }
+            } else if let Some(old) = self.selected.take() {
+                // keep the same record open, with fresh numbers
+                if let Some(row) = self.rows().iter().find(|r| view::same(r, &old.row)).cloned() {
+                    self.select(ctx, client, me, row);
+                }
+            }
+        }
+        if let Some(r) = &mut self.selected {
+            r.detail.poll();
+            r.subs.poll();
+        }
+        if let Some(s) = &mut self.subs {
+            s.poll();
+        }
+    }
+}
+
+struct Doc {
+    id: String,
+    detail: Load<Value>,
+    preview: Load<Value>,
+    subs: Subs,
+}
+
+impl Doc {
+    fn open(ctx: &egui::Context, client: &Client, me: &Value, id: String) -> Self {
+        let row = json!({ "id": id });
+        let base = format!("/api/documents/{}", api::encode(&id));
+        Doc {
+            detail: api::get(ctx, client, base.clone()),
+            preview: api::get(ctx, client, format!("{base}/preview")),
+            subs: Subs::load(ctx, client, me, DOC_SUBS, &row),
+            id,
+        }
+    }
+}
+
+struct Session {
+    client: Client,
+    me: Value,
+    page: Page,
+    doc: Option<Doc>,
+    form: Option<Form>,
+    result: Option<Value>,
+    status: String,
+}
+
+enum Ev {
+    Go(&'static str),
+    OpenDoc(String),
+    Do(Click),
+}
+
+fn screen(id: &str) -> &'static Screen {
+    SCREENS.iter().find(|s| s.id == id).unwrap_or(&SCREENS[0])
+}
+
+fn visible(me: &Value) -> impl Iterator<Item = &'static Screen> + '_ {
+    SCREENS.iter().filter(|s| view::allowed(me, s.perm))
+}
+
+/// Answers worth showing: links, one-time secrets, messages. A plain saved record is not.
+fn worth_showing(v: &Value) -> bool {
+    const KEYS: &[&str] = &[
+        "url",
+        "link",
+        "path",
+        "key",
+        "secret",
+        "recovery_codes",
+        "payload",
+        "reply",
+        "delivery",
+        "reminders",
+        "enabled_at",
+        "enabled",
+        "sent",
+        "code",
+        "message",
+        "preview",
+    ];
+    match v {
+        Value::Object(o) => KEYS.iter().any(|k| o.contains_key(*k)),
+        _ => false,
+    }
+}
+
+fn save_file(action_path: &str, reply: Reply) -> String {
+    let name = reply.filename.clone().unwrap_or_else(|| {
+        let last = action_path.rsplit('/').next().unwrap_or("export");
+        if last.contains('.') {
+            last.to_string()
+        } else if reply.bytes.starts_with(b"%PDF") {
+            "laris.pdf".into()
+        } else if reply.bytes.starts_with(b"{") {
+            "laris.json".into()
+        } else {
+            "laris-export".into()
+        }
+    });
+    let Some(path) = rfd::FileDialog::new().set_file_name(&name).save_file() else {
+        return String::new();
+    };
+    match std::fs::write(&path, &reply.bytes) {
+        Ok(()) => format!("{} {}", t(("Saved to", "Disimpan ke")), path.display()),
+        Err(e) => format!("{}: {e}", t(("Could not save the file", "Fail tidak dapat disimpan"))),
+    }
+}
+
+impl Session {
+    fn new(ctx: &egui::Context, client: Client, me: Value) -> Self {
+        let page = Page::open(ctx, &client, screen("home"));
+        Session {
+            client,
+            me,
+            page,
+            doc: None,
+            form: None,
+            result: None,
+            status: String::new(),
+        }
+    }
+
+    fn reload(&mut self, ctx: &egui::Context) {
+        self.page.reload(ctx, &self.client);
+        if let Some(d) = &self.doc {
+            self.doc = Some(Doc::open(ctx, &self.client, &self.me, d.id.clone()));
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.page.poll(&ctx, &self.client, &self.me);
+        if let Some(d) = &mut self.doc {
+            d.detail.poll();
+            d.preview.poll();
+            d.subs.poll();
+        }
+        let mut events = Vec::new();
+
+        egui::Panel::left("nav").resizable(false).default_size(210.0).show(ui, |ui| self.sidebar(ui, &mut events));
+        if !self.status.is_empty() {
+            egui::Panel::bottom("status").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(&self.status);
+                    if ui.small_button("OK").clicked() {
+                        self.status.clear();
+                    }
+                });
+            });
+        }
+        if self.doc.is_none() && self.page.selected.is_some() {
+            egui::Panel::right("record").resizable(true).default_size(460.0).show(ui, |ui| {
+                egui::ScrollArea::both().id_salt("record").auto_shrink(false).show(ui, |ui| self.record(ui, &mut events));
+            });
+        }
+        egui::CentralPanel::default().show(ui, |ui| {
+            if self.doc.is_some() {
+                egui::ScrollArea::vertical().id_salt("doc").auto_shrink(false).show(ui, |ui| self.document(ui, &mut events));
+            } else {
+                self.main(ui, &mut events);
+            }
+        });
+
+        for ev in events {
+            match ev {
+                Ev::Go(id) => {
+                    self.doc = None;
+                    self.page = Page::open(&ctx, &self.client, screen(id));
+                }
+                Ev::OpenDoc(id) => self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id)),
+                Ev::Do(click) => self.form = Some(Form::open(&ctx, &self.client, click)),
+            }
+        }
+
+        if let Some(form) = &mut self.form {
+            match form.show(&ctx, &self.client) {
+                FormResult::Open => {}
+                FormResult::Closed => self.form = None,
+                FormResult::Done(reply) => {
+                    let action = form.action;
+                    self.form = None;
+                    if action.method == "FILE" {
+                        self.status = save_file(action.path, reply);
+                    } else {
+                        let v = reply.json();
+                        if action.method == "GET" || worth_showing(&v) {
+                            self.result = Some(v);
+                        }
+                        self.status = format!("{}: {}", t(action.label), t(("done", "selesai")));
+                        if action.method != "GET" {
+                            self.reload(&ctx);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(v) = &self.result {
+            let mut close = false;
+            egui::Modal::new(egui::Id::unique("result")).show(&ctx, |ui| {
+                ui.set_width(520.0);
+                ui.heading(t(("Result", "Keputusan")));
+                egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| view::value(ui, "result", v));
+                // a secret shown once (2FA, API key) can be copied
+                ui.horizontal(|ui| {
+                    for k in ["url", "link", "path", "key", "secret", "payload"] {
+                        if let Some(s) = v[k].as_str() {
+                            if ui.button(format!("{} {}", t(("Copy", "Salin")), i18n::label(k))).clicked() {
+                                ui.ctx().copy_text(if k == "path" { format!("{}{s}", self.client.base) } else { s.to_string() });
+                            }
+                        }
+                    }
+                    close = ui.button(t(("Close", "Tutup"))).clicked();
+                });
+            });
+            if close {
+                self.result = None;
+            }
+        }
+    }
+
+    fn sidebar(&self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
+        ui.add_space(6.0);
+        ui.strong(self.me["org"]["name"].as_str().unwrap_or("LARIS"));
+        let role = self.me["role_name"].as_str().or(self.me["role"].as_str()).unwrap_or("");
+        ui.weak(format!("{} ({role})", self.me["name"].as_str().unwrap_or("")));
+        ui.separator();
+        egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
+            for (g, title) in GROUPS.iter().enumerate() {
+                let items: Vec<_> = visible(&self.me).filter(|s| s.group == g).collect();
+                if items.is_empty() {
+                    continue;
+                }
+                let current = self.page.screen.group == g;
+                egui::CollapsingHeader::new(t(*title)).id_salt(g).default_open(g == 0 || current).show(ui, |ui| {
+                    for s in items {
+                        if ui.selectable_label(self.page.screen.id == s.id, t(s.title)).clicked() {
+                            events.push(Ev::Go(s.id));
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    fn main(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
+        let s = self.page.screen;
+        let mut reload = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.heading(t(s.title));
+            reload |= ui.button(t(("Refresh", "Muat semula"))).clicked();
+            if s.rows != "." && s.id != "home" {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.page.search)
+                        .hint_text(t(("Filter this list", "Tapis senarai ini")))
+                        .desired_width(180.0),
+                );
+            }
+            let object = if s.rows == "." {
+                self.page.list.ok().cloned().unwrap_or(Value::Null)
+            } else {
+                Value::Null
+            };
+            for a in s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)) {
+                // an edit needs the current values first
+                if ui.add_enabled(!a.edit || !object.is_null(), egui::Button::new(t(a.label))).clicked() {
+                    events.push(Ev::Do(Click {
+                        action: a,
+                        row: object.clone(),
+                        parent: Value::Null,
+                    }));
+                }
+            }
+        });
+        if !self.page.filters.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                for (f, v) in self.page.filters.iter().zip(&mut self.page.values) {
+                    ui.label(i18n::label(f.key));
+                    if f.options.is_empty() {
+                        let r = ui.add(egui::TextEdit::singleline(v).desired_width(120.0));
+                        reload |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    } else {
+                        let shown = |o: &str| i18n::status(o).map_or_else(|| o.replace('_', " "), str::to_string);
+                        egui::ComboBox::from_id_salt(f.key).selected_text(shown(v)).show_ui(ui, |ui| {
+                            for o in &f.options {
+                                reload |= ui.selectable_value(v, o.to_string(), shown(o)).changed();
+                            }
+                        });
+                    }
+                }
+                reload |= ui.button(t(("Show", "Papar"))).clicked();
+            });
+        }
+        ui.separator();
+        if reload {
+            self.page.reload(&ui.ctx().clone(), &self.client);
+        }
+        if !self.page.list.busy() && self.page.list.val.is_none() {
+            ui.weak(t(("Fill in the boxes above, then press Show.", "Isi kotak di atas, kemudian tekan Papar.")));
+            return;
+        }
+        let mut picked = None;
+        egui::ScrollArea::vertical().id_salt(s.id).auto_shrink(false).show(ui, |ui| {
+            view::loaded(ui, &self.page.list, |ui, v| {
+                if s.id == "home" {
+                    home(ui, v, &self.me, events);
+                } else if s.rows == "." {
+                    // lists shown below as their own tables are not repeated here
+                    let mut v = v.clone();
+                    if let Some(o) = v.as_object_mut() {
+                        s.subs.iter().for_each(|x| {
+                            o.remove(x.rows);
+                        });
+                    }
+                    view::value(ui, s.id, &v);
+                    if let Some(subs) = &self.page.subs {
+                        let mut clicks = Vec::new();
+                        subs.show(ui, &self.me, self.page.list.ok().unwrap_or(&Value::Null), &mut clicks);
+                        events.extend(clicks.into_iter().map(Ev::Do));
+                    }
+                } else {
+                    // totals that came with the list (money owed)
+                    if let Some(o) = v.as_object() {
+                        ui.horizontal_wrapped(|ui| {
+                            for (k, x) in o.iter().filter(|(k, x)| k.as_str() != s.rows && x.is_string()) {
+                                ui.group(|ui| ui.label(format!("{}: {}", i18n::label(k), view::show(k, x))));
+                            }
+                        });
+                    }
+                    let rows = self.page.rows();
+                    if s.board {
+                        picked = board(ui, rows, &self.page.search);
+                    } else {
+                        let selected = self.page.selected.as_ref().map(|r| &r.row);
+                        picked = view::table(ui, s.id, rows, s.cols, &self.page.search, selected, &[], &self.me, &Value::Null, &mut Vec::new());
+                    }
+                }
+            });
+        });
+        if let Some(row) = picked.and_then(|i| self.page.rows().get(i).cloned()) {
+            self.page.select(&ui.ctx().clone(), &self.client, &self.me, row);
+        }
+    }
+
+    /// The side panel for the selected row.
+    fn record(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
+        let Some(r) = &self.page.selected else { return };
+        let s = self.page.screen;
+        let merged = r.merged();
+        let mut close = false;
+        ui.horizontal(|ui| {
+            close = ui.button(t(("Close", "Tutup"))).clicked();
+            if let Some(id) = merged.get(s.doc).and_then(Value::as_str) {
+                if ui.button(t(("Open document", "Buka dokumen"))).clicked() {
+                    events.push(Ev::OpenDoc(id.to_string()));
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for a in s.row.iter().filter(|a| view::offered(a, &self.me, &merged, &Value::Null)) {
+                // editing waits for the detail so that no field is saved from half the data
+                let ready = !a.edit || s.detail.is_empty() || r.detail.ok().is_some();
+                if ui.add_enabled(ready, egui::Button::new(t(a.label))).clicked() {
+                    events.push(Ev::Do(Click {
+                        action: a,
+                        row: merged.clone(),
+                        parent: Value::Null,
+                    }));
+                }
+            }
+        });
+        ui.separator();
+        let mut shown = merged.clone();
+        if let Some(o) = shown.as_object_mut() {
+            s.subs.iter().filter(|x| x.get.is_empty()).for_each(|x| {
+                o.remove(x.rows);
+            });
+        }
+        if r.detail.busy() {
+            ui.spinner();
+        }
+        if let Some(Err(e)) = &r.detail.val {
+            view::error_line(ui, e);
+        }
+        view::value(ui, "record", &shown);
+        let mut clicks = Vec::new();
+        r.subs.show(ui, &self.me, &merged, &mut clicks);
+        events.extend(clicks.into_iter().map(Ev::Do));
+        if close {
+            self.page.selected = None;
+        }
+    }
+
+    /// A quote or supplier document.
+    fn document(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
+        let Some(d) = &self.doc else { return };
+        let mut back = false;
+        ui.horizontal(|ui| back = ui.button(t(("< Back", "< Kembali"))).clicked());
+        view::loaded(ui, &d.detail, |ui, v| {
+            let doc = &v["doc"];
+            ui.heading(format!("{} - {}", doc["doc_no"].as_str().unwrap_or("-"), doc["party"]["name"].as_str().unwrap_or("-")));
+            ui.label(format!(
+                "{}   |   {}: {} {}   |   {}: {}",
+                view::show("status", &doc["status"]),
+                i18n::label("total"),
+                doc["currency"].as_str().unwrap_or(""),
+                view::show("total", &doc["total"]),
+                i18n::label("valid_until"),
+                view::show("valid_until", &doc["valid_until"]),
+            ));
+            if doc["flags"]["needs_review"] == true {
+                ui.colored_label(ui.visuals().warn_fg_color, t(("Some lines still need a review.", "Ada baris yang masih perlu disemak.")));
+            }
+            if doc["flags"]["cost_is_stale"] == true {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    t(("A supplier cost has changed since pricing.", "Kos pembekal telah berubah sejak penetapan harga.")),
+                );
+            }
+            ui.horizontal_wrapped(|ui| {
+                for a in DOC_ACTIONS.iter().filter(|a| view::offered(a, &self.me, doc, &Value::Null)) {
+                    if ui.button(t(a.label)).clicked() {
+                        events.push(Ev::Do(Click {
+                            action: a,
+                            row: doc.clone(),
+                            parent: Value::Null,
+                        }));
+                    }
+                }
+            });
+            ui.separator();
+            let mut clicks = Vec::new();
+            if let Some(lines) = v["lines"].as_array() {
+                view::table(
+                    ui,
+                    "lines",
+                    lines,
+                    "line_no description qty uom unit_price discount_pct tax_rate needs_review review_reason",
+                    "",
+                    None,
+                    LINE_ACTIONS,
+                    &self.me,
+                    doc,
+                    &mut clicks,
+                );
+            }
+            if let Some(p) = d.preview.ok() {
+                ui.add_space(6.0);
+                for k in ["subtotal", "tax_total", "total"] {
+                    if !p[k].is_null() {
+                        ui.strong(format!("{}: {} {}", i18n::label(k), p["currency"].as_str().unwrap_or(""), view::show(k, &p[k])));
+                    }
+                }
+                if let Some(ch) = p["channels"].as_array() {
+                    ui.add_space(6.0);
+                    ui.strong(t(("Send channels", "Saluran penghantaran")));
+                    for c in ch {
+                        let to = if c["available"] == true {
+                            c["to_hint"].as_str().unwrap_or("").to_string()
+                        } else {
+                            t(("not on file", "tiada dalam rekod")).to_string()
+                        };
+                        ui.label(format!("{}: {to}", c["channel"].as_str().unwrap_or("")));
+                    }
+                }
+            }
+            // everything else the server chose to send (absent fields stay absent)
+            let mut more = v.clone();
+            if let Some(o) = more.as_object_mut() {
+                o.remove("lines");
+                o.remove("doc");
+            }
+            ui.add_space(6.0);
+            view::value(ui, "doc-more", &more);
+            egui::CollapsingHeader::new(t(("All details", "Semua butiran"))).show(ui, |ui| view::value(ui, "doc-all", doc));
+            d.subs.show(ui, &self.me, doc, &mut clicks);
+            events.extend(clicks.into_iter().map(Ev::Do));
+        });
+        if back {
+            self.doc = None;
+        }
+    }
+}
+
+/// Jobs as To do / Doing / Done. Returns the picked row.
+fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
+    let needle = search.to_lowercase();
+    let mut picked = None;
+    ui.columns(3, |cols| {
+        for (col, status) in cols.iter_mut().zip(["todo", "doing", "done"]) {
+            let mine: Vec<(usize, &Value)> = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r["status"] == status && (needle.is_empty() || r.to_string().to_lowercase().contains(&needle)))
+                .collect();
+            col.heading(format!("{} ({})", i18n::status(status).unwrap_or(status), mine.len()));
+            for (i, r) in mine.into_iter().take(100) {
+                col.group(|ui| {
+                    ui.set_width(ui.available_width());
+                    if ui.link(r["label"].as_str().unwrap_or("-")).clicked() {
+                        picked = Some(i);
+                    }
+                    ui.label(r["customer"].as_str().unwrap_or("-"));
+                    if !r["total"].is_null() {
+                        ui.label(format!("RM {}", view::show("total", &r["total"])));
+                    }
+                    let due = format!("{}: {}", i18n::label("due_on"), view::show("due_on", &r["due_on"]));
+                    if r["overdue"] == true {
+                        ui.colored_label(ui.visuals().error_fg_color, due);
+                    } else {
+                        ui.label(due);
+                    }
+                    if let Some(who) = r["assignee"]["name"].as_str() {
+                        ui.weak(who);
+                    }
+                    if r["priority"] == "high" {
+                        ui.colored_label(ui.visuals().warn_fg_color, i18n::status("high").unwrap_or("High"));
+                    }
+                });
+            }
+        }
+    });
+    picked
+}
+
+fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
+    let tiles: &[(i18n::L, &str, &str)] = &[
+        (("Needs review", "Perlu disemak"), "/needs_review", "supplier-docs"),
+        (("Open quotes", "Sebut harga terbuka"), "/open_quotes", "tracker"),
+        (("Jobs to do", "Kerja belum mula"), "/jobs/todo", "jobs"),
+        (("Jobs in progress", "Kerja sedang dibuat"), "/jobs/doing", "jobs"),
+        (("Overdue jobs", "Kerja lewat"), "/jobs_overdue", "jobs"),
+        (("Due today", "Perlu siap hari ini"), "/jobs_due_today", "jobs"),
+        (("Follow-ups waiting", "Susulan menunggu"), "/followups_pending", "followups"),
+        (("Stale costs", "Kos lapuk"), "/stale_quotes", "alerts"),
+        (("Customers", "Pelanggan"), "/contacts/customers", "customers"),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (title, pointer, go) in tiles {
+            // a tile the server left out (no permission) is not drawn
+            let Some(n) = v.pointer(pointer).filter(|n| !n.is_null()) else { continue };
+            let text = egui::RichText::new(format!("{}\n{}", view::show("count", n), t(*title))).size(16.0);
+            if ui.add_sized([180.0, 68.0], egui::Button::new(text)).clicked() && view::allowed(me, screen(go).perm) {
+                events.push(Ev::Go(go));
+            }
+        }
+    });
+    for (title, key, cols, id_key) in [
+        (("Recent documents", "Dokumen terkini"), "recent_documents", "doc_no party status total updated_at", "id"),
+        (("Customer replies", "Balasan pelanggan"), "customer_replies", "doc_no customer kind text at", "document_id"),
+    ] {
+        let Some(rows) = v[key].as_array().filter(|r| !r.is_empty()) else { continue };
+        ui.add_space(10.0);
+        ui.strong(t(title));
+        if let Some(i) = view::table(ui, key, rows, cols, "", None, &[], me, &Value::Null, &mut Vec::new()) {
+            if let Some(id) = rows[i][id_key].as_str() {
+                events.push(Ev::OpenDoc(id.to_string()));
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the app
+
+struct App {
+    server: String,
+    login: Login,
+    session: Option<Box<Session>>,
+    update: Load<Value>,
+    about: bool,
+}
+
+impl App {
+    fn new(ctx: &egui::Context) -> Self {
+        let server = load_server();
+        let update = Load::start(ctx, || {
+            Client::new("https://api.github.com".into())
+                .call("GET", "/repos/lkaixian/laris/releases?per_page=30", Body::None)
+                .map(|r| r.json())
+        });
+        App {
+            server,
+            login: Login::default(),
+            session: None,
+            update,
+            about: false,
+        }
+    }
+
+    fn sign_out(&mut self, notice: &str) {
+        if let Some(s) = self.session.take() {
+            let c = s.client;
+            // best effort: the token is gone from this app either way
+            if !c.expired.load(Ordering::Relaxed) {
+                std::thread::spawn(move || {
+                    let _ = c.call("POST", "/api/logout", Body::Json(json!({})));
+                });
+            }
+        }
+        self.login = Login {
+            username: std::mem::take(&mut self.login.username),
+            notice: notice.into(),
+            ..Default::default()
+        };
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading("LARIS");
+            ui.label(
+                egui::RichText::new(" BETA ")
+                    .strong()
+                    .color(egui::Color32::BLACK)
+                    .background_color(egui::Color32::from_rgb(255, 196, 0)),
+            );
+            ui.weak(VERSION);
+            if let Some((tag, url)) = self.update.ok().and_then(|r| newer_release(r, VERSION)) {
+                if ui.link(format!("{} {tag} - {}", t(("New beta", "Beta baharu")), t(("download", "muat turun")))).clicked() {
+                    open(ui.ctx(), url);
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.session.is_some() && ui.button(t(("Sign out", "Log keluar"))).clicked() {
+                    self.sign_out("");
+                }
+                if ui.button(t(("About", "Perihal"))).clicked() {
+                    self.about = true;
+                }
+                if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
+                    open(ui.ctx(), feedback_url());
+                }
+                let ms = i18n::malay();
+                for (on, name) in [(true, "BM"), (false, "EN")] {
+                    if ui.selectable_label(ms == on, name).clicked() && ms != on {
+                        i18n::set_malay(on);
+                        save_prefs(&self.server);
+                    }
+                }
+            });
+        });
+    }
+
+    fn login_screen(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        if self.login.pending.poll() {
+            match self.login.pending.val.take() {
+                Some(Ok((client, me))) => {
+                    save_prefs(&self.server);
+                    self.login.password.clear();
+                    self.login.code.clear();
+                    self.session = Some(Box::new(Session::new(&ctx, client, me)));
+                    return;
+                }
+                Some(Err(e)) => {
+                    match e.code.as_str() {
+                        "totp_required" => self.login.need_code = true,
+                        "choose_business" => {
+                            self.login.businesses = e.extra["businesses"]
+                                .as_array()
+                                .map(|a| a.iter().map(|b| (view::plain(&b["id"]), view::plain(&b["name"]))).collect())
+                                .unwrap_or_default();
+                        }
+                        _ => {}
+                    }
+                    self.login.notice = e.text();
+                }
+                None => {}
+            }
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.set_max_width(360.0);
+                ui.add_space(40.0);
+                ui.heading(t(("Sign in", "Log masuk")));
+                let l = &mut self.login;
+                let busy = l.pending.busy();
+                let mut enter = false;
+                ui.add_enabled_ui(!busy, |ui| {
+                    let mut field = |ui: &mut egui::Ui, name: &str, value: &mut String, secret: bool| {
+                        let id = ui.label(name).id;
+                        let r = ui.add(egui::TextEdit::singleline(value).password(secret).desired_width(f32::INFINITY)).labelled_by(id);
+                        enter |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    };
+                    field(ui, t(("Server", "Pelayan")), &mut self.server, false);
+                    field(ui, t(("User name or email", "Nama pengguna atau e-mel")), &mut l.username, false);
+                    field(ui, t(("Password", "Kata laluan")), &mut l.password, true);
+                    if l.need_code {
+                        field(ui, t(("Authenticator or recovery code", "Kod pengesah atau kod pemulihan")), &mut l.code, false);
+                    }
+                    if !l.businesses.is_empty() {
+                        ui.label(t(("Business", "Perniagaan")));
+                        let chosen = l.businesses.iter().find(|b| b.0 == l.business).map_or("-", |b| b.1.as_str()).to_string();
+                        egui::ComboBox::from_id_salt("business").selected_text(chosen).show_ui(ui, |ui| {
+                            for (id, name) in &l.businesses {
+                                ui.selectable_value(&mut l.business, id.clone(), name);
+                            }
+                        });
+                    }
+                });
+                ui.add_space(8.0);
+                let ready = !busy && !l.username.trim().is_empty() && !l.password.is_empty();
+                if (ui.add_enabled(ready, egui::Button::new(t(("Sign in", "Log masuk")))).clicked() || enter) && ready {
+                    l.notice.clear();
+                    let server = self.server.clone();
+                    let body = json!({ "username": l.username.trim(), "password": l.password });
+                    let (business, code) = (l.business.clone(), l.code.clone());
+                    l.pending = Load::start(&ctx, move || sign_in(&server, body, &business, &code));
+                }
+                if busy {
+                    ui.spinner();
+                }
+                if !l.notice.is_empty() {
+                    ui.colored_label(ui.visuals().warn_fg_color, &l.notice);
+                }
+            });
+        });
+    }
+
+    fn about_window(&mut self, ctx: &egui::Context) {
+        let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.heading(format!("LARIS desktop {VERSION} (BETA)"));
+            ui.label(t((
+                "A test version. Things may change or break: please send feedback.",
+                "Versi ujian. Perkara mungkin berubah atau rosak: sila hantar maklum balas.",
+            )));
+            ui.label(t((
+                "Still on the web: customer pages (quote, delivery signing, tracking, shop, booking), supplier portal, camera features, 3D print quoting, document layout and price-rule editors.",
+                "Masih di web: halaman pelanggan (sebut harga, tandatangan penghantaran, jejak, kedai, tempahan), portal pembekal, ciri kamera, sebut harga cetakan 3D, penyunting susun atur dokumen dan peraturan harga.",
+            )));
+            ui.hyperlink_to(REPO, REPO);
+            ui.button(t(("Close", "Tutup"))).clicked()
+        });
+        if modal.inner || modal.should_close() {
+            self.about = false;
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.update.poll(); // a failed check shows nothing
+        if self.session.as_ref().is_some_and(|s| s.client.expired.load(Ordering::Relaxed)) {
+            self.sign_out(t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
+        }
+        egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
+        match &mut self.session {
+            Some(s) => s.ui(ui),
+            None => {
+                egui::CentralPanel::default().show(ui, |ui| self.login_screen(ui));
+            }
+        }
+        if self.about {
+            let ctx = ui.ctx().clone();
+            self.about_window(&ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn updates_and_feedback() {
+        let r = json!([
+            {"tag_name": "v9.9.9", "html_url": "https://github.com/lkaixian/laris/releases/tag/v9.9.9"},
+            {"tag_name": "desktop-v0.1.0-beta.2", "html_url": "https://github.com/lkaixian/laris/releases/tag/b2"},
+            {"tag_name": "desktop-v0.1.0-beta.10", "html_url": "https://github.com/lkaixian/laris/releases/tag/b10"},
+            {"tag_name": "desktop-v0.3.0", "html_url": "https://evil.example/x"},
+        ]);
+        assert_eq!(newer_release(&r, "0.1.0-beta.1").unwrap().0, "desktop-v0.1.0-beta.10");
+        assert!(newer_release(&r, "0.1.0").is_none());
+        assert!(newer_release(&json!({"message": "rate limited"}), VERSION).is_none());
+        assert!(parse_version(VERSION).is_some());
+        assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
+    }
+
+    #[test]
+    fn sign_in_refuses_plain_http_before_sending() {
+        let e = sign_in("http://example.com", json!({"password": "x"}), "", "").err().unwrap();
+        assert_eq!(e.status, 0);
+    }
+
+    fn ready(v: Value) -> Load<Value> {
+        let mut l = Load::default();
+        l.val = Some(Ok(v));
+        l
+    }
+
+    fn frame(ctx: &egui::Context, s: &mut Session) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| s.ui(ui));
+        out.textures_delta.clear();
+    }
+
+    /// Headless: draws every screen, a document and every form with made-up data. Port 9 is closed, so nothing leaves.
+    #[test]
+    fn every_screen_and_form_draws() {
+        let ctx = egui::Context::default();
+        let mut client = Client::new("http://127.0.0.1:9".into());
+        client.set_token("test");
+        let perms: Vec<&str> = SCREENS
+            .iter()
+            .flat_map(|s| s.perm.split(['+', '|']))
+            .chain(["record_payments", "issue_delivery", "export_documents"])
+            .collect();
+        let me = json!({"role": "owner", "permissions": perms, "name": "A", "org": {"name": "B"}});
+        let mut s = Session::new(&ctx, client.clone(), me);
+        let row = json!({"id": "1", "job_id": "2", "quote_id": "3", "doc_id": "3", "document_id": "3", "stage": "invoice", "name": "Name", "label": "QT-1",
+            "status": "todo", "direction": "out", "kind": "quote", "total": "10.5", "overdue": true, "priority": "high", "assignee": {"id": "4", "name": "C"},
+            "reply_id": "5", "created_at": "2026-01-01T00:00:00+00:00", "tags": ["a"], "nested": {"deep": [{"x": 1}]}});
+        for malay in [false, true] {
+            i18n::set_malay(malay);
+            for sc in SCREENS {
+                s.page = Page::open(&ctx, &client, sc);
+                let mut object = row.clone();
+                let list = match sc.rows {
+                    "." => {
+                        object["contacts"] = json!({"customers": 3});
+                        object["recent_documents"] = json!([row]);
+                        object["expense_rows"] = json!([row]);
+                        object
+                    }
+                    "" => json!([row]),
+                    key => json!({ key: [row], "as_of": "2026-01-01" }),
+                };
+                s.page.list = ready(list);
+                if sc.rows != "." {
+                    s.page.select(&ctx, &client, &s.me.clone(), row.clone());
+                    if let Some(r) = &mut s.page.selected {
+                        r.detail = ready(json!({"offers": [row], "items": [row], "replies": [row], "recent_documents": [row]}));
+                    }
+                }
+                frame(&ctx, &mut s);
+            }
+            s.doc = Some(Doc::open(&ctx, &client, &s.me.clone(), "3".into()));
+            if let Some(d) = &mut s.doc {
+                d.detail = ready(json!({"doc": {"id": "3", "status": "approved", "direction": "out", "party": {"name": "P"}, "total": "1"}, "lines": [row], "messages": []}));
+                d.preview = ready(json!({"subtotal": "1", "total": "1", "currency": "RM", "channels": [{"channel": "email", "available": false}]}));
+            }
+            frame(&ctx, &mut s);
+            s.doc = None;
+            for a in screens::all_actions() {
+                s.form = Some(Form::open(
+                    &ctx,
+                    &client,
+                    Click {
+                        action: a,
+                        row: row.clone(),
+                        parent: row.clone(),
+                    },
+                ));
+                frame(&ctx, &mut s);
+                s.form = None;
+            }
+            s.result = Some(json!({"url": "https://example.test", "recovery_codes": ["a", "b"]}));
+            frame(&ctx, &mut s);
+            s.result = None;
+        }
+        i18n::set_malay(false);
+    }
+
+    /// A one-shot HTTP server on localhost: answers each connection in turn and returns what was asked.
+    fn mock(answers: Vec<(u16, &'static str)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            answers
+                .into_iter()
+                .map(|(status, body)| {
+                    let mut stream = listener.accept().unwrap().0;
+                    let (mut got, mut buf) = (Vec::new(), [0u8; 4096]);
+                    loop {
+                        let n = stream.read(&mut buf).unwrap();
+                        got.extend_from_slice(&buf[..n]);
+                        let text = String::from_utf8_lossy(&got).to_ascii_lowercase();
+                        let Some(head) = text.find("\r\n\r\n") else { continue };
+                        let length = text
+                            .split("content-length:")
+                            .nth(1)
+                            .and_then(|x| x.split("\r\n").next())
+                            .and_then(|x| x.trim().parse().ok())
+                            .unwrap_or(0usize);
+                        if n == 0 || got.len() >= head + 4 + length {
+                            break;
+                        }
+                    }
+                    write!(
+                        stream,
+                        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .unwrap();
+                    String::from_utf8_lossy(&got).into_owned()
+                })
+                .collect()
+        });
+        (url, handle)
+    }
+
+    #[test]
+    fn sign_in_upload_and_expiry_over_http() {
+        let (url, seen) = mock(vec![
+            (200, r#"{"token":"tok-1"}"#),
+            (200, r#"{"role":"owner","permissions":[]}"#),
+            (201, "{}"),
+            (401, r#"{"error":{"code":"bad_token","message":"gone","request_id":"r1"}}"#),
+        ]);
+        let (client, me) = sign_in(&url, json!({"username": "u", "password": "p"}), "", "123456").unwrap();
+        assert_eq!(me["role"], "owner");
+        client
+            .call("POST", "/api/documents/ingest", Body::Multipart(vec![("text".into(), None, b"hello".to_vec())]))
+            .unwrap();
+        let e = client.call("GET", "/api/me", Body::None).err().unwrap();
+        assert_eq!(e.text(), "gone (request_id: r1)");
+        assert!(client.expired.load(Ordering::Relaxed));
+        let seen = seen.join().unwrap();
+        assert!(seen[0].starts_with("POST /api/login ") && seen[0].contains(r#""code":"123456""#));
+        assert!(!seen[0].to_ascii_lowercase().contains("authorization"));
+        assert!(seen[1].to_ascii_lowercase().contains("authorization: bearer tok-1"));
+        assert!(seen[2].contains("name=\"text\"") && seen[2].contains("hello"));
+    }
+
+    #[test]
+    fn home_and_nav_follow_permissions() {
+        let staff = json!({"role": "staff", "permissions": []});
+        let ids: Vec<_> = visible(&staff).map(|s| s.id).collect();
+        assert!(ids.contains(&"home") && ids.contains(&"jobs"));
+        assert!(!ids.contains(&"team") && !ids.contains(&"revenue") && !ids.contains(&"suppliers"));
+    }
+}

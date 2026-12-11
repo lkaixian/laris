@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { MOCK, canOpen, getToken, logout } from './api'
+import { MOCK, canOpen, getToken, logout, canUpload } from './api'
 import { setThemePref } from './skin'
 import { Palette } from './Palette'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
-import { hasGuide, startGuide } from './Guide'
+import { hasGuide, startGuide } from './guideOpen'
 import { useShowTutorialButton } from './helpPrefs'
 import type { Me, Role } from './api'
-import { canUpload } from './Listings'
 import { Brand, OrgMark, Skeleton, ThemeToggle, focusTop, useFetch } from './ui'
 import { Icon } from './icons'
 import type { IconName } from './icons'
@@ -42,46 +41,54 @@ const SH = {
   unfold: { en: 'Show {0}', ms: 'Tunjuk {0}', zh: '展开{0}', ta: '{0} ஐக் காட்டு' },
 } satisfies Record<string, Text>
 export interface NavItem { key: string; label: string; icon: IconName; when?: (me?: Me) => boolean; badge?: 'review' | 'stale' }
-// The order follows the work: what needs a person today, then the business flow, then the supplier side, then who may do what (Governance) and the
-// plumbing (Platform). A badge counts what is waiting: Approvals = things a person must check or approve, Stale costs = quotes whose cost has moved.
+// Grouped by what an owner is looking for: today's work, selling, money, buying, then settings; rarely used pages are under Advanced.
+// A badge counts what is waiting: Approvals = things a person must check or approve, Cost changes = quotes whose cost has moved.
 export const NAV: { label: string; items: NavItem[] }[] = [
   { label: 'Work', items: [
     { key: 'home', label: 'Home', icon: 'home' },
     { key: 'approvals', label: 'Approvals', icon: 'check', badge: 'review' },
-    { key: 'customers', label: 'Customers', icon: 'contacts' },
+    { key: 'inbox', label: 'Enquiries', icon: 'ask' },
     { key: 'jobs', label: 'Jobs', icon: 'jobs' },
-    { key: 'track', label: 'Schedule', icon: 'pipeline' },
-    { key: 'tracker', label: 'Tracker', icon: 'tracker' },
+    { key: 'track', label: 'Progress and delays', icon: 'pipeline' },
+    { key: 'capacity', label: 'Bookings', icon: 'team' },
+  ] },
+  { label: 'Sales', items: [
+    { key: 'customers', label: 'Customers', icon: 'contacts' },
+    { key: 'tracker', label: 'Quotes and documents', icon: 'tracker' },
     { key: 'followups', label: 'Follow-ups', icon: 'clock' },
+    { key: 'contacts', label: 'Address book', icon: 'contacts' },
+    { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
+    { key: 'stl', label: '3D print quote', icon: 'upload', when: me => ['printing_3d', 'made_to_order'].includes(me?.trade ?? '') },
+  ] },
+  { label: 'Money', items: [
+    { key: 'receivables', label: 'Money owed', icon: 'revenue' },
+    { key: 'revenue', label: 'Revenue', icon: 'revenue' },
+    { key: 'reports', label: 'Business report', icon: 'tracker' },
+    { key: 'performance', label: 'Performance', icon: 'tracker' },
   ] },
   { label: 'Suppliers', items: [
     { key: 'suppliers', label: 'Supplier directory', icon: 'contacts' },
-    { key: 'catalog', label: 'Catalog photos', icon: 'camera', when: canUpload },
-    { key: 'products', label: 'Compare prices', icon: 'pipeline' },
-    { key: 'alerts', label: 'Stale costs', icon: 'alerts', badge: 'stale' },
     { key: 'ask', label: 'Request quotes', icon: 'ask' },
+    { key: 'products', label: 'Compare prices', icon: 'pipeline' },
     { key: 'buying', label: 'Supplier orders', icon: 'tracker' },
+    { key: 'stock', label: 'Stock', icon: 'tracker' },
+    { key: 'alerts', label: 'Cost changes', icon: 'alerts', badge: 'stale' },
     { key: 'contracts', label: 'Contracts', icon: 'tracker' },
-    { key: 'contacts', label: 'Contacts', icon: 'contacts' },
-  ] },
-  { label: 'Insight', items: [
-    { key: 'revenue', label: 'Revenue', icon: 'revenue' },
-    { key: 'reports', label: 'Business report', icon: 'tracker' },
   ] },
   // Ask Laris (the assistant) is the floating button on every page, so it has no sidebar entry; #/assistant still opens it full page.
-  { label: 'Governance', items: [
-    { key: 'activity', label: 'Activity log', icon: 'activity' },
+  { label: 'Admin', items: [
+    { key: 'settings', label: 'Settings', icon: 'settings' },
     { key: 'team', label: 'Team', icon: 'team' },
     { key: 'roles', label: 'Roles', icon: 'roles' },
-    { key: 'privacy', label: 'Privacy and data', icon: 'lock' },
-  ] },
-  { label: 'Platform', items: [
-    { key: 'api-access', label: 'Orbyte connections', icon: 'plug' },
-    { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
     { key: 'templates', label: 'Document templates', icon: 'upload' },
-    { key: 'settings', label: 'Settings', icon: 'settings' },
-    { key: 'status', label: 'System status', icon: 'warn' },
+    { key: 'privacy', label: 'Privacy and data', icon: 'lock' },
     { key: 'licence', label: 'Licence', icon: 'key', when: () => licenceOn() },
+  ] },
+  { label: 'Advanced', items: [
+    { key: 'activity', label: 'Activity log', icon: 'activity' },
+    { key: 'status', label: 'System status', icon: 'warn' },
+    { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
+    { key: 'api-access', label: 'Connect other software', icon: 'plug' },
     { key: 'issuer', label: 'Issue licences', icon: 'key', when: () => issuerOn() },
   ] },
 ]
@@ -169,10 +176,11 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
 }
 
 function RolePicker({ role, onRole }: { role: Role; onRole: (r: Role) => void }) {
+  useLang()
   return (
     <label className="flex items-center gap-2 text-sm font-semibold">
-      <span className="hidden whitespace-nowrap xl:inline">Role (simulated)</span>
-      <select className="input" aria-label="Role (simulated)" value={role} onChange={e => onRole(e.target.value as Role)}>
+      <span className="hidden whitespace-nowrap xl:inline">{t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })}</span>
+      <select className="input" aria-label={t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })} value={role} onChange={e => onRole(e.target.value as Role)}>
         <option value="owner">Owner</option><option value="staff">Staff</option>
       </select>
     </label>
@@ -259,6 +267,12 @@ export interface ShellProps {
   owner: boolean; role: Role; onRole: (r: Role) => void; banner?: ReactNode; children: ReactNode
 }
 
+// White label: the business's own logo, else its name, where the LARIS mark would be.
+function OwnBrand({ name, logo, small }: { name: string; logo: string | null; small?: boolean }) {
+  return logo ? <img src={logo} alt={name} className={small ? 'size-8 object-contain' : 'h-7 w-auto max-w-40 object-contain'} />
+    : <strong className="truncate text-lg font-semibold">{small ? name.slice(0, 1).toUpperCase() : name}</strong>
+}
+
 export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, banner, children }: ShellProps) {
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [drawer, setDrawer] = useState(false)
@@ -300,7 +314,8 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
         <div role="region" aria-label={t(SH.sidebar)} inert={pal || undefined} className={`glass-pane side-pane glass-open sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-150 md:flex ${collapsed ? 'w-14' : 'w-58'}`}>
           <div className={`flex shrink-0 items-center border-b border-hairline ${collapsed ? 'flex-col gap-1 px-1 py-2' : 'h-14 justify-between pl-4 pr-2'}`}>
             <a href="#/home" className="inline-flex min-h-(--control-h) items-center" aria-label={t(SH.home)}>
-              {collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={dark} />}
+              {me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small={collapsed} />
+                : collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={dark} />}
             </a>
             <button type="button" className="btn btn-quiet size-(--control-h) px-0" aria-expanded={!collapsed} aria-label={t(collapsed ? SH.expand : SH.collapse)} title={t(collapsed ? SH.expand : SH.collapse)} onClick={toggleCollapsed}>
               <Icon name={collapsed ? 'right' : 'left'} />
@@ -314,7 +329,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
           <header className="glass-pane z-30 border-b md:sticky md:top-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 md:h-14 md:flex-nowrap md:px-6 md:py-0">
               <button ref={menuBtn} type="button" className="btn size-11 px-0 md:hidden" aria-label={t(SH.open)} aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
-              <span className="shrink-0 md:hidden"><Brand dark={dark} /></span>
+              <span className="shrink-0 md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</span>
               {me && <><span aria-hidden="true" className="h-8 w-px shrink-0 bg-line md:hidden" /><div className="min-w-0 flex-1 md:hidden"><OrgMark org={me.org} /></div></>}
               {!me && <span className="flex-1 md:hidden" />}
               <div className="order-last hidden md:order-none md:block md:max-w-[560px] md:flex-1">

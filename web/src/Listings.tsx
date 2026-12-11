@@ -1,5 +1,6 @@
+import { ShopToggle } from './CustomerPages'
 import { useEffect, useRef, useState } from 'react'
-import { api, imageUrl, ApiError } from './api'
+import { api, imageUrl, ApiError, canUpload } from './api'
 import type { Me } from './api'
 import { useFetch, msg, Async, Hint, PageHeader, Status as Chip } from './ui'
 import { ConfirmDialog, MoreMenu } from './kit'
@@ -15,7 +16,7 @@ interface Item {
   id: string; position: number; description: string; labels: string[]; sku: string | null; sizes: string[]
   price: string | number | null; currency: string | null; bbox: [number, number, number, number]
   status: Status; reasons: string[]; item_key: string | null; crop_url: string
-  price_tiers?: Tier[]; stock_qty?: string | number | null; category?: string | null; category_suggestion?: string | null; cutout_url?: string | null
+  price_tiers?: Tier[]; stock_qty?: string | number | null; category?: string | null; category_suggestion?: string | null; cutout_url?: string | null; in_shop?: boolean
 }
 // One customer price: for one size (or every size when size is null) from min_qty up. Priced by the rules engine, never the model.
 interface Tier { size: string | null; min_qty: string | number; price: string | number }
@@ -27,7 +28,6 @@ interface SendResult { rfq_id: string; sends: { supplier_id: string; status: 'se
 
 // Permissions arrive on GET /api/me. Missing (mock mode, older server): show the page and let the server say no.
 const perms = (me?: Me) => (me as (Me & { permissions?: string[] }) | undefined)?.permissions
-export const canUpload = (me?: Me) => perms(me)?.includes('manage_catalog') ?? true
 const canSeePrice = (me: Me | undefined, owner: boolean) => perms(me)?.includes('view_costs') ?? owner
 
 const BADGE: Record<Status, Text> = {
@@ -284,6 +284,8 @@ function ItemCard({ lid, n, it, cats, showPrice, suppliers, supErr, onChanged }:
         </div>
       </div>
 
+      {it.status === 'confirmed' && <ShopToggle id={it.id} shown={!!it.in_shop} onChanged={onChanged} />}
+
       {masking && <MaskEditor cropUrl={it.crop_url} cutoutUrl={it.cutout_url ?? null} bbox={it.bbox} onSave={saveCut} onRemove={dropCut} onClose={() => setMasking(false)} />}
 
       {edit ? (
@@ -376,7 +378,7 @@ function ItemCard({ lid, n, it, cats, showPrice, suppliers, supErr, onChanged }:
         <form id={`${id}-ask`} className="mt-3 grid gap-3 border-t border-soft pt-3" onSubmit={e => { e.preventDefault(); ask() }}>
           <fieldset className="min-w-0">
             <legend className="mb-1 text-sm font-semibold">{t(S.chooseSup)}</legend>
-            {supErr?.error ? <div role="alert" className="text-sm text-warn"><p>{supErr.error}</p><button type="button" className="btn mt-2" onClick={supErr.reload}>{t({ en: 'Retry loading', ms: 'Cuba muat semula', zh: '重新加载', ta: 'மீண்டும் ஏற்று' })}</button></div> : suppliers.length === 0 ? <p className="text-sm text-muted">{t({ en: 'No suppliers yet. Add one under Contacts first.', ms: 'Belum ada pembekal. Tambah satu di bawah Kenalan dahulu.', zh: '还没有供应商。请先在“联系人”中添加。', ta: 'இன்னும் சப்ளையர்கள் இல்லை. முதலில் தொடர்புகளில் ஒன்றைச் சேர்க்கவும்.' })}</p> : (
+            {supErr?.error ? <div role="alert" className="text-sm text-warn"><p>{supErr.error}</p><button type="button" className="btn mt-2" onClick={supErr.reload}>{t({ en: 'Retry loading', ms: 'Cuba muat semula', zh: '重新加载', ta: 'மீண்டும் ஏற்று' })}</button></div> : suppliers.length === 0 ? <p className="text-sm text-muted">{t({ en: 'No suppliers yet. Add one under Address book first.', ms: 'Belum ada pembekal. Tambah satu di bawah Kenalan dahulu.', zh: '还没有供应商。请先在“联系人”中添加。', ta: 'இன்னும் சப்ளையர்கள் இல்லை. முதலில் தொடர்புகளில் ஒன்றைச் சேர்க்கவும்.' })}</p> : (
               <ul className="grid gap-1">
                 {suppliers.map(s => (
                   <li key={s.id}>

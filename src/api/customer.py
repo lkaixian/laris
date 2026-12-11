@@ -1,0 +1,695 @@
+"""Customer pages behind a secret link (LARIS 2.0 batch C). Same rules as the supplier portal: only the token's SHA-256 is stored, links
+expire and can be revoked, one generic 404, rate limited, small bodies, and only what is the customer's own (never costs, margins,
+internal notes, who is assigned, or anyone else's records)."""
+import logging
+import secrets
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from decimal import ROUND_DOWN, Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+
+from .. import auth, db, pipeline
+from ..errors import ApiError
+from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .inbox import EMAIL, PHONE
+from .routes import logo_ok
+
+r = APIRouter(prefix="/api")
+log = logging.getLogger("laris")
+LINK_DAYS = 90
+MAX_BODY = 4096
+
+
+# ---------- the business's side ----------
+def _target(ctx: Ctx, col: str, rid: UUID) -> None:
+    sql = {"job_id": "select 1 from jobs where id=%s and tenant_id=%s", "party_id": "select 1 from parties where id=%s and tenant_id=%s and role='customer'"}[col]
+    if not ctx.conn.execute(sql, (rid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+
+
+def _link_status(ctx: Ctx, col: str, rid: UUID):
+    require_perm(ctx, "manage_contacts")
+    _target(ctx, col, rid)
+    return reply(ctx, {"link": ctx.conn.execute(f"""select created_at, expires_at, last_used_at from customer_links where {col}=%s and tenant_id=%s
+                                                    and revoked_at is null and expires_at > now() order by created_at desc limit 1""", (rid, ctx.tenant_id)).fetchone()})
+
+
+def _revoke(ctx: Ctx, col: str, rid: UUID) -> int:
+    return ctx.conn.execute(f"update customer_links set revoked_at=now() where {col}=%s and tenant_id=%s and revoked_at is null", (rid, ctx.tenant_id)).rowcount
+
+
+def _new_link(ctx: Ctx, col: str, rid: UUID, page: str, entity: str):
+    """A new link; the old one stops working. The address is shown once: only its hash is stored. LARIS sends nothing."""
+    require_perm(ctx, "manage_contacts")
+    _target(ctx, col, rid)
+    _revoke(ctx, col, rid)
+    tok = secrets.token_urlsafe(24)
+    expires = datetime.now(timezone.utc) + timedelta(days=LINK_DAYS)
+    ctx.conn.execute(f"insert into customer_links(tenant_id,{col},token_hash,expires_at,created_by) values (%s,%s,%s,%s,%s)",
+                     (ctx.tenant_id, rid, auth.token_hash(tok), expires, ctx.user_id))
+    audit(ctx, entity, rid, "customer link created")
+    return reply(ctx, {"path": f"/#/{page}/{tok}", "expires_at": expires}, 201)
+
+
+def _drop_link(ctx: Ctx, col: str, rid: UUID, entity: str):
+    require_perm(ctx, "manage_contacts")
+    _target(ctx, col, rid)
+    if _revoke(ctx, col, rid):
+        audit(ctx, entity, rid, "customer link revoked")
+    return reply(ctx, {"ok": True})
+
+
+@r.get("/jobs/{job_id}/track-link")
+def track_link(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    return _link_status(ctx, "job_id", job_id)
+
+
+@r.post("/jobs/{job_id}/track-link")
+def new_track_link(job_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    return _new_link(ctx, "job_id", job_id, "o", "jobs")
+
+
+@r.delete("/jobs/{job_id}/track-link")
+def drop_track_link(job_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    return _drop_link(ctx, "job_id", job_id, "jobs")
+
+
+# ---------- the customer's side: no account; the secret in the address is the credential ----------
+@contextmanager
+def _public(request: Request, token: str, col: str, write: bool = False):
+    ip = auth.client_ip(request)
+    throttle(f"cust{'w' if write else ''}:{ip}", 20 if write else 60, 600, "Too many requests. Try again later.")
+    with db.tx("staff", "customer:link", tenant=db.ALL_TENANTS) as c:
+        link = c.execute(f"""select l.id, l.tenant_id, l.{col} as ref, coalesce(t.display_name, t.name) as business
+                             from customer_links l join tenants t on t.id=l.tenant_id
+                             where l.token_hash=%s and l.{col} is not null and l.revoked_at is null and l.expires_at > now()""",
+                         (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
+        if not link:
+            raise ApiError(404, "not_found", "This link is not valid.")
+        c.execute("select set_config('laris.tenant', %s, true)", (str(link["tenant_id"]),))
+        if write:
+            throttle(f"custlink:{link['id']}", 20, 3600, "Too many changes in an hour. Try again later.")
+        c.execute("update customer_links set last_used_at=now() where id=%s", (link["id"],))
+        yield c, link
+
+
+def order_view(c, tenant_id, job_id) -> dict:
+    """What a customer may know about their own order: what it is, how far along, and what was delivered."""
+    j = c.execute("""select j.status, j.due_on, j.quote_id, coalesce(d.doc_no, j.title) as label from jobs j left join documents d on d.id=j.quote_id
+                     where j.id=%s and j.tenant_id=%s""", (job_id, tenant_id)).fetchone()
+    return {"label": j["label"], "status": j["status"], "due_on": j["due_on"],
+            "lines": c.execute("""select description, qty, uom from document_lines where document_id=%s and not is_header order by line_no""",
+                               (j["quote_id"],)).fetchall(),
+            "stages": c.execute("select name, status from job_stages where job_id=%s and tenant_id=%s order by seq", (job_id, tenant_id)).fetchall(),
+            "deliveries": c.execute("""select doc_no, status, (issued_at at time zone 'Asia/Kuala_Lumpur')::date as issued_on from deal_docs
+                                       where job_id=%s and tenant_id=%s and kind='delivery_order' and status <> 'void' order by issued_at""",
+                                    (job_id, tenant_id)).fetchall()}
+
+
+@r.get("/public/order/{token}")
+def public_order(token: str, request: Request):
+    with _public(request, token, "job_id") as (c, link):
+        return JR({"business": link["business"], **order_view(c, link["tenant_id"], link["ref"])})
+
+
+@r.get("/contacts/{pid}/account-link")
+def account_link(pid: UUID, ctx: Ctx = Depends(read_ctx)):
+    return _link_status(ctx, "party_id", pid)
+
+
+@r.post("/contacts/{pid}/account-link")
+def new_account_link(pid: UUID, ctx: Ctx = Depends(write_ctx)):
+    return _new_link(ctx, "party_id", pid, "c", "parties")
+
+
+@r.delete("/contacts/{pid}/account-link")
+def drop_account_link(pid: UUID, ctx: Ctx = Depends(write_ctx)):
+    return _drop_link(ctx, "party_id", pid, "parties")
+
+
+@r.get("/reorder-requests")
+def reorder_requests(ctx: Ctx = Depends(read_ctx)):
+    """Drafts customers asked for that nobody has acted on yet."""
+    require_perm(ctx, "manage_contacts")
+    return reply(ctx, ctx.conn.execute("""select d.id, d.doc_no, d.created_at, p.name as customer, o.doc_no as copy_of from documents d
+                                          join parties p on p.id=d.party_id join documents o on o.id=d.reorder_of
+                                          where d.tenant_id=%s and d.status='draft' order by d.created_at limit 100""", (ctx.tenant_id,)).fetchall())
+
+
+# an order of this customer: the quote's party, or the one typed on a hand-made job
+THEIRS = """from jobs j left join documents d on d.id=j.quote_id
+            where j.tenant_id=%(t)s and coalesce(d.party_id, j.party_id)=%(p)s"""
+
+
+@r.get("/public/account/{token}")
+def public_account(token: str, request: Request):
+    with _public(request, token, "party_id") as (c, link):
+        who = {"t": link["tenant_id"], "p": link["ref"]}
+        name = c.execute("select name from parties where id=%s and tenant_id=%s", (link["ref"], link["tenant_id"])).fetchone()["name"]
+        orders = c.execute(f"""select j.id, coalesce(d.doc_no, j.title) as label, j.status, (j.created_at at time zone 'Asia/Kuala_Lumpur')::date as ordered_on,
+                                 j.quote_id is not null as can_reorder,
+                                 exists (select 1 from documents n where n.reorder_of=j.quote_id and n.status='draft') as requested,
+                                 (select string_agg(l.description, ', ' order by l.line_no) from document_lines l where l.document_id=j.quote_id and not l.is_header) as items
+                               {THEIRS} order by j.created_at desc limit 50""", who).fetchall()
+        invoices = c.execute(f"""select i.doc_no, i.total, (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date as issued_on from deal_docs i
+                                 where i.tenant_id=%(t)s and i.kind='invoice' and i.status <> 'void' and i.job_id in (select j.id {THEIRS})
+                                 order by i.issued_at desc limit 50""", who).fetchall()
+        rules, n = _rules(c, link["tenant_id"]), balance(c, link["tenant_id"], link["ref"])
+        level = _level(c, link["tenant_id"], link["ref"], rules)
+    return JR({"business": link["business"], "name": name, "orders": orders, "invoices": invoices,
+               "points": {"balance": n, "worth": _worth(n, rules), "min_redeem": rules["min_redeem"],  # the rest only when the business set it
+                          **({"level": level} if level else {}), **({"rewards": rules["rewards"]} if rules["rewards"] else {}),
+                          **({"expiry_months": rules["expiry_months"]} if rules["expiry_months"] else {})} if rules["enabled"] else None})
+
+
+@r.post("/public/account/{token}/orders/{job_id}/reorder")
+def reorder(token: str, job_id: UUID, request: Request):
+    """"The same again": a draft copy of that quote at the prices agreed then (cost basis copied, so the stale-cost check still works).
+    Nothing is priced by a model, approved or sent; the owner decides."""
+    with _public(request, token, "party_id", write=True) as (c, link):
+        tid = link["tenant_id"]
+        c.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"reorder:{job_id}",))  # two taps make one draft
+        old = c.execute(f"select j.quote_id {THEIRS} and j.id=%(j)s and j.quote_id is not null", {"t": tid, "p": link["ref"], "j": job_id}).fetchone()
+        if not old:
+            raise ApiError(404, "not_found", "no such order")
+        old = old["quote_id"]
+        if c.execute("select 1 from documents where reorder_of=%s and tenant_id=%s and status='draft'", (old, tid)).fetchone():
+            return JR({"ok": True})
+        t = c.execute("select quote_prefix, quote_validity_days from tenants where id=%s", (tid,)).fetchone()
+        new = c.execute("""insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,source_channel,
+                                                 payment_terms,terms_text,lead_time_days,deposit_pct,tax_inclusive,reorder_of)
+                           select tenant_id,direction,kind,party_id,%s,'draft',%s,currency,'web',payment_terms,terms_text,lead_time_days,deposit_pct,tax_inclusive,id
+                           from documents where id=%s returning id""",
+                        (pipeline.next_quote_no(c, tid, t["quote_prefix"]), pipeline.today_my() + timedelta(days=t["quote_validity_days"]), old)).fetchone()["id"]
+        for line in c.execute("select id from document_lines where document_id=%s order by line_no", (old,)).fetchall():
+            lid = c.execute("""insert into document_lines(document_id,line_no,description,item_key,qty,uom,unit_price,price_source,discount_pct,tax_rate,
+                                                          section,is_header,is_provisional,attrs,other_cost_per_unit)
+                               select %s,line_no,description,item_key,qty,uom,unit_price,price_source,discount_pct,tax_rate,section,is_header,is_provisional,
+                                      attrs,other_cost_per_unit from document_lines where id=%s returning id""", (new, line["id"])).fetchone()["id"]
+            c.execute("""insert into line_cost_basis(out_line_id,cost_item_id,qty_consumed,cost_snapshot)
+                         select %s,cost_item_id,qty_consumed,cost_snapshot from line_cost_basis where out_line_id=%s""", (lid, line["id"]))
+        c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'customer:link','documents',%s,'reorder asked for by the customer')", (tid, new))
+    return JR({"ok": True}, status_code=201)
+
+
+# ---------- appointments ----------
+def _booking(ctx: Ctx) -> dict:
+    token = ctx.conn.execute("select booking_token from tenants where id=%s", (ctx.tenant_id,)).fetchone()["booking_token"]
+    slots = ctx.conn.execute("""select id, starts_at, minutes, name, phone, email, note, booked_at from booking_slots
+                                where tenant_id=%s and starts_at > now() - interval '1 day' order by starts_at limit 500""", (ctx.tenant_id,)).fetchall()
+    return {"enabled": bool(token), "path": f"/#/b/{token}" if token else None, "slots": slots}
+
+
+@r.get("/booking")
+def booking(ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "manage_contacts")
+    return reply(ctx, _booking(ctx))
+
+
+class Switch(BaseModel, extra="forbid"):
+    enabled: bool
+
+
+@r.put("/settings/booking")
+def set_booking(body: Switch, ctx: Ctx = Depends(write_ctx)):
+    """Off clears the address; on again makes a new one."""
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set booking_token = case when %s then coalesce(booking_token, %s) end where id=%s",
+                     (body.enabled, secrets.token_urlsafe(16), ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"online booking switched {'on' if body.enabled else 'off'}")
+    return reply(ctx, _booking(ctx))
+
+
+class SlotsIn(BaseModel, extra="forbid"):
+    starts_at: datetime  # Malaysia time when no offset is given
+    minutes: int = Field(ge=5, le=480)
+    weeks: int = Field(1, ge=1, le=12)  # the same time every week
+
+
+@r.post("/booking/slots")
+def add_slots(body: SlotsIn, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    first = body.starts_at if body.starts_at.tzinfo else body.starts_at.replace(tzinfo=pipeline.MY)
+    now = datetime.now(timezone.utc)
+    if not now < first < now + timedelta(days=365):
+        raise ApiError(422, "bad_time", "pick a time within the next year")
+    added = 0
+    for n in range(body.weeks):
+        added += ctx.conn.execute("insert into booking_slots(tenant_id,starts_at,minutes) values (%s,%s,%s) on conflict (tenant_id,starts_at) do nothing",
+                                  (ctx.tenant_id, first + timedelta(weeks=n), body.minutes)).rowcount
+    audit(ctx, "tenants", ctx.tenant_id, f"{added} booking time(s) opened")
+    return reply(ctx, {"added": added}, 201)
+
+
+@r.post("/booking/slots/{slot_id}/free")
+def free_slot(slot_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    """Cancel the booking; the time is open again. Nobody is told by LARIS."""
+    require_perm(ctx, "manage_contacts")
+    if not ctx.conn.execute("update booking_slots set name=null, phone=null, email=null, note=null, booked_at=null where id=%s and tenant_id=%s returning id",
+                            (slot_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    audit(ctx, "tenants", ctx.tenant_id, "a booking was cancelled")
+    return reply(ctx, {"ok": True})
+
+
+@r.delete("/booking/slots/{slot_id}")
+def remove_slot(slot_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_perm(ctx, "manage_contacts")
+    if not ctx.conn.execute("delete from booking_slots where id=%s and tenant_id=%s returning id", (slot_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    return reply(ctx, {"removed": True})
+
+
+@contextmanager
+def _by_slug(request: Request, col: str, token: str, write: bool = False):
+    """A business's own public address (booking, storefront): nothing behind it belongs to any one customer."""
+    ip = auth.client_ip(request)
+    throttle(f"slug{'w' if write else ''}:{ip}", 10 if write else 60, 3600 if write else 600, "Too many requests. Try again later.")
+    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
+        find = "select id, coalesce(display_name, name) as business, web_form_token from tenants where "
+        t = c.execute(find + f"{col}=%s", (token,)).fetchone() if len(token) <= 64 else None
+        if not t and col == "shop_token" and len(token) <= 64:  # the chosen address works only while the storefront is on
+            t = c.execute(find + "shop_slug=%s and shop_token is not null", (token,)).fetchone()
+        if not t:
+            raise ApiError(404, "not_found", "This page is not available.")
+        c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
+        yield c, t
+
+
+FREE = "select id, starts_at, minutes from booking_slots where tenant_id=%s and booked_at is null and starts_at > now() order by starts_at limit 200"
+
+
+@r.get("/public/book/{token}")
+def public_slots(token: str, request: Request):
+    with _by_slug(request, "booking_token", token) as (c, t):
+        return JR({"business": t["business"], "slots": c.execute(FREE, (t["id"],)).fetchall()})
+
+
+class Book(BaseModel, extra="forbid"):
+    name: str = Field(min_length=2, max_length=80)
+    phone: str = Field("", max_length=20)
+    email: str = Field("", max_length=254)
+    note: str = Field("", max_length=500)
+
+
+@r.post("/public/book/{token}/{slot_id}")
+def public_book(token: str, slot_id: UUID, body: Book, request: Request):
+    name, phone, email = " ".join(body.name.split()), body.phone.strip(), body.email.strip().lower()
+    if len(name) < 2:
+        raise ApiError(422, "bad_name", "Type your name.")
+    if not (phone or email) or phone and not PHONE.fullmatch(phone) or email and not EMAIL.fullmatch(email):
+        raise ApiError(422, "bad_contact", "Give a phone number or an email address we can reach you on.")
+    with _by_slug(request, "booking_token", token, write=True) as (c, t):
+        throttle(f"bookshop:{t['id']}", 100, 86400, "Booking is busy today. Please contact the business directly.")
+        c.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"book:{t['id']}",))
+        if c.execute("""select count(*) as n from booking_slots where tenant_id=%s and starts_at > now()
+                        and (phone=nullif(%s,'') or email=nullif(%s,''))""", (t["id"], phone, email)).fetchone()["n"] >= 2:
+            raise ApiError(409, "already_booked", "You already have bookings coming up. Contact the business to change them.")
+        if not c.execute("""update booking_slots set name=%s, phone=nullif(%s,''), email=nullif(%s,''), note=nullif(%s,''), booked_at=now()
+                            where id=%s and tenant_id=%s and booked_at is null and starts_at > now() returning id""",
+                         (name, phone, email, body.note.strip(), slot_id, t["id"])).fetchone():
+            raise ApiError(409, "taken", "That time has just been taken. Pick another.")
+        c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'public:web','tenants',%s,'an appointment was booked online')", (t["id"], t["id"]))
+    return JR({"ok": True}, status_code=201)
+
+
+# ---------- review request after delivery: sent once per order, only while the owner's switch is on ----------
+ASK = {"en": "Thank you for your order from {b}. If you have a minute, please leave us a review: {u}",
+       "ms": "Terima kasih atas pesanan anda daripada {b}. Jika ada masa, sila tinggalkan ulasan: {u}",
+       "zh": "感谢您向 {b} 下单。如有空，请给我们留个评价：{u}",
+       "ta": "{b} இல் ஆர்டர் செய்ததற்கு நன்றி. நேரமிருந்தால் ஒரு மதிப்புரை எழுதுங்கள்: {u}"}
+
+
+def _review(ctx: Ctx) -> dict:
+    t = ctx.conn.execute("select review_url as url, review_since is not null as enabled from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    return {**t, "sent": ctx.conn.execute("select count(*) as n from review_requests where tenant_id=%s and status='sent'", (ctx.tenant_id,)).fetchone()["n"]}
+
+
+@r.get("/settings/review-request")
+def get_review(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _review(ctx))
+
+
+class ReviewIn(BaseModel, extra="forbid"):
+    enabled: bool
+    url: str | None = Field(None, max_length=300, pattern=r"^https://\S+$")
+
+
+@r.put("/settings/review-request")
+def put_review(body: ReviewIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if body.enabled and not body.url:
+        raise ApiError(422, "url_needed", "give the address of your review page first")
+    ctx.conn.execute("update tenants set review_url=%s, review_since = case when %s then coalesce(review_since, now()) end where id=%s",
+                     (body.url, body.enabled, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"review requests turned {'on' if body.enabled else 'off'}")
+    return reply(ctx, _review(ctx))
+
+
+def ask_reviews(c, tid, svc=None) -> int:
+    """Scheduler step. Orders that are done, with a delivery signed since the switch went on and no problem reported on it: Telegram,
+    else email, once. A failed send is not repeated (better no request than two). Returns the number sent."""
+    from .. import scheduler, tgbots
+    from .. import license as lic
+    from .deposits import _target
+    from .deps import Services
+    t = c.execute("select coalesce(display_name, name) as b, review_url, review_since, doc_language from tenants where id=%s", (tid,)).fetchone()
+    if not t or not t["review_since"] or not t["review_url"] or lic.status(c, tid)["read_only"]:
+        return 0
+    if not scheduler.followup_hours_ok(datetime.now(pipeline.MY)):
+        return 0
+    jobs = c.execute("""select j.id, p.email from jobs j left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
+                        where j.tenant_id=%s and j.status='done' and not exists (select 1 from review_requests x where x.job_id=j.id)
+                          and exists (select 1 from deal_docs d join delivery_signatures s on s.deal_doc_id=d.id
+                                      where d.job_id=j.id and s.signed_at >= %s and s.problems_note is null)
+                        order by j.id limit 20""", (tid, t["review_since"])).fetchall()
+    svc, sent = svc or Services(), 0
+    text = ASK.get(t["doc_language"], ASK["en"]).format(b=t["b"], u=t["review_url"])
+    for j in jobs:
+        tgt, channel, ok = _target(c, j["id"]), None, False
+        try:
+            if tgt:
+                channel = "telegram"
+                svc.send("telegram", tgt["to"], text, tgbots.via(c, tid, "telegram", tgt["pn"]))
+                ok = True
+            elif j["email"]:
+                channel = "email"
+                ok = bool(scheduler.send_mail(j["email"], t["b"], text, category="review_request"))
+        except Exception as e:  # never the exception text: it can carry a URL with a token
+            log.warning("review request not sent: %s", type(e).__name__)
+        c.execute("insert into review_requests(job_id,tenant_id,channel,status) values (%s,%s,%s,%s) on conflict (job_id) do nothing",
+                  (j["id"], tid, channel, "sent" if ok else "failed" if channel else "skipped"))
+        sent += ok
+    return sent
+
+
+# ---------- loyalty points: earned by the database on payments (db/batch_c.sql), redeemed and corrected here ----------
+RULES = ("loyalty_on as enabled, loyalty_points_per_rm as points_per_rm, loyalty_rm_per_point as rm_per_point, loyalty_min_redeem as min_redeem,"
+         " loyalty_points_per_order as points_per_order, loyalty_expiry_months as expiry_months, loyalty_bonus as bonus, loyalty_levels as levels, loyalty_rewards as rewards")
+
+
+def _rules(c, tid) -> dict:
+    return c.execute(f"select {RULES} from tenants where id=%s", (tid,)).fetchone()
+
+
+def _expire(c, tid, pid) -> None:
+    """Write off what is left of each earning past its expiry, soonest first: points spent or already expired count against the oldest.
+    ponytail: after the owner changes the expiry period this can only err in the customer's favour; per-lot tracking of every spend if that matters."""
+    lots = """select m.id, m.points + coalesce(rv.points, 0) as net, exists(select 1 from loyalty_moves x where x.lot_id = m.id) as done
+              from loyalty_moves m
+              left join payments p on p.reverses_payment_id = m.payment_id and p.tenant_id = m.tenant_id
+              left join loyalty_moves rv on rv.payment_id = p.id
+              where m.tenant_id=%s and m.party_id=%s and m.kind='earn' and m.expires_at <= now() order by m.expires_at, m.created_at, m.id"""
+    if all(x["done"] for x in c.execute(lots, (tid, pid)).fetchall()):
+        return
+    c.execute("select 1 from parties where id=%s and tenant_id=%s for update", (pid, tid))
+    used = -int(c.execute("""select coalesce(sum(points), 0) as n from loyalty_moves where tenant_id=%s and party_id=%s
+                             and (kind in ('redeem','expire') or kind='adjust' and points < 0)""", (tid, pid)).fetchone()["n"])
+    expired = 0
+    for lot in c.execute(lots, (tid, pid)).fetchall():
+        expired += int(lot["net"])
+        gone = 0 if lot["done"] else min(int(lot["net"]), expired - used)
+        if gone > 0:
+            c.execute("""insert into loyalty_moves(tenant_id,party_id,points,kind,lot_id) values (%s,%s,%s,'expire',%s)
+                         on conflict (lot_id) where lot_id is not null do nothing""", (tid, pid, -gone, lot["id"]))
+            used += gone
+
+
+def _level(c, tid, pid, rules: dict) -> str | None:
+    n = c.execute("select loyalty_lifetime(%s,%s) as n", (tid, pid)).fetchone()["n"]
+    return max((x for x in rules["levels"] if x["from_points"] <= n), key=lambda x: x["from_points"], default={}).get("name")
+
+
+def balance(c, tid, pid) -> int:
+    _expire(c, tid, pid)
+    return int(c.execute("select coalesce(sum(points), 0) as n from loyalty_moves where tenant_id=%s and party_id=%s", (tid, pid)).fetchone()["n"])
+
+
+def _worth(points: int, rules: dict) -> Decimal:
+    return (max(points, 0) * rules["rm_per_point"]).quantize(Decimal("0.01"), ROUND_DOWN)
+
+
+@r.get("/settings/loyalty")
+def get_loyalty_rules(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _rules(ctx.conn, ctx.tenant_id))
+
+
+class Bonus(BaseModel, extra="forbid"):
+    item_key: str = Field(min_length=1, max_length=120)
+    points: int = Field(ge=1, le=10**6)
+
+
+class Level(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=40)
+    from_points: int = Field(ge=0, le=10**9)  # points earned all along
+    multiplier: Decimal = Field(ge=1, le=10, max_digits=4, decimal_places=2)
+
+
+class Reward(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=120)
+    points: int = Field(ge=1, le=10**9)
+
+
+class RulesIn(BaseModel, extra="forbid"):
+    enabled: bool
+    points_per_rm: Decimal = Field(ge=0, le=1000, max_digits=8, decimal_places=2)
+    # left out = unchanged
+    points_per_order: int = Field(0, ge=0, le=10**6)
+    expiry_months: int | None = Field(None, ge=1, le=120)  # null = points never expire
+    bonus: list[Bonus] = Field(default_factory=list, max_length=50)
+    levels: list[Level] = Field(default_factory=list, max_length=10)
+    rewards: list[Reward] = Field(default_factory=list, max_length=50)
+    rm_per_point: Decimal = Field(gt=0, le=100, max_digits=8, decimal_places=4)
+    min_redeem: int = Field(ge=1, le=10**9)
+
+
+@r.put("/settings/loyalty")
+def put_loyalty_rules(body: RulesIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    sent = body.model_fields_set
+    for name, keys in (("bonus", [x.item_key.strip().lower() for x in body.bonus]), ("levels", [x.from_points for x in body.levels]),
+                       ("rewards", [x.name.strip().lower() for x in body.rewards])):
+        if len(set(keys)) != len(keys):
+            raise ApiError(422, "repeated_row", f"{name}: the same row is listed twice")
+    sets = {"loyalty_on": body.enabled, "loyalty_points_per_rm": body.points_per_rm, "loyalty_rm_per_point": body.rm_per_point,
+            "loyalty_min_redeem": body.min_redeem}
+    for k in ("points_per_order", "expiry_months"):
+        if k in sent:
+            sets[f"loyalty_{k}"] = getattr(body, k)
+    for k in ("bonus", "levels", "rewards"):
+        if k in sent:
+            sets[f"loyalty_{k}"] = Jsonb([x.model_dump(mode="json") for x in getattr(body, k)])  # Decimal goes in as text
+    ctx.conn.execute("update tenants set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(t)s", {**sets, "t": ctx.tenant_id})
+    audit(ctx, "tenants", ctx.tenant_id, f"loyalty points turned {'on' if body.enabled else 'off'} or rules changed")
+    return reply(ctx, _rules(ctx.conn, ctx.tenant_id))
+
+
+@r.get("/contacts/{pid}/loyalty")
+def loyalty(pid: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "manage_contacts")
+    _target(ctx, "party_id", pid)
+    rules, n = _rules(ctx.conn, ctx.tenant_id), balance(ctx.conn, ctx.tenant_id, pid)
+    level = _level(ctx.conn, ctx.tenant_id, pid, rules)
+    moves = ctx.conn.execute("""select points, kind, note, created_at, expires_at from loyalty_moves where tenant_id=%s and party_id=%s
+                                order by created_at desc limit 100""", (ctx.tenant_id, pid)).fetchall()
+    return reply(ctx, {**rules, "balance": n, "worth": _worth(n, rules), "level": level, "moves": moves})
+
+
+class PointsIn(BaseModel, extra="forbid"):
+    points: int = Field(ge=-10**9, le=10**9)
+    note: str = Field(min_length=1, max_length=200)
+
+
+def _move(ctx: Ctx, pid: UUID, points: int, kind: str, note: str) -> int:
+    """Lock the customer first, so two redemptions cannot spend the same points."""
+    if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='customer' for update", (pid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    n = balance(ctx.conn, ctx.tenant_id, pid) + points
+    if n < 0:
+        raise ApiError(409, "not_enough", "the customer does not have that many points")
+    ctx.conn.execute("insert into loyalty_moves(tenant_id,party_id,points,kind,note,created_by) values (%s,%s,%s,%s,%s,%s)",
+                     (ctx.tenant_id, pid, points, kind, note.strip(), ctx.user_id))
+    audit(ctx, "parties", pid, f"loyalty points {kind}: {points}")
+    return n
+
+
+class RedeemIn(BaseModel, extra="forbid"):
+    points: int | None = Field(None, ge=1, le=10**9)  # an amount of points, or
+    reward: str | None = Field(None, max_length=120)  # one from the rewards list, at its own price
+    note: str = Field("", max_length=200)
+
+
+@r.post("/contacts/{pid}/loyalty/redeem")
+def redeem(pid: UUID, body: RedeemIn, ctx: Ctx = Depends(write_ctx)):
+    """Takes the points and says what they are worth. The discount itself is given by a person on the quote or a credit note."""
+    require_perm(ctx, "record_payments")
+    rules = _rules(ctx.conn, ctx.tenant_id)
+    if not rules["enabled"]:
+        raise ApiError(409, "loyalty_off", "loyalty points are switched off")
+    note = body.note.strip()
+    if (body.points is None) == (body.reward is None):
+        raise ApiError(422, "points_or_reward", "give either the points or a reward")
+    if body.reward is not None:
+        reward = next((x for x in rules["rewards"] if x["name"] == body.reward), None)
+        if not reward:
+            raise ApiError(404, "no_reward", "that reward is not on the list")
+        points, note = reward["points"], f"{reward['name']} {note}".strip()[:200]  # the name stays in the ledger even if the list changes
+    else:
+        points = body.points
+        if points < rules["min_redeem"]:
+            raise ApiError(422, "below_minimum", f"redeem at least {rules['min_redeem']} points")
+        if not note:
+            raise ApiError(422, "note_needed", "say what the points were redeemed for")
+    return reply(ctx, {"balance": _move(ctx, pid, -points, "redeem", note), "worth": _worth(points, rules)}, 201)
+
+
+@r.post("/contacts/{pid}/loyalty/adjust")
+def adjust(pid: UUID, body: PointsIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not body.points:
+        raise ApiError(422, "no_points", "type the points to add or take away")
+    return reply(ctx, {"balance": _move(ctx, pid, body.points, "adjust", body.note)}, 201)
+
+
+# ---------- storefront: only products the owner opted in; never a price (a catalog price is often the supplier's), labels or SKU ----------
+SHOWN = "i.in_shop and i.status='confirmed'"
+
+
+def _shop(ctx: Ctx) -> dict:
+    t = ctx.conn.execute("select shop_token, shop_slug, shop_banner, shop_page, web_form_token is not null as web_form from tenants where id=%s",
+                         (ctx.tenant_id,)).fetchone()
+    n = ctx.conn.execute(f"select count(*) as n from listing_items i where i.tenant_id=%s and {SHOWN}", (ctx.tenant_id,)).fetchone()["n"]
+    cats = [x["category"] for x in ctx.conn.execute(f"select distinct i.category from listing_items i where i.tenant_id=%s and {SHOWN} and i.category is not null order by 1", (ctx.tenant_id,))]
+    return {"enabled": bool(t["shop_token"]), "path": f"/#/shop/{t['shop_slug'] or t['shop_token']}" if t["shop_token"] else None, "items": n, "web_form": t["web_form"],
+            "slug": t["shop_slug"], "banner": t["shop_banner"], "page": {**NO_PAGE, **(t["shop_page"] or {})}, "categories": cats}
+
+
+@r.get("/shop")
+def shop(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _shop(ctx))
+
+
+@r.put("/settings/shop")
+def set_shop(body: Switch, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set shop_token = case when %s then coalesce(shop_token, %s) end where id=%s",
+                     (body.enabled, secrets.token_urlsafe(16), ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"public storefront switched {'on' if body.enabled else 'off'}")
+    return reply(ctx, _shop(ctx))
+
+
+# ---- the page builder: data only. Text is shown as text, block types and colour format are fixed, the picture is sniffed and capped ----
+NO_PAGE = {"show_logo": False, "colors": None, "blocks": []}
+MAX_BANNER = 500_000
+Colour = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+class Colours(BaseModel, extra="forbid"):
+    background: Colour
+    text: Colour
+    accent: Colour  # buttons: this colour behind background-coloured words
+
+
+class Heading(BaseModel, extra="forbid"):
+    type: Literal["heading"]
+    text: str = Field(min_length=1, max_length=120)
+
+
+class Para(BaseModel, extra="forbid"):
+    type: Literal["text"]
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class BannerBlock(BaseModel, extra="forbid"):
+    type: Literal["banner"]
+
+
+class Products(BaseModel, extra="forbid"):
+    type: Literal["products"]
+    title: str = Field("", max_length=120)
+    category: str | None = Field(None, max_length=200)  # null = every product shown on the storefront
+
+
+class ShopPageIn(BaseModel, extra="forbid"):
+    slug: str | None = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
+    show_logo: bool
+    colors: Colours | None
+    blocks: list[Annotated[Heading | Para | BannerBlock | Products, Field(discriminator="type")]] = Field(max_length=20)
+    banner: str | None = None  # left out = keep the picture; null = remove it
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG 2 contrast ratio of two #rrggbb colours."""
+    def lum(h: str) -> float:
+        rgb = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        return sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), rgb))
+    lo, hi = sorted((lum(a), lum(b)))
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@r.put("/settings/shop-page")
+def set_shop_page(body: ShopPageIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if body.colors and min(contrast(body.colors.text, body.colors.background), contrast(body.colors.accent, body.colors.background)) < 4.5:
+        raise ApiError(422, "low_contrast", "the text and button colours must each stand out from the background (contrast at least 4.5 to 1)")
+    banner = ctx.conn.execute("select shop_banner from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()["shop_banner"]
+    if "banner" in body.model_fields_set:
+        banner = logo_ok(body.banner, MAX_BANNER, "banner") if body.banner else None
+    n = sum(b.type == "banner" for b in body.blocks)
+    if n > 1 or (n and not banner):
+        raise ApiError(422, "bad_banner", "add a banner picture first, and place it only once")
+    page = body.model_dump(include={"show_logo", "colors", "blocks"})
+    try:
+        ctx.conn.execute("update tenants set shop_slug=%s, shop_banner=%s, shop_page=%s where id=%s", (body.slug, banner, Jsonb(page), ctx.tenant_id))
+    except psycopg.errors.UniqueViolation:
+        raise ApiError(409, "slug_taken", "That address is already taken. Choose another.")
+    audit(ctx, "tenants", ctx.tenant_id, "storefront page changed")
+    return reply(ctx, _shop(ctx))
+
+
+class InShop(BaseModel, extra="forbid"):
+    shown: bool
+
+
+@r.put("/catalog/items/{item_id}/shop")
+def set_in_shop(item_id: UUID, body: InShop, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("update listing_items set in_shop=%s where id=%s and tenant_id=%s and (not %s or status='confirmed') returning id",
+                            (body.shown, item_id, ctx.tenant_id, body.shown)).fetchone():
+        raise ApiError(404, "not_found", "no confirmed product with that id")
+    audit(ctx, "listing_items", item_id, f"product {'shown on' if body.shown else 'removed from'} the storefront")
+    return reply(ctx, {"in_shop": body.shown})
+
+
+@r.get("/public/shop/{token}")
+def public_shop(token: str, request: Request):
+    with _by_slug(request, "shop_token", token) as (c, t):
+        items = c.execute(f"""select i.id, i.description, i.sizes, i.category from listing_items i where i.tenant_id=%s and {SHOWN}
+                              order by i.category nulls last, i.description limit 200""", (t["id"],)).fetchall()
+        s = c.execute("select shop_page, shop_banner, logo_data_url from tenants where id=%s", (t["id"],)).fetchone()
+    page = {**NO_PAGE, **(s["shop_page"] or {})}
+    return JR({"business": t["business"], "items": items, "colors": page["colors"], "blocks": page["blocks"],
+               "logo_url": s["logo_data_url"] if page["show_logo"] else None,
+               "banner": s["shop_banner"] if any(b["type"] == "banner" for b in page["blocks"]) else None,
+               "enquiry_url": f"/api/public/enquire/{t['web_form_token']}" if t["web_form_token"] else None})
+
+
+@r.get("/public/shop/{token}/image/{item_id}")
+def public_shop_image(token: str, item_id: UUID, request: Request):
+    throttle(f"shopimg:{auth.client_ip(request)}", 600, 600, "Too many requests. Try again later.")
+    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
+        x = c.execute(f"""select i.cutout, i.crop, i.crop_mime from listing_items i join tenants t on t.id=i.tenant_id
+                          where t.shop_token=%s and i.id=%s and {SHOWN}""", (token, item_id)).fetchone() if len(token) <= 64 else None
+    if not x or not (x["cutout"] or x["crop"]):
+        raise ApiError(404, "not_found", "no picture")
+    return Response(bytes(x["cutout"] or x["crop"]), media_type="image/png" if x["cutout"] else x["crop_mime"])

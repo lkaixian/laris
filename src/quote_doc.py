@@ -50,13 +50,26 @@ def compose(org: dict, doc: dict, customer: str, lines: list[dict], party: dict 
                        "brand_color": org.get("brand_color") or DEFAULT_COLOR, "bank_details": org["bank_details"]}}
 
 
-def load(conn, doc_id) -> dict:
-    """compose() from the database. The caller has already checked the document is this tenant's out quote."""
+def in_currency(m: dict, code: str, rate: Decimal) -> dict:
+    """The same quote in `code`, at `rate` = business currency per 1 unit, as typed by the business. For what the customer sees only."""
+    conv = lambda x: None if x is None else _q(x / rate)
+    lines = [{**l, "unit_price": conv(l["unit_price"]), "amount": conv(l["amount"])} for l in m["lines"]]
+    sub = sum((l["amount"] for l in lines if not l["is_header"]), Decimal(0))
+    tax = conv(m["tax_total"])
+    note = f"Prices in {code} at 1 {code} = {m['currency']} {_trim(rate)}, set by us. Invoices are issued in {m['currency']} (total {m['currency']} {m['total']:,.2f})."
+    return {**m, "currency": code, "lines": lines, "subtotal": sub, "tax_total": tax, "total": sub + (tax or 0),
+            "terms_text": "\n".join(x for x in (note, m["terms_text"]) if x)}
+
+
+def load(conn, doc_id, convert: bool = False) -> dict:
+    """compose() from the database. The caller has already checked the document is this tenant's out quote. convert: the customer's
+    currency when the quote has one; invoices and delivery orders made from the quote leave it off."""
     d = conn.execute("""select d.doc_no, d.status, d.currency, d.issued_on, d.created_at, d.valid_until, d.payment_terms, d.terms_text,
-                               p.name as party_name, p.attention, p.address, p.email, d.tenant_id
+                               p.name as party_name, p.attention, p.address, p.email, d.tenant_id, d.fx_currency, d.fx_rate
                         from documents d join parties p on p.id = d.party_id where d.id=%s""", (doc_id,)).fetchone()
     lines = conn.execute("select * from document_lines where document_id=%s order by line_no", (doc_id,)).fetchall()
-    return compose(org(conn, d["tenant_id"]), d, d["party_name"], lines, d)
+    m = compose(org(conn, d["tenant_id"]), d, d["party_name"], lines, d)
+    return in_currency(m, d["fx_currency"], d["fx_rate"]) if convert and d["fx_currency"] and d["fx_rate"] else m
 
 
 def org(conn, tenant_id) -> dict:

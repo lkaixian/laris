@@ -11,6 +11,16 @@ import { BuyLane } from './BuyLane'
 import { docName, say, useSector } from './sectorPacks'
 import type { DocKind, SectorPack } from './sectorPacks'
 
+// Screen-reader names only.
+const A = {
+  newDoc: { en: 'New document', ms: 'Dokumen baharu', zh: '新单据', ta: 'புதிய ஆவணம்' },
+  line: { en: 'Line', ms: 'Baris', zh: '行', ta: 'வரி' }, desc: { en: 'description', ms: 'keterangan', zh: '说明', ta: 'விளக்கம்' },
+  qty: { en: 'quantity', ms: 'kuantiti', zh: '数量', ta: 'அளவு' }, price: { en: 'unit price', ms: 'harga seunit', zh: '单价', ta: 'அலகு விலை' },
+  trail: { en: 'Document trail', ms: 'Jejak dokumen', zh: '单据流程', ta: 'ஆவணத் தடம்' }, lines: { en: 'Lines', ms: 'Baris', zh: '明细行', ta: 'வரிகள்' },
+  docLines: { en: 'Document lines', ms: 'Baris dokumen', zh: '单据明细', ta: 'ஆவண வரிகள்' }, next: { en: 'Next steps', ms: 'Langkah seterusnya', zh: '后续步骤', ta: 'அடுத்த படிகள்' },
+  history: { en: "This record's history", ms: 'Sejarah rekod ini', zh: '本记录的历史', ta: 'இந்தப் பதிவின் வரலாறு' },
+} satisfies Record<string, Text>
+
 // Deals: orders (the money and paper of an order are on its own page, Order.tsx) plus the customer PO, sales order and supplier PO in the words of the chosen sector.
 // Preparation only. Payments are recorded, never taken; nothing here is filed with an authority or sent to a customer.
 // The server enforces every rule (src/chain.py); the buttons below only offer what the rules allow. Demo / synthetic data only.
@@ -97,7 +107,7 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
     catch (e) { toast(msg(e)) } finally { setBusy(false) }
   }
   return (
-    <form className="card mb-4 grid gap-3" onSubmit={e => { e.preventDefault(); void save() }} aria-label="New document">
+    <form className="card mb-4 grid gap-3" onSubmit={e => { e.preventDefault(); void save() }} aria-label={t(A.newDoc)}>
       <div className="flex flex-wrap gap-3">
         <label className="grid gap-1 text-sm"><span>Document</span>
           <select className="input" value={kind} onChange={e => setKind(e.target.value as 'so')}>{kinds.map(k => <option key={k} value={k}>{docName(pack, k)}</option>)}</select></label>
@@ -108,9 +118,9 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
       <div className="grid gap-2">
         {lines.map((l, i) => (
           <div key={i} className="grid grid-cols-[1fr_5rem_6rem] gap-2">
-            <input className="input" aria-label={`Line ${i + 1} description`} value={l.description} onChange={e => upd(i, 'description', e.target.value)} />
-            <input className="input" aria-label={`Line ${i + 1} quantity`} inputMode="decimal" value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />
-            <input className="input" aria-label={`Line ${i + 1} unit price`} inputMode="decimal" value={l.unit_price} onChange={e => upd(i, 'unit_price', e.target.value)} />
+            <input className="input" aria-label={`${t(A.line)} ${i + 1}: ${t(A.desc)}`} value={l.description} onChange={e => upd(i, 'description', e.target.value)} />
+            <input className="input" aria-label={`${t(A.line)} ${i + 1}: ${t(A.qty)}`} inputMode="decimal" value={l.qty} onChange={e => upd(i, 'qty', e.target.value)} />
+            <input className="input" aria-label={`${t(A.line)} ${i + 1}: ${t(A.price)}`} inputMode="decimal" value={l.unit_price} onChange={e => upd(i, 'unit_price', e.target.value)} />
           </div>
         ))}
         <button type="button" className="btn btn-sm justify-self-start" onClick={() => setLines(ls => [...ls, { description: '', qty: 1, uom: 'unit', unit_price: 0 }])}>Add a line</button>
@@ -127,7 +137,7 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
 function Pipeline({ trail, current, pack }: { trail: CDoc[]; current: string; pack: SectorPack }) {
   const steps = ORDER.filter(k => pack.docs.includes(k) || trail.some(d => d.kind === k))
   return (
-    <nav aria-label="Document trail" className="mb-4 overflow-x-auto" data-guide="deals-pipeline">
+    <nav aria-label={t(A.trail)} className="mb-4 overflow-x-auto" data-guide="deals-pipeline">
       <ol className="flex min-w-max items-center gap-1">
         {steps.map((k, i) => {
           const docs = trail.filter(d => d.kind === k)
@@ -175,12 +185,12 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
           <section className="card mb-4 grid gap-1">
             <p className="flex flex-wrap items-center gap-2"><Status v={d.status} />
               {d.ref && <span className="text-sm text-muted">Their PO: {d.ref}</span>}{d.job_id && <a className="link text-sm" href={`#/deals/${d.job_id}`}>{t(D.open)}</a>}</p>
-            <DataTable label="Lines" caption="Document lines" rows={d.lines} rowKey={(l) => l.description + l.qty} cols={[
+            <DataTable label={t(A.lines)} caption={t(A.docLines)} rows={d.lines} rowKey={(l) => l.description + l.qty} cols={[
               { key: 'd', head: 'Item', mobile: 'title', cell: l => l.description }, { key: 'q', head: 'Qty', num: true, mobile: 'meta', cell: l => `${l.qty} ${l.uom}` },
               { key: 'p', head: 'Unit price', num: true, mobile: 'meta', cell: l => rm(l.unit_price) }, { key: 't', head: 'Amount', num: true, mobile: 'badge', cell: l => rm(String(Number(l.qty) * Number(l.unit_price))) }]} />
             <p className="text-right text-lg font-semibold tabular-nums">Total {rm(d.total)}</p>
           </section>
-          <section aria-label="Next steps" className="card mb-4 grid gap-3" data-guide="deals-actions">
+          <section aria-label={t(A.next)} className="card mb-4 grid gap-3" data-guide="deals-actions">
             <h2 className="text-lg font-semibold">Next step</h2>
             <div className="flex flex-wrap items-end gap-2">
               {(MAKE[d.kind] ?? []).filter(k => pack.docs.includes(k)).map(k => (
@@ -199,7 +209,7 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
               <button className="btn btn-danger" disabled={busy || !reason.trim()}>Confirm {asking}</button>
               <button type="button" className="btn btn-quiet" onClick={() => setAsking(undefined)}>Cancel</button></form>}
           </section>
-          <section aria-label="This record's history" className="card">
+          <section aria-label={t(A.history)} className="card">
             <h2 className="mb-2 text-lg font-semibold">History</h2>
             <ul className="grid gap-1 text-sm">{d.history.map((h, i) => <li key={i}><span className="text-muted">{new Date(h.at).toLocaleString()}</span> {h.event}</li>)}</ul>
           </section>

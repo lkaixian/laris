@@ -16,7 +16,7 @@ from ..errors import ApiError
 from ..pipeline import MAX_ITEMS, MAX_QTY, MY
 from ..templates import load_template
 from .ai_guide import ai_row
-from .deps import JR, Ctx, audit, guarded, read_ctx, reply, require_owner, throttle, write_ctx
+from .deps import JR, Ctx, audit, check_ip, guarded, read_ctx, reply, require_owner, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 MAX_BODY = 16_384
@@ -115,13 +115,14 @@ def key_conn(request: Request):
         if not cl.isdigit() or int(cl) > MAX_BODY:
             raise ApiError(413, "too_large", "request body too large")
         conn.execute("select set_config('laris.tenant', %s, true)", (str(row["tenant_id"]),))
+        check_ip(conn, row["tenant_id"], request)  # API and MCP keys obey the business's address list too
         conn.execute("update api_keys set last_used_at = now() where id=%s", (row["id"],))
         yield conn, row["tenant_id"], row["id"]
 
 
 def _tenant(conn, tid):
     t = conn.execute("select * from tenants where id=%s", (tid,)).fetchone()
-    return t, load_template(t["trade_template"])
+    return t, pricing.with_rules(load_template(t["trade_template"]), dict(t))
 
 
 @r.get("/v1/recipes")
@@ -167,10 +168,10 @@ def price_items(conn, tid, items) -> dict:
         try:
             pricing.price_quote([{"item_key": k, "qty": q}], costs, tpl, dict(t))
             ok.append({"item_key": k, "qty": q})
-        except pricing.MissingCost:
+        except (pricing.MissingCost, ValueError):  # no cost on file, or priced by size, which this API does not take
             review.append(k)
     quote = pricing.price_quote(ok, costs, tpl, dict(t)) if ok else {"lines": [], "subtotal": Decimal(0), "margin_pct": None}
-    return {"lines": [{"recipe_key": l["item_key"], "description": tpl["recipes"][l["item_key"]].get("description", l["item_key"]), "qty": l["qty"],
+    return {"lines": [{"recipe_key": l["item_key"], "description": l["description"] or tpl["recipes"][l["item_key"]].get("description", l["item_key"]), "qty": l["qty"],
                        "uom": l["uom"], "unit_price": l["unit_price"], "line_total": l["line_total"]} for l in quote["lines"]],
             "total": quote["subtotal"], "below_margin_floor": bool(ok and pricing.margin_guard(quote, t["min_margin_pct"])),
             "needs_review": list(dict.fromkeys(review)), "ai_used": False, "currency": "RM"}

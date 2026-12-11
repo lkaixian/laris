@@ -4,13 +4,15 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from uuid import uuid4
 
 import psycopg
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -20,13 +22,28 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import db, scheduler
+from . import auth, db, pipeline, scheduler, statuspage
 from .api import accept, ai_activity, ai_guide, assistant, audit, auth_routes, catalog, chain, deals, channel_settings, contacts, delivery, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, privacy, public_api, rfq, roles, routes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
 from .api import deposits as deposits_routes
-from .api.deps import JR, Services
+from .api import receivables as receivables_routes
+from .api import payment_qr as payment_qr_routes
+from .api import einvoice as einvoice_routes
+from .api import accounting as accounting_routes
+from .api import insights as insights_routes
+from .api import ops as ops_routes
+from .api import inbox as inbox_routes
+from .api import print3d as print3d_routes
+from .api import stock as stock_routes
+from .api import portal as portal_routes
+from .api import customer as customer_routes
+from .api import production as production_routes
+from .api import quoting as quoting_routes
+from .api import finance as finance_routes
+from .api import extras as extras_routes
+from .api.deps import JR, Services, throttle
 from .errors import ApiError
 
 
@@ -67,6 +84,21 @@ app.include_router(auth_routes.r)
 app.include_router(catalog.r)
 app.include_router(reports_routes.r)
 app.include_router(deposits_routes.r)
+app.include_router(receivables_routes.r)
+app.include_router(payment_qr_routes.r)
+app.include_router(einvoice_routes.r)
+app.include_router(accounting_routes.r)
+app.include_router(insights_routes.r)
+app.include_router(ops_routes.r)
+app.include_router(finance_routes.r)
+app.include_router(extras_routes.r)
+app.include_router(inbox_routes.r)
+app.include_router(print3d_routes.r)
+app.include_router(stock_routes.r)
+app.include_router(portal_routes.r)
+app.include_router(customer_routes.r)
+app.include_router(production_routes.r)
+app.include_router(quoting_routes.r)
 app.include_router(signup.r)
 app.include_router(invites.r)
 app.include_router(license_routes.r)
@@ -106,7 +138,7 @@ def _err(status, code, msg, headers=None, **extra):
 
 def _log_err(request, status, code, cause=None):
     """One line per ApiError / 5xx: never the query string, the body or the cause's text."""
-    log.log(logging.ERROR if status >= 500 else logging.WARNING, "%s %s -> %s %s cause=%s", request.method, request.url.path, status, code,
+    log.log(logging.ERROR if status >= 500 else logging.WARNING, "%s %s -> %s %s cause=%s", request.method, logsetup.mask_path(request.url.path), status, code,
             type(cause).__name__ if cause else "-")
 
 
@@ -118,7 +150,7 @@ async def _cap_body(request, call_next):
         cl = request.headers.get("content-length")
         if "chunked" in request.headers.get("transfer-encoding", "").lower() or cl is None:
             return _err(411, "length_required", "send a Content-Length (chunked bodies are not accepted)")
-        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
+        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (portal_routes.MAX_BODY if p.startswith("/api/public/supplier/") else customer_routes.MAX_BODY if p.startswith(("/api/public/order/", "/api/public/account/", "/api/public/shop/", "/api/public/book/")) else inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
             return _err(413, "too_large", "request body too large")
     return await call_next(request)
 
@@ -146,15 +178,18 @@ async def _secure_headers(request, call_next):
         resp = await call_next(request)
     except Exception as e:  # ServerErrorMiddleware sits outside this one, so build the 500 here to keep the headers
         s = request.state
-        log.error("unhandled error: %s %s tenant=%s user=%s", request.method, request.url.path,
+        log.error("unhandled error: %s %s tenant=%s user=%s", request.method, logsetup.mask_path(request.url.path),
                   getattr(s, "tenant_id", "-"), getattr(s, "user_id", "-"), exc_info=e)
         resp = _err(500, "internal", "Something went wrong on our side. Quote this reference if you contact support.")
     h = resp.headers
     h["X-Content-Type-Options"] = "nosniff"
     h["Referrer-Policy"] = "no-referrer"
-    h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
+    h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(self)"
     h["Content-Security-Policy"] = CSP
     h["X-Frame-Options"] = "DENY"
+    if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
+        h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
+        del h["X-Frame-Options"]
     proto = request.url.scheme
     if os.environ.get("TRUST_PROXY") == "1":
         proto = request.headers.get("x-forwarded-proto", proto).split(",")[-1].strip().lower()
@@ -240,6 +275,13 @@ def ready():
     return {"status": "ready"}
 
 
+@app.get("/status", response_class=HTMLResponse)
+def public_status(request: Request):
+    """Public: only whether each part works and when it did not. No names, versions, counts or error text."""
+    throttle(f"status:{auth.client_ip(request)}", 60, 60, "Too many requests. Try again in a minute.")
+    return HTMLResponse(statuspage.render(), headers={"Cache-Control": "no-store"})
+
+
 class SPA(StaticFiles):
     """Built frontend; unknown non-API paths fall back to index.html so client-side routes survive a reload."""
 
@@ -251,12 +293,19 @@ class SPA(StaticFiles):
         await super().__call__(scope, receive, send)
 
     async def get_response(self, path, scope):
+        p = path.replace("\\", "/")
         try:
-            return await super().get_response(path, scope)
+            resp = await super().get_response(path, scope)
         except StarletteHTTPException as e:
-            if e.status_code == 404 and not path.replace("\\", "/").startswith(("api/", "webhooks/", "docs", "redoc", "openapi.json")):
-                return await super().get_response("index.html", scope)
-            raise
+            # a missing assets/ file (an old build's chunk) must be a 404: index.html in its place fails as a script
+            if e.status_code != 404 or p.startswith(("api/", "webhooks/", "assets/", "docs", "redoc", "openapi.json")):
+                raise
+            p, resp = "index.html", await super().get_response("index.html", scope)
+        if p.startswith("assets/"):  # Vite puts a content hash in every name
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif p in (".", "index.html", "sw.js") or p.endswith(".html"):
+            resp.headers["Cache-Control"] = "no-cache"  # always revalidate, so a deploy is seen at once
+        return resp
 
 
 if (DIST / "index.html").is_file():  # after every router so it never shadows /api, /webhooks, /health

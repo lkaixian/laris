@@ -30,9 +30,11 @@ B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ponytail: static catalog in code. REAL DATA needed: prices (shown as "contact us" until the owner of the product sets them).
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
 # Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 30 / 150 / 500. The Pricing page (web/src/Pricing.tsx) repeats them.
-PLANS = {"starter": {"name": "Starter", "seats": 3, "ai_month": 800, "photos_month": 30},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500}}
+# quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5, "quotes_month": 20},
+         "starter": {"name": "Starter", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None},
+         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None},
+         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None}}
 BLOCKING = ("missing", "expired", "invalid", "clock_unverified")  # statuses that put an enforced installation into read-only mode
 ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password")  # writes that stay open: licensing itself, own sessions, own password
 _CACHE: dict = {}
@@ -87,6 +89,12 @@ def parse_key(raw: str) -> Ed25519PublicKey | None:
 
 def fingerprint(key: Ed25519PublicKey) -> str:
     return hashlib.sha256(key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).hexdigest()[:12]
+
+
+def free_tier() -> bool:
+    """FREE_TIER=1: on an enforced installation a business with no licence key runs on the Free plan (1 user, 20 quotes sent a month) instead of read-only.
+    Off by default, so existing installations keep today's behaviour until the owner of the product turns it on. An expired or invalid licence is never downgraded to free."""
+    return os.environ.get("FREE_TIER") == "1"
 
 
 def configured() -> bool:
@@ -190,6 +198,8 @@ def status(conn, tenant_id) -> dict:
                 out.update(plan=p["plan"], seats=p["seats"], expires_at=_iso(p["expires_at"]), days_left=int(left // 1))
                 out["status"] = ("expired" if left <= 0 else "clock_unverified" if clk["unverified"]
                                  else "expiring" if left <= EXPIRING_DAYS else "active")
+        if out["status"] == "missing" and free_tier():
+            out.update(status="free", plan="free", seats=PLANS["free"]["seats"])
         out["read_only"] = out["status"] in BLOCKING
     _CACHE[tenant_id] = (time.monotonic(), out)
     return out
@@ -204,6 +214,26 @@ def gate(path: str, ctx):
     if s["read_only"]:
         raise ApiError(402, "license_required", f"Licence {s['status'].replace('_', ' ')}: changes are paused and the app is read-only. "
                        "The owner can activate or request a licence under Licence.")
+
+
+MONTH = "date_trunc('month', now() at time zone 'Asia/Kuala_Lumpur') at time zone 'Asia/Kuala_Lumpur'"
+
+
+def quote_usage(conn, tid) -> dict:
+    """{plan, limit, used, resets_at}: quotes sent to customers this calendar month (Kuala Lumpur). limit None = unlimited (every paid plan, and any
+    installation that does not enforce a licence)."""
+    s = status(conn, tid) if configured() else {"plan": None}
+    limit = (PLANS.get(s["plan"] or "") or {}).get("quotes_month")
+    used = conn.execute(f"select count(*) n from documents where tenant_id=%s and direction='out' and sent_at >= {MONTH}", (tid,)).fetchone()["n"]
+    resets = conn.execute(f"select (({MONTH}) + interval '1 month') t").fetchone()["t"]
+    return {"plan": s["plan"], "limit": limit, "used": used, "resets_at": resets.isoformat()}
+
+
+def check_quote_quota(conn, tid) -> None:
+    """402 quote_limit when sending one more quote would pass the plan's monthly number (the Free plan's 20). Resends of an already-sent quote do not count."""
+    u = quote_usage(conn, tid)
+    if u["limit"] is not None and u["used"] >= u["limit"]:
+        raise ApiError(402, "quote_limit", f"The Free plan includes {u['limit']} quotes a month and you have sent {u['used']}. It resets on the 1st; a paid plan has no limit.")
 
 
 def check_seat(ctx):

@@ -1,0 +1,368 @@
+//! The REST client. Blocking ureq on short-lived threads; nothing here writes to disk or logs.
+
+use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
+
+pub const DEFAULT_SERVER: &str = "https://laris.larmkx.com";
+/// A response bigger than this is refused (exports are far smaller).
+const MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Normalise what the person typed. https is required except for this computer.
+pub fn base_url(input: &str) -> Result<String, &'static str> {
+    let s = input.trim();
+    let (scheme, host) = match s.split_once("://") {
+        Some(x) => x,
+        None => ("https", s),
+    };
+    let host = host.trim_end_matches('/');
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return Err("scheme");
+    }
+    // No path, query or user info: "http://localhost@evil.example" must not pass as localhost.
+    if host.is_empty() || host.contains(['/', '\\', '?', '#', '@']) || host.contains(char::is_whitespace) {
+        return Err("address");
+    }
+    let name = match host.strip_prefix('[') {
+        Some(v6) => v6.split_once(']').map(|x| x.0).ok_or("address")?,
+        None => host.split(':').next().unwrap_or(""),
+    };
+    if name.is_empty() {
+        return Err("address");
+    }
+    let local = name.eq_ignore_ascii_case("localhost") || name == "127.0.0.1" || name == "::1";
+    if scheme == "http" && !local {
+        return Err("https");
+    }
+    Ok(format!("{scheme}://{host}"))
+}
+
+pub fn encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ApiError {
+    /// 0 = never reached the server.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub status: u16,
+    pub code: String,
+    pub message: String,
+    pub request_id: String,
+    /// The whole `error` object (choose_business carries `businesses`).
+    pub extra: Value,
+}
+
+impl ApiError {
+    pub fn local(message: impl Into<String>) -> Self {
+        ApiError {
+            code: "network".into(),
+            message: message.into(),
+            ..Default::default()
+        }
+    }
+
+    /// What to put on screen: the message plus the server reference.
+    pub fn text(&self) -> String {
+        if self.request_id.is_empty() {
+            self.message.clone()
+        } else {
+            format!("{} (request_id: {})", self.message, self.request_id)
+        }
+    }
+}
+
+/// The same reading of the error envelope as web/src/api.ts.
+pub fn parse_error(status: u16, header_id: Option<&str>, body: &[u8]) -> ApiError {
+    let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let er = v.get("error").cloned().unwrap_or(Value::Null);
+    let s = |k: &str| er.get(k).and_then(Value::as_str).unwrap_or("");
+    let request_id = if s("request_id").is_empty() { header_id.unwrap_or("") } else { s("request_id") };
+    let mut message = if s("message").is_empty() {
+        format!("Request failed ({status})")
+    } else {
+        s("message").to_string()
+    };
+    // 5xx: never show server internals; a 503 with its own message (database, vision) keeps it.
+    if status >= 500 && !(status == 503 && !s("message").is_empty()) {
+        message = format!("Server error ({status}).");
+    }
+    if status == 422 {
+        if let Some(f) = er.get("fields").and_then(|f| f.get(0)) {
+            if let Some(m) = f.get("message").and_then(Value::as_str) {
+                let name = f.get("field").and_then(Value::as_str).unwrap_or("");
+                message = if name.is_empty() { m.to_string() } else { format!("{name}: {m}") };
+            }
+        }
+    }
+    ApiError {
+        status,
+        code: s("code").to_string(),
+        message,
+        request_id: request_id.to_string(),
+        extra: er,
+    }
+}
+
+/// A 401 means sign in again, except when it is only a wrong two-step code typed while signed in.
+fn ends_session(e: &ApiError) -> bool {
+    e.status == 401 && !matches!(e.code.as_str(), "bad_code" | "totp_required" | "bad_credentials")
+}
+
+pub enum Body {
+    None,
+    Json(Value),
+    /// (field, file name for a file part, bytes)
+    Multipart(Vec<(String, Option<String>, Vec<u8>)>),
+}
+
+fn multipart(parts: &[(String, Option<String>, Vec<u8>)], boundary: &str) -> Vec<u8> {
+    let clean = |s: &str| s.replace(['"', '\r', '\n'], "_");
+    let mut out = Vec::new();
+    for (name, file, bytes) in parts {
+        out.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"", clean(name)).as_bytes());
+        if let Some(f) = file {
+            let ext = f.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+            let mime = match ext.as_str() {
+                "csv" => "text/csv",
+                "pdf" => "application/pdf",
+                "png" => "image/png",
+                "jpg" | "jpeg" => "image/jpeg",
+                "webp" => "image/webp",
+                _ => "application/octet-stream",
+            };
+            out.extend_from_slice(format!("; filename=\"{}\"\r\nContent-Type: {mime}", clean(f)).as_bytes());
+        }
+        out.extend_from_slice(b"\r\n\r\n");
+        out.extend_from_slice(bytes);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    out
+}
+
+pub struct Reply {
+    pub bytes: Vec<u8>,
+    /// From Content-Disposition, already reduced to a bare file name.
+    pub filename: Option<String>,
+}
+
+impl Reply {
+    pub fn json(&self) -> Value {
+        serde_json::from_slice(&self.bytes).unwrap_or(Value::Null)
+    }
+}
+
+pub fn disposition_name(header: &str) -> Option<String> {
+    let rest = header.split("filename=").nth(1)?;
+    let name = rest.split(';').next()?.trim().trim_matches('"');
+    // never let the server choose a folder
+    let name: String = name.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c }).collect();
+    let name = name.trim_start_matches('.').to_string();
+    (!name.is_empty()).then_some(name)
+}
+
+fn agent() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .http_status_as_error(false)
+        // an API never redirects; following one could carry a request somewhere else
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .timeout_global(Some(Duration::from_secs(130)))
+        .user_agent(concat!("laris-desktop/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .into()
+}
+
+#[derive(Clone)]
+pub struct Client {
+    pub base: String,
+    token: Option<Arc<str>>,
+    agent: ureq::Agent,
+    /// Set by any signed-in request that gets a 401; the app then returns to sign-in.
+    pub expired: Arc<AtomicBool>,
+}
+
+impl Client {
+    pub fn new(base: String) -> Self {
+        Client {
+            base,
+            token: None,
+            agent: agent(),
+            expired: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    pub fn set_token(&mut self, token: &str) {
+        self.token = Some(token.into());
+    }
+
+    /// `path` starts with /api/.
+    pub fn call(&self, method: &str, path: &str, body: Body) -> Result<Reply, ApiError> {
+        let (ctype, bytes) = match body {
+            Body::None => (None, None),
+            Body::Json(v) => (Some("application/json".to_string()), Some(v.to_string().into_bytes())),
+            Body::Multipart(parts) => {
+                let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+                let b = format!("laris{nanos:x}");
+                (Some(format!("multipart/form-data; boundary={b}")), Some(multipart(&parts, &b)))
+            }
+        };
+        let mut req = ureq::http::Request::builder().method(method).uri(format!("{}{path}", self.base));
+        if let Some(t) = &self.token {
+            req = req.header("Authorization", format!("Bearer {t}"));
+        }
+        if let Some(c) = ctype {
+            req = req.header("Content-Type", c);
+        }
+        let bad = |_| ApiError::local("The request could not be built.");
+        let sent = match bytes {
+            Some(b) => self.agent.run(req.body(b).map_err(bad)?),
+            None if method == "GET" || method == "DELETE" => self.agent.run(req.body(()).map_err(bad)?),
+            None => self.agent.run(req.body(Vec::<u8>::new()).map_err(bad)?),
+        };
+        let mut res = sent.map_err(|e| match e {
+            ureq::Error::Timeout(_) => ApiError::local("The server took too long to answer. Check your connection and try again."),
+            _ => ApiError::local("Cannot reach the server."),
+        })?;
+        let status = res.status().as_u16();
+        let header = |k: &str| res.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
+        let request_id = header("x-request-id");
+        let filename = header("content-disposition").and_then(|h| disposition_name(&h));
+        let bytes = res
+            .body_mut()
+            .with_config()
+            .limit(MAX_BYTES)
+            .read_to_vec()
+            .map_err(|_| ApiError::local("The answer from the server could not be read."))?;
+        if (200..300).contains(&status) {
+            return Ok(Reply { bytes, filename });
+        }
+        let error = parse_error(status, request_id.as_deref(), &bytes);
+        if self.token.is_some() && ends_session(&error) {
+            self.expired.store(true, Ordering::Relaxed);
+        }
+        Err(error)
+    }
+}
+
+/// One piece of work on its own thread. Dropping it drops the receiver, so a late answer is ignored.
+pub struct Load<T> {
+    rx: Option<mpsc::Receiver<Result<T, ApiError>>>,
+    pub val: Option<Result<T, ApiError>>,
+}
+
+impl<T> Default for Load<T> {
+    fn default() -> Self {
+        Load { rx: None, val: None }
+    }
+}
+
+impl<T: Send + 'static> Load<T> {
+    pub fn start(ctx: &eframe::egui::Context, f: impl FnOnce() -> Result<T, ApiError> + Send + 'static) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+            ctx.request_repaint();
+        });
+        Load { rx: Some(rx), val: None }
+    }
+
+    /// True once, when the answer arrives.
+    pub fn poll(&mut self) -> bool {
+        let Some(rx) = &self.rx else { return false };
+        match rx.try_recv() {
+            Ok(v) => self.val = Some(v),
+            Err(mpsc::TryRecvError::Empty) => return false,
+            Err(mpsc::TryRecvError::Disconnected) => self.val = Some(Err(ApiError::local("The request failed."))),
+        }
+        self.rx = None;
+        true
+    }
+
+    pub fn busy(&self) -> bool {
+        self.rx.is_some()
+    }
+
+    pub fn ok(&self) -> Option<&T> {
+        self.val.as_ref()?.as_ref().ok()
+    }
+}
+
+/// GET returning JSON.
+pub fn get(ctx: &eframe::egui::Context, client: &Client, path: String) -> Load<Value> {
+    let c = client.clone();
+    Load::start(ctx, move || c.call("GET", &path, Body::None).map(|r| r.json()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_url() {
+        assert_eq!(base_url(" https://laris.larmkx.com/ ").unwrap(), "https://laris.larmkx.com");
+        assert_eq!(base_url("laris.example.my:8443").unwrap(), "https://laris.example.my:8443");
+        for ok in ["http://localhost:8000", "http://127.0.0.1", "http://[::1]:5000"] {
+            assert_eq!(base_url(ok).unwrap(), ok);
+        }
+        for bad in [
+            "http://laris.larmkx.com",
+            "http://localhost.evil.com",
+            "http://localhost@evil.com",
+            "http://127.0.0.1.evil.com",
+            "https://a.com/path",
+            "https://a.com?x=1",
+            "ftp://a.com",
+            "https://",
+            "",
+            "https://a b",
+        ] {
+            assert!(base_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn errors() {
+        let e = parse_error(409, Some("hdr"), br#"{"error":{"code":"conflict","message":"Nope","request_id":"abc"}}"#);
+        assert_eq!((e.code.as_str(), e.text().as_str()), ("conflict", "Nope (request_id: abc)"));
+        let e = parse_error(500, Some("hdr-1"), br#"{"error":{"code":"internal","message":"Traceback secret"}}"#);
+        assert_eq!(e.text(), "Server error (500). (request_id: hdr-1)");
+        let e = parse_error(503, None, br#"{"error":{"code":"db_unavailable","message":"Database down"}}"#);
+        assert_eq!(e.message, "Database down");
+        let e = parse_error(422, None, br#"{"error":{"message":"x","fields":[{"field":"qty","message":"too small"}]}}"#);
+        assert_eq!(e.message, "qty: too small");
+        assert_eq!(parse_error(404, None, b"<html>").message, "Request failed (404)");
+        assert!(ends_session(&parse_error(401, None, br#"{"error":{"code":"bad_token"}}"#)));
+        assert!(!ends_session(&parse_error(401, None, br#"{"error":{"code":"bad_code"}}"#)));
+        assert!(!ends_session(&parse_error(403, None, b"")));
+    }
+
+    #[test]
+    fn names_and_encoding() {
+        assert_eq!(disposition_name(r#"attachment; filename="QT-1.pdf""#).unwrap(), "QT-1.pdf");
+        assert_eq!(disposition_name(r#"attachment; filename="..\..\x.exe""#).unwrap(), "_.._x.exe");
+        assert_eq!(encode("a b&c=1/é"), "a%20b%26c%3D1%2F%C3%A9");
+        let m = multipart(&[("f".into(), Some("a\".csv".into()), b"1".to_vec())], "B");
+        assert_eq!(
+            m,
+            b"--B\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a_.csv\"\r\nContent-Type: text/csv\r\n\r\n1\r\n--B--\r\n"
+        );
+    }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { publicApi, ApiError } from './api'
-import { rm, Skeleton } from './ui'
+import { money, Skeleton } from './ui'
 import { useLang, t, locale, LANGS } from './i18n'
 
 /*
@@ -14,6 +14,7 @@ interface View {
   simulated: boolean; notice: string; issuer: { name: string; logo_url: string | null }
   quote: { doc_no: string; valid_until: string | null; status: string; currency: string; total: string; note: string | null; lines: Line[] }
   can_accept: boolean; decided: Decided | null
+  options?: { id: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }[]
 }
 type Kind = 'gone' | 'decided' | 'name' | 'agree' | 'rate' | 'other'
 
@@ -31,6 +32,8 @@ const S = {
   lines: { en: 'Items', ms: 'Senarai barang', zh: '项目', ta: 'பொருட்கள்' },
   desc: { en: 'Description', ms: 'Perihal', zh: '说明', ta: 'விவரம்' }, qty: { en: 'Qty', ms: 'Kuantiti', zh: '数量', ta: 'அளவு' }, unit: { en: 'Unit', ms: 'Unit', zh: '单位', ta: 'அலகு' },
   price: { en: 'Unit price', ms: 'Harga seunit', zh: '单价', ta: 'அலகு விலை' }, amount: { en: 'Line total', ms: 'Jumlah baris', zh: '行合计', ta: 'வரி மொத்தம்' },
+  choose: { en: 'Choose your option', ms: 'Pilih pilihan anda', zh: '选择方案', ta: 'உங்கள் விருப்பத்தைத் தேர்வுசெய்க' }, asIs: { en: 'As quoted', ms: 'Seperti disebut harga', zh: '按报价', ta: 'மேற்கோள்படி' },
+  extras: { en: 'Optional extras', ms: 'Tambahan pilihan', zh: '可选附加项', ta: 'விருப்பக் கூடுதல்கள்' },
   total: { en: 'Total', ms: 'Jumlah', zh: '总计', ta: 'மொத்தம்' },
   terms: { en: 'Notes and terms', ms: 'Nota dan terma', zh: '备注与条款', ta: 'குறிப்புகளும் விதிமுறைகளும்' },
   sim: { en: 'Simulated signature for demonstration; not a legal e-signature.', ms: 'Tandatangan simulasi untuk demonstrasi; bukan tandatangan elektronik yang sah di sisi undang-undang.', zh: '此为演示用的模拟签名，不具法律效力的电子签名。', ta: 'செயல்விளக்கத்திற்கான உருவகப்படுத்தப்பட்ட கையொப்பம்; சட்டப்படி செல்லுபடியாகும் மின்னணுக் கையொப்பம் அல்ல.' },
@@ -56,12 +59,16 @@ const S = {
 const T = (k: keyof typeof S) => t(S[k])
 
 export default function Accept({ token }: { token: string }) {
+  const [cur, setCur] = useState('RM')
+  const rm = (s: string) => money(s, cur)
   const [lang, setLang] = useLang()
   const [state, setState] = useState<'loading' | 'ok' | Kind>('loading')
   const [v, setV] = useState<View>()
   const [tries, setTries] = useState(0)
   const [name, setName] = useState('')
   const [agree, setAgree] = useState(false)
+  const [tier, setTier] = useState('')
+  const [addons, setAddons] = useState<string[]>([])
   const [errs, setErrs] = useState({ name: '', agree: '', form: '' })
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
@@ -78,7 +85,7 @@ export default function Accept({ token }: { token: string }) {
     let live = true
     setState('loading')
     publicApi<View>('GET', `/public/quote/${encodeURIComponent(token)}`).then(
-      d => { if (live) { setV(d); setState('ok') } },
+      d => { if (live) { setV(d); setCur(d.quote.currency); setState('ok') } },
       e => { if (live) setState(kindFrom(e) === 'gone' ? 'gone' : kindFrom(e) === 'rate' ? 'rate' : 'other') })
     return () => { live = false }
   }, [token, tries])
@@ -103,12 +110,15 @@ export default function Accept({ token }: { token: string }) {
       else setErrs(p => ({ ...p, form: kindText(k) }))
     } finally { setBusy(false) }
   }
+  const picked = [...(tier ? [tier] : []), ...addons]
+  const cents = (s: string) => Math.round(Number(s) * 100)
+  const chosenTotal = v ? String((cents(v.quote.total) + (v.options ?? []).filter(o => picked.includes(o.id)).reduce((a, o) => a + cents(o.price), 0)) / 100) : '0'
   const accept = () => {
     const n = name.trim().replace(/\s+/g, ' ')
     const e = { name: n.length < 2 || n.length > 80 ? T('bad_name') : '', agree: agree ? '' : T('must_agree'), form: '' }
     setErrs(e)
     if (e.name) return nameIn.current?.focus()
-    if (!e.agree) send('accept', { name: n, agree: true })
+    if (!e.agree) send('accept', { name: n, agree: true, ...(picked.length ? { options: picked } : {}) })
   }
 
   const shell = (children: ReactNode) => (
@@ -187,8 +197,25 @@ export default function Accept({ token }: { token: string }) {
           </dl>
         </li>
       ))}</ul>
-      <p className="mt-3 flex items-baseline justify-between gap-4 text-lg font-semibold"><span>{T('total')}</span><span className="tabular-nums">{rm(q.total)}</span></p>
+      <p className="mt-3 flex items-baseline justify-between gap-4 text-lg font-semibold"><span>{T('total')}</span><span className="tabular-nums" aria-live="polite">{rm(done ? q.total : chosenTotal)}</span></p>
     </section>
+
+    {v.can_accept && !done && !!v.options?.length && (() => {
+      const tiers = v.options.filter(o => o.kind === 'tier'), extras = v.options.filter(o => o.kind === 'addon')
+      const row = (o: { name: string; details: string }, price: string, input: ReactNode, key: string) => (
+        <label key={key} className="flex min-h-11 items-start gap-2 rounded-ui border border-soft p-3">{input}
+          <span className="min-w-0 flex-1 break-words"><span className="font-semibold">{o.name}</span>{o.details && <span className="block text-sm text-muted">{o.details}</span>}</span>
+          <span className="whitespace-nowrap tabular-nums">{price}</span></label>)
+      return <>
+        {tiers.length > 0 && <fieldset className="grid gap-2"><legend className="mb-2 text-lg font-semibold">{T('choose')}</legend>
+          {row({ name: T('asIs'), details: '' }, rm(q.total), <input type="radio" name="tier" className="mt-1 size-5" checked={tier === ''} onChange={() => setTier('')} />, 'base')}
+          {tiers.map(o => row(o, rm(String((cents(q.total) + cents(o.price)) / 100)), <input type="radio" name="tier" className="mt-1 size-5" checked={tier === o.id} onChange={() => setTier(o.id)} />, o.id))}
+        </fieldset>}
+        {extras.length > 0 && <fieldset className="grid gap-2"><legend className="mb-2 text-lg font-semibold">{T('extras')}</legend>
+          {extras.map(o => row(o, '+ ' + rm(o.price), <input type="checkbox" className="mt-1 size-5" checked={addons.includes(o.id)} onChange={e => setAddons(a => (e.target.checked ? [...a, o.id] : a.filter(x => x !== o.id)))} />, o.id))}
+        </fieldset>}
+      </>
+    })()}
 
     {q.note && <section aria-labelledby="q-terms"><h2 id="q-terms" className="text-lg font-semibold">{T('terms')}</h2><p className="mt-1 whitespace-pre-line break-words">{q.note}</p></section>}
 

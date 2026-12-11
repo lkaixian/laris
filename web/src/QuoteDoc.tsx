@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, blobUrl, can, download, MOCK, why } from './api'
-import { msg, rm, useFetch } from './ui'
+import { msg, money, useFetch } from './ui'
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import type { DocDetail } from './api'
@@ -140,17 +140,17 @@ export function QuotePaper({ p }: { p: Preview }) {
             : <tr key={l.no} className="!border-[#dce7e0]">
                 <td>{l.no}</td><td className="min-w-40 break-words">{l.description}</td>
                 <td className="num">{num(l.qty)}</td><td>{l.uom}</td>
-                <td className="num whitespace-nowrap">{l.unit_price == null ? '' : rm(l.unit_price)}</td>
+                <td className="num whitespace-nowrap">{l.unit_price == null ? '' : money(l.unit_price, p.currency)}</td>
                 {disc && <td className="text-right">{l.discount_pct != null && Number(l.discount_pct) !== 0 ? `${num(l.discount_pct)}%` : ''}</td>}
-                <td className="num whitespace-nowrap">{l.amount == null ? '' : rm(l.amount)}</td>
+                <td className="num whitespace-nowrap">{l.amount == null ? '' : money(l.amount, p.currency)}</td>
               </tr>)}</tbody>
         </table>
       </div>
 
       <dl className="mt-3 ml-auto grid max-w-xs grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t border-[#dce7e0] pt-2 text-sm">
-        <dt className={sub}>Subtotal</dt><dd className="text-right">{rm(p.subtotal)}</dd>
-        {p.tax_total != null && <><dt className={sub}>SST</dt><dd className="text-right">{rm(p.tax_total)}</dd></>}
-        <dt className="font-semibold">Total</dt><dd className="text-right text-base font-semibold">{rm(p.total)}</dd>
+        <dt className={sub}>Subtotal</dt><dd className="text-right">{money(p.subtotal, p.currency)}</dd>
+        {p.tax_total != null && <><dt className={sub}>SST</dt><dd className="text-right">{money(p.tax_total, p.currency)}</dd></>}
+        <dt className="font-semibold">Total</dt><dd className="text-right text-base font-semibold">{money(p.total, p.currency)}</dd>
       </dl>
 
       {p.payment_terms && <div className="mt-4 text-sm"><h4 className="font-semibold">Payment terms</h4><p className="whitespace-pre-line break-words">{p.payment_terms}</p></div>}
@@ -271,7 +271,7 @@ export function QuotePanel({ id, status, owner, onChanged }: { id: string; statu
         {p && (
           <dl className="mb-3 grid grid-cols-2 gap-3 glass-lite p-3 text-sm md:grid-cols-3">
             <div><dt className="text-muted">{t(S.customer)}</dt><dd className="font-semibold">{p.customer.name}</dd></div>
-            <div><dt className="text-muted">{t(S.total)}</dt><dd className="font-semibold tabular-nums">{rm(p.total)}</dd></div>
+            <div><dt className="text-muted">{t(S.total)}</dt><dd className="font-semibold tabular-nums">{money(p.total, p.currency)}</dd></div>
             <div><dt className="text-muted">{t(S.validUntil)}</dt><dd className="tabular-nums">{date(p.valid_until)}</dd></div>
           </dl>
         )}

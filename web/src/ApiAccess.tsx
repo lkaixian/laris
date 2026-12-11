@@ -155,7 +155,7 @@ export function ApiAccessView() {
   const base = location.origin + '/api/v1'
   return (
     <>
-      <PageHeader title={t({ en: 'Orbyte connections', ms: 'Sambungan Orbyte', zh: 'Orbyte 连接', ta: 'Orbyte இணைப்புகள்' })} description={t({ en: 'How LARIS works with Orbyte, and the keys that let Orbyte modules or another program, such as your own system, ask LARIS for selling prices.', ms: 'Cara LARIS bekerja dengan Orbyte, dan kunci yang membenarkan modul Orbyte atau program lain, seperti sistem anda sendiri, meminta harga jualan daripada LARIS.', zh: 'LARIS 如何与 Orbyte 配合，以及让 Orbyte 模块或其他程序（例如您自己的系统）向 LARIS 查询售价的密钥。', ta: 'LARIS Orbyte உடன் எப்படிச் செயல்படுகிறது, மற்றும் Orbyte தொகுதிகள் அல்லது உங்கள் சொந்த அமைப்பு போன்ற பிற நிரல் LARIS இடம் விற்பனை விலைகளைக் கேட்க உதவும் விசைகள்.' })} />
+      <PageHeader title={t({ en: 'Connect other software', ms: 'Sambung perisian lain', zh: '连接其他软件', ta: 'பிற மென்பொருள் இணைப்பு' })} description={t({ en: 'How LARIS works with Orbyte, and the keys that let Orbyte modules or another program, such as your own system, ask LARIS for selling prices.', ms: 'Cara LARIS bekerja dengan Orbyte, dan kunci yang membenarkan modul Orbyte atau program lain, seperti sistem anda sendiri, meminta harga jualan daripada LARIS.', zh: 'LARIS 如何与 Orbyte 配合，以及让 Orbyte 模块或其他程序（例如您自己的系统）向 LARIS 查询售价的密钥。', ta: 'LARIS Orbyte உடன் எப்படிச் செயல்படுகிறது, மற்றும் Orbyte தொகுதிகள் அல்லது உங்கள் சொந்த அமைப்பு போன்ற பிற நிரல் LARIS இடம் விற்பனை விலைகளைக் கேட்க உதவும் விசைகள்.' })} />
       <OrbyteFlow />
       <UsageCard />
       <div className="mb-6" data-guide="api-ai-usage"><UsageBars /></div>

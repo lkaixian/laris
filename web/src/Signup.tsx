@@ -23,6 +23,10 @@ const S = {
   fnb: { en: 'Food and catering', ms: 'Makanan dan katering', zh: '餐饮与外烩', ta: 'உணவு மற்றும் கேட்டரிங்' },
   tailoring: { en: 'Tailoring and alterations', ms: 'Jahitan dan ubah suai pakaian', zh: '裁缝与修改衣物', ta: 'தையல் மற்றும் மாற்றங்கள்' },
   aircon: { en: 'Aircon servicing and installation', ms: 'Servis dan pemasangan penghawa dingin', zh: '冷气维修与安装', ta: 'ஏர்கண்டிஷனர் சேவை மற்றும் நிறுவல்' },
+  signage: { en: 'Signage and stickers', ms: 'Papan tanda dan pelekat', zh: '招牌与贴纸', ta: 'பலகைகள் மற்றும் ஸ்டிக்கர்கள்' },
+  printing: { en: 'Print shop', ms: 'Kedai cetak', zh: '印刷店', ta: 'அச்சகம்' },
+  fabrication: { en: 'Metal and wood fabrication', ms: 'Fabrikasi besi dan kayu', zh: '金属与木工制造', ta: 'உலோகம் மற்றும் மர தயாரிப்பு' },
+  printing3d: { en: '3D printing service', ms: 'Perkhidmatan cetakan 3D', zh: '3D 打印服务', ta: '3D அச்சிடும் சேவை' },
   met: { en: 'Met: ', ms: 'Dipenuhi: ', zh: '已满足：', ta: 'பூர்த்தியானது: ' },
   notMet: { en: 'Not met: ', ms: 'Belum dipenuhi: ', zh: '未满足：', ta: 'பூர்த்தியாகவில்லை: ' },
   notIdentity: { en: 'not your email or name', ms: 'bukan e-mel atau nama anda', zh: '不能是您的邮箱或姓名', ta: 'உங்கள் மின்னஞ்சல் அல்லது பெயர் அல்ல' },
@@ -94,7 +98,7 @@ const S = {
   changePw: { en: 'Change password', ms: 'Tukar kata laluan', zh: '更改密码', ta: 'கடவுச்சொல்லை மாற்று' },
   otherEmail: { en: 'Use a different email', ms: 'Guna e-mel lain', zh: '使用其他邮箱', ta: 'வேறு மின்னஞ்சலைப் பயன்படுத்து' },
 } satisfies Record<string, Text>
-const TEMPLATES = [['made_to_order', S.madeToOrder], ['fnb_catering', S.fnb], ['tailoring', S.tailoring], ['aircon_service', S.aircon]] as const
+const TEMPLATES = [['made_to_order', S.madeToOrder], ['fnb_catering', S.fnb], ['tailoring', S.tailoring], ['aircon_service', S.aircon], ['signage', S.signage], ['printing', S.printing], ['fabrication', S.fabrication], ['printing_3d', S.printing3d]] as const
 type Pending = { kind: 'signup' | 'reset'; email: string }
 const readPending = (kind: Pending['kind']): string => { try { const p = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Pending | null; return p?.kind === kind ? p.email : '' } catch { return '' } }
 const savePending = (p: Pending | null) => { try { if (p) sessionStorage.setItem(KEY, JSON.stringify(p)); else sessionStorage.removeItem(KEY) } catch { /* storage blocked: a reload restarts the form */ } }

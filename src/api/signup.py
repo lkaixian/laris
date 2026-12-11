@@ -98,8 +98,8 @@ def _redeem(c, users, purpose: str, code: str, email: str | None = None):
 
 def _echo(code: str) -> dict:
     """Demo only: SIGNUP_DEV_ECHO=1 hands the code back when email is off, so a local demo works without a mailbox. Never when email is on,
-    and never on a Replit deployment (a forgotten variable there would hand out account codes)."""
-    deployed = os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT")
+    and never on a deployment: Replit, or any server with a public address in APP_PUBLIC_URL (a forgotten variable there would hand out account codes)."""
+    deployed = os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT") or os.environ.get("APP_PUBLIC_URL")
     return {"dev_code": code} if os.environ.get("SIGNUP_DEV_ECHO") == "1" and not mailer.enabled() and not deployed else {}
 
 
@@ -141,6 +141,8 @@ def check(body: Check, request: Request):
 
 @r.post("/signup", status_code=202)
 def signup(body: Signup, request: Request, bg: BackgroundTasks):
+    if os.environ.get("SIGNUP_OFF") == "1":  # no new businesses; pending codes, password reset and invites still work
+        raise ApiError(403, "signup_off", "Sign-up is closed on this server.")
     _guard(request, "signup", body.email, 5, 3, 3600)
     if why := auth.weak_password(body.password, body.email.split("@")[0]):
         raise ApiError(422, "weak_password", why)

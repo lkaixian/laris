@@ -1,0 +1,68 @@
+# SAMPLE template (invented, synthetic numbers). Print shop: flyers, name cards, brochures, stickers and large format. Priced per piece or per box.
+key: printing
+min_margin_pct: 30
+resale_markup_pct: 40   # SAMPLE (invented): sells a raw material from item_catalog as it is, cost + this %; remove the line to stop quoting raw materials
+followup_hours: 24
+required_enquiry_fields: [item, qty, size, deadline]
+item_catalog:
+  - {item_key: art_paper_a4, uom: pcs, aliases: [art paper, art paper a4, kertas art, 铜版纸]}
+  - {item_key: art_card_310, uom: pcs, aliases: [art card, art card 310gsm, kad art, 铜版卡]}
+  - {item_key: sticker_sheet_a4, uom: pcs, aliases: [sticker paper, sticker sheet, kertas pelekat, 贴纸纸]}
+  - {item_key: toner_ink_set, uom: pcs, aliases: [ink, toner, toner set, dakwat]}
+  - {item_key: lamination_sheet, uom: pcs, aliases: [lamination, laminate, laminasi, 过胶]}
+  - {item_key: binding_kit, uom: pcs, aliases: [binding, staple, binding kit, penjilidan]}
+rate_card:            # RM/hour
+  machine_hour: 20.00
+  labour_hour: 15.00
+recipes:
+  flyer_a5:
+    description: Flyer A5, full colour one side (risalah A5), per piece
+    uom: pcs
+    markup_pct: 150
+    bom:
+      - {item_key: art_paper_a4, qty: 0.5}
+      - {item_key: toner_ink_set, qty: 0.002}
+    hours: {machine_hour: 0.002}
+  name_card_box:
+    description: Name cards 310gsm, box of 100 (kad nama), per box
+    uom: box
+    markup_pct: 120
+    bom:
+      - {item_key: art_card_310, qty: 12}
+      - {item_key: lamination_sheet, qty: 12}
+      - {item_key: toner_ink_set, qty: 0.02}
+    hours: {machine_hour: 0.15, labour_hour: 0.1}
+  brochure_a4_trifold:
+    description: Brochure A4 tri-fold, full colour (brosur), per piece
+    uom: pcs
+    markup_pct: 130
+    bom:
+      - {item_key: art_paper_a4, qty: 1}
+      - {item_key: toner_ink_set, qty: 0.005}
+    hours: {machine_hour: 0.004, labour_hour: 0.004}
+  sticker_label_sheet:
+    description: Sticker label sheet A4, printed and kiss-cut (label pelekat), per sheet
+    uom: sheet
+    markup_pct: 120
+    bom:
+      - {item_key: sticker_sheet_a4, qty: 1.05}
+      - {item_key: toner_ink_set, qty: 0.004}
+    hours: {machine_hour: 0.02, labour_hour: 0.02}
+  booklet_bound:
+    description: Booklet, 20 pages A4, bound (buku kecil), per copy
+    uom: copy
+    markup_pct: 100
+    bom:
+      - {item_key: art_paper_a4, qty: 10}
+      - {item_key: toner_ink_set, qty: 0.05}
+      - {item_key: binding_kit, qty: 1}
+    hours: {machine_hour: 0.05, labour_hour: 0.05}
+  design_service:
+    description: Layout and design (rekaan), per hour
+    uom: hour
+    fixed_rate: labour_hour
+fields:
+  - {key: size, label: Finished size, type: text, applies_to: [in, out]}
+  - {key: paper, label: Paper or stock, type: text, applies_to: [in, out]}
+  - {key: sides, label: Sides printed, type: select, options: [one side, two sides], applies_to: [in, out]}
+  - {key: proof_required, label: Proof required before printing, type: boolean, applies_to: [in]}

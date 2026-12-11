@@ -2,7 +2,7 @@
 Every step runs per tenant in its own transaction and try/except, so one broken tenant cannot roll back or block the others."""
 import logging
 import os
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from . import db, mailer, pipeline
 from . import license as lic
@@ -12,8 +12,20 @@ log = logging.getLogger("laris")
 last_run = {"at": None, "ok": None, "errors": 0, "last_error": None}  # updated by every run_once; read it through status()
 
 
+started_at = None  # set by start(): until the first pass is due there is nothing to be late with
+
+
+def minutes() -> int:
+    return int(os.environ.get("SCHEDULER_MINUTES", "15"))
+
+
 def status() -> dict:
-    return dict(last_run)
+    """The last pass, shown as failed when no pass has finished for three intervals: a hung or dying runner records nothing by itself."""
+    out = dict(last_run)
+    since = datetime.fromisoformat(out["at"]) if out["at"] else started_at
+    if started_at and datetime.now(pipeline.MY) - since > timedelta(minutes=3 * minutes()):
+        out.update(ok=False, last_error=out["last_error"] or "overdue")
+    return out
 
 
 def send_mail(*a, **kw) -> bool:
@@ -45,9 +57,10 @@ def purge_stale(c) -> int:
         _drop_pending(c, u)
         n += 1
     n += c.execute("update rfq_replies set message_text = null where message_text is not null and created_at < now() - interval '180 days'").rowcount
+    n += c.execute("delete from booking_slots where starts_at < now() - interval '180 days'").rowcount  # names and numbers of past appointments
     n += c.execute("delete from ai_calls where at < now() - interval '90 days'").rowcount
-    n += c.execute("update listing_items set cutout = null where cutout is not null and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount  # derived from the photo, so it expires with it
-    n += c.execute("update listing_items set crop = ''::bytea where length(crop) > 0 and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount
+    n += c.execute("update listing_items set cutout = null where cutout is not null and not in_shop and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount  # derived from the photo, so it expires with it
+    n += c.execute("update listing_items set crop = ''::bytea where length(crop) > 0 and not in_shop and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount
     n += c.execute("update rfq_items set image = ''::bytea where length(image) > 0 and created_at < now() - interval '90 days'").rowcount  # the photo sent to suppliers
     n += c.execute("update listings set image = ''::bytea where length(image) > 0 and created_at < now() - interval '90 days'").rowcount
     return n
@@ -103,17 +116,136 @@ def remind_jobs(c, tid) -> int:
     return sent
 
 
+def remind_payments(c, tid, svc=None) -> int:
+    """Overdue-payment reminders to customers, only for a business whose owner turned automatic reminders on (off by default). Returns the number sent."""
+    if lic.status(c, tid)["read_only"] or not c.execute("select 1 from tenants where id=%s and auto_payment_reminders", (tid,)).fetchone():
+        return 0
+    from .api import receivables
+    from .api.deps import Services
+    return sum(x["status"] == "sent" for x in receivables.send_due(c, svc or Services(), tid, source="scheduler"))
+
+
+def remind_permits(c, tid) -> int:
+    """Email the owners about licences and permits close to expiry, once per threshold (api/ops.PERMIT_DAYS). Returns the emails sent."""
+    from .api.ops import PERMIT_DAYS, permit_rows
+    if lic.status(c, tid)["read_only"]:
+        return 0
+    owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
+    sent = 0
+    for p in permit_rows(c, tid):
+        due = min((d for d in PERMIT_DAYS if p["days_left"] <= d), default=None)
+        if due is None or (p["reminded_at_days"] is not None and p["reminded_at_days"] <= due):
+            continue
+        ok = sum(bool(send_mail(o["email"], *mailer.permit_mail(p["name"], p["expires_on"], p["days_left"]), category="permit_reminder")) for o in owners)
+        if ok:
+            c.execute("update permits set reminded_at_days=%s where id=%s", (due, p["id"]))
+        sent += ok
+    return sent
+
+
+def send_briefing(c, tid, svc=None) -> int:
+    """The daily briefing to the owner's own Telegram, once a day from BRIEFING_HOUR (default 8, Malaysia time), only when switched on."""
+    now, token = datetime.now(pipeline.MY), os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
+    if not token or now.hour < int(os.environ.get("BRIEFING_HOUR", "8")) or lic.status(c, tid)["read_only"]:
+        return 0
+    if not c.execute("select 1 from tenants where id=%s and daily_briefing and briefing_sent_on is distinct from %s", (tid, now.date())).fetchone():
+        return 0
+    from . import briefing
+    from .api.deps import Services
+    from .api.ops import briefing_chats
+    body, sent, svc = briefing.text(c, tid), 0, svc or Services()
+    for chat in briefing_chats(c, tid):
+        try:
+            svc.send("telegram", chat, body, token)
+            sent += 1
+        except Exception as e:  # never the exception text: it can carry a URL with a token
+            log.warning("briefing send failed: %s", type(e).__name__)
+    if sent:
+        c.execute("update tenants set briefing_sent_on=%s where id=%s", (now.date(), tid))
+    return sent
+
+
+def followup_hours_ok(now) -> bool:
+    return 9 <= now.hour < 18
+
+
+def auto_followups(c, tid, svc=None) -> int:
+    """Send pending quote follow-ups itself, only when the owner switched it on: business hours, quotes still open and unanswered, up to the
+    owner's value limit and number a day. The wording is pipeline.followup_text (fixed). A failed send is tried again the next day."""
+    now = datetime.now(pipeline.MY)
+    if lic.status(c, tid)["read_only"] or not followup_hours_ok(now):
+        return 0
+    t = c.execute("select auto_followups as on_, auto_followup_daily_max as cap, auto_followup_max_value as top from tenants where id=%s", (tid,)).fetchone()
+    if not t or not t["on_"]:  # no row: an unverified signup the purge removed during this pass
+        return 0
+    start = datetime.combine(now.date(), time.min, pipeline.MY)
+    used = c.execute("select count(*) as n from followups f join documents d on d.id=f.document_id where d.tenant_id=%s and f.auto_tried_at >= %s", (tid, start)).fetchone()["n"]
+    if used >= t["cap"]:
+        return 0
+    rows = c.execute(
+        """select f.id, f.document_id from followups f join documents d on d.id = f.document_id
+           where d.tenant_id=%s and d.direction='out' and f.state='pending' and d.status in ('sent','read') and (d.valid_until is null or d.valid_until >= %s)
+             and (f.auto_tried_at is null or f.auto_tried_at < %s) and not exists (select 1 from jobs j where j.quote_id = d.id)
+             and not exists (select 1 from messages m where m.direction='in' and (m.document_id = d.id or m.enquiry_id = d.enquiry_id) and m.created_at > d.sent_at)
+             and (select coalesce(sum(round(l.qty * l.unit_price * (1 - coalesce(l.discount_pct, 0) / 100), 2)), 0) from document_lines l
+                  where l.document_id = d.id and not l.is_header) <= %s
+           order by f.due_at limit %s for update of f skip locked""", (tid, now.date(), start, t["top"], t["cap"] - used)).fetchall()
+    from .api.deps import Services
+    svc, sent = svc or Services(), 0
+    for f in rows:
+        try:
+            ok = pipeline.send_followup(c, svc.send, f["document_id"])
+        except Exception as e:  # never the exception text: it can carry a URL with a token
+            log.warning("automatic follow-up not delivered: %s", type(e).__name__)
+            ok = False
+        c.execute("update followups set auto_tried_at=now(), state=case when %s then 'sent' else state end where id=%s", (ok, f["id"]))
+        if ok:
+            c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:scheduler','followups',%s,'follow-up sent automatically')", (tid, f["id"]))
+            sent += 1
+    return sent
+
+
+def ask_reviews(c, tid, svc=None) -> int:
+    from .api.customer import ask_reviews as run
+    return run(c, tid, svc)
+
+
+def recurring(c, tid) -> int:
+    from .api.finance import run_recurring
+    return run_recurring(c, tid)
+
+
+def owner_report(c, tid, svc=None) -> int:
+    from .api.extras import send_owner_report
+    return send_owner_report(c, tid, svc)
+
+
+def workflows(c, tid) -> int:
+    from .api.extras import find_matches
+    return find_matches(c, tid)
+
+
+def deliver_webhooks(c, tid) -> int:
+    """Tell the business's own systems about new events (src/outbound.py: public https addresses only)."""
+    from . import outbound, tgbots
+    return 0 if lic.status(c, tid)["read_only"] else outbound.deliver(c, tid, tgbots.decrypt)
+
+
 SCHED_LOCK = 7412340002  # pg_try_advisory_lock key: with two instances running, only one does a pass at a time
 
 
 def run_once() -> dict:
     """One pass, skipped (all zeros) when another instance holds the lock. See _run."""
     import psycopg
-    with psycopg.connect(db.url(), autocommit=True, prepare_threshold=None, connect_timeout=15) as lk:
-        if not lk.execute("select pg_try_advisory_lock(%s)", (SCHED_LOCK,)).fetchone()[0]:
-            log.info("scheduler: another instance is running a pass, skipped")
-            return {"expired": 0, "followups": 0, "purged": 0, "reminders": 0}
-        return _run()  # the lock is released when `lk` closes
+    try:
+        with psycopg.connect(db.url(), autocommit=True, prepare_threshold=None, connect_timeout=15) as lk:
+            if not lk.execute("select pg_try_advisory_lock(%s)", (SCHED_LOCK,)).fetchone()[0]:
+                log.info("scheduler: another instance is running a pass, skipped")
+                return {"expired": 0, "followups": 0, "purged": 0, "reminders": 0}
+            return _run()  # the lock is released when `lk` closes
+    except Exception as e:  # a pass that could not even start (database unreachable) is a failed pass
+        last_run.update(at=datetime.now(pipeline.MY).isoformat(), ok=False, errors=1, last_error=type(e).__name__)
+        raise
 
 
 def _run() -> dict:
@@ -134,10 +266,13 @@ def _run() -> dict:
         log.warning("scheduler: purge failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")  # a database error names the column or table, never row values
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]))):
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
+                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
-                    out[key] += step(c)
+                    n = step(c)
+                if key in out:  # webhooks are not part of the pass counts
+                    out[key] += n
             except Exception as e:  # no row data in the log, only the exception type
                 errors, last = errors + 1, type(e).__name__
                 log.warning("scheduler: tenant %s failed: %s", str(t["id"])[:8], type(e).__name__)
@@ -147,7 +282,11 @@ def _run() -> dict:
 
 def start():
     from apscheduler.schedulers.background import BackgroundScheduler
+    global started_at
+    started_at = datetime.now(pipeline.MY)
     s = BackgroundScheduler()
-    s.add_job(run_once, "interval", minutes=int(os.environ.get("SCHEDULER_MINUTES", "15")), max_instances=1)
+    s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
+    from . import statuspage  # local: statuspage imports this module
+    s.add_job(statuspage.sample, "interval", minutes=1, max_instances=1, next_run_time=started_at)
     s.start()
     return s

@@ -1,0 +1,90 @@
+# Self-hosted LARIS (Raspberry Pi). Secrets live in .env beside this file, never in git. See .env.example.
+name: laris
+x-logging: &logging  # the Pi's card is small: keep at most 30 MB of log per service
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+# mem_limit needs the host's memory cgroup (`docker info` warns "No memory limit support" without it; on Raspberry Pi OS add
+# cgroup_enable=memory to /boot/firmware/cmdline.txt and reboot). Raise a limit with DB_MEM, APP_MEM, BACKUP_MEM or TUNNEL_MEM in .env.
+x-hardening: &hardening  # no privilege can be gained inside a container; each service keeps only the capabilities it needs
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+services:
+  db:
+    <<: *hardening
+    mem_limit: ${DB_MEM:-512m}
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]  # the image starts as root, takes over its data folder, then becomes `postgres`
+    logging: *logging
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: laris
+      POSTGRES_DB: laris
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "laris"]
+      interval: 5s
+      retries: 30
+
+  app:
+    <<: *hardening
+    mem_limit: ${APP_MEM:-1g}
+    logging: *logging
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # owner login for schema setup; with LARIS_APP_PASSWORD the app then switches to the laris_app role (row level security)
+      DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD}@db:5432/laris
+      SCHEDULER: "1"
+      REQUIRE_RLS: "1"
+      BACKUP_DIR: /backups  # read-only: the app only checks how old the newest dump is
+    volumes:
+      - ./backups:/backups:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/ready', timeout=5)"]
+      interval: 30s
+      retries: 3
+      start_period: 60s
+    ports:
+      - "127.0.0.1:5000:5000"  # tunnel only: TRUST_PROXY trusts X-Forwarded-For, so no direct LAN access
+
+  # scripts/backup.sh every day into ./backups. Same disk, and old dumps are kept: copy them elsewhere and clear old ones yourself.
+  backup:
+    <<: *hardening
+    mem_limit: ${BACKUP_MEM:-256m}
+    cap_add: [DAC_OVERRIDE]  # runs as root and writes into ./backups, which belongs to the host user
+    logging: *logging
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    init: true  # so stop and restart do not wait for the sleeping loop
+    command: ["bash", "-c", "umask 077; while true; do if bash /backup.sh /backups; then sleep 86400; else echo backup failed; sleep 3600; fi; done"]
+
+  # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
+  tunnel:
+    <<: *hardening
+    mem_limit: ${TUNNEL_MEM:-128m}
+    logging: *logging
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.0}  # pinned: raise it on purpose (CLOUDFLARED_VERSION in .env)
+    profiles: [tunnel]
+    restart: unless-stopped
+    user: "1000:1000"  # owner of the credentials file
+    depends_on: [app]
+    command: tunnel --no-autoupdate run --url http://app:5000 --credentials-file /etc/cloudflared/tunnel.json ${TUNNEL_ID:-}
+    volumes:
+      - ${TUNNEL_CREDENTIALS:-/dev/null}:/etc/cloudflared/tunnel.json:ro
+
+volumes:
+  db:

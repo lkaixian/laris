@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, clock, db, logsetup, mailer, pipeline, quote_doc
+from .. import auth, clock, db, logsetup, mailer, pipeline, pricing, quote_doc
 from ..errors import ApiError
 from .deps import JR, Ctx, require_owner, throttle, write_ctx
 from .routes import _out_doc
@@ -81,28 +81,68 @@ def view(token: str, request: Request):
         link, bad = _open(c, token)
         if bad:
             return bad
-        m = quote_doc.load(c, link["quote_id"])
+        m = quote_doc.load(c, link["quote_id"], convert=True)
+        fx = c.execute("select fx_rate from documents where id=%s and fx_currency is not null", (link["quote_id"],)).fetchone()
+        rate = (fx and fx["fx_rate"]) or 1
         d = link["decision"]
+        options = [] if d else [{**{k: o[k] for k in ("id", "kind", "name", "details")}, "price": str(pricing._q(add / rate))}
+                                for o, add, _ in _options(c, link["quote_id"])]
         return JR({"simulated": True, "notice": SIM,
                    "issuer": {"name": m["issuer"]["name"], "logo_url": m["issuer"]["logo_url"]},
-                   "quote": {"doc_no": m["doc_no"], "valid_until": m["valid_until"], "status": link["status"], "currency": "RM", "total": m["total"],
+                   "quote": {"doc_no": m["doc_no"], "valid_until": m["valid_until"], "status": link["status"], "currency": "RM" if m["currency"] == "MYR" else m["currency"], "total": m["total"],
                              "note": m["terms_text"],
                              "lines": [{"description": x["description"], "qty": x["qty"], "uom": x["uom"], "unit_price": x["unit_price"],
                                         "line_total": x["amount"]} for x in m["lines"] if not x["is_header"]]},
+                   "options": options,
                    "can_accept": d is None,
                    "decided": {"decision": d, "at": link["decided_at"], "name": link["signer_name"]} if d else None})
+
+
+def _options(c, quote_id) -> list:
+    """[(option, what it adds incl. SST, the SST rate or None)]. An extra is taxed like the rest of the quote."""
+    d = c.execute("""select d.options, t.sst_registered, (select tax_rate from document_lines where document_id=d.id and tax_rate is not null
+                     order by line_no limit 1) as rate from documents d join tenants t on t.id=d.tenant_id where d.id=%s""", (quote_id,)).fetchone()
+    rate = d["rate"] if d["sst_registered"] else None
+    out = []
+    for o in d["options"] or []:
+        price = pricing.D(o["price"])
+        out.append((o, pricing._q(price) + (pricing._q(price * rate / 100) if rate is not None else 0), rate))
+    return out
+
+
+def _add_chosen(c, token: str, chosen: list[str]) -> JR | None:
+    """The picked extras become ordinary lines BEFORE the quote is accepted, in the same transaction, so the job, invoice and every
+    total include them. The link and quote rows stay locked, so the decision that follows cannot go another way."""
+    link, bad = _open(c, token)
+    if bad:
+        return bad
+    if link["decision"]:
+        return None  # already decided: the decide call answers from the stored row
+    q = c.execute("select status::text from documents where id=%s for update", (link["quote_id"],)).fetchone()
+    if q["status"] not in ("sent", "read"):
+        return _gone()
+    have = {o["id"]: (o, rate) for o, _, rate in _options(c, link["quote_id"])}
+    if len(set(chosen)) != len(chosen) or any(i not in have for i in chosen) or sum(have[i][0]["kind"] == "tier" for i in chosen) > 1:
+        return _err(422, "bad_options", "That choice is not available. Reload the page and choose again.")
+    for i in chosen:
+        o, rate = have[i]
+        c.execute("""insert into document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,price_override_reason,tax_rate)
+                     select %(d)s, coalesce(max(line_no),0)+1, %(text)s, 1, 'job', %(price)s, 'owner_override', 'extra chosen by the customer', %(rate)s
+                     from document_lines where document_id=%(d)s""",
+                  {"d": link["quote_id"], "text": o["name"] + (f": {o['details']}" if o["details"] else ""), "price": o["price"], "rate": rate})
 
 
 class Sign(BaseModel, extra="forbid"):
     name: str = Field(max_length=300)
     agree: bool
+    options: list[str] = Field(default_factory=list, max_length=12)
 
 
 class Decline(BaseModel, extra="forbid"):
     reason: str | None = Field(None, max_length=300)
 
 
-def _decide(request: Request, token: str, decision: str, name: str | None, reason: str | None):
+def _decide(request: Request, token: str, decision: str, name: str | None, reason: str | None, chosen: list[str] | None = None):
     ip, cl = auth.client_ip(request), request.headers.get("content-length") or "0"
     if not cl.isdigit() or int(cl) > MAX_BODY:
         return _err(413, "too_large", "request body too large")
@@ -114,6 +154,8 @@ def _decide(request: Request, token: str, decision: str, name: str | None, reaso
     if bad := _slow(f"pq-do:tok:{h}", 10, 3600):
         return bad
     with db.tx("staff", "customer:link", tenant=db.ALL_TENANTS) as c:
+        if chosen and (bad := _add_chosen(c, token, chosen)):
+            return bad
         res = c.execute("select accept_link_decide(%s, %s, %s, %s, %s, to_timestamp(%s)) as r",
                         (h, decision, name, auth.token_hash(f"{ip}|{h}")[:16], reason, clock.trusted_now(c)["now"])).fetchone()["r"]
     if res["result"] == "not_found":
@@ -135,7 +177,7 @@ def accept(token: str, body: Sign, request: Request):
         return _err(422, "bad_name", "Type your full name (2 to 80 characters).")
     if body.agree is not True:
         return _err(422, "must_agree", "Tick the box to confirm you accept this quotation.")
-    return _decide(request, token, "accepted", name, None)
+    return _decide(request, token, "accepted", name, None, body.options)
 
 
 @r.post("/public/quote/{token}/decline")

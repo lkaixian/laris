@@ -18,7 +18,7 @@ function PageFallback({ error, reset }: { error: unknown; reset: () => void }) {
       <h1 ref={h} tabIndex={-1} className="text-2xl font-semibold">{t({ en: 'This page hit a problem', ms: 'Halaman ini menghadapi masalah', zh: '此页面出现问题', ta: 'இந்தப் பக்கத்தில் சிக்கல் ஏற்பட்டது' })}</h1>
       <p className="mt-2">{t({ en: 'The rest of the app still works. Try again, or go back to Home.', ms: 'Bahagian lain aplikasi masih berfungsi. Cuba lagi, atau kembali ke Utama.', zh: '应用的其余部分仍可使用。请重试，或返回首页。', ta: 'பயன்பாட்டின் மற்ற பகுதிகள் தொடர்ந்து செயல்படுகின்றன. மீண்டும் முயலவும், அல்லது முகப்புக்குத் திரும்பவும்.' })}{ref && <> {t({ en: 'Reference', ms: 'Rujukan', zh: '参考编号', ta: 'குறிப்பு எண்' })}: {ref}</>}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className="btn btn-primary" onClick={reset}>{t({ en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' })}</button>
+        <button type="button" className="btn btn-primary" onClick={() => ((error as { chunk?: boolean })?.chunk ? location.reload() : reset())}>{t({ en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' })}</button>
         <a className="btn" href="#/home">{t({ en: 'Home', ms: 'Utama', zh: '首页', ta: 'முகப்பு' })}</a>
       </div>
     </div>

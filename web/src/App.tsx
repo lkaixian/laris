@@ -1,42 +1,19 @@
-import { BuyingView, DealsView } from './Deals'
-import { ReportsView } from './Reports'
 import { HelloBanner } from './HelloBanner'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ReactNode } from 'react'
 import { api, resolveMe, getRole, setRole, MOCK, authConfig, getToken, getAccount, can, canOpen, ApiError } from './api'
 import type { License } from './api'
 import Login from './Login'
-import Landing from './Landing'
-import { Pricing, ServiceStatus } from './Pricing'
-import { Register, Forgot } from './Signup'
-import AcceptInvite from './Invite'
-import Accept from './Accept'
-import DeliverySign from './DeliverySign'
+import { lazyNamed } from './lazyPage'
 import { LicenseProvider, LicenceGate, LicenceBanner, LicenceView, PurchaseView, Frame, blocked, setLicenceOn } from './Licence'
 import { Shell } from './Shell'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ToastProvider, useToast } from './Toast'
 import IdleGuard from './Idle'
-import { AccountView, TeamView } from './Team'
-import { RolesView } from './Roles'
-import { IssuerView } from './Issuer'
-import { ChannelsCard } from './Channels'
-import { QuoteSettingsCard } from './QuoteSettings'
-import { ContactDetail, ContactsView } from './Contacts'
-import { ContractDetail, ContractsView, ProductView, ProductsView, SupplierDetail, SuppliersView } from './Suppliers'
-import { SearchView } from './Search'
 import { AssistantView, AssistantWidget } from './Assistant'
-import { GuidePanel } from './Guide'
-import { HomeView } from './Home'
-import { RevenueView } from './Revenue'
-import { CustomersView } from './Customers'
-import { TemplatesView } from './Templates'
-import { TrackView } from './Track'
-import { JobsView } from './JobsBoard'
-import { AskView } from './Ask'
+import { SandboxBanner } from './SandboxBanner'
 import { StatusView, HealthBanner } from './Status'
-import { CatalogView } from './Listings'
 import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -44,18 +21,98 @@ import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
 import { liteVisuals, reduceTransparency, setLiteVisuals, setReduceTransparency, setThemePref, themePref } from './skin'
 import type { ThemePref } from './skin'
 const txOrReason = (r: string) => txOr(`why.${r}`, r)
-import { ActivityView } from './Activity'
-import { HelpView } from './Help'
-import { PrivacyView } from './Privacy'
-import { ApiAccessView } from './ApiAccess'
-import { AiSettingsView } from './AiSettings'
 import { TourHost } from './Tour'
-import { TrackerView } from './TrackerPage'
-import { DetailView } from './DocDetail'
 import { FilterBar, Tabs, ToggleChip } from './kit'
 import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, Hint, OrgCtx, Status, applyBrand, OfflineBanner, HEAT_BANDS, HeatChip, HeatLegend, heatName } from './ui'
 import type { Heat } from './ui'
 import type { Role, Me, Alert, Followup, MarginReport, Settings, Proposal } from './api'
+
+// Route views are separate chunks, fetched when first opened (lazyPage.ts). The shell, sign-in and what shows on every page stay in the main one.
+const BuyingView = lazyNamed(() => import('./Deals'), 'BuyingView')
+const DealsView = lazyNamed(() => import('./Deals'), 'DealsView')
+const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
+const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
+const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
+const ServiceStatus = lazyNamed(() => import('./Pricing'), 'ServiceStatus')
+const Register = lazyNamed(() => import('./Signup'), 'Register')
+const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
+const AcceptInvite = lazyNamed(() => import('./Invite').then(m => ({ AcceptInvite: m.default })), 'AcceptInvite')
+const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default })), 'Accept')
+const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
+const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
+const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
+const RolesView = lazyNamed(() => import('./Roles'), 'RolesView')
+const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
+const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
+const QuoteSettingsCard = lazyNamed(() => import('./QuoteSettings'), 'QuoteSettingsCard')
+const ContactDetail = lazyNamed(() => import('./Contacts'), 'ContactDetail')
+const ContactsView = lazyNamed(() => import('./Contacts'), 'ContactsView')
+const ContractDetail = lazyNamed(() => import('./Suppliers'), 'ContractDetail')
+const ContractsView = lazyNamed(() => import('./Suppliers'), 'ContractsView')
+const ProductView = lazyNamed(() => import('./Suppliers'), 'ProductView')
+const ProductsView = lazyNamed(() => import('./Suppliers'), 'ProductsView')
+const SupplierDetail = lazyNamed(() => import('./Suppliers'), 'SupplierDetail')
+const SuppliersView = lazyNamed(() => import('./Suppliers'), 'SuppliersView')
+const SearchView = lazyNamed(() => import('./Search'), 'SearchView')
+// The guide is extra: if its file cannot be loaded the app carries on without it.
+const GuidePanel = lazy(() => import('./Guide').then(m => ({ default: m.GuidePanel }), () => ({ default: () => null })))
+const SetupWizard = lazyNamed(() => import('./Setup'), 'SetupWizard')
+const SandboxEntry = lazyNamed(() => import('./Setup'), 'SandboxEntry')
+const HomeView = lazyNamed(() => import('./Home'), 'HomeView')
+const RevenueView = lazyNamed(() => import('./Revenue'), 'RevenueView')
+const ReceivablesView = lazyNamed(() => import('./Receivables'), 'ReceivablesView')
+const Approvals = lazyNamed(() => import('./Extras'), 'Approvals')
+const BranchesView = lazyNamed(() => import('./Extras'), 'BranchesView')
+const PriceImport = lazyNamed(() => import('./Extras'), 'PriceImport')
+const ReportSchedule = lazyNamed(() => import('./Extras'), 'ReportSchedule')
+const Workflow = lazyNamed(() => import('./Extras'), 'Workflow')
+const BankMatch = lazyNamed(() => import('./Finance'), 'BankMatch')
+const CashFlow = lazyNamed(() => import('./Finance'), 'CashFlow')
+const Profitability = lazyNamed(() => import('./Finance'), 'Profitability')
+const ReceiptCapture = lazyNamed(() => import('./Finance'), 'ReceiptCapture')
+const Recurring = lazyNamed(() => import('./Finance'), 'Recurring')
+const InsightsView = lazyNamed(() => import('./Insights'), 'InsightsView')
+const InboxView = lazyNamed(() => import('./Inbox'), 'InboxView')
+const WebFormCard = lazyNamed(() => import('./Inbox'), 'WebFormCard')
+const PriceRulesCard = lazyNamed(() => import('./PriceRules'), 'PriceRulesCard')
+const DiscountLimits = lazyNamed(() => import('./Discount'), 'DiscountLimits')
+const CurrencySettings = lazyNamed(() => import('./Currency'), 'CurrencySettings')
+const StlView = lazyNamed(() => import('./Stl'), 'StlView')
+const PermitsCard = lazyNamed(() => import('./Permits'), 'PermitsCard')
+const StockView = lazyNamed(() => import('./Stock'), 'StockView')
+const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
+const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
+const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
+const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
+const BookingPage = lazyNamed(() => import('./CustomerPages'), 'BookingPage')
+const CustomerAccount = lazyNamed(() => import('./CustomerPages'), 'CustomerAccount')
+const OrderTrack = lazyNamed(() => import('./CustomerPages'), 'OrderTrack')
+const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
+const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
+const ReviewRequestCard = lazyNamed(() => import('./CustomerPages'), 'ReviewRequestCard')
+const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
+const ShopPage = lazyNamed(() => import('./CustomerPages'), 'ShopPage')
+const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
+const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
+const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
+const BriefingCard = lazyNamed(() => import('./Briefing'), 'BriefingCard')
+const CalendarFeed = lazyNamed(() => import('./CalendarFeed'), 'CalendarFeed')
+const WebhooksCard = lazyNamed(() => import('./Webhooks'), 'WebhooksCard')
+const AutoFollowups = lazyNamed(() => import('./AutoFollowups'), 'AutoFollowups')
+const EinvoiceSettings = lazyNamed(() => import('./Einvoice'), 'EinvoiceSettings')
+const CustomersView = lazyNamed(() => import('./Customers'), 'CustomersView')
+const TemplatesView = lazyNamed(() => import('./Templates'), 'TemplatesView')
+const TrackView = lazyNamed(() => import('./Track'), 'TrackView')
+const JobsView = lazyNamed(() => import('./JobsBoard'), 'JobsView')
+const AskView = lazyNamed(() => import('./Ask'), 'AskView')
+const CatalogView = lazyNamed(() => import('./Listings'), 'CatalogView')
+const ActivityView = lazyNamed(() => import('./Activity'), 'ActivityView')
+const HelpView = lazyNamed(() => import('./Help'), 'HelpView')
+const PrivacyView = lazyNamed(() => import('./Privacy'), 'PrivacyView')
+const ApiAccessView = lazyNamed(() => import('./ApiAccess'), 'ApiAccessView')
+const AiSettingsView = lazyNamed(() => import('./AiSettings'), 'AiSettingsView')
+const TrackerView = lazyNamed(() => import('./TrackerPage'), 'TrackerView')
+const DetailView = lazyNamed(() => import('./DocDetail'), 'DetailView')
 
 const S = {
   last7: { en: 'Last 7 days', ms: '7 hari lepas', zh: '最近 7 天', ta: 'கடந்த 7 நாட்கள்' },
@@ -124,13 +181,13 @@ const S = {
   noFields: { en: 'No unknown fields waiting for a decision.', ms: 'Tiada medan tidak dikenali yang menunggu keputusan.', zh: '没有等待决定的未知字段。', ta: 'முடிவுக்காகக் காத்திருக்கும் தெரியாத புலங்கள் எதுவும் இல்லை.' },
   sample: { en: 'Sample values:', ms: 'Nilai contoh:', zh: '示例值：', ta: 'மாதிரி மதிப்புகள்:' },
   colType: { en: 'Column type', ms: 'Jenis lajur', zh: '列类型', ta: 'நெடுவரிசை வகை' },
-  alertsTitle: { en: 'Stale-cost alerts', ms: 'Amaran kos lapuk', zh: '过时成本提醒', ta: 'பழைய செலவு எச்சரிக்கைகள்' },
+  alertsTitle: { en: 'Cost changes', ms: 'Perubahan kos', zh: '成本变动', ta: 'செலவு மாற்றங்கள்' },
   alertsLead: { en: 'Quotes still open whose supplier cost has risen since pricing. Nothing is re-priced automatically.', ms: 'Sebut harga yang masih terbuka dan kos pembekalnya telah naik sejak penetapan harga. Tiada apa dihargakan semula secara automatik.', zh: '仍未结的报价，其供应商成本在定价后已上涨。不会自动重新定价。', ta: 'விலை நிர்ணயித்த பிறகு சப்ளையர் செலவு உயர்ந்த, இன்னும் திறந்துள்ள மேற்கோள்கள். எதுவும் தானாக மறுவிலை நிர்ணயிக்கப்படாது.' },
   alertsNone: { en: 'No open quote is affected by a newer supplier cost.', ms: 'Tiada sebut harga terbuka yang terjejas oleh kos pembekal yang lebih baharu.', zh: '没有未结报价受到更新的供应商成本影响。', ta: 'புதிய சப்ளையர் செலவால் பாதிக்கப்பட்ட திறந்த மேற்கோள் எதுவும் இல்லை.' },
   alertsHint: { en: 'You will see a quote here if a supplier raises a price after you quoted.', ms: 'Anda akan nampak sebut harga di sini jika pembekal menaikkan harga selepas anda memberi sebut harga.', zh: '如果供应商在您报价后涨价，该报价会显示在这里。', ta: 'நீங்கள் மேற்கோள் தந்த பிறகு சப்ளையர் விலையை உயர்த்தினால், அந்த மேற்கோள் இங்கே தெரியும்.' },
   notFound: { en: 'Page not found', ms: 'Halaman tidak ditemui', zh: '找不到页面', ta: 'பக்கம் கிடைக்கவில்லை' },
   notExist: { en: 'That page does not exist.', ms: 'Halaman itu tidak wujud.', zh: '该页面不存在。', ta: 'அந்தப் பக்கம் இல்லை.' },
-  openTracker: { en: 'Open the tracker', ms: 'Buka penjejak', zh: '打开报价追踪', ta: 'கண்காணிப்பைத் திற' },
+  openTracker: { en: 'Open quotes and documents', ms: 'Buka sebut harga dan dokumen', zh: '打开报价与单据', ta: 'மேற்கோள்களும் ஆவணங்களும் திற' },
   page: { en: 'Page', ms: 'Halaman', zh: '页面', ta: 'பக்கம்' },
   denied: { en: 'You do not have access to this page. Ask the owner to change your role if you need it.', ms: 'Anda tiada akses ke halaman ini. Minta pemilik menukar peranan anda jika anda memerlukannya.', zh: '您没有权限访问此页面。如有需要，请让老板更改您的角色。', ta: 'இந்தப் பக்கத்திற்கு உங்களுக்கு அணுகல் இல்லை. தேவைப்பட்டால் உங்கள் பங்கை மாற்றுமாறு உரிமையாளரிடம் கேளுங்கள்.' },
   lic402: { en: 'Your licence is missing or expired, so that change was not saved.', ms: 'Lesen anda tiada atau telah tamat tempoh, jadi perubahan itu tidak disimpan.', zh: '您的许可证缺失或已过期，因此该更改未保存。', ta: 'உங்கள் உரிமம் இல்லை அல்லது காலாவதியாகிவிட்டது, எனவே அந்த மாற்றம் சேமிக்கப்படவில்லை.' },
@@ -251,7 +308,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
     setBusy(true)
     try {
       const out = await api<Settings>('POST', '/settings', {
-        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, logo_data_url: f.logo_data_url || null,
+        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
         min_margin_pct: f.min_margin_pct, ssm_no: f.ssm_no ?? '', address: f.address ?? '', bank_details: f.bank_details ?? '',
         sst_registered: f.sst_registered, sst_no: f.sst_no ?? '' })
       setF(out); toast(t(S.saved))
@@ -285,6 +342,8 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
                 <button type="button" className="btn" onClick={() => setF({ ...f, brand_color: null })}>{t(S.resetColour)}</button>
               </div>
               <p id="bc-help" className="text-sm text-muted">{colour ? (colourOk ? t({ en: `Colour ${colour.toLowerCase()} is used for main buttons and the active tab.`, ms: `Warna ${colour.toLowerCase()} digunakan untuk butang utama dan tab aktif.`, zh: `颜色 ${colour.toLowerCase()} 用于主要按钮和当前标签页。`, ta: `நிறம் ${colour.toLowerCase()} முக்கியப் பொத்தான்களுக்கும் செயலில் உள்ள தாவலுக்கும் பயன்படுத்தப்படுகிறது.` }) : t(S.colourNotValid)) : t(S.colourNone)}</p>
+              <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={!!f.white_label} onChange={e => setF({ ...f, white_label: e.target.checked })} />
+                {t({ en: 'White label: show our name and logo in place of LARIS', ms: 'Label putih: papar nama dan logo kami menggantikan LARIS', zh: '白标：以我们的名称和标志代替 LARIS', ta: 'வெள்ளை லேபிள்: LARIS-க்குப் பதிலாக எங்கள் பெயரும் லோகோவும்' })}</label>
               <div className="grid gap-2">
                 <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.logoLabel)}
                   <input type="file" accept="image/png,image/jpeg,image/webp" className="input py-2 font-normal" aria-describedby={logoErr ? 'logo-err' : undefined}
@@ -312,8 +371,23 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
           </form>
         )}
       </Async>}
-      {tab === 'quotes' && <QuoteSettingsCard />}
-      {tab === 'channels' && <ChannelsCard />}
+      <Suspense key={tab} fallback={<Skeleton rows={2} />}>
+        {tab === 'quotes' && <QuoteSettingsCard />}
+        {tab === 'quotes' && <PriceRulesCard />}
+        {tab === 'quotes' && <DiscountLimits />}
+        {tab === 'quotes' && <CurrencySettings />}
+        {tab === 'business' && <EinvoiceSettings />}
+        {tab === 'business' && <PermitsCard />}
+        {tab === 'business' && <IpAllowlist />}
+        {tab === 'channels' && <ChannelsCard />}
+        {tab === 'channels' && <WebFormCard />}
+        {tab === 'channels' && <BriefingCard />}
+        {tab === 'channels' && <ReviewRequestCard />}
+        {tab === 'channels' && <ShopCard />}
+        {tab === 'business' && <LoyaltyRulesCard />}
+        {tab === 'channels' && <CalendarFeed />}
+        {tab === 'channels' && <WebhooksCard />}
+      </Suspense>
     </>
   )
 }
@@ -447,13 +521,20 @@ const NotFound = () => { useLang(); return <><PageHeader title={t(S.notFound)} /
 const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
-  revenue: { render: () => <RevenueView /> },
-  alerts: { render: () => <AlertsView /> },
-  followups: { render: () => <Followups /> },
+  revenue: { render: () => <><RevenueView /><CashFlow /><Profitability /><ReceiptCapture /><ReportSchedule /></> },
+  performance: { render: c => <><InsightsView owner={c.owner} /><BranchesView /></> },
+  receivables: { render: c => <><ReceivablesView owner={c.owner} /><Recurring /><BankMatch /></> },
+  stock: { render: c => <StockView owner={c.owner} /> },
+  capacity: { render: c => <><CapacityView owner={c.owner} />{can('manage_contacts') && <Appointments owner={c.owner} />}</> },
+  alerts: { render: c => <><AlertsView /><Reprice owner={c.owner} /></> },
+  followups: { render: c => <>{c.owner && <AutoFollowups />}<Followups /></> },
+  inbox: { render: () => <InboxView /> },
+  stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
-  approvals: { render: () => <TrackerView owner={can('view_costs')} arg="review" approvals /> },  // what needs a person to check or approve
-  suppliers: { render: c => <SuppliersView owner={c.owner} /> },
-  supplier: { render: c => c.arg ? <SupplierDetail id={c.arg} /> : <NotFound /> },
+  approvals: { render: () => <><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></> },  // what needs a person to check or approve
+  setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
+  suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
+  supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
   products: { render: c => <ProductsView owner={c.owner} /> },
   product: { render: c => c.arg ? <ProductView id={c.arg} owner={c.owner} /> : <NotFound /> },
   contracts: { render: c => <ContractsView owner={c.owner} /> },
@@ -465,7 +546,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   assistant: { render: () => <AssistantView /> },
   search: { render: c => <SearchView q={safeDecode(c.arg)} /> },
   track: { render: () => <TrackView /> },
-  jobs: { render: c => <JobsView me={c.me} /> },
+  jobs: { render: c => <>{can('issue_delivery') && <DriverRoute />}<JobsView me={c.me} /></> },
   customers: { render: c => <CustomersView owner={c.owner} arg={c.arg} /> },
   buying: { render: () => <BuyingView /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },
@@ -476,7 +557,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
-  account: { render: c => <AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /> },
+  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry /></> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
@@ -484,6 +565,12 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
   help: { render: c => <HelpView arg={c.arg} /> },
   doc: { render: c => c.arg ? <DetailView id={c.arg} owner={c.owner} /> : <NotFound /> },
+}
+
+// While a page's file is on the way. The route change could not focus a heading that was not there yet, so do it when the page arrives.
+function PageWait() {
+  useEffect(() => () => { requestAnimationFrame(() => { if (document.activeElement === document.getElementById('main')) focusTop(true) }) }, [])
+  return <Skeleton rows={4} />
 }
 
 // A malformed escape in the hash (#/search/%E0%A4%A) must not throw: treat it as empty.
@@ -505,7 +592,7 @@ function restoreScroll(y: number) {
 }
 
 export default function App() {
-  return <ToastProvider><AppShell /></ToastProvider>
+  return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense></ToastProvider>
 }
 
 /*
@@ -570,7 +657,7 @@ function AppShell() {
     })
     return () => { live = false }
   }, [gate, me?.id, licTries])  // eslint-disable-line react-hooks/exhaustive-deps
-  const pub = routeOf(hash) === 'q' || routeOf(hash) === 'd'  // the public customer pages (quote, delivery): no staff request of any kind is made for them
+  const pub = ['q', 'd', 's', 'o', 'c', 'b', 'shop'].includes(routeOf(hash))  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
   useEffect(() => {
     if (gate !== 'ready' || pub) return
     let live = true
@@ -601,7 +688,7 @@ function AppShell() {
     return y ? restoreScroll(y) : undefined
   }, [hash])
   const onRole = (r: Role) => { setRole(r); setRoleState(r); toast(t({ en: `Viewing as ${r === 'owner' ? 'Owner' : 'Staff'}`, ms: `Melihat sebagai ${t(r === 'owner' ? S.owner : S.staff)}`, zh: `当前身份：${t(r === 'owner' ? S.owner : S.staff)}`, ta: `${t(r === 'owner' ? S.owner : S.staff)} ஆகப் பார்க்கிறீர்கள்` })) }
-  if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
+  if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : routeOf(hash) === 's' ? <SupplierPortal token={tok} /> : routeOf(hash) === 'o' ? <OrderTrack token={tok} /> : routeOf(hash) === 'c' ? <CustomerAccount token={tok} /> : routeOf(hash) === 'b' ? <BookingPage token={tok} /> : routeOf(hash) === 'shop' ? <ShopPage token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.
@@ -625,7 +712,7 @@ function AppShell() {
   return (
     <LicenseProvider value={{ lic, readOnly: !!lic?.enforced && lic.read_only, reload: () => setLicTries(t => t + 1) }}>
     <OrgCtx value={orgName}>
-      <Shell me={me} hash={hash} route={route} dark={dark} setDark={setDark} owner={owner} role={role} onRole={onRole} banner={<><HelloBanner /><OfflineBanner /><LicenceBanner lic={lic} owner={owner} /><HealthBanner owner={owner && !!me} hash={hash} /></>}>
+      <Shell me={me} hash={hash} route={route} dark={dark} setDark={setDark} owner={owner} role={role} onRole={onRole} banner={<><SandboxBanner /><HelloBanner /><OfflineBanner /><LicenceBanner lic={lic} owner={owner} /><HealthBanner owner={owner && !!me} hash={hash} /></>}>
         {meErr ? (
           <div role="alert" className="card border-warn bg-warn-bg text-warn">
             <p>{t(S.noMe)} {meErr}</p>
@@ -637,15 +724,15 @@ function AppShell() {
               <PageHeader title={txOr(`nav.${route}`, t(S.page))} />
               <p role="alert" className="card text-muted">{t(S.denied)}</p>
             </> : (
-              <ErrorBoundary level="page">
+              <ErrorBoundary level="page"><Suspense fallback={<PageWait />}>
                 {MOCK && route === 'contacts' && new URLSearchParams(location.search).get('crash') === '1' && <MockCrash />}
                 {entry ? entry.render({ me, owner, arg, dark, setDark }) : <NotFound />}
-              </ErrorBoundary>
+              </Suspense></ErrorBoundary>
             )}
           </div>
         )}
         {me && lic && <AssistantWidget name={me.name} uid={me.id} hidden={route === 'assistant' || !canOpen('assistant', owner)} />}
-        {me && lic && <GuidePanel />}
+        {me && lic && <Suspense fallback={null}><GuidePanel /></Suspense>}
       </Shell>
       {me && <TourHost me={me} owner={owner} />}
       {!MOCK && getAccount() && <IdleGuard />}

@@ -270,3 +270,227 @@ How the numbers are counted: **Sales** is the value of the orders won in the per
 | `PUT /api/settings/doc-templates/{stage}` | Owner only. Multipart `file` (.docx, 2 MB). 201 `{stage, filename, size, uploaded_at, placeholders, unknown, repeats_lines, warnings}`; 422 `bad_template` with a plain reason. Replaces any earlier one. |
 | `DELETE /api/settings/doc-templates/{stage}` | Owner only. Back to the standard layout. 404 when none. |
 | `GET /api/settings/doc-templates/{stage}/starter` | Owner only. A ready-to-edit `.docx` with the placeholders in place. |
+
+## LARIS 2.0: Malaysian finance additions
+Owner-only unless a permission is named. Money is a string with two decimals. Back end only; no web screen yet.
+
+### Receivables (`src/receivables.py`, `src/api/receivables.py`, `db/receivables.sql`)
+| Route | Notes |
+|---|---|
+| `GET /api/receivables/aging` | `record_payments`. `{as_of, buckets, totals {current, 1-30, 31-60, 61-90, 90+}, outstanding, overdue, customers [{customer, total, buckets}], invoices [{invoice_no, customer, due_on, days_overdue, bucket, balance}]}`. An invoice with no due date is `current`; a paid one is left out. |
+| `GET /api/receivables/aging.csv` | Same data as CSV (`aging-report.csv`). |
+| `POST /api/receivables/reminders/run` | Owner. `{dry_run?: bool}` -> `{dry_run, reminders [{invoice_no, customer, level, days_overdue, balance, status: sent\|failed\|skipped\|would_send, detail}]}`. Fixed wording in the business's document language (en, ms, zh; others English) on the customer's Telegram or WhatsApp. Levels go out 3 days before the due date and 7, 14 and 30 days after; each level once per invoice. |
+| `GET /api/jobs/{id}/reminders` | `record_payments`. The reminders sent or tried for one order. |
+| `GET` / `PUT /api/settings/payment-reminders` | `PUT {enabled}` is the owner's. Off by default; on lets the scheduler send them (`source: scheduler`, a miss is retried once a day). |
+
+### DuitNow QR (`src/duitnow.py`, `src/api/payment_qr.py`, `db/payments_my.sql`)
+| Route | Notes |
+|---|---|
+| `GET` / `PUT /api/settings/duitnow` | `PUT {proxy_type: mobile\|nric\|passport\|brn, proxy_value, city?, mcc?}` is the owner's; 422 `bad_duitnow_id`. `GET` needs `record_payments`. |
+| `GET /api/jobs/{id}/pay-qr?amount=` | `record_payments`. `{payload, svg, amount, balance, reference, merchant, note}`. `amount` defaults to the balance and may not exceed it (422 `too_much`; 409 `nothing_due`, `duitnow_off`). The reference is the invoice or proforma number. LARIS never receives the money; record the payment as usual. The PayNet identifier constant must be confirmed with a real banking app scan before going live (see the module docstring). |
+
+### LHDN MyInvois e-invoice (`src/myinvois.py`, `src/api/einvoice.py`, `db/einvoice.sql`)
+| Route | Notes |
+|---|---|
+| `GET` / `PUT /api/settings/einvoice` | Owner. `{tin, msic, msic_desc?, state (01 to 17), postcode, city, tax_type: 01\|02, production}`. `production` false = LHDN's pre-production sandbox. `GET` also says whether the installation has `MYINVOIS_CLIENT_ID` / `MYINVOIS_CLIENT_SECRET`. |
+| `PUT /api/contacts/{id}/einvoice` | `manage_contacts`. `{tin, postcode, city, state_code}` of a customer. |
+| `GET /api/deal-docs/{id}/einvoice` | `{ready, problems [plain sentences], document, totals, submission, environment}`. Sends nothing. Invoice or credit note only (409 `not_einvoiceable`). |
+| `POST /api/deal-docs/{id}/einvoice/submit` | 422 `einvoice_not_ready` listing the problems; 409 `already_submitted` (one live submission per document); 409 `einvoice_off` without credentials; LHDN errors map to `einvoice_*` codes (502 unreachable, 429 rate limited, 422 refused). A credit note needs its invoice accepted first. |
+| `GET /api/einvoice`, `POST /api/einvoice/{id}/refresh`, `POST /api/einvoice/{id}/cancel {reason}` | The log, LHDN's current status (`submitted\|valid\|invalid\|cancelled`, with reasons), and cancel at LHDN. |
+| `POST /api/einvoice/consolidated` | `{month: "YYYY-MM", dry_run?}`. One document for a finished month's invoices to customers with no TIN, credit notes taken off, each invoice covered once (409 `nothing_to_consolidate`, 422 `month_not_over`). |
+Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHDN's sandbox before production.
+
+### Accounting export (`src/accounting_export.py`, `src/api/accounting.py`)
+| Route | Notes |
+|---|---|
+| `GET /api/accounting/formats` | `generic`, `xero`, `quickbooks` (file export; no live sync). |
+| `GET /api/accounting/export?kind=invoices\|payments&format=&from=&to=&account_code=&tax_label=` | `record_payments`. CSV download. Credit notes and payment reversals are negative. `from..to` at most 731 days. |
+
+### Free plan (`src/license.py`)
+`FREE_TIER=1` makes an enforced business with no licence a Free plan business (1 seat, 20 quotes sent a month). `GET /api/license` adds `quotes {plan, limit, used, resets_at}`; sending past the limit is 402 `quote_limit`.
+
+## Wave 2 (LARIS 2.0)
+- `GET /api/accounting/sst?from&to` (record_payments): `{from, to, months: [{month, taxable, not_taxed, sst, documents}], totals}`, invoice-date basis, credit notes negative.
+- `GET /api/insights/staff?days=30` (owner): `{days, people: [{id, name, done, done_with_due, on_time, open, overdue}]}`.
+- `GET /api/insights/health` (view_business_report + view_revenue): `{score|null, parts: {collections, on_time, quotes_won, sales_trend}}`.
+- `GET /api/insights/outcomes?days=90`, `PUT /api/documents/{id}/outcome-reason {category}` (manage_followups).
+- `GET /api/contacts/{id}/profile` (manage_contacts): `{orders, value, first_on, last_on, days_between, days_since_last, payments?}`; `payments` only with record_payments.
+- `GET /api/insights/repeat` (manage_contacts): customers due to reorder with `days_between`, `days_since_last`.
+- `GET /api/insights/quiet?days=90` (manage_contacts).
+- `referred_by` (<=120) accepted by `POST /api/contacts` and `/api/contacts/{id}`, returned by `GET /api/contacts/{id}`.
+- `GET /api/insights/leads` (manage_followups): open quotes with `score`, `value`.
+- `GET /api/contacts/{id}/upsell` (manage_contacts): `[{item, orders}]`.
+- `GET/POST /api/permits {name, number?, expires_on}`, `DELETE /api/permits/{id}` (owner).
+- `GET /api/settings/briefing` `{enabled, linked, preview}`, `PUT /api/settings/briefing {enabled}` (owner). Env `BRIEFING_HOUR` (default 8, MYT), uses `LARIS_HELPER_BOT_TOKEN`.
+- `GET /api/insights/anomalies?days=90` (view_costs).
+- `GET/PUT /api/settings/followup-auto {enabled, daily_max, max_value}` (owner).
+- `POST /api/waste {item, qty, uom, reason, cost?, note?, wasted_on?}`, `GET /api/waste?days=30`, `DELETE /api/waste/{id}` (owner).
+- `GET/POST /api/jobs/{job_id}/comments {body}` (post needs manage_contacts).
+- `POST /api/deal-docs/{id}/proof` multipart `photo` (JPEG/PNG <= 3 MB), `lat?`, `lng?`; `GET /api/jobs/{job_id}/proofs`; `GET /api/delivery-proofs/{id}/photo` (issue_delivery).
+- `GET/POST /api/jobs/{job_id}/returns {kind, reason}`, `POST /api/returns/{id}/close {resolution}` (writes need manage_contacts).
+- `POST /api/public/delivery/{token}/feedback {rating 1-5, comment?}` (409 `not_signed`; rate limited), `GET /api/feedback` (manage_contacts).
+- `POST/DELETE /api/settings/calendar-feed` (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).
+- `GET/POST /api/webhooks-out {url}`, `DELETE /api/webhooks-out/{id}` (owner). Body `{event, id, ref, at}`, header `X-Laris-Signature: sha256=<hex>`; the secret is returned once.
+- `GET /api/system/health` may report `backup_stale` when `BACKUP_DIR` is set.
+- `GET /status` (public HTML).
+- `POST /api/login` takes `code`; 401 `totp_required` / `bad_code`. `GET /api/me/2fa`, `POST /api/me/2fa/setup {password}`, `/enable {code}`, `/disable {password, code}`; `DELETE /api/users/{id}/2fa` (owner, not self).
+- `GET/PUT /api/settings/ip-allowlist {addresses}` (owner); signed-in requests and API / MCP key requests from elsewhere get 403 `ip_blocked`.
+- `GET/POST /api/public/enquire/{token}` (public HTML form, may be framed; fields name, phone, email, message). `GET/PUT /api/settings/web-form {enabled}` (owner). `GET /api/inbox` (manage_contacts).
+- `GET /api/inbox` also returns waiting_minutes, late, people, average_response_minutes_30d; `POST /api/inbox/{id} {assigned_to?, action?: replied|close}`, `POST /api/inbox/{id}/draft` (manage_contacts; 409 `already_quoted`).
+- `GET/PUT /api/settings/price-rules {minimum_charge, rush_pct, peak_pct, peak_from, peak_to (MM-DD), area:[{key?, name, unit: sqft|m2, rate, cost?, min_area}]}`, `POST /api/price-preview {items:[{key, qty, width?, height?, size_unit?}], rush}` (owner).
+- `PUT /api/documents/{id}/options {options:[{kind: tier|addon, name, details, price}]}` (owner, draft only). `GET /api/public/quote/{token}` returns `options`; `POST .../accept` takes `options: [id]` (422 `bad_options`).
+- `GET/PUT /api/customers/{id}/prices {tier, prices:{product_key: price}}` (owner); `price-rules` has `loyalty:[{name, discount_pct}]`; `price-preview` takes `customer_id`.
+- `GET/PUT /api/settings/discount-limits {limits:{role_id: pct}}` (owner). `GET/POST /api/documents/{id}/discount {pct, reason?}` (manage_contacts, draft; 202 `needs_owner`), `POST .../discount/decide {approve}` (owner).
+- `POST /api/documents/{id}/revise {lines:[{id?, description, qty, uom, unit_price, discount_pct?}]}` (owner; 409 `not_revisable`, `already_revised`). `GET /api/documents/{id}/versions` returns versions and diff.
+- `GET /api/documents/{id}/price-suggestions` (owner).
+- `GET/PUT /api/settings/quote-currency {currency, rate}`, `PUT /api/documents/{id}/currency {currency, rate}` (owner; draft only; rate = business currency per 1 unit).
+- `GET /api/print3d/options`, `PUT /api/print3d/rates` (owner), `POST /api/print3d/estimate` multipart `file, unit, spec(JSON)`, `POST /api/print3d/quote` + `customer` (manage_contacts; 409 `sample_rates`, `does_not_fit`). `GET /api/me` also returns `trade`.
+- `POST /api/enquiries/read` multipart `file` -> `{text, confidence, unsure}` (manage_contacts; nothing stored). Customer images and documents on chat are read the same way; draft lines are flagged.
+
+## Reorder points
+
+`GET /api/stock`, `POST /api/stock/items`, `PUT /api/stock/items/{id}`, `POST .../count` (manage_contacts); `POST .../reorder {vendor_id, qty, unit_price?}` (owner) makes a draft supplier PO, 409 `already_ordered` while one is open. Supplier prices only with view_costs.
+
+## Stock ledger
+
+`POST /api/stock/locations {name}`; `POST /api/stock/items/{id}/move {action: receive|use|count|transfer, qty, location_id?, to_location_id?, batch?, expires_on?}` (manage_contacts), 409 when a batch has too little; `GET .../moves`. Replaces `.../count`. GRN receive on a reorder PO posts a receive movement.
+
+## Stock reservation
+
+No new route. Database triggers on `documents.status` and `chain_docs.status`. `GET /api/stock` items carry `reserved` and `available` (= on_hand - reserved); reorder suggestions use `available`.
+
+## BOM material deduction
+
+`GET /api/stock/jobs/{job_id}` -> `[{name, uom, qty, state: held|used|released, short}]`. Deduction is a database trigger on `jobs.status`.
+
+## Barcode and QR scanning
+
+`barcode` on `POST /api/stock/items` and `PUT .../{id}` (409 when another item has it). Lookup is on the page. `Permissions-Policy: camera=(self)` is already sent.
+
+## Supplier scorecards
+
+`GET /api/suppliers/scorecards` (view_costs or manage_contracts). `POST /api/chain/{id}/receive` lines take `defective` (<= qty).
+
+## Re-price on supplier cost change
+
+`GET /api/quotes/outdated` (view_costs); `POST /api/documents/{id}/reprice` (owner) -> 201 `{id, doc_no}`, 409 `nothing_to_reprice`. Uses the quote revision rules: the replaced version is cancelled or superseded.
+
+## Supplier portal
+
+Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-updates` (view_costs), `POST /api/portal-updates/{id}/decide {approve}` (owner). Public: `GET /api/public/supplier/{token}`, `POST .../orders/{po_id}/confirm {delivery_date?, note?}`, `POST .../prices {offer_id, min_packs, price, note?}`. Unknown, revoked, expired or blocked-supplier link: one 404. Page: `/#/s/{token}`.
+
+## Production stages with quality checks
+
+`GET|POST /api/jobs/{job_id}/stages {stages:[{name, needs_qc}]}`; `POST /api/stages/{id}` multipart `action=start|done, qc_result?=pass|fail, note?, photo?` (409 `qc_pending`); `DELETE /api/stages/{id}` (not started only); `GET /api/stages/{id}/photo`. `POST /api/jobs/{id}` status done answers 409 `qc_pending`.
+
+## Capacity scheduling
+
+`GET /api/capacity?start=`; `POST /api/capacity/resources {name, kind: machine|staff, hours_per_day}`, `DELETE .../{id}` (owner); `POST /api/capacity/bookings {resource_id, job_id, day, hours}` (409 `over_capacity`), `DELETE .../{id}`.
+
+## Demand forecast
+
+`GET /api/stock/forecast` (manage_contacts) -> `[{name, uom, weekly[], weeks, per_week, available, weeks_left, lead_days, suggested_point}]`; items with no use in the window are left out.
+
+## Customer order tracking link
+
+`GET|POST|DELETE /api/jobs/{id}/track-link` (manage_contacts; POST returns `{path}` once). `GET /api/public/order/{token}` -> `{business, label, status, due_on, lines[], stages[{name,status}], deliveries[{doc_no,status,issued_on}]}`.
+
+## Customer account page with reorder
+
+`GET|POST|DELETE /api/contacts/{id}/account-link` (manage_contacts). `GET /api/public/account/{token}` -> `{business, name, orders[], invoices[{doc_no,total,issued_on}]}`; `POST .../orders/{job_id}/reorder` (201, or 200 when a draft already waits). `GET /api/reorder-requests` (manage_contacts).
+
+## Appointment booking
+
+`GET /api/booking` (manage_contacts); `PUT /api/settings/booking {enabled}` (owner); `POST /api/booking/slots {starts_at, minutes, weeks?}`, `POST .../{id}/free`, `DELETE .../{id}`. `GET /api/public/book/{slug}` -> free times only; `POST /api/public/book/{slug}/{slot_id} {name, phone?, email?, note?}`.
+
+## Review request after delivery
+
+`GET|PUT /api/settings/review-request {enabled, url}` (owner; url must be https, 422 `url_needed`).
+
+## Loyalty points ledger
+
+`GET|PUT /api/settings/loyalty` (owner). `GET /api/contacts/{id}/loyalty` (manage_contacts); `POST .../loyalty/redeem {points, note}` (record_payments; 422 `below_minimum`, 409 `not_enough`, `loyalty_off`); `POST .../loyalty/adjust {points, note}` (owner).
+
+## Public catalog storefront
+
+`GET /api/shop`, `PUT /api/settings/shop {enabled}`, `PUT /api/catalog/items/{id}/shop {shown}` (all owner). `GET /api/public/shop/{slug}` -> `{business, items[{id,description,sizes,category}], enquiry_url}`; `GET .../image/{item_id}`. `GET /api/public/enquire/{token}?about=` pre-fills the message.
+
+## Driver route list
+
+`GET /api/route`, `PUT /api/route {job_ids}` (issue_delivery).
+
+## Customer credit
+
+`GET|PUT /api/contacts/{id}/credit {credit_limit, payment_terms_days}` (record_payments / owner); `GET /api/jobs/{id}/credit`; `POST /api/jobs/{id}/credit-release` (owner). 409 `credit_hold`.
+
+## Recurring invoices
+
+`GET /api/recurring` (record_payments); `POST /api/recurring {party_id,title,amount,every_months,next_on}`, `POST .../{id} {auto?,active?}`, `POST .../{id}/run` (owner).
+
+## Bank statement matching
+
+`POST /api/bank/preview` (owner; multipart `file`) -> `[{date,amount,text,key,recorded,maybe_recorded,matches[]}]`. Confirm with `POST /api/jobs/{id}/payments`, `idempotency_key=key`.
+
+## Cash flow forecast
+
+`GET /api/cashflow` (view_revenue and view_costs) -> `{cash_on_hand, cash_as_of, weekly_running_costs, weeks[{from,in,out,closing}]}`.
+
+## Job profitability
+
+`GET /api/profitability` (view_revenue and view_costs). `POST /api/expenses` also takes `job_id`.
+
+## Receipt capture
+
+`POST /api/expenses/propose-from-receipt` (record_expenses; multipart `image`) -> `{amount, spent_on, note, category}`; records nothing.
+
+## Approval levels and delegation
+
+`GET /api/approvals/setup`; `PUT /api/settings/approval-levels {levels[{min_total,user_id}]}` (owner); `POST /api/documents/{id}/signoff` (the level's person or delegate); `POST /api/approval-delegations {to_user,starts_on,ends_on,from_user?}`, `DELETE .../{id}`. Approving without them: 403.
+
+## Installable app
+
+No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).
+
+## Scheduled PDF report
+
+`GET|PUT /api/settings/pdf-report {every: weekly|monthly|null}`, `GET /api/reports/owner.pdf?every=` (owner).
+
+## Price list import
+
+`POST /api/import/price-list/preview` (upload_documents; multipart `file`) -> `{rows, more}`; import with `POST /api/documents/manual`.
+
+## Setup wizard
+
+Web only (`#/setup`); uses `/api/settings` and `/api/contacts`.
+
+## Practice sandbox
+
+No API: web only.
+
+## Chinese tour text
+
+No API change.
+
+## Workflow rules
+
+`GET /api/workflow`; `POST /api/workflow/rules {trigger,threshold,action,note}`, `POST .../{id} {enabled}`, `DELETE .../{id}`; `POST /api/workflow/check`; `POST /api/workflow/runs/{id} {approve}` (all owner).
+
+## White-label branding
+
+`POST /api/settings {white_label}` (owner); `GET /api/me` -> `org.white_label`.
+
+## Branches
+
+`GET /api/branches` (manage_contacts; sales value for the owner only), `POST /api/branches`, `DELETE /api/branches/{id}` (owner), `PUT /api/jobs/{id}/branch {branch_id}` (manage_contacts).
+## Home screen cards per role
+
+`GET /api/home-layout` (anyone signed in; their own role's `layout` or null). `PUT /api/roles/{id}/home-layout {layout: [{id, size: S|M|L|XL, hidden}] | null}` (owner). Card ids are a fixed list; unknown ids, extra fields, repeats and an all-hidden layout are refused (422). It arranges cards only and grants no access.
+## Storefront page builder
+
+`PUT /api/settings/shop-page {slug|null, show_logo, colors|null: {background, text, accent}, blocks: [{type: heading|text, text} | {type: banner} | {type: products, title, category|null}], banner?}` (owner; `banner` a PNG/JPEG/WebP data URL up to 500 KB, left out = keep, null = remove). Unknown fields or block types, colours not `#rrggbb`, text or button colour under 4.5:1 on the background, or a banner block without a picture are refused. `GET /api/shop` adds `slug`, `banner`, `page`, `categories`. `GET /api/public/shop/{token or slug}` adds `colors`, `blocks`, `logo_url`, `banner`; the slug works only while the storefront is on. Same rate limits as before; no price or cost.
+## Loyalty rules
+
+`GET|PUT /api/settings/loyalty` (owner) adds `points_per_order`, `expiry_months` (null = never), `bonus: [{item_key, points}]`, `levels: [{name, from_points, multiplier 1-10}]`, `rewards: [{name, points}]`; a field left out of the PUT is unchanged; `points_per_rm` may be 0. Rules apply to payments recorded from then on. `POST /api/contacts/{id}/loyalty/redeem` takes `{points, note}` or `{reward, note?}`. `GET /api/contacts/{id}/loyalty` adds `level` and move `expires_at`, kind `expire`. The public account page's `points` adds `level`, `rewards`, `expiry_months` when set.
+## Markup and order-size discount
+
+`GET|PUT /api/settings/price-rules` (owner) adds `markup_pct` (null = each product keeps the trade template's markup) and `volume: [{min_subtotal, discount_pct}]` (up to 10). The highest threshold reached by the items before discounts applies per line; it does not add to a loyalty tier discount (the larger applies) and skips a customer's own prices. Workflow reminder and PDF report email subjects carry the business name instead of LARIS while `white_label` is on.

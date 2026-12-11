@@ -41,8 +41,12 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 | `MAILTRAP_API_TOKEN` | Mailtrap API token. **Unset = email is off**: signups are still created but nobody receives the code (the log says `email is off` once) |
 | `MAILTRAP_INBOX_ID` | Set = **sandbox** (Email Testing: `https://sandbox.api.mailtrap.io/api/send/<inbox>`, nothing is delivered, mails land in that Mailtrap inbox). Unset = **live** sending (`https://send.api.mailtrap.io/api/send`, needs a sender on a domain verified in Mailtrap) |
 | `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME` | the From address (must be on the verified domain for live sending) and name |
-| `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` is set |
+| `SIGNUP_OFF` = `1` | Close public sign-up: `POST /api/signup` answers 403 `signup_off`. Invites, password reset and signups already waiting for their code still work |
+| `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` or `APP_PUBLIC_URL` is set |
 | `SECRET_KEY` | optional key for the code HMAC (see above) |
+| `FREE_TIER` = `1` | LARIS 2.0: an enforced installation's business with no licence runs on the Free plan (1 seat, 20 quotes sent a month) instead of read-only. Unset = today's behaviour |
+| `MYINVOIS_CLIENT_ID`, `MYINVOIS_CLIENT_SECRET` | LARIS 2.0: the intermediary login for LHDN MyInvois. Unset = e-invoice submission answers `einvoice_off`. Each business also saves its TIN under Settings; it stays on LHDN's sandbox until its owner switches to production |
+| `DUITNOW_AID` | LARIS 2.0: overrides the DuitNow network identifier in pay-by-QR codes. Confirm the default with your bank and a real banking-app scan before showing a code to a customer |
 
 Limits: per email 3 signups an hour, 3 resends or 3 reset requests per 15 minutes and 10 codes a day in all (in memory, a restart clears them). Wrong guesses are counted per account over the last hour across all its codes, so asking for a new code does not give 5 fresh tries; after 5 the account waits for the hour. Mails use a fixed greeting ("Hello,"), never a name typed by the user. `SIGNUP_DEV_ECHO` is ignored whenever `REPLIT_DEPLOYMENT` or `REPL_DEPLOYMENT` is set.
 
@@ -89,7 +93,7 @@ Server settings: `LICENSE_ISSUER_EMAIL` (where "request a licence" mails go) and
 
 - **API tokens expire.** `python scripts/create_token.py issue <user> [--days N]` prints the expiry (default 90 days); an expired token gets the same 401 as an unknown one. Tokens that existed before this change were given 90 days from the first start after the upgrade. `revoke` removes the token and every session of that user.
 - A password change, and an owner changing a user's role, active flag or password, also removes that user's API token and sessions (a self-service password change keeps only the current session). `create_token.py account` refuses a deactivated user unless you pass `--reactivate`. With more than one tenant it also needs `--tenant <tenant id>` and refuses a user who belongs to a different tenant.
-- **Sign-in lockout (in memory, one process):** 5 failed sign-ins for a username lock it for 1 minute, then 2, 4, 8 and at most 15 minutes for each further 5 failures; a success, or 15 minutes with no failures, resets it. A lapsed lock needs 5 new failures to lock again. Separately, one client address may make 30 failed sign-ins per 15 minutes across all usernames, then gets 429. The current-password check in `POST /api/me/password` is throttled per user the same way. A restart clears the counters. Write limits per user and 10 minutes, same in-memory counters: 10 supplier price requests (`POST /api/rfq`) and 30 `POST /api/enquiries/simulate` plus `POST /api/documents/ingest` together; over that is 429 `slow_down`. `.replit` sets `TRUST_PROXY=1` (non-secret) so the address is the real client, not the proxy; on a deployment without it the app logs one startup warning, because every client then shares the proxy's address and one attacker's failures lock everyone out. Do not set it anywhere without a proxy that appends to `X-Forwarded-For`.
+- **Sign-in lockout (in memory, one process):** 5 failed sign-ins for a username from one client address lock that pair for 1 minute, then 2, 4, 8 and at most 15 minutes for each further 5 failures; a success, or 15 minutes with no failures, resets it. 50 failures for one username across all addresses in 15 minutes lock the username everywhere (a password reset by email, or a restart, clears it). A lapsed lock needs 5 new failures to lock again. Separately, one client address may make 30 failed sign-ins per 15 minutes across all usernames, then gets 429. The current-password check in `POST /api/me/password` is throttled per user the same way. A restart clears the counters. Write limits per user and 10 minutes, same in-memory counters: 10 supplier price requests (`POST /api/rfq`) and 30 `POST /api/enquiries/simulate` plus `POST /api/documents/ingest` together; over that is 429 `slow_down`. `.replit` sets `TRUST_PROXY=1` (non-secret) so the address is the real client, not the proxy; on a deployment without it the app logs one startup warning, because every client then shares the proxy's address and one attacker's failures lock everyone out. Do not set it anywhere without a proxy that appends to `X-Forwarded-For`.
 - Passwords are scrypt N=2^16 (64 MiB per sign-in; size the instance accordingly). Older hashes keep working and are upgraded on the next successful sign-in. Very common passwords and a password equal to the username are refused.
 - Each user keeps at most 10 sessions (the oldest is dropped at sign-in); expired sessions are purged at sign-in. `db/auth.sql` (new columns) is applied on every start.
 
@@ -108,7 +112,16 @@ Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-r
 
 ## Health check and backups
 
-`GET /health` answers if the process is up; `GET /ready` also checks the database (503 `{status:"not_ready", reason}`: `db_url_missing`, `db_unreachable` or `schema_missing`; the reason is also in the log): point an uptime monitor at `/ready`. `scripts/backup.sh` writes a compressed `pg_dump`; run it on a schedule from somewhere other than the app server and keep the files private (they hold customer names, numbers and supplier prices). Restore command is in the script header. Not yet tried against Replit's Postgres.
+`GET /health` answers if the process is up; `GET /ready` also checks the database (503 `{status:"not_ready", reason}`: `db_url_missing`, `db_unreachable` or `schema_missing`; the reason is also in the log): point an uptime monitor at `/ready`. `scripts/backup.sh` writes a compressed `pg_dump`; run it on a schedule from somewhere other than the app server and keep the files private (they hold customer names, numbers and supplier prices). Restore command is in the script header. With Docker Compose, restore into an empty database with the app stopped, and stop at the first error:
+
+```bash
+docker compose stop app backup
+docker compose exec -T db dropdb -U laris laris
+docker compose exec -T db createdb -U laris laris
+gunzip -c backups/laris-<time>.sql.gz | docker compose exec -T db psql -U laris -d laris -v ON_ERROR_STOP=1 -1 -q
+docker compose up -d
+```
+ Not yet tried against Replit's Postgres. With Docker Compose the `backup` service runs it daily into `./backups` and System status warns when the newest dump is over 36 hours old. Nothing removes old dumps and they sit on the same disk: copy them elsewhere and clear old ones yourself.
 
 ## Roles and branding migration
 

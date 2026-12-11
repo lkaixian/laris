@@ -1,0 +1,78 @@
+# SAMPLE template (invented, synthetic numbers). Signage and sticker shop: priced by the square foot, so a 10 sq ft board costs ten times a 1 sq ft one.
+key: signage
+min_margin_pct: 30
+resale_markup_pct: 40   # SAMPLE (invented): sells a raw material from item_catalog as it is, cost + this %; remove the line to stop quoting raw materials
+followup_hours: 48
+required_enquiry_fields: [item, size, material, deadline]
+item_catalog:
+  - {item_key: vinyl_sqft, uom: sqft, aliases: [vinyl, vinyl sticker, sticker vinyl, pelekat vinil, 贴纸]}
+  - {item_key: acrylic_sqft, uom: sqft, aliases: [acrylic, acrylic sheet, akrilik, 亚克力]}
+  - {item_key: acp_sqft, uom: sqft, aliases: [acp, aluminium composite, aluminium composite panel, panel acp, 铝塑板]}
+  - {item_key: pvc_banner_sqft, uom: sqft, aliases: [pvc banner, banner, banner pvc, 横幅布]}
+  - {item_key: led_module, uom: pcs, aliases: [led module, led, modul led]}
+  - {item_key: power_supply, uom: pcs, aliases: [power supply, led driver, bekalan kuasa]}
+  - {item_key: stainless_letter_sqft, uom: sqft, aliases: [stainless letter, stainless steel letter, huruf stainless, 不锈钢字]}
+rate_card:            # RM/hour
+  machine_hour: 12.00
+  labour_hour: 18.00
+  install_hour: 35.00
+recipes:
+  vinyl_sticker:
+    description: Vinyl sticker, printed and cut (pelekat vinil), per sq ft
+    uom: sqft
+    markup_pct: 80
+    bom:
+      - {item_key: vinyl_sqft, qty: 1.1}      # 10% wastage
+    hours: {machine_hour: 0.02, labour_hour: 0.02}
+  pvc_banner:
+    description: PVC banner with eyelets (banner PVC), per sq ft
+    uom: sqft
+    markup_pct: 70
+    bom:
+      - {item_key: pvc_banner_sqft, qty: 1.05}
+    hours: {machine_hour: 0.02, labour_hour: 0.015}
+  acrylic_signboard:
+    description: Acrylic signboard with vinyl lettering (papan tanda akrilik), per sq ft
+    uom: sqft
+    markup_pct: 60
+    bom:
+      - {item_key: acrylic_sqft, qty: 1.15}
+      - {item_key: vinyl_sqft, qty: 1}
+    hours: {machine_hour: 0.05, labour_hour: 0.05}
+  acp_signboard:
+    description: ACP signboard with printed vinyl (papan tanda ACP), per sq ft
+    uom: sqft
+    markup_pct: 60
+    bom:
+      - {item_key: acp_sqft, qty: 1.1}
+      - {item_key: vinyl_sqft, qty: 1.05}
+    hours: {machine_hour: 0.03, labour_hour: 0.08}
+  led_box_up_letter:
+    description: 3D LED box-up lettering (huruf timbul LED), per sq ft of letter area
+    uom: sqft
+    markup_pct: 55
+    bom:
+      - {item_key: acp_sqft, qty: 1.3}
+      - {item_key: acrylic_sqft, qty: 0.5}
+      - {item_key: led_module, qty: 6}
+      - {item_key: power_supply, qty: 0.1}
+    hours: {machine_hour: 0.15, labour_hour: 0.6}
+  stainless_letters:
+    description: Stainless steel lettering (huruf stainless), per sq ft of letter area
+    uom: sqft
+    markup_pct: 50
+    bom:
+      - {item_key: stainless_letter_sqft, qty: 1.2}
+    hours: {machine_hour: 0.2, labour_hour: 0.4}
+  installation:
+    description: Installation on site (pemasangan), per hour
+    uom: hour
+    fixed_rate: install_hour
+  design_service:
+    description: Artwork and design (rekaan), per hour
+    uom: hour
+    fixed_rate: labour_hour
+fields:
+  - {key: size, label: Size (width x height), type: text, applies_to: [in, out]}
+  - {key: indoor_outdoor, label: Indoor or outdoor, type: select, options: [indoor, outdoor], applies_to: [in, out]}
+  - {key: install_required, label: Installation needed, type: boolean, applies_to: [in]}

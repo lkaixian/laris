@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { t } from './i18n'
 import type { Text } from './i18n'
-import { hasGuide, startGuide } from './Guide'
+import { hasGuide, startGuide } from './guideOpen'
 
 export const HELLO_EVENT = 'laris:hello', OPEN_ASK_EVENT = 'laris:open-ask'
 const page = () => (location.hash.split('/')[1] || 'home').split('?')[0]

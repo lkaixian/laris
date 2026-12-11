@@ -4,7 +4,7 @@ import { api, ApiError, DENIED } from './api'
 import { tx, txOr } from './strings'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
-import { hasGuide, openGuide } from './Guide'
+import { hasGuide, openGuide } from './guideOpen'
 import { useShowTutorialButton } from './helpPrefs'
 import type { Me } from './api'
 import { Icon } from './icons'
@@ -30,6 +30,8 @@ const S = {
 
 // ---------- helpers ----------
 export const rm = (s: string | null | undefined) => (s == null ? t(S.notSet) : 'RM ' + Number(s).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+export const money = (s: string | null | undefined, code?: string) => (s != null && code && code !== 'MYR' && code !== 'RM'
+  ? `${code} ${Number(s).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : rm(s))
 export const label = (s: string) => s.replace(/_/g, ' ')
 const errText = (e: unknown) => (e instanceof ApiError && e.status === 403 && (e.code === 'permission_required' || e.code === 'owner_only') ? t(S.denied) : e instanceof Error ? (e.message === DENIED ? t(S.denied) : e.message) : t(S.wrong))
 // Text for putting an error in front of the user; marks it shown so api.ts does not also raise the global error toast for it.
@@ -152,7 +154,7 @@ function GuideButton() {
   return <button type="button" className="guide-q" data-guide="how-to" aria-label={tx('guide.button')} title={tx('guide.button')} onClick={() => openGuide(key)}><span aria-hidden="true">?</span></button>
 }
 
-const ROUTE_ICON: Record<string, IconName> = { home: 'home', revenue: 'revenue', tracker: 'tracker', track: 'pipeline', jobs: 'jobs', deals: 'contacts', customers: 'contacts', buying: 'tracker', templates: 'upload', followups: 'clock', contacts: 'contacts', contact: 'contacts',
+const ROUTE_ICON: Record<string, IconName> = { home: 'home', revenue: 'revenue', receivables: 'revenue', tracker: 'tracker', track: 'pipeline', jobs: 'jobs', deals: 'contacts', customers: 'contacts', buying: 'tracker', templates: 'upload', followups: 'clock', contacts: 'contacts', contact: 'contacts',
   ask: 'ask', catalog: 'camera', alerts: 'alerts', reports: 'tracker', activity: 'activity', team: 'team', roles: 'roles', settings: 'settings', privacy: 'roles', 'api-access': 'key', 'ai-settings': 'ask',
   status: 'warn', licence: 'key', issuer: 'key', purchase: 'key', doc: 'tracker', assistant: 'ask', account: 'team', help: 'ask', search: 'ask' }
 const routeNow = () => (location.hash.split('/')[1] || 'home').split('?')[0]

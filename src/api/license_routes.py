@@ -24,14 +24,14 @@ def _bad(hint: str = ""):
 
 @r.get("/license/plans")  # public: the sign-in / signup pages show it too
 def plans():
-    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "price": "Contact us"} for k, v in lic.PLANS.items()]}  # REAL DATA needed: prices
+    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"], "price": "Free" if k == "free" else "Contact us"} for k, v in lic.PLANS.items()]}  # REAL DATA needed: prices
 
 
 @r.get("/license")
 def get_license(ctx: Ctx = Depends(read_ctx)):
     o = _offer(ctx) if ctx.owner else None  # not cached with the status: it changes the moment the issuer sends a licence
     offer = {"plan": o[1]["plan"], "seats": o[1]["seats"], "expires_at": lic._iso(o[1]["expires_at"])} if o else None
-    return reply(ctx, {**lic.status(ctx.conn, ctx.tenant_id), "offer": offer})  # staff see the same status; the key and its holder stay in the database
+    return reply(ctx, {**lic.status(ctx.conn, ctx.tenant_id), "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
 
 
 class Activate(BaseModel, extra="forbid"):

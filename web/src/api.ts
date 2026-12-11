@@ -1,3 +1,4 @@
+import { sandboxOn } from './sandbox'
 import { getLang, t } from './i18n'
 import type { Text } from './i18n'
 // Typed client for docs/api-contract.md (v0). Mock mode (VITE_MOCK=1) swaps fetch for src/mock.ts.
@@ -18,17 +19,19 @@ export interface Line {
   section: string | null; is_header: boolean; needs_review: boolean; ocr_confidence: string | number | null
   attrs: Record<string, unknown>; attrs_unmapped: Record<string, unknown>
   item_key: string | null
+  review_reason?: string | null  // why it is flagged, when the system knows; null without view_costs
 }
 export interface Provenance {
   cost_item_id: string; supplier: string; source_doc_id: string; source_doc_no: string
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string
 }
-export interface Me { id: string; role: Role; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null } }
+export interface Me { id: string; role: Role; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null; white_label?: boolean } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
+export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
 export interface DocDetail {
-  doc: DocSummary & { accept_link?: AcceptLink | null }
+  doc: DocSummary & { accept_link?: AcceptLink | null; options?: QuoteOption[] | null; fx_currency?: string | null; fx_rate?: string | null }
   lines: Line[]
   provenance?: Provenance[]
   messages: { direction: string; channel: string; body: string; at: string }[]
@@ -58,7 +61,7 @@ export interface Job {
   overdue?: boolean; days_to_due?: number | null  // days_to_due: negative = late
 }
 export interface Settings { display_name?: string | null; brand_color?: string | null; logo_data_url?: string | null; min_margin_pct: string; ssm_no: string | null; address: string | null; bank_details: string | null; sst_registered: boolean; sst_no: string | null
-  quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null }
+  quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean }
 export interface Proposal { id: string; key: string; sample_values: unknown[]; status: string }
 export interface AuditEvent { id: number; at: string; actor: string; entity: string; entity_id: string; event: string }
 
@@ -81,7 +84,7 @@ export const NEXT: Record<Direction, Record<string, Action[]>> = {
   },
 }
 
-export const MOCK = import.meta.env.VITE_MOCK === '1'
+export const MOCK = import.meta.env.VITE_MOCK === '1' || sandboxOn()  // practice mode runs on the same sample data
 
 let role: Role = (() => { try { return localStorage.getItem('role') === 'staff' ? 'staff' : 'owner' } catch { return 'owner' } })()
 export const getRole = () => role
@@ -99,6 +102,7 @@ export async function resolveMe(r: Role): Promise<Me> {
 // Permissions of the signed-in person, from GET /api/me. UI only: the server answers 403 permission_required either way.
 let perms: string[] = []
 export const can = (k: string) => perms.includes(k)
+export const canUpload = (me?: Me) => (me as (Me & { permissions?: string[] }) | undefined)?.permissions?.includes('manage_catalog') ?? true
 // The ONE map of permission key -> label (same wording as the server catalog, GET /api/roles). Add a key here when you gate a control on it.
 export const PERM_LABEL: Record<string, string> = {
   view_costs: 'See costs and prices', view_reports: 'See the margin report', edit_supplier_contacts: 'Edit supplier contacts', manage_contacts: 'Manage contacts',
@@ -167,10 +171,10 @@ const isDenied = (e: unknown) => e instanceof ApiError && e.status === 403 && (e
 let lastPerms = 0
 const denied403 = (e: unknown) => { if (isDenied(e) && Date.now() - lastPerms > 10_000) { lastPerms = Date.now(); window.dispatchEvent(new Event('laris:perms')) } }
 // Pages that need a permission. Team, Roles, Settings, Privacy and API access are owner-class only (docs/roles.md, "Owner only, not assignable").
-const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups' }
+const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts', stock: 'manage_contacts', capacity: 'manage_contacts' }
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
-export const canOpen = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+export const canOpen = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates', 'setup'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
@@ -197,13 +201,13 @@ export async function authConfig(): Promise<{ login_required: boolean }> {
 
 export interface Business { id: string; name: string }
 // businessId: set after the server answered 409 choose_business (the error then carries `businesses`).
-export async function login(username: string, password: string, businessId?: string): Promise<void> {
+export async function login(username: string, password: string, businessId?: string, code?: string): Promise<void> {
   if (MOCK) {  // mock mode has no accounts: any entry signs in, except multi@demo.test which has two businesses
     if (username.toLowerCase() === 'multi@demo.test' && !businessId)
       throw new ApiError(409, 'choose_business', 'This email is used by more than one business. Choose one.', [{ id: 'biz-acme', name: 'Acme Printing' }, { id: 'biz-bright', name: 'Bright Catering' }])
     return
   }
-  const data = await publicApi<{ token: string }>('POST', '/login', businessId ? { username, password, business_id: businessId } : { username, password })
+  const data = await publicApi<{ token: string }>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
   setToken(data.token)
   try { sessionStorage.setItem('acct', username) } catch { /* storage blocked */ }
 }

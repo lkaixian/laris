@@ -1,5 +1,6 @@
 import io
 import os
+import threading
 
 TESS_DIR = r"C:\Program Files\Tesseract-OCR"
 
@@ -8,6 +9,7 @@ MAX_PIXELS = 25_000_000  # decompression-bomb guard (about 5000x5000)
 MAX_IMAGE_PIXELS = 40_000_000
 MAX_PAGES = 30
 TESS_TIMEOUT = 30
+_SLOTS = threading.BoundedSemaphore(2)  # the engines are the heaviest work on a small server: more uploads at once wait their turn
 
 
 def _open_image(image_bytes):
@@ -60,11 +62,12 @@ def _tesseract(image_bytes):
 
 def ocr_image(image_bytes: bytes) -> list[dict]:
     errs = []
-    for fn in (_paddle, _tesseract):
-        try:
-            return _sort(fn(image_bytes))
-        except Exception as e:  # ImportError, or engine missing/failing
-            errs.append(f"{fn.__name__}: {e!r}")
+    with _SLOTS:
+        for fn in (_paddle, _tesseract):
+            try:
+                return _sort(fn(image_bytes))
+            except Exception as e:  # ImportError, or engine missing/failing
+                errs.append(f"{fn.__name__}: {e!r}")
     raise OcrError(
         "No OCR engine available (install paddleocr or pytesseract + Tesseract): " + "; ".join(errs)
     )

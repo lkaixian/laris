@@ -17,6 +17,7 @@ from openpyxl import Workbook
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from .. import license as lic
 from .. import pipeline, quote_doc, quote_pdf
 from .. import track_rules as tr
 from ..errors import ApiError
@@ -30,7 +31,7 @@ r = APIRouter(prefix="/api")
 STATUSES = Literal["received", "draft", "parsed", "reviewed", "accepted", "in_cost_book", "approved", "sent", "read",
                    "job_created", "expired", "rejected", "cancelled", "superseded"]
 MAX_UPLOAD = 10_000_000  # app.py also refuses bigger Content-Length before the body is read
-REVIEWABLE = ("received", "parsed")  # 'in' statuses where staff may still edit lines (and see supplier prices)
+REVIEWABLE = ("received", "parsed")  # 'in' statuses where lines may still be edited
 
 SUMMARY = """
 select d.id, d.direction, d.kind, d.doc_no, d.party_id, p.name as party_name, d.status, d.issued_on, d.valid_until,
@@ -82,7 +83,7 @@ def hidden_attr_keys(ctx: Ctx) -> set:
 
 
 def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
-    show_price = ctx.costs or doc["direction"] == "out" or doc["status"] in REVIEWABLE
+    show_price = ctx.costs or doc["direction"] == "out"  # supplier prices: view_costs only, under review too
     return {"id": l["id"], "line_no": l["line_no"], "item_key": l["item_key"], "description": l["description"],
             "qty": l["qty"], "uom": l["uom"], "unit_price": l["unit_price"] if show_price else None,
             "discount_pct": l["discount_pct"] if show_price else None, "tax_rate": l["tax_rate"],
@@ -96,14 +97,14 @@ def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
 
 @r.get("/me")
 def me(ctx: Ctx = Depends(read_ctx)):
-    t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, logo_data_url from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, logo_data_url, trade_template, white_label from tenants where id=%s", (ctx.tenant_id,)).fetchone()
     ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
     return reply(ctx, {"role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
-                       "permissions": sorted(ctx.perms), "name": ctx.name, "id": ctx.user_id, "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
-                       "org": {"name": t["name"], "brand_color": t["brand_color"],
+                       "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
+                       "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})
 
 
@@ -119,7 +120,7 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = get_doc(ctx, doc_id)
     full = ctx.conn.execute(
         """select payment_terms, lead_time_days, deposit_pct, terms_text, customer_ref, tax_inclusive, tax_total,
-                  sent_at, read_at, decided_at, decision_reason, approved_at, parent_id from documents where id=%s""",
+                  sent_at, read_at, decided_at, decision_reason, approved_at, parent_id, options, fx_currency, fx_rate from documents where id=%s""",
         (doc_id,)).fetchone()
     if not ctx.costs:
         full.pop("tax_total")
@@ -170,7 +171,7 @@ def document_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     """The quotation exactly as the PDF and the customer exports show it (same model), plus which channels can send it. Selling prices only."""
     d = _out_doc(ctx, doc_id)
     p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
-    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id), "channels": _channels(p)})
+    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "channels": _channels(p)})
 
 
 MIMES = {"pdf": "application/pdf", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "csv": "text/csv; charset=utf-8"}
@@ -189,7 +190,7 @@ def document_export(doc_id: UUID, format: str = Query("pdf"), variant: str = Que
     _out_doc(ctx, doc_id)
     if internal and format == "pdf":
         raise ApiError(415, "unsupported_media", "the internal export is XLSX or CSV; the PDF is the customer copy")
-    m = quote_doc.load(ctx.conn, doc_id)
+    m = quote_doc.load(ctx.conn, doc_id, convert=not internal)  # the internal file stays in the business currency, beside the costs
     cost = quote_doc.costs(ctx.conn, doc_id) if internal else None
     data = {"pdf": lambda: quote_pdf.render_model(m), "xlsx": lambda: quote_doc.xlsx(m, cost), "csv": lambda: quote_doc.csv_bytes(m, cost)}[format]()
     if internal:
@@ -237,6 +238,8 @@ def transition(doc_id: UUID, body: Transition, request: Request, ctx: Ctx = Depe
     c, to = ctx.conn, body.to
     if to == d["status"]:  # the DB guard treats same-status as a no-op; we must not re-send / re-stamp
         raise ApiError(409, "conflict", f"document is already {to}")
+    if to == "sent" and d["direction"] == "out":
+        lic.check_quote_quota(c, ctx.tenant_id)  # the Free plan's quotes a month; a paid plan or an unenforced installation has no limit
     move(ctx, doc_id, d, to, body.reason)
     out = summary(ctx, get_doc(ctx, doc_id))
     if to == "sent":
@@ -277,6 +280,7 @@ def send_quote(doc_id: UUID, body: SendQuote, request: Request, ctx: Ctx = Depen
                     "error": f"the provider refused it (HTTP {e.response.status_code})" if isinstance(e, httpx.HTTPStatusError)
                     else str(e) if isinstance(e, RuntimeError) else "could not reach the provider"}
     if delivery["status"] == "delivered" and d["status"] == "approved":
+        lic.check_quote_quota(ctx.conn, ctx.tenant_id)
         move(ctx, doc_id, d, "sent")
     audit(ctx, "documents", doc_id, f"quote send by {body.channel}: {delivery['status']}")
     return reply(ctx, {"delivery": delivery, "status": get_doc(ctx, doc_id)["status"]})
@@ -377,15 +381,15 @@ def cost_items(ctx: Ctx = Depends(read_ctx)):
 
 SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "display_name", "brand_color", "logo_data_url",
             "quote_validity_days", "quote_payment_terms", "quote_terms_text", "quote_prefix", "issuer_email", "issuer_phone",
-            "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix")
+            "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label")
 SEL = ", ".join("coalesce(display_name, name) as display_name" if k == "display_name" else k for k in SETTINGS)  # name = the fallback
 MAX_LOGO = 200_000  # decoded bytes
 
 
-def logo_ok(v: str) -> str:
-    """A data URL for a real PNG, JPEG or WebP of at most MAX_LOGO bytes, rebuilt from what the bytes are (not what the client says)."""
-    if len(v) > MAX_LOGO * 4 // 3 + 100:
-        raise ApiError(413, "too_large", "logo over 200 KB")
+def logo_ok(v: str, limit: int = MAX_LOGO, what: str = "logo") -> str:
+    """A data URL for a real PNG, JPEG or WebP of at most `limit` bytes, rebuilt from what the bytes are (not what the client says)."""
+    if len(v) > limit * 4 // 3 + 100:
+        raise ApiError(413, "too_large", f"{what} over {limit // 1000} KB")
     m = re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", v)
     try:
         data = base64.b64decode(m.group(1), validate=True) if m else b""
@@ -393,9 +397,9 @@ def logo_ok(v: str) -> str:
         data = b""
     mime = next((m for sig, m in MAGIC if data.startswith(sig)), None)
     if mime not in ("image/png", "image/jpeg", "image/webp") or (mime == "image/webp" and data[8:12] != b"WEBP"):  # also refuses svg, which can carry script
-        raise ApiError(415, "unsupported_media", "logo must be a PNG, JPEG or WebP image")
-    if len(data) > MAX_LOGO:
-        raise ApiError(413, "too_large", "logo over 200 KB")
+        raise ApiError(415, "unsupported_media", f"{what} must be a PNG, JPEG or WebP image")
+    if len(data) > limit:
+        raise ApiError(413, "too_large", f"{what} over {limit // 1000} KB")
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
 
@@ -426,6 +430,7 @@ class SettingsEdit(BaseModel, extra="forbid"):
     delivery_order_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # DO
     invoice_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # INV
     receipt_prefix: str | None = Field(None, pattern=r"^[A-Z0-9-]{1,8}$")  # RC
+    white_label: bool | None = None  # null = off
 
 
 @r.post("/settings")
@@ -436,7 +441,7 @@ def edit_settings(body: SettingsEdit, ctx: Ctx = Depends(write_ctx)):
     if not sets:
         raise ApiError(422, "empty", "nothing to change")
     for k, v in (("quote_validity_days", 30), ("quote_prefix", "QT"), ("doc_language", "en"), ("proforma_prefix", "PF"),
-                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC")):
+                 ("delivery_order_prefix", "DO"), ("invoice_prefix", "INV"), ("receipt_prefix", "RC"), ("white_label", False)):
         if k in sets and sets[k] is None:  # NOT NULL columns: null puts the default back
             sets[k] = v
     if sets.get("brand_color"):
@@ -613,12 +618,15 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     if p["role"] != "customer":
         raise ApiError(409, "not_customer", "only customer records can be erased here")
     c.execute("""update parties set name = 'Erased customer ' || left(id::text, 8), contact = null, address = null, email = null, notes = null,
-                   attention = null, ssm_no = null, sst_no = null where id=%s""", (party_id,))
+                   attention = null, ssm_no = null, sst_no = null, tin = null, postcode = null, city = null, state_code = null, referred_by = null, price_list = null, price_tier = null where id=%s""", (party_id,))
     n = c.execute("""update messages set body = '[erased]', transcript = null, media_key = null
                      where enquiry_id in (select id from enquiries where party_id=%s)
                         or document_id in (select id from documents where party_id=%s)""", (party_id, party_id)).rowcount
     c.execute("update documents set extraction = null, source_object_key = null where party_id=%s", (party_id,))  # raw AI / OCR output can repeat the name and number
     k = c.execute("update rfq_replies set message_text = null where send_id in (select id from rfq_sends where supplier_id=%s)", (party_id,)).rowcount
+    c.execute("""update customer_links set revoked_at=now() where revoked_at is null and (party_id=%s or job_id in
+                   (select j.id from jobs j left join documents d on d.id=j.quote_id where coalesce(d.party_id, j.party_id)=%s))""", (party_id, party_id))
+    c.execute("update recurring_invoices set active=false, auto=false where party_id=%s", (party_id,))  # no more invoices to an erased customer
     audit(ctx, "parties", party_id, "personal data erased on request", None, {"messages_erased": n, "replies_erased": k})
     return reply(ctx, {"id": party_id, "messages_erased": n, "replies_erased": k})
 

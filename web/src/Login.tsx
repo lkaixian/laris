@@ -66,6 +66,8 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
   const [lang] = useLang()
   const [username, setUsername] = useState(takePrefill)  // the email from sign-up or reset, when there is one
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [needCode, setNeedCode] = useState(false)
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
   const [token, setTokenText] = useState('')
@@ -84,16 +86,18 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
     if (busy || cooling) return
     if (!username.trim() || !password) { setErr(t(S.need)); (username.trim() ? pw : first).current?.focus(); return }
     setBusy(true); setErr('')
-    try { await login(username.trim(), password, businessId); if (businessId) rememberBiz(username.trim(), businessId); onDone() }
+    try { await login(username.trim(), password, businessId, code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId); onDone() }
     catch (e) {
       if (e instanceof ApiError && e.code === 'choose_business' && e.businesses?.length) {
         const l = lastBiz(username.trim())
         setBiz(e.businesses.some(b => b.id === l) ? l : e.businesses[0].id); setChoices(e.businesses); setBusy(false); return
       }
+      const second = e instanceof ApiError && (e.code === 'totp_required' || e.code === 'bad_code')  // the password was right
+      if (second) { setNeedCode(true); setCode('') }
       setChoices(undefined)  // any other answer (wrong password, 429) goes back to the form with the normal error
       setErr(e instanceof ApiError ? e.message : t(S.fail))
       if (e instanceof ApiError && e.status === 429) { setCooling(true); setTimeout(() => setCooling(false), COOLDOWN_MS) }
-      if (!(e instanceof ApiError) || (e.status >= 400 && e.status < 500 && e.status !== 429)) setPassword('')  // keep it on network, timeout and server errors: nothing was wrong with the password
+      if (!second && (!(e instanceof ApiError) || (e.status >= 400 && e.status < 500 && e.status !== 429))) setPassword('')  // keep it on network, timeout and server errors: nothing was wrong with the password
       pw.current?.focus()
     } finally { setBusy(false) }
   }
@@ -149,6 +153,8 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
             <button type="button" className="btn" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t(S.hide) : t(S.show)}<span className="sr-only">{t(S.pwWord)}</span></button>
           </span>
         </label>
+        {needCode && <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Code from your authenticator app, or a recovery code', ms: 'Kod daripada aplikasi pengesah, atau kod pemulihan', zh: '验证器应用中的验证码，或恢复码', ta: 'Authenticator செயலிக் குறியீடு அல்லது மீட்புக் குறியீடு' })}
+          <input autoFocus className="input font-normal" autoComplete="one-time-code" maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>

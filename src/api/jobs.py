@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from .. import pipeline
 from ..errors import ApiError
+from . import finance
 from .deps import Ctx, audit, read_ctx, reply, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
@@ -140,6 +141,11 @@ def edit_job(job_id: UUID, body: JobEdit, ctx: Ctx = Depends(write_ctx)):
     sets = {k: v for k, v in sets.items() if v != old[k]}
     if sets.get("assignee_id") and not c.execute("select 1 from users where id=%s and tenant_id=%s and active", (sets["assignee_id"], ctx.tenant_id)).fetchone():
         raise ApiError(422, "bad_assignee", "the assignee must be an active person in your business")
+    if sets.get("status") == "done" and (qc := c.execute("select name from job_stages where job_id=%s and tenant_id=%s and needs_qc and status <> 'done' order by seq limit 1",
+                                                         (job_id, ctx.tenant_id)).fetchone()):
+        raise ApiError(409, "qc_pending", f"the quality check '{qc['name']}' has not passed yet")
+    if sets.get("status") in ("doing", "done"):
+        finance.require_not_held(c, ctx.tenant_id, job_id)
     if sets:
         extra = ""
         if "status" in sets:

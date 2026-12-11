@@ -1,0 +1,62 @@
+# SAMPLE template (invented, synthetic numbers). 3D printing service priced per gram or per ml: grams x material + machine hours + post-processing.
+# For a part uploaded as an STL, the print3d engine (config/print3d.yaml) works out time, weight and price; this template prices an enquiry typed or spoken in chat.
+key: printing_3d
+min_margin_pct: 35
+resale_markup_pct: 40   # SAMPLE (invented): sells a raw material from item_catalog as it is, cost + this %; remove the line to stop quoting raw materials
+followup_hours: 24
+required_enquiry_fields: [item, weight_or_size, material, qty, deadline]
+item_catalog:
+  - {item_key: pla_filament_kg, uom: kg, aliases: [pla, pla filament, filamen pla, pla 1kg]}
+  - {item_key: petg_filament_kg, uom: kg, aliases: [petg, petg filament, filamen petg]}
+  - {item_key: abs_filament_kg, uom: kg, aliases: [abs, abs filament, filamen abs]}
+  - {item_key: resin_litre, uom: litre, aliases: [resin, uv resin, resin cecair, 树脂]}
+  - {item_key: sandpaper_pack, uom: pack, aliases: [sandpaper, sanding, kertas pasir, 砂纸]}
+  - {item_key: primer_can, uom: pcs, aliases: [primer, spray primer, cat dasar, 底漆]}
+rate_card:            # RM/hour
+  machine_hour: 6.00
+  labour_hour: 18.00
+recipes:
+  fdm_pla_gram:
+    description: FDM print in PLA, per gram of part weight (cetakan 3D PLA)
+    uom: g
+    markup_pct: 80
+    bom:
+      - {item_key: pla_filament_kg, qty: 0.00115}   # 15% extra for supports and purge
+    hours: {machine_hour: 0.07}                     # about 14 g of part per machine hour
+  fdm_petg_gram:
+    description: FDM print in PETG, per gram of part weight
+    uom: g
+    markup_pct: 80
+    bom:
+      - {item_key: petg_filament_kg, qty: 0.00115}
+    hours: {machine_hour: 0.08}
+  fdm_abs_gram:
+    description: FDM print in ABS, per gram of part weight
+    uom: g
+    markup_pct: 80
+    bom:
+      - {item_key: abs_filament_kg, qty: 0.0012}
+    hours: {machine_hour: 0.08}
+  resin_print_ml:
+    description: Resin print, per ml of resin used (cetakan resin)
+    uom: ml
+    markup_pct: 90
+    bom:
+      - {item_key: resin_litre, qty: 0.0012}
+    hours: {machine_hour: 0.015, labour_hour: 0.004}
+  post_processing:
+    description: Sanding and priming (kemasan), per part
+    uom: pcs
+    markup_pct: 60
+    bom:
+      - {item_key: sandpaper_pack, qty: 0.05}
+      - {item_key: primer_can, qty: 0.1}
+    hours: {labour_hour: 0.25}
+  design_service:
+    description: 3D modelling (rekaan 3D), per hour
+    uom: hour
+    fixed_rate: labour_hour
+fields:
+  - {key: material, label: Material, type: select, options: [PLA, PETG, ABS, resin], applies_to: [in, out]}
+  - {key: weight_g, label: Part weight (g), type: number, unit: g, applies_to: [in, out]}
+  - {key: file_attached, label: STL or 3MF file attached, type: boolean, applies_to: [in]}

@@ -430,8 +430,8 @@ def test_request_stored_mailed_isolated_and_throttled(env, on, monkeypatch):
 
 def test_plans_public_without_prices(env):
     r = env.c.get("/api/license/plans")
-    assert [(p["key"], p["seats"]) for p in r.json()["plans"]] == [("starter", 3), ("standard", 10), ("pro", 25)]
-    assert all(p["price"] == "Contact us" for p in r.json()["plans"])
+    assert [(p["key"], p["seats"]) for p in r.json()["plans"]] == [("free", 1), ("starter", 3), ("standard", 10), ("pro", 25)]
+    assert all(p["price"] == "Contact us" for p in r.json()["plans"] if p["key"] != "free")  # the free plan says so
 
 
 def test_apply_schema_twice(env):

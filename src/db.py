@@ -19,6 +19,7 @@ def url() -> str:
 
 
 ALL_TENANTS = "*"
+LOCK_TIMEOUT, STATEMENT_TIMEOUT = "10s", "60s"  # per transaction; schema setup and backups use their own connections
 
 
 @contextmanager
@@ -27,8 +28,10 @@ def tx(role="staff", actor="", tenant="", timeout=15):
     A call that names no tenant sees no tenant rows (db/rls.sql); work that crosses tenants on purpose passes ALL_TENANTS,
     and request code narrows it once the user is known."""
     with psycopg.connect(url(), row_factory=dict_row, prepare_threshold=None, connect_timeout=timeout) as conn:
-        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true)",
-                     (role, str(actor or ""), str(tenant)))
+        # the two timeouts: a statement stuck on a lock or running away gives up (503) instead of holding its connection for good
+        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true),"
+                     " set_config('lock_timeout', %s, true), set_config('statement_timeout', %s, true)",
+                     (role, str(actor or ""), str(tenant), LOCK_TIMEOUT, STATEMENT_TIMEOUT))
         yield conn
 
 
@@ -70,7 +73,7 @@ def apply_schema(seed: bool | None = None) -> None:
             with c.transaction():  # a failure in the second or third file must not leave the first one installed
                 run("schema.sql", "transitions.sql", "functions.sql")
         run("tiers.sql", "views.sql", "auth.sql", "rls.sql", "rfq.sql", "listings.sql", "catalog_tiers.sql", "rbac.sql", "license.sql", "signup.sql", "multi.sql",
-            "invites.sql", "channels.sql", "quotes.sql", "jobs.sql", "jobs_manual.sql", "track.sql", "privacy.sql", "onboarding.sql", "accept.sql", "chain.sql", "delivery.sql", "deals.sql", "revenue.sql", "doc_templates.sql", "apiaccess.sql", "aiguide.sql", "aicalls.sql", "consent.sql", "suppliers.sql", "suppliers_seed.sql")
+            "invites.sql", "channels.sql", "quotes.sql", "jobs.sql", "jobs_manual.sql", "track.sql", "privacy.sql", "onboarding.sql", "accept.sql", "chain.sql", "delivery.sql", "deals.sql", "revenue.sql", "receivables.sql", "payments_my.sql", "einvoice.sql", "wave2.sql", "wave3.sql", "doc_templates.sql", "apiaccess.sql", "aiguide.sql", "aicalls.sql", "consent.sql", "suppliers.sql", "suppliers_seed.sql", "batch_b.sql", "batch_c.sql", "batch_d.sql", "batch_e.sql", "status.sql")
         c.execute("create table if not exists schema_migrations (file text primary key, applied_at timestamptz not null default now())")
         done = {r[0] for r in c.execute("select file from schema_migrations").fetchall()}
         for f in sorted(MIGRATIONS_DIR.glob("*.sql")) if MIGRATIONS_DIR.is_dir() else []:

@@ -14,6 +14,9 @@ export interface Health { level: Level; items: HealthItem[]; services?: Service[
 // Server health text, translated here by code ([message, fix]; {n} = the first number in the server message, {v} = the setting names in a "Set ... in Secrets" fix).
 // English and any unknown code show the server's own text. demo_mode and licence_expiring read differently per level, so those are keyed code:level.
 const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
+  backup_stale: [
+    { ms: 'Tiada sandaran pangkalan data dalam 36 jam lepas.', zh: '最近 36 小时内没有数据库备份。', ta: 'கடந்த 36 மணி நேரத்தில் தரவுத்தள காப்புப்பிரதி இல்லை.' },
+    { ms: 'Semak bahawa perkhidmatan sandaran berjalan (docker compose logs backup).', zh: '请检查备份服务是否在运行（docker compose logs backup）。', ta: 'காப்புப்பிரதி சேவை இயங்குகிறதா எனச் சரிபார்க்கவும் (docker compose logs backup).' }],
   email_off: [
     { ms: 'E-mel dimatikan, jadi kod daftar, set semula kata laluan dan sebut harga tidak dapat dihantar melalui e-mel.', zh: '电子邮件已关闭，因此无法通过邮件发送注册验证码、密码重置和报价单。', ta: 'மின்னஞ்சல் அணைக்கப்பட்டுள்ளது, எனவே பதிவுக் குறியீடுகள், கடவுச்சொல் மீட்டமைப்புகள், விலைப்புள்ளிகளை மின்னஞ்சலில் அனுப்ப முடியாது.' },
     { ms: 'Tetapkan MAILTRAP_API_TOKEN dalam Secrets dan mulakan semula.', zh: '在 Secrets 中设置 MAILTRAP_API_TOKEN，然后重启。', ta: 'Secrets இல் MAILTRAP_API_TOKEN ஐ அமைத்து மீண்டும் தொடங்கவும்.' }],
@@ -211,6 +214,7 @@ export function StatusView() {
   return (
     <>
       <PageHeader title={t({ en: 'System status', ms: 'Status sistem', zh: '系统状态', ta: 'கணினி நிலை' })} description={t({ en: 'Checks that LARIS is set up and working, and what to do about anything that is not.', ms: 'Semakan bahawa LARIS telah disediakan dan berfungsi, serta apa yang perlu dilakukan jika tidak.', zh: '检查 LARIS 是否已设置好并正常运行，以及出现问题时该怎么做。', ta: 'LARIS அமைக்கப்பட்டு செயல்படுகிறதா என்பதையும், இல்லையெனில் என்ன செய்வது என்பதையும் சரிபார்க்கிறது.' })} />
+      <p className="mb-3 text-sm"><a className="link" href="/status" target="_blank" rel="noreferrer">{t({ en: 'Public status page you can share', ms: 'Halaman status awam untuk dikongsi', zh: '可分享的公开状态页', ta: 'பகிரக்கூடிய பொது நிலைப் பக்கம்' })}</a></p>
       <Async s={s} empty={!!h && !items.length && !h.services?.length} emptyText={t({ en: 'Everything is set up', ms: 'Semuanya telah disediakan', zh: '一切都已设置好', ta: 'அனைத்தும் அமைக்கப்பட்டுள்ளன' })} emptyHint={t({ en: 'Nothing needs your attention right now.', ms: 'Tiada apa yang memerlukan perhatian anda sekarang.', zh: '目前没有需要您处理的事项。', ta: 'இப்போது உங்கள் கவனம் தேவைப்படுவது எதுவும் இல்லை.' })} rows={3}>
         {h && <>
           {h.services && h.services.length > 0 && <Services list={h.services} at={h.checked_at} busy={s.loading && checks > 0} onCheck={() => setChecks(n => n + 1)} />}

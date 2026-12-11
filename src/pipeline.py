@@ -193,6 +193,20 @@ def _source_text(data, mime, text, ocr):
     raise ApiError(415, "unsupported_media", f"cannot read {mime or 'unknown type'}; send text, PDF, an image, XLSX, DOCX or CSV")
 
 
+MIN_READ_CONF = 0.6  # below this OCR mean confidence the text is mostly guesses (handwriting, blur): never quote from it by itself
+
+
+def read_attachment(data: bytes, mime: str | None, ocr=ocr_mod) -> tuple[str, float | None]:
+    """A customer's photo or document -> (text, OCR confidence or None for exact text). Same reading path as supplier documents."""
+    text, conf = _source_text(data, mime, None, ocr)
+    return text.strip()[:4000], None if conf is None else round(conf, 3)
+
+
+def flag_from_photo(conn, doc_id) -> None:
+    conn.execute("""update document_lines set needs_review=true, review_reason=concat_ws('; ', review_reason, 'read from a customer photo or file: check items and quantities')
+                    where document_id=%s""", (doc_id,))
+
+
 JUMP_PCT = Decimal(20)
 
 
@@ -354,15 +368,27 @@ def _items_schema(tpl):
     names = "; ".join(f"{k}: {r.get('description', k)}" for k, r in tpl["recipes"].items())
     raw = [c for c in tpl["item_catalog"] if tpl.get("resale_markup_pct") is not None and c["item_key"] not in tpl["recipes"]]  # raw materials sold as they are
     names += "".join(f"; {c['item_key']}: raw material ({', '.join(c['aliases'][:4])})" for c in raw)
+    sized = [k for k, r in tpl["recipes"].items() if "area" in r]
+    if sized:
+        names += f". For {', '.join(sized)} put width, height (numbers as the customer gave them) and size_unit (mm, cm, m, in or ft) in attrs"
     return {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {
         "item_key": {"type": "string", "enum": [*tpl["recipes"], *(c["item_key"] for c in raw)], "description": names},
-        "qty": {"type": "number"}, "attrs": {"type": "object"}}, "required": ["item_key", "qty"]}}},
+        "qty": {"type": "number"}, "attrs": {"type": "object"}}, "required": ["item_key", "qty"]}},
+        "rush": {"type": "boolean", "description": "true only if the customer says it is urgent or needed in a hurry"}},
         "required": ["items"], "description": "Extract ONLY what the customer wants and how many. Never include prices."}
 
 
-def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, external_id=None, ilmu_client=None) -> dict:
+def customer_pricing(conn, tenant: dict, party_id) -> dict:
+    """This customer's own prices and the discount of their loyalty tier, for pricing.price_quote."""
+    p = conn.execute("select price_list, price_tier from parties where id=%s and tenant_id=%s", (party_id, tenant["id"])).fetchone() or {}
+    tiers = (tenant.get("price_rules") or {}).get("loyalty") or []
+    return {"prices": p.get("price_list") or {}, "discount_pct": next((x["discount_pct"] for x in tiers if x["name"] == p.get("price_tier")), 0)}
+
+
+def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, external_id=None, ilmu_client=None, enquiry_id=None) -> dict:
+    """enquiry_id: quote an enquiry already in the inbox (its message is stored) instead of opening a new one."""
     t = conn.execute("select * from tenants where id=%s", (tenant_id,)).fetchone()
-    tpl = load_template(t["trade_template"])
+    tpl = pricing.with_rules(load_template(t["trade_template"]), dict(t))
     with ai_log.logged(conn, tenant_id, actor, "enquiry"):
         out = _ilmu(ilmu.extract_json, text[:4000], _items_schema(tpl), client=ilmu_client, names=contact_names(conn, tenant_id))
     items = out.get("items")
@@ -378,7 +404,8 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
             first[2].setdefault(r["min_qty"], (r["min_qty"], r["unit_cost"], r["id"]))
     costs = {k: list(v[2].values()) for k, v in costs.items()}
     try:
-        quote = pricing.price_quote(clean_items(items), costs, tpl, dict(t))
+        quote = pricing.price_quote(clean_items(items), costs, tpl, dict(t), rush=out.get("rush") is True, today=today_my(),
+                                    customer=customer_pricing(conn, dict(t), party_id))
     except pricing.PriceInjection as e:
         raise ApiError(422, "price_injection", str(e))
     except pricing.MissingCost as e:
@@ -388,8 +415,12 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
     flagged = {v["line_no"] for v in pricing.margin_guard(quote, t["min_margin_pct"]) if v["line_no"]}
     flagged |= {l["line_no"] for l in quote["lines"] if l["below_moq"]}
 
-    enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'quoted') returning id",
-                       (tenant_id, party_id, channel)).fetchone()["id"]
+    if enquiry_id:
+        enq = enquiry_id
+        conn.execute("update enquiries set status='quoted' where id=%s and tenant_id=%s", (enq, tenant_id))
+    else:
+        enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'quoted') returning id",
+                           (tenant_id, party_id, channel)).fetchone()["id"]
     doc_no = next_quote_no(conn, tenant_id, t["quote_prefix"])
     doc_id = conn.execute(
         """insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,enquiry_id,source_channel,created_by,
@@ -402,13 +433,13 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
         attrs, unmapped = route_attrs(conn, tenant_id, "out", l["attrs"])
         lid = conn.execute(
             """insert into document_lines(document_id,line_no,description,item_key,qty,uom,unit_price,price_source,
-                   needs_review,attrs,attrs_unmapped,other_cost_per_unit,review_reason)
-                   values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
-            (doc_id, l["line_no"], pricing.resolve(tpl, l["item_key"]).get("description", l["item_key"]), l["item_key"],
+                   needs_review,attrs,attrs_unmapped,other_cost_per_unit,review_reason,discount_pct)
+                   values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+            (doc_id, l["line_no"], l["description"] or pricing.resolve(tpl, l["item_key"]).get("description", l["item_key"]), l["item_key"],
              l["qty"], l["uom"], l["unit_price"], l["price_source"], l["line_no"] in flagged, Jsonb(attrs), Jsonb(unmapped),
              sum((q * u for _, q, u, cid in l["basis"] if cid is None), Decimal(0)) / l["qty"],  # labour + machine per unit
              "; ".join(f"below supplier MOQ for {k}: need {need:f}, minimum {mq:f}; priced at the lowest tier"
-                       for k, need, mq in l["below_moq"]) or None)
+                       for k, need, mq in l["below_moq"]) or None, l.get("discount_pct"))
         ).fetchone()["id"]
         propose(conn, tenant_id, unmapped, lid)
         for _, q, uc, cid in l["basis"]:
@@ -417,5 +448,6 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
                              (lid, cid, q / l["qty"], uc))  # per unit of the sold line, as in the seed
     _log_ai(conn, tenant_id, "extract_items", doc_id,
             {"items": [{"item_key": i["item_key"], "qty": str(i["qty"])} for i in items]})
-    _record_message(conn, enq, doc_id, "in", channel, text[:2000], external_id)
+    if not enquiry_id:
+        _record_message(conn, enq, doc_id, "in", channel, text[:2000], external_id)
     return {"doc_id": doc_id, "doc_no": doc_no, "flagged_lines": sorted(flagged)}

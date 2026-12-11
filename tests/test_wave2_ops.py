@@ -1,0 +1,246 @@
+"""LARIS 2.0 wave 2 operations records over the API, against a real (PGlite) database."""
+from datetime import timedelta
+
+from src import db, pipeline, scheduler
+from support.fixtures import env, pg_url  # noqa: F401
+from test_chain_api import err
+
+
+def test_permit_renewal_reminders_once_per_threshold(env, monkeypatch):
+    e = env
+    mails = []
+    monkeypatch.setattr(scheduler, "send_mail", lambda to, subject, *a, **k: mails.append((to, subject)) or True)
+    e.sql("update users set email='owner@example.test', email_verified_at=now() where role='owner'")
+    soon = str(pipeline.today_my() + timedelta(days=20))
+    pid = e.c.post("/api/permits", json={"name": "Signboard permit", "expires_on": soon}, headers=e.O).json()["id"]
+    err(e.c.get("/api/permits", headers=e.S), 403, "owner_only")
+    tid = e.sql("select id from tenants")[0]["id"]
+
+    def run():
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return scheduler.remind_permits(c, tid)
+    assert run() == 1 and "Signboard permit" in mails[0][1]
+    assert run() == 0
+    assert e.c.delete(f"/api/permits/{pid}", headers=e.O).status_code == 200
+    assert e.c.get("/api/permits", headers=e.O).json() == []
+
+
+def test_daily_briefing_is_off_by_default_and_sent_once_a_day(env, monkeypatch):
+    e = env
+    tid = e.sql("select id from tenants")[0]["id"]
+    monkeypatch.setenv("LARIS_HELPER_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("BRIEFING_HOUR", "0")
+    e.sql("update users set channel_handle='tg:42' where role='owner'")
+
+    def run():
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return scheduler.send_briefing(c, tid, e.svc)
+    assert run() == 0 and e.svc.sent == []
+    r = e.c.get("/api/settings/briefing", headers=e.O).json()
+    assert r["enabled"] is False and r["linked"] and "Jobs overdue" in r["preview"]
+    assert e.c.put("/api/settings/briefing", json={"enabled": True}, headers=e.O).status_code == 200
+    assert run() == 1 and e.svc.sent[-1][:2] == ("telegram", "42")
+    assert run() == 0
+    err(e.c.get("/api/settings/briefing", headers=e.S), 403, "owner_only")
+
+
+def test_followups_send_themselves_only_when_on_and_within_the_limits(env, monkeypatch):
+    from test_api import seed_quote
+    e = env
+    e.shock()
+    q = seed_quote(e)
+    e.sql("update documents set sent_at = now() - interval '5 days' where id=%s", (q,))
+    eq = e.sql("insert into enquiries(tenant_id, party_id, channel) select tenant_id, party_id, 'telegram' from documents where id=%s returning id", (q,))[0]["id"]
+    e.sql("update documents set enquiry_id=%s where id=%s", (eq, q))
+    e.sql("update parties set contact='tg:777' where id=(select party_id from documents where id=%s)", (q,))
+    e.sql("delete from followups")
+    e.sql("insert into followups(document_id, due_at, reason) values (%s, now(), 'x')", (q,))
+    tid = e.sql("select id from tenants")[0]["id"]
+    monkeypatch.setattr(scheduler, "followup_hours_ok", lambda now: True)
+
+    def run():
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return scheduler.auto_followups(c, tid, e.svc)
+    assert run() == 0 and e.svc.sent == []                                   # off by default
+    assert e.c.put("/api/settings/followup-auto", json={"enabled": True, "max_value": "0.01"}, headers=e.O).status_code == 200
+    assert run() == 0                                                        # over the value limit
+    assert e.c.put("/api/settings/followup-auto", json={"enabled": True, "max_value": "100000"}, headers=e.O).status_code == 200
+    assert run() == 1 and e.svc.sent[-1][:2] == ("telegram", "777")
+    assert run() == 0 and e.sql("select state from followups")[0]["state"] == "sent"
+    err(e.c.get("/api/settings/followup-auto", headers=e.S), 403, "owner_only")
+
+
+def test_waste_log_totals_and_hides_cost_from_staff(env):
+    e = env
+    body = {"item": "Vinyl", "qty": "2", "uom": "m", "reason": "offcut"}
+    assert e.c.post("/api/waste", json={**body, "cost": "12.50"}, headers=e.O).status_code == 201
+    err(e.c.post("/api/waste", json={**body, "cost": "1"}, headers=e.S), 403, "permission_required")
+    assert e.c.post("/api/waste", json=body, headers=e.S).status_code == 201
+    assert e.c.get("/api/waste", headers=e.O).json()["by_reason"] == [{"reason": "offcut", "entries": 2, "cost": "12.50"}]
+    staff = e.c.get("/api/waste", headers=e.S).json()
+    assert "cost" not in staff["by_reason"][0] and all("cost" not in x for x in staff["entries"])
+
+
+def test_job_comments(env):
+    from test_chain_api import hand_job
+    e = env
+    j = hand_job(e, "10.00")
+    assert e.c.post(f"/api/jobs/{j}/comments", json={"body": "Paint ordered"}, headers=e.S).status_code == 201
+    assert [x["body"] for x in e.c.get(f"/api/jobs/{j}/comments", headers=e.O).json()] == ["Paint ordered"]
+    from test_rfq import other_tenant
+    assert e.c.get(f"/api/jobs/{j}/comments", headers=other_tenant(e)).status_code == 404
+
+
+def test_delivery_proof_photo_and_place(env):
+    from test_chain_api import quote_job
+    from test_rfq import JPEG
+    e = env
+    j = quote_job(e)
+    d = e.c.post(f"/api/jobs/{j}/delivery-orders", json={"override_reason": "paid on delivery"}, headers=e.O).json()["id"]
+    err(e.c.post(f"/api/deal-docs/{d}/proof", files={"photo": ("a.jpg", b"<svg/>", "image/jpeg")}, headers=e.O), 415, "unsupported_media")
+    assert e.c.post(f"/api/deal-docs/{d}/proof", files={"photo": ("a.jpg", JPEG, "image/jpeg")}, data={"lat": "1.485", "lng": "103.76"}, headers=e.O).status_code == 201
+    p = e.c.get(f"/api/jobs/{j}/proofs", headers=e.O).json()[0]
+    assert p["lat"] == "1.485000" and e.c.get(f"/api/delivery-proofs/{p['id']}/photo", headers=e.O).content == JPEG
+    err(e.c.get(f"/api/delivery-proofs/{p['id']}/photo", headers=e.S), 403, "permission_required")
+
+
+def test_return_is_recorded_and_closed_once(env):
+    from test_chain_api import hand_job
+    e = env
+    j = hand_job(e, "10.00")
+    rid = e.c.post(f"/api/jobs/{j}/returns", json={"kind": "rework", "reason": "wrong colour"}, headers=e.S).json()["id"]
+    assert e.c.post(f"/api/returns/{rid}/close", json={"resolution": "reprinted"}, headers=e.S).status_code == 200
+    err(e.c.post(f"/api/returns/{rid}/close", json={"resolution": "again"}, headers=e.S), 404, "not_found")
+    assert e.c.get(f"/api/jobs/{j}/returns", headers=e.O).json()[0]["resolution"] == "reprinted"
+
+
+def test_customer_feedback_only_after_signing(env, monkeypatch):
+    from test_chain_api import quote_job
+    e = env
+    j = quote_job(e)
+    d = e.c.post(f"/api/jobs/{j}/delivery-orders", json={"override_reason": "paid on delivery"}, headers=e.O).json()["id"]
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://example.test")
+    tok = e.c.post(f"/api/deal-docs/{d}/delivery-link", headers=e.O).json()["url"].rsplit("/", 1)[1]
+    url = f"/api/public/delivery/{tok}"
+    err(e.c.post(url + "/feedback", json={"rating": 5}), 409, "not_signed")
+    assert e.c.post(url + "/sign", json={"name": "Ali Bin Abu", "agree": True}).status_code == 200
+    assert e.c.post(url + "/feedback", json={"rating": 6}).status_code == 422
+    assert e.c.post(url + "/feedback", json={"rating": 4, "comment": "on time"}).status_code == 201
+    r = e.c.get("/api/feedback", headers=e.S).json()
+    assert r["n"] == 1 and r["latest"][0]["rating"] == 4
+
+
+def test_calendar_feed_needs_the_secret_address(env):
+    from test_chain_api import hand_job
+    e = env
+    j = hand_job(e, "10.00", title="Fit, sign")
+    e.sql("update jobs set due_on='2026-03-05' where id=%s", (j,))
+    path = e.c.post("/api/settings/calendar-feed", headers=e.O).json()["path"]
+    r = e.c.get(path)
+    assert r.status_code == 200 and "DTSTART;VALUE=DATE:20260305" in r.text and "Fit\\, sign" in r.text
+    assert e.c.get("/api/public/calendar/wrong.ics").status_code == 404
+    assert e.c.delete("/api/settings/calendar-feed", headers=e.O).status_code == 200
+    assert e.c.get(path).status_code == 404
+
+
+def test_webhooks_refuse_private_addresses():
+    import pytest
+    from src import outbound
+    for url in ("http://93.184.216.34/x", "https://127.0.0.1/x", "https://10.1.2.3/", "https://192.168.1.7/", "https://169.254.169.254/", "https://[::1]/",
+                "https://[::ffff:10.0.0.1]/", "https://localhost/", "https://user:pw@93.184.216.34/", "https://93.184.216.34:22/", "https://100.64.0.1/"):
+        with pytest.raises(ValueError):
+            outbound.check_url(url)
+    assert outbound.check_url("https://93.184.216.34/hook")[1] == "93.184.216.34"
+
+
+def test_webhook_events_are_signed_and_sent_once(env, monkeypatch):
+    import hashlib
+    import hmac
+    from datetime import timedelta as td
+    from src import outbound, tgbots
+    from test_chain_api import hand_job
+    e = env
+    monkeypatch.setenv("SECRET_KEY", "test-key")
+    monkeypatch.setattr(outbound, "LAG", td(0))
+    err(e.c.post("/api/webhooks-out", json={"url": "https://127.0.0.1/x"}, headers=e.O), 422, "bad_url")
+    r = e.c.post("/api/webhooks-out", json={"url": "https://93.184.216.34/hook"}, headers=e.O).json()
+    hand_job(e, "10.00", title="New one")
+    tid, got = e.sql("select id from tenants")[0]["id"], []
+
+    def run(send):
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return outbound.deliver(c, tid, tgbots.decrypt, send)
+
+    def down(*a):
+        raise RuntimeError("the receiver answered 500")
+    assert run(down) == 0 and e.c.get("/api/webhooks-out", headers=e.O).json()[0]["failures"] == 1
+    assert run(lambda url, body, headers: got.append((body, headers))) == 1
+    body, headers = got[0]
+    assert b"job.created" in body and headers["X-Laris-Signature"] == "sha256=" + hmac.new(r["secret"].encode(), body, hashlib.sha256).hexdigest()
+    assert run(lambda *a: got.append(a)) == 0
+
+
+def test_a_missing_or_old_backup_is_reported(tmp_path, monkeypatch):
+    import os
+    import time
+    from src import health
+    monkeypatch.delenv("BACKUP_DIR", raising=False)
+    assert health.backup_stale(None) is None
+    monkeypatch.setenv("BACKUP_DIR", str(tmp_path))
+    assert health.backup_stale(None)["code"] == "backup_stale"
+    f = tmp_path / "laris-1.sql.gz"
+    f.write_bytes(b"x")
+    assert health.backup_stale(None)["code"] == "backup_stale"   # a failed dump leaves a tiny file
+    f.write_bytes(b"x" * 2000)
+    assert health.backup_stale(None) is None
+    os.utime(f, (time.time() - 40 * 3600,) * 2)
+    assert health.backup_stale(None)["code"] == "backup_stale"
+
+
+def test_public_status_page_says_only_working_or_not(env):
+    r = env.c.get("/status")
+    assert r.status_code == 200 and "All services are working" in r.text and "SAMPLE" not in r.text
+    from datetime import datetime, timedelta
+    from src import pipeline, statuspage
+    t = datetime.now(pipeline.MY).replace(hour=12)
+    statuspage.sample(t - timedelta(minutes=30))
+    statuspage.sample(t)  # 30 minutes with no sample: recorded as an outage
+    r = env.c.get("/status")
+    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text
+
+
+def test_two_step_sign_in(env, monkeypatch):
+    import time
+    from src import auth, totp
+    e = env
+    monkeypatch.setenv("SECRET_KEY", "test-key")
+    assert totp.code_at("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59 // 30) == "287082"          # the RFC 6238 test value
+    e.sql("update users set username='boss', password_hash=%s where role='owner'", (auth.hash_password("a long password 1"),))
+    creds = {"username": "boss", "password": "a long password 1"}
+    H = {"Authorization": "Bearer " + e.c.post("/api/login", json=creds).json()["token"]}
+    err(e.c.post("/api/me/2fa/setup", json={"password": "nope"}, headers=H), 403, "bad_credentials")
+    secret = e.c.post("/api/me/2fa/setup", json={"password": creds["password"]}, headers=H).json()["secret"]
+    now = totp.code_at(secret, int(time.time()) // 30)
+    codes = e.c.post("/api/me/2fa/enable", json={"code": now}, headers=H).json()["recovery_codes"]
+    err(e.c.post("/api/login", json=creds), 401, "totp_required")
+    err(e.c.post("/api/login", json={**creds, "code": now}), 401, "bad_code")              # a used code cannot be used again
+    assert e.c.post("/api/login", json={**creds, "code": codes[0]}).status_code == 200
+    err(e.c.post("/api/login", json={**creds, "code": codes[0]}), 401, "bad_code")
+    assert e.c.post("/api/me/2fa/disable", json={"password": creds["password"], "code": codes[1]}, headers=H).status_code == 200
+    assert e.c.post("/api/login", json=creds).status_code == 200
+
+
+def test_ip_allowlist_limits_signed_in_use(env, monkeypatch):
+    from src import auth
+    e = env
+    at = {"ip": "203.0.113.9"}
+    monkeypatch.setattr(auth, "client_ip", lambda request: at["ip"])
+    url = "/api/settings/ip-allowlist"
+    err(e.c.put(url, json={"addresses": ["10.0.0.0/8"]}, headers=e.O), 409, "would_lock_you_out")
+    err(e.c.put(url, json={"addresses": ["nonsense"]}, headers=e.O), 422, "bad_address")
+    assert e.c.put(url, json={"addresses": ["203.0.113.0/24"]}, headers=e.O).status_code == 200
+    assert e.c.get("/api/jobs", headers=e.S).status_code == 200
+    at["ip"] = "198.51.100.1"
+    err(e.c.get("/api/jobs", headers=e.O), 403, "ip_blocked")
+    monkeypatch.setenv("IP_ALLOWLIST_OFF", "1")
+    assert e.c.get("/api/jobs", headers=e.O).status_code == 200

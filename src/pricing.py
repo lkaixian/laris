@@ -1,4 +1,5 @@
 """Pure pricing rules. Decimal money, no DB. The AI supplies item_key + qty + attrs, never prices."""
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 CENT = Decimal("0.01")
@@ -84,10 +85,63 @@ def resolve(template, key):
     return {"description": key.replace("_", " "), "uom": c["uom"], "markup_pct": template["resale_markup_pct"], "bom": [{"item_key": key, "qty": 1}]}
 
 
-def price_quote(items, cost_lookup, template, tenant, owner_overrides=None) -> dict:
-    """items: [{item_key (recipe key), qty, attrs?}]. cost_lookup: {item_key: (unit_cost, cost_item_id) or [(min_qty, unit_cost, cost_item_id)] price tiers}.
+METRES = {"mm": Decimal("0.001"), "cm": Decimal("0.01"), "m": Decimal(1), "in": Decimal("0.0254"), "ft": Decimal("0.3048")}
+SQ_METRES = {"m2": Decimal(1), "sqft": Decimal("0.09290304")}
+
+
+def with_rules(template: dict, tenant: dict) -> dict:
+    """The trade template plus the owner's area products, which then behave like any other recipe."""
+    area = (tenant.get("price_rules") or {}).get("area") or []
+    if not area:
+        return template
+    return {**template, "recipes": {**template["recipes"], **{a["key"]: {"description": a["name"], "uom": "pcs", "area": a} for a in area}}}
+
+
+def _area_line(rule: dict, attrs: dict, name: str):
+    """-> (billed area in the rule's unit, "4 x 2 ft, 8.00 sqft"). The model reports the size as the customer said it; converting is ours."""
+    unit = str(attrs.get("size_unit") or "").strip().lower()
+    try:
+        w, h = D(attrs.get("width")), D(attrs.get("height"))
+        ok = unit in METRES and 0 < w * METRES[unit] <= 100 and 0 < h * METRES[unit] <= 100
+    except ArithmeticError:
+        ok = False
+    if not ok:
+        raise ValueError(f"width, height and their unit (mm, cm, m, in or ft) are needed for {name}")
+    area = _q(w * METRES[unit] * h * METRES[unit] / SQ_METRES[rule["unit"]])
+    billed = max(area, D(rule.get("min_area") or 0))
+    return billed, f"{w:f} x {h:f} {unit}, {billed:f} {rule['unit']}" + (" minimum" if billed > area else "")
+
+
+def in_peak(rules: dict, today: date) -> bool:
+    a, b, d = rules.get("peak_from"), rules.get("peak_to"), today.strftime("%m-%d")
+    if not (a and b):
+        return False
+    return a <= d <= b if a <= b else d >= a or d <= b  # a season may run over the new year
+
+
+def _charges(rules: dict, subtotal: Decimal, rush: bool, today: date) -> list:
+    """Rush and peak-season percentages on the items, then a top-up to the minimum charge. Each is its own visible line."""
+    out, total = [], subtotal
+    for label, pct, on in (("Rush charge", rules.get("rush_pct"), rush), ("Peak season charge", rules.get("peak_pct"), in_peak(rules, today))):
+        if on and pct and D(pct) > 0:
+            v = _q(subtotal * D(pct) / 100)
+            out.append((f"{label} ({D(pct):f}%)", v))
+            total += v
+    least = D(rules.get("minimum_charge") or 0)
+    if total < least:
+        out.append(("Minimum charge top-up", _q(least - total)))
+    return out
+
+
+def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush=False, today=None, customer=None) -> dict:
+    """customer: {"prices": {item_key: price}, "discount_pct": n}: their own price replaces ours (per unit of area for area products);
+    the loyalty discount applies to items that have no price of their own.
+    items: [{item_key (recipe key), qty, attrs?}]. cost_lookup: {item_key: (unit_cost, cost_item_id) or [(min_qty, unit_cost, cost_item_id)] price tiers}.
     owner_overrides: {index: unit_price}, trusted caller (owner-authenticated) only."""
     overrides = owner_overrides or {}
+    rules = tenant.get("price_rules") or {}
+    prices, loyalty = (customer or {}).get("prices") or {}, D((customer or {}).get("discount_pct") or 0)
+    template = with_rules(template, tenant)
     lines = []
     for i, it in enumerate(items):
         _reject_price_keys(it)
@@ -98,7 +152,19 @@ def price_quote(items, cost_lookup, template, tenant, owner_overrides=None) -> d
         if qty <= 0:
             raise ValueError("qty must be > 0")
         basis, cost, below = [], None, []
-        if "fixed_rate" in recipe:
+        attrs, description = it.get("attrs") or {}, None
+        if "area" in recipe:
+            rule = recipe["area"]
+            if it["item_key"] in prices:
+                rule = {**rule, "rate": prices[it["item_key"]]}
+            billed, size = _area_line(rule, attrs, rule["name"])
+            attrs = {k: v for k, v in attrs.items() if k not in ("width", "height", "size_unit")}
+            description = f"{rule['name']} ({size})"
+            unit_price, source = _q(D(rule["rate"]) * billed), "fixed_rate_card"
+            if rule.get("cost") is not None:  # the owner's own cost per unit of area, so the margin floor applies
+                basis.append((it["item_key"], billed * qty, D(rule["cost"]), None))
+                cost = billed * qty * D(rule["cost"])
+        elif "fixed_rate" in recipe:
             unit_price, source = _q(D(template["rate_card"][recipe["fixed_rate"]])), "fixed_rate_card"
         else:
             unit_cost = Decimal(0)
@@ -115,15 +181,29 @@ def price_quote(items, cost_lookup, template, tenant, owner_overrides=None) -> d
                 rc = D(template["rate_card"][rate])
                 basis.append((rate, D(hrs) * qty, rc, None))  # ponytail: rate card has no cost_item row yet
                 unit_cost += D(hrs) * rc
-            markup = D(tenant.get("markup_pct", recipe["markup_pct"]))
+            markup = D(rules["markup_pct"] if rules.get("markup_pct") is not None else tenant.get("markup_pct", recipe["markup_pct"]))
             unit_price, source = _q(unit_cost * (1 + markup / 100)), "cost_item_markup"
             cost = sum((q * u for _, q, u, _ in basis), Decimal(0))
+        own = it["item_key"] in prices
+        if own and "area" not in recipe:
+            unit_price, source = _q(D(prices[it["item_key"]])), "fixed_rate_card"
+        off = loyalty if loyalty > 0 and not own else None
         if i in overrides:
             unit_price, source = _q(D(overrides[i])), "owner_override"
         lines.append({"line_no": i + 1, "item_key": it["item_key"], "qty": qty, "uom": recipe["uom"],
-                      "attrs": it.get("attrs") or {}, "unit_price": unit_price, "price_source": source,
-                      "line_total": _q(unit_price * qty), "line_cost": cost, "basis": basis,
+                      "attrs": attrs, "description": description, "unit_price": unit_price, "price_source": source,
+                      "discount_pct": off, "line_total": _q(unit_price * qty * (1 - D(off or 0) / 100)), "line_cost": cost, "basis": basis,
                       "below_moq": below})
+    own_price = [l["item_key"] in prices for l in lines]
+    gross = sum((_q(l["unit_price"] * l["qty"]) for l in lines), Decimal(0))
+    volume = max((D(v["discount_pct"]) for v in rules.get("volume") or [] if gross >= D(v["min_subtotal"])), default=Decimal(0))
+    for l, own in zip(lines, own_price):  # order-size discount: the larger of it and the customer's tier, never both
+        if volume > D(l["discount_pct"] or 0) and not own:
+            l["discount_pct"], l["line_total"] = volume, _q(l["unit_price"] * l["qty"] * (1 - volume / 100))
+    today = today or datetime.now(timezone(timedelta(hours=8))).date()  # Malaysia
+    for label, amount in _charges(rules, sum((l["line_total"] for l in lines), Decimal(0)), rush, today):
+        lines.append({"line_no": len(lines) + 1, "item_key": None, "qty": Decimal(1), "uom": "job", "attrs": {}, "description": label,
+                      "unit_price": amount, "price_source": "fixed_rate_card", "line_total": amount, "line_cost": None, "basis": [], "below_moq": []})
     return {"lines": lines, **_totals(lines)}
 
 

@@ -9,7 +9,7 @@ export type { Guide, GuideStep, GuideSample } from './guideKit'
 // Step-by-step guides behind every "?" button: what to do on a page and how, one step at a time.
 // A step with `target` can point at the part of the page it talks about: an element with data-guide="<target>".
 // Pages without their own guide here use the steps of their help article (no pointing).
-export const GUIDES: Record<string, Guide> = {
+export const GUIDES = {
   ...SUPPLIER_GUIDES,
   ...ADMIN_GUIDES,
   home: { title: { en: 'Using Home', ms: 'Menggunakan Utama', zh: '使用首页', ta: 'முகப்பைப் பயன்படுத்துதல்' }, steps: [
@@ -40,7 +40,7 @@ export const GUIDES: Record<string, Guide> = {
   customers: { title: { en: 'From order to receipt', ms: 'Daripada pesanan hingga resit', zh: '从订单到收据', ta: 'ஆர்டர் முதல் ரசீது வரை' }, steps: [
     S('Six steps, left to right: purchase order, sales order, proforma, delivery order, invoice, receipt. The big number is how many documents are at that step; red says how many need you.', 'Enam langkah, kiri ke kanan: pesanan belian, pesanan jualan, proforma, pesanan penghantaran, invois, resit. Nombor besar ialah bilangan dokumen pada langkah itu; merah menunjukkan berapa yang perlukan anda.', '从左到右六个步骤：采购订单、销售订单、形式发票、送货单、发票、收据。大数字是该步骤的文件数，红色表示有几份需要你处理。', 'இடமிருந்து வலமாக ஆறு படிகள்: கொள்முதல் ஆணை, விற்பனை ஆணை, புரோஃபார்மா, டெலிவரி ஆணை, இன்வாய்ஸ், ரசீது. பெரிய எண் அந்தப் படியில் உள்ள ஆவணங்கள்; சிவப்பு உங்கள் கவனம் தேவைப்படுபவை.', 'customers-flow'),
     S('Select a step to see its documents. Get file gives you the document to print or send; LARIS never sends anything by itself.', 'Pilih satu langkah untuk melihat dokumennya. Dapatkan fail memberi dokumen untuk dicetak atau dihantar; LARIS tidak menghantar apa-apa sendiri.', '选择一个步骤查看其文件。点“获取文件”得到可打印或发送的文件；LARIS 不会自动发送任何东西。', 'ஒரு படியைத் தேர்ந்தெடுத்து ஆவணங்களைக் காண்க. கோப்பைப் பெறு என்பது அச்சிட அல்லது அனுப்ப ஆவணத்தைத் தரும்; LARIS தானாக எதையும் அனுப்பாது.', 'customers-docs'),
-    S('This line says whose layout the file uses. With no template LARIS uses its standard layout. Already have your own paper in Word? Upload it in Admin > Document templates.', 'Baris ini menyatakan reka letak yang digunakan. Tanpa templat, LARIS guna reka letak standard. Sudah ada kertas anda dalam Word? Muat naik di Admin > Templat dokumen.', '这一行说明文件使用谁的版式。没有模板时 LARIS 使用标准版式。已有 Word 版的自家表单？到“管理 > 文件模板”上传。', 'கோப்பு யாருடைய அமைப்பைப் பயன்படுத்துகிறது என்பதை இந்த வரி சொல்லும். வார்ப்புரு இல்லையெனில் LARIS நிலையான அமைப்பைப் பயன்படுத்தும். Word-ல் உங்கள் தாள் உள்ளதா? நிர்வாகம் > ஆவண வார்ப்புருக்களில் பதிவேற்றுங்கள்.', 'customers-template'),
+    S('This line says whose layout the file uses. With no template LARIS uses its standard layout. Already have your own paper in Word? Upload it in Team and settings > Document templates.', 'Baris ini menyatakan reka letak yang digunakan. Tanpa templat, LARIS guna reka letak standard. Sudah ada kertas anda dalam Word? Muat naik di Pasukan dan tetapan > Templat dokumen.', '这一行说明文件使用谁的版式。没有模板时 LARIS 使用标准版式。已有 Word 版的自家表单？到“管理 > 文件模板”上传。', 'கோப்பு யாருடைய அமைப்பைப் பயன்படுத்துகிறது என்பதை இந்த வரி சொல்லும். வார்ப்புரு இல்லையெனில் LARIS நிலையான அமைப்பைப் பயன்படுத்தும். Word-ல் உங்கள் தாள் உள்ளதா? நிர்வாகம் > ஆவண வார்ப்புருக்களில் பதிவேற்றுங்கள்.', 'customers-template'),
     S('Proforma, delivery order, invoice and receipt are made on the order page, one click each. Open order takes you there. LARIS only records payments. It never takes money.', 'Proforma, pesanan penghantaran, invois dan resit dibuat pada halaman pesanan, satu klik setiap satu. Buka pesanan membawa anda ke sana. LARIS hanya merekod bayaran. Ia tidak mengambil wang.', '形式发票、送货单、发票和收据都在订单页面一键生成。点“打开订单”即可前往。LARIS 只记录付款，不经手资金。', 'புரோஃபார்மா, டெலிவரி ஆணை, இன்வாய்ஸ், ரசீது ஆகியவை ஆர்டர் பக்கத்தில் ஒரே கிளிக்கில் உருவாகும். ஆர்டரைத் திற என்பது அங்கே அழைத்துச் செல்லும். LARIS கட்டணங்களைப் பதிவு மட்டுமே செய்யும்; பணத்தை எடுக்காது.'),
   ] },
   catalog: { title: { en: 'Catalog photos', ms: 'Foto katalog', zh: '目录照片', ta: 'பட்டியல் படங்கள்' }, steps: [
@@ -55,11 +55,12 @@ export const GUIDES: Record<string, Guide> = {
     S('Select an entry to see its details: who did it, when, and what changed.', 'Pilih satu entri untuk melihat butiran: siapa, bila dan apa yang berubah.', '点击一条记录查看详情：谁、何时、改了什么。', 'ஒரு பதிவைத் தேர்ந்தெடுத்து விவரங்களைக் காணவும்: யார், எப்போது, என்ன மாறியது.', 'act-days'),
     S('Use Filters to narrow by person, module, action or words. To keep a copy, tick entries and download them as CSV or PDF.', 'Guna Penapis untuk menapis mengikut orang, modul, tindakan atau perkataan. Untuk simpan salinan, tanda entri dan muat turun sebagai CSV atau PDF.', '用“筛选”按人员、模块、操作或文字缩小范围。要保存副本，勾选记录并下载为 CSV 或 PDF。', 'நபர், பகுதி, செயல் அல்லது சொற்களால் சுருக்க "வடிகட்டிகள்". நகல் வேண்டுமெனில் பதிவுகளைத் தேர்ந்து CSV அல்லது PDF ஆகப் பதிவிறக்கவும்.', 'act-filters'),
   ] },
-}
+} satisfies Record<string, Guide>
 
 // Pages with a "?" guide: their own guide, else the steps of the help article for that sidebar item.
 export function guideFor(navKey: string): Guide | null {
-  if (GUIDES[navKey]) return GUIDES[navKey]
+  const own = (GUIDES as Record<string, Guide>)[navKey]
+  if (own) return own
   const a = ARTICLES.find(x => x.navKeys.includes(navKey))
   if (!a) return null
   const steps = a.body.flatMap(b => ('steps' in b ? b.steps : [])).map(text => ({ text }))

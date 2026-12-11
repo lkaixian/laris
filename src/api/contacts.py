@@ -14,7 +14,7 @@ from .routes import SUMMARY, summary
 
 r = APIRouter(prefix="/api")
 ROLE = Literal["customer", "supplier", "contractor"]
-FIELDS = ("name", "contact", "email", "attention", "ssm_no", "sst_no", "address", "notes")
+FIELDS = ("name", "contact", "email", "attention", "ssm_no", "sst_no", "address", "notes", "referred_by")
 
 # The same text the search bar matches on.
 MATCH = """(p.name ilike %(q)s or p.contact ilike %(q)s or p.email ilike %(q)s or p.attention ilike %(q)s
@@ -50,10 +50,10 @@ def contact(pid: UUID, ctx: Ctx = Depends(read_ctx)):
     row = next(iter(x for x in list_contacts(ctx, limit=100000) if x["id"] == pid), None)
     if not row:
         raise ApiError(404, "not_found", "contact not found")
-    p = ctx.conn.execute("select sst_no from parties where id=%s", (pid,)).fetchone()
+    p = ctx.conn.execute("select sst_no, tin, postcode, city, state_code, referred_by from parties where id=%s", (pid,)).fetchone()
     docs = ctx.conn.execute(SUMMARY + " where d.party_id=%s and d.tenant_id=%s order by d.created_at desc limit 50",
                             (pid, ctx.tenant_id)).fetchall()
-    out = {**row, "sst_no": p["sst_no"], "recent_documents": [summary(ctx, d) for d in docs]}
+    out = {**row, **p, "recent_documents": [summary(ctx, d) for d in docs]}
     if ctx.costs and row["role"] == "supplier":  # what this supplier currently charges us
         out["current_costs"] = ctx.conn.execute(
             """select item_key, uom, unit_cost, effective_date from cost_items
@@ -71,6 +71,7 @@ class ContactIn(BaseModel, extra="forbid"):
     sst_no: str | None = Field(None, max_length=40)
     address: str | None = Field(None, max_length=400)
     notes: str | None = Field(None, max_length=2000)
+    referred_by: str | None = Field(None, max_length=120)
 
 
 class ContactEdit(BaseModel, extra="forbid"):
@@ -82,6 +83,7 @@ class ContactEdit(BaseModel, extra="forbid"):
     sst_no: str | None = Field(None, max_length=40)
     address: str | None = Field(None, max_length=400)
     notes: str | None = Field(None, max_length=2000)
+    referred_by: str | None = Field(None, max_length=120)
 
 
 @r.post("/contacts")
@@ -92,8 +94,8 @@ def create_contact(body: ContactIn, ctx: Ctx = Depends(write_ctx)):
     d = body.model_dump()
     try:
         pid = ctx.conn.execute(
-            "insert into parties(tenant_id, role, name, contact, email, attention, ssm_no, sst_no, address, notes) "
-            "values (%(t)s, %(role)s, %(name)s, %(contact)s, %(email)s, %(attention)s, %(ssm_no)s, %(sst_no)s, %(address)s, %(notes)s) returning id",
+            "insert into parties(tenant_id, role, name, contact, email, attention, ssm_no, sst_no, address, notes, referred_by) "
+            "values (%(t)s, %(role)s, %(name)s, %(contact)s, %(email)s, %(attention)s, %(ssm_no)s, %(sst_no)s, %(address)s, %(notes)s, %(referred_by)s) returning id",
             {**d, "t": ctx.tenant_id}).fetchone()["id"]
     except psycopg.errors.UniqueViolation:
         raise ApiError(409, "duplicate", f"you already have a {body.role} called {body.name}")

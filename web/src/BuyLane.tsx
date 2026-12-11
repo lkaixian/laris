@@ -9,7 +9,7 @@ import type { Text } from './i18n'
 // Business <-> Supplier side of a deal: the supplier lane of the document ribbon, the deal profit ring, supplier quote comparison and
 // "order from a supplier" (demand pass-through). The comparison and margin are rules in src/buyside.py; nothing is ordered until the owner approves.
 // Saving RFQs, goods-received notes and supplier invoices is Roadmap and is labelled so below. Sample numbers in the form are examples to edit.
-interface Doc { id: string; kind: string; doc_no: string; status: string; total: string; lines: { description: string; qty: string; uom: string; unit_price: string }[] }
+interface Doc { id: string; kind: string; doc_no: string; status: string; total: string; supplier_confirmed_at?: string | null; supplier_date?: string | null; lines: { description: string; qty: string; uom: string; unit_price: string }[] }
 interface Cmp { quotes: { supplier: string; total: string; lead_days: number; on_time_pct: number; rank: number; best: boolean; why: string }[]; best: string; fastest: string; note: string }
 interface Mg { sell: string; cost: string; profit: string; margin_pct: string; target_pct: string; state: 'ok' | 'below_target' | 'loss' }
 interface Supplier { id: string; name: string }
@@ -49,18 +49,20 @@ const B = {
   order: { en: 'Draft purchase order from the best quote', ms: 'Draf pesanan belian daripada sebut harga terbaik', zh: '按最佳报价起草采购订单', ta: 'சிறந்த விலைப்புள்ளியிலிருந்து கொள்முதல் ஆணை வரைவு' },
   orderHint: { en: 'Made as a draft. The owner approves it before it is sent to the supplier.', ms: 'Dibuat sebagai draf. Pemilik meluluskannya sebelum dihantar kepada pembekal.', zh: '以草稿形式生成，由业主批准后才会发给供应商。', ta: 'வரைவாக உருவாக்கப்படும். விநியோகஸ்தருக்கு அனுப்பும் முன் உரிமையாளர் அனுமதிக்க வேண்டும்.' },
   pickSup: { en: 'Which supplier record is this for?', ms: 'Rekod pembekal yang mana?', zh: '属于哪位供应商记录？', ta: 'எந்த விநியோகஸ்தர் பதிவு?' },
-  noSup: { en: 'Add the supplier under Contacts first.', ms: 'Tambah pembekal di Kenalan dahulu.', zh: '请先在联系人中添加供应商。', ta: 'முதலில் தொடர்புகளில் விநியோகஸ்தரைச் சேர்.' },
+  noSup: { en: 'Add the supplier under Address book first.', ms: 'Tambah pembekal di Kenalan dahulu.', zh: '请先在联系人中添加供应商。', ta: 'முதலில் தொடர்புகளில் விநியோகஸ்தரைச் சேர்.' },
   made: { en: 'Draft purchase order made', ms: 'Draf pesanan belian dibuat', zh: '已生成采购订单草稿', ta: 'கொள்முதல் ஆணை வரைவு உருவாக்கப்பட்டது' },
   match: { en: 'Orders, goods and bills', ms: 'Pesanan, barang dan bil', zh: '订单、收货与账单', ta: 'ஆணைகள், பொருட்கள், பில்கள்' },
   matchOk: { en: 'Everything lines up', ms: 'Semuanya sepadan', zh: '全部吻合', ta: 'எல்லாம் பொருந்துகிறது' },
   look: { en: 'Needs a look', ms: 'Perlu semakan', zh: '需要核对', ta: 'பார்வை தேவை' },
   arrH: { en: 'Goods arrived?', ms: 'Barang sudah sampai?', zh: '货到了吗？', ta: 'பொருட்கள் வந்துவிட்டனவா?' },
   arrHint: { en: 'Type what came in. A part delivery is fine: the rest stays on the list until it arrives.', ms: 'Taip apa yang sampai. Penghantaran separa tidak mengapa: baki kekal dalam senarai sehingga tiba.', zh: '填写到货数量。分批到货也可以，其余的会留在清单上直到到齐。', ta: 'வந்ததை எழுதுங்கள். பகுதி டெலிவரி சரி; மீதம் வரும் வரை பட்டியலில் இருக்கும்.' },
+  arrBad: { en: 'Damaged', ms: 'Rosak', zh: '损坏', ta: 'சேதம்' },
   arrQty: { en: 'Arrived', ms: 'Sampai', zh: '到货', ta: 'வந்தது' },
   arrNote: { en: 'Note (optional), e.g. 1 spool damaged', ms: 'Nota (pilihan), cth. 1 gelendong rosak', zh: '备注（可选），例如：1 卷损坏', ta: 'குறிப்பு (விருப்பம்), எ.கா. 1 ஸ்பூல் சேதம்' },
   arrGo: { en: 'Record goods received', ms: 'Rekod barang diterima', zh: '记录收货', ta: 'பெற்ற பொருட்களைப் பதிவு செய்' },
   arrDone: { en: 'Goods received recorded', ms: 'Penerimaan barang direkodkan', zh: '收货已记录', ta: 'பெற்ற பொருட்கள் பதிவு செய்யப்பட்டன' },
   arrAll: { en: 'Everything on this purchase order has arrived.', ms: 'Semua dalam pesanan belian ini telah sampai.', zh: '这张采购订单的货已全部到齐。', ta: 'இந்தக் கொள்முதல் ஆணையின் அனைத்தும் வந்துவிட்டன.' },
+  supOk: { en: 'Supplier confirmed', ms: 'Disahkan pembekal', zh: '供应商已确认', ta: 'சப்ளையர் உறுதிசெய்தார்' },
   arrLeft: { en: 'still to come', ms: 'belum sampai', zh: '未到', ta: 'வர வேண்டியது' },
   needOwner: { en: 'Only the owner can approve a purchase order.', ms: 'Hanya pemilik boleh meluluskan pesanan belian.', zh: '只有业主可以批准采购订单。', ta: 'கொள்முதல் ஆணையை உரிமையாளர் மட்டுமே அனுமதிக்கலாம்.' },
 }
@@ -92,21 +94,23 @@ function Receive({ po, onChanged }: { po: Doc; onChanged: () => void }) {
   const toast = useToast()
   const [qty, setQty] = useState<Record<number, string>>({})
   const [note, setNote] = useState('')
+  const [bad, setBad] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState(false)
   const rows = d.data?.receiving ?? []
   const open = rows.filter(r => Number(r.left) > 0)
   const go = async () => {
-    const lines = open.map(r => ({ no: r.no, qty: qty[r.no] ?? r.left })).filter(x => Number(x.qty) > 0)
+    const lines = open.map(r => ({ no: r.no, qty: qty[r.no] ?? r.left, defective: bad[r.no] || 0 })).filter(x => Number(x.qty) > 0)
     setBusy(true)
-    try { await api('POST', `/chain/${po.id}/receive`, { lines, note: note.trim() || undefined }); toast(t(B.arrDone)); setQty({}); setNote(''); d.reload(); onChanged() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    try { await api('POST', `/chain/${po.id}/receive`, { lines, note: note.trim() || undefined }); toast(t(B.arrDone)); setQty({}); setBad({}); setNote(''); d.reload(); onChanged() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
   }
   if (!d.data) return null
   return (
     <form className="grid gap-3 rounded-ui border border-hairline p-3" aria-label={t(B.arrH)} onSubmit={e => { e.preventDefault(); void go() }}>
-      <div><h3 className="font-semibold">{t(B.arrH)} <span className="text-sm font-normal text-muted">{po.doc_no}</span></h3>{open.length ? <p className="text-sm text-muted">{t(B.arrHint)}</p> : <p className="text-sm">{t(B.arrAll)}</p>}</div>
+      <div><h3 className="font-semibold">{t(B.arrH)} <span className="text-sm font-normal text-muted">{po.doc_no}</span>{po.supplier_confirmed_at && <span className="badge">{t(B.supOk)} {po.supplier_date}</span>}</h3>{open.length ? <p className="text-sm text-muted">{t(B.arrHint)}</p> : <p className="text-sm">{t(B.arrAll)}</p>}</div>
       {open.map(r => (
-        <label key={r.no} className="grid gap-1 text-sm sm:grid-cols-[1fr_8rem] sm:items-center"><span>{r.description} <span className="text-muted">({r.received}/{r.ordered} {r.uom}; {r.left} {t(B.arrLeft)})</span></span>
-          <input className="input" inputMode="decimal" aria-label={`${t(B.arrQty)}: ${r.description}`} value={qty[r.no] ?? r.left} onChange={e => setQty(q => ({ ...q, [r.no]: e.target.value }))} /></label>))}
+        <label key={r.no} className="grid gap-1 text-sm sm:grid-cols-[1fr_8rem_6rem] sm:items-center"><span>{r.description} <span className="text-muted">({r.received}/{r.ordered} {r.uom}; {r.left} {t(B.arrLeft)})</span></span>
+          <input className="input" inputMode="decimal" aria-label={`${t(B.arrQty)}: ${r.description}`} value={qty[r.no] ?? r.left} onChange={e => setQty(q => ({ ...q, [r.no]: e.target.value }))} />
+          <input className="input" inputMode="decimal" placeholder={t(B.arrBad)} aria-label={`${t(B.arrBad)}: ${r.description}`} value={bad[r.no] ?? ''} onChange={e => setBad(q => ({ ...q, [r.no]: e.target.value }))} /></label>))}
       {open.length > 0 && <>
         <label className="grid gap-1 text-sm"><span>{t(B.arrNote)}</span><input className="input" maxLength={2000} value={note} onChange={e => setNote(e.target.value)} /></label>
         <div><button className="btn btn-primary" disabled={busy}>{t(B.arrGo)}</button></div></>}

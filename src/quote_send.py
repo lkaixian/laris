@@ -34,15 +34,20 @@ def followup_text(conn, doc_id) -> str | None:
     total = conn.execute("""select coalesce(sum(round(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100), 2)), 0) t
                             from document_lines where document_id=%s and not is_header""", (doc_id,)).fetchone()["t"]
     until = f", valid until {d['valid_until']}" if d["valid_until"] else ""
+    cur = d["currency"]
+    if conn.execute("select 1 from documents where id=%s and fx_rate is not null and fx_currency is not null", (doc_id,)).fetchone():
+        m = quote_doc.load(conn, doc_id, convert=True)
+        cur, total = m["currency"], m["total"]
     return (f"Hi {d['name']}, just checking if you had a chance to look at quotation {d['doc_no']} "
-            f"({d['currency']} {total:.2f}{until}). Happy to adjust it if needed.")
+            f"({cur} {total:.2f}{until}). Happy to adjust it if needed.")
 
 
 def send_followup(conn, send, doc_id) -> bool:
     d, body = _target(conn, doc_id), followup_text(conn, doc_id)
     if not d:
         return False
-    _record_message(conn, None, doc_id, "out", d["channel"], body, send(d["channel"], d["contact"], body, tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"])))
+    to = telegram.chat_of(d["contact"]) or d["contact"] if d["channel"] == "telegram" else d["contact"]  # a tg:<id> contact is not a chat id
+    _record_message(conn, None, doc_id, "out", d["channel"], body, send(d["channel"], to, body, tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"])))
     return True
 
 
@@ -80,7 +85,7 @@ def new_link(conn, doc_id, actor, revoke: bool = False) -> tuple[str | None, obj
 def deliver_quote(conn, svc, doc_id, channel: str, to: str, note: str | None = None, accept_url: str | None = None) -> None:
     """Send the customer PDF (selling prices only) on one channel and record a short note of it on the quote. Raises when it fails.
     accept_url (a secret link) goes out with the message but is never written to the recorded note."""
-    m = quote_doc.load(conn, doc_id)
+    m = quote_doc.load(conn, doc_id, convert=True)
     pdf, name = quote_pdf.render_model(m), re.sub(r"[^A-Za-z0-9_-]", "_", m["doc_no"] or "quote") + ".pdf"
     if channel == "email":
         if not svc.mail(to, *mailer.quote_mail(m, note, accept_url), "quote", attachments=[{"filename": name, "content": pdf, "mime": "application/pdf"}]):
@@ -105,10 +110,16 @@ def send_quote(conn, svc, doc_id, accept_url: str | None = None) -> bool:
         return True
     ls = conn.execute("select * from document_lines where document_id=%s order by line_no", (doc_id,)).fetchall()
     total = sum((pricing._q(l["qty"] * l["unit_price"] * (1 - (l["discount_pct"] or 0) / Decimal(100))) for l in ls), Decimal(0))
+    cur = d["currency"]
+    if conn.execute("select 1 from documents where id=%s and fx_rate is not null and fx_currency is not null", (doc_id,)).fetchone():
+        m = quote_doc.load(conn, doc_id, convert=True)
+        cur, total = m["currency"], m["total"]
+        ls = [x for x in m["lines"] if not x["is_header"]]
+        ls = [{**x, "line_no": x["no"]} for x in ls]
     body = "\n".join(
         [f"Quotation {d['doc_no']}"]
-        + [f"{l['line_no']}. {l['description']} x {l['qty']:f} {l['uom']} @ {d['currency']} {l['unit_price']:.2f}" for l in ls]
-        + [f"Total: {d['currency']} {total:.2f}"] + ([f"Valid until {d['valid_until']}"] if d["valid_until"] else []))
+        + [f"{l['line_no']}. {l['description']} x {l['qty']:f} {l['uom']} @ {cur} {l['unit_price']:.2f}" for l in ls]
+        + [f"Total: {cur} {total:.2f}"] + ([f"Valid until {d['valid_until']}"] if d["valid_until"] else []))
     wid = svc.send(d["channel"], d["contact"], body + (f"\nReview and accept: {accept_url}" if accept_url else ""), tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"]))
     _record_message(conn, None, doc_id, "out", d["channel"], body, wid)
     try:  # the text is out; the PDF is a bonus that must not turn a delivered quote into a failed one

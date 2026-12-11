@@ -1,11 +1,13 @@
 """Login, logout, password change and (owner) user management."""
+import secrets
+import time
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db
+from .. import auth, db, duitnow, tgbots, totp
 from .. import license as lic
 from ..errors import ApiError
 from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
@@ -42,14 +44,17 @@ class Login(BaseModel, extra="forbid"):
     username: str = Field(min_length=1)  # a user name or an email (up to 254); longer or odd input is just a non-match (401), never a 422
     password: str = Field(min_length=1, max_length=200)
     business_id: UUID | None = None  # an email with accounts in several businesses: which one to sign in to
+    code: str | None = Field(None, max_length=20)  # two-step sign-in: authenticator or recovery code
 
 
 @r.post("/login")
 def login(body: Login, request: Request):
     who = body.username[:255]  # (the request body size is capped elsewhere)
-    key, ip = who.lower(), auth.client_ip(request)
-    if auth.throttled(key, ip):
-        raise ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
+    name, ip = who.lower(), auth.client_ip(request)
+    key = f"{name}|{ip}"  # locked per address, so a stranger's wrong guesses do not lock the owner out; `name` carries a higher ceiling
+    locked = ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
+    if auth.throttled(key, ip, name):
+        raise locked
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         cands = c.execute("""select u.id, u.name, u.role, u.password_hash, t.id as tenant_id, coalesce(t.display_name, t.name) as business
                              from users u join tenants t on t.id = u.tenant_id
@@ -59,13 +64,16 @@ def login(body: Login, request: Request):
         if not cands:
             auth.verify_password(body.password, None)  # one dummy scrypt: timing does not reveal unknown accounts
         good = [u for u in cands if auth.verify_password(body.password, u["password_hash"])]
+        if auth.throttled(key, ip, name):  # attempts sent together all passed the check above: those that failed while this one hashed count
+            raise locked
         if not good:
-            auth.failed(key, ip)
+            auth.failed(key, ip, name)
             raise ApiError(401, "bad_credentials", "Wrong username or password.")
         if len(good) > 1:  # a correct password for several businesses: nothing is signed in, and it is not a failure
             raise ApiError(409, "choose_business", "Choose which business to sign in to",
                            businesses=[{"id": str(u["tenant_id"]), "name": u["business"]} for u in good])
         u = good[0]
+        second_step(c, u["id"], body.code, key, ip, name)
         auth.cleared(key)
         if auth.needs_rehash(u["password_hash"]):  # weaker scrypt parameters than today's: upgrade now that we hold the plaintext
             c.execute("update users set password_hash=%s where id=%s", (auth.hash_password(body.password), u["id"]))
@@ -202,3 +210,110 @@ def edit_user(uid: UUID, body: EditUser, ctx: Ctx = Depends(write_ctx)):
         auth.revoke_credentials(c, uid)  # API token and every session: force a fresh sign-in
     audit(ctx, "users", uid, "user changed: " + ",".join(sorted(k for k in sets if k != "password_hash")) + (", password" if "password_hash" in sets else ""))
     return reply(ctx, c.execute(USER + FROM + " where u.id=%s", (uid,)).fetchone())
+
+
+# ---- two-step sign-in (TOTP)
+def second_step(c, user_id, code: str | None, key: str, ip: str, account: str | None = None) -> None:
+    """Call after the password is right. Nothing for accounts without two-step sign-in; otherwise a current app code or an unused recovery code."""
+    u = c.execute("select totp_secret_enc, totp_last_step, coalesce(totp_recovery, '{}') as recovery from users where id=%s for update", (user_id,)).fetchone()
+    if not u["totp_secret_enc"]:
+        return
+    if not (code or "").strip():
+        raise ApiError(401, "totp_required", "Enter the code from your authenticator app.")
+    step = totp.match(tgbots.decrypt(u["totp_secret_enc"]), code, time.time(), u["totp_last_step"])
+    if step is not None:
+        c.execute("update users set totp_last_step=%s where id=%s", (step, user_id))
+        return
+    h = auth.token_hash(code.strip().lower())
+    if h in u["recovery"]:
+        c.execute("update users set totp_recovery=array_remove(totp_recovery, %s) where id=%s", (h, user_id))
+        return
+    auth.failed(key, ip, account)
+    raise ApiError(401, "bad_code", "That code is not right.")
+
+
+class Password(BaseModel, extra="forbid"):
+    password: str = Field(min_length=1, max_length=200)
+
+
+class Code(BaseModel, extra="forbid"):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class PasswordCode(Password):
+    code: str = Field(min_length=6, max_length=20)
+
+
+def _check_password(ctx: Ctx, password: str) -> dict:
+    """A stolen session alone must not be able to change two-step sign-in."""
+    key = f"2fa:{ctx.user_id}"
+    if auth.throttled(key):
+        raise ApiError(429, "too_many_attempts", "Too many wrong passwords. Wait a few minutes and try again.")
+    u = ctx.conn.execute("select username, email, password_hash, totp_secret_enc from users where id=%s", (ctx.user_id,)).fetchone()
+    if not auth.verify_password(password, u["password_hash"]):
+        auth.failed(key)
+        raise ApiError(403, "bad_credentials", "Password is wrong.")
+    auth.cleared(key)
+    return u
+
+
+@r.get("/me/2fa")
+def two_factor_state(ctx: Ctx = Depends(read_ctx)):
+    u = ctx.conn.execute("select totp_secret_enc is not null as enabled, coalesce(array_length(totp_recovery, 1), 0) as recovery_left from users where id=%s", (ctx.user_id,)).fetchone()
+    return reply(ctx, u)
+
+
+@r.post("/me/2fa/setup")
+def two_factor_setup(body: Password, ctx: Ctx = Depends(write_ctx)):
+    u = _check_password(ctx, body.password)
+    if u["totp_secret_enc"]:
+        raise ApiError(409, "already_on", "Two-step sign-in is already on. Switch it off first.")
+    secret = totp.new_secret()
+    ctx.conn.execute("update users set totp_pending_enc=%s where id=%s", (tgbots.encrypt(secret), ctx.user_id))
+    return reply(ctx, {"secret": secret, "svg": duitnow.svg(totp.uri(secret, u["username"] or u["email"] or "account"))})
+
+
+@r.post("/me/2fa/enable")
+def two_factor_enable(body: Code, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """Prove the app has the secret, then switch on. Returns recovery codes once; other devices and the API token are signed out."""
+    key = f"2fa:{ctx.user_id}"
+    if auth.throttled(key):
+        raise ApiError(429, "too_many_attempts", "Too many wrong codes. Wait a few minutes and try again.")
+    u = ctx.conn.execute("select totp_pending_enc from users where id=%s for update", (ctx.user_id,)).fetchone()
+    if not u["totp_pending_enc"]:
+        raise ApiError(409, "not_set_up", "Start the set-up first.")
+    step = totp.match(tgbots.decrypt(u["totp_pending_enc"]), body.code, time.time())
+    if step is None:
+        auth.failed(key)
+        raise ApiError(403, "bad_code", "That code is not right. Check the time on your phone.")
+    codes = [secrets.token_hex(5) for _ in range(8)]
+    ctx.conn.execute("update users set totp_secret_enc=totp_pending_enc, totp_pending_enc=null, totp_last_step=%s, totp_recovery=%s where id=%s",
+                     (step, [auth.token_hash(x) for x in codes], ctx.user_id))
+    auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))
+    audit(ctx, "users", ctx.user_id, "two-step sign-in switched on")
+    return reply(ctx, {"recovery_codes": codes})
+
+
+OFF = "update users set totp_secret_enc=null, totp_pending_enc=null, totp_last_step=null, totp_recovery=null where id=%s and tenant_id=%s returning id"
+
+
+@r.post("/me/2fa/disable")
+def two_factor_disable(body: PasswordCode, request: Request, ctx: Ctx = Depends(write_ctx)):
+    _check_password(ctx, body.password)
+    second_step(ctx.conn, ctx.user_id, body.code, f"2fa:{ctx.user_id}", auth.client_ip(request))
+    ctx.conn.execute(OFF, (ctx.user_id, ctx.tenant_id))
+    audit(ctx, "users", ctx.user_id, "two-step sign-in switched off")
+    return reply(ctx, {"enabled": False})
+
+
+@r.delete("/users/{uid}/2fa")
+def two_factor_reset(uid: UUID, ctx: Ctx = Depends(write_ctx)):
+    """The owner's way out for a staff member who lost their phone and recovery codes."""
+    require_owner(ctx)
+    if uid == ctx.user_id:
+        raise ApiError(409, "use_own", "Switch your own off from the Account page, with your password and a code.")
+    if not ctx.conn.execute(OFF, (uid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "user not found")
+    auth.revoke_credentials(ctx.conn, uid)
+    audit(ctx, "users", uid, "two-step sign-in reset by the owner")
+    return reply(ctx, {"enabled": False})

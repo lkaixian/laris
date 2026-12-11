@@ -1,0 +1,937 @@
+//! The generic renderer: tables, record details and action forms, driven by `screens.rs`.
+
+use crate::api::{self, Body, Client, Load, Reply};
+use crate::i18n::{self, label, t};
+use crate::screens::{Action, Sub};
+use eframe::egui;
+use serde_json::{Map, Value};
+
+/// Rows drawn at once. ponytail: no virtual scrolling; use the search box or filters past this.
+const MAX_ROWS: usize = 500;
+
+// ------------------------------------------------------------------ who may do what
+
+/// "" = anyone; "owner"; a permission key; `a+b` needs both; `a|b` needs one.
+pub fn allowed(me: &Value, perm: &str) -> bool {
+    let has = |k: &str| match k {
+        "" => true,
+        "owner" => me["role"] == "owner",
+        k => me["permissions"].as_array().is_some_and(|p| p.iter().any(|x| x == k)),
+    };
+    perm.split('|').any(|any| any.split('+').all(has))
+}
+
+/// A value as the text used in conditions, paths and form fields.
+pub fn plain(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a.iter().map(plain).collect::<Vec<_>>().join(", "),
+        Value::Object(o) => o.get("id").map(plain).unwrap_or_default(),
+        v => v.to_string(),
+    }
+}
+
+/// `status=draft|approved&direction=out`. A row without the key does not match.
+pub fn matches(when: &str, row: &Value) -> bool {
+    when.split('&').filter(|c| !c.is_empty()).all(|c| {
+        let (k, want) = c.split_once('=').unwrap_or((c, ""));
+        row.get(k).is_some_and(|v| want.split('|').any(|w| plain(v) == w))
+    })
+}
+
+/// Fill `{x}` from the row and `{p.x}` from the parent. None when a value is missing.
+pub fn fill(path: &str, row: &Value, parent: &Value) -> Option<String> {
+    substitute(path, row, parent, api::encode)
+}
+
+fn substitute(path: &str, row: &Value, parent: &Value, escape: fn(&str) -> String) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = path;
+    while let Some((head, tail)) = rest.split_once('{') {
+        let (name, after) = tail.split_once('}')?;
+        let v = match name.strip_prefix("p.") {
+            Some(k) => parent.get(k),
+            None => row.get(name),
+        };
+        let v = plain(v?);
+        if v.is_empty() {
+            return None;
+        }
+        out.push_str(head);
+        out.push_str(&escape(&v));
+        rest = after;
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
+pub fn offered(a: &Action, me: &Value, row: &Value, parent: &Value) -> bool {
+    allowed(me, a.perm) && matches(a.when, row) && fill(a.path, row, parent).is_some()
+}
+
+// ------------------------------------------------------------------ field specs
+
+#[derive(Debug, Default, Clone)]
+pub struct Field {
+    pub key: &'static str,
+    pub required: bool,
+    pub kind: &'static str,
+    pub options: Vec<&'static str>,
+    pub default: &'static str,
+    pub source: &'static str,
+    pub source_rows: &'static str,
+    pub value_key: &'static str,
+    pub label_key: &'static str,
+}
+
+pub fn parse_fields(spec: &'static str) -> Vec<Field> {
+    spec.split_whitespace()
+        .map(|token| {
+            let mut f = Field {
+                value_key: "id",
+                label_key: "name",
+                ..Default::default()
+            };
+            let (head, source) = token.split_once('>').unwrap_or((token, ""));
+            if !source.is_empty() {
+                let (source, keys) = source.split_once('@').unwrap_or((source, ""));
+                if let Some((v, l)) = keys.split_once(',') {
+                    (f.value_key, f.label_key) = (v, l);
+                }
+                (f.source, f.source_rows) = source.split_once('#').unwrap_or((source, ""));
+            }
+            let (head, default) = head.split_once('~').unwrap_or((head, ""));
+            let (head, options) = head.split_once('=').unwrap_or((head, ""));
+            let (key, kind) = head.split_once(':').unwrap_or((head, ""));
+            f.default = default;
+            f.options = options.split('|').filter(|o| !o.is_empty()).collect();
+            f.kind = kind;
+            f.required = key.ends_with('*');
+            f.key = key.trim_end_matches('*');
+            f
+        })
+        .collect()
+}
+
+/// (year, month, day, hour, minute) of a Unix time in Malaysia (UTC+8).
+fn civil(unix: i64) -> (i64, i64, i64, i64, i64) {
+    let s = unix + 8 * 3600;
+    let (days, secs) = (s.div_euclid(86400), s.rem_euclid(86400));
+    // Howard Hinnant's civil_from_days
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, d, secs / 3600, secs % 3600 / 60)
+}
+
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = y - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+}
+
+/// An ISO timestamp with a zone, shown in Malaysian time. Anything else is returned as it is.
+pub fn local_time(s: &str) -> String {
+    let parse = || -> Option<String> {
+        let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+        if s.get(10..11)? != "T" {
+            return None;
+        }
+        let tail = s.get(19..)?;
+        let offset = if tail.ends_with('Z') {
+            0
+        } else {
+            let at = tail.rfind(['+', '-'])?;
+            let z = &tail[at..];
+            let secs = z.get(1..3)?.parse::<i64>().ok()? * 3600 + z.get(4..6)?.parse::<i64>().ok()? * 60;
+            if z.starts_with('-') {
+                -secs
+            } else {
+                secs
+            }
+        };
+        let unix = days_from_civil(n(0, 4)?, n(5, 7)?, n(8, 10)?) * 86400 + n(11, 13)? * 3600 + n(14, 16)? * 60 - offset;
+        let (y, m, d, h, min) = civil(unix);
+        Some(format!("{y:04}-{m:02}-{d:02} {h:02}:{min:02}"))
+    };
+    parse().unwrap_or_else(|| s.to_string())
+}
+
+pub fn today() -> String {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let (y, m, d, ..) = civil(unix);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+pub fn default_value(f: &Field) -> String {
+    match f.default {
+        "today" => today(),
+        "month" => format!("{}01", &today()[..8]),
+        v => v.to_string(),
+    }
+}
+
+/// The request for an action: path (with query for downloads) and body.
+/// `files` holds the chosen file for each `file` field.
+pub fn build(
+    a: &Action,
+    fields: &[Field],
+    values: &[String],
+    original: &[String],
+    files: &[Option<(String, Vec<u8>)>],
+    row: &Value,
+    parent: &Value,
+) -> Result<(String, Body), String> {
+    let mut path = fill(a.path, row, parent).ok_or_else(|| t(("Something is missing on this record.", "Ada maklumat yang tiada pada rekod ini.")).to_string())?;
+    let multipart = fields.iter().any(|f| f.kind == "file");
+    let mut json = Map::new();
+    let mut parts: Vec<(String, Option<String>, Vec<u8>)> = Vec::new();
+    for (i, f) in fields.iter().enumerate() {
+        let value = if f.kind == "const" {
+            substitute(f.default, row, parent, str::to_string).unwrap_or_default()
+        } else {
+            values[i].trim().to_string()
+        };
+        let value = if f.kind == "pw" { values[i].clone() } else { value };
+        let empty = value.is_empty() && files[i].is_none();
+        if f.required && empty {
+            return Err(format!("{}: {}", label(f.key), t(("required", "diperlukan"))));
+        }
+        // an edit leaves untouched fields alone (a PUT replaces, so it sends them all)
+        if a.edit && a.method != "PUT" && f.kind != "const" && value == original[i] {
+            continue;
+        }
+        if f.kind == "file" {
+            if let Some((name, bytes)) = &files[i] {
+                parts.push((f.key.into(), Some(name.clone()), bytes.clone()));
+            }
+            continue;
+        }
+        if empty {
+            if a.edit && !original[i].is_empty() {
+                json.insert(f.key.into(), Value::Null);
+            }
+            continue;
+        }
+        let list = || value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect::<Vec<_>>();
+        let v = match f.kind {
+            "bool" => Value::Bool(value == "true"),
+            "list" | "multi" => Value::from(list()),
+            k if k.starts_with("rows(") => {
+                let names: Vec<&str> = k[5..].trim_end_matches(')').split(',').collect();
+                let rows: Vec<Value> = value
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .map(|line| {
+                        let cells = line.split('|').map(str::trim);
+                        Value::Object(
+                            names
+                                .iter()
+                                .zip(cells)
+                                .filter(|(_, c)| !c.is_empty())
+                                .map(|(n, c)| (n.to_string(), Value::from(c)))
+                                .collect(),
+                        )
+                    })
+                    .collect();
+                // price tiers go as pairs, everything else as objects
+                if names == ["min_packs", "price"] {
+                    Value::from(rows.iter().map(|r| Value::from(vec![r["min_packs"].clone(), r["price"].clone()])).collect::<Vec<_>>())
+                } else {
+                    Value::from(rows)
+                }
+            }
+            _ => Value::from(value.clone()),
+        };
+        if multipart {
+            match v {
+                Value::Array(items) => parts.extend(items.iter().map(|x| (f.key.to_string(), None, plain(x).into_bytes()))),
+                v => parts.push((f.key.into(), None, plain(&v).into_bytes())),
+            }
+        } else {
+            json.insert(f.key.into(), v);
+        }
+    }
+    if a.method == "FILE" || a.method == "GET" {
+        for (k, v) in &json {
+            path.push(if path.contains('?') { '&' } else { '?' });
+            path.push_str(&format!("{k}={}", api::encode(&plain(v))));
+        }
+        return Ok((path, Body::None));
+    }
+    let body = if multipart {
+        Body::Multipart(parts)
+    } else if a.method == "DELETE" || fields.is_empty() {
+        Body::None
+    } else {
+        Body::Json(Value::Object(json))
+    };
+    Ok((path, body))
+}
+
+// ------------------------------------------------------------------ showing values
+
+fn grouped(s: &str) -> Option<String> {
+    let (sign, s) = s.strip_prefix('-').map_or(("", s), |r| ("-", r));
+    let (int, frac) = s.split_once('.').unwrap_or((s, ""));
+    if int.is_empty() || !int.bytes().chain(frac.bytes()).all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let mut frac = frac.trim_end_matches('0').to_string();
+    while frac.len() < 2 {
+        frac.push('0');
+    }
+    let mut out = String::new();
+    for (i, c) in int.chars().enumerate() {
+        if i > 0 && (int.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    Some(format!("{sign}{out}.{frac}"))
+}
+
+fn is_money(key: &str) -> bool {
+    const WORDS: &[&str] = &[
+        "amount",
+        "total",
+        "price",
+        "cost",
+        "balance",
+        "value",
+        "outstanding",
+        "sales",
+        "gross",
+        "net",
+        "money_in",
+        "money_out",
+        "revenue",
+        "profit",
+        "subtotal",
+        "paid",
+        "margin_delta",
+        "credit_limit",
+        "running",
+        "goods",
+        "left_over",
+        "owed",
+        "cash_on_hand",
+        "current",
+    ];
+    !key.ends_with("pct") && !key.ends_with("_id") && WORDS.iter().any(|w| key == *w || key.ends_with(&format!("_{w}")) || key.starts_with(&format!("{w}_")))
+}
+
+pub fn show(key: &str, v: &Value) -> String {
+    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing"];
+    match v {
+        Value::Null => "-".into(),
+        Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) if s.is_empty() => "-".into(),
+        Value::String(s) if is_money(key) => grouped(s).unwrap_or_else(|| local_time(s)),
+        Value::String(s) if WORDS.contains(&key) => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
+        Value::String(s) => local_time(s),
+        Value::Array(a) if a.iter().all(|x| !x.is_object() && !x.is_array()) => {
+            if a.is_empty() {
+                "-".into()
+            } else {
+                a.iter().map(|x| show(key, x)).collect::<Vec<_>>().join(", ")
+            }
+        }
+        Value::Array(a) => format!("{} {}", a.len(), t(("entries", "entri"))),
+        Value::Object(o) => match o.get("name") {
+            Some(n) => show("name", n),
+            None => o
+                .iter()
+                .filter(|(k, v)| !hidden(k) && !v.is_null())
+                .map(|(k, v)| format!("{}: {}", label(k), show(k, v)))
+                .collect::<Vec<_>>()
+                .join(", "),
+        },
+    }
+}
+
+fn hidden(key: &str) -> bool {
+    key == "id" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "sparkline", "radar", "bbox", "has_mark", "idempotency_key"].contains(&key)
+}
+
+fn short(s: String) -> String {
+    let one = s.replace(['\n', '\r'], " ");
+    match one.char_indices().nth(80) {
+        Some((i, _)) => format!("{}...", &one[..i]),
+        None => one,
+    }
+}
+
+/// Declared columns that some row actually has (cost fields may be absent); otherwise whatever the rows hold.
+pub fn columns(rows: &[Value], cols: &str) -> Vec<String> {
+    let has = |c: &str| rows.iter().any(|r| r.get(c).is_some());
+    let mut out: Vec<String> = cols.split_whitespace().filter(|c| has(c)).map(str::to_string).collect();
+    if out.is_empty() {
+        for r in rows.iter().take(20) {
+            if let Some(o) = r.as_object() {
+                for k in o.keys() {
+                    if !hidden(k) && !out.iter().any(|x| x == k) {
+                        out.push(k.clone());
+                    }
+                }
+            }
+        }
+        out.truncate(8);
+    }
+    out
+}
+
+/// A button was pressed on a row.
+pub struct Click {
+    pub action: &'static Action,
+    pub row: Value,
+    pub parent: Value,
+}
+
+/// Rows with their cells and any row buttons. Returns the index of a row the person picked.
+#[allow(clippy::too_many_arguments)]
+pub fn table(
+    ui: &mut egui::Ui,
+    id: &str,
+    rows: &[Value],
+    cols: &str,
+    search: &str,
+    selected: Option<&Value>,
+    actions: &'static [Action],
+    me: &Value,
+    parent: &Value,
+    clicks: &mut Vec<Click>,
+) -> Option<usize> {
+    if rows.is_empty() {
+        ui.weak(t(("Nothing here yet.", "Belum ada apa-apa.")));
+        return None;
+    }
+    let cols = columns(rows, cols);
+    let needle = search.to_lowercase();
+    let mut picked = None;
+    let mut drawn = 0;
+    egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
+        egui::Grid::new(id).striped(true).num_columns(cols.len() + usize::from(!actions.is_empty())).show(ui, |ui| {
+            for c in &cols {
+                ui.strong(label(c));
+            }
+            ui.end_row();
+            for (i, row) in rows.iter().enumerate() {
+                if drawn >= MAX_ROWS {
+                    break;
+                }
+                if !needle.is_empty() && !row.to_string().to_lowercase().contains(&needle) {
+                    continue;
+                }
+                drawn += 1;
+                for (n, c) in cols.iter().enumerate() {
+                    let text = short(show(c, row.get(c).unwrap_or(&Value::Null)));
+                    if n == 0 {
+                        let chosen = selected.is_some_and(|s| same(s, row));
+                        if ui.selectable_label(chosen, text).clicked() {
+                            picked = Some(i);
+                        }
+                    } else {
+                        ui.label(text);
+                    }
+                }
+                if !actions.is_empty() {
+                    ui.horizontal(|ui| {
+                        for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
+                            if ui.small_button(t(a.label)).clicked() {
+                                clicks.push(Click {
+                                    action: a,
+                                    row: row.clone(),
+                                    parent: parent.clone(),
+                                });
+                            }
+                        }
+                    });
+                }
+                ui.end_row();
+            }
+        });
+    });
+    if drawn >= MAX_ROWS {
+        ui.weak(t((
+            "Only the first 500 rows are shown. Use search to narrow the list.",
+            "Hanya 500 baris pertama dipaparkan. Guna carian.",
+        )));
+    }
+    picked
+}
+
+pub fn same(a: &Value, b: &Value) -> bool {
+    match (a.get("id"), b.get("id")) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Any JSON object or list, readable. Keys the server did not send are simply not there.
+pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
+    match v {
+        Value::Object(o) => {
+            egui::Grid::new((id, "kv")).num_columns(2).striped(true).show(ui, |ui| {
+                for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && !nested(v)) {
+                    ui.strong(label(k));
+                    ui.add(egui::Label::new(show(k, v)).wrap());
+                    ui.end_row();
+                }
+            });
+            for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && nested(v)) {
+                egui::CollapsingHeader::new(label(k))
+                    .id_salt((id, k))
+                    .default_open(true)
+                    .show(ui, |ui| value(ui, &format!("{id}.{k}"), v));
+            }
+        }
+        Value::Array(a) if a.iter().any(Value::is_object) => {
+            let cols = columns(a, "");
+            egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
+                egui::Grid::new((id, "list")).striped(true).num_columns(cols.len()).show(ui, |ui| {
+                    for c in &cols {
+                        ui.strong(label(c));
+                    }
+                    ui.end_row();
+                    for row in a.iter().take(MAX_ROWS) {
+                        for c in &cols {
+                            ui.label(short(show(c, row.get(c).unwrap_or(&Value::Null))));
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+        }
+        v => {
+            ui.label(show("", v));
+        }
+    }
+}
+
+fn nested(v: &Value) -> bool {
+    match v {
+        Value::Object(o) => !o.is_empty() && !o.contains_key("name"),
+        Value::Array(a) => a.iter().any(|x| x.is_object() || x.is_array()),
+        _ => false,
+    }
+}
+
+pub fn error_line(ui: &mut egui::Ui, e: &api::ApiError) {
+    ui.colored_label(ui.visuals().error_fg_color, e.text());
+}
+
+/// Spinner, error or content.
+pub fn loaded(ui: &mut egui::Ui, load: &Load<Value>, add: impl FnOnce(&mut egui::Ui, &Value)) {
+    match &load.val {
+        Some(Ok(v)) => add(ui, v),
+        Some(Err(e)) => error_line(ui, e),
+        None => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(t(("Loading...", "Memuatkan...")));
+            });
+        }
+    }
+}
+
+// ------------------------------------------------------------------ tables under a record
+
+pub struct Subs {
+    list: Vec<(&'static Sub, Option<Load<Value>>)>,
+}
+
+impl Subs {
+    pub fn load(ctx: &egui::Context, client: &Client, me: &Value, subs: &'static [Sub], row: &Value) -> Self {
+        let list = subs
+            .iter()
+            .filter(|s| allowed(me, s.perm))
+            .map(|s| {
+                let load = (!s.get.is_empty()).then(|| fill(s.get, row, &Value::Null).map(|p| api::get(ctx, client, p))).flatten();
+                (s, load)
+            })
+            .collect();
+        Subs { list }
+    }
+
+    pub fn poll(&mut self) {
+        for (_, l) in &mut self.list {
+            if let Some(l) = l {
+                l.poll();
+            }
+        }
+    }
+
+    /// `record` is the merged row; lists without their own GET are read from it.
+    pub fn show(&self, ui: &mut egui::Ui, me: &Value, record: &Value, clicks: &mut Vec<Click>) {
+        for (i, (sub, load)) in self.list.iter().enumerate() {
+            let title = t(sub.title);
+            let id = format!("sub{i}{title}");
+            let mut body = |ui: &mut egui::Ui, v: &Value| {
+                let v = if sub.rows.is_empty() || sub.rows == "." {
+                    v
+                } else {
+                    v.get(sub.rows).unwrap_or(&Value::Null)
+                };
+                match v.as_array() {
+                    Some(rows) if sub.rows != "." => {
+                        table(ui, &id, rows, sub.cols, "", None, sub.actions, me, record, clicks);
+                    }
+                    _ => value(ui, &id, v),
+                }
+            };
+            ui.add_space(8.0);
+            egui::CollapsingHeader::new(title).id_salt(&id).default_open(true).show(ui, |ui| match load {
+                Some(l) => loaded(ui, l, body),
+                None if sub.get.is_empty() => body(ui, record),
+                None => {
+                    ui.weak("-");
+                }
+            });
+        }
+    }
+}
+
+// ------------------------------------------------------------------ action forms
+
+pub struct Form {
+    pub action: &'static Action,
+    row: Value,
+    parent: Value,
+    fields: Vec<Field>,
+    values: Vec<String>,
+    original: Vec<String>,
+    sources: Vec<Load<Value>>,
+    submit: Load<Reply>,
+    error: String,
+    /// Nothing to ask: send at once.
+    auto: bool,
+}
+
+pub enum FormResult {
+    Open,
+    Closed,
+    Done(Reply),
+}
+
+fn key_now() -> String {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    format!("desktop-{nanos:x}")
+}
+
+impl Form {
+    pub fn open(ctx: &egui::Context, client: &Client, click: Click) -> Self {
+        let Click { action, row, parent } = click;
+        let fields = parse_fields(action.fields);
+        let values: Vec<String> = fields
+            .iter()
+            .map(|f| match row.get(f.key) {
+                _ if f.kind == "key" => key_now(),
+                Some(v) if action.edit => plain(v),
+                // a job carries `assignee: {id, name}` while the form field is `assignee_id`
+                None if action.edit && f.key.ends_with("_id") => row.get(f.key.trim_end_matches("_id")).map(plain).unwrap_or_default(),
+                // a tick box always says yes or no, except where an edit leaves it alone
+                _ if f.kind == "bool" && !action.edit && f.default.is_empty() => "false".into(),
+                _ => default_value(f),
+            })
+            .collect();
+        let sources = fields
+            .iter()
+            .map(|f| match fill(f.source, &row, &parent) {
+                Some(p) if !f.source.is_empty() => api::get(ctx, client, p),
+                _ => Load::default(),
+            })
+            .collect();
+        let auto = !action.confirm && fields.iter().all(|f| f.kind == "const" || f.kind == "key");
+        Form {
+            action,
+            original: values.clone(),
+            values,
+            sources,
+            fields,
+            row,
+            parent,
+            submit: Load::default(),
+            error: String::new(),
+            auto,
+        }
+    }
+
+    fn send(&mut self, ctx: &egui::Context, client: &Client) {
+        let mut files = Vec::new();
+        for (f, v) in self.fields.iter().zip(&self.values) {
+            if f.kind != "file" || v.is_empty() {
+                files.push(None);
+                continue;
+            }
+            let path = std::path::Path::new(v);
+            let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
+            // the server's largest limit is 10 MB: stop early instead of reading something huge
+            let read = std::fs::metadata(path).and_then(|m| {
+                if m.len() > 12 * 1024 * 1024 {
+                    Err(std::io::Error::other("file over 12 MB"))
+                } else {
+                    std::fs::read(path)
+                }
+            });
+            match read {
+                Ok(bytes) => files.push(Some((name, bytes))),
+                Err(e) => {
+                    self.error = e.to_string();
+                    return;
+                }
+            }
+        }
+        match build(self.action, &self.fields, &self.values, &self.original, &files, &self.row, &self.parent) {
+            Ok((path, body)) => {
+                self.error.clear();
+                let method = if self.action.method == "FILE" { "GET" } else { self.action.method };
+                let c = client.clone();
+                self.submit = Load::start(ctx, move || c.call(method, &path, body));
+            }
+            Err(e) => self.error = e,
+        }
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context, client: &Client) -> FormResult {
+        for s in &mut self.sources {
+            s.poll();
+        }
+        if self.submit.poll() {
+            match self.submit.val.take() {
+                Some(Ok(r)) => return FormResult::Done(r),
+                Some(Err(e)) => self.error = e.text(),
+                None => {}
+            }
+        }
+        if self.auto {
+            self.auto = false;
+            self.send(ctx, client);
+        }
+        let mut result = FormResult::Open;
+        let busy = self.submit.busy();
+        let modal = egui::Modal::new(egui::Id::unique("action-form")).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.heading(t(self.action.label));
+            if self.action.confirm {
+                ui.label(t((
+                    "Please check, then confirm. This may not be undone.",
+                    "Sila semak, kemudian sahkan. Ini mungkin tidak boleh dibatalkan.",
+                )));
+            }
+            egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
+                ui.add_enabled_ui(!busy, |ui| self.inputs(ui));
+            });
+            if !self.error.is_empty() {
+                ui.colored_label(ui.visuals().error_fg_color, &self.error);
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                let ok = if self.action.confirm { ("Confirm", "Sahkan") } else { ("OK", "OK") };
+                if ui.add_enabled(!busy, egui::Button::new(t(ok))).clicked() {
+                    self.send(ctx, client);
+                }
+                if ui.button(t(("Cancel", "Batal"))).clicked() {
+                    result = FormResult::Closed;
+                }
+                if busy {
+                    ui.spinner();
+                }
+            });
+        });
+        // Escape closes; a stray click outside must not throw typed text away
+        if modal.is_top_modal && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            result = FormResult::Closed;
+        }
+        result
+    }
+
+    fn inputs(&mut self, ui: &mut egui::Ui) {
+        for (i, f) in self.fields.iter().enumerate() {
+            if f.kind == "const" || f.kind == "key" {
+                continue;
+            }
+            let value = &mut self.values[i];
+            let name = format!("{}{}", label(f.key), if f.required { " *" } else { "" });
+            if f.kind == "bool" {
+                let mut on = value == "true";
+                if ui.checkbox(&mut on, name).changed() {
+                    *value = if on { "true".into() } else { "false".into() };
+                }
+                continue;
+            }
+            let shown = ui.label(name).id;
+            let choices: Vec<(String, String)> = if !f.options.is_empty() {
+                f.options
+                    .iter()
+                    .map(|o| (o.to_string(), i18n::status(o).map_or_else(|| o.to_string(), str::to_string)))
+                    .collect()
+            } else {
+                match &self.sources[i].val {
+                    Some(Ok(v)) => {
+                        let rows = if f.source_rows.is_empty() { v } else { &v[f.source_rows] };
+                        rows.as_array()
+                            .map(|a| a.iter().map(|r| (plain(&r[f.value_key]), show(f.label_key, &r[f.label_key]))).collect())
+                            .unwrap_or_default()
+                    }
+                    Some(Err(e)) => {
+                        error_line(ui, e);
+                        Vec::new()
+                    }
+                    None => Vec::new(),
+                }
+            };
+            if self.sources[i].busy() {
+                ui.spinner();
+            }
+            if f.kind == "multi" {
+                let mut chosen: Vec<String> = value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
+                egui::ScrollArea::vertical().id_salt(f.key).max_height(140.0).show(ui, |ui| {
+                    for (v, text) in &choices {
+                        let mut on = chosen.contains(v);
+                        if ui.checkbox(&mut on, text).changed() {
+                            if on {
+                                chosen.push(v.clone());
+                            } else {
+                                chosen.retain(|x| x != v);
+                            }
+                            *value = chosen.join(", ");
+                        }
+                    }
+                });
+            } else if !f.options.is_empty() || !f.source.is_empty() {
+                let current = choices.iter().find(|c| c.0 == *value).map_or_else(|| value.clone(), |c| c.1.clone());
+                egui::ComboBox::from_id_salt(f.key).width(420.0).selected_text(current).show_ui(ui, |ui| {
+                    if !f.required {
+                        ui.selectable_value(value, String::new(), "-");
+                    }
+                    for (v, text) in &choices {
+                        ui.selectable_value(value, v.clone(), text);
+                    }
+                });
+            } else if f.kind == "file" {
+                ui.horizontal(|ui| {
+                    if ui.button(t(("Choose file...", "Pilih fail..."))).clicked() {
+                        if let Some(p) = rfd::FileDialog::new().pick_file() {
+                            *value = p.display().to_string();
+                        }
+                    }
+                    if !value.is_empty() && ui.small_button(t(("Clear", "Kosongkan"))).clicked() {
+                        value.clear();
+                    }
+                });
+                ui.weak(value.as_str());
+            } else if f.kind == "long" || f.kind.starts_with("rows(") {
+                if let Some(cols) = f.kind.strip_prefix("rows(") {
+                    let names: Vec<String> = cols.trim_end_matches(')').split(',').map(label).collect();
+                    ui.weak(format!("{}: {}", t(("One per line", "Satu setiap baris")), names.join(" | ")));
+                }
+                ui.add(egui::TextEdit::multiline(value).desired_rows(3).desired_width(f32::INFINITY)).labelled_by(shown);
+            } else {
+                let mut edit = egui::TextEdit::singleline(value).password(f.kind == "pw").desired_width(f32::INFINITY);
+                if f.kind == "date" {
+                    edit = edit.hint_text("YYYY-MM-DD");
+                }
+                ui.add(edit).labelled_by(shown);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn permissions_and_conditions() {
+        let staff = json!({"role": "staff", "permissions": ["view_costs", "manage_contacts"]});
+        assert!(allowed(&staff, ""));
+        assert!(allowed(&staff, "view_costs|manage_contracts"));
+        assert!(!allowed(&staff, "view_revenue+view_costs"));
+        assert!(!allowed(&staff, "owner"));
+        assert!(!allowed(&Value::Null, "view_costs"));
+        let row = json!({"status": "draft", "direction": "out", "is_header": false});
+        assert!(matches("status=draft|approved&direction=out", &row));
+        assert!(matches("is_header=false", &row));
+        assert!(!matches("status=sent", &row));
+        assert!(!matches("missing=1", &row));
+        assert_eq!(fill("/a/{p.id}/b/{id}", &json!({"id": "x/y"}), &json!({"id": 7})).unwrap(), "/a/7/b/x%2Fy");
+        assert!(fill("/a/{id}", &json!({}), &Value::Null).is_none());
+        assert_eq!(substitute("{name}", &json!({"name": "Big signs"}), &Value::Null, str::to_string).unwrap(), "Big signs");
+    }
+
+    #[test]
+    fn field_spec() {
+        let f = parse_fields("a* b:long c=x|y~y d*:multi>/api/roles#catalog@key,label e:date~today g>/api/contacts?role=customer");
+        assert!(f[0].required && f[0].key == "a" && f[0].kind.is_empty());
+        assert_eq!((f[1].kind, f[2].options.len(), f[2].default), ("long", 2, "y"));
+        assert_eq!((f[3].source, f[3].source_rows, f[3].value_key, f[3].label_key), ("/api/roles", "catalog", "key", "label"));
+        assert_eq!(default_value(&f[4]).len(), 10);
+        assert_eq!((f[5].source, f[5].value_key), ("/api/contacts?role=customer", "id"));
+    }
+
+    fn body(a: Action, values: &[&str], original: &[&str], row: Value) -> (String, Value) {
+        let fields = parse_fields(a.fields);
+        let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (path, b) = build(&a, &fields, &own(values), &own(original), &vec![None; fields.len()], &row, &Value::Null).unwrap();
+        (path, if let Body::Json(v) = b { v } else { Value::Null })
+    }
+
+    fn action(method: &'static str, fields: &'static str, edit: bool) -> Action {
+        Action {
+            label: ("", ""),
+            method,
+            path: "/api/x/{id}",
+            fields,
+            perm: "",
+            when: "",
+            confirm: false,
+            edit,
+        }
+    }
+
+    #[test]
+    fn requests() {
+        let row = json!({"id": "1"});
+        let (_, b) = body(action("POST", "name notes", true), &["same", ""], &["same", "old"], row.clone());
+        assert_eq!(b, json!({"notes": null}), "an edit sends only what changed");
+        let (_, b) = body(action("PUT", "name notes", true), &["same", "n"], &["same", "n"], row.clone());
+        assert_eq!(b, json!({"name": "same", "notes": "n"}));
+        let (_, b) = body(
+            action("POST", "to:const~sent on:bool ids:list lines:rows(description,qty) q:const~{id}", false),
+            &["", "true", "a, b", "Banner | 2\n\nCard|", ""],
+            &["", "", "", "", ""],
+            row.clone(),
+        );
+        assert_eq!(
+            b,
+            json!({"to": "sent", "on": true, "ids": ["a", "b"], "lines": [{"description": "Banner", "qty": "2"}, {"description": "Card"}], "q": "1"})
+        );
+        let (path, _) = body(action("FILE", "format:const~pdf q", false), &["", "a b"], &["", ""], row.clone());
+        assert_eq!(path, "/api/x/1?format=pdf&q=a%20b");
+        let a = action("POST", "reason*", false);
+        assert!(build(&a, &parse_fields(a.fields), &[String::new()], &[String::new()], &[None], &row, &Value::Null).is_err());
+    }
+
+    #[test]
+    fn display() {
+        assert_eq!(show("total", &json!("1234567.5000")), "1,234,567.50");
+        assert_eq!(show("unit_price", &json!("0.1250")), "0.125");
+        assert_eq!(show("doc_no", &json!("12345")), "12345");
+        assert_eq!(local_time("2026-12-31T20:30:00+00:00"), "2027-01-01 04:30");
+        assert_eq!(local_time("2026-03-01T00:00:00.123456+08:00"), "2026-03-01 00:00");
+        assert_eq!(local_time("2026-03-01"), "2026-03-01");
+        // cost columns that the server withheld are not drawn
+        assert_eq!(columns(&[json!({"name": "a"})], "name unit_cost"), vec!["name"]);
+    }
+}

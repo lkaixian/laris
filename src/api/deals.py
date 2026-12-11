@@ -15,7 +15,7 @@ from .deps import Ctx, Jsonb, audit, read_ctx, reply, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
 COLS = ("id, kind, doc_no, status, deal_id, parent_id, job_id, quote_id, party_id, ref, lines, discount_pct, sst_rate, round5, subtotal, discount, sst, "
-        "rounding, total, note, void_reason, created_at")
+        "rounding, total, note, void_reason, created_at, expected_on, supplier_confirmed_at, supplier_date, supplier_note")
 
 
 class Line(BaseModel, extra="forbid"):
@@ -167,6 +167,7 @@ def receiving(ctx: Ctx, spo: dict) -> list[dict]:
 class Arrived(BaseModel, extra="forbid"):
     no: int = Field(ge=1, le=chain.MAX_LINES)  # the supplier PO's line number, from 1
     qty: Decimal = Field(lt=chain.MAX_QTY)
+    defective: Decimal = Field(Decimal(0), ge=0, lt=chain.MAX_QTY)  # of `qty`, how much came damaged or wrong: received, but not put into stock
 
 
 class Receive(BaseModel, extra="forbid"):
@@ -186,8 +187,16 @@ def receive(doc_id: UUID, body: Receive, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(409, "not_sent", f"this supplier PO is {spo['status']}; goods can be received once it has been sent")
     left = receiving(ctx, spo)
     got = chain.receive_lines(spo["lines"], left, [x.model_dump() for x in body.lines])
+    bad = {x.no: x for x in body.lines if x.defective}
+    if any(x.defective > x.qty for x in bad.values()):
+        raise ApiError(422, "bad_qty", "the damaged quantity cannot be more than what arrived")
     note = make(ctx, "grn", deal_id=spo["deal_id"], parent=spo["id"], job_id=spo["job_id"], party_id=spo["party_id"], lines=got, ref=spo["doc_no"],
                 note=(body.note or "").strip() or None)
+    if bad:  # make() keeps only the usual line fields
+        note["lines"] = [{**ln, "defective": f"{bad[ln['src']].defective.normalize():f}"} if ln["src"] in bad else ln for ln in note["lines"]]
+        ctx.conn.execute("update chain_docs set lines=%s where id=%s", (Jsonb(note["lines"]), note["id"]))
+    from .stock import receive_into_stock  # local: stock imports this module
+    receive_into_stock(ctx, doc_id, note)
     after = chain.receiving(spo["lines"], [n["lines"] for n in ctx.conn.execute("select lines from chain_docs where tenant_id=%s and parent_id=%s and kind='grn'", (ctx.tenant_id, doc_id)).fetchall()])
     status = "received" if all(Decimal(x["left"]) == 0 for x in after) else "partially_received"
     ctx.conn.execute("update chain_docs set status=%s where id=%s", (status, doc_id))

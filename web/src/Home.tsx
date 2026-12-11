@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { can, canOpen } from './api'
+import { api, can, canOpen, canUpload } from './api'
 import type { DocSummary, Me, Settings } from './api'
-import { canUpload } from './Listings'
-import { Async, EmptyState, PageHeader, Status, rm, useFetch } from './ui'
+import { Async, EmptyState, PageHeader, Status, msg, rm, useFetch } from './ui'
+import { useToast } from './Toast'
+import type { Layout } from './bentoLayout'
 import { MoreMenu } from './kit'
 import { CountUp, Metric, Pipeline, Ring, StatRows, Tile, TileHead, TileIcon } from './dash'
 import { Icon } from './icons'
@@ -80,7 +81,7 @@ const S = {
   yes: { en: 'Looks like a yes', ms: 'Nampaknya ya', zh: '看来是同意', ta: 'ஆம் போல் தெரிகிறது' },
   no: { en: 'Looks like a no', ms: 'Nampaknya tidak', zh: '看来是拒绝', ta: 'இல்லை போல் தெரிகிறது' },
   latest: { en: 'Latest documents', ms: 'Dokumen terkini', zh: '最新文档', ta: 'சமீபத்திய ஆவணங்கள்' },
-  openTracker: { en: 'Open tracker', ms: 'Buka penjejak', zh: '打开报价追踪', ta: 'கண்காணிப்பைத் திற' },
+  openTracker: { en: 'Open quotes and documents', ms: 'Buka sebut harga dan dokumen', zh: '打开报价与单据', ta: 'மேற்கோள்களும் ஆவணங்களும் திற' },
   noDocs: { en: 'No documents yet.', ms: 'Belum ada dokumen.', zh: '暂无文档。', ta: 'இன்னும் ஆவணங்கள் இல்லை.' },
   noDocsHint: { en: 'Quotes you upload or send are listed here.', ms: 'Sebut harga yang anda muat naik atau hantar disenaraikan di sini.', zh: '您上传或发送的报价会列在这里。', ta: 'நீங்கள் பதிவேற்றிய அல்லது அனுப்பிய மேற்கோள்கள் இங்கே பட்டியலிடப்படும்.' },
   uploadAQuote: { en: 'Upload a quote', ms: 'Muat naik sebut harga', zh: '上传报价', ta: 'மேற்கோளைப் பதிவேற்று' },
@@ -91,16 +92,16 @@ const S = {
   done2: { en: 'Done', ms: 'Selesai', zh: '已完成', ta: 'முடிந்தது' },
   overdueJobs: { en: 'Overdue jobs', ms: 'Kerja lewat tempoh', zh: '逾期工单', ta: 'காலம் கடந்த வேலைகள்' },
   onTrack: { en: 'On schedule', ms: 'Ikut jadual', zh: '日程', ta: 'அட்டவணை' },
-  openTrack: { en: 'Open Schedule', ms: 'Buka Jadual', zh: '打开日程', ta: 'அட்டவணையைத் திற' },
+  openTrack: { en: 'Open progress and delays', ms: 'Buka kemajuan dan kelewatan', zh: '打开进度与延误', ta: 'முன்னேற்றமும் தாமதமும் திற' },
   overdueItems: { en: 'Overdue items', ms: 'Item lewat tempoh', zh: '逾期项目', ta: 'காலம் கடந்த உருப்படிகள்' },
   waitSupplier: { en: 'Waiting for a supplier', ms: 'Menunggu pembekal', zh: '等待供应商', ta: 'சப்ளையருக்காகக் காத்திருப்பு' },
   waitApproval: { en: 'Quotes waiting for approval', ms: 'Sebut harga menunggu kelulusan', zh: '待批准报价', ta: 'அங்கீகாரத்திற்காகக் காத்திருக்கும் மேற்கோள்கள்' },
   book: { en: 'Contact book', ms: 'Buku kenalan', zh: '通讯录', ta: 'தொடர்பு புத்தகம்' },
-  openContacts: { en: 'Open all contacts', ms: 'Buka semua kenalan', zh: '打开全部联系人', ta: 'எல்லா தொடர்புகளையும் திற' },
+  openContacts: { en: 'Open the address book', ms: 'Buka buku alamat', zh: '打开通讯录', ta: 'முகவரிப் புத்தகத்தைத் திற' },
   customers: { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
   contractors: { en: 'Contractors', ms: 'Kontraktor', zh: '承包商', ta: 'ஒப்பந்ததாரர்கள்' },
   recent: { en: 'Recently active', ms: 'Aktif baru-baru ini', zh: '最近活跃', ta: 'சமீபத்தில் செயலில்' },
-  noContacts: { en: 'Contacts show up here once you exchange documents with them.', ms: 'Kenalan akan muncul di sini selepas anda bertukar dokumen dengan mereka.', zh: '与联系人交换文档后，他们会显示在这里。', ta: 'தொடர்புகளுடன் ஆவணங்களைப் பரிமாறிய பின் அவர்கள் இங்கே தோன்றுவார்கள்.' },
+  noContacts: { en: 'Names appear here once you exchange messages or add them.', ms: 'Nama muncul di sini selepas anda bertukar mesej atau menambahnya.', zh: '互相发过消息或手动添加后，联系人会显示在这里。', ta: 'செய்திகள் பரிமாறியதும் அல்லது சேர்த்ததும் பெயர்கள் இங்கே தெரியும்.' },
 } satisfies Record<string, Text>
 // Contact role from the server, shown in the current language when it is a known one.
 const ROLE: Record<string, Text> = {
@@ -147,7 +148,7 @@ function GetStarted({ d, owner }: { d: Dash; owner: boolean }) {
   return (
     <section aria-labelledby="gs" className="card mb-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="gs" className="text-md font-semibold">{t(S.getStarted)} <span className="text-sm font-normal text-muted">{t({ en: `${n} of ${steps.length} done`, ms: `${n} daripada ${steps.length} selesai`, zh: `已完成 ${n}/${steps.length}`, ta: `${steps.length} இல் ${n} முடிந்தது` })}</span></h2>
+        <h2 id="gs" className="text-md font-semibold">{t(S.getStarted)} <span className="text-sm font-normal text-muted">{owner && <a className="link mr-2" href="#/setup">{t({ en: 'Set up in 10 minutes', ms: 'Sedia dalam 10 minit', zh: '10 分钟完成设置', ta: '10 நிமிட அமைப்பு' })}</a>}{t({ en: `${n} of ${steps.length} done`, ms: `${n} daripada ${steps.length} selesai`, zh: `已完成 ${n}/${steps.length}`, ta: `${steps.length} இல் ${n} முடிந்தது` })}</span></h2>
         <button type="button" className="btn btn-sm" onClick={() => { try { localStorage.setItem(DISMISS_KEY, '1') } catch { /* storage blocked: hidden for this visit only */ } setHidden(true) }}>{t(S.hideList)}</button>
       </div>
       <ol className="mt-2 grid gap-1">
@@ -210,7 +211,35 @@ const PRESETS: BentoPreset[] = [
 function HomeTiles({ d, owner, userId }: { d: Dash; owner: boolean; userId: string }) {
   useLang()
   const tiles = [...strip(d), ...areaTiles(d, owner), ...homeTiles(d, owner)]
-  return <BentoGrid tiles={tiles} storageKey={`laris.bento.home.${userId}`} presets={PRESETS} defaultPreset={owner ? 'owner' : 'operator'} />
+  const business = useFetch<{ layout: Layout | null }>('/home-layout')
+  if (business.loading) return null
+  return <BentoGrid tiles={tiles} storageKey={`laris.bento.home.${userId}`} presets={PRESETS} defaultPreset={owner ? 'owner' : 'operator'}
+    business={business.data?.layout} publish={owner ? layout => <ForRole layout={layout} /> : undefined} />
+}
+
+const R = {
+  role: { en: 'Role', ms: 'Peranan', zh: '角色', ta: 'பங்கு' },
+  use: { en: 'Save for this role', ms: 'Simpan untuk peranan ini', zh: '保存给此角色', ta: 'இந்தப் பங்குக்குச் சேமி' },
+  clear: { en: 'Back to the built-in layout', ms: 'Kembali ke susun atur asal', zh: '恢复内置布局', ta: 'உள்ளமைந்த அமைப்புக்குத் திரும்பு' },
+  saved: { en: 'Saved. People with this role see it the next time they open Home.', ms: 'Disimpan. Pengguna peranan ini akan melihatnya apabila membuka Utama semula.', zh: '已保存。该角色的用户下次打开首页时会看到。', ta: 'சேமிக்கப்பட்டது. இந்தப் பங்கு உள்ளவர்கள் அடுத்த முறை முகப்பைத் திறக்கும்போது காண்பார்கள்.' },
+  hint: { en: 'This arranges cards; it does not change what a role is allowed to open.', ms: 'Ini hanya menyusun kad; ia tidak mengubah apa yang boleh dibuka oleh peranan itu.', zh: '这只调整卡片排列，不改变角色的访问权限。', ta: 'இது அட்டைகளை ஒழுங்குபடுத்துகிறது; பங்கின் அனுமதிகளை மாற்றாது.' },
+} satisfies Record<string, Text>
+
+// Owner only (the API refuses anyone else): make the layout on screen the business's default for a role.
+function ForRole({ layout }: { layout: Layout }) {
+  useLang()
+  const s = useFetch<{ roles: { id: string; name: string }[] }>('/roles')
+  const [role, setRole] = useState('')
+  const toast = useToast()
+  const id = role || s.data?.roles?.[0]?.id
+  if (!id) return null
+  const save = (value: Layout | null) => void api('PUT', `/roles/${id}/home-layout`, { layout: value }).then(() => toast(t(R.saved))).catch(e => toast(msg(e)))
+  return <>
+    <select className="input" aria-label={t(R.role)} value={id} onChange={e => setRole(e.target.value)}>{s.data!.roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
+    <button type="button" className="btn btn-sm" onClick={() => save(layout)}>{t(R.use)}</button>
+    <button type="button" className="btn btn-sm" onClick={() => save(null)}>{t(R.clear)}</button>
+    <p className="w-full text-sm text-muted">{t(R.hint)}</p>
+  </>
 }
 
 // The top block: what needs the person today.

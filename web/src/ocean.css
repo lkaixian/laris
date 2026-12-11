@@ -274,3 +274,19 @@ body::before { inset: 0 !important; animation: none !important; }
 @media (max-width: 520px) { .lk-row { grid-template-columns: repeat(3, 1fr); } .lk-row-7 { grid-template-columns: repeat(4, 1fr); } }
 .oc-card-top { flex-wrap: wrap; } .oc-card-top > div:first-child { flex: 1 1 140px; min-width: 0; }
 .oc-legend { min-width: 0; } .oc-legend span, .oc-legend a { white-space: nowrap; }
+
+/* ---- readability pass: small grey words had too little contrast on the blue glass ---- */
+@media (min-width: 768px) {
+  :root[data-theme="light"] #main { --muted: #1d3445; background: linear-gradient(160deg, rgb(255 255 255 / 0.3), transparent 35%), rgb(255 255 255 / 0.36) !important; }
+  :root[data-theme="light"][data-glass="smoke"] #main { --muted: rgb(242 248 251 / 0.8); }
+  .side-pane .sidegroup { color: rgb(255 255 255 / 0.92); }
+  .side-pane { --muted: #dcecf6; }
+}
+:root[data-theme="light"] .oc-card { --muted: #1d3445; }
+:root[data-theme="light"][data-glass="smoke"] .oc-card { --muted: rgb(242 248 251 / 0.8); }
+.oc-sub, .oc-hint, .oc-yaxis, .oc-bar span, .oc-mini small, .oc-ring small, .oc-donut small, .oc-q small, .oc-empty { color: var(--muted); }
+.oc-head p { color: var(--muted); font-weight: 500; }
+.oc-seg button { color: var(--ink); opacity: 0.85; } .oc-seg button[aria-pressed="true"] { opacity: 1; }
+[aria-label="Sample data notice"] { background: rgb(255 244 214 / 0.95) !important; color: #5a3600 !important; }
+[aria-label="Sample data notice"]::before { background: transparent !important; }
+:root[data-theme="dark"] .oc-card { --muted: rgb(238 246 248 / 0.78); }

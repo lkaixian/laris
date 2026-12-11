@@ -42,7 +42,8 @@ def send_followup(conn, send, doc_id) -> bool:
     d, body = _target(conn, doc_id), followup_text(conn, doc_id)
     if not d:
         return False
-    _record_message(conn, None, doc_id, "out", d["channel"], body, send(d["channel"], d["contact"], body, tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"])))
+    to = telegram.chat_of(d["contact"]) or d["contact"] if d["channel"] == "telegram" else d["contact"]  # a tg:<id> contact is not a chat id
+    _record_message(conn, None, doc_id, "out", d["channel"], body, send(d["channel"], to, body, tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"])))
     return True
 
 

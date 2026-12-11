@@ -42,3 +42,29 @@ def test_daily_briefing_is_off_by_default_and_sent_once_a_day(env, monkeypatch):
     assert run() == 1 and e.svc.sent[-1][:2] == ("telegram", "42")
     assert run() == 0
     err(e.c.get("/api/settings/briefing", headers=e.S), 403, "owner_only")
+
+
+def test_followups_send_themselves_only_when_on_and_within_the_limits(env, monkeypatch):
+    from test_api import seed_quote
+    e = env
+    e.shock()
+    q = seed_quote(e)
+    e.sql("update documents set sent_at = now() - interval '5 days' where id=%s", (q,))
+    eq = e.sql("insert into enquiries(tenant_id, party_id, channel) select tenant_id, party_id, 'telegram' from documents where id=%s returning id", (q,))[0]["id"]
+    e.sql("update documents set enquiry_id=%s where id=%s", (eq, q))
+    e.sql("update parties set contact='tg:777' where id=(select party_id from documents where id=%s)", (q,))
+    e.sql("delete from followups")
+    e.sql("insert into followups(document_id, due_at, reason) values (%s, now(), 'x')", (q,))
+    tid = e.sql("select id from tenants")[0]["id"]
+    monkeypatch.setattr(scheduler, "followup_hours_ok", lambda now: True)
+
+    def run():
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return scheduler.auto_followups(c, tid, e.svc)
+    assert run() == 0 and e.svc.sent == []                                   # off by default
+    assert e.c.put("/api/settings/followup-auto", json={"enabled": True, "max_value": "0.01"}, headers=e.O).status_code == 200
+    assert run() == 0                                                        # over the value limit
+    assert e.c.put("/api/settings/followup-auto", json={"enabled": True, "max_value": "100000"}, headers=e.O).status_code == 200
+    assert run() == 1 and e.svc.sent[-1][:2] == ("telegram", "777")
+    assert run() == 0 and e.sql("select state from followups")[0]["state"] == "sent"
+    err(e.c.get("/api/settings/followup-auto", headers=e.S), 403, "owner_only")

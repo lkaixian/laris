@@ -34,6 +34,7 @@ import { ReceivablesView } from './Receivables'
 import { InsightsView } from './Insights'
 import { PermitsCard } from './Permits'
 import { BriefingCard } from './Briefing'
+import { AutoFollowups } from './AutoFollowups'
 import { EinvoiceSettings } from './Einvoice'
 import { CustomersView } from './Customers'
 import { TemplatesView } from './Templates'
@@ -459,7 +460,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   performance: { render: c => <InsightsView owner={c.owner} /> },
   receivables: { render: c => <ReceivablesView owner={c.owner} /> },
   alerts: { render: () => <AlertsView /> },
-  followups: { render: () => <Followups /> },
+  followups: { render: c => <>{c.owner && <AutoFollowups />}<Followups /></> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
   approvals: { render: () => <TrackerView owner={can('view_costs')} arg="review" approvals /> },  // what needs a person to check or approve
   suppliers: { render: c => <SuppliersView owner={c.owner} /> },

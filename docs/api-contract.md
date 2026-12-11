@@ -323,3 +323,4 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET/POST /api/permits {name, number?, expires_on}`, `DELETE /api/permits/{id}` (owner).
 - `GET /api/settings/briefing` `{enabled, linked, preview}`, `PUT /api/settings/briefing {enabled}` (owner). Env `BRIEFING_HOUR` (default 8, MYT), uses `LARIS_HELPER_BOT_TOKEN`.
 - `GET /api/insights/anomalies?days=90` (view_costs).
+- `GET/PUT /api/settings/followup-auto {enabled, daily_max, max_value}` (owner).

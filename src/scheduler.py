@@ -152,6 +152,46 @@ def send_briefing(c, tid, svc=None) -> int:
     return sent
 
 
+def followup_hours_ok(now) -> bool:
+    return 9 <= now.hour < 18
+
+
+def auto_followups(c, tid, svc=None) -> int:
+    """Send pending quote follow-ups itself, only when the owner switched it on: business hours, quotes still open and unanswered, up to the
+    owner's value limit and number a day. The wording is pipeline.followup_text (fixed). A failed send is tried again the next day."""
+    now = datetime.now(pipeline.MY)
+    if lic.status(c, tid)["read_only"] or not followup_hours_ok(now):
+        return 0
+    t = c.execute("select auto_followups as on_, auto_followup_daily_max as cap, auto_followup_max_value as top from tenants where id=%s", (tid,)).fetchone()
+    if not t["on_"]:
+        return 0
+    start = datetime.combine(now.date(), time.min, pipeline.MY)
+    used = c.execute("select count(*) as n from followups f join documents d on d.id=f.document_id where d.tenant_id=%s and f.auto_tried_at >= %s", (tid, start)).fetchone()["n"]
+    if used >= t["cap"]:
+        return 0
+    rows = c.execute(
+        """select f.id, f.document_id from followups f join documents d on d.id = f.document_id
+           where d.tenant_id=%s and d.direction='out' and f.state='pending' and d.status in ('sent','read') and (d.valid_until is null or d.valid_until >= %s)
+             and (f.auto_tried_at is null or f.auto_tried_at < %s) and not exists (select 1 from jobs j where j.quote_id = d.id)
+             and not exists (select 1 from messages m where m.direction='in' and (m.document_id = d.id or m.enquiry_id = d.enquiry_id) and m.created_at > d.sent_at)
+             and (select coalesce(sum(round(l.qty * l.unit_price * (1 - coalesce(l.discount_pct, 0) / 100), 2)), 0) from document_lines l
+                  where l.document_id = d.id and not l.is_header) <= %s
+           order by f.due_at limit %s for update of f skip locked""", (tid, now.date(), start, t["top"], t["cap"] - used)).fetchall()
+    from .api.deps import Services
+    svc, sent = svc or Services(), 0
+    for f in rows:
+        try:
+            ok = pipeline.send_followup(c, svc.send, f["document_id"])
+        except Exception as e:  # never the exception text: it can carry a URL with a token
+            log.warning("automatic follow-up not delivered: %s", type(e).__name__)
+            ok = False
+        c.execute("update followups set auto_tried_at=now(), state=case when %s then 'sent' else state end where id=%s", (ok, f["id"]))
+        if ok:
+            c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:scheduler','followups',%s,'follow-up sent automatically')", (tid, f["id"]))
+            sent += 1
+    return sent
+
+
 SCHED_LOCK = 7412340002  # pg_try_advisory_lock key: with two instances running, only one does a pass at a time
 
 
@@ -183,7 +223,7 @@ def _run() -> dict:
         log.warning("scheduler: purge failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")  # a database error names the column or table, never row values
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]) + remind_permits(c, t["id"]) + send_briefing(c, t["id"]))):
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("reminders", lambda c: remind_jobs(c, t["id"]) + remind_payments(c, t["id"]) + remind_permits(c, t["id"]) + send_briefing(c, t["id"]) + auto_followups(c, t["id"]))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     out[key] += step(c)

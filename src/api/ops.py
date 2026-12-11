@@ -1,5 +1,6 @@
 """Day-to-day operations records (LARIS 2.0 wave 2). Licence and permit renewals: the owner lists them; the scheduler emails the owner before each expires."""
 from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -76,3 +77,28 @@ def put_briefing(body: SwitchIn, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("update tenants set daily_briefing=%s where id=%s", (body.enabled, ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, f"daily briefing turned {'on' if body.enabled else 'off'}")
     return reply(ctx, {"enabled": body.enabled})
+
+
+class AutoFollowupIn(BaseModel, extra="forbid"):
+    enabled: bool
+    daily_max: int = Field(5, ge=1, le=50)
+    max_value: Decimal = Field(Decimal(1000), gt=0, max_digits=14, decimal_places=2)
+
+
+AUTO_COLS = "auto_followups as enabled, auto_followup_daily_max as daily_max, auto_followup_max_value as max_value"
+
+
+@r.get("/settings/followup-auto")
+def get_auto_followups(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, ctx.conn.execute(f"select {AUTO_COLS} from tenants where id=%s", (ctx.tenant_id,)).fetchone())
+
+
+@r.put("/settings/followup-auto")
+def put_auto_followups(body: AutoFollowupIn, ctx: Ctx = Depends(write_ctx)):
+    """Let the scheduler send the fixed-wording follow-up itself, within these limits. Off by default."""
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set auto_followups=%s, auto_followup_daily_max=%s, auto_followup_max_value=%s where id=%s",
+                     (body.enabled, body.daily_max, body.max_value, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"automatic follow-ups {'on' if body.enabled else 'off'}: up to {body.daily_max} a day, quotes up to {body.max_value}")
+    return get_auto_followups(ctx)

@@ -1,4 +1,6 @@
 import { MOCK, api, can } from './api'
+import type { Me } from './api'
+import { useState } from 'react'
 import { Waste } from './Waste'
 import { Async, PageHeader, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
@@ -27,6 +29,15 @@ const S = {
   relationship: { en: 'Relationship', ms: 'Hubungan', zh: '客户关系', ta: 'உறவு' }, no_reply: { en: 'No reply', ms: 'Tiada balasan', zh: '没有回复', ta: 'பதில் இல்லை' }, other: { en: 'Other', ms: 'Lain-lain', zh: '其他', ta: 'மற்றவை' },
   repeat: { en: 'Due to order again', ms: 'Hampir masa memesan semula', zh: '该再次下单的客户', ta: 'மீண்டும் ஆர்டர் செய்ய வேண்டியவர்கள்' },
   last: { en: 'Last order', ms: 'Pesanan terakhir', zh: '上次订单', ta: 'கடைசி ஆர்டர்' }, usual: { en: 'Usual gap (days)', ms: 'Jarak biasa (hari)', zh: '常见间隔（天）', ta: 'வழக்கமான இடைவெளி (நாள்)' },
+  draft: { en: 'Win-back message', ms: 'Mesej menarik semula', zh: '挽回信息', ta: 'மீண்டும் அழைக்கும் செய்தி' },
+  draftHint: { en: 'A draft for you to edit and send yourself. LARIS sends nothing.', ms: 'Draf untuk anda ubah dan hantar sendiri. LARIS tidak menghantar apa-apa.', zh: '草稿，供您修改后自行发送。LARIS 不会代发。', ta: 'நீங்கள் திருத்தி நீங்களே அனுப்பும் வரைவு. LARIS எதையும் அனுப்பாது.' },
+  copy: { en: 'Copy', ms: 'Salin', zh: '复制', ta: 'நகலெடு' }, copied: { en: 'Copied.', ms: 'Disalin.', zh: '已复制。', ta: 'நகலெடுக்கப்பட்டது.' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
+  winback: {
+    en: 'Hi {name}, it has been a while since your last order with {biz} (on {date}). If you need anything again, just reply here and we will send you a quote. Thank you!',
+    ms: 'Hai {name}, sudah agak lama sejak pesanan terakhir anda di {biz} (pada {date}). Jika anda perlukan apa-apa lagi, balas di sini dan kami akan hantar sebut harga. Terima kasih!',
+    zh: '您好 {name}，距离您上次在 {biz} 下单（{date}）已有一段时间。如需再次订购，直接回复此消息，我们会为您报价。谢谢！',
+    ta: 'வணக்கம் {name}, {biz} இல் உங்கள் கடைசி ஆர்டர் ({date}) முடிந்து சிறிது காலமாகிறது. மீண்டும் ஏதாவது தேவைப்பட்டால் இங்கே பதில் அனுப்புங்கள், விலைப்புள்ளி அனுப்புவோம். நன்றி!',
+  },
   nobody: { en: 'Nobody right now.', ms: 'Tiada buat masa ini.', zh: '目前没有。', ta: 'இப்போது யாரும் இல்லை.' },
   quiet: { en: 'Quiet for 90 days or more', ms: 'Senyap 90 hari atau lebih', zh: '90 天以上未下单', ta: '90 நாட்களுக்கு மேல் ஆர்டர் இல்லை' },
   leads: { en: 'Most promising open quotes', ms: 'Sebut harga terbuka paling berpotensi', zh: '最有希望的未决报价', ta: 'நம்பிக்கையான நிலுவை விலைப்புள்ளிகள்' },
@@ -70,13 +81,33 @@ function WonLost() {
 }
 
 interface Cust { id: string; name: string; orders: number; value: string; last_on: string; days_between: number | null; days_since_last: number }
-function CustomerList({ title, path }: { title: Text; path: string }) {
+// A draft only: the owner edits it and sends it from their own phone. Nothing is sent by LARIS.
+function WinBack({ c, biz }: { c: Cust; biz: string }) {
+  const toast = useToast()
+  const [text, setText] = useState<string | null>(null)
+  const make = () => setText(t(S.winback).replace('{name}', c.name).replace('{biz}', biz).replace('{date}', c.last_on))
+  if (text === null) return <button type="button" className="btn btn-sm" onClick={make}>{t(S.draft)}</button>
+  return (
+    <div className="grid gap-2" role="group" aria-label={t(S.draft)}>
+      <p className="text-xs text-muted">{t(S.draftHint)}</p>
+      <textarea className="input min-h-28" value={text} onChange={e => setText(e.target.value)} aria-label={t(S.draft)} />
+      <div className="flex gap-2">
+        <button type="button" className="btn btn-sm" onClick={() => { void navigator.clipboard?.writeText(text).then(() => toast(t(S.copied)), () => toast(text)) }}>{t(S.copy)}</button>
+        <button type="button" className="btn btn-sm" onClick={() => setText(null)}>{t(S.close)}</button>
+      </div>
+    </div>
+  )
+}
+
+function CustomerList({ title, path, winback }: { title: Text; path: string; winback?: boolean }) {
   const s = useFetch<Cust[]>(path)
+  const me = useFetch<Me>(winback ? '/me' : null)
+  const biz = me.data?.org.name ?? ''
   return (
     <section className="card mb-4 grid gap-3" aria-label={t(title)}>
       <h2 className="text-lg font-semibold">{t(title)}</h2>
-      <Async s={s} shape="table">{s.data && (s.data.length === 0 ? <p className="text-muted">{t(S.nobody)}</p> : <Table label={t(title)} head={[t(S.who), t(S.last), t(S.usual)]}
-        rows={s.data.map(c => [<a className="link" href={`#/contact/${c.id}`}>{c.name}</a>, c.last_on, c.days_between ?? '-'])} />)}</Async>
+      <Async s={s} shape="table">{s.data && (s.data.length === 0 ? <p className="text-muted">{t(S.nobody)}</p> : <Table label={t(title)} head={winback ? [t(S.who), t(S.last), t(S.usual), t(S.draft)] : [t(S.who), t(S.last), t(S.usual)]}
+        rows={s.data.map(c => [<a className="link" href={`#/contact/${c.id}`}>{c.name}</a>, c.last_on, c.days_between ?? '-', ...(winback ? [<WinBack c={c} biz={biz} />] : [])])} />)}</Async>
     </section>
   )
 }
@@ -155,7 +186,7 @@ export function InsightsView({ owner }: { owner: boolean }) {
       {MOCK ? <p className="card text-muted">{t(S.demo)}</p> : <>
         {can('view_business_report') && can('view_revenue') && <Health />}
         {can('manage_contacts') && <CustomerList title={S.repeat} path="/insights/repeat" />}
-        {can('manage_contacts') && <CustomerList title={S.quiet} path="/insights/quiet" />}
+        {can('manage_contacts') && <CustomerList title={S.quiet} path="/insights/quiet" winback />}
         {can('view_costs') && <Anomalies />}
         {can('manage_followups') && <Leads />}
         {can('manage_followups') && <WonLost />}

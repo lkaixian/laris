@@ -94,3 +94,15 @@ WhatsApp intake is code-complete but needs a Meta account.
 | Marketplace sync, template marketplace, group buying, benchmarks | Partner accounts, many tenants, legal consent |
 | PDPA lawyer review, ISO 27001, SLA, data residency | Lawyer, auditor, hosting decision |
 | Native app, videos, SSO, referral programme payout | Store accounts, recording, identity provider, partner terms |
+
+## Re-check against the owner's feature list (2026-12-12)
+The same list was checked again, line by line, against master. Everything in "Already done" and the build queue is in the code. What is still open:
+
+| Item | State |
+|---|---|
+| Win-back campaigns for quiet customers (3) | Done here: a draft message per quiet customer on the Performance page, to edit and send by hand. LARIS sends nothing |
+| Missing-info detection with an automatic request to the customer (8) | Not built. Intake does not yet notice a missing size or quantity and ask for it |
+| Carbon reporting for ESG buyers (11) | Not built. Waste is logged and reported; carbon needs the owner's emission factors |
+| Point-in-time restore (15) | Scheduled backups exist; restore to a chosen time is a hosting job |
+| Free tier (14) | Built, but off until `FREE_TIER=1` is set on the server |
+| SSO, native mobile app, short videos, marketplace, group buying, benchmarks, courier booking, FPX/BNPL, CTOS, live accounting sync, Instagram/Messenger/TikTok, email RFQ | Blocked on accounts, partners or legal, as listed above |

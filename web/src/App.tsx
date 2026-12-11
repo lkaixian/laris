@@ -39,6 +39,7 @@ import { CurrencySettings } from './Currency'
 import { StlView } from './Stl'
 import { PermitsCard } from './Permits'
 import { StockView } from './Stock'
+import { Reprice } from './Reprice'
 import { IpAllowlist } from './IpAllowlist'
 import { BriefingCard } from './Briefing'
 import { CalendarFeed } from './CalendarFeed'
@@ -476,7 +477,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   performance: { render: c => <InsightsView owner={c.owner} /> },
   receivables: { render: c => <ReceivablesView owner={c.owner} /> },
   stock: { render: c => <StockView owner={c.owner} /> },
-  alerts: { render: () => <AlertsView /> },
+  alerts: { render: c => <><AlertsView /><Reprice owner={c.owner} /></> },
   followups: { render: c => <>{c.owner && <AutoFollowups />}<Followups /></> },
   inbox: { render: () => <InboxView /> },
   stl: { render: c => <StlView owner={c.owner} /> },

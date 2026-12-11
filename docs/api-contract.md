@@ -370,3 +370,7 @@ No new route. Database triggers on `documents.status` and `chain_docs.status`. `
 ## Supplier scorecards
 
 `GET /api/suppliers/scorecards` (view_costs or manage_contracts). `POST /api/chain/{id}/receive` lines take `defective` (<= qty).
+
+## Re-price on supplier cost change
+
+`GET /api/quotes/outdated` (view_costs); `POST /api/documents/{id}/reprice` (owner) -> 201 `{id, doc_no}`, 409 `nothing_to_reprice`. Uses the quote revision rules: the replaced version is cancelled or superseded.

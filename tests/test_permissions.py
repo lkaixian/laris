@@ -170,6 +170,7 @@ REQ = {
     ("PUT", "/api/stock/items/{item_id}"): {"json": {"name": "x"}},
     ("POST", "/api/stock/items/{item_id}/move"): {"json": {"action": "count", "qty": 1}},
     ("POST", "/api/stock/locations"): {"json": {"name": "x"}},
+    ("POST", "/api/documents/{doc_id}/reprice"): {},
     ("POST", "/api/stock/items/{item_id}/reorder"): {"json": {"vendor_id": ID, "qty": 1}},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},
     ("PUT", "/api/settings/payment-reminders"): {"json": {"enabled": True}},

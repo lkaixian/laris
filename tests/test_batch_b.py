@@ -167,3 +167,27 @@ def test_scorecard_comes_from_orders_deliveries_and_price_history(env):
     c = next(x for x in e.c.get("/api/suppliers/scorecards", headers=e.O).json() if x["id"] == v)
     assert (c["orders"], c["on_time"], c["on_time_pct"], c["lines"], c["defective_lines"], c["price_changes"], c["price_change_pct"]) == (2, 1, 50, 2, 1, 1, 25.0)
     err(e.c.get("/api/suppliers/scorecards", headers=e.S), 403, "permission_required")
+
+
+def test_supplier_price_change_drafts_a_repriced_revision(env):
+    e = env
+    e.stock_costs()
+    old = quote(e)
+    assert e.c.get("/api/quotes/outdated", headers=e.O).json() == []
+    err(e.c.post(f"/api/documents/{old}/reprice", headers=e.O), 409, "nothing_to_reprice")
+    v = new_vendor(e)
+    p = e.c.post("/api/products", json={"name": "PLA", "base_uom": "kg", "item_key": "pla_1kg_black"}, headers=e.O).json()["id"]
+    oid = e.c.put("/api/offers", json={"supplier_id": v, "product_id": p, "tiers": [[1, "100.00"]]}, headers=e.O).json()["id"]
+    assert e.c.post(f"/api/offers/{oid}/to-cost-book", headers=e.O).status_code == 200
+    q = e.c.get("/api/quotes/outdated", headers=e.O).json()
+    assert [x["quote_id"] for x in q] == [old]
+    line = q[0]["lines"][0]
+    assert D(line["new_price"]) > D(line["price"])
+    err(e.c.get("/api/quotes/outdated", headers=e.S), 403, "permission_required")
+    err(e.c.post(f"/api/documents/{old}/reprice", headers=e.S), 403, "owner_only")
+    r = e.c.post(f"/api/documents/{old}/reprice", headers=e.O)
+    assert r.status_code == 201, r.text
+    new = e.c.get(f"/api/documents/{r.json()['id']}", headers=e.O).json()
+    assert new["doc"]["status"] == "draft" and D(new["lines"][0]["unit_price"]) == D(line["new_price"])
+    assert e.c.get(f"/api/documents/{old}", headers=e.O).json()["doc"]["status"] == "cancelled"
+    assert e.c.get("/api/quotes/outdated", headers=e.O).json() == [] and e.svc.sent == [] and e.svc.outbox == []

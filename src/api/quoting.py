@@ -1,8 +1,9 @@
 """Quoting settings and tools (owner): the pricing rules the engine in src/pricing.py reads, and a price calculator."""
+import json
 import re
 import secrets
 from datetime import date, timedelta
-from decimal import ROUND_UP, Decimal
+from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from statistics import median
 from typing import Annotated, Literal
 from uuid import UUID
@@ -463,3 +464,62 @@ def put_quote_currency(doc_id: UUID, body: Currency, ctx: Ctx = Depends(write_ct
     ctx.conn.execute("update documents set fx_currency=%s, fx_rate=%s where id=%s", (*body.pair(), doc_id))
     audit(ctx, "documents", doc_id, f"quote currency set to {body.currency or 'business currency'}")
     return reply(ctx, {"currency": body.currency, "rate": body.rate})
+
+
+# ---- re-pricing after a supplier price change. Arithmetic only: a new DRAFT version through revise(); nothing is approved or sent.
+# Each priced line: its cost basis at today's cost against the cost it was priced on. Same margin: price x (new unit cost / old unit cost).
+MOVED = """select d.id as quote_id, d.doc_no, d.status, p.name as customer, l.id as line_id, l.description, l.unit_price, l.other_cost_per_unit,
+                  sum(b.qty_consumed * b.cost_snapshot) as old_cost, sum(b.qty_consumed * coalesce(cur.unit_cost, b.cost_snapshot)) as new_cost
+           from documents d join document_lines l on l.document_id = d.id and not l.is_header and l.unit_price is not null
+           join line_cost_basis b on b.out_line_id = l.id join cost_items ci on ci.id = b.cost_item_id
+           left join parties p on p.id = d.party_id
+           left join lateral (select unit_cost from cost_items c2 where c2.tenant_id = ci.tenant_id and c2.item_key = ci.item_key and c2.uom = ci.uom
+                              and c2.min_qty = ci.min_qty and c2.superseded_by is null order by c2.effective_date desc, c2.created_at desc limit 1) cur on true
+           where d.tenant_id = %s and d.direction = 'out' and d.status in ('draft','approved','sent','read')
+             and not exists (select 1 from documents n where n.parent_id = d.id and n.direction = 'out')
+             and (%s::uuid is null or d.id = %s::uuid)
+           group by d.id, p.name, l.id order by d.doc_no, l.line_no"""
+
+
+def moved(ctx: Ctx, doc_id: UUID | None = None) -> list[dict]:
+    """Lines whose cost has moved, each with the price that keeps its margin."""
+    out = []
+    for x in ctx.conn.execute(MOVED, (ctx.tenant_id, doc_id, doc_id)).fetchall():
+        was, now = x["old_cost"] + x["other_cost_per_unit"], x["new_cost"] + x["other_cost_per_unit"]
+        if x["old_cost"] != x["new_cost"] and was > 0:
+            price = (x["unit_price"] * now / was).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            if price != x["unit_price"]:
+                out.append({**x, "new_price": price})
+    return out
+
+
+@r.get("/quotes/outdated")
+def outdated(ctx: Ctx = Depends(read_ctx)):
+    """Open quotes (draft, approved, sent) priced on a supplier cost that has since changed, up or down."""
+    require_perm(ctx, "view_costs")
+    quotes: dict = {}
+    for x in moved(ctx):
+        q = quotes.setdefault(x["quote_id"], {"quote_id": x["quote_id"], "doc_no": x["doc_no"], "status": x["status"], "customer": x["customer"], "lines": []})
+        q["lines"].append({"description": x["description"], "price": x["unit_price"], "new_price": x["new_price"]})
+    return reply(ctx, list(quotes.values()))
+
+
+@r.post("/documents/{doc_id}/reprice")
+def reprice(doc_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    """Owner: a new draft version at today's costs, keeping each line's margin. As with any revision, the version it replaces is retired."""
+    require_owner(ctx)
+    get_doc(ctx, doc_id, lock=True)
+    prices = {x["line_id"]: x["new_price"] for x in moved(ctx, doc_id)}
+    if not prices:
+        raise ApiError(409, "nothing_to_reprice", "no cost under this quote has changed (or there is already a newer version)")
+    old = ctx.conn.execute("""select id, description, qty, uom, unit_price, discount_pct from document_lines
+                              where document_id=%s and not is_header order by line_no""", (doc_id,)).fetchall()
+    res = revise(doc_id, Revision(lines=[RevLine(**{**x, "unit_price": prices.get(x["id"], x["unit_price"])}) for x in old]), ctx)
+    new = json.loads(res.body)
+    # the new draft stands on today's costs, so it is not reported as stale again
+    ctx.conn.execute("""update line_cost_basis b set cost_item_id = cur.id, cost_snapshot = cur.unit_cost
+                        from document_lines l, cost_items ci
+                        join lateral (select id, unit_cost from cost_items c2 where c2.tenant_id = ci.tenant_id and c2.item_key = ci.item_key and c2.uom = ci.uom
+                                      and c2.min_qty = ci.min_qty and c2.superseded_by is null order by c2.effective_date desc, c2.created_at desc limit 1) cur on true
+                        where b.out_line_id = l.id and l.document_id = %s and ci.id = b.cost_item_id and ci.tenant_id = %s""", (new["id"], ctx.tenant_id))
+    return reply(ctx, new, 201)

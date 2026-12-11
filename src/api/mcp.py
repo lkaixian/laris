@@ -53,7 +53,7 @@ def search(ctx: Ctx, q: str) -> dict:
     started, mask = time.perf_counter(), Mask(contact_names(ctx.conn, ctx.tenant_id))
     got = rag.retrieve(ctx, q)
     out = {"passages": [{"source": p["source"], "id": p["id"], "title": mask(p["title"]), "text": mask(p["text"][:300]), "path": p["href"]} for p in got["passages"]],
-           "denied_sources": got["denied"]}
+           "denied_sources": got["denied"], "truncated_sources": got["truncated"]}
     ai_log.note("mcp", True, started, mask)
     ai_log.record(ctx.conn, ctx.tenant_id, None, "mcp")
     return {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "isError": False}

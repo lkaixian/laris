@@ -43,3 +43,16 @@ def test_a_hostile_query_is_just_text(env):
         assert e.c.get("/api/ai/passages", params={"q": q}, headers=e.O).status_code == 200
     assert e.c.get("/api/ai/passages", params={"q": "x" * 201}, headers=e.O).status_code == 422
     assert e.sql("select count(*) n from parties")[0]["n"] > 0
+
+
+def test_a_source_with_more_rows_than_the_scan_limit_is_reported_not_silently_cut(env, monkeypatch):
+    from src import rag
+    e = env
+    assert found(e, e.O)["truncated"] == []  # the sample business is far below 2000 rows of anything
+    n = e.sql("select count(*) n from parties")[0]["n"]
+    assert n >= 2
+    monkeypatch.setattr(rag, "SCAN", n - 1)  # one row too few for the address book
+    j = found(e, e.O)
+    assert "contacts" in j["truncated"]
+    monkeypatch.setattr(rag, "SCAN", n)  # exactly as many rows as the limit is not a cut
+    assert "contacts" not in found(e, e.O)["truncated"]

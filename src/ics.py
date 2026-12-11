@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 
 
 def _esc(s: str) -> str:
-    return s.replace("\\", "\\\\").replace(";", "\;").replace(",", "\\,").replace("\r", "").replace("\n", "\\n")
+    return s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r", "").replace("\n", "\\n")
 
 
 def _fold(line: str) -> str:

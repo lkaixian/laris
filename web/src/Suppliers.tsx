@@ -36,6 +36,7 @@ const T = {
   waiting: { en: 'Contracts waiting for approval', ms: 'Kontrak menunggu kelulusan', zh: '待批准的合同', ta: 'ஒப்புதலுக்குக் காத்திருக்கும் ஒப்பந்தங்கள்' },
   pendingOrders: { en: 'Off-contract orders waiting for approval', ms: 'Pesanan luar kontrak menunggu kelulusan', zh: '待批准的合同外订单', ta: 'ஒப்புதலுக்குக் காத்திருக்கும் ஒப்பந்தத்திற்கு வெளி ஆர்டர்கள்' },
   expiresIn: { en: 'ends in', ms: 'tamat dalam', zh: '距到期', ta: 'முடிய' },
+  loadJohor: { en: 'Load Johor demo', ms: 'Muat demo Johor', zh: '加载柔佛演示', ta: 'ஜொகூர் டெமோவை ஏற்று' },
   loadDemo: { en: 'Load demo suppliers', ms: 'Muat pembekal demo', zh: '加载演示供应商', ta: 'டெமோ சப்ளையர்களை ஏற்று' },
   none: { en: 'No suppliers match.', ms: 'Tiada pembekal sepadan.', zh: '没有符合的供应商。', ta: 'பொருந்தும் சப்ளையர் இல்லை.' },
   noneHint: { en: 'Clear a filter, or add suppliers under Address book. The demo button adds invented ones.', ms: 'Kosongkan penapis, atau tambah pembekal di Kenalan. Butang demo menambah yang rekaan.', zh: '清除筛选，或在“联系人”中添加供应商。演示按钮会添加虚构的供应商。', ta: 'வடிகட்டியை நீக்கு, அல்லது தொடர்புகளில் சப்ளையர்களைச் சேர். டெமோ பொத்தான் போலி சப்ளையர்களைச் சேர்க்கும்.' },
@@ -143,7 +144,7 @@ export function SuppliersView({ owner }: { owner: boolean }) {
   const chips = [f.state && { label: `${t(T.state)}: ${f.state}`, onRemove: () => put({ state: '' }) }, ...certs.map(c => ({ label: c, onRemove: () => toggleCert(c) })),
     f.standing && { label: f.standing, onRemove: () => put({ standing: '' }) }, f.rel && { label: t(T.minRel), onRemove: () => put({ rel: '' }) },
     f.lead && { label: t(T.fastLead), onRemove: () => put({ lead: '' }) }].filter(Boolean) as { label: string; onRemove: () => void }[]
-  const demo = async () => { try { await api('POST', '/suppliers-demo'); toast(t({ en: 'Demo suppliers loaded.', ms: 'Pembekal demo dimuat.', zh: '演示供应商已加载。', ta: 'டெமோ சப்ளையர்கள் ஏற்றப்பட்டன.' })); s.reload(); sum.reload(); all.reload(); prods.reload() } catch (e) { toast.error(msg(e)) } }
+  const demo = async (set: 'default' | 'johor' = 'default') => { try { await api('POST', set === 'johor' ? '/suppliers-demo?set=johor' : '/suppliers-demo'); toast(t({ en: 'Demo suppliers loaded.', ms: 'Pembekal demo dimuat.', zh: '演示供应商已加载。', ta: 'டெமோ சப்ளையர்கள் ஏற்றப்பட்டன.' })); s.reload(); sum.reload(); all.reload(); prods.reload() } catch (e) { toast.error(msg(e)) } }
   const d = sum.data
   return (
     <>
@@ -171,7 +172,7 @@ export function SuppliersView({ owner }: { owner: boolean }) {
       )}
       <div className="mt-4">
         <FilterBar label={t(T.search)} search={{ value: f.q, onChange: v => put({ q: v }), label: t(T.search) }} chips={chips} onClear={reset}
-          right={owner && prods.data?.length === 0 ? <button type="button" className="btn" onClick={demo}>{t(T.loadDemo)}</button> : undefined}>
+          right={owner && prods.data?.length === 0 ? <span className="flex flex-wrap gap-2"><button type="button" className="btn" onClick={() => demo()}>{t(T.loadDemo)}</button><button type="button" className="btn" onClick={() => demo('johor')}>{t(T.loadJohor)}</button></span> : undefined}>
           <FilterSelect label={t(T.state)} value={f.state} onChange={v => put({ state: v })}><option value="">{t(T.anyState)}</option>{states.map(x => <option key={x}>{x}</option>)}</FilterSelect>
           <ToggleChip pressed={certs.includes('halal')} onClick={() => toggleCert('halal')}>{t(T.halal)}</ToggleChip>
           <ToggleChip pressed={certs.includes('sst')} onClick={() => toggleCert('sst')}>{t(T.sst)}</ToggleChip>

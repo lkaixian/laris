@@ -2,8 +2,7 @@
 No script, so the Content-Security-Policy stays strict: 'back' goes to the LARIS home page."""
 from html import escape
 
-CSS = """:root{color-scheme:light dark;--ink:#1c2430;--muted:#5b6675;--line:#8884;--accent:#0f6e5a;--bg:#fff;--tint:#f3f6f5}
-@media(prefers-color-scheme:dark){:root{--ink:#e8edf2;--muted:#a3adba;--accent:#4cc9a8;--bg:#12171d;--tint:#1a2129}}
+CSS = """:root{color-scheme:light;--ink:#1c2430;--muted:#5b6675;--line:#8884;--accent:#0f6e5a;--bg:#fff;--tint:#f3f6f5}
 *{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
 a{color:var(--accent)}a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 header,footer{border-color:var(--line);border-style:solid;border-width:0 0 1px}footer{border-width:1px 0 0;margin-top:3rem}

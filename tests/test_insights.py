@@ -116,3 +116,19 @@ def test_anomalies_duplicate_invoices_and_big_discounts(env):
     assert [(x["name"], x["n"]) for x in r["duplicate_invoices"]] == [("Twice", 2)]
     assert any(x["id"] == str(q) for x in r["big_discounts"])
     err(e.c.get("/api/insights/anomalies", headers=e.S), 403, "permission_required")
+
+
+def test_staff_performance_shows_first_answer_time_and_quotes_won(env):
+    from test_chain_api import quote_job
+    e = env
+    uid = e.c.get("/api/me", headers=e.S).json()["id"]
+    other = lambda: next(p for p in e.c.get("/api/insights/staff", headers=e.O).json()["people"] if p["id"] == uid)
+    assert (other()["enquiries_answered"], other()["first_answer_minutes"], other()["quotes_sent"], other()["quotes_won"]) == (0, None, 0, 0)
+    e.sql("""insert into enquiries(tenant_id, party_id, channel, status, assigned_to, created_at, responded_at)
+             select tenant_id, id, 'web', 'new', %s, now() - interval '90 minutes', now() - interval '30 minutes' from parties limit 1""", (uid,))
+    job = quote_job(e)  # an accepted quote that became an order
+    q = e.sql("select quote_id from jobs where id=%s", (job,))[0]["quote_id"]
+    e.sql("update documents set created_by=%s, sent_at=now() where id=%s", (uid, q))
+    me = other()
+    assert (me["enquiries_answered"], me["first_answer_minutes"]) == (1, 60)
+    assert (me["quotes_sent"], me["quotes_won"]) == (1, 1)

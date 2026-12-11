@@ -1,6 +1,6 @@
 /*
   Glass skin (DECISIONS.md D-01). Loaded after theme.css, so it re-points the same colour tokens at frosted values and the whole app
-  turns to glass without touching a component. Dark glass is black (the green is only the accent); light glass uses the brand green hue.
+  turns to glass without touching a component. Dark glass is a soft charcoal with a hint of green (the light theme's pale mint is the accent, so the page is not green all over); light glass uses the brand green hue.
 
   READABILITY RULES (checked by tests/test_glass_contrast.py, which reads the token blocks below):
    - Text never sits on a bare translucent fill. --surface is dense enough that every text token passes WCAG AA over the worst
@@ -31,23 +31,23 @@
   --glass-blur: 22px;
 }
 :root[data-theme="dark"] {
-  --glass-bg-deep: #000000; --glass-bg-brand: #050505;
-  --orb-1: 31 158 116; --orb-1-peak: 0.10;
-  --orb-2: 47 191 140; --orb-2-peak: 0.06;
-  --orb-3: 245 185 66; --orb-3-peak: 0;
-  --surface-glass: rgba(11, 11, 11, 0.78); --surface-solid: #0b0b0b;
-  --glass-fill: rgba(255, 255, 255, 0.05); --glass-fill-strong: rgba(11, 11, 11, 0.70);
-  --glass-border: rgba(255, 255, 255, 0.10); --glass-rim: rgba(255, 255, 255, 0.14);
+  --glass-bg-deep: #22302a; --glass-bg-brand: #1e2b25;
+  --orb-1: 143 227 196; --orb-1-peak: 0.07;
+  --orb-2: 79 214 163; --orb-2-peak: 0.04;
+  --orb-3: 255 217 138; --orb-3-peak: 0.03;
+  --surface-glass: rgba(42, 58, 51, 0.78); --surface-solid: #2a3a33;
+  --glass-fill: rgba(255, 255, 255, 0.06); --glass-fill-strong: rgba(42, 58, 51, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.14); --glass-rim: rgba(255, 255, 255, 0.20);
   --glass-highlight: linear-gradient(135deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 45%);
-  --shadow-glow: 0 8px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(79, 214, 163, 0.12);
-  --ink: #edf3f0; --ink-2: #d2dbd7; --muted: #a3b0aa;
-  --accent: #4fd6a3; --accent-hover: #6fe3b8; --on-accent: #04130d;
-  --warn: #ffaba2; --warn-bg: rgba(255, 138, 128, 0.12); --amber: #ffc857; --info: #7fd0ff;
-  --line: #6f7c76; --hairline: rgba(255, 255, 255, 0.10); --soft: rgba(255, 255, 255, 0.08); --tint: rgba(79, 214, 163, 0.12);
-  --surface-2: rgba(255, 255, 255, 0.05); --skeleton: rgba(255, 255, 255, 0.08);
-  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.50), 0 8px 24px rgba(0, 0, 0, 0.40);
-  --elev-2: 0 2px 4px rgba(0, 0, 0, 0.50), 0 12px 32px rgba(0, 0, 0, 0.55);
-  --elev-3: 0 4px 8px rgba(0, 0, 0, 0.55), 0 20px 48px rgba(0, 0, 0, 0.70);
+  --shadow-glow: 0 8px 32px rgba(0, 0, 0, 0.35), 0 0 24px rgba(143, 230, 195, 0.10);
+  --ink: #eef4f1; --ink-2: #d4e0da; --muted: #c0d1c8;
+  --accent: #8fe6c3; --accent-hover: #b0f0d6; --on-accent: #06281d;
+  --warn: #ffc9c0; --warn-bg: rgba(255, 138, 128, 0.16); --amber: #ffd36e; --info: #8fd8ff;
+  --line: #8aa398; --hairline: rgba(255, 255, 255, 0.13); --soft: rgba(255, 255, 255, 0.06); --tint: rgba(143, 230, 195, 0.10);
+  --surface-2: rgba(255, 255, 255, 0.06); --skeleton: rgba(255, 255, 255, 0.09);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.30), 0 8px 24px rgba(0, 0, 0, 0.24);
+  --elev-2: 0 2px 4px rgba(0, 0, 0, 0.30), 0 12px 32px rgba(0, 0, 0, 0.32);
+  --elev-3: 0 4px 8px rgba(0, 0, 0, 0.35), 0 20px 48px rgba(0, 0, 0, 0.42);
   --glass-blur: 22px;
 }
 

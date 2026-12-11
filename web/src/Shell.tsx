@@ -3,6 +3,8 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { MOCK, canOpen, getToken, logout, canUpload } from './api'
 import { setThemePref } from './skin'
 import { Palette } from './Palette'
+import { LookPicker } from './LookPicker'
+import { RoleMenu } from './RoleMenu'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -99,8 +101,6 @@ const PARENT: Record<string, string> = { deals: 'customers', supplier: 'supplier
 export const visibleNav = (me: Me | undefined, owner: boolean) =>
   NAV.map(g => ({ ...g, items: g.items.filter(i => canOpen(i.key, owner) && (i.when?.(me) ?? true)) })).filter(g => g.items.length)
 
-const COLLAPSE_KEY = 'laris.nav.collapsed'
-const readCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) === '1' } catch { return false } }
 
 // What is waiting, for the badges on Approvals and Stale costs. The counts come from /dashboard (already built for Home) and refresh when you move
 // between pages, at most every 30 seconds. A role that may not see costs gets no stale count.
@@ -176,15 +176,7 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
 }
 
 function RolePicker({ role, onRole }: { role: Role; onRole: (r: Role) => void }) {
-  useLang()
-  return (
-    <label className="flex items-center gap-2 text-sm font-semibold">
-      <span className="hidden whitespace-nowrap xl:inline">{t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })}</span>
-      <select className="input" aria-label={t({ en: 'Role (simulated)', ms: 'Peranan (simulasi)', zh: '角色（模拟）', ta: 'பங்கு (பாவனை)' })} value={role} onChange={e => onRole(e.target.value as Role)}>
-        <option value="owner">Owner</option><option value="staff">Staff</option>
-      </select>
-    </label>
-  )
+  return <RoleMenu role={role} onRole={onRole} />
 }
 
 // Avatar button + small panel (disclosure pattern): account link and sign out. Closes on Escape, outside click, focus leaving, route change.
@@ -274,7 +266,7 @@ function OwnBrand({ name, logo, small }: { name: string; logo: string | null; sm
 }
 
 export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, banner, children }: ShellProps) {
-  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const collapsed = false  // the icon-only sidebar was removed: the menu always shows its names
   const [drawer, setDrawer] = useState(false)
   const [pal, setPal] = useState(false)
   const [lang] = useLang()
@@ -284,7 +276,6 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
   useIssuerProbe()
   const groups = visibleNav(me, owner)
 
-  const toggleCollapsed = () => { const c = !collapsed; setCollapsed(c); try { localStorage.setItem(COLLAPSE_KEY, c ? '1' : '0') } catch { /* storage blocked: lasts for this visit */ } }
   const closeDrawer = () => { setDrawer(false); requestAnimationFrame(() => menuBtn.current?.focus()) }  // after the page behind stops being inert  // Escape, scrim, close button: focus goes back to the menu button
   useEffect(() => setDrawer(false), [hash])                                // route change: just close, the page heading takes focus
   useEffect(() => {                                                        // widening the window past md closes it too
@@ -315,11 +306,8 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
           <div className={`flex shrink-0 items-center border-b border-hairline ${collapsed ? 'flex-col gap-1 px-1 py-2' : 'h-14 justify-between pl-4 pr-2'}`}>
             <a href="#/home" className="inline-flex min-h-(--control-h) items-center" aria-label={t(SH.home)}>
               {me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small={collapsed} />
-                : collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={dark} />}
+                : collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={true} />}
             </a>
-            <button type="button" className="btn btn-quiet size-(--control-h) px-0" aria-expanded={!collapsed} aria-label={t(collapsed ? SH.expand : SH.collapse)} title={t(collapsed ? SH.expand : SH.collapse)} onClick={toggleCollapsed}>
-              <Icon name={collapsed ? 'right' : 'left'} />
-            </button>
           </div>
           {me && !collapsed && <div className="border-b border-hairline px-4 py-2"><OrgMark org={me.org} /></div>}
           <div className="min-h-0 flex-1 overflow-y-auto pt-1">{me ? <NavList groups={groups} route={route} collapsed={collapsed} idp="sb" /> : <div className="p-3"><Skeleton rows={6} shape="text" /></div>}</div>
@@ -340,6 +328,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
               </div>
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>
               <div className="hidden md:ml-auto md:block">{picker}</div>
+              <LookPicker />
               <ThemeToggle dark={dark} setDark={setDark} compact />
               <UserMenu me={me} signedIn={signedIn} loc={hash} />
             </div>

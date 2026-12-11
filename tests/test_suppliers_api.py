@@ -276,3 +276,18 @@ def test_demo_seed_counts_days_in_malaysia_whatever_the_server_zone(env, pg_url,
     tl = e.c.get("/api/contracts/timeline", headers=e.O).json()
     exp = next(c for lane in tl["lanes"] for c in lane["contracts"] if c["name"] == "Cooking oil supply 2026")
     assert exp["days_left"] == 20 and exp["notice_deadline"] == str(today_my() - timedelta(days=10))
+
+
+def test_johor_demo_is_johor_only_signage_and_loads_once(env):
+    e = env
+    assert e.c.post("/api/suppliers-demo?set=johor", headers=e.S).status_code == 403
+    assert e.c.post("/api/suppliers-demo?set=johor", headers=e.O).status_code == 201
+    assert e.c.post("/api/suppliers-demo?set=johor", headers=e.O).status_code == 201  # again: nothing doubled
+    assert e.c.post("/api/suppliers-demo?set=other", headers=e.O).status_code == 422
+    prods = [p["name"] for p in e.c.get("/api/products", headers=e.O).json()]
+    assert len(prods) == 5 and any("Acrylic" in n for n in prods) and not any("oil" in n.lower() or "chicken" in n.lower() for n in prods)
+    states = e.sql("select distinct state from supplier_profiles sp join parties p on p.id = sp.supplier_id where p.name like 'SAMPLE%%Johor%%' or p.name like %s", ("%(synthetic)",))
+    assert [s["state"] for s in states] == ["Johor"]
+    assert e.sql("select count(*) n from parties where role='customer' and address like '%%Johor'")[0]["n"] == 6
+    best = e.sql("select count(*) n from supplier_offers")[0]["n"]
+    assert best == 14

@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { api, can, canOpen, canUpload } from './api'
+import { api, can, canOpen } from './api'
 import type { DocSummary, Me, Settings } from './api'
-import { Async, EmptyState, PageHeader, Status, msg, rm, useFetch } from './ui'
+import { Async, EmptyState, Status, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
 import type { Layout } from './bentoLayout'
-import { MoreMenu } from './kit'
 import { CountUp, Metric, Pipeline, Ring, StatRows, Tile, TileHead, TileIcon } from './dash'
 import { Icon } from './icons'
 import { areaTiles } from './Areas'
@@ -13,6 +12,7 @@ import type { BentoPreset, BentoTile } from './Bento'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx } from './strings'
+import { HomeOcean } from './HomeOcean'
 
 const N = {
   head: { en: 'Needs you', ms: 'Perlukan anda', zh: '需要您处理', ta: 'உங்கள் கவனம் தேவை' },
@@ -178,24 +178,17 @@ const money = (n: number) => rm(String(n))
 export function HomeView({ me, owner }: { me: Me; owner: boolean }) {
   useLang()
   const s = useFetch<Dash>('/dashboard')
-  // One primary (rightmost), at most two secondary beside it; anything more goes in the More menu.
-  const secondary = [
-    ...(canOpen('ask', owner) ? [{ href: '#/ask', icon: 'ask' as const, text: tx('nav.ask') }] : []),
-    ...(canUpload(me) ? [{ href: '#/catalog', icon: 'camera' as const, text: t(S.catalogPhoto) }] : []),
-    ...(can('manage_contacts') ? [{ href: '#/contacts/new', icon: 'plus' as const, text: t(S.newContact) }] : []),
-  ]
-  const shown = secondary.length > 2 ? secondary.slice(0, 1) : secondary
-  const rest = secondary.slice(shown.length)
-  const actions = <>
-    {shown.map(a => <a key={a.href} href={a.href} className="btn gap-2"><Icon name={a.icon} className="size-4" />{a.text}</a>)}
-    {rest.length > 0 && <MoreMenu>{rest.map(a => <a key={a.href} href={a.href} className="sidelink"><Icon name={a.icon} />{a.text}</a>)}</MoreMenu>}
-    {can('upload_documents') && <a href="#/tracker/upload" className="btn btn-primary gap-2"><Icon name="upload" className="size-4" />{t(S.uploadQuote)}</a>}
-  </>
   return (
     <>
-      <PageHeader title={tx('nav.home')} description={t({ en: `Hello, ${me.name}. Here is where things stand.`, ms: `Helo, ${me.name}. Beginilah keadaan semasa.`, zh: `您好，${me.name}。以下是目前的情况。`, ta: `வணக்கம், ${me.name}. தற்போதைய நிலை இதோ.` })} actions={actions} />
       <Async s={s} empty={false} rows={4} shape="tiles">
-        {s.data && <><GetStarted d={s.data} owner={owner} /><HomeTiles d={s.data} owner={owner} userId={me.id} /></>}
+        {s.data && <>
+          <HomeOcean d={s.data} me={me} />
+          <div className="mt-4"><GetStarted d={s.data} owner={owner} /></div>
+          <details className="oc-card mt-4">
+            <summary className="cursor-pointer text-sm font-bold">{t({ en: 'More tiles and layout', ms: 'Lebih banyak jubin dan susun atur', zh: '更多卡片与布局', ta: 'மேலும் அட்டைகள்' })}</summary>
+            <div className="mt-3"><HomeTiles d={s.data} owner={owner} userId={me.id} /></div>
+          </details>
+        </>}
       </Async>
     </>
   )

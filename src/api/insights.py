@@ -50,6 +50,37 @@ def staff(days: int = Query(30, ge=1, le=365), ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {"days": days, "people": rows})
 
 
+LOCAL = "(%s at time zone 'Asia/Kuala_Lumpur')"
+AFTER_HOURS = f"(extract(hour from {LOCAL % 'e.created_at'}) < 9 or extract(hour from {LOCAL % 'e.created_at'}) >= 18 or extract(isodow from {LOCAL % 'e.created_at'}) = 7)"
+
+
+@r.get("/insights/value")
+def value(days: int = Query(30, ge=1, le=365), manual_minutes: int = Query(20, ge=1, le=240), ctx: Ctx = Depends(read_ctx)):
+    """What LARIS did for the business in the last `days`, from the records alone: enquiries received (and how many came outside 9am to 6pm
+    Malaysia time or on a Sunday), quotes sent, the median minutes from enquiry to sent quote, and an ESTIMATE of hours saved against the minutes one quote
+    takes by hand (`manual_minutes`, the owner's own figure: nothing here knows it). Cost-rise alerts are included only for people who may see costs."""
+    require_perm(ctx, "view_business_report")
+    c, t = ctx.conn, ctx.tenant_id
+    since = pipeline.today_my() - timedelta(days=days)
+    enq = c.execute(f"""select count(*) as n, count(*) filter (where {AFTER_HOURS}) as after_hours from enquiries e
+                        where e.tenant_id=%s and {KL % 'e.created_at'} > %s""", (t, since)).fetchone()
+    q = c.execute(f"""select count(*) as sent, count(e.id) as from_enquiry,
+                             count(e.id) filter (where d.sent_at >= e.created_at) as timed,
+                             percentile_cont(0.5) within group (order by extract(epoch from (d.sent_at - e.created_at)) / 60) filter (where d.sent_at >= e.created_at) as median,
+                             count(*) filter (where {AFTER_HOURS} and d.sent_at >= e.created_at and d.sent_at - e.created_at <= interval '15 minutes') as after_hours_fast
+                      from documents d left join enquiries e on e.id = d.enquiry_id and e.tenant_id = d.tenant_id
+                      where d.tenant_id=%s and d.direction='out' and d.sent_at is not null and {KL % 'd.sent_at'} > %s""", (t, since)).fetchone()
+    median = round(float(q["median"]), 1) if q["median"] is not None else None
+    saved = round(q["timed"] * max(0.0, manual_minutes - median) / 60, 1) if median is not None else 0.0
+    out = {"days": days, "manual_minutes": manual_minutes, "enquiries": enq["n"], "after_hours_enquiries": enq["after_hours"],
+           "quotes_sent": q["sent"], "quotes_from_enquiries": q["from_enquiry"], "median_minutes": median,
+           "after_hours_quoted_within_15_min": q["after_hours_fast"], "hours_saved_estimate": saved}
+    if ctx.costs:
+        st = c.execute("select count(distinct quote_id) as n, coalesce(sum(margin_delta), 0) as lost from v_stale_alerts where tenant_id=%s", (t,)).fetchone()
+        out["cost_alerts"] = {"quotes": st["n"], "margin_at_risk": st["lost"]}
+    return reply(ctx, out)
+
+
 @r.get("/insights/health")
 def health(ctx: Ctx = Depends(read_ctx)):
     """The business health score: money collected on time, jobs finished by their date, quotes won, and sales against the 30 days before."""

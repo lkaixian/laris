@@ -132,3 +132,25 @@ def test_staff_performance_shows_first_answer_time_and_quotes_won(env):
     me = other()
     assert (me["enquiries_answered"], me["first_answer_minutes"]) == (1, 60)
     assert (me["quotes_sent"], me["quotes_won"]) == (1, 1)
+
+
+def test_value_report_counts_enquiries_speed_after_hours_and_an_honest_estimate(env):
+    from test_api import PART
+    e = env
+    empty = e.c.get("/api/insights/value", headers=e.O).json()
+    assert empty["enquiries"] == 0 and empty["quotes_from_enquiries"] == 0 and empty["median_minutes"] is None and empty["hours_saved_estimate"] == 0
+    sent_before = empty["quotes_sent"]  # the sample data already holds one sent quote, which came from no enquiry
+    e.stock_costs()  # the part needs a cost on file before it can be priced
+    assert e.enquire([PART]).status_code in (200, 201)
+    # that enquiry came in at 22:30 Malaysia time yesterday and its quote went out 4 minutes later
+    e.sql("update enquiries set created_at = ((current_date - 1)::timestamp + time '22:30') at time zone 'Asia/Kuala_Lumpur'")
+    e.sql("""update documents set sent_at = (select min(created_at) from enquiries) + interval '4 minutes'
+             where enquiry_id is not null and direction='out'""")
+    v = e.c.get("/api/insights/value", params={"manual_minutes": 20}, headers=e.O).json()
+    assert v["enquiries"] == 1 and v["after_hours_enquiries"] == 1 and v["quotes_from_enquiries"] == 1 and v["quotes_sent"] == sent_before + 1
+    assert v["median_minutes"] == 4.0 and v["after_hours_quoted_within_15_min"] == 1
+    assert v["hours_saved_estimate"] == round(1 * (20 - 4) / 60, 1) and v["manual_minutes"] == 20
+    assert e.c.get("/api/insights/value", params={"manual_minutes": 3}, headers=e.O).json()["hours_saved_estimate"] == 0.0  # slower by hand is never "saved"
+    assert "cost_alerts" in v
+    err(e.c.get("/api/insights/value", headers=e.S), 403, "permission_required")
+    assert e.c.get("/api/insights/value", params={"days": 0}, headers=e.O).status_code == 422

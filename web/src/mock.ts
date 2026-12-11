@@ -547,6 +547,11 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     return { ...setting, ...branding }
   }
+  if (p.startsWith('/insights/value')) {  // invented sample figures: the demo has no real enquiries
+    const manual = Number(new URLSearchParams(p.split('?')[1] ?? '').get('manual_minutes')) || 20
+    return { days: 30, manual_minutes: manual, enquiries: 46, after_hours_enquiries: 19, quotes_sent: 38, quotes_from_enquiries: 33, median_minutes: 6.5,
+      after_hours_quoted_within_15_min: 17, hours_saved_estimate: Math.round(33 * Math.max(0, manual - 6.5) / 60 * 10) / 10, cost_alerts: { quotes: 2, margin_at_risk: '420.00' } }
+  }
   if (p === '/dashboard') {
     const all = Object.values(docs).map(d => d.doc), stale = all.filter(d => d.flags.cost_is_stale)
     return { customer_replies: [], contacts: { customers: 1, suppliers: 2, contractors: 0 }, needs_review: all.filter(d => d.flags.needs_review).length,

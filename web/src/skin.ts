@@ -1,5 +1,5 @@
 // Appearance preferences beyond the old light/dark toggle, all stored on this device only:
-//   theme         light, dark, or system (follow the device; the default until someone picks)
+//   theme         light (the default), dark, or system (follow the device, only when someone picks it)
 //   transparency  "reduce" swaps the frosted glass for solid panels (the device setting prefers-reduced-transparency does it too)
 //   lite          stops the moving background and the grain, and halves the blur (for slow phones)
 // glass.css reads three attributes on <html>: data-theme, data-transparency="reduce", data-lite. The background also pauses (data-hidden) in a hidden tab.
@@ -10,7 +10,7 @@ const put = (k: string, v: string | null) => { try { if (v === null) localStorag
 const root = () => document.documentElement
 const systemDark = () => typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
 
-export const themePref = (): ThemePref => { const v = get('theme'); return v === 'light' || v === 'dark' ? v : 'system' }
+export const themePref = (): ThemePref => { const v = get('theme'); return v === 'dark' || v === 'system' ? v : 'light' }  // light until someone picks otherwise
 
 // Put the resolved theme on <html> and tell the app (it keeps a `dark` flag for the logo and charts). Returns true when dark.
 export function applyTheme(): boolean {
@@ -20,7 +20,7 @@ export function applyTheme(): boolean {
   dispatchEvent(new Event('laris:theme'))
   return dark
 }
-export function setThemePref(p: ThemePref): boolean { put('theme', p === 'system' ? null : p); return applyTheme() }
+export function setThemePref(p: ThemePref): boolean { put('theme', p === 'light' ? null : p); return applyTheme() }
 
 export const reduceTransparency = () => get('laris.transparency') === 'reduce'
 export function setReduceTransparency(on: boolean) { put('laris.transparency', on ? 'reduce' : null); applySkin() }

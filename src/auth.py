@@ -22,9 +22,10 @@ LIMIT, WINDOW = 5, 900  # failures before the first lock; quiet time after which
 MAX_SESSIONS = 10  # per user
 LOCK_MIN, LOCK_MAX = 60, 900 # lock seconds: 60, 120, 240, 480, 900, 900 ...
 IP_LIMIT = 30  # failed logins per client address per WINDOW, across all usernames
+ACCOUNT_LIMIT = 50  # failed logins per username per WINDOW, across all addresses (the lock itself is per username + address)
 # ponytail: in-memory per process (run.sh forces 1 worker); move to the DB if the app ever runs more than one
 _ACCT: dict[str, list] = {}  # key -> [failures since last lock, lock level, locked until, last failure]
-_IPS: dict[str, deque] = {}
+_IPS: dict[str, deque] = {}  # failure times, per client address and per "acct:<username>"
 
 
 _SCRYPT = threading.BoundedSemaphore(2)  # each run takes 64 MiB: parallel logins queue here instead of exhausting the Pi's memory
@@ -122,14 +123,16 @@ def _prune(now: float):
             del _IPS[k]
 
 
-def throttled(key: str, ip: str | None = None) -> bool:
-    """True while `key` (an account, or "pw:<user id>") is locked, or `ip` has had IP_LIMIT failures in WINDOW."""
+def throttled(key: str, ip: str | None = None, account: str | None = None) -> bool:
+    """True while `key` ("<username>|<address>", or "pw:<user id>") is locked, `ip` has had IP_LIMIT failures in WINDOW, or
+    `account` has had ACCOUNT_LIMIT failures in WINDOW."""
     now = _now()
     _prune(now)
-    return (key in _ACCT and _ACCT[key][2] > now) or (ip is not None and len(_IPS.get(ip, ())) >= IP_LIMIT)
+    return ((key in _ACCT and _ACCT[key][2] > now) or (ip is not None and len(_IPS.get(ip, ())) >= IP_LIMIT)
+            or (account is not None and len(_IPS.get(f"acct:{account}", ())) >= ACCOUNT_LIMIT))
 
 
-def failed(key: str, ip: str | None = None):
+def failed(key: str, ip: str | None = None, account: str | None = None):
     """LIMIT failures lock the account for LOCK_MIN seconds, then 2x each time up to LOCK_MAX. A lapsed lock starts a fresh count of LIMIT
     (one try cannot re-lock it) but remembers the level until WINDOW of quiet or a success."""
     now = _now()
@@ -137,12 +140,16 @@ def failed(key: str, ip: str | None = None):
     s[0], s[3] = s[0] + 1, now
     if s[0] >= LIMIT:
         s[0], s[2], s[1] = 0, now + min(LOCK_MIN * 2 ** s[1], LOCK_MAX), min(s[1] + 1, 10)
-    if ip is not None:
-        _IPS.setdefault(ip, deque()).append(now)
+    for k in (ip, f"acct:{account}" if account is not None else None):
+        if k is not None:
+            _IPS.setdefault(k, deque()).append(now)
 
 
 def cleared(key: str):
-    _ACCT.pop(key, None)
+    """Forget the lock on `key`. A username (password reset) also drops its locks from every address and its account count."""
+    for k in [k for k in _ACCT if k == key or k.startswith(f"{key}|")]:
+        del _ACCT[k]
+    _IPS.pop(f"acct:{key}", None)
 
 
 def _local() -> bool:

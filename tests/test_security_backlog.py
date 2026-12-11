@@ -76,3 +76,30 @@ def test_calendar_token_is_masked_in_the_logs(env, caplog):
         assert env.c.get("/api/public/calendar/SECRETTOKEN.ics").status_code == 404  # our own error line prints the path too
     ours = " ".join(x.getMessage() for x in caplog.records if x.name == "laris")
     assert "/api/public/calendar/***" in ours and "SECRETTOKEN" not in ours
+
+
+def test_login_lock_is_per_address_with_an_account_ceiling(monkeypatch):
+    auth._ACCT.clear(); auth._IPS.clear()
+    for _ in range(auth.LIMIT):
+        auth.failed("boss|6.6.6.6", "6.6.6.6", "boss")
+    assert auth.throttled("boss|6.6.6.6", "6.6.6.6", "boss") and not auth.throttled("boss|1.1.1.1", "1.1.1.1", "boss")
+    for i in range(auth.ACCOUNT_LIMIT - auth.LIMIT):
+        auth.failed(f"boss|10.0.0.{i}", f"10.0.0.{i}", "boss")
+    assert auth.throttled("boss|1.1.1.1", "1.1.1.1", "boss")
+    auth.cleared("boss")  # password reset
+    assert not auth._ACCT and not auth.throttled("boss|6.6.6.6", "6.6.6.6", "boss")
+
+
+def test_right_password_is_refused_if_the_lock_fell_while_it_was_hashing(env, monkeypatch):
+    auth._ACCT.clear(); auth._IPS.clear()
+    env.sql("update users set username='boss', password_hash=%s where role='owner'", (auth.hash_password("a long password 9"),))
+    real = auth.verify_password
+
+    def slow(password, stored):  # five other wrong guesses finish while this one hashes
+        for _ in range(auth.LIMIT):
+            auth.failed("boss|testclient", "testclient", "boss")
+        return real(password, stored)
+    monkeypatch.setattr(auth, "verify_password", slow)
+    r = env.c.post("/api/login", json={"username": "boss", "password": "a long password 9"})
+    assert r.status_code == 429
+    auth._ACCT.clear(); auth._IPS.clear()

@@ -50,9 +50,11 @@ class Login(BaseModel, extra="forbid"):
 @r.post("/login")
 def login(body: Login, request: Request):
     who = body.username[:255]  # (the request body size is capped elsewhere)
-    key, ip = who.lower(), auth.client_ip(request)
-    if auth.throttled(key, ip):
-        raise ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
+    name, ip = who.lower(), auth.client_ip(request)
+    key = f"{name}|{ip}"  # locked per address, so a stranger's wrong guesses do not lock the owner out; `name` carries a higher ceiling
+    locked = ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
+    if auth.throttled(key, ip, name):
+        raise locked
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         cands = c.execute("""select u.id, u.name, u.role, u.password_hash, t.id as tenant_id, coalesce(t.display_name, t.name) as business
                              from users u join tenants t on t.id = u.tenant_id
@@ -62,14 +64,16 @@ def login(body: Login, request: Request):
         if not cands:
             auth.verify_password(body.password, None)  # one dummy scrypt: timing does not reveal unknown accounts
         good = [u for u in cands if auth.verify_password(body.password, u["password_hash"])]
+        if auth.throttled(key, ip, name):  # attempts sent together all passed the check above: those that failed while this one hashed count
+            raise locked
         if not good:
-            auth.failed(key, ip)
+            auth.failed(key, ip, name)
             raise ApiError(401, "bad_credentials", "Wrong username or password.")
         if len(good) > 1:  # a correct password for several businesses: nothing is signed in, and it is not a failure
             raise ApiError(409, "choose_business", "Choose which business to sign in to",
                            businesses=[{"id": str(u["tenant_id"]), "name": u["business"]} for u in good])
         u = good[0]
-        second_step(c, u["id"], body.code, key, ip)
+        second_step(c, u["id"], body.code, key, ip, name)
         auth.cleared(key)
         if auth.needs_rehash(u["password_hash"]):  # weaker scrypt parameters than today's: upgrade now that we hold the plaintext
             c.execute("update users set password_hash=%s where id=%s", (auth.hash_password(body.password), u["id"]))
@@ -209,7 +213,7 @@ def edit_user(uid: UUID, body: EditUser, ctx: Ctx = Depends(write_ctx)):
 
 
 # ---- two-step sign-in (TOTP)
-def second_step(c, user_id, code: str | None, key: str, ip: str) -> None:
+def second_step(c, user_id, code: str | None, key: str, ip: str, account: str | None = None) -> None:
     """Call after the password is right. Nothing for accounts without two-step sign-in; otherwise a current app code or an unused recovery code."""
     u = c.execute("select totp_secret_enc, totp_last_step, coalesce(totp_recovery, '{}') as recovery from users where id=%s for update", (user_id,)).fetchone()
     if not u["totp_secret_enc"]:
@@ -224,7 +228,7 @@ def second_step(c, user_id, code: str | None, key: str, ip: str) -> None:
     if h in u["recovery"]:
         c.execute("update users set totp_recovery=array_remove(totp_recovery, %s) where id=%s", (h, user_id))
         return
-    auth.failed(key, ip)
+    auth.failed(key, ip, account)
     raise ApiError(401, "bad_code", "That code is not right.")
 
 

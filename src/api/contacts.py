@@ -168,6 +168,11 @@ def dashboard(ctx: Ctx = Depends(read_ctx)):
            from messages m join documents d on d.id = m.document_id join parties p on p.id = d.party_id
            where d.tenant_id=%s and d.direction='out' and d.status in ('sent','read') and m.direction='in'
              and m.created_at >= now() - interval '7 days' order by m.created_at desc limit 5""", (t,)).fetchall()]
+    # customers LARIS asked for a missing size who have not answered yet: the owner may want to chase them by hand
+    out["waiting_for_info"] = [{**x, "text": x["text"] or ""} for x in c.execute(
+        """select p.id as party_id, p.name as customer, left(p.pending_info->>'text', 200) as text, p.pending_info_at as at
+           from parties p where p.tenant_id=%s and p.pending_info is not null and p.pending_info_at >= now() - interval '3 days'
+           order by p.pending_info_at desc limit 5""", (t,)).fetchall()]
     if ctx.costs:
         st = c.execute("select count(distinct quote_id) n, coalesce(sum(margin_delta), 0) lost from v_stale_alerts where tenant_id=%s", (t,)).fetchone()
         out["stale_quotes"], out["stale_margin_lost"] = st["n"], st["lost"]

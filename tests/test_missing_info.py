@@ -99,3 +99,19 @@ def test_a_chinese_customer_on_whatsapp_is_asked_in_chinese(env, monkeypatch):
     e.ai.payload = {"items": [SIZED]}
     say(e, "wamid.d3", "4 x 2 ft")
     assert "Thanks, we received your enquiry" in e.svc.sent[-1][2]  # an English answer gets an English reply
+
+
+def test_the_owner_sees_who_has_not_answered_the_size_question(env, monkeypatch):
+    e = env
+    setup(e, monkeypatch)
+    waiting = lambda: e.c.get("/api/dashboard", headers=e.S).json()["waiting_for_info"]
+    assert waiting() == []
+    e.ai.payload = {"items": [BARE]}
+    say(e, "wamid.e1", "2 banners please")
+    w = waiting()
+    assert len(w) == 1 and w[0]["text"] == "2 banners please" and w[0]["customer"]
+    e.ai.payload = {"items": [SIZED]}
+    say(e, "wamid.e2", "4 x 2 ft")
+    assert waiting() == []  # answered
+    e.sql("update parties set pending_info='{\"text\": \"old\", \"ext\": null, \"tries\": 1}', pending_info_at = now() - interval '4 days'")
+    assert waiting() == []  # too old to chase

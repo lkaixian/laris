@@ -31,7 +31,7 @@ r = APIRouter(prefix="/api")
 STATUSES = Literal["received", "draft", "parsed", "reviewed", "accepted", "in_cost_book", "approved", "sent", "read",
                    "job_created", "expired", "rejected", "cancelled", "superseded"]
 MAX_UPLOAD = 10_000_000  # app.py also refuses bigger Content-Length before the body is read
-REVIEWABLE = ("received", "parsed")  # 'in' statuses where staff may still edit lines (and see supplier prices)
+REVIEWABLE = ("received", "parsed")  # 'in' statuses where lines may still be edited
 
 SUMMARY = """
 select d.id, d.direction, d.kind, d.doc_no, d.party_id, p.name as party_name, d.status, d.issued_on, d.valid_until,
@@ -83,7 +83,7 @@ def hidden_attr_keys(ctx: Ctx) -> set:
 
 
 def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
-    show_price = ctx.costs or doc["direction"] == "out" or doc["status"] in REVIEWABLE
+    show_price = ctx.costs or doc["direction"] == "out"  # supplier prices: view_costs only, under review too
     return {"id": l["id"], "line_no": l["line_no"], "item_key": l["item_key"], "description": l["description"],
             "qty": l["qty"], "uom": l["uom"], "unit_price": l["unit_price"] if show_price else None,
             "discount_pct": l["discount_pct"] if show_price else None, "tax_rate": l["tax_rate"],

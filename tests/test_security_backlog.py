@@ -113,3 +113,12 @@ def test_ip_allowlist_covers_api_and_mcp_keys(env, monkeypatch):
         assert (r.status_code, r.json()["error"]["code"]) == (403, "ip_blocked")
     monkeypatch.setenv("IP_ALLOWLIST_OFF", "1")  # the operator's way back in still works
     assert env.c.get("/api/v1/recipes", headers={"X-API-Key": key}).status_code == 200
+
+
+def test_supplier_prices_under_review_need_see_costs(env):
+    env.ai.payload = {"doc_no": "P-1", "issued_on": "2026-01-02", "lines": [{"description": "pla", "qty": 1, "uom": "kg", "unit_price": 40, "amount": 40}]}
+    doc = env.c.post("/api/documents/ingest", data={"text": "p1", "supplier": "Acme"}, headers=env.S).json()["id"]
+    line = env.c.get(f"/api/documents/{doc}", headers=env.S).json()["lines"][0]
+    assert line["unit_price"] is None
+    assert env.c.post(f"/api/documents/{doc}/lines/{line['id']}", json={"qty": 2}, headers=env.S).json()["unit_price"] is None  # the edit reply too
+    assert env.c.get(f"/api/documents/{doc}", headers=env.O).json()["lines"][0]["unit_price"] == "40.0000"

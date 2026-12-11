@@ -137,7 +137,7 @@ def test_inbound_review_flow_and_line_rules(env):
     assert e.c.post(url, json={"unit_price": "3.5"}, headers=e.S).status_code == 403  # step 105: changing a price needs view_costs, staff has none by default
     assert e.c.post(url, json={"unit_price": "3.5"}, headers=e.O).json()["unit_price"] == "3.5000"
     r = e.c.post(url, json={"item_key": "screw_m4", "needs_review": False}, headers=e.S)
-    assert r.status_code == 200 and r.json()["unit_price"] == "3.5000" and r.json()["item_key"] == "screw_m4"
+    assert r.status_code == 200 and r.json()["unit_price"] is None and r.json()["item_key"] == "screw_m4"  # staff never see the supplier price
     assert e.c.post(url, json={"price_source": "owner_override"}, headers=e.S).status_code == 422  # unknown key
     assert e.c.post(url, json={"qty": -1}, headers=e.S).status_code == 422
     assert tr(e, doc["id"], "reviewed", e.S).status_code == 200

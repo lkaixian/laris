@@ -196,7 +196,8 @@ body, #root { font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Dis
 :root[data-theme="dark"] .oc-card { background: linear-gradient(155deg, rgb(255 255 255 / 0.1), transparent 42%), rgb(255 255 255 / 0.1); border-color: rgb(255 255 255 / 0.2); }
 .oc-card h2 { font-size: 12.3px; font-weight: 600; }
 .oc-sub { font-size: 10.6px; margin-top: 4px; }
-.oc-row-2 { grid-template-columns: 1.99fr 1fr; gap: 19px; }
+.oc-row-2 { gap: 19px; }
+@media (min-width: 900px) { .oc-row-2 { grid-template-columns: 1.99fr 1fr; } }
 .oc-row-3 { gap: 19px; }
 .oc-stats { gap: 19px; }
 .oc-chip { width: 37px; height: 37px; border-radius: 50%; background: rgb(255 255 255 / 0.66); border: 0; }
@@ -346,3 +347,17 @@ select option, select optgroup { color: #121417; background-color: #ffffff; }
 .bento-tray { margin-top: 19px; }
 /* blocks that were meant to sit together keep their own inner spacing */
 .glass-stage .card + .card, .glass-stage .glass-lite + .card { margin-top: 0; }
+
+/* Phones: no floating side bar, so the page sits on the backdrop. Give it the same frosted panel as on a desktop, so dark text is never printed straight on the dark blue. */
+@media (max-width: 767px) {
+  #main { margin: 8px 8px 20px; padding: 16px 14px 24px; border-radius: 24px; border: 1px solid rgb(255 255 255 / 0.55); color: var(--ink); --muted: #1d3445;
+    background: rgb(255 255 255 / 0.64); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); box-shadow: 0 20px 48px -28px rgb(0 40 70 / 0.5); }
+  :root[data-theme="dark"] #main { background: rgb(20 40 48 / 0.66); border-color: rgb(255 255 255 / 0.16); --ink: #eef6f8; --muted: rgb(238 246 248 / 0.74); }
+  :root[data-theme="light"][data-glass="smoke"] #main { background: rgb(20 40 48 / 0.62); --ink: #f2f8fb; --muted: rgb(242 248 251 / 0.8); }
+}
+
+/* Touch screens: small buttons and tabs are hard to hit with a finger (the minimum in WCAG 2.2 is 24px; aim for about 40). Only controls inside the page, never the bars or dialogs. */
+@media (pointer: coarse) {
+  #main button:not(.oc-bar):not([role="switch"]):not([role="checkbox"]), #main select { min-height: 40px; }
+  #main button[aria-label]:not(.btn) { min-width: 40px; }
+}

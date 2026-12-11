@@ -318,7 +318,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 md:h-14 md:flex-nowrap md:px-6 md:py-0">
               <button ref={menuBtn} type="button" className="btn size-11 px-0 md:hidden" aria-label={t(SH.open)} aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
               <span className="shrink-0 md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</span>
-              {me && <><span aria-hidden="true" className="h-8 w-px shrink-0 bg-line md:hidden" /><div className="min-w-0 flex-1 md:hidden"><OrgMark org={me.org} /></div></>}
+              {me && <><span aria-hidden="true" className="h-8 w-px shrink-0 bg-line max-[400px]:hidden md:hidden" /><div className="min-w-0 flex-1 max-[400px]:hidden md:hidden"><OrgMark org={me.org} /></div></>}
               {!me && <span className="flex-1 md:hidden" />}
               <div className="order-last hidden md:order-none md:block md:max-w-[560px] md:flex-1">
                 <button type="button" className="input flex w-full items-center gap-2 text-left text-muted" aria-keyshortcuts="/ Control+K Meta+K" onClick={() => setPal(true)}>

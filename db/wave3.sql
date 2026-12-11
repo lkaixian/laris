@@ -13,3 +13,7 @@ ALTER TABLE tenants ADD COLUMN IF NOT EXISTS price_rules jsonb;
 
 -- Optional extras the customer may pick on the accept link: [{id, kind: tier|addon, name, details, price}], set by the owner on a draft quote.
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS options jsonb;
+
+-- This customer's own prices {item_key: price} and loyalty tier name (the tiers and their discounts are in tenants.price_rules).
+ALTER TABLE parties ADD COLUMN IF NOT EXISTS price_list jsonb;
+ALTER TABLE parties ADD COLUMN IF NOT EXISTS price_tier text CHECK (length(price_tier) <= 40);

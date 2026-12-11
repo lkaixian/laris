@@ -40,7 +40,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Width x height pricing, rush/peak/minimum charges (2)
 - [ ] STL upload screen (2)
 - [x] Good/better/best options and add-ons (2)
-- [ ] Customer price lists (2)
+- [x] Customer price lists (2)
 - [ ] Discount limits (2)
 - [ ] Quote revisions (2)
 - [ ] Win-rate suggestion (2)

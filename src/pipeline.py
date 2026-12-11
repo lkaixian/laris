@@ -364,6 +364,13 @@ def _items_schema(tpl):
         "required": ["items"], "description": "Extract ONLY what the customer wants and how many. Never include prices."}
 
 
+def customer_pricing(conn, tenant: dict, party_id) -> dict:
+    """This customer's own prices and the discount of their loyalty tier, for pricing.price_quote."""
+    p = conn.execute("select price_list, price_tier from parties where id=%s and tenant_id=%s", (party_id, tenant["id"])).fetchone() or {}
+    tiers = (tenant.get("price_rules") or {}).get("loyalty") or []
+    return {"prices": p.get("price_list") or {}, "discount_pct": next((x["discount_pct"] for x in tiers if x["name"] == p.get("price_tier")), 0)}
+
+
 def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, external_id=None, ilmu_client=None, enquiry_id=None) -> dict:
     """enquiry_id: quote an enquiry already in the inbox (its message is stored) instead of opening a new one."""
     t = conn.execute("select * from tenants where id=%s", (tenant_id,)).fetchone()
@@ -383,7 +390,8 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
             first[2].setdefault(r["min_qty"], (r["min_qty"], r["unit_cost"], r["id"]))
     costs = {k: list(v[2].values()) for k, v in costs.items()}
     try:
-        quote = pricing.price_quote(clean_items(items), costs, tpl, dict(t), rush=out.get("rush") is True, today=today_my())
+        quote = pricing.price_quote(clean_items(items), costs, tpl, dict(t), rush=out.get("rush") is True, today=today_my(),
+                                    customer=customer_pricing(conn, dict(t), party_id))
     except pricing.PriceInjection as e:
         raise ApiError(422, "price_injection", str(e))
     except pricing.MissingCost as e:
@@ -411,13 +419,13 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
         attrs, unmapped = route_attrs(conn, tenant_id, "out", l["attrs"])
         lid = conn.execute(
             """insert into document_lines(document_id,line_no,description,item_key,qty,uom,unit_price,price_source,
-                   needs_review,attrs,attrs_unmapped,other_cost_per_unit,review_reason)
-                   values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                   needs_review,attrs,attrs_unmapped,other_cost_per_unit,review_reason,discount_pct)
+                   values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
             (doc_id, l["line_no"], l["description"] or pricing.resolve(tpl, l["item_key"]).get("description", l["item_key"]), l["item_key"],
              l["qty"], l["uom"], l["unit_price"], l["price_source"], l["line_no"] in flagged, Jsonb(attrs), Jsonb(unmapped),
              sum((q * u for _, q, u, cid in l["basis"] if cid is None), Decimal(0)) / l["qty"],  # labour + machine per unit
              "; ".join(f"below supplier MOQ for {k}: need {need:f}, minimum {mq:f}; priced at the lowest tier"
-                       for k, need, mq in l["below_moq"]) or None)
+                       for k, need, mq in l["below_moq"]) or None, l.get("discount_pct"))
         ).fetchone()["id"]
         propose(conn, tenant_id, unmapped, lid)
         for _, q, uc, cid in l["basis"]:

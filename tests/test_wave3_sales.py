@@ -111,3 +111,25 @@ def test_options_are_picked_on_the_accept_link(env, monkeypatch):
     assert e.c.post(url, json={**sign, "options": [ids[0]]}).status_code == 200  # a retry adds nothing
     d = e.c.get(f"/api/documents/{q}", headers=e.O).json()
     assert d["doc"]["status"] == "accepted" and D(d["doc"]["total"]) == base + 300
+
+
+def test_customer_price_list_and_loyalty_tier(env):
+    from decimal import Decimal as D
+    from test_rfq import other_tenant
+    e = env
+    e.stock_costs()
+    part = [{"item_key": "print_part_small", "qty": 10}]
+    first = e.enquire(part, headers=e.O).json()
+    cid = first["party"]["id"]
+    unit = D(e.c.get(f"/api/documents/{first['id']}", headers=e.O).json()["lines"][0]["unit_price"])
+    assert e.c.put("/api/settings/price-rules", json={"loyalty": [{"name": "Gold", "discount_pct": "10"}]}, headers=e.O).status_code == 200
+    url = f"/api/customers/{cid}/prices"
+    err(e.c.get(url, headers=e.S), 403, "owner_only")
+    err(e.c.get(url, headers=other_tenant(e)), 404, "not_found")
+    err(e.c.put(url, json={"tier": "Silver"}, headers=e.O), 422, "unknown_tier")
+    assert e.c.put(url, json={"tier": "Gold"}, headers=e.O).status_code == 200
+    line = e.c.get(f"/api/documents/{e.enquire(part, headers=e.O).json()['id']}", headers=e.O).json()["lines"][0]
+    assert D(line["unit_price"]) == unit and D(line["discount_pct"]) == 10
+    assert e.c.put(url, json={"tier": "Gold", "prices": {"print_part_small": "99.00"}}, headers=e.O).status_code == 200
+    d = e.c.get(f"/api/documents/{e.enquire(part, headers=e.O).json()['id']}", headers=e.O).json()
+    assert D(d["lines"][0]["unit_price"]) == 99 and d["lines"][0]["discount_pct"] is None and D(d["doc"]["total"]) == 990

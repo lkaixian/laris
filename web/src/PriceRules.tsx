@@ -12,6 +12,8 @@ const S = {
   rush: { en: 'Rush charge (%)', ms: 'Caj segera (%)', zh: '加急费 (%)', ta: 'அவசரக் கட்டணம் (%)' },
   peak: { en: 'Peak season charge (%)', ms: 'Caj musim puncak (%)', zh: '旺季附加费 (%)', ta: 'உச்சப் பருவக் கட்டணம் (%)' },
   from: { en: 'Peak from (MM-DD)', ms: 'Puncak dari (BB-HH)', zh: '旺季开始 (月-日)', ta: 'தொடக்கம் (MM-DD)' }, to: { en: 'Peak to (MM-DD)', ms: 'Puncak hingga (BB-HH)', zh: '旺季结束 (月-日)', ta: 'முடிவு (MM-DD)' },
+  loyalty: { en: 'Loyalty tiers (discount on every item)', ms: 'Peringkat kesetiaan (diskaun setiap item)', zh: '会员等级（每项折扣）', ta: 'விசுவாச நிலைகள் (தள்ளுபடி)' },
+  tierName: { en: 'Tier name', ms: 'Nama peringkat', zh: '等级名称', ta: 'நிலைப் பெயர்' }, off: { en: 'Discount (%)', ms: 'Diskaun (%)', zh: '折扣 (%)', ta: 'தள்ளுபடி (%)' }, addTier: { en: 'Add a tier', ms: 'Tambah peringkat', zh: '添加等级', ta: 'நிலை சேர்' },
   area: { en: 'Products priced by width x height', ms: 'Produk berharga ikut lebar x tinggi', zh: '按宽 x 高计价的产品', ta: 'அகலம் x உயரம் விலைப் பொருட்கள்' },
   name: { en: 'Name', ms: 'Nama', zh: '名称', ta: 'பெயர்' }, unit: { en: 'Per', ms: 'Setiap', zh: '单位', ta: 'அலகு' }, rate: { en: 'Price (RM)', ms: 'Harga (RM)', zh: '价格 (RM)', ta: 'விலை (RM)' },
   cost: { en: 'Your cost (RM, optional)', ms: 'Kos anda (RM, pilihan)', zh: '成本 (RM，可选)', ta: 'செலவு (RM)' }, minArea: { en: 'Smallest area billed', ms: 'Luas minimum dicaj', zh: '最小计费面积', ta: 'குறைந்த பரப்பு' },
@@ -24,7 +26,7 @@ const S = {
 } satisfies Record<string, Text>
 
 interface Area { key?: string | null; name: string; unit: 'sqft' | 'm2'; rate: string; cost: string | null; min_area: string }
-interface Rules { minimum_charge: string; rush_pct: string; peak_pct: string; peak_from: string | null; peak_to: string | null; area: Area[] }
+interface Rules { minimum_charge: string; rush_pct: string; peak_pct: string; peak_from: string | null; peak_to: string | null; area: Area[]; loyalty: { name: string; discount_pct: string }[] }
 interface Data { rules: Rules; products: { key: string; name: string; by_area: boolean }[] }
 interface Result { lines: { description: string; qty: string; line_total: string }[]; total: string; below_margin_floor: boolean }
 
@@ -64,6 +66,14 @@ export function PriceRulesCard() {
           <Field label={t(S.from)} value={f.peak_from ?? ''} onChange={v => set({ peak_from: v || null })} placeholder="11-01" pattern="\d\d-\d\d" />
           <Field label={t(S.to)} value={f.peak_to ?? ''} onChange={v => set({ peak_to: v || null })} placeholder="12-31" pattern="\d\d-\d\d" />
         </div>
+        <h3 className="font-semibold">{t(S.loyalty)}</h3>
+        {f.loyalty.map((l, i) => (
+          <div key={i} className="flex flex-wrap items-end gap-2">
+            <Field label={t(S.tierName)} value={l.name} onChange={v => set({ loyalty: f.loyalty.map((x, j) => (j === i ? { ...x, name: v } : x)) })} required maxLength={40} />
+            <Field label={t(S.off)} value={l.discount_pct} onChange={v => set({ loyalty: f.loyalty.map((x, j) => (j === i ? { ...x, discount_pct: v } : x)) })} {...num} max={90} required />
+            <button type="button" className="btn" aria-label={`${t(S.remove)} ${l.name}`} onClick={() => set({ loyalty: f.loyalty.filter((_, j) => j !== i) })}>{t(S.remove)}</button>
+          </div>))}
+        <div><button type="button" className="btn" onClick={() => set({ loyalty: [...f.loyalty, { name: '', discount_pct: '' }] })}>{t(S.addTier)}</button></div>
         <h3 className="font-semibold">{t(S.area)}</h3>
         {f.area.map((a, i) => (
           <div key={i} className="flex flex-wrap items-end gap-2">

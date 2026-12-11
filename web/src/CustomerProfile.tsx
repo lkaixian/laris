@@ -1,4 +1,5 @@
-import { MOCK, can } from './api'
+import { MOCK, can, getRole } from './api'
+import { CustomerPricing } from './CustomerPricing'
 import { rm, useFetch } from './ui'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -29,6 +30,7 @@ export function CustomerProfile({ id }: { id: string }) {
       <h2 className="mb-2 text-md font-semibold">{t(S.h)}</h2>
       <dl className="grid gap-3 sm:grid-cols-4">{rows.map(([k, v]) => <div key={k.en}><dt className="text-sm text-muted">{t(k)}</dt><dd className="tabular-nums">{v}</dd></div>)}</dl>
       {!!u.data?.length && <p className="mt-3 text-sm">{t(S.upsell)}: {u.data.map(x => x.item).join(', ')}</p>}
+      {getRole() === 'owner' && <CustomerPricing id={id} />}
     </section>
   )
 }

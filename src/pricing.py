@@ -133,11 +133,14 @@ def _charges(rules: dict, subtotal: Decimal, rush: bool, today: date) -> list:
     return out
 
 
-def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush=False, today=None) -> dict:
-    """items: [{item_key (recipe key), qty, attrs?}]. cost_lookup: {item_key: (unit_cost, cost_item_id) or [(min_qty, unit_cost, cost_item_id)] price tiers}.
+def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush=False, today=None, customer=None) -> dict:
+    """customer: {"prices": {item_key: price}, "discount_pct": n}: their own price replaces ours (per unit of area for area products);
+    the loyalty discount applies to items that have no price of their own.
+    items: [{item_key (recipe key), qty, attrs?}]. cost_lookup: {item_key: (unit_cost, cost_item_id) or [(min_qty, unit_cost, cost_item_id)] price tiers}.
     owner_overrides: {index: unit_price}, trusted caller (owner-authenticated) only."""
     overrides = owner_overrides or {}
     rules = tenant.get("price_rules") or {}
+    prices, loyalty = (customer or {}).get("prices") or {}, D((customer or {}).get("discount_pct") or 0)
     template = with_rules(template, tenant)
     lines = []
     for i, it in enumerate(items):
@@ -152,6 +155,8 @@ def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush
         attrs, description = it.get("attrs") or {}, None
         if "area" in recipe:
             rule = recipe["area"]
+            if it["item_key"] in prices:
+                rule = {**rule, "rate": prices[it["item_key"]]}
             billed, size = _area_line(rule, attrs, rule["name"])
             attrs = {k: v for k, v in attrs.items() if k not in ("width", "height", "size_unit")}
             description = f"{rule['name']} ({size})"
@@ -179,11 +184,15 @@ def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush
             markup = D(tenant.get("markup_pct", recipe["markup_pct"]))
             unit_price, source = _q(unit_cost * (1 + markup / 100)), "cost_item_markup"
             cost = sum((q * u for _, q, u, _ in basis), Decimal(0))
+        own = it["item_key"] in prices
+        if own and "area" not in recipe:
+            unit_price, source = _q(D(prices[it["item_key"]])), "fixed_rate_card"
+        off = loyalty if loyalty > 0 and not own else None
         if i in overrides:
             unit_price, source = _q(D(overrides[i])), "owner_override"
         lines.append({"line_no": i + 1, "item_key": it["item_key"], "qty": qty, "uom": recipe["uom"],
                       "attrs": attrs, "description": description, "unit_price": unit_price, "price_source": source,
-                      "line_total": _q(unit_price * qty), "line_cost": cost, "basis": basis,
+                      "discount_pct": off, "line_total": _q(unit_price * qty * (1 - D(off or 0) / 100)), "line_cost": cost, "basis": basis,
                       "below_moq": below})
     today = today or datetime.now(timezone(timedelta(hours=8))).date()  # Malaysia
     for label, amount in _charges(rules, sum((l["line_total"] for l in lines), Decimal(0)), rush, today):

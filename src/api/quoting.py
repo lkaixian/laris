@@ -3,7 +3,7 @@ import re
 import secrets
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -35,6 +35,11 @@ class AreaProduct(BaseModel, extra="forbid"):
     min_area: Decimal = Field(Decimal(0), ge=0, lt=10000, decimal_places=2)
 
 
+class Loyalty(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=40)
+    discount_pct: Decimal = Field(ge=0, le=90, decimal_places=2)
+
+
 class PriceRules(BaseModel, extra="forbid"):
     minimum_charge: Decimal = Field(Decimal(0), ge=0, lt=BIG, decimal_places=2)
     rush_pct: Decimal = Field(Decimal(0), ge=0, le=300, decimal_places=2)
@@ -42,6 +47,7 @@ class PriceRules(BaseModel, extra="forbid"):
     peak_from: str | None = None  # MM-DD
     peak_to: str | None = None
     area: list[AreaProduct] = Field(default_factory=list, max_length=50)
+    loyalty: list[Loyalty] = Field(default_factory=list, max_length=10)
 
     @field_validator("peak_from", "peak_to")
     @classmethod
@@ -88,6 +94,7 @@ class PreviewItem(BaseModel, extra="forbid"):
 class Preview(BaseModel, extra="forbid"):
     items: list[PreviewItem] = Field(min_length=1, max_length=pipeline.MAX_ITEMS)
     rush: bool = False
+    customer_id: UUID | None = None
 
 
 @r.post("/price-preview")
@@ -98,7 +105,8 @@ def preview(body: Preview, ctx: Ctx = Depends(write_ctx)):
     items = [{"item_key": i.key, "qty": i.qty, "attrs": {k: v for k, v in (("width", i.width), ("height", i.height), ("size_unit", i.size_unit)) if v}}
              for i in body.items]
     try:
-        q = pricing.price_quote(items, current_costs(ctx.conn, ctx.tenant_id), tpl, t, rush=body.rush, today=pipeline.today_my())
+        q = pricing.price_quote(items, current_costs(ctx.conn, ctx.tenant_id), tpl, t, rush=body.rush, today=pipeline.today_my(),
+                                customer=pipeline.customer_pricing(ctx.conn, t, body.customer_id) if body.customer_id else None)
     except pricing.MissingCost as e:
         raise ApiError(422, "missing_cost", f"no current supplier cost for {e.args[0]}")
     except (KeyError, ValueError) as e:
@@ -141,3 +149,41 @@ def put_options(doc_id: UUID, body: Options, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("update documents set options=%s where id=%s", (Jsonb(out), doc_id))
     audit(ctx, "documents", doc_id, "quote options changed", None, {"options": out})
     return reply(ctx, {"options": out})
+
+
+# ---- one customer's own prices and loyalty tier
+class CustomerPrices(BaseModel, extra="forbid"):
+    tier: str | None = Field(None, max_length=40)
+    prices: dict[str, Annotated[Decimal, Field(ge=0, lt=BIG, decimal_places=2)]] = Field(default_factory=dict, max_length=200)
+
+
+def _customer(ctx: Ctx, cid: UUID) -> dict:
+    require_owner(ctx)
+    p = ctx.conn.execute("select price_list, price_tier from parties where id=%s and tenant_id=%s and role='customer'",
+                         (cid, ctx.tenant_id)).fetchone()
+    if not p:
+        raise ApiError(404, "not_found", "customer not found")
+    return p
+
+
+@r.get("/customers/{cid}/prices")
+def get_prices(cid: UUID, ctx: Ctx = Depends(read_ctx)):
+    p = _customer(ctx, cid)
+    t, tpl = tenant_template(ctx)
+    return reply(ctx, {"tier": p["price_tier"], "prices": p["price_list"] or {},
+                       "tiers": (t["price_rules"] or {}).get("loyalty") or [],
+                       "products": [{"key": k, "name": x.get("description", k)} for k, x in tpl["recipes"].items()]})
+
+
+@r.put("/customers/{cid}/prices")
+def put_prices(cid: UUID, body: CustomerPrices, ctx: Ctx = Depends(write_ctx)):
+    p = _customer(ctx, cid)
+    t, tpl = tenant_template(ctx)
+    if body.tier and body.tier not in [x["name"] for x in (t["price_rules"] or {}).get("loyalty") or []]:
+        raise ApiError(422, "unknown_tier", "add this loyalty tier under Settings, Quotes first")
+    if unknown := sorted(set(body.prices) - set(tpl["recipes"])):
+        raise ApiError(422, "unknown_product", "unknown product: " + ", ".join(unknown))
+    new = {k: str(v) for k, v in body.prices.items()}
+    ctx.conn.execute("update parties set price_list=%s, price_tier=%s where id=%s", (Jsonb(new), body.tier or None, cid))
+    audit(ctx, "parties", cid, "customer prices changed", {"tier": p["price_tier"], "prices": p["price_list"]}, {"tier": body.tier, "prices": new})
+    return get_prices(cid, ctx)

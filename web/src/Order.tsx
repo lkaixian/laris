@@ -5,6 +5,7 @@ import { Async, PageHeader, Status, msg, rm, useFetch } from './ui'
 import { DataTable } from './kit'
 import { useToast } from './Toast'
 import { BuyLane } from './BuyLane'
+import { PayQrCard } from './DuitNow'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
 
@@ -334,6 +335,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
             </dl>
           </section>
           <DepositCard c={c} run={run} busy={busy} />
+          {Number(c.balance) > 0 && (owner || can('record_payments')) && <PayQrCard jobId={c.job.id} balance={c.balance!} owner={owner} />}
           <NextStep c={c} owner={owner} run={run} busy={busy} onLink={onLink} />
           <Delivery c={c} owner={owner} run={run} links={links} onLink={onLink} />
           {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}

@@ -1,4 +1,4 @@
-// Mock mode for the money screens: receivables (src/api/receivables.py). SAMPLE data only; the rules are tested against the real API.
+// Mock mode for the money screens: receivables (src/api/receivables.py), DuitNow (payment_qr.py). SAMPLE data only; the rules are tested against the real API.
 import { ApiError } from './api'
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
@@ -7,6 +7,7 @@ const INVOICES = [
   { job_id: 'job-1', invoice_no: 'INV-2026-0003', customer: 'SAMPLE Customer (synthetic)', due_on: day(10), days_overdue: 0, bucket: 'current', balance: '1200.00' },
 ]
 let auto = false
+let duitnow: Record<string, unknown> | undefined
 
 export function mockMoney(method: string, p: string, _q: string, owner: boolean, body: Record<string, unknown>): unknown {
   const pay = () => { if (!owner) throw new ApiError(403, 'permission_required', 'You need the Record payments permission.') }
@@ -25,6 +26,17 @@ export function mockMoney(method: string, p: string, _q: string, owner: boolean,
   if (p === '/receivables/reminders/run') {
     own()
     return { dry_run: !!body.dry_run, reminders: [{ invoice_no: 'INV-2026-0002', customer: 'SAMPLE Warung Ali', level: 4, days_overdue: 40, balance: '250.00', status: body.dry_run ? 'would_send' : 'sent', detail: null }] }
+  }
+  if (p === '/settings/duitnow') {
+    if (method === 'PUT') { own(); duitnow = body } else pay()
+    return { configured: !!duitnow, ...duitnow, proxy_types: ['mobile', 'nric', 'passport', 'brn'] }
+  }
+  if (/^\/jobs\/[^/]+\/pay-qr$/.test(p)) {
+    pay()
+    if (!duitnow) throw new ApiError(409, 'duitnow_off', "DuitNow is not set up. The owner can add the business's DuitNow ID under Settings.")
+    const amount = new URLSearchParams(_q).get('amount') ?? '1200.00'
+    // not a scannable code: demo mode only marks where the server's QR goes
+    return { payload: 'SAMPLE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff" stroke="#000"/><text x="50" y="54" font-size="11" text-anchor="middle">SAMPLE QR</text></svg>', amount, balance: '1200.00', reference: 'INV-2026-0003', merchant: 'SAMPLE Signage Works' }
   }
   return undefined
 }

@@ -116,6 +116,7 @@ function LineRow({ docId, l, cols, edit, showPrice, onSaved, docOut = false, doc
       <td>
         {l.description}
         {l.needs_review && <span className="badge badge-warn ml-2">{t(S.needsReview)}{l.ocr_confidence !== null ? `, OCR ${Math.round(Number(l.ocr_confidence) * 100)}%` : ''}</span>}
+        {l.needs_review && l.review_reason && <p className="text-xs text-warn">{l.review_reason}</p>}
         {unmapped.length > 0 && <p className="text-xs text-muted">{t(S.unmapped)}{unmapped.map(([k, v]) => `${k} = ${String(v)}`).join(', ')}</p>}
         {err && <p id={errId} role="alert" className="text-xs text-warn">{err}</p>}
       </td>

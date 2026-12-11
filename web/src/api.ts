@@ -18,6 +18,7 @@ export interface Line {
   section: string | null; is_header: boolean; needs_review: boolean; ocr_confidence: string | number | null
   attrs: Record<string, unknown>; attrs_unmapped: Record<string, unknown>
   item_key: string | null
+  review_reason?: string | null  // why it is flagged, when the system knows; null without view_costs
 }
 export interface Provenance {
   cost_item_id: string; supplier: string; source_doc_id: string; source_doc_no: string

@@ -31,7 +31,7 @@ import { GuidePanel } from './Guide'
 import { HomeView } from './Home'
 import { RevenueView } from './Revenue'
 import { ReceivablesView } from './Receivables'
-import { SetupWizard } from './Setup'
+import { SandboxBanner, SandboxEntry, SetupWizard } from './Setup'
 import { Approvals, PriceImport, ReportSchedule } from './Extras'
 import { BankMatch, CashFlow, Profitability, ReceiptCapture, Recurring } from './Finance'
 import { InsightsView } from './Insights'
@@ -495,7 +495,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
   approvals: { render: () => <><Approvals /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></> },  // what needs a person to check or approve
-  setup: { render: () => <SetupWizard /> },
+  setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
   products: { render: c => <ProductsView owner={c.owner} /> },
@@ -520,7 +520,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
-  account: { render: c => <AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /> },
+  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry /></> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
@@ -669,7 +669,7 @@ function AppShell() {
   return (
     <LicenseProvider value={{ lic, readOnly: !!lic?.enforced && lic.read_only, reload: () => setLicTries(t => t + 1) }}>
     <OrgCtx value={orgName}>
-      <Shell me={me} hash={hash} route={route} dark={dark} setDark={setDark} owner={owner} role={role} onRole={onRole} banner={<><HelloBanner /><OfflineBanner /><LicenceBanner lic={lic} owner={owner} /><HealthBanner owner={owner && !!me} hash={hash} /></>}>
+      <Shell me={me} hash={hash} route={route} dark={dark} setDark={setDark} owner={owner} role={role} onRole={onRole} banner={<><SandboxBanner /><HelloBanner /><OfflineBanner /><LicenceBanner lic={lic} owner={owner} /><HealthBanner owner={owner && !!me} hash={hash} /></>}>
         {meErr ? (
           <div role="alert" className="card border-warn bg-warn-bg text-warn">
             <p>{t(S.noMe)} {meErr}</p>

@@ -462,3 +462,7 @@ No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).
 ## Setup wizard
 
 Web only (`#/setup`); uses `/api/settings` and `/api/contacts`.
+
+## Practice sandbox
+
+No API: web only.

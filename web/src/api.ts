@@ -1,3 +1,4 @@
+import { sandboxOn } from './sandbox'
 import { getLang, t } from './i18n'
 import type { Text } from './i18n'
 // Typed client for docs/api-contract.md (v0). Mock mode (VITE_MOCK=1) swaps fetch for src/mock.ts.
@@ -83,7 +84,7 @@ export const NEXT: Record<Direction, Record<string, Action[]>> = {
   },
 }
 
-export const MOCK = import.meta.env.VITE_MOCK === '1'
+export const MOCK = import.meta.env.VITE_MOCK === '1' || sandboxOn()  // practice mode runs on the same sample data
 
 let role: Role = (() => { try { return localStorage.getItem('role') === 'staff' ? 'staff' : 'owner' } catch { return 'owner' } })()
 export const getRole = () => role

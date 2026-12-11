@@ -4,8 +4,10 @@ import './glass.css'
 import App from './App'
 import { ErrorBoundary } from './ErrorBoundary'
 import { initSkin } from './skin'
+import { guardFetch, sandboxOn } from './sandbox'
 
 initSkin()
+if (sandboxOn()) guardFetch(window)
 
 // Installable app with an offline shell (public/sw.js). Not in development, where it would serve stale files.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(() => undefined)

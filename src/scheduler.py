@@ -205,6 +205,11 @@ def auto_followups(c, tid, svc=None) -> int:
     return sent
 
 
+def ask_reviews(c, tid, svc=None) -> int:
+    from .api.customer import ask_reviews as run
+    return run(c, tid, svc)
+
+
 def deliver_webhooks(c, tid) -> int:
     """Tell the business's own systems about new events (src/outbound.py: public https addresses only)."""
     from . import outbound, tgbots
@@ -247,7 +252,7 @@ def _run() -> dict:
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
                           ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
-                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, send_briefing, auto_followups))):
+                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, send_briefing, auto_followups, ask_reviews))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     n = step(c)

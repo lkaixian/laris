@@ -187,6 +187,7 @@ REQ = {
     ("POST", "/api/contacts/{pid}/account-link"): {},
     ("DELETE", "/api/contacts/{pid}/account-link"): {},
     ("PUT", "/api/settings/booking"): {"json": {"enabled": True}},
+    ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},
     ("POST", "/api/booking/slots"): {"json": {"starts_at": "2027-01-01T10:00", "minutes": 30}},
     ("POST", "/api/booking/slots/{slot_id}/free"): {},
     ("DELETE", "/api/booking/slots/{slot_id}"): {},

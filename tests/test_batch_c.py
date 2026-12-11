@@ -83,3 +83,34 @@ def test_booking_takes_a_slot_once_and_shows_no_one_elses_details(env):
     assert mine["name"] == "Aina" and mine["phone"] == "012-3456789"
     assert e.c.put("/api/settings/booking", json={"enabled": False}, headers=e.O).status_code == 200
     assert e.c.get(base).status_code == 404
+
+
+def test_review_request_goes_once_and_only_when_switched_on(env, monkeypatch):
+    from src import db, scheduler
+    from test_chain_delivery import link, mk_do, ready_hand, sign
+    e = env
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    monkeypatch.setattr(scheduler, "followup_hours_ok", lambda now: True)
+    tid = e.sql("select tenant_id from users where role='owner'")[0]["tenant_id"]
+
+    cust = e.c.post("/api/contacts", json={"role": "customer", "name": "Review Cust", "contact": "tg:555"}, headers=e.S).json()["id"]
+
+    def run():
+        with db.tx("owner", "system:scheduler", tenant=str(tid)) as c:
+            return scheduler.ask_reviews(c, tid, e.svc)
+
+    def deliver():
+        job = ready_hand(e)
+        e.sql("update jobs set party_id=%s where id=%s", (cust, job))
+        assert sign(e, link(e, mk_do(e, job)["id"])).status_code == 200
+        return job
+
+    deliver()
+    assert run() == 0  # off by default
+    body = {"enabled": True, "url": "https://g.page/r/shop/review"}
+    assert e.c.put("/api/settings/review-request", json={"enabled": True}, headers=e.O).status_code == 422
+    assert e.c.put("/api/settings/review-request", json=body, headers=e.O).status_code == 200
+    assert run() == 0  # nothing signed before the switch went on is asked
+    deliver()
+    before = len(e.svc.sent)
+    assert run() == 1 and run() == 0 and len(e.svc.sent) == before + 1 and body["url"] in e.svc.sent[-1][2]

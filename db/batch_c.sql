@@ -36,10 +36,22 @@ CREATE TABLE IF NOT EXISTS booking_slots (
   UNIQUE (tenant_id, starts_at)
 );
 
+-- Review request after delivery: the owner's switch (off by default), the page to send the customer to, and one row per order asked.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS review_url text CHECK (length(review_url) <= 300);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS review_since timestamptz;   -- null = off; deliveries signed before it are never asked
+CREATE TABLE IF NOT EXISTS review_requests (
+  job_id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  channel text,
+  status text NOT NULL CHECK (status IN ('sent','failed','skipped')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id) ON DELETE CASCADE
+);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['customer_links','booking_slots'] LOOP
+  FOREACH t IN ARRAY ARRAY['customer_links','review_requests','booking_slots'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

@@ -1,6 +1,7 @@
 """Customer pages behind a secret link (LARIS 2.0 batch C). Same rules as the supplier portal: only the token's SHA-256 is stored, links
 expire and can be revoked, one generic 404, rate limited, small bodies, and only what is the customer's own (never costs, margins,
 internal notes, who is assigned, or anyone else's records)."""
+import logging
 import secrets
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -15,6 +16,7 @@ from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, 
 from .inbox import EMAIL, PHONE
 
 r = APIRouter(prefix="/api")
+log = logging.getLogger("laris")
 LINK_DAYS = 90
 MAX_BODY = 4096
 
@@ -303,3 +305,74 @@ def public_book(token: str, slot_id: UUID, body: Book, request: Request):
             raise ApiError(409, "taken", "That time has just been taken. Pick another.")
         c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'public:web','tenants',%s,'an appointment was booked online')", (t["id"], t["id"]))
     return JR({"ok": True}, status_code=201)
+
+
+# ---------- review request after delivery: sent once per order, only while the owner's switch is on ----------
+ASK = {"en": "Thank you for your order from {b}. If you have a minute, please leave us a review: {u}",
+       "ms": "Terima kasih atas pesanan anda daripada {b}. Jika ada masa, sila tinggalkan ulasan: {u}",
+       "zh": "感谢您向 {b} 下单。如有空，请给我们留个评价：{u}",
+       "ta": "{b} இல் ஆர்டர் செய்ததற்கு நன்றி. நேரமிருந்தால் ஒரு மதிப்புரை எழுதுங்கள்: {u}"}
+
+
+def _review(ctx: Ctx) -> dict:
+    t = ctx.conn.execute("select review_url as url, review_since is not null as enabled from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    return {**t, "sent": ctx.conn.execute("select count(*) as n from review_requests where tenant_id=%s and status='sent'", (ctx.tenant_id,)).fetchone()["n"]}
+
+
+@r.get("/settings/review-request")
+def get_review(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _review(ctx))
+
+
+class ReviewIn(BaseModel, extra="forbid"):
+    enabled: bool
+    url: str | None = Field(None, max_length=300, pattern=r"^https://\S+$")
+
+
+@r.put("/settings/review-request")
+def put_review(body: ReviewIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if body.enabled and not body.url:
+        raise ApiError(422, "url_needed", "give the address of your review page first")
+    ctx.conn.execute("update tenants set review_url=%s, review_since = case when %s then coalesce(review_since, now()) end where id=%s",
+                     (body.url, body.enabled, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"review requests turned {'on' if body.enabled else 'off'}")
+    return reply(ctx, _review(ctx))
+
+
+def ask_reviews(c, tid, svc=None) -> int:
+    """Scheduler step. Orders that are done, with a delivery signed since the switch went on and no problem reported on it: Telegram,
+    else email, once. A failed send is not repeated (better no request than two). Returns the number sent."""
+    from .. import scheduler, tgbots
+    from .. import license as lic
+    from .deposits import _target
+    from .deps import Services
+    t = c.execute("select coalesce(display_name, name) as b, review_url, review_since, doc_language from tenants where id=%s", (tid,)).fetchone()
+    if not t or not t["review_since"] or not t["review_url"] or lic.status(c, tid)["read_only"]:
+        return 0
+    if not scheduler.followup_hours_ok(datetime.now(pipeline.MY)):
+        return 0
+    jobs = c.execute("""select j.id, p.email from jobs j left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
+                        where j.tenant_id=%s and j.status='done' and not exists (select 1 from review_requests x where x.job_id=j.id)
+                          and exists (select 1 from deal_docs d join delivery_signatures s on s.deal_doc_id=d.id
+                                      where d.job_id=j.id and s.signed_at >= %s and s.problems_note is null)
+                        order by j.id limit 20""", (tid, t["review_since"])).fetchall()
+    svc, sent = svc or Services(), 0
+    text = ASK.get(t["doc_language"], ASK["en"]).format(b=t["b"], u=t["review_url"])
+    for j in jobs:
+        tgt, channel, ok = _target(c, j["id"]), None, False
+        try:
+            if tgt:
+                channel = "telegram"
+                svc.send("telegram", tgt["to"], text, tgbots.via(c, tid, "telegram", tgt["pn"]))
+                ok = True
+            elif j["email"]:
+                channel = "email"
+                ok = bool(scheduler.send_mail(j["email"], t["b"], text, category="review_request"))
+        except Exception as e:  # never the exception text: it can carry a URL with a token
+            log.warning("review request not sent: %s", type(e).__name__)
+        c.execute("insert into review_requests(job_id,tenant_id,channel,status) values (%s,%s,%s,%s) on conflict (job_id) do nothing",
+                  (j["id"], tid, channel, "sent" if ok else "failed" if channel else "skipped"))
+        sent += ok
+    return sent

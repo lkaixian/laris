@@ -41,7 +41,7 @@ import { PermitsCard } from './Permits'
 import { StockView } from './Stock'
 import { CapacityView } from './Capacity'
 import SupplierPortal from './SupplierPortal'
-import { Appointments, BookingPage, CustomerAccount, OrderTrack, ReorderRequests } from './CustomerPages'
+import { Appointments, BookingPage, CustomerAccount, OrderTrack, ReorderRequests, ReviewRequestCard } from './CustomerPages'
 import { PortalLink } from './PortalCards'
 import { Reprice } from './Reprice'
 import { IpAllowlist } from './IpAllowlist'
@@ -342,6 +342,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       {tab === 'channels' && <ChannelsCard />}
       {tab === 'channels' && <WebFormCard />}
       {tab === 'channels' && <BriefingCard />}
+      {tab === 'channels' && <ReviewRequestCard />}
       {tab === 'channels' && <CalendarFeed />}
       {tab === 'channels' && <WebhooksCard />}
     </>

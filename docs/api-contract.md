@@ -402,3 +402,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Appointment booking
 
 `GET /api/booking` (manage_contacts); `PUT /api/settings/booking {enabled}` (owner); `POST /api/booking/slots {starts_at, minutes, weeks?}`, `POST .../{id}/free`, `DELETE .../{id}`. `GET /api/public/book/{slug}` -> free times only; `POST /api/public/book/{slug}/{slot_id} {name, phone?, email?, note?}`.
+
+## Review request after delivery
+
+`GET|PUT /api/settings/review-request {enabled, url}` (owner; url must be https, 422 `url_needed`).

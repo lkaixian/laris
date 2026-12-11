@@ -35,6 +35,11 @@ const S = {
   start: { en: 'Start', ms: 'Mula', zh: '开始时间', ta: 'தொடக்கம்' }, mins: { en: 'Minutes', ms: 'Minit', zh: '分钟', ta: 'நிமிடங்கள்' }, weeks: { en: 'Weekly for (weeks)', ms: 'Setiap minggu (minggu)', zh: '每周重复（周数）', ta: 'வாரந்தோறும் (வாரங்கள்)' },
   open: { en: 'Open time', ms: 'Buka masa', zh: '开放时间', ta: 'நேரத்தைத் திற' }, free: { en: 'Free', ms: 'Kosong', zh: '空闲', ta: 'காலி' },
   cancelB: { en: 'Cancel booking', ms: 'Batalkan tempahan', zh: '取消预约', ta: 'பதிவை ரத்துசெய்' }, removeT: { en: 'Remove time', ms: 'Buang masa', zh: '删除时段', ta: 'நேரத்தை நீக்கு' },
+  review: { en: 'Ask for a review after delivery', ms: 'Minta ulasan selepas penghantaran', zh: '送货后邀请评价', ta: 'விநியோகத்துக்குப் பின் மதிப்புரை கேள்' },
+  reviewHint: { en: 'Off by default. When on, LARIS sends each customer one message after they sign for a delivery without reporting a problem: on Telegram, else by email. Office hours only.', ms: 'Dimatikan secara lalai. Apabila dihidupkan, LARIS menghantar satu mesej kepada setiap pelanggan selepas mereka menandatangani penerimaan tanpa melaporkan masalah: melalui Telegram, jika tidak melalui e-mel. Waktu pejabat sahaja.', zh: '默认关闭。开启后，客户签收且未反映问题时，LARIS 会发送一条消息：优先 Telegram，否则电子邮件。仅在办公时间发送。', ta: 'இயல்பாக முடக்கம். இயக்கினால், பிரச்சனை எதுவும் குறிப்பிடாமல் விநியோகத்தில் கையெழுத்திட்ட வாடிக்கையாளருக்கு LARIS ஒரு செய்தி அனுப்பும்: Telegram, இல்லையெனில் மின்னஞ்சல். அலுவலக நேரத்தில் மட்டும்.' },
+  reviewUrl: { en: 'Your review page address (https://)', ms: 'Alamat halaman ulasan anda (https://)', zh: '您的评价页面网址 (https://)', ta: 'உங்கள் மதிப்புரைப் பக்க முகவரி (https://)' },
+  reviewOn: { en: 'Send review requests', ms: 'Hantar permintaan ulasan', zh: '发送评价邀请', ta: 'மதிப்புரைக் கோரிக்கை அனுப்பு' }, save: { en: 'Save', ms: 'Simpan', zh: '保存', ta: 'சேமி' },
+  sentSoFar: { en: 'Sent so far', ms: 'Dihantar setakat ini', zh: '已发送', ta: 'இதுவரை அனுப்பியவை' },
 } satisfies Record<string, Text>
 
 const Shell = ({ title, children }: { title: Text; children: React.ReactNode }) => {
@@ -188,6 +193,23 @@ export function Appointments({ owner }: { owner: boolean }) {
             : <><span className="text-muted">{t(S.free)}</span><button type="button" className="btn btn-sm" onClick={() => go(api('DELETE', `/booking/slots/${x.id}`))}>{t(S.removeT)}</button></>}
         </li>)}</ul>
       </>}</Async>
+    </section>
+  )
+}
+
+export function ReviewRequestCard() {
+  useLang()
+  const s = useFetch<{ enabled: boolean; url: string | null; sent: number }>('/settings/review-request')
+  const toast = useToast()
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(S.review)}>
+      <h2 className="text-lg font-semibold">{t(S.review)}</h2><p className="text-muted text-sm">{t(S.reviewHint)}</p>
+      <Async s={s}>{s.data && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void api('PUT', '/settings/review-request', { enabled: f.get('on') === 'on', url: f.get('url') || null }).then(s.reload).catch(x => toast(msg(x))) }}>
+        <label className="grid gap-1 text-sm"><span>{t(S.reviewUrl)}</span><input className="input" type="url" name="url" maxLength={300} pattern="https://.*" defaultValue={s.data.url ?? ''} /></label>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-(--accent)" name="on" defaultChecked={s.data.enabled} />{t(S.reviewOn)}</label>
+        <div><button type="submit" className="btn">{t(S.save)}</button></div>
+        <p className="text-muted text-sm">{t(S.sentSoFar)}: {s.data.sent}</p>
+      </form>}</Async>
     </section>
   )
 }

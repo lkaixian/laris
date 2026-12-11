@@ -162,8 +162,11 @@ def public_account(token: str, request: Request):
                                  where i.tenant_id=%(t)s and i.kind='invoice' and i.status <> 'void' and i.job_id in (select j.id {THEIRS})
                                  order by i.issued_at desc limit 50""", who).fetchall()
         rules, n = _rules(c, link["tenant_id"]), balance(c, link["tenant_id"], link["ref"])
+        level = _level(c, link["tenant_id"], link["ref"], rules)
     return JR({"business": link["business"], "name": name, "orders": orders, "invoices": invoices,
-               "points": {"balance": n, "worth": _worth(n, rules), "min_redeem": rules["min_redeem"]} if rules["enabled"] else None})
+               "points": {"balance": n, "worth": _worth(n, rules), "min_redeem": rules["min_redeem"],  # the rest only when the business set it
+                          **({"level": level} if level else {}), **({"rewards": rules["rewards"]} if rules["rewards"] else {}),
+                          **({"expiry_months": rules["expiry_months"]} if rules["expiry_months"] else {})} if rules["enabled"] else None})
 
 
 @r.post("/public/account/{token}/orders/{job_id}/reorder")
@@ -389,14 +392,44 @@ def ask_reviews(c, tid, svc=None) -> int:
 
 
 # ---------- loyalty points: earned by the database on payments (db/batch_c.sql), redeemed and corrected here ----------
-RULES = "loyalty_on as enabled, loyalty_points_per_rm as points_per_rm, loyalty_rm_per_point as rm_per_point, loyalty_min_redeem as min_redeem"
+RULES = ("loyalty_on as enabled, loyalty_points_per_rm as points_per_rm, loyalty_rm_per_point as rm_per_point, loyalty_min_redeem as min_redeem,"
+         " loyalty_points_per_order as points_per_order, loyalty_expiry_months as expiry_months, loyalty_bonus as bonus, loyalty_levels as levels, loyalty_rewards as rewards")
 
 
 def _rules(c, tid) -> dict:
     return c.execute(f"select {RULES} from tenants where id=%s", (tid,)).fetchone()
 
 
+def _expire(c, tid, pid) -> None:
+    """Write off what is left of each earning past its expiry, soonest first: points spent or already expired count against the oldest.
+    ponytail: after the owner changes the expiry period this can only err in the customer's favour; per-lot tracking of every spend if that matters."""
+    lots = """select m.id, m.points + coalesce(rv.points, 0) as net, exists(select 1 from loyalty_moves x where x.lot_id = m.id) as done
+              from loyalty_moves m
+              left join payments p on p.reverses_payment_id = m.payment_id and p.tenant_id = m.tenant_id
+              left join loyalty_moves rv on rv.payment_id = p.id
+              where m.tenant_id=%s and m.party_id=%s and m.kind='earn' and m.expires_at <= now() order by m.expires_at, m.created_at, m.id"""
+    if all(x["done"] for x in c.execute(lots, (tid, pid)).fetchall()):
+        return
+    c.execute("select 1 from parties where id=%s and tenant_id=%s for update", (pid, tid))
+    used = -int(c.execute("""select coalesce(sum(points), 0) as n from loyalty_moves where tenant_id=%s and party_id=%s
+                             and (kind in ('redeem','expire') or kind='adjust' and points < 0)""", (tid, pid)).fetchone()["n"])
+    expired = 0
+    for lot in c.execute(lots, (tid, pid)).fetchall():
+        expired += int(lot["net"])
+        gone = 0 if lot["done"] else min(int(lot["net"]), expired - used)
+        if gone > 0:
+            c.execute("""insert into loyalty_moves(tenant_id,party_id,points,kind,lot_id) values (%s,%s,%s,'expire',%s)
+                         on conflict (lot_id) where lot_id is not null do nothing""", (tid, pid, -gone, lot["id"]))
+            used += gone
+
+
+def _level(c, tid, pid, rules: dict) -> str | None:
+    n = c.execute("select loyalty_lifetime(%s,%s) as n", (tid, pid)).fetchone()["n"]
+    return max((x for x in rules["levels"] if x["from_points"] <= n), key=lambda x: x["from_points"], default={}).get("name")
+
+
 def balance(c, tid, pid) -> int:
+    _expire(c, tid, pid)
     return int(c.execute("select coalesce(sum(points), 0) as n from loyalty_moves where tenant_id=%s and party_id=%s", (tid, pid)).fetchone()["n"])
 
 
@@ -410,9 +443,31 @@ def get_loyalty_rules(ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, _rules(ctx.conn, ctx.tenant_id))
 
 
+class Bonus(BaseModel, extra="forbid"):
+    item_key: str = Field(min_length=1, max_length=120)
+    points: int = Field(ge=1, le=10**6)
+
+
+class Level(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=40)
+    from_points: int = Field(ge=0, le=10**9)  # points earned all along
+    multiplier: Decimal = Field(ge=1, le=10, max_digits=4, decimal_places=2)
+
+
+class Reward(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=120)
+    points: int = Field(ge=1, le=10**9)
+
+
 class RulesIn(BaseModel, extra="forbid"):
     enabled: bool
-    points_per_rm: Decimal = Field(gt=0, le=1000, max_digits=8, decimal_places=2)
+    points_per_rm: Decimal = Field(ge=0, le=1000, max_digits=8, decimal_places=2)
+    # left out = unchanged
+    points_per_order: int = Field(0, ge=0, le=10**6)
+    expiry_months: int | None = Field(None, ge=1, le=120)  # null = points never expire
+    bonus: list[Bonus] = Field(default_factory=list, max_length=50)
+    levels: list[Level] = Field(default_factory=list, max_length=10)
+    rewards: list[Reward] = Field(default_factory=list, max_length=50)
     rm_per_point: Decimal = Field(gt=0, le=100, max_digits=8, decimal_places=4)
     min_redeem: int = Field(ge=1, le=10**9)
 
@@ -420,8 +475,20 @@ class RulesIn(BaseModel, extra="forbid"):
 @r.put("/settings/loyalty")
 def put_loyalty_rules(body: RulesIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    ctx.conn.execute("update tenants set loyalty_on=%s, loyalty_points_per_rm=%s, loyalty_rm_per_point=%s, loyalty_min_redeem=%s where id=%s",
-                     (body.enabled, body.points_per_rm, body.rm_per_point, body.min_redeem, ctx.tenant_id))
+    sent = body.model_fields_set
+    for name, keys in (("bonus", [x.item_key.strip().lower() for x in body.bonus]), ("levels", [x.from_points for x in body.levels]),
+                       ("rewards", [x.name.strip().lower() for x in body.rewards])):
+        if len(set(keys)) != len(keys):
+            raise ApiError(422, "repeated_row", f"{name}: the same row is listed twice")
+    sets = {"loyalty_on": body.enabled, "loyalty_points_per_rm": body.points_per_rm, "loyalty_rm_per_point": body.rm_per_point,
+            "loyalty_min_redeem": body.min_redeem}
+    for k in ("points_per_order", "expiry_months"):
+        if k in sent:
+            sets[f"loyalty_{k}"] = getattr(body, k)
+    for k in ("bonus", "levels", "rewards"):
+        if k in sent:
+            sets[f"loyalty_{k}"] = Jsonb([x.model_dump(mode="json") for x in getattr(body, k)])  # Decimal goes in as text
+    ctx.conn.execute("update tenants set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(t)s", {**sets, "t": ctx.tenant_id})
     audit(ctx, "tenants", ctx.tenant_id, f"loyalty points turned {'on' if body.enabled else 'off'} or rules changed")
     return reply(ctx, _rules(ctx.conn, ctx.tenant_id))
 
@@ -431,9 +498,10 @@ def loyalty(pid: UUID, ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
     _target(ctx, "party_id", pid)
     rules, n = _rules(ctx.conn, ctx.tenant_id), balance(ctx.conn, ctx.tenant_id, pid)
-    moves = ctx.conn.execute("""select points, kind, note, created_at from loyalty_moves where tenant_id=%s and party_id=%s
+    level = _level(ctx.conn, ctx.tenant_id, pid, rules)
+    moves = ctx.conn.execute("""select points, kind, note, created_at, expires_at from loyalty_moves where tenant_id=%s and party_id=%s
                                 order by created_at desc limit 100""", (ctx.tenant_id, pid)).fetchall()
-    return reply(ctx, {**rules, "balance": n, "worth": _worth(n, rules), "moves": moves})
+    return reply(ctx, {**rules, "balance": n, "worth": _worth(n, rules), "level": level, "moves": moves})
 
 
 class PointsIn(BaseModel, extra="forbid"):
@@ -454,16 +522,34 @@ def _move(ctx: Ctx, pid: UUID, points: int, kind: str, note: str) -> int:
     return n
 
 
+class RedeemIn(BaseModel, extra="forbid"):
+    points: int | None = Field(None, ge=1, le=10**9)  # an amount of points, or
+    reward: str | None = Field(None, max_length=120)  # one from the rewards list, at its own price
+    note: str = Field("", max_length=200)
+
+
 @r.post("/contacts/{pid}/loyalty/redeem")
-def redeem(pid: UUID, body: PointsIn, ctx: Ctx = Depends(write_ctx)):
+def redeem(pid: UUID, body: RedeemIn, ctx: Ctx = Depends(write_ctx)):
     """Takes the points and says what they are worth. The discount itself is given by a person on the quote or a credit note."""
     require_perm(ctx, "record_payments")
     rules = _rules(ctx.conn, ctx.tenant_id)
     if not rules["enabled"]:
         raise ApiError(409, "loyalty_off", "loyalty points are switched off")
-    if body.points < rules["min_redeem"]:
-        raise ApiError(422, "below_minimum", f"redeem at least {rules['min_redeem']} points")
-    return reply(ctx, {"balance": _move(ctx, pid, -body.points, "redeem", body.note), "worth": _worth(body.points, rules)}, 201)
+    note = body.note.strip()
+    if (body.points is None) == (body.reward is None):
+        raise ApiError(422, "points_or_reward", "give either the points or a reward")
+    if body.reward is not None:
+        reward = next((x for x in rules["rewards"] if x["name"] == body.reward), None)
+        if not reward:
+            raise ApiError(404, "no_reward", "that reward is not on the list")
+        points, note = reward["points"], f"{reward['name']} {note}".strip()[:200]  # the name stays in the ledger even if the list changes
+    else:
+        points = body.points
+        if points < rules["min_redeem"]:
+            raise ApiError(422, "below_minimum", f"redeem at least {rules['min_redeem']} points")
+        if not note:
+            raise ApiError(422, "note_needed", "say what the points were redeemed for")
+    return reply(ctx, {"balance": _move(ctx, pid, -points, "redeem", note), "worth": _worth(points, rules)}, 201)
 
 
 @r.post("/contacts/{pid}/loyalty/adjust")

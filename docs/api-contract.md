@@ -488,3 +488,6 @@ No API change.
 ## Storefront page builder
 
 `PUT /api/settings/shop-page {slug|null, show_logo, colors|null: {background, text, accent}, blocks: [{type: heading|text, text} | {type: banner} | {type: products, title, category|null}], banner?}` (owner; `banner` a PNG/JPEG/WebP data URL up to 500 KB, left out = keep, null = remove). Unknown fields or block types, colours not `#rrggbb`, text or button colour under 4.5:1 on the background, or a banner block without a picture are refused. `GET /api/shop` adds `slug`, `banner`, `page`, `categories`. `GET /api/public/shop/{token or slug}` adds `colors`, `blocks`, `logo_url`, `banner`; the slug works only while the storefront is on. Same rate limits as before; no price or cost.
+## Loyalty rules
+
+`GET|PUT /api/settings/loyalty` (owner) adds `points_per_order`, `expiry_months` (null = never), `bonus: [{item_key, points}]`, `levels: [{name, from_points, multiplier 1-10}]`, `rewards: [{name, points}]`; a field left out of the PUT is unchanged; `points_per_rm` may be 0. Rules apply to payments recorded from then on. `POST /api/contacts/{id}/loyalty/redeem` takes `{points, note}` or `{reward, note?}`. `GET /api/contacts/{id}/loyalty` adds `level` and move `expires_at`, kind `expire`. The public account page's `points` adds `level`, `rewards`, `expiry_months` when set.

@@ -56,3 +56,53 @@ def test_storefront_page_is_data_checked_and_has_its_own_address(env):
     assert e.c.put("/api/settings/shop-page", json=kept, headers=e.O).json()["banner"] == png
     e.c.put("/api/settings/shop", json={"enabled": False}, headers=e.O)
     assert e.c.get("/api/public/shop/kedai-ali").status_code == 404
+
+
+def test_loyalty_rules_apply_from_now_on_and_expiry_closes_only_what_is_left(env):
+    from test_chain_delivery import hand_job
+    from test_chain_db import pay, proforma
+    e = env
+    cust = e.c.post("/api/contacts", json={"role": "customer", "name": "Points Cust"}, headers=e.S).json()["id"]
+    url = f"/api/contacts/{cust}/loyalty"
+    rules = {"enabled": True, "points_per_rm": 1, "rm_per_point": "0.01", "min_redeem": 10}
+    put = lambda **kw: e.c.put("/api/settings/loyalty", json={**rules, **kw}, headers=e.O)
+
+    def job(amount, key):
+        j = hand_job(e, "1000.00")
+        e.sql("update jobs set party_id=%s where id=%s", (cust, j))
+        assert proforma(e, j, deposit_pct=30).status_code == 201
+        assert pay(e, j, amount, key=key).status_code == 201
+        return j
+    got = lambda: e.c.get(url, headers=e.O).json()
+
+    assert put().status_code == 200
+    job("100.00", "loyal-0001")
+    assert got()["balance"] == 100
+    assert put(points_per_order=50, expiry_months=6, levels=[{"name": "Gold", "from_points": 100, "multiplier": "1.5"}],
+               rewards=[{"name": "Free mug", "points": 40}]).status_code == 200
+    assert got()["balance"] == 100 and got()["level"] == "Gold"  # a new rule leaves earned points alone
+    j = job("100.00", "loyal-0002")
+    assert got()["balance"] == 100 + 225  # (100 paid + 50 for the order) x 1.5
+    assert pay(e, j, "10.00", key="loyal-0003").status_code == 201
+    assert got()["balance"] == 340  # the per-order points come once
+    assert put().json()["points_per_order"] == 50  # a field left out is kept
+    assert put(levels=[{"name": "x", "from_points": 0, "multiplier": "0.5"}]).status_code == 422
+    assert put(rewards=[{"name": "a", "points": 1}, {"name": "A", "points": 2}]).status_code == 422
+    assert e.c.post(url + "/redeem", json={"reward": "Nope"}, headers=e.O).status_code == 404
+    assert e.c.post(url + "/redeem", json={"reward": "Free mug"}, headers=e.O).json()["balance"] == 300
+
+    # 40 were spent: they count against the points that expire. The ledger cannot be edited, so a past expiry is written as its own earning.
+    tid = e.sql("select tenant_id from parties where id=%s", (cust,))[0]["tenant_id"]
+    e.sql("""insert into loyalty_moves(tenant_id,party_id,points,kind,expires_at) values (%s,%s,70,'earn',now() - interval '1 day')""", (tid, cust))
+    assert got()["balance"] == 340 and got()["moves"][0]["points"] == -30  # 300 + 70 - the 30 not spent
+    assert got()["balance"] == 340  # written off once
+    assert e.sql("select count(*) as n from loyalty_moves where kind='expire'")[0]["n"] == 1
+
+    # reversing a payment whose points have already expired does not take them twice
+    assert put(enabled=False).status_code == 200
+    j = job("5.00", "loyal-0004")
+    paid = e.sql("select id from payments where job_id=%s", (j,))[0]["id"]
+    e.sql("""insert into loyalty_moves(tenant_id,party_id,points,kind,payment_id,expires_at) values (%s,%s,5,'earn',%s,now() - interval '1 day')""", (tid, cust, paid))
+    before = got()["balance"]
+    assert e.c.post(f"/api/payments/{paid}/reverse", json={"reason": "wrong amount"}, headers=e.O).status_code in (200, 201)
+    assert got()["balance"] == before

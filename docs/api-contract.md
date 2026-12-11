@@ -406,3 +406,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 ## Review request after delivery
 
 `GET|PUT /api/settings/review-request {enabled, url}` (owner; url must be https, 422 `url_needed`).
+
+## Loyalty points ledger
+
+`GET|PUT /api/settings/loyalty` (owner). `GET /api/contacts/{id}/loyalty` (manage_contacts); `POST .../loyalty/redeem {points, note}` (record_payments; 422 `below_minimum`, 409 `not_enough`, `loyalty_off`); `POST .../loyalty/adjust {points, note}` (owner).

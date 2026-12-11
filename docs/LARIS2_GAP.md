@@ -60,7 +60,7 @@ WhatsApp intake is code-complete but needs a Meta account.
 - [x] Customer portal with history and reorder (9)
 - [x] Appointment booking (9)
 - [x] Review request after delivery (9)
-- [ ] Loyalty points (9)
+- [x] Loyalty points (9)
 - [ ] Public catalog storefront (9)
 - [ ] Driver route list (6)
 - [ ] Credit limits and terms, recurring invoices, bank CSV matching, cash flow forecast, job profitability, receipt-photo expenses (7)

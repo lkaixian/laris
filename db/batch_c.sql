@@ -48,10 +48,49 @@ CREATE TABLE IF NOT EXISTS review_requests (
   FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id) ON DELETE CASCADE
 );
 
+-- Loyalty points: the owner's rules, and an append-only ledger. Recording a customer's payment earns points; reversing it takes them back.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS loyalty_on boolean NOT NULL DEFAULT false;
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS loyalty_points_per_rm numeric(8,2) NOT NULL DEFAULT 1 CHECK (loyalty_points_per_rm > 0);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS loyalty_rm_per_point numeric(8,4) NOT NULL DEFAULT 0.01 CHECK (loyalty_rm_per_point > 0);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS loyalty_min_redeem int NOT NULL DEFAULT 100 CHECK (loyalty_min_redeem > 0);
+CREATE TABLE IF NOT EXISTS loyalty_moves (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  party_id uuid NOT NULL REFERENCES parties,
+  points bigint NOT NULL CHECK (points <> 0),
+  kind text NOT NULL CHECK (kind IN ('earn','reverse','redeem','adjust')),
+  payment_id uuid UNIQUE REFERENCES payments,
+  note text CHECK (length(note) <= 200),
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS loyalty_moves_idx ON loyalty_moves (tenant_id, party_id, created_at DESC);
+DROP TRIGGER IF EXISTS loyalty_moves_no_mut ON loyalty_moves;
+CREATE TRIGGER loyalty_moves_no_mut BEFORE UPDATE OR DELETE ON loyalty_moves FOR EACH ROW EXECUTE FUNCTION chain_immutable();
+REVOKE UPDATE, DELETE, TRUNCATE ON loyalty_moves FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION loyalty_on_payment() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE who uuid; pts bigint;
+BEGIN
+  IF NEW.reverses_payment_id IS NOT NULL THEN   -- takes back exactly what that payment earned, even if the rules or the switch changed since
+    INSERT INTO loyalty_moves(tenant_id, party_id, points, kind, payment_id)
+    SELECT tenant_id, party_id, -points, 'reverse', NEW.id FROM loyalty_moves WHERE payment_id = NEW.reverses_payment_id AND tenant_id = NEW.tenant_id;
+    RETURN NULL;
+  END IF;
+  SELECT p.id, floor(NEW.amount * t.loyalty_points_per_rm) INTO who, pts
+    FROM jobs j JOIN tenants t ON t.id = j.tenant_id AND t.loyalty_on LEFT JOIN documents q ON q.id = j.quote_id
+    JOIN parties p ON p.id = coalesce(q.party_id, j.party_id) AND p.role = 'customer'
+   WHERE j.id = NEW.job_id AND j.tenant_id = NEW.tenant_id;
+  IF pts > 0 THEN INSERT INTO loyalty_moves(tenant_id, party_id, points, kind, payment_id) VALUES (NEW.tenant_id, who, pts, 'earn', NEW.id); END IF;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS payments_loyalty ON payments;
+CREATE TRIGGER payments_loyalty AFTER INSERT ON payments FOR EACH ROW EXECUTE FUNCTION loyalty_on_payment();
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['customer_links','review_requests','booking_slots'] LOOP
+  FOREACH t IN ARRAY ARRAY['customer_links','loyalty_moves','review_requests','booking_slots'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

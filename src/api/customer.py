@@ -5,6 +5,7 @@ import logging
 import secrets
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from decimal import ROUND_DOWN, Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -155,7 +156,9 @@ def public_account(token: str, request: Request):
         invoices = c.execute(f"""select i.doc_no, i.total, (i.issued_at at time zone 'Asia/Kuala_Lumpur')::date as issued_on from deal_docs i
                                  where i.tenant_id=%(t)s and i.kind='invoice' and i.status <> 'void' and i.job_id in (select j.id {THEIRS})
                                  order by i.issued_at desc limit 50""", who).fetchall()
-    return JR({"business": link["business"], "name": name, "orders": orders, "invoices": invoices})
+        rules, n = _rules(c, link["tenant_id"]), balance(c, link["tenant_id"], link["ref"])
+    return JR({"business": link["business"], "name": name, "orders": orders, "invoices": invoices,
+               "points": {"balance": n, "worth": _worth(n, rules), "min_redeem": rules["min_redeem"]} if rules["enabled"] else None})
 
 
 @r.post("/public/account/{token}/orders/{job_id}/reorder")
@@ -376,3 +379,89 @@ def ask_reviews(c, tid, svc=None) -> int:
                   (j["id"], tid, channel, "sent" if ok else "failed" if channel else "skipped"))
         sent += ok
     return sent
+
+
+# ---------- loyalty points: earned by the database on payments (db/batch_c.sql), redeemed and corrected here ----------
+RULES = "loyalty_on as enabled, loyalty_points_per_rm as points_per_rm, loyalty_rm_per_point as rm_per_point, loyalty_min_redeem as min_redeem"
+
+
+def _rules(c, tid) -> dict:
+    return c.execute(f"select {RULES} from tenants where id=%s", (tid,)).fetchone()
+
+
+def balance(c, tid, pid) -> int:
+    return int(c.execute("select coalesce(sum(points), 0) as n from loyalty_moves where tenant_id=%s and party_id=%s", (tid, pid)).fetchone()["n"])
+
+
+def _worth(points: int, rules: dict) -> Decimal:
+    return (max(points, 0) * rules["rm_per_point"]).quantize(Decimal("0.01"), ROUND_DOWN)
+
+
+@r.get("/settings/loyalty")
+def get_loyalty_rules(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _rules(ctx.conn, ctx.tenant_id))
+
+
+class RulesIn(BaseModel, extra="forbid"):
+    enabled: bool
+    points_per_rm: Decimal = Field(gt=0, le=1000, max_digits=8, decimal_places=2)
+    rm_per_point: Decimal = Field(gt=0, le=100, max_digits=8, decimal_places=4)
+    min_redeem: int = Field(ge=1, le=10**9)
+
+
+@r.put("/settings/loyalty")
+def put_loyalty_rules(body: RulesIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set loyalty_on=%s, loyalty_points_per_rm=%s, loyalty_rm_per_point=%s, loyalty_min_redeem=%s where id=%s",
+                     (body.enabled, body.points_per_rm, body.rm_per_point, body.min_redeem, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"loyalty points turned {'on' if body.enabled else 'off'} or rules changed")
+    return reply(ctx, _rules(ctx.conn, ctx.tenant_id))
+
+
+@r.get("/contacts/{pid}/loyalty")
+def loyalty(pid: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_perm(ctx, "manage_contacts")
+    _target(ctx, "party_id", pid)
+    rules, n = _rules(ctx.conn, ctx.tenant_id), balance(ctx.conn, ctx.tenant_id, pid)
+    moves = ctx.conn.execute("""select points, kind, note, created_at from loyalty_moves where tenant_id=%s and party_id=%s
+                                order by created_at desc limit 100""", (ctx.tenant_id, pid)).fetchall()
+    return reply(ctx, {**rules, "balance": n, "worth": _worth(n, rules), "moves": moves})
+
+
+class PointsIn(BaseModel, extra="forbid"):
+    points: int = Field(ge=-10**9, le=10**9)
+    note: str = Field(min_length=1, max_length=200)
+
+
+def _move(ctx: Ctx, pid: UUID, points: int, kind: str, note: str) -> int:
+    """Lock the customer first, so two redemptions cannot spend the same points."""
+    if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='customer' for update", (pid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    n = balance(ctx.conn, ctx.tenant_id, pid) + points
+    if n < 0:
+        raise ApiError(409, "not_enough", "the customer does not have that many points")
+    ctx.conn.execute("insert into loyalty_moves(tenant_id,party_id,points,kind,note,created_by) values (%s,%s,%s,%s,%s,%s)",
+                     (ctx.tenant_id, pid, points, kind, note.strip(), ctx.user_id))
+    audit(ctx, "parties", pid, f"loyalty points {kind}: {points}")
+    return n
+
+
+@r.post("/contacts/{pid}/loyalty/redeem")
+def redeem(pid: UUID, body: PointsIn, ctx: Ctx = Depends(write_ctx)):
+    """Takes the points and says what they are worth. The discount itself is given by a person on the quote or a credit note."""
+    require_perm(ctx, "record_payments")
+    rules = _rules(ctx.conn, ctx.tenant_id)
+    if not rules["enabled"]:
+        raise ApiError(409, "loyalty_off", "loyalty points are switched off")
+    if body.points < rules["min_redeem"]:
+        raise ApiError(422, "below_minimum", f"redeem at least {rules['min_redeem']} points")
+    return reply(ctx, {"balance": _move(ctx, pid, -body.points, "redeem", body.note), "worth": _worth(body.points, rules)}, 201)
+
+
+@r.post("/contacts/{pid}/loyalty/adjust")
+def adjust(pid: UUID, body: PointsIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not body.points:
+        raise ApiError(422, "no_points", "type the points to add or take away")
+    return reply(ctx, {"balance": _move(ctx, pid, body.points, "adjust", body.note)}, 201)

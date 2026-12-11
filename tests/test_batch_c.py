@@ -114,3 +114,31 @@ def test_review_request_goes_once_and_only_when_switched_on(env, monkeypatch):
     deliver()
     before = len(e.svc.sent)
     assert run() == 1 and run() == 0 and len(e.svc.sent) == before + 1 and body["url"] in e.svc.sent[-1][2]
+
+
+def test_points_are_earned_on_payment_reversed_and_never_overspent(env):
+    import psycopg
+    import pytest
+    from test_chain_api import hand_job, pay, proforma
+    e = env
+    cust = e.c.post("/api/contacts", json={"role": "customer", "name": "Points Cust"}, headers=e.S).json()["id"]
+    rules = {"enabled": True, "points_per_rm": 1, "rm_per_point": "0.05", "min_redeem": 100}
+    assert e.c.put("/api/settings/loyalty", json=rules, headers=e.O).status_code == 200
+    job = hand_job(e, "1000.00")
+    e.sql("update jobs set party_id=%s where id=%s", (cust, job))
+    assert proforma(e, job, deposit_pct=30).status_code == 201
+    assert pay(e, job, "300.50", key="loyalty-key-1").status_code == 201
+    url = f"/api/contacts/{cust}/loyalty"
+    got = e.c.get(url, headers=e.S).json()
+    assert got["balance"] == 300 and got["worth"] == "15.00"
+    err = lambda r, code: r.json()["error"]["code"] == code
+    assert err(e.c.post(url + "/redeem", json={"points": 50, "note": "x"}, headers=e.O), "below_minimum")
+    assert err(e.c.post(url + "/redeem", json={"points": 301, "note": "x"}, headers=e.O), "not_enough")
+    assert e.c.post(url + "/redeem", json={"points": 100, "note": "off next order"}, headers=e.O).json() == {"balance": 200, "worth": "5.00"}
+    paid = e.sql("select id from payments where job_id=%s", (job,))[0]["id"]
+    assert e.c.post(f"/api/payments/{paid}/reverse", json={"reason": "wrong amount"}, headers=e.O).status_code in (200, 201)
+    assert e.c.get(url, headers=e.O).json()["balance"] == -100  # spent points of a reversed payment show as owed
+    with pytest.raises(psycopg.Error):
+        e.sql("delete from loyalty_moves")
+    tok = token(e, f"/api/contacts/{cust}/account-link")
+    assert e.c.get(f"/api/public/account/{tok}").json()["points"] == {"balance": -100, "worth": "0.00", "min_redeem": 100}

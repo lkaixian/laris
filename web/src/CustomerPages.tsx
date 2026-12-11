@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, can, publicApi } from './api'
+import { api, can, getRole, publicApi } from './api'
 import { Async, msg, rm, useFetch } from './ui'
 import { useToast } from './Toast'
 import { LANGS, locale, setLang, t, useLang } from './i18n'
@@ -40,6 +40,15 @@ const S = {
   reviewUrl: { en: 'Your review page address (https://)', ms: 'Alamat halaman ulasan anda (https://)', zh: '您的评价页面网址 (https://)', ta: 'உங்கள் மதிப்புரைப் பக்க முகவரி (https://)' },
   reviewOn: { en: 'Send review requests', ms: 'Hantar permintaan ulasan', zh: '发送评价邀请', ta: 'மதிப்புரைக் கோரிக்கை அனுப்பு' }, save: { en: 'Save', ms: 'Simpan', zh: '保存', ta: 'சேமி' },
   sentSoFar: { en: 'Sent so far', ms: 'Dihantar setakat ini', zh: '已发送', ta: 'இதுவரை அனுப்பியவை' },
+  loyalty: { en: 'Loyalty points', ms: 'Mata ganjaran', zh: '积分', ta: 'விசுவாசப் புள்ளிகள்' }, worth: { en: 'worth', ms: 'bernilai', zh: '价值', ta: 'மதிப்பு' },
+  loyaltyHint: { en: 'Customers earn points when you record their payments. Redeeming takes the points off; give the discount yourself on the quote or a credit note.', ms: 'Pelanggan mendapat mata apabila anda merekod bayaran mereka. Penebusan menolak mata; berikan diskaun sendiri pada sebut harga atau nota kredit.', zh: '记录客户付款时即累积积分。兑换会扣除积分；折扣请您自行在报价单或贷项通知单上给予。', ta: 'நீங்கள் கட்டணத்தைப் பதிவு செய்யும்போது வாடிக்கையாளர் புள்ளி பெறுவார். மீட்பு புள்ளிகளைக் கழிக்கும்; தள்ளுபடியை நீங்களே மேற்கோள் அல்லது வரவுக் குறிப்பில் தாருங்கள்.' },
+  loyaltyOn: { en: 'Use loyalty points', ms: 'Guna mata ganjaran', zh: '启用积分', ta: 'விசுவாசப் புள்ளிகளைப் பயன்படுத்து' },
+  perRm: { en: 'Points per RM paid', ms: 'Mata bagi setiap RM dibayar', zh: '每支付 1 RM 获得积分', ta: 'செலுத்தும் ஒவ்வொரு RM க்கும் புள்ளிகள்' }, rmPer: { en: 'RM value of one point', ms: 'Nilai RM satu mata', zh: '每积分价值 (RM)', ta: 'ஒரு புள்ளியின் RM மதிப்பு' },
+  minRedeem: { en: 'Fewest points to redeem', ms: 'Mata minimum untuk ditebus', zh: '最低兑换积分', ta: 'மீட்க குறைந்தபட்ச புள்ளிகள்' },
+  points: { en: 'Points', ms: 'Mata', zh: '积分', ta: 'புள்ளிகள்' }, why: { en: 'Note', ms: 'Nota', zh: '备注', ta: 'குறிப்பு' }, redeem: { en: 'Redeem', ms: 'Tebus', zh: '兑换', ta: 'மீட்டெடு' },
+  adjust: { en: 'Correct balance (+/-)', ms: 'Betulkan baki (+/-)', zh: '调整余额 (+/-)', ta: 'இருப்பைத் திருத்து (+/-)' },
+  earn: { en: 'Earned', ms: 'Diperoleh', zh: '获得', ta: 'பெற்றது' }, reverse: { en: 'Payment reversed', ms: 'Bayaran dibalikkan', zh: '付款撤销', ta: 'கட்டணம் திருப்பப்பட்டது' },
+  redeemed: { en: 'Redeemed', ms: 'Ditebus', zh: '已兑换', ta: 'மீட்கப்பட்டது' }, adjusted: { en: 'Corrected', ms: 'Dibetulkan', zh: '已调整', ta: 'திருத்தப்பட்டது' },
 } satisfies Record<string, Text>
 
 const Shell = ({ title, children }: { title: Text; children: React.ReactNode }) => {
@@ -97,6 +106,7 @@ interface Account {
   business: string; name: string
   orders: { id: string; label: string; status: 'todo' | 'doing' | 'done'; ordered_on: string; items: string | null; can_reorder: boolean; requested: boolean }[]
   invoices: { doc_no: string; total: string; issued_on: string }[]
+  points: { balance: number; worth: string; min_redeem: number } | null
 }
 
 export function CustomerAccount({ token }: { token: string }) {
@@ -108,6 +118,7 @@ export function CustomerAccount({ token }: { token: string }) {
       {state}
       {v && <>
         <p><b>{v.business}</b> · {v.name}</p>
+        {v.points && <p className="card">{t(S.loyalty)}: <b>{v.points.balance}</b> ({t(S.worth)} {rm(v.points.worth)})</p>}
         <h2 className="text-lg font-semibold">{t(S.orders)}</h2>
         {v.orders.length === 0 && <p className="text-muted">{t(S.none)}</p>}
         {v.orders.map(o => <section key={o.id} className="card grid gap-2" aria-label={o.label}>
@@ -209,6 +220,56 @@ export function ReviewRequestCard() {
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-(--accent)" name="on" defaultChecked={s.data.enabled} />{t(S.reviewOn)}</label>
         <div><button type="submit" className="btn">{t(S.save)}</button></div>
         <p className="text-muted text-sm">{t(S.sentSoFar)}: {s.data.sent}</p>
+      </form>}</Async>
+    </section>
+  )
+}
+
+const KIND = { earn: S.earn, reverse: S.reverse, redeem: S.redeemed, adjust: S.adjusted }
+
+export function Loyalty({ pid }: { pid: string }) {
+  useLang()
+  const owner = getRole() === 'owner'
+  const s = useFetch<{ enabled: boolean; balance: number; worth: string; min_redeem: number; moves: { points: number; kind: keyof typeof KIND; note: string | null; created_at: string }[] }>(`/contacts/${pid}/loyalty`)
+  const toast = useToast()
+  const d = s.data
+  if (!d || (!d.enabled && d.moves.length === 0)) return null
+  const send = (what: 'redeem' | 'adjust') => (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = e.currentTarget, f = new FormData(form)
+    void api('POST', `/contacts/${pid}/loyalty/${what}`, { points: Number(f.get('points')), note: f.get('note') }).then(() => { form.reset(); s.reload() }).catch(x => toast(msg(x)))
+  }
+  const row = (what: 'redeem' | 'adjust', label: Text) => (
+    <form className="flex flex-wrap items-end gap-2" onSubmit={send(what)}>
+      <label className="grid gap-1 text-sm"><span>{t(S.points)}</span><input className="input w-28" type="number" name="points" step={1} min={what === 'redeem' ? d.min_redeem : undefined} required /></label>
+      <label className="grid gap-1 text-sm"><span>{t(S.why)}</span><input className="input" name="note" maxLength={200} required /></label>
+      <button type="submit" className="btn">{t(label)}</button>
+    </form>
+  )
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(S.loyalty)}>
+      <h2 className="text-lg font-semibold">{t(S.loyalty)}: {d.balance} <span className="text-sm font-normal text-muted">({t(S.worth)} {rm(d.worth)})</span></h2>
+      <p className="text-muted text-sm">{t(S.loyaltyHint)}</p>
+      {d.enabled && can('record_payments') && row('redeem', S.redeem)}
+      {owner && row('adjust', S.adjust)}
+      <ul className="grid gap-1 text-sm">{d.moves.map((m, i) => <li key={i} className="tabular-nums">{day(m.created_at)} · {t(KIND[m.kind])} · {m.points > 0 ? '+' : ''}{m.points}{m.note ? ` · ${m.note}` : ''}</li>)}</ul>
+    </section>
+  )
+}
+
+export function LoyaltyRulesCard() {
+  useLang()
+  const s = useFetch<{ enabled: boolean; points_per_rm: string; rm_per_point: string; min_redeem: number }>('/settings/loyalty')
+  const toast = useToast()
+  return (
+    <section className="card mt-4 grid gap-3" aria-label={t(S.loyalty)}>
+      <h2 className="text-lg font-semibold">{t(S.loyalty)}</h2><p className="text-muted text-sm">{t(S.loyaltyHint)}</p>
+      <Async s={s}>{s.data && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void api('PUT', '/settings/loyalty', { enabled: f.get('on') === 'on', points_per_rm: f.get('per'), rm_per_point: f.get('value'), min_redeem: Number(f.get('min')) }).then(s.reload).catch(x => toast(msg(x))) }}>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-(--accent)" name="on" defaultChecked={s.data.enabled} />{t(S.loyaltyOn)}</label>
+        <label className="grid gap-1 text-sm"><span>{t(S.perRm)}</span><input className="input w-32" type="number" name="per" min={0.01} step={0.01} defaultValue={s.data.points_per_rm} required /></label>
+        <label className="grid gap-1 text-sm"><span>{t(S.rmPer)}</span><input className="input w-32" type="number" name="value" min={0.0001} step={0.0001} defaultValue={s.data.rm_per_point} required /></label>
+        <label className="grid gap-1 text-sm"><span>{t(S.minRedeem)}</span><input className="input w-32" type="number" name="min" min={1} step={1} defaultValue={s.data.min_redeem} required /></label>
+        <div><button type="submit" className="btn">{t(S.save)}</button></div>
       </form>}</Async>
     </section>
   )

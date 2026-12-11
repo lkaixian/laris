@@ -1,4 +1,4 @@
-import { AccountLink } from './CustomerPages'
+import { AccountLink, Loyalty } from './CustomerPages'
 import { useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { api, can, download, MOCK, needs, why } from './api'
@@ -211,6 +211,7 @@ export function ContactDetail({ id, owner }: { id: string; owner: boolean }) {
           )}
           {c.role === 'customer' && <CustomerProfile id={c.id} />}
           {c.role === 'customer' && can('manage_contacts') && <AccountLink pid={c.id} />}
+          {c.role === 'customer' && can('manage_contacts') && <Loyalty pid={c.id} />}
           {c.role === 'customer' && can('manage_contacts') && <BuyerEinvoice key={c.id} id={c.id} saved={c} />}
           {c.current_costs && c.current_costs.length > 0 && (
             <section className="mt-6" aria-labelledby="costs">

@@ -6,7 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from .. import pipeline
+from .. import pipeline, readiness
 from ..errors import ApiError
 from ..safe import safe
 from .deps import Ctx, audit, guarded, read_ctx, reply, require_perm, write_ctx
@@ -182,6 +182,9 @@ def dashboard(ctx: Ctx = Depends(read_ctx)):
     if "manage_followups" in ctx.perms:
         out["followups_pending"] = c.execute("""select count(*) n from followups f join documents d on d.id=f.document_id
                                                 where d.tenant_id=%s and f.state='pending' and d.direction='out'""", (t,)).fetchone()["n"]
+    if ctx.owner:  # the Home "needs you" strip: JS-SEZ readiness checks still open
+        rep = readiness.checks(readiness.facts(c, t, pipeline.today_my()))
+        out["readiness_open"] = rep["total"] - rep["done"]
     from .track import dashboard_track  # local: track imports this module
     out["track"] = dashboard_track(ctx)  # None when it fails
     return reply(ctx, out)

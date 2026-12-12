@@ -22,6 +22,7 @@ const D = {
   'nav.tracker': { en: 'Quotes and documents', ms: 'Sebut harga dan dokumen', zh: '报价与单据', ta: 'மேற்கோள்களும் ஆவணங்களும்' },
   'nav.track': { en: 'Progress and delays', ms: 'Kemajuan dan kelewatan', zh: '进度与延误', ta: 'முன்னேற்றமும் தாமதமும்' },
   'nav.jobs': { en: 'Jobs', ms: 'Kerja', zh: '工单', ta: 'வேலைகள்' },
+  'nav.readiness': { en: 'JS-SEZ readiness', ms: 'Kesediaan JS-SEZ', zh: 'JS-SEZ 就绪度', ta: 'JS-SEZ தயார்நிலை' },
   'nav.performance': { en: 'Performance', ms: 'Prestasi', zh: '经营表现', ta: 'செயல்திறன்' },
   'nav.receivables': { en: 'Money owed', ms: 'Wang tertunggak', zh: '应收账款', ta: 'வரவேண்டிய பணம்' },
   'nav.customers': { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },

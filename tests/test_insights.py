@@ -154,3 +154,23 @@ def test_value_report_counts_enquiries_speed_after_hours_and_an_honest_estimate(
     assert "cost_alerts" in v
     err(e.c.get("/api/insights/value", headers=e.S), 403, "permission_required")
     assert e.c.get("/api/insights/value", params={"days": 0}, headers=e.O).status_code == 422
+
+
+def test_readiness_is_worked_out_by_fixed_rules_and_is_owner_only(env):
+    e = env
+    err(e.c.get("/api/insights/readiness", headers=e.S), 403, "owner_only")
+    r = e.c.get("/api/insights/readiness", headers=e.O).json()
+    by = {x["key"]: x for x in r["checks"]}
+    assert list(by) == ["sst", "einvoice", "quote_speed", "on_time", "chain", "terms", "pdpa", "waste", "sgd"]
+    assert by["on_time"]["state"] == "no_data" and by["sgd"]["state"] == "todo" and by["sst"]["state"] == "info" and r["total"] == 8
+    before = r["done"]
+    e.sql("""update tenants set fx_currency='SGD', fx_rate=3.3, quote_payment_terms='50%% deposit, balance on delivery', sst_registered=true, sst_no='J10-TEST'""")
+    jid = hand_job(e, "10.00", title="A")
+    e.sql("update jobs set status='done', done_at=now(), due_on=current_date + 1 where id=%s", (jid,))
+    r2 = e.c.get("/api/insights/readiness", headers=e.O).json()
+    by = {x["key"]: x for x in r2["checks"]}
+    assert by["sgd"]["state"] == by["terms"]["state"] == by["sst"]["state"] == by["on_time"]["state"] == "ok"
+    assert by["on_time"]["data"]["pct"] == 100 and by["chain"]["state"] == "todo"  # no delivery order, invoice or receipt
+    assert r2["total"] == 9 and r2["done"] == before + 4 and r2["score"] == round(100 * r2["done"] / 9)
+    assert e.c.get("/api/dashboard", headers=e.O).json()["readiness_open"] == 9 - r2["done"]
+    assert "readiness_open" not in e.c.get("/api/dashboard", headers=e.S).json()

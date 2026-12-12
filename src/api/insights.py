@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from .. import insights, pipeline
+from .. import insights, pipeline, readiness
 from ..errors import ApiError
 from . import receivables
 from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
@@ -79,6 +79,13 @@ def value(days: int = Query(30, ge=1, le=365), manual_minutes: int = Query(20, g
         st = c.execute("select count(distinct quote_id) as n, coalesce(sum(margin_delta), 0) as lost from v_stale_alerts where tenant_id=%s", (t,)).fetchone()
         out["cost_alerts"] = {"quotes": st["n"], "margin_at_risk": st["lost"]}
     return reply(ctx, out)
+
+
+@r.get("/insights/readiness")
+def get_readiness(ctx: Ctx = Depends(read_ctx)):
+    """JS-SEZ readiness: fixed rules over the business's own records (src/readiness.py). Owner only."""
+    require_owner(ctx)
+    return reply(ctx, readiness.checks(readiness.facts(ctx.conn, ctx.tenant_id, pipeline.today_my())))
 
 
 @r.get("/insights/health")

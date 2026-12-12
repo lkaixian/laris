@@ -108,6 +108,7 @@ const CatalogView = lazyNamed(() => import('./Listings'), 'CatalogView')
 const ActivityView = lazyNamed(() => import('./Activity'), 'ActivityView')
 const HelpView = lazyNamed(() => import('./Help'), 'HelpView')
 const PrivacyView = lazyNamed(() => import('./Privacy'), 'PrivacyView')
+const ReadinessView = lazyNamed(() => import('./Readiness'), 'ReadinessView')
 const ApiAccessView = lazyNamed(() => import('./ApiAccess'), 'ApiAccessView')
 const AiSettingsView = lazyNamed(() => import('./AiSettings'), 'AiSettingsView')
 const TrackerView = lazyNamed(() => import('./TrackerPage'), 'TrackerView')
@@ -561,6 +562,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   settings: { render: c => <SettingsView owner={c.owner} setDark={c.setDark} /> },
   team: { render: c => <TeamView owner={c.owner} meId={c.me.id} /> },
   privacy: { render: () => <PrivacyView /> },
+  readiness: { render: () => <ReadinessView /> },
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },

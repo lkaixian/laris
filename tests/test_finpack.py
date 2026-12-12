@@ -65,7 +65,7 @@ def test_pack_totals_equal_the_source_documents_to_the_cent(env, monkeypatch):
 
 
 @pytest.mark.parametrize("seed_", range(5))
-def test_gather_arithmetic_with_random_rows(seed_):
+def test_gather_arithmetic_with_random_rows(seed_, monkeypatch):
     rnd = random.Random(seed_)
     rows = [{"kind": rnd.choice(["invoice", "invoice", "credit_note"]), "issued_on": TODAY - timedelta(days=rnd.randrange(300)), "total": D(rnd.randrange(1, 10**7)) / 100} for _ in range(1000)]
 
@@ -77,9 +77,9 @@ def test_gather_arithmetic_with_random_rows(seed_):
         def fetchone(self):
             return {"name": "x", "address": None, "ssm_no": None, "einvoice_tin": None, "sst_registered": False, "sst_no": None, "electricity_months": 0, "entries": 0}
     import src.finpack as fp
-    fp.readiness.facts = lambda c, t, d: {"on_time": 0, "dated": 0, "complete": 0, "done": 0, "einvoice_tin": 0, "einvoice_msic": 0, "einvoice_state": 0, "einvoice_postcode": 0,
-                                          "tin_verified_on": None, "waste12": 0}
-    fp.readiness.checks = lambda f: {"score": 0, "done": 0, "total": 10}
+    monkeypatch.setattr(fp.readiness, "facts", lambda c, t, d: {"on_time": 0, "dated": 0, "complete": 0, "done": 0, "einvoice_tin": 0, "einvoice_msic": 0, "einvoice_state": 0, "einvoice_postcode": 0,
+                                          "tin_verified_on": None, "waste12": 0})
+    monkeypatch.setattr(fp.readiness, "checks", lambda f: {"score": 0, "done": 0, "total": 10})
     d = fp.gather(C(), "t", TODAY, rows, [])
     want = sum((r["total"] if r["kind"] == "invoice" else -r["total"] for r in rows if r["issued_on"] >= finpack._month_starts(TODAY)[0]), D(0)).quantize(D("0.01"))
     assert d["totals"]["net_sales"] == want

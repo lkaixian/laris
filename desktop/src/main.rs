@@ -433,7 +433,7 @@ fn screen(id: &str) -> &'static Screen {
 }
 
 fn visible(me: &Value) -> impl Iterator<Item = &'static Screen> + '_ {
-    SCREENS.iter().filter(|s| view::allowed(me, s.perm))
+    SCREENS.iter().filter(|s| view::allowed(me, s.perm) && view::switched_on(me, s.id))
 }
 
 /// Answers worth showing: links, one-time secrets, messages. A plain saved record is not.
@@ -1236,7 +1236,7 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
     let due: Vec<_> = waiting
         .iter()
         .filter_map(|(title, pointer, go)| v.pointer(pointer).and_then(Value::as_f64).filter(|n| *n > 0.0).map(|n| (n, title, go)))
-        .filter(|(_, _, go)| view::allowed(me, screen(go).perm))
+        .filter(|(_, _, go)| view::allowed(me, screen(go).perm) && view::switched_on(me, go))
         .collect();
     ui.add_space(18.0);
     ui.label(egui::RichText::new(t(("Needs your attention", "Perlu perhatian anda"))).font(style::bold(18.0)));

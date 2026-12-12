@@ -446,3 +446,4 @@ One line per completed step: date, what, evidence. The row ships in the same com
 | 435 | **Licence desk** (2026-12-13): issuer page step 3 lists every business; change/renew/upgrade, revoke with reason, restore, email link; table `license_revocations` | licence and string tests 106 pass; web tsc, 35 tests, build |
 | 436 | **Pop-ups in four kinds** (2026-12-13): success, information, warning, error as on the desktop; warnings and errors wait for the cross; licence 402 is an error | tsc, npm test, build |
 | 437 | **System status findings are clickable** (2026-12-13): each finding fixable in the app opens that page and flashes the part; server settings say so; "See all" scrolls to the findings | tsc, npm test, build |
+| 438 | **Per-business feature switches** (2026-12-13): Settings, Advanced; hidden on web and desktop, changes refused by the server, reading stays open; migration 0020 | feature, permission and licence tests; web build; cargo test |

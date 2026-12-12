@@ -14,6 +14,7 @@ import IdleGuard from './Idle'
 import { AssistantView, AssistantWidget } from './Assistant'
 import { SandboxBanner } from './SandboxBanner'
 import { StatusView, HealthBanner } from './Status'
+import { FeaturesCard } from './Features'
 import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -392,7 +393,7 @@ function SettingsView({ owner }: { owner: boolean }) {
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}
           {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
-          {tab === 'advanced' && <><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
+          {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
         </div>
       </Suspense>
     </>

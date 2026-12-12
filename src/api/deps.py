@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .. import ai_log, db, mailer, ocr, perms
+from .. import features, ai_log, db, mailer, ocr, perms
 from .. import license as lic
 from .. import auth
 from ..auth import header_mode_allowed, token_hash
@@ -153,6 +153,9 @@ def _open(request: Request, write: bool, seen: list | None = None):
         request.state.tenant_id, request.state.user_id = u["tenant_id"], u["id"]  # only for the error log line
         if write:
             lic.gate(request.url.path, ctx)  # 402 while an enforced installation has no usable licence (reads stay open)
+            off = conn.execute("select features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()["features_off"]
+            if off and features.blocked(request.url.path, off):
+                raise ApiError(403, "feature_off", "This part of LARIS is switched off for your business. The owner can switch it on under Settings, Advanced.")
         yield ctx
 
 

@@ -256,3 +256,11 @@ def test_privacy_page_section_references_point_at_the_right_section():
     assert titles["7"] == "Artificial intelligence" and titles["8"] == "How long we keep data"
     assert titles["9"] == "Security" and titles["11"] == "Your rights and how to use them"
     assert "(see section 7)" in page and "(section 8)" in page and "in section 9." in page and page.count("(section 11)") == 2 and 'href="#s11"' in page
+
+
+def test_legal_pages_come_in_both_languages():
+    from src.privacypage import deletion, privacy, terms
+    for page in (privacy("h", "ms"), terms("h", "ms"), deletion("ms")):
+        assert '<html lang="ms">' in page and "Read this in English" in page
+    for page in (privacy("h"), terms("h"), deletion()):
+        assert "?lang=ms" in page and "encrypted backups" not in page

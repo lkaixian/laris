@@ -81,3 +81,9 @@ Our own docs are out of date against this: they say ILMU residency and no-traini
 - Vendor retention and region details are from vendor pages only.
 
 Anything you confirm, please date it: these instruments are still moving.
+
+## 7. Public pages rewritten (2026-12-13)
+
+`/privacy`, `/terms` and `/data-deletion` now come in English and Malay (`?lang=ms`) and were corrected against the code. New for review: the processing terms (we are processor; 48-hour breach notice to the business), no DPO below the thresholds, 90-day backup deletion, the liability cap, and the Malay wording (not checked by a native legal drafter).
+
+Still open before charging money: SSM registration; a business phone number and address for the e-commerce disclosure rules (P.U.(A) 449/2024); whether Part IIIA of the Consumer Protection Act reaches these terms; vendor agreements with ILMU and Telegram; a self-service account closure.

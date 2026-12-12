@@ -314,18 +314,18 @@ def download_file(name: str):
 
 
 @app.get("/privacy", response_class=HTMLResponse)
-def public_privacy(request: Request):
-    return HTMLResponse(privacypage.privacy(request.url.hostname or ""), headers={"Cache-Control": "no-cache"})
+def public_privacy(request: Request, lang: str = "en"):
+    return HTMLResponse(privacypage.privacy(request.url.hostname or "", lang), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/terms", response_class=HTMLResponse)
-def public_terms(request: Request):
-    return HTMLResponse(privacypage.terms(request.url.hostname or ""), headers={"Cache-Control": "no-cache"})
+def public_terms(request: Request, lang: str = "en"):
+    return HTMLResponse(privacypage.terms(request.url.hostname or "", lang), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/data-deletion", response_class=HTMLResponse)
-def public_data_deletion():
-    return HTMLResponse(privacypage.deletion(), headers={"Cache-Control": "no-cache"})
+def public_data_deletion(lang: str = "en"):
+    return HTMLResponse(privacypage.deletion(lang), headers={"Cache-Control": "no-cache"})
 
 
 class SPA(StaticFiles):

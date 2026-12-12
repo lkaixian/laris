@@ -306,7 +306,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
   const quit = () => { savePending(null); setLeaving(false); location.hash = '#/login' }
   const bar = <><Progress step={step} /><ConfirmDialog open={leaving} title={t(S.leaveTitle)} body={t(S.leaveBody)} confirmLabel={t(S.leave)} danger onConfirm={quit} onCancel={() => setLeaving(false)} /></>
   if (step === 3) return (
-    <AuthPage dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
+    <AuthPage mode="register" dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
       {bar}
       <Card title={t(S.enterCode)} lead={<>{info ? t(S.ifSent) : t(S.sent)} {t(S.to)} <strong className="break-words text-ink">{pending}</strong>. {t(S.tenMin)}</>} focusKey="code" onSubmit={() => code.length === 6 && verify(code)}>
         <DevCode code={dev} />
@@ -321,7 +321,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
   if (step === 2) {
     const pwHelp = 'reg-pw-rules'
     return (
-      <AuthPage dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
+      <AuthPage mode="register" dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
         {bar}
         <Card title={t(S.yourAcc)} lead={<>{t(S.creating)} <strong className="break-words text-ink">{f.business_name.trim()}</strong>. {t(S.weEmail)}</>} focusKey="account" onSubmit={step2}>
           <Field label={t(S.yourName)} name="owner_name" autoComplete="name" maxLength={80} value={f.owner_name} onChange={set('owner_name')} error={errs.owner_name} />
@@ -341,7 +341,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
   }
 
   return (
-    <AuthPage dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
+    <AuthPage mode="register" dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
       {bar}
       <a className="link inline-flex min-h-11 items-center justify-self-start text-sm" href="#/login">{t(S.backSignIn)}</a>
       <Card title={t(S.createBiz)} lead={t(S.createLead)} focusKey="business" onSubmit={step1}>

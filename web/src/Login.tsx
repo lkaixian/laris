@@ -16,6 +16,9 @@ const S = {
   stat1: { en: 'readiness checks', ms: 'semakan kesediaan', zh: '项就绪检查', ta: 'தயார்நிலை சோதனைகள்' },
   stat2: { en: 'prices set by AI', ms: 'harga ditetapkan AI', zh: '个价格由 AI 决定', ta: 'AI நிர்ணயிக்கும் விலைகள்' },
   stat3: { en: 'languages', ms: 'bahasa', zh: '种语言', ta: 'மொழிகள்' },
+  kickerR: { en: 'Free to start', ms: 'Percuma untuk bermula', zh: '免费开始', ta: 'இலவசமாகத் தொடங்கு' },
+  heroHR: { en: 'Open your free account in three steps.', ms: 'Buka akaun percuma anda dalam tiga langkah.', zh: '三步开通免费账户。', ta: 'மூன்று படிகளில் இலவசக் கணக்கைத் திற.' },
+  rstat1: { en: 'free plan', ms: 'pelan percuma', zh: '免费套餐', ta: 'இலவசத் திட்டம்' }, rstat2: { en: 'quotes a month', ms: 'sebut harga sebulan', zh: '份报价每月', ta: 'மாதம் மேற்கோள்கள்' }, rstat3: { en: 'seat included', ms: 'tempat disertakan', zh: '个席位', ta: 'இருக்கை' },
   home: { en: 'Back to home', ms: 'Kembali ke laman utama', zh: '返回首页', ta: 'முகப்புக்குத் திரும்பு' },
   goSignIn: { en: 'LARIS, go to sign in', ms: 'LARIS, pergi ke log masuk', zh: 'LARIS，前往登录', ta: 'LARIS, உள்நுழைவுக்குச் செல்' },
   title: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
@@ -51,28 +54,34 @@ const BIZ_KEY = 'laris.biz'
 const lastBiz = (email: string): string => { try { return JSON.parse(localStorage.getItem(BIZ_KEY) ?? '{}')[email.toLowerCase()] ?? '' } catch { return '' } }
 const rememberBiz = (email: string, id: string) => { try { const m = JSON.parse(localStorage.getItem(BIZ_KEY) ?? '{}'); m[email.toLowerCase()] = id; localStorage.setItem(BIZ_KEY, JSON.stringify(m)) } catch { /* storage blocked */ } }
 
+const PERKS: Text[] = [{ en: 'Run the ten readiness checks on your own records', ms: 'Jalankan sepuluh semakan kesediaan pada rekod anda sendiri', zh: '用自己的记录跑十项就绪检查', ta: 'உங்கள் சொந்தப் பதிவுகளில் பத்து சோதனைகளை இயக்குங்கள்' },
+    { en: 'Quote from Telegram or WhatsApp, priced by your rules', ms: 'Sebut harga dari Telegram atau WhatsApp, harga ikut peraturan anda', zh: '在 Telegram 或 WhatsApp 报价，按您的规则定价', ta: 'டெலிகிராம் அல்லது வாட்ஸ்அப்பில் மேற்கோள்' },
+    { en: 'Nothing goes to a customer until you approve it', ms: 'Tiada apa dihantar kepada pelanggan tanpa kelulusan anda', zh: '您批准前不会发给客户任何内容', ta: 'நீங்கள் ஒப்புக்கொள்ளும் வரை எதுவும் செல்லாது' }]
+
 // Full-bleed centred page for sign-in, register, verify and reset: logo, theme toggle, then the card(s). No sidebar.
 // The logo always links to sign-in; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
-export function AuthPage({ dark, children, onBrand, busy, oops }: { busy?: boolean; oops?: boolean; dark: boolean; setDark?: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
+export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }: { mode?: 'login' | 'register'; busy?: boolean; oops?: boolean; dark: boolean; setDark?: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
   useLang()
   const { robot, watch } = useBuddy(busy, oops)
   const rise = (i: number) => ({ '--i': i } as CSSProperties)
   return (
-    <main id="content" tabIndex={-1} className="auth-page">
+    <main id="content" tabIndex={-1} className={`auth-page auth-${mode}`}>
       <div className="auth-shell">
         <header className="auth-head auth-bar auth-rise" style={rise(0)}>
           <a href="#/login" aria-label={t(S.goSignIn)} onClick={onBrand}><Brand dark={dark} /></a>
           <a href="#/welcome" onClick={onBrand} className="auth-home"><span className="coin"><Icon name="home" className="size-5" /></span><Icon name="left" className="arr" />{t(S.home)}</a>
         </header>
         <section className="auth-hero auth-rise" style={rise(1)} aria-label="LARIS">
-          <span className="auth-kicker"><i aria-hidden />{t(S.kicker)}</span>
-          <h2>{t(S.heroH)}</h2>
-          <p className="lead">{t(S.heroP)}</p>
+          <span className="auth-kicker"><i aria-hidden />{t(mode === 'register' ? S.kickerR : S.kicker)}</span>
+          <h2>{t(mode === 'register' ? S.heroHR : S.heroH)}</h2>
+          {mode === 'register'
+            ? <ul className="auth-perks">{PERKS.map(p => <li key={p.en}><Icon name="check" className="size-4" />{t(p)}</li>)}</ul>
+            : <p className="lead">{t(S.heroP)}</p>}
           {robot}
         </section>
         <div className="auth-form auth-card auth-rise grid gap-6" style={rise(2)} {...watch}>{children}</div>
         <div className="auth-stats" aria-hidden>
-          {[['10', S.stat1], ['0', S.stat2], ['4', S.stat3]].map(([n, l], i) => <div key={i} className="auth-stat auth-rise" style={rise(3 + i)}><b>{n as string}</b><span>{t(l as Text)}</span></div>)}
+          {(mode === 'register' ? [['RM 0', S.rstat1], ['20', S.rstat2], ['1', S.rstat3]] : [['10', S.stat1], ['0', S.stat2], ['4', S.stat3]]).map(([n, l], i) => <div key={i} className="auth-stat auth-rise" style={rise(3 + i)}><b>{n as string}</b><span>{t(l as Text)}</span></div>)}
         </div>
       </div>
     </main>

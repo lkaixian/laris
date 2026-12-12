@@ -19,3 +19,7 @@ REVOKE UPDATE, DELETE, TRUNCATE ON contract_events FROM laris_app;  -- the contr
 DO $$ BEGIN
   IF to_regclass('readiness_snapshots') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON readiness_snapshots FROM laris_app; END IF;
 END $$;
+-- Cohort memberships are written only by cohort_join / cohort_leave / cohort_show_name (SECURITY DEFINER).
+DO $$ BEGIN
+  IF to_regclass('cohort_members') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cohort_members FROM laris_app; END IF;
+END $$;

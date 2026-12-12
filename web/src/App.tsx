@@ -35,6 +35,7 @@ const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
 const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
 const AcceptInvite = lazyNamed(() => import('./Invite').then(m => ({ AcceptInvite: m.default })), 'AcceptInvite')
+const PartnerRoute = lazyNamed(() => import('./Partner').then(m => ({ PartnerRoute: m.PartnerRoute })), 'PartnerRoute')
 const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default })), 'Accept')
 const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
 const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
@@ -77,6 +78,7 @@ const DiscountLimits = lazyNamed(() => import('./Discount'), 'DiscountLimits')
 const CurrencySettings = lazyNamed(() => import('./Currency'), 'CurrencySettings')
 const StlView = lazyNamed(() => import('./Stl'), 'StlView')
 const PermitsCard = lazyNamed(() => import('./Permits'), 'PermitsCard')
+const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
 const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
 const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
@@ -380,7 +382,7 @@ function SettingsView({ owner }: { owner: boolean }) {
       </Async>}
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
         <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
-          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard /></>}
+          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard /><CohortCard /></>}
           {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}
@@ -658,7 +660,7 @@ function AppShell() {
     })
     return () => { live = false }
   }, [gate, me?.id, licTries])  // eslint-disable-line react-hooks/exhaustive-deps
-  const pub = ['q', 'd', 's', 'o', 'c', 'b', 'p', 'shop'].includes(routeOf(hash))  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
+  const pub = ['q', 'd', 's', 'o', 'c', 'b', 'p', 'shop', 'partner', 'partner-invite'].includes(routeOf(hash))  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
   useEffect(() => {
     if (gate !== 'ready' || pub) return
     let live = true
@@ -689,7 +691,7 @@ function AppShell() {
     return y ? restoreScroll(y) : undefined
   }, [hash])
   const onRole = (r: Role) => { setRole(r); setRoleState(r); toast(t({ en: `Viewing as ${r === 'owner' ? 'Owner' : 'Staff'}`, ms: `Melihat sebagai ${t(r === 'owner' ? S.owner : S.staff)}`, zh: `当前身份：${t(r === 'owner' ? S.owner : S.staff)}`, ta: `${t(r === 'owner' ? S.owner : S.staff)} ஆகப் பார்க்கிறீர்கள்` })) }
-  if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : routeOf(hash) === 's' ? <SupplierPortal token={tok} /> : routeOf(hash) === 'o' ? <OrderTrack token={tok} /> : routeOf(hash) === 'c' ? <CustomerAccount token={tok} /> : routeOf(hash) === 'b' ? <BookingPage token={tok} /> : routeOf(hash) === 'p' ? <BuyerProfile token={tok} /> : routeOf(hash) === 'shop' ? <ShopPage token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
+  if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; if (routeOf(hash).startsWith('partner')) return <PartnerRoute hash={hash} />; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : routeOf(hash) === 's' ? <SupplierPortal token={tok} /> : routeOf(hash) === 'o' ? <OrderTrack token={tok} /> : routeOf(hash) === 'c' ? <CustomerAccount token={tok} /> : routeOf(hash) === 'b' ? <BookingPage token={tok} /> : routeOf(hash) === 'p' ? <BuyerProfile token={tok} /> : routeOf(hash) === 'shop' ? <ShopPage token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.

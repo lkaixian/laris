@@ -128,7 +128,7 @@ export function ApiAccessView() {
   const base = location.origin + '/api/v1'
   return (
     <>
-      <PageHeader title={t({ en: 'Connect your other systems', ms: 'Sambung sistem anda yang lain', zh: '连接您的其他系统', ta: 'உங்கள் பிற அமைப்புகளை இணைக்கவும்' })} description={t({ en: 'Keys that let another program, such as your own system, ask LARIS for selling prices. Same rules, never costs or margins.', ms: 'Kunci yang membenarkan program lain, seperti sistem anda sendiri, meminta harga jualan daripada LARIS. Peraturan yang sama, tidak pernah kos atau margin.', zh: '让其他程序（例如您自己的系统）向 LARIS 查询售价的密钥。规则相同，绝不含成本或利润率。', ta: 'உங்கள் சொந்த அமைப்பு போன்ற பிற நிரல் LARIS இடம் விற்பனை விலைகளைக் கேட்க உதவும் விசைகள்.' })} />
+      <PageHeader title={t({ en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தளங்களுடன் இணைக்கவும்' })} description={t({ en: 'Keys that let another program, such as your own system, ask LARIS for selling prices. Same rules, never costs or margins.', ms: 'Kunci yang membenarkan program lain, seperti sistem anda sendiri, meminta harga jualan daripada LARIS. Peraturan yang sama, tidak pernah kos atau margin.', zh: '让其他程序（例如您自己的系统）向 LARIS 查询售价的密钥。规则相同，绝不含成本或利润率。', ta: 'உங்கள் சொந்த அமைப்பு போன்ற பிற நிரல் LARIS இடம் விற்பனை விலைகளைக் கேட்க உதவும் விசைகள்.' })} />
       <UsageCard />
       <div className="mb-6" data-guide="api-ai-usage"><UsageBars /></div>
       <Keys />

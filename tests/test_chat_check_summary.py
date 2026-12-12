@@ -21,13 +21,21 @@ def test_summary_gives_only_aggregates_to_the_owner_and_holds_row_level_security
     assert set(s) == {"count", "avg_score", "no_share_pct", "by_district", "by_month"}
     assert s["count"] == 3 and s["avg_score"] == 5.0  # (5 + 0 + 10) / 3; the other business's row is not counted
     assert s["no_share_pct"]["sst"] == 33 and s["no_share_pct"]["einvoice"] == 67 and s["no_share_pct"]["on_time"] == 33  # not sure is not a no
-    assert s["by_district"] == [{"key": "kulai", "count": 2, "avg_score": 2.5}, {"key": "skipped", "count": 1, "avg_score": 10.0}]
-    assert len(s["by_month"]) == 1 and s["by_month"][0]["count"] == 3
+    assert s["by_district"] == [{"key": "kulai", "count": "<5", "avg_score": None}, {"key": "skipped", "count": "<5", "avg_score": None}]  # small groups are hidden
+    assert len(s["by_month"]) == 1 and s["by_month"][0]["count"] == "<5"
     assert "answers" not in json.dumps(s) and "id" not in {k for d in s["by_district"] for k in d}
     other = e.c.get(SUMMARY, headers=e.AO).json()
-    assert (other["count"], other["by_district"]) == (1, [{"key": "muar", "count": 1, "avg_score": 0.0}])
+    assert (other["count"], other["by_district"]) == (1, [{"key": "muar", "count": "<5", "avg_score": None}])
 
 
 def test_summary_with_no_checks(cc):
     s = cc.c.get(SUMMARY, headers=cc.O).json()
     assert s == {"count": 0, "avg_score": None, "no_share_pct": dict.fromkeys(chat_check.KEYS), "by_district": [], "by_month": []}
+
+
+def test_a_group_of_five_is_shown_and_four_is_not(cc):
+    e = cc
+    for i in range(9):
+        run(e, "en", ANSWERS, "muar" if i < 5 else "kulai")
+    by = {d["key"]: d for d in e.c.get(SUMMARY, headers=e.O).json()["by_district"]}
+    assert by["muar"]["count"] == 5 and by["muar"]["avg_score"] is not None and by["kulai"] == {"key": "kulai", "count": "<5", "avg_score": None}

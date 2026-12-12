@@ -218,7 +218,8 @@ def chat_checks_summary(ctx: Ctx = Depends(read_ctx)):
     no = {k: None for k in chat_check.KEYS}
     if n:
         no = {k: round(100 * x["c"] / n) for k in chat_check.KEYS for x in [q("select count(*) filter (where answers->>%s = 'no') c from chat_readiness_checks where tenant_id=%s", (k, ctx.tenant_id)).fetchone()]}
-    group = lambda by: [{"key": x["k"], "count": x["n"], "avg_score": float(x["a"])} for x in q(
+    # a group of fewer than 5 checks shows "<5" and no average: with one or two respondents a district would point at a person
+    group = lambda by: [{"key": x["k"], "count": x["n"] if x["n"] >= 5 else "<5", "avg_score": float(x["a"]) if x["n"] >= 5 else None} for x in q(
         f"""select {by} k, count(*) n, round(avg(score), 1) a from chat_readiness_checks where tenant_id=%s group by 1 order by n desc, k""", (ctx.tenant_id,)).fetchall()]
     return reply(ctx, {"count": n, "avg_score": None if avg is None else float(avg), "no_share_pct": no,
                        "by_district": group("coalesce(district, 'skipped')"),

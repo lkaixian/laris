@@ -19,8 +19,10 @@ def _toc(items):
 
 def _page(title, intro, sections):
     toc = _toc([t for t, _ in sections])
-    body = "".join(f'<h2 id="s{i}">{i}. {t}</h2>{b}' for i, (t, b) in enumerate(sections, 1))
-    return f'<h1>{title}</h1><p class="meta">Last updated: {UPDATED}</p>{intro}<h2 style="border:0;padding:0">Contents</h2>{toc}{body}'
+    up = '<p><a class="up" href="#contents">&uarr; Back to contents</a></p>'
+    body = "".join(f'<h2 id="s{i}">{i}. {t}</h2>{b}{up}' for i, (t, b) in enumerate(sections, 1))
+    body = body.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")  # wide tables scroll on a phone, not the page
+    return f'<h1>{title}</h1><p class="meta">Last updated: {UPDATED}</p>{intro}<nav class="panel" id="contents" aria-label="Contents" style="display:block"><h2>Contents</h2>{toc}</nav>{body}'
 
 
 def privacy(host: str) -> str:
@@ -38,17 +40,17 @@ def privacy(host: str) -> str:
 <p>We do not ask for, and ask businesses not to record, sensitive personal data (health, political opinions, religious beliefs, criminal records) unless the law allows it and you have given explicit consent. We do not knowingly collect data from children under 18 without a parent or guardian.</p>"""),
         ("Why we use it, and on what basis", """<p>Personal data is processed only for purposes directly related to the business's dealings with you:</p>
 <ul><li>to answer your enquiry and prepare, send and follow up quotes;</li><li>to confirm, schedule, deliver and invoice work, and to record payments and warranties;</li>
-<li>to keep the business's accounts and meet tax, e-invoicing and other legal duties;</li><li>to read your messages, voice notes and documents and draft replies, using artificial intelligence (see section 6);</li>
+<li>to keep the business's accounts and meet tax, e-invoicing and other legal duties;</li><li>to read your messages, voice notes and documents and draft replies, using artificial intelligence (see section 7);</li>
 <li>to run, secure, back up, fix and improve LARIS, and to prevent fraud and abuse;</li><li>to send you messages you asked for or expect, such as a quote, a delivery update or a reminder.</li></ul>
 <p>The legal basis is your consent (given when you contact the business, accept a quote, or tick a box), the performance of a contract or steps you asked for before one, a legal duty, or, for security and abuse prevention, the legitimate interests of the business and of us, as the PDPA allows. We do not use personal data for advertising, we do not sell it, and we do not use it to make decisions about you without a person in the business reviewing them: AI drafts, a person approves, and prices come from the business's own rules.</p>"""),
         ("How we apply the seven PDPA principles", """<table><tr><th>Principle</th><th>What it means here</th></tr>
 <tr><td>General</td><td>Data is processed only with consent or another lawful basis, for a lawful purpose, and only what is needed.</td></tr>
-<tr><td>Notice and choice</td><td>This page is the notice. A customer chat tells you who you are talking to. You may decline, and withdraw consent at any time (section 10).</td></tr>
+<tr><td>Notice and choice</td><td>This page is the notice. A customer chat tells you who you are talking to. You may decline, and withdraw consent at any time (section 11).</td></tr>
 <tr><td>Disclosure</td><td>Data goes only to the parties in section 5, for the purposes in section 3, or where the law requires.</td></tr>
-<tr><td>Security</td><td>The measures in section 8.</td></tr>
-<tr><td>Retention</td><td>Data is kept no longer than needed (section 7).</td></tr>
+<tr><td>Security</td><td>The measures in section 9.</td></tr>
+<tr><td>Retention</td><td>Data is kept no longer than needed (section 8).</td></tr>
 <tr><td>Data integrity</td><td>Records can be corrected on request, and businesses are reminded to keep them accurate.</td></tr>
-<tr><td>Access</td><td>You can ask to see and correct your data (section 10).</td></tr></table>"""),
+<tr><td>Access</td><td>You can ask to see and correct your data (section 11).</td></tr></table>"""),
         ("Who we share data with", """<p>Each business's data is kept separate from every other business's. We share personal data only with the following kinds of provider, each used to run a specific part of LARIS and bound by its own terms and privacy commitments:</p>
 <table><tr><th>Provider</th><th>Purpose</th><th>What it sees</th></tr>
 <tr><td>Meta Platforms (WhatsApp Business Platform)</td><td>Receive and send WhatsApp messages</td><td>Your number, name, messages and files on WhatsApp</td></tr>
@@ -89,7 +91,14 @@ def privacy(host: str) -> str:
         ("Changes to this policy", f"""<p>We update this policy when LARIS changes how it handles personal data or when the law changes. The date at the top shows the latest version. If a change significantly affects your rights we will tell account holders in LARIS or by email. Last updated: {UPDATED}.</p>"""),
     ]
     return shell("LARIS privacy policy", _page("LARIS privacy policy",
-        '<p>This policy explains what personal data LARIS handles, why, who sees it, how long it is kept and what rights you have under the Personal Data Protection Act 2010 (Malaysia). It applies to customers who contact a business through LARIS, and to people who sign in to LARIS.</p>', S))
+        '<p>This policy explains what personal data LARIS handles, why, who sees it, how long it is kept and what rights you have under the Personal Data Protection Act 2010 (Malaysia). It applies to customers who contact a business through LARIS, and to people who sign in to LARIS.</p>'
+        '''<section class="panel" aria-labelledby="short"><h2 id="short">In short</h2><ul>
+<li>The business you contact decides how your data is used. LARIS processes it for that business.</li>
+<li>We do not sell personal data or use it for advertising.</li>
+<li>AI helps read messages and draft replies. It never sets a price or sends a quote on its own.</li>
+<li>Chat message text is blanked after 180 days, or sooner if the business chooses.</li>
+<li>You can ask to see, correct or erase your data.</li></ul>
+<p class="actions"><a href="/data-deletion">Delete my data</a><a href="#s11">Your rights</a></p></section>''', S), path="/privacy")
 
 
 def terms(host: str) -> str:
@@ -119,7 +128,7 @@ def terms(host: str) -> str:
 
 def deletion() -> str:
     S = [
-        ("What you can ask for", """<p>You may ask for the personal data held about you in LARIS to be <b>erased</b>. This includes your name, phone number, WhatsApp or Telegram identifier, email, address, and the messages, files and photos you sent. If you only want something corrected, or want a copy of your data, you can ask for that instead (<a href="/privacy">privacy policy, section 10</a>).</p>"""),
+        ("What you can ask for", """<p>You may ask for the personal data held about you in LARIS to be <b>erased</b>. This includes your name, phone number, WhatsApp or Telegram identifier, email, address, and the messages, files and photos you sent. If you only want something corrected, or want a copy of your data, you can ask for that instead (<a href="/privacy">privacy policy, section 11</a>).</p>"""),
         ("Customers: how to ask", f"""<ol><li><b>Ask the business you dealt with.</b> Message or email the business that sent you the quote, or that you chatted with, and ask it to erase your data. It can do this itself inside LARIS, which removes your details and message history from its records.</li>
 <li><b>Or ask us.</b> Email {_mail()} with the subject <b>Data deletion request</b>.</li>
 <li><b>Tell us who you are.</b> Include the phone number, WhatsApp or Telegram name, or email you used, and the name of the business if you know it, so the right records can be found. Please do not send identity documents or passwords by email.</li>

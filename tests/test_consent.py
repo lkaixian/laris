@@ -246,3 +246,13 @@ def test_require_optin_holds_the_enquiry_until_yes(tge):
     assert r == [{"basis": "agreed_in_chat", "agreed": True}]
     tg_b(e, key, "10 small parts", sec, chat=CHAT, mid=4)
     assert e.sql("select count(*) n from enquiries")[0]["n"] == 1
+
+
+def test_privacy_page_section_references_point_at_the_right_section():
+    import re
+    from src.privacypage import privacy
+    page = privacy("example.test")
+    titles = dict(re.findall(r'<h2 id="s(\d+)">\d+\. ([^<]+)</h2>', page))
+    assert titles["7"] == "Artificial intelligence" and titles["8"] == "How long we keep data"
+    assert titles["9"] == "Security" and titles["11"] == "Your rights and how to use them"
+    assert "(see section 7)" in page and "(section 8)" in page and "in section 9." in page and page.count("(section 11)") == 2 and 'href="#s11"' in page

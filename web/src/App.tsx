@@ -111,6 +111,7 @@ const ActivityView = lazyNamed(() => import('./Activity'), 'ActivityView')
 const HelpView = lazyNamed(() => import('./Help'), 'HelpView')
 const PrivacyView = lazyNamed(() => import('./Privacy'), 'PrivacyView')
 const ReadinessView = lazyNamed(() => import('./Readiness'), 'ReadinessView')
+const GovernmentView = lazyNamed(() => import('./Government'), 'GovernmentView')
 const BuyerProfile = lazyNamed(() => import('./BuyerProfile').then(m => ({ BuyerProfile: m.default })), 'BuyerProfile')
 const ApiAccessView = lazyNamed(() => import('./ApiAccess'), 'ApiAccessView')
 const AiSettingsView = lazyNamed(() => import('./AiSettings'), 'AiSettingsView')
@@ -557,6 +558,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   team: { render: c => <TeamView owner={c.owner} meId={c.me.id} /> },
   privacy: { render: () => <PrivacyView /> },
   readiness: { render: () => <ReadinessView /> },
+  government: { render: () => <GovernmentView /> },
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },

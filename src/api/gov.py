@@ -4,14 +4,20 @@ LARIS asks LHDN as an intermediary on behalf of the business (api/einvoice.py's 
 pair within 24 hours returns the stored answer without calling LHDN."""
 import logging
 import os
+from datetime import date
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
+from pydantic import BaseModel
 
 from .. import myinvois as mi
+from .. import pipeline, sst_return
 from .. import tin_checks as tc
 from ..errors import ApiError
 from . import einvoice
+from .accounting import INVOICES
 from .deps import Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 
 log = logging.getLogger("laris")
@@ -105,3 +111,78 @@ def verify_customer(pid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
 
 def _answer(ctx, party_id, tin, brn, check) -> dict:
     return reply(ctx, {**_view(ctx, party_id, tin, brn), "state": check["state"], "check": check})
+
+
+# ---------------------------------------------------------------- SST return worksheet (prepare, never file)
+class SstIn(BaseModel, extra="forbid"):
+    parity: Literal[1, 2]
+
+
+def _sst_row(ctx: Ctx) -> dict:
+    return ctx.conn.execute("select sst_registered, sst_period_parity as parity, einvoice_tax_type as tax_type, sst_worksheet_at, coalesce(display_name, name) as business from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+
+
+def _sst_period(ctx: Ctx, start: date | None) -> tuple[dict, date, date]:
+    t = _sst_row(ctx)
+    if not t["parity"]:
+        raise ApiError(409, "sst_period_not_set", "Choose your SST taxable period first (January-February or February-March cycle).")
+    today = pipeline.today_my()
+    if start is None:
+        start = next(p["start"] for p in sst_return.recent_periods(t["parity"], today) if p["ended"])
+    s, e = sst_return.period_of(start, t["parity"])
+    if s != start:
+        raise ApiError(422, "not_a_period_start", f"A taxable period starts on {s}, not {start}.")
+    return t, s, e
+
+
+def _sst_sheet(ctx: Ctx, start: date | None) -> tuple[dict, dict]:
+    t, s, e = _sst_period(ctx, start)
+    rows = ctx.conn.execute(INVOICES, (ctx.tenant_id, s, e)).fetchall()
+    return t, sst_return.worksheet(rows, s, e, t["tax_type"])
+
+
+@r.get("/gov/sst")
+def sst_state(ctx: Ctx = Depends(read_ctx)):
+    """The owner's SST period choice, recent taxable periods with their filing deadlines, and the worksheet's last preparation."""
+    require_owner(ctx)
+    t, today = _sst_row(ctx), pipeline.today_my()
+    per = sst_return.recent_periods(t["parity"], today) if t["parity"] else []
+    nxt = sst_return.next_deadline(t["parity"], today) if t["parity"] else None
+    return reply(ctx, {"registered": t["sst_registered"], "parity": t["parity"], "periods": per, "next_deadline": nxt, "last_prepared": t["sst_worksheet_at"],
+                       "remind_days": sst_return.REMIND_DAYS, "layout": sst_return.LAYOUT_STATUS, "label": sst_return.LABEL})
+
+
+@r.put("/gov/sst")
+def sst_choose(body: SstIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set sst_period_parity=%s, sst_reminded_for=null where id=%s", (body.parity, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"SST taxable period cycle set to {body.parity}")
+    return sst_state(ctx)
+
+
+@r.get("/gov/sst/worksheet")
+def sst_worksheet(start: date | None = None, ctx: Ctx = Depends(read_ctx)):
+    """The worksheet as figures, each traceable to its invoices. Nothing is filed and nothing is recorded."""
+    require_owner(ctx)
+    return reply(ctx, _sst_sheet(ctx, start)[1])
+
+
+def _prepared(ctx: Ctx, w: dict, kind: str) -> None:
+    ctx.conn.execute("update tenants set sst_worksheet_at=now() where id=%s", (ctx.tenant_id,))
+    audit(ctx, "tenants", ctx.tenant_id, f"SST worksheet {w['period']['from']} to {w['period']['to']} exported as {kind}")
+
+
+@r.get("/gov/sst/worksheet.csv")
+def sst_csv(start: date | None = None, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    _, w = _sst_sheet(ctx, start)
+    _prepared(ctx, w, "CSV")
+    return Response(sst_return.csv_text(w), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="sst-worksheet-{w["period"]["from"]}-{w["period"]["to"]}.csv"'})
+
+
+@r.get("/gov/sst/worksheet.pdf")
+def sst_pdf(start: date | None = None, lang: Literal["en", "ms", "zh", "ta"] = Query("en"), ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    t, w = _sst_sheet(ctx, start)
+    _prepared(ctx, w, "PDF")
+    return Response(sst_return.pdf(w, t["business"], lang), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="sst-worksheet-{w["period"]["from"]}-{w["period"]["to"]}.pdf"'})

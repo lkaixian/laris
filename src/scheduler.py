@@ -143,6 +143,26 @@ def remind_permits(c, tid) -> int:
     return sent
 
 
+def remind_sst(c, tid) -> int:
+    """Email the owners 7 days before the SST return deadline of the taxable period they chose (src/sst_return.py), once per deadline. Returns the emails sent."""
+    from . import sst_return
+    if lic.status(c, tid)["read_only"]:
+        return 0
+    t = c.execute("select sst_registered, sst_period_parity as parity, sst_reminded_for from tenants where id=%s", (tid,)).fetchone()
+    if not t["sst_registered"] or not t["parity"]:
+        return 0
+    today = pipeline.today_my()
+    nxt = sst_return.next_deadline(t["parity"], today)
+    days = (nxt["deadline"] - today).days
+    if days > sst_return.REMIND_DAYS or t["sst_reminded_for"] == nxt["deadline"]:
+        return 0
+    owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
+    ok = sum(bool(send_mail(o["email"], *mailer.sst_mail(nxt["start"], nxt["end"], nxt["deadline"], days), category="sst_reminder")) for o in owners)
+    if ok:
+        c.execute("update tenants set sst_reminded_for=%s where id=%s", (nxt["deadline"], tid))
+    return ok
+
+
 def send_briefing(c, tid, svc=None) -> int:
     """The daily briefing to the owner's own Telegram, once a day from BRIEFING_HOUR (default 8, Malaysia time), only when switched on."""
     now, token = datetime.now(pipeline.MY), os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
@@ -267,7 +287,7 @@ def _run() -> dict:
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
                           ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
-                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
+                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, remind_sst, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     n = step(c)

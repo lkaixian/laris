@@ -194,6 +194,7 @@ REQ = {
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("POST", "/api/insights/readiness/snapshot"): {},
     ("POST", "/api/einvoice/verify/self"): {},
+    ("PUT", "/api/gov/sst"): {"json": {"parity": 1}},
     ("POST", "/api/contacts/{pid}/einvoice/verify"): {},
     ("POST", "/api/settings/cohort/preview"): {"json": {"code": "ABCDE-FGHJK"}},
     ("POST", "/api/settings/cohort/join"): {"json": {"code": "ABCDE-FGHJK", "show_name": False, "consent_version": "x"}},

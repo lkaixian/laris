@@ -102,7 +102,18 @@ The same list was checked again, line by line, against master. Everything in "Al
 |---|---|
 | Win-back campaigns for quiet customers (3) | Done here: a draft message per quiet customer on the Performance page, to edit and send by hand. LARIS sends nothing |
 | Missing-info detection with an automatic request to the customer (8) | Done for the size of products sold by area (banners, signboards): the customer is asked on the same chat, and the answer is read with the first message. Other details are asked for too when a recipe lists them under `ask` (for example `ask: [colour, delivery_date]` in a trade template, or on an owner's area product): the customer is asked for what the enquiry left out, in the same chat. The owner sets it per area product in Settings → Price rules ("Ask the customer for"), and the extraction prompt is told the exact detail names so a detail the customer did give is not asked for again. No shipped template sets `ask` yet |
-| Carbon reporting for ESG buyers (11) | Not built. Waste is logged and reported; carbon needs the owner's emission factors |
+| Carbon reporting for ESG buyers (11) | Starter version built: monthly electricity and material entries with the owner's own emission factor, shown as an estimate, CSV and PDF export. No default factor is shipped |
 | Point-in-time restore (15) | Daily backups exist and `scripts/restore.sh` puts a chosen dump back (saving the current data first); `scripts/deploy.sh` takes a dump before every update. Restoring to any chosen minute is still a hosting job (the provider's point-in-time recovery) |
 | Free tier (14) | Built, but off until `FREE_TIER=1` is set on the server |
 | SSO, native mobile app, short videos, marketplace, group buying, benchmarks, courier booking, FPX/BNPL, CTOS, live accounting sync, Instagram/Messenger/TikTok, email RFQ | Blocked on accounts, partners or legal, as listed above |
+
+## Johor Innovation Challenge 2026 (PS1, JS-SEZ supplier readiness)
+| Item | State |
+|---|---|
+| Readiness page (nine checks from fixed rules) | Built, tested, walked on a local build |
+| Buyer profile link (hashed token, 180 days) | Built, tested, walked on a local build. English only |
+| Quote in SGD through to receipt (owner-typed rate, ringgit stays legal) | Built, tested. Not reviewed by an accountant; MyInvois with a foreign-currency buyer not tried |
+| ESG starter report | Built, tested. Figures are owner-entered and not audited |
+| Synthetic Johor demo data | Built, tested |
+| Deploy and live check | Owner: `docs/jic/deploy-checklist.md`. Nothing here has run on the live server |
+| WhatsApp | Not connected: needs a Meta Business account and number |

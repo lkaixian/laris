@@ -55,6 +55,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'capacity', label: 'Bookings', icon: 'team' },
   ] },
   { label: 'Sales', items: [
+    { key: 'readiness', label: 'JS-SEZ readiness', icon: 'check' },
     { key: 'customers', label: 'Customers', icon: 'contacts' },
     { key: 'tracker', label: 'Quotes and documents', icon: 'tracker' },
     { key: 'followups', label: 'Follow-ups', icon: 'clock' },
@@ -90,7 +91,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'activity', label: 'Activity log', icon: 'activity' },
     { key: 'status', label: 'System status', icon: 'warn' },
     { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
-    { key: 'api-access', label: 'Connect other software', icon: 'plug' },
+    { key: 'api-access', label: 'Connect your other systems', icon: 'plug' },
     { key: 'issuer', label: 'Issue licences', icon: 'key', when: () => issuerOn() },
   ] },
 ]

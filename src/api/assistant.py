@@ -264,8 +264,8 @@ def assistant(body: Ask, request: Request, ctx: Ctx = Depends(write_ctx)):
     try:
         with ai_log.logged(ctx.conn, ctx.tenant_id, ctx.user_id, "assistant", hidden):
             out = ask_json(request, row, body.message, SCHEMA, contact_names(ctx.conn, ctx.tenant_id))
-    except ilmu.IlmuError:
-        log.warning("assistant: model unavailable, using keywords")
+    except ilmu.IlmuError as e:
+        log.warning("assistant: model unavailable, using keywords (%s)", str(e).split(": ")[0])  # the reason, never the reply body
         out, source = fallback(body.message), "keywords"
     intent = out.get("intent") if out.get("intent") in INTENTS else "help"
     query = out.get("query") if isinstance(out.get("query"), str) else None

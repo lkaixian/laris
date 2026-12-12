@@ -27,7 +27,7 @@ interface DepLink { status: 'open' | 'paid' | 'expired' | 'failed'; amount: stri
 interface Sent { status: 'sent' | 'failed' | 'skipped'; detail: string | null; at: string }
 interface Chain {
   deposit_link?: DepLink | null; stripe_on?: boolean; sent?: Record<string, Sent>
-  job: { id: string; title: string; quote_id: string | null; status: string; customer: string | null; quote_deposit_pct: string | null }
+  job: { id: string; title: string | null; quote_id: string | null; status: string; customer: string | null; quote_deposit_pct: string | null }
   total: string | null; paid: string; balance: string | null; credited?: string; deposit: { pct: string; amount: string; paid: string } | null; stage: Stage; overdue: string | null
   delivery: { lines: { no: number; ordered: string; issued: string; signed: string }[]; complete: boolean }
   delivery_orders: DO[]; problems: { doc_no: string; note: string; at: string }[]
@@ -322,7 +322,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
   const so = linked.find(d => d.kind === 'so' || d.kind === 'cpo')
   return (
     <>
-      <PageHeader title={c ? c.job.title : TT('deal')} back={{ href: '#/customers', label: TT('deals') }} />
+      <PageHeader title={c?.job.title || c?.job.customer || TT('deal')} back={{ href: '#/customers', label: TT('deals') }} />
       <Async s={s} empty={!c}>
         {c && <>
           <nav aria-label={TT('trail')} className="relative mb-4 overflow-x-auto" data-guide="deals-pipeline">

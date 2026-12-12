@@ -9,6 +9,8 @@ from .sitepage import shell
 
 log = logging.getLogger("laris")
 NAMES = {"application": "Application", "database": "Database", "background": "Background tasks", "backups": "Backups"}
+WHAT = {"application": "The website and the API", "database": "Where records are kept", "background": "Reminders, follow-ups and scheduled messages",
+        "backups": "Daily copy of the database"}
 GAP = timedelta(minutes=5)  # longer than a restart or deploy
 DAYS = 90
 _db_down_since = None
@@ -66,10 +68,13 @@ def sample(now: datetime | None = None):
         log.warning("status sample failed (%s)", type(e).__name__)
 
 
-CSS = """.banner{padding:.8rem 1rem;border-radius:8px;color:#fff;font-weight:600}.banner.ok{background:#1f7a4a}.banner.bad{background:#b3382f}
-.card{border:1px solid #8884;border-radius:8px;padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;gap:1rem}.foot{font-size:.8rem;opacity:.75}
-.bars{display:flex;gap:1px;height:34px;margin:.5rem 0 .2rem}.bars i{flex:1;border-radius:1px}
-.ok{background:#2e9e5b}.part{background:#d99a00}.bad{background:#d64545}.none{background:#8884}"""
+CSS = """.banner{display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between;align-items:center;padding:1rem 1.2rem;border-radius:12px;color:#fff;font-weight:600;font-size:1.15rem}
+.banner small{font-weight:400;font-size:.85rem}.banner.ok{background:#1f7a4a}.banner.bad{background:#b3382f}
+.card{border:1px solid #8884;border-radius:12px;padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;align-items:center;gap:1rem}.head .meta{display:block}
+.foot{font-size:.8rem;color:var(--muted)}.pill{border-radius:99px;padding:.1rem .7rem;font-size:.85rem;font-weight:700;white-space:nowrap;background:#e2f3e9;color:#14603a}.pill.down{background:#fbe5e3;color:#97271f}
+.bars{display:flex;gap:1px;height:34px;margin:.6rem 0 .2rem}.bars i,.key i{flex:1;border-radius:2px}
+.key{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;font-size:.85rem;color:var(--muted)}.key i{display:inline-block;width:.7rem;height:.7rem;margin-right:.35rem}
+.bars .ok,.key .ok{background:#2e9e5b}.part{background:#d99a00}.bars .bad,.key .bad{background:#d64545}.none{background:#8883}"""
 
 
 def _when(t):
@@ -98,23 +103,26 @@ def render() -> str:
     now = datetime.now(pipeline.MY)
     cards = []
     for key, up in parts.items():
-        bars, ok_all, bad_all = [], 0, 0
+        bars, ok_all, bad_all, recorded = [], 0, 0, 0
         for n in range(DAYS - 1, -1, -1):
             day = now.date() - timedelta(days=n)
             ok, bad = days.get((key, day), (0, 0))
-            ok_all, bad_all = ok_all + ok, bad_all + bad
+            ok_all, bad_all, recorded = ok_all + ok, bad_all + bad, recorded + bool(ok + bad)
             tone = "none" if not ok + bad else "ok" if not bad else "part" if bad / (ok + bad) < 0.05 else "bad"
             note = "no data" if tone == "none" else "no problems" if not bad else f"{bad} min of problems"
             bars.append(f"<i class='{tone}' title='{day:%d/%m/%Y}: {note}'></i>")
-        pct = f"{100 * ok_all / (ok_all + bad_all):.2f}% uptime" if ok_all + bad_all else "no history yet"
-        cards.append(f"<div class='card'><div class='head'><b>{NAMES[key]}</b><span>{'Working' if up else 'Problem'}</span></div>"
-                     f"<div class='bars'>{''.join(bars)}</div><div class='foot'><span>90 days ago</span><span>{pct}</span><span>Today</span></div></div>")
+        # say how much history the percentage rests on: "100%" from two days is not "100% for 90 days"
+        pct = f"{100 * ok_all / (ok_all + bad_all):.2f}% uptime over {recorded} day{'s' if recorded != 1 else ''}" if recorded else "no history yet"
+        cards.append(f"<div class='card'><div class='head'><span><b>{NAMES[key]}</b><span class='meta'>{WHAT[key]}</span></span>"
+                     f"<span class='pill{'' if up else ' down'}'>{'&#10003; Working' if up else '&#9888; Problem'}</span></div>"
+                     f"<div class='bars' role='img' aria-label='{NAMES[key]}: {pct}'>{''.join(bars)}</div><div class='foot'><span>90 days ago</span><span>{pct}</span><span>Today</span></div></div>")
     broken = [k for k, up in parts.items() if not up]
     open_now = [_incident(i) for i in incidents if not i["resolved_at"]]
     past = [_incident(i) for i in incidents if i["resolved_at"]]
     body = (f'<h1>LARIS status</h1><div class="banner {"bad" if broken else "ok"}">'
-            f'{"Some services have a problem" if broken else "All services are working"}</div>{"".join(cards)}'
+            f'<span>{"Some services have a problem" if broken else "All services are working"}</span><small>Checked {_when(now)} (Malaysia time)</small></div>{"".join(cards)}'
+            '<p class="key"><span><i class="ok"></i>No problems</span><span><i class="part"></i>Short problem</span><span><i class="bad"></i>Outage</span><span><i class="none"></i>No data</span></p>'
             f'<h2>Current incidents</h2>{"".join(open_now) or "<p>No current incidents.</p>"}'
             f'<h2>Past incidents, 90 days</h2>{"".join(past) or "<p>No incidents recorded.</p>"}'
-            f'<p class="meta">Checked {_when(now)} (Malaysia time). This page reloads every minute. It runs on the same server as LARIS: if it does not load, LARIS is down.</p>')
-    return shell("LARIS status", body, head='<meta http-equiv="refresh" content="60">', css=CSS)
+            f'<p class="meta">This page reloads every minute. It runs on the same server as LARIS: if it does not load, LARIS is down.</p>')
+    return shell("LARIS status", body, head='<meta http-equiv="refresh" content="60">', css=CSS, path="/status")

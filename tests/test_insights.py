@@ -132,3 +132,75 @@ def test_staff_performance_shows_first_answer_time_and_quotes_won(env):
     me = other()
     assert (me["enquiries_answered"], me["first_answer_minutes"]) == (1, 60)
     assert (me["quotes_sent"], me["quotes_won"]) == (1, 1)
+
+
+def test_value_report_counts_enquiries_speed_after_hours_and_an_honest_estimate(env):
+    from test_api import PART
+    e = env
+    empty = e.c.get("/api/insights/value", headers=e.O).json()
+    assert empty["enquiries"] == 0 and empty["quotes_from_enquiries"] == 0 and empty["median_minutes"] is None and empty["hours_saved_estimate"] == 0
+    sent_before = empty["quotes_sent"]  # the sample data already holds one sent quote, which came from no enquiry
+    e.stock_costs()  # the part needs a cost on file before it can be priced
+    assert e.enquire([PART]).status_code in (200, 201)
+    # that enquiry came in at 22:30 Malaysia time yesterday and its quote went out 4 minutes later
+    e.sql("update enquiries set created_at = ((current_date - 1)::timestamp + time '22:30') at time zone 'Asia/Kuala_Lumpur'")
+    e.sql("""update documents set sent_at = (select min(created_at) from enquiries) + interval '4 minutes'
+             where enquiry_id is not null and direction='out'""")
+    v = e.c.get("/api/insights/value", params={"manual_minutes": 20}, headers=e.O).json()
+    assert v["enquiries"] == 1 and v["after_hours_enquiries"] == 1 and v["quotes_from_enquiries"] == 1 and v["quotes_sent"] == sent_before + 1
+    assert v["median_minutes"] == 4.0 and v["after_hours_quoted_within_15_min"] == 1
+    assert v["hours_saved_estimate"] == round(1 * (20 - 4) / 60, 1) and v["manual_minutes"] == 20
+    assert e.c.get("/api/insights/value", params={"manual_minutes": 3}, headers=e.O).json()["hours_saved_estimate"] == 0.0  # slower by hand is never "saved"
+    assert "cost_alerts" in v
+    err(e.c.get("/api/insights/value", headers=e.S), 403, "permission_required")
+    assert e.c.get("/api/insights/value", params={"days": 0}, headers=e.O).status_code == 422
+
+
+def test_readiness_is_worked_out_by_fixed_rules_and_is_owner_only(env):
+    e = env
+    err(e.c.get("/api/insights/readiness", headers=e.S), 403, "owner_only")
+    r = e.c.get("/api/insights/readiness", headers=e.O).json()
+    by = {x["key"]: x for x in r["checks"]}
+    assert list(by) == ["sst", "einvoice", "quote_speed", "on_time", "chain", "terms", "pdpa", "waste", "sgd"]
+    assert by["on_time"]["state"] == "no_data" and by["sgd"]["state"] == "todo" and by["sst"]["state"] == "info" and r["total"] == 8
+    before = r["done"]
+    e.sql("""update tenants set fx_currency='SGD', fx_rate=3.3, quote_payment_terms='50%% deposit, balance on delivery', sst_registered=true, sst_no='J10-TEST'""")
+    jid = hand_job(e, "10.00", title="A")
+    e.sql("update jobs set status='done', done_at=now(), due_on=current_date + 1 where id=%s", (jid,))
+    r2 = e.c.get("/api/insights/readiness", headers=e.O).json()
+    by = {x["key"]: x for x in r2["checks"]}
+    assert by["sgd"]["state"] == by["terms"]["state"] == by["sst"]["state"] == by["on_time"]["state"] == "ok"
+    assert by["on_time"]["data"]["pct"] == 100 and by["chain"]["state"] == "todo"  # no delivery order, invoice or receipt
+    assert r2["total"] == 9 and r2["done"] == before + 4 and r2["score"] == round(100 * r2["done"] / 9)
+    assert e.c.get("/api/dashboard", headers=e.O).json()["readiness_open"] == 9 - r2["done"]
+    assert "readiness_open" not in e.c.get("/api/dashboard", headers=e.S).json()
+
+
+def test_buyer_profile_link_is_owner_made_revocable_and_shows_no_money_or_customers(env):
+    e = env
+    err(e.c.post("/api/settings/buyer-link", headers=e.S), 403, "owner_only")
+    assert e.c.put("/api/settings/buyer-link/about", json={"about": "Laser cutting and signage"}, headers=e.O).status_code == 200
+    path = e.c.post("/api/settings/buyer-link", headers=e.O).json()["path"]
+    tok = path.split("/#/p/")[1]
+    v = e.c.get(f"/api/public/profile/{tok}").json()
+    assert v["about"] == "Laser cutting and signage" and v["currencies"] == ["MYR"]
+    assert set(v) == {"business", "about", "categories", "city", "johor", "sst_no", "einvoice_ready", "median_minutes", "quotes",
+                      "on_time", "dated", "days", "currencies", "email", "phone"}
+    assert e.sql("select token_hash from buyer_links")[0]["token_hash"] != tok
+    err(e.c.get("/api/public/profile/nope"), 404, "not_found")
+    assert e.c.delete("/api/settings/buyer-link", headers=e.O).status_code == 200
+    err(e.c.get(f"/api/public/profile/{tok}"), 404, "not_found")
+
+
+def test_esg_report_multiplies_only_the_owners_own_factor_and_exports(env):
+    e = env
+    err(e.c.get("/api/esg", headers=e.S), 403, "owner_only")
+    month = e.sql("select to_char(now() at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM') as m")[0]["m"]
+    post = lambda **kw: e.c.post("/api/esg", json={"month": month, "kind": "electricity", "label": "Meter", "qty": "100", "unit": "kWh", **kw}, headers=e.O)
+    assert post().status_code == 201 and post(label="=HYPERLINK(1)", factor="0.5").status_code == 201
+    r = e.c.get("/api/esg", headers=e.O).json()
+    assert float(r["estimate_kg"]) == 50 and r["without_factor"] == 1
+    assert "'=HYPERLINK(1)" in e.c.get("/api/esg/export?format=csv", headers=e.O).content.decode("utf-8-sig")
+    assert e.c.get("/api/esg/export?format=pdf", headers=e.O).content[:4] == b"%PDF"
+    assert e.c.delete(f"/api/esg/{r['entries'][0]['id']}", headers=e.O).status_code == 200
+    err(e.c.post("/api/esg", json={"month": "2099-01", "kind": "material", "label": "x", "qty": "1", "unit": "kg"}, headers=e.O), 422, "future_date")

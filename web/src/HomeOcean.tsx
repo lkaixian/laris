@@ -12,7 +12,7 @@ import { rm } from './ui'
 // /dashboard (the same data the old tiles used) and links to the list it counts.
 export interface OceanData {
   contacts: { customers: number; suppliers: number; contractors: number }
-  needs_review: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
+  needs_review: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
   recent_documents: { id: string; doc_no: string | null; total: string | null; party: { name: string } }[]
   customer_replies: unknown[]
   waiting_for_info?: { party_id: string; customer: string; text: string }[]
@@ -187,6 +187,7 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
             <a href="#/followups" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.followups_pending ?? 0}</strong><small>{t(X.follow)}</small></a>
             <a href="#/jobs?overdue" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.jobs_overdue ?? 0}</strong><small>{t(X.overdue)}</small></a>
           </div>
+          {!!d.readiness_open && <p className="mt-2 text-sm"><a className="link" href="#/readiness">{d.readiness_open} {t({ en: 'JS-SEZ readiness checks still open', ms: 'semakan kesediaan JS-SEZ belum selesai' })}</a></p>}
         </section>
         <section className="oc-card" aria-label={t(X.askedT)}>
           <h2>{t(X.askedT)}</h2><p className="oc-sub">{t(X.askedN)}</p>

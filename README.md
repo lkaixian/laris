@@ -16,6 +16,8 @@
 
 # LARIS: Quotation Tracker for Malaysian SMEs
 
+**Who it is for:** Johor SMEs getting ready to sell to JS-SEZ and Singapore buyers. It gives them quotes in ringgit and SGD, e-invoice-ready SST documents, an on-time delivery record, basic ESG data and a readiness page that says what is still missing. Entry for the Johor Innovation Challenge 2026: [`docs/jic/`](docs/jic/submission.md).
+
 LARIS lets a small made-to-order business quote from the chat apps it already uses. A customer asks on **WhatsApp or Telegram**, by text or voice note. AI reads the request, **rules set the price** (never the AI), and the owner approves before anything is sent. Then LARIS tracks the job, the delivery, the invoice and the payment, and chases quotes nobody answered.
 
 **Live:** https://laris.larmkx.com · [Status](https://laris.larmkx.com/status) · [Privacy](https://laris.larmkx.com/privacy) · [Terms](https://laris.larmkx.com/terms)
@@ -31,7 +33,7 @@ LARIS lets a small made-to-order business quote from the chat apps it already us
 | **Money** | Invoices, deposits, receivables and reminders, recurring bills, DuitNow and card payments (Stripe), Malaysian e-invoice fields, SST. |
 | **Stock and suppliers** | Stock and costs, waste, supplier directory, price comparison, contracts and purchase orders. |
 | **Your business, your rules** | Per-business home screen, public storefront page, custom loyalty rules and documents templates. No single ruleset. |
-| **Reach** | English, Bahasa Malaysia, Chinese and Tamil screens. Owner reports by email or chat. Calendar feed. Orbyte connection and API access. |
+| **Reach** | English, Bahasa Malaysia, Chinese and Tamil screens. Owner reports by email or chat. Calendar feed. API access for your other systems. |
 | **Safe by design** | Each business isolated inside the database (row-level security), roles and permissions, two-step sign-in, signed webhooks, PDPA tools: consent, export and erase, breach register. |
 | **Run it anywhere** | Docker Compose with daily backups and a Cloudflare tunnel, a public [status page](https://laris.larmkx.com/status) with 90-day history, and a native desktop client. |
 
@@ -53,39 +55,15 @@ Regenerate with `python scripts/tests_map.py`.
 
 Regenerate with `python scripts/features_map.py` (statuses are kept by hand in that file).
 
-## Team Information
-
-| Field | Details |
-|---|---|
-| Team Name | SPARK SURGE |
-| Team Domain | Domain 2 |
-| SDG Track (1–17) | SDG 8: Decent Work and Economic Growth (Target 8.3) |
-| Team Leader | Harrish Govind a/l Sethulingam |
-| University | Universiti Tun Hussein Onn Malaysia (UTHM) |
-| Number of Members | 5 |
-
-## Links
-
-| Resource | Link |
-|---|---|
-| GitHub Repository | https://github.com/lkaixian/laris |
-| Live Demo | https://laris.larmkx.com (earlier: https://laris-malaysia.replit.app) |
-| RunPod Endpoint | vLLM GPU pod serving Qwen2.5-VL-7B (private, key required). See the RunPod proof of use |
-| Slide Deck | [PDF](submission/SDC2026_SparkSurge_SlideDeck.pdf) · [PPTX](submission/SDC2026_SparkSurge_SlideDeck.pptx) |
-| Demo Video | https://youtu.be/JVA05hTM_HU |
-| Demo Video (backup) | https://youtu.be/gE6c4qGsy24 |
-| Final Phase (Report) | [PDF](submission/SDC2026_SparkSurge_Final.pdf) |
-| Final Phase (Tech Declaration) | [PDF](submission/SDC2026_SparkSurge_Final_TechDeclaration.pdf) |
-
 ## Demo
 
 Try it with the live app and the Telegram bot. All data is synthetic.
 
 | What | Where |
 |---|---|
-| Web app (owner view) | https://laris-malaysia.replit.app |
+| Web app | https://laris.larmkx.com |
 | Telegram bot | [@Gyser3DPrintBot](https://t.me/Gyser3DPrintBot) |
-| Demo login | `lkaixian91@gmail.com` / `sparksurge` (demo account, synthetic data only, may be reset) |
+| Sign-in | Create your own business account on the web app. No shared login is published. Use synthetic data only. |
 
 **Customer flow (Telegram)**
 1. Open the bot and press **Start**. It replies with a short guide.
@@ -142,7 +120,7 @@ A customer sends a text or a Manglish voice note. ILMU transcribes it and extrac
 | Documents | reportlab + uharfbuzz (quote and report PDFs, Tamil shaping), openpyxl (XLSX), pypdf, Pillow |
 | Licence | Ed25519-signed keys (`cryptography`), verified in the app; signing in the browser (WebCrypto) |
 | Payments | Stripe Checkout: one-time licence purchase (a signed webhook issues and emails the key) and customer deposits through each business's own Stripe account |
-| Hosting / Dev | Replit |
+| Hosting | Docker Compose on a Raspberry Pi; Replit configuration is also kept |
 
 The full model and library list with licences is in `submission/SDC2026_SparkSurge_TechDeclaration.pdf` and `docs/tech-and-tools-declaration.md`.
 
@@ -186,7 +164,7 @@ Every tenant table has row-level security. It holds only when the app connects a
 
 ## How to Run
 
-### Option 1: Run on Replit (recommended)
+### Option 1: Run on Replit
 
 1. Import this repository into Replit.
 2. Open **Secrets** and add the variables from `.env.example`. The minimum is `DATABASE_URL`, `BOOTSTRAP_OWNER_USERNAME` and `BOOTSTRAP_OWNER_PASSWORD`. For Telegram add `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_TENANT_ID`, or set `SECRET_KEY`, `APP_PUBLIC_URL` and the helper bot variables to connect bots from the Channels page. For email add the `MAILTRAP_*` variables. For catalog photos add `RUNPOD_API_KEY` and `RUNPOD_VISION_URL`.
@@ -225,26 +203,6 @@ npm ci && node tests/schema_check.mjs && node tests/db_check.mjs && node tests/r
 ```
 
 The suite has 1066 tests (and 9 web unit tests run by `npm test`). GitHub Actions runs them on every push as parallel jobs: the backend tests in four file groups (a-c, d-l, m-r, s-z) on PGlite, the same four groups again against a real Postgres 16 service (`backend-pg`), a `checks` job (schema, db and roles checks, pip-audit) and the web build. Each group has its own runner, so no single process holds every test (one run of all of them was killed for memory). The web job runs on Node 24 (it runs the TypeScript unit tests); the backend jobs stay on Node 20. CI has been read and was green on master at the last merge (PR #5).
-
-## How We Use Replit (Required)
-
-- **Hosting:** the app runs as a Replit deployment at the Live Demo link, with a Replit PostgreSQL database.
-- **Secrets:** all keys live in Replit Secrets, never in the code.
-- **Development:** coded in the workspace and on GitHub; the Telegram webhook points at the deployment.
-
-Proof of use: `submission/SDC2026_SparkSurge_REPLIT_PROOF_OF_USE.pdf`
-
-## How We Use RunPod (Required)
-
-- **Workload:** vision inference for catalog photos runs on a RunPod GPU, serving `Qwen/Qwen2.5-VL-7B-Instruct` with vLLM.
-- **Integration:** the app calls the pod's OpenAI-compatible API using `RUNPOD_VISION_URL` and `RUNPOD_API_KEY`.
-- **Cost control:** the pod is stopped when not in use.
-
-```bash
-curl https://<pod-id>-8000.proxy.runpod.net/v1/models -H "Authorization: Bearer $RUNPOD_API_KEY"
-```
-
-Proof of use: `submission/SDC2026_SparkSurge_RUNPOD_PROOF_OF_USE.pdf`
 
 ## Challenges & Learnings
 
@@ -289,18 +247,13 @@ Owners, prerequisites and done-when for each item are in `docs/teammate-handoff.
 | Teoh Yeong Boon | Store and quotation dataset synthesizer | - |
 | Muhammad Aqil bin Abdul Malik | Deck designer / Tester | - |
 
-## Submission Checklist
+## History
 
-- [x] Team name, domain and SDG track filled in
-- [x] Slide deck link added
-- [x] Demo video link added
-- [x] Replit used, with proof of use in `submission/`
-- [x] RunPod used, with proof of use in `submission/`
-- [x] Preliminary submission (`SDC2026_SparkSurge_Preliminary.pdf`) in `submission/`
-- [x] Technology declaration in `submission/`
-- [x] Submission files renamed with the team name
-- [x] "How to Run" steps verified on a clean machine
-- [x] No API keys or secrets committed to the repository
+LARIS began as team SPARK SURGE's entry to SDC 2026 (Domain 2, SDG 8 target 8.3, Universiti Tun Hussein Onn Malaysia, team leader Harrish Govind a/l Sethulingam). It was first hosted on Replit, with catalog photos read on a RunPod GPU (`Qwen/Qwen2.5-VL-7B-Instruct` with vLLM).
+
+- [Slide deck (PDF)](submission/SDC2026_SparkSurge_SlideDeck.pdf) · [PPTX](submission/SDC2026_SparkSurge_SlideDeck.pptx) · [Final report](submission/SDC2026_SparkSurge_Final.pdf) · [Tech declaration](submission/SDC2026_SparkSurge_Final_TechDeclaration.pdf)
+- [Demo video](https://youtu.be/JVA05hTM_HU) · [backup](https://youtu.be/gE6c4qGsy24)
+- [Replit proof of use](submission/SDC2026_SparkSurge_REPLIT_PROOF_OF_USE.pdf) · [RunPod proof of use](submission/SDC2026_SparkSurge_RUNPOD_PROOF_OF_USE.pdf)
 
 ## License
 

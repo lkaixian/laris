@@ -483,3 +483,20 @@ def test_layout_settings_validate_save_and_audit(env):
 ])
 def test_stage(args, want):
     assert chain.stage(*args) == want
+
+
+def test_an_sgd_quote_shows_sgd_beside_the_ringgit_on_proforma_invoice_and_receipt(env):
+    e = env
+    job = quote_job(e)
+    e.sql("update documents set fx_currency='SGD', fx_rate=3.5, fx_on=current_date where id=(select quote_id from jobs where id=%s)", (job,))
+    pf = proforma(e, job).json()
+    assert pf["extra"]["fx"]["currency"] == "SGD" and pf["extra"]["fx"]["on"]  # the date the rate was typed
+    total = Decimal(pf["total"])
+    sgd = f"{(total / Decimal('3.5')).quantize(Decimal('0.01'), 'ROUND_HALF_UP'):,.2f}"
+    r = pay(e, job, pf["extra"]["deposit_amount"], purpose="deposit")
+    assert r.status_code == 201, r.text
+    inv = e.c.post(f"/api/jobs/{job}/invoice", json={"override_reason": "collected by hand"}, headers=e.O).json()
+    for d in (pf["id"], r.json()["receipt"]["id"], inv["id"]):
+        t = pdf_of(e, d)
+        assert "(SGD)" in t and "1 SGD = MYR 3.5 (" in t  # the rate and the day it was typed
+    assert all(sgd in pdf_of(e, d) and f"{total:,.2f}" in pdf_of(e, d) for d in (pf["id"], inv["id"])) and inv["total"] == pf["total"]  # ringgit is still what is owed

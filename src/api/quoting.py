@@ -460,7 +460,7 @@ def get_currency(ctx: Ctx = Depends(read_ctx)):
 def put_currency(body: Currency, ctx: Ctx = Depends(write_ctx)):
     """The default for NEW draft quotes; quotes already made keep theirs."""
     require_owner(ctx)
-    ctx.conn.execute("update tenants set fx_currency=%s, fx_rate=%s where id=%s", (*body.pair(), ctx.tenant_id))
+    ctx.conn.execute("update tenants set fx_currency=%s, fx_rate=%s, fx_on=(now() at time zone 'Asia/Kuala_Lumpur')::date where id=%s", (*body.pair(), ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, f"quote currency set to {body.currency or 'business currency'}")
     return get_currency(ctx)
 
@@ -469,7 +469,7 @@ def put_currency(body: Currency, ctx: Ctx = Depends(write_ctx)):
 def put_quote_currency(doc_id: UUID, body: Currency, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     draft_quote(ctx, doc_id)
-    ctx.conn.execute("update documents set fx_currency=%s, fx_rate=%s where id=%s", (*body.pair(), doc_id))
+    ctx.conn.execute("update documents set fx_currency=%s, fx_rate=%s, fx_on=(now() at time zone 'Asia/Kuala_Lumpur')::date where id=%s", (*body.pair(), doc_id))
     audit(ctx, "documents", doc_id, f"quote currency set to {body.currency or 'business currency'}")
     return reply(ctx, {"currency": body.currency, "rate": body.rate})
 

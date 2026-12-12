@@ -7,6 +7,50 @@ import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
+const V = {
+  title: { en: 'What LARIS did for you, last 30 days', ms: 'Apa yang LARIS lakukan untuk anda, 30 hari lepas', zh: 'LARIS 为您做了什么（最近 30 天）', ta: 'LARIS உங்களுக்குச் செய்தது (கடந்த 30 நாட்கள்)' },
+  enq: { en: 'Enquiries received', ms: 'Pertanyaan diterima', zh: '收到的询价', ta: 'பெற்ற விசாரணைகள்' },
+  after: { en: 'Outside 9am to 6pm or on a Sunday', ms: 'Di luar 9 pagi hingga 6 petang atau pada hari Ahad', zh: '9 点至 18 点以外或星期日', ta: 'காலை 9 முதல் மாலை 6 மணிக்கு வெளியே அல்லது ஞாயிறு' },
+  sent: { en: 'Quotes sent', ms: 'Sebut harga dihantar', zh: '已发送报价', ta: 'அனுப்பிய விலைப்புள்ளிகள்' },
+  median: { en: 'Median time from enquiry to quote', ms: 'Masa median dari pertanyaan ke sebut harga', zh: '从询价到报价的中位时间', ta: 'விசாரணையிலிருந்து விலைப்புள்ளி வரை நடுநிலை நேரம்' },
+  fast: { en: 'After-hours enquiries quoted within 15 minutes', ms: 'Pertanyaan luar waktu bekerja disebut harga dalam 15 minit', zh: '非工作时间的询价在 15 分钟内报价', ta: 'வேலை நேரத்திற்கு வெளியே 15 நிமிடத்தில் விலைப்புள்ளி' },
+  saved: { en: 'Hours saved (estimate)', ms: 'Jam dijimatkan (anggaran)', zh: '节省的小时数（估算）', ta: 'சேமித்த மணிநேரம் (மதிப்பீடு)' },
+  manual: { en: 'Minutes one quote takes you by hand', ms: 'Minit satu sebut harga mengambil masa secara manual', zh: '手工做一份报价需要的分钟数', ta: 'ஒரு விலைப்புள்ளியை கையால் செய்ய ஆகும் நிமிடங்கள்' },
+  note: { en: 'Worked out from your own records. The hours saved are an estimate from the minutes you enter, not a measurement.', ms: 'Dikira daripada rekod anda sendiri. Jam dijimatkan ialah anggaran daripada minit yang anda masukkan, bukan ukuran.', zh: '根据您自己的记录计算。节省的小时数是依据您输入的分钟数估算的，并非实测。', ta: 'உங்கள் சொந்தப் பதிவுகளிலிருந்து கணக்கிடப்பட்டது. சேமித்த மணிநேரம் நீங்கள் உள்ளிட்ட நிமிடங்களிலிருந்து மதிப்பீடு, அளவீடு அல்ல.' },
+  alerts: { en: 'Quotes a cost rise has caught', ms: 'Sebut harga terjejas oleh kenaikan kos', zh: '受成本上涨影响的报价', ta: 'செலவு உயர்வால் பாதிக்கப்பட்ட விலைப்புள்ளிகள்' },
+  risk: { en: 'Margin at risk', ms: 'Margin berisiko', zh: '面临风险的利润', ta: 'ஆபத்திலுள்ள லாபம்' },
+  none: { en: 'No quote has been sent from an enquiry yet.', ms: 'Belum ada sebut harga dihantar daripada pertanyaan.', zh: '还没有从询价发出的报价。', ta: 'விசாரணையிலிருந்து இன்னும் விலைப்புள்ளி அனுப்பப்படவில்லை.' },
+} satisfies Record<string, Text>
+interface Value { days: number; manual_minutes: number; enquiries: number; after_hours_enquiries: number; quotes_sent: number; median_minutes: number | null
+  after_hours_quoted_within_15_min: number; hours_saved_estimate: number; cost_alerts?: { quotes: number; margin_at_risk: string } }
+const MANUAL_KEY = 'laris.manualMinutes'
+
+function ValueCard() {
+  const [lang] = useLang()
+  const [manual, setManual] = useState(() => { const n = Number(localStorage.getItem(MANUAL_KEY)); return n >= 1 && n <= 240 ? n : 20 })
+  const s = useFetch<Value>(`/insights/value?manual_minutes=${manual}`)
+  const d = s.data
+  const mins = (m: number | null) => m == null ? '-' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`
+  const tiles: [Text, string][] = d ? [[V.enq, String(d.enquiries)], [V.after, String(d.after_hours_enquiries)], [V.sent, String(d.quotes_sent)], [V.median, mins(d.median_minutes)],
+    [V.fast, String(d.after_hours_quoted_within_15_min)], [V.saved, d.median_minutes == null ? '-' : `${d.hours_saved_estimate} h`],
+    ...(d.cost_alerts ? [[V.alerts, String(d.cost_alerts.quotes)] as [Text, string], [V.risk, rm(d.cost_alerts.margin_at_risk)] as [Text, string]] : [])] : []
+  return (
+    <section className="card mb-4 grid gap-3" aria-labelledby="value-h">
+      <h2 id="value-h" className="text-lg font-semibold">{t(V.title, lang)}</h2>
+      <Async s={s} rows={2}>{d && <>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {tiles.map(([k, v]) => <div key={k.en} className="rounded-ui bg-tint p-3"><dt className="text-sm text-muted">{t(k, lang)}</dt><dd className="text-md font-semibold tabular-nums">{v}</dd></div>)}
+        </dl>
+        {d.median_minutes == null && <p className="text-sm text-muted">{t(V.none, lang)}</p>}
+        <label className="flex flex-wrap items-center gap-2 text-sm">{t(V.manual, lang)}
+          <input className="input w-24" type="number" min={1} max={240} value={manual}
+            onChange={e => { const n = Math.min(240, Math.max(1, Math.round(Number(e.target.value) || 1))); setManual(n); localStorage.setItem(MANUAL_KEY, String(n)) }} /></label>
+        <p className="text-sm text-muted">{t(V.note, lang)}</p>
+      </>}</Async>
+    </section>
+  )
+}
+
 // Performance (src/api/insights.py): figures worked out from the records by fixed rules. Each section asks the server, which checks the permission again.
 const S = {
   title: { en: 'Performance', ms: 'Prestasi', zh: '经营表现', ta: 'செயல்திறன்' },
@@ -188,7 +232,8 @@ export function InsightsView({ owner }: { owner: boolean }) {
   return (
     <>
       <PageHeader title={t(S.title)} description={t(S.desc)} />
-      {MOCK ? <p className="card text-muted">{t(S.demo)}</p> : <>
+      {MOCK ? <><ValueCard /><p className="card text-muted">{t(S.demo)}</p></> : <>
+        {can('view_business_report') && <ValueCard />}
         {can('view_business_report') && can('view_revenue') && <Health />}
         {can('manage_contacts') && <CustomerList title={S.repeat} path="/insights/repeat" />}
         {can('manage_contacts') && <CustomerList title={S.quiet} path="/insights/quiet" winback />}

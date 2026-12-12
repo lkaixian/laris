@@ -27,6 +27,7 @@ const S = {
   create: { en: 'Create a business account', ms: 'Cipta akaun perniagaan', zh: '创建企业账户', ta: 'வணிகக் கணக்கை உருவாக்கு' },
   open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS' },
   kicker: { en: 'Customer, business and supplier in one place', ms: 'Pelanggan, perniagaan dan pembekal di satu tempat', zh: '客户、企业与供应商，一站管理', ta: 'வாடிக்கையாளர், வணிகம், விநியோகஸ்தர் ஓரிடத்தில்' },
+  jicFor: { en: 'For Johor SMEs getting ready to sell to JS-SEZ and Singapore buyers', ms: 'Untuk PKS Johor yang bersedia menjual kepada pembeli JS-SEZ dan Singapura', zh: '为准备向柔新经济特区和新加坡买家供货的柔佛中小企业而设', ta: 'JS-SEZ மற்றும் சிங்கப்பூர் வாங்குபவர்களுக்கு விற்கத் தயாராகும் ஜொகூர் சிறு நிறுவனங்களுக்காக' },
   h1: { en: 'Quote from the chat you already use. Price it by rules, not guesses.', ms: 'Beri sebut harga dari sembang yang anda sudah guna. Harga ikut peraturan, bukan agakan.', zh: '在您已经在用的聊天里报价。价格由规则决定，而不是凭猜。' },
   lead: { en: 'A customer asks on WhatsApp or Telegram, by text or voice note. LARIS reads the request, your cost book and margin floor set the price, you approve, and it chases the quotes nobody answered.', ms: 'Pelanggan bertanya di WhatsApp atau Telegram, melalui teks atau nota suara. LARIS membaca permintaan, buku kos dan lantai margin anda menetapkan harga, anda lulus, dan ia mengejar sebut harga yang tidak dijawab.', zh: '客户在 WhatsApp 或 Telegram 上发文字或语音询价。LARIS 读取需求，由您的成本表和最低利润率定价，您审批，并跟进无人回复的报价。' },
   exTag: { en: 'Example enquiry', ms: 'Contoh pertanyaan', zh: '询价示例' },
@@ -74,7 +75,7 @@ const S = {
     { id: 'activity', n: { en: 'Activity log', ms: 'Log aktiviti', zh: '活动记录' }, d: { en: 'Who did what and when, filterable, with CSV or PDF download.', ms: 'Siapa buat apa dan bila, boleh ditapis, dengan muat turun CSV atau PDF.', zh: '谁在何时做了什么，可筛选，可下载 CSV 或 PDF。' } },
     { id: 'team', n: { en: 'Team and roles', ms: 'Pasukan dan peranan', zh: '团队与角色' }, d: { en: 'Invite staff by email and set exactly what each role can open.', ms: 'Jemput staf melalui e-mel dan tetapkan apa yang setiap peranan boleh buka.', zh: '用电邮邀请员工，并精确设定各角色可打开的页面。' } },
     { id: 'assistant', n: { en: 'Ask LARIS', ms: 'Tanya LARIS', zh: '问 LARIS' }, d: { en: 'Looks things up and moves a job only after you confirm. It never prices, approves or sends.', ms: 'Mencari maklumat dan menggerakkan kerja hanya selepas anda sahkan. Ia tidak pernah menetapkan harga, meluluskan atau menghantar.', zh: '帮您查资料，经您确认后才移动工作。它不会定价、审批或发送。' } },
-    { id: 'key', n: { en: 'Orbyte connections', ms: 'Sambungan Orbyte', zh: 'Orbyte 连接' }, d: { en: 'A read-only recipe list and price check for Orbyte modules and your own tools, priced by the same rules, without costs or margins.', ms: 'Senarai resipi baca sahaja dan semakan harga untuk modul Orbyte dan alat anda sendiri, dengan peraturan yang sama, tanpa kos atau margin.', zh: '供 Orbyte 模块和您自己的系统使用的只读配方清单与价格查询，使用同一套规则，不含成本与利润率。' } },
+    { id: 'key', n: { en: 'Connect your other systems', ms: 'Sambung sistem anda yang lain', zh: '连接其他系统' }, d: { en: 'A read-only recipe list and price check for your own tools, priced by the same rules, without costs or margins.', ms: 'Senarai resipi baca sahaja dan semakan harga untuk alat anda sendiri, dengan peraturan yang sama, tanpa kos atau margin.', zh: '供您自己的系统使用的只读配方清单和价格查询，规则相同，不含成本或利润率。' } },
   ] satisfies { id: IconName; n: Text; d: Text }[],
   whoH: { en: 'Built for three kinds of people', ms: 'Dibina untuk tiga jenis orang', zh: '为三类人而设计' },
   who: [
@@ -267,7 +268,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
       <main id="main" tabIndex={-1} className="outline-none">
         <section className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 md:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center" aria-labelledby="hero-h">
           <div>
-            <p className="text-sm font-semibold text-accent">{t(S.kicker)}</p>
+            <p className="text-sm font-semibold text-accent">{t(S.jicFor)}</p>
             <h1 id="hero-h" className="mt-3 text-3xl font-bold leading-tight md:text-5xl md:leading-[1.1]">{t(S.h1)}</h1>
             <p className="mt-5 max-w-xl text-md text-muted">{t(S.lead)}</p>
             <div className="mt-7 flex flex-wrap gap-3">{primary}</div>

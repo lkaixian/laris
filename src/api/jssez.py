@@ -1,0 +1,186 @@
+"""The supplier profile a business can send to a Singapore or JS-SEZ buyer: one secret, revocable, read-only link. It shows what the owner
+wrote about the business and figures worked out by fixed rules (src/readiness.py). Never costs, margins, customer names or prices.
+The link follows the other public links: only the token's SHA-256 is stored, it expires, one generic 404, rate limited."""
+import csv
+import io
+import secrets
+from datetime import date, datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+from uuid import UUID
+from xml.sax.saxutils import escape
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from .. import auth, db, pipeline, readiness
+from ..errors import ApiError
+from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
+
+r = APIRouter(prefix="/api")
+LINK_DAYS = 180
+
+
+def _revoke(ctx: Ctx) -> int:
+    return ctx.conn.execute("update buyer_links set revoked_at=now() where tenant_id=%s and revoked_at is null", (ctx.tenant_id,)).rowcount
+
+
+@r.get("/settings/buyer-link")
+def link_status(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    x = ctx.conn.execute("""select created_at, expires_at, last_used_at from buyer_links where tenant_id=%s and revoked_at is null and expires_at > now()
+                            order by created_at desc limit 1""", (ctx.tenant_id,)).fetchone()
+    about = ctx.conn.execute("select buyer_about from tenants where id=%s", (ctx.tenant_id,)).fetchone()["buyer_about"]
+    return reply(ctx, {"link": x, "about": about})
+
+
+class About(BaseModel, extra="forbid"):
+    about: str = Field(max_length=1000)
+
+
+@r.put("/settings/buyer-link/about")
+def put_about(body: About, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    ctx.conn.execute("update tenants set buyer_about=%s where id=%s", (body.about.strip() or None, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, "buyer profile description changed")
+    return reply(ctx, {"ok": True})
+
+
+@r.post("/settings/buyer-link")
+def new_link(ctx: Ctx = Depends(write_ctx)):
+    """A new link (owner); the old one stops working. The address is shown once: only its hash is stored. LARIS sends nothing."""
+    require_owner(ctx)
+    _revoke(ctx)
+    tok = secrets.token_urlsafe(24)
+    expires = datetime.now(timezone.utc) + timedelta(days=LINK_DAYS)
+    ctx.conn.execute("insert into buyer_links(tenant_id,token_hash,expires_at,created_by) values (%s,%s,%s,%s)",
+                     (ctx.tenant_id, auth.token_hash(tok), expires, ctx.user_id))
+    audit(ctx, "tenants", ctx.tenant_id, "buyer profile link created")
+    return reply(ctx, {"path": f"/#/p/{tok}", "expires_at": expires}, 201)
+
+
+@r.delete("/settings/buyer-link")
+def revoke_link(ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if _revoke(ctx):
+        audit(ctx, "tenants", ctx.tenant_id, "buyer profile link revoked")
+    return reply(ctx, {"ok": True})
+
+
+# ---------- ESG starter report: recorded waste plus what the owner types. A carbon figure is quantity times the owner's own factor: an estimate. ----------
+ESG_DAYS = 365
+
+
+class Entry(BaseModel, extra="forbid"):
+    month: str = Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$")
+    kind: Literal["electricity", "material"]
+    label: str = Field(min_length=1, max_length=80)
+    qty: Decimal = Field(gt=0, lt=Decimal(10) ** 9, decimal_places=3)
+    unit: str = Field(min_length=1, max_length=12)
+    factor: Decimal | None = Field(None, ge=0, lt=Decimal(10) ** 6, decimal_places=6)
+
+
+def _report(c, tenant_id, today: date) -> dict:
+    since = today - timedelta(days=ESG_DAYS)
+    entries = c.execute("""select id, to_char(month, 'YYYY-MM') as month, kind, label, qty, unit, factor from esg_entries
+                           where tenant_id=%s and month > %s order by month desc, kind, label""", (tenant_id, since)).fetchall()
+    for x in entries:
+        x["estimate_kg"] = None if x["factor"] is None else (x["qty"] * x["factor"]).quantize(Decimal("0.1"), ROUND_HALF_UP)
+    waste = c.execute("""select reason, uom, sum(qty) as qty, count(*) as entries from waste_log where tenant_id=%s and wasted_on > %s
+                         group by reason, uom order by reason, uom""", (tenant_id, since)).fetchall()
+    known = [x["estimate_kg"] for x in entries if x["estimate_kg"] is not None]
+    return {"from": since + timedelta(days=1), "to": today, "entries": entries, "waste": waste,
+            "estimate_kg": sum(known) if known else None, "without_factor": len(entries) - len(known)}
+
+
+@r.get("/esg")
+def esg(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _report(ctx.conn, ctx.tenant_id, pipeline.today_my()))
+
+
+@r.post("/esg")
+def add_entry(body: Entry, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    month = date.fromisoformat(body.month + "-01")
+    if month > pipeline.today_my():
+        raise ApiError(422, "future_date", "That month has not started yet.")
+    x = ctx.conn.execute("""insert into esg_entries(tenant_id,month,kind,label,qty,unit,factor,created_by) values (%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                         (ctx.tenant_id, month, body.kind, body.label.strip(), body.qty, body.unit.strip(), body.factor, ctx.user_id)).fetchone()
+    return reply(ctx, {"id": x["id"]}, 201)
+
+
+@r.delete("/esg/{eid}")
+def delete_entry(eid: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("delete from esg_entries where id=%s and tenant_id=%s returning id", (eid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    return reply(ctx, {"ok": True})
+
+
+def _rows(rep: dict) -> list[list[str]]:
+    rows = [["Section", "Month or reason", "Item", "Quantity", "Unit", "Factor (kg CO2e per unit)", "Carbon estimate (kg CO2e)"]]
+    for x in rep["entries"]:
+        rows.append([x["kind"], x["month"], x["label"], f"{x['qty']:f}", x["unit"], "" if x["factor"] is None else f"{x['factor']:f}",
+                     "" if x["estimate_kg"] is None else f"{x['estimate_kg']:f}"])
+    for w in rep["waste"]:
+        rows.append(["waste", w["reason"], f"{w['entries']} log entries", f"{w['qty']:f}", w["uom"], "", ""])
+    return rows
+
+
+ESG_NOTE = ("Figures are recorded or typed by the business and are not audited. A carbon figure is an estimate: the quantity multiplied by an "
+            "emission factor typed by the business. Rows without a factor have no carbon figure.")
+
+
+@r.get("/esg/export")
+def export(format: Literal["csv", "pdf"] = "csv", ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    rep = _report(ctx.conn, ctx.tenant_id, pipeline.today_my())
+    name = ctx.conn.execute("select coalesce(display_name, name) as n from tenants where id=%s", (ctx.tenant_id,)).fetchone()["n"]
+    title = f"ESG starter report: {name}, {rep['from']} to {rep['to']}"
+    if format == "csv":
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        # a typed label must never run as a formula in a spreadsheet
+        w.writerows([[title], [ESG_NOTE], *[["'" + v if v[:1] in ("=", "+", "-", "@") else v for v in row] for row in _rows(rep)]])
+        data, mime = buf.getvalue().encode("utf-8-sig"), "text/csv"
+    else:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        s, out = getSampleStyleSheet(), io.BytesIO()
+        cell = lambda v: Paragraph(escape(v), s["BodyText"])
+        t = Table([[cell(v) for v in row] for row in _rows(rep)], repeatRows=1)
+        t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        total = "" if rep["estimate_kg"] is None else f"Carbon estimate for rows with a factor: {rep['estimate_kg']:f} kg CO2e."
+        SimpleDocTemplate(out, pagesize=landscape(A4), title=title).build(
+            [Paragraph(escape(title), s["Title"]), t, Spacer(1, 12), Paragraph(total, s["BodyText"]), Paragraph(escape(ESG_NOTE), s["BodyText"])])
+        data, mime = out.getvalue(), "application/pdf"
+    return Response(data, media_type=mime, headers={"Content-Disposition": f'attachment; filename="esg-report.{format}"'})
+
+
+@r.get("/public/profile/{token}")
+def public_profile(token: str, request: Request):
+    throttle(f"profile:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
+    with db.tx("staff", "buyer:link", tenant=db.ALL_TENANTS) as c:
+        link = c.execute("select id, tenant_id from buyer_links where token_hash=%s and revoked_at is null and expires_at > now()",
+                         (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
+        if not link:
+            raise ApiError(404, "not_found", "This link is not valid.")
+        tid = link["tenant_id"]
+        c.execute("select set_config('laris.tenant', %s, true)", (str(tid),))
+        c.execute("update buyer_links set last_used_at=now() where id=%s", (link["id"],))
+        t = c.execute("""select coalesce(display_name, name) as business, buyer_about, currency, einvoice_city, einvoice_state, issuer_email, issuer_phone
+                         from tenants where id=%s""", (tid,)).fetchone()
+        cats = [x["category"] for x in c.execute("""select distinct category from listing_items where tenant_id=%s and status='confirmed'
+                                                    and category is not null order by 1 limit 30""", (tid,))]
+        f = readiness.facts(c, tid, pipeline.today_my())
+    # a fixed list of fields: nothing else about the business, its customers or its money leaves through this page
+    return JR({"business": t["business"], "about": t["buyer_about"], "categories": cats, "city": t["einvoice_city"], "johor": t["einvoice_state"] == "01",
+               "sst_no": f["sst_no"] if f["sst_registered"] else None,
+               "einvoice_ready": all(f[k] for k in ("einvoice_tin", "einvoice_msic", "einvoice_state", "einvoice_postcode")),
+               "median_minutes": f["median_minutes"], "quotes": f["quotes"], "on_time": f["on_time"], "dated": f["dated"], "days": readiness.DAYS,
+               "currencies": [t["currency"]] + (["SGD"] if f["fx_currency"] == "SGD" and f["fx_rate"] and t["currency"] != "SGD" else []),
+               "email": t["issuer_email"], "phone": t["issuer_phone"]})

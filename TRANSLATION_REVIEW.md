@@ -82,3 +82,14 @@ All **A: drafted by the assistant, needs a native reader.** Terms to check: "Cre
 
 ## Customers and document templates (machine draft, unreviewed)
 Customers.tsx (step names, hints, template line, buttons), Templates.tsx (page text, how it works), Deals.tsx (Supplier orders), nav.customers / nav.buying / nav.templates and their menu hints. Terms to check: "Pesanan penghantaran" for delivery order, "Invois proforma", "Templat dokumen", and the Tamil step names.
+
+## Johor Innovation Challenge screens (machine draft, unreviewed)
+
+| Where | English | Malay | Chinese | Tamil |
+|---|---|---|---|---|
+| `web/src/Readiness.tsx` (JS-SEZ readiness page) | yes | A | falls back to English | falls back to English |
+| `web/src/Esg.tsx` (ESG starter report) | yes | A | falls back to English | falls back to English |
+| `web/src/BuyerProfile.tsx` (public buyer profile) | yes | none: English only, on purpose (Singapore buyers) | none | none |
+| Menu name, landing hero line, SGD rate note on documents | yes | A | A | A |
+
+Also English only: the ESG CSV and PDF exports. Terms to check in Malay: "Kesediaan JS-SEZ" and the ESG wording.

@@ -24,13 +24,15 @@ const N = {
   clear: { en: 'All clear. Nothing needs you right now.', ms: 'Semua jelas. Tiada yang perlukan anda sekarang.', zh: '一切就绪，目前没有需要您处理的事项。', ta: 'எல்லாம் சரி. இப்போது எதுவும் தேவையில்லை.' },
 }
 // "Needs you": at most three one-tap items, worked out from the dashboard counts the page already has.
-function NeedsYou({ d }: { d: { needs_review: number; customer_replies: unknown[]; followups_pending?: number; jobs_overdue?: number | null } }) {
+const READY = { en: 'JS-SEZ readiness checks still open', ms: 'semakan kesediaan JS-SEZ belum selesai' }
+function NeedsYou({ d }: { d: { needs_review: number; customer_replies: unknown[]; followups_pending?: number; jobs_overdue?: number | null; readiness_open?: number } }) {
   useLang()
   const items = [
     { n: d.needs_review, text: N.review, href: '#/tracker/review', icon: 'tracker' as const },
     { n: d.customer_replies.length, text: N.replies, href: '#/tracker', icon: 'ask' as const },
     { n: d.followups_pending ?? 0, text: N.chase, href: '#/followups', icon: 'alerts' as const },
     { n: d.jobs_overdue ?? 0, text: N.late, href: '#/jobs?overdue', icon: 'jobs' as const },
+    { n: d.readiness_open ?? 0, text: READY, href: '#/readiness', icon: 'check' as const },
   ].filter(i => i.n > 0).slice(0, 3)
   return (
     <section aria-label={t(N.head)} className="glass-lite grid content-start gap-2 p-3" data-guide="needs-you">

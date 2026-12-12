@@ -174,7 +174,7 @@ const denied403 = (e: unknown) => { if (isDenied(e) && Date.now() - lastPerms > 
 const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts', stock: 'manage_contacts', capacity: 'manage_contacts' }
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
-export const canOpen = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates', 'setup'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+export const canOpen = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
@@ -283,7 +283,7 @@ function toError(res: Response, data: any): ApiError {  // eslint-disable-line @
 interface Req extends ReqOpts { body?: unknown; as?: 'json' | 'blob'; auth?: boolean; user?: boolean; quiet?: boolean; role?: Role }
 
 async function once<T>(method: string, path: string, o: Req, ms: number): Promise<T> {
-  const sent = getToken()
+  const sent = getToken(), known = userId  // both as they were when the request left, not when the answer arrives
   const form = o.body instanceof FormData
   const headers: Record<string, string> = {}
   if (o.auth) { headers['X-Role'] = o.role ?? role; if (o.user && userId) headers['X-User'] = userId; if (sent) headers['Authorization'] = 'Bearer ' + sent }
@@ -292,7 +292,8 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   try {
     const res = MOCK ? await mockFetch(method, path, o.role ?? role, o.body, signal)
       : await fetch('/api' + path, { method, headers, signal, body: o.body === undefined ? undefined : form ? (o.body as FormData) : JSON.stringify(o.body) })
-    if (o.auth) expired(res, sent)  // expired or revoked: back to the sign-in screen with a notice
+    // A 401 to a call made before GET /me answered (demo mode: no token, no user id yet) says nothing about the session, so it must not sign out.
+    if (o.auth && (sent || known || !o.user)) expired(res, sent)  // expired or revoked: back to the sign-in screen with a notice
     if (res.ok) return (o.as === 'blob' ? await res.blob() : await res.json().catch(() => null)) as T
     throw toError(res, await res.json().catch(() => null))
   } catch (e) {

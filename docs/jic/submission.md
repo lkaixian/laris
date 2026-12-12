@@ -37,6 +37,7 @@ LARIS is a working web app for quoting and order tracking. For JS-SEZ readiness 
 | Need | What LARIS does |
 |---|---|
 | Know what is missing | Readiness page: nine checks against the business's own records, by fixed rules |
+| Checked with LHDN, not self-declared | The business's tax number and SSM number (and each buyer's) are verified with LHDN MyInvois; readiness counts the e-invoice item only after LHDN confirms. An SST return worksheet is prepared from invoices for the owner to file on MySST |
 | Show a buyer who you are | A profile link: registration, currencies, quote turnaround, on-time delivery. Expires and can be revoked |
 | Quote in SGD | Owner types the rate; quote, accept page, proforma, invoice and receipt show SGD beside the legal ringgit amount |
 | Correct documents | SST fields, quote to delivery order to invoice to receipt, e-invoice details |

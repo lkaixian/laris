@@ -309,6 +309,15 @@ There is no screen for this yet; use the API as the signed-in platform admin (an
 
 Open the link in the invitation, enter your name and a password (at least 10 characters), then sign in at `#/partner`. You see the number of businesses, the average and median score by week, the share passing each check, the top three gaps, and the average before and after (from joining to now). Group figures appear once at least 3 businesses have joined. **Download the one-page report (PDF)** for a printable "Cohort impact report". The page has a language list and a dark-mode switch. The figures come from each business's own LARIS records and are not audited.
 
+## Chapter 9: Government checks and the SST worksheet
+
+Open **Government** in the menu (owner only).
+
+- **Tax number check.** In Settings, Business, after you fill in your TIN and SSM number, press **Check with LHDN**. The page then says "Verified by LHDN on <date>". The same button sits next to each customer's tax number. LHDN is asked only when you press it; pressing again within 24 hours shows the saved answer. Without MyInvois credentials it says "Connect MyInvois to verify". Before you send an e-invoice, LARIS warns you if the buyer's number was never verified or failed. It does not stop you.
+- **Readiness.** The e-invoice item on the readiness page is done only when the fields are filled and LHDN confirmed your pair (in the live environment) within the last 180 days.
+- **SST worksheet.** Choose your SST cycle once (January-February or February-March). Pick a period to see taxable sales by rate, SST charged, sales without SST, credit notes taken off, and the SST to declare; open any line to see its invoices. Download CSV or PDF. LARIS does not file anything: key the figures into MySST yourself and check with your tax agent. The layout of the official form is marked TO VERIFY. You get an email 7 days before each filing deadline.
+- **Not connected:** SSM direct, KWSP, PERKESO and MyDigital ID. They cost money or need government approval.
+
 ## Appendix: Limits
 
 | Feature | Limit |

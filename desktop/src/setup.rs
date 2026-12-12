@@ -172,7 +172,7 @@ impl Wizard {
         let installing = self.mode == Mode::Install;
         let title = if installing { t(("Install LARIS", "Pasang LARIS")) } else { t(("Uninstall LARIS", "Nyahpasang LARIS")) };
         ui.label(egui::RichText::new(title).font(style::bold(28.0)));
-        ui.weak(format!("{} {}", t(("Version", "Versi")), env!("CARGO_PKG_VERSION")));
+        ui.weak(format!("{} {} (Beta)", t(("Version", "Versi")), env!("CARGO_PKG_VERSION")));
         ui.add_space(16.0);
         let Some(places) = Places::real().filter(|_| cfg!(windows)) else {
             ui.label(t(("The installer is for Windows. On Linux, unpack the archive and run it.", "Pemasang ini untuk Windows. Di Linux, buka arkib dan jalankan.")));

@@ -440,7 +440,7 @@ impl App {
                 }
                 ui.vertical(|ui| {
                     ui.heading("LARIS desktop");
-                    ui.label(format!("{} {VERSION}", t(("Version", "Versi"))));
+                    ui.label(format!("{} {VERSION} (Beta)", t(("Version", "Versi"))));
                     ui.label(egui::RichText::new(" BETA ").strong().color(egui::Color32::BLACK).background_color(egui::Color32::from_rgb(255, 196, 0)));
                 });
             });
@@ -488,7 +488,7 @@ impl App {
 
 /// The changes in this version, newest work first. Update it with the version number.
 fn whats_new(ui: &mut egui::Ui) {
-    ui.weak(format!("{} {VERSION}", t(("Version", "Versi"))));
+    ui.weak(format!("{} {VERSION} (Beta)", t(("Version", "Versi"))));
     let groups: [(i18n::L, &[i18n::L]); 3] = [
         (("New", "Baharu"), &[
             ("Pop-up messages in the corner you choose, with a close cross and a limit of 1 to 7", "Pemberitahuan di sudut pilihan anda, dengan pangkah tutup dan had 1 hingga 7"),

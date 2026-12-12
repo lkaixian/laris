@@ -25,7 +25,7 @@ OPEN = {
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
     ("POST", "/api/me/password"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
-    ("POST", "/api/license/admin/public-key"), ("POST", "/api/license/admin/issue"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
+    ("POST", "/api/license/admin/public-key"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
     ("POST", "/api/me/onboarding"),  # a person's own tour progress, tests/test_onboarding.py
     ("POST", "/api/v1/quote-price"),  # no user session at all: an owner-issued API key (X-API-Key) is the credential; read-only pricing, tests/test_public_api.py
     ("POST", "/api/public/quote/{token}/accept"), ("POST", "/api/public/quote/{token}/decline"),  # the customer's own link, tests/test_accept.py

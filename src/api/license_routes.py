@@ -64,6 +64,8 @@ def _activate(ctx: Ctx, key: str):
         _bad("your account needs a verified email")
     if p["email"] != mine:
         _bad("not for this email")
+    if lic.revoked(ctx.conn, p["lid"]):
+        _bad("withdrawn")
     clk = clock.trusted_now(ctx.conn)
     if p["expires_at"] <= clk["now"]:
         _bad("expired")
@@ -100,8 +102,12 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
         raise ApiError(422, "email_needed", "Your account needs an email address so we can reply.")
     throttle(f"licreq:{ctx.tenant_id}", 3, 86400, "You can send 3 licence requests a day. We have your earlier ones.")
     org = ctx.conn.execute("select coalesce(display_name, name) n from tenants where id=%s", (ctx.tenant_id,)).fetchone()["n"]
-    rid = ctx.conn.execute("insert into license_requests(tenant_id, requested_by, email, plan, seats, note) values (%s,%s,%s,%s,%s,%s) returning id",
-                           (ctx.tenant_id, ctx.user_id, u["e"], body.plan, body.seats, body.note)).fetchone()["id"]
+    # one waiting request per business: asking again changes it (a checkout row is left alone, its plan is what gets paid for)
+    old = ctx.conn.execute("""update license_requests set requested_by=%s, email=%s, plan=%s, seats=%s, note=%s where id = (select id from license_requests
+                              where tenant_id=%s and status='new' and coalesce(note,'') not in ('checkout started','paid online') order by created_at desc limit 1) returning id""",
+                           (ctx.user_id, u["e"], body.plan, body.seats, body.note, ctx.tenant_id)).fetchone()
+    rid = (old or ctx.conn.execute("insert into license_requests(tenant_id, requested_by, email, plan, seats, note) values (%s,%s,%s,%s,%s,%s) returning id",
+                                   (ctx.tenant_id, ctx.user_id, u["e"], body.plan, body.seats, body.note)).fetchone())["id"]
     audit(ctx, "license_requests", rid, f"license requested: {body.plan} x{body.seats}")
     text = f"Organisation: {org}\nAccount: {u['name']} <{u['e']}>\nPlan: {body.plan}, seats: {body.seats}\nNote: {body.note or '-'}\nRequest id: {rid}"
     if issuer := os.environ.get("LICENSE_ISSUER_EMAIL", "").strip():
@@ -119,6 +125,7 @@ def _offer(ctx: Ctx):
     if not mine:
         return None
     for q in ctx.conn.execute("""select id, issued_token from license_requests q where status = 'issued' and issued_token is not null and lower(email) = %s
+                                 and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)
                                  and issued_token is distinct from (select license_token from tenants where id = q.tenant_id) order by issued_at desc""", (mine,)).fetchall():
         p, _ = lic.inspect(q["issued_token"])
         if p and p["email"] == mine and p["expires_at"] > time.time():
@@ -191,6 +198,7 @@ def admin_requests(ctx: Ctx = Depends(read_ctx)):
     with _all_tenants(ctx):
         rows = ctx.conn.execute("""select q.id, coalesce(t.display_name, t.name) org, q.email, q.plan, q.seats, q.note, q.created_at, q.status, q.issued_token
                                    from license_requests q join tenants t on t.id = q.tenant_id where q.status in ('new', 'issued')
+                                   and not (q.status = 'new' and exists (select 1 from license_requests i where i.tenant_id = q.tenant_id and i.status = 'issued' and i.issued_at >= q.created_at))
                                    order by q.created_at desc""").fetchall()
     out = []
     for q in rows:
@@ -231,3 +239,93 @@ def admin_issue(body: Issue, request: Request, ctx: Ctx = Depends(write_ctx)):
     audit(ctx, "license_requests", rid, f"license issued: {p['plan']} x{p['seats']}", None, {"license_id": p["lid"], "email": p["email"]})  # never the token
     emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(p["plan"], p["seats"], token), category="license"))  # best effort: mail() never raises
     return reply(ctx, {"ok": True, "emailed": emailed})
+
+
+# ---- the licence desk: every business on this server, change / renew, revoke, restore
+_OWNER_MAIL = """(select lower(u.email) from users u where u.tenant_id = t.id and u.role = 'owner' and u.active and u.email_verified_at is not null
+                  order by u.email_verified_at limit 1)"""
+
+
+def _business(ctx: Ctx, tenant_id: str) -> dict:
+    """One business by id (call inside _all_tenants); 404 when there is none."""
+    try:
+        tid = str(UUID(tenant_id))
+    except ValueError:
+        tid = None
+    t = tid and ctx.conn.execute(f"select t.id, coalesce(t.display_name, t.name) org, t.license_id, {_OWNER_MAIL} email from tenants t where t.id = %s", (tid,)).fetchone()
+    if not t:
+        raise ApiError(404, "business_not_found", "No such business.")
+    return t
+
+
+@r.get("/license/admin/licences")
+def admin_licences(ctx: Ctx = Depends(read_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        rows = ctx.conn.execute(f"""select t.id, coalesce(t.display_name, t.name) org, t.license_token, {_OWNER_MAIL} email,
+                                    (select count(*) from users u where u.tenant_id = t.id and u.active) seats_used,
+                                    (select v.reason from license_revocations v where v.tenant_id = t.id order by v.revoked_at desc limit 1) reason,
+                                    exists (select 1 from license_revocations v where v.license_id = t.license_id) revoked
+                                    from tenants t order by 2""").fetchall()
+    now, out = time.time(), []
+    for t in rows:
+        p = lic.inspect(t["license_token"])[0] if t["license_token"] else None
+        left = (p["expires_at"] - now) / 86400 if p else 0
+        state = ("revoked" if t["revoked"] else "none" if not t["license_token"] else "invalid" if not p else "expired" if left <= 0
+                 else "expiring" if left <= lic.EXPIRING_DAYS else "active")
+        out.append({"id": t["id"], "org": t["org"], "email": t["email"], "seats_used": t["seats_used"], "status": state,
+                    "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic._iso(p["expires_at"]) if p else None,
+                    "revoke_reason": t["reason"]})
+    return reply(ctx, out)
+
+
+class Grant(BaseModel, extra="forbid"):
+    plan: str = Field(pattern="^(starter|standard|pro)$")
+    seats: int = Field(ge=1, le=1000)
+
+
+@r.post("/license/admin/licences/{tenant_id}/request")
+def admin_grant(tenant_id: str, body: Grant, ctx: Ctx = Depends(write_ctx)):
+    """Open a request for a business that did not ask (upgrade, renewal, replacement); the browser then signs it and calls /license/admin/issue."""
+    _admin(ctx)
+    with _all_tenants(ctx):
+        t = _business(ctx, tenant_id)
+        if not t["email"]:
+            raise ApiError(422, "email_needed", "This business has no owner with a verified email.")
+        args = (t["email"], body.plan, body.seats, t["id"])
+        q = ctx.conn.execute("""update license_requests set email=%s, plan=%s, seats=%s, created_at=now()
+                                where tenant_id=%s and status='new' and note='from the licence desk' returning id""", args).fetchone()
+        q = q or ctx.conn.execute("insert into license_requests(email, plan, seats, tenant_id, note) values (%s,%s,%s,%s,'from the licence desk') returning id", args).fetchone()
+    return reply(ctx, {"id": q["id"], "email": t["email"], "org": t["org"]})
+
+
+class Revoke(BaseModel, extra="forbid"):
+    reason: str = Field(min_length=1, max_length=300)
+
+
+@r.post("/license/admin/licences/{tenant_id}/revoke")
+def admin_revoke(tenant_id: str, body: Revoke, ctx: Ctx = Depends(write_ctx)):
+    """Withdraw every licence this business holds or has waiting."""
+    _admin(ctx)
+    with _all_tenants(ctx):
+        t = _business(ctx, tenant_id)
+        ctx.conn.execute("""insert into license_revocations(license_id, tenant_id, reason)
+                            select lid, %(t)s, %(why)s from (select license_id lid from tenants where id = %(t)s
+                              union select issued_license_id from license_requests where tenant_id = %(t)s and status = 'issued') x
+                            where lid is not null on conflict (license_id) do nothing""", {"t": t["id"], "why": body.reason})
+        if not ctx.conn.execute("select 1 from license_revocations where tenant_id=%s", (t["id"],)).fetchone():
+            raise ApiError(409, "nothing_to_revoke", "This business has no licence to revoke.")
+    lic.invalidate(t["id"])
+    audit(ctx, "tenants", t["id"], "license revoked", None, {"business": t["org"], "reason": body.reason})
+    return reply(ctx, {"ok": True})
+
+
+@r.post("/license/admin/licences/{tenant_id}/restore")
+def admin_restore(tenant_id: str, ctx: Ctx = Depends(write_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        t = _business(ctx, tenant_id)
+        ctx.conn.execute("delete from license_revocations where tenant_id=%s", (t["id"],))
+    lic.invalidate(t["id"])
+    audit(ctx, "tenants", t["id"], "license restored", None, {"business": t["org"]})
+    return reply(ctx, {"ok": True})

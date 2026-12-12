@@ -6,11 +6,12 @@ import type { IconName } from './icons'
 import { t, useLang } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
 import { PRICING_TEASER_TITLE, PricingTeaser, Ticker, TradeStory } from './LandingParts'
+import { FeatureTiles } from './LandingFeatures'
 import { LoopSteps, Numbers, ReadinessCard, useInView } from './LandingLoop'
 import type { Text } from './i18n'
 
 // Public homepage for signed-out visitors (#/welcome, and the bare address), in the app's own look: the ocean backdrop with white glass panels.
-// Order: hero (readiness card), the six-step JS-SEZ loop, quoting from chat, the trade loop, numbers, trust, plans, call to action.
+// Order: hero (readiness card), every feature as a tile, the six-step JS-SEZ loop, quoting from chat, the trade loop, numbers, trust, plans, call to action.
 // Tamil falls back to English where a string has no `ta`. Nothing here calls the staff API; the status dot reads the public /health only.
 const S = {
   eyebrow: { en: 'Johor Innovation Challenge 2026 · JS-SEZ readiness', ms: 'Johor Innovation Challenge 2026 · Kesediaan JS-SEZ', zh: '2026 柔佛创新挑战赛 · JS-SEZ 就绪' },
@@ -151,6 +152,8 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
           </div>
           <Ticker />
         </section>
+
+        <FeatureTiles id="features-h" />
 
         <section id="loop" className={sec} aria-labelledby="loop-h">
           <Reveal><Head id="loop-h" k={S.loopK} h={S.loopH} p={S.loopP} /><LoopSteps /></Reveal>

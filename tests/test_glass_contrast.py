@@ -164,3 +164,10 @@ def test_upstream_glass_rules_use_the_tested_surface():
     for sel in (".glass-pane::before", ".glass-dialog", ".nav-tip", ".toast", ".input", ".card", ".glass-lite", ".glass-stage fieldset", ".guide-panel", ".orb-disc", ".btn:not("):
         assert sel in CSS, f"glass.css does not override {sel}"
     assert CSS.count("var(--surface-solid)") >= 5   # floating panels use the firm surface
+
+
+def test_cards_on_every_page_follow_the_glass_tint():
+    # The card rule for all pages except Home once hard-coded white, so the tint (and the dark "smoke" glass with light text) only worked on Home.
+    css = (Path(__file__).resolve().parent.parent / "web" / "src" / "ocean.css").read_text(encoding="utf-8")
+    rule = css[css.index(':root[data-theme="light"] #main :is(.card, .glass-lite'):]
+    assert "var(--oc-card" in rule.split("}", 1)[0]

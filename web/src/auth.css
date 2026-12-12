@@ -57,3 +57,21 @@
 .auth-stat { display: flex; flex-direction: column; justify-content: center; background: rgb(255 255 255 / .93); }
 /* the form column fills the same height as hero + stats, so both columns end on one line; the card keeps its content centred */
 @media (min-width: 1024px) { .auth-form { align-self: stretch; display: grid; grid-template-rows: 1fr; align-content: stretch; } .auth-form > .card:first-child:nth-last-child(1) { align-content: center; } }
+
+/* Anything the page puts in the form column outside a white card (the step bar, "Already have an account?", "Back to sign in") would sit dark on the dark backdrop: give it its own light panel */
+.auth-form > :not(.card):not(details):not([hidden]) { background: rgb(255 255 255 / .92); border-radius: 18px; padding: 10px 16px; box-shadow: 0 14px 30px -22px rgb(0 12 24 / .7); color: var(--ink); }
+.auth-form > ol { padding: 12px 16px; }
+.auth-form > a { justify-self: start; }
+.auth-form > p { text-align: center; }
+/* Register is its own picture: the form comes first, the hero lists what you get, and the hero is a lighter blue so the two screens are told apart at a glance */
+.auth-register .auth-hero { background: linear-gradient(150deg, #1f86e6 0%, #1368c6 52%, #0d4a9a 100%); }
+.auth-perks { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; font-size: .95rem; font-weight: 500; }
+.auth-perks li { display: flex; align-items: flex-start; gap: 10px; }
+.auth-perks li svg { flex: none; margin-top: 3px; padding: 2px; border-radius: 50%; background: #fff; color: #0a4aa0; width: 20px; height: 20px; }
+.auth-register .auth-stat b { color: #0a4aa0; }
+@media (min-width: 1024px) { .auth-register .auth-shell { grid-template-areas: "bar bar" "form hero" "form stats"; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); } }
+
+/* "Back to sign in" as a real button: filled, bordered, with a visible focus ring, instead of a bare underlined link in a pill */
+.auth-form > .auth-back:not(.card):not(details):not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 20px; border-radius: 999px; background: #0a4aa0; color: #fff; font-weight: 600; text-decoration: none; box-shadow: 0 10px 22px -12px rgb(0 12 24 / .8); transition: background .15s, transform .15s; }
+.auth-form > .auth-back:not(.card):not(details):not([hidden]):hover { background: #083b82; transform: translateX(-2px); }
+.auth-form > .auth-back:not(.card):not(details):not([hidden]):focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #0a4aa0; }

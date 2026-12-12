@@ -140,6 +140,10 @@ const WHY: Record<string, Text> = {
 // Full-page screen when licensing is enforced and the licence is not usable. Owners activate, staff are told to ask the owner.
 export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly }: { lic: License; owner: boolean; org: string; dark: boolean; setDark: (d: boolean) => void; reload: () => void; onReadOnly: () => void }) {
   useLang()
+  // The platform operator's own workspace needs no licence to issue them: go straight to that page.
+  useIssuerProbe()
+  const operator = issuerOn()
+  useEffect(() => { if (operator) location.replace('#/issuer') }, [operator])
   useEffect(() => { document.title = `${t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })} · ${org}`; focusTop() }, [org])
   return (
     <Frame org={org} dark={dark} setDark={setDark}>

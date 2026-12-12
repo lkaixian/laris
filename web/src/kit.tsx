@@ -107,7 +107,7 @@ export function Tabs({ label, value, options, onChange }: { label: string; value
   return (
     <div role="group" aria-label={label} className="glass-lite mb-4 inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-1">
       {options.map(o => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
+        <button key={o.value} data-tab={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
           className={`inline-flex min-h-(--control-h-sm) shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm ${value === o.value ? 'bg-accent font-semibold text-on-accent' : 'text-ink-2 hover:bg-tint hover:text-ink'}`}>
           {o.label}{o.count != null && <span className={`tabular-nums ${value === o.value ? 'text-on-accent' : 'text-muted'}`}>{o.count}</span>}
         </button>

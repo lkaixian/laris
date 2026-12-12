@@ -164,6 +164,8 @@ const PT = {
   h: { en: 'Simple pricing, monthly or yearly', ms: 'Harga mudah, bulanan atau tahunan', zh: '简单价格，按月或按年' },
   p: { en: 'One price per business, not per quote. Pay monthly, or yearly and get two months free.', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga. Bayar bulanan, atau tahunan dan dapat dua bulan percuma.', zh: '按企业收费，不按报价次数。按月付款，或按年付款送两个月。' },
   month: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, year: { en: 'Yearly', ms: 'Tahunan', zh: '按年' }, mo: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, yr: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
+  freeTag: { en: 'FREE PLAN', ms: 'PELAN PERCUMA', zh: '免费套餐' }, freeH: { en: 'Start free: RM 0', ms: 'Mulakan percuma: RM 0', zh: '免费开始：RM 0' },
+  freeSub: { en: '1 seat and 20 quotes sent a month, at no charge.', ms: '1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran.', zh: '1 个席位，每月可发送 20 份报价，无需付费。' }, freeCta: { en: 'Create a free account', ms: 'Cipta akaun percuma', zh: '创建免费账户' },
   seats: { en: 'Up to {0} people', ms: 'Sehingga {0} orang', zh: '最多 {0} 人' }, see: { en: 'See every plan', ms: 'Lihat semua pelan', zh: '查看全部套餐' }, free: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月' },
 }
 const PT_PLANS = [{ k: 'starter', name: 'Lite', seats: 3 }, { k: 'standard', name: 'Standard', seats: 10 }, { k: 'pro', name: 'Pro', seats: 25 }] as const
@@ -186,7 +188,11 @@ export function PricingTeaser() {
           </span>
         ))}
       </div>
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
+      <a href="#/register" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-ui border-2 border-accent bg-surface p-4 no-underline shadow-2 md:p-5">
+        <span className="grid gap-1"><span className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-accent px-3 py-0.5 text-xs font-bold tracking-wide text-on-accent">{t(PT.freeTag)}</span><span className="text-lg font-bold md:text-xl">{t(PT.freeH)}</span></span><span className="text-sm text-muted">{t(PT.freeSub)}</span></span>
+        <span className="btn btn-primary min-h-11">{t(PT.freeCta)}</span>
+      </a>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
         {PT_PLANS.map((p, n) => (
           <a key={p.k} href="#/pricing" className={`lp-plan card block p-6 no-underline ${n === 1 ? 'mid border-accent shadow-2' : ''}`}>
             <h3 className="text-lg font-semibold">{p.name}</h3>

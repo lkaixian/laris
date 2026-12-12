@@ -89,3 +89,7 @@ Clock write rules: the request only READS the watermark (no row lock, so a slow 
 Does: stop a licence outliving its expiry by setting the system clock back (time cannot go below the watermark, and writes pause while the clock is behind it); stop "unplug the network forever" past the grace period; ignore an NTP answer older than the watermark.
 
 Does not: stop someone who restores an old database backup (the watermark goes back with it), resets the row as the schema owner, starts on a fresh empty database, or feeds a forged NTP answer that is later than real time (that only shortens their own licence). NTP over UDP is unauthenticated; the echoed originate timestamp only blocks off-path forgers.
+
+## Licence desk (step 3 of the web page)
+
+`GET /api/license/admin/licences` lists every business with status `none | active | expiring | expired | invalid | revoked`. Change or renew: `POST .../{id}/request {plan, seats}` then the normal sign-and-issue. `POST .../{id}/revoke {reason}` withdraws every licence the business holds or has waiting (table `license_revocations`); the business becomes read-only on this server. `POST .../{id}/restore` undoes it. Revocation is only known to this server: a self-hosted copy that checks keys offline stops at the key's expiry. Refunds are made in the Stripe dashboard; LARIS has no button that moves money.

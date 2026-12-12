@@ -72,7 +72,9 @@ def mail_token(to: str, token: str, plan: str, seats: int) -> bool:
 
 def pending(c) -> list[dict]:
     return c.execute("""select q.id, coalesce(t.display_name, t.name) org, q.email, q.plan, q.seats, q.note, q.created_at
-                        from license_requests q join tenants t on t.id = q.tenant_id where q.status = 'new' order by q.created_at""").fetchall()
+                        from license_requests q join tenants t on t.id = q.tenant_id where q.status = 'new'
+                        and not exists (select 1 from license_requests i where i.tenant_id = q.tenant_id and i.status = 'issued' and i.issued_at >= q.created_at)
+                        order by q.created_at""").fetchall()
 
 
 def issue(a) -> str:
@@ -88,7 +90,7 @@ def issue(a) -> str:
             email, plan, seats, org = req["email"], req["plan"], req["seats"], a.org or req["org"]
             lid = str(uuid4())
             token = lic.sign(load_private(a.key), email, plan, seats, a.days, org, lid=lid)
-            c.execute("update license_requests set status='issued', issued_license_id=%s where id=%s", (lid, req["id"]))
+            c.execute("update license_requests set status='issued', issued_at=now(), issued_license_id=%s where id=%s", (lid, req["id"]))
     else:
         if not email:
             sys.exit("--email is required (or use --request <id>)")

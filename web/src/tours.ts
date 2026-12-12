@@ -43,7 +43,7 @@ const help: Step = {
 }
 
 const OWNER: Step[] = [
-  { id: 'home', route: 'home', sel: '[data-tour="home-stats"] || [aria-label="Quick actions"]',
+  { id: 'home', route: 'home', sel: '#main h1',
     title: { en: 'Your day at a glance', ms: 'Ringkasan hari anda', zh: '一眼看清今天', ta: 'இன்றைய நிலை ஒரே பார்வையில்' },
     body: { en: 'Home shows what needs a person: documents to review, open quotes and replies you are waiting for. Every number is a link to its list.',
       ms: 'Laman Utama menunjukkan perkara yang perlukan perhatian anda: dokumen untuk disemak, sebut harga terbuka dan balasan yang ditunggu. Setiap nombor ialah pautan ke senarainya.', zh: '首页显示需要处理的事项：待审核单据、未结报价和等待中的回复。每个数字都能点进对应列表。', ta: 'ஒருவர் கவனிக்க வேண்டியதை முகப்பு காட்டுகிறது: சரிபார்க்க வேண்டிய ஆவணங்கள், நிலுவை மேற்கோள்கள், காத்திருக்கும் பதில்கள். ஒவ்வொரு எண்ணும் அதன் பட்டியலுக்கு இணைப்பு.' } },
@@ -52,11 +52,11 @@ const OWNER: Step[] = [
     body: { en: 'Click Settings. Set your business name, logo, margin floor and the details printed on your quotes.',
       ms: 'Klik Tetapan. Tetapkan nama perniagaan, logo, margin minimum dan butiran yang dicetak pada sebut harga anda.', zh: '点击 Settings。设置公司名称、标志、最低利润率和报价单上打印的资料。', ta: 'Settings ஐ அழுத்தவும். வணிகப் பெயர், லோகோ, குறைந்தபட்ச மார்ஜின், மேற்கோளில் அச்சிடப்படும் விவரங்களை அமைக்கவும்.' } },
   { id: 'channels', route: 'settings', sel: '[data-tour="bot-create"] || [data-tour="bot-card"]', doClick: true,
-    reveal: () => document.querySelectorAll<HTMLElement>('[data-guide="st-tabs"] button')[3],
+    reveal: () => document.querySelector<HTMLElement>('[data-guide="st-tabs"] [data-tab="channels"]'),
     title: { en: 'Connect your customer bot', ms: 'Sambungkan bot pelanggan anda', zh: '连接客户机器人', ta: 'வாடிக்கையாளர் பாட்டை இணைக்கவும்' },
     body: { en: 'Customers message this Telegram bot to ask for quotes. Press Create my bot in Telegram, tap Create there, then come back.',
       ms: 'Pelanggan menghantar mesej kepada bot Telegram ini untuk meminta sebut harga. Tekan Create my bot in Telegram, tekan Create di sana, kemudian kembali ke sini.', zh: '客户给这个 Telegram 机器人发消息询价。在 Telegram 中点 Create my bot，再点 Create，然后回到这里。', ta: 'வாடிக்கையாளர்கள் மேற்கோள் கேட்க இந்த Telegram பாட்டுக்குச் செய்தி அனுப்புவார்கள். Create my bot in Telegram ஐ அழுத்தி, அங்கே Create ஐத் தட்டி, பிறகு திரும்பி வாருங்கள்.' } },
-  { id: 'team', route: 'team', sel: '[data-tour="team-invite"]',
+  { id: 'team', route: 'team', sel: '[data-guide="tm-invite"]',
     title: { en: 'Invite your team', ms: 'Jemput pasukan anda', zh: '邀请团队', ta: 'உங்கள் குழுவை அழைக்கவும்' },
     body: { en: 'Invite staff by email. When they have joined, press Link Telegram beside their name so they can send photos and price lists from their phone.',
       ms: 'Jemput kakitangan melalui e-mel. Selepas mereka menyertai, tekan Link Telegram di sebelah nama mereka supaya mereka boleh menghantar gambar dan senarai harga dari telefon.', zh: '用邮箱邀请员工。他们加入后，点姓名旁的 Link Telegram，他们就能用手机发送照片和价目表。', ta: 'ஊழியர்களை மின்னஞ்சல் மூலம் அழைக்கவும். அவர்கள் சேர்ந்ததும் பெயருக்கு அருகிலுள்ள Link Telegram ஐ அழுத்தவும்; அவர்கள் தொலைபேசியிலிருந்து படங்களையும் விலைப் பட்டியல்களையும் அனுப்பலாம்.' } },

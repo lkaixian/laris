@@ -150,3 +150,24 @@ def test_interop_vector_with_the_issuer_script_key(env, admin, tmp_path):
     r = e.c.post(f"{A}/issue", json={"request_id": rid, "token": tok}, headers=admin)
     assert r.status_code == 200, r.text
     assert tok == lic.sign(priv, MAIL, "pro", 25, 365, "Shop", now=1800000000, lid=payload["lid"])  # ed25519 is deterministic: byte for byte the CLI token
+
+
+def test_licence_desk_lists_gives_revokes_and_restores(env, on, monkeypatch):
+    e = env
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", MAIL)
+    verified_owner(e)
+    base = "/api/license/admin/licences"
+    assert e.c.get(base, headers=e.S).status_code == 404
+    rows = e.c.get(base, headers=e.O).json()
+    mine = next(x for x in rows if x["email"] == MAIL)
+    assert mine["status"] == "none" and len(rows) >= 1
+    assert e.c.post(f"{base}/{mine['id']}/revoke", json={"reason": "x"}, headers=e.O).status_code == 409
+    q = e.c.post(f"{base}/{mine['id']}/request", json={"plan": "pro", "seats": 25}, headers=e.O).json()
+    tok = token(plan="pro", seats=25)
+    assert e.c.post("/api/license/admin/issue", json={"request_id": q["id"], "token": tok}, headers=e.O).status_code == 200
+    assert activate(e, tok).status_code == 200 and status(e)["status"] == "active"
+    assert e.c.post(f"{base}/{mine['id']}/revoke", json={"reason": "refunded"}, headers=e.O).status_code == 200
+    assert status(e)["status"] == "invalid" and status(e)["offer"] is None
+    assert activate(e, tok).status_code >= 400
+    assert next(x for x in e.c.get(base, headers=e.O).json() if x["id"] == mine["id"])["status"] == "revoked"
+    assert e.c.post(f"{base}/{mine['id']}/restore", headers=e.O).status_code == 200 and status(e)["status"] == "active"

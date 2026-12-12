@@ -175,6 +175,10 @@ def _iso(ts: int) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat()
 
 
+def revoked(conn, license_id) -> bool:
+    return conn.execute("select 1 from license_revocations where license_id=%s", (license_id,)).fetchone() is not None
+
+
 def status(conn, tenant_id) -> dict:
     """missing | active | expiring (<=14 days) | expired | invalid | clock_unverified, with plan, seats, seats_used, expires_at, days_left,
     enforced and the clock. Cached 60 s per tenant; activation invalidates it. conn must see the tenant (RLS)."""
@@ -191,7 +195,7 @@ def status(conn, tenant_id) -> dict:
         tok = conn.execute("select license_token from tenants where id=%s", (tenant_id,)).fetchone()
         if tok and tok["license_token"]:
             p, _ = inspect(tok["license_token"])  # re-verified each time: a row edited by hand falls to 'invalid'
-            if not p:
+            if not p or revoked(conn, p["lid"]):
                 out["status"] = "invalid"
             else:
                 left = (p["expires_at"] - clk["now"]) / 86400

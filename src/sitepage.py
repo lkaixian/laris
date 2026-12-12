@@ -3,7 +3,7 @@ No script, so the Content-Security-Policy stays strict: 'back' goes to the LARIS
 from html import escape
 
 CSS = """@font-face{font-family:Ubuntu;font-weight:400;font-display:swap;src:url(/fonts/ubuntu-400.ttf)}@font-face{font-family:Ubuntu;font-weight:500 600;font-display:swap;src:url(/fonts/ubuntu-500.ttf)}@font-face{font-family:Ubuntu;font-weight:700;font-display:swap;src:url(/fonts/ubuntu-700.ttf)}
-:root{color-scheme:light;--ink:#16231d;--muted:#3d5a4d;--line:#d5e0d9;--accent:#0f5c47;--bg:#f4f8f5;--card:#fff;--tint:#e1f0e8}
+:root{color-scheme:light;--ink:#121417;--muted:#3c434b;--line:#dbe2e8;--accent:#121417;--bg:#eef4f8;--card:#fff;--tint:#e2f2fa}
 *{box-sizing:border-box}body{margin:0;font:15px/1.65 Ubuntu,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(160deg,#021626,#063d62) fixed}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(518px circle at 18% 13%,rgb(0 180 216/.8),transparent),radial-gradient(518px circle at 93% 42%,rgb(4 102 168/.8),transparent),radial-gradient(518px circle at 44% 97%,rgb(77 210 234/.8),transparent),linear-gradient(160deg,#021626,#063d62)}
 a{color:var(--accent)}a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}

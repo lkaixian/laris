@@ -18,8 +18,7 @@ import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
 import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
-import { BACKDROPS, GLASSES, backdrop, glass, liteVisuals, reduceTransparency, setBackdrop, setGlass, setLiteVisuals, setReduceTransparency, setThemePref, themePref } from './skin'
-import type { ThemePref } from './skin'
+import { BACKDROPS, GLASSES, backdrop, glass, liteVisuals, reduceTransparency, setBackdrop, setGlass, setLiteVisuals, setReduceTransparency } from './skin'
 const txOrReason = (r: string) => txOr(`why.${r}`, r)
 import { TourHost } from './Tour'
 import { FilterBar, Tabs, ToggleChip } from './kit'
@@ -238,9 +237,8 @@ type SettingsTab = typeof SETTINGS_TABS[number]
 // #/settings/<tab> opens that tab (the search palette links there); read from the live hash so a language change, which remounts the page, keeps the tab.
 const tabFromHash = (): SettingsTab => SETTINGS_TABS.find(t => location.hash.split('?')[0].split('/')[2] === t) ?? 'general'
 
-function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
+function GeneralTab() {
   const [lang] = useLang()
-  const [pref, setPref] = useState<ThemePref>(themePref)
   const [calm, setCalm] = useState(reduceTransparency)
   const [lite, setLite] = useState(liteVisuals)
   const [bg, setBg] = useState(backdrop)
@@ -257,10 +255,6 @@ function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
       </fieldset>
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3">
         <legend className="px-1 text-sm font-semibold">{t(S.appearance)}</legend>
-        <div role="group" aria-label={t(S.theme)} className="grid grid-cols-3 gap-2 sm:max-w-sm">
-          {([[S.light, 'light'], [S.dark, 'dark'], [S.system, 'system']] as const).map(([n, p]) => <button key={p} type="button" className={`btn ${pref === p ? 'btn-primary' : ''}`} aria-pressed={pref === p}
-            onClick={() => { setPref(p); setDark(setThemePref(p)) }}>{t(n)}</button>)}
-        </div>
         <div role="group" aria-label={t(S.backdrop)}><span className="text-sm font-semibold">{t(S.backdrop)}</span>
           <div className="oc-pick">{BACKDROPS.map(b => <button key={b} type="button" aria-pressed={bg === b} onClick={() => { setBg(b); setBackdrop(b) }}><span className="sw" style={{ background: `var(--sw-${b})` }} />{b[0].toUpperCase() + b.slice(1)}</button>)}</div></div>
         <div role="group" aria-label={t(S.glassTint)}><span className="text-sm font-semibold">{t(S.glassTint)}</span>
@@ -287,7 +281,7 @@ function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
   )
 }
 
-function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean) => void }) {
+function SettingsView({ owner }: { owner: boolean }) {
   useLang()
   const s = useFetch<Settings>('/settings')
   const [f, setF] = useState<Settings>()
@@ -337,7 +331,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       <PageHeader title={t(S.settings)} description={t(S.settingsLead)} />
       <div data-guide="st-tabs"><Tabs label={t(S.tabsLabel)} value={tab} onChange={v => { setTab(v as SettingsTab); history.replaceState(null, '', `#/settings/${v}`) }}
         options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'pricing', label: t(S.tPricing) }, { value: 'channels', label: t(S.tChannels) }, { value: 'customers', label: t(S.tCustomers) }, { value: 'advanced', label: t(S.tAdvanced) }]} /></div>
-      {tab === 'general' && <GeneralTab setDark={setDark} />}
+      {tab === 'general' && <GeneralTab />}
       {(tab === 'business' || tab === 'quotes') && <Async s={s} empty={false} rows={4}>
         {f && (
           <form className="grid max-w-3xl gap-3" onSubmit={e => { e.preventDefault(); save() }}>
@@ -557,7 +551,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   buying: { render: () => <BuyingView /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },
   templates: { render: c => <TemplatesView owner={c.owner} /> },
-  settings: { render: c => <SettingsView owner={c.owner} setDark={c.setDark} /> },
+  settings: { render: c => <SettingsView owner={c.owner} /> },
   team: { render: c => <TeamView owner={c.owner} meId={c.me.id} /> },
   privacy: { render: () => <PrivacyView /> },
   readiness: { render: () => <ReadinessView /> },

@@ -11,23 +11,23 @@
   --surface-solid and drop the blur. "Lite visuals" stops the background animation and the grain and halves the blur.
 */
 :root, :root[data-theme="light"] {
-  --glass-bg-deep: #e6f4ee; --glass-bg-brand: #cfeee1;
-  --orb-1: 143 227 196; --orb-1-peak: 0.60;
+  --glass-bg-deep: #e8f1f7; --glass-bg-brand: #d6e7f2;
+  --orb-1: 150 205 240; --orb-1-peak: 0.60;
   --orb-2: 169 216 245; --orb-2-peak: 0.55;
   --orb-3: 255 217 138; --orb-3-peak: 0.35;
-  --surface-glass: rgba(255, 255, 255, 0.72); --surface-solid: #f7fcfa;
+  --surface-glass: rgba(255, 255, 255, 0.72); --surface-solid: #f6fafc;
   --glass-fill: rgba(255, 255, 255, 0.55); --glass-fill-strong: rgba(255, 255, 255, 0.80);
   --glass-border: rgba(255, 255, 255, 0.85); --glass-rim: rgba(255, 255, 255, 0.90);
   --glass-highlight: linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 45%);
-  --shadow-glow: 0 8px 32px rgba(0, 60, 45, 0.14);
-  --ink: #0a2a20; --ink-2: #1c3d30; --muted: #3d5a4d;
-  --accent: #00563f; --accent-hover: #003d2c; --on-accent: #ffffff;
+  --shadow-glow: 0 15px 34px -25px rgba(40, 28, 16, 0.55);
+  --ink: #121417; --ink-2: #2b2e34; --muted: #3c434b;
+  --accent: #121417; --accent-hover: #2b2e34; --on-accent: #ffffff;
   --warn: #9a2a1c; --warn-bg: rgba(251, 224, 218, 0.92); --amber: #8a5a00; --info: #0b5a8a;
-  --line: #5f7d70; --hairline: rgba(0, 86, 63, 0.16); --soft: rgba(0, 86, 63, 0.12); --tint: rgba(0, 86, 63, 0.10);
-  --surface-2: rgba(0, 86, 63, 0.06); --skeleton: rgba(0, 86, 63, 0.10);
-  --elev-1: 0 1px 2px rgba(0, 60, 45, 0.06), 0 8px 24px rgba(0, 60, 45, 0.08);
-  --elev-2: 0 2px 4px rgba(0, 60, 45, 0.06), 0 12px 32px rgba(0, 60, 45, 0.12);
-  --elev-3: 0 4px 8px rgba(0, 60, 45, 0.08), 0 20px 48px rgba(0, 60, 45, 0.18);
+  --line: #59636d; --hairline: rgba(18, 20, 23, 0.09); --soft: rgba(18, 20, 23, 0.08); --tint: rgba(31, 184, 227, 0.14);
+  --surface-2: rgba(18, 20, 23, 0.04); --skeleton: rgba(18, 20, 23, 0.08);
+  --elev-1: 0 1px 2px rgba(20, 40, 60, 0.06), 0 8px 24px rgba(20, 40, 60, 0.08);
+  --elev-2: 0 2px 4px rgba(20, 40, 60, 0.06), 0 12px 32px rgba(20, 40, 60, 0.12);
+  --elev-3: 0 4px 8px rgba(20, 40, 60, 0.08), 0 20px 48px rgba(20, 40, 60, 0.18);
   --glass-blur: 22px;
 }
 :root[data-theme="dark"] {

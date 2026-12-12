@@ -374,4 +374,76 @@ main#main.max-w-md { max-width: 32rem !important; margin-inline: auto !important
 @media (min-width: 768px) { header.glass-pane .card { background: #0e3550 !important; border-color: rgb(255 255 255 / 0.25) !important; color: var(--ink); --on-accent: #06283d; --accent-hover: #a6e5ff; } }
 /* Smoke is dark glass with light text, so the panel behind that text must be dark on a wide screen too (the phone rules already do this). */
 @media (min-width: 768px) { :root[data-theme="light"][data-glass="smoke"] #main { background: rgb(20 40 48 / 0.66) !important; } }
-:root[data-theme="light"][data-glass="smoke"] #main { --ink-2: #dbe8ef; --tint: rgb(255 255 255 / 0.14); --hairline: rgb(255 255 255 / 0.2); --accent: #8fe6c3; --accent-hover: #b0f0d6; --on-accent: #06281d; }
+:root[data-theme="light"][data-glass="smoke"] #main { --ink-2: #dbe8ef; --tint: rgb(255 255 255 / 0.14); --hairline: rgb(255 255 255 / 0.2); --accent: #7fd8ff; --accent-hover: #a6e5ff; --on-accent: #06283d; }
+
+/* ==== components measured from the owner's reference (Admin Dashboard v2): titles without a card, pill controls, white glass cards ==== */
+#main { font-size: 0.8125rem; }
+#main .page-head.page-head { background: none; border: 0; box-shadow: none; padding: 0; margin-bottom: 22px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#main .page-head .glass-icon { display: none; }
+#main .page-head h1 { font-size: 32px; line-height: 1.1; font-weight: 650; letter-spacing: -0.028em; }
+#main .page-head p { font-size: 12.75px; margin-top: 7px; font-weight: 500; }
+:root[data-theme="light"] #main :is(.card, .glass-lite:not(.page-head), .glass-stage fieldset, .glass, .tile:not(.tile-hero), .rep-sheet) {
+  background: linear-gradient(155deg, rgb(255 255 255 / 0.2), transparent 42%), rgb(255 255 255 / 0.62); border: 1px solid rgb(255 255 255 / 0.55); border-radius: 22px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 15px 34px -25px rgb(40 28 16 / 0.55); }
+:root[data-theme="light"] #main .card.bg-warn-bg { background: var(--warn-bg); }
+:root[data-theme="light"] #main .btn:not(.btn-primary):not(.btn-quiet):not(.btn-danger) { background: rgb(255 255 255 / 0.42); border: 0; box-shadow: inset 0 0 0 1px rgb(18 20 23 / 0.09), inset 0 1px 0 rgb(255 255 255 / 0.25); }
+#main .btn { border-radius: 999px; padding-inline: 17px; font-size: 12.3px; font-weight: 500; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s; }
+#main .btn:hover { transform: translateY(-1px); }
+:root[data-theme="light"] #main .btn-primary { background: #121417; border-color: #121417; color: #fff; box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.55); }
+:root[data-theme="light"] #main .input { background: rgb(255 255 255 / 0.42); border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(18 20 23 / 0.14); padding-inline: 14px; }
+:root[data-theme="light"] #main textarea.input { border-radius: 16px; }
+:root[data-theme="light"] #main .input:focus-within, :root[data-theme="light"] #main .input:focus { outline: 2px solid #1a86b0; outline-offset: 1px; }
+#main .glass-lite.inline-flex { border-radius: 999px; padding: 3px; }
+#main .glass-lite.inline-flex > button { border-radius: 999px; }
+#main .chip { border-radius: 999px; padding-inline: 10px; font-size: 10.6px; font-weight: 600; min-height: 24px; }
+#main table th { font-size: 10.2px; font-weight: 600; color: var(--muted); background: transparent; }
+#main table tbody tr:hover { background: rgb(255 255 255 / 0.4); }
+
+/* bars need a fixed-height column, or their percentage height is zero */
+.oc-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+
+/* sidebar: logo block, plan card, no scrollbar or fold arrows */
+.side-brand { display: flex; align-items: center; gap: 10px; margin: 10px 10px 4px; color: #fff; text-decoration: none; min-width: 0; }
+.side-mark { display: grid; place-items: center; width: 41px; height: 41px; flex: none; border-radius: 14px; background: rgb(255 255 255 / 0.2); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.45); }
+.side-mark img { width: 26px; height: 26px; object-fit: contain; }
+.side-brand b { display: block; font-size: 13.6px; letter-spacing: 0.01em; }
+.side-brand small { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.2px; color: rgb(255 255 255 / 0.72); }
+.side-pane .sidegroup svg { display: none; }
+.side-pane .overflow-y-auto { scrollbar-width: none; }
+.side-foot { display: grid; gap: 7px; flex: none; margin: 10px; padding: 10px; border-radius: 15px; background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); color: #fff; text-decoration: none; font-size: 11.9px; }
+.side-foot > span:first-child { display: flex; justify-content: space-between; }
+.side-meter { display: block; height: 5px; border-radius: 4px; background: rgb(255 255 255 / 0.2); overflow: hidden; }
+.side-meter i { display: block; height: 100%; background: #fff; border-radius: 4px; }
+
+/* top bar: round tools, then avatar with name and role */
+.tool { position: relative; display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; color: #fff; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tool:hover { transform: translateY(-2px); }
+.tool-ai { background: conic-gradient(from 210deg, #1fb8e3, #8b7bff, #ff8fb1, #ffc56b, #1fb8e3); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35); }
+.tool-bell { background: #fff; color: #121417; box-shadow: 0 7px 17px -8px rgb(0 0 0 / 0.4); }
+.tool-bell i { position: absolute; top: 12px; right: 13px; width: 9px; height: 9px; border-radius: 50%; background: #1fb8e3; border: 1.6px solid #fff; }
+header.glass-pane .btn.size-11 { width: 46px; height: 46px; min-width: 46px; min-height: 46px; border-radius: 50%; }
+.me-avatar { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; background: linear-gradient(140deg, #4cc6e9, #1fb8e3); color: #02243a; font-size: 13.6px; font-weight: 700; }
+.me-name { text-align: left; line-height: 1.2; font-size: 11.9px; }
+.me-name small { font-size: 10.2px; color: rgb(255 255 255 / 0.7); }
+@media (max-width: 767px) { .tool { width: 40px; height: 40px; } .me-avatar { width: 34px; height: 34px; } }
+
+/* entrance motion and the soft glow that follows the pointer */
+@media (prefers-reduced-motion: no-preference) {
+  .page-in > *, .oc > * { animation: ref-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .page-in > :nth-child(2), .oc > :nth-child(2) { animation-delay: 0.07s; }
+  .page-in > :nth-child(3), .oc > :nth-child(3) { animation-delay: 0.14s; }
+  .page-in > :nth-child(n+4), .oc > :nth-child(n+4) { animation-delay: 0.21s; }
+}
+@keyframes ref-in { from { opacity: 0; transform: translateY(14px); } }
+:root[data-theme="light"] #main :is(.card, .oc-card):hover { background-image: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.55), transparent 70%), linear-gradient(155deg, rgb(255 255 255 / 0.2), transparent 42%); }
+
+/* warnings and notices sit inside the panel as rounded cards, not as a strip across the page */
+#main > [role="alert"], #main > [role="status"], #main > [role="region"] { border-radius: 16px; margin-bottom: 17px; border: 0; }
+/* phone top bar fits one line: Ask stays in the menu, background choice stays in Settings */
+@media (max-width: 767px) { header.glass-pane .tool-ai, header.glass-pane button[aria-haspopup="dialog"] { display: none; } }
+@media (max-width: 767px) {
+  header.glass-pane > div { flex-wrap: nowrap; column-gap: 6px; }
+  header.glass-pane button[aria-controls="user-panel"] { padding: 0; gap: 0; }
+  header.glass-pane button[aria-controls="user-panel"] > svg { display: none; }
+  header.glass-pane img[alt="LARIS"] { height: 24px; }
+}

@@ -26,6 +26,8 @@ const P = {
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
   logout: 'M10 4H5v16h5 M15 8l4 4-4 4 M19 12H9',
   check: 'M5 12.5l4.5 4.5L19 7',
+  gauge: 'M4 18a8 8 0 1 1 16 0 M12 18l4-6',
+  pencil: 'M4 20l1-4 11-11 3 3-11 11z M14 7l3 3',
   lock: 'M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3',
   plug: 'M9 3v5 M15 3v5 M7 8h10v3a5 5 0 0 1-10 0z M12 16v5',
   plus: 'M12 5v14 M5 12h14',

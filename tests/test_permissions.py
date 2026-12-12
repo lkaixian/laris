@@ -234,6 +234,7 @@ REQ = {
     ("POST", "/api/einvoice/{sid}/refresh"): {},
     ("POST", "/api/einvoice/{sid}/cancel"): {"json": {"reason": "wrong customer"}},
     ("POST", "/api/einvoice/consolidated"): {"json": {"month": "2026-01"}},
+    ("POST", "/api/settings/doc-layout/{kind}/match"): {"files": {"image": ("p.png", b"x", "image/png")}},
 }
 
 

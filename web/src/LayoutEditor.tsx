@@ -14,7 +14,10 @@ const S = {
   size: { en: 'Text size', ms: 'Saiz teks', zh: '字号', ta: 'எழுத்து அளவு' }, prices: { en: 'Show prices', ms: 'Papar harga', zh: '显示价格', ta: 'விலைகளைக் காட்டு' },
   footer: { en: 'Footer text', ms: 'Teks kaki', zh: '页脚文字', ta: 'அடிக்குறிப்பு' }, up: { en: 'Move up', ms: 'Naikkan', zh: '上移', ta: 'மேலே' }, down: { en: 'Move down', ms: 'Turunkan', zh: '下移', ta: 'கீழே' },
   save: { en: 'Save layout', ms: 'Simpan susun atur', zh: '保存版面', ta: 'தளவமைப்பைச் சேமி' }, reset: { en: 'Back to standard', ms: 'Kembali ke standard', zh: '恢复默认', ta: 'இயல்புக்குத் திரும்பு' },
-  sample: { en: 'Open sample PDF (saved layout)', ms: 'Buka PDF contoh (susun atur disimpan)', zh: '下载示例 PDF（已保存版面）', ta: 'மாதிரி PDF (சேமித்த தளவமைப்பு)' }, saved: { en: 'Saved.', ms: 'Disimpan.', zh: '已保存。', ta: 'சேமிக்கப்பட்டது.' },
+  sample: { en: 'Open sample PDF (saved layout)', ms: 'Buka PDF contoh (susun atur disimpan)', zh: '下载示例 PDF（已保存版面）', ta: 'மாதிரி PDF (சேமித்த தளவமைப்பு)' },
+  match: { en: 'Match my paper (AI): upload a photo of your current document. It fills in the choices below; check them, then save. The photo goes to the AI service, so use a blank or old copy.', ms: 'Padankan kertas saya (AI): muat naik foto dokumen semasa anda. Pilihan di bawah diisi; semak, kemudian simpan. Foto dihantar ke perkhidmatan AI, jadi gunakan salinan kosong atau lama.', zh: '匹配我的纸张（AI）：上传现有单据的照片，下面的选项会自动填好；检查后保存。照片会发送给 AI 服务，请使用空白或旧单据。', ta: 'என் காகிதத்தைப் பொருத்து (AI): தற்போதைய ஆவணத்தின் புகைப்படத்தைப் பதிவேற்றவும். கீழுள்ள தேர்வுகள் நிரப்பப்படும்; சரிபார்த்துச் சேமிக்கவும். புகைப்படம் AI சேவைக்குச் செல்லும்; வெற்று அல்லது பழைய நகலைப் பயன்படுத்தவும்.' },
+  matched: { en: 'Filled in from your photo. Check, then save.', ms: 'Diisi daripada foto anda. Semak, kemudian simpan.', zh: '已根据照片填写。请检查后保存。', ta: 'புகைப்படத்திலிருந்து நிரப்பப்பட்டது. சரிபார்த்துச் சேமிக்கவும்.' },
+  saved: { en: 'Saved.', ms: 'Disimpan.', zh: '已保存。', ta: 'சேமிக்கப்பட்டது.' },
 } satisfies Record<string, Text>
 const KINDS: [string, Text][] = [
   ['quotation', { en: 'Quotation', ms: 'Sebut harga', zh: '报价单', ta: 'விலைப்புள்ளி' }], ['proforma', { en: 'Proforma', ms: 'Proforma', zh: '形式发票', ta: 'ப்ரோஃபார்மா' }],
@@ -47,6 +50,11 @@ export function LayoutEditor() {
     try { await api('PUT', `/settings/doc-layout/${kind}`, body); toast(t(S.saved)); s.reload() }
     catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
+  const match = async (file: File) => {
+    setBusy(true)
+    try { const body = new FormData(); body.append('image', file); setF(await api<Spec>('POST', `/settings/doc-layout/${kind}/match`, body)); toast(t(S.matched)) }
+    catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
+  }
   const move = (i: number, d: number) => f && setF({ ...f, blocks: f.blocks.map((b, j) => j === i ? f.blocks[i + d] : j === i + d ? f.blocks[i] : b) })
   const flip = (list: string[], x: string, order: string[]) => list.includes(x) ? list.filter(y => y !== x) : order.filter(y => y === x || list.includes(y))
   return (
@@ -54,6 +62,8 @@ export function LayoutEditor() {
       <h2 id="layout-h" className="text-lg font-semibold">{t(S.h)}</h2>
       <p className="text-sm text-muted">{t(S.lead)}</p>
       <label className="grid gap-1 text-sm font-semibold">{t(S.doc)}<select className="input max-w-xs" value={kind} onChange={e => { setF(undefined); setKind(e.target.value) }}>{KINDS.map(([k, n]) => <option key={k} value={k}>{t(n)}</option>)}</select></label>
+      <label className="grid gap-1 text-sm">{t(S.match)}<input type="file" accept="image/png,image/jpeg,image/webp" className="input py-2" disabled={busy || !f}
+        onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void match(file) }} /></label>
       {f && f.kind === kind && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const { kind: _, footer_text, ...rest } = f; void save(footer_text?.trim() ? { ...rest, footer_text } : rest) }}>
         <fieldset className="grid gap-1"><legend className="text-sm font-semibold">{t(S.blocks)}</legend>
           {/* shown parts first, in print order, then the hidden ones */}

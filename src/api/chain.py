@@ -16,13 +16,13 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import ai_log, doc_layout, ilmu, pipeline, quote_doc, quote_pdf
+from .. import ai_log, ai_quota, doc_layout, ilmu, pipeline, quote_doc, quote_pdf, vision
 from .. import track_rules as tr
 from ..chain import DEFAULT_DEPOSIT_PCT
 from ..errors import ApiError
 from ..parse_util import _date, _dec, contact_names
 from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
-from .listings import IMAGES
+from .listings import IMAGES, MAX_IMAGE, open_write
 from .routes import MAGIC, read_capped
 
 r = APIRouter(prefix="/api")
@@ -522,6 +522,29 @@ def get_layout(kind: str, ctx: Ctx = Depends(read_ctx)):
     """The effective layout spec of a document kind: the default with this business's override on top."""
     require_owner(ctx)
     return reply(ctx, _spec(ctx.conn, ctx.tenant_id, _kind(kind)))
+
+@r.post("/settings/doc-layout/{kind}/match")
+def match_layout(kind: str, request: Request, image: UploadFile = File(...)):
+    """Match my paper: a photo of the business's own document -> a proposed layout for the editor. Nothing is saved; the picture is sent to the
+    vision model and not kept. Like /listings, no transaction stays open during the model call."""
+    with open_write(request) as ctx:
+        require_owner(ctx)
+        _kind(kind)
+        if miss := vision.missing_env():
+            raise ApiError(503, "vision_not_configured", "photo reading is not set up: set " + ", ".join(miss))
+        ai_quota.check(ctx.conn, ctx.tenant_id, "photos")
+        throttle(f"layoutmatch:{ctx.tenant_id}", 10, 600, "Too many photos in 10 minutes. Wait a while.")
+        data = read_capped(image, MAX_IMAGE, "photo over 8 MB")
+        if next((m for sig, m in MAGIC if data.startswith(sig)), None) not in IMAGES:
+            raise ApiError(415, "unsupported_media", "send a JPEG, PNG or WebP photo")
+    try:
+        found = vision.describe_layout(data, blocks=doc_layout.BLOCKS, columns=doc_layout.COLS, styles=doc_layout.STYLES,
+                                       client=getattr(svc(request), "vision", None))
+    except vision.VisionError as e:
+        raise ApiError(502, "vision_unavailable", str(e))
+    with open_write(request) as ctx:
+        return reply(ctx, doc_layout.merge(_spec(ctx.conn, ctx.tenant_id, kind), found))
+
 
 @r.get("/settings/doc-layout/{kind}/preview")
 def preview_layout(kind: str, ctx: Ctx = Depends(read_ctx)):

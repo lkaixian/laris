@@ -9,6 +9,7 @@ mod screens;
 mod settings;
 mod theme;
 mod view;
+mod hub;
 
 use api::{ApiError, Body, Client, Load, Reply};
 use eframe::egui;
@@ -321,6 +322,9 @@ struct Session {
     form: Option<Form>,
     result: Option<Value>,
     status: String,
+    /// The Settings home is showing.
+    hub: bool,
+    hub_search: String,
     palette: Option<Palette>,
 }
 
@@ -341,6 +345,8 @@ enum Cmd {
     SignOut,
     About,
     Settings,
+    /// Language, look, accounts and updates of this computer.
+    Device,
     Feedback,
 }
 
@@ -436,6 +442,8 @@ impl Session {
             form: None,
             result: None,
             status: String::new(),
+            hub: false,
+            hub_search: String::new(),
             palette: None,
         }
     }
@@ -460,8 +468,14 @@ impl Session {
         v
     }
 
+    fn open_hub(&mut self) {
+        self.hub = true;
+        self.doc = None;
+    }
+
     fn go(&mut self, ctx: &egui::Context, id: &'static str) {
         self.doc = None;
+        self.hub = false;
         if self.page.screen.id != id {
             self.page = Page::open(ctx, &self.client, screen(id));
         }
@@ -551,7 +565,7 @@ impl Session {
             cmd = Some(Cmd::ToggleSidebar);
         }
         if prefs_key {
-            cmd = Some(Cmd::Settings);
+            self.open_hub();
         }
         if refresh {
             self.reload(&ctx);
@@ -566,7 +580,7 @@ impl Session {
 
         let th = theme::current();
         if sidebar {
-            egui::Panel::left("nav").resizable(true).default_size(240.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(10))).show(ui, |ui| self.menu(ui, &mut events, &mut cmd));
+            egui::Panel::left("nav").resizable(true).default_size(240.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(10))).show(ui, |ui| self.menu(ui, &mut events));
         }
         // the last thing that happened ("Saved: done"), until closed
         if !self.status.is_empty() {
@@ -579,13 +593,17 @@ impl Session {
                 });
             });
         }
-        if self.doc.is_none() && self.page.selected.is_some() {
+        if !self.hub && self.doc.is_none() && self.page.selected.is_some() {
             egui::Panel::right("record").resizable(true).default_size(460.0).show(ui, |ui| {
                 egui::ScrollArea::both().id_salt("record").auto_shrink(false).show(ui, |ui| self.record(ui, &mut events));
             });
         }
         egui::CentralPanel::default().show(ui, |ui| {
-            if self.doc.is_some() {
+            if self.hub {
+                let (go, c) = hub::show(ui, &self.me, &mut self.hub_search);
+                events.extend(go.map(Ev::Go));
+                cmd = c.or(cmd);
+            } else if self.doc.is_some() {
                 egui::ScrollArea::vertical().id_salt("doc").auto_shrink(false).show(ui, |ui| self.document(ui, &mut events));
             } else {
                 self.main(ui, &mut events);
@@ -646,6 +664,7 @@ impl Session {
         }
         match self.palette_ui(&ctx) {
             Some(Entry::Go(id)) => self.go(&ctx, id),
+            Some(Entry::Do(Cmd::Settings)) => self.open_hub(),
             Some(Entry::Do(c)) => cmd = Some(c),
             Some(Entry::Refresh) => self.reload(&ctx),
             None => {}
@@ -654,21 +673,24 @@ impl Session {
     }
 
     /// The one menu on the left: every screen in plain words, under a few headings.
-    fn menu(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>, cmd: &mut Option<Cmd>) {
+    fn menu(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
         if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(t(("\u{1F50D}  Find a screen (Ctrl+P)", "\u{1F50D}  Cari skrin (Ctrl+P)")))).clicked() {
             self.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
         }
         ui.add_space(6.0);
         let current = self.page.screen;
+        let on_screen = !self.hub && self.doc.is_none();
+        let mut hub = false;
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
             let mut item = |ui: &mut egui::Ui, s: &'static Screen| {
-                let on = self.doc.is_none() && current.id == s.id;
+                let on = on_screen && current.id == s.id;
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(on, t(s.title)).right_text("")).clicked() {
                     events.push(Ev::Go(s.id));
                 }
             };
             item(ui, screen("home"));
-            for (g, title) in GROUPS.iter().enumerate() {
+            // settings, team and connections live on the Settings home, not in this list
+            for (g, title) in GROUPS.iter().enumerate().take(3) {
                 let items: Vec<_> = visible(&self.me).filter(|s| s.group == g && s.id != "home").collect();
                 if items.is_empty() {
                     continue;
@@ -681,15 +703,22 @@ impl Session {
                 });
             }
             ui.add_space(8.0);
-            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(t(("\u{2699}  Settings", "\u{2699}  Tetapan")))).clicked() {
-                *cmd = Some(Cmd::Settings);
+            if ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(self.hub || hub::listed(current.id), t(("\u{2699}  Settings", "\u{2699}  Tetapan")))).clicked() {
+                hub = true;
             }
         });
+        if hub {
+            self.open_hub();
+        }
     }
 
     fn main(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
         let s = self.page.screen;
         let mut reload = false;
+        if hub::listed(s.id) && ui.button(t(("\u{2B05}  All settings", "\u{2B05}  Semua tetapan"))).clicked() {
+            self.hub = true;
+            return;
+        }
         ui.heading(t(s.title));
         if let Some(hint) = i18n::hint(s.id) {
             ui.weak(hint);
@@ -1179,7 +1208,7 @@ impl App {
                 self.about = true;
                 return;
             }
-            Cmd::Settings => {
+            Cmd::Settings | Cmd::Device => {
                 self.settings = Some(settings::Tab::General);
                 return;
             }
@@ -1218,7 +1247,11 @@ impl App {
                     self.about = true;
                 }
                 if ui.button(t(("Settings", "Tetapan"))).on_hover_text("Ctrl+,").clicked() {
-                    self.settings = Some(self.settings.unwrap_or(settings::Tab::General));
+                    // signed in: the Settings home; before that only this computer has any
+                    match self.sessions.get_mut(self.active) {
+                        Some(s) if !self.adding && self.settings.is_none() => s.open_hub(),
+                        _ => self.settings = Some(self.settings.unwrap_or(settings::Tab::General)),
+                    }
                 }
                 if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
                     open(ui.ctx(), feedback_url());
@@ -1462,6 +1495,9 @@ mod tests {
             s.result = Some(json!({"url": "https://example.test", "recovery_codes": ["a", "b"]}));
             frame(&ctx, &mut s);
             s.result = None;
+            s.open_hub();
+            frame(&ctx, &mut s);
+            s.hub = false;
         }
         i18n::set_malay(false);
     }
@@ -1526,6 +1562,14 @@ mod tests {
         assert!(!seen[0].to_ascii_lowercase().contains("authorization"));
         assert!(seen[1].to_ascii_lowercase().contains("authorization: bearer tok-1"));
         assert!(seen[2].contains("name=\"text\"") && seen[2].contains("hello"));
+    }
+
+    #[test]
+    fn every_settings_screen_has_a_card() {
+        for s in SCREENS.iter().filter(|s| s.group >= 3) {
+            assert_eq!(hub::SECTIONS.iter().flat_map(|x| x.1).filter(|id| **id == s.id).count(), 1, "{}", s.id);
+            assert!(i18n::hint(s.id).is_some(), "{}", s.id);
+        }
     }
 
     #[test]

@@ -1,0 +1,88 @@
+//! Supplier pictures: chosen from this computer, shrunk to a small square, drawn as a circle.
+use crate::style;
+use eframe::egui::{self, Color32, Pos2};
+use eframe::epaint::RectShape;
+
+const SIDE: u32 = 160;
+const MAX_FILE: u64 = 15 * 1024 * 1024;
+
+/// Any PNG or JPEG, cut to a square and shrunk, as the data address the server keeps.
+pub fn shrink(bytes: &[u8]) -> Option<String> {
+    let img = image::load_from_memory(bytes).ok()?.resize_to_fill(SIDE, SIDE, image::imageops::FilterType::Lanczos3);
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(crate::view::data_url(out.get_ref()))
+}
+
+/// Asks for a file. None when the person closes the window.
+pub fn pick() -> Option<Result<String, ()>> {
+    let path = rfd::FileDialog::new().add_filter("JPEG, PNG", &["png", "jpg", "jpeg"]).pick_file()?;
+    let small_enough = std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_FILE);
+    Some(small_enough.then(|| std::fs::read(&path).ok()).flatten().and_then(|b| shrink(&b)).ok_or(()))
+}
+
+fn bytes_of(data_url: &str) -> Option<Vec<u8>> {
+    let text = data_url.split_once(";base64,")?.1.trim_end_matches('=');
+    let (mut out, mut bits, mut n) = (Vec::with_capacity(text.len() * 3 / 4), 0u32, 0);
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        (bits, n) = (bits << 6 | u32::from(v), n + 6);
+        if n >= 8 {
+            n -= 8;
+            out.push((bits >> n) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// The texture for a picture, decoded once and kept.
+fn texture(ctx: &egui::Context, data_url: &str) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("photo", data_url));
+    if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
+        return t;
+    }
+    let made = bytes_of(data_url).and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
+        let rgba = img.thumbnail(SIDE, SIDE).to_rgba8();
+        let pixels = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+        ctx.load_texture("photo", pixels, egui::TextureOptions::LINEAR)
+    });
+    ctx.data_mut(|d| d.insert_temp(id, made.clone()));
+    made
+}
+
+/// The picture if there is one, else the initials.
+pub fn avatar(p: &egui::Painter, center: Pos2, r: f32, name: &str, photo: Option<&str>) {
+    match photo.and_then(|u| texture(p.ctx(), u)) {
+        Some(t) => {
+            let rect = egui::Rect::from_center_size(center, egui::Vec2::splat(r * 2.0));
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            p.add(RectShape::filled(rect, egui::CornerRadius::same(r as u8), Color32::WHITE).with_texture(t.id(), uv));
+        }
+        None => style::avatar(p, center, r, name),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_picture_is_shrunk_to_a_small_square_and_read_back() {
+        let mut big = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(900, 400).write_to(&mut big, image::ImageFormat::Jpeg).unwrap();
+        let url = super::shrink(big.get_ref()).unwrap();
+        assert!(url.starts_with("data:image/png;base64,") && url.len() < 200_000);
+        let back = image::load_from_memory(&super::bytes_of(&url).unwrap()).unwrap();
+        assert_eq!((back.width(), back.height()), (160, 160));
+        assert!(super::shrink(b"not a picture").is_none());
+        for n in 0..5 {
+            let data: Vec<u8> = (0..n).collect();
+            assert_eq!(super::bytes_of(&crate::view::data_url(&data)).unwrap(), data);
+        }
+    }
+}

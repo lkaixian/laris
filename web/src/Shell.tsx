@@ -336,7 +336,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
           </header>
           {MOCK && <div role="region" aria-label="Sample data notice" className="sticky top-0 z-20 glass-pane flex min-h-7 items-center justify-center px-4 text-center text-xs text-warn md:top-14">SAMPLE data. Mock mode is on: nothing here is real and nothing is saved to a server.</div>}
           {banner}
-          <main id="main" tabIndex={-1} key={role} className="mx-auto w-full max-w-[1280px] px-4 py-6 md:px-6 xl:px-8">{route === 'home' ? children : <div className="glass-stage">{children}</div>}</main>
+          <main id="main" data-shell tabIndex={-1} key={role} className="mx-auto w-full max-w-[1280px] px-4 py-6 md:px-6 xl:px-8">{route === 'home' ? children : <div className="glass-stage">{children}</div>}</main>
         </div>
       </div>
 

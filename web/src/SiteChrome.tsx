@@ -73,7 +73,7 @@ export function SiteHeader({ dark, setDark, items, active, onNav }: { dark: bool
 export function SiteFooter({ dark }: { dark: boolean }) {
   useLang()
   return (
-    <footer className="border-t border-hairline">
+    <footer className="border-t border-hairline bg-surface">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-muted">
         <a href="#/welcome" aria-label="LARIS" className="inline-flex min-h-11 items-center"><Brand dark={dark} /></a>
         <p>{t(C.foot)}</p>

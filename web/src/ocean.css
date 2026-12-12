@@ -361,3 +361,6 @@ select option, select optgroup { color: #121417; background-color: #ffffff; }
   #main button:not(.oc-bar):not([role="switch"]):not([role="checkbox"]), #main select { min-height: 40px; }
   #main button[aria-label]:not(.btn) { min-width: 40px; }
 }
+
+/* Public pages write text straight on the page panel, so in light mode the panel is nearly solid. The signed-in app keeps the clear glass. */
+:root[data-theme="light"]:not([data-glass="smoke"]) #main:not([data-shell]) { background: rgb(255 255 255 / 0.86) !important; }

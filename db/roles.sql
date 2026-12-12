@@ -15,3 +15,7 @@ REVOKE TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA public FROM laris_a
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO laris_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO laris_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON contract_events FROM laris_app;  -- the contract history is append-only
+-- Readiness snapshots are never edited by the app: only readiness_snapshot_put() (SECURITY DEFINER) writes them.
+DO $$ BEGIN
+  IF to_regclass('readiness_snapshots') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON readiness_snapshots FROM laris_app; END IF;
+END $$;

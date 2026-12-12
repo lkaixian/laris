@@ -6,6 +6,7 @@ import { LinkCard } from './PortalCards'
 import { EsgCard } from './Esg'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
+import { linePoints, since, type Snap } from './readinessHistory'
 import type { Text } from './i18n'
 
 // JS-SEZ readiness (src/readiness.py): the server applies fixed rules to the business's records; this page only words them. No AI.
@@ -22,6 +23,13 @@ const S = {
   profileHint: { en: 'A read-only page in English you can send to a Singapore or JS-SEZ buyer. It never shows costs, prices or customer names. Copy the link and send it yourself; it is shown once.', ms: 'Halaman baca sahaja dalam bahasa Inggeris untuk dihantar kepada pembeli Singapura atau JS-SEZ. Kos, harga dan nama pelanggan tidak ditunjukkan. Salin pautan dan hantar sendiri; ia ditunjukkan sekali.' },
   about: { en: 'What your business does, in English', ms: 'Perniagaan anda buat apa, dalam bahasa Inggeris' }, save: { en: 'Save', ms: 'Simpan' }, saved: { en: 'Saved', ms: 'Disimpan' },
   demo: { en: 'Not available in the demo.', ms: 'Tidak tersedia dalam demo.' },
+  hist: { en: 'Your score over time', ms: 'Skor anda dari semasa ke semasa' },
+  histHint: { en: 'One snapshot a week, kept as saved. Nothing is edited afterwards.', ms: 'Satu rekod seminggu, disimpan seperti asal. Tiada yang diubah kemudian.' },
+  snap: { en: 'Save snapshot now', ms: 'Simpan rekod sekarang' }, snapDone: { en: 'Snapshot saved for this week', ms: 'Rekod minggu ini disimpan' },
+  none: { en: 'No snapshot yet. The first one is saved this week, or save one now.', ms: 'Belum ada rekod. Yang pertama disimpan minggu ini, atau simpan sekarang.' },
+  sinceHead: { en: 'Since you started', ms: 'Sejak anda bermula' }, score: { en: 'Readiness score', ms: 'Skor kesediaan' },
+  quote: { en: 'Quote turnaround', ms: 'Masa siapkan sebut harga' }, onTime: { en: 'On-time delivery', ms: 'Penghantaran tepat masa' },
+  week: { en: 'Week of', ms: 'Minggu' }, noFig: { en: 'no records', ms: 'tiada rekod' },
 } satisfies Record<string, Text>
 
 const hours = (m: number) => m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`
@@ -53,6 +61,45 @@ const ITEMS: Record<string, Item> = {
     source: d => d.rate ? { en: `1 SGD = RM ${Number(d.rate)}, your own rate`, ms: `1 SGD = RM ${Number(d.rate)}, kadar anda sendiri` } : { en: 'No SGD rate set', ms: 'Kadar SGD belum ditetapkan' } },
 }
 
+const W = 520, H = 140
+
+// The weekly snapshots (src/snapshots.py): a line of the score and the first-against-latest figures. Plain SVG, no chart library.
+function History() {
+  useLang()
+  const s = useFetch<Snap[]>('/insights/readiness/history')
+  const toast = useToast()
+  const rows = s.data ?? []
+  const pts = linePoints(rows, W, H)
+  const d = since(rows)
+  const fig = (a: number | null, f: (v: number) => string) => a == null ? t(S.noFig) : f(a)
+  const mins = (v: number) => hours(v), pct = (v: number) => `${v}%`
+  const save = () => void api('POST', '/insights/readiness/snapshot').then(() => { toast(t(S.snapDone)); s.reload() }, x => toast.error(msg(x)))
+  return (
+    <section className="card mb-3 grid gap-2" aria-labelledby="hist-h">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="hist-h" className="text-md font-semibold">{t(S.hist)}</h2>
+        <button type="button" className="btn" onClick={save}>{t(S.snap)}</button>
+      </div>
+      <p className="text-sm text-muted">{t(S.histHint)}</p>
+      {rows.length === 0 ? <p className="text-sm">{t(S.none)}</p> : <>
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-xl" role="img"
+             aria-label={`${t(S.score)}: ${rows.map(r => `${t(S.week)} ${r.week_of} ${r.score}%`).join(', ')}`}>
+          {[0, 50, 100].map(v => <g key={v}><line x1="0" x2={W} y1={H - 6 - (v / 100) * (H - 12)} y2={H - 6 - (v / 100) * (H - 12)} stroke="var(--soft)" strokeWidth="1" />
+            <text x="2" y={H - 8 - (v / 100) * (H - 12)} fontSize="10" fill="var(--muted)">{v}</text></g>)}
+          {pts.length > 1 && <polyline points={pts.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />}
+          {pts.map((p, i) => <circle key={rows[i].week_of} cx={p.x} cy={p.y} r="3.5" fill="var(--accent)"><title>{`${rows[i].week_of}: ${rows[i].score}%`}</title></circle>)}
+        </svg>
+        {d && <div className="grid gap-1 text-sm">
+          <h3 className="font-semibold">{t(S.sinceHead)}</h3>
+          <p>{t(S.score)}: <b className="tabular-nums">{d.first.score}% → {d.last.score}%</b></p>
+          <p>{t(S.quote)}: <b>{fig(d.first.median_quote_minutes, mins)} → {fig(d.last.median_quote_minutes, mins)}</b></p>
+          <p>{t(S.onTime)}: <b>{fig(d.first.on_time_pct, pct)} → {fig(d.last.on_time_pct, pct)}</b></p>
+        </div>}
+      </>}
+    </section>
+  )
+}
+
 function About() {
   useLang()
   const s = useFetch<{ about: string | null }>('/settings/buyer-link')
@@ -75,6 +122,7 @@ export function ReadinessView() {
       <PageHeader title={t(S.title)} description={t(S.desc)} />
       {MOCK ? <p className="card text-muted">{t(S.demo)}</p> : <Async s={s}>{s.data && <>
         <p className="card mb-3 text-3xl font-semibold tabular-nums">{s.data.score}% <span className="text-base font-normal text-muted">{s.data.done}/{s.data.total} {t(S.ready)}</span></p>
+        <History />
         <ul className="grid gap-3">
           {s.data.checks.map(c => {
             const it = ITEMS[c.key]

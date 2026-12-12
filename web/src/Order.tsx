@@ -185,7 +185,9 @@ function CreditForm({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
   )
 }
 
-function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; run: Run; busy: boolean; onLink: (id: string, url: string) => void }) {
+type Link = { url: string; qr?: string }
+
+function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; run: Run; busy: boolean; onLink: (id: string, link: Link) => void }) {
   const ok = (k: string) => owner || can(k)
   const [pct, setPct] = useState(c.job.quote_deposit_pct ? String(Number(c.job.quote_deposit_pct)) : '50')  // 50 = the server's default when nothing is agreed (DEFAULT_DEPOSIT_PCT)
   const [due, setDue] = useState('')
@@ -194,7 +196,7 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
   const left = c.delivery.lines.some(l => Number(l.issued) < Number(l.ordered))
   const mkDo = (override?: string) => run(async () => {
     const d = await api<{ id: string; doc_no: string }>('POST', `/jobs/${c.job.id}/delivery-orders`, override ? { override_reason: override } : {})
-    try { onLink(d.id, (await api<{ url: string }>('POST', `/deal-docs/${d.id}/delivery-link?send=1`)).url) } catch { /* no public address yet: the delivery panel offers the link again */ }
+    try { onLink(d.id, await api<Link>('POST', `/deal-docs/${d.id}/delivery-link?send=1`)) } catch { /* no public address yet: the delivery panel offers the link again */ }
     return `${TT('delivery_order')} ${d.doc_no}`
   })
   const title = c.stage === 'paid' ? '' : c.stage === 'awaiting_deposit' ? TT(hasPf ? 'payDep' : 'issuePf') : c.stage === 'awaiting_payment' ? TT('payBal') : c.stage === 'in_production' ? (left ? TT('mkDo') : '') : TT('mkInv')
@@ -224,11 +226,11 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
   return <section aria-label={TT('next')} className="card mb-4 grid gap-3" data-guide="deals-actions"><h2 className="text-lg font-semibold">{TT('next')}</h2>{title && <p className="font-semibold">{title}</p>}{body}</section>
 }
 
-function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; run: Run; links: Record<string, string>; onLink: (id: string, url: string) => void }) {
+function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; run: Run; links: Record<string, Link>; onLink: (id: string, link: Link) => void }) {
   const toast = useToast()
   const ok = owner || can('issue_delivery')
   if (!c.delivery_orders.length) return null
-  const get = (id: string, send = false) => run(async () => { const r = await api<{ url: string; sent?: Sent }>('POST', `/deal-docs/${id}/delivery-link${send ? '?send=1' : ''}`); onLink(id, r.url); return send && r.sent ? (r.sent.status === 'sent' ? t(D.done) : (r.sent.detail ?? t(D.failed))) : TT('link') })
+  const get = (id: string, send = false) => run(async () => { const r = await api<Link & { sent?: Sent }>('POST', `/deal-docs/${id}/delivery-link${send ? '?send=1' : ''}`); onLink(id, r); return send && r.sent ? (r.sent.status === 'sent' ? t(D.done) : (r.sent.detail ?? t(D.failed))) : TT('link') })
   return (
     <section aria-label={TT('dels')} className="card mb-4 grid gap-3"><h2 className="text-lg font-semibold">{TT('dels')}</h2>
       <ul className="grid gap-3">{c.delivery_orders.filter(d => d.status !== 'void').map(d => (
@@ -243,8 +245,10 @@ function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; 
             <button className="btn" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button>
           </div>
           {links[d.id] && <div className="grid gap-1"><label className="grid gap-1 text-sm"><span>{TT('linkL')}</span>
-            <input className="input" readOnly value={links[d.id]} onFocus={e => e.currentTarget.select()} /></label>
-            <div><button className="btn" onClick={() => { void navigator.clipboard?.writeText(links[d.id]).then(() => toast(TT('copied')), () => toast(links[d.id])) }}>{TT('copy')}</button></div></div>}
+            <input className="input" readOnly value={links[d.id].url} onFocus={e => e.currentTarget.select()} /></label>
+            <div><button className="btn" onClick={() => { void navigator.clipboard?.writeText(links[d.id].url).then(() => toast(TT('copied')), () => toast(links[d.id].url)) }}>{TT('copy')}</button></div>
+            {links[d.id].qr && <img className="size-48 rounded-ui bg-white p-1" alt={t(D.scan)} src={`data:image/svg+xml,${encodeURIComponent(links[d.id].qr!)}`} />}
+            {links[d.id].qr && <p className="text-sm text-muted">{t(D.scan)}</p>}</div>}
         </li>))}</ul>
     </section>
   )
@@ -266,6 +270,7 @@ const D = {
   stripeOff: { en: 'Stripe is not connected, so there is no online payment link yet.', ms: 'Stripe belum disambung, jadi belum ada pautan bayaran dalam talian.', zh: '尚未连接 Stripe，所以还没有在线付款链接。', ta: 'Stripe இணைக்கப்படவில்லை.' },
   connect: { en: 'Connect Stripe', ms: 'Sambung Stripe', zh: '连接 Stripe', ta: 'Stripe ஐ இணை' },
   done: { en: 'Done.', ms: 'Siap.', zh: '完成。', ta: 'முடிந்தது.' },
+  scan: { en: 'The customer can scan this to check and sign.', ms: 'Pelanggan boleh imbas untuk semak dan tandatangan.', zh: '客户扫码即可查看并签收。', ta: 'வாடிக்கையாளர் இதை ஸ்கேன் செய்து சரிபார்த்துக் கையொப்பமிடலாம்.' },
 } satisfies Record<string, Text>
 
 function DepositCard({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
@@ -302,8 +307,8 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
   const list = useFetch<Linked[]>('/chain')
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  const [links, setLinks] = useState<Record<string, string>>({})  // a sign link is shown once, so it is kept here until the page is left
-  const onLink = (did: string, url: string) => setLinks(l => ({ ...l, [did]: url }))
+  const [links, setLinks] = useState<Record<string, Link>>({})  // a sign link is shown once, so it is kept here until the page is left
+  const onLink = (did: string, link: Link) => setLinks(l => ({ ...l, [did]: link }))
   const c = s.data
   const linked = (list.data ?? []).filter(d => d.job_id === id)
   const run: Run = async fn => {

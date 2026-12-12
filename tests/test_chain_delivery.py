@@ -61,7 +61,7 @@ def mk_do(e, job, **body):
 def link(e, doc, who=None):
     r = e.c.post(f"/api/deal-docs/{doc}/delivery-link", headers=who or e.O)
     assert r.status_code == 200, r.text
-    assert r.json()["url"].startswith("https://shop.test/#/d/")
+    assert r.json()["url"].startswith("https://shop.test/#/d/") and "<svg" in r.json()["qr"]
     return r.json()["url"].rsplit("/", 1)[1]
 
 

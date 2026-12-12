@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS chat_readiness_checks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants,
   bot_id bigint,  -- the business's own bot (tenant_telegram_bots.bot_id, the bot's public id); null = the LARIS bot
-  created_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT date_trunc('day', now()),
   lang text NOT NULL CHECK (lang IN ('en','ms')),
   answers jsonb NOT NULL CHECK (jsonb_typeof(answers) = 'object'),  -- question key -> yes | no | not_sure
   score smallint NOT NULL CHECK (score BETWEEN 0 AND 10),

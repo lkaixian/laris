@@ -176,3 +176,22 @@ def test_rate_limit_lets_a_whole_check_through(cc):
     e = cc  # the enquiry limit is 10 messages in 10 minutes; one check is 12
     assert "10 out of 10" in run(e, "en", ["yes"] * 10, None)[-1][0]
     assert "10 out of 10" in run(e, "en", ["yes"] * 10, None)[-1][0]
+
+
+def test_a_customer_is_never_held_in_a_check(cc, monkeypatch):
+    e = cc
+    e.say("/ready")
+    t0 = time.monotonic()
+    monkeypatch.setattr(chat_check.time, "monotonic", lambda: t0 + 1000)
+    e.say("need 50 boxes")  # not an answer: asked again, but the clock does not restart
+    monkeypatch.setattr(chat_check.time, "monotonic", lambda: t0 + chat_check.TTL + 1)
+    assert not chat_check._session(next(iter(chat_check._S)))  # 30 minutes after the start, no valid answer since
+    chat_check._S.clear()
+    e.say("/ready")
+    e.say("/start")  # /start leaves the check
+    assert not chat_check._S
+
+
+def test_only_the_day_of_a_check_is_stored(cc):
+    run(cc, "en", ["yes"] * 10, None)
+    assert cc.sql("select created_at = date_trunc('day', created_at) as day from chat_readiness_checks") == [{"day": True}]

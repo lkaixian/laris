@@ -101,16 +101,19 @@ def step(conn, tid, m) -> Reply | str | None:
         return None
     if s["last"] == m.external_id:
         return ""
-    s["t"], s["last"] = time.monotonic(), m.external_id
-    c, word, i = CHECK[s["lang"]], (m.text or "").strip().casefold() if not m.media_kind else "", len(s["answers"])
+    if m.media_kind or not m.text:  # a voice note or photo is no answer: leave the check, let the normal bot handle it
+        del _S[k]
+        return None
+    s["last"] = m.external_id  # the 30 minutes run from the last valid answer, so a customer who types something else is never held
+    c, word, i = CHECK[s["lang"]], m.text.strip().casefold(), len(s["answers"])
     if i < len(KEYS):  # only the three buttons of this check's language count; anything else asks the same question again
         v = {c["yes"].casefold(): "yes", c["no"].casefold(): "no", c["unsure"].casefold(): "not_sure"}.get(word)
         if v is None:
             return _ask(s["lang"], i, c["tap"] + "\n\n")
-        s["answers"][KEYS[i]] = v
+        s["answers"][KEYS[i]], s["t"] = v, time.monotonic()
         return _ask(s["lang"], i + 1) if i + 1 < len(KEYS) else _ask_district(s["lang"])
     pick = {c["d_" + d].casefold(): d for d in DISTRICTS} | {c["skip"].casefold(): None}
     if word not in pick:
         return _ask_district(s["lang"], c["tap_district"] + "\n\n")
-    del _S[k]
+    del _S[k]  # (a valid district also ends the check)
     return _finish(conn, tid, m, s, pick[word])

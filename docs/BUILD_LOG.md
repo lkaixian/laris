@@ -452,3 +452,4 @@ One line per completed step: date, what, evidence. The row ships in the same com
 | 441 | **Pricing**: Free card with a request button, Contact Us panel; **favicon** on the server pages; **light visuals** on weak computers unless chosen | web build and tests |
 | 442 | **Deployed 8ff0db9 to the Pi** (2026-12-13): feature switches, shop contact block, LARIS cloud (off), Free card, favicon, lighter visuals | CI green; /ready and public pages 200 |
 | 443 | **Plan finder** (#/start): a new owner answers four questions, gets a suggested plan they can change, hides unneeded parts, then buys, enters a key or looks read-only; migration 0021 | plan finder, permission and licence tests; web build |
+| 444 | **Deployed 5ef4fba to the Pi** (2026-12-13): plan finder, migration 0021 | CI green; /ready and public pages 200 |

@@ -31,8 +31,9 @@ SOURCES = {
 
 
 def retrieve(ctx: Ctx, q: str, k: int = 6) -> dict:
-    """-> {"passages": [{source, id, title, text, href}], "denied": [source names the caller may not search]}"""
-    out, denied = [], []
+    """-> {"passages": [{source, id, title, text, href}], "denied": [source names the caller may not search],
+           "truncated": [source names with more than SCAN rows, so only the newest SCAN were searched]}"""
+    out, denied, truncated = [], [], []
     for name, (perm, inner) in SOURCES.items():
         if perm and perm not in ctx.perms:
             denied.append(name)
@@ -40,6 +41,8 @@ def retrieve(ctx: Ctx, q: str, k: int = 6) -> dict:
         rows = ctx.conn.execute(f"""select id, title, body, href, ts_rank(v, query) rank
             from (select *, to_tsvector('simple', title || ' ' || coalesce(body, '')) v from ({inner}) s) x, websearch_to_tsquery('simple', %(q)s) query
             where v @@ query order by rank desc limit %(k)s""", {"t": ctx.tenant_id, "q": q, "k": k, "scan": SCAN}).fetchall()
+        if ctx.conn.execute(f"select count(*) n from ({inner}) s", {"t": ctx.tenant_id, "scan": SCAN + 1}).fetchone()["n"] > SCAN:
+            truncated.append(name)
         out += [{"source": name, "id": r["id"], "title": r["title"], "text": r["body"] or "", "href": r["href"], "rank": r["rank"]} for r in rows]
     out.sort(key=lambda p: -p["rank"])
-    return {"passages": [{k_: v for k_, v in p.items() if k_ != "rank"} for p in out[:k]], "denied": denied}
+    return {"passages": [{k_: v for k_, v in p.items() if k_ != "rank"} for p in out[:k]], "denied": denied, "truncated": truncated}

@@ -460,3 +460,4 @@ One line per completed step: date, what, evidence. The row ships in the same com
 | 449 | **Delete my business** (2026-12-13): owner deletes it under Account with password and a second code; erased 7 days later, cancellable | test_delete_business; permissions; web build |
 | 450 | **Deployed 1fbc662 to the Pi** (2026-12-13): legal pages in both languages, delete my business, menu rename; rollback image laris-app:pre-20261212-1932 | /ready, public pages, deletion API answers 401 signed out |
 | 451 | **Real screens on the homepage** (2026-12-13): 16 module tiles and 5 of the 6 loop steps show the app with demo data, click to enlarge | web build; desktop and phone widths checked in a browser |
+| 452 | **Homepage banner and button** (2026-12-13): the three buttons sit on one row; "Start free readiness check". Deployed with the screenshots (d5bb8e3) | web build; desktop and phone widths |

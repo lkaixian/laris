@@ -35,6 +35,9 @@ CREATE POLICY tenant_scope ON permits USING (laris_tenant_ok(tenant_id)) WITH CH
 -- The owner's daily Telegram briefing: off until switched on; the date stops a second one the same day.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS daily_briefing boolean NOT NULL DEFAULT false;
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS briefing_sent_on date;
+-- Which counts the briefing lists (null = all) and the owner's own line under the title.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS briefing_lines text[];
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS briefing_note text CHECK (length(briefing_note) <= 500);
 
 -- Automatic quote follow-ups: off until the owner switches them on, and only within the owner's limits.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS auto_followups boolean NOT NULL DEFAULT false;

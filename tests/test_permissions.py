@@ -15,6 +15,8 @@ from test_roles import member, role
 # Write routes a zero-permission user may call: the person's own account, public pages, and the read-only assistant.
 # Adding a route here is a security decision; every other write route must answer 403 to a zero-permission role.
 OPEN = {
+    ("POST", "/api/admin/cohorts"), ("POST", "/api/admin/cohorts/demo"), ("POST", "/api/admin/cohorts/{cid}/join-code"), ("POST", "/api/admin/cohorts/{cid}/partner-invites"),  # platform admin only: 404 for everyone else, tests/test_cohorts.py
+    ("POST", "/api/partner/login"), ("POST", "/api/partner/logout"), ("POST", "/api/partner/invite/preview"), ("POST", "/api/partner/invite/accept"),  # a partner's own token, no business role: tests/test_cohorts.py
     ("POST", "/api/login"), ("POST", "/api/logout"),
     ("POST", "/api/signup"), ("POST", "/api/signup/verify"), ("POST", "/api/signup/resend"), ("POST", "/api/signup/check"),
     ("POST", "/api/password/forgot"), ("POST", "/api/password/reset"),
@@ -190,6 +192,14 @@ REQ = {
     ("PUT", "/api/settings/ip-allowlist"): {"json": {"addresses": []}},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
+    ("POST", "/api/insights/readiness/snapshot"): {},
+    ("POST", "/api/einvoice/verify/self"): {},
+    ("PUT", "/api/gov/sst"): {"json": {"parity": 1}},
+    ("POST", "/api/contacts/{pid}/einvoice/verify"): {},
+    ("POST", "/api/settings/cohort/preview"): {"json": {"code": "ABCDE-FGHJK"}},
+    ("POST", "/api/settings/cohort/join"): {"json": {"code": "ABCDE-FGHJK", "show_name": False, "consent_version": "x"}},
+    ("POST", "/api/settings/cohort/name"): {"json": {"show_name": True}},
+    ("DELETE", "/api/settings/cohort"): {},
     ("POST", "/api/stock/items"): {"json": {"item_key": "x", "name": "x", "uom": "kg"}},
     ("PUT", "/api/stock/items/{item_id}"): {"json": {"name": "x"}},
     ("POST", "/api/stock/items/{item_id}/move"): {"json": {"action": "count", "qty": 1}},

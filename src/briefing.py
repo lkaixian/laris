@@ -12,6 +12,9 @@ LINES = {
            "待处理的跟进：{followups}", "30 天内到期的执照或许可证：{permits}"),
 }
 
+# one name per line after the title, in the order above
+KEYS = ("due_today", "late", "overdue", "waiting", "followups", "permits")
+
 
 def text(conn, tenant_id) -> str:
     from .api import receivables as api_receivables
@@ -24,5 +27,9 @@ def text(conn, tenant_id) -> str:
          "waiting": n("select count(*) as n from documents where tenant_id=%s and direction='out' and status in ('sent','read')"),
          "followups": n("select count(*) as n from followups f join documents d on d.id = f.document_id where d.tenant_id=%s and f.state in ('pending','drafted')"),
          "permits": n("select count(*) as n from permits where tenant_id=%s and expires_on <= %s", today + timedelta(days=30))}
-    lang = (conn.execute("select doc_language from tenants where id=%s", (tenant_id,)).fetchone() or {}).get("doc_language")
-    return "\n".join(LINES.get(lang, LINES["en"])).format(**v)
+    t = conn.execute("select doc_language, briefing_lines, briefing_note from tenants where id=%s", (tenant_id,)).fetchone() or {}
+    title, *lines = LINES.get(t.get("doc_language"), LINES["en"])
+    chosen = t.get("briefing_lines")
+    body = [line.format(**v) for key, line in zip(KEYS, lines) if chosen is None or key in chosen]
+    # the note is added as typed, never run through format()
+    return "\n".join([title.format(**v), *([t["briefing_note"]] if t.get("briefing_note") else []), *body])

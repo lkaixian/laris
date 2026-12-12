@@ -135,6 +135,14 @@ def permit_mail(name: str, expires_on, days_left: int) -> tuple[str, str, str]:
                  "You got this email because this licence or permit is listed in your LARIS settings.")
 
 
+def sst_mail(start, end, due, days_left: int) -> tuple[str, str, str]:
+    """(subject, text, html) reminding the owner that the SST return for a taxable period is due. LARIS files nothing: the worksheet is prepared for MySST."""
+    when = "is due today" if days_left == 0 else f"is due in {days_left} day{'s' if days_left != 1 else ''}"
+    what = f"Your SST return for {start} to {end} {when} ({due})"
+    return _mail(what, what, f"Prepare the worksheet in LARIS, then file on MySST.", [("p", f"{what}."), ("p", "Open Government in LARIS, prepare the SST worksheet for this period, and file the return on MySST yourself. Check the figures with your tax agent.")],
+                 "You got this email because your business is marked SST registered and you chose a taxable period in LARIS.")
+
+
 def license_mail(plan: str, seats: int, token: str) -> tuple[str, str, str]:
     """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
     b = base_url()

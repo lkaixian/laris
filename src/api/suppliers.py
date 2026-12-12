@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from .. import suppliers_engine as E
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, guarded, read_ctx, require_owner, require_perm, write_ctx
-from .routes import Transition, transition
+from .routes import Transition, logo_ok, transition
 
 r = APIRouter(prefix="/api")
 D = Decimal
@@ -146,7 +146,7 @@ def card(x: dict, status: str, spark: list) -> dict:
             "payment_days": x["payment_days"], "standing": x["standing"] or "normal", "on_time_pct": x["on_time_pct"],
             "price_stability_pct": x["price_stability_pct"], "response_hours": x["response_hours"], "distance_km": x["distance_km"],
             "reliability": round(rel, 1) if rel is not None else None, "avg_lead_days": x["avg_lead"], "min_moq": x["min_moq"],
-            "last_order_on": x["last_order_on"], "contract_status": status, "sparkline": spark}
+            "last_order_on": x["last_order_on"], "photo": x["photo"], "contract_status": status, "sparkline": spark}
 
 
 @r.get("/suppliers")
@@ -157,7 +157,7 @@ def suppliers(q: str = Query("", max_length=100), state: str | None = None, cate
               max_moq: float | None = Query(None, ge=0), payment_days: int | None = Query(None, ge=0), ctx: Ctx = Depends(read_ctx)):
     gate(ctx)
     rows = ctx.conn.execute("""select p.id, p.name, p.contact, sp.state, sp.categories, sp.certs, sp.payment_days, sp.standing, sp.on_time_pct, sp.price_stability_pct,
-                                      sp.response_hours, sp.distance_km, sp.last_order_on,
+                                      sp.response_hours, sp.distance_km, sp.last_order_on, sp.photo,
                                       (select round(avg(o.lead_days),1) from supplier_offers o where o.supplier_id=p.id) avg_lead,
                                       (select min(o.moq) from supplier_offers o where o.supplier_id=p.id) min_moq
                                from parties p left join supplier_profiles sp on sp.supplier_id=p.id
@@ -297,6 +297,7 @@ class ProfileIn(BaseModel, extra="forbid"):
     standing: str | None = Field(None, pattern="^(normal|preferred|blocked)$")
     on_time_pct: float | None = Field(None, ge=0, le=100)
     distance_km: float | None = Field(None, ge=0)
+    photo: str | None = None  # a data address; null removes it
 
 
 @r.put("/suppliers/{sid}/profile")
@@ -305,6 +306,8 @@ def put_profile(sid: UUID, body: ProfileIn, ctx: Ctx = Depends(write_ctx)):
     if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='supplier'", (sid, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "supplier not found")
     sets = body.model_dump(exclude_unset=True)
+    if sets.get("photo") is not None:
+        sets["photo"] = logo_ok(sets["photo"], 150_000, "picture")
     if "standing" in sets:
         was = ctx.conn.execute("select standing from supplier_profiles where supplier_id=%s for update", (sid,)).fetchone()
         if "blocked" in (sets["standing"], was and was["standing"]):

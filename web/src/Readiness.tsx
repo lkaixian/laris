@@ -6,6 +6,7 @@ import { LinkCard } from './PortalCards'
 import { EsgCard } from './Esg'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
+import { linePoints, since, type Snap } from './readinessHistory'
 import type { Text } from './i18n'
 
 // JS-SEZ readiness (src/readiness.py): the server applies fixed rules to the business's records; this page only words them. No AI.
@@ -22,6 +23,13 @@ const S = {
   profileHint: { en: 'A read-only page in English you can send to a Singapore or JS-SEZ buyer. It never shows costs, prices or customer names. Copy the link and send it yourself; it is shown once.', ms: 'Halaman baca sahaja dalam bahasa Inggeris untuk dihantar kepada pembeli Singapura atau JS-SEZ. Kos, harga dan nama pelanggan tidak ditunjukkan. Salin pautan dan hantar sendiri; ia ditunjukkan sekali.' },
   about: { en: 'What your business does, in English', ms: 'Perniagaan anda buat apa, dalam bahasa Inggeris' }, save: { en: 'Save', ms: 'Simpan' }, saved: { en: 'Saved', ms: 'Disimpan' },
   demo: { en: 'Not available in the demo.', ms: 'Tidak tersedia dalam demo.' },
+  hist: { en: 'Your score over time', ms: 'Skor anda dari semasa ke semasa' },
+  histHint: { en: 'One snapshot a week, kept as saved. Nothing is edited afterwards.', ms: 'Satu rekod seminggu, disimpan seperti asal. Tiada yang diubah kemudian.' },
+  snap: { en: 'Save snapshot now', ms: 'Simpan rekod sekarang' }, snapDone: { en: 'Snapshot saved for this week', ms: 'Rekod minggu ini disimpan' },
+  none: { en: 'No snapshot yet. The first one is saved this week, or save one now.', ms: 'Belum ada rekod. Yang pertama disimpan minggu ini, atau simpan sekarang.' },
+  sinceHead: { en: 'Since you started', ms: 'Sejak anda bermula' }, score: { en: 'Readiness score', ms: 'Skor kesediaan' },
+  quote: { en: 'Quote turnaround', ms: 'Masa siapkan sebut harga' }, onTime: { en: 'On-time delivery', ms: 'Penghantaran tepat masa' },
+  week: { en: 'Week of', ms: 'Minggu' }, noFig: { en: 'no records', ms: 'tiada rekod' },
 } satisfies Record<string, Text>
 
 const hours = (m: number) => m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`
@@ -31,8 +39,10 @@ const ITEMS: Record<string, Item> = {
     action: { en: 'Add your SST number (only if you must register)', ms: 'Tambah nombor SST anda (hanya jika anda wajib daftar)' }, href: '#/settings',
     source: d => d.number ? { en: `SST number ${d.number}`, ms: `Nombor SST ${d.number}` } : { en: 'Not marked as SST registered', ms: 'Tidak ditandakan sebagai berdaftar SST' } },
   einvoice: { name: { en: 'E-invoice details', ms: 'Butiran e-invois' }, why: { en: 'Large buyers need suppliers whose invoices can go through MyInvois.', ms: 'Pembeli besar memerlukan pembekal yang invoisnya boleh melalui MyInvois.' },
-    action: { en: 'Fill in the e-invoice settings', ms: 'Isi tetapan e-invois' }, href: '#/settings',
-    source: d => d.missing.length ? { en: `Missing: ${d.missing.join(', ')}`, ms: `Tiada: ${d.missing.join(', ')}` } : { en: 'TIN, MSIC, state and postcode are filled in. Sending to LHDN needs your own credentials.', ms: 'TIN, MSIC, negeri dan poskod sudah diisi. Penghantaran ke LHDN memerlukan kelayakan anda sendiri.' } },
+    action: { en: 'Fill in the e-invoice settings, then check your TIN with LHDN', ms: 'Isi tetapan e-invois, kemudian semak TIN anda dengan LHDN' }, href: '#/settings/business',
+    source: d => d.missing.length ? { en: `Missing: ${d.missing.join(', ')}`, ms: `Tiada: ${d.missing.join(', ')}` }
+      : d.reason === 'not_verified' ? { en: 'Not verified with LHDN. Your TIN and SSM number are filled in; press "Check with LHDN" next to your TIN. A check counts for 180 days, and only one made against LHDN production.', ms: 'Belum disahkan dengan LHDN. TIN dan nombor SSM sudah diisi; tekan "Semak dengan LHDN" di sebelah TIN anda. Satu semakan sah selama 180 hari, dan hanya yang dibuat pada persekitaran sebenar LHDN.' }
+      : { en: `TIN and SSM number verified with LHDN on ${d.verified_on}.`, ms: `TIN dan nombor SSM disahkan dengan LHDN pada ${d.verified_on}.` } },
   quote_speed: { name: { en: 'Quote turnaround', ms: 'Masa siapkan sebut harga' }, why: { en: 'A buyer comparing suppliers often takes the first complete quote.', ms: 'Pembeli yang membandingkan pembekal selalunya mengambil sebut harga lengkap yang pertama.' },
     action: { en: 'Answer open enquiries', ms: 'Jawab pertanyaan yang belum dijawab' }, href: '#/inbox',
     source: (d, days) => d.median_minutes == null ? { en: `No quote sent from an enquiry in ${days} days`, ms: `Tiada sebut harga daripada pertanyaan dalam ${days} hari` } : { en: `Median ${hours(d.median_minutes)} over ${d.quotes} quotes in ${days} days (target: within 24 h)`, ms: `Median ${hours(d.median_minutes)} bagi ${d.quotes} sebut harga dalam ${days} hari (sasaran: dalam 24 jam)` } },
@@ -51,6 +61,45 @@ const ITEMS: Record<string, Item> = {
   sgd: { name: { en: 'Quoting in SGD', ms: 'Sebut harga dalam SGD' }, why: { en: 'Singapore buyers compare prices in their own currency.', ms: 'Pembeli Singapura membandingkan harga dalam mata wang mereka.' },
     action: { en: 'Set SGD and your exchange rate', ms: 'Tetapkan SGD dan kadar pertukaran anda' }, href: '#/settings',
     source: d => d.rate ? { en: `1 SGD = RM ${Number(d.rate)}, your own rate`, ms: `1 SGD = RM ${Number(d.rate)}, kadar anda sendiri` } : { en: 'No SGD rate set', ms: 'Kadar SGD belum ditetapkan' } },
+}
+
+const W = 520, H = 140
+
+// The weekly snapshots (src/snapshots.py): a line of the score and the first-against-latest figures. Plain SVG, no chart library.
+function History() {
+  useLang()
+  const s = useFetch<Snap[]>('/insights/readiness/history')
+  const toast = useToast()
+  const rows = s.data ?? []
+  const pts = linePoints(rows, W, H)
+  const d = since(rows)
+  const fig = (a: number | null, f: (v: number) => string) => a == null ? t(S.noFig) : f(a)
+  const mins = (v: number) => hours(v), pct = (v: number) => `${v}%`
+  const save = () => void api('POST', '/insights/readiness/snapshot').then(() => { toast(t(S.snapDone)); s.reload() }, x => toast.error(msg(x)))
+  return (
+    <section className="card mb-3 grid gap-2" aria-labelledby="hist-h">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="hist-h" className="text-md font-semibold">{t(S.hist)}</h2>
+        <button type="button" className="btn" onClick={save}>{t(S.snap)}</button>
+      </div>
+      <p className="text-sm text-muted">{t(S.histHint)}</p>
+      {rows.length === 0 ? <p className="text-sm">{t(S.none)}</p> : <>
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-xl" role="img"
+             aria-label={`${t(S.score)}: ${rows.map(r => `${t(S.week)} ${r.week_of} ${r.score}%`).join(', ')}`}>
+          {[0, 50, 100].map(v => <g key={v}><line x1="0" x2={W} y1={H - 6 - (v / 100) * (H - 12)} y2={H - 6 - (v / 100) * (H - 12)} stroke="var(--soft)" strokeWidth="1" />
+            <text x="2" y={H - 8 - (v / 100) * (H - 12)} fontSize="10" fill="var(--muted)">{v}</text></g>)}
+          {pts.length > 1 && <polyline points={pts.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />}
+          {pts.map((p, i) => <circle key={rows[i].week_of} cx={p.x} cy={p.y} r="3.5" fill="var(--accent)"><title>{`${rows[i].week_of}: ${rows[i].score}%`}</title></circle>)}
+        </svg>
+        {d && <div className="grid gap-1 text-sm">
+          <h3 className="font-semibold">{t(S.sinceHead)}</h3>
+          <p>{t(S.score)}: <b className="tabular-nums">{d.first.score}% → {d.last.score}%</b></p>
+          <p>{t(S.quote)}: <b>{fig(d.first.median_quote_minutes, mins)} → {fig(d.last.median_quote_minutes, mins)}</b></p>
+          <p>{t(S.onTime)}: <b>{fig(d.first.on_time_pct, pct)} → {fig(d.last.on_time_pct, pct)}</b></p>
+        </div>}
+      </>}
+    </section>
+  )
 }
 
 function About() {
@@ -75,6 +124,7 @@ export function ReadinessView() {
       <PageHeader title={t(S.title)} description={t(S.desc)} />
       {MOCK ? <p className="card text-muted">{t(S.demo)}</p> : <Async s={s}>{s.data && <>
         <p className="card mb-3 text-3xl font-semibold tabular-nums">{s.data.score}% <span className="text-base font-normal text-muted">{s.data.done}/{s.data.total} {t(S.ready)}</span></p>
+        <History />
         <ul className="grid gap-3">
           {s.data.checks.map(c => {
             const it = ITEMS[c.key]

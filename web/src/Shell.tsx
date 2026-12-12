@@ -56,6 +56,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Sales', items: [
     { key: 'readiness', label: 'JS-SEZ readiness', icon: 'check' },
+    { key: 'government', label: 'Government', icon: 'check' },
     { key: 'customers', label: 'Customers', icon: 'contacts' },
     { key: 'tracker', label: 'Quotes and documents', icon: 'tracker' },
     { key: 'followups', label: 'Follow-ups', icon: 'clock' },

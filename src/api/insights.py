@@ -7,10 +7,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from .. import insights, pipeline, readiness
+from .. import insights, pipeline, readiness, snapshots
 from ..errors import ApiError
 from . import receivables
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .revenue import ORDERS
 
 r = APIRouter(prefix="/api")
@@ -86,6 +86,28 @@ def get_readiness(ctx: Ctx = Depends(read_ctx)):
     """JS-SEZ readiness: fixed rules over the business's own records (src/readiness.py). Owner only."""
     require_owner(ctx)
     return reply(ctx, readiness.checks(readiness.facts(ctx.conn, ctx.tenant_id, pipeline.today_my())))
+
+
+SNAP = "week_of, taken_on, score, done, total, checks, median_quote_minutes, on_time_pct, chain_pct"
+
+
+@r.get("/insights/readiness/history")
+def readiness_history(ctx: Ctx = Depends(read_ctx)):
+    """The saved weekly snapshots, oldest first (two years at most). Owner only."""
+    require_owner(ctx)
+    return reply(ctx, ctx.conn.execute(f"select {SNAP} from (select {SNAP} from readiness_snapshots where tenant_id=%s order by week_of desc limit 104) x order by week_of",
+                                       (ctx.tenant_id,)).fetchall())
+
+
+@r.post("/insights/readiness/snapshot", status_code=201)
+def save_snapshot(ctx: Ctx = Depends(write_ctx)):
+    """Save a snapshot now. It replaces this week's snapshot, never an older one."""
+    require_owner(ctx)
+    throttle(f"snapshot:{ctx.tenant_id}", 20, 3600, "Too many snapshots in an hour. Try again later.")
+    today = pipeline.today_my()
+    snapshots.put(ctx.conn, ctx.tenant_id, today)
+    audit(ctx, "readiness_snapshots", ctx.tenant_id, "readiness snapshot saved")
+    return reply(ctx, ctx.conn.execute(f"select {SNAP} from readiness_snapshots where tenant_id=%s and week_of=%s", (ctx.tenant_id, snapshots.week_of(today))).fetchone(), 201)
 
 
 @r.get("/insights/health")

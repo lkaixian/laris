@@ -62,6 +62,12 @@ class SwitchIn(BaseModel, extra="forbid"):
     enabled: bool
 
 
+class BriefingIn(SwitchIn):
+    # left out = unchanged; null or empty = none
+    lines: list[Literal["due_today", "late", "overdue", "waiting", "followups", "permits"]] | None = None
+    note: str | None = Field(None, max_length=500)
+
+
 def briefing_chats(conn, tenant_id) -> list[str]:
     """The Telegram chats of the active owners who linked their account to the LARIS helper bot."""
     rows = conn.execute("select channel_handle from users where tenant_id=%s and active and role='owner' and channel_handle like 'tg:%%'", (tenant_id,)).fetchall()
@@ -71,15 +77,21 @@ def briefing_chats(conn, tenant_id) -> list[str]:
 @r.get("/settings/briefing")
 def get_briefing(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
-    on = ctx.conn.execute("select daily_briefing from tenants where id=%s", (ctx.tenant_id,)).fetchone()["daily_briefing"]
-    return reply(ctx, {"enabled": on, "linked": bool(briefing_chats(ctx.conn, ctx.tenant_id)), "preview": briefing.text(ctx.conn, ctx.tenant_id)})
+    t = ctx.conn.execute("select daily_briefing, briefing_lines, briefing_note from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    lines = list(briefing.KEYS) if t["briefing_lines"] is None else t["briefing_lines"]
+    return reply(ctx, {"enabled": t["daily_briefing"], "linked": bool(briefing_chats(ctx.conn, ctx.tenant_id)), "lines": lines,
+                       "note": t["briefing_note"] or "", "preview": briefing.text(ctx.conn, ctx.tenant_id)})
 
 
 @r.put("/settings/briefing")
-def put_briefing(body: SwitchIn, ctx: Ctx = Depends(write_ctx)):
-    """Turn the daily Telegram briefing to the owner on or off. Off by default."""
+def put_briefing(body: BriefingIn, ctx: Ctx = Depends(write_ctx)):
+    """The daily Telegram briefing to the owner: on or off (off by default), which counts it lists, and the owner's own line."""
     require_owner(ctx)
     ctx.conn.execute("update tenants set daily_briefing=%s where id=%s", (body.enabled, ctx.tenant_id))
+    if "lines" in body.model_fields_set:
+        ctx.conn.execute("update tenants set briefing_lines=%s where id=%s", (body.lines or [], ctx.tenant_id))
+    if "note" in body.model_fields_set:
+        ctx.conn.execute("update tenants set briefing_note=%s where id=%s", ((body.note or "").strip() or None, ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, f"daily briefing turned {'on' if body.enabled else 'off'}")
     return reply(ctx, {"enabled": body.enabled})
 

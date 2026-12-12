@@ -1,7 +1,7 @@
 // Run: node tests/roles_check.mjs  (db/roles.sql: the app role cannot weaken audit or guards)
 import {PGlite} from '@electric-sql/pglite';import fs from 'fs';
 const db=new PGlite(),rd=f=>fs.readFileSync(new URL('../db/'+f,import.meta.url),'utf8');
-for(const f of ['schema.sql','transitions.sql','functions.sql','views.sql','rls.sql','rfq.sql','listings.sql','catalog_tiers.sql','rbac.sql','signup.sql','multi.sql','invites.sql','channels.sql','quotes.sql','jobs.sql','jobs_manual.sql','track.sql','accept.sql','chain.sql','delivery.sql','deals.sql','revenue.sql','receivables.sql','payments_my.sql','einvoice.sql','doc_templates.sql','license.sql','seed_made_to_order.sql','suppliers.sql','wave2.sql','wave3.sql','batch_b.sql','batch_c.sql','batch_d.sql','batch_e.sql','status.sql','jssez.sql','roles.sql'])await db.exec(rd(f));
+for(const f of ['schema.sql','transitions.sql','functions.sql','views.sql','rls.sql','rfq.sql','listings.sql','catalog_tiers.sql','rbac.sql','signup.sql','multi.sql','invites.sql','channels.sql','quotes.sql','jobs.sql','jobs_manual.sql','track.sql','accept.sql','chain.sql','delivery.sql','deals.sql','revenue.sql','receivables.sql','payments_my.sql','einvoice.sql','doc_templates.sql','license.sql','seed_made_to_order.sql','suppliers.sql','wave2.sql','wave3.sql','batch_b.sql','batch_c.sql','batch_d.sql','batch_e.sql','status.sql','jssez.sql','migrations/0014_chat_readiness_checks.sql','migrations/0015_readiness_snapshots.sql','migrations/0016_cohorts.sql','migrations/0017_tin_checks.sql','roles.sql'])await db.exec(rd(f));
 let bad=0;const ok=(c,n)=>{console.log(c?'ok  ':'FAIL',n);if(!c)bad++};
 const refuses=async(n,s)=>{try{await db.exec(s);ok(false,n)}catch(e){ok(true,n+' -> '+e.message.slice(0,70))}};
 // a second tenant with one document and one cost, so isolation has something to hide
@@ -39,6 +39,8 @@ await refuses('a tenant cannot write a licence request into another tenant',`ins
 ok(await n("select count(*)::int c from invites")===1 && await n(`select count(*)::int c from invites where tenant_id='${b}'`)===0,'a tenant sees only its own invites');
 await refuses('a tenant cannot write a buyer link into another tenant',`insert into buyer_links(tenant_id,token_hash,expires_at) values ('${b}','zz',now()+interval '1 day')`);
 await refuses('a tenant cannot write an ESG entry into another tenant',`insert into esg_entries(tenant_id,month,kind,label,qty,unit) values ('${b}','2026-01-01','electricity','x',1,'kWh')`);
+await refuses('a tenant cannot write a chat readiness check into another tenant',`insert into chat_readiness_checks(tenant_id,lang,answers,score) values ('${b}','en','{}',0)`);
+await db.exec(`insert into chat_readiness_checks(tenant_id,lang,answers,score) values ('${o}','ms','{"sst":"no"}',3)`);
 await refuses('a tenant cannot write an invite into another tenant',`insert into invites(tenant_id,email,role_id,token_sha256) values ('${b}','z@x.com','${br}','zz')`);
 await refuses('an invite cannot carry another tenant role',`insert into invites(tenant_id,email,role_id,token_sha256) values ('${o}','z@x.com','${br}','zz')`);
 ok(await n("select count(*)::int c from jobs")===1 && await n(`select count(*)::int c from jobs where tenant_id='${b}'`)===0,'a tenant sees only its own jobs');
@@ -62,6 +64,7 @@ ok(await n(`select count(*)::int c from license_requests where tenant_id='${o}'`
 ok(await n(`select count(*)::int c from email_codes where tenant_id='${o}'`)===0 && await n("select count(*)::int c from email_codes")===1,'the other tenant cannot see the first tenant email codes');
 ok(await n(`select count(*)::int c from roles where tenant_id='${o}'`)===0,'the other tenant cannot see the first tenant roles');
 ok(await n(`select count(*)::int c from jobs where tenant_id='${o}'`)===0 && await n("select count(*)::int c from jobs")===1,'the other tenant cannot see the first tenant jobs');
+ok(await n("select count(*)::int c from chat_readiness_checks")===0,'the other tenant cannot see the first tenant chat readiness checks');
 ok(await n(`select count(*)::int c from invites where tenant_id='${o}'`)===0 && await n("select count(*)::int c from invites")===1,'the other tenant cannot see the first tenant invites');
 ok(await n(`select count(*)::int c from documents where tenant_id='${o}'`)===0,'the other tenant sees none of the first tenant documents');
 ok(await n("select count(*)::int c from document_lines")===0,'...nor their lines (child table follows the document)');

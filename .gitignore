@@ -27,3 +27,4 @@ backups/
 
 # local pitch material (deck, scripts, videos); not part of the repo
 pitch/
+desktop/dist/

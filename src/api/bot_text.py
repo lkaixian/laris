@@ -1,4 +1,4 @@
-"""The customer bot's fixed texts (English, Malay, Chinese and Tamil), the owner's bot settings and the reply type. Re-exported by webhooks.py."""
+"""The customer bot's fixed texts (English, Malay, Chinese and Tamil; the JS-SEZ readiness check in English and Malay), the owner's bot settings and the reply type. Re-exported by webhooks.py."""
 import os
 import re
 
@@ -105,6 +105,91 @@ T["ta"] = {**T["en"],
            "mydata": "எங்களிடம் உள்ள உங்கள் தரவின் நகல்.",
            "mydata_fail": "மன்னிக்கவும், உங்கள் தரவுக் கோப்பை அனுப்ப முடியவில்லை. பின்னர் முயலுங்கள் அல்லது வணிகத்தைத் தொடர்புகொள்ளுங்கள்."}
 T["ta"]["help"] = T["ta"]["welcome"]
+# The JS-SEZ readiness check (src/api/chat_check.py): English (/ready) and Malay (/siap) only, one language per check. q_<key> is the question with
+# one line on why buyers ask (the "why" lines follow web/src/Readiness.tsx); fix_<key> is the next step named when that key is a gap.
+CHECK = {"en": {"button": "Check JS-SEZ readiness",
+                "intro": "JS-SEZ readiness check: 10 quick questions on selling to big buyers in the Johor-Singapore Special Economic Zone. "
+                         "Tap Yes, No or Not sure. No account needed, and your name and number are not kept with your answers. Send /forget to stop.",
+                "n": "Question {n} of {total}", "yes": "Yes", "no": "No", "unsure": "Not sure", "tap": "Please tap Yes, No or Not sure.",
+                "q_sst": "Is your SST in order: registered with an SST number, or you have checked that you do not need to register?\n"
+                         "Why buyers ask: they check that your tax documents are correct before they add you as a supplier.",
+                "q_einvoice": "Do you have your e-invoice details ready: tax number (TIN), business activity code (MSIC), state and postcode?\n"
+                              "Why buyers ask: large buyers need suppliers whose invoices can go through MyInvois.",
+                "q_quote_speed": "Do you usually send a written quote within one day of being asked?\n"
+                                 "Why buyers ask: a buyer comparing suppliers often takes the first complete quote.",
+                "q_on_time": "Do you write down the promised delivery date of each order, and deliver on time at least 9 times out of 10?\n"
+                             "Why buyers ask: a delivery record is one of the first things a supply-chain team asks for.",
+                "q_chain": "For every order, do you give a delivery order, an invoice and a receipt?\n"
+                           "Why buyers ask: they check the paper trail from quote and order to delivery order, invoice and receipt.",
+                "q_terms": "Do your quotes state your payment terms in writing, for example 30 days or a 50% deposit?\n"
+                           "Why buyers ask: they need your terms in writing before they raise a purchase order.",
+                "q_pdpa": "Have you named one person who handles personal data, with an email or phone number?\n"
+                          "Why buyers ask: multinationals ask who handles personal data.",
+                "q_waste": "Do you write down your waste or electricity use every month?\n"
+                           "Why buyers ask: buyers with ESG reporting ask suppliers for basic waste and energy figures.",
+                "q_sgd": "Can you give a quote in Singapore dollars (SGD) and say which exchange rate you used?\n"
+                         "Why buyers ask: Singapore buyers compare prices in their own currency.",
+                "q_docs": "Do you have the documents buyers ask for: SSM registration, a bank letter and business insurance?\n"
+                          "Why buyers ask: they need them to register you as a supplier.",
+                "fix_sst": "SST: check whether you must register (MySST portal); if you must, register and print your SST number on quotes and invoices.",
+                "fix_einvoice": "E-invoice details: get your TIN from MyTax and your MSIC code from your SSM details, and keep them with your state and postcode.",
+                "fix_quote_speed": "Quote speed: keep a price list for your usual jobs so you can send a written quote the same day.",
+                "fix_on_time": "On-time delivery: write the promised date on every order and tick it off when delivered, so you can show your record.",
+                "fix_chain": "Paperwork: issue a delivery order, an invoice and a receipt for every order, numbered in sequence.",
+                "fix_terms": "Payment terms: add one line to every quote, for example \"50% deposit, balance 30 days after delivery\".",
+                "fix_pdpa": "Data protection contact: name one person (it can be you) and put their email or phone on your quotes.",
+                "fix_waste": "Waste and energy: each month, note your electricity use (kWh) from the bill and roughly how much material you threw away.",
+                "fix_sgd": "Quoting in SGD: pick an exchange rate, write it and its date on the quote, and show SGD beside the ringgit price.",
+                "fix_docs": "Supplier documents: keep a current SSM printout, a bank confirmation letter and your insurance certificate in one folder, ready to send.",
+                "district": "Last question, and optional: which district is your business in?", "tap_district": "Please tap a district, or Skip.",
+                "d_johor_bahru": "Johor Bahru", "d_kulai": "Kulai", "d_pontian": "Pontian", "d_kota_tinggi": "Kota Tinggi", "d_batu_pahat": "Batu Pahat",
+                "d_muar": "Muar", "d_other": "Other", "skip": "Skip",
+                "score": "Your JS-SEZ readiness: {score} out of {total}.", "gaps": "The most important gaps to fix first:",
+                "none": "You answered Yes to every question. Keep the documents ready to show a buyer.",
+                "signup": "LARIS can check these from your real quotes, orders and invoices. Free to start: {url}\nThis is a self-check, not a certification.",
+                "dropped": "Your unfinished readiness check was discarded."},
+         "ms": {"button": "Semak kesediaan JS-SEZ",
+                "intro": "Semakan kesediaan JS-SEZ: 10 soalan ringkas tentang menjual kepada pembeli besar di Zon Ekonomi Khas Johor-Singapura. "
+                         "Tekan Ya, Tidak atau Tidak pasti. Tiada akaun diperlukan, dan nama serta nombor anda tidak disimpan bersama jawapan anda. Hantar /forget untuk berhenti.",
+                "n": "Soalan {n} daripada {total}", "yes": "Ya", "no": "Tidak", "unsure": "Tidak pasti", "tap": "Sila tekan Ya, Tidak atau Tidak pasti.",
+                "q_sst": "Adakah SST anda teratur: berdaftar dengan nombor SST, atau anda sudah semak bahawa anda tidak perlu mendaftar?\n"
+                         "Kenapa pembeli tanya: mereka menyemak dokumen cukai anda betul sebelum menerima anda sebagai pembekal.",
+                "q_einvoice": "Adakah butiran e-invois anda sedia: nombor cukai (TIN), kod aktiviti perniagaan (MSIC), negeri dan poskod?\n"
+                              "Kenapa pembeli tanya: pembeli besar memerlukan pembekal yang invoisnya boleh melalui MyInvois.",
+                "q_quote_speed": "Adakah anda biasanya menghantar sebut harga bertulis dalam masa satu hari selepas diminta?\n"
+                                 "Kenapa pembeli tanya: pembeli yang membandingkan pembekal selalunya mengambil sebut harga lengkap yang pertama.",
+                "q_on_time": "Adakah anda mencatat tarikh hantar yang dijanjikan bagi setiap pesanan, dan menghantar tepat masa sekurang-kurangnya 9 daripada 10 kali?\n"
+                             "Kenapa pembeli tanya: rekod penghantaran antara perkara pertama yang ditanya pasukan rantaian bekalan.",
+                "q_chain": "Bagi setiap pesanan, adakah anda memberi nota hantar, invois dan resit?\n"
+                           "Kenapa pembeli tanya: mereka menyemak jejak dokumen daripada sebut harga dan pesanan hingga nota hantar, invois dan resit.",
+                "q_terms": "Adakah sebut harga anda menyatakan terma bayaran secara bertulis, contohnya 30 hari atau deposit 50%?\n"
+                           "Kenapa pembeli tanya: mereka perlukan terma bertulis sebelum mengeluarkan pesanan belian.",
+                "q_pdpa": "Adakah anda sudah menamakan seorang yang mengurus data peribadi, dengan e-mel atau nombor telefon?\n"
+                          "Kenapa pembeli tanya: syarikat multinasional bertanya siapa mengurus data peribadi.",
+                "q_waste": "Adakah anda mencatat sisa atau penggunaan elektrik anda setiap bulan?\n"
+                           "Kenapa pembeli tanya: pembeli yang membuat laporan ESG meminta angka asas sisa dan tenaga daripada pembekal.",
+                "q_sgd": "Bolehkah anda memberi sebut harga dalam dolar Singapura (SGD) dan menyatakan kadar pertukaran yang digunakan?\n"
+                         "Kenapa pembeli tanya: pembeli Singapura membandingkan harga dalam mata wang mereka.",
+                "q_docs": "Adakah anda mempunyai dokumen yang diminta pembeli: pendaftaran SSM, surat pengesahan bank dan insurans perniagaan?\n"
+                          "Kenapa pembeli tanya: mereka memerlukannya untuk mendaftarkan anda sebagai pembekal.",
+                "fix_sst": "SST: semak sama ada anda wajib mendaftar (portal MySST); jika wajib, daftar dan cetak nombor SST pada sebut harga dan invois.",
+                "fix_einvoice": "Butiran e-invois: dapatkan TIN daripada MyTax dan kod MSIC daripada maklumat SSM anda, dan simpan bersama negeri dan poskod.",
+                "fix_quote_speed": "Kelajuan sebut harga: sediakan senarai harga untuk kerja biasa supaya anda boleh menghantar sebut harga bertulis pada hari yang sama.",
+                "fix_on_time": "Penghantaran tepat masa: tulis tarikh yang dijanjikan pada setiap pesanan dan tandakan apabila dihantar, supaya anda boleh tunjuk rekod anda.",
+                "fix_chain": "Dokumen: keluarkan nota hantar, invois dan resit bagi setiap pesanan, bernombor mengikut turutan.",
+                "fix_terms": "Terma bayaran: tambah satu baris pada setiap sebut harga, contohnya \"Deposit 50%, baki 30 hari selepas penghantaran\".",
+                "fix_pdpa": "Pegawai perlindungan data: namakan seorang (boleh jadi anda sendiri) dan letakkan e-mel atau telefonnya pada sebut harga.",
+                "fix_waste": "Sisa dan tenaga: setiap bulan, catat penggunaan elektrik (kWh) daripada bil dan anggaran bahan yang dibuang.",
+                "fix_sgd": "Sebut harga SGD: pilih kadar pertukaran, tulis kadar dan tarikhnya pada sebut harga, dan tunjukkan SGD di sebelah harga ringgit.",
+                "fix_docs": "Dokumen pembekal: simpan cetakan SSM terkini, surat pengesahan bank dan sijil insurans dalam satu folder, sedia untuk dihantar.",
+                "district": "Soalan terakhir, tidak wajib: perniagaan anda di daerah mana?", "tap_district": "Sila tekan satu daerah, atau Langkau.",
+                "d_johor_bahru": "Johor Bahru", "d_kulai": "Kulai", "d_pontian": "Pontian", "d_kota_tinggi": "Kota Tinggi", "d_batu_pahat": "Batu Pahat",
+                "d_muar": "Muar", "d_other": "Lain-lain", "skip": "Langkau",
+                "score": "Kesediaan JS-SEZ anda: {score} daripada {total}.", "gaps": "Jurang paling penting untuk dibaiki dahulu:",
+                "none": "Anda menjawab Ya untuk setiap soalan. Simpan dokumen sedia untuk ditunjukkan kepada pembeli.",
+                "signup": "LARIS boleh menyemak perkara ini daripada sebut harga, pesanan dan invois sebenar anda. Percuma untuk bermula: {url}\n"
+                          "Ini semakan kendiri, bukan pensijilan.",
+                "dropped": "Semakan kesediaan anda yang belum selesai telah dibuang."}}
 SORRYS = {t[k] for t in T.values() for k in ("sorry", "voice")}
 MALAY = {"nak", "ada", "tak", "tidak", "berapa", "tolong", "harga", "boleh", "saya", "kita", "kami", "terima", "kasih", "mahu", "hendak", "tempah", "sila", "untuk"}
 AH = {"enabled": False, "message": "", "open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5, 6, 7]}  # days: ISO weekdays, Monday = 1

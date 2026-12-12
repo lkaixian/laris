@@ -16,8 +16,10 @@ Money is Decimal rounded half up to the cent; numbers go into the JSON as number
 import base64
 import hashlib
 import json
+import logging
 import re
 import time
+from collections import deque
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -36,6 +38,32 @@ UNITS = {"pcs": "C62", "pc": "C62", "unit": "C62", "lot": "C62", "kg": "KGM", "g
          "box": "BX", "roll": "RO", "hour": "HUR", "day": "DAY", "month": "MON", "l": "LTR", "litre": "LTR", "pack": "PA"}
 TAX_TYPES = {"01": "Sales Tax", "02": "Service Tax"}
 CLASS_OTHERS, CLASS_CONSOLIDATED = "022", "004"
+
+
+ID_TYPES = ("BRN", "NRIC", "PASSPORT", "ARMY")
+VALIDATE_PER_MINUTE = 50  # LHDN's SDK limits "Validate Taxpayer's TIN" to 60 calls a minute per client id; stay under it (the limit as read from memory of the SDK, check it on the live page)
+TIN_URL = re.compile(r"(/taxpayer/validate/)([^/?\s\"]+)\?idType=([A-Z]+)&idValue=([^&\s\"]+)")
+
+
+def mask(value) -> str:
+    """All but the last four characters hidden, for logs and screens: a TIN or an ID number is never written out in full."""
+    v = str(value or "")
+    return "*" * max(0, len(v) - 4) + v[-4:]
+
+
+class _MaskUrls(logging.Filter):
+    """httpx logs every request URL at INFO. A taxpayer check carries the TIN and the ID number in the URL, so mask them before any handler sees them."""
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+        except Exception:
+            return True
+        if "/taxpayer/validate/" in msg:
+            record.msg, record.args = TIN_URL.sub(lambda m: f"{m[1]}{mask(m[2])}?idType={m[3]}&idValue={mask(m[4])}", msg), ()
+        return True
+
+
+logging.getLogger("httpx").addFilter(_MaskUrls())
 
 
 class EInvoiceError(RuntimeError):
@@ -213,6 +241,7 @@ class Client:
         self.id, self.secret, self.base = client_id, client_secret, PRODUCTION if production else SANDBOX
         self.http, self.clock = http or httpx.Client(timeout=30), clock
         self._tok: dict[str, tuple[str, float]] = {}
+        self._validations: deque[float] = deque()
 
     def _call(self, method: str, path: str, **kw) -> httpx.Response:
         try:
@@ -237,6 +266,30 @@ class Client:
 
     def _auth(self, tin: str) -> dict:
         return {"Authorization": f"Bearer {self.token(tin)}", "onbehalfof": tin}
+
+    def validate_tin(self, tin: str, id_type: str, id_value: str, *, on_behalf_of: str | None = None) -> dict:
+        """LHDN "Validate Taxpayer's TIN": is this TIN registered to this ID (for a company, its SSM number)? Since 1 Aug 2026 LHDN also checks the BRN against the TIN,
+        so a valid answer confirms the pair. on_behalf_of: the business asking (its own TIN); a check of the business itself leaves it out.
+        -> {result: valid | not_found | invalid_input, message}. Anything else (rate limit, login, outage) raises EInvoiceError and stores nothing."""
+        if id_type not in ID_TYPES:
+            raise ValueError(f"id_type must be one of {', '.join(ID_TYPES)}")
+        now = self.clock()
+        while self._validations and now - self._validations[0] >= 60:
+            self._validations.popleft()
+        if len(self._validations) >= VALIDATE_PER_MINUTE:
+            raise EInvoiceError("rate_limited", "LHDN allows only so many checks a minute. Try again in a minute.")
+        self._validations.append(now)
+        asker = on_behalf_of or tin
+        resp = self._call("GET", f"/api/v1.0/taxpayer/validate/{tin}", params={"idType": id_type, "idValue": id_value}, headers=self._auth(asker))
+        if resp.status_code == 200:
+            return {"result": "valid", "message": "LHDN confirms this tax number belongs to this registration number."}
+        if resp.status_code == 404:
+            return {"result": "not_found", "message": "LHDN has no taxpayer with this tax number and registration number together. Check both against the SSM and LHDN records."}
+        if resp.status_code == 400:
+            return {"result": "invalid_input", "message": "LHDN could not read the tax number or the registration number. Check the spelling and the length."}
+        if resp.status_code == 429:
+            raise EInvoiceError("rate_limited", "LHDN asked us to slow down. Try again in a minute.")
+        raise EInvoiceError("validate_failed", f"LHDN could not check the number just now (HTTP {resp.status_code}). Try again later.")
 
     def submit(self, tin: str, docs: list[dict]) -> dict:
         """-> {submissionUid, accepted: [{uuid, invoiceCodeNumber}], rejected: [{invoiceCodeNumber, error}]}"""

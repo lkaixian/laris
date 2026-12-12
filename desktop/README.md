@@ -6,13 +6,31 @@ A native client (Rust, egui, no web view) for the LARIS REST API. Windows and Li
 
 Start `laris-desktop.exe`. The server defaults to `https://laris.larmkx.com` and can be changed on the sign-in screen (https is required except for localhost). It is not code-signed, so Windows warns on first run.
 
-The sign-in token is kept in memory only: closing the app signs you out of it. The only file it writes by itself is `%APPDATA%\laris-desktop\prefs.txt` (language and server address). Exports go where you choose in the save dialog. On start it asks GitHub whether a newer `desktop-v*` release exists and shows a link; it never downloads or runs anything.
+By itself it writes only two files in `%APPDATA%\laris-desktop`: `prefs.txt` (your choices) and, if you stay signed in, `signin.bin` (see below). Exports go where you choose in the save dialog. On start it asks GitHub whether a newer `desktop-v*` release exists and shows a link; it never downloads or runs anything.
 
 ## Using it
 
 The first screen asks what you want to do (answer a customer, see quotes, today's jobs, who owes me, customers, stock) and lists what needs attention. The menu on the left holds every other screen in plain words; each screen says in one line what it is for. Settings (bottom of the menu) has language, appearance and accounts. The sign-in screen only asks for your name and password; the server address is under "Advanced".
 
-Shortcuts, if you like them: `Ctrl+P` find a screen, `Ctrl+Shift+P` commands, `Ctrl+B` show or hide the menu, `F5` refresh, `Ctrl` + `+` / `-` zoom, `Ctrl+,` settings. Themes: Light (default), Dark, High contrast. Theme, zoom, language, server and menu are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
+Shortcuts: `Ctrl+K` find a screen, `Ctrl+Shift+P` commands, `Ctrl+B` show or hide the menu, `F5` refresh, `Ctrl+,` settings. All five can be changed or reset under Settings, this computer, Keyboard. Pop-up messages can sit in any corner, one to seven at a time (Notifications). Zoom stays on `Ctrl` + `+` / `-` / `0`. Themes: Light (default), Dark, High contrast. Theme, zoom, language, server and menu are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
+
+## In plain words
+
+- Reports: **Save as spreadsheet** writes what is on screen as CSV, which Excel opens.
+- Assistant: a chat. Nothing is sent until the privacy note is ticked (once per sign-in). Files cannot be attached yet.
+- Compare prices: who is cheapest, what you would pay, the other suppliers and why any are left out.
+- Online shop: your own address (`/#/shop/your-name`), logo, banner, colours and page blocks.
+- Bookmarks: the star beside a page title, or right-click a menu item; up to five sit at the top of the menu.
+- Supplier pictures: **Add picture** on a supplier. The picture is cut to a small square before it is sent.
+- System status: each service and problem in words, with **Check now**.
+
+## Staying signed in
+
+With "Keep me signed in" ticked, the next start goes straight in. Only the session token is kept, never the password, in `signin.bin` beside `prefs.txt` (encrypted for your Windows user; on Linux readable only by you). The server ends a session 12 hours after sign-in (`SESSION_HOURS`), after which the password is asked again. Signing out or uninstalling removes it.
+
+## Install and uninstall (Windows)
+
+Run `LARIS-Setup.exe` (or any copy of the program with "setup" in its name): it installs for the current user only, without an administrator password, into `%LOCALAPPDATA%\Programs\LARIS`, with a Start menu shortcut and, if wanted, a desktop one. Uninstall from Windows Settings, Apps, or from Settings, this computer, Advanced inside the app. `laris-desktop.exe` still runs without installing.
 
 ## Linux
 
@@ -36,9 +54,12 @@ The `desktop` GitHub Actions workflow tests and builds on every change and uploa
 
 - Customer and supplier pages: quote acceptance, delivery signing, order tracking, customer account, shop, booking page, supplier portal, public enquiry form
 - Sign-up, password reset, accepting an invitation, plans and licence checkout, issuing licences
-- Camera features (photographing items and documents, marking or masking photos, barcode scanning, delivery proof photos). Choosing an existing image file does work for catalog photos, price requests and supplier documents
-- Viewing photos (catalog, price requests, stage and delivery photos), QR images (the DuitNow payload is shown as text)
-- 3D print (STL) quoting, document layout editor, price rules and customer price list editing (shown read only), discount limits, catalog price tiers
-- Creating supplier contracts, the supplier buy-compare helper, revising quote lines and quote options, bank statement import, reading payment slips and receipts, price list import, setup wizard, tour, in-app help
-- Whatever was added to the web app after this version
+- Live camera use (barcode scanning, photographing inside the app, masking photos). Choosing an existing picture file works for logo, chop, letterhead, delivery photos, payment slips, catalog photos, price requests and supplier documents
+- Viewing photos, QR images (the DuitNow payload is shown as text)
+- Document layout editor, price rules and customer price list editing (shown read only), catalog price tiers, approval amount levels, revising quote lines and quote options
+- Creating supplier contracts, the supplier buy-compare helper, price list import, setup wizard, tour, in-app help
 - Chinese and Tamil
+
+## Look at the screens
+
+`cargo test shots -- --ignored` draws the main screens with made-up data to `target/shots/*.png` (or the folder in `LARIS_SHOTS`).

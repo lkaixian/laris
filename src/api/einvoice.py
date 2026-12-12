@@ -152,6 +152,22 @@ def _assemble(ctx: Ctx, d: dict, now: datetime | None = None) -> tuple[dict | No
     return doc, issues
 
 
+def _buyer_warnings(ctx: Ctx, d: dict) -> list[str]:
+    """Warnings (never a block): the customer's TIN has not been checked with LHDN, or LHDN said it does not match. The owner decides."""
+    from .. import tin_checks as tc
+    p = ctx.conn.execute("""select p.id, p.tin, p.ssm_no from jobs j left join documents q on q.id = j.quote_id join parties p on p.id = coalesce(q.party_id, j.party_id)
+                            where j.id=%s and j.tenant_id=%s""", (d["job_id"], ctx.tenant_id)).fetchone()
+    if not p or not p["tin"]:
+        return []
+    brn = (p["ssm_no"] or "").strip().upper()
+    row = tc.latest(ctx.conn, ctx.tenant_id, p["id"], p["tin"], brn) if brn else None
+    if row and row["result"] == "valid":
+        return []
+    if row:
+        return [f"LHDN did not confirm this customer's TIN on {row['checked_at'].date()}: {tc.PLAIN[row['result']]} LHDN may reject the e-invoice. You can still send it."]
+    return ["This customer's TIN has not been checked with LHDN" + ("" if brn else " (add their SSM number to check it)") + ". You can still send the e-invoice."]
+
+
 def _out(row) -> dict:
     return {k: row[k] for k in ("id", "deal_doc_id", "kind", "doc_no", "period", "status", "submission_uid", "doc_uuid", "long_id", "errors", "production", "created_at", "updated_at")} if row else None
 
@@ -163,7 +179,7 @@ def preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = _doc(ctx.conn, ctx.tenant_id, doc_id)
     doc, issues = _assemble(ctx, d)
     last = ctx.conn.execute("select * from einvoice_submissions where deal_doc_id=%s order by created_at desc limit 1", (doc_id,)).fetchone()
-    return reply(ctx, {"ready": doc is not None and not issues, "problems": issues, "document": doc, "totals": mi.totals(doc) if doc else None, "submission": _out(last),
+    return reply(ctx, {"ready": doc is not None and not issues, "problems": issues, "warnings": _buyer_warnings(ctx, d), "document": doc, "totals": mi.totals(doc) if doc else None, "submission": _out(last),
                        "environment": "production" if _settings(ctx.conn, ctx.tenant_id)["production"] else "sandbox"})
 
 

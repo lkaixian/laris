@@ -257,6 +257,67 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 1. Open **Settings** and the **Business** tab, then choose a PNG, JPEG or WebP **Logo** up to 10 MB.
 2. LARIS shrinks it in your browser (longest side 512 pixels) so the saved logo stays under 200 KB. Select **Save**.
 
+## Chapter 7: The JS-SEZ readiness check in Telegram
+
+Firms that sell, or want to sell, to big buyers in the Johor-Singapore Special Economic Zone can check how ready they are from the chat app, with no account.
+
+### 7.1 Run the check (anyone who messages your bot)
+
+1. Send **/ready** (English) or **/siap** (Bahasa Malaysia) to the bot, or tap **Check JS-SEZ readiness** on the keyboard that **/start** shows. The language of the command is the language of the whole check.
+2. If this chat has not seen your privacy notice yet, the bot sends it first.
+3. Answer ten questions with the buttons **Yes**, **No** and **Not sure**. Each question says in one line why buyers ask it. A message that is not one of the buttons gets the same question again.
+4. Last, an optional question: the district. Tap **Skip** to leave it out.
+5. The bot replies with the score out of 10 (only Yes counts), the three most important gaps with one next step each, and a link to sign up for LARIS. This is a self-check, not a certification.
+
+Send **/forget** at any time to throw the unfinished answers away. An unfinished check also disappears after 30 minutes, or if the server restarts.
+
+### 7.2 What is kept
+
+Only a finished check is stored: the language, the answers, the score, the district if given, and which business and bot it came through. No name, phone number or Telegram id is stored with it, and the answers are not kept as chat messages.
+
+### 7.3 See the totals (owner)
+
+The owner can read the totals from the API: `GET /api/jssez/chat-checks/summary` gives the number of checks, the average score, the share of "No" for each question, and counts and averages by district and by month. It never shows one person's answers. There is no screen for it yet.
+
+## Chapter 8: Readiness over time, and programme cohorts
+
+### 8.1 See your progress (owner)
+
+Open **Readiness**. At the top, a small chart shows your score each week from 0 to 100, and a line says **Since you started**: your first score and your latest, and quote turnaround and on-time delivery, first and latest. LARIS saves one snapshot a week by itself. Select **Save snapshot now** to save today's; saving twice in one week replaces that week's snapshot and nothing else. Saved snapshots are never edited.
+
+### 8.2 Join a cohort (owner)
+
+A programme partner (an agency or a chamber) may give you a join code. In **Settings**, **Business**, open **Programme cohort**.
+
+1. Type the code and select **Check the code**. You see the cohort and who runs it.
+2. Read what the partner will see: that you are one of the group; your weekly score, as an average and median with the others; which readiness checks you pass; your business name and district only if you tick the box. It never sees prices, costs, customers, quotes or personal data.
+3. Tick **Show my business name to the partner** only if you want to. Otherwise you appear as "SME 1", "SME 2".
+4. Select **I agree, join the cohort**.
+
+You can change the name tickbox at any time. Select **Leave the cohort** to stop: sharing stops from that day and you are no longer counted.
+
+### 8.3 For the platform admin: make a cohort and invite a partner
+
+There is no screen for this yet; use the API as the signed-in platform admin (an owner whose verified email is `LICENSE_ISSUER_EMAIL`).
+
+1. `POST /api/admin/cohorts` with `{"name": "...", "partner": "..."}`. The reply shows the join code once. Give it to the businesses.
+2. `POST /api/admin/cohorts/{id}/partner-invites` with `{"email": "..."}`. The partner gets an email with a link.
+3. `POST /api/admin/cohorts/{id}/join-code` makes a new code and stops the old one.
+4. `POST /api/admin/cohorts/demo` loads a **synthetic** cohort of 10 invented SMEs with 12 weeks of snapshots, for demonstrations only.
+
+### 8.4 For the partner
+
+Open the link in the invitation, enter your name and a password (at least 10 characters), then sign in at `#/partner`. You see the number of businesses, the average and median score by week, the share passing each check, the top three gaps, and the average before and after (from joining to now). Group figures appear once at least 3 businesses have joined. **Download the one-page report (PDF)** for a printable "Cohort impact report". The page has a language list and a dark-mode switch. The figures come from each business's own LARIS records and are not audited.
+
+## Chapter 9: Government checks and the SST worksheet
+
+Open **Government** in the menu (owner only).
+
+- **Tax number check.** In Settings, Business, after you fill in your TIN and SSM number, press **Check with LHDN**. The page then says "Verified by LHDN on <date>". The same button sits next to each customer's tax number. LHDN is asked only when you press it; pressing again within 24 hours shows the saved answer. Without MyInvois credentials it says "Connect MyInvois to verify". Before you send an e-invoice, LARIS warns you if the buyer's number was never verified or failed. It does not stop you.
+- **Readiness.** The e-invoice item on the readiness page is done only when the fields are filled and LHDN confirmed your pair (in the live environment) within the last 180 days.
+- **SST worksheet.** Choose your SST cycle once (January-February or February-March). Pick a period to see taxable sales by rate, SST charged, sales without SST, credit notes taken off, and the SST to declare; open any line to see its invoices. Download CSV or PDF. LARIS does not file anything: key the figures into MySST yourself and check with your tax agent. The layout of the official form is marked TO VERIFY. You get an email 7 days before each filing deadline.
+- **Not connected:** SSM direct, KWSP, PERKESO and MyDigital ID. They cost money or need government approval.
+
 ## Appendix: Limits
 
 | Feature | Limit |
@@ -266,6 +327,7 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 | Audit log download | At most 1,000 entries per file; the PDF is a plain table |
 | Jobs made by hand | No quote, PDF or accept link; the amount is typed |
 | Languages | Every page is in English, Malay, Chinese and Tamil; server messages, AI answers and customer data stay English; not reviewed by native speakers |
+| Readiness check in Telegram | English and Malay only; a Chinese or Tamil bot gets English; works on Telegram, not WhatsApp; no screen for the totals yet |
 | Glass Home tiles | Blur needs a recent browser; older ones show plain tiles |
 
 

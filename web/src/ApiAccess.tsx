@@ -46,6 +46,7 @@ function Keys() {
   const [made, setMade] = useState<{ name: string; key: string }>()
   const [copied, setCopied] = useState('')
   const [ask, setAsk] = useState('')
+  const [showRevoked, setShowRevoked] = useState(false)
   const [err, setErr] = useState('')
   const add = useAction()
   const toast = useToast()
@@ -98,8 +99,11 @@ function Keys() {
         </div>
       )}
       <Async s={s} rows={2} empty={!list.length} emptyText={t({ en: 'No API keys yet.', ms: 'Belum ada kunci API.', zh: '还没有 API 密钥。', ta: 'இன்னும் API விசைகள் இல்லை.' })} emptyHint={t({ en: 'Create a key above when another program needs to ask LARIS for prices.', ms: 'Cipta kunci di atas apabila program lain perlu meminta harga daripada LARIS.', zh: '当其他程序需要向 LARIS 询问价格时，请在上方创建密钥。', ta: 'மற்றொரு நிரல் LARIS இடம் விலை கேட்க வேண்டியபோது மேலே ஒரு விசையை உருவாக்கவும்.' })}>
+        {list.some(k => k.revoked) && (
+          <label className="mb-2 flex min-h-11 items-center gap-2"><input type="checkbox" checked={showRevoked} onChange={e => setShowRevoked(e.target.checked)} />{t({ en: 'Show revoked keys', ms: 'Tunjuk kunci yang dibatalkan', zh: '显示已撤销的密钥', ta: 'ரத்து செய்யப்பட்ட விசைகளைக் காட்டு' })} ({list.filter(k => k.revoked).length})</label>
+        )}
         <ul className="grid gap-2" data-guide="api-list">
-          {list.map(k => (
+          {list.filter(k => showRevoked || !k.revoked).map(k => (
             <li key={k.id} className="card">
               <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{k.name}</span>{k.mcp_role && <span className="badge">{t({ en: `AI tool, acts as ${k.mcp_role}`, ms: `Alat AI, bertindak sebagai ${k.mcp_role}`, zh: `AI 工具，角色：${k.mcp_role}`, ta: `AI கருவி, ${k.mcp_role} ஆகச் செயல்படும்` })}</span>}{k.revoked && <span className="badge badge-warn">{t({ en: 'Revoked', ms: 'Dibatalkan', zh: '已撤销', ta: 'ரத்து செய்யப்பட்டது' })}</span>}</p>
               <p className="break-all font-mono text-sm">{k.key_prefix}...</p>

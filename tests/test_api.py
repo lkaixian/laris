@@ -9,6 +9,7 @@ from decimal import Decimal
 from openpyxl import load_workbook
 
 from src import db, pipeline, scheduler
+from src.api import webhooks
 from src.api.deps import STAFF_HIDE
 from support.fixtures import env, pg_url  # noqa: F401
 
@@ -1089,9 +1090,11 @@ def test_telegram_start_replies_with_help_and_records_nothing(env, monkeypatch):
     e = env
     monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", TG_SECRET)
     n = e.sql("select count(*) n from enquiries")[0]["n"]
+    shown = []  # /start goes out with a keyboard (the JS-SEZ check button), which has its own send
+    monkeypatch.setattr(webhooks.telegram, "send_message", lambda to, text, reply_markup=None, **k: shown.append((to, text, reply_markup)))
     upd = {"update_id": 9, "message": {"message_id": 9, "date": 1700000000, "chat": {"id": 5151}, "text": "/start"}}
     assert e.c.post("/webhooks/telegram", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": TG_SECRET}).status_code == 200
-    assert e.svc.sent[-1][:2] == ("telegram", "5151") and "how much" in e.svc.sent[-1][2]
+    assert shown[-1][0] == "5151" and "how much" in shown[-1][1] and shown[-1][2]["keyboard"] == [[{"text": "Check JS-SEZ readiness"}]]
     assert e.sql("select count(*) n from enquiries")[0]["n"] == n
 
 

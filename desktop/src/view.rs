@@ -257,7 +257,11 @@ pub fn build(
                 v => parts.push((f.key.into(), None, plain(&v).into_bytes())),
             }
         } else {
-            json.insert(f.key.into(), v);
+            match f.key.split_once('.') {
+                // "limits.id" sends {"limits": {the row's id: value}}
+                Some((outer, of)) => json.insert(outer.into(), Value::Object(Map::from_iter([(plain(&row[of]), v)]))),
+                None => json.insert(f.key.into(), v),
+            };
         }
     }
     if a.method == "FILE" || a.method == "GET" {
@@ -330,7 +334,7 @@ fn is_money(key: &str) -> bool {
 }
 
 pub fn show(key: &str, v: &Value) -> String {
-    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing"];
+    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom"];
     match v {
         Value::Null => "-".into(),
         Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),
@@ -338,7 +342,17 @@ pub fn show(key: &str, v: &Value) -> String {
         Value::String(s) if s.is_empty() => "-".into(),
         Value::String(s) if is_money(key) => grouped(s).unwrap_or_else(|| local_time(s)),
         Value::String(s) if WORDS.contains(&key) => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
+        Value::String(s) if key == "language" => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
         Value::String(s) => local_time(s),
+        // days of the week (1 = Monday) and the briefing's lines, by name
+        Value::Array(a) if key == "days" => {
+            const DAYS: [(&str, &str); 7] = [("Mon", "Isn"), ("Tue", "Sel"), ("Wed", "Rab"), ("Thu", "Kha"), ("Fri", "Jum"), ("Sat", "Sab"), ("Sun", "Ahd")];
+            a.iter().filter_map(|d| DAYS.get(d.as_u64()?.checked_sub(1)? as usize)).map(|d| t(*d)).collect::<Vec<_>>().join(", ")
+        }
+        Value::Array(a) if key == "lines" && a.iter().all(Value::is_string) => {
+            let names: Vec<&str> = a.iter().filter_map(|x| i18n::choice(key, x.as_str()?)).collect();
+            if names.is_empty() { "-".into() } else { names.join(", ") }
+        }
         Value::Array(a) if a.iter().all(|x| !x.is_object() && !x.is_array()) => {
             if a.is_empty() {
                 "-".into()
@@ -360,15 +374,7 @@ pub fn show(key: &str, v: &Value) -> String {
 }
 
 fn hidden(key: &str) -> bool {
-    key == "id" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "sparkline", "radar", "bbox", "has_mark", "idempotency_key"].contains(&key)
-}
-
-fn short(s: String) -> String {
-    let one = s.replace(['\n', '\r'], " ");
-    match one.char_indices().nth(80) {
-        Some((i, _)) => format!("{}...", &one[..i]),
-        None => one,
-    }
+    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key"].contains(&key)
 }
 
 /// Declared columns that some row actually has (cost fields may be absent); otherwise whatever the rows hold.
@@ -412,56 +418,100 @@ pub fn table(
     clicks: &mut Vec<Click>,
 ) -> Option<usize> {
     if rows.is_empty() {
-        ui.weak(t(("Nothing here yet.", "Belum ada apa-apa.")));
+        crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), t(("New entries will appear here.", "Rekod baharu akan muncul di sini.")));
         return None;
     }
     let cols = columns(rows, cols);
     let needle = search.to_lowercase();
+    let shown: Vec<usize> = (0..rows.len()).filter(|&i| needle.is_empty() || rows[i].to_string().to_lowercase().contains(&needle)).collect();
+    if shown.is_empty() {
+        crate::style::empty(ui, crate::style::Icon::Search, t(("Nothing matches", "Tiada yang sepadan")), t(("Try fewer letters in the filter.", "Cuba kurangkan huruf dalam tapisan.")));
+        return None;
+    }
     let mut picked = None;
-    let mut drawn = 0;
-    egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
-        egui::Grid::new(id).striped(true).num_columns(cols.len() + usize::from(!actions.is_empty())).show(ui, |ui| {
-            for c in &cols {
-                ui.strong(label(c));
+    let person = |c: &str| ["name", "party", "customer", "supplier"].contains(&c);
+    crate::style::card(ui, |ui| {
+        egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
+            // the first column is the widest; many columns scroll sideways instead of squeezing
+            let room = 116.0 * actions.len() as f32;
+            // wider columns for longer text; many columns scroll sideways instead of squeezing
+            let weight: Vec<f32> = cols.iter().map(|c| shown.iter().take(40).map(|&i| show(c, &rows[i][c.as_str()]).chars().count()).max().unwrap_or(0).clamp(9, 44) as f32).collect();
+            let free = (ui.available_width() - room - 16.0).max(0.0);
+            let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 { 170.0 } else { 112.0 })).collect();
+            let total = widths.iter().sum::<f32>() + room + 16.0;
+            let weak = ui.visuals().weak_text_color();
+            let ink = ui.visuals().text_color();
+            let lay = |ui: &egui::Ui, text: String, font: egui::FontId, color: egui::Color32, width: f32| ui.painter().layout(text, font, color, width.max(24.0));
+            let titles: Vec<_> = cols.iter().zip(&widths).map(|(c, w)| lay(ui, label(c), crate::style::bold(12.5), weak, w - 12.0)).collect();
+            let tallest = titles.iter().map(|g| g.size().y).fold(0.0, f32::max);
+            let (head, _) = ui.allocate_exact_size(egui::vec2(total, tallest + 8.0), egui::Sense::hover());
+            let mut x = head.left() + 8.0;
+            for (g, w) in titles.into_iter().zip(&widths) {
+                ui.painter().galley(egui::pos2(x, head.top() + 4.0), g, weak);
+                x += w;
             }
-            ui.end_row();
-            for (i, row) in rows.iter().enumerate() {
-                if drawn >= MAX_ROWS {
-                    break;
-                }
-                if !needle.is_empty() && !row.to_string().to_lowercase().contains(&needle) {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for &i in shown.iter().take(MAX_ROWS) {
+                let row = &rows[i];
+                let cells: Vec<_> = cols
+                    .iter()
+                    .zip(&widths)
+                    .enumerate()
+                    .map(|(n, (c, w))| {
+                        let avatar = n == 0 && person(c);
+                        let pill = (c == "status" || c == "state") && row[c.as_str()].is_string();
+                        let font = if n == 0 { crate::style::bold(15.0) } else if pill { crate::style::bold(12.5) } else { crate::style::regular(14.5) };
+                        let room = w - 12.0 - if avatar { 44.0 } else { 0.0 } - if pill { 18.0 } else { 0.0 };
+                        let color = if pill { crate::style::status_hue(row[c.as_str()].as_str().unwrap_or("")) } else { ink };
+                        (lay(ui, show(c, &row[c.as_str()]), font, color, room), avatar, pill, color)
+                    })
+                    .collect();
+                let height = cells.iter().map(|x| x.0.size().y + 24.0).fold(if actions.is_empty() { 52.0 } else { 60.0 }, f32::max);
+                let (rect, r) = ui.allocate_exact_size(egui::vec2(total, height), egui::Sense::click());
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, show(&cols[0], &row[cols[0].as_str()])));
+                if !ui.is_rect_visible(rect) {
                     continue;
                 }
-                drawn += 1;
-                for (n, c) in cols.iter().enumerate() {
-                    let text = short(show(c, row.get(c).unwrap_or(&Value::Null)));
-                    if n == 0 {
-                        let chosen = selected.is_some_and(|s| same(s, row));
-                        if ui.selectable_label(chosen, text).clicked() {
-                            picked = Some(i);
-                        }
-                    } else {
-                        ui.label(text);
+                if selected.is_some_and(|s| same(s, row)) {
+                    let accent = crate::theme::accent(crate::theme::current());
+                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(ui, accent));
+                } else if r.hovered() {
+                    ui.painter().rect_filled(rect, 10.0, ui.visuals().faint_bg_color);
+                } else {
+                    ui.painter().hline(rect.x_range(), rect.top(), ui.visuals().widgets.noninteractive.bg_stroke);
+                }
+                let mut x = rect.left() + 8.0;
+                let y = rect.center().y;
+                for ((g, avatar, pill, color), w) in cells.into_iter().zip(&widths) {
+                    let mut at = x;
+                    if avatar {
+                        crate::photo::avatar(ui.painter(), egui::pos2(x + 17.0, y), 17.0, g.text(), row["photo"].as_str());
+                        at += 44.0;
                     }
+                    let top = y - g.size().y / 2.0;
+                    if pill {
+                        let back = egui::Rect::from_min_size(egui::pos2(at, top - 4.0), g.size() + egui::vec2(18.0, 8.0));
+                        ui.painter().rect_filled(back, 11.0, crate::style::tint(ui, color));
+                        at += 9.0;
+                    }
+                    ui.painter().galley(egui::pos2(at, top), g, color);
+                    x += w;
                 }
-                if !actions.is_empty() {
-                    ui.horizontal(|ui| {
-                        for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
-                            if ui.small_button(t(a.label)).clicked() {
-                                clicks.push(Click {
-                                    action: a,
-                                    row: row.clone(),
-                                    parent: parent.clone(),
-                                });
-                            }
-                        }
-                    });
+                if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    picked = Some(i);
                 }
-                ui.end_row();
+                let mut left = x;
+                for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
+                    let at = egui::Rect::from_min_size(egui::pos2(left, y - 24.0), egui::vec2(108.0, 48.0));
+                    if ui.put(at, egui::Button::new(t(a.label)).wrap()).clicked() {
+                        clicks.push(Click { action: a, row: row.clone(), parent: parent.clone() });
+                    }
+                    left += 116.0;
+                }
             }
         });
     });
-    if drawn >= MAX_ROWS {
+    if shown.len() > MAX_ROWS {
         ui.weak(t((
             "Only the first 500 rows are shown. Use search to narrow the list.",
             "Hanya 500 baris pertama dipaparkan. Guna carian.",
@@ -477,40 +527,58 @@ pub fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// A number worth showing large on a report.
+fn figure(v: &Value) -> bool {
+    match v {
+        Value::Number(_) => true,
+        Value::String(s) => s.parse::<f64>().is_ok(),
+        _ => false,
+    }
+}
+
 /// Any JSON object or list, readable. Keys the server did not send are simply not there.
 pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
+    let screen = id.split('.').next().unwrap_or(id);
+    let report = crate::screens::SCREENS.iter().any(|s| s.id == screen && s.group == 2);
     match v {
+        Value::Object(o) if o.is_empty() => crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), ""),
         Value::Object(o) => {
-            egui::Grid::new((id, "kv")).num_columns(2).striped(true).show(ui, |ui| {
-                for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && !nested(v)) {
-                    ui.strong(label(k));
-                    ui.add(egui::Label::new(show(k, v)).wrap());
-                    ui.end_row();
-                }
-            });
+            let plain_fields: Vec<_> = o.iter().filter(|(k, v)| !hidden(k) && !nested(v)).collect();
+            let (figures, rest): (Vec<_>, Vec<_>) = plain_fields.into_iter().partition(|(_, v)| report && figure(v));
+            if !figures.is_empty() {
+                crate::style::stats(ui, &figures.iter().map(|(k, v)| (label(k), show(k, v))).collect::<Vec<_>>());
+            }
+            if !rest.is_empty() {
+                crate::style::card(ui, |ui| {
+                    ui.set_width(ui.available_width().min(760.0));
+                    ui.spacing_mut().item_spacing.y = 14.0;
+                    for (k, v) in rest {
+                        ui.horizontal_top(|ui| {
+                            ui.allocate_ui_with_layout(egui::vec2(180.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.set_width(180.0);
+                                ui.add(egui::Label::new(egui::RichText::new(label(k)).weak()).wrap());
+                            });
+                            ui.vertical(|ui| match v {
+                                Value::Bool(b) => crate::style::chip(ui, &show(k, v), if *b { crate::style::GREEN } else { crate::style::ORANGE }),
+                                Value::String(s) if s.starts_with("https://") => {
+                                    ui.hyperlink(s);
+                                }
+                                _ => {
+                                    ui.add(egui::Label::new(show(k, v)).wrap());
+                                }
+                            });
+                        });
+                    }
+                });
+            }
             for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && nested(v)) {
-                egui::CollapsingHeader::new(label(k))
-                    .id_salt((id, k))
-                    .default_open(true)
-                    .show(ui, |ui| value(ui, &format!("{id}.{k}"), v));
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new(label(k)).font(crate::style::bold(16.0)));
+                value(ui, &format!("{id}.{k}"), v);
             }
         }
         Value::Array(a) if a.iter().any(Value::is_object) => {
-            let cols = columns(a, "");
-            egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
-                egui::Grid::new((id, "list")).striped(true).num_columns(cols.len()).show(ui, |ui| {
-                    for c in &cols {
-                        ui.strong(label(c));
-                    }
-                    ui.end_row();
-                    for row in a.iter().take(MAX_ROWS) {
-                        for c in &cols {
-                            ui.label(short(show(c, row.get(c).unwrap_or(&Value::Null))));
-                        }
-                        ui.end_row();
-                    }
-                });
-            });
+            table(ui, id, a, "", "", None, &[], &Value::Null, &Value::Null, &mut Vec::new());
         }
         v => {
             ui.label(show("", v));
@@ -527,7 +595,7 @@ fn nested(v: &Value) -> bool {
 }
 
 pub fn error_line(ui: &mut egui::Ui, e: &api::ApiError) {
-    ui.colored_label(ui.visuals().error_fg_color, e.text());
+    crate::style::banner(ui, crate::style::RED, &e.text());
 }
 
 /// Spinner, error or content.
@@ -536,9 +604,14 @@ pub fn loaded(ui: &mut egui::Ui, load: &Load<Value>, add: impl FnOnce(&mut egui:
         Some(Ok(v)) => add(ui, v),
         Some(Err(e)) => error_line(ui, e),
         None => {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(t(("Loading...", "Memuatkan...")));
+            crate::style::card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    ui.add(egui::Spinner::new().size(32.0).color(crate::style::BLUE));
+                    ui.weak(t(("Loading...", "Memuatkan...")));
+                    ui.add_space(24.0);
+                });
             });
         }
     }
@@ -551,6 +624,14 @@ pub struct Subs {
 }
 
 impl Subs {
+    /// Made-up data for the screen pictures.
+    #[cfg(test)]
+    pub fn demo(&mut self, load: Load<Value>) {
+        if let Some(first) = self.list.first_mut() {
+            first.1 = Some(load);
+        }
+    }
+
     pub fn load(ctx: &egui::Context, client: &Client, me: &Value, subs: &'static [Sub], row: &Value) -> Self {
         let list = subs
             .iter()
@@ -582,6 +663,10 @@ impl Subs {
                 } else {
                     v.get(sub.rows).unwrap_or(&Value::Null)
                 };
+                if sub.get.contains("/compare") {
+                    crate::compare::show(ui, v);
+                    return;
+                }
                 match v.as_array() {
                     Some(rows) if sub.rows != "." => {
                         table(ui, &id, rows, sub.cols, "", None, sub.actions, me, record, clicks);
@@ -589,14 +674,15 @@ impl Subs {
                     _ => value(ui, &id, v),
                 }
             };
-            ui.add_space(8.0);
-            egui::CollapsingHeader::new(title).id_salt(&id).default_open(true).show(ui, |ui| match load {
+            ui.add_space(14.0);
+            ui.label(egui::RichText::new(title).font(crate::style::bold(16.0)));
+            match load {
                 Some(l) => loaded(ui, l, body),
                 None if sub.get.is_empty() => body(ui, record),
                 None => {
                     ui.weak("-");
                 }
-            });
+            }
         }
     }
 }
@@ -621,6 +707,20 @@ pub enum FormResult {
     Open,
     Closed,
     Done(Reply),
+}
+
+/// `data:image/...;base64,` for a picture the person chose; the server checks the real type.
+pub fn data_url(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mime = if bytes.starts_with(b"\x89PNG") { "png" } else if bytes.starts_with(b"RIFF") { "webp" } else { "jpeg" };
+    let mut s = format!("data:image/{mime};base64,");
+    for c in bytes.chunks(3) {
+        let n = c.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..4 {
+            s.push(if i <= c.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
 }
 
 fn key_now() -> String {
@@ -691,7 +791,24 @@ impl Form {
                 }
             }
         }
-        match build(self.action, &self.fields, &self.values, &self.original, &files, &self.row, &self.parent) {
+        // a chosen picture travels inside the request as a data URL; an unchanged one is already in that form
+        let mut values = self.values.clone();
+        for (f, v) in self.fields.iter().zip(&mut values) {
+            if f.kind == "image" && !v.is_empty() && !v.starts_with("data:") {
+                match std::fs::read(v.as_str()) {
+                    Ok(bytes) if bytes.len() <= 2 * 1024 * 1024 => *v = data_url(&bytes),
+                    Ok(_) => {
+                        self.error = t(("Choose a picture under 2 MB.", "Pilih gambar bawah 2 MB.")).into();
+                        return;
+                    }
+                    Err(e) => {
+                        self.error = e.to_string();
+                        return;
+                    }
+                }
+            }
+        }
+        match build(self.action, &self.fields, &values, &self.original, &files, &self.row, &self.parent) {
             Ok((path, body)) => {
                 self.error.clear();
                 let method = if self.action.method == "FILE" { "GET" } else { self.action.method };
@@ -722,6 +839,7 @@ impl Form {
         let modal = egui::Modal::new(egui::Id::unique("action-form")).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.heading(t(self.action.label));
+            ui.add_space(4.0);
             if self.action.confirm {
                 ui.label(t((
                     "Please check, then confirm. This may not be undone.",
@@ -736,8 +854,8 @@ impl Form {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                let ok = if self.action.confirm { ("Confirm", "Sahkan") } else { ("OK", "OK") };
-                if ui.add_enabled(!busy, egui::Button::new(t(ok))).clicked() {
+                let ok = if self.action.confirm { ("Confirm", "Sahkan") } else { ("Save", "Simpan") };
+                if ui.add_enabled(!busy, crate::style::primary(t(ok))).clicked() {
                     self.send(ctx, client);
                 }
                 if ui.button(t(("Cancel", "Batal"))).clicked() {
@@ -773,7 +891,7 @@ impl Form {
             let choices: Vec<(String, String)> = if !f.options.is_empty() {
                 f.options
                     .iter()
-                    .map(|o| (o.to_string(), i18n::status(o).map_or_else(|| o.to_string(), str::to_string)))
+                    .map(|o| (o.to_string(), i18n::choice(f.key, o).map_or_else(|| o.to_string(), str::to_string)))
                     .collect()
             } else {
                 match &self.sources[i].val {
@@ -818,6 +936,22 @@ impl Form {
                         ui.selectable_value(value, v.clone(), text);
                     }
                 });
+            } else if f.kind == "image" {
+                ui.horizontal(|ui| {
+                    if ui.button(t(("Choose picture...", "Pilih gambar..."))).clicked() {
+                        if let Some(p) = rfd::FileDialog::new().add_filter("PNG, JPEG, WebP", &["png", "jpg", "jpeg", "webp"]).pick_file() {
+                            *value = p.display().to_string();
+                        }
+                    }
+                    if !value.is_empty() && ui.button(t(("Remove", "Buang"))).clicked() {
+                        value.clear();
+                    }
+                });
+                ui.weak(match value.as_str() {
+                    "" => t(("No picture", "Tiada gambar")),
+                    v if v.starts_with("data:") => t(("A picture is saved", "Gambar sudah disimpan")),
+                    v => v,
+                });
             } else if f.kind == "file" {
                 ui.horizontal(|ui| {
                     if ui.button(t(("Choose file...", "Pilih fail..."))).clicked() {
@@ -837,7 +971,7 @@ impl Form {
                 }
                 ui.add(egui::TextEdit::multiline(value).desired_rows(3).desired_width(f32::INFINITY)).labelled_by(shown);
             } else {
-                let mut edit = egui::TextEdit::singleline(value).password(f.kind == "pw").desired_width(f32::INFINITY);
+                let mut edit = egui::TextEdit::singleline(value).password(f.kind == "pw").margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY);
                 if f.kind == "date" {
                     edit = edit.hint_text("YYYY-MM-DD");
                 }
@@ -921,6 +1055,12 @@ mod tests {
         assert_eq!(path, "/api/x/1?format=pdf&q=a%20b");
         let a = action("POST", "reason*", false);
         assert!(build(&a, &parse_fields(a.fields), &[String::new()], &[String::new()], &[None], &row, &Value::Null).is_err());
+    }
+
+    #[test]
+    fn pictures_become_data_urls() {
+        assert_eq!(data_url(b"\x89PNG!"), "data:image/png;base64,iVBORyE=");
+        assert_eq!(data_url(b"abc"), "data:image/jpeg;base64,YWJj");
     }
 
     #[test]

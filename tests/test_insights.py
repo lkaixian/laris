@@ -184,7 +184,7 @@ def test_buyer_profile_link_is_owner_made_revocable_and_shows_no_money_or_custom
     tok = path.split("/#/p/")[1]
     v = e.c.get(f"/api/public/profile/{tok}").json()
     assert v["about"] == "Laser cutting and signage" and v["currencies"] == ["MYR"]
-    assert set(v) == {"business", "about", "categories", "city", "johor", "sst_no", "einvoice_ready", "median_minutes", "quotes",
+    assert set(v) == {"business", "about", "categories", "city", "johor", "sst_no", "einvoice_ready", "tin_verified_on", "median_minutes", "quotes",
                       "on_time", "dated", "days", "currencies", "email", "phone"}
     assert e.sql("select token_hash from buyer_links")[0]["token_hash"] != tok
     err(e.c.get("/api/public/profile/nope"), 404, "not_found")

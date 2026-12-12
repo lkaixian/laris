@@ -120,6 +120,8 @@ def set_webhook(url, secret, *, client=None, token=None, updates=("message",)) -
 
 
 COMMANDS = [{"command": "start", "description": "How to use this bot"}, {"command": "help", "description": "What you can send"},
+            {"command": "ready", "description": "JS-SEZ readiness check (English)"},
+            {"command": "siap", "description": "Semakan kesediaan JS-SEZ (Bahasa Melayu)"},
             {"command": "catalog", "description": "Staff: caption a product photo with this"}]
 
 

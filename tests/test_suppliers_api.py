@@ -293,6 +293,21 @@ def test_johor_demo_is_johor_only_signage_and_loads_once(env):
     rep = e.c.get("/api/insights/readiness", headers=e.O).json()
     by = {x["key"]: x for x in rep["checks"]}
     assert by["on_time"]["data"]["pct"] == 92 and by["chain"]["data"]["pct"] == 83 and by["quote_speed"]["data"]["quotes"] >= 12
-    assert rep["score"] == 100
+    assert by["einvoice"]["state"] == "todo" and by["einvoice"]["data"]["reason"] == "not_verified"  # the numbers are filled in, but nothing invented may say LHDN confirmed them
+    assert rep["score"] == 89 and rep["done"] == 8
     best = e.sql("select count(*) n from supplier_offers")[0]["n"]
     assert best == 14
+
+
+def test_supplier_picture_is_checked_kept_and_removed(env):
+    e = env
+    _, sid = setup(e)
+    path = f"/api/suppliers/{sid('Perak')}/profile"
+    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpXVQAAAABJRU5ErkJggg=="
+    seen = lambda: [x["photo"] for x in e.c.get("/api/suppliers", headers=e.O).json() if x["id"] == sid("Perak")]  # noqa: E731
+    assert seen() == [None]
+    assert e.c.put(path, json={"photo": "data:image/png;base64,PHN2Zz4="}, headers=e.O).status_code == 415  # not a picture, whatever it says
+    assert e.c.put(path, json={"photo": png}, headers=e.O).status_code == 200
+    assert seen() == [png] and e.c.get(f"/api/suppliers/{sid('Perak')}", headers=e.O).json()["photo"] == png
+    assert e.c.put(path, json={"payment_days": 14}, headers=e.O).status_code == 200 and seen() == [png]  # left out = kept
+    assert e.c.put(path, json={"photo": None}, headers=e.O).status_code == 200 and seen() == [None]

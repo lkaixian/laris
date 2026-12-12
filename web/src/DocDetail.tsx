@@ -172,7 +172,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
       const r = await api<{ delivery?: string }>('POST', `/documents/${id}/transition`, { to, reason: reason.trim() || undefined })
       setReason(''); s.reload(); focusTop()
       const st = stageLabel(to), moved = t({ en: `${docNo} moved to ${st}.`, ms: `${docNo} dipindahkan ke ${st}.`, zh: `${docNo} 已转为${st}。`, ta: `${docNo} ${st} நிலைக்கு மாற்றப்பட்டது.` })
-      if (r.delivery === 'not_sent') toast(`${moved} ${t(S.noDelivery)}`)
+      if (r.delivery === 'not_sent') toast.warn(`${moved} ${t(S.noDelivery)}`)
       else toast(moved)
       if (r.delivery === 'failed') setErr(t(S.failed))
     } catch (e) { setErr(msg(e)); if (e instanceof ApiError && e.status === 409) s.reload() } finally { setBusy('') }  // 409: the document changed under us, show its real state

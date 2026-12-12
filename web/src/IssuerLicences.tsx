@@ -1,0 +1,125 @@
+import { useState } from 'react'
+import { api } from './api'
+import { Async, msg, useFetch } from './ui'
+import { useToast } from './Toast'
+import { t, useLang, locale } from './i18n'
+import type { Text } from './i18n'
+import { buildPayload, signToken } from './licenseSign'
+import type { Key } from './Issuer'
+
+// Step 3 of the operator page: every business on this server. Change or renew signs a new key in this tab; revoke and restore need no key.
+interface Row {
+  id: string; org: string; email: string | null; seats_used: number; status: 'none' | 'active' | 'expiring' | 'expired' | 'invalid' | 'revoked'
+  plan: string | null; seats: number | null; expires_at: string | null; revoke_reason: string | null
+}
+const PAID = { starter: ['Starter', 3], standard: ['Standard', 10], pro: ['Pro', 25] } as const
+const STATUS: Record<Row['status'], Text> = {
+  none: { en: 'No licence', ms: 'Tiada lesen', zh: '无许可证' }, active: { en: 'Active', ms: 'Aktif', zh: '有效' },
+  expiring: { en: 'Ending soon', ms: 'Hampir tamat', zh: '即将到期' }, expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期' },
+  invalid: { en: 'Not valid', ms: 'Tidak sah', zh: '无效' }, revoked: { en: 'Revoked', ms: 'Ditarik balik', zh: '已撤销' },
+}
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; ready: boolean; reload: () => void }) {
+  useLang()
+  const [open, setOpen] = useState<'change' | 'revoke'>()
+  const [plan, setPlan] = useState<keyof typeof PAID>(r.plan && r.plan in PAID ? r.plan as keyof typeof PAID : 'starter')
+  const [seats, setSeats] = useState(String(r.seats ?? PAID[plan][1]))
+  const [days, setDays] = useState('365')
+  const [reason, setReason] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const toast = useToast()
+  const url = `/license/admin/licences/${r.id}`
+
+  const run = async (f: () => Promise<string | void>) => {
+    setBusy(true); setErr('')
+    try { const said = await f(); if (said) toast(said); setOpen(undefined); reload() } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+  }
+  const change = () => {
+    const n = Number(seats), d = Number(days)
+    if (!key_ || !ready) return setErr(t({ en: 'Load the signing key that matches the server key in step 1 first.', ms: 'Muatkan kunci tandatangan yang sepadan dalam langkah 1 dahulu.', zh: '请先在第 1 步加载匹配的签名密钥。' }))
+    if (!Number.isInteger(n) || n < Math.max(1, r.seats_used) || n > 1000) return setErr(t({ en: `Seats must be from ${Math.max(1, r.seats_used)} (accounts in use) to 1000.`, ms: `Tempat mesti dari ${Math.max(1, r.seats_used)} (akaun digunakan) hingga 1000.`, zh: `席位须在 ${Math.max(1, r.seats_used)}（在用账户数）到 1000 之间。` }))
+    if (!Number.isInteger(d) || d < 1 || d > 1100) return setErr(t({ en: 'Days valid must be from 1 to 1100.', ms: 'Hari sah laku mesti dari 1 hingga 1100.', zh: '有效天数须在 1 到 1100 之间。' }))
+    void run(async () => {
+      const q = await api<{ id: string; email: string; org: string }>('POST', `${url}/request`, { plan, seats: n })
+      const token = await signToken(key_.pkcs8, buildPayload({ email: q.email, org: q.org.slice(0, 200), plan, seats: n, days: d }))
+      const out = await api<{ emailed: boolean }>('POST', '/license/admin/issue', { request_id: q.id, token })
+      if (!out.emailed) return toast.warn(t({ en: 'Licence ready. The email did not go out; they can accept it on their Licence page.', ms: 'Lesen sedia. E-mel tidak dihantar; mereka boleh menerimanya di halaman Lesen.', zh: '许可证已生成。邮件未发出；对方可在许可证页面接受。' }))
+      return t({ en: `Licence emailed to ${q.email}.`, ms: `Lesen dihantar ke ${q.email}.`, zh: `许可证已发送至 ${q.email}。` })
+    })
+  }
+  const revoke = () => {
+    if (!reason.trim()) return setErr(t({ en: 'Say why, for the activity log.', ms: 'Nyatakan sebab, untuk log aktiviti.', zh: '请填写原因（记入操作日志）。' }))
+    void run(async () => { await api('POST', `${url}/revoke`, { reason: reason.trim() }); return t({ en: `Licence revoked for ${r.org}.`, ms: `Lesen ${r.org} ditarik balik.`, zh: `已撤销 ${r.org} 的许可证。` }) })
+  }
+  const restore = () => void run(async () => { await api('POST', `${url}/restore`); return t({ en: `Licence restored for ${r.org}.`, ms: `Lesen ${r.org} dipulihkan.`, zh: `已恢复 ${r.org} 的许可证。` }) })
+  const toggle = (what: 'change' | 'revoke') => { setErr(''); setOpen(open === what ? undefined : what) }
+
+  return (
+    <li className="card">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="min-w-0 break-words font-semibold">{r.org}</h3>
+        <span className={`badge ${r.status === 'active' || r.status === 'none' ? '' : 'badge-warn'}`}>{t(STATUS[r.status])}</span>
+      </div>
+      <p className="break-all text-sm text-muted">{r.email ?? t({ en: 'No verified email', ms: 'Tiada e-mel disahkan', zh: '无已验证邮箱' })}</p>
+      <p className="mt-1 text-sm">
+        {r.plan && <>{cap(r.plan)} · {t({ en: `${r.seats_used} of ${r.seats} seats used`, ms: `${r.seats_used} daripada ${r.seats} tempat digunakan`, zh: `已用 ${r.seats_used}/${r.seats} 席位` })}
+          {r.expires_at && <> · {t({ en: 'until', ms: 'hingga', zh: '有效期至' })} {new Date(r.expires_at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</>}</>}
+      </p>
+      {r.revoke_reason && <p className="mt-1 text-sm text-warn">{t({ en: 'Revoked:', ms: 'Ditarik balik:', zh: '撤销原因：' })} {r.revoke_reason}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {r.email && <button type="button" className="btn" aria-expanded={open === 'change'} onClick={() => toggle('change')}>{r.plan ? t({ en: 'Change or renew', ms: 'Ubah atau baharui', zh: '变更或续期' }) : t({ en: 'Give a licence', ms: 'Beri lesen', zh: '发放许可证' })}</button>}
+        {r.status !== 'revoked' && r.status !== 'none' && <button type="button" className="btn" aria-expanded={open === 'revoke'} onClick={() => toggle('revoke')}>{t({ en: 'Revoke', ms: 'Tarik balik', zh: '撤销' })}</button>}
+        {r.revoke_reason && <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && restore()}>{t({ en: 'Restore', ms: 'Pulihkan', zh: '恢复' })}</button>}
+        {r.email && <a className="btn" href={`mailto:${r.email}?subject=${encodeURIComponent('Your LARIS licence')}`}>{t({ en: 'Email', ms: 'E-mel', zh: '发邮件' })}</a>}
+      </div>
+      {open === 'change' && <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={e => { e.preventDefault(); if (!busy) change() }}>
+        <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Plan', ms: 'Pelan', zh: '套餐' })}
+          <select className="input font-normal" value={plan} onChange={e => { const k = e.target.value as keyof typeof PAID; setPlan(k); setSeats(String(PAID[k][1])) }}>
+            {Object.entries(PAID).map(([k, [name]]) => <option key={k} value={k}>{name}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Seats', ms: 'Tempat', zh: '席位' })}
+          <input className="input font-normal" type="number" inputMode="numeric" min={1} max={1000} value={seats} onChange={e => setSeats(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Days valid', ms: 'Hari sah laku', zh: '有效天数' })}
+          <input className="input font-normal" type="number" inputMode="numeric" min={1} max={1100} value={days} onChange={e => setDays(e.target.value)} />
+        </label>
+        <div className="sm:col-span-3"><button type="submit" className="btn btn-primary" aria-disabled={busy || !ready || undefined}>{t({ en: 'Sign and email', ms: 'Tandatangan dan e-mel', zh: '签名并发送' })}</button></div>
+      </form>}
+      {open === 'revoke' && <form className="mt-3 grid gap-2" onSubmit={e => { e.preventDefault(); if (!busy) revoke() }}>
+        <p className="text-sm text-muted">{t({ en: 'The business becomes read-only on this server. Refunds are done in Stripe.', ms: 'Perniagaan menjadi baca sahaja pada pelayan ini. Bayaran balik dibuat di Stripe.', zh: '该企业在此服务器上将变为只读。退款请在 Stripe 中处理。' })}</p>
+        <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Reason', ms: 'Sebab', zh: '原因' })}
+          <input className="input font-normal" maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
+        </label>
+        <div><button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{t({ en: `Revoke ${r.org}'s licence`, ms: `Tarik balik lesen ${r.org}`, zh: `撤销 ${r.org} 的许可证` })}</button></div>
+      </form>}
+      {err && <p role="alert" className="mt-2 text-sm text-warn">{err}</p>}
+    </li>
+  )
+}
+
+export function Licences({ key_, ready }: { key_: Key | null; ready: boolean }) {
+  useLang()
+  const s = useFetch<Row[]>('/license/admin/licences')
+  const [q, setQ] = useState('')
+  const [only, setOnly] = useState<'' | Row['status']>('')
+  const rows = (s.data ?? []).filter(r => (!only || r.status === only) && `${r.org} ${r.email ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <section aria-labelledby="iss-all" className="mt-6">
+      <h2 id="iss-all" className="mb-1 text-lg font-semibold">{t({ en: 'Step 3. All licences', ms: 'Langkah 3. Semua lesen', zh: '第 3 步：全部许可证' })}</h2>
+      <p className="mb-3 text-sm text-muted">{t({ en: 'Every business on this server. Upgrade, renew, revoke or email them.', ms: 'Setiap perniagaan pada pelayan ini. Naik taraf, baharui, tarik balik atau e-mel mereka.', zh: '此服务器上的所有企业。可升级、续期、撤销或发邮件。' })}</p>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <input className="input min-w-0 flex-1" type="search" value={q} onChange={e => setQ(e.target.value)} aria-label={t({ en: 'Search by business or email', ms: 'Cari perniagaan atau e-mel', zh: '按企业或邮箱搜索' })} placeholder={t({ en: 'Search by business or email', ms: 'Cari perniagaan atau e-mel', zh: '按企业或邮箱搜索' })} />
+        <select className="input w-auto" value={only} onChange={e => setOnly(e.target.value as typeof only)} aria-label={t({ en: 'Status', ms: 'Status', zh: '状态' })}>
+          <option value="">{t({ en: 'All statuses', ms: 'Semua status', zh: '全部状态' })}</option>
+          {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
+        </select>
+      </div>
+      <Async s={s} empty={rows.length === 0} emptyText={t({ en: 'Nothing matches.', ms: 'Tiada padanan.', zh: '没有匹配项。' })}>
+        <ul className="grid gap-3">{rows.map(r => <LicenceRow key={r.id} r={r} key_={key_} ready={ready} reload={s.reload} />)}</ul>
+      </Async>
+    </section>
+  )
+}

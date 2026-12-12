@@ -215,7 +215,7 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
               {Object.keys(MOVES[d.kind] ?? {}).length > 0 && (MOVES[d.kind][d.status] ?? []).map(to => {
                 const locked = OWNER_MOVES.includes(`${d.kind}:${to}`) && !owner
                 return <button key={to} className={`btn ${NEEDS_REASON.includes(to) ? 'btn-danger' : ''}`} disabled={busy} aria-disabled={locked || undefined} data-locked={locked || undefined}
-                  title={locked ? 'Needs the owner to approve' : undefined} onClick={() => (locked ? toast('Needs the owner to approve this step') : NEEDS_REASON.includes(to) ? setAsking(to) : move(to))}>{locked ? '\u{1F512} ' : ''}{label(to)}</button>
+                  title={locked ? 'Needs the owner to approve' : undefined} onClick={() => (locked ? toast.warn('Needs the owner to approve this step') : NEEDS_REASON.includes(to) ? setAsking(to) : move(to))}>{locked ? '\u{1F512} ' : ''}{label(to)}</button>
               })}
             </div>
             {asking && <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); if (reason.trim()) move(asking, reason.trim()) }}>

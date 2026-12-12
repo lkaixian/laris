@@ -1,6 +1,8 @@
 //! The Settings home: every business, team and connection screen as a card with one line about it.
 use super::*;
 
+const CARD: egui::Vec2 = egui::vec2(300.0, 88.0);
+
 /// (heading, screens) in the order shown. A test keeps every settings screen listed exactly once.
 pub const SECTIONS: &[(i18n::L, &[&str])] = &[
     (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "quote-rules", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits"]),
@@ -24,7 +26,8 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
     let q = search.trim().to_lowercase();
     let hit = |title: &str, about: &str| q.is_empty() || title.to_lowercase().contains(&q) || about.to_lowercase().contains(&q);
     egui::ScrollArea::vertical().id_salt("hub").auto_shrink(false).show(ui, |ui| {
-        for (heading, ids) in SECTIONS {
+        let hues = [style::BLUE, style::GREEN, style::PURPLE, style::ORANGE, style::TEAL, style::RED, style::BLUE];
+        for ((heading, ids), hue) in SECTIONS.iter().zip(hues) {
             let cards: Vec<_> = ids
                 .iter()
                 .filter_map(|id| visible(me).find(|s| s.id == *id))
@@ -35,10 +38,10 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
                 continue;
             }
             ui.add_space(14.0);
-            ui.label(egui::RichText::new(t(*heading)).strong().size(17.0));
+            ui.label(egui::RichText::new(t(*heading)).font(style::bold(17.0)));
             ui.horizontal_wrapped(|ui| {
                 for (id, title, about) in cards {
-                    if card(ui, title, about) {
+                    if style::tile(ui, style::icon_for(id), hue, title, about, CARD) {
                         go = Some(id);
                     }
                 }
@@ -47,19 +50,11 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
         let device = (t(("Language, look and accounts", "Bahasa, rupa dan akaun")), t(("Text size, colours, sign-ins and updates on this computer", "Saiz teks, warna, log masuk dan kemas kini pada komputer ini")));
         if hit(device.0, device.1) {
             ui.add_space(14.0);
-            ui.label(egui::RichText::new(t(("This computer", "Komputer ini"))).strong().size(17.0));
-            if card(ui, device.0, device.1) {
+            ui.label(egui::RichText::new(t(("This computer", "Komputer ini"))).font(style::bold(17.0)));
+            if style::tile(ui, style::Icon::Gear, style::TEAL, device.0, device.1, CARD) {
                 cmd = Some(Cmd::Device);
             }
         }
     });
     (go, cmd)
-}
-
-pub fn card(ui: &mut egui::Ui, title: &str, about: &str) -> bool {
-    let mut text = egui::text::LayoutJob::default();
-    text.append(title, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(17.0), color: ui.visuals().text_color(), ..Default::default() });
-    text.append(&format!("\n{about}"), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: ui.visuals().weak_text_color(), ..Default::default() });
-    text.wrap.max_width = 262.0;
-    ui.allocate_ui_with_layout(egui::vec2(290.0, 84.0), egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::Button::new(text).wrap().min_size(egui::vec2(290.0, 84.0))).clicked()).inner
 }

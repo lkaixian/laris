@@ -421,51 +421,80 @@ pub fn table(
     }
     let cols = columns(rows, cols);
     let needle = search.to_lowercase();
+    let shown: Vec<usize> = (0..rows.len()).filter(|&i| needle.is_empty() || rows[i].to_string().to_lowercase().contains(&needle)).collect();
+    if shown.is_empty() {
+        ui.weak(t(("Nothing matches.", "Tiada yang sepadan.")));
+        return None;
+    }
     let mut picked = None;
-    let mut drawn = 0;
-    egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
-        egui::Grid::new(id).striped(true).num_columns(cols.len() + usize::from(!actions.is_empty())).show(ui, |ui| {
-            for c in &cols {
-                ui.strong(label(c));
+    let person = |c: &str| ["name", "party", "customer", "supplier"].contains(&c);
+    crate::style::card(ui, |ui| {
+        egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
+            // the first column is the widest; many columns scroll sideways instead of squeezing
+            let room = 116.0 * actions.len() as f32;
+            let unit = ((ui.available_width() - room - 16.0) / (cols.len() as f32 + 0.6)).clamp(130.0, 320.0);
+            let widths: Vec<f32> = (0..cols.len()).map(|n| if n == 0 { unit * 1.6 } else { unit }).collect();
+            let total = widths.iter().sum::<f32>() + room + 16.0;
+            let weak = ui.visuals().weak_text_color();
+            let (head, _) = ui.allocate_exact_size(egui::vec2(total, 24.0), egui::Sense::hover());
+            let mut x = head.left() + 8.0;
+            for (c, w) in cols.iter().zip(&widths) {
+                crate::style::clipped(ui.painter(), egui::pos2(x, head.center().y), w - 12.0, &label(c), crate::style::bold(12.5), weak);
+                x += w;
             }
-            ui.end_row();
-            for (i, row) in rows.iter().enumerate() {
-                if drawn >= MAX_ROWS {
-                    break;
-                }
-                if !needle.is_empty() && !row.to_string().to_lowercase().contains(&needle) {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for &i in shown.iter().take(MAX_ROWS) {
+                let row = &rows[i];
+                let (rect, r) = ui.allocate_exact_size(egui::vec2(total, 52.0), egui::Sense::click());
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, show(&cols[0], &row[cols[0].as_str()])));
+                if !ui.is_rect_visible(rect) {
                     continue;
                 }
-                drawn += 1;
-                for (n, c) in cols.iter().enumerate() {
-                    let text = short(show(c, row.get(c).unwrap_or(&Value::Null)));
-                    if n == 0 {
-                        let chosen = selected.is_some_and(|s| same(s, row));
-                        if ui.selectable_label(chosen, text).clicked() {
-                            picked = Some(i);
-                        }
-                    } else {
-                        ui.label(text);
+                if selected.is_some_and(|s| same(s, row)) {
+                    let accent = crate::theme::accent(crate::theme::current());
+                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(ui, accent));
+                } else if r.hovered() {
+                    ui.painter().rect_filled(rect, 10.0, ui.visuals().faint_bg_color);
+                } else {
+                    ui.painter().hline(rect.x_range(), rect.top(), ui.visuals().widgets.noninteractive.bg_stroke);
+                }
+                let mut x = rect.left() + 8.0;
+                let y = rect.center().y;
+                for (n, (c, w)) in cols.iter().zip(&widths).enumerate() {
+                    let raw = row.get(c).unwrap_or(&Value::Null);
+                    let text = short(show(c, raw));
+                    let mut at = x;
+                    if n == 0 && person(c) {
+                        crate::style::avatar(ui.painter(), egui::pos2(x + 17.0, y), 17.0, &text);
+                        at += 44.0;
                     }
-                }
-                if !actions.is_empty() {
-                    ui.horizontal(|ui| {
-                        for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
-                            if ui.small_button(t(a.label)).clicked() {
-                                clicks.push(Click {
-                                    action: a,
-                                    row: row.clone(),
-                                    parent: parent.clone(),
-                                });
-                            }
+                    match raw.as_str() {
+                        Some(word) if c == "status" || c == "state" => {
+                            let hue = crate::style::status_hue(word);
+                            crate::style::pill(ui.painter(), egui::pos2(at, y), &text, hue, crate::style::tint(ui, hue));
                         }
-                    });
+                        _ => {
+                            let font = if n == 0 { crate::style::bold(15.0) } else { crate::style::regular(14.5) };
+                            crate::style::clipped(ui.painter(), egui::pos2(at, y), x + w - at - 12.0, &text, font, ui.visuals().text_color());
+                        }
+                    }
+                    x += w;
                 }
-                ui.end_row();
+                if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    picked = Some(i);
+                }
+                let mut left = x;
+                for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
+                    let at = egui::Rect::from_min_size(egui::pos2(left, y - 18.0), egui::vec2(108.0, 36.0));
+                    if ui.put(at, egui::Button::new(t(a.label)).truncate()).clicked() {
+                        clicks.push(Click { action: a, row: row.clone(), parent: parent.clone() });
+                    }
+                    left += 116.0;
+                }
             }
         });
     });
-    if drawn >= MAX_ROWS {
+    if shown.len() > MAX_ROWS {
         ui.weak(t((
             "Only the first 500 rows are shown. Use search to narrow the list.",
             "Hanya 500 baris pertama dipaparkan. Guna carian.",
@@ -485,13 +514,17 @@ pub fn same(a: &Value, b: &Value) -> bool {
 pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
     match v {
         Value::Object(o) => {
-            egui::Grid::new((id, "kv")).num_columns(2).striped(true).show(ui, |ui| {
-                for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && !nested(v)) {
-                    ui.strong(label(k));
-                    ui.add(egui::Label::new(show(k, v)).wrap());
-                    ui.end_row();
-                }
-            });
+            if o.iter().any(|(k, v)| !hidden(k) && !nested(v)) {
+                crate::style::card(ui, |ui| {
+                    egui::Grid::new((id, "kv")).num_columns(2).spacing([28.0, 14.0]).show(ui, |ui| {
+                        for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && !nested(v)) {
+                            ui.weak(label(k));
+                            ui.add(egui::Label::new(show(k, v)).wrap());
+                            ui.end_row();
+                        }
+                    });
+                });
+            }
             for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && nested(v)) {
                 egui::CollapsingHeader::new(label(k))
                     .id_salt((id, k))
@@ -757,6 +790,7 @@ impl Form {
         let modal = egui::Modal::new(egui::Id::unique("action-form")).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.heading(t(self.action.label));
+            ui.add_space(4.0);
             if self.action.confirm {
                 ui.label(t((
                     "Please check, then confirm. This may not be undone.",
@@ -771,8 +805,8 @@ impl Form {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                let ok = if self.action.confirm { ("Confirm", "Sahkan") } else { ("OK", "OK") };
-                if ui.add_enabled(!busy, egui::Button::new(t(ok))).clicked() {
+                let ok = if self.action.confirm { ("Confirm", "Sahkan") } else { ("Save", "Simpan") };
+                if ui.add_enabled(!busy, crate::style::primary(t(ok))).clicked() {
                     self.send(ctx, client);
                 }
                 if ui.button(t(("Cancel", "Batal"))).clicked() {
@@ -888,7 +922,7 @@ impl Form {
                 }
                 ui.add(egui::TextEdit::multiline(value).desired_rows(3).desired_width(f32::INFINITY)).labelled_by(shown);
             } else {
-                let mut edit = egui::TextEdit::singleline(value).password(f.kind == "pw").desired_width(f32::INFINITY);
+                let mut edit = egui::TextEdit::singleline(value).password(f.kind == "pw").margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY);
                 if f.kind == "date" {
                     edit = edit.hint_text("YYYY-MM-DD");
                 }

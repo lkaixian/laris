@@ -9,6 +9,7 @@ mod screens;
 mod settings;
 mod theme;
 mod view;
+mod style;
 mod hub;
 
 use api::{ApiError, Body, Client, Load, Reply};
@@ -37,31 +38,39 @@ fn main() -> eframe::Result {
     )
 }
 
-/// Customer names may be in Chinese or Tamil: borrow the Windows fonts as fallbacks when they exist.
+/// Segoe UI where Windows has it, a "bold" family for headings everywhere, and fallbacks for Chinese and Tamil names.
 fn add_system_fonts(ctx: &egui::Context) {
-    use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+    use egui::FontFamily::{Monospace, Name, Proportional};
     let win = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from).join("Fonts");
-    let found = [
+    let mut fonts = egui::FontDefinitions::default();
+    let load = |fonts: &mut egui::FontDefinitions, path: std::path::PathBuf| {
+        let name = path.file_name()?.to_str()?.to_string();
+        let bytes = std::fs::read(&path).ok()?;
+        fonts.font_data.insert(name.clone(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+        Some(name)
+    };
+    if let Some(n) = load(&mut fonts, win.join("segoeui.ttf")) {
+        fonts.families.entry(Proportional).or_default().insert(0, n);
+    }
+    let mut heavy = fonts.families.get(&Proportional).cloned().unwrap_or_default();
+    if let Some(n) = load(&mut fonts, win.join("seguisb.ttf")) {
+        heavy.insert(0, n);
+    }
+    fonts.families.insert(Name("bold".into()), heavy);
+    for path in [
         win.join("msyh.ttc"),
         win.join("Nirmala.ttc"),
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc".into(),
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc".into(),
         "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf".into(),
-    ];
-    for path in found {
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("font").to_string();
-        if let Ok(bytes) = std::fs::read(&path) {
-            let lowest = |family| InsertFontFamily {
-                family,
-                priority: FontPriority::Lowest,
-            };
-            ctx.add_font(FontInsert::new(
-                &name,
-                egui::FontData::from_owned(bytes),
-                vec![lowest(egui::FontFamily::Proportional), lowest(egui::FontFamily::Monospace)],
-            ));
+    ] {
+        if let Some(n) = load(&mut fonts, path) {
+            for family in [Proportional, Monospace, Name("bold".into())] {
+                fonts.families.entry(family).or_default().push(n.clone());
+            }
         }
     }
+    ctx.set_fonts(fonts);
 }
 
 // ------------------------------------------------------------------ preferences (no secrets)
@@ -580,7 +589,7 @@ impl Session {
 
         let th = theme::current();
         if sidebar {
-            egui::Panel::left("nav").resizable(true).default_size(240.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(10))).show(ui, |ui| self.menu(ui, &mut events));
+            egui::Panel::left("nav").resizable(true).default_size(256.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(8))).show(ui, |ui| self.menu(ui, &mut events));
         }
         // the last thing that happened ("Saved: done"), until closed
         if !self.status.is_empty() {
@@ -598,7 +607,8 @@ impl Session {
                 egui::ScrollArea::both().id_salt("record").auto_shrink(false).show(ui, |ui| self.record(ui, &mut events));
             });
         }
-        egui::CentralPanel::default().show(ui, |ui| {
+        let page = egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin::symmetric(24, 18));
+        egui::CentralPanel::default().frame(page).show(ui, |ui| {
             if self.hub {
                 let (go, c) = hub::show(ui, &self.me, &mut self.hub_search);
                 events.extend(go.map(Ev::Go));
@@ -672,19 +682,18 @@ impl Session {
         cmd
     }
 
-    /// The one menu on the left: every screen in plain words, under a few headings.
+    /// The one menu on the left: every screen in plain words with a picture.
     fn menu(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
-        if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(t(("Find a screen (Ctrl+P)", "Cari skrin (Ctrl+P)")))).clicked() {
-            self.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
-        }
-        ui.add_space(6.0);
         let current = self.page.screen;
         let on_screen = !self.hub && self.doc.is_none();
         let mut hub = false;
+        egui::Panel::bottom("menu-foot").frame(egui::Frame::NONE).show(ui, |ui| {
+            hub = style::nav(ui, style::Icon::Gear, t(("Settings", "Tetapan")), self.hub || hub::listed(current.id));
+        });
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
             let mut item = |ui: &mut egui::Ui, s: &'static Screen| {
-                let on = on_screen && current.id == s.id;
-                if ui.add(egui::Button::selectable(on, t(s.title)).right_text("").min_size(egui::vec2(ui.available_width(), 30.0))).clicked() {
+                if style::nav(ui, style::icon_for(s.id), t(s.title), on_screen && current.id == s.id) {
                     events.push(Ev::Go(s.id));
                 }
             };
@@ -695,16 +704,13 @@ impl Session {
                 if items.is_empty() {
                     continue;
                 }
-                ui.add_space(4.0);
-                egui::CollapsingHeader::new(egui::RichText::new(t(*title)).strong()).id_salt(("group", g)).default_open(g == 0 || g == current.group).show(ui, |ui| {
+                ui.add_space(8.0);
+                let head = egui::RichText::new(t(*title)).font(style::bold(13.0)).color(ui.visuals().weak_text_color());
+                egui::CollapsingHeader::new(head).id_salt(("group", g)).default_open(g == 0 || g == current.group).show_unindented(ui, |ui| {
                     for s in items {
                         item(ui, s);
                     }
                 });
-            }
-            ui.add_space(8.0);
-            if ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(self.hub || hub::listed(current.id), t(("Settings", "Tetapan")))).clicked() {
-                hub = true;
             }
         });
         if hub {
@@ -726,7 +732,8 @@ impl Session {
             ui.weak(hint);
         }
         ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
+        let mut first_add = true;
+        let toolbar = |ui: &mut egui::Ui| {
             reload |= ui.button(t(("Refresh", "Muat semula"))).clicked();
             if s.rows != "." && s.id != "home" {
                 ui.add(
@@ -742,7 +749,13 @@ impl Session {
             };
             for a in s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)) {
                 // an edit needs the current values first
-                if ui.add_enabled(!a.edit || !object.is_null(), egui::Button::new(t(a.label))).clicked() {
+                let button = if first_add && a.method == "POST" && !a.edit {
+                    first_add = false;
+                    style::primary(t(a.label))
+                } else {
+                    egui::Button::new(t(a.label))
+                };
+                if ui.add_enabled(!a.edit || !object.is_null(), button).clicked() {
                     events.push(Ev::Do(Click {
                         action: a,
                         row: object.clone(),
@@ -750,7 +763,10 @@ impl Session {
                     }));
                 }
             }
-        });
+        };
+        if s.id != "home" {
+            ui.horizontal_wrapped(toolbar);
+        }
         if !self.page.filters.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for (f, v) in self.page.filters.iter().zip(&mut self.page.values) {
@@ -770,7 +786,7 @@ impl Session {
                 reload |= ui.button(t(("Show", "Papar"))).clicked();
             });
         }
-        ui.separator();
+        ui.add_space(8.0);
         if reload {
             self.page.reload(&ui.ctx().clone(), &self.client);
         }
@@ -1013,28 +1029,27 @@ const TASKS: &[(&str, i18n::L, i18n::L)] = &[
 ];
 
 fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
-    ui.heading(format!("{}, {}", t(("Hello", "Hai")), me["name"].as_str().unwrap_or("")));
+    let name = me["name"].as_str().unwrap_or("");
+    ui.label(egui::RichText::new(format!("{}, {name}", t(("Hello", "Hai")))).font(style::bold(30.0)));
+    ui.label(egui::RichText::new(t(("What do you want to do?", "Apa yang anda mahu buat?"))).color(ui.visuals().weak_text_color()));
     ui.add_space(6.0);
-    ui.strong(t(("What do you want to do?", "Apa yang anda mahu buat?")));
+    let hues = [style::BLUE, style::PURPLE, style::ORANGE, style::GREEN, style::TEAL, style::RED];
     ui.horizontal_wrapped(|ui| {
-        for (id, title, about) in TASKS {
+        ui.spacing_mut().item_spacing = egui::vec2(14.0, 14.0);
+        for ((id, title, about), hue) in TASKS.iter().zip(hues) {
             let Some(s) = visible(me).find(|s| s.id == *id) else { continue };
-            let mut text = egui::text::LayoutJob::default();
-            text.append(t(*title), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(19.0), color: ui.visuals().text_color(), ..Default::default() });
-            text.append(&format!("\n{}", t(*about)), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: ui.visuals().weak_text_color(), ..Default::default() });
-            let tile = ui.allocate_ui_with_layout(egui::vec2(280.0, 78.0), egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::Button::new(text).min_size(egui::vec2(280.0, 78.0))).clicked());
-            if tile.inner {
+            if style::tile(ui, style::icon_for(id), hue, t(*title), t(*about), egui::vec2(284.0, 92.0)) {
                 events.push(Ev::Go(s.id));
             }
         }
     });
     let waiting: &[(i18n::L, &str, &str)] = &[
-        (("documents to check", "dokumen perlu disemak"), "/needs_review", "supplier-docs"),
-        (("quotes not finished", "sebut harga belum selesai"), "/open_quotes", "tracker"),
-        (("jobs late", "kerja lewat"), "/jobs_overdue", "jobs"),
-        (("jobs due today", "kerja perlu siap hari ini"), "/jobs_due_today", "jobs"),
-        (("customers to follow up", "pelanggan perlu disusuli"), "/followups_pending", "followups"),
-        (("prices out of date", "harga sudah lapuk"), "/stale_quotes", "alerts"),
+        (("Documents to check", "Dokumen perlu disemak"), "/needs_review", "supplier-docs"),
+        (("Quotes not finished", "Sebut harga belum selesai"), "/open_quotes", "tracker"),
+        (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs"),
+        (("Jobs due today", "Kerja perlu siap hari ini"), "/jobs_due_today", "jobs"),
+        (("Customers to follow up", "Pelanggan perlu disusuli"), "/followups_pending", "followups"),
+        (("Prices out of date", "Harga sudah lapuk"), "/stale_quotes", "alerts"),
     ];
     // only what has something in it, and only what this person may open (a count the server left out is not drawn)
     let due: Vec<_> = waiting
@@ -1042,23 +1057,27 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
         .filter_map(|(title, pointer, go)| v.pointer(pointer).and_then(Value::as_f64).filter(|n| *n > 0.0).map(|n| (n, title, go)))
         .filter(|(_, _, go)| view::allowed(me, screen(go).perm))
         .collect();
-    ui.add_space(12.0);
-    ui.strong(t(("Needs your attention", "Perlu perhatian anda")));
+    ui.add_space(18.0);
+    ui.label(egui::RichText::new(t(("Needs your attention", "Perlu perhatian anda"))).font(style::bold(18.0)));
     if due.is_empty() {
         ui.label(t(("Nothing is waiting. Well done.", "Tiada yang menunggu. Syabas.")));
     }
-    for (n, title, go) in due {
-        if ui.add_sized([360.0, 34.0], egui::Button::new(format!("{n}  {}", t(*title))).right_text(">")).clicked() {
-            events.push(Ev::Go(go));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(14.0, 14.0);
+        for (n, title, go) in due {
+            let hue = if *go == "jobs" { style::RED } else { style::ORANGE };
+            if style::tile(ui, style::icon_for(go), hue, &format!("{n}  {}", t(*title)), t(("Open the list", "Buka senarai")), egui::vec2(284.0, 72.0)) {
+                events.push(Ev::Go(go));
+            }
         }
-    }
+    });
     for (title, key, cols, id_key) in [
         (("Recent documents", "Dokumen terkini"), "recent_documents", "doc_no party status total updated_at", "id"),
         (("Customer replies", "Balasan pelanggan"), "customer_replies", "doc_no customer kind text at", "document_id"),
     ] {
         let Some(rows) = v[key].as_array().filter(|r| !r.is_empty()) else { continue };
-        ui.add_space(10.0);
-        ui.strong(t(title));
+        ui.add_space(18.0);
+        ui.label(egui::RichText::new(t(title)).font(style::bold(18.0)));
         if let Some(i) = view::table(ui, key, rows, cols, "", None, &[], me, &Value::Null, &mut Vec::new()) {
             if let Some(id) = rows[i][id_key].as_str() {
                 events.push(Ev::OpenDoc(id.to_string()));
@@ -1224,46 +1243,40 @@ impl App {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
+        let signed_in = !self.sessions.is_empty();
         ui.horizontal(|ui| {
-            if let Some(l) = self.logo_image(24.0) {
+            ui.set_min_height(42.0);
+            if let Some(l) = self.logo_image(30.0) {
                 ui.add(l);
             }
-            ui.heading("LARIS");
-            ui.label(
-                egui::RichText::new(" BETA ")
-                    .strong()
-                    .color(egui::Color32::BLACK)
-                    .background_color(egui::Color32::from_rgb(255, 196, 0)),
-            );
-            ui.weak(VERSION);
-            if let Some((tag, url)) = self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
-                if ui.link(format!("{} {tag} - {}", t(("New beta", "Beta baharu")), t(("download", "muat turun")))).clicked() {
-                    open(ui.ctx(), url);
+            ui.label(egui::RichText::new("LARIS").font(style::bold(21.0)));
+            if signed_in && !self.adding {
+                ui.add_space(24.0);
+                if style::search_pill(ui, t(("Find anything (Ctrl+P)", "Cari apa sahaja (Ctrl+P)")), 280.0) {
+                    self.settings = None;
+                    if let Some(s) = self.sessions.get_mut(self.active) {
+                        s.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
+                    }
                 }
-            }
-            if !self.sessions.is_empty() {
-                ui.separator();
-                self.switcher(ui);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(t(("About", "Perihal"))).clicked() {
-                    self.about = true;
-                }
-                if ui.button(t(("Settings", "Tetapan"))).on_hover_text("Ctrl+,").clicked() {
+                if style::round_button(ui, style::Icon::Gear, t(("Settings (Ctrl+,)", "Tetapan (Ctrl+,)"))) {
                     // signed in: the Settings home; before that only this computer has any
                     match self.sessions.get_mut(self.active) {
                         Some(s) if !self.adding && self.settings.is_none() => s.open_hub(),
                         _ => self.settings = Some(self.settings.unwrap_or(settings::Tab::General)),
                     }
                 }
-                if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
-                    open(ui.ctx(), feedback_url());
+                if signed_in {
+                    self.switcher(ui);
+                    if let Some(s) = self.sessions.get(self.active) {
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+                        style::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"));
+                    }
                 }
-                let ms = i18n::malay();
-                for (on, name) in [(true, "BM"), (false, "EN")] {
-                    if ui.selectable_label(ms == on, name).clicked() && ms != on {
-                        i18n::set_malay(on);
-                        save_prefs(ui.ctx(), &self.server, self.sidebar);
+                if let Some((tag, url)) = self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
+                    if ui.link(format!("{} {tag}", t(("Update available:", "Kemas kini:")))).clicked() {
+                        open(ui.ctx(), url);
                     }
                 }
             });
@@ -1307,21 +1320,21 @@ impl App {
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.vertical_centered(|ui| {
-                ui.set_max_width(360.0);
-                ui.add_space(40.0);
-                if let Some(l) = self.logo_image(84.0) {
+                ui.set_max_width(380.0);
+                ui.add_space(36.0);
+                if let Some(l) = self.logo_image(76.0) {
                     ui.add(l);
                 }
-                ui.heading("LARIS");
+                ui.label(egui::RichText::new(t(("Welcome back", "Selamat kembali"))).font(style::bold(30.0)));
                 ui.weak(t(("Sign in to your business", "Log masuk ke perniagaan anda")));
-                ui.add_space(10.0);
+                ui.add_space(18.0);
                 let l = &mut self.login;
                 let busy = l.pending.busy();
                 let mut enter = false;
                 ui.add_enabled_ui(!busy, |ui| {
                     let mut field = |ui: &mut egui::Ui, name: &str, value: &mut String, secret: bool| {
-                        let id = ui.label(name).id;
-                        let r = ui.add(egui::TextEdit::singleline(value).password(secret).desired_width(f32::INFINITY)).labelled_by(id);
+                        let id = ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| ui.label(name)).inner.id;
+                        let r = ui.add(egui::TextEdit::singleline(value).password(secret).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
                         enter |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     };
                     field(ui, t(("User name or email", "Nama pengguna atau e-mel")), &mut l.username, false);
@@ -1344,7 +1357,7 @@ impl App {
                 });
                 ui.add_space(8.0);
                 let ready = !busy && !l.username.trim().is_empty() && !l.password.is_empty();
-                if (ui.add_enabled(ready, egui::Button::new(egui::RichText::new(t(("Sign in", "Log masuk"))).size(18.0)).min_size(egui::vec2(360.0, 42.0))).clicked() || enter) && ready {
+                if (ui.add_enabled(ready, style::primary(t(("Sign in", "Log masuk"))).min_size(egui::vec2(380.0, 46.0))).clicked() || enter) && ready {
                     l.notice.clear();
                     let server = self.server.clone();
                     let body = json!({ "username": l.username.trim(), "password": l.password });
@@ -1360,6 +1373,15 @@ impl App {
                 if !l.notice.is_empty() {
                     ui.colored_label(ui.visuals().warn_fg_color, &l.notice);
                 }
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(95.0);
+                    for (ms, name) in [(false, "English"), (true, "Bahasa Melayu")] {
+                        if ui.selectable_label(i18n::malay() == ms, name).clicked() {
+                            i18n::set_malay(ms);
+                        }
+                    }
+                });
             });
         });
     }
@@ -1371,7 +1393,8 @@ impl eframe::App for App {
         if let Some(i) = self.sessions.iter().position(|s| s.client.expired.load(Ordering::Relaxed)) {
             self.sign_out_at(i, t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
         }
-        egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
+        let bar = egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(14, 8));
+        egui::Panel::top("top").frame(bar).show(ui, |ui| self.top_bar(ui));
         if self.settings.is_some() {
             self.settings_page(ui);
         } else if self.sessions.is_empty() || self.adding {
@@ -1439,6 +1462,7 @@ mod tests {
     #[test]
     fn every_screen_and_form_draws() {
         let ctx = egui::Context::default();
+        add_system_fonts(&ctx);
         let mut client = Client::new("http://127.0.0.1:9".into());
         client.set_token("test");
         let perms: Vec<&str> = SCREENS

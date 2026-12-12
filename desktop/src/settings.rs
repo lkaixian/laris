@@ -24,9 +24,9 @@ pub fn diagnostics(server: &str) -> String {
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(12.0);
-    ui.label(egui::RichText::new(title).strong().size(15.0));
-    ui.separator();
+    ui.add_space(16.0);
+    ui.label(egui::RichText::new(title).font(style::bold(16.0)));
+    ui.add_space(2.0);
 }
 
 impl App {
@@ -75,6 +75,15 @@ impl App {
                         if ui.checkbox(&mut self.sidebar, t(("Show the menu (Ctrl+B)", "Tunjuk menu (Ctrl+B)"))).changed() {
                             save = true;
                         }
+                        section(ui, t(("Help", "Bantuan")));
+                        ui.horizontal(|ui| {
+                            if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
+                                open(&ctx, feedback_url());
+                            }
+                            if ui.button(t(("About LARIS", "Perihal LARIS"))).clicked() {
+                                self.about = true;
+                            }
+                        });
                         section(ui, t(("Server", "Pelayan")));
                         ui.label(&self.server);
                         ui.weak(t(("Change it on the sign-in screen. https is required except for localhost.", "Tukar di skrin log masuk. https diperlukan kecuali localhost.")));
@@ -175,7 +184,7 @@ impl App {
                     }
                     Tab::Updates => {
                         section(ui, t(("Version", "Versi")));
-                        ui.label(format!("LARIS desktop {VERSION} (beta)"));
+                        ui.label(format!("LARIS desktop {VERSION}"));
                         match self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
                             Some((v, url)) => {
                                 ui.colored_label(theme::accent(th), format!("{} {v}", t(("A newer version is available:", "Versi lebih baharu tersedia:"))));

@@ -50,7 +50,7 @@ const D = {
   'nav.roles': { en: 'Roles', ms: 'Peranan', zh: '角色', ta: 'பங்குகள்' },
   'nav.settings': { en: 'Settings', ms: 'Tetapan', zh: '设置', ta: 'அமைப்புகள்' },
   'nav.privacy': { en: 'Privacy and data', ms: 'Privasi dan data', zh: '隐私与数据', ta: 'தனியுரிமை மற்றும் தரவு' },
-  'nav.api-access': { en: 'Connect other software', ms: 'Sambung perisian lain', zh: '连接其他软件', ta: 'பிற மென்பொருள் இணைப்பு' },
+  'nav.api-access': { en: 'Connect your other systems', ms: 'Sambung sistem anda yang lain', zh: '连接您的其他系统', ta: 'பிற அமைப்பு இணைப்பு' },
   'nav.ai-settings': { en: 'AI settings', ms: 'Tetapan AI', zh: 'AI 设置', ta: 'AI அமைப்புகள்' },
   'nav.status': { en: 'System status', ms: 'Status sistem', zh: '系统状态', ta: 'அமைப்பு நிலை' },
   'nav.licence': { en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' },

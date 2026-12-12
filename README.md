@@ -31,7 +31,7 @@ LARIS lets a small made-to-order business quote from the chat apps it already us
 | **Money** | Invoices, deposits, receivables and reminders, recurring bills, DuitNow and card payments (Stripe), Malaysian e-invoice fields, SST. |
 | **Stock and suppliers** | Stock and costs, waste, supplier directory, price comparison, contracts and purchase orders. |
 | **Your business, your rules** | Per-business home screen, public storefront page, custom loyalty rules and documents templates. No single ruleset. |
-| **Reach** | English, Bahasa Malaysia, Chinese and Tamil screens. Owner reports by email or chat. Calendar feed. Orbyte connection and API access. |
+| **Reach** | English, Bahasa Malaysia, Chinese and Tamil screens. Owner reports by email or chat. Calendar feed. API access for your other systems. |
 | **Safe by design** | Each business isolated inside the database (row-level security), roles and permissions, two-step sign-in, signed webhooks, PDPA tools: consent, export and erase, breach register. |
 | **Run it anywhere** | Docker Compose with daily backups and a Cloudflare tunnel, a public [status page](https://laris.larmkx.com/status) with 90-day history, and a native desktop client. |
 

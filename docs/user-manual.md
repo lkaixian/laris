@@ -279,6 +279,36 @@ Only a finished check is stored: the language, the answers, the score, the distr
 
 The owner can read the totals from the API: `GET /api/jssez/chat-checks/summary` gives the number of checks, the average score, the share of "No" for each question, and counts and averages by district and by month. It never shows one person's answers. There is no screen for it yet.
 
+## Chapter 8: Readiness over time, and programme cohorts
+
+### 8.1 See your progress (owner)
+
+Open **Readiness**. At the top, a small chart shows your score each week from 0 to 100, and a line says **Since you started**: your first score and your latest, and quote turnaround and on-time delivery, first and latest. LARIS saves one snapshot a week by itself. Select **Save snapshot now** to save today's; saving twice in one week replaces that week's snapshot and nothing else. Saved snapshots are never edited.
+
+### 8.2 Join a cohort (owner)
+
+A programme partner (an agency or a chamber) may give you a join code. In **Settings**, **Business**, open **Programme cohort**.
+
+1. Type the code and select **Check the code**. You see the cohort and who runs it.
+2. Read what the partner will see: that you are one of the group; your weekly score, as an average and median with the others; which readiness checks you pass; your business name and district only if you tick the box. It never sees prices, costs, customers, quotes or personal data.
+3. Tick **Show my business name to the partner** only if you want to. Otherwise you appear as "SME 1", "SME 2".
+4. Select **I agree, join the cohort**.
+
+You can change the name tickbox at any time. Select **Leave the cohort** to stop: sharing stops from that day and you are no longer counted.
+
+### 8.3 For the platform admin: make a cohort and invite a partner
+
+There is no screen for this yet; use the API as the signed-in platform admin (an owner whose verified email is `LICENSE_ISSUER_EMAIL`).
+
+1. `POST /api/admin/cohorts` with `{"name": "...", "partner": "..."}`. The reply shows the join code once. Give it to the businesses.
+2. `POST /api/admin/cohorts/{id}/partner-invites` with `{"email": "..."}`. The partner gets an email with a link.
+3. `POST /api/admin/cohorts/{id}/join-code` makes a new code and stops the old one.
+4. `POST /api/admin/cohorts/demo` loads a **synthetic** cohort of 10 invented SMEs with 12 weeks of snapshots, for demonstrations only.
+
+### 8.4 For the partner
+
+Open the link in the invitation, enter your name and a password (at least 10 characters), then sign in at `#/partner`. You see the number of businesses, the average and median score by week, the share passing each check, the top three gaps, and the average before and after (from joining to now). Group figures appear once at least 3 businesses have joined. **Download the one-page report (PDF)** for a printable "Cohort impact report". The page has a language list and a dark-mode switch. The figures come from each business's own LARIS records and are not audited.
+
 ## Appendix: Limits
 
 | Feature | Limit |

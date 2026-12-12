@@ -146,6 +146,15 @@ def create_cohort(body: NewCohort, ctx: Ctx = Depends(write_ctx)):
     audit(ctx, "cohorts", cid, f"cohort created for {partner}")
     return reply(ctx, {"id": cid, "name": name, "partner": partner, "synthetic": body.synthetic, "join_code": code}, 201)  # the code is shown once
 
+@r.post("/admin/cohorts/demo", status_code=201)
+def demo_cohort(ctx: Ctx = Depends(write_ctx)):
+    """Load the synthetic Johor cohort (ten invented SMEs, twelve weeks). Once; a second call returns the same cohort."""
+    _admin(ctx)
+    with _all_tenants(ctx):
+        cid = ctx.conn.execute("select seed_johor_cohort(%s,%s,%s,%s) as c", ("SAMPLE Programme Partner (synthetic)", "SAMPLE Johor SME cohort (synthetic)", "signage", 20)).fetchone()["c"]
+    audit(ctx, "cohorts", cid, "synthetic demo cohort loaded")
+    return reply(ctx, {"id": cid, "synthetic": True}, 201)
+
 
 @r.get("/admin/cohorts")
 def list_cohorts(ctx: Ctx = Depends(read_ctx)):

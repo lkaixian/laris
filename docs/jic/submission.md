@@ -67,17 +67,18 @@ None has been contacted or has agreed yet. `[TEAM]` mark any that have.
 | IRDA | Feedback on the readiness checks against JS-SEZ priorities |
 | Johor chambers of commerce | Recruit members; run onboarding sessions |
 | JS-SEZ investors and data-centre operators | Review the buyer profile: what is missing for vendor registration |
+| Programme partner (the **partner** account: SME Corp Johor, IRDA or a chamber runs the cohort) | Recruit the cohort with a join code; read the group dashboard and the one-page "Cohort impact report" each month; no access to any business's prices, customers or quotes |
 
-## Pilot: 10 Johor SMEs, 3 months
-Seed money pays team salaries and tools only, released against these milestones.
+## Pilot: 10 Johor SMEs, 3 months, run as a cohort
+Seed money pays team salaries and tools only, released against these milestones. The pilot runs as one **cohort** with one programme partner: the partner gets a join code, each SME owner joins on their own after reading exactly what the partner will see, and any owner can leave on any day.
 
 | Stage | When | Milestone |
 |---|---|---|
-| 1. Set up | Month 1 | 10 SMEs recruited with written consent; each loads its prices; baseline readiness and quote turnaround recorded; lawyer review of consent wording booked |
-| 2. Use | Month 2 | Each sends real quotes through LARIS; at least one buyer conversation per SME using the profile link; fixes shipped weekly |
-| 3. Measure | Month 3 | Before and after readiness, turnaround and on-time delivery from the app's records; buyer feedback; go or no-go on paid use |
+| 1. Set up | Month 1 | The partner's cohort is created and 10 SMEs join with written consent; each loads its prices; the join day saves a baseline readiness snapshot; lawyer review of consent wording booked |
+| 2. Use | Month 2 | Each sends real quotes through LARIS; a snapshot is saved every week; at least one buyer conversation per SME using the profile link; fixes shipped weekly |
+| 3. Measure | Month 3 | The partner downloads the **Cohort impact report** (one page): number of SMEs, average and median readiness by week, share passing each check, top three gaps, and the cohort average from join date to now. Turnaround and on-time delivery come from the same snapshots. Buyer feedback; go or no-go on paid use |
 
-Targets are set after the baseline, not before it.
+Targets are set after the baseline, not before it. The report's figures come from each business's own LARIS records and are not audited. A group of fewer than 3 shows only its head count, and the partner sees names only for owners who ticked "show my name". The demo cohort of 10 Johor SMEs in the app is **synthetic**: invented businesses and numbers, labelled so on screen and in the PDF.
 
 ## Business model
 One price per business. Prices are those on the app's pricing page; limits are those in `src/license.py`.

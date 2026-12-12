@@ -52,6 +52,18 @@ These are refused with 422 `not_assignable` when put in a role, and stay `requir
 
 Branding (display name, colour, logo) is readable by every signed-in role in `GET /api/me` `org`, writable by the owner only.
 
+## Partner accounts (cohorts)
+
+A **partner** is a separate account type for a programme organisation (for example SME Corp Johor, IRDA, a chamber). It is not a role in a business: it belongs to no tenant and has its own sign-in, token and routes under `/api/partner`. A business token opens none of them, and a partner token opens no business route.
+
+| Who | Can do |
+|---|---|
+| Platform admin (an owner whose verified email is `LICENSE_ISSUER_EMAIL`; other callers get 404) | Create a cohort and its join code, replace the code, invite a partner by email, load the synthetic demo cohort (`/api/admin/cohorts...`) |
+| Business owner | See, join (with a code and the consent screen), change "show my name", and leave (`/api/settings/cohort`). Owner only, not assignable |
+| Partner | Read the group figures of its own organisation's cohorts and download the PDF. Nothing else |
+
+What a partner reads is enforced in the database, not in the app: partner sessions run with no tenant, so row-level security hides every business table, and the figures come from `SECURITY DEFINER` functions that return counts, averages, medians and per-check pass counts. A group of fewer than 3 shows only the head count. Rows are "SME 1", "SME 2" unless the owner ticked "show my name"; then business name and district show. Prices, costs, customers, quotes and personal data are never returned. `tests/test_cohorts.py` proves a partner session reads no table and writes nothing.
+
 ## Every write route and its gate (step 105)
 
 A custom role with **no** permissions is read-only. `tests/test_permissions.py` walks every `POST/PUT/PATCH/DELETE` route under `/api`, calls it as such a role and demands 403, except the explicit `OPEN` set below; a new write route without a gate fails that test.

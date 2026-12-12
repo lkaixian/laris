@@ -260,3 +260,19 @@ def test_the_cohort_report_is_one_page_with_the_numbers_range_and_the_not_audite
     ms = e.c.get(f"/api/partner/cohorts/{e.cohort}/report.pdf?lang=ms", headers=p)
     assert "Laporan impak kohort" in pdf_text(ms.content)
     assert e.c.get(f"/api/partner/cohorts/{e.cohort}/report.pdf?lang=xx", headers=p).status_code == 200  # an unknown language falls back to English
+
+
+def test_synthetic_johor_cohort_loads_once_and_reads_as_a_rising_story(co):
+    e = co
+    assert e.c.post("/api/admin/cohorts/demo", headers=e.S).status_code == 404
+    a, b = (e.c.post("/api/admin/cohorts/demo", headers=e.O) for _ in range(2))
+    assert a.status_code == b.status_code == 201 and a.json()["id"] == b.json()["id"]  # loads once
+    cid = a.json()["id"]
+    assert e.sql("select count(*) n from tenants where name like 'SAMPLE Johor SME %% (synthetic)'")[0]["n"] == 10
+    assert e.sql("select count(*) n from readiness_snapshots s join tenants t on t.id = s.tenant_id where t.name like 'SAMPLE Johor SME %%'")[0]["n"] == 120
+    h = partner(e, cohort=cid)
+    rep = e.c.get(f"/api/partner/cohorts/{cid}", headers=h).json()
+    assert rep["cohort"]["synthetic"] is True and rep["members"] == 10 and rep["cohort"]["name"].endswith("(synthetic)")
+    avg = [w["avg"] for w in rep["series"]]
+    assert len(avg) == 12 and avg == sorted(avg) and avg[-1] - avg[0] >= 40
+    assert sum(1 for s in rep["smes"] if s["name"]) == 4 and all(s["name"].endswith("(synthetic)") for s in rep["smes"] if s["name"])

@@ -142,3 +142,42 @@ BEGIN
     (t,'customer','SAMPLE Batu Pahat Bakery (synthetic)','+60-000-3000006','Jalan Rahmat, 83000 Batu Pahat, Johor')
   ON CONFLICT DO NOTHING;
 END $$;
+
+-- SYNTHETIC DEMO DATA: a cohort of ten invented Johor SMEs with twelve weeks of readiness snapshots, so the partner dashboard has a story to show.
+-- Nothing here is a real business or a real figure. Every tenant is named "SAMPLE ... (synthetic)" and the cohort is flagged synthetic, which the
+-- partner screen and the PDF both print. Called only by the platform admin (POST /api/admin/cohorts/demo); returns the join code's cohort id.
+-- Scores climb because each check turns ok at a fixed week per business (a deterministic pattern, no random numbers); the figures are made up.
+CREATE OR REPLACE FUNCTION seed_johor_cohort(p_partner text, p_name text, p_template text, p_margin numeric) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  o text := coalesce(current_setting('laris.tenant', true), '');
+  keys text[] := ARRAY['sst','einvoice','quote_speed','on_time','chain','terms','pdpa','waste','sgd'];
+  dist text[] := ARRAY['johor_bahru','kulai','pontian','kota_tinggi','batu_pahat','muar','johor_bahru','kulai','muar','other'];
+  mon date := date_trunc('week', (now() at time zone 'Asia/Kuala_Lumpur'))::date;
+  org uuid; coh uuid; t uuid; i int; w int; j int; done int; chk jsonb;
+BEGIN
+  PERFORM set_config('laris.tenant', '*', true);
+  SELECT id INTO org FROM partner_orgs WHERE lower(name) = lower(p_partner);
+  IF org IS NULL THEN INSERT INTO partner_orgs(name) VALUES (p_partner) RETURNING id INTO org; END IF;
+  SELECT id INTO coh FROM cohorts WHERE org_id = org AND lower(name) = lower(p_name);
+  IF coh IS NOT NULL THEN PERFORM set_config('laris.tenant', o, true); RETURN coh; END IF;  -- loads once
+  INSERT INTO cohorts(org_id, name, synthetic) VALUES (org, p_name, true) RETURNING id INTO coh;
+  FOR i IN 1..10 LOOP
+    INSERT INTO tenants(name, display_name, trade_template, currency, min_margin_pct)
+      VALUES ('SAMPLE Johor SME ' || i || ' (synthetic)', 'SAMPLE Johor SME ' || i || ' (synthetic)', p_template, 'MYR', p_margin) RETURNING id INTO t;
+    INSERT INTO cohort_members(cohort_id, tenant_id, district, show_name, consent_version, consented_at, joined_on)
+      VALUES (coh, t, dist[i], i <= 4, 'synthetic', (mon - 77)::timestamptz, mon - 77);
+    FOR w IN 0..11 LOOP
+      chk := '{}'::jsonb; done := 0;
+      FOR j IN 1..9 LOOP
+        IF ((i * 5 + j * 7) % 13) <= w THEN chk := chk || jsonb_build_object(keys[j], 'ok'); done := done + 1;
+        ELSE chk := chk || jsonb_build_object(keys[j], 'todo'); END IF;
+      END LOOP;
+      INSERT INTO readiness_snapshots(tenant_id, week_of, taken_on, score, done, total, checks, median_quote_minutes, on_time_pct, chain_pct)
+        VALUES (t, mon - 77 + 7 * w, mon - 77 + 7 * w, round(100.0 * done / 9), done, 9, chk,
+                greatest(30, 620 - w * 40 - i * 12), least(100, 58 + w * 3 + i), least(100, 50 + w * 4 + i));
+    END LOOP;
+  END LOOP;
+  PERFORM set_config('laris.tenant', o, true);
+  RETURN coh;
+END $$;

@@ -143,6 +143,28 @@ def sst_mail(start, end, due, days_left: int) -> tuple[str, str, str]:
                  "You got this email because your business is marked SST registered and you chose a taxable period in LARIS.")
 
 
+def opp_verify_mail(url: str) -> tuple[str, str, str]:
+    """The buyer confirms the posting. Nothing the buyer typed is echoed: the address is not proven yet."""
+    return _mail("Confirm your posting on the LARIS opportunity board", "Confirm your posting", "One click and businesses in Johor can see your need.",
+                 [("p", "Someone used this email address to post a need on the LARIS opportunity board."), ("button", "Confirm and publish", url),
+                  ("note", "The link works for 48 hours. If it was not you, ignore this email and nothing is published.")], "You got this email because this address was used on the opportunity board.")
+
+
+def opp_manage_mail(url: str) -> tuple[str, str, str]:
+    return _mail("Your posting is live: your private link", "Your posting is live", "Keep this link private.",
+                 [("p", "Your posting is live. Matching businesses have been told. Use your private link to see their replies, close the posting or mark it filled."),
+                  ("button", "Manage my posting", url), ("note", "The link works for 60 days and the posting ends on the date you chose. Anyone with the link can manage it.")],
+                 "You got this email because you posted on the LARIS opportunity board.")
+
+
+def opp_alert_mail(category: str, location: str, needed_by, url: str) -> tuple[str, str, str]:
+    """To a matched business. No buyer name, email or phone: those are shared only after the business sends a quote."""
+    what = f"New buyer need: {category}, {location}, needed by {needed_by}"
+    return _mail(what, "A buyer needs something you offer", "Open it in LARIS.", [("p", f"{what}."), ("button", "See the need", url),
+                 ("note", "You can quote it from the Opportunities page. The buyer's contact details are shown once you send a quote.")],
+                 "You got this email because you joined the opportunity board in LARIS and chose this category.")
+
+
 def license_mail(plan: str, seats: int, token: str) -> tuple[str, str, str]:
     """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
     b = base_url()

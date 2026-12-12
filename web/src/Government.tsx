@@ -30,5 +30,5 @@ export function GovernmentView() {
       <details className="mt-2 text-sm"><summary className="cursor-pointer font-medium">{t(GOV.stOff)}</summary>
         <p className="mt-1 text-muted">{t(GOV.stOffWhy)}</p><ul className="mt-1 grid list-disc gap-1 pl-5">{WHY.map(w => <li key={w.en}>{t(w)}</li>)}</ul></details>
     </section>}</Async>
-    <SstWorksheet />{flags.finpack && <FinancingPack />}</div>
+    <SstWorksheet />{flags.finpack && <FinancingPack />}{flags.opportunities && <p><a className="underline" href="#/opportunities">Opportunities / Peluang</a></p>}</div>
 }

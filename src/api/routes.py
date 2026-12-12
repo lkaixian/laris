@@ -265,6 +265,8 @@ def send_quote(doc_id: UUID, body: SendQuote, request: Request, ctx: Ctx = Depen
     d = _out_doc(ctx, doc_id, lock=True)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_sendable", f"quote is {d['status']}; approve it first")
+    from .opportunities import reveal_email  # a customer made from an opportunity-board match gets the buyer's email now
+    reveal_email(ctx.conn, d["party_id"])
     p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
     to = pipeline.recipient(p, body.channel)
     if not to:

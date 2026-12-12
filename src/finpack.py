@@ -62,7 +62,7 @@ def gather(c, tid, today: date, invoices: list[dict], open_rows: list[dict]) -> 
     snaps = c.execute("select week_of, score from readiness_snapshots where tenant_id=%s order by week_of desc limit %s", (tid, WEEKS)).fetchall()[::-1]
     t = c.execute("select coalesce(display_name, name) as name, address, ssm_no, einvoice_tin, sst_registered, sst_no from tenants where id=%s", (tid,)).fetchone()
     esg = c.execute("""select count(distinct month) filter (where kind='electricity') as electricity_months, count(*) as entries from esg_entries
-                       where tenant_id=%s and month > %s""", (tid, today - timedelta(days=365))).fetchone()
+                       where tenant_id=%s and month >= %s""", (tid, _month_starts(today)[0])).fetchone()
     pct = lambda good, total: None if not total else round(100 * good / total)
     return {"business": {"name": t["name"], "address": t["address"], "ssm_no": t["ssm_no"]}, "as_of": today, "months": months,
             "totals": {"net_sales": sum((m["net_sales"] for m in months), ZERO), "paid": sum((m["paid"] for m in months), ZERO)},

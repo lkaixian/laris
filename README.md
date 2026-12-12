@@ -83,9 +83,9 @@ Try it with the live app and the Telegram bot. All data is synthetic.
 
 | What | Where |
 |---|---|
-| Web app (owner view) | https://laris-malaysia.replit.app |
+| Web app | https://laris.larmkx.com |
 | Telegram bot | [@Gyser3DPrintBot](https://t.me/Gyser3DPrintBot) |
-| Demo login | `lkaixian91@gmail.com` / `sparksurge` (demo account, synthetic data only, may be reset) |
+| Sign-in | Create your own business account on the web app. No shared login is published. Use synthetic data only. |
 
 **Customer flow (Telegram)**
 1. Open the bot and press **Start**. It replies with a short guide.

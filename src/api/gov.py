@@ -186,3 +186,30 @@ def sst_pdf(start: date | None = None, lang: Literal["en", "ms", "zh", "ta"] = Q
     t, w = _sst_sheet(ctx, start)
     _prepared(ctx, w, "PDF")
     return Response(sst_return.pdf(w, t["business"], lang), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="sst-worksheet-{w["period"]["from"]}-{w["period"]["to"]}.pdf"'})
+
+
+NOT_CONNECTED = [  # (key, why): shown as plain words on the Government page
+    ("ssm", "SSM direct lookup: SSM sells company data to approved parties only, and charges per search."),
+    ("kwsp", "KWSP (EPF): employer contributions go through KWSP i-Akaun Majikan, which has no open API for small software."),
+    ("perkeso", "PERKESO (SOCSO): the employer portal has no open API; filing needs approval as a partner."),
+    ("mydigital_id", "MyDigital ID: sign-in with it needs the government's approval as a relying party."),
+]
+
+
+@r.get("/gov/status")
+def status(ctx: Ctx = Depends(read_ctx)):
+    """One page for every official connection. Read-only: it asks LHDN nothing, it only reads what LARIS already holds."""
+    require_owner(ctx)
+    t = ctx.conn.execute("""select einvoice_tin as tin, ssm_no as brn, einvoice_production as production, sst_registered, sst_period_parity as parity, sst_worksheet_at,
+                                   duitnow_proxy_type, duitnow_proxy_value, duitnow_merchant_city, duitnow_mcc from tenants where id=%s""", (ctx.tenant_id,)).fetchone()
+    p = ctx.conn.execute("select dpo_name, dpo_email, dpo_phone from tenant_privacy where tenant_id=%s", (ctx.tenant_id,)).fetchone() or {}
+    brn = (t["brn"] or "").strip().upper()
+    verified = tc.verified_on(ctx.conn, ctx.tenant_id, t["tin"], brn) if t["tin"] and brn else None
+    mi_state = "not_connected" if not connected() else "connected" if t["production"] else "sandbox"
+    return reply(ctx, {
+        "myinvois": {"state": mi_state},
+        "tin_verified_on": verified,
+        "sst": {"registered": t["sst_registered"], "period_chosen": bool(t["parity"]), "last_prepared": t["sst_worksheet_at"]},
+        "duitnow_set": bool(t["duitnow_proxy_type"] and t["duitnow_proxy_value"] and t["duitnow_merchant_city"] and t["duitnow_mcc"]),
+        "pdpa_dpo_named": bool(p.get("dpo_name") and (p.get("dpo_email") or p.get("dpo_phone"))),
+        "not_connected": [{"key": k, "why": w} for k, w in NOT_CONNECTED]})

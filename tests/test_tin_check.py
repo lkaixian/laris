@@ -238,3 +238,26 @@ def test_erasing_a_customer_deletes_their_checks(env):
     assert e.sql("select count(*) n from tin_checks")[0]["n"] == 2
     assert e.c.post(f"/api/parties/{p}/erase", headers=e.O).status_code == 200
     assert [x["party_id"] for x in e.sql("select party_id from tin_checks")] == [None]   # the business's own check stays
+
+
+# ---------------------------------------------------------------- the Government page's status
+def test_government_status_reports_each_connection_in_plain_state(env, monkeypatch):
+    e = env
+    for k in ("MYINVOIS_CLIENT_ID", "MYINVOIS_CLIENT_SECRET"):
+        monkeypatch.delenv(k, raising=False)
+    err(e.c.get("/api/gov/status", headers=e.S), 403, "owner_only")
+    s = e.c.get("/api/gov/status", headers=e.O).json()
+    assert s["myinvois"]["state"] == "not_connected" and s["tin_verified_on"] is None and s["duitnow_set"] is False and s["pdpa_dpo_named"] is False
+    assert s["sst"] == {"registered": False, "period_chosen": False, "last_prepared": None}
+    assert [n["key"] for n in s["not_connected"]] == ["ssm", "kwsp", "perkeso", "mydigital_id"]
+    monkeypatch.setenv("MYINVOIS_CLIENT_ID", "id")
+    monkeypatch.setenv("MYINVOIS_CLIENT_SECRET", "secret")
+    assert e.c.get("/api/gov/status", headers=e.O).json()["myinvois"]["state"] == "sandbox"
+    e.sql("update tenants set einvoice_production=true, einvoice_tin='C1234567890', ssm_no='202001000001', duitnow_proxy_type='mobile', duitnow_proxy_value='0123456789', "
+          "duitnow_merchant_city='JOHOR BAHRU', duitnow_mcc='5499', sst_registered=true, sst_period_parity=1")
+    e.sql("insert into tenant_privacy(tenant_id, dpo_name, dpo_email) select id, 'Siti', 'siti@example.test' from tenants on conflict (tenant_id) do update set dpo_name='Siti', dpo_email='siti@example.test'")
+    e.sql("insert into tin_checks(tenant_id, tin, id_type, id_value, result, environment) select id, 'C1234567890', 'BRN', '202001000001', 'valid', 'production' from tenants")
+    s = e.c.get("/api/gov/status", headers=e.O).json()
+    assert s["myinvois"]["state"] == "connected" and s["tin_verified_on"] and s["duitnow_set"] and s["pdpa_dpo_named"]
+    assert s["sst"]["registered"] and s["sst"]["period_chosen"]
+    assert "C1234567890" not in str(s)                       # the page never echoes a tax number

@@ -5,6 +5,8 @@
 
 mod api;
 mod i18n;
+mod setup;
+mod toast;
 mod keys;
 mod screens;
 mod settings;
@@ -25,6 +27,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "https://github.com/lkaixian/laris";
 
 fn main() -> eframe::Result {
+    let name = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default();
+    if let Some(mode) = setup::mode(&name, &std::env::args().skip(1).collect::<Vec<_>>()) {
+        return setup::open(mode);
+    }
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 700.0]).with_min_inner_size([900.0, 560.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")) {
         viewport = viewport.with_icon(icon);
@@ -95,6 +101,8 @@ struct Prefs {
     compact: bool,
     /// Changed keyboard shortcuts, as keys::save writes them.
     keys: String,
+    /// Corner and limit of the pop-ups, as toast::save writes them.
+    toasts: String,
 }
 
 impl Prefs {
@@ -109,20 +117,22 @@ impl Prefs {
             dev: get("dev=") == Some("on"),
             compact: get("compact=") == Some("on"),
             keys: get("keys=").unwrap_or("").to_string(),
+            toasts: get("toasts=").unwrap_or("").to_string(),
         }
     }
 
     fn text(&self) -> String {
         let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
         format!(
-            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\n",
+            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\ntoasts={}\n",
             if self.malay { "ms" } else { "en" },
             self.theme.key(),
             self.zoom,
             if self.sidebar { "on" } else { "off" },
             if self.dev { "on" } else { "off" },
             if self.compact { "on" } else { "off" },
-            self.keys
+            self.keys,
+            self.toasts
         )
     }
 }
@@ -133,7 +143,7 @@ fn load_prefs() -> Prefs {
 
 fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save() };
+    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save(), toasts: toast::save() };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(path, p.text());
@@ -335,7 +345,6 @@ struct Session {
     doc: Option<Doc>,
     form: Option<Form>,
     result: Option<Value>,
-    status: String,
     /// The Settings home is showing.
     hub: bool,
     hub_search: String,
@@ -455,7 +464,6 @@ impl Session {
             doc: None,
             form: None,
             result: None,
-            status: String::new(),
             hub: false,
             hub_search: String::new(),
             palette: None,
@@ -526,10 +534,15 @@ impl Session {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(560.0);
                 let hint = if p.commands { t(("Type a command", "Taip arahan")) } else { t(("Go to a screen (type > for commands)", "Pergi ke skrin (taip > untuk arahan)")) };
-                let r = ui.add(egui::TextEdit::singleline(&mut p.query).hint_text(hint).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut p.query).hint_text(hint).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
                 r.request_focus();
                 for (n, i) in want.iter().enumerate() {
-                    if ui.selectable_label(n == p.sel, &all[*i].0).clicked() {
+                    let (label, entry) = &all[*i];
+                    let icon = match entry {
+                        Entry::Go(id) => style::icon_for(id),
+                        _ => style::Icon::Gear,
+                    };
+                    if style::nav(ui, icon, label, n == p.sel) {
                         p.sel = n;
                         chosen = Some(*i);
                     }
@@ -591,19 +604,9 @@ impl Session {
         if sidebar {
             egui::Panel::left("nav").resizable(true).default_size(256.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(8))).show(ui, |ui| self.menu(ui, &mut events));
         }
-        // the last thing that happened ("Saved: done"), until closed
-        if !self.status.is_empty() {
-            egui::Panel::bottom("status").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(&self.status);
-                    if ui.button(t(("OK", "OK"))).clicked() {
-                        self.status.clear();
-                    }
-                });
-            });
-        }
         if !self.hub && self.doc.is_none() && self.page.selected.is_some() {
-            egui::Panel::right("record").resizable(true).default_size(460.0).show(ui, |ui| {
+            let side = egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin::same(18));
+            egui::Panel::right("record").resizable(true).default_size(470.0).frame(side).show(ui, |ui| {
                 egui::ScrollArea::both().id_salt("record").auto_shrink(false).show(ui, |ui| self.record(ui, &mut events));
             });
         }
@@ -636,13 +639,14 @@ impl Session {
                     let action = form.action;
                     self.form = None;
                     if action.method == "FILE" {
-                        self.status = save_file(action.path, reply);
+                        let said = save_file(action.path, reply);
+                        toast::push(toast::Kind::Info, said);
                     } else {
                         let v = reply.json();
                         if action.method == "GET" || worth_showing(&v) {
                             self.result = Some(v);
                         }
-                        self.status = format!("{}: {}", t(action.label), t(("done", "selesai")));
+                        toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
                         if action.method != "GET" {
                             self.reload(&ctx);
                         }
@@ -726,12 +730,8 @@ impl Session {
             return;
         }
         if s.id != "home" {
-            ui.heading(t(s.title));
+            style::header(ui, style::icon_for(s.id), t(s.title), i18n::hint(s.id));
         }
-        if let Some(hint) = i18n::hint(s.id) {
-            ui.weak(hint);
-        }
-        ui.add_space(4.0);
         let mut first_add = true;
         let toolbar = |ui: &mut egui::Ui| {
             reload |= ui.button(t(("Refresh", "Muat semula"))).clicked();
@@ -768,6 +768,7 @@ impl Session {
             ui.horizontal_wrapped(toolbar);
         }
         if !self.page.filters.is_empty() {
+            ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 for (f, v) in self.page.filters.iter().zip(&mut self.page.values) {
                     ui.label(i18n::label(f.key));
@@ -791,7 +792,7 @@ impl Session {
             self.page.reload(&ui.ctx().clone(), &self.client);
         }
         if !self.page.list.busy() && self.page.list.val.is_none() {
-            ui.weak(t(("Fill in the boxes above, then press Show.", "Isi kotak di atas, kemudian tekan Papar.")));
+            style::empty(ui, style::Icon::Search, t(("Nothing to show yet", "Belum ada apa-apa")), t(("Fill in the boxes above, then press Show.", "Isi kotak di atas, kemudian tekan Papar.")));
             return;
         }
         let mut picked = None;
@@ -818,7 +819,7 @@ impl Session {
                     if let Some(o) = v.as_object() {
                         ui.horizontal_wrapped(|ui| {
                             for (k, x) in o.iter().filter(|(k, x)| k.as_str() != s.rows && x.is_string()) {
-                                ui.group(|ui| ui.label(format!("{}: {}", i18n::label(k), view::show(k, x))));
+                                style::stat(ui, &i18n::label(k), &view::show(k, x));
                             }
                         });
                     }
@@ -843,14 +844,22 @@ impl Session {
         let s = self.page.screen;
         let merged = r.merged();
         let mut close = false;
+        let name = ["name", "label", "doc_no", "title", "customer", "email", "product_name"].iter().find_map(|k| merged[*k].as_str()).unwrap_or(t(s.title));
         ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+            style::avatar(ui.painter(), rect.center(), 22.0, name);
+            ui.vertical(|ui| {
+                ui.set_width((ui.available_width() - 90.0).max(80.0));
+                ui.add(egui::Label::new(egui::RichText::new(name).font(style::bold(19.0))).truncate());
+                ui.weak(t(s.title));
+            });
             close = ui.button(t(("Close", "Tutup"))).clicked();
-            if let Some(id) = merged.get(s.doc).and_then(Value::as_str) {
-                if ui.button(t(("Open document", "Buka dokumen"))).clicked() {
-                    events.push(Ev::OpenDoc(id.to_string()));
-                }
-            }
         });
+        if let Some(id) = merged.get(s.doc).and_then(Value::as_str) {
+            if ui.add(style::primary(t(("Open document", "Buka dokumen")))).clicked() {
+                events.push(Ev::OpenDoc(id.to_string()));
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             for a in s.row.iter().filter(|a| view::offered(a, &self.me, &merged, &Value::Null)) {
                 // editing waits for the detail so that no field is saved from half the data
@@ -893,28 +902,38 @@ impl Session {
         ui.horizontal(|ui| back = ui.button(t(("< Back", "< Kembali"))).clicked());
         view::loaded(ui, &d.detail, |ui, v| {
             let doc = &v["doc"];
-            ui.heading(format!("{} - {}", doc["doc_no"].as_str().unwrap_or("-"), doc["party"]["name"].as_str().unwrap_or("-")));
-            ui.label(format!(
-                "{}   |   {}: {} {}   |   {}: {}",
-                view::show("status", &doc["status"]),
-                i18n::label("total"),
-                doc["currency"].as_str().unwrap_or(""),
-                view::show("total", &doc["total"]),
-                i18n::label("valid_until"),
-                view::show("valid_until", &doc["valid_until"]),
-            ));
+            let party = doc["party"]["name"].as_str().unwrap_or("-");
+            style::card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
+                    style::avatar(ui.painter(), rect.center(), 26.0, party);
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new(doc["doc_no"].as_str().unwrap_or("-")).font(style::bold(22.0)));
+                        ui.label(party);
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.vertical(|ui| {
+                            ui.label(egui::RichText::new(format!("{} {}", doc["currency"].as_str().unwrap_or(""), view::show("total", &doc["total"]))).font(style::bold(24.0)));
+                            ui.horizontal(|ui| {
+                                let raw = doc["status"].as_str().unwrap_or("");
+                                style::chip(ui, &view::show("status", &doc["status"]), style::status_hue(raw));
+                                ui.weak(format!("{} {}", i18n::label("valid_until"), view::show("valid_until", &doc["valid_until"])));
+                            });
+                        });
+                    });
+                });
+            });
             if doc["flags"]["needs_review"] == true {
-                ui.colored_label(ui.visuals().warn_fg_color, t(("Some lines still need a review.", "Ada baris yang masih perlu disemak.")));
+                style::banner(ui, style::ORANGE, t(("Some lines still need a review.", "Ada baris yang masih perlu disemak.")));
             }
             if doc["flags"]["cost_is_stale"] == true {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    t(("A supplier cost has changed since pricing.", "Kos pembekal telah berubah sejak penetapan harga.")),
-                );
+                style::banner(ui, style::ORANGE, t(("A supplier cost has changed since pricing.", "Kos pembekal telah berubah sejak penetapan harga.")));
             }
             ui.horizontal_wrapped(|ui| {
                 for a in DOC_ACTIONS.iter().filter(|a| view::offered(a, &self.me, doc, &Value::Null)) {
-                    if ui.button(t(a.label)).clicked() {
+                    let button = if a.label.0.starts_with("Approve") { style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
+                    if ui.add(button).clicked() {
                         events.push(Ev::Do(Click {
                             action: a,
                             row: doc.clone(),
@@ -940,23 +959,24 @@ impl Session {
                 );
             }
             if let Some(p) = d.preview.ok() {
-                ui.add_space(6.0);
-                for k in ["subtotal", "tax_total", "total"] {
-                    if !p[k].is_null() {
-                        ui.strong(format!("{}: {} {}", i18n::label(k), p["currency"].as_str().unwrap_or(""), view::show(k, &p[k])));
+                ui.add_space(10.0);
+                ui.horizontal_wrapped(|ui| {
+                    for k in ["subtotal", "tax_total", "total"] {
+                        if !p[k].is_null() {
+                            style::stat(ui, &i18n::label(k), &format!("{} {}", p["currency"].as_str().unwrap_or(""), view::show(k, &p[k])));
+                        }
                     }
-                }
+                });
                 if let Some(ch) = p["channels"].as_array() {
-                    ui.add_space(6.0);
-                    ui.strong(t(("Send channels", "Saluran penghantaran")));
-                    for c in ch {
-                        let to = if c["available"] == true {
-                            c["to_hint"].as_str().unwrap_or("").to_string()
-                        } else {
-                            t(("not on file", "tiada dalam rekod")).to_string()
-                        };
-                        ui.label(format!("{}: {to}", c["channel"].as_str().unwrap_or("")));
-                    }
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new(t(("Send channels", "Saluran penghantaran"))).font(style::bold(16.0)));
+                    ui.horizontal_wrapped(|ui| {
+                        for c in ch {
+                            let ready = c["available"] == true;
+                            let to = if ready { c["to_hint"].as_str().unwrap_or("") } else { t(("not on file", "tiada dalam rekod")) };
+                            style::chip(ui, &format!("{}: {to}", c["channel"].as_str().unwrap_or("")), if ready { style::GREEN } else { style::ORANGE });
+                        }
+                    });
                 }
             }
             // everything else the server chose to send (absent fields stay absent)
@@ -988,30 +1008,54 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                 .enumerate()
                 .filter(|(_, r)| r["status"] == status && (needle.is_empty() || r.to_string().to_lowercase().contains(&needle)))
                 .collect();
-            col.heading(format!("{} ({})", i18n::status(status).unwrap_or(status), mine.len()));
-            for (i, r) in mine.into_iter().take(100) {
-                col.group(|ui| {
+            let hue = style::status_hue(status);
+            col.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                ui.painter().circle_filled(dot.center(), 6.0, hue);
+                ui.label(egui::RichText::new(i18n::status(status).unwrap_or(status)).font(style::bold(16.0)));
+                ui.weak(mine.len().to_string());
+            });
+            if mine.is_empty() {
+                style::card(col, |ui| {
                     ui.set_width(ui.available_width());
-                    if ui.link(r["label"].as_str().unwrap_or("-")).clicked() {
-                        picked = Some(i);
-                    }
-                    ui.label(r["customer"].as_str().unwrap_or("-"));
-                    if !r["total"].is_null() {
-                        ui.label(format!("RM {}", view::show("total", &r["total"])));
-                    }
-                    let due = format!("{}: {}", i18n::label("due_on"), view::show("due_on", &r["due_on"]));
-                    if r["overdue"] == true {
-                        ui.colored_label(ui.visuals().error_fg_color, due);
-                    } else {
-                        ui.label(due);
-                    }
-                    if let Some(who) = r["assignee"]["name"].as_str() {
-                        ui.weak(who);
-                    }
-                    if r["priority"] == "high" {
-                        ui.colored_label(ui.visuals().warn_fg_color, i18n::status("high").unwrap_or("High"));
-                    }
+                    ui.weak(t(("No jobs here.", "Tiada kerja di sini.")));
                 });
+            }
+            for (i, r) in mine.into_iter().take(100) {
+                let name = r["label"].as_str().unwrap_or("-");
+                let inner = egui::Frame::new()
+                    .fill(col.visuals().window_fill)
+                    .stroke(col.visuals().widgets.noninteractive.bg_stroke)
+                    .corner_radius(12)
+                    .inner_margin(egui::Margin::same(12))
+                    .show(col, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.style_mut().interaction.selectable_labels = false;
+                        ui.label(egui::RichText::new(name).font(style::bold(15.0)));
+                        ui.label(r["customer"].as_str().unwrap_or("-"));
+                        if !r["total"].is_null() {
+                            ui.label(format!("RM {}", view::show("total", &r["total"])));
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            let late = r["overdue"] == true;
+                            let due = format!("{}: {}", i18n::label("due_on"), view::show("due_on", &r["due_on"]));
+                            style::chip(ui, &due, if late { style::RED } else { style::BLUE });
+                            if r["priority"] == "high" {
+                                style::chip(ui, i18n::status("high").unwrap_or("High"), style::ORANGE);
+                            }
+                            if let Some(who) = r["assignee"]["name"].as_str() {
+                                style::chip(ui, who, style::PURPLE);
+                            }
+                        });
+                    });
+                let card = inner.response.interact(egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                card.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+                if card.hovered() {
+                    col.painter().rect_stroke(card.rect, 12.0, egui::Stroke::new(1.5, hue), egui::StrokeKind::Inside);
+                }
+                if card.clicked() {
+                    picked = Some(i);
+                }
             }
         }
     });
@@ -1117,6 +1161,7 @@ impl App {
         theme::set_dev(prefs.dev);
         theme::set_compact_quiet(prefs.compact);
         keys::load(&prefs.keys);
+        toast::load(&prefs.toasts);
         theme::set(ctx, prefs.theme);
         let logo = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")).ok().map(|i| ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([i.width as usize, i.height as usize], &i.rgba), Default::default()));
         ctx.set_zoom_factor(prefs.zoom);
@@ -1397,7 +1442,9 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.update.poll(); // a failed check shows nothing
         if let Some(i) = self.sessions.iter().position(|s| s.client.expired.load(Ordering::Relaxed)) {
-            self.sign_out_at(i, t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula.")));
+            let ended = t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula."));
+            self.sign_out_at(i, ended);
+            toast::push(toast::Kind::Warning, ended);
         }
         let bar = egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(14, 8));
         egui::Panel::top("top").frame(bar).show(ui, |ui| self.top_bar(ui));
@@ -1415,6 +1462,7 @@ impl eframe::App for App {
             let ctx = ui.ctx().clone();
             self.about_window(&ctx);
         }
+        toast::show(ui.ctx());
     }
 }
 
@@ -1427,9 +1475,9 @@ mod tests {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+K".into() };
+        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new() });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new() });
     }
 
     #[test]
@@ -1619,7 +1667,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login"] {
+        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify"] {
             let ctx_me = me.clone();
             let client = client.clone();
             let mut app: Option<(App, bool)> = None;
@@ -1650,12 +1698,54 @@ mod tests {
                                 }
                             }
                             "hub" => s.open_hub(),
+                            "report" => {
+                                s.go(&ctx, "health");
+                                s.page.list = ready(json!({"score": 78, "cash_on_hand": "15230.50", "open_quotes": 5, "overdue": "2400.00", "status": "good",
+                                    "checks": [{"name": "Cash flow", "status": "ok", "value": "1.4"}, {"name": "Overdue bills", "status": "overdue", "value": "3"}]}));
+                            }
+                            "jobs" => {
+                                s.go(&ctx, "jobs");
+                                s.page.list = ready(json!([{"id": "1", "label": "QT-2026-0041", "customer": "Syarikat Bina Jaya", "status": "todo", "total": "1250.00", "due_on": "2026-12-14", "priority": "high"},
+                                    {"id": "2", "label": "Banner 3x6", "customer": "Kafe Seri", "status": "doing", "total": "320.50", "due_on": "2026-12-10", "overdue": true, "assignee": {"name": "Ali"}}]));
+                            }
+                            "record" => {
+                                s.go(&ctx, "customers");
+                                s.page.list = ready(customers.clone());
+                                s.page.select(&ctx, &client, &ctx_me, customers[0].clone());
+                                if let Some(r) = &mut s.page.selected {
+                                    r.detail = ready(json!({"recent_documents": docs.clone()}));
+                                }
+                            }
+                            "document" => {
+                                let mut d = Doc::open(&ctx, &client, &ctx_me, "1".into());
+                                d.detail = ready(json!({"doc": {"id": "1", "doc_no": "QT-2026-0041", "status": "draft", "direction": "out", "party": {"name": "Syarikat Bina Jaya"}, "total": "1250.00", "currency": "RM", "valid_until": "2026-12-26", "flags": {"needs_review": true}},
+                                    "lines": [{"line_no": 1, "description": "Vinyl banner 3x6 ft", "qty": "5", "uom": "pcs", "unit_price": "180.00"}, {"line_no": 2, "description": "Installation", "qty": "1", "uom": "job", "unit_price": "350.00"}]}));
+                                d.preview = ready(json!({"subtotal": "1250.00", "total": "1250.00", "currency": "RM", "channels": [{"channel": "Email", "available": true, "to_hint": "b***@example.test"}, {"channel": "WhatsApp", "available": false}]}));
+                                s.doc = Some(d);
+                            }
+                            "empty" => {
+                                s.go(&ctx, "recurring");
+                                s.page.list = ready(json!([]));
+                            }
+                            "finder" => s.palette = Some(Palette { query: "cu".into(), sel: 0, commands: false }),
                             _ => {}
                         }
                         a.sessions.push(Box::new(s));
                     }
                     if name == "device" || name == "keyboard" {
                         a.settings = Some(if name == "device" { settings::Tab::General } else { settings::Tab::Keyboard });
+                    }
+                    toast::clear();
+                    if name == "toasts" {
+                        toast::load("br:3");
+                        toast::push(toast::Kind::Success, "Add customer: done");
+                        toast::push(toast::Kind::Warning, "Some lines still need a review.");
+                        toast::push(toast::Kind::Error, "Could not reach the server. Check your internet connection.");
+                        toast::push(toast::Kind::Info, "Saved to Downloads.");
+                        toast::push(toast::Kind::Info, "A fifth message.");
+                    }
+                    if name == "notify" {
+                        a.settings = Some(settings::Tab::Notifications);
                     }
                     (a, true)
                 });
@@ -1664,6 +1754,19 @@ mod tests {
             h.run_steps(4);
             h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
         }
+        // the installer window has its own size
+        let mut wizard: Option<setup::Wizard> = None;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(520.0, 380.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let ctx = ui.ctx().clone();
+            let w = wizard.get_or_insert_with(|| {
+                add_system_fonts(&ctx);
+                theme::set(&ctx, theme::Theme::Light);
+                setup::Wizard::new(setup::Mode::Install)
+            });
+            eframe::App::ui(w, ui, &mut eframe::Frame::_new_kittest());
+        });
+        h.run_steps(4);
+        h.render().unwrap().save(dir.join("installer.png")).unwrap();
     }
 
     #[test]

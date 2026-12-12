@@ -14,7 +14,7 @@ pub enum Act {
 
 /// (action, name in the preferences file, what it does, default)
 pub const ACTIONS: [(Act, &str, L, &str); 5] = [
-    (Act::Find, "find", ("Find a screen", "Cari skrin"), "Ctrl+P"),
+    (Act::Find, "find", ("Find a screen", "Cari skrin"), "Ctrl+K"),
     (Act::Commands, "commands", ("Commands", "Arahan"), "Ctrl+Shift+P"),
     (Act::Menu, "menu", ("Show or hide the menu", "Tunjuk atau sembunyi menu"), "Ctrl+B"),
     (Act::Settings, "settings", ("Open Settings", "Buka Tetapan"), "Ctrl+Comma"),
@@ -150,20 +150,20 @@ mod tests {
     fn change_refuse_save_and_reset() {
         reset_all();
         assert_eq!(text(Act::Settings), "Ctrl+,");
-        assert_eq!(set(Act::Find, read("K").unwrap()), Err(Refused::NeedsCtrl));
+        assert_eq!(set(Act::Find, read("J").unwrap()), Err(Refused::NeedsCtrl));
         assert_eq!(set(Act::Find, read("Ctrl+C").unwrap()), Err(Refused::Reserved));
         assert_eq!(set(Act::Find, read("Ctrl+B").unwrap()), Err(Refused::Taken(Act::Menu)));
-        set(Act::Find, read("Ctrl+K").unwrap()).unwrap();
+        set(Act::Find, read("Ctrl+J").unwrap()).unwrap();
         set(Act::Refresh, read("Alt+Shift+R").unwrap()).unwrap();
         let line = save();
         reset_all();
         assert!(is_default(Act::Find));
         load(&line);
-        assert_eq!((text(Act::Find), text(Act::Refresh)), ("Ctrl+K".to_string(), "Alt+Shift+R".to_string()));
-        load("find:nonsense;what:Ctrl+J");
+        assert_eq!((text(Act::Find), text(Act::Refresh)), ("Ctrl+J".to_string(), "Alt+Shift+R".to_string()));
+        load("find:nonsense;what:Ctrl+L");
         assert!(is_default(Act::Find) && save().is_empty());
-        load("find:Ctrl+B;menu:Ctrl+P");
-        assert_eq!((text(Act::Find), text(Act::Menu)), ("Ctrl+B".to_string(), "Ctrl+P".to_string()), "a swap survives");
+        load("find:Ctrl+B;menu:Ctrl+K");
+        assert_eq!((text(Act::Find), text(Act::Menu)), ("Ctrl+B".to_string(), "Ctrl+K".to_string()), "a swap survives");
         assert_eq!(reset(Act::Find), Err(Refused::Taken(Act::Menu)));
         load("find:Ctrl+B");
         assert!(save().is_empty(), "a file with two actions on one key is not used");

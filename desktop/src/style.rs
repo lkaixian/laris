@@ -304,3 +304,67 @@ pub fn primary(text: &str) -> egui::Button<'static> {
         .stroke(Stroke::NONE)
         .min_size(Vec2::new(110.0, 38.0))
 }
+
+/// The top of every screen: its picture, name and one line about it.
+pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
+        let blue = theme::accent(theme::current());
+        badge(ui.painter(), rect.center(), 24.0, icon, tint(ui, blue), blue);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.heading(title);
+            if let Some(a) = about {
+                ui.weak(a);
+            }
+        });
+    });
+    ui.add_space(6.0);
+}
+
+/// What a list looks like when there is nothing in it.
+pub fn empty(ui: &mut egui::Ui, icon: Icon, title: &str, about: &str) {
+    card(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.vertical_centered(|ui| {
+            ui.add_space(28.0);
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
+            badge(ui.painter(), rect.center(), 32.0, icon, ui.visuals().faint_bg_color, ui.visuals().weak_text_color());
+            ui.label(egui::RichText::new(title).font(bold(17.0)));
+            ui.weak(about);
+            ui.add_space(28.0);
+        });
+    });
+}
+
+/// A coloured strip for something the person should know.
+pub fn banner(ui: &mut egui::Ui, hue: Color32, text: &str) {
+    let fill = tint(ui, hue);
+    egui::Frame::new().fill(fill).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+            ui.painter().circle_filled(dot.center(), 5.0, hue);
+            ui.add(egui::Label::new(text).wrap());
+        });
+    });
+}
+
+/// One large figure with its name.
+pub fn stat(ui: &mut egui::Ui, name: &str, figure: &str) {
+    card(ui, |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(180.0);
+            ui.weak(name);
+            ui.add(egui::Label::new(egui::RichText::new(figure).font(bold(24.0))).truncate());
+        });
+    });
+}
+
+/// A small coloured tag inside a layout.
+pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) {
+    let fill = tint(ui, hue);
+    egui::Frame::new().fill(fill).corner_radius(11).inner_margin(egui::Margin::symmetric(9, 2)).show(ui, |ui| {
+        ui.label(egui::RichText::new(text).font(bold(12.5)).color(hue));
+    });
+}

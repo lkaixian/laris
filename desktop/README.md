@@ -12,7 +12,11 @@ The sign-in token is kept in memory only: closing the app signs you out of it. T
 
 The first screen asks what you want to do (answer a customer, see quotes, today's jobs, who owes me, customers, stock) and lists what needs attention. The menu on the left holds every other screen in plain words; each screen says in one line what it is for. Settings (bottom of the menu) has language, appearance and accounts. The sign-in screen only asks for your name and password; the server address is under "Advanced".
 
-Shortcuts: `Ctrl+P` find a screen, `Ctrl+Shift+P` commands, `Ctrl+B` show or hide the menu, `F5` refresh, `Ctrl+,` settings. All five can be changed or reset under Settings, this computer, Keyboard. Zoom stays on `Ctrl` + `+` / `-` / `0`. Themes: Light (default), Dark, High contrast. Theme, zoom, language, server and menu are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
+Shortcuts: `Ctrl+K` find a screen, `Ctrl+Shift+P` commands, `Ctrl+B` show or hide the menu, `F5` refresh, `Ctrl+,` settings. All five can be changed or reset under Settings, this computer, Keyboard. Pop-up messages can sit in any corner, one to seven at a time (Notifications). Zoom stays on `Ctrl` + `+` / `-` / `0`. Themes: Light (default), Dark, High contrast. Theme, zoom, language, server and menu are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
+
+## Install and uninstall (Windows)
+
+Run `LARIS-Setup.exe` (or any copy of the program with "setup" in its name): it installs for the current user only, without an administrator password, into `%LOCALAPPDATA%\Programs\LARIS`, with a Start menu shortcut and, if wanted, a desktop one. Uninstall from Windows Settings, Apps, or from Settings, this computer, Advanced inside the app. `laris-desktop.exe` still runs without installing.
 
 ## Linux
 

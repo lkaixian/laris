@@ -416,14 +416,14 @@ pub fn table(
     clicks: &mut Vec<Click>,
 ) -> Option<usize> {
     if rows.is_empty() {
-        ui.weak(t(("Nothing here yet.", "Belum ada apa-apa.")));
+        crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), t(("New entries will appear here.", "Rekod baharu akan muncul di sini.")));
         return None;
     }
     let cols = columns(rows, cols);
     let needle = search.to_lowercase();
     let shown: Vec<usize> = (0..rows.len()).filter(|&i| needle.is_empty() || rows[i].to_string().to_lowercase().contains(&needle)).collect();
     if shown.is_empty() {
-        ui.weak(t(("Nothing matches.", "Tiada yang sepadan.")));
+        crate::style::empty(ui, crate::style::Icon::Search, t(("Nothing matches", "Tiada yang sepadan")), t(("Try fewer letters in the filter.", "Cuba kurangkan huruf dalam tapisan.")));
         return None;
     }
     let mut picked = None;
@@ -510,44 +510,60 @@ pub fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// A number worth showing large on a report.
+fn figure(v: &Value) -> bool {
+    match v {
+        Value::Number(_) => true,
+        Value::String(s) => s.parse::<f64>().is_ok(),
+        _ => false,
+    }
+}
+
 /// Any JSON object or list, readable. Keys the server did not send are simply not there.
 pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
+    let screen = id.split('.').next().unwrap_or(id);
+    let report = crate::screens::SCREENS.iter().any(|s| s.id == screen && s.group == 2);
     match v {
+        Value::Object(o) if o.is_empty() => crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), ""),
         Value::Object(o) => {
-            if o.iter().any(|(k, v)| !hidden(k) && !nested(v)) {
+            let plain_fields: Vec<_> = o.iter().filter(|(k, v)| !hidden(k) && !nested(v)).collect();
+            let (figures, rest): (Vec<_>, Vec<_>) = plain_fields.into_iter().partition(|(_, v)| report && figure(v));
+            if !figures.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+                    for (k, v) in figures {
+                        crate::style::stat(ui, &label(k), &show(k, v));
+                    }
+                });
+            }
+            if !rest.is_empty() {
                 crate::style::card(ui, |ui| {
+                    ui.set_width(ui.available_width().min(760.0));
                     egui::Grid::new((id, "kv")).num_columns(2).spacing([28.0, 14.0]).show(ui, |ui| {
-                        for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && !nested(v)) {
+                        for (k, v) in rest {
                             ui.weak(label(k));
-                            ui.add(egui::Label::new(show(k, v)).wrap());
+                            match v {
+                                Value::Bool(b) => crate::style::chip(ui, &show(k, v), if *b { crate::style::GREEN } else { crate::style::ORANGE }),
+                                Value::String(s) if s.starts_with("https://") => {
+                                    ui.hyperlink(s);
+                                }
+                                _ => {
+                                    ui.add(egui::Label::new(show(k, v)).wrap());
+                                }
+                            }
                             ui.end_row();
                         }
                     });
                 });
             }
             for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && nested(v)) {
-                egui::CollapsingHeader::new(label(k))
-                    .id_salt((id, k))
-                    .default_open(true)
-                    .show(ui, |ui| value(ui, &format!("{id}.{k}"), v));
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new(label(k)).font(crate::style::bold(16.0)));
+                value(ui, &format!("{id}.{k}"), v);
             }
         }
         Value::Array(a) if a.iter().any(Value::is_object) => {
-            let cols = columns(a, "");
-            egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
-                egui::Grid::new((id, "list")).striped(true).num_columns(cols.len()).show(ui, |ui| {
-                    for c in &cols {
-                        ui.strong(label(c));
-                    }
-                    ui.end_row();
-                    for row in a.iter().take(MAX_ROWS) {
-                        for c in &cols {
-                            ui.label(short(show(c, row.get(c).unwrap_or(&Value::Null))));
-                        }
-                        ui.end_row();
-                    }
-                });
-            });
+            table(ui, id, a, "", "", None, &[], &Value::Null, &Value::Null, &mut Vec::new());
         }
         v => {
             ui.label(show("", v));
@@ -564,7 +580,7 @@ fn nested(v: &Value) -> bool {
 }
 
 pub fn error_line(ui: &mut egui::Ui, e: &api::ApiError) {
-    ui.colored_label(ui.visuals().error_fg_color, e.text());
+    crate::style::banner(ui, crate::style::RED, &e.text());
 }
 
 /// Spinner, error or content.
@@ -573,9 +589,14 @@ pub fn loaded(ui: &mut egui::Ui, load: &Load<Value>, add: impl FnOnce(&mut egui:
         Some(Ok(v)) => add(ui, v),
         Some(Err(e)) => error_line(ui, e),
         None => {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(t(("Loading...", "Memuatkan...")));
+            crate::style::card(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    ui.add(egui::Spinner::new().size(32.0).color(crate::style::BLUE));
+                    ui.weak(t(("Loading...", "Memuatkan...")));
+                    ui.add_space(24.0);
+                });
             });
         }
     }
@@ -626,14 +647,15 @@ impl Subs {
                     _ => value(ui, &id, v),
                 }
             };
-            ui.add_space(8.0);
-            egui::CollapsingHeader::new(title).id_salt(&id).default_open(true).show(ui, |ui| match load {
+            ui.add_space(14.0);
+            ui.label(egui::RichText::new(title).font(crate::style::bold(16.0)));
+            match load {
                 Some(l) => loaded(ui, l, body),
                 None if sub.get.is_empty() => body(ui, record),
                 None => {
                     ui.weak("-");
                 }
-            });
+            }
         }
     }
 }

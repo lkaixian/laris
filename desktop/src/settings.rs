@@ -6,15 +6,17 @@ pub enum Tab {
     General,
     Appearance,
     Keyboard,
+    Notifications,
     Accounts,
     Updates,
     Advanced,
 }
 
-const TABS: [(Tab, (&str, &str)); 6] = [
+const TABS: [(Tab, (&str, &str)); 7] = [
     (Tab::General, ("General", "Umum")),
     (Tab::Appearance, ("Appearance", "Penampilan")),
     (Tab::Keyboard, ("Keyboard", "Papan kekunci")),
+    (Tab::Notifications, ("Notifications", "Pemberitahuan")),
     (Tab::Accounts, ("Accounts", "Akaun")),
     (Tab::Updates, ("Updates", "Kemas kini")),
     (Tab::Advanced, ("Advanced", "Lanjutan")),
@@ -92,6 +94,36 @@ impl App {
                     }
                     Tab::Keyboard => {
                         save |= self.keyboard_page(ui);
+                    }
+                    Tab::Notifications => {
+                        section(ui, t(("Where pop-ups appear", "Di mana pemberitahuan muncul")));
+                        ui.horizontal_wrapped(|ui| {
+                            for (i, (_, name)) in toast::CORNERS.iter().enumerate() {
+                                if ui.add(egui::Button::selectable(toast::corner() == i, t(*name)).frame_when_inactive(true)).clicked() {
+                                    toast::set_corner(i);
+                                    toast::push(toast::Kind::Info, t(("Pop-ups appear here now.", "Pemberitahuan kini muncul di sini.")));
+                                    save = true;
+                                }
+                            }
+                        });
+                        section(ui, t(("How many at once", "Berapa banyak serentak")));
+                        let mut n = toast::max();
+                        if ui.add(egui::Slider::new(&mut n, 1..=toast::LIMIT)).changed() {
+                            toast::set_max(n);
+                            save = true;
+                        }
+                        ui.weak(t(("More than this wait behind \"Show more\". Warnings and errors stay until you close them.", "Selebihnya menunggu di bawah \"Tunjuk lagi\". Amaran dan ralat kekal sehingga ditutup.")));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui.button(t(("Try a pop-up", "Cuba pemberitahuan"))).clicked() {
+                                let kinds = [toast::Kind::Success, toast::Kind::Info, toast::Kind::Warning, toast::Kind::Error];
+                                let k = kinds[(ui.input(|i| i.time) * 10.0) as usize % kinds.len()];
+                                toast::push(k, t(("This is a test message.", "Ini mesej percubaan.")));
+                            }
+                            if ui.button(t(("Clear all", "Kosongkan semua"))).clicked() {
+                                toast::clear();
+                            }
+                        });
                     }
                     Tab::Appearance => {
                         section(ui, t(("Colour theme", "Tema warna")));
@@ -201,6 +233,21 @@ impl App {
                         ui.weak(t(("The check asks your LARIS server for the newest hosted version. It sends nothing about you.", "Semakan bertanya pelayan LARIS anda tentang versi terkini. Tiada maklumat tentang anda dihantar.")));
                     }
                     Tab::Advanced => {
+                        if cfg!(windows) {
+                            section(ui, t(("This program", "Program ini")));
+                            let installed = setup::installed();
+                            ui.weak(if installed { t(("Installed on this computer.", "Dipasang pada komputer ini.")) } else { t(("Running without being installed.", "Berjalan tanpa dipasang.")) });
+                            let (text, arg) = if installed { (t(("Uninstall...", "Nyahpasang...")), "--uninstall") } else { (t(("Install on this computer...", "Pasang pada komputer ini...")), "--install") };
+                            if ui.button(text).clicked() {
+                                match std::env::current_exe().and_then(|me| std::process::Command::new(me).arg(arg).spawn()) {
+                                    // the program file must be free to be removed
+                                    Ok(_) if installed => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                                    Ok(_) => {}
+                                    Err(e) => toast::push(toast::Kind::Error, e.to_string()),
+                                }
+                            }
+                        }
+
                         section(ui, t(("Preferences file", "Fail keutamaan")));
                         let file = prefs_file().map_or_else(|| "-".to_string(), |p| p.display().to_string());
                         ui.horizontal(|ui| {
@@ -209,7 +256,7 @@ impl App {
                                 ctx.copy_text(file.clone());
                             }
                         });
-                        ui.weak(t(("Holds language, server, theme, zoom, side bar and shortcuts. No passwords or business data.", "Mengandungi bahasa, pelayan, tema, zum dan bar sisi. Tiada kata laluan atau data perniagaan.")));
+                        ui.weak(t(("Holds language, server, theme, zoom, menu, shortcuts and pop-up choices. No passwords or business data.", "Mengandungi bahasa, pelayan, tema, zum dan bar sisi. Tiada kata laluan atau data perniagaan.")));
                         ui.add_space(6.0);
                         if self.confirm_reset {
                             ui.horizontal(|ui| {
@@ -226,6 +273,7 @@ impl App {
                                     ctx.set_zoom_factor(p.zoom);
                                     self.sidebar = true;
                                     keys::reset_all();
+                                    toast::load("");
                                     self.confirm_reset = false;
                                 }
                                 if ui.button(t(("Cancel", "Batal"))).clicked() {

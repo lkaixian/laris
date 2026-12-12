@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS supplier_profiles (
   distance_km numeric(7,1),
   last_order_on date
 );
+-- a small square picture as a data address (the server checks it is a real PNG, JPEG or WebP)
+ALTER TABLE supplier_profiles ADD COLUMN IF NOT EXISTS photo text;
 CREATE TABLE IF NOT EXISTS supplier_offers (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants,

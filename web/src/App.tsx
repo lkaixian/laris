@@ -44,6 +44,7 @@ const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default
 const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
 const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
 const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
+const DeleteBusiness = lazyNamed(() => import('./DeleteBusiness'), 'DeleteBusiness')
 const RolesView = lazyNamed(() => import('./Roles'), 'RolesView')
 const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
 const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
@@ -570,7 +571,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
-  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry /></> },
+  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },

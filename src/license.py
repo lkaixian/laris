@@ -36,7 +36,7 @@ PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5
          "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None},
          "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None}}
 BLOCKING = ("missing", "expired", "invalid", "clock_unverified")  # statuses that put an enforced installation into read-only mode
-ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password")  # writes that stay open: licensing itself, own sessions, own password
+ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password", "/api/me/business/deletion")  # writes that stay open: licensing itself, own sessions, own password
 _CACHE: dict = {}
 
 

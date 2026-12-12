@@ -46,6 +46,8 @@ ID = str(uuid4())
 SEND = {"to": "parsed"}
 # Minimal VALID request per gated route, so the 403 can only come from the gate and not from a 404 / 422 on the way.
 REQ = {
+    ("POST", "/api/me/business/deletion/code"): {"json": {"password": "x"}}, ("POST", "/api/me/business/deletion"): {"json": {"password": "x", "code": "000000"}},
+    ("DELETE", "/api/me/business/deletion"): {},  # owner only, src/api/closing.py
     ("POST", "/api/documents/{doc_id}/transition"): {"json": SEND},
     ("POST", "/api/documents/{doc_id}/send"): {"json": {"channel": "email"}},
     ("POST", "/api/documents/{doc_id}/accept-link"): {},

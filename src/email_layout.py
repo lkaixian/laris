@@ -100,8 +100,10 @@ def render(*, title: str, preheader: str, blocks: list, brand: str = "LARIS", vi
            base_url: str | None = None) -> tuple[str, str]:
     """(text, html). Every string is escaped; only http(s) URLs become links or images."""
     base = _url(base_url)
-    logo = (f'<img src="{escape(base.rstrip("/"))}/brand/laris-logo.png" alt="{escape(brand)}" width="32" height="32" '
-            f'style="vertical-align:middle;border:0;margin-right:8px"> ') if base else ""
+    # the square mark, never the wide wordmark (it was squashed into a square). A white tile keeps it readable in dark mode. alt is
+    # empty because the name is printed beside it.
+    logo = (f'<td width="52" style="width:52px;vertical-align:middle"><img src="{escape(base.rstrip("/"))}/brand/laris-mark.png" alt="" '
+            f'width="32" height="32" style="display:block;border:0;background:#ffffff;border:1px solid #dce7e0;border-radius:10px;padding:4px"></td>') if base else ""
     vialine = f'<div class="mu" style="font-size:12px;line-height:1.5;color:#475a50">{escape(via)}</div>' if via else ""
     body = "".join(_html_block(b) for b in blocks)
     html = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -112,13 +114,14 @@ def render(*, title: str, preheader: str, blocks: list, brand: str = "LARIS", vi
             f'{"&nbsp;&zwnj;" * 40}</span>'
             f'<table role="presentation" class="bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f8f5"><tr>'
             f'<td align="center" style="padding:24px 0">'
-            f'<table role="presentation" class="w sf" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;'
-            f'background:#ffffff;border-radius:8px"><tr><td class="g" style="padding:24px 32px 8px">'
-            f'<div class="ac" style="font-size:22px;line-height:1.3;font-weight:600;color:#0f5c47;{WRAP}">{logo}{escape(brand)}</div>{vialine}</td></tr>'
-            f'<tr><td class="g" style="padding:16px 32px 8px"><h1 class="ink" style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:600;'
+            f'<table role="presentation" class="w sf ln" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;'
+            f'background:#ffffff;border:1px solid #dce7e0;border-top:4px solid #0f5c47;border-radius:12px"><tr><td class="g ln" style="padding:20px 32px;'
+            f'border-bottom:1px solid #dce7e0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>{logo}<td style="vertical-align:middle">'
+            f'<div class="ac" style="font-size:20px;line-height:1.3;font-weight:700;color:#0f5c47;{WRAP}">{escape(brand)}</div>{vialine}</td></tr></table></td></tr>'
+            f'<tr><td class="g" style="padding:28px 32px 8px"><h1 class="ink" style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:700;'
             f'color:#16231d;{WRAP}">{escape(title)}</h1>{body}</td></tr>'
-            f'<tr><td class="g" style="padding:8px 32px 24px"><p class="mu" style="margin:0;font-size:12px;line-height:1.5;color:#475a50;{WRAP}">'
-            f'{escape(footer)}</p></td></tr></table></td></tr></table></body></html>')
+            f'<tr><td class="g ln" style="padding:16px 32px 20px;border-top:1px solid #dce7e0"><p class="mu" style="margin:0;font-size:12px;line-height:1.5;color:#475a50;{WRAP}">'
+            f'{escape(footer)}</p></td></tr></table><p class="mu" style="margin:12px 0 0;font-size:12px;color:#475a50">LARIS by SPARK SURGE</p></td></tr></table></body></html>')
     head = brand + (f" ({via})" if via else "")
     text = "\n\n".join([head, title, *(_text_block(b) for b in blocks), footer]) + "\n"
     return text, html

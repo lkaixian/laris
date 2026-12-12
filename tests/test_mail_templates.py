@@ -19,7 +19,7 @@ def _all(monkeypatch, url):
 
 def test_no_em_dash_and_logo_only_with_base_url(monkeypatch):
     for s, t, h in _all(monkeypatch, "https://a.test/"):
-        assert "\u2014" not in s + t + h and '<img src="https://a.test/brand/laris-logo.png"' in h
+        assert "\u2014" not in s + t + h and '<img src="https://a.test/brand/laris-mark.png"' in h
     for s, t, h in _all(monkeypatch, None):
         assert "<img" not in h
 

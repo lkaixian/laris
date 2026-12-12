@@ -523,6 +523,22 @@ def get_layout(kind: str, ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
     return reply(ctx, _spec(ctx.conn, ctx.tenant_id, _kind(kind)))
 
+@r.get("/settings/doc-layout/{kind}/preview")
+def preview_layout(kind: str, ctx: Ctx = Depends(read_ctx)):
+    """A sample PDF drawn with the saved layout, the business's own details, letterhead and chop. Made-up lines; nothing is stored."""
+    require_owner(ctx)
+    c, today = ctx.conn, pipeline.today_my()
+    org = quote_doc.org(c, ctx.tenant_id)
+    lines = [{"line_no": n, "description": d, "qty": Decimal(q), "uom": u, "unit_price": Decimal(p), "discount_pct": None, "tax_rate": None, "is_header": False}
+             for n, (d, q, u, p) in enumerate((("SAMPLE item one", 10, "pcs", "12.50"), ("SAMPLE service", 1, "lot", "80.00")), 1)]
+    m = quote_doc.compose(org, {"doc_no": "SAMPLE-0001", "issued_on": today, "created_at": None, "valid_until": today, "currency": org["currency"]},
+                          "SAMPLE Customer", lines)
+    m.update(deposit={"pct": Decimal(50), "amount": Decimal("102.50"), "paid": Decimal("102.50")}, balance_due=Decimal("102.50"), due_on=today,
+             payment={"amount": Decimal("102.50"), "method": "bank", "reference": "SAMPLE", "for": "deposit"})
+    lang = c.execute("select doc_language from tenants where id=%s", (ctx.tenant_id,)).fetchone()["doc_language"]
+    return Response(quote_pdf.render(kind, m, _spec(c, ctx.tenant_id, _kind(kind)), lang), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{kind}-sample.pdf"'})
+
 
 @r.put("/settings/doc-layout/{kind}")
 def put_layout(kind: str, override: dict = Body(...), ctx: Ctx = Depends(write_ctx)):

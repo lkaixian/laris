@@ -1,3 +1,4 @@
+import { LayoutEditor } from './LayoutEditor'
 import { useRef, useState } from 'react'
 import { api, fileBlob } from './api'
 import { t, useLang } from './i18n'
@@ -95,6 +96,7 @@ export function TemplatesView({ owner }: { owner: boolean }) {
             </dl></details>
         </section>
       </Async>
+      <LayoutEditor />
       <ConfirmDialog open={!!ask} danger title={ask ? t(STAGE_NAME[ask]) : ''} body={t(T.sure)} confirmLabel={t(T.remove)} onCancel={() => setAsk(undefined)} onConfirm={() => ask && void drop(ask)} />
     </>
   )

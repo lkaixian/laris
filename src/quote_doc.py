@@ -70,6 +70,8 @@ def load(conn, doc_id, convert: bool = False) -> dict:
                         from documents d join parties p on p.id = d.party_id where d.id=%s""", (doc_id,)).fetchone()
     lines = conn.execute("select * from document_lines where document_id=%s order by line_no", (doc_id,)).fetchall()
     m = compose(org(conn, d["tenant_id"]), d, d["party_name"], lines, d)
+    t = conn.execute("select doc_layouts -> 'quotation' as o from tenants where id=%s", (d["tenant_id"],)).fetchone()
+    m["layout"] = t["o"] if t else None  # the owner's quotation layout (the layout editor); None = the standard one
     return in_currency(m, d["fx_currency"], d["fx_rate"], d["fx_on"]) if convert and d["fx_currency"] and d["fx_rate"] else m
 
 

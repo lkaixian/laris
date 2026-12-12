@@ -122,7 +122,7 @@ def _rich(text, lang: str) -> str:
 
 
 def render_model(m: dict) -> bytes:
-    return render("quotation", m)
+    return render("quotation", m, m.get("layout"))
 
 
 def render(kind, model=None, layout=None, lang="en", *old) -> bytes:

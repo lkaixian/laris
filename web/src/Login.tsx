@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { MOCK, login, setAccessToken, takeNotice, takePrefill, ApiError } from './api'
 import type { Business } from './api'
-import type { ReactNode } from 'react'
-import { Brand, ThemeToggle } from './ui'
+import type { CSSProperties, ReactNode } from 'react'
+import { Brand } from './ui'
+import { Icon } from './icons'
+import './auth.css'
 import { useBuddy } from './Buddy'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 const S = {
+  kicker: { en: 'JS-SEZ readiness', ms: 'Kesediaan JS-SEZ', zh: 'JS-SEZ 就绪', ta: 'JS-SEZ தயார்நிலை' },
+  heroH: { en: 'Get ready for JS-SEZ buyers.', ms: 'Bersedia untuk pembeli JS-SEZ.', zh: '为 JS-SEZ 买家做好准备。', ta: 'JS-SEZ வாங்குநர்களுக்குத் தயாராகுங்கள்.' },
+  heroP: { en: 'Quotes, records and readiness checks, from the chats you already use.', ms: 'Sebut harga, rekod dan semakan kesediaan, daripada sembang yang anda sudah guna.', zh: '报价、记录和就绪检查，全在您常用的聊天里完成。', ta: 'நீங்கள் ஏற்கனவே பயன்படுத்தும் அரட்டைகளிலிருந்தே விலைப்புள்ளி, பதிவுகள், தயார்நிலை சோதனைகள்.' },
+  stat1: { en: 'readiness checks', ms: 'semakan kesediaan', zh: '项就绪检查', ta: 'தயார்நிலை சோதனைகள்' },
+  stat2: { en: 'prices set by AI', ms: 'harga ditetapkan AI', zh: '个价格由 AI 决定', ta: 'AI நிர்ணயிக்கும் விலைகள்' },
+  stat3: { en: 'languages', ms: 'bahasa', zh: '种语言', ta: 'மொழிகள்' },
   home: { en: 'Back to home', ms: 'Kembali ke laman utama', zh: '返回首页', ta: 'முகப்புக்குத் திரும்பு' },
   goSignIn: { en: 'LARIS, go to sign in', ms: 'LARIS, pergi ke log masuk', zh: 'LARIS，前往登录', ta: 'LARIS, உள்நுழைவுக்குச் செல்' },
   title: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
@@ -45,19 +53,28 @@ const rememberBiz = (email: string, id: string) => { try { const m = JSON.parse(
 
 // Full-bleed centred page for sign-in, register, verify and reset: logo, theme toggle, then the card(s). No sidebar.
 // The logo always links to sign-in; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
-export function AuthPage({ dark, setDark, children, onBrand, busy, oops }: { busy?: boolean; oops?: boolean; dark: boolean; setDark: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
+export function AuthPage({ dark, children, onBrand, busy, oops }: { busy?: boolean; oops?: boolean; dark: boolean; setDark?: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
   useLang()
   const { robot, watch } = useBuddy(busy, oops)
+  const rise = (i: number) => ({ '--i': i } as CSSProperties)
   return (
-    <main id="main" className="mx-auto grid min-h-screen max-w-md grid-cols-[minmax(0,1fr)] content-center gap-6 px-4 py-8">
-      <div className="auth-head flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <a href="#/login" aria-label={t(S.goSignIn)} onClick={onBrand} className="inline-flex min-h-11 items-center"><Brand dark={dark} /></a>
-        <div className="flex items-center gap-2">
-          <a href="#/welcome" onClick={onBrand} className="link inline-flex min-h-11 items-center text-sm">{t(S.home)}</a>
-          <ThemeToggle dark={dark} setDark={setDark} />
+    <main id="content" tabIndex={-1} className="auth-page">
+      <div className="auth-shell">
+        <header className="auth-head auth-bar auth-rise" style={rise(0)}>
+          <a href="#/login" aria-label={t(S.goSignIn)} onClick={onBrand}><Brand dark={dark} /></a>
+          <a href="#/welcome" onClick={onBrand} className="auth-home"><span className="coin"><Icon name="home" className="size-5" /></span><Icon name="left" className="arr" />{t(S.home)}</a>
+        </header>
+        <section className="auth-hero auth-rise" style={rise(1)} aria-label="LARIS">
+          <span className="auth-kicker"><i aria-hidden />{t(S.kicker)}</span>
+          <h2>{t(S.heroH)}</h2>
+          <p className="lead">{t(S.heroP)}</p>
+          {robot}
+        </section>
+        <div className="auth-form auth-card auth-rise grid gap-6" style={rise(2)} {...watch}>{children}</div>
+        <div className="auth-stats" aria-hidden>
+          {[['10', S.stat1], ['0', S.stat2], ['4', S.stat3]].map(([n, l], i) => <div key={i} className="auth-stat auth-rise" style={rise(3 + i)}><b>{n as string}</b><span>{t(l as Text)}</span></div>)}
         </div>
       </div>
-      <div className="auth-card grid gap-6" {...watch}>{robot}{children}</div>
     </main>
   )
 }

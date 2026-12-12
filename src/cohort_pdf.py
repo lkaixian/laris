@@ -35,7 +35,7 @@ WORDS = {
 CHECKS = {
     "sst": _t("SST registration", "Pendaftaran SST", "SST 登记", "SST registration"), "einvoice": _t("E-invoice details", "Butiran e-invois", "电子发票资料", "E-invoice details"),
     "quote_speed": _t("Quote turnaround", "Masa siapkan sebut harga", "报价速度", "Quote turnaround"), "on_time": _t("On-time delivery", "Penghantaran tepat masa", "准时交付", "On-time delivery"),
-    "chain": _t("Complete paperwork", "Dokumen lengkap", "文件齐全", "Complete paperwork"), "terms": _t("Payment terms", "Terma bayaran", "付款条款", "Payment terms"),
+    "esg": _t("ESG records", "Rekod ESG", "ESG 记录", "ESG records"), "chain": _t("Complete paperwork", "Dokumen lengkap", "文件齐全", "Complete paperwork"), "terms": _t("Payment terms", "Terma bayaran", "付款条款", "Payment terms"),
     "pdpa": _t("Data protection contact", "Hubungan perlindungan data", "数据保护联系人", "Data protection contact"), "waste": _t("Waste log", "Log sisa", "废料记录", "Waste log"),
     "sgd": _t("Quoting in SGD", "Sebut harga dalam SGD", "以新币报价", "Quoting in SGD"),
 }

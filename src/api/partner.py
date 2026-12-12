@@ -16,7 +16,8 @@ from .deps import throttle
 from .signup import Email
 
 log = logging.getLogger("laris")
-r = APIRouter(prefix="/api/partner")
+from ..flags import need  # noqa: E402
+r = APIRouter(prefix="/api/partner", dependencies=[need("COHORT")])
 INVALID = (404, "invite_invalid", "This invitation is no longer valid")
 HOURS = 12
 

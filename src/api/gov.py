@@ -17,6 +17,7 @@ from .. import pipeline, sst_return
 from .. import tin_checks as tc
 from ..errors import ApiError
 from . import einvoice
+from ..flags import need
 from .accounting import INVOICES
 from .deps import Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 
@@ -75,14 +76,14 @@ def _customer(ctx: Ctx, pid: UUID) -> tuple[str | None, str | None]:
     return p["tin"], (p["brn"] or "").strip().upper() or None
 
 
-@r.get("/einvoice/verify/self")
+@r.get("/einvoice/verify/self", dependencies=[need("VERIFY")])
 def verify_self_state(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
     tin, brn = _self(ctx)
     return reply(ctx, _view(ctx, None, tin, brn))
 
 
-@r.post("/einvoice/verify/self")
+@r.post("/einvoice/verify/self", dependencies=[need("VERIFY")])
 def verify_self(request: Request, ctx: Ctx = Depends(write_ctx)):
     """Ask LHDN whether the business's own TIN belongs to its SSM number (owner; only on this button)."""
     require_owner(ctx)
@@ -92,14 +93,14 @@ def verify_self(request: Request, ctx: Ctx = Depends(write_ctx)):
     return _answer(ctx, None, tin, brn, _check(ctx, request, None, tin, brn))
 
 
-@r.get("/contacts/{pid}/einvoice/verify")
+@r.get("/contacts/{pid}/einvoice/verify", dependencies=[need("VERIFY")])
 def verify_customer_state(pid: UUID, ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
     tin, brn = _customer(ctx, pid)
     return reply(ctx, _view(ctx, pid, tin, brn))
 
 
-@r.post("/contacts/{pid}/einvoice/verify")
+@r.post("/contacts/{pid}/einvoice/verify", dependencies=[need("VERIFY")])
 def verify_customer(pid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Ask LHDN whether this customer's TIN belongs to their SSM number (owner; only on this button)."""
     require_owner(ctx)

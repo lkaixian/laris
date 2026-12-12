@@ -1,4 +1,5 @@
 """The Performance page's figures over the API (src/api/insights.py), against a real (PGlite) database."""
+from datetime import timedelta
 from support.fixtures import env, pg_url  # noqa: F401
 from test_chain_api import err, hand_job
 
@@ -161,8 +162,8 @@ def test_readiness_is_worked_out_by_fixed_rules_and_is_owner_only(env):
     err(e.c.get("/api/insights/readiness", headers=e.S), 403, "owner_only")
     r = e.c.get("/api/insights/readiness", headers=e.O).json()
     by = {x["key"]: x for x in r["checks"]}
-    assert list(by) == ["sst", "einvoice", "quote_speed", "on_time", "chain", "terms", "pdpa", "waste", "sgd"]
-    assert by["on_time"]["state"] == "no_data" and by["sgd"]["state"] == "todo" and by["sst"]["state"] == "info" and r["total"] == 8
+    assert list(by) == ["sst", "einvoice", "quote_speed", "on_time", "chain", "terms", "pdpa", "waste", "esg", "sgd"]
+    assert by["on_time"]["state"] == "no_data" and by["sgd"]["state"] == "todo" and by["sst"]["state"] == "info" and r["total"] == 9
     before = r["done"]
     e.sql("""update tenants set fx_currency='SGD', fx_rate=3.3, quote_payment_terms='50%% deposit, balance on delivery', sst_registered=true, sst_no='J10-TEST'""")
     jid = hand_job(e, "10.00", title="A")
@@ -171,8 +172,8 @@ def test_readiness_is_worked_out_by_fixed_rules_and_is_owner_only(env):
     by = {x["key"]: x for x in r2["checks"]}
     assert by["sgd"]["state"] == by["terms"]["state"] == by["sst"]["state"] == by["on_time"]["state"] == "ok"
     assert by["on_time"]["data"]["pct"] == 100 and by["chain"]["state"] == "todo"  # no delivery order, invoice or receipt
-    assert r2["total"] == 9 and r2["done"] == before + 4 and r2["score"] == round(100 * r2["done"] / 9)
-    assert e.c.get("/api/dashboard", headers=e.O).json()["readiness_open"] == 9 - r2["done"]
+    assert r2["total"] == 10 and r2["done"] == before + 4 and r2["score"] == round(100 * r2["done"] / 10)
+    assert e.c.get("/api/dashboard", headers=e.O).json()["readiness_open"] == 10 - r2["done"]
     assert "readiness_open" not in e.c.get("/api/dashboard", headers=e.S).json()
 
 
@@ -204,3 +205,44 @@ def test_esg_report_multiplies_only_the_owners_own_factor_and_exports(env):
     assert e.c.get("/api/esg/export?format=pdf", headers=e.O).content[:4] == b"%PDF"
     assert e.c.delete(f"/api/esg/{r['entries'][0]['id']}", headers=e.O).status_code == 200
     err(e.c.post("/api/esg", json={"month": "2099-01", "kind": "material", "label": "x", "qty": "1", "unit": "kg"}, headers=e.O), 422, "future_date")
+
+
+# ---------------------------------------------------------------- ESG readiness check, SEDG listing, the official factor (only when ticked)
+def _esg(e, **kw):
+    return e.c.post("/api/esg", json={"month": "2026-01", "kind": "electricity", "label": "TNB", "qty": "1000", "unit": "kWh", **kw}, headers=e.O)
+
+
+def test_esg_check_needs_three_months_of_electricity_and_a_waste_entry(env):
+    e = env
+    state = lambda: {x["key"]: x for x in e.c.get("/api/insights/readiness", headers=e.O).json()["checks"]}["esg"]
+    assert state()["state"] == "todo"
+    today = e.sql("select current_date d")[0]["d"]
+    for k in range(3):
+        m = (today.replace(day=1) - timedelta(days=31 * k)).strftime("%Y-%m")
+        assert _esg(e, month=m).status_code == 201
+    assert state()["state"] == "todo" and state()["data"]["months"] == 3          # electricity alone is not enough
+    assert e.c.post("/api/waste", json={"item": "offcut", "qty": "1", "uom": "kg", "reason": "offcut"}, headers=e.O).status_code in (200, 201)
+    assert state()["state"] == "ok"
+
+
+def test_official_factor_is_offered_but_used_only_when_ticked(env):
+    e = env
+    rep = e.c.get("/api/esg", headers=e.O).json()
+    assert rep["suggested_factor"]["factor"] == "0.740" and "Energy Commission" in rep["suggested_factor"]["source"]
+    assert _esg(e).status_code == 201                                              # not ticked: no factor, no carbon figure
+    assert _esg(e, month="2026-02", use_official_factor=True).status_code == 201
+    assert _esg(e, month="2026-03", kind="material", unit="kg", use_official_factor=True).status_code == 422   # not kWh electricity
+    rows = {x["month"]: x for x in e.c.get("/api/esg", headers=e.O).json()["entries"]}
+    assert rows["2026-01"]["factor"] is None and rows["2026-01"]["estimate_kg"] is None
+    assert rows["2026-02"]["factor_source"] == "gef-2024-peninsular" and rows["2026-02"]["estimate_kg"] == "740.0"
+    csv_text = e.c.get("/api/esg/export?format=csv", headers=e.O).text
+    assert "official: Energy Commission GEF 2024, provisional" in csv_text and "SEDG Basic item (code TO VERIFY)" in csv_text
+
+
+def test_sedg_items_say_answered_or_empty_and_never_invent_a_code(env):
+    e = env
+    items = {x["key"]: x for x in e.c.get("/api/esg", headers=e.O).json()["sedg"]}
+    assert all(x["code"] == "TO VERIFY" and not x["answered"] for x in items.values())
+    _esg(e)
+    items = {x["key"]: x for x in e.c.get("/api/esg", headers=e.O).json()["sedg"]}
+    assert items["electricity"]["answered"] and not items["waste"]["answered"] and not items["carbon"]["answered"]

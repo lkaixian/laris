@@ -8,6 +8,7 @@ QUOTE_MINUTES = 24 * 60  # a quote within a day of the enquiry
 ON_TIME_PCT = 90
 CHAIN_PCT = 80
 DAYS = 90
+ESG_MONTHS = 3  # months with an electricity entry, out of the last 12, for the ESG check
 LOCAL = "(%s at time zone 'Asia/Kuala_Lumpur')::date"
 
 
@@ -27,7 +28,9 @@ def facts(c, tenant_id, today: date) -> dict:
                       from jobs where tenant_id=%s and status='done' and {LOCAL % 'done_at'} > %s""", (tenant_id, since)).fetchone()
     p = c.execute("select dpo_name, dpo_email, dpo_phone from tenant_privacy where tenant_id=%s", (tenant_id,)).fetchone() or {}
     w = c.execute("select count(*) as n from waste_log where tenant_id=%s and wasted_on > %s", (tenant_id, since)).fetchone()["n"]
-    return {**t, "tin_verified_on": tin_checks.verified_on(c, tenant_id, t["einvoice_tin"], t["ssm_no"]), "quotes": q["n"], "median_minutes": None if q["median"] is None else round(float(q["median"])),
+    e = c.execute("select count(distinct month) as n from esg_entries where tenant_id=%s and kind='electricity' and month > %s", (tenant_id, today - timedelta(days=365))).fetchone()["n"]
+    w12 = c.execute("select count(*) as n from waste_log where tenant_id=%s and wasted_on > %s", (tenant_id, today - timedelta(days=365))).fetchone()["n"]
+    return {**t, "esg_months": e, "waste12": w12, "tin_verified_on": tin_checks.verified_on(c, tenant_id, t["einvoice_tin"], t["ssm_no"]), "quotes": q["n"], "median_minutes": None if q["median"] is None else round(float(q["median"])),
             "dated": j["dated"], "on_time": j["on_time"], "done": j["done"], "complete": j["complete"],
             "dpo": bool(p.get("dpo_name") and (p.get("dpo_email") or p.get("dpo_phone"))), "waste": w}
 
@@ -54,6 +57,7 @@ def checks(f: dict) -> dict:
     add("terms", "ok" if (f["quote_payment_terms"] or "").strip() else "todo", terms=f["quote_payment_terms"])
     add("pdpa", "ok" if f["dpo"] else "todo")
     add("waste", "ok" if f["waste"] else "todo", entries=f["waste"])
+    add("esg", "ok" if f["esg_months"] >= ESG_MONTHS and f["waste12"] else "todo", months=f["esg_months"], need=ESG_MONTHS, waste_entries=f["waste12"])
     add("sgd", "ok" if f["fx_currency"] == "SGD" and f["fx_rate"] else "todo", rate=str(f["fx_rate"]) if f["fx_currency"] == "SGD" and f["fx_rate"] else None)
     counted = [x for x in out if x["state"] != "info"]
     done = sum(x["state"] == "ok" for x in counted)

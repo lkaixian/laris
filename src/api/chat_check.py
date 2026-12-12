@@ -7,6 +7,7 @@ import time
 from psycopg.types.json import Jsonb
 
 from .. import mailer
+from ..flags import on
 from .bot_text import CHECK, Reply
 
 # question order: the nine record-based checks of src/readiness.py, then the vendor documents
@@ -48,7 +49,7 @@ def _start_lang(text: str) -> str | None:
 
 def wants(tid, m) -> bool:
     """Is this message part of a check (a start, or an answer while one runs)? Such messages get the check's own rate limit."""
-    return bool(m.text and not m.media_kind and _start_lang(m.text)) or _session(_key(tid, m)) is not None
+    return on("CHATCHECK") and (bool(m.text and not m.media_kind and _start_lang(m.text)) or _session(_key(tid, m)) is not None)
 
 
 def drop(tid, m) -> str | None:
@@ -91,6 +92,8 @@ def _finish(conn, tid, m, s, district) -> Reply:
 
 def step(conn, tid, m) -> Reply | str | None:
     """The check's answer to this message, "" for a provider retry (nothing to send), or None when the message is not part of a check."""
+    if not on("CHATCHECK"):
+        return None
     k = _key(tid, m)
     if m.text and not m.media_kind and (lang := _start_lang(m.text)):  # starting again mid-check begins from question 1
         if k not in _S and len(_S) >= CAP:

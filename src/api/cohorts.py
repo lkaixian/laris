@@ -19,7 +19,8 @@ from .invites import _base
 from .license_routes import _all_tenants, _owner_email
 from .signup import Email
 
-r = APIRouter(prefix="/api")
+from ..flags import need  # noqa: E402
+r = APIRouter(prefix="/api", dependencies=[need("COHORT")])
 # What the partner is shown, in the order the owner reads it. The web puts each key into words (four languages). Change a key or what it means: change the version,
 # so a business that joined under the old wording is not taken to have accepted the new one.
 CONSENT_VERSION = "2026-12-v1"

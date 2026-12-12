@@ -28,7 +28,7 @@ export const t = (e: Text, l: Lang = lang) => pick(e, l)
 // The locale for dates and numbers in the chosen language.
 export const locale = (l: Lang = lang) => LANGS.find(x => x[0] === l)?.[2] ?? 'en-MY'
 
-// The nine JS-SEZ readiness checks (src/readiness.py) by name, in all four languages: shared by the partner screen and the cohort card. Tamil is a first draft for a native reader to check.
+// The ten JS-SEZ readiness checks (src/readiness.py) by name, in all four languages: shared by the partner screen and the cohort card. Tamil is a first draft for a native reader to check.
 export const CHECK_NAME: Record<string, Text> = {
   sst: { en: 'SST registration', ms: 'Pendaftaran SST', zh: 'SST 登记', ta: 'SST பதிவு' },
   einvoice: { en: 'E-invoice details', ms: 'Butiran e-invois', zh: '电子发票资料', ta: 'மின்-விலைப்பட்டியல் விவரங்கள்' },
@@ -37,6 +37,7 @@ export const CHECK_NAME: Record<string, Text> = {
   chain: { en: 'Complete paperwork', ms: 'Dokumen lengkap', zh: '文件齐全', ta: 'முழுமையான ஆவணங்கள்' },
   terms: { en: 'Payment terms', ms: 'Terma bayaran', zh: '付款条款', ta: 'கட்டண விதிமுறைகள்' },
   pdpa: { en: 'Data protection contact', ms: 'Hubungan perlindungan data', zh: '数据保护联系人', ta: 'தரவு பாதுகாப்பு தொடர்பு' },
+  esg: { en: 'ESG records', ms: 'Rekod ESG', zh: 'ESG 记录', ta: 'ESG பதிவுகள்' },
   waste: { en: 'Waste log', ms: 'Log sisa', zh: '废料记录', ta: 'கழிவுப் பதிவு' },
   sgd: { en: 'Quoting in SGD', ms: 'Sebut harga dalam SGD', zh: '以新币报价', ta: 'SGD இல் விலைப்புள்ளி' },
 }

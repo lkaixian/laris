@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import auth, db, pipeline, readiness
+from ..flags import all_flags, need, on
 from . import chat_check
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
@@ -71,6 +72,11 @@ def revoke_link(ctx: Ctx = Depends(write_ctx)):
 
 # ---------- ESG starter report: recorded waste plus what the owner types. A carbon figure is quantity times the owner's own factor: an estimate. ----------
 ESG_DAYS = 365
+# An official factor is only OFFERED, with its source: it is used only when the owner ticks it (the entry then records factor_source). LARIS supplies no other factors.
+GEF = {"id": "gef-2024-peninsular", "factor": Decimal("0.740"), "unit": "kg CO2e per kWh", "year": 2024, "region": "Peninsular Malaysia",
+       "source": "Energy Commission (Suruhanjaya Tenaga), Grid Emission Factor in Malaysia 2022-2024 (Provisional), published 23 Feb 2026", "status": "provisional, TO VERIFY at the publisher"}
+# The Simplified ESG Disclosure Guide (SEDG) for SMEs in Supply Chains, Basic level (Capital Markets Malaysia). Item codes are not confirmed: "TO VERIFY", never guessed.
+SEDG = [("electricity", "Electricity use"), ("waste", "Waste"), ("material", "Materials used"), ("carbon", "Greenhouse gas estimate")]
 
 
 class Entry(BaseModel, extra="forbid"):
@@ -80,18 +86,21 @@ class Entry(BaseModel, extra="forbid"):
     qty: Decimal = Field(gt=0, lt=Decimal(10) ** 9, decimal_places=3)
     unit: str = Field(min_length=1, max_length=12)
     factor: Decimal | None = Field(None, ge=0, lt=Decimal(10) ** 6, decimal_places=6)
+    use_official_factor: bool = False  # the owner ticked "use this factor": the server fills in the official one and records it
 
 
 def _report(c, tenant_id, today: date) -> dict:
     since = today - timedelta(days=ESG_DAYS)
-    entries = c.execute("""select id, to_char(month, 'YYYY-MM') as month, kind, label, qty, unit, factor from esg_entries
+    entries = c.execute("""select id, to_char(month, 'YYYY-MM') as month, kind, label, qty, unit, factor, factor_source from esg_entries
                            where tenant_id=%s and month > %s order by month desc, kind, label""", (tenant_id, since)).fetchall()
     for x in entries:
         x["estimate_kg"] = None if x["factor"] is None else (x["qty"] * x["factor"]).quantize(Decimal("0.1"), ROUND_HALF_UP)
     waste = c.execute("""select reason, uom, sum(qty) as qty, count(*) as entries from waste_log where tenant_id=%s and wasted_on > %s
                          group by reason, uom order by reason, uom""", (tenant_id, since)).fetchall()
     known = [x["estimate_kg"] for x in entries if x["estimate_kg"] is not None]
-    return {"from": since + timedelta(days=1), "to": today, "entries": entries, "waste": waste,
+    answered = {"electricity": any(x["kind"] == "electricity" for x in entries), "material": any(x["kind"] == "material" for x in entries), "waste": bool(waste), "carbon": bool(known)}
+    return {"from": since + timedelta(days=1), "to": today, "entries": entries, "waste": waste, "suggested_factor": {**GEF, "factor": str(GEF["factor"])},
+            "sedg": [{"key": k, "label": lbl, "code": "TO VERIFY", "answered": answered[k]} for k, lbl in SEDG],
             "estimate_kg": sum(known) if known else None, "without_factor": len(entries) - len(known)}
 
 
@@ -107,8 +116,13 @@ def add_entry(body: Entry, ctx: Ctx = Depends(write_ctx)):
     month = date.fromisoformat(body.month + "-01")
     if month > pipeline.today_my():
         raise ApiError(422, "future_date", "That month has not started yet.")
-    x = ctx.conn.execute("""insert into esg_entries(tenant_id,month,kind,label,qty,unit,factor,created_by) values (%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
-                         (ctx.tenant_id, month, body.kind, body.label.strip(), body.qty, body.unit.strip(), body.factor, ctx.user_id)).fetchone()
+    factor, src = body.factor, None
+    if body.use_official_factor:
+        if body.kind != "electricity" or body.unit.strip().lower() != "kwh":
+            raise ApiError(422, "factor_not_for_this", f"The official factor is {GEF['unit']}: it fits electricity entered in kWh only.")
+        factor, src = GEF["factor"], GEF["id"]
+    x = ctx.conn.execute("""insert into esg_entries(tenant_id,month,kind,label,qty,unit,factor,factor_source,created_by) values (%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                         (ctx.tenant_id, month, body.kind, body.label.strip(), body.qty, body.unit.strip(), factor, src, ctx.user_id)).fetchone()
     return reply(ctx, {"id": x["id"]}, 201)
 
 
@@ -123,10 +137,11 @@ def delete_entry(eid: UUID, ctx: Ctx = Depends(write_ctx)):
 def _rows(rep: dict) -> list[list[str]]:
     rows = [["Section", "Month or reason", "Item", "Quantity", "Unit", "Factor (kg CO2e per unit)", "Carbon estimate (kg CO2e)"]]
     for x in rep["entries"]:
-        rows.append([x["kind"], x["month"], x["label"], f"{x['qty']:f}", x["unit"], "" if x["factor"] is None else f"{x['factor']:f}",
+        rows.append([x["kind"], x["month"], x["label"], f"{x['qty']:f}", x["unit"], "" if x["factor"] is None else f"{x['factor']:f}" + (" (official: Energy Commission GEF 2024, provisional)" if x["factor_source"] else ""),
                      "" if x["estimate_kg"] is None else f"{x['estimate_kg']:f}"])
     for w in rep["waste"]:
         rows.append(["waste", w["reason"], f"{w['entries']} log entries", f"{w['qty']:f}", w["uom"], "", ""])
+    rows += [["SEDG Basic item (code TO VERIFY)", x["label"], "answered" if x["answered"] else "empty", "", "", "", ""] for x in rep["sedg"]]
     return rows
 
 
@@ -162,6 +177,12 @@ def export(format: Literal["csv", "pdf"] = "csv", ctx: Ctx = Depends(read_ctx)):
     return Response(data, media_type=mime, headers={"Content-Disposition": f'attachment; filename="esg-report.{format}"'})
 
 
+@r.get("/jssez/flags")
+def flags():
+    """Which JS-SEZ 2.0 modules are switched on: the web app hides the screens of the others. Public: it holds nothing about any business."""
+    return JR(all_flags())
+
+
 @r.get("/public/profile/{token}")
 def public_profile(token: str, request: Request):
     throttle(f"profile:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
@@ -188,7 +209,7 @@ def public_profile(token: str, request: Request):
                "email": t["issuer_email"], "phone": t["issuer_phone"]})
 
 
-@r.get("/jssez/chat-checks/summary")
+@r.get("/jssez/chat-checks/summary", dependencies=[need("CHATCHECK")])
 def chat_checks_summary(ctx: Ctx = Depends(read_ctx)):
     """Owner only. What the anonymous Telegram readiness checks of this business add up to: counts, averages and shares, never one check's answers."""
     require_owner(ctx)

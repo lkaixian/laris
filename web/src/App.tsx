@@ -24,6 +24,7 @@ import { TourHost } from './Tour'
 import { FilterBar, Tabs, ToggleChip } from './kit'
 import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, Hint, OrgCtx, Status, applyBrand, OfflineBanner, HEAT_BANDS, HeatChip, HeatLegend, heatName } from './ui'
 import type { Heat } from './ui'
+import { useFlags } from './flags'
 import type { Role, Me, Alert, Followup, MarginReport, Settings, Proposal } from './api'
 
 // Route views are separate chunks, fetched when first opened (lazyPage.ts). The shell, sign-in and what shows on every page stay in the main one.
@@ -285,6 +286,7 @@ function GeneralTab() {
 }
 
 function SettingsView({ owner }: { owner: boolean }) {
+  const flags = useFlags()
   useLang()
   const s = useFetch<Settings>('/settings')
   const [f, setF] = useState<Settings>()
@@ -383,7 +385,7 @@ function SettingsView({ owner }: { owner: boolean }) {
       </Async>}
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
         <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
-          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard /><CohortCard /></>}
+          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard />{flags.cohort && <CohortCard />}</>}
           {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}

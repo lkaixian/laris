@@ -271,6 +271,17 @@ def run_once() -> dict:
         raise
 
 
+def delete_due_businesses() -> int:
+    """Businesses whose owner asked for deletion WAIT_DAYS ago (src/api/closing.py). One transaction each."""
+    with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
+        due = c.execute("select id from tenants where delete_after <= now()").fetchall()
+    for t in due:
+        with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
+            c.execute("select laris_purge_tenant(%s)", (t["id"],))
+        log.info("scheduler: deleted business %s", str(t["id"])[:8])
+    return len(due)
+
+
 def _run() -> dict:
     """Per tenant: blank old chat text, expire sent quotes past valid_until (allowed transition, owner-level system actor), queue a
     follow-up for sent/read quotes with no decision after the template's followup_hours (once per quote), and email job reminders."""
@@ -287,6 +298,11 @@ def _run() -> dict:
     except Exception as e:
         errors, last = errors + 1, type(e).__name__
         log.warning("scheduler: purge failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")  # a database error names the column or table, never row values
+    try:
+        delete_due_businesses()
+    except Exception as e:
+        errors, last = errors + 1, type(e).__name__
+        log.warning("scheduler: business deletion failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
                           ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent

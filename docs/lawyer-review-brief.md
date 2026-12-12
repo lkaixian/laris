@@ -86,4 +86,4 @@ Anything you confirm, please date it: these instruments are still moving.
 
 `/privacy`, `/terms` and `/data-deletion` now come in English and Malay (`?lang=ms`) and were corrected against the code. New for review: the processing terms (we are processor; 48-hour breach notice to the business), no DPO below the thresholds, 90-day backup deletion, the liability cap, and the Malay wording (not checked by a native legal drafter).
 
-Still open before charging money: SSM registration; a business phone number and address for the e-commerce disclosure rules (P.U.(A) 449/2024); whether Part IIIA of the Consumer Protection Act reaches these terms; vendor agreements with ILMU and Telegram; a self-service account closure.
+Still open before charging money: SSM registration; a business phone number and address for the e-commerce disclosure rules (P.U.(A) 449/2024); whether Part IIIA of the Consumer Protection Act reaches these terms; vendor agreements with ILMU and Telegram.

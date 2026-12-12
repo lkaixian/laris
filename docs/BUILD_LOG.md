@@ -457,3 +457,4 @@ One line per completed step: date, what, evidence. The row ships in the same com
 | 446 | **Deployed d5a84c9 to the Pi** (2026-12-13): team bug list | CI green; /ready and public pages 200 |
 | 447 | **Deployed 222cf6f to the Pi** (2026-12-13): Request quotes pill, spacing between cards on Quotes and documents | CI green; /ready 200 |
 | 448 | **Legal pages** (2026-12-13): privacy, terms and data deletion in English and Malay, corrected against the code; processing terms; consent line at sign-up; backups deleted after 90 days | consent, privacy, health, ops and permission tests; web build |
+| 449 | **Delete my business** (2026-12-13): owner deletes it under Account with password and a second code; erased 7 days later, cancellable | test_delete_business; permissions; web build |

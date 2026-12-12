@@ -1,3 +1,4 @@
+import { ContactUs } from './ContactUs'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { getToken } from './api'
@@ -55,7 +56,6 @@ const S = {
   plansK: { en: 'Plans', ms: 'Pelan', zh: '方案' },
   ctaH: { en: 'Find out how ready you are in two minutes.', ms: 'Ketahui tahap kesediaan anda dalam dua minit.', zh: '两分钟了解您的就绪程度。' },
   ctaP: { en: 'Open a free account and run the ten checks on your own records, or send /ready to our Telegram bot without signing up.', ms: 'Buka akaun percuma dan jalankan sepuluh semakan pada rekod anda, atau hantar /siap kepada bot Telegram kami tanpa mendaftar.', zh: '免费开户，用自己的记录跑完十项检查；或不注册，直接在 Telegram 向我们的机器人发送 /ready。' },
-  mail: { en: 'Talk to us', ms: 'Hubungi kami', zh: '联系我们' },
   exTag: { en: 'Example enquiry', ms: 'Contoh pertanyaan', zh: '询价示例' },
   exMsg: { en: '“Boss, 3 pcs 4×2 ft acrylic signboard, white LED, need by Friday.”', ms: '“Boss, 3 keping papan tanda akrilik 4×2 kaki, LED putih, perlu hari Jumaat.”', zh: '“老板，3 块 4×2 尺亚克力招牌，白色 LED，周五要。”' },
   exReading: { en: 'Reading the request…', ms: 'Membaca permintaan…', zh: '正在读取需求…' },
@@ -212,7 +212,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
               {signedIn
                 ? <a className="lp-btn lp-btn-white" href="#/home">{t(S.open)}<Icon name="right" className="size-4" /></a>
                 : <><a className="lp-btn lp-btn-white" href="#/register">{t(S.create)}<Icon name="right" className="size-4" /></a><a className="lp-btn lp-btn-ghost" href="#/login">{t(S.signIn)}</a></>}
-              <a className="lp-btn lp-btn-ghost" href="mailto:larismalaysiaofficial@gmail.com">{t(S.mail)}</a>
+              <ContactUs className="lp-btn lp-btn-ghost" />
             </div>
           </div></div></Reveal>
         </section>

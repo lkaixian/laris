@@ -436,7 +436,7 @@ def price_suggestions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
 
 
 # ---- showing quotes in another currency at the business's own rate. The books stay in the business currency.
-Code = Literal["SGD", "USD", "EUR", "GBP", "AUD", "CNY", "JPY", "HKD", "THB", "IDR", "BND"]
+Code = Literal["SGD", "USD", "EUR", "GBP", "AUD", "NZD", "CNY", "JPY", "KRW", "TWD", "HKD", "THB", "IDR", "BND", "VND", "PHP", "INR", "AED", "SAR", "CHF", "CAD"]
 
 
 class Currency(BaseModel, extra="forbid"):

@@ -13,7 +13,7 @@ const D = {
   // ---- shell
   'nav.group.Work': { en: 'Work', ms: 'Kerja', zh: '工作', ta: 'பணி' },
   'nav.group.Sales': { en: 'Sales', ms: 'Jualan', zh: '销售', ta: 'விற்பனை' },
-  'nav.group.Money': { en: 'Money', ms: 'Wang', zh: '资金', ta: 'பணம்' },
+  'nav.group.Money': { en: 'Business', ms: 'Perniagaan', zh: '经营', ta: 'வணிகம்' },
   'nav.group.Advanced': { en: 'Advanced', ms: 'Lanjutan', zh: '高级', ta: 'மேம்பட்டவை' },
   'nav.group.Suppliers': { en: 'Suppliers', ms: 'Pembekal', zh: '供应商', ta: 'சப்ளையர்கள்' },
   'nav.group.Insight': { en: 'Insight', ms: 'Wawasan', zh: '洞察', ta: 'நுண்ணறிவு' },

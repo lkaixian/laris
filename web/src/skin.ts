@@ -12,8 +12,10 @@ export function applyTheme(): boolean { root().dataset.theme = 'light'; dispatch
 
 export const reduceTransparency = () => get('laris.transparency') === 'reduce'
 export function setReduceTransparency(on: boolean) { put('laris.transparency', on ? 'reduce' : null); applySkin() }
-export const liteVisuals = () => get('laris.lite') === '1'
-export function setLiteVisuals(on: boolean) { put('laris.lite', on ? '1' : null); applySkin() }
+// Not chosen yet: a weak computer (4 cores or fewer, or 4 GB or less) gets the light look by itself. public/skin.js does the same on the server pages.
+const weak = () => typeof navigator !== 'undefined' && ((navigator.hardwareConcurrency || 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4)
+export const liteVisuals = () => (get('laris.lite') ?? (weak() ? '1' : '0')) === '1'
+export function setLiteVisuals(on: boolean) { put('laris.lite', on ? '1' : '0'); applySkin() }
 
 export const BACKDROPS = ['ocean', 'aurora', 'graphite', 'sand', 'sunset'] as const
 export const GLASSES = ['clear', 'white', 'grey', 'smoke', 'champagne', 'ice', 'rose'] as const
@@ -27,7 +29,7 @@ export function setGlass(g: Glass) { put('laris.glass', g === 'white' ? null : g
 function applySkin() {
   const r = root()
   r.dataset.bg = backdrop(); r.dataset.glass = glass()
-  if (reduceTransparency()) r.dataset.transparency = 'reduce'; else delete r.dataset.transparency
+  if (reduceTransparency() || liteVisuals()) r.dataset.transparency = 'reduce'; else delete r.dataset.transparency
   if (liteVisuals()) r.dataset.lite = ''; else delete r.dataset.lite
 }
 
@@ -37,6 +39,7 @@ export function initSkin() {
   started = true
   applySkin()
   addEventListener('pointermove', e => {  // feeds the card glow (ocean.css)
+    if (root().dataset.lite !== undefined) return
     const c = (e.target as Element).closest?.<HTMLElement>('.card, .oc-card')
     if (c) { const r = c.getBoundingClientRect(); c.style.setProperty('--mx', `${e.clientX - r.left}px`); c.style.setProperty('--my', `${e.clientY - r.top}px`) }
   }, { passive: true })

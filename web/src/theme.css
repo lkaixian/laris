@@ -209,6 +209,8 @@
   .toast { backdrop-filter: blur(14px) saturate(1.3); background: color-mix(in srgb, var(--surface) 84%, transparent); @apply flex w-full items-start gap-2 rounded-card border border-line px-3 py-2 text-sm text-ink shadow-2; animation: page-in 150ms ease-out; }
   .flash { animation: flash 1s ease-in-out 3; outline: 3px solid #d97706; outline-offset: 3px; scroll-margin-top: 90px; }
   @keyframes flash { 50% { outline-color: transparent; } }
+  :root[data-lite] *, :root[data-lite] *::before, :root[data-lite] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }  /* blur is what makes a slow PC stutter */
+  :root[data-lite] *, :root[data-lite] *::before, :root[data-lite] *::after { animation-iteration-count: 1 !important; }  /* nothing keeps moving */
   .toast-success { --tone: #15803d; } .toast-info { --tone: #0369a1; } .toast-warning { --tone: #b45309; } .toast-error { --tone: #b91c1c; }
   .toast { border-left: 4px solid var(--tone); }
   .toast-badge { @apply grid size-6 shrink-0 place-items-center rounded-full text-white; background: var(--tone); }

@@ -19,7 +19,7 @@ export function GovernmentView() {
     { name: GOV.stMyinvois, ok: d.myinvois.state !== 'not_connected', text: t(d.myinvois.state === 'connected' ? GOV.stLive : d.myinvois.state === 'sandbox' ? GOV.stSandbox : GOV.stNot), href: '#/settings/business' },
     { name: GOV.stTin, ok: !!d.tin_verified_on, text: d.tin_verified_on ? t(GOV.verified).replace('{0}', day(d.tin_verified_on)) : t(GOV.stTinNo), href: '#/settings/business' },
     { name: GOV.stSst, ok: !!d.sst.last_prepared, text: !d.sst.registered ? t(GOV.stSstOff) : d.sst.last_prepared ? t(GOV.sstLast).replace('{0}', day(d.sst.last_prepared)) : t(GOV.stSstNever), href: '' },
-    { name: GOV.stDuit, ok: d.duitnow_set, text: t(d.duitnow_set ? GOV.stSet : GOV.stNotSet), href: '#/settings' },
+    { name: GOV.stDuit, ok: d.duitnow_set, text: t(d.duitnow_set ? GOV.stSet : GOV.stNotSet), href: '#/settings/channels' },
     { name: GOV.stPdpa, ok: d.pdpa_dpo_named, text: t(d.pdpa_dpo_named ? GOV.stNamed : GOV.stNotNamed), href: '#/privacy' },
   ] : []
   return <div className="grid gap-4"><PageHeader title={t(GOV.govTitle)} description={t(GOV.govDesc)} />

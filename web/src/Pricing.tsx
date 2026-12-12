@@ -5,6 +5,7 @@ import { Icon } from './icons'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
+import { ContactUs, SALES } from './ContactUs'
 
 // Public pricing page (#/pricing). Works signed out.
 // Prices in RM per business, monthly or yearly, for the plan keys the server knows (starter is sold as LARIS Lite; seats in src/license.py).
@@ -17,9 +18,9 @@ const S = {
   navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
   h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数' },
   lead: { en: 'Pick the number of seats your team needs. Every plan includes quoting from chat, rules-based pricing, the margin guard and the tracker.', ms: 'Pilih bilangan tempat untuk pasukan anda. Setiap pelan termasuk sebut harga dari sembang, harga berasaskan peraturan, pelindung margin dan penjejak.', zh: '按团队需要的席位数选择。每个套餐都包含聊天报价、规则定价、利润保护和追踪。' },
-  freeTag: { en: 'FREE PLAN', ms: 'PELAN PERCUMA', zh: '免费套餐' }, freeH: { en: 'Start free: RM 0', ms: 'Mulakan percuma: RM 0', zh: '免费开始：RM 0' },
-  freeSub: { en: '1 seat and 20 quotes sent a month, at no charge.', ms: '1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran.', zh: '1 个席位，每月可发送 20 份报价，无需付费。' },
-  freeCta: { en: 'Create a free account', ms: 'Cipta akaun percuma', zh: '创建免费账户' },
+  forever: { en: 'no time limit', ms: 'tiada had masa', zh: '长期免费' }, oneSeat: { en: '1 seat', ms: '1 tempat', zh: '1 个席位' },
+  freeCta: { en: 'Request Free plan', ms: 'Mohon pelan Percuma', zh: '申请免费套餐' }, freeHow: { en: 'Create an account, then send the request. We email your key.', ms: 'Cipta akaun, kemudian hantar permohonan. Kami e-mel kunci anda.', zh: '先创建账户，再提交申请。我们会将密钥发到您的邮箱。' },
+  customH: { en: 'Need a custom plan?', ms: 'Perlukan pelan khas?', zh: '需要定制套餐？' },
   indicative: { en: 'Prices in MYR, per business, before SST.', ms: 'Harga dalam MYR, setiap perniagaan, sebelum SST.', zh: '价格为每家企业的马币价格，未含 SST。' },
   month: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
   billing: { en: 'Billing period', ms: 'Tempoh bil', zh: '计费周期' }, monthly: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, yearly: { en: 'Yearly', ms: 'Tahunan', zh: '按年' },
@@ -48,7 +49,15 @@ const S = {
 const AI_MONTH = { starter: [800, 30], standard: [3000, 150], pro: [10000, 500] } as const
 const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p} 次照片识别` } }
 
-const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
+// Keep in step with PLANS['free'] in src/license.py.
+export const FREE_PTS: Text[] = [
+  { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
+  { en: '100 AI messages and 5 photo reads a month', ms: '100 mesej AI dan 5 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 5 次照片识别' },
+  { en: 'Quoting from chat with rules pricing', ms: 'Sebut harga dari sembang dengan harga ikut peraturan', zh: '聊天报价与规则定价' },
+  { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
+]
+
+export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
   { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'),
     { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
     { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
@@ -86,13 +95,6 @@ export function Pricing({ dark, setDark }: Props) {
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-12 outline-none md:py-16">
         <h1 className="text-3xl font-bold md:text-4xl">{t(S.h1)}</h1>
         <p className="mt-4 max-w-2xl text-md text-muted">{t(S.lead)}</p>
-        <aside aria-label={t(S.freeTag)} className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-ui border-2 border-accent bg-surface p-4 shadow-2 md:p-5">
-          <div className="grid gap-1">
-            <p className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-accent px-3 py-0.5 text-xs font-bold tracking-wide text-on-accent">{t(S.freeTag)}</span><span className="text-lg font-bold md:text-xl">{t(S.freeH)}</span></p>
-            <p className="text-sm text-muted">{t(S.freeSub)}</p>
-          </div>
-          {!signedIn && <a className="btn btn-primary min-h-11" href="#/register">{t(S.freeCta)}</a>}
-        </aside>
         <div role="radiogroup" aria-label={t(S.billing)} className="relative mt-6 inline-grid grid-cols-2 rounded-full border border-hairline bg-surface p-1">
           <span aria-hidden className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-accent shadow-1 transition-transform duration-300 ease-out" style={{ transform: per === 'year' ? 'translateX(100%)' : 'none' }} />
           {(['month', 'year'] as const).map(k => (
@@ -103,7 +105,22 @@ export function Pricing({ dark, setDark }: Props) {
           ))}
         </div>
         {signedIn && lic && curIdx < 0 && <p role="status" className="card mt-6 text-sm">{t(S.none)}</p>}
-        <ul className="mt-8 grid gap-4 md:grid-cols-3">
+        <ul className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <li className={`card relative flex flex-col ${cur === 'free' ? 'border-2 border-accent' : ''}`}>
+            {cur === 'free' && <span className="badge absolute right-4 top-4">{t(S.current)}</span>}
+            <h2 className="text-lg font-semibold">LARIS Free</h2>
+            <p className="mt-2"><span className="inline-block text-3xl font-bold tabular-nums">RM 0</span> <span className="text-muted">{t(S.forever)}</span></p>
+            <p className="mt-1 text-sm font-semibold text-accent">{t(S.oneSeat)}</p>
+            <ul className="mt-4 grid gap-2 text-sm">
+              {FREE_PTS.map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}
+            </ul>
+            <div className="mt-auto pt-6">
+              <p className="mb-2 text-xs text-muted">{t(S.freeHow)}</p>
+              {cur === 'free'
+                ? <a className="btn w-full" aria-disabled="true" href="#/licence">{t(S.current)}</a>
+                : <a className="btn btn-primary min-h-11 w-full" href={signedIn ? '#/purchase' : '#/register'}>{t(S.freeCta)}</a>}
+            </div>
+          </li>
           {PLANS.map((p, i) => {
             const mine = i === curIdx
             const label = mine ? S.current : !signedIn ? S.start : curIdx < 0 ? S.choose : i > curIdx ? S.upgrade : S.downgrade
@@ -128,7 +145,14 @@ export function Pricing({ dark, setDark }: Props) {
           })}
         </ul>
         <p className="mt-6 text-sm text-muted">{t(S.indicative)}</p>
-        <p className="mt-2 text-sm text-muted">{t(S.more)}</p>
+        <section aria-labelledby="custom" className="card mt-8 flex flex-wrap items-center justify-between gap-4 border-2 border-accent p-5 md:p-6">
+          <div className="grid gap-1">
+            <h2 id="custom" className="text-xl font-bold">{t(S.customH)}</h2>
+            <p className="max-w-2xl text-sm text-muted">{t(S.more)}</p>
+            <p className="text-sm font-semibold break-all">{SALES}</p>
+          </div>
+          <ContactUs subject="LARIS custom plan" />
+        </section>
       </main>
       <SiteFooter dark={dark} />
     </div>

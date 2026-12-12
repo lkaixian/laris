@@ -26,7 +26,7 @@ BACKDROPS = {
     "sunset": "radial-gradient(50% 46% at 20% 18%,#ffc27a,transparent 66%),linear-gradient(135deg,#ff9f5a,#e5607f 55%,#8d4fa8)",
 }
 TINTS = {"grey": "228 232 236", "champagne": "250 241 224", "ice": "224 240 255", "rose": "255 232 240"}
-SKIN = "".join(f':root[data-bg="{k}"] body::before{{background:{v}}}' for k, v in BACKDROPS.items()) + "".join(
+SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}" + "".join(f':root[data-bg="{k}"] body::before{{background:{v}}}' for k, v in BACKDROPS.items()) + "".join(
     f':root[data-glass="{k}"] .sc-bar,:root[data-glass="{k}"] main{{background:rgb({v}/.88)}}' for k, v in TINTS.items())
 
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
@@ -39,7 +39,7 @@ def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "
     nav = "".join(f'<a href="{h}"{cur(h)}>{l}</a>' for h, l in NAV)
     rows = "".join(f'<a class="sc-row" href="{h}"{cur(h)}>{l}</a>' for h, l in NAV)
     foot = "".join(f'<a href="{h}">{l}</a>' for h, l in FOOT)
-    return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{head}'
+    return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="/brand/laris-mark.png">{head}'
             f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><script src="/skin.js"></script>'
             f'<header><div class="sc-bar"><a class="brand" href="/#/welcome" aria-label="LARIS home"><img src="/brand/laris-logo.png" alt="LARIS" width="131" height="28"></a>'
             f'<nav class="sc-nav" aria-label="Pages">{nav}</nav><a class="sc-cta" href="/#/login">Sign in</a>'

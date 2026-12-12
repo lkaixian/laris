@@ -92,10 +92,11 @@ export const setRole = (r: Role) => { role = r; userId = ''; try { localStorage.
 
 // Simulated user id: resolved from GET /api/me (sent with X-Role only), kept in memory, never persisted.
 let userId = ''
+let hidden: string[] = []  // screens of parts the owner switched off (GET /api/me)
 export async function resolveMe(r: Role): Promise<Me> {
   userId = ''
   const me = await call<Me>('GET', '/me', r, undefined, false)
-  if (r === role) { userId = me.id; perms = me.permissions ?? [] }
+  if (r === role) { userId = me.id; perms = me.permissions ?? []; hidden = (me as Me & { hidden_screens?: string[] }).hidden_screens ?? [] }
   return me
 }
 
@@ -174,7 +175,8 @@ const denied403 = (e: unknown) => { if (isDenied(e) && Date.now() - lastPerms > 
 const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts', stock: 'manage_contacts', capacity: 'manage_contacts' }
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
-export const canOpen = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
+const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
@@ -238,6 +240,7 @@ export interface License {
   status: 'missing' | 'active' | 'expiring' | 'expired' | 'invalid' | 'clock_unverified'; plan: string | null; seats: number | null; seats_used: number
   expires_at: string | null; days_left: number | null; enforced: boolean; read_only: boolean
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
+  chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
   offer?: { plan: string; seats: number; expires_at: string } | null  // a licence the platform operator issued for this business, ready to activate
 }
 const licence402 = (e: unknown) => { if (e instanceof ApiError && e.status === 402 && e.code === 'license_required') window.dispatchEvent(new Event('laris:license402')) }

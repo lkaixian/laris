@@ -78,3 +78,12 @@ ALTER TABLE license_revocations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE license_revocations FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_scope ON license_revocations;
 CREATE POLICY tenant_scope ON license_revocations USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- LARIS cloud (src/api/cloud.py): how many AI calls each licence made this month. No tenant: the caller is another installation.
+CREATE TABLE IF NOT EXISTS cloud_usage (
+  license_id uuid NOT NULL,
+  month date NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('ai','photo')),
+  calls int NOT NULL DEFAULT 0,
+  PRIMARY KEY (license_id, month, kind)
+);

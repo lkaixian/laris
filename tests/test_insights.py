@@ -174,3 +174,19 @@ def test_readiness_is_worked_out_by_fixed_rules_and_is_owner_only(env):
     assert r2["total"] == 9 and r2["done"] == before + 4 and r2["score"] == round(100 * r2["done"] / 9)
     assert e.c.get("/api/dashboard", headers=e.O).json()["readiness_open"] == 9 - r2["done"]
     assert "readiness_open" not in e.c.get("/api/dashboard", headers=e.S).json()
+
+
+def test_buyer_profile_link_is_owner_made_revocable_and_shows_no_money_or_customers(env):
+    e = env
+    err(e.c.post("/api/settings/buyer-link", headers=e.S), 403, "owner_only")
+    assert e.c.put("/api/settings/buyer-link/about", json={"about": "Laser cutting and signage"}, headers=e.O).status_code == 200
+    path = e.c.post("/api/settings/buyer-link", headers=e.O).json()["path"]
+    tok = path.split("/#/p/")[1]
+    v = e.c.get(f"/api/public/profile/{tok}").json()
+    assert v["about"] == "Laser cutting and signage" and v["currencies"] == ["MYR"]
+    assert set(v) == {"business", "about", "categories", "city", "johor", "sst_no", "einvoice_ready", "median_minutes", "quotes",
+                      "on_time", "dated", "days", "currencies", "email", "phone"}
+    assert e.sql("select token_hash from buyer_links")[0]["token_hash"] != tok
+    err(e.c.get("/api/public/profile/nope"), 404, "not_found")
+    assert e.c.delete("/api/settings/buyer-link", headers=e.O).status_code == 200
+    err(e.c.get(f"/api/public/profile/{tok}"), 404, "not_found")

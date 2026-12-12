@@ -1,5 +1,8 @@
-import { MOCK } from './api'
-import { Async, PageHeader, useFetch } from './ui'
+import { useEffect, useState } from 'react'
+import { MOCK, api } from './api'
+import { Async, PageHeader, msg, useFetch } from './ui'
+import { useToast } from './Toast'
+import { LinkCard } from './PortalCards'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -14,6 +17,9 @@ const S = {
   ready: { en: 'of the checks done', ms: 'semakan selesai' },
   why: { en: 'Why it matters', ms: 'Sebab ia penting' }, source: { en: 'From your records', ms: 'Daripada rekod anda' }, fix: { en: 'Fix it', ms: 'Baiki' },
   ok: { en: 'Done', ms: 'Selesai' }, todo: { en: 'To do', ms: 'Perlu dibuat' }, no_data: { en: 'No records yet', ms: 'Belum ada rekod' }, info: { en: 'Check if it applies', ms: 'Semak jika berkenaan' },
+  profile: { en: 'Buyer profile link', ms: 'Pautan profil untuk pembeli' },
+  profileHint: { en: 'A read-only page in English you can send to a Singapore or JS-SEZ buyer. It never shows costs, prices or customer names. Copy the link and send it yourself; it is shown once.', ms: 'Halaman baca sahaja dalam bahasa Inggeris untuk dihantar kepada pembeli Singapura atau JS-SEZ. Kos, harga dan nama pelanggan tidak ditunjukkan. Salin pautan dan hantar sendiri; ia ditunjukkan sekali.' },
+  about: { en: 'What your business does, in English', ms: 'Perniagaan anda buat apa, dalam bahasa Inggeris' }, save: { en: 'Save', ms: 'Simpan' }, saved: { en: 'Saved', ms: 'Disimpan' },
   demo: { en: 'Not available in the demo.', ms: 'Tidak tersedia dalam demo.' },
 } satisfies Record<string, Text>
 
@@ -46,6 +52,20 @@ const ITEMS: Record<string, Item> = {
     source: d => d.rate ? { en: `1 SGD = RM ${Number(d.rate)}, your own rate`, ms: `1 SGD = RM ${Number(d.rate)}, kadar anda sendiri` } : { en: 'No SGD rate set', ms: 'Kadar SGD belum ditetapkan' } },
 }
 
+function About() {
+  useLang()
+  const s = useFetch<{ about: string | null }>('/settings/buyer-link')
+  const toast = useToast()
+  const [v, setV] = useState('')
+  useEffect(() => { setV(s.data?.about ?? '') }, [s.data])
+  return (
+    <form className="card mt-4 grid gap-2" onSubmit={e => { e.preventDefault(); void api('PUT', '/settings/buyer-link/about', { about: v }).then(() => toast(t(S.saved)), x => toast(msg(x))) }}>
+      <label className="grid gap-1 text-sm"><span>{t(S.about)}</span><textarea className="input min-h-24" maxLength={1000} value={v} onChange={e => setV(e.target.value)} /></label>
+      <p><button type="submit" className="btn">{t(S.save)}</button></p>
+    </form>
+  )
+}
+
 export function ReadinessView() {
   useLang()
   const s = useFetch<Report>(MOCK ? null : '/insights/readiness')
@@ -69,6 +89,7 @@ export function ReadinessView() {
           })}
         </ul>
       </>}</Async>}
+      {!MOCK && <><About /><LinkCard path="/settings/buyer-link" title={S.profile} hint={S.profileHint} /></>}
     </>
   )
 }

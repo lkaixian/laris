@@ -221,6 +221,7 @@ REQ = {
     ("POST", "/api/booking/slots/{slot_id}/free"): {},
     ("DELETE", "/api/booking/slots/{slot_id}"): {},
     ("DELETE", "/api/suppliers/{sid}/portal-link"): {},
+    ("PUT", "/api/settings/buyer-link/about"): {"json": {"about": "x"}}, ("POST", "/api/settings/buyer-link"): {}, ("DELETE", "/api/settings/buyer-link"): {},
     ("POST", "/api/portal-updates/{uid}/decide"): {"json": {"approve": True}},
     ("POST", "/api/stock/items/{item_id}/reorder"): {"json": {"vendor_id": ID, "qty": 1}},
     ("PUT", "/api/documents/{doc_id}/outcome-reason"): {"json": {"category": "price"}},

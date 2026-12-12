@@ -75,6 +75,9 @@ const S = {
   confirmPw: { en: 'Confirm password', ms: 'Sahkan kata laluan', zh: '确认密码', ta: 'கடவுச்சொல்லை உறுதிசெய்' },
   sendingCode: { en: 'Sending your code', ms: 'Menghantar kod anda', zh: '正在发送验证码', ta: 'உங்கள் குறியீட்டை அனுப்புகிறது' },
   agree: { en: 'By creating an account you agree to use LARIS for your business and to keep your sign-in details private.', ms: 'Dengan mencipta akaun, anda bersetuju menggunakan LARIS untuk perniagaan anda dan menjaga butiran log masuk anda secara peribadi.', zh: '创建账户即表示您同意将 LARIS 用于您的业务，并保管好您的登录信息。', ta: 'கணக்கை உருவாக்குவதன் மூலம், உங்கள் வணிகத்திற்காக LARIS ஐப் பயன்படுத்தவும், உங்கள் உள்நுழைவு விவரங்களை ரகசியமாக வைத்திருக்கவும் ஒப்புக்கொள்கிறீர்கள்.' },
+  read: { en: 'Read them:', ms: 'Baca:', zh: '查看：', ta: 'படிக்க:' },
+  terms: { en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' },
+  privacy: { en: 'Privacy policy', ms: 'Dasar privasi', zh: '隐私政策', ta: 'தனியுரிமைக் கொள்கை' },
   wait: { en: 'Please wait...', ms: 'Sila tunggu...', zh: '请稍候...', ta: 'தயவுசெய்து காத்திருக்கவும்...' },
   create: { en: 'Create account', ms: 'Cipta akaun', zh: '创建账户', ta: 'கணக்கை உருவாக்கு' },
   back: { en: '‹ Back', ms: '‹ Kembali', zh: '‹ 返回', ta: '‹ பின்செல்' },
@@ -303,7 +306,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
   const quit = () => { savePending(null); setLeaving(false); location.hash = '#/login' }
   const bar = <><Progress step={step} /><ConfirmDialog open={leaving} title={t(S.leaveTitle)} body={t(S.leaveBody)} confirmLabel={t(S.leave)} danger onConfirm={quit} onCancel={() => setLeaving(false)} /></>
   if (step === 3) return (
-    <AuthPage dark={dark} setDark={setDark} onBrand={onBrand}>
+    <AuthPage dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
       {bar}
       <Card title={t(S.enterCode)} lead={<>{info ? t(S.ifSent) : t(S.sent)} {t(S.to)} <strong className="break-words text-ink">{pending}</strong>. {t(S.tenMin)}</>} focusKey="code" onSubmit={() => code.length === 6 && verify(code)}>
         <DevCode code={dev} />
@@ -318,7 +321,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
   if (step === 2) {
     const pwHelp = 'reg-pw-rules'
     return (
-      <AuthPage dark={dark} setDark={setDark} onBrand={onBrand}>
+      <AuthPage dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
         {bar}
         <Card title={t(S.yourAcc)} lead={<>{t(S.creating)} <strong className="break-words text-ink">{f.business_name.trim()}</strong>. {t(S.weEmail)}</>} focusKey="account" onSubmit={step2}>
           <Field label={t(S.yourName)} name="owner_name" autoComplete="name" maxLength={80} value={f.owner_name} onChange={set('owner_name')} error={errs.owner_name} />
@@ -328,7 +331,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
           <Field label={t(S.confirmPw)} name="confirm" type="password" autoComplete="new-password" value={f.confirm} onChange={set('confirm')} error={errs.confirm} />
           {avail === 'checking' && <p role="status" className="flex items-center text-sm text-muted">{t(S.sendingCode)}<Dots /></p>}
           {formErr && <p role="alert" className="text-sm text-warn">{formErr}</p>}
-          <p className="text-xs text-muted">{t(S.agree)}</p>
+          <p className="text-xs text-muted">{t(S.agree)} {t(S.read)} <a className="link" href="/terms" target="_blank" rel="noopener">{t(S.terms)}</a> · <a className="link" href="/privacy" target="_blank" rel="noopener">{t(S.privacy)}</a></p>
           <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t(S.wait) : t(S.create)}</button>
           <button type="button" className="link justify-self-start text-sm" onClick={() => { setErrs({}); setFormErr(''); setAvail('idle'); setStep(1) }}>{t(S.back)}</button>
         </Card>
@@ -338,7 +341,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
   }
 
   return (
-    <AuthPage dark={dark} setDark={setDark} onBrand={onBrand}>
+    <AuthPage dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
       {bar}
       <a className="link inline-flex min-h-11 items-center justify-self-start text-sm" href="#/login">{t(S.backSignIn)}</a>
       <Card title={t(S.createBiz)} lead={t(S.createLead)} focusKey="business" onSubmit={step1}>
@@ -406,7 +409,7 @@ export function Forgot({ dark, setDark }: { dark: boolean; setDark: (d: boolean)
   }
 
   if (step === 'email') return (
-    <AuthPage dark={dark} setDark={setDark}>
+    <AuthPage dark={dark} setDark={setDark} busy={busy} oops={!!(formErr || emailErr || Object.values(errs).some(Boolean))}>
       <Card title={t(S.resetTitle)} lead={t(S.resetLead)} focusKey="email" onSubmit={askCode}>
         <Field label={t(S.email)} name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={email} onChange={e => setEmail(e.target.value)} error={emailErr} />
         <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t(S.sending) : t(S.sendCode)}</button>
@@ -415,7 +418,7 @@ export function Forgot({ dark, setDark }: { dark: boolean; setDark: (d: boolean)
     </AuthPage>
   )
   return (
-    <AuthPage dark={dark} setDark={setDark}>
+    <AuthPage dark={dark} setDark={setDark} busy={busy} oops={!!(formErr || emailErr || Object.values(errs).some(Boolean))}>
       <Card title={t(S.newPwTitle)} lead={<>{t(S.resetSent)} <strong className="break-words text-ink">{email}</strong>.</>} focusKey="reset" onSubmit={reset}>
         <DevCode code={dev} />
         <CodeField value={code} onChange={setCode} error={errs.code} />

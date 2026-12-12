@@ -19,7 +19,6 @@ CREATE TABLE IF NOT EXISTS opportunity_posts (
   verify_hash text UNIQUE,
   manage_hash text UNIQUE,
   manage_expires_at timestamptz,
-  ip_hash text,
   created_at timestamptz NOT NULL DEFAULT now(),
   live_at timestamptz,
   ended_at timestamptz,
@@ -61,7 +60,7 @@ BEGIN
   PERFORM set_config('laris.tenant', '*', true);
   SELECT jsonb_build_object('id', p.id, 'company', p.company, 'need', p.need, 'category', p.category, 'msic', p.msic, 'quantity', p.quantity,
                             'needed_by', p.needed_by, 'currencies', p.currencies, 'location', p.location,
-                            'status', CASE WHEN p.status = 'live' AND p.needed_by < current_date THEN 'expired' ELSE p.status END)
+                            'status', CASE WHEN p.status = 'live' AND p.needed_by < (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date THEN 'expired' ELSE p.status END)
     INTO res FROM opportunity_posts p JOIN opportunity_matches m ON m.post_id = p.id AND m.tenant_id::text = o WHERE p.id = p_post;
   PERFORM set_config('laris.tenant', o, true);
   RETURN res;

@@ -153,7 +153,7 @@ def opp_verify_mail(url: str) -> tuple[str, str, str]:
 def opp_manage_mail(url: str) -> tuple[str, str, str]:
     return _mail("Your posting is live: your private link", "Your posting is live", "Keep this link private.",
                  [("p", "Your posting is live. Matching businesses have been told. Use your private link to see their replies, close the posting or mark it filled."),
-                  ("button", "Manage my posting", url), ("note", "The link works for 60 days and the posting ends on the date you chose. Anyone with the link can manage it.")],
+                  ("button", "Manage my posting", url), ("note", "The link works for 60 days. The posting ends on the date you chose. Anyone with the link can manage it.")],
                  "You got this email because you posted on the LARIS opportunity board.")
 
 

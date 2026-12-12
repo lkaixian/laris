@@ -70,7 +70,9 @@ def test_flag_off_is_404(env, monkeypatch):
 
 @pytest.mark.parametrize("bad", [{"need": "<script>alert(1)</script>"}, {"need": "see https://evil.test now"}, {"need": "visit evil.com today"}, {"company": "<b>x</b> Ltd"},
                                   {"need": "x" * 2000}, {"category": "weapons"}, {"msic": "12"}, {"currencies": ["USD"]}, {"email": "not-an-email"},
-                                  {"needed_by": str(TODAY - timedelta(days=1))}, {"needed_by": str(TODAY + timedelta(days=400))}, {"extra": 1}])
+                                  {"needed_by": str(TODAY - timedelta(days=1))}, {"needed_by": str(TODAY + timedelta(days=61))}, {"extra": 1},
+                                  {"need": "whatsapp wa.me/60123456789"}, {"need": "t.me/foo for details"}, {"need": "bit.ly/3x"}, {"need": "mail x@y.asia"},
+                                  {"need": "call 012-345 6789 now"}, {"company": "Evil\u202eLtd"}, {"need": "   "}, {"company": "a  "}])
 def test_the_form_rejects_abuse(board, bad):
     assert post(board, **bad).status_code in (422,)
     assert board.mails == []
@@ -108,7 +110,7 @@ def test_nothing_is_public_until_the_email_is_confirmed_and_the_link_expires(boa
     su(pg_url, "update opportunity_posts set created_at = now() - interval '49 hours' where status='pending'")
     err(board.c.post("/api/public/opportunities/verify", json={"token": tok2}), 404, "not_found")      # expired link
     assert su(pg_url, "select count(*) n from opportunity_posts where verify_hash is not null")[0]["n"] == 1
-    assert su(pg_url, "select count(*) n from opportunity_posts where ip_hash like '%%127%%'")[0]["n"] == 0   # the address is stored hashed
+    assert "ip_hash" not in {x["column_name"] for x in su(pg_url, "select column_name from information_schema.columns where table_name='opportunity_posts'")}   # the address is not stored
 
 
 def verified_owner(pg_url, tid, email):
@@ -124,7 +126,7 @@ def test_matching_ranks_alerts_without_contact_details_and_isolates_businesses(b
     a, b = e.O, other_tenant(e)
     c_ = other_tenant(e)
     ta = su(pg_url, "select id from tenants where name <> 'Other Shop' limit 1")[0]["id"]
-    others = [x["id"] for x in su(pg_url, "select id from tenants where name = 'Other Shop' order by id")]
+    others = [su(pg_url, "select tenant_id as id from users where id=%s", (h["X-User"],))[0]["id"] for h in (b, c_)]   # b's business, then c's
     su(pg_url, "update tenants set einvoice_msic='25119' where id=%s", (ta,))
     verified_owner(pg_url, ta, "a@example.test")
     verified_owner(pg_url, others[0], "b@example.test")

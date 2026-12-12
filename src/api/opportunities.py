@@ -73,13 +73,13 @@ def create_post(body: PostIn, request: Request):
     throttle(f"opp-mail:{_hash(body.email)}", 3, 86400, "Too many postings for this email address today.")
     today = pipeline.today_my()
     if not today <= body.needed_by <= today + timedelta(days=opportunity.POST_DAYS):
-        raise ApiError(422, "bad_date", "Choose a needed-by date from today to one year ahead.")
+        raise ApiError(422, "bad_date", "Choose a needed-by date from today to 60 days ahead.")
     tok = secrets.token_urlsafe(24)
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
-        c.execute("""insert into opportunity_posts(company, contact_email, need, category, msic, quantity, needed_by, currencies, location, verify_hash, ip_hash)
-                     values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        c.execute("""insert into opportunity_posts(company, contact_email, need, category, msic, quantity, needed_by, currencies, location, verify_hash)
+                     values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                   (body.company, body.email, body.need, body.category, body.msic, body.quantity, body.needed_by, sorted(set(body.currencies)), body.location,
-                   _hash(tok), _hash(ip)))
+                   _hash(tok)))
     mailer.send(body.email, *mailer.opp_verify_mail(_link(f"verify/{tok}")))
     return JR({"ok": True, "message": "Check your email and confirm to publish the posting."}, 202)  # the same answer whatever the address
 
@@ -118,14 +118,17 @@ def verify_post(body: TokenIn, request: Request):
     manage = secrets.token_urlsafe(24)
     with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:
         p = c.execute("""update opportunity_posts set status='live', live_at=now(), verify_hash=null, manage_hash=%s, manage_expires_at=now() + %s * interval '1 day'
-                         where verify_hash=%s and status='pending' and created_at > now() - %s * interval '1 hour'
+                         where verify_hash=%s and status='pending' and created_at > now() - %s * interval '1 hour' and needed_by >= %s
                          returning id, contact_email, category, msic, currencies, location, needed_by""",
-                      (_hash(manage), opportunity.MANAGE_DAYS, _hash(body.token), opportunity.VERIFY_HOURS)).fetchone()
+                      (_hash(manage), opportunity.MANAGE_DAYS, _hash(body.token), opportunity.VERIFY_HOURS, pipeline.today_my())).fetchone()
         if not p:
             raise ApiError(404, "not_found", "This link is not valid or has expired.")
-        for i, m in enumerate(_candidates(c, p), 1):
-            c.execute("insert into opportunity_matches(post_id, tenant_id, rank, alerted_at) values (%s,%s,%s,now())", (p["id"], m["tenant_id"], i))
-            _alert(c, p, m["tenant_id"])
+        told = [m["tenant_id"] for m in _candidates(c, p)]
+        for i, tid in enumerate(told, 1):
+            c.execute("insert into opportunity_matches(post_id, tenant_id, rank, alerted_at) values (%s,%s,%s,now())", (p["id"], tid, i))
+    with db.tx("staff", "buyer:opportunity", tenant=db.ALL_TENANTS) as c:  # alerts only after the matches are committed, so a failure never re-sends them
+        for tid in told:
+            _alert(c, p, tid)
     mailer.send(p["contact_email"], *mailer.opp_manage_mail(_link(f"manage/{manage}")))
     return JR({"ok": True, "manage_path": f"/#/opportunities/manage/{manage}"})  # shown once here and emailed once
 
@@ -227,9 +230,9 @@ def quote_this(mid: UUID, ctx: Ctx = Depends(write_ctx)):
     if p["status"] != "live":
         raise ApiError(409, "post_ended", "This need is no longer open.")
     name = p["company"]
-    if ctx.conn.execute("select 1 from parties where tenant_id=%s and role='customer' and name=%s", (ctx.tenant_id, name)).fetchone():
-        name = f"{name} (board {secrets.token_hex(3)})"
-    pid = ctx.conn.execute("insert into parties(tenant_id, role, name) values (%s,'customer',%s) returning id", (ctx.tenant_id, name)).fetchone()["id"]
+    row = ctx.conn.execute("insert into parties(tenant_id, role, name) values (%s,'customer',%s) on conflict do nothing returning id", (ctx.tenant_id, name)).fetchone()
+    pid = row["id"] if row else ctx.conn.execute("insert into parties(tenant_id, role, name) values (%s,'customer',%s) returning id",
+                                                 (ctx.tenant_id, f"{name} (board {secrets.token_hex(3)})")).fetchone()["id"]
     enq = ctx.conn.execute("insert into enquiries(tenant_id, party_id, channel, status) values (%s,%s,'web','new') returning id", (ctx.tenant_id, pid)).fetchone()["id"]
     text = (f"Opportunity board: {opportunity.CATEGORIES[p['category']]}, {opportunity.LOCATIONS[p['location']]}. Needed by {p['needed_by']}. "
             f"Quantity: {p['quantity'] or 'not stated'}. Currencies: {', '.join(p['currencies'])}. {p['need']}")

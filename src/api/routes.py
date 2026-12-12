@@ -265,17 +265,22 @@ def send_quote(doc_id: UUID, body: SendQuote, request: Request, ctx: Ctx = Depen
     d = _out_doc(ctx, doc_id, lock=True)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_sendable", f"quote is {d['status']}; approve it first")
-    from .opportunities import reveal_email  # a customer made from an opportunity-board match gets the buyer's email now
-    reveal_email(ctx.conn, d["party_id"])
-    p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
-    to = pipeline.recipient(p, body.channel)
-    if not to:
-        raise ApiError(422, "no_email" if body.channel == "email" else "no_contact", f"this customer has no {body.channel} address on file")
-    throttle(f"send:{ctx.tenant_id}", 20, 3600, "Too many quotes sent in an hour. Wait a while.")
+    from .opportunities import reveal_email
     delivery = {"channel": body.channel, "status": "delivered"}
     try:
-        with ctx.conn.transaction():  # savepoint: a database error while recording a delivered message must not poison the request
+        # savepoint: a database error while recording a delivered message must not poison the request, and a failed send also
+        # takes back the opportunity-board buyer's email (released only by an email quote that actually went out)
+        with ctx.conn.transaction():
+            if body.channel == "email":
+                reveal_email(ctx.conn, d["party_id"])
+            p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
+            to = pipeline.recipient(p, body.channel)
+            if not to:
+                raise ApiError(422, "no_email" if body.channel == "email" else "no_contact", f"this customer has no {body.channel} address on file")
+            throttle(f"send:{ctx.tenant_id}", 20, 3600, "Too many quotes sent in an hour. Wait a while.")
             pipeline.deliver_quote(ctx.conn, svc(request), doc_id, body.channel, to, body.message, pipeline.new_link(ctx.conn, doc_id, ctx.user_id)[0])
+    except ApiError:
+        raise
     except Exception as e:  # the owner sees a plain reason; the address and provider text stay out of it
         log.warning("quote %s not sent on %s: %s", doc_id, body.channel, type(e).__name__)
         delivery = {"channel": body.channel, "status": "failed",

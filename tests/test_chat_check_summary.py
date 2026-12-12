@@ -35,7 +35,9 @@ def test_summary_with_no_checks(cc):
 
 def test_a_group_of_five_is_shown_and_four_is_not(cc):
     e = cc
+    tid = e.sql("select tenant_id from users where id=%s", (e.owner,))[0]["tenant_id"]
     for i in range(9):
-        run(e, "en", ANSWERS, "muar" if i < 5 else "kulai")
+        e.sql("insert into chat_readiness_checks(tenant_id, lang, answers, score, district) values (%s, 'en', %s, 10, %s)",
+              (tid, json.dumps(dict.fromkeys(chat_check.KEYS, "yes")), "muar" if i < 5 else "kulai"))
     by = {d["key"]: d for d in e.c.get(SUMMARY, headers=e.O).json()["by_district"]}
     assert by["muar"]["count"] == 5 and by["muar"]["avg_score"] is not None and by["kulai"] == {"key": "kulai", "count": "<5", "avg_score": None}

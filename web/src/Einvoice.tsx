@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { ApiError, api } from './api'
 import { ActionError, msg, rm, useAction, useFetch } from './ui'
 import { useToast } from './Toast'
-import { locale, t, useLang } from './i18n'
+import { GOV, locale, t, useLang } from './i18n'
+import { TinVerify } from './TinVerify'
 import type { Text } from './i18n'
 
 // LHDN MyInvois screens (src/api/einvoice.py): the business's tax identity and consolidated e-invoice (Settings > Business), a customer's TIN (contact page)
@@ -11,7 +12,7 @@ const STATES = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Paha
   .map((name, i) => ({ code: String(i + 1).padStart(2, '0'), name }))
 interface Settings { tin: string | null; msic: string | null; msic_desc: string | null; state: string | null; postcode: string | null; city: string | null; tax_type: string | null; production: boolean | null; configured: boolean; connected: boolean }
 interface Sub { id: string; kind: string; doc_no: string; period: string | null; status: 'submitted' | 'valid' | 'invalid' | 'cancelled' | 'rejected'; doc_uuid: string | null; errors: string[] | null; production: boolean; created_at: string }
-interface Preview { ready: boolean; problems: string[]; submission: Sub | null; environment: 'sandbox' | 'production' }
+interface Preview { ready: boolean; problems: string[]; warnings: string[]; submission: Sub | null; environment: 'sandbox' | 'production' }
 
 const S = {
   h: { en: 'e-Invoice (LHDN MyInvois)', ms: 'e-Invois (MyInvois LHDN)', zh: '电子发票（LHDN MyInvois）', ta: 'e-இன்வாய்ஸ் (LHDN MyInvois)' },
@@ -108,8 +109,9 @@ export function EinvoiceSettings() {
   const toast = useToast()
   const a = useAction()
   const [f, setF] = useState(BLANK)
+  const [verifyKey, setVerifyKey] = useState(0)
   useEffect(() => { const d = s.data; if (d) setF({ tin: d.tin ?? '', msic: d.msic ?? '', msic_desc: d.msic_desc ?? '', state: d.state ?? '', postcode: d.postcode ?? '', city: d.city ?? '', tax_type: d.tax_type ?? '01', production: !!d.production }) }, [s.data])
-  const save = () => a.run(async () => { await api('PUT', '/settings/einvoice', { ...f, tin: f.tin.trim(), city: f.city.trim(), msic_desc: f.msic_desc.trim() || null }); s.reload(); toast(t(S.saved)) })
+  const save = () => a.run(async () => { await api('PUT', '/settings/einvoice', { ...f, tin: f.tin.trim(), city: f.city.trim(), msic_desc: f.msic_desc.trim() || null }); s.reload(); setVerifyKey(k => k + 1); toast(t(S.saved)) })
   const field = (k: 'tin' | 'msic' | 'msic_desc' | 'postcode' | 'city', label: Text, max: number) => (
     <label className="grid gap-1 text-sm font-semibold">{t(label)}<input className="input font-normal" maxLength={max} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)
   return (
@@ -118,7 +120,7 @@ export function EinvoiceSettings() {
       {s.error ? <p role="alert" className="text-sm text-warn">{s.error}</p> : s.data && <>
         {!s.data.connected && <p role="status" className="card border-warn bg-warn-bg text-sm text-warn">{t(S.off)}</p>}
         <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void save() }}>
-          {field('tin', S.tin, 20)}{field('msic', S.msic, 5)}{field('msic_desc', S.msicDesc, 150)}
+          {field('tin', S.tin, 20)}<TinVerify path="/einvoice/verify/self" reloadKey={verifyKey} />{field('msic', S.msic, 5)}{field('msic_desc', S.msicDesc, 150)}
           <label className="grid gap-1 text-sm font-semibold">{t(S.state)}
             <select className="input font-normal" value={f.state} onChange={e => setF({ ...f, state: e.target.value })}><option value="">{t(S.pick)}</option>{STATES.map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></label>
           {field('postcode', S.postcode, 5)}{field('city', S.city, 60)}
@@ -150,6 +152,7 @@ function OrderDoc({ doc, connected }: { doc: { id: string; doc_no: string }; con
       <p className="flex flex-wrap items-center gap-2"><b>{doc.doc_no}</b><button type="button" className="btn btn-sm" onClick={() => void load()}>{t(S.preview)}</button></p>
       {p?.submission && <Submission s={p.submission} reload={() => void load()} />}
       {p && !live && <>
+        {!!p.warnings.length && <div role="status" className="text-sm"><p className="font-semibold">{t(GOV.warn)}</p><ul className="list-disc pl-5">{p.warnings.map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
         {p.problems.length ? <div className="text-sm text-warn"><p>{t(S.missing)}</p><ul className="list-disc pl-5">{p.problems.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : <p role="status" className="text-sm">{t(S.ready)} ({t(S[p.environment])})</p>}
         {p.ready && <div><button type="button" className="btn btn-primary" disabled={a.busy || !connected} onClick={() => void submit()}>{t(S.send)}</button></div>}
       </>}
@@ -176,8 +179,9 @@ export function BuyerEinvoice({ id, saved }: { id: string; saved: { tin?: string
   useLang()
   const toast = useToast()
   const a = useAction()
+  const [verifyKey, setVerifyKey] = useState(0)
   const [f, setF] = useState({ tin: saved.tin ?? '', postcode: saved.postcode ?? '', city: saved.city ?? '', state_code: saved.state_code ?? '' })
-  const save = () => a.run(async () => { await api('PUT', `/contacts/${id}/einvoice`, { tin: f.tin.trim() || null, postcode: f.postcode.trim() || null, city: f.city.trim() || null, state_code: f.state_code || null }); toast(t(S.saved)) })
+  const save = () => a.run(async () => { await api('PUT', `/contacts/${id}/einvoice`, { tin: f.tin.trim() || null, postcode: f.postcode.trim() || null, city: f.city.trim() || null, state_code: f.state_code || null }); setVerifyKey(k => k + 1); toast(t(S.saved)) })
   const field = (k: 'tin' | 'postcode' | 'city', label: Text, max: number) => (
     <label className="grid gap-1 text-sm"><span>{t(label)}</span><input className="input" maxLength={max} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)
   return (
@@ -189,6 +193,7 @@ export function BuyerEinvoice({ id, saved }: { id: string; saved: { tin?: string
           <select className="input" value={f.state_code} onChange={e => setF({ ...f, state_code: e.target.value })}><option value="">{t(S.pick)}</option>{STATES.map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></label>
         <div><button type="submit" className="btn" disabled={a.busy}>{t(S.save)}</button></div>
       </form>
+      <div className="mt-3"><TinVerify path={`/contacts/${id}/einvoice/verify`} reloadKey={verifyKey} /></div>
       <ActionError err={a.err} onRetry={save} label={t(S.again)} />
     </section>
   )

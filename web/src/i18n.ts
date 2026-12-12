@@ -41,3 +41,19 @@ export const CHECK_NAME: Record<string, Text> = {
   sgd: { en: 'Quoting in SGD', ms: 'Sebut harga dalam SGD', zh: '以新币报价', ta: 'SGD இல் விலைப்புள்ளி' },
 }
 
+
+// Shared wording of the "Government compliance" features (LHDN checks, SST worksheet, the Government page). Tamil is a first draft for a native reader to check.
+export const GOV: Record<string, Text> = {
+  verified: { en: 'Verified by LHDN on {0}', ms: 'Disahkan oleh LHDN pada {0}', zh: '已由 LHDN 于 {0} 核实', ta: '{0} அன்று LHDN சரிபார்த்தது' },
+  sandbox: { en: 'test environment only', ms: 'persekitaran ujian sahaja', zh: '仅测试环境', ta: 'சோதனைச் சூழல் மட்டும்' },
+  notChecked: { en: 'Not checked with LHDN yet', ms: 'Belum disemak dengan LHDN', zh: '尚未向 LHDN 核实', ta: 'LHDN இடம் இன்னும் சரிபார்க்கவில்லை' },
+  notFound: { en: 'LHDN could not match these numbers (checked {0})', ms: 'LHDN tidak dapat memadankan nombor ini (disemak {0})', zh: 'LHDN 无法匹配这些号码（{0} 核实）', ta: 'LHDN இந்த எண்களைப் பொருத்த முடியவில்லை ({0})' },
+  invalid: { en: 'LHDN could not read these numbers (checked {0})', ms: 'LHDN tidak dapat membaca nombor ini (disemak {0})', zh: 'LHDN 无法识别这些号码（{0} 核实）', ta: 'LHDN இந்த எண்களைப் படிக்க முடியவில்லை ({0})' },
+  check: { en: 'Check with LHDN', ms: 'Semak dengan LHDN', zh: '向 LHDN 核实', ta: 'LHDN இடம் சரிபார்' },
+  again: { en: 'Check again', ms: 'Semak semula', zh: '再次核实', ta: 'மீண்டும் சரிபார்' },
+  connect: { en: 'Connect MyInvois to verify', ms: 'Sambung MyInvois untuk mengesahkan', zh: '连接 MyInvois 后才能核实', ta: 'சரிபார்க்க MyInvois ஐ இணைக்கவும்' },
+  needTin: { en: 'Add the tax number (TIN) first', ms: 'Tambah nombor cukai (TIN) dahulu', zh: '请先填写税号（TIN）', ta: 'முதலில் வரி எண் (TIN) சேர்க்கவும்' },
+  needBrn: { en: 'Add the SSM registration number first', ms: 'Tambah nombor pendaftaran SSM dahulu', zh: '请先填写 SSM 注册号', ta: 'முதலில் SSM பதிவு எண் சேர்க்கவும்' },
+  saved: { en: 'Already checked in the last 24 hours: this is the saved answer.', ms: 'Sudah disemak dalam 24 jam lepas: ini jawapan yang disimpan.', zh: '24 小时内已核实：这是已保存的结果。', ta: 'கடந்த 24 மணி நேரத்தில் சரிபார்க்கப்பட்டது: இது சேமித்த பதில்.' },
+  warn: { en: 'Before you send:', ms: 'Sebelum anda hantar:', zh: '发送前请注意：', ta: 'அனுப்பும் முன்:' },
+}

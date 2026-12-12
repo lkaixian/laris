@@ -193,6 +193,8 @@ REQ = {
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("POST", "/api/insights/readiness/snapshot"): {},
+    ("POST", "/api/einvoice/verify/self"): {},
+    ("POST", "/api/contacts/{pid}/einvoice/verify"): {},
     ("POST", "/api/settings/cohort/preview"): {"json": {"code": "ABCDE-FGHJK"}},
     ("POST", "/api/settings/cohort/join"): {"json": {"code": "ABCDE-FGHJK", "show_name": False, "consent_version": "x"}},
     ("POST", "/api/settings/cohort/name"): {"json": {"show_name": True}},

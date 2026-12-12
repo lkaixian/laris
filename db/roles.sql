@@ -23,3 +23,7 @@ END $$;
 DO $$ BEGIN
   IF to_regclass('cohort_members') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cohort_members FROM laris_app; END IF;
 END $$;
+-- What LHDN said about a TIN is a record: the app adds and reads rows, never edits one. It may delete a customer's rows, only when that customer is erased (PDPA).
+DO $$ BEGIN
+  IF to_regclass('tin_checks') IS NOT NULL THEN REVOKE UPDATE, TRUNCATE ON tin_checks FROM laris_app; END IF;
+END $$;

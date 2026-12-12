@@ -447,3 +447,5 @@ One line per completed step: date, what, evidence. The row ships in the same com
 | 436 | **Pop-ups in four kinds** (2026-12-13): success, information, warning, error as on the desktop; warnings and errors wait for the cross; licence 402 is an error | tsc, npm test, build |
 | 437 | **System status findings are clickable** (2026-12-13): each finding fixable in the app opens that page and flashes the part; server settings say so; "See all" scrolls to the findings | tsc, npm test, build |
 | 438 | **Per-business feature switches** (2026-12-13): Settings, Advanced; hidden on web and desktop, changes refused by the server, reading stays open; migration 0020 | feature, permission and licence tests; web build; cargo test |
+| 439 | **Deployed 4aafa92 to the Pi** (2026-12-13): licence desk, pop-up kinds, issuer redirect, one request per business, status jumps | CI green; /ready and public pages 200 |
+| 440 | **LARIS cloud** (LARIS_CLOUD=1): licence check and AI for self-hosted copies, counted per licence; **contact block** on the shop page | tests/test_cloud.py; permissions and licence tests; web build |

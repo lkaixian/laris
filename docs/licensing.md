@@ -93,3 +93,17 @@ Does not: stop someone who restores an old database backup (the watermark goes b
 ## Licence desk (step 3 of the web page)
 
 `GET /api/license/admin/licences` lists every business with status `none | active | expiring | expired | invalid | revoked`. Change or renew: `POST .../{id}/request {plan, seats}` then the normal sign-and-issue. `POST .../{id}/revoke {reason}` withdraws every licence the business holds or has waiting (table `license_revocations`); the business becomes read-only on this server. `POST .../{id}/restore` undoes it. Revocation is only known to this server: a self-hosted copy that checks keys offline stops at the key's expiry. Refunds are made in the Stripe dashboard; LARIS has no button that moves money.
+
+## LARIS cloud (self-hosted copies)
+
+On the LARIS server set `LARIS_CLOUD=1` (needs `ILMU_API_KEY`; photo reading also `RUNPOD_VISION_URL` and `RUNPOD_API_KEY`). A self-hosted copy sets, in its own `.env`:
+
+```
+LARIS_CLOUD_URL=https://laris.larmkx.com            # daily-style check for withdrawn licences (run by its scheduler)
+ILMU_BASE_URL=https://laris.larmkx.com/api/cloud/v1
+ILMU_API_KEY=<its LARIS1. licence key>
+RUNPOD_VISION_URL=https://laris.larmkx.com/api/cloud/v1
+RUNPOD_API_KEY=<the same licence key>
+```
+
+Calls count against the plan's monthly AI and photo numbers, per licence id. No answer from LARIS changes nothing: a key works offline until it expires. Customer text passes through the LARIS server (masked by the sending copy, not stored), so say so in that business's privacy notice.

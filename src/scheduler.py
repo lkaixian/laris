@@ -4,7 +4,7 @@ import logging
 import os
 from datetime import datetime, time, timedelta
 
-from . import db, mailer, pipeline, snapshots
+from . import cloud, db, mailer, pipeline, snapshots
 from . import license as lic
 from .templates import load_template
 
@@ -299,6 +299,11 @@ def _run() -> dict:
             except Exception as e:  # no row data in the log, only the exception type
                 errors, last = errors + 1, type(e).__name__
                 log.warning("scheduler: tenant %s failed: %s", str(t["id"])[:8], type(e).__name__)
+    try:
+        cloud.check_licences()  # self-hosted only (LARIS_CLOUD_URL)
+    except Exception as e:
+        errors, last = errors + 1, type(e).__name__
+        log.warning("scheduler: licence check failed: %s", type(e).__name__)
     last_run.update(at=datetime.now(pipeline.MY).isoformat(), ok=not errors, errors=errors, last_error=last)
     return out
 

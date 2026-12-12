@@ -305,6 +305,12 @@ export function ShopPage({ token }: { token: string }) {
           if (b.type === 'heading') return <h2 key={i} className="text-xl font-semibold break-words">{b.text}</h2>
           if (b.type === 'text') return <p key={i} className="whitespace-pre-line break-words">{b.text}</p>
           if (b.type === 'banner') return v.banner && <img key={i} src={v.banner} alt={v.business} className="w-full rounded-ui object-cover" />
+          if (b.type === 'contact') return <address key={i} className="grid gap-1 not-italic break-words">
+            {b.phone && <p><a className="underline" href={`tel:${b.phone.replace(/[^+0-9]/g, '')}`}>{b.phone}</a> · <a className="underline" href={`https://wa.me/${b.phone.replace(/\D/g, '').replace(/^0/, '60')}`} rel="noreferrer" target="_blank">WhatsApp</a></p>}
+            {b.email && <p><a className="underline" href={`mailto:${b.email}`}>{b.email}</a></p>}
+            {b.address && <p className="whitespace-pre-line">{b.address}</p>}
+            {b.hours && <p>{b.hours}</p>}
+          </address>
           const items = v.items.filter(x => !b.category || x.category === b.category)
           return <section key={i} className="grid gap-3" aria-label={b.title || t(S.shop)}>
             {b.title && <h2 className="text-lg font-semibold">{b.title}</h2>}

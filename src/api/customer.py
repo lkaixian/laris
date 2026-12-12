@@ -659,11 +659,20 @@ class Products(BaseModel, extra="forbid"):
     category: str | None = Field(None, max_length=200)  # null = every product shown on the storefront
 
 
+class Contact(BaseModel, extra="forbid"):
+    """How to reach the business. Only these fields; the page builds tel:, WhatsApp and mail links from them itself."""
+    type: Literal["contact"]
+    phone: str = Field("", max_length=30, pattern=r"^(\+?[0-9 ()-]{6,30})?$")
+    email: str = Field("", max_length=120, pattern=r"^([^@\s?&]+@[^@\s?&]+\.[^@\s?&]+)?$")
+    address: str = Field("", max_length=300)
+    hours: str = Field("", max_length=120)
+
+
 class ShopPageIn(BaseModel, extra="forbid"):
     slug: str | None = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
     show_logo: bool
     colors: Colours | None
-    blocks: list[Annotated[Heading | Para | BannerBlock | Products, Field(discriminator="type")]] = Field(max_length=20)
+    blocks: list[Annotated[Heading | Para | BannerBlock | Products | Contact, Field(discriminator="type")]] = Field(max_length=20)
     banner: str | None = None  # left out = keep the picture; null = remove it
 
 

@@ -182,6 +182,7 @@ def public_profile(token: str, request: Request):
     return JR({"business": t["business"], "about": t["buyer_about"], "categories": cats, "city": t["einvoice_city"], "johor": t["einvoice_state"] == "01",
                "sst_no": f["sst_no"] if f["sst_registered"] else None,
                "einvoice_ready": all(f[k] for k in ("einvoice_tin", "einvoice_msic", "einvoice_state", "einvoice_postcode")),
+               "tin_verified_on": str(f["tin_verified_on"]) if f["tin_verified_on"] else None,  # only a valid LHDN check of this TIN + SSM number pair, in the last 180 days
                "median_minutes": f["median_minutes"], "quotes": f["quotes"], "on_time": f["on_time"], "dated": f["dated"], "days": readiness.DAYS,
                "currencies": [t["currency"]] + (["SGD"] if f["fx_currency"] == "SGD" and f["fx_rate"] and t["currency"] != "SGD" else []),
                "email": t["issuer_email"], "phone": t["issuer_phone"]})

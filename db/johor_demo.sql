@@ -67,7 +67,7 @@ BEGIN
 
   INSERT INTO tenant_privacy(tenant_id,dpo_name,dpo_email) VALUES (t,'Demo data officer (synthetic)','privacy@example.invalid') ON CONFLICT (tenant_id) DO NOTHING;
   UPDATE tenants SET name='SAMPLE Pasir Gudang Fabrication and Signage (synthetic)', display_name=NULL,
-    address='Jalan Sample 2, 81700 Pasir Gudang, Johor', sst_registered=true, sst_no='SYNTHETIC-SST',
+    address='Jalan Sample 2, 81700 Pasir Gudang, Johor', ssm_no='SYNTHETIC-SSM', sst_registered=true, sst_no='SYNTHETIC-SST',
     einvoice_tin='SYNTHETIC001', einvoice_msic='18110', einvoice_state='01', einvoice_postcode='81700', einvoice_city='Pasir Gudang',
     quote_payment_terms='50% deposit, balance on delivery', fx_currency='SGD', fx_rate=3.3, fx_on=today,
     buyer_about='Metal brackets, acrylic and aluminium signage and light fabrication for factories and data-centre fit-outs in Johor. All data here is synthetic.'

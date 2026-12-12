@@ -4,7 +4,7 @@ import { msg } from './ui'
 
 // Public supplier profile: #/p/<token>, no sign-in. English only: it is read by Singapore and JS-SEZ buyers. Contract: src/api/jssez.py.
 interface View {
-  business: string; about: string | null; categories: string[]; city: string | null; johor: boolean; sst_no: string | null; einvoice_ready: boolean
+  business: string; about: string | null; categories: string[]; city: string | null; johor: boolean; sst_no: string | null; einvoice_ready: boolean; tin_verified_on: string | null
   median_minutes: number | null; quotes: number; on_time: number; dated: number; days: number; currencies: string[]; email: string | null; phone: string | null
 }
 
@@ -33,6 +33,7 @@ export default function BuyerProfile({ token }: { token: string }) {
           <dl>
             <Row k="SST registration" v={v.sst_no ? v.sst_no : 'Not registered'} />
             <Row k="E-invoice details (MyInvois)" v={v.einvoice_ready ? 'Filled in' : 'Not yet'} />
+            {v.tin_verified_on && <Row k="Tax number" v={`Verified with LHDN (${v.tin_verified_on})`} />}
             <Row k="Currencies quoted" v={v.currencies.join(', ')} />
             {v.median_minutes != null && <Row k="Typical quote turnaround" v={`${span(v.median_minutes)} (median of ${v.quotes}, last ${v.days} days)`} />}
             {v.dated > 0 && <Row k="On-time delivery" v={`${Math.round(100 * v.on_time / v.dated)}% (${v.on_time} of ${v.dated} jobs, last ${v.days} days)`} />}

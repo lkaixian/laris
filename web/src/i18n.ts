@@ -28,7 +28,7 @@ export const t = (e: Text, l: Lang = lang) => pick(e, l)
 // The locale for dates and numbers in the chosen language.
 export const locale = (l: Lang = lang) => LANGS.find(x => x[0] === l)?.[2] ?? 'en-MY'
 
-// The nine JS-SEZ readiness checks (src/readiness.py) by name, in all four languages: shared by the partner screen and the cohort card. Tamil is a first draft for a native reader to check.
+// The ten JS-SEZ readiness checks (src/readiness.py) by name, in all four languages: shared by the partner screen and the cohort card. Tamil is a first draft for a native reader to check.
 export const CHECK_NAME: Record<string, Text> = {
   sst: { en: 'SST registration', ms: 'Pendaftaran SST', zh: 'SST 登记', ta: 'SST பதிவு' },
   einvoice: { en: 'E-invoice details', ms: 'Butiran e-invois', zh: '电子发票资料', ta: 'மின்-விலைப்பட்டியல் விவரங்கள்' },
@@ -37,6 +37,7 @@ export const CHECK_NAME: Record<string, Text> = {
   chain: { en: 'Complete paperwork', ms: 'Dokumen lengkap', zh: '文件齐全', ta: 'முழுமையான ஆவணங்கள்' },
   terms: { en: 'Payment terms', ms: 'Terma bayaran', zh: '付款条款', ta: 'கட்டண விதிமுறைகள்' },
   pdpa: { en: 'Data protection contact', ms: 'Hubungan perlindungan data', zh: '数据保护联系人', ta: 'தரவு பாதுகாப்பு தொடர்பு' },
+  esg: { en: 'ESG records', ms: 'Rekod ESG', zh: 'ESG 记录', ta: 'ESG பதிவுகள்' },
   waste: { en: 'Waste log', ms: 'Log sisa', zh: '废料记录', ta: 'கழிவுப் பதிவு' },
   sgd: { en: 'Quoting in SGD', ms: 'Sebut harga dalam SGD', zh: '以新币报价', ta: 'SGD இல் விலைப்புள்ளி' },
 }
@@ -100,5 +101,10 @@ export const GOV: Record<string, Text> = {
   stPerkeso: { en: 'PERKESO: the employer portal has no open connection; filing needs approval as a partner.', ms: 'PERKESO: portal majikan tiada sambungan terbuka; pemfailan memerlukan kelulusan sebagai rakan.', zh: 'PERKESO：雇主门户没有开放接口；申报需获批准成为合作伙伴。', ta: 'PERKESO: முதலாளி தளத்துக்கு திறந்த இணைப்பு இல்லை; கூட்டாளி ஒப்புதல் தேவை.' },
   stMyid: { en: 'MyDigital ID: signing in with it needs the government\'s approval as a relying party.', ms: 'MyDigital ID: log masuk dengannya memerlukan kelulusan kerajaan sebagai pihak bergantung.', zh: 'MyDigital ID：使用它登录需获政府批准为依赖方。', ta: 'MyDigital ID: இதில் உள்நுழைய அரசு ஒப்புதல் தேவை.' },
   fix: { en: 'Fix it', ms: 'Baiki', zh: '去设置', ta: 'சரிசெய்' },
+  finTitle: { en: 'Financing evidence pack', ms: 'Pek bukti pembiayaan', zh: '融资证明材料', ta: 'நிதி ஆதார தொகுப்பு' },
+  finDesc: { en: 'Your sales, payments, money owed, delivery record and readiness on one page for a lender, from your own records. Not audited.', ms: 'Jualan, bayaran, wang tertunggak, rekod penghantaran dan kesediaan anda pada satu halaman untuk pemberi pinjaman, daripada rekod anda sendiri. Tidak diaudit.', zh: '把您的销售、收款、欠款、交付记录和就绪度整理成一页，供贷款方查看，来自您自己的记录，未经审计。', ta: 'உங்கள் விற்பனை, பணம், நிலுவை, விநியோகம், தயார்நிலை ஒரே பக்கத்தில்; உங்கள் பதிவுகளிலிருந்து; தணிக்கை செய்யப்படவில்லை.' },
+  finGet: { en: 'Download the pack (PDF)', ms: 'Muat turun pek (PDF)', zh: '下载材料（PDF）', ta: 'தொகுப்பை பதிவிறக்கு (PDF)' },
+  finSchemes: { en: 'Funding schemes (for information)', ms: 'Skim pembiayaan (untuk maklumat)', zh: '融资计划（仅供参考）', ta: 'நிதித் திட்டங்கள் (தகவலுக்கு)' },
+  finNote: { en: 'For information. Check eligibility and terms with the provider; LARIS does not say whether you qualify.', ms: 'Untuk maklumat. Semak kelayakan dan syarat dengan pemberi; LARIS tidak menyatakan sama ada anda layak.', zh: '仅供参考。请向提供方确认资格与条款；LARIS 不判断您是否符合条件。', ta: 'தகவலுக்கு மட்டும். தகுதியை வழங்குநரிடம் சரிபார்க்கவும்; நீங்கள் தகுதியானவரா என LARIS கூறாது.' },
   warn: { en: 'Before you send:', ms: 'Sebelum anda hantar:', zh: '发送前请注意：', ta: 'அனுப்பும் முன்:' },
 }

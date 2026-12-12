@@ -294,7 +294,7 @@ def test_johor_demo_is_johor_only_signage_and_loads_once(env):
     by = {x["key"]: x for x in rep["checks"]}
     assert by["on_time"]["data"]["pct"] == 92 and by["chain"]["data"]["pct"] == 83 and by["quote_speed"]["data"]["quotes"] >= 12
     assert by["einvoice"]["state"] == "todo" and by["einvoice"]["data"]["reason"] == "not_verified"  # the numbers are filled in, but nothing invented may say LHDN confirmed them
-    assert rep["score"] == 89 and rep["done"] == 8
+    assert rep["score"] == 90 and rep["done"] == 9
     best = e.sql("select count(*) n from supplier_offers")[0]["n"]
     assert best == 14
 

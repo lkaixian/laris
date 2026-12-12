@@ -126,3 +126,6 @@ The same list was checked again, line by line, against master. Everything in "Al
 | Synthetic cohort of 10 Johor SMEs with 12 weeks of snapshots (`seed_johor_cohort`, `POST /api/admin/cohorts/demo`) | Built, tested. Invented numbers, labelled synthetic on screen and in the PDF |
 | Deploy and live check | Owner: `docs/jic/deploy-checklist.md`. Nothing here has run on the live server |
 | WhatsApp | Not connected: needs a Meta Business account and number |
+| Opportunity board (`JSSEZ_OPPORTUNITIES`) | Built, tested, off by default. Buyer email release at send time, Telegram alert only for owners who linked the bot, profile link not auto-attached |
+| Financing evidence pack (`JSSEZ_FINPACK`) | Built, tested, off by default. Schemes are information only and not checked with the providers |
+| ESG readiness check, SEDG list, official grid factor | Built. Factor 0.740 and SEDG codes marked "TO VERIFY" |

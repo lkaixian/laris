@@ -1,6 +1,7 @@
 import { api } from './api'
 import { ActionError, useAction, useFetch } from './ui'
 import { GOV, locale, t, useLang } from './i18n'
+import { useFlags } from './flags'
 
 // "Verified by LHDN on <date>" next to a TIN (src/api/gov.py). LHDN is asked only when the button is pressed; the server keeps the answer and repeats it for 24 hours.
 interface View { connected: boolean; can_check: boolean; missing: string[]; environment: 'sandbox' | 'production'; state: 'not_checked' | 'valid' | 'not_found' | 'invalid_input'
@@ -8,9 +9,11 @@ interface View { connected: boolean; can_check: boolean; missing: string[]; envi
 
 export function TinVerify({ path, reloadKey = 0 }: { path: string; reloadKey?: number }) {
   useLang()
-  const s = useFetch<View>(reloadKey ? `${path}?k=${reloadKey}` : path)
+  const on = useFlags().verify
+  const s = useFetch<View>(on ? (reloadKey ? `${path}?k=${reloadKey}` : path) : null)
   const a = useAction()
   const v = s.data
+  if (!on) return null
   if (!v) return s.error ? <p role="alert" className="text-sm text-warn">{s.error}</p> : null
   const date = v.check ? new Date(v.check.checked_on + 'T00:00:00').toLocaleDateString(locale()) : ''
   const ok = v.state === 'valid'

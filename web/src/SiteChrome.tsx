@@ -1,5 +1,6 @@
 import { getAccount, getToken, logout } from './api'
-import { Brand, ThemeToggle } from './ui'
+import { Brand } from './ui'
+import './landing.css'
 import { Icon } from './icons'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -23,13 +24,13 @@ export interface NavItem { id: string; label: Text; href: string }
 // Signed in: the username with Open LARIS and Sign out. Signed out: the Sign in button.
 function Account() {
   useLang()
-  if (!getToken()) return <a className="btn btn-primary min-h-11" href="#/login">{t(C.signIn)}</a>
+  if (!getToken()) return <a className="sc-cta" href="#/login">{t(C.signIn)}</a>
   const name = getAccount() ?? 'Account'
   return (
     <details className="relative">
-      <summary aria-label={t(C.account)} className="btn min-h-11 cursor-pointer list-none gap-2 [&::-webkit-details-marker]:hidden">
+      <summary aria-label={t(C.account)} className="sc-acct cursor-pointer list-none gap-2 [&::-webkit-details-marker]:hidden">
         <span aria-hidden className="grid size-7 place-items-center rounded-full bg-tint text-xs font-bold text-accent">{name[0]?.toUpperCase()}</span>
-        <span className="max-w-32 truncate">{name}</span><Icon name="down" className="size-4 text-muted" />
+        <span className="max-w-32 truncate">{name}</span><Icon name="down" className="size-4 opacity-70" />
       </summary>
       <div className="card absolute right-0 top-full z-50 mt-1 w-56 p-2 shadow-2">
         <a className="sidelink" href="#/home"><Icon name="home" />{t(C.open)}</a>
@@ -40,52 +41,67 @@ function Account() {
   )
 }
 
+export const SITE_NAV: NavItem[] = [
+  { id: 'home', label: { en: 'Home', ms: 'Utama', zh: '首页', ta: 'முகப்பு' }, href: '#/welcome' },
+  { id: 'pricing', label: C.pricing, href: '#/pricing' },
+  { id: 'status', label: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }, href: '/status' },
+  { id: 'privacy', label: { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }, href: '/privacy' },
+]
+
+// Floating glass bar on the ocean. The server pages (/status, /privacy, ...) copy this layout in src/sitepage.py: change both together.
 // `active` is the nav id to highlight (aria-current). `onNav` lets the homepage scroll to a section instead of following the link.
-export function SiteHeader({ dark, setDark, items, active, onNav }: { dark: boolean; setDark: (d: boolean) => void; items: NavItem[]; active?: string; onNav?: (id: string) => void }) {
+export function SiteHeader({ items, active, onNav }: { dark?: boolean; setDark?: (d: boolean) => void; items: NavItem[]; active?: string; onNav?: (id: string) => void }) {
   const [lang] = useLang()
-  const link = (x: NavItem, cls: string) => (
-    <a key={x.id} href={x.href} aria-current={active === x.id ? 'true' : undefined} className={cls}
-      onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); if (onNav && x.href.startsWith('#') && !x.href.startsWith('#/')) { e.preventDefault(); onNav(x.id) } }}>{t(x.label)}</a>
+  const link = (x: NavItem, cls: string, icon?: boolean) => (
+    <a key={x.id} href={x.href} aria-current={active === x.id ? 'page' : undefined} className={cls}
+      onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); if (onNav && x.href.startsWith('#') && !x.href.startsWith('#/')) { e.preventDefault(); onNav(x.id) } }}>
+      <span>{t(x.label)}</span>{icon && <Icon name="right" className="size-4 opacity-50" />}</a>
+  )
+  const langSel = (
+    <label className="sc-lang"><span className="sr-only">{t(C.langL)}</span>
+      <select value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
+        {LANGS.map(([l, n]) => <option key={l} value={l} lang={l}>{n}</option>)}
+      </select>
+    </label>
   )
   return (
-    <header className="sticky top-0 z-40 border-b border-hairline bg-bg">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
-        <a href="#/welcome" aria-label="LARIS" className="inline-flex min-h-11 items-center"><Brand dark={dark} /></a>
-        <nav aria-label={t(C.sections)} className="hidden flex-1 flex-wrap gap-1 lg:flex">{items.map(x => link(x, 'btn btn-quiet min-h-11 whitespace-nowrap aria-[current=true]:bg-tint aria-[current=true]:text-accent aria-[current=true]:shadow-[inset_0_-2px_0_var(--accent)]'))}</nav>
-        <details className="relative order-last lg:hidden">
-          <summary aria-label={t(C.menu)} className="btn min-h-11 cursor-pointer list-none gap-2 [&::-webkit-details-marker]:hidden"><Icon name="menu" className="size-5" />{t(C.menu)}</summary>
-          <nav aria-label={t(C.sections)} className="card absolute left-0 top-full z-50 mt-1 flex w-60 flex-col p-2 shadow-2">{items.map(x => link(x, 'sidelink aria-[current=true]:text-accent'))}</nav>
+    <header className="sc-head">
+      <div className="sc-bar">
+        <a href="#/welcome" aria-label="LARIS" className="sc-logo"><Brand dark={false} /></a>
+        <nav aria-label={t(C.sections)} className="sc-nav">{items.map(x => link(x, 'sc-link'))}</nav>
+        <div className="sc-right">{langSel}<Account /></div>
+        <details className="sc-menu">
+          <summary aria-label={t(C.menu)}><Icon name="menu" className="sc-open size-5" /><Icon name="close" className="sc-shut size-5" /><span>{t(C.menu)}</span></summary>
+          <div className="sc-sheet">
+            <nav aria-label={t(C.sections)}>{items.map(x => link(x, 'sc-row', true))}</nav>
+            <div className="sc-sheet-foot">{langSel}<Account /></div>
+          </div>
         </details>
-        <div className="ml-auto flex items-center gap-2">
-          <label className="flex items-center gap-1 text-sm"><span className="sr-only">{t(C.langL)}</span>
-            <select className="input w-auto" value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
-              {LANGS.map(([l, n]) => <option key={l} value={l} lang={l}>{n}</option>)}
-            </select>
-          </label>
-          <ThemeToggle dark={dark} setDark={setDark} compact />
-          <Account />
-        </div>
       </div>
     </header>
   )
 }
 
-export function SiteFooter({ dark }: { dark: boolean }) {
+const FOOT: [string, Text][] = [
+  ['#/pricing', C.pricing],
+  ['/status', C.status],
+  ['/download', { en: 'Download', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }],
+  ['/privacy', { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }],
+  ['/terms', { en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' }],
+  ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }],
+]
+
+export function SiteFooter(_: { dark?: boolean }) {
   useLang()
   return (
-    <footer className="border-t border-hairline bg-bg">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm font-medium text-ink">
-        <a href="#/welcome" aria-label="LARIS" className="inline-flex min-h-11 items-center"><Brand dark={dark} /></a>
-        <p>{t(C.foot)}</p>
-        <p className="flex gap-4">
-          <a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(C.pricing)}</a>
-          <a className="link inline-flex min-h-11 items-center" href="/status">{t(C.status)}</a>
-          <a className="link inline-flex min-h-11 items-center" href="/download">{t({ en: 'Download', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' })}</a>
-          <a className="link inline-flex min-h-11 items-center" href="/privacy">{t({ en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' })}</a>
-          <a className="link inline-flex min-h-11 items-center" href="/terms">{t({ en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' })}</a>
-          <a className="link inline-flex min-h-11 items-center" href="/data-deletion">{t({ en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' })}</a>
-          {!getToken() && <a className="link inline-flex min-h-11 items-center" href="#/login">{t(C.signIn)}</a>}
-        </p>
+    <footer className="sc-foot">
+      <div className="sc-foot-in">
+        <a href="#/welcome" aria-label="LARIS" className="sc-logo"><img src="/brand/laris-logo-dark.png" alt="LARIS" width={131} height={28} className="h-7 w-auto" /></a>
+        <nav aria-label="Footer" className="sc-foot-links">
+          {FOOT.map(([h, l]) => <a key={h} href={h}>{t(l)}</a>)}
+          {!getToken() && <a href="#/login">{t(C.signIn)}</a>}
+        </nav>
+        <p className="sc-small">{t(C.foot)} · Johor, Malaysia</p>
       </div>
     </footer>
   )

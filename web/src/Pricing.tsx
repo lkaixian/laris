@@ -4,8 +4,7 @@ import type { License } from './api'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
-import { SiteFooter, SiteHeader } from './SiteChrome'
-import type { NavItem } from './SiteChrome'
+import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
 
 // Public pricing page (#/pricing). Works signed out.
 // Prices in RM per business, monthly or yearly, for the plan keys the server knows (starter is sold as LARIS Lite; seats in src/license.py).
@@ -15,9 +14,7 @@ type Key = keyof typeof PRICE.month
 type Per = keyof typeof PRICE
 
 const S = {
-  navHome: { en: 'Home', ms: 'Utama', zh: '首页' },
   navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
-  navStatus: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态' },
   h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数' },
   lead: { en: 'Pick the number of seats your team needs. Every plan includes quoting from chat, rules-based pricing, the margin guard and the tracker.', ms: 'Pilih bilangan tempat untuk pasukan anda. Setiap pelan termasuk sebut harga dari sembang, harga berasaskan peraturan, pelindung margin dan penjejak.', zh: '按团队需要的席位数选择。每个套餐都包含聊天报价、规则定价、利润保护和追踪。' },
   freeNote: { en: 'Just starting? The Free plan has 1 seat and 20 quotes sent a month, at no charge. Create an account to begin.', ms: 'Baru bermula? Pelan Percuma ada 1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran. Cipta akaun untuk bermula.', zh: '刚起步？免费套餐包含 1 个席位，每月可发送 20 份报价，无需付费。创建账户即可开始。' },
@@ -67,12 +64,6 @@ const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[]
     { en: 'Priority support', ms: 'Sokongan keutamaan', zh: '优先支持' }] },
 ]
 
-const NAV: NavItem[] = [
-  { id: 'home', label: S.navHome, href: '#/welcome' },
-  { id: 'pricing', label: S.navPricing, href: '#/pricing' },
-  { id: 'status', label: S.navStatus, href: '/status' },
-  { id: 'privacy', label: { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }, href: '/privacy' },
-]
 
 type Props = { dark: boolean; setDark: (d: boolean) => void }
 
@@ -89,7 +80,7 @@ export function Pricing({ dark, setDark }: Props) {
   const curIdx = PLANS.findIndex(p => p.key === cur)
   return (
     <div className="min-h-screen">
-      <SiteHeader dark={dark} setDark={setDark} items={NAV} active="pricing" />
+      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="pricing" />
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-12 outline-none md:py-16">
         <h1 className="text-3xl font-bold md:text-4xl">{t(S.h1)}</h1>
         <p className="mt-4 max-w-2xl text-md text-muted">{t(S.lead)}</p>

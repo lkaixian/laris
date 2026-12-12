@@ -494,3 +494,20 @@ No API change.
 ## Markup and order-size discount
 
 `GET|PUT /api/settings/price-rules` (owner) adds `markup_pct` (null = each product keeps the trade template's markup) and `volume: [{min_subtotal, discount_pct}]` (up to 10). The highest threshold reached by the items before discounts applies per line; it does not add to a loyalty tier discount (the larger applies) and skips a customer's own prices. Workflow reminder and PDF report email subjects carry the business name instead of LARIS while `white_label` is on.
+
+## Opportunity board and financing pack (JS-SEZ 2.0)
+
+Switches: `GET /api/jssez/flags` (public) returns `{chatcheck, verify, cohort, opportunities, finpack}`. A module that is off answers **404** to every route below.
+
+| Route | Who | Notes |
+|---|---|---|
+| `GET /api/jssez/financing-pack?format=pdf\|json&lang=` | owner | `JSSEZ_FINPACK`. 12 months of sales, receivables, on-time, readiness trend, ESG summary, schemes (information only). Audited |
+| `GET /api/public/opportunities/categories` | public | category list |
+| `POST /api/public/opportunities` | public | 202. `{company, email, need, category, msic?, quantity?, needed_by, currencies[], location}`. Plain text only (422 on markup or links). 5/h per IP, 3/day per email |
+| `POST /api/public/opportunities/verify` | public | `{token}` makes it live, matches businesses, returns `manage_path` once |
+| `GET /api/public/opportunities/manage/{token}` | public (private link) | the post, number matched, replies (name, date, `lhdn_verified`) |
+| `POST /api/public/opportunities/manage/{token}/end` | public (private link) | `{status: closed\|filled}` |
+| `GET\|PUT /api/settings/opportunities` | owner | `{opt_in, tags[]}`; 422 `no_tags` when opting in with none |
+| `GET /api/opportunities` | owner | matches with the public fields only; `unseen` count |
+| `POST /api/opportunities/{id}/seen`, `POST /api/opportunities/{id}/quote` | owner | quote returns `{enquiry_id}`, idempotent, 409 `post_ended` |
+| `GET /api/admin/opportunities`, `POST /api/admin/opportunities/{id}/remove` | platform admin (others get 404) | remove needs `{reason}`; audited |

@@ -116,3 +116,11 @@ On-track tracker (read only, so no row in the write table): `GET /api/documents/
 ## Audit log and personal data
 
 Audit events name entities by id, never by email. Invitations log `invitation sent (role)` / `invitation resent`. Known remaining personal data: `contact changed` events store the old and new chat number of a contact (kept on purpose, it traces where a supplier's chat is routed).
+
+## Opportunity board and financing pack
+| Who | Can |
+|---|---|
+| Buyer (no account) | Post a need, confirm by email, read replies and close or fill it with the private link |
+| Business owner | Opt in with categories, read matches, "Quote this", download the financing pack. Owner only, not assignable |
+| Staff and partner | Nothing here. A partner account never reads a posting or a pack |
+| Platform admin | List and remove postings (404 for everyone else) |

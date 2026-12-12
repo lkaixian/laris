@@ -16,6 +16,7 @@ import { SandboxBanner } from './SandboxBanner'
 import { StatusView, HealthBanner } from './Status'
 import { FeaturesCard } from './Features'
 import { FindPlan } from './FindPlan'
+import { AddressFields, BankFields } from './AddressBank'
 import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -301,7 +302,7 @@ function SettingsView({ owner }: { owner: boolean }) {
   const toast = useToast()
   useEffect(() => { if (s.data) setF(s.data) }, [s.data])
   if (!owner) return <><PageHeader title={t(S.settings)} /><p className="card text-muted">{t(S.noAccess)}</p></>
-  const text = (k: 'ssm_no' | 'address' | 'bank_details' | 'sst_no', name: string) => (
+  const text = (k: 'ssm_no' | 'sst_no', name: string) => (
     <label className="flex flex-col gap-1 text-sm font-semibold">{name}
       <input className="input font-normal" value={f?.[k] ?? ''} onChange={e => f && setF({ ...f, [k]: e.target.value })} /></label>
   )
@@ -376,9 +377,9 @@ function SettingsView({ owner }: { owner: boolean }) {
               <Hint id="mf-help">{t(S.floorHint)}</Hint></label>}
             {tab === 'business' && <>
               {text('ssm_no', t(S.ssm))}
-              {text('address', t(S.address))}
-              {text('bank_details', t(S.bank))}
-              <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+              <AddressFields value={f.address ?? ''} onChange={v => setF(x => x && { ...x, address: v })} />
+              <BankFields value={f.bank_details ?? ''} onChange={v => setF(x => x && { ...x, bank_details: v })} />
+              <label className="flex min-h-11 items-center gap-2 text-sm font-semibold" data-guide="st-sst">
                 <input type="checkbox" checked={f.sst_registered} onChange={e => setF({ ...f, sst_registered: e.target.checked })} /> {t(S.sstReg)}</label>
               {f.sst_registered && text('sst_no', t(S.sstNo))}
             </>}
@@ -530,7 +531,7 @@ const NotFound = () => { useLang(); return <><PageHeader title={t(S.notFound)} /
 const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
-  revenue: { render: () => <><RevenueView /><CashFlow /><Profitability /><ReceiptCapture /><ReportSchedule /></> },
+  revenue: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><RevenueView /><CashFlow /><Profitability /><ReceiptCapture /><ReportSchedule /></div> },
   performance: { render: c => <><InsightsView owner={c.owner} /><BranchesView /></> },
   receivables: { render: c => <><ReceivablesView owner={c.owner} /><Recurring /><BankMatch /></> },
   stock: { render: c => <StockView owner={c.owner} /> },
@@ -540,7 +541,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   inbox: { render: () => <InboxView /> },
   stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
-  approvals: { render: () => <><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></> },  // what needs a person to check or approve
+  approvals: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></div> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },

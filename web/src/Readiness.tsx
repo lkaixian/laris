@@ -7,6 +7,7 @@ import { EsgCard } from './Esg'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
 import { linePoints, since, type Snap } from './readinessHistory'
+import { jump } from './jump'
 import type { Text } from './i18n'
 
 // JS-SEZ readiness (src/readiness.py): the server applies fixed rules to the business's records; this page only words them. No AI.
@@ -33,10 +34,10 @@ const S = {
 } satisfies Record<string, Text>
 
 const hours = (m: number) => m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`
-type Item = { name: Text; why: Text; action: Text; href: string; source: (d: any, days: number) => Text }  // eslint-disable-line @typescript-eslint/no-explicit-any
+type Item = { name: Text; why: Text; action: Text; href: string; at?: string; source: (d: any, days: number) => Text }  // eslint-disable-line @typescript-eslint/no-explicit-any
 const ITEMS: Record<string, Item> = {
   sst: { name: { en: 'SST registration', ms: 'Pendaftaran SST' }, why: { en: 'Buyers check that your tax documents are correct before they add you as a supplier.', ms: 'Pembeli menyemak dokumen cukai anda betul sebelum menerima anda sebagai pembekal.' },
-    action: { en: 'Add your SST number (only if you must register)', ms: 'Tambah nombor SST anda (hanya jika anda wajib daftar)' }, href: '#/settings',
+    action: { en: 'Add your SST number (only if you must register)', ms: 'Tambah nombor SST anda (hanya jika anda wajib daftar)' }, href: '#/settings/business', at: '[data-guide=st-sst]',
     source: d => d.number ? { en: `SST number ${d.number}`, ms: `Nombor SST ${d.number}` } : { en: 'Not marked as SST registered', ms: 'Tidak ditandakan sebagai berdaftar SST' } },
   einvoice: { name: { en: 'E-invoice details', ms: 'Butiran e-invois' }, why: { en: 'Large buyers need suppliers whose invoices can go through MyInvois.', ms: 'Pembeli besar memerlukan pembekal yang invoisnya boleh melalui MyInvois.' },
     action: { en: 'Fill in the e-invoice settings, then check your TIN with LHDN', ms: 'Isi tetapan e-invois, kemudian semak TIN anda dengan LHDN' }, href: '#/settings/business',
@@ -53,7 +54,7 @@ const ITEMS: Record<string, Item> = {
     action: { en: 'Issue the missing documents on finished orders', ms: 'Keluarkan dokumen yang tertinggal pada pesanan siap' }, href: '#/jobs',
     source: (d, days) => d.total ? { en: `${d.good} of ${d.total} finished jobs have every document, ${d.pct}% (target: ${d.need}%, last ${days} days)`, ms: `${d.good} daripada ${d.total} kerja siap mempunyai semua dokumen, ${d.pct}% (sasaran: ${d.need}%, ${days} hari lepas)` } : { en: `No finished job in ${days} days`, ms: `Tiada kerja siap dalam ${days} hari` } },
   terms: { name: { en: 'Payment terms', ms: 'Terma bayaran' }, why: { en: 'A buyer needs your terms in writing before raising a purchase order.', ms: 'Pembeli perlukan terma bertulis sebelum mengeluarkan pesanan belian.' },
-    action: { en: 'Write your payment terms', ms: 'Tulis terma bayaran anda' }, href: '#/settings', source: d => d.terms ? { en: String(d.terms), ms: String(d.terms) } : { en: 'No payment terms on your quotes', ms: 'Tiada terma bayaran pada sebut harga' } },
+    action: { en: 'Write your payment terms', ms: 'Tulis terma bayaran anda' }, href: '#/settings/quotes', at: '[data-guide=st-quotes]', source: d => d.terms ? { en: String(d.terms), ms: String(d.terms) } : { en: 'No payment terms on your quotes', ms: 'Tiada terma bayaran pada sebut harga' } },
   pdpa: { name: { en: 'Data protection contact', ms: 'Hubungan perlindungan data' }, why: { en: 'Multinationals ask who handles personal data.', ms: 'Syarikat multinasional bertanya siapa mengurus data peribadi.' },
     action: { en: 'Name a contact', ms: 'Namakan pegawai' }, href: '#/privacy', source: () => ({ en: 'Privacy and data settings', ms: 'Tetapan privasi dan data' }) },
   waste: { name: { en: 'Waste log', ms: 'Log sisa' }, why: { en: 'Buyers with ESG reporting ask suppliers for basic waste figures.', ms: 'Pembeli yang membuat laporan ESG meminta angka sisa asas daripada pembekal.' },
@@ -61,7 +62,7 @@ const ITEMS: Record<string, Item> = {
   esg: { name: { en: 'ESG records', ms: 'Rekod ESG' }, why: { en: 'Buyers with ESG reporting ask suppliers for electricity use and waste, month by month.', ms: 'Pembeli yang membuat laporan ESG meminta penggunaan elektrik dan sisa daripada pembekal, bulan demi bulan.' },
     action: { en: 'Add electricity for 3 months and log your waste', ms: 'Tambah elektrik untuk 3 bulan dan rekodkan sisa anda' }, href: '#/performance', source: d => ({ en: `${d.months} of the last 12 months have electricity; ${d.waste_entries} waste entries`, ms: `${d.months} daripada 12 bulan lepas ada elektrik; ${d.waste_entries} catatan sisa` }) },
   sgd: { name: { en: 'Quoting in SGD', ms: 'Sebut harga dalam SGD' }, why: { en: 'Singapore buyers compare prices in their own currency.', ms: 'Pembeli Singapura membandingkan harga dalam mata wang mereka.' },
-    action: { en: 'Set SGD and your exchange rate', ms: 'Tetapkan SGD dan kadar pertukaran anda' }, href: '#/settings',
+    action: { en: 'Set SGD and your exchange rate', ms: 'Tetapkan SGD dan kadar pertukaran anda' }, href: '#/settings/quotes', at: '[data-guide=st-currency]',
     source: d => d.rate ? { en: `1 SGD = RM ${Number(d.rate)}, your own rate`, ms: `1 SGD = RM ${Number(d.rate)}, kadar anda sendiri` } : { en: 'No SGD rate set', ms: 'Kadar SGD belum ditetapkan' } },
 }
 
@@ -137,7 +138,7 @@ export function ReadinessView() {
               </div>
               <p className="text-sm"><span className="text-muted">{t(S.source)}: </span>{t(it.source(c.data, s.data!.days))}</p>
               <p className="text-sm"><span className="text-muted">{t(S.why)}: </span>{t(it.why)}</p>
-              {c.state !== 'ok' && <p><a className="btn" href={it.href}>{t(S.fix)}: {t(it.action)}</a></p>}
+              {c.state !== 'ok' && <p><a className="btn" href={it.href} onClick={e => { if (it.at) { e.preventDefault(); jump(it.href, it.at) } }}>{t(S.fix)}: {t(it.action)}</a></p>}
             </li>
           })}
         </ul>

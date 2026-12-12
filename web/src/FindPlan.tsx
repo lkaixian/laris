@@ -5,11 +5,11 @@ import { useToast } from './Toast'
 import { NAME } from './Features'
 import { issuerOn, useIssuerProbe } from './Licence'
 import { PRICE } from './Pricing'
+import { ContactUs } from './ContactUs'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 // First steps for a new owner (#/start): a few questions, a suggested plan they can change, then buy, enter a key or look around (src/api/plan_finder.py).
-export const SALES = 'larismalaysiaofficial@gmail.com'
 type Plan = 'free' | 'starter' | 'standard' | 'pro' | 'custom'
 interface Profile { people?: number; quotes?: number; income?: string | null; needs?: string[]; recommended?: Plan; chosen?: Plan | null }
 export const PLAN_NAME: Record<Plan, string> = { free: 'LARIS Free', starter: 'LARIS Lite', standard: 'LARIS Standard', pro: 'LARIS Pro', custom: 'Custom' }
@@ -82,7 +82,7 @@ export function FindPlan({ onDone, onReadOnly }: { onDone: () => void; onReadOnl
           </ul>
           <div className="flex flex-wrap gap-2">
             {chosen === 'custom'
-              ? <a className="btn btn-primary min-h-11" href={`mailto:${SALES}?subject=${encodeURIComponent('LARIS custom plan')}`}>{t({ en: 'Contact Us', ms: 'Hubungi Kami', zh: '联系我们' })}</a>
+              ? <ContactUs subject="LARIS custom plan" />
               : <a className="btn btn-primary min-h-11" href="#/purchase">{chosen === 'free' ? t({ en: 'Request Free plan', ms: 'Mohon pelan Percuma', zh: '申请免费套餐' }) : t({ en: 'Get this plan', ms: 'Dapatkan pelan ini', zh: '获取此套餐' })}</a>}
             <a className="btn min-h-11" href="#/licence">{t({ en: 'I have a licence key', ms: 'Saya ada kunci lesen', zh: '我有许可证密钥' })}</a>
             {onReadOnly && <button type="button" className="btn min-h-11" onClick={() => { onReadOnly(); location.hash = '#/home' }}>{t({ en: 'Look around first (read-only)', ms: 'Lihat dahulu (baca sahaja)', zh: '先看看（只读）' })}</button>}

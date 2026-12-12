@@ -205,26 +205,14 @@ function LevelBadge({ level }: { level: Level }) {
 }
 
 // Where each finding is fixed inside the app: [page, the part of it to scroll to and light up]. Codes not listed are settings on the server itself.
+import { jump } from './jump'
 const FIX: Record<string, [string, string]> = {
+  telegram_helper_not_set: ['#/settings/channels', '[data-guide=st-channels]'],
   privacy_dpo_missing: ['#/privacy', '[data-guide=pv-dpo]'], breach_overdue: ['#/privacy', '[data-guide=pv-breach]'],
   privacy_requests_waiting: ['#/privacy', '[data-guide=pv-requests]'], licence_expiring: ['#/licence', '[data-guide=lic-activate], [data-guide=lic-status]'],
   telegram_not_set: ['#/settings/channels', '[data-guide=st-channels]'], ai_not_reviewed: ['#/ai-settings', '[data-guide=ai-mode]'],
   no_owner_email: ['#/team', '[data-guide=tm-list]'],
 }
-// Open a page, wait (up to 8 s) for the part to be drawn, scroll to it and flash it.
-function jump(href: string, sel: string) {
-  location.hash = href
-  let tries = 0
-  const look = () => {
-    const el = document.querySelector<HTMLElement>(sel)
-    if (!el) { if (++tries < 40 && location.hash === href) setTimeout(look, 200); return }
-    el.scrollIntoView({ block: 'center' })
-    el.classList.add('flash')
-    setTimeout(() => el.classList.remove('flash'), 3000)
-  }
-  setTimeout(look, 200)  // after the page's own scroll to the top
-}
-
 // #/status (owner only): what is not set up or not working, worst first, each with how to fix it.
 export function StatusView() {
   useLang()

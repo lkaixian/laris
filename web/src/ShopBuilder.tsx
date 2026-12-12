@@ -16,7 +16,8 @@ export interface ShopData {
 
 const S = {
   title: { en: 'Page design', ms: 'Reka bentuk halaman', zh: '页面设计', ta: 'பக்க வடிவமைப்பு' },
-  slug: { en: 'Your own address (small letters, numbers, hyphens)', ms: 'Alamat anda sendiri (huruf kecil, nombor, sengkang)', zh: '自定义网址（小写字母、数字、连字符）', ta: 'உங்கள் சொந்த முகவரி (சிறிய ஆங்கில எழுத்துகள், எண்கள், இணைப்புக்குறி)' },
+  slugEg: { en: 'A short name for your page link, not an email address. For example: ali-printing', ms: 'Nama pendek untuk pautan halaman anda, bukan alamat e-mel. Contoh: ali-printing', zh: '页面链接用的简短名称，不是邮箱地址。例如：ali-printing' },
+  slug: { en: 'Your page link name (small letters, numbers, hyphens)', ms: 'Nama pautan halaman (huruf kecil, nombor, sengkang)', zh: '页面链接名称（小写字母、数字、连字符）', ta: 'உங்கள் சொந்த முகவரி (சிறிய ஆங்கில எழுத்துகள், எண்கள், இணைப்புக்குறி)' },
   logo: { en: 'Show my logo (set it under Business settings)', ms: 'Papar logo saya (tetapkan dalam tetapan perniagaan)', zh: '显示我的标志（在商户设置中上传）', ta: 'என் சின்னத்தைக் காட்டு (வணிக அமைப்புகளில் சேர்க்கவும்)' },
   own: { en: 'Use my own colours', ms: 'Guna warna saya sendiri', zh: '使用自定义颜色', ta: 'என் சொந்த நிறங்களைப் பயன்படுத்து' },
   background: { en: 'Background', ms: 'Latar belakang', zh: '背景', ta: 'பின்னணி' }, text: { en: 'Text', ms: 'Teks', zh: '文字', ta: 'எழுத்து' },
@@ -61,7 +62,7 @@ export function ShopBuilder({ data, onSaved }: { data: ShopData; onSaved: () => 
   return (
     <details className="grid gap-3"><summary className="min-h-11 cursor-pointer font-semibold">{t(S.title)}</summary>
       <form className="mt-2 grid gap-3" onSubmit={save}>
-        <label className="grid gap-1 text-sm"><span>{t(S.slug)}</span><input className="input" value={slug} onChange={e => setSlug(e.target.value)} pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" maxLength={40} /></label>
+        <label className="grid gap-1 text-sm"><span>{t(S.slug)}</span><input className="input" value={slug} onChange={e => setSlug(e.target.value.split('@')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, ''))} pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" maxLength={40} /><span className="text-muted">{t(S.slugEg)}</span></label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className={check} checked={logo} onChange={e => setLogo(e.target.checked)} />{t(S.logo)}</label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className={check} checked={!!colors} onChange={e => setColors(e.target.checked ? START : null)} />{t(S.own)}</label>
         {colors && <div className="flex flex-wrap gap-3">{(['background', 'text', 'accent'] as const).map(k =>

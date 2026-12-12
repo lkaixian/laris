@@ -202,7 +202,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
               </>} />
 
             <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
-            <div className="min-w-0 lg:order-1">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:order-1">
             {d.doc.direction === 'out' && <QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} />}
             {d.doc.direction === 'out' && d.doc.status === 'draft' && can('manage_contacts') && !MOCK && <DiscountPanel key={`dsc-${id}`} id={id} owner={owner} onChanged={s.reload} />}
             {d.doc.direction === 'out' && d.doc.status === 'draft' && owner && !MOCK && <PriceHints key={`ph-${id}`} id={id} onApplied={s.reload} />}

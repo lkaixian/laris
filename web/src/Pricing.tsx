@@ -5,6 +5,7 @@ import { Icon } from './icons'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
+import { ContactUs, SALES } from './ContactUs'
 
 // Public pricing page (#/pricing). Works signed out.
 // Prices in RM per business, monthly or yearly, for the plan keys the server knows (starter is sold as LARIS Lite; seats in src/license.py).
@@ -19,7 +20,7 @@ const S = {
   lead: { en: 'Pick the number of seats your team needs. Every plan includes quoting from chat, rules-based pricing, the margin guard and the tracker.', ms: 'Pilih bilangan tempat untuk pasukan anda. Setiap pelan termasuk sebut harga dari sembang, harga berasaskan peraturan, pelindung margin dan penjejak.', zh: '按团队需要的席位数选择。每个套餐都包含聊天报价、规则定价、利润保护和追踪。' },
   forever: { en: 'no time limit', ms: 'tiada had masa', zh: '长期免费' }, oneSeat: { en: '1 seat', ms: '1 tempat', zh: '1 个席位' },
   freeCta: { en: 'Request Free plan', ms: 'Mohon pelan Percuma', zh: '申请免费套餐' }, freeHow: { en: 'Create an account, then send the request. We email your key.', ms: 'Cipta akaun, kemudian hantar permohonan. Kami e-mel kunci anda.', zh: '先创建账户，再提交申请。我们会将密钥发到您的邮箱。' },
-  customH: { en: 'Need a custom plan?', ms: 'Perlukan pelan khas?', zh: '需要定制套餐？' }, contact: { en: 'Contact Us', ms: 'Hubungi Kami', zh: '联系我们' },
+  customH: { en: 'Need a custom plan?', ms: 'Perlukan pelan khas?', zh: '需要定制套餐？' },
   indicative: { en: 'Prices in MYR, per business, before SST.', ms: 'Harga dalam MYR, setiap perniagaan, sebelum SST.', zh: '价格为每家企业的马币价格，未含 SST。' },
   month: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
   billing: { en: 'Billing period', ms: 'Tempoh bil', zh: '计费周期' }, monthly: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, yearly: { en: 'Yearly', ms: 'Tahunan', zh: '按年' },
@@ -48,16 +49,15 @@ const S = {
 const AI_MONTH = { starter: [800, 30], standard: [3000, 150], pro: [10000, 500] } as const
 const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p} 次照片识别` } }
 
-const SALES = 'larismalaysiaofficial@gmail.com'
 // Keep in step with PLANS['free'] in src/license.py.
-const FREE_PTS: Text[] = [
+export const FREE_PTS: Text[] = [
   { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
   { en: '100 AI messages and 5 photo reads a month', ms: '100 mesej AI dan 5 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 5 次照片识别' },
   { en: 'Quoting from chat with rules pricing', ms: 'Sebut harga dari sembang dengan harga ikut peraturan', zh: '聊天报价与规则定价' },
   { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
 ]
 
-const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
+export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
   { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'),
     { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
     { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
@@ -151,7 +151,7 @@ export function Pricing({ dark, setDark }: Props) {
             <p className="max-w-2xl text-sm text-muted">{t(S.more)}</p>
             <p className="text-sm font-semibold break-all">{SALES}</p>
           </div>
-          <a className="btn btn-primary min-h-11" href={`mailto:${SALES}?subject=${encodeURIComponent('LARIS custom plan')}`}>{t(S.contact)}</a>
+          <ContactUs subject="LARIS custom plan" />
         </section>
       </main>
       <SiteFooter dark={dark} />

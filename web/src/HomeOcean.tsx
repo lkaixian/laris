@@ -87,19 +87,6 @@ function Quick({ href, icon, title, sub }: { href: string; icon: IconName; title
   return <a href={href} className="oc-q"><span className="oc-chip" aria-hidden="true"><Icon name={icon} className="size-4" /></span><span><strong>{title}</strong><small>{sub}</small></span></a>
 }
 
-function Ring({ fraction, size = 126, center, sub }: { fraction: number; size?: number; center: string; sub: string }) {
-  const stroke = 13, r = (size - stroke) / 2, C = 2 * Math.PI * r, f = Math.min(1, Math.max(0, fraction))
-  return (
-    <div className="oc-ring" style={{ width: size, height: size }} role="img" aria-label={`${center} ${sub}`}>
-      <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(0 40 70 / 0.14)" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1ebfeb" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - f)} />
-      </svg>
-      <div><strong>{center}</strong><small>{sub}</small></div>
-    </div>
-  )
-}
-
 export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?: ReactNode }) {
   const l = locale()
   const [range, setRange] = useState(6)
@@ -114,6 +101,11 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
   const speed = d.quote_speed?.median_minutes
   const speedText = speed == null ? '-' : speed < 60 ? `${Math.round(speed)}m` : `${Math.round(speed / 6) / 10}h`
   const contactsTotal = d.contacts.customers + d.contacts.suppliers + d.contacts.contractors
+  const checks = [
+    { n: d.needs_review, label: t(X.review), href: '#/tracker/review' }, { n: d.followups_pending ?? 0, label: t(X.follow), href: '#/followups' },
+    { n: d.jobs_overdue ?? 0, label: t(X.overdue), href: '#/jobs?overdue' },
+    ...(d.readiness_open == null ? [] : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
+  ]
   return (
     <div className="oc">
       <div className="oc-head">
@@ -123,6 +115,15 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
           {canUpload(me) || can('upload_documents') ? <a href="#/tracker/upload" className="oc-pill oc-pill-dark"><Icon name="plus" className="size-4" />{t(X.upload)}</a> : null}
         </div>
       </div>
+
+      <section className="oc-card mb-4" aria-label={t(X.needsT)} data-guide="needs-you">
+        <div className="flex flex-wrap items-baseline justify-between gap-2"><div><h2>{t(X.needsT)}</h2><p className="oc-sub">{t(X.needsN)}</p></div><b className="tabular-nums">{checks.filter(c => !c.n).length}/{checks.length} {t({ en: 'complete', ms: 'selesai', zh: '已完成', ta: 'முடிந்தது' })}</b></div>
+        <progress className="h-2 w-full accent-(--accent)" max={checks.length} value={checks.filter(c => !c.n).length} aria-label={t(X.needsT)} />
+        <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {checks.map(c => <li key={c.href}><a href={c.href} className="flex min-h-11 items-center gap-2 rounded-ui border border-hairline px-3 py-2 text-sm no-underline">
+            <Icon name={c.n ? 'warn' : 'check'} className={`size-4 shrink-0 ${c.n ? 'text-warn' : 'text-accent'}`} /><span className="flex-1">{c.label}</span><b className="tabular-nums">{c.n || ''}</b><span className="sr-only">{c.n ? t({ en: 'not complete', ms: 'belum selesai', zh: '未完成' }) : t({ en: 'complete', ms: 'selesai', zh: '已完成' })}</span></a></li>)}
+        </ul>
+      </section>
 
       <div className="oc-row-2">
         <section className="oc-card" aria-label={t(X.recentQuotes)}>
@@ -171,23 +172,13 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
         <Quick href="#/ask" icon="ask" title={t(X.qAsk)} sub={t({ en: 'Questions in plain words', ms: 'Soalan dalam bahasa biasa', zh: '用日常语言提问', ta: 'எளிய சொற்களில் கேள்விகள்' })} />
       </div>
 
-      <div className="oc-row-3">
+      <div className="oc-row-2">
         <section className="oc-card" aria-label={t(X.pipeline)}>
           <h2>{t(X.pipeline)}</h2><p className="oc-sub">{t(X.pipelineN)}</p>
           <div style={{ marginTop: 6 }}>
             {([[t(X.todo), d.jobs.todo, VIOLET], [t(X.doing), d.jobs.doing, GOLD], [t(X.done), d.jobs.done, GREEN]] as const).map(([n, v, c]) => (
               <a key={n} href="#/jobs" className="oc-prog" style={{ ['--c' as string]: c, ['--w' as string]: `${jobsAll ? Math.max(4, (v / jobsAll) * 100) : 0}%` }}><i /><span>{n}</span><em /><b>{v}</b></a>))}
           </div>
-        </section>
-        <section className="oc-card" aria-label={t(X.needsT)}>
-          <h2>{t(X.needsT)}</h2><p className="oc-sub">{t(X.needsN)}</p>
-          <Ring fraction={jobsAll ? d.jobs.done / jobsAll : 0} center={`${jobsAll ? Math.round((d.jobs.done / jobsAll) * 100) : 0}%`} sub={t(X.ofAll)} />
-          <div className="oc-minis">
-            <a href="#/tracker/review" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.needs_review}</strong><small>{t(X.review)}</small></a>
-            <a href="#/followups" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.followups_pending ?? 0}</strong><small>{t(X.follow)}</small></a>
-            <a href="#/jobs?overdue" className="oc-mini" style={{ textDecoration: 'none', color: 'inherit' }}><strong>{d.jobs_overdue ?? 0}</strong><small>{t(X.overdue)}</small></a>
-          </div>
-          {!!d.readiness_open && <p className="mt-2 text-sm"><a className="link" href="#/readiness">{d.readiness_open} {t({ en: 'JS-SEZ readiness checks still open', ms: 'semakan kesediaan JS-SEZ belum selesai' })}</a></p>}
         </section>
         <section className="oc-card" aria-label={t(X.askedT)}>
           <h2>{t(X.askedT)}</h2><p className="oc-sub">{t(X.askedN)}</p>

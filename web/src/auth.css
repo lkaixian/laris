@@ -70,3 +70,8 @@
 .auth-perks li svg { flex: none; margin-top: 3px; padding: 2px; border-radius: 50%; background: #fff; color: #0a4aa0; width: 20px; height: 20px; }
 .auth-register .auth-stat b { color: #0a4aa0; }
 @media (min-width: 1024px) { .auth-register .auth-shell { grid-template-areas: "bar bar" "form hero" "form stats"; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); } }
+
+/* "Back to sign in" as a real button: filled, bordered, with a visible focus ring, instead of a bare underlined link in a pill */
+.auth-form > .auth-back:not(.card):not(details):not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 20px; border-radius: 999px; background: #0a4aa0; color: #fff; font-weight: 600; text-decoration: none; box-shadow: 0 10px 22px -12px rgb(0 12 24 / .8); transition: background .15s, transform .15s; }
+.auth-form > .auth-back:not(.card):not(details):not([hidden]):hover { background: #083b82; transform: translateX(-2px); }
+.auth-form > .auth-back:not(.card):not(details):not([hidden]):focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #0a4aa0; }

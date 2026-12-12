@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MOCK, login, setAccessToken, takeNotice, takePrefill, ApiError } from './api'
+import { login, takeNotice, takePrefill, ApiError } from './api'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
@@ -24,7 +24,6 @@ const S = {
   title: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   need: { en: 'Enter your email or username and your password.', ms: 'Masukkan e-mel atau nama pengguna dan kata laluan anda.', zh: '请输入您的邮箱或用户名以及密码。', ta: 'உங்கள் மின்னஞ்சல் அல்லது பயனர்பெயரையும் கடவுச்சொல்லையும் உள்ளிடவும்.' },
   fail: { en: 'Could not sign in.', ms: 'Tidak dapat log masuk.', zh: '无法登录。', ta: 'உள்நுழைய முடியவில்லை.' },
-  paste: { en: 'Paste the access token.', ms: 'Tampal token akses.', zh: '请粘贴访问令牌。', ta: 'அணுகல் டோக்கனை ஒட்டவும்.' },
   choose: { en: 'Choose a business', ms: 'Pilih perniagaan', zh: '选择企业', ta: 'வணிகத்தைத் தேர்ந்தெடுக்கவும்' },
   chooseLead: { en: 'This email is used by more than one business. Pick the one to sign in to.', ms: 'E-mel ini digunakan oleh lebih daripada satu perniagaan. Pilih perniagaan untuk log masuk.', zh: '此邮箱被多家企业使用。请选择要登录的企业。', ta: 'இந்த மின்னஞ்சல் ஒன்றுக்கு மேற்பட்ட வணிகங்களால் பயன்படுத்தப்படுகிறது. உள்நுழைய வேண்டியதைத் தேர்ந்தெடுக்கவும்.' },
   business: { en: 'Business', ms: 'Perniagaan', zh: '企业', ta: 'வணிகம்' },
@@ -42,9 +41,6 @@ const S = {
   wait: { en: 'Wait a moment...', ms: 'Tunggu sebentar...', zh: '请稍候...', ta: 'சற்று காத்திருக்கவும்...' },
   forgot: { en: 'Forgot password?', ms: 'Lupa kata laluan?', zh: '忘记密码？', ta: 'கடவுச்சொல்லை மறந்துவிட்டீர்களா?' },
   create: { en: 'Create a business account', ms: 'Cipta akaun perniagaan', zh: '创建企业账户', ta: 'வணிகக் கணக்கை உருவாக்கு' },
-  demo: { en: 'Demo deployment: use an access token instead', ms: 'Pelaksanaan demo: gunakan token akses sebaliknya', zh: '演示部署：改用访问令牌', ta: 'டெமோ வரிசைப்படுத்தல்: அதற்குப் பதிலாக அணுகல் டோக்கனைப் பயன்படுத்தவும்' },
-  token: { en: 'Access token', ms: 'Token akses', zh: '访问令牌', ta: 'அணுகல் டோக்கன்' },
-  useToken: { en: 'Use token', ms: 'Guna token', zh: '使用令牌', ta: 'டோக்கனைப் பயன்படுத்து' },
 } satisfies Record<string, Text>
 
 const COOLDOWN_MS = 3000 // button pause after a 429, so a held Enter key does not hammer the server
@@ -89,8 +85,7 @@ export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }
 }
 
 // Sign-in screen. Accounts come from self-service sign-up (#/register), an owner (Team page) or `scripts/create_token.py account`.
-// `demo` is true when the server still allows the shared access token (auth config says login is not required).
-export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void; demo: boolean }) {
+export default function Login({ dark, setDark, onDone }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void; demo?: boolean }) {
   const [lang] = useLang()
   const [username, setUsername] = useState(takePrefill)  // the email from sign-up or reset, when there is one
   const [password, setPassword] = useState('')
@@ -98,7 +93,6 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
   const [needCode, setNeedCode] = useState(false)
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
-  const [token, setTokenText] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [cooling, setCooling] = useState(false)
@@ -128,11 +122,6 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
       if (!second && (!(e instanceof ApiError) || (e.status >= 400 && e.status < 500 && e.status !== 429))) setPassword('')  // keep it on network, timeout and server errors: nothing was wrong with the password
       pw.current?.focus()
     } finally { setBusy(false) }
-  }
-  const submitToken = () => {
-    if (!token.trim()) return setErr(t(S.paste))
-    setAccessToken(token)
-    onDone()
   }
 
   if (choices) return (
@@ -191,16 +180,6 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
           <a className="link inline-flex min-h-11 items-center" href="#/register">{t(S.create)}</a>
         </p>
       </form>
-      {demo && !MOCK && (
-        <details className="text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center text-muted">{t(S.demo)}</summary>
-          <form className="mt-2 flex gap-2" onSubmit={e => { e.preventDefault(); submitToken() }}>
-            <label className="sr-only" htmlFor="tok">{t(S.token)}</label>
-            <input id="tok" className="input min-w-0 flex-1" type="password" autoComplete="off" value={token} onChange={e => setTokenText(e.target.value)} />
-            <button type="submit" className="btn">{t(S.useToken)}</button>
-          </form>
-        </details>
-      )}
     </AuthPage>
   )
 }

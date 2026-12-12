@@ -343,7 +343,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
   return (
     <AuthPage mode="register" dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
       {bar}
-      <a className="link inline-flex min-h-11 items-center justify-self-start text-sm" href="#/login">{t(S.backSignIn)}</a>
+      <a className="auth-back" href="#/login">{t(S.backSignIn)}</a>
       <Card title={t(S.createBiz)} lead={t(S.createLead)} focusKey="business" onSubmit={step1}>
         <Field label={t(S.bizName)} name="business_name" autoComplete="organization" minLength={2} maxLength={80} value={f.business_name} onChange={set('business_name')} error={errs.business_name} />
         <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.bizType)}

@@ -131,14 +131,16 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
     setEl(null); setBox(null)
     if (step.route && routeOf(location.hash) !== step.route) location.hash = '#/' + step.route
     if (!step.sel) return
-    let cur: HTMLElement | null = null, miss = 0, revealed = false
+    let cur: HTMLElement | null = null, miss = 0, revealed = false, rescrolls = 0
     const id = setInterval(() => {
       if (!cur || !cur.isConnected) {
         cur = findEl(step.sel!)
         if (!cur) { if (!revealed && miss > 3) { const b = step.reveal?.(); if (b) { revealed = true; b.click() } } if (++miss > 30) { clearInterval(id); if (!step.soft) missing() } return }
         miss = 0; cur.scrollIntoView({ block: 'center' }); setEl(cur)
       }
-      const r = cur.getBoundingClientRect()
+      let r = cur.getBoundingClientRect()
+      // the page can still move after the first scroll (late data, the app scrolling to top): bring a target that left the screen back, a few times only
+      if ((r.top >= innerHeight || r.bottom <= 0) && ++rescrolls <= 5) { cur.scrollIntoView({ block: 'center' }); r = cur.getBoundingClientRect() }
       setBox(p => p && p.x === r.x && p.y === r.y && p.w === r.width && p.h === r.height ? p : { x: r.x, y: r.y, w: r.width, h: r.height })
     }, 100)
     return () => clearInterval(id)
@@ -152,6 +154,11 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
     addEventListener('hashchange', h); document.addEventListener('click', c, true)
     return () => { removeEventListener('hashchange', h); document.removeEventListener('click', c, true) }
   }, [step?.id, el]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pad = 6, r = box && { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), w: box.w + pad * 2, h: box.h + pad * 2 }
+  // The robot walks to whatever this step points at (and goes home when the tour ends).
+  useEffect(() => { if (r) robot({ kind: 'spot', hole: r, act: !!(step?.doClick || step?.doRoute) }); else robot({ kind: 'home' }) }, [r?.x, r?.y, r?.w, r?.h, step?.id])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { robot({ kind: 'home' }) }, [])
 
   if (!step) return null
   const total = steps.length
@@ -181,15 +188,11 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
     requestAnimationFrame(() => document.getElementById('enquiry-text')?.focus())
   }
 
-  const pad = 6, r = box && { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), w: box.w + pad * 2, h: box.h + pad * 2 }
-  // The robot walks to whatever this step points at (and goes home when the tour ends).
-  useEffect(() => { if (r) robot({ kind: 'spot', hole: r, act: !!(step?.doClick || step?.doRoute) }); else robot({ kind: 'home' }) }, [r?.x, r?.y, r?.w, r?.h, step?.id])  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { robot({ kind: 'home' }) }, [])
   const narrow = innerWidth < 640, W = Math.min(352, innerWidth - 16)
   let pos: React.CSSProperties = { left: Math.max(8, (innerWidth - W) / 2), top: Math.max(8, (innerHeight - ch) / 2), width: W }
   if (narrow) pos = { left: 0, right: 0, bottom: 0 }
   else if (r) pos = { width: W, left: Math.min(Math.max(8, r.x), innerWidth - W - 8),
-    top: r.y + r.h + 12 + ch < innerHeight ? r.y + r.h + 12 : r.y - ch - 12 > 8 ? r.y - ch - 12 : Math.max(8, innerHeight - ch - 8) }
+    top: Math.max(8, Math.min(innerHeight - ch - 8, r.y + r.h + 12 + ch < innerHeight ? r.y + r.h + 12 : r.y - ch - 12 > 8 ? r.y - ch - 12 : innerHeight)) }  // never off screen
   const dim = 'tour-fade tour-glide fixed z-[80] bg-bg/70 backdrop-blur-[6px]'
   const hint = (k: string) => <span aria-hidden="true" className="ml-1 text-xs">({k})</span>
 

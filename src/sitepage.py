@@ -1,5 +1,5 @@
 """Shared frame for the server-rendered public pages (/status, /privacy, /terms, /data-deletion): the same floating glass header as the SPA (no-JS <details> menu on phones), footer links.
-No script, so the Content-Security-Policy stays strict."""
+One same-origin script (/skin.js) applies the saved background, so the Content-Security-Policy stays strict."""
 from html import escape
 
 CSS = """@font-face{font-family:Ubuntu;font-weight:400;font-display:swap;src:url(/fonts/ubuntu-400.ttf)}@font-face{font-family:Ubuntu;font-weight:500 600;font-display:swap;src:url(/fonts/ubuntu-500.ttf)}@font-face{font-family:Ubuntu;font-weight:700;font-display:swap;src:url(/fonts/ubuntu-700.ttf)}
@@ -18,8 +18,19 @@ table{border-collapse:collapse;width:100%;font-size:.92rem;margin:1rem 0;backgro
 .actions{display:flex;flex-wrap:wrap;gap:.6rem}.actions a{display:inline-flex;min-height:44px;align-items:center;padding:0 1.2rem;border-radius:8px;text-decoration:none;font-weight:600;background:var(--accent);color:#fff}
 .scroll{overflow-x:auto}.up{font-size:.85rem}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}"""
 
+# The backgrounds and light panel tints of web/src/ocean.css (ocean is the default above): change both together. Smoke needs light text, so it stays white here.
+BACKDROPS = {
+    "aurora": "radial-gradient(46% 46% at 16% 22%,#14c58b,transparent 64%),radial-gradient(40% 42% at 86% 20%,#6a4cf0,transparent 66%),radial-gradient(50% 46% at 52% 92%,#1b6fe0,transparent 66%),linear-gradient(160deg,#08243a,#0a1f3a)",
+    "graphite": "radial-gradient(60% 50% at 30% 20%,#8a8a8a,transparent 70%),linear-gradient(135deg,#25272b,#55555a 55%,#34322f)",
+    "sand": "radial-gradient(60% 50% at 25% 20%,#f1e6d3,transparent 70%),linear-gradient(135deg,#d9c9ae,#a98f6f 52%,#5f4d3a)",
+    "sunset": "radial-gradient(50% 46% at 20% 18%,#ffc27a,transparent 66%),linear-gradient(135deg,#ff9f5a,#e5607f 55%,#8d4fa8)",
+}
+TINTS = {"grey": "228 232 236", "champagne": "250 241 224", "ice": "224 240 255", "rose": "255 232 240"}
+SKIN = "".join(f':root[data-bg="{k}"] body::before{{background:{v}}}' for k, v in BACKDROPS.items()) + "".join(
+    f':root[data-glass="{k}"] .sc-bar,:root[data-glass="{k}"] main{{background:rgb({v}/.88)}}' for k, v in TINTS.items())
+
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
-NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/status", "Status"), ("/privacy", "Privacy"))
+NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/status", "Status"), ("/download", "Downloads"), ("/privacy", "Privacy"))
 FOOT = (("/#/pricing", "Pricing"), ("/status", "Service status"), ("/download", "Download"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
 
 
@@ -29,7 +40,7 @@ def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "
     rows = "".join(f'<a class="sc-row" href="{h}"{cur(h)}>{l}</a>' for h, l in NAV)
     foot = "".join(f'<a href="{h}">{l}</a>' for h, l in FOOT)
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{head}'
-            f'<title>{escape(title)}</title><style>{CSS}{css}</style>'
+            f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><script src="/skin.js"></script>'
             f'<header><div class="sc-bar"><a class="brand" href="/#/welcome" aria-label="LARIS home"><img src="/brand/laris-logo.png" alt="LARIS" width="131" height="28"></a>'
             f'<nav class="sc-nav" aria-label="Pages">{nav}</nav><a class="sc-cta" href="/#/login">Sign in</a>'
             f'<details class="sc-menu"><summary>Menu</summary><nav class="sc-sheet" aria-label="Pages">{rows}<a class="sc-row sign" href="/#/login">Sign in</a></nav></details></div></header>'

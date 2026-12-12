@@ -247,14 +247,14 @@ function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3" data-guide="st-general">
         <legend className="px-1 text-sm font-semibold">{t(S.language)}</legend>
         <div role="group" aria-label={t(S.language)} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className="btn aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
+          {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className={`btn ${lang === l ? 'btn-primary' : ''}`} aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
         </div>
         <p className="text-sm text-muted">{t(S.langNote)}</p>
       </fieldset>
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3">
         <legend className="px-1 text-sm font-semibold">{t(S.appearance)}</legend>
         <div role="group" aria-label={t(S.theme)} className="grid grid-cols-3 gap-2 sm:max-w-sm">
-          {([[S.light, 'light'], [S.dark, 'dark'], [S.system, 'system']] as const).map(([n, p]) => <button key={p} type="button" className="btn aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={pref === p}
+          {([[S.light, 'light'], [S.dark, 'dark'], [S.system, 'system']] as const).map(([n, p]) => <button key={p} type="button" className={`btn ${pref === p ? 'btn-primary' : ''}`} aria-pressed={pref === p}
             onClick={() => { setPref(p); setDark(setThemePref(p)) }}>{t(n)}</button>)}
         </div>
         <div role="group" aria-label={t(S.backdrop)}><span className="text-sm font-semibold">{t(S.backdrop)}</span>

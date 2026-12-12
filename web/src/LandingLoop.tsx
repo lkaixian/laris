@@ -150,7 +150,7 @@ export function LoopSteps() {
     <div ref={ref} className="mt-8">
       <div className="relative">
         <div aria-hidden className="lp-track absolute left-[8%] right-[8%] top-7 hidden h-1 rounded-full md:block"><span style={{ width: `${(i / (LOOP_STEPS.length - 1)) * 100}%` }} /></div>
-        <div role="tablist" aria-label={t(L.list)} onKeyDown={key} className="relative grid grid-cols-3 gap-3 md:grid-cols-6">
+        <div role="tablist" aria-label={t(L.list)} onKeyDown={key} className="relative grid grid-cols-3 gap-4 md:grid-cols-6">
           {LOOP_STEPS.map((x, n) => (
             <button key={x.k} id={'loop-tab-' + n} role="tab" type="button" aria-selected={i === n} aria-controls="loop-panel" tabIndex={i === n ? 0 : -1} onClick={() => pick(n)}
               className="lp-stop group grid justify-items-center gap-2 rounded-2xl p-1 text-center" data-s={n < i ? 'done' : n === i ? 'now' : 'next'}>
@@ -195,5 +195,5 @@ function Num({ v, suf, l, on }: { v: number; suf: string; l: Text; on: boolean }
 export function Numbers() {
   const ref = useRef<HTMLDivElement>(null)
   const on = useInView(ref, 0.4)
-  return <div ref={ref} className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{N.map(x => <Num key={x.l.en} {...x} on={on} />)}</div>
+  return <div ref={ref} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{N.map(x => <Num key={x.l.en} {...x} on={on} />)}</div>
 }

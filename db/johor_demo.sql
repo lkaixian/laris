@@ -41,7 +41,7 @@ BEGIN
       VALUES (t,j,'delivery_order','DEMO-DO-'||i,'signed',lines,amt,amt,'{}',u) RETURNING id INTO dn;
     INSERT INTO delivery_signatures(tenant_id,deal_doc_id,signer_name,agreed,doc_sha256,signed_at)
       VALUES (t,dn,'Site receiver (synthetic)',true,'synthetic-demo',sent + make_interval(days => CASE WHEN i = 4 THEN 13 ELSE 9 END));
-    CONTINUE WHEN i > 10;  -- the two oldest are still missing their invoice and receipt
+    CONTINUE WHEN i > 11;  -- the oldest is still missing its invoice and receipt (JS-INV-6 in seed_js_flow is the other unpaid one)
     INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,extra,layout_snapshot,issued_by)
       VALUES (t,j,'invoice','DEMO-INV-'||i,lines,amt,amt,jsonb_build_object('deposit_paid','0','balance_due',amt::text),'{}',u);
     INSERT INTO payments(tenant_id,job_id,amount,method,paid_on,purpose,recorded_by,idempotency_key)
@@ -74,13 +74,97 @@ BEGIN
     WHERE id=t;
 END $$;
 
+-- SYNTHETIC DEMO DATA: one Singapore buyer ordering from the Johor shop across the JS-SEZ border, seven orders each stopped at a different step,
+-- so every screen from the inbox to the receipt has something to show: 1 enquiry on WhatsApp, 2 draft quote, 3 SGD quote sent, 4 accepted with
+-- the deposit paid, 5 in production with the supplier's invoice for the materials, 6 delivered and invoiced (balance owed), 7 paid in full.
+-- Loads once (doc JS-QT-07), only into the synthetic sample business. Prices are invented history, not the rules engine's.
+CREATE OR REPLACE FUNCTION seed_js_flow(t uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  u uuid; b uuid; sup uuid; enq uuid; q uuid; j uuid; pay uuid; i int; amt numeric(14,2); dep numeric(14,2); at timestamptz; lines jsonb;
+  today date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
+  what text[] := ARRAY['Data hall wayfinding signs, 40 pcs','Rack labels and floor markers, 600 pcs','Illuminated acrylic lobby sign, 2.4 m',
+                       'Cable tray brackets, powder coated, 300 pcs','Aluminium-framed safety sign boards, 24 pcs','Loading bay signage set, installed',
+                       'Stainless steel nameplates for switch rooms, 80 pcs'];
+  price numeric[] := ARRAY[3200,1850,6400,4350,5280,3900,2760];
+  ago int[] := ARRAY[3,20,48,120,216,480,720];
+  ask text[] := ARRAY['Hi, we are fitting out a data hall in Sedenak for a Singapore client. Need 40 wayfinding signs, can quote in SGD?',
+                      'Need 600 rack labels + floor markers, same spec as last time. Price pls',
+                      'Can you do an illuminated acrylic lobby sign 2.4 m wide? Drawing attached',
+                      'Boss, 300 cable tray brackets powder coated grey, need in 3 weeks',
+                      '24 safety sign boards with aluminium frame, for our Tuas plant',
+                      'Loading bay signs supply and install, site in Kulai',
+                      '80 stainless nameplates for switch rooms, engraved'];
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM tenants WHERE id=t AND name LIKE 'SAMPLE %(synthetic)') THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM documents WHERE tenant_id=t AND doc_no='JS-QT-07') THEN RETURN; END IF;
+  SELECT id INTO u FROM users WHERE tenant_id=t AND role='owner' LIMIT 1;
+  IF u IS NULL THEN RETURN; END IF;
+  SELECT id INTO sup FROM parties WHERE tenant_id=t AND role='supplier' AND name='SAMPLE Pasir Gudang Metal Works (synthetic)';
+  INSERT INTO parties(tenant_id,role,name,contact,address) VALUES
+    (t,'customer','SAMPLE Tuas Data Centre Builders Pte Ltd (synthetic)','+60-000-4000010','2 Sample Link, Tuas, Singapore') RETURNING id INTO b;
+
+  FOR i IN 1..7 LOOP
+    at := now() - make_interval(hours => ago[i]);       -- older orders are further along
+    amt := price[i];
+    dep := round(amt / 2, 2);
+    INSERT INTO enquiries(tenant_id,party_id,channel,status,created_at) VALUES (t,b,'whatsapp',CASE WHEN i <= 2 THEN 'new' ELSE 'quoted' END,at) RETURNING id INTO enq;
+    INSERT INTO messages(enquiry_id,direction,channel,body,created_at) VALUES (enq,'in','whatsapp',ask[i],at);
+    CONTINUE WHEN i = 1;                                  -- 1: only the enquiry, waiting in the inbox
+
+    INSERT INTO documents(tenant_id,direction,kind,party_id,doc_no,status,enquiry_id,valid_until,deposit_pct,payment_terms,lead_time_days,customer_ref,
+                          approved_by,approved_at,sent_at,fx_currency,fx_rate,fx_on,created_at)
+      VALUES (t,'out','quotation',b,'JS-QT-'||lpad(i::text,2,'0'),
+              (CASE WHEN i = 2 THEN 'draft' WHEN i = 3 THEN 'sent' ELSE 'accepted' END)::doc_status,enq,(at at time zone 'Asia/Kuala_Lumpur')::date + 30,
+              50,'50% deposit, balance on delivery',14,'SAMPLE-PO-'||(4400+i),
+              CASE WHEN i > 2 THEN u END,CASE WHEN i > 2 THEN at + interval '40 minutes' END,CASE WHEN i > 2 THEN at + interval '45 minutes' END,
+              'SGD',3.3,(at at time zone 'Asia/Kuala_Lumpur')::date,at + interval '30 minutes') RETURNING id INTO q;
+    INSERT INTO document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,price_override_reason)
+      VALUES (q,1,what[i]||' (synthetic)',1,'lot',amt,'owner_override','synthetic demo history');
+    IF i > 2 THEN INSERT INTO messages(enquiry_id,document_id,direction,channel,body,created_at)
+      VALUES (enq,q,'out','whatsapp','Quotation JS-QT-'||lpad(i::text,2,'0')||' attached, valid 30 days. 50% deposit to confirm.',at + interval '45 minutes'); END IF;
+    CONTINUE WHEN i <= 3;                                 -- 2: draft to approve; 3: sent, waiting for the buyer
+
+    lines := jsonb_build_array(jsonb_build_object('no',1,'description',what[i]||' (synthetic)','qty','1','uom','lot',
+                               'unit_price',amt::text,'discount_pct',null,'tax_rate',null,'is_header',false,'amount',amt::text));
+    INSERT INTO jobs(tenant_id,quote_id,status,due_on,started_at,done_at,order_total,created_at,created_by)
+      VALUES (t,q,(CASE WHEN i = 4 THEN 'todo' WHEN i = 5 THEN 'doing' ELSE 'done' END),(at at time zone 'Asia/Kuala_Lumpur')::date + 15,
+              CASE WHEN i >= 5 THEN at + interval '3 days' END,CASE WHEN i >= 6 THEN at + interval '12 days' END,amt,at + interval '1 day',u) RETURNING id INTO j;
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,extra,layout_snapshot,issued_by,issued_at)
+      VALUES (t,j,'proforma','JS-PF-'||i,lines,amt,amt,jsonb_build_object('deposit_pct','50','deposit_amount',dep::text),'{}',u,at + interval '1 day');
+    INSERT INTO payments(tenant_id,job_id,amount,method,reference,paid_on,purpose,recorded_by,idempotency_key)
+      VALUES (t,j,dep,'transfer','SAMPLE-TT-'||i,(at at time zone 'Asia/Kuala_Lumpur')::date + 2,'deposit',u,'js-flow-deposit-'||i);
+    CONTINUE WHEN i = 4;                                  -- 4: accepted, deposit in, waiting to start
+
+    IF sup IS NOT NULL THEN                               -- the materials bought from a Johor supplier for this order
+      INSERT INTO documents(tenant_id,direction,kind,party_id,doc_no,status,issued_on,created_at)
+        VALUES (t,'in','invoice',sup,'SAMPLE-PGMW-'||(900+i),'accepted',(at at time zone 'Asia/Kuala_Lumpur')::date + 3,at + interval '3 days') RETURNING id INTO q;
+      INSERT INTO document_lines(document_id,line_no,description,qty,uom,unit_price)
+        VALUES (q,1,'Aluminium frame profile 3 m (synthetic)',12,'pc',34);
+    END IF;
+    CONTINUE WHEN i = 5;                                  -- 5: in the workshop
+
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,status,lines,subtotal,total,layout_snapshot,issued_by,issued_at)
+      VALUES (t,j,'delivery_order','JS-DO-'||i,'signed',lines,amt,amt,'{}',u,at + interval '12 days') RETURNING id INTO q;
+    INSERT INTO delivery_signatures(tenant_id,deal_doc_id,signer_name,agreed,doc_sha256,signed_at)
+      VALUES (t,q,'Site receiver, Sedenak (synthetic)',true,'synthetic-demo',at + interval '12 days');
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,extra,layout_snapshot,issued_by,issued_at)
+      VALUES (t,j,'invoice','JS-INV-'||i,lines,amt,amt,jsonb_build_object('deposit_paid',dep::text,'balance_due',(amt-dep)::text),'{}',u,at + interval '12 days');
+    CONTINUE WHEN i = 6;                                  -- 6: delivered and invoiced, balance still owed
+
+    INSERT INTO payments(tenant_id,job_id,amount,method,reference,paid_on,purpose,recorded_by,idempotency_key)
+      VALUES (t,j,amt-dep,'transfer','SAMPLE-TT-'||i||'B',least((at at time zone 'Asia/Kuala_Lumpur')::date + 20,today),'balance',u,'js-flow-balance-'||i) RETURNING id INTO pay;
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,extra,layout_snapshot,issued_by,payment_id,issued_at)
+      VALUES (t,j,'receipt','JS-RC-'||i,lines,amt,amt,jsonb_build_object('balance','0'),'{}',u,pay,least(at + interval '20 days',now()));
+  END LOOP;
+END $$;
+
 CREATE OR REPLACE FUNCTION seed_johor_demo(t uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
   s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid; s6 uuid; s7 uuid;
   acr uuid; vin uuid; led uuid; alu uuid; ban uuid;
 BEGIN
   PERFORM seed_johor_history(t);
-  IF EXISTS (SELECT 1 FROM products WHERE tenant_id=t) THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM products WHERE tenant_id=t) THEN PERFORM seed_js_flow(t); RETURN; END IF;
   INSERT INTO supplier_settings(tenant_id) VALUES (t) ON CONFLICT DO NOTHING;
 
   INSERT INTO products(tenant_id,name,base_uom,category,item_key) VALUES (t,'Acrylic sheet 3mm (1.22 x 2.44 m)','pc','signage materials','acrylic_3mm_sheet') RETURNING id INTO acr;
@@ -141,6 +225,7 @@ BEGIN
     (t,'customer','SAMPLE Iskandar Puteri Showroom (synthetic)','+60-000-3000005','Medini, 79200 Iskandar Puteri, Johor'),
     (t,'customer','SAMPLE Batu Pahat Bakery (synthetic)','+60-000-3000006','Jalan Rahmat, 83000 Batu Pahat, Johor')
   ON CONFLICT DO NOTHING;
+  PERFORM seed_js_flow(t);
 END $$;
 
 -- SYNTHETIC DEMO DATA: a cohort of ten invented Johor SMEs with twelve weeks of readiness snapshots, so the partner dashboard has a story to show.

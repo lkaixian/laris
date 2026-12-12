@@ -347,7 +347,7 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>
               <div className="hidden md:ml-auto md:block">{picker}</div>
               <LookPicker />
-              {me && <><a className="tool tool-ai" href="#/ask" aria-label={txOr('nav.ask', 'Ask LARIS')} title={txOr('nav.ask', 'Ask LARIS')}><Icon name="ask" /></a><Bell route={route} /></>}
+              {me && <><a className="tool tool-quote" href="#/ask" aria-label={txOr('nav.ask', 'Request quotes')} title={txOr('nav.ask', 'Request quotes')}><Icon name="quote" /><span className="tool-label">{txOr('nav.ask', 'Request quotes')}</span></a><Bell route={route} /></>}
               <UserMenu me={me} signedIn={signedIn} loc={hash} />
             </div>
           </header>

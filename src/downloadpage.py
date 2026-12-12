@@ -127,4 +127,4 @@ and Dark, Light and High contrast themes. It covers most of the screens in the w
 <li>Not available yet: macOS, ARM computers, phones and tablets. Use the browser there.</li></ul>
 <h2>Sign in</h2><p>Use the same account as the website. The server address is already <code>https://laris.larmkx.com</code>. The app keeps no password on your computer.</p>
 <p>All releases and the source: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. This is a beta: please <a href="https://github.com/lkaixian/laris/issues">send feedback</a>.</p>"""
-    return shell("Download LARIS", body)
+    return shell("Download LARIS", body, path="/download")

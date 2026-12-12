@@ -292,11 +292,18 @@ def test_johor_demo_is_johor_only_signage_and_loads_once(env):
     assert not e.sql("select name from parties where name not like %s and role = 'customer' and contact like '+60-000-4%%'", ("%(synthetic)",))
     rep = e.c.get("/api/insights/readiness", headers=e.O).json()
     by = {x["key"]: x for x in rep["checks"]}
-    assert by["on_time"]["data"]["pct"] == 92 and by["chain"]["data"]["pct"] == 83 and by["quote_speed"]["data"]["quotes"] >= 12
+    assert by["on_time"]["data"]["pct"] == 93 and by["chain"]["data"]["pct"] == 86 and by["quote_speed"]["data"]["quotes"] >= 12
     assert by["einvoice"]["state"] == "todo" and by["einvoice"]["data"]["reason"] == "not_verified"  # the numbers are filled in, but nothing invented may say LHDN confirmed them
     assert rep["score"] == 90 and rep["done"] == 9
     best = e.sql("select count(*) n from supplier_offers")[0]["n"]
     assert best == 14
+    # the Singapore buyer's seven orders, each stopped at one step from enquiry to receipt, loaded once
+    assert e.sql("select count(*) n from enquiries e join parties p on p.id=e.party_id where p.name like 'SAMPLE Tuas%%'")[0]["n"] == 7
+    assert [r["status"] for r in e.sql("select status::text from documents where doc_no like 'JS-QT-%%' order by doc_no")] == ["draft", "sent"] + ["accepted"] * 4
+    assert [r["status"] for r in e.sql("select j.status from jobs j join documents d on d.id=j.quote_id where d.doc_no like 'JS-QT-%%' order by d.doc_no")] == ["todo", "doing", "done", "done"]
+    kinds = e.sql("select kind, count(*) n from deal_docs where doc_no like 'JS-%%' group by kind order by kind")
+    assert {k["kind"]: k["n"] for k in kinds} == {"delivery_order": 2, "invoice": 2, "proforma": 4, "receipt": 1}
+    assert e.sql("select count(*) n from documents where direction='in' and doc_no like 'SAMPLE-PGMW-%%'")[0]["n"] == 3
 
 
 def test_supplier_picture_is_checked_kept_and_removed(env):

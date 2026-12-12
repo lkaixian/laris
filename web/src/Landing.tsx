@@ -160,7 +160,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
           <Reveal className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-center">
             <div>
               <Head id="quote-h" k={S.quoteK} h={S.quoteH} p={S.quoteP} />
-              <ol className="mt-8 grid gap-3 sm:grid-cols-2">
+              <ol className="mt-8 grid gap-4 sm:grid-cols-2">
                 {S.steps.map((s, n) => (
                   <li key={s.icon} className="lp-dark-glass flex gap-3 p-4">
                     <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#0b1b26]"><Icon name={s.icon} className="size-5" /></span>

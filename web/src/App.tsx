@@ -161,6 +161,9 @@ const S = {
   tBusiness: { en: 'Business', ms: 'Perniagaan', zh: '企业', ta: 'வணிகம்' },
   tQuotes: { en: 'Quotes', ms: 'Sebut harga', zh: '报价', ta: 'மேற்கோள்கள்' },
   tChannels: { en: 'Channels', ms: 'Saluran', zh: '渠道', ta: 'சேனல்கள்' },
+  tPricing: { en: 'Pricing', ms: 'Harga', zh: '定价', ta: 'விலை நிர்ணயம்' },
+  tCustomers: { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
+  tAdvanced: { en: 'Advanced', ms: 'Lanjutan', zh: '高级', ta: 'மேம்பட்டவை' },
   branding: { en: 'Branding (everyone sees this)', ms: 'Penjenamaan (dilihat semua orang)', zh: '品牌（所有人可见）', ta: 'பிராண்டிங் (அனைவருக்கும் தெரியும்)' },
   orgName: { en: 'Organisation display name', ms: 'Nama paparan organisasi', zh: '组织显示名称', ta: 'நிறுவனக் காட்சிப் பெயர்' },
   brandHex: { en: 'Brand colour (hex)', ms: 'Warna jenama (hex)', zh: '品牌颜色（十六进制）', ta: 'பிராண்ட் நிறம் (ஹெக்ஸ்)' },
@@ -229,7 +232,7 @@ function Report() {
 
 
 
-const SETTINGS_TABS = ['general', 'business', 'quotes', 'channels'] as const
+const SETTINGS_TABS = ['general', 'business', 'quotes', 'pricing', 'channels', 'customers', 'advanced'] as const
 type SettingsTab = typeof SETTINGS_TABS[number]
 // #/settings/<tab> opens that tab (the search palette links there); read from the live hash so a language change, which remounts the page, keeps the tab.
 const tabFromHash = (): SettingsTab => SETTINGS_TABS.find(t => location.hash.split('?')[0].split('/')[2] === t) ?? 'general'
@@ -243,7 +246,7 @@ function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
   const [gl, setGl] = useState(glass)
   const showTut = useShowTutorialButton()
   return (
-    <div className="grid max-w-xl gap-4">
+    <div className="grid max-w-3xl gap-4">
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3" data-guide="st-general">
         <legend className="px-1 text-sm font-semibold">{t(S.language)}</legend>
         <div role="group" aria-label={t(S.language)} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -332,11 +335,11 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
     <>
       <PageHeader title={t(S.settings)} description={t(S.settingsLead)} />
       <div data-guide="st-tabs"><Tabs label={t(S.tabsLabel)} value={tab} onChange={v => { setTab(v as SettingsTab); history.replaceState(null, '', `#/settings/${v}`) }}
-        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'channels', label: t(S.tChannels) }]} /></div>
+        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'pricing', label: t(S.tPricing) }, { value: 'channels', label: t(S.tChannels) }, { value: 'customers', label: t(S.tCustomers) }, { value: 'advanced', label: t(S.tAdvanced) }]} /></div>
       {tab === 'general' && <GeneralTab setDark={setDark} />}
       {(tab === 'business' || tab === 'quotes') && <Async s={s} empty={false} rows={4}>
         {f && (
-          <form className="grid max-w-xl gap-3" onSubmit={e => { e.preventDefault(); save() }}>
+          <form className="grid max-w-3xl gap-3" onSubmit={e => { e.preventDefault(); save() }}>
             {tab === 'business' && <fieldset className="grid gap-3 rounded-ui border border-soft p-3" data-guide="st-business">
               <legend className="px-1 text-sm font-semibold">{t(S.branding)}</legend>
               <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.orgName)}
@@ -381,21 +384,14 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
         )}
       </Async>}
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
-        {tab === 'quotes' && <QuoteSettingsCard />}
-        {tab === 'quotes' && <PriceRulesCard />}
-        {tab === 'quotes' && <DiscountLimits />}
-        {tab === 'quotes' && <CurrencySettings />}
-        {tab === 'business' && <EinvoiceSettings />}
-        {tab === 'business' && <PermitsCard />}
-        {tab === 'business' && <IpAllowlist />}
-        {tab === 'channels' && <ChannelsCard />}
-        {tab === 'channels' && <WebFormCard />}
-        {tab === 'channels' && <BriefingCard />}
-        {tab === 'channels' && <ReviewRequestCard />}
-        {tab === 'channels' && <ShopCard />}
-        {tab === 'business' && <LoyaltyRulesCard />}
-        {tab === 'channels' && <CalendarFeed />}
-        {tab === 'channels' && <WebhooksCard />}
+        <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
+          {tab === 'business' && <><EinvoiceSettings /><PermitsCard /></>}
+          {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
+          {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
+          {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}
+          {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
+          {tab === 'advanced' && <><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
+        </div>
       </Suspense>
     </>
   )

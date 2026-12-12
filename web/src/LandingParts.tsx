@@ -109,7 +109,7 @@ export function Journey() {
   return (
     <div ref={ref} className="mt-6">
       <p className="max-w-2xl text-muted">{t(J.p)}</p>
-      <div className="mt-5 overflow-x-auto pb-2">
+      <div className="overflow-x-auto pb-2 pt-5">
         <ol className="relative grid min-w-[46rem] grid-cols-7" aria-label={t(J.list)}>
           <span aria-hidden="true" className="absolute top-6 h-0.5 rounded bg-hairline" style={{ left: `${50 / N}%`, right: `${50 / N}%` }}>
             <span className="lp-line block h-full rounded bg-accent" style={{ width: `${(i / (N - 1)) * 100}%` }} />

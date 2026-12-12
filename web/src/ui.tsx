@@ -8,7 +8,6 @@ import { hasGuide, openGuide } from './guideOpen'
 import { useShowTutorialButton } from './helpPrefs'
 import type { Me } from './api'
 import { Icon } from './icons'
-import { setThemePref } from './skin'
 import type { IconName } from './icons'
 
 const S = {
@@ -168,7 +167,7 @@ export function PageHeader({ title, description, meta, actions, back, crumbs, st
   const trail = crumbs ?? (back ? [back] : undefined)  // `back` is a single crumb with an arrow; `crumbs` ends with the current page
   const icon = ROUTE_ICON[routeNow()]
   return (
-    <div className="glass-lite mb-4 p-4 md:p-5">
+    <div className="page-head glass-lite mb-4 p-4 md:p-5">
       {trail && (
         <nav aria-label={t(S.crumb)} className="mb-1 text-sm text-muted">
           <ol className="flex flex-wrap items-center">
@@ -233,15 +232,7 @@ export function Hint({ id, children }: { id: string; children: ReactNode }) {
 }
 
 // compact = icon-only button for the app bar (same accessible name and aria-pressed). Default is the text button used on the sign-in screen.
-export function ThemeToggle({ dark, setDark, compact }: { dark: boolean; setDark: (d: boolean) => void; compact?: boolean }) {
-  useLang()
-  const flip = () => {
-    setDark(setThemePref(dark ? 'light' : 'dark'))
-  }
-  return compact
-    ? <button type="button" className="btn size-(--control-h) px-0 aria-pressed:bg-tint" aria-pressed={dark} aria-label={t(S.dark)} title={t(S.dark)} onClick={flip}><Icon name="moon" /></button>
-    : <button className="btn" aria-pressed={dark} onClick={flip}>{t(S.dark)}</button>
-}
+export function ThemeToggle(_: { dark: boolean; setDark: (d: boolean) => void; compact?: boolean }) { return null }  // dark mode is off, see skin.ts
 
 // LARIS logo: laris-logo.png (light) or laris-logo-dark.png (dark); falls back to the text wordmark when no file is there.
 export function Brand({ dark }: { dark: boolean }) {

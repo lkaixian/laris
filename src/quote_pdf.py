@@ -36,8 +36,8 @@ def _esc(s) -> str:
     return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _logo(url):
-    """A reportlab Image from a stored data URL, scaled into LOGO_BOX with its aspect kept, or None. Never raises."""
+def _logo(url, box=LOGO_BOX):
+    """A reportlab Image from a stored data URL, scaled into `box` with its aspect kept, or None. Never raises."""
     m = re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", url or "")
     if not m:
         return None
@@ -47,10 +47,10 @@ def _logo(url):
         w, h = im.size
         if not (0 < w * h <= LOGO_MAX_PIXELS):
             return None
-        im.thumbnail((LOGO_BOX[0] * 4, LOGO_BOX[1] * 4))  # plenty for print, keeps the PDF small
+        im.thumbnail((box[0] * 4, box[1] * 4))  # plenty for print, keeps the PDF small
         buf = io.BytesIO()
         im.convert("RGBA").save(buf, "PNG")
-        k = min(LOGO_BOX[0] / w, LOGO_BOX[1] / h)
+        k = min(box[0] / w, box[1] / h)
         return Image(io.BytesIO(buf.getvalue()), width=w * k, height=h * k)
     except Exception as e:  # corrupt, truncated, unsupported: the quote still goes out without it
         log.warning("quote logo skipped: %s", type(e).__name__)
@@ -69,9 +69,9 @@ def _header_colors(hexcolor):
 class _Numbered(Canvas):
     """Two passes so every page can say 'Page x of y'. footer(page, pages) -> a Paragraph."""
 
-    def __init__(self, *a, footer, **k):
+    def __init__(self, *a, footer, y=10 * mm, **k):
         super().__init__(*a, **k)
-        self._pages, self._footer = [], footer
+        self._pages, self._footer, self._y = [], footer, y
 
     def showPage(self):
         self._pages.append(dict(self.__dict__))
@@ -83,7 +83,7 @@ class _Numbered(Canvas):
             self.__dict__.update(p)
             para = self._footer(self._pageNumber, n)
             para.wrapOn(self, 60 * mm, 10 * mm)
-            para.drawOn(self, A4[0] - 76 * mm, 10 * mm)
+            para.drawOn(self, A4[0] - 76 * mm, self._y)
             super().showPage()
         super().save()
 
@@ -122,7 +122,7 @@ def _rich(text, lang: str) -> str:
 
 
 def render_model(m: dict) -> bytes:
-    return render("quotation", m)
+    return render("quotation", m, m.get("layout"))
 
 
 def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
@@ -153,6 +153,9 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         contact = [f"{w('email')} {i['email']}" if i["email"] else "", f"{w('tel')} {i['phone']}" if i["phone"] else ""]
         block = [P(i["name"], name, True), *([P(i["address"], st)] if i["address"] else []),
                  *(P(" | ".join(x for x in line if x), st) for line in (ids, contact) if any(line))]
+        if paper:  # the letterhead artwork carries the name and address; the registration numbers must still print (a tax invoice needs them)
+            line = " | ".join(x for x in ids if x)
+            return [P(line, small)] if line else []
         logo = _logo(i["logo_url"])
         if sp["style"] == "classic":  # centred, one rule underneath
             t = Table([[x] for x in ([logo] if logo else []) + block], colWidths=[WIDTH])
@@ -195,7 +198,7 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
                  "discount": f"{l['discount_pct']:g}%" if l["discount_pct"] else "", "amount": money(l["amount"])}
             rows.append([P(v[c], right if c in RIGHT else body) for c in cols])
         ws = [COLW[c] * mm if c in COLW else WIDTH - sum(COLW[x] for x in cols if x in COLW) * mm for c in cols]
-        t = Table(rows, colWidths=ws, repeatRows=1)
+        t = Table(rows, colWidths=ws, repeatRows=1, splitInRow=1)  # a very tall description continues on the next page
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.lightgrey),
                                *([("LINEBELOW", (0, 0), (-1, 0), 1, colors.black)] if sp["style"] == "classic" else [("BACKGROUND", (0, 0), (-1, 0), bg)])]))
         return [Spacer(1, 6 * mm), t, Spacer(1, 3 * mm)]
@@ -217,8 +220,9 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
 
     def totals():
         est = kind == "proforma" and sst
-        return [box([(w("subtotal"), money(m["subtotal"])), *([(w("sst_est") if est else "SST", money(m["tax_total"]))] if m["tax_total"] is not None else []),
-                     *other(w("total"), m["total"]), (f"{w('total')} ({cur})", money(m["total"]))]), *rate_note()] if prices else []
+        off, rounding = m.get("discount") or 0, m.get("rounding") or 0  # typed orders: the lines are before discount, so show the steps
+        return [box([(w("subtotal"), money(m["subtotal"] + off)), *([(w("discount"), f"-{money(off)}")] if off else []), *([(w("sst_est") if est else "SST", money(m["tax_total"]))] if m["tax_total"] is not None else []),
+                     *([(w("rounding"), money(rounding))] if rounding else []), *other(w("total"), m["total"]), (f"{w('total')} ({cur})", money(m["total"]))]), *rate_note()] if prices else []
 
     def deposit():  # the money box: proforma = deposit due; invoice = deposit paid and balance due; receipt = what was received
         d, pay, bal, rows = m.get("deposit") or {}, m.get("payment") or {}, m.get("balance_due"), []
@@ -256,7 +260,8 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         return [Spacer(1, 6 * mm), KeepTogether([*([P(w("good_order"), body, True), Spacer(1, 2 * mm)] if kind == "delivery_order" else []), t, *note])]
 
     def chop():
-        t = Table([[P(w("chop"), small)]], colWidths=[50 * mm], rowHeights=[28 * mm], hAlign="LEFT")
+        img = _logo(i.get("chop_url"), (44 * mm, 24 * mm))
+        t = Table([[img or P(w("chop"), small)]], colWidths=[50 * mm], rowHeights=[28 * mm], hAlign="LEFT")
         t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey, None, (3, 3)), ("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
         return [Spacer(1, 4 * mm), t]
 
@@ -265,10 +270,17 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
 
     draw = dict(header=header, meta=meta, parties=parties, lines=lines, totals=totals, deposit=deposit, terms=terms, bank=bank,
                 signature=signature, chop=chop, footer=footer)
+    paper = _logo(i.get("letterhead_url"), A4)  # the business's own page: drawn behind everything, and it replaces the header block
+    def behind(canvas, _doc):
+        if paper:
+            paper.drawOn(canvas, (A4[0] - paper.drawWidth) / 2, A4[1] - paper.drawHeight)
+    # ponytail: fixed clear space for the letterhead's head and foot; make the two margins settings if a paper needs other values
+    margins = {"topMargin": 42 * mm, "bottomMargin": 36 * mm} if paper else {}  # the page number sits above the 30 mm foot
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, title=f"{doc_layout.title(sp, lang, sst)} {m['doc_no']}", author=i["name"], leftMargin=16 * mm,
-                      rightMargin=16 * mm).build([x for b in sp["blocks"] for x in draw[b]()],
-                                                 canvasmaker=lambda *a, **k: _Numbered(*a, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
+                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] for x in draw[b]()] or meta(),  # an empty layout still prints a page
+                                                            onFirstPage=behind, onLaterPages=behind,
+                                                            canvasmaker=lambda *a, **k: _Numbered(*a, y=31 * mm if paper else 10 * mm, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
     return buf.getvalue()
 
 

@@ -29,7 +29,7 @@ export function JobStages({ jobId }: { jobId: string }) {
   const toast = useToast()
   const [name, setName] = useState('')
   const [qc, setQc] = useState(false)
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   const add = (stages: { name: string; needs_qc: boolean }[]) => go(api('POST', `/jobs/${jobId}/stages`, { stages }))
   const act = (id: string, form: HTMLFormElement | null, action: 'start' | 'done', qc_result?: 'pass' | 'fail') => {
     const body = form ? new FormData(form) : new FormData()
@@ -47,7 +47,7 @@ export function JobStages({ jobId }: { jobId: string }) {
         <p className="flex flex-wrap gap-2"><span className="font-semibold">{x.name}</span>{x.needs_qc && <span className="badge">{t(S.check)}</span>}
           <span className="text-muted text-sm">{x.status === 'done' ? `${t(S.finished)} ${x.by ?? ''}` : x.qc_result === 'fail' ? t(S.failed) : t(S[x.status])}</span></p>
         {x.qc_note && <p className="text-sm">{x.qc_note}</p>}
-        {x.has_photo && <div><button type="button" className="btn" onClick={() => void download(`/stages/${x.id}/photo`, `${x.name}.jpg`).catch(e => toast(msg(e)))}>{t(S.see)}</button></div>}
+        {x.has_photo && <div><button type="button" className="btn" onClick={() => void download(`/stages/${x.id}/photo`, `${x.name}.jpg`).catch(e => toast.error(msg(e)))}>{t(S.see)}</button></div>}
         {write && x.status !== 'done' && <form className="flex flex-wrap items-end gap-2" onSubmit={e => e.preventDefault()}>
           {x.status === 'todo' && <button type="button" className="btn" onClick={e => act(x.id, e.currentTarget.form, 'start')}>{t(S.start)}</button>}
           <label className="grid gap-1 text-sm"><span>{t(S.note)}</span><input className="input" name="note" maxLength={500} /></label>

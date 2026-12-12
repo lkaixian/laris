@@ -3,6 +3,7 @@ import { MOCK, login, setAccessToken, takeNotice, takePrefill, ApiError } from '
 import type { Business } from './api'
 import type { ReactNode } from 'react'
 import { Brand, ThemeToggle } from './ui'
+import { useBuddy } from './Buddy'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -44,8 +45,9 @@ const rememberBiz = (email: string, id: string) => { try { const m = JSON.parse(
 
 // Full-bleed centred page for sign-in, register, verify and reset: logo, theme toggle, then the card(s). No sidebar.
 // The logo always links to sign-in; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
-export function AuthPage({ dark, setDark, children, onBrand }: { dark: boolean; setDark: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
+export function AuthPage({ dark, setDark, children, onBrand, busy, oops }: { busy?: boolean; oops?: boolean; dark: boolean; setDark: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
   useLang()
+  const { robot, watch } = useBuddy(busy, oops)
   return (
     <main id="main" className="mx-auto grid min-h-screen max-w-md grid-cols-[minmax(0,1fr)] content-center gap-6 px-4 py-8">
       <div className="auth-head flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -55,7 +57,7 @@ export function AuthPage({ dark, setDark, children, onBrand }: { dark: boolean; 
           <ThemeToggle dark={dark} setDark={setDark} />
         </div>
       </div>
-      <div className="auth-card grid gap-6">{children}</div>
+      <div className="auth-card grid gap-6" {...watch}>{robot}{children}</div>
     </main>
   )
 }
@@ -108,7 +110,7 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
   }
 
   if (choices) return (
-    <AuthPage dark={dark} setDark={setDark}>
+    <AuthPage dark={dark} setDark={setDark} busy={busy} oops={!!err}>
       <form className="card grid gap-4" onSubmit={e => { e.preventDefault(); submit(biz) }} aria-labelledby="choose-h" noValidate>
         <div>
           <h1 id="choose-h" tabIndex={-1} className="text-2xl font-semibold">{t(S.choose)}</h1>
@@ -133,7 +135,7 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
   )
 
   return (
-    <AuthPage dark={dark} setDark={setDark}>
+    <AuthPage dark={dark} setDark={setDark} busy={busy} oops={!!err}>
       <form className="card grid gap-4" onSubmit={e => { e.preventDefault(); submit() }} aria-labelledby="signin" noValidate>
         <div>
           <h1 id="signin" tabIndex={-1} className="text-2xl font-semibold">{t(S.heading)}</h1>

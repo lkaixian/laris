@@ -101,7 +101,7 @@ function Receive({ po, onChanged }: { po: Doc; onChanged: () => void }) {
   const go = async () => {
     const lines = open.map(r => ({ no: r.no, qty: qty[r.no] ?? r.left, defective: bad[r.no] || 0 })).filter(x => Number(x.qty) > 0)
     setBusy(true)
-    try { await api('POST', `/chain/${po.id}/receive`, { lines, note: note.trim() || undefined }); toast(t(B.arrDone)); setQty({}); setBad({}); setNote(''); d.reload(); onChanged() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    try { await api('POST', `/chain/${po.id}/receive`, { lines, note: note.trim() || undefined }); toast(t(B.arrDone)); setQty({}); setBad({}); setNote(''); d.reload(); onChanged() } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   if (!d.data) return null
   return (
@@ -149,7 +149,7 @@ export function BuyLane({ trail, owner, onChanged }: { trail: Doc[]; owner: bool
     setBusy(true)
     try {
       setRes(await api<Cmp>('POST', '/chain/buy/compare', { quotes: qs.map(q => ({ supplier: q.supplier, total: q.total, lead_days: Number(q.lead_days) || 0, on_time_pct: Number(q.on_time_pct) || 0 })) }))
-    } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   const best = res?.quotes[0]
   const draft = async () => {
@@ -161,7 +161,7 @@ export function BuyLane({ trail, owner, onChanged }: { trail: Doc[]; owner: bool
       const lines = order.lines.map(l => ({ description: l.description, qty: l.qty, uom: l.uom, unit_price: ((Number(l.qty) * Number(l.unit_price) / base) * total / (Number(l.qty) || 1)).toFixed(4) }))
       await api('POST', '/chain', { kind: 'spo', customer_id: sup, lines, serves: order.id, note: `From supplier quote comparison: ${best.supplier}` })
       toast(t(B.made)); onChanged()
-    } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   const rg = mg ? ring(Number(mg.margin_pct)) : ring(0)
   const mgLabel = mg ? t(mg.state === 'ok' ? B.ok : mg.state === 'below_target' ? B.below : B.loss) : ''

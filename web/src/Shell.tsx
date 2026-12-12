@@ -1,7 +1,7 @@
+import { useLicense } from './Licence'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { MOCK, canOpen, getToken, logout, canUpload } from './api'
-import { setThemePref } from './skin'
 import { Palette } from './Palette'
 import { LookPicker } from './LookPicker'
 import { RoleMenu } from './RoleMenu'
@@ -11,7 +11,7 @@ import { tx, txOr } from './strings'
 import { hasGuide, startGuide } from './guideOpen'
 import { useShowTutorialButton } from './helpPrefs'
 import type { Me, Role } from './api'
-import { Brand, OrgMark, Skeleton, ThemeToggle, focusTop, useFetch } from './ui'
+import { Brand, OrgMark, Skeleton, focusTop, useFetch } from './ui'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 import { useToast } from './Toast'
@@ -112,6 +112,25 @@ function useNavCounts(route: string) {
   return { review: s.data?.needs_review ?? 0, stale: s.data?.stale_quotes ?? 0 }
 }
 
+// The bell opens the alerts page; the dot shows when something waits for you.
+function Bell({ route }: { route: string }) {
+  const c = useNavCounts(route)
+  const label = txOr('nav.alerts', 'Alerts')
+  return <a className="tool tool-bell" href="#/alerts" aria-label={label} title={label}><Icon name="bell" />{c.review + c.stale > 0 && <i aria-hidden="true" />}</a>
+}
+
+// Footer card, like the reference's plan card. Shown only when the licence really counts seats.
+function SeatsCard() {
+  const { lic } = useLicense()
+  if (!lic?.seats) return null
+  return (
+    <a href="#/licence" className="side-foot">
+      <span><strong className="capitalize">{lic.plan}</strong><small>{lic.seats_used} / {lic.seats}</small></span>
+      <span className="side-meter"><i style={{ width: `${Math.min(100, (lic.seats_used / lic.seats) * 100)}%` }} /></span>
+    </a>
+  )
+}
+
 function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: ReturnType<typeof visibleNav>; route: string; collapsed?: boolean; idp: string; onNavigate?: (href: string) => void }) {
   const here = PARENT[route] ?? route
   const counts = useNavCounts(route)
@@ -185,7 +204,7 @@ function LangSwitch() {
   const [lang] = useLang()
   return (
     <div role="group" aria-label={`${tx('user.language')} / Language`} className="grid grid-cols-2 gap-1 px-2 py-1">
-      {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className="btn min-h-11 px-2 text-sm aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
+      {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className={`btn min-h-11 px-2 text-sm ${lang === l ? 'btn-primary' : ''}`} aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
     </div>
   )
 }
@@ -208,8 +227,8 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
   return (
     <div ref={box} className="relative" onBlur={e => { if (e.relatedTarget && !box.current?.contains(e.relatedTarget as Node)) setOpen(false) }}>
       <button ref={btn} type="button" className="inline-flex min-h-(--control-h) items-center gap-2 rounded-ui px-1.5 hover:bg-surface-2" aria-expanded={open} aria-controls="user-panel" aria-label={tx('user.menu', me.name)} onClick={() => setOpen(!open)}>
-        <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-tint text-xs font-bold text-accent">{initials || <Icon name="user" className="size-4" />}</span>
-        <span aria-hidden="true" className="hidden max-w-32 truncate text-sm font-semibold xl:inline">{me.name}</span>
+        <span aria-hidden="true" className="me-avatar">{initials || <Icon name="user" className="size-4" />}</span>
+        <span aria-hidden="true" className="me-name hidden max-w-40 xl:grid"><b className="truncate">{me.name}</b><small className="truncate">{me.role_name ?? me.role}</small></span>
         <Icon name="down" className="size-4 text-muted" />
       </button>
       {open && (
@@ -266,7 +285,7 @@ function OwnBrand({ name, logo, small }: { name: string; logo: string | null; sm
     : <strong className="truncate text-lg font-semibold">{small ? name.slice(0, 1).toUpperCase() : name}</strong>
 }
 
-export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, banner, children }: ShellProps) {
+export function Shell({ me, hash, route, dark, owner, role, onRole, banner, children }: ShellProps) {
   const collapsed = false  // the icon-only sidebar was removed: the menu always shows its names
   const [drawer, setDrawer] = useState(false)
   const [pal, setPal] = useState(false)
@@ -293,8 +312,7 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
   }, [])
   const act = async (a: 'theme' | 'signout' | 'tour') => {
     if (a === 'tour') return startTour()
-    if (a === 'signout') { await logout(); toast('You have been signed out.'); return }
-    setDark(setThemePref(dark ? 'light' : 'dark'))
+    if (a === 'signout') { await logout(); toast('You have been signed out.') }
   }
   const mac = /Mac|iPhone|iPad/.test(navigator.platform)
   const picker = !signedIn && <RolePicker role={role} onRole={onRole} />
@@ -304,14 +322,12 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-[70] focus:bg-surface focus:p-3" onClick={e => { e.preventDefault(); document.getElementById('main')?.focus() }}>{t(SH.skip)}</a>
       <div className="md:flex">
         <div role="region" aria-label={t(SH.sidebar)} inert={pal || undefined} className={`glass-pane side-pane glass-open sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-150 md:flex ${collapsed ? 'w-14' : 'w-58'}`}>
-          <div className={`flex shrink-0 items-center border-b border-hairline ${collapsed ? 'flex-col gap-1 px-1 py-2' : 'h-14 justify-between pl-4 pr-2'}`}>
-            <a href="#/home" className="inline-flex min-h-(--control-h) items-center" aria-label={t(SH.home)}>
-              {me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small={collapsed} />
-                : collapsed ? <img src="/brand/laris-mark.png" alt="" className="size-8 object-contain" /> : <Brand dark={true} />}
-            </a>
-          </div>
-          {me && !collapsed && <div className="border-b border-hairline px-4 py-2"><OrgMark org={me.org} /></div>}
+          <a href="#/home" className="side-brand" aria-label={t(SH.home)}>
+            {me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} />
+              : <><span className="side-mark"><img src="/brand/laris-mark.png" alt="" /></span><span className="min-w-0"><b>LARIS</b><small>{me?.org.name}</small></span></>}
+          </a>
           <div className="min-h-0 flex-1 overflow-y-auto pt-1">{me ? <NavList groups={groups} route={route} collapsed={collapsed} idp="sb" /> : <div className="p-3"><Skeleton rows={6} shape="text" /></div>}</div>
+          <SeatsCard />
         </div>
 
         <div className="min-w-0 flex-1" inert={drawer || pal || undefined}>
@@ -330,13 +346,12 @@ export function Shell({ me, hash, route, dark, setDark, owner, role, onRole, ban
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>
               <div className="hidden md:ml-auto md:block">{picker}</div>
               <LookPicker />
-              <ThemeToggle dark={dark} setDark={setDark} compact />
+              {me && <><a className="tool tool-ai" href="#/ask" aria-label={txOr('nav.ask', 'Ask LARIS')} title={txOr('nav.ask', 'Ask LARIS')}><Icon name="ask" /></a><Bell route={route} /></>}
               <UserMenu me={me} signedIn={signedIn} loc={hash} />
             </div>
           </header>
           {MOCK && <div role="region" aria-label="Sample data notice" className="sticky top-0 z-20 glass-pane flex min-h-7 items-center justify-center px-4 text-center text-xs text-warn md:top-14">SAMPLE data. Mock mode is on: nothing here is real and nothing is saved to a server.</div>}
-          {banner}
-          <main id="main" tabIndex={-1} key={role} className="mx-auto w-full max-w-[1280px] px-4 py-6 md:px-6 xl:px-8">{route === 'home' ? children : <div className="glass-stage">{children}</div>}</main>
+          <main id="main" data-shell tabIndex={-1} key={role} className="mx-auto w-full max-w-[1280px] px-4 py-6 md:px-6 xl:px-8">{banner}{route === 'home' ? children : <div className="glass-stage">{children}</div>}</main>
         </div>
       </div>
 

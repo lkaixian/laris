@@ -22,6 +22,25 @@ pub fn t(l: L) -> &'static str {
     }
 }
 
+/// One plain sentence under a screen's title, saying what it is for.
+pub fn hint(id: &str) -> Option<&'static str> {
+    let l: L = match id {
+        "enquiries" => ("Messages from customers asking for a price. Turn one into a quote.", "Mesej pelanggan yang bertanya harga. Jadikan ia sebut harga."),
+        "tracker" => ("Your quotes and where each one is. Click a row to open it.", "Sebut harga anda dan kedudukannya. Klik baris untuk buka."),
+        "supplier-docs" => ("Quotes and bills from suppliers. Check what was read before using it.", "Sebut harga dan bil pembekal. Semak bacaan sebelum diguna."),
+        "customers" => ("Everyone who buys from you. Click a name for their details.", "Semua pembeli anda. Klik nama untuk butiran."),
+        "receivables" => ("Bills not paid yet, oldest first.", "Bil yang belum dibayar, paling lama dahulu."),
+        "recurring" => ("Bills that repeat every month or so.", "Bil yang berulang setiap bulan."),
+        "jobs" => ("Work to do, being done and finished.", "Kerja belum mula, sedang dibuat dan siap."),
+        "followups" => ("Customers who have not answered. Send a polite reminder.", "Pelanggan yang belum menjawab. Hantar peringatan."),
+        "route" => ("Deliveries still waiting for a signature.", "Penghantaran yang belum ditandatangani."),
+        "stock" => ("What is on your shelves and what is running low.", "Apa yang ada di rak dan yang hampir habis."),
+        "costs" => ("What you pay your suppliers. Quotes are priced from this.", "Harga daripada pembekal. Sebut harga dikira daripadanya."),
+        _ => return None,
+    };
+    Some(t(l))
+}
+
 /// Labels for JSON keys and form fields: (key, English, Malay).
 const LABELS: &[(&str, &str, &str)] = &[
     ("accepted", "Accepted", "Diterima"),

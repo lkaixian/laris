@@ -22,7 +22,7 @@ function Form({ path, currency, rate, title, onSaved }: { path: string; currency
   const [c, setC] = useState(currency)
   const [r, setR] = useState(rate ? String(Number(rate)) : '')
   useEffect(() => { setC(currency); setR(rate ? String(Number(rate)) : '') }, [currency, rate])
-  const save = () => void api('PUT', path, { currency: c || null, rate: c ? r : null }).then(() => { toast(t(S.saved)); onSaved?.() }).catch(e => toast(msg(e)))
+  const save = () => void api('PUT', path, { currency: c || null, rate: c ? r : null }).then(() => { toast(t(S.saved)); onSaved?.() }).catch(e => toast.error(msg(e)))
   return (
     <form className="card grid gap-2" onSubmit={e => { e.preventDefault(); save() }} aria-label={t(title)}>
       <h2 className="text-lg font-semibold">{t(title)}</h2>

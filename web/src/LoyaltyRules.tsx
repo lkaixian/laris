@@ -58,7 +58,7 @@ function Form({ data, onSaved }: { data: Rules; onSaved: () => void }) {
   const save = (e: React.FormEvent) => {
     e.preventDefault()
     // numbers stay as typed text where the server wants an exact decimal; it parses and checks every one
-    void api('PUT', '/settings/loyalty', { ...f, expiry_months: f.expiry_months || null }).then(() => { toast(t(S.saved)); onSaved() }).catch(x => toast(msg(x)))
+    void api('PUT', '/settings/loyalty', { ...f, expiry_months: f.expiry_months || null }).then(() => { toast(t(S.saved)); onSaved() }).catch(x => toast.error(msg(x)))
   }
   return (
     <form className="grid gap-3" onSubmit={save}>

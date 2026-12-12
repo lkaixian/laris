@@ -18,8 +18,7 @@ import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
 import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
-import { BACKDROPS, GLASSES, backdrop, glass, liteVisuals, reduceTransparency, setBackdrop, setGlass, setLiteVisuals, setReduceTransparency, setThemePref, themePref } from './skin'
-import type { ThemePref } from './skin'
+import { BACKDROPS, GLASSES, backdrop, glass, liteVisuals, reduceTransparency, setBackdrop, setGlass, setLiteVisuals, setReduceTransparency } from './skin'
 const txOrReason = (r: string) => txOr(`why.${r}`, r)
 import { TourHost } from './Tour'
 import { FilterBar, Tabs, ToggleChip } from './kit'
@@ -95,6 +94,7 @@ const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
 const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
 const BriefingCard = lazyNamed(() => import('./Briefing'), 'BriefingCard')
+const PaperImages = lazyNamed(() => import('./PaperImages'), 'PaperImages')
 const CalendarFeed = lazyNamed(() => import('./CalendarFeed'), 'CalendarFeed')
 const WebhooksCard = lazyNamed(() => import('./Webhooks'), 'WebhooksCard')
 const AutoFollowups = lazyNamed(() => import('./AutoFollowups'), 'AutoFollowups')
@@ -161,6 +161,9 @@ const S = {
   tBusiness: { en: 'Business', ms: 'Perniagaan', zh: '企业', ta: 'வணிகம்' },
   tQuotes: { en: 'Quotes', ms: 'Sebut harga', zh: '报价', ta: 'மேற்கோள்கள்' },
   tChannels: { en: 'Channels', ms: 'Saluran', zh: '渠道', ta: 'சேனல்கள்' },
+  tPricing: { en: 'Pricing', ms: 'Harga', zh: '定价', ta: 'விலை நிர்ணயம்' },
+  tCustomers: { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
+  tAdvanced: { en: 'Advanced', ms: 'Lanjutan', zh: '高级', ta: 'மேம்பட்டவை' },
   branding: { en: 'Branding (everyone sees this)', ms: 'Penjenamaan (dilihat semua orang)', zh: '品牌（所有人可见）', ta: 'பிராண்டிங் (அனைவருக்கும் தெரியும்)' },
   orgName: { en: 'Organisation display name', ms: 'Nama paparan organisasi', zh: '组织显示名称', ta: 'நிறுவனக் காட்சிப் பெயர்' },
   brandHex: { en: 'Brand colour (hex)', ms: 'Warna jenama (hex)', zh: '品牌颜色（十六进制）', ta: 'பிராண்ட் நிறம் (ஹெக்ஸ்)' },
@@ -229,34 +232,29 @@ function Report() {
 
 
 
-const SETTINGS_TABS = ['general', 'business', 'quotes', 'channels'] as const
+const SETTINGS_TABS = ['general', 'business', 'quotes', 'pricing', 'channels', 'customers', 'advanced'] as const
 type SettingsTab = typeof SETTINGS_TABS[number]
 // #/settings/<tab> opens that tab (the search palette links there); read from the live hash so a language change, which remounts the page, keeps the tab.
 const tabFromHash = (): SettingsTab => SETTINGS_TABS.find(t => location.hash.split('?')[0].split('/')[2] === t) ?? 'general'
 
-function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
+function GeneralTab() {
   const [lang] = useLang()
-  const [pref, setPref] = useState<ThemePref>(themePref)
   const [calm, setCalm] = useState(reduceTransparency)
   const [lite, setLite] = useState(liteVisuals)
   const [bg, setBg] = useState(backdrop)
   const [gl, setGl] = useState(glass)
   const showTut = useShowTutorialButton()
   return (
-    <div className="grid max-w-xl gap-4">
+    <div className="grid max-w-3xl gap-4">
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3" data-guide="st-general">
         <legend className="px-1 text-sm font-semibold">{t(S.language)}</legend>
         <div role="group" aria-label={t(S.language)} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className="btn aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
+          {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className={`btn ${lang === l ? 'btn-primary' : ''}`} aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
         </div>
         <p className="text-sm text-muted">{t(S.langNote)}</p>
       </fieldset>
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3">
         <legend className="px-1 text-sm font-semibold">{t(S.appearance)}</legend>
-        <div role="group" aria-label={t(S.theme)} className="grid grid-cols-3 gap-2 sm:max-w-sm">
-          {([[S.light, 'light'], [S.dark, 'dark'], [S.system, 'system']] as const).map(([n, p]) => <button key={p} type="button" className="btn aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={pref === p}
-            onClick={() => { setPref(p); setDark(setThemePref(p)) }}>{t(n)}</button>)}
-        </div>
         <div role="group" aria-label={t(S.backdrop)}><span className="text-sm font-semibold">{t(S.backdrop)}</span>
           <div className="oc-pick">{BACKDROPS.map(b => <button key={b} type="button" aria-pressed={bg === b} onClick={() => { setBg(b); setBackdrop(b) }}><span className="sw" style={{ background: `var(--sw-${b})` }} />{b[0].toUpperCase() + b.slice(1)}</button>)}</div></div>
         <div role="group" aria-label={t(S.glassTint)}><span className="text-sm font-semibold">{t(S.glassTint)}</span>
@@ -283,7 +281,7 @@ function GeneralTab({ setDark }: { setDark: (d: boolean) => void }) {
   )
 }
 
-function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean) => void }) {
+function SettingsView({ owner }: { owner: boolean }) {
   useLang()
   const s = useFetch<Settings>('/settings')
   const [f, setF] = useState<Settings>()
@@ -332,11 +330,11 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
     <>
       <PageHeader title={t(S.settings)} description={t(S.settingsLead)} />
       <div data-guide="st-tabs"><Tabs label={t(S.tabsLabel)} value={tab} onChange={v => { setTab(v as SettingsTab); history.replaceState(null, '', `#/settings/${v}`) }}
-        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'channels', label: t(S.tChannels) }]} /></div>
-      {tab === 'general' && <GeneralTab setDark={setDark} />}
+        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'pricing', label: t(S.tPricing) }, { value: 'channels', label: t(S.tChannels) }, { value: 'customers', label: t(S.tCustomers) }, { value: 'advanced', label: t(S.tAdvanced) }]} /></div>
+      {tab === 'general' && <GeneralTab />}
       {(tab === 'business' || tab === 'quotes') && <Async s={s} empty={false} rows={4}>
         {f && (
-          <form className="grid max-w-xl gap-3" onSubmit={e => { e.preventDefault(); save() }}>
+          <form className="grid max-w-3xl gap-3" onSubmit={e => { e.preventDefault(); save() }}>
             {tab === 'business' && <fieldset className="grid gap-3 rounded-ui border border-soft p-3" data-guide="st-business">
               <legend className="px-1 text-sm font-semibold">{t(S.branding)}</legend>
               <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.orgName)}
@@ -381,21 +379,14 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
         )}
       </Async>}
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
-        {tab === 'quotes' && <QuoteSettingsCard />}
-        {tab === 'quotes' && <PriceRulesCard />}
-        {tab === 'quotes' && <DiscountLimits />}
-        {tab === 'quotes' && <CurrencySettings />}
-        {tab === 'business' && <EinvoiceSettings />}
-        {tab === 'business' && <PermitsCard />}
-        {tab === 'business' && <IpAllowlist />}
-        {tab === 'channels' && <ChannelsCard />}
-        {tab === 'channels' && <WebFormCard />}
-        {tab === 'channels' && <BriefingCard />}
-        {tab === 'channels' && <ReviewRequestCard />}
-        {tab === 'channels' && <ShopCard />}
-        {tab === 'business' && <LoyaltyRulesCard />}
-        {tab === 'channels' && <CalendarFeed />}
-        {tab === 'channels' && <WebhooksCard />}
+        <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
+          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard /></>}
+          {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
+          {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
+          {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}
+          {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
+          {tab === 'advanced' && <><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
+        </div>
       </Suspense>
     </>
   )
@@ -560,7 +551,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   buying: { render: () => <BuyingView /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },
   templates: { render: c => <TemplatesView owner={c.owner} /> },
-  settings: { render: c => <SettingsView owner={c.owner} setDark={c.setDark} /> },
+  settings: { render: c => <SettingsView owner={c.owner} /> },
   team: { render: c => <TeamView owner={c.owner} meId={c.me.id} /> },
   privacy: { render: () => <PrivacyView /> },
   readiness: { render: () => <ReadinessView /> },
@@ -755,18 +746,18 @@ function AppShell() {
 // (the stored limit is 200 KB). PNG keeps transparency when it already fits.
 const LOGO_MAX = 190 * 1024
 const dataUrlBytes = (u: string) => Math.ceil((u.length - u.indexOf(',') - 1) * 3 / 4)
-export async function shrinkLogo(file: File): Promise<string> {
+export async function shrinkLogo(file: File, side = 512, max = LOGO_MAX): Promise<string> {
   const read = () => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(file) })
   const src = await read()
   const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src })
-  const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight))
-  if (scale === 1 && file.size <= LOGO_MAX) return src
+  const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight))
+  if (scale === 1 && file.size <= max) return src
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale))
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   const png = c.toDataURL('image/png')
-  if (dataUrlBytes(png) <= LOGO_MAX) return png
-  for (const q of [0.92, 0.85, 0.75, 0.6, 0.45]) { const u = c.toDataURL('image/webp', q); if (u.startsWith('data:image/webp') && dataUrlBytes(u) <= LOGO_MAX) return u }
-  for (const q of [0.85, 0.7, 0.5]) { const u = c.toDataURL('image/jpeg', q); if (dataUrlBytes(u) <= LOGO_MAX) return u }
+  if (dataUrlBytes(png) <= max) return png
+  for (const q of [0.92, 0.85, 0.75, 0.6, 0.45]) { const u = c.toDataURL('image/webp', q); if (u.startsWith('data:image/webp') && dataUrlBytes(u) <= max) return u }
+  for (const q of [0.85, 0.7, 0.5]) { const u = c.toDataURL('image/jpeg', q); if (dataUrlBytes(u) <= max) return u }
   throw new Error('too large')
 }

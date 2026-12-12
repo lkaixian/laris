@@ -14,7 +14,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, clock, db, doc_layout, mailer, pipeline, quote_doc
+from .. import auth, clock, db, doc_layout, duitnow, mailer, pipeline, quote_doc
 from ..errors import ApiError
 from . import finance
 from .accept import TOKEN, _err, _gone, _name, _slow
@@ -80,8 +80,8 @@ def issue_delivery_order(job_id: UUID, request: Request, body: DeliveryIn = Deli
 
 @r.post("/deal-docs/{doc_id}/delivery-link")
 def delivery_link(doc_id: UUID, request: Request, send: bool = False, ctx: Ctx = Depends(write_ctx)):
-    """A fresh sign link for an unsigned delivery order (30 days); older links of it stop working. Returns the URL only: the repo has no QR
-    library, so the screen draws the code from the URL. The URL is shown once, only its SHA-256 is stored."""
+    """A fresh sign link for an unsigned delivery order (30 days); older links of it stop working. Returns the URL and its QR code (SVG), for the
+    customer to scan off the driver's phone. The URL is shown once, only its SHA-256 is stored."""
     require_perm(ctx, "issue_delivery")
     c = ctx.conn
     d = c.execute("select id, job_id, doc_no, status from deal_docs where id=%s and tenant_id=%s and kind='delivery_order' for update", (doc_id, ctx.tenant_id)).fetchone()
@@ -99,7 +99,7 @@ def delivery_link(doc_id: UUID, request: Request, send: bool = False, ctx: Ctx =
                        returning expires_at""", (ctx.tenant_id, doc_id, auth.token_hash(tok), ctx.user_id)).fetchone()["expires_at"]
     audit(ctx, "jobs", d["job_id"], f"delivery link created for {d['doc_no']}", None, {"deal_doc_id": doc_id})
     url = f"{base}/#/d/{tok}"
-    out = {"url": url, "expires_at": exp}
+    out = {"url": url, "qr": duitnow.svg(url), "expires_at": exp}
     if send:  # the customer gets the link on Telegram to confirm what arrived
         from . import deposits  # local: deposits imports chain
         out["sent"] = deposits.send_text(c, request.app.state.svc, ctx.tenant_id, doc_id, f"Delivery order {d['doc_no']}: please check what arrived and confirm it here: {url}")

@@ -60,7 +60,7 @@ function About() {
   const [v, setV] = useState('')
   useEffect(() => { setV(s.data?.about ?? '') }, [s.data])
   return (
-    <form className="card mt-4 grid gap-2" onSubmit={e => { e.preventDefault(); void api('PUT', '/settings/buyer-link/about', { about: v }).then(() => toast(t(S.saved)), x => toast(msg(x))) }}>
+    <form className="card mt-4 grid gap-2" onSubmit={e => { e.preventDefault(); void api('PUT', '/settings/buyer-link/about', { about: v }).then(() => toast(t(S.saved)), x => toast.error(msg(x))) }}>
       <label className="grid gap-1 text-sm"><span>{t(S.about)}</span><textarea className="input min-h-24" maxLength={1000} value={v} onChange={e => setV(e.target.value)} /></label>
       <p><button type="submit" className="btn">{t(S.save)}</button></p>
     </form>

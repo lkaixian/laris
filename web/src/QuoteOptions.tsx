@@ -23,7 +23,7 @@ export function QuoteOptions({ id, editable, saved, onSaved }: { id: string; edi
   if (!editable && saved.length === 0) return null
   const set = (i: number, p: Partial<QuoteOption>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const save = () => void api('PUT', `/documents/${id}/options`, { options: rows.map(({ id: _, ...r }) => r) })
-    .then(() => { toast(t(S.saved)); onSaved() }).catch(e => toast(msg(e)))
+    .then(() => { toast(t(S.saved)); onSaved() }).catch(e => toast.error(msg(e)))
   return (
     <section className="card grid gap-3" aria-labelledby="qo-h">
       <h2 id="qo-h" className="text-lg font-semibold">{t(S.h)}</h2>

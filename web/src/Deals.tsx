@@ -96,15 +96,19 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
   const people = useFetch<{ id: string; name: string }[]>(`/contacts?role=${role}`)
   const [who, setWho] = useState('')
   const [ref, setRef] = useState('')
+  const [disc, setDisc] = useState('')
+  const [round5, setRound5] = useState(pack.defaults.round5)
   const [lines, setLines] = useState(() => pack.sampleLines.map(l => ({ ...l })))
   const [busy, setBusy] = useState(false)
   const upd = (i: number, k: 'description' | 'qty' | 'unit_price', v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: k === 'description' ? v : Number(v) } : l)))
   const kinds = only ?? (['so', 'cpo', 'spo'] as const).filter(k => pack.docs.includes(k))
   const sum = lines.reduce((a, l) => a + l.qty * l.unit_price, 0)
+  // a preview only: the server works out the real figures (src/chain.py totals)
+  const off = Math.round(sum * (Number(disc) || 0)) / 100, net = sum - off, due = round5 ? Math.round(net * 20) / 20 : net
   const save = async () => {
     setBusy(true)
-    try { const d = await api<CDoc>('POST', '/chain', { kind, customer_id: who || people.data?.[0]?.id, ref: ref.trim() || undefined, lines: lines.filter(l => l.description.trim() && l.qty > 0) }); toast(`${docName(pack, kind)} ${d.doc_no} created`); onDone() }
-    catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    try { const d = await api<CDoc>('POST', '/chain', { kind, customer_id: who || people.data?.[0]?.id, ref: ref.trim() || undefined, lines: lines.filter(l => l.description.trim() && l.qty > 0), discount_pct: Number(disc) || 0, round5 }); toast(`${docName(pack, kind)} ${d.doc_no} created`); onDone() }
+    catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   return (
     <form className="card mb-4 grid gap-3" onSubmit={e => { e.preventDefault(); void save() }} aria-label={t(A.newDoc)}>
@@ -126,12 +130,20 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
         <button type="button" className="btn btn-sm justify-self-start" onClick={() => setLines(ls => [...ls, { description: '', qty: 1, uom: 'unit', unit_price: 0 }])}>Add a line</button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="tabular-nums">Total before tax: {rm(String(sum))}</span>
+        <label className="grid gap-1 text-sm"><span>{t(P.disc)}</span><input className="input w-24" type="number" min={0} max={100} step="0.01" value={disc} onChange={e => setDisc(e.target.value)} /></label>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-(--accent)" checked={round5} onChange={e => setRound5(e.target.checked)} />{t(P.r5)}</label>
+        <span className="tabular-nums">Total before tax: {rm(due.toFixed(2))}</span>
         <button className="btn btn-primary" disabled={busy || !people.data?.length}>{busy ? 'Saving' : 'Save'}</button>
       </div>
     </form>
   )
 }
+
+const P = {
+  disc: { en: 'Discount %', ms: 'Diskaun %', zh: '折扣 %', ta: 'தள்ளுபடி %' },
+  r5: { en: 'Round total to 5 sen', ms: 'Bundarkan jumlah ke 5 sen', zh: '总额舍入到 5 仙', ta: 'மொத்தத்தை 5 சென்னுக்கு முழுமையாக்கு' },
+  off: { en: 'Discount', ms: 'Diskaun', zh: '折扣', ta: 'தள்ளுபடி' }, rounding: { en: 'Rounding', ms: 'Pembundaran', zh: '舍入', ta: 'முழுமையாக்கல்' },
+} satisfies Record<string, Text>
 
 // The pipeline strip: one step per document type. Filled = exists in this deal; the current one is marked.
 function Pipeline({ trail, current, pack }: { trail: CDoc[]; current: string; pack: SectorPack }) {
@@ -163,7 +175,7 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
   const d = s.data
   const run = async (fn: () => Promise<string>) => {
     setBusy(true)
-    try { toast(await fn()); s.reload(); onChanged() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    try { toast(await fn()); s.reload(); onChanged() } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   const [asking, setAsking] = useState<string>()
   const [reason, setReason] = useState('')
@@ -188,6 +200,8 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
             <DataTable label={t(A.lines)} caption={t(A.docLines)} rows={d.lines} rowKey={(l) => l.description + l.qty} cols={[
               { key: 'd', head: 'Item', mobile: 'title', cell: l => l.description }, { key: 'q', head: 'Qty', num: true, mobile: 'meta', cell: l => `${l.qty} ${l.uom}` },
               { key: 'p', head: 'Unit price', num: true, mobile: 'meta', cell: l => rm(l.unit_price) }, { key: 't', head: 'Amount', num: true, mobile: 'badge', cell: l => rm(String(Number(l.qty) * Number(l.unit_price))) }]} />
+            {Number(d.discount) > 0 && <p className="text-right text-sm tabular-nums">{t(P.off)} -{rm(d.discount)}</p>}
+            {Number(d.rounding) !== 0 && <p className="text-right text-sm tabular-nums">{t(P.rounding)} {rm(d.rounding)}</p>}
             <p className="text-right text-lg font-semibold tabular-nums">Total {rm(d.total)}</p>
           </section>
           <section aria-label={t(A.next)} className="card mb-4 grid gap-3" data-guide="deals-actions">

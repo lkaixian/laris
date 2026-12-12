@@ -381,9 +381,11 @@ def cost_items(ctx: Ctx = Depends(read_ctx)):
 
 SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "display_name", "brand_color", "logo_data_url",
             "quote_validity_days", "quote_payment_terms", "quote_terms_text", "quote_prefix", "issuer_email", "issuer_phone",
-            "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label")
+            "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label",
+            "chop_data_url", "letterhead_data_url")
 SEL = ", ".join("coalesce(display_name, name) as display_name" if k == "display_name" else k for k in SETTINGS)  # name = the fallback
 MAX_LOGO = 200_000  # decoded bytes
+IMAGES = {"logo_data_url": (MAX_LOGO, "logo"), "chop_data_url": (MAX_LOGO, "company chop"), "letterhead_data_url": (600_000, "letterhead")}
 
 
 def logo_ok(v: str, limit: int = MAX_LOGO, what: str = "logo") -> str:
@@ -419,6 +421,8 @@ class SettingsEdit(BaseModel, extra="forbid"):
     display_name: str | None = Field(None, min_length=1, max_length=120)  # shown name; the legal/key name is not editable
     brand_color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
     logo_data_url: str | None = None
+    chop_data_url: str | None = None
+    letterhead_data_url: str | None = None
     quote_validity_days: int | None = Field(None, ge=1, le=365)  # null = back to 30
     quote_payment_terms: str | None = Field(None, max_length=500)
     quote_terms_text: str | None = Field(None, max_length=2000)
@@ -446,14 +450,15 @@ def edit_settings(body: SettingsEdit, ctx: Ctx = Depends(write_ctx)):
             sets[k] = v
     if sets.get("brand_color"):
         sets["brand_color"] = sets["brand_color"].lower()
-    if sets.get("logo_data_url"):
-        sets["logo_data_url"] = logo_ok(sets["logo_data_url"])
+    for k, (limit, what) in IMAGES.items():
+        if sets.get(k):
+            sets[k] = logo_ok(sets[k], limit, what)
     old = ctx.conn.execute(f"select {SEL} from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()
     if (sets.get("sst_registered") or (old["sst_registered"] and "sst_registered" not in sets)) and not (sets.get("sst_no") or old["sst_no"]):
         raise ApiError(422, "sst_no_needed", "an SST-registered business must give its SST number")
     new = ctx.conn.execute("update tenants set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(t)s returning " + SEL,
                            {**sets, "t": ctx.tenant_id}).fetchone()
-    mask = lambda d: {k: "[image]" if k == "logo_data_url" and v else v for k, v in d.items()}  # the audit log is append-only: no image bytes in it
+    mask = lambda d: {k: "[image]" if k in IMAGES and v else v for k, v in d.items()}  # the audit log is append-only: no image bytes in it
     audit(ctx, "tenants", ctx.tenant_id, "settings changed: " + ",".join(sorted(sets)), mask({k: old[k] for k in sets}), mask({k: new[k] for k in sets}))
     return reply(ctx, new)
 

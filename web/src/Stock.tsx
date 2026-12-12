@@ -54,7 +54,7 @@ export function StockView({ owner }: { owner: boolean }) {
   useLang()
   const s = useFetch<Overview>('/stock')
   const toast = useToast()
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   const [f, setF] = useState(blank)
   const [code, setCode] = useState('')
   const shown = (s.data?.items ?? []).filter(x => !code || x.barcode === code || x.item_key === code)

@@ -24,7 +24,7 @@ export function Reprice({ owner }: { owner: boolean }) {
   const [ask, setAsk] = useState<Quote>()  // a sent quote: its customer link dies, so ask first
   const make = (q: Quote) => {
     setAsk(undefined)
-    void api<{ id: string; doc_no: string }>('POST', `/documents/${q.quote_id}/reprice`).then(d => { toast(`${t(S.made)}: ${d.doc_no}`); location.hash = `#/doc/${d.id}` }).catch(e => toast(msg(e)))
+    void api<{ id: string; doc_no: string }>('POST', `/documents/${q.quote_id}/reprice`).then(d => { toast(`${t(S.made)}: ${d.doc_no}`); location.hash = `#/doc/${d.id}` }).catch(e => toast.error(msg(e)))
   }
   const go = (q: Quote) => (q.status === 'draft' ? make(q) : setAsk(q))
   if (s.data && s.data.length === 0) return null

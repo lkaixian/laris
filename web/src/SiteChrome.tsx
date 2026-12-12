@@ -14,7 +14,7 @@ const C = {
   account: { en: 'Account menu', ms: 'Menu akaun', zh: '账户菜单' },
   pricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
   langL: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
-  foot: { en: 'LARIS by SPARK SURGE · Built for the SDC 2026 hackathon, SDG 8', ms: 'LARIS oleh SPARK SURGE · Dibina untuk hackathon SDC 2026, SDG 8', zh: 'LARIS · SPARK SURGE 团队 · SDC 2026 黑客松作品，SDG 8' },
+  foot: { en: 'LARIS by SPARK SURGE', ms: 'LARIS oleh SPARK SURGE', zh: 'LARIS · SPARK SURGE 团队' },
   status: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态' },
 }
 
@@ -73,8 +73,8 @@ export function SiteHeader({ dark, setDark, items, active, onNav }: { dark: bool
 export function SiteFooter({ dark }: { dark: boolean }) {
   useLang()
   return (
-    <footer className="border-t border-hairline">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-muted">
+    <footer className="border-t border-hairline bg-bg">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm font-medium text-ink">
         <a href="#/welcome" aria-label="LARIS" className="inline-flex min-h-11 items-center"><Brand dark={dark} /></a>
         <p>{t(C.foot)}</p>
         <p className="flex gap-4">

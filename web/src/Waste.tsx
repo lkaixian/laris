@@ -23,7 +23,7 @@ export function Waste({ owner }: { owner: boolean }) {
   const s = useFetch<{ by_reason: { reason: Reason; entries: number; cost?: string | null }[]; entries: { id: string; wasted_on: string; item: string; qty: string; uom: string; reason: Reason; cost?: string | null }[] }>('/waste')
   const toast = useToast()
   const [f, setF] = useState(blank)
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   const field = (k: 'item' | 'qty' | 'uom' | 'cost', extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="grid gap-1 text-sm"><span>{t(S[k])}</span><input className={`input ${k === 'item' ? '' : 'w-28'}`} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} {...extra} /></label>)
   return (

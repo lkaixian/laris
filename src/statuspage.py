@@ -70,7 +70,7 @@ def sample(now: datetime | None = None):
 
 CSS = """.banner{display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between;align-items:center;padding:1rem 1.2rem;border-radius:12px;color:#fff;font-weight:600;font-size:1.15rem}
 .banner small{font-weight:400;font-size:.85rem}.banner.ok{background:#1f7a4a}.banner.bad{background:#b3382f}
-.card{border:1px solid #8884;border-radius:12px;padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;align-items:center;gap:1rem}.head .meta{display:block}
+.card{border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:0 6px 18px rgb(22 35 29/.06);padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;align-items:center;gap:1rem}.head .meta{display:block}
 .foot{font-size:.8rem;color:var(--muted)}.pill{border-radius:99px;padding:.1rem .7rem;font-size:.85rem;font-weight:700;white-space:nowrap;background:#e2f3e9;color:#14603a}.pill.down{background:#fbe5e3;color:#97271f}
 .bars{display:flex;gap:1px;height:34px;margin:.6rem 0 .2rem}.bars i,.key i{flex:1;border-radius:2px}
 .key{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;font-size:.85rem;color:var(--muted)}.key i{display:inline-block;width:.7rem;height:.7rem;margin-right:.35rem}

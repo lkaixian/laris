@@ -18,7 +18,7 @@ interface Auto { enabled: boolean; daily_max: number; max_value: string }
 function Form({ init }: { init: Auto }) {
   const toast = useToast()
   const [f, setF] = useState(init)
-  const save = () => void api('PUT', '/settings/followup-auto', f).then(() => toast(t(S.saved))).catch(e => toast(msg(e)))
+  const save = () => void api('PUT', '/settings/followup-auto', f).then(() => toast(t(S.saved))).catch(e => toast.error(msg(e)))
   return (
     <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); save() }}>
       <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-(--accent)" checked={f.enabled} onChange={e => setF({ ...f, enabled: e.target.checked })} />{t(S.on)}</label>

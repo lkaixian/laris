@@ -8,20 +8,11 @@ Start `laris-desktop.exe`. The server defaults to `https://laris.larmkx.com` and
 
 The sign-in token is kept in memory only: closing the app signs you out of it. The only file it writes by itself is `%APPDATA%\laris-desktop\prefs.txt` (language and server address). Exports go where you choose in the save dialog. On start it asks GitHub whether a newer `desktop-v*` release exists and shows a link; it never downloads or runs anything.
 
-## Using it (like a code editor)
+## Using it
 
-| Do this | To |
-|---|---|
-| `Ctrl+P` | go to any screen by typing a few letters |
-| `Ctrl+Shift+P` (or type `>` in the box) | run a command: theme, zoom, language, sign out, feedback |
-| `Ctrl+B` | show or hide the side bar |
-| `Ctrl+W` | close the current tab (screens you open stay as tabs) |
-| `F5` or `Ctrl+R` | refresh the screen |
-| `Ctrl` + `+` / `-` | zoom |
+The first screen asks what you want to do (answer a customer, see quotes, today's jobs, who owes me, customers, stock) and lists what needs attention. The menu on the left holds every other screen in plain words; each screen says in one line what it is for. Settings (bottom of the menu) has language, appearance and accounts. The sign-in screen only asks for your name and password; the server address is under "Advanced".
 
-Settings (`Ctrl+,` or the gear) has General, Appearance, Accounts, Updates and Advanced (developer mode shows a log of the requests the app sends: method, path, result, time; never content or sign-in).
-
-The strip on the far left switches between groups of screens; the side bar lists them and has a filter. The bar at the bottom shows who is signed in and the colour theme (Dark, Light, High contrast; click to change). Theme, zoom, language, server and side bar are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
+Shortcuts, if you like them: `Ctrl+P` find a screen, `Ctrl+Shift+P` commands, `Ctrl+B` show or hide the menu, `F5` refresh, `Ctrl` + `+` / `-` zoom, `Ctrl+,` settings. Themes: Light (default), Dark, High contrast. Theme, zoom, language, server and menu are remembered in `prefs.txt`: `%APPDATA%\laris-desktop` on Windows, `~/.config/laris-desktop` on Linux.
 
 ## Linux
 

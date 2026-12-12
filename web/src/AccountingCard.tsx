@@ -36,10 +36,10 @@ export function AccountingCard() {
   const [tax, setTax] = useState('SST')
   const get = (kind: 'invoices' | 'payments') => {
     const q = new URLSearchParams({ kind, format, from: p.from, to: p.to, account_code: account.trim() || '200', tax_label: tax.trim() || 'SST' })
-    void download(`/accounting/export?${q}`, `${kind}-${kind === 'invoices' ? format : 'all'}-${p.from}-${p.to}.csv`).catch(e => toast(msg(e)))
+    void download(`/accounting/export?${q}`, `${kind}-${kind === 'invoices' ? format : 'all'}-${p.from}-${p.to}.csv`).catch(e => toast.error(msg(e)))
   }
   const [sst, setSst] = useState<Sst>()
-  const showSst = () => api<Sst>('GET', `/accounting/sst?from=${p.from}&to=${p.to}`).then(setSst).catch(e => toast(msg(e)))
+  const showSst = () => api<Sst>('GET', `/accounting/sst?from=${p.from}&to=${p.to}`).then(setSst).catch(e => toast.error(msg(e)))
   const ready = !!p.from && !!p.to && p.from <= p.to
   return (
     <section className="card mb-4 grid gap-3" aria-labelledby="acc-h">

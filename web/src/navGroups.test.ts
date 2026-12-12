@@ -4,8 +4,7 @@ import { test } from 'node:test'
 import { groupOf, isOpen, parse } from './navGroups.ts'
 
 test('only the everyday groups start open', () => {
-  for (const g of ['Work', 'Sales']) assert.equal(isOpen({}, g), true, g)
-  for (const g of ['Money', 'Suppliers', 'Admin', 'Advanced']) assert.equal(isOpen({}, g), false, g)
+  for (const g of ['Work', 'Sales', 'Money', 'Suppliers', 'Admin', 'Advanced']) assert.equal(isOpen({}, g), true, g)
 })
 
 test('what the person chose wins over the default, both ways', () => {

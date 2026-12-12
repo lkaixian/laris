@@ -66,7 +66,7 @@ def test_mono_block_wraps_long_key_once():
 def test_structure_and_logo():
     text, html = mk([], base_url="https://example.com")
     assert '<html lang="en">' in html and 'name="viewport"' in html and "pre" in html and 'role="presentation"' in html
-    assert 'src="https://example.com/brand/laris-logo.png"' in html and 'width="32" height="32"' in html and "LARIS" in html
+    assert 'src="https://example.com/brand/laris-mark.png"' in html and 'width="32" height="32"' in html and "LARIS" in html
     assert "mso-hide:all" in html and "prefers-color-scheme:dark" in html and "max-width:620px" in html
 
 

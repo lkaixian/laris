@@ -141,7 +141,7 @@ export function EinvoiceSettings() {
 function OrderDoc({ doc, connected }: { doc: { id: string; doc_no: string }; connected: boolean }) {
   const [p, setP] = useState<Preview>()
   const toast = useToast()
-  const load = () => api<Preview>('GET', `/deal-docs/${doc.id}/einvoice`).then(setP, e => toast(msg(e)))
+  const load = () => api<Preview>('GET', `/deal-docs/${doc.id}/einvoice`).then(setP, e => toast.error(msg(e)))
   const a = useLhdn(() => void load())
   const submit = () => a.run(() => api('POST', `/deal-docs/${doc.id}/einvoice/submit`))
   const live = p?.submission && (p.submission.status === 'submitted' || p.submission.status === 'valid')

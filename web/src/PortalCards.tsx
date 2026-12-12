@@ -17,19 +17,21 @@ const S = {
 } satisfies Record<string, Text>
 
 // One secret link: whether one is active, make a new one (shown once), revoke. `path` is its API, e.g. /suppliers/<id>/portal-link.
-export function LinkCard({ path, title, hint }: { path: string; title: Text; hint: Text }) {
+export function LinkCard({ path, title, hint, option }: { path: string; title: Text; hint: Text; option?: { label: Text; query: string } }) {
   useLang()
   const s = useFetch<{ link: { expires_at: string } | null }>(path)
   const toast = useToast()
   const [url, setUrl] = useState('')
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
+  const [opt, setOpt] = useState(false)
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   return (
     <section className="card mt-4 grid gap-2" aria-label={t(title)}>
       <h2 className="text-lg font-semibold">{t(title)}</h2><p className="text-muted text-sm">{t(hint)}</p>
       <Async s={s}><p className="text-sm">{s.data?.link ? `${t(S.active)} ${new Date(s.data.link.expires_at).toLocaleDateString(locale())}` : t(S.none)}</p></Async>
       {url && <input className="input" readOnly value={url} aria-label={t(title)} onFocus={e => e.target.select()} />}
+      {option && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-(--accent)" checked={opt} onChange={e => setOpt(e.target.checked)} />{t(option.label)}</label>}
       <div className="flex gap-2">
-        <button type="button" className="btn" onClick={() => void go(api<{ path: string }>('POST', path).then(x => setUrl(location.origin + x.path)))}>{t(S.make)}</button>
+        <button type="button" className="btn" onClick={() => void go(api<{ path: string }>('POST', opt && option ? `${path}?${option.query}` : path).then(x => setUrl(location.origin + x.path)))}>{t(S.make)}</button>
         {s.data?.link && <button type="button" className="btn" onClick={() => void go(api('DELETE', path).then(() => setUrl('')))}>{t(S.revoke)}</button>}
       </div>
     </section>
@@ -41,7 +43,7 @@ export const PortalLink = ({ sid }: { sid: string }) => <LinkCard path={`/suppli
 function Updates({ owner }: { owner: boolean }) {
   const s = useFetch<{ id: string; vendor: string; product: string; pack_label: string; min_packs: number; price: string; old_price: string | null; note: string | null }[]>('/portal-updates')
   const toast = useToast()
-  const decide = (id: string, approve: boolean) => void api('POST', `/portal-updates/${id}/decide`, { approve }).then(s.reload).catch(e => toast(msg(e)))
+  const decide = (id: string, approve: boolean) => void api('POST', `/portal-updates/${id}/decide`, { approve }).then(s.reload).catch(e => toast.error(msg(e)))
   if (!s.data?.length) return null
   return (
     <section className="card mt-4 grid gap-2" aria-label={t(S.updates)}>

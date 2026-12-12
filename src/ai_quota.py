@@ -3,6 +3,7 @@ the next month), Kuala Lumpur. Only a licensed installation is limited: no licen
 from . import license as lic
 from .errors import ApiError
 
+PAPER_READ = "paper matched from a photo"  # Match my paper (src/api/chain.py) is a photo read too; its audit line is what is counted
 MONTH = "date_trunc('month', now() at time zone 'Asia/Kuala_Lumpur') at time zone 'Asia/Kuala_Lumpur'"
 LABEL = {"ai": "AI messages", "photos": "photo reads"}
 
@@ -13,7 +14,8 @@ def usage(conn, tid) -> dict:
     plan = lic.PLANS.get(s["plan"] or "")
     q = lambda sql: conn.execute(sql.format(w=MONTH), (tid,)).fetchone()  # noqa: E731
     used = {"ai": q("select count(*) n from ai_calls where tenant_id=%s and at >= {w}")["n"],
-            "photos": q("select count(*) n from listings where tenant_id=%s and created_at >= {w}")["n"]}
+            "photos": q("select count(*) n from listings where tenant_id=%s and created_at >= {w}")["n"]
+            + q("select count(*) n from audit_log where tenant_id=%s and event='" + PAPER_READ + "' and at >= {w}")["n"]}
     resets = conn.execute(f"select (({MONTH}) + interval '1 month') t").fetchone()["t"]
     return {"plan": s["plan"], "limited": plan is not None, "resets_at": resets.isoformat(),
             "ai": {"used": used["ai"], "limit": plan["ai_month"] if plan else None},

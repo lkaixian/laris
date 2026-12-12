@@ -43,7 +43,7 @@ export function InboxView() {
   const s = useFetch<Box>('/inbox')
   const [mine, setMine] = useState(false)
   const [busy, setBusy] = useState('')
-  const go = (id: string, p: () => Promise<unknown>) => { setBusy(id); void p().then(s.reload).catch(e => toast(msg(e))).finally(() => setBusy('')) }
+  const go = (id: string, p: () => Promise<unknown>) => { setBusy(id); void p().then(s.reload).catch(e => toast.error(msg(e))).finally(() => setBusy('')) }
   const rows = (s.data?.enquiries ?? []).filter(x => !mine || x.assigned_to === s.data?.me)
   return (
     <>
@@ -83,7 +83,7 @@ function ReadFile() {
   const [unsure, setUnsure] = useState(false)
   const [customer, setCustomer] = useState('')
   const [busy, setBusy] = useState(false)
-  const run = (p: () => Promise<unknown>) => { setBusy(true); void p().catch(e => toast(msg(e))).finally(() => setBusy(false)) }
+  const run = (p: () => Promise<unknown>) => { setBusy(true); void p().catch(e => toast.error(msg(e))).finally(() => setBusy(false)) }
   const read = (file?: File) => {
     if (!file) return
     const f = new FormData()
@@ -118,7 +118,7 @@ export function WebFormCard() {
   if (MOCK || !s.data) return null
   const d = s.data
   const qr = d.qr_svg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(d.qr_svg) : ''
-  const set = (enabled: boolean) => { setBusy(true); void api('PUT', '/settings/web-form', { enabled }).then(s.reload).catch(e => toast(msg(e))).finally(() => setBusy(false)) }
+  const set = (enabled: boolean) => { setBusy(true); void api('PUT', '/settings/web-form', { enabled }).then(s.reload).catch(e => toast.error(msg(e))).finally(() => setBusy(false)) }
   return (
     <section className="card mt-4 grid gap-3" aria-labelledby="wf-h">
       <h2 id="wf-h" className="text-lg font-semibold">{t(S.formH)}</h2>

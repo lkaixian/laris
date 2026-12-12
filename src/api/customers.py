@@ -96,7 +96,7 @@ def _chain_model(ctx: Ctx, d: dict) -> dict:
         q, u = Decimal(str(ln["qty"])), Decimal(str(ln["unit_price"]))
         lines.append({"no": n, "description": ln["description"], "qty": q, "uom": ln.get("uom") or "unit", "unit_price": u, "discount_pct": None, "amount": money(q * u), "is_header": False})
     m.update(doc_no=d["doc_no"], status=d["status"], issued_on=d["created_at"].date(), valid_until=None, lines=lines, subtotal=d["subtotal"] - d["discount"],
-             tax_total=d["sst"] or None, total=d["total"], reference=d["ref"])
+             tax_total=d["sst"] or None, total=d["total"], reference=d["ref"], discount=d["discount"], rounding=d["rounding"])
     if p:
         m["customer"] = {"name": p["name"], "attention": p["attention"], "address": p["address"], "email": p["email"]}
     return m

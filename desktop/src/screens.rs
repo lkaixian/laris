@@ -128,12 +128,12 @@ pub const SCREEN: Screen = Screen {
 };
 
 pub const GROUPS: [L; 6] = [
-    ("Work", "Kerja"),
-    ("Suppliers", "Pembekal"),
-    ("Insight", "Wawasan"),
-    ("Governance", "Tadbir urus"),
-    ("Platform", "Platform"),
-    ("Settings", "Tetapan"),
+    ("Daily work", "Kerja harian"),
+    ("Buying and stock", "Belian dan stok"),
+    ("Reports", "Laporan"),
+    ("Records and safety", "Rekod dan keselamatan"),
+    ("Connections", "Sambungan"),
+    ("My business", "Perniagaan saya"),
 ];
 
 const SAVE_CHANGES: L = ("Edit", "Edit");

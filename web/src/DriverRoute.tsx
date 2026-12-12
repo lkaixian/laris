@@ -30,7 +30,7 @@ export function DriverRoute() {
   const move = (i: number, by: number) => {
     const ids = stops.map(x => x.job_id)
     ;[ids[i], ids[i + by]] = [ids[i + by], ids[i]]
-    void api('PUT', '/route', { job_ids: ids }).then(s.reload).catch(e => toast(msg(e)))
+    void api('PUT', '/route', { job_ids: ids }).then(s.reload).catch(e => toast.error(msg(e)))
   }
   const all = wholeRoute(stops)
   return (

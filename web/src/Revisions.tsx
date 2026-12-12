@@ -46,7 +46,7 @@ export function Revisions({ id, status, owner, lines }: { id: string; status: st
   const save = () => {
     setBusy(true)
     void api<{ id: string }>('POST', `/documents/${id}/revise`, { lines: rows!.map(r => ({ ...r, discount_pct: r.discount_pct || null })) })
-      .then(r => { location.hash = `#/doc/${r.id}` }).catch(e => toast(msg(e))).finally(() => setBusy(false))
+      .then(r => { location.hash = `#/doc/${r.id}` }).catch(e => toast.error(msg(e))).finally(() => setBusy(false))
   }
   const input = (i: number, k: 'description' | 'qty' | 'uom' | 'unit_price' | 'discount_pct', label: Text, cls: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => (
     <label className={`grid gap-1 text-sm ${cls}`}><span>{t(label)}</span><input className="input" value={rows![i][k]} onChange={e => set(i, { [k]: e.target.value })} {...extra} /></label>)

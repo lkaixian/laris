@@ -30,8 +30,8 @@ const ZT: Record<string, [string, string]> = {
   'needs-review': ['打开需要审核的文档', 'மதிப்பாய்வு தேவைப்படும் ஆவணங்களைத் திற'], 'approve-send': ['批准并发送报价', 'மேற்கோளை அங்கீகரித்து அனுப்பு'],
   'export-quote': ['导出报价 (PDF, XLSX, CSV)', 'மேற்கோளை ஏற்றுமதி செய் (PDF, XLSX, CSV)'], 'activity-log': ['查看活动记录', 'செயல்பாட்டுப் பதிவைக் காண்'],
   'margin-report': ['利润率报告', 'மார்ஜின் அறிக்கை'], branding: ['品牌与标志', 'பிராண்டிங் மற்றும் லோகோ'], 'set-language': ['更改语言', 'மொழியை மாற்று'],
-  'set-theme': ['深色或浅色主题', 'இருண்ட அல்லது ஒளி தீம்'], 'business-details': ['报价用的企业资料', 'மேற்கோளுக்கான வணிக விவரங்கள்'], 'margin-floor': ['最低利润率', 'குறைந்தபட்ச மார்ஜின்'],
-  theme: ['切换深色/浅色主题', 'இருண்ட / ஒளி தீமுக்கு மாறு'], password: ['更改密码', 'கடவுச்சொல்லை மாற்று'], signout: ['退出登录', 'வெளியேறு'],
+  'business-details': ['报价用的企业资料', 'மேற்கோளுக்கான வணிக விவரங்கள்'], 'margin-floor': ['最低利润率', 'குறைந்தபட்ச மார்ஜின்'],
+  password: ['更改密码', 'கடவுச்சொல்லை மாற்று'], signout: ['退出登录', 'வெளியேறு'],
   'help-center': ['帮助中心', 'உதவி மையம்'], 'take-tour': ['开始导览', 'சுற்றுப்பயணத்தைத் தொடங்கு'],
 }
 const kw = (en: string, ms: string) => ({ en: en.split('|'), ms: ms.split('|') })
@@ -83,10 +83,8 @@ export const FUNCTIONS: Fn[] = [
   fn('margin-report', 'alerts', 'Margin report', 'Laporan margin', 'margin|profit|cost|costs|markup|report|earnings', 'margin|untung|kos|markup|laporan|pendapatan', 'Suppliers>Cost changes>Margin report', '#/alerts', c => c.owner && can('view_reports') && can('view_costs')),
   fn('branding', 'settings', 'Branding and logo', 'Penjenamaan dan logo', 'logo|brand colour|brand color|company name|business name|letterhead|header', 'logo|warna jenama|nama syarikat|nama perniagaan|kepala surat', 'Admin>Settings>Branding', '#/settings/business', isOwner),
   fn('set-language', 'settings', 'Change the language', 'Tukar bahasa', 'language|english|malay|bahasa|chinese|tamil|translate|switch language', 'bahasa|inggeris|melayu|cina|tamil|terjemah|tukar bahasa', 'Admin>Settings>General>Language', '#/settings/general', isOwner),
-  fn('set-theme', 'settings', 'Dark or light theme', 'Tema gelap atau cerah', 'dark mode|dark theme|light mode|appearance|night|colour scheme', 'mod gelap|tema gelap|mod cerah|penampilan|malam', 'Admin>Settings>General>Appearance', '#/settings/general', isOwner),
   fn('business-details', 'settings', 'Business details for quotes', 'Butiran perniagaan untuk sebut harga', 'ssm|sst|tax|address|bank details|company registration|quote pdf', 'ssm|sst|cukai|alamat|butiran bank|pendaftaran syarikat|pdf sebut harga', 'Admin>Settings>Business', '#/settings/business', isOwner),
   fn('margin-floor', 'settings', 'Margin floor', 'Lantai margin', 'minimum margin|thin quotes|profit|flag low margin|margin guard', 'margin minimum|sebut harga nipis|untung|margin rendah', 'Admin>Settings>Quotes>Margin floor', '#/settings/quotes', isOwner),
-  fn('theme', 'moon', 'Switch dark / light theme', 'Tukar tema gelap / cerah', 'dark mode|light mode|night|appearance|colours|colors|display', 'mod gelap|mod cerah|malam|rupa|warna|paparan', 'Header>Dark theme', '', undefined, 'theme'),
   fn('password', 'key', 'Change password', 'Tukar kata laluan', 'password|reset password|security|credentials|login', 'kata laluan|tetap semula kata laluan|keselamatan|log masuk', 'Account>Change password', '#/account', c => c.signedIn),
   fn('signout', 'logout', 'Sign out', 'Log keluar', 'log out|logout|exit|leave|switch user', 'log out|keluar|tukar pengguna', 'Account menu>Sign out', '', c => c.signedIn, 'signout'),
 

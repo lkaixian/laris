@@ -112,7 +112,7 @@ export function Table({ label, head, rows }: { label: string; head: string[]; ro
 function WonLost() {
   const s = useFetch<{ summary: { category: Cat; won: number; lost: number; won_value: string; lost_value: string }[]; quotes: { id: string; doc_no: string; customer: string | null; won: boolean; category: Cat | null }[] }>('/insights/outcomes')
   const toast = useToast()
-  const set = (id: string, category: string) => void api('PUT', `/documents/${id}/outcome-reason`, { category }).then(s.reload).catch(e => toast(msg(e)))
+  const set = (id: string, category: string) => void api('PUT', `/documents/${id}/outcome-reason`, { category }).then(s.reload).catch(e => toast.error(msg(e)))
   return (
     <section className="card mb-4 grid gap-3" aria-label={t(S.wl)}>
       <h2 className="text-lg font-semibold">{t(S.wl)}</h2>

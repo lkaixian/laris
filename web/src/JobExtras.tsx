@@ -24,7 +24,7 @@ export function JobComments({ jobId }: { jobId: string }) {
     <section className="card mb-4 grid gap-2" aria-label={t(S.comments)}>
       <h2 className="text-lg font-semibold">{t(S.comments)}</h2>
       <Async s={s} empty={false}><ul className="grid gap-2 text-sm">{s.data?.map(c => <li key={c.id}><span className="font-semibold">{c.by}</span> <span className="text-muted">{new Date(c.created_at).toLocaleString(locale())}</span><p className="whitespace-pre-wrap">{c.body}</p></li>)}</ul></Async>
-      {can('manage_contacts') && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void api('POST', `/jobs/${jobId}/comments`, { body }).then(() => { setBody(''); s.reload() }).catch(x => toast(msg(x))) }}>
+      {can('manage_contacts') && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void api('POST', `/jobs/${jobId}/comments`, { body }).then(() => { setBody(''); s.reload() }).catch(x => toast.error(msg(x))) }}>
         <input className="input min-w-0 flex-1" required maxLength={1000} aria-label={t(S.write)} placeholder={t(S.write)} value={body} onChange={e => setBody(e.target.value)} />
         <button type="submit" className="btn">{t(S.add)}</button>
       </form>}
@@ -67,9 +67,9 @@ export function DeliveryProof({ jobId, orders }: { jobId: string; orders: { id: 
     <section className="card mb-4 grid gap-2" aria-label={t(P.h)}>
       <h2 className="text-lg font-semibold">{t(P.h)}</h2>
       {orders.map(o => <label key={o.id} className="grid gap-1 text-sm"><span>{t(P.photo).replace('{0}', o.doc_no)}</span>
-        <input type="file" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(o.id, f).catch(x => toast(msg(x))) }} /></label>)}
+        <input type="file" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(o.id, f).catch(x => toast.error(msg(x))) }} /></label>)}
       <ul className="grid gap-1 text-sm">{s.data?.map(p => <li key={p.id} className="flex flex-wrap items-center gap-2"><span>{p.doc_no} · {new Date(p.created_at).toLocaleString(locale())}</span>
-        <button type="button" className="btn btn-sm" onClick={() => void download(`/delivery-proofs/${p.id}/photo`, `${p.doc_no}.jpg`).catch(x => toast(msg(x)))}>{t(P.view)}</button>
+        <button type="button" className="btn btn-sm" onClick={() => void download(`/delivery-proofs/${p.id}/photo`, `${p.doc_no}.jpg`).catch(x => toast.error(msg(x)))}>{t(P.view)}</button>
         {p.lat && <a className="link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`}>{t(P.map)}</a>}</li>)}</ul>
     </section>
   )
@@ -91,7 +91,7 @@ export function JobReturns({ jobId }: { jobId: string }) {
   const [reason, setReason] = useState('')
   const may = can('manage_contacts')
   if (MOCK) return null
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(x => toast(msg(x)))
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(x => toast.error(msg(x)))
   return (
     <section className="card mb-4 grid gap-2" aria-label={t(R.h)}>
       <h2 className="text-lg font-semibold">{t(R.h)}</h2>

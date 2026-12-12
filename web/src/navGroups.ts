@@ -1,7 +1,7 @@
 // Which menu groups are folded. Pure, so it can be tested on its own (navGroups.test.ts); Shell.tsx keeps the state and saves it on this device.
 // Only the everyday groups (Work and Sales) start open: the rest open with one tap, so a new owner sees a short menu.
 export const NAV_GROUPS_KEY = 'laris.nav.groups'
-export const OPEN_BY_DEFAULT = ['Work', 'Sales']
+export const OPEN_BY_DEFAULT = ['Work', 'Sales', 'Money', 'Suppliers', 'Admin', 'Advanced']
 export type Folds = Record<string, boolean>   // group label -> true (open) or false (folded); a group not listed uses the default
 
 export const isOpen = (folds: Folds, label: string): boolean => folds[label] ?? OPEN_BY_DEFAULT.includes(label)

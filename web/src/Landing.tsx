@@ -27,6 +27,7 @@ const S = {
   create: { en: 'Create a business account', ms: 'Cipta akaun perniagaan', zh: '创建企业账户', ta: 'வணிகக் கணக்கை உருவாக்கு' },
   open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS' },
   kicker: { en: 'Customer, business and supplier in one place', ms: 'Pelanggan, perniagaan dan pembekal di satu tempat', zh: '客户、企业与供应商，一站管理', ta: 'வாடிக்கையாளர், வணிகம், விநியோகஸ்தர் ஓரிடத்தில்' },
+  jicFor: { en: 'For Johor SMEs getting ready to sell to JS-SEZ and Singapore buyers', ms: 'Untuk PKS Johor yang bersedia menjual kepada pembeli JS-SEZ dan Singapura', zh: '为准备向柔新经济特区和新加坡买家供货的柔佛中小企业而设', ta: 'JS-SEZ மற்றும் சிங்கப்பூர் வாங்குபவர்களுக்கு விற்கத் தயாராகும் ஜொகூர் சிறு நிறுவனங்களுக்காக' },
   h1: { en: 'Quote from the chat you already use. Price it by rules, not guesses.', ms: 'Beri sebut harga dari sembang yang anda sudah guna. Harga ikut peraturan, bukan agakan.', zh: '在您已经在用的聊天里报价。价格由规则决定，而不是凭猜。' },
   lead: { en: 'A customer asks on WhatsApp or Telegram, by text or voice note. LARIS reads the request, your cost book and margin floor set the price, you approve, and it chases the quotes nobody answered.', ms: 'Pelanggan bertanya di WhatsApp atau Telegram, melalui teks atau nota suara. LARIS membaca permintaan, buku kos dan lantai margin anda menetapkan harga, anda lulus, dan ia mengejar sebut harga yang tidak dijawab.', zh: '客户在 WhatsApp 或 Telegram 上发文字或语音询价。LARIS 读取需求，由您的成本表和最低利润率定价，您审批，并跟进无人回复的报价。' },
   exTag: { en: 'Example enquiry', ms: 'Contoh pertanyaan', zh: '询价示例' },
@@ -267,7 +268,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
       <main id="main" tabIndex={-1} className="outline-none">
         <section className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 md:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center" aria-labelledby="hero-h">
           <div>
-            <p className="text-sm font-semibold text-accent">{t(S.kicker)}</p>
+            <p className="text-sm font-semibold text-accent">{t(S.jicFor)}</p>
             <h1 id="hero-h" className="mt-3 text-3xl font-bold leading-tight md:text-5xl md:leading-[1.1]">{t(S.h1)}</h1>
             <p className="mt-5 max-w-xl text-md text-muted">{t(S.lead)}</p>
             <div className="mt-7 flex flex-wrap gap-3">{primary}</div>

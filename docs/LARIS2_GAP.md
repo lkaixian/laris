@@ -115,5 +115,6 @@ The same list was checked again, line by line, against master. Everything in "Al
 | Quote in SGD through to receipt (owner-typed rate, ringgit stays legal) | Built, tested. Not reviewed by an accountant; MyInvois with a foreign-currency buyer not tried |
 | ESG starter report | Built, tested. Figures are owner-entered and not audited |
 | Synthetic Johor demo data | Built, tested |
+| Readiness check inside the Telegram bot, no account (`/ready`, `/siap`, a button on `/start`) | Built, tested with Telegram faked. Ten questions scored by fixed rules, three gaps with a next step, stored anonymously (`chat_readiness_checks`), owner-only summary `GET /api/jssez/chat-checks/summary`. Not tried on the real Telegram API or a phone. English and Malay only. In-progress answers are lost if the server restarts. The summary has no screen yet. The sign-up link carries `?src=chatcheck`, but nothing reads it yet, so the web readiness page cannot compare self-assessed with record-based |
 | Deploy and live check | Owner: `docs/jic/deploy-checklist.md`. Nothing here has run on the live server |
 | WhatsApp | Not connected: needs a Meta Business account and number |

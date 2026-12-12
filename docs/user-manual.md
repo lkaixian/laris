@@ -257,6 +257,28 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 1. Open **Settings** and the **Business** tab, then choose a PNG, JPEG or WebP **Logo** up to 10 MB.
 2. LARIS shrinks it in your browser (longest side 512 pixels) so the saved logo stays under 200 KB. Select **Save**.
 
+## Chapter 7: The JS-SEZ readiness check in Telegram
+
+Firms that sell, or want to sell, to big buyers in the Johor-Singapore Special Economic Zone can check how ready they are from the chat app, with no account.
+
+### 7.1 Run the check (anyone who messages your bot)
+
+1. Send **/ready** (English) or **/siap** (Bahasa Malaysia) to the bot, or tap **Check JS-SEZ readiness** on the keyboard that **/start** shows. The language of the command is the language of the whole check.
+2. If this chat has not seen your privacy notice yet, the bot sends it first.
+3. Answer ten questions with the buttons **Yes**, **No** and **Not sure**. Each question says in one line why buyers ask it. A message that is not one of the buttons gets the same question again.
+4. Last, an optional question: the district. Tap **Skip** to leave it out.
+5. The bot replies with the score out of 10 (only Yes counts), the three most important gaps with one next step each, and a link to sign up for LARIS. This is a self-check, not a certification.
+
+Send **/forget** at any time to throw the unfinished answers away. An unfinished check also disappears after 30 minutes, or if the server restarts.
+
+### 7.2 What is kept
+
+Only a finished check is stored: the language, the answers, the score, the district if given, and which business and bot it came through. No name, phone number or Telegram id is stored with it, and the answers are not kept as chat messages.
+
+### 7.3 See the totals (owner)
+
+The owner can read the totals from the API: `GET /api/jssez/chat-checks/summary` gives the number of checks, the average score, the share of "No" for each question, and counts and averages by district and by month. It never shows one person's answers. There is no screen for it yet.
+
 ## Appendix: Limits
 
 | Feature | Limit |
@@ -266,6 +288,7 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 | Audit log download | At most 1,000 entries per file; the PDF is a plain table |
 | Jobs made by hand | No quote, PDF or accept link; the amount is typed |
 | Languages | Every page is in English, Malay, Chinese and Tamil; server messages, AI answers and customer data stay English; not reviewed by native speakers |
+| Readiness check in Telegram | English and Malay only; a Chinese or Tamil bot gets English; works on Telegram, not WhatsApp; no screen for the totals yet |
 | Glass Home tiles | Blur needs a recent browser; older ones show plain tiles |
 
 

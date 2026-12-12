@@ -223,3 +223,20 @@ def chat_checks_summary(ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {"count": n, "avg_score": None if avg is None else float(avg), "no_share_pct": no,
                        "by_district": group("coalesce(district, 'skipped')"),
                        "by_month": sorted(group("to_char(created_at at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM')"), key=lambda x: x["key"])})
+
+
+@r.get("/jssez/financing-pack", dependencies=[need("FINPACK")])
+def financing_pack(format: Literal["pdf", "json"] = "pdf", lang: Literal["en", "ms", "zh", "ta"] = "en", ctx: Ctx = Depends(write_ctx)):
+    """Owner only. The business's own figures laid out for a lender or programme officer (src/finpack.py). Every download is recorded in the activity log."""
+    from .. import finpack
+    from .accounting import INVOICES
+    from .receivables import open_invoices
+    require_owner(ctx)
+    today = pipeline.today_my()
+    first = finpack._month_starts(today)[0]
+    d = finpack.gather(ctx.conn, ctx.tenant_id, today, ctx.conn.execute(INVOICES, (ctx.tenant_id, first, today)).fetchall(), open_invoices(ctx.conn, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"financing pack downloaded ({format})")
+    if format == "json":
+        return reply(ctx, d)
+    org = ctx.conn.execute("select logo_data_url, chop_data_url, letterhead_data_url from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    return Response(finpack.pdf(d, org, lang), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="financing-pack.pdf"'})

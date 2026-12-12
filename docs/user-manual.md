@@ -318,6 +318,11 @@ Open **Government** in the menu (owner only).
 - **SST worksheet.** Choose your SST cycle once (January-February or February-March). Pick a period to see taxable sales by rate, SST charged, sales without SST, credit notes taken off, and the SST to declare; open any line to see its invoices. Download CSV or PDF. LARIS does not file anything: key the figures into MySST yourself and check with your tax agent. The layout of the official form is marked TO VERIFY. You get an email 7 days before each filing deadline.
 - **Not connected:** SSM direct, KWSP, PERKESO and MyDigital ID. They cost money or need government approval.
 
+## Chapter 10: ESG records and the financing evidence pack
+
+- **ESG records.** In the ESG starter report, an electricity entry in kWh can use the official Energy Commission grid emission factor (0.740 kg CO2e per kWh, Peninsular Malaysia 2024, provisional). It is offered with its source and used only when you tick "Use this factor". The report lists four SEDG Basic items as answered or empty (the guide's item codes read TO VERIFY). The readiness page has an ESG check: electricity entered for at least 3 of the last 12 months and a waste entry.
+- **Financing evidence pack** (when switched on, `JSSEZ_FINPACK=1`). On the Government page, download a PDF with your letterhead and company chop: 12 months of invoiced sales, credit notes and money received, money owed by age, on-time delivery, complete paperwork, SST and e-invoice status (with the LHDN check date), the readiness score and its weekly trend, and a one-line ESG summary. Funding schemes are listed for information only; check eligibility with the provider. Nothing is audited.
+
 ## Appendix: Limits
 
 | Feature | Limit |

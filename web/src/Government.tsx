@@ -1,6 +1,8 @@
 import { Async, PageHeader, useFetch } from './ui'
 import { GOV, locale, t, useLang } from './i18n'
 import { SstWorksheet } from './SstWorksheet'
+import { FinancingPack } from './FinancingPack'
+import { useFlags } from './flags'
 
 // The "Government" page (GET /api/gov/status): every official connection in one list, in plain words. Read-only; no AI.
 interface Status { myinvois: { state: 'not_connected' | 'sandbox' | 'connected' }; tin_verified_on: string | null; sst: { registered: boolean; last_prepared: string | null }
@@ -10,6 +12,7 @@ const WHY = [GOV.stSsm, GOV.stKwsp, GOV.stPerkeso, GOV.stMyid]
 
 export function GovernmentView() {
   useLang()
+  const flags = useFlags()
   const s = useFetch<Status>('/gov/status')
   const d = s.data
   const rows = d ? [
@@ -27,5 +30,5 @@ export function GovernmentView() {
       <details className="mt-2 text-sm"><summary className="cursor-pointer font-medium">{t(GOV.stOff)}</summary>
         <p className="mt-1 text-muted">{t(GOV.stOffWhy)}</p><ul className="mt-1 grid list-disc gap-1 pl-5">{WHY.map(w => <li key={w.en}>{t(w)}</li>)}</ul></details>
     </section>}</Async>
-    <SstWorksheet /></div>
+    <SstWorksheet />{flags.finpack && <FinancingPack />}</div>
 }

@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import auth, db, pipeline, readiness
+from . import chat_check
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 
@@ -184,3 +185,19 @@ def public_profile(token: str, request: Request):
                "median_minutes": f["median_minutes"], "quotes": f["quotes"], "on_time": f["on_time"], "dated": f["dated"], "days": readiness.DAYS,
                "currencies": [t["currency"]] + (["SGD"] if f["fx_currency"] == "SGD" and f["fx_rate"] and t["currency"] != "SGD" else []),
                "email": t["issuer_email"], "phone": t["issuer_phone"]})
+
+
+@r.get("/jssez/chat-checks/summary")
+def chat_checks_summary(ctx: Ctx = Depends(read_ctx)):
+    """Owner only. What the anonymous Telegram readiness checks of this business add up to: counts, averages and shares, never one check's answers."""
+    require_owner(ctx)
+    q = ctx.conn.execute
+    n, avg = q("select count(*) n, round(avg(score), 1) a from chat_readiness_checks where tenant_id=%s", (ctx.tenant_id,)).fetchone().values()
+    no = {k: None for k in chat_check.KEYS}
+    if n:
+        no = {k: round(100 * x["c"] / n) for k in chat_check.KEYS for x in [q("select count(*) filter (where answers->>%s = 'no') c from chat_readiness_checks where tenant_id=%s", (k, ctx.tenant_id)).fetchone()]}
+    group = lambda by: [{"key": x["k"], "count": x["n"], "avg_score": float(x["a"])} for x in q(
+        f"""select {by} k, count(*) n, round(avg(score), 1) a from chat_readiness_checks where tenant_id=%s group by 1 order by n desc, k""", (ctx.tenant_id,)).fetchall()]
+    return reply(ctx, {"count": n, "avg_score": None if avg is None else float(avg), "no_share_pct": no,
+                       "by_district": group("coalesce(district, 'skipped')"),
+                       "by_month": sorted(group("to_char(created_at at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM')"), key=lambda x: x["key"])})

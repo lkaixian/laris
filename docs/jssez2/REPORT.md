@@ -11,7 +11,7 @@
 | Extra demo seeding (chat checks per district, opportunities) | Stopped | The cohort demo (10 SMEs, 12 weeks) already exists; the video posts one need live |
 
 ## Tests (before → after)
-See `GATES.md` for the full output.
+1623 passed / 1 failed / 2 skipped → 1672 passed / 1 failed (same pre-existing scheduler test) / 2 skipped. Details in `GATES.md`.
 
 ## Reviewer findings
 Financing pack (1 finding): ESG window was 365 days instead of the 12 calendar months: **fixed**. Observations: `Cache-Control: no-store` **added**; fonts re-registered per request and no throttle: **accepted** (owner-only, self-inflicted load).

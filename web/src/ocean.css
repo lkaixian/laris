@@ -418,7 +418,16 @@ main#main.max-w-md { max-width: 32rem !important; margin-inline: auto !important
 /* top bar: round tools, then avatar with name and role */
 .tool { position: relative; display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; color: #fff; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .tool:hover { transform: translateY(-2px); }
-.tool-ai { background: conic-gradient(from 210deg, #1fb8e3, #8b7bff, #ff8fb1, #ffc56b, #1fb8e3); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35); }
+.tool-quote { width: auto; display: inline-flex; gap: 9px; padding: 0 20px 0 15px; overflow: hidden; isolation: isolate; white-space: nowrap; font-size: 14px; font-weight: 600; background: linear-gradient(135deg, #0d6bd1, #1fb8e3);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 12px 22px -14px rgb(10 74 160 / 0.95); }
+.tool-quote::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.4) 50%, transparent 65%) -150% 0 / 60% 100% no-repeat; animation: tq-sweep 5s 1.5s ease-in-out infinite; }
+.tool-quote svg { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tool-quote:hover svg { transform: translate(2px, -2px) rotate(-6deg); }
+.tool-quote:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5), 0 16px 26px -14px rgb(10 74 160); }
+.tool-quote:focus-visible { outline: 3px solid #7fd8ff; outline-offset: 2px; }
+@keyframes tq-sweep { 0%, 60% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+@media (max-width: 1180px) { .tool-quote { width: 46px; padding: 0; justify-content: center; } .tool-quote .tool-label { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tool-quote::after { animation: none; } .tool-quote svg { transition: none; } }
 .tool-bell { background: #fff; color: #121417; box-shadow: 0 7px 17px -8px rgb(0 0 0 / 0.4); }
 .tool-bell i { position: absolute; top: 12px; right: 13px; width: 9px; height: 9px; border-radius: 50%; background: #1fb8e3; border: 1.6px solid #fff; }
 header.glass-pane .btn.size-11 { width: 46px; height: 46px; min-width: 46px; min-height: 46px; border-radius: 50%; }
@@ -440,7 +449,7 @@ header.glass-pane .btn.size-11 { width: 46px; height: 46px; min-width: 46px; min
 /* warnings and notices sit inside the panel as rounded cards, not as a strip across the page */
 #main > [role="alert"], #main > [role="status"], #main > [role="region"] { border-radius: 16px; margin-bottom: 17px; border: 0; }
 /* phone top bar fits one line: Ask stays in the menu, background choice stays in Settings */
-@media (max-width: 767px) { header.glass-pane .tool-ai, header.glass-pane button[aria-haspopup="dialog"] { display: none; } }
+@media (max-width: 767px) { header.glass-pane .tool-quote, header.glass-pane button[aria-haspopup="dialog"] { display: none; } }
 @media (max-width: 767px) {
   header.glass-pane > div { flex-wrap: nowrap; column-gap: 6px; }
   header.glass-pane button[aria-controls="user-panel"] { padding: 0; gap: 0; }

@@ -5,6 +5,7 @@
 
 mod api;
 mod i18n;
+mod keys;
 mod screens;
 mod settings;
 mod theme;
@@ -92,6 +93,8 @@ struct Prefs {
     sidebar: bool,
     dev: bool,
     compact: bool,
+    /// Changed keyboard shortcuts, as keys::save writes them.
+    keys: String,
 }
 
 impl Prefs {
@@ -105,19 +108,21 @@ impl Prefs {
             sidebar: get("sidebar=") != Some("off"),
             dev: get("dev=") == Some("on"),
             compact: get("compact=") == Some("on"),
+            keys: get("keys=").unwrap_or("").to_string(),
         }
     }
 
     fn text(&self) -> String {
         let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
         format!(
-            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\n",
+            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\n",
             if self.malay { "ms" } else { "en" },
             self.theme.key(),
             self.zoom,
             if self.sidebar { "on" } else { "off" },
             if self.dev { "on" } else { "off" },
-            if self.compact { "on" } else { "off" }
+            if self.compact { "on" } else { "off" },
+            self.keys
         )
     }
 }
@@ -128,7 +133,7 @@ fn load_prefs() -> Prefs {
 
 fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact() };
+    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save() };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(path, p.text());
@@ -556,17 +561,12 @@ impl Session {
     fn ui(&mut self, ui: &mut egui::Ui, sidebar: bool) -> Option<Cmd> {
         let ctx = ui.ctx().clone();
         let mut cmd = None;
-        // shortcuts, as in VS Code: the longer combination is looked at first
-        let (cmd_palette, quick, toggle, refresh, prefs_key) = ctx.input_mut(|i| {
-            use egui::{Key, KeyboardShortcut as K, Modifiers as M};
-            (
-                i.consume_shortcut(&K::new(M::COMMAND | M::SHIFT, Key::P)),
-                i.consume_shortcut(&K::new(M::COMMAND, Key::P)),
-                i.consume_shortcut(&K::new(M::COMMAND, Key::B)),
-                i.consume_shortcut(&K::new(M::NONE, Key::F5)) | i.consume_shortcut(&K::new(M::COMMAND, Key::R)),
-                i.consume_shortcut(&K::new(M::COMMAND, Key::Comma)),
-            )
-        });
+        // the person's shortcuts; those with more modifiers are looked at first, or Ctrl+P would take Ctrl+Shift+P
+        let mut order = keys::ACTIONS.map(|a| (a.0, keys::get(a.0)));
+        order.sort_by_key(|(_, k)| std::cmp::Reverse(u8::from(k.modifiers.command || k.modifiers.ctrl) + u8::from(k.modifiers.alt) + u8::from(k.modifiers.shift)));
+        let hit: Vec<keys::Act> = ctx.input_mut(|i| order.iter().filter(|(_, k)| i.consume_shortcut(k)).map(|(a, _)| *a).collect());
+        let [cmd_palette, quick, toggle, refresh, prefs_key] =
+            [keys::Act::Commands, keys::Act::Find, keys::Act::Menu, keys::Act::Refresh, keys::Act::Settings].map(|a| hit.contains(&a));
         if cmd_palette || quick {
             self.palette = Some(Palette { query: String::new(), sel: 0, commands: cmd_palette });
         }
@@ -1105,6 +1105,9 @@ struct App {
     logo: Option<egui::TextureHandle>,
     settings: Option<settings::Tab>,
     confirm_reset: bool,
+    /// The shortcut waiting for a new key combination, and why the last one was refused.
+    capture: Option<keys::Act>,
+    key_note: String,
 }
 
 impl App {
@@ -1113,6 +1116,7 @@ impl App {
         i18n::set_malay(prefs.malay);
         theme::set_dev(prefs.dev);
         theme::set_compact_quiet(prefs.compact);
+        keys::load(&prefs.keys);
         theme::set(ctx, prefs.theme);
         let logo = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")).ok().map(|i| ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([i.width as usize, i.height as usize], &i.rgba), Default::default()));
         ctx.set_zoom_factor(prefs.zoom);
@@ -1124,6 +1128,8 @@ impl App {
             logo,
             settings: None,
             confirm_reset: false,
+            capture: None,
+            key_note: String::new(),
             login: Login::default(),
             sessions: Vec::new(),
             active: 0,
@@ -1252,7 +1258,7 @@ impl App {
             ui.label(egui::RichText::new("LARIS").font(style::bold(21.0)));
             if signed_in && !self.adding {
                 ui.add_space(24.0);
-                if style::search_pill(ui, t(("Find anything (Ctrl+P)", "Cari apa sahaja (Ctrl+P)")), 280.0) {
+                if style::search_pill(ui, &format!("{} ({})", t(("Find anything", "Cari apa sahaja")), keys::text(keys::Act::Find)), 280.0) {
                     self.settings = None;
                     if let Some(s) = self.sessions.get_mut(self.active) {
                         s.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
@@ -1260,7 +1266,7 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if style::round_button(ui, style::Icon::Gear, t(("Settings (Ctrl+,)", "Tetapan (Ctrl+,)"))) {
+                if style::round_button(ui, style::Icon::Gear, &format!("{} ({})", t(("Settings", "Tetapan")), keys::text(keys::Act::Settings))) {
                     // signed in: the Settings home; before that only this computer has any
                     match self.sessions.get_mut(self.active) {
                         Some(s) if !self.adding && self.settings.is_none() => s.open_hub(),
@@ -1421,9 +1427,9 @@ mod tests {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true };
+        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+K".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new() });
     }
 
     #[test]
@@ -1613,7 +1619,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "login"] {
+        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login"] {
             let ctx_me = me.clone();
             let client = client.clone();
             let mut app: Option<(App, bool)> = None;
@@ -1648,8 +1654,8 @@ mod tests {
                         }
                         a.sessions.push(Box::new(s));
                     }
-                    if name == "device" {
-                        a.settings = Some(settings::Tab::General);
+                    if name == "device" || name == "keyboard" {
+                        a.settings = Some(if name == "device" { settings::Tab::General } else { settings::Tab::Keyboard });
                     }
                     (a, true)
                 });

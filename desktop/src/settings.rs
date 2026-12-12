@@ -5,14 +5,16 @@ use super::*;
 pub enum Tab {
     General,
     Appearance,
+    Keyboard,
     Accounts,
     Updates,
     Advanced,
 }
 
-const TABS: [(Tab, (&str, &str)); 5] = [
+const TABS: [(Tab, (&str, &str)); 6] = [
     (Tab::General, ("General", "Umum")),
     (Tab::Appearance, ("Appearance", "Penampilan")),
+    (Tab::Keyboard, ("Keyboard", "Papan kekunci")),
     (Tab::Accounts, ("Accounts", "Akaun")),
     (Tab::Updates, ("Updates", "Kemas kini")),
     (Tab::Advanced, ("Advanced", "Lanjutan")),
@@ -72,7 +74,7 @@ impl App {
                         });
                         ui.weak(t(("Chinese and Tamil are on the web app; this app draws text with its own engine that cannot shape them yet.", "Cina dan Tamil ada di aplikasi web; aplikasi ini belum boleh memaparkannya.")));
                         section(ui, t(("Layout", "Susun atur")));
-                        if ui.checkbox(&mut self.sidebar, t(("Show the menu (Ctrl+B)", "Tunjuk menu (Ctrl+B)"))).changed() {
+                        if ui.checkbox(&mut self.sidebar, format!("{} ({})", t(("Show the menu", "Tunjuk menu")), keys::text(keys::Act::Menu))).changed() {
                             save = true;
                         }
                         section(ui, t(("Help", "Bantuan")));
@@ -87,21 +89,9 @@ impl App {
                         section(ui, t(("Server", "Pelayan")));
                         ui.label(&self.server);
                         ui.weak(t(("Change it on the sign-in screen. https is required except for localhost.", "Tukar di skrin log masuk. https diperlukan kecuali localhost.")));
-                        section(ui, t(("Keyboard shortcuts", "Pintasan papan kekunci")));
-                        egui::Grid::new("keys").num_columns(2).spacing([24.0, 4.0]).show(ui, |ui| {
-                            for (k, d) in [
-                                ("Ctrl+P", t(("Go to any screen", "Pergi ke mana-mana skrin"))),
-                                ("Ctrl+Shift+P", t(("Commands", "Arahan"))),
-                                ("Ctrl+B", t(("Show or hide the menu", "Tunjuk atau sembunyi menu"))),
-                                ("Ctrl+,", t(("Settings", "Tetapan"))),
-                                ("F5 / Ctrl+R", t(("Refresh", "Muat semula"))),
-                                ("Ctrl + / -", t(("Zoom", "Zum"))),
-                            ] {
-                                ui.monospace(k);
-                                ui.label(d);
-                                ui.end_row();
-                            }
-                        });
+                    }
+                    Tab::Keyboard => {
+                        save |= self.keyboard_page(ui);
                     }
                     Tab::Appearance => {
                         section(ui, t(("Colour theme", "Tema warna")));
@@ -219,7 +209,7 @@ impl App {
                                 ctx.copy_text(file.clone());
                             }
                         });
-                        ui.weak(t(("Holds language, server, theme, zoom and side bar. No passwords or business data.", "Mengandungi bahasa, pelayan, tema, zum dan bar sisi. Tiada kata laluan atau data perniagaan.")));
+                        ui.weak(t(("Holds language, server, theme, zoom, side bar and shortcuts. No passwords or business data.", "Mengandungi bahasa, pelayan, tema, zum dan bar sisi. Tiada kata laluan atau data perniagaan.")));
                         ui.add_space(6.0);
                         if self.confirm_reset {
                             ui.horizontal(|ui| {
@@ -235,6 +225,7 @@ impl App {
                                     theme::set_dev(false);
                                     ctx.set_zoom_factor(p.zoom);
                                     self.sidebar = true;
+                                    keys::reset_all();
                                     self.confirm_reset = false;
                                 }
                                 if ui.button(t(("Cancel", "Batal"))).clicked() {
@@ -282,10 +273,95 @@ impl App {
                 }
             });
         });
+        if tab != Tab::Keyboard {
+            self.capture = None;
+        }
         self.settings = if self.settings.is_some() { Some(tab) } else { None };
         if save {
             save_prefs(&ctx, &self.server, self.sidebar);
         }
+    }
+
+    /// Every shortcut with its keys. Returns true when something changed and should be saved.
+    fn keyboard_page(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut save = false;
+        // while waiting, the next key press becomes the shortcut; Escape gives up
+        if let Some(act) = self.capture {
+            let pressed = ui.input_mut(|i| {
+                let found = i.events.iter().find_map(|e| match e {
+                    egui::Event::Key { key, pressed: true, modifiers, .. } => Some(egui::KeyboardShortcut::new(*modifiers, *key)),
+                    // egui reports Ctrl+C, X and V as these instead of as key presses
+                    egui::Event::Copy => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::C)),
+                    egui::Event::Cut => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::X)),
+                    egui::Event::Paste(_) => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V)),
+                    _ => None,
+                });
+                if found.is_some() {
+                    i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)));
+                }
+                found
+            });
+            match pressed {
+                Some(k) if k.logical_key == egui::Key::Escape => {
+                    self.capture = None;
+                    self.key_note.clear();
+                }
+                Some(k) => match keys::set(act, k) {
+                    Ok(()) => {
+                        self.capture = None;
+                        self.key_note.clear();
+                        save = true;
+                    }
+                    Err(keys::Refused::NeedsCtrl) => self.key_note = t(("Hold Ctrl or Alt with the key, or use F1 to F12.", "Tekan Ctrl atau Alt bersama kekunci, atau guna F1 hingga F12.")).into(),
+                    Err(keys::Refused::Reserved) => self.key_note = t(("Those keys already copy, paste, undo, select all or zoom.", "Kekunci itu sudah digunakan untuk salin, tampal, buat asal, pilih semua atau zum.")).into(),
+                    Err(keys::Refused::Taken(other)) => {
+                        let name = keys::ACTIONS.iter().find(|a| a.0 == other).map_or("", |a| t(a.2));
+                        self.key_note = format!("{} \"{name}\".", t(("Those keys are already used by", "Kekunci itu sudah digunakan oleh")));
+                    }
+                },
+                None => {}
+            }
+        }
+        ui.add_space(8.0);
+        ui.weak(t(("Click a shortcut, then press the new keys. Escape cancels.", "Klik pintasan, kemudian tekan kekunci baharu. Escape untuk batal.")));
+        ui.add_space(6.0);
+        style::card(ui, |ui| {
+            egui::Grid::new("keys").num_columns(3).spacing([24.0, 10.0]).show(ui, |ui| {
+                for (act, _, what, _) in keys::ACTIONS {
+                    ui.label(t(what));
+                    let waiting = self.capture == Some(act);
+                    let shown = if waiting { t(("Press the new keys...", "Tekan kekunci baharu...")).to_string() } else { keys::text(act) };
+                    if ui.add(egui::Button::selectable(waiting, shown).frame_when_inactive(true).min_size(egui::vec2(200.0, 34.0))).clicked() {
+                        self.capture = Some(act);
+                        self.key_note.clear();
+                    }
+                    if ui.add_enabled(!keys::is_default(act), egui::Button::new(t(("Reset", "Set semula")))).clicked() {
+                        self.capture = None;
+                        match keys::reset(act) {
+                            Ok(()) => {
+                                self.key_note.clear();
+                                save = true;
+                            }
+                            Err(_) => self.key_note = t(("Another action uses the default keys. Change that one first, or reset all.", "Tindakan lain menggunakan kekunci asal. Tukar dahulu, atau set semula semua.")).into(),
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+        if !self.key_note.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &self.key_note);
+        }
+        ui.add_space(6.0);
+        if ui.button(t(("Reset all to default", "Set semula semua ke asal"))).clicked() {
+            keys::reset_all();
+            self.capture = None;
+            self.key_note.clear();
+            save = true;
+        }
+        ui.add_space(8.0);
+        ui.weak(t(("Zoom stays on Ctrl with + and -, and Ctrl+0.", "Zum kekal pada Ctrl dengan + dan -, serta Ctrl+0.")));
+        save
     }
 
     pub fn about_window(&mut self, ctx: &egui::Context) {

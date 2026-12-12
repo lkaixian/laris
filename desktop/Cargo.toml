@@ -10,6 +10,10 @@ rfd = "0.18.0"
 serde_json = "1.0.157"
 ureq = { version = "3.6.0", default-features = false, features = ["native-tls"] }
 
+# renders screens to PNG to look at them: cargo test shots -- --ignored
+[dev-dependencies]
+egui_kittest = { version = "0.38.0", features = ["wgpu", "snapshot"] }
+
 [profile.release]
 lto = true
 strip = true

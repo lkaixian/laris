@@ -50,7 +50,7 @@ impl App {
                 ui.add_space(8.0);
                 ui.strong(t(("SETTINGS", "TETAPAN")));
                 for (id, name) in TABS {
-                    if ui.selectable_label(tab == id, t(name)).clicked() {
+                    if ui.add(egui::Button::selectable(tab == id, t(name)).right_text("").min_size(egui::vec2(170.0, 34.0))).clicked() {
                         tab = id;
                     }
                 }
@@ -72,7 +72,7 @@ impl App {
                         });
                         ui.weak(t(("Chinese and Tamil are on the web app; this app draws text with its own engine that cannot shape them yet.", "Cina dan Tamil ada di aplikasi web; aplikasi ini belum boleh memaparkannya.")));
                         section(ui, t(("Layout", "Susun atur")));
-                        if ui.checkbox(&mut self.sidebar, t(("Show the side bar (Ctrl+B)", "Tunjuk bar sisi (Ctrl+B)"))).changed() {
+                        if ui.checkbox(&mut self.sidebar, t(("Show the menu (Ctrl+B)", "Tunjuk menu (Ctrl+B)"))).changed() {
                             save = true;
                         }
                         section(ui, t(("Server", "Pelayan")));
@@ -83,9 +83,8 @@ impl App {
                             for (k, d) in [
                                 ("Ctrl+P", t(("Go to any screen", "Pergi ke mana-mana skrin"))),
                                 ("Ctrl+Shift+P", t(("Commands", "Arahan"))),
-                                ("Ctrl+B", t(("Show or hide the side bar", "Tunjuk atau sembunyi bar sisi"))),
+                                ("Ctrl+B", t(("Show or hide the menu", "Tunjuk atau sembunyi menu"))),
                                 ("Ctrl+,", t(("Settings", "Tetapan"))),
-                                ("Ctrl+W", t(("Close the tab", "Tutup tab"))),
                                 ("F5 / Ctrl+R", t(("Refresh", "Muat semula"))),
                                 ("Ctrl + / -", t(("Zoom", "Zum"))),
                             ] {

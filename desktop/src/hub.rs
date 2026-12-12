@@ -3,13 +3,13 @@ use super::*;
 
 /// (heading, screens) in the order shown. A test keeps every settings screen listed exactly once.
 pub const SECTIONS: &[(i18n::L, &[&str])] = &[
-    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "templates", "field-proposals", "currency", "price-rules", "permits"]),
+    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "quote-rules", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits"]),
     (("Getting paid and tax", "Terima bayaran dan cukai"), &["duitnow", "stripe", "reminders", "einvoice-settings", "einvoices"]),
     (("How customers reach you", "Cara pelanggan menghubungi anda"), &["channels", "telegram", "bot", "web-form", "booking", "shop"]),
     (("Keeping customers", "Mengekalkan pelanggan"), &["auto-followups", "briefing", "review", "loyalty"]),
-    (("People and sign-in", "Orang dan log masuk"), &["account", "team", "invites", "roles", "ip-allowlist"]),
+    (("People and sign-in", "Orang dan log masuk"), &["account", "team", "invites", "roles", "branches", "ip-allowlist"]),
     (("Records and privacy", "Rekod dan privasi"), &["activity", "ai-activity", "privacy", "breaches", "erasure"]),
-    (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "status", "api-keys", "webhooks"]),
+    (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
 ];
 
 pub fn listed(id: &str) -> bool {
@@ -61,5 +61,5 @@ pub fn card(ui: &mut egui::Ui, title: &str, about: &str) -> bool {
     text.append(title, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(17.0), color: ui.visuals().text_color(), ..Default::default() });
     text.append(&format!("\n{about}"), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: ui.visuals().weak_text_color(), ..Default::default() });
     text.wrap.max_width = 262.0;
-    ui.add_sized([290.0, 84.0], egui::Button::new(text).wrap()).clicked()
+    ui.allocate_ui_with_layout(egui::vec2(290.0, 84.0), egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::Button::new(text).wrap().min_size(egui::vec2(290.0, 84.0))).clicked()).inner
 }

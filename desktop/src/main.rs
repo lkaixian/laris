@@ -674,7 +674,7 @@ impl Session {
 
     /// The one menu on the left: every screen in plain words, under a few headings.
     fn menu(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
-        if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(t(("\u{1F50D}  Find a screen (Ctrl+P)", "\u{1F50D}  Cari skrin (Ctrl+P)")))).clicked() {
+        if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(t(("Find a screen (Ctrl+P)", "Cari skrin (Ctrl+P)")))).clicked() {
             self.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
         }
         ui.add_space(6.0);
@@ -684,7 +684,7 @@ impl Session {
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
             let mut item = |ui: &mut egui::Ui, s: &'static Screen| {
                 let on = on_screen && current.id == s.id;
-                if ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(on, t(s.title)).right_text("")).clicked() {
+                if ui.add(egui::Button::selectable(on, t(s.title)).right_text("").min_size(egui::vec2(ui.available_width(), 30.0))).clicked() {
                     events.push(Ev::Go(s.id));
                 }
             };
@@ -703,7 +703,7 @@ impl Session {
                 });
             }
             ui.add_space(8.0);
-            if ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(self.hub || hub::listed(current.id), t(("\u{2699}  Settings", "\u{2699}  Tetapan")))).clicked() {
+            if ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(self.hub || hub::listed(current.id), t(("Settings", "Tetapan")))).clicked() {
                 hub = true;
             }
         });
@@ -715,11 +715,13 @@ impl Session {
     fn main(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
         let s = self.page.screen;
         let mut reload = false;
-        if hub::listed(s.id) && ui.button(t(("\u{2B05}  All settings", "\u{2B05}  Semua tetapan"))).clicked() {
+        if hub::listed(s.id) && ui.button(t(("< All settings", "< Semua tetapan"))).clicked() {
             self.hub = true;
             return;
         }
-        ui.heading(t(s.title));
+        if s.id != "home" {
+            ui.heading(t(s.title));
+        }
         if let Some(hint) = i18n::hint(s.id) {
             ui.weak(hint);
         }
@@ -1002,7 +1004,7 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
 
 /// The things people open the app to do: (screen, what it is, one line about it).
 const TASKS: &[(&str, i18n::L, i18n::L)] = &[
-    ("enquiries", ("Answer a customer", "Jawab pelanggan"), ("New messages asking for a price", "Mesej baharu yang bertanya harga")),
+    ("inbox", ("Answer a customer", "Jawab pelanggan"), ("New messages asking for a price", "Mesej baharu yang bertanya harga")),
     ("tracker", ("See my quotes", "Lihat sebut harga"), ("Check, approve and send them", "Semak, luluskan dan hantar")),
     ("jobs", ("Today's jobs", "Kerja hari ini"), ("What to make and deliver", "Apa yang perlu dibuat dan dihantar")),
     ("receivables", ("Who owes me", "Siapa berhutang"), ("Unpaid bills and reminders", "Bil belum dibayar dan peringatan")),
@@ -1020,7 +1022,8 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
             let mut text = egui::text::LayoutJob::default();
             text.append(t(*title), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(19.0), color: ui.visuals().text_color(), ..Default::default() });
             text.append(&format!("\n{}", t(*about)), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: ui.visuals().weak_text_color(), ..Default::default() });
-            if ui.add_sized([280.0, 78.0], egui::Button::new(text)).clicked() {
+            let tile = ui.allocate_ui_with_layout(egui::vec2(280.0, 78.0), egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::Button::new(text).min_size(egui::vec2(280.0, 78.0))).clicked());
+            if tile.inner {
                 events.push(Ev::Go(s.id));
             }
         }
@@ -1045,7 +1048,7 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
         ui.label(t(("Nothing is waiting. Well done.", "Tiada yang menunggu. Syabas.")));
     }
     for (n, title, go) in due {
-        if ui.add_sized([360.0, 34.0], egui::Button::new(format!("{n}  {}", t(*title))).right_text("\u{27A1}")).clicked() {
+        if ui.add_sized([360.0, 34.0], egui::Button::new(format!("{n}  {}", t(*title))).right_text(">")).clicked() {
             events.push(Ev::Go(go));
         }
     }
@@ -1569,6 +1572,67 @@ mod tests {
         for s in SCREENS.iter().filter(|s| s.group >= 3) {
             assert_eq!(hub::SECTIONS.iter().flat_map(|x| x.1).filter(|id| **id == s.id).count(), 1, "{}", s.id);
             assert!(i18n::hint(s.id).is_some(), "{}", s.id);
+        }
+    }
+
+    /// Pictures of the main screens with made-up data, written to $LARIS_SHOTS. Nothing is sent: port 9 is closed.
+    #[test]
+    #[ignore]
+    fn shots() {
+        let dir = std::path::PathBuf::from(std::env::var("LARIS_SHOTS").unwrap_or_else(|_| "target/shots".into()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut client = Client::new("http://127.0.0.1:9".into());
+        client.set_token("test");
+        let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).chain(["record_payments", "issue_delivery", "export_documents"]).collect();
+        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}});
+        let docs = json!([{"id": "1", "doc_no": "QT-2026-0041", "party": "Syarikat Bina Jaya", "status": "approved", "total": "1250.00", "updated_at": "2026-12-11T09:00:00+08:00"},
+            {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
+        let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
+            {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
+        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "login"] {
+            let ctx_me = me.clone();
+            let client = client.clone();
+            let mut app: Option<(App, bool)> = None;
+            let (docs, customers) = (docs.clone(), customers.clone());
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+                let ctx = ui.ctx().clone();
+                let (a, _) = app.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    let mut a = App::new(&ctx);
+                    i18n::set_malay(false);
+                    theme::set_compact(&ctx, false);
+                    theme::set(&ctx, theme::Theme::Light);
+                    ctx.set_zoom_factor(1.0);
+                    if name != "login" {
+                        let mut s = Session::new(&ctx, client.clone(), ctx_me.clone());
+                        match name {
+                            "home" => s.page.list = ready(json!({"needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "recent_documents": docs.clone(), "customer_replies": []})),
+                            "customers" | "tracker" | "settings" | "form" => {
+                                let id = if name == "tracker" { "tracker" } else if name == "settings" { "settings" } else { "customers" };
+                                s.go(&ctx, screen(id).id);
+                                let rows = if id == "tracker" { docs.clone() } else { customers.clone() };
+                                let key = s.page.screen.rows;
+                                s.page.list = ready(match key { "." => json!({"name": "Kedai Cetak Maju", "address": "12 Jalan Industri, Johor Bahru", "ssm_no": "202601000001", "quote_valid_days": 14, "sst_rate": "0"}), "" => rows, k => json!({ k: rows }) });
+                                if name == "form" {
+                                    if let Some(action) = s.page.screen.top.first() {
+                                        s.form = Some(Form::open(&ctx, &client, Click { action, row: Value::Null, parent: Value::Null }));
+                                    }
+                                }
+                            }
+                            "hub" => s.open_hub(),
+                            _ => {}
+                        }
+                        a.sessions.push(Box::new(s));
+                    }
+                    if name == "device" {
+                        a.settings = Some(settings::Tab::General);
+                    }
+                    (a, true)
+                });
+                eframe::App::ui(a, ui, &mut eframe::Frame::_new_kittest());
+            });
+            h.run_steps(4);
+            h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
         }
     }
 

@@ -36,9 +36,12 @@ The `desktop` GitHub Actions workflow tests and builds on every change and uploa
 
 - Customer and supplier pages: quote acceptance, delivery signing, order tracking, customer account, shop, booking page, supplier portal, public enquiry form
 - Sign-up, password reset, accepting an invitation, plans and licence checkout, issuing licences
-- Camera features (photographing items and documents, marking or masking photos, barcode scanning, delivery proof photos). Choosing an existing image file does work for catalog photos, price requests and supplier documents
-- Viewing photos (catalog, price requests, stage and delivery photos), QR images (the DuitNow payload is shown as text)
-- 3D print (STL) quoting, document layout editor, price rules and customer price list editing (shown read only), discount limits, catalog price tiers
-- Creating supplier contracts, the supplier buy-compare helper, revising quote lines and quote options, bank statement import, reading payment slips and receipts, price list import, setup wizard, tour, in-app help
-- Whatever was added to the web app after this version
+- Live camera use (barcode scanning, photographing inside the app, masking photos). Choosing an existing picture file works for logo, chop, letterhead, delivery photos, payment slips, catalog photos, price requests and supplier documents
+- Viewing photos, QR images (the DuitNow payload is shown as text)
+- Document layout editor, price rules and customer price list editing (shown read only), catalog price tiers, approval amount levels, revising quote lines and quote options
+- Creating supplier contracts, the supplier buy-compare helper, price list import, setup wizard, tour, in-app help
 - Chinese and Tamil
+
+## Look at the screens
+
+`cargo test shots -- --ignored` draws the main screens with made-up data to `target/shots/*.png` (or the folder in `LARIS_SHOTS`).

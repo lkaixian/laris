@@ -257,7 +257,11 @@ pub fn build(
                 v => parts.push((f.key.into(), None, plain(&v).into_bytes())),
             }
         } else {
-            json.insert(f.key.into(), v);
+            match f.key.split_once('.') {
+                // "limits.id" sends {"limits": {the row's id: value}}
+                Some((outer, of)) => json.insert(outer.into(), Value::Object(Map::from_iter([(plain(&row[of]), v)]))),
+                None => json.insert(f.key.into(), v),
+            };
         }
     }
     if a.method == "FILE" || a.method == "GET" {
@@ -623,6 +627,20 @@ pub enum FormResult {
     Done(Reply),
 }
 
+/// `data:image/...;base64,` for a picture the person chose; the server checks the real type.
+fn data_url(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mime = if bytes.starts_with(b"\x89PNG") { "png" } else if bytes.starts_with(b"RIFF") { "webp" } else { "jpeg" };
+    let mut s = format!("data:image/{mime};base64,");
+    for c in bytes.chunks(3) {
+        let n = c.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..4 {
+            s.push(if i <= c.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    s
+}
+
 fn key_now() -> String {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     format!("desktop-{nanos:x}")
@@ -691,7 +709,24 @@ impl Form {
                 }
             }
         }
-        match build(self.action, &self.fields, &self.values, &self.original, &files, &self.row, &self.parent) {
+        // a chosen picture travels inside the request as a data URL; an unchanged one is already in that form
+        let mut values = self.values.clone();
+        for (f, v) in self.fields.iter().zip(&mut values) {
+            if f.kind == "image" && !v.is_empty() && !v.starts_with("data:") {
+                match std::fs::read(v.as_str()) {
+                    Ok(bytes) if bytes.len() <= 2 * 1024 * 1024 => *v = data_url(&bytes),
+                    Ok(_) => {
+                        self.error = t(("Choose a picture under 2 MB.", "Pilih gambar bawah 2 MB.")).into();
+                        return;
+                    }
+                    Err(e) => {
+                        self.error = e.to_string();
+                        return;
+                    }
+                }
+            }
+        }
+        match build(self.action, &self.fields, &values, &self.original, &files, &self.row, &self.parent) {
             Ok((path, body)) => {
                 self.error.clear();
                 let method = if self.action.method == "FILE" { "GET" } else { self.action.method };
@@ -818,6 +853,22 @@ impl Form {
                         ui.selectable_value(value, v.clone(), text);
                     }
                 });
+            } else if f.kind == "image" {
+                ui.horizontal(|ui| {
+                    if ui.button(t(("Choose picture...", "Pilih gambar..."))).clicked() {
+                        if let Some(p) = rfd::FileDialog::new().add_filter("PNG, JPEG, WebP", &["png", "jpg", "jpeg", "webp"]).pick_file() {
+                            *value = p.display().to_string();
+                        }
+                    }
+                    if !value.is_empty() && ui.button(t(("Remove", "Buang"))).clicked() {
+                        value.clear();
+                    }
+                });
+                ui.weak(match value.as_str() {
+                    "" => t(("No picture", "Tiada gambar")),
+                    v if v.starts_with("data:") => t(("A picture is saved", "Gambar sudah disimpan")),
+                    v => v,
+                });
             } else if f.kind == "file" {
                 ui.horizontal(|ui| {
                     if ui.button(t(("Choose file...", "Pilih fail..."))).clicked() {
@@ -921,6 +972,12 @@ mod tests {
         assert_eq!(path, "/api/x/1?format=pdf&q=a%20b");
         let a = action("POST", "reason*", false);
         assert!(build(&a, &parse_fields(a.fields), &[String::new()], &[String::new()], &[None], &row, &Value::Null).is_err());
+    }
+
+    #[test]
+    fn pictures_become_data_urls() {
+        assert_eq!(data_url(b"\x89PNG!"), "data:image/png;base64,iVBORyE=");
+        assert_eq!(data_url(b"abc"), "data:image/jpeg;base64,YWJj");
     }
 
     #[test]

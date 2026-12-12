@@ -44,6 +44,23 @@ def test_daily_briefing_is_off_by_default_and_sent_once_a_day(env, monkeypatch):
     err(e.c.get("/api/settings/briefing", headers=e.S), 403, "owner_only")
 
 
+def test_the_owner_picks_the_briefing_lines_and_adds_a_note(env):
+    e = env
+    body = {"enabled": True, "lines": ["late"], "note": "  Call {Ali} first  "}
+    assert e.c.put("/api/settings/briefing", json=body, headers=e.O).status_code == 200
+    r = e.c.get("/api/settings/briefing", headers=e.O).json()
+    assert r["lines"] == ["late"] and r["note"] == "Call {Ali} first"
+    assert r["preview"].splitlines()[1:] == ["Call {Ali} first", "Jobs overdue: 0"]
+    # an older client sends only the switch: the choice stays
+    assert e.c.put("/api/settings/briefing", json={"enabled": False}, headers=e.O).status_code == 200
+    assert e.c.get("/api/settings/briefing", headers=e.O).json()["lines"] == ["late"]
+    assert e.c.put("/api/settings/briefing", json={"enabled": True, "lines": ["profit"]}, headers=e.O).status_code == 422
+    # clearing everything: no counts and no note
+    assert e.c.put("/api/settings/briefing", json={"enabled": True, "lines": None, "note": None}, headers=e.O).status_code == 200
+    r = e.c.get("/api/settings/briefing", headers=e.O).json()
+    assert r["lines"] == [] and r["note"] == "" and len(r["preview"].splitlines()) == 1
+
+
 def test_followups_send_themselves_only_when_on_and_within_the_limits(env, monkeypatch):
     from test_api import seed_quote
     e = env

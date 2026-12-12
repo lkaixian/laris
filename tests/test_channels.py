@@ -162,4 +162,4 @@ def test_telegram_set_commands_registers_the_menu():
         seen.append((req.url.path, json.loads(req.content)))
         return httpx.Response(200, json={"ok": True, "result": True})
     telegram.set_commands(client=httpx.Client(transport=httpx.MockTransport(h)), token="1:T")
-    assert seen[0][0].endswith("/setMyCommands") and {c["command"] for c in seen[0][1]["commands"]} == {"start", "help", "catalog"}
+    assert seen[0][0].endswith("/setMyCommands") and {c["command"] for c in seen[0][1]["commands"]} == {"start", "help", "ready", "siap", "catalog"}

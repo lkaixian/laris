@@ -27,8 +27,8 @@ from ..errors import ApiError
 from ..tabular import sniff
 from ..templates import load_template
 from ..vision import VisionError
-from . import listings, privacy
-from .bot_text import HELP, NO_ROW, SORRY, SORRYS, T, VOICE_SORRY, Reply, _lang, bot_settings, dpo_line, notice_text  # noqa: F401  (re-exported)
+from . import chat_check, listings, privacy
+from .bot_text import CHECK, HELP, NO_ROW, SORRY, SORRYS, T, VOICE_SORRY, Reply, _lang, bot_settings, dpo_line, notice_text  # noqa: F401  (re-exported)
 from .deps import JR, hit, throttle
 
 log = logging.getLogger("laris")
@@ -42,6 +42,7 @@ CATALOG = re.compile(r"\s*/?catalog\b", re.I)
 HELP_CMD = re.compile(r"\s*/(start|help)(@\w+)?\s*$", re.I)
 RIGHTS_CMD = re.compile(r"\s*/(privacy|mydata|forget)(@\w+)?\s*$", re.I)  # a customer's PDPA commands
 RIGHTS_LIMIT = 5  # rights commands per (business, sender) per 10 minutes
+CHECK_LIMIT = 40  # JS-SEZ readiness check messages per (business, sender) per 10 minutes: 12 make one check, no model call
 YES = re.compile(r"\s*(yes|y|ya|ok|okay|setuju|agree)[.!]?\s*$", re.I)  # the reply that agrees to the notice when the owner requires it
 
 
@@ -78,6 +79,9 @@ def _rights(conn, tid, pid, m, cfg, digits):
         m.notice = notice
     if not cmd:
         return None
+    dropped = chat_check.drop(tid, m) if cmd == "forget" else None  # before the limit: a stop always discards the answers
+    if dropped:
+        lang = dropped
     if _limited(f"rights:{tid}:{m.channel}:{digits}", RIGHTS_LIMIT):
         log.warning("inbound from %s rate-limited (rights command)", _h(digits))
         return ""  # nothing to send, and the message is not an enquiry
@@ -90,7 +94,7 @@ def _rights(conn, tid, pid, m, cfg, digits):
     if conn.execute("""insert into data_requests(tenant_id, party_id, kind, channel) values (%s, %s, 'erase', %s)
                        on conflict do nothing returning id""", (tid, pid, m.channel)).fetchone() is not None:  # one pending request at a time
         conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:webhook','parties',%s,'erase requested in chat')", (tid, pid))
-    return T[lang]["forget"]  # nothing is erased here: the owner decides
+    return T[lang]["forget"] + (" " + CHECK[lang]["dropped"] if dropped else "")  # nothing is erased here: the owner decides
 
 
 def _closed(cfg, lang) -> str:
@@ -269,8 +273,9 @@ def _handle(conn, s, m):
     if m.text and not m.media_kind and (cmd := HELP_CMD.match(m.text)):  # /start and /help: no record, no model call
         start, lang = cmd.group(1).lower() == "start", _lang(cfg, None)
         out = Reply(cfg["welcome" if start else "help"] or T[lang]["welcome" if start else "help"])
-        if start and cfg["quick_replies"]:  # a tap on a button sends its label as text: no callback handling
-            out.markup = {"keyboard": [[{"text": q}] for q in cfg["quick_replies"]], "resize_keyboard": True, "is_persistent": True}
+        if start and m.channel == "telegram":  # a tap on a button sends its label as text: no callback handling. The last button starts the readiness check
+            out.markup = {"keyboard": [[{"text": q}] for q in cfg["quick_replies"]] + [[{"text": CHECK["ms" if lang == "ms" else "en"]["button"]}]],
+                          "resize_keyboard": True, "is_persistent": True}
         return out
     args = {"ch": m.channel, "d": digits, "s": m.sender, "scope": tid}  # from here every lookup is this business only
     u = conn.execute(STAFF_Q + " limit 1", args).fetchone()
@@ -285,7 +290,7 @@ def _handle(conn, s, m):
             return None
     elif p and p["role"] == "contractor":  # contacts we record, not people who order
         return None
-    elif _limited(digits):
+    elif _limited(f"chk:{tid}:{digits}", CHECK_LIMIT) if m.channel == "telegram" and chat_check.wants(tid, m) else _limited(digits):
         log.warning("inbound from %s rate-limited", _h(digits))
         return None
     if lic.configured() and lic.status(conn, tid)["read_only"]:
@@ -297,6 +302,8 @@ def _handle(conn, s, m):
     if m.channel == "telegram" and m.username and p["role"] == "customer" and p["id"]:
         conn.execute("update parties set tg_username=%s where id=%s and tg_username is distinct from %s", (m.username, p["id"], m.username))
     if p["role"] == "customer" and (out := _rights(conn, tid, p["id"], m, cfg, digits)) is not None:  # never staff or suppliers
+        return out
+    if m.channel == "telegram" and (out := chat_check.step(conn, tid, m)) is not None:  # after the consent notice; anyone may run it
         return out
     if p["role"] == "supplier":
         if actor is None and (send := pipeline.rfq_send_for(conn, p["id"], m.reply_to, m.media_kind)) and send["tenant_id"] == tid:
@@ -586,7 +593,7 @@ async def tg_business(bot_key: str, request: Request):
         raise ApiError(404, "not_found", "not found")
     _tg_check(request, tgbots.decrypt(bot["secret_enc"]))
     if m := await _tg_update(request):
-        m.tenant_id, m.to = bot["tenant_id"], tgbots.decrypt(bot["token_enc"])
+        m.tenant_id, m.to, m.bot_id = bot["tenant_id"], tgbots.decrypt(bot["token_enc"]), bot["bot_id"]
         m.external_id = f"b{bot['bot_id']}:{m.external_id}"  # another bot's chat with the same person reuses chat and message numbers
         await _tg_run(request, m, m.to, lambda: _process(request.app.state.svc, [m]), await run_in_threadpool(_reactions, m))
     return JR({"ok": True})

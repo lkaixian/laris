@@ -27,4 +27,5 @@ class InboundMessage:
     to: str | None = None  # the business number it arrived on (WhatsApp phone_number_id); Telegram: the bot token it arrived on (None = the env bot)
     tenant_id: object = None  # set by a business's own Telegram bot (and the helper bot, once the sender is linked): the one business it may be for
     username: str | None = None  # Telegram @username of the sender, when they have one
+    bot_id: int | None = None  # a business's own Telegram bot (its public bot id); None = the LARIS bot or WhatsApp
     reply_to: str | None = None  # provider id of the message this replies to: WhatsApp wamid, or Telegram "chat:message_id"

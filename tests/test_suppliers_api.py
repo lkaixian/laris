@@ -288,6 +288,11 @@ def test_johor_demo_is_johor_only_signage_and_loads_once(env):
     assert len(prods) == 5 and any("Acrylic" in n for n in prods) and not any("oil" in n.lower() or "chicken" in n.lower() for n in prods)
     states = e.sql("select distinct state from supplier_profiles sp join parties p on p.id = sp.supplier_id where p.name like 'SAMPLE%%Johor%%' or p.name like %s", ("%(synthetic)",))
     assert [s["state"] for s in states] == ["Johor"]
-    assert e.sql("select count(*) n from parties where role='customer' and address like '%%Johor'")[0]["n"] == 6
+    assert e.sql("select count(*) n from parties where role='customer' and address like '%%Johor'")[0]["n"] == 8
+    assert not e.sql("select name from parties where name not like %s and role = 'customer' and contact like '+60-000-4%%'", ("%(synthetic)",))
+    rep = e.c.get("/api/insights/readiness", headers=e.O).json()
+    by = {x["key"]: x for x in rep["checks"]}
+    assert by["on_time"]["data"]["pct"] == 92 and by["chain"]["data"]["pct"] == 83 and by["quote_speed"]["data"]["quotes"] >= 12
+    assert rep["score"] == 100
     best = e.sql("select count(*) n from supplier_offers")[0]["n"]
     assert best == 14

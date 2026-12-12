@@ -1,13 +1,83 @@
--- SYNTHETIC DEMO DATA, Johor only: the suppliers and customers a Johor signage shop would really deal with (for the Johor visitor-services demo).
+-- SYNTHETIC DEMO DATA, Johor only: a Pasir Gudang fabrication and signage shop getting ready to supply Singapore and JS-SEZ buyers.
 -- Every company is invented; prices are placeholders. Creates a function only; nothing runs until seed_johor_demo(tenant) is called
 -- (owner button "Load Johor demo", POST /api/suppliers-demo?set=johor). Uses seed_offer() from suppliers_seed.sql.
 -- It plants a few awkward cases on purpose: cheapest below its minimum order, cheapest too slow, an expired quote, a delivery fee that flips the order,
 -- a quantity tier that changes the winner, and a blocked supplier.
+-- Twelve finished orders, their paperwork, and one SGD and one ringgit quote, so the readiness page has real numbers. Loads once, and only into a
+-- business still named as a synthetic sample: it never writes into real books. Prices here are invented history, not the rules engine's.
+CREATE OR REPLACE FUNCTION seed_johor_history(t uuid) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  u uuid; sg uuid; dc uuid; hw uuid; party uuid; enq uuid; q uuid; j uuid; pay uuid; i int; amt numeric(14,2); sent timestamptz; due date; lines jsonb;
+  today date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM tenants WHERE id=t AND name LIKE 'SAMPLE %(synthetic)') THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM documents WHERE tenant_id=t AND doc_no='DEMO-QT-SGD') THEN RETURN; END IF;
+  SELECT id INTO u FROM users WHERE tenant_id=t AND role='owner' LIMIT 1;
+  IF u IS NULL THEN RETURN; END IF;
+
+  INSERT INTO parties(tenant_id,role,name,contact,address) VALUES
+    (t,'customer','SAMPLE Northbridge Facilities Pte Ltd (synthetic)','+60-000-4000001','1 Sample Way, Singapore') RETURNING id INTO sg;
+  INSERT INTO parties(tenant_id,role,name,contact,address) VALUES
+    (t,'customer','SAMPLE Sedenak Data Hall Contractors Sdn Bhd (synthetic)','+60-000-4000002','Sedenak Tech Park, 81000 Kulai, Johor') RETURNING id INTO dc;
+  INSERT INTO parties(tenant_id,role,name,contact,address) VALUES
+    (t,'customer','SAMPLE Senibong Marine Fittings (synthetic)','+60-000-4000003','Taman Senibong, 81750 Masai, Johor') RETURNING id INTO hw;
+
+  FOR i IN 1..12 LOOP
+    party := (ARRAY[sg, dc, hw])[1 + i % 3];
+    amt := 800 + i * 175;
+    sent := now() - make_interval(days => i * 6 + 10);
+    due := (sent at time zone 'Asia/Kuala_Lumpur')::date + 10;
+    INSERT INTO enquiries(tenant_id,party_id,channel,status,created_at) VALUES (t,party,'web','quoted',sent - make_interval(hours => 2 + i % 5)) RETURNING id INTO enq;
+    INSERT INTO documents(tenant_id,direction,kind,party_id,doc_no,status,enquiry_id,approved_by,approved_at,sent_at,created_at)
+      VALUES (t,'out','quotation',party,'DEMO-QT-'||lpad(i::text,2,'0'),'accepted',enq,u,sent,sent,sent) RETURNING id INTO q;
+    INSERT INTO document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,price_override_reason)
+      VALUES (q,1,'Fabricated brackets and site signage (synthetic)',1,'lot',amt,'owner_override','synthetic demo history');
+    -- one order in twelve is late, so the on-time figure is a real one
+    INSERT INTO jobs(tenant_id,quote_id,status,due_on,done_at,order_total,created_at)
+      VALUES (t,q,'done',due,sent + make_interval(days => CASE WHEN i = 4 THEN 13 ELSE 9 END),amt,sent) RETURNING id INTO j;
+    lines := jsonb_build_array(jsonb_build_object('no',1,'description','Fabricated brackets and site signage (synthetic)','qty','1','uom','lot',
+                               'unit_price',amt::text,'discount_pct',null,'tax_rate',null,'is_header',false,'amount',amt::text));
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,layout_snapshot,issued_by)
+      VALUES (t,j,'delivery_order','DEMO-DO-'||i,lines,amt,amt,'{}',u);
+    CONTINUE WHEN i > 10;  -- the two oldest are still missing their invoice and receipt
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,extra,layout_snapshot,issued_by)
+      VALUES (t,j,'invoice','DEMO-INV-'||i,lines,amt,amt,jsonb_build_object('deposit_paid','0','balance_due',amt::text),'{}',u);
+    INSERT INTO payments(tenant_id,job_id,amount,method,paid_on,purpose,recorded_by,idempotency_key)
+      VALUES (t,j,amt,'transfer',least(due + 3, today),'balance',u,'demo-payment-'||i) RETURNING id INTO pay;
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,extra,layout_snapshot,issued_by,payment_id)
+      VALUES (t,j,'receipt','DEMO-RC-'||i,lines,amt,amt,jsonb_build_object('balance','0'),'{}',u,pay);
+  END LOOP;
+
+  -- two quotes to act on: a ringgit draft, and an SGD quote already sent to the Singapore buyer (rate typed, synthetic)
+  INSERT INTO documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until) VALUES (t,'out','quotation',dc,'DEMO-QT-MYR','draft',today + 30) RETURNING id INTO q;
+  INSERT INTO document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,price_override_reason)
+    VALUES (q,1,'Cable tray brackets, powder coated (synthetic)',200,'pc',14.50,'owner_override','synthetic demo history');
+  INSERT INTO documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,approved_by,approved_at,sent_at,fx_currency,fx_rate,fx_on)
+    VALUES (t,'out','quotation',sg,'DEMO-QT-SGD','sent',today + 30,u,now(),now(),'SGD',3.3,today) RETURNING id INTO q;
+  INSERT INTO document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,price_override_reason)
+    VALUES (q,1,'Wayfinding signage set, installed (synthetic)',1,'lot',4950,'owner_override','synthetic demo history');
+
+  INSERT INTO waste_log(tenant_id,wasted_on,item,qty,uom,reason,created_by) VALUES
+    (t,today - 12,'Acrylic offcuts (synthetic)',6.5,'kg','offcut',u), (t,today - 33,'Vinyl misprint (synthetic)',4,'m','error',u),
+    (t,today - 51,'Aluminium offcuts (synthetic)',3.2,'kg','offcut',u);
+  INSERT INTO esg_entries(tenant_id,month,kind,label,qty,unit,created_by)
+    SELECT t,(date_trunc('month',today) - make_interval(months => m))::date,'electricity','Workshop meter (synthetic)',1850 - m * 60,'kWh',u FROM generate_series(1,3) m;
+
+  INSERT INTO tenant_privacy(tenant_id,dpo_name,dpo_email) VALUES (t,'Demo data officer (synthetic)','privacy@example.invalid') ON CONFLICT (tenant_id) DO NOTHING;
+  UPDATE tenants SET name='SAMPLE Pasir Gudang Fabrication and Signage (synthetic)', display_name=NULL,
+    address='Jalan Sample 2, 81700 Pasir Gudang, Johor', sst_registered=true, sst_no='SYNTHETIC-SST',
+    einvoice_tin='SYNTHETIC001', einvoice_msic='18110', einvoice_state='01', einvoice_postcode='81700', einvoice_city='Pasir Gudang',
+    quote_payment_terms='50% deposit, balance on delivery', fx_currency='SGD', fx_rate=3.3, fx_on=today,
+    buyer_about='Metal brackets, acrylic and aluminium signage and light fabrication for factories and data-centre fit-outs in Johor. All data here is synthetic.'
+    WHERE id=t;
+END $$;
+
 CREATE OR REPLACE FUNCTION seed_johor_demo(t uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
   s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid; s6 uuid; s7 uuid;
   acr uuid; vin uuid; led uuid; alu uuid; ban uuid;
 BEGIN
+  PERFORM seed_johor_history(t);
   IF EXISTS (SELECT 1 FROM products WHERE tenant_id=t) THEN RETURN; END IF;
   INSERT INTO supplier_settings(tenant_id) VALUES (t) ON CONFLICT DO NOTHING;
 

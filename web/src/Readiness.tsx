@@ -3,6 +3,7 @@ import { MOCK, api } from './api'
 import { Async, PageHeader, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { LinkCard } from './PortalCards'
+import { EsgCard } from './Esg'
 import { Icon } from './icons'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -89,7 +90,7 @@ export function ReadinessView() {
           })}
         </ul>
       </>}</Async>}
-      {!MOCK && <><About /><LinkCard path="/settings/buyer-link" title={S.profile} hint={S.profileHint} /></>}
+      {!MOCK && <><EsgCard /><About /><LinkCard path="/settings/buyer-link" title={S.profile} hint={S.profileHint} /></>}
     </>
   )
 }

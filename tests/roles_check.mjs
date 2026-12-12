@@ -38,6 +38,7 @@ ok(await n("select count(*)::int c from license_requests")===1 && await n(`selec
 await refuses('a tenant cannot write a licence request into another tenant',`insert into license_requests(tenant_id,email,plan,seats) values ('${b}','x@x.com','pro',1)`);
 ok(await n("select count(*)::int c from invites")===1 && await n(`select count(*)::int c from invites where tenant_id='${b}'`)===0,'a tenant sees only its own invites');
 await refuses('a tenant cannot write a buyer link into another tenant',`insert into buyer_links(tenant_id,token_hash,expires_at) values ('${b}','zz',now()+interval '1 day')`);
+await refuses('a tenant cannot write an ESG entry into another tenant',`insert into esg_entries(tenant_id,month,kind,label,qty,unit) values ('${b}','2026-01-01','electricity','x',1,'kWh')`);
 await refuses('a tenant cannot write an invite into another tenant',`insert into invites(tenant_id,email,role_id,token_sha256) values ('${b}','z@x.com','${br}','zz')`);
 await refuses('an invite cannot carry another tenant role',`insert into invites(tenant_id,email,role_id,token_sha256) values ('${o}','z@x.com','${br}','zz')`);
 ok(await n("select count(*)::int c from jobs")===1 && await n(`select count(*)::int c from jobs where tenant_id='${b}'`)===0,'a tenant sees only its own jobs');

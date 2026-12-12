@@ -1,10 +1,17 @@
 """The supplier profile a business can send to a Singapore or JS-SEZ buyer: one secret, revocable, read-only link. It shows what the owner
 wrote about the business and figures worked out by fixed rules (src/readiness.py). Never costs, margins, customer names or prices.
 The link follows the other public links: only the token's SHA-256 is stored, it expires, one generic 404, rate limited."""
+import csv
+import io
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+from uuid import UUID
+from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import auth, db, pipeline, readiness
@@ -59,6 +66,99 @@ def revoke_link(ctx: Ctx = Depends(write_ctx)):
     if _revoke(ctx):
         audit(ctx, "tenants", ctx.tenant_id, "buyer profile link revoked")
     return reply(ctx, {"ok": True})
+
+
+# ---------- ESG starter report: recorded waste plus what the owner types. A carbon figure is quantity times the owner's own factor: an estimate. ----------
+ESG_DAYS = 365
+
+
+class Entry(BaseModel, extra="forbid"):
+    month: str = Field(pattern=r"^20\d\d-(0[1-9]|1[0-2])$")
+    kind: Literal["electricity", "material"]
+    label: str = Field(min_length=1, max_length=80)
+    qty: Decimal = Field(gt=0, lt=Decimal(10) ** 9, decimal_places=3)
+    unit: str = Field(min_length=1, max_length=12)
+    factor: Decimal | None = Field(None, ge=0, lt=Decimal(10) ** 6, decimal_places=6)
+
+
+def _report(c, tenant_id, today: date) -> dict:
+    since = today - timedelta(days=ESG_DAYS)
+    entries = c.execute("""select id, to_char(month, 'YYYY-MM') as month, kind, label, qty, unit, factor from esg_entries
+                           where tenant_id=%s and month > %s order by month desc, kind, label""", (tenant_id, since)).fetchall()
+    for x in entries:
+        x["estimate_kg"] = None if x["factor"] is None else (x["qty"] * x["factor"]).quantize(Decimal("0.1"), ROUND_HALF_UP)
+    waste = c.execute("""select reason, uom, sum(qty) as qty, count(*) as entries from waste_log where tenant_id=%s and wasted_on > %s
+                         group by reason, uom order by reason, uom""", (tenant_id, since)).fetchall()
+    known = [x["estimate_kg"] for x in entries if x["estimate_kg"] is not None]
+    return {"from": since + timedelta(days=1), "to": today, "entries": entries, "waste": waste,
+            "estimate_kg": sum(known) if known else None, "without_factor": len(entries) - len(known)}
+
+
+@r.get("/esg")
+def esg(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    return reply(ctx, _report(ctx.conn, ctx.tenant_id, pipeline.today_my()))
+
+
+@r.post("/esg")
+def add_entry(body: Entry, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    month = date.fromisoformat(body.month + "-01")
+    if month > pipeline.today_my():
+        raise ApiError(422, "future_date", "That month has not started yet.")
+    x = ctx.conn.execute("""insert into esg_entries(tenant_id,month,kind,label,qty,unit,factor,created_by) values (%s,%s,%s,%s,%s,%s,%s,%s) returning id""",
+                         (ctx.tenant_id, month, body.kind, body.label.strip(), body.qty, body.unit.strip(), body.factor, ctx.user_id)).fetchone()
+    return reply(ctx, {"id": x["id"]}, 201)
+
+
+@r.delete("/esg/{eid}")
+def delete_entry(eid: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("delete from esg_entries where id=%s and tenant_id=%s returning id", (eid, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    return reply(ctx, {"ok": True})
+
+
+def _rows(rep: dict) -> list[list[str]]:
+    rows = [["Section", "Month or reason", "Item", "Quantity", "Unit", "Factor (kg CO2e per unit)", "Carbon estimate (kg CO2e)"]]
+    for x in rep["entries"]:
+        rows.append([x["kind"], x["month"], x["label"], f"{x['qty']:f}", x["unit"], "" if x["factor"] is None else f"{x['factor']:f}",
+                     "" if x["estimate_kg"] is None else f"{x['estimate_kg']:f}"])
+    for w in rep["waste"]:
+        rows.append(["waste", w["reason"], f"{w['entries']} log entries", f"{w['qty']:f}", w["uom"], "", ""])
+    return rows
+
+
+ESG_NOTE = ("Figures are recorded or typed by the business and are not audited. A carbon figure is an estimate: the quantity multiplied by an "
+            "emission factor typed by the business. Rows without a factor have no carbon figure.")
+
+
+@r.get("/esg/export")
+def export(format: Literal["csv", "pdf"] = "csv", ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    rep = _report(ctx.conn, ctx.tenant_id, pipeline.today_my())
+    name = ctx.conn.execute("select coalesce(display_name, name) as n from tenants where id=%s", (ctx.tenant_id,)).fetchone()["n"]
+    title = f"ESG starter report: {name}, {rep['from']} to {rep['to']}"
+    if format == "csv":
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        # a typed label must never run as a formula in a spreadsheet
+        w.writerows([[title], [ESG_NOTE], *[["'" + v if v[:1] in ("=", "+", "-", "@") else v for v in row] for row in _rows(rep)]])
+        data, mime = buf.getvalue().encode("utf-8-sig"), "text/csv"
+    else:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4, landscape
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        s, out = getSampleStyleSheet(), io.BytesIO()
+        cell = lambda v: Paragraph(escape(v), s["BodyText"])
+        t = Table([[cell(v) for v in row] for row in _rows(rep)], repeatRows=1)
+        t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, colors.lightgrey), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        total = "" if rep["estimate_kg"] is None else f"Carbon estimate for rows with a factor: {rep['estimate_kg']:f} kg CO2e."
+        SimpleDocTemplate(out, pagesize=landscape(A4), title=title).build(
+            [Paragraph(escape(title), s["Title"]), t, Spacer(1, 12), Paragraph(total, s["BodyText"]), Paragraph(escape(ESG_NOTE), s["BodyText"])])
+        data, mime = out.getvalue(), "application/pdf"
+    return Response(data, media_type=mime, headers={"Content-Disposition": f'attachment; filename="esg-report.{format}"'})
 
 
 @r.get("/public/profile/{token}")

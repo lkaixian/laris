@@ -12,10 +12,24 @@ CREATE TABLE IF NOT EXISTS buyer_links (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- ESG starter report: electricity and material use the owner types. factor = kg CO2e per unit, also typed by the owner; LARIS ships none.
+CREATE TABLE IF NOT EXISTS esg_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants,
+  month date NOT NULL CHECK (extract(day from month) = 1),
+  kind text NOT NULL CHECK (kind IN ('electricity','material')),
+  label text NOT NULL CHECK (length(label) BETWEEN 1 AND 80),
+  qty numeric(14,3) NOT NULL CHECK (qty > 0),
+  unit text NOT NULL CHECK (length(unit) BETWEEN 1 AND 12),
+  factor numeric(14,6) CHECK (factor >= 0),
+  created_by uuid REFERENCES users,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['buyer_links'] LOOP
+  FOREACH t IN ARRAY ARRAY['buyer_links','esg_entries'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_scope ON %I', t);

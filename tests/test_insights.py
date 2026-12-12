@@ -190,3 +190,17 @@ def test_buyer_profile_link_is_owner_made_revocable_and_shows_no_money_or_custom
     err(e.c.get("/api/public/profile/nope"), 404, "not_found")
     assert e.c.delete("/api/settings/buyer-link", headers=e.O).status_code == 200
     err(e.c.get(f"/api/public/profile/{tok}"), 404, "not_found")
+
+
+def test_esg_report_multiplies_only_the_owners_own_factor_and_exports(env):
+    e = env
+    err(e.c.get("/api/esg", headers=e.S), 403, "owner_only")
+    month = e.sql("select to_char(now() at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM') as m")[0]["m"]
+    post = lambda **kw: e.c.post("/api/esg", json={"month": month, "kind": "electricity", "label": "Meter", "qty": "100", "unit": "kWh", **kw}, headers=e.O)
+    assert post().status_code == 201 and post(label="=HYPERLINK(1)", factor="0.5").status_code == 201
+    r = e.c.get("/api/esg", headers=e.O).json()
+    assert float(r["estimate_kg"]) == 50 and r["without_factor"] == 1
+    assert "'=HYPERLINK(1)" in e.c.get("/api/esg/export?format=csv", headers=e.O).content.decode("utf-8-sig")
+    assert e.c.get("/api/esg/export?format=pdf", headers=e.O).content[:4] == b"%PDF"
+    assert e.c.delete(f"/api/esg/{r['entries'][0]['id']}", headers=e.O).status_code == 200
+    err(e.c.post("/api/esg", json={"month": "2099-01", "kind": "material", "label": "x", "qty": "1", "unit": "kg"}, headers=e.O), 422, "future_date")

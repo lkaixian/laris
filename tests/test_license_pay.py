@@ -57,6 +57,17 @@ def test_paid_checkout_issues_an_offer_once(pay):
     assert status(e)["status"] == "active"
 
 
+def test_pressing_pay_again_reuses_the_request_and_issuing_clears_the_rest(pay):
+    e = pay
+    rid = start(e)
+    assert start(e) == rid  # one request, so one Stripe Idempotency-Key and one payment page
+    for seats in (3, 5):
+        assert e.c.post("/api/license/request", json={"plan": "standard", "seats": seats}, headers=e.O).status_code == 202
+    assert e.sql("select count(*) n from license_requests")[0]["n"] == 2  # the checkout and one typed request
+    assert hook(e, rid).status_code == 200
+    assert e.sql("select note from license_requests where status='issued'") == [{"note": "paid online"}]
+
+
 def test_webhook_refuses_forged_stale_and_unknown(pay):
     e = pay
     rid = start(e)

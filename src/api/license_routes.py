@@ -100,8 +100,12 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
         raise ApiError(422, "email_needed", "Your account needs an email address so we can reply.")
     throttle(f"licreq:{ctx.tenant_id}", 3, 86400, "You can send 3 licence requests a day. We have your earlier ones.")
     org = ctx.conn.execute("select coalesce(display_name, name) n from tenants where id=%s", (ctx.tenant_id,)).fetchone()["n"]
-    rid = ctx.conn.execute("insert into license_requests(tenant_id, requested_by, email, plan, seats, note) values (%s,%s,%s,%s,%s,%s) returning id",
-                           (ctx.tenant_id, ctx.user_id, u["e"], body.plan, body.seats, body.note)).fetchone()["id"]
+    # one waiting request per business: asking again changes it (a checkout row is left alone, its plan is what gets paid for)
+    old = ctx.conn.execute("""update license_requests set requested_by=%s, email=%s, plan=%s, seats=%s, note=%s where id = (select id from license_requests
+                              where tenant_id=%s and status='new' and coalesce(note,'') not in ('checkout started','paid online') order by created_at desc limit 1) returning id""",
+                           (ctx.user_id, u["e"], body.plan, body.seats, body.note, ctx.tenant_id)).fetchone()
+    rid = (old or ctx.conn.execute("insert into license_requests(tenant_id, requested_by, email, plan, seats, note) values (%s,%s,%s,%s,%s,%s) returning id",
+                                   (ctx.tenant_id, ctx.user_id, u["e"], body.plan, body.seats, body.note)).fetchone())["id"]
     audit(ctx, "license_requests", rid, f"license requested: {body.plan} x{body.seats}")
     text = f"Organisation: {org}\nAccount: {u['name']} <{u['e']}>\nPlan: {body.plan}, seats: {body.seats}\nNote: {body.note or '-'}\nRequest id: {rid}"
     if issuer := os.environ.get("LICENSE_ISSUER_EMAIL", "").strip():
@@ -191,6 +195,7 @@ def admin_requests(ctx: Ctx = Depends(read_ctx)):
     with _all_tenants(ctx):
         rows = ctx.conn.execute("""select q.id, coalesce(t.display_name, t.name) org, q.email, q.plan, q.seats, q.note, q.created_at, q.status, q.issued_token
                                    from license_requests q join tenants t on t.id = q.tenant_id where q.status in ('new', 'issued')
+                                   and not (q.status = 'new' and exists (select 1 from license_requests i where i.tenant_id = q.tenant_id and i.status = 'issued' and i.issued_at >= q.created_at))
                                    order by q.created_at desc""").fetchall()
     out = []
     for q in rows:

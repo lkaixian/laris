@@ -58,14 +58,12 @@ def test_parallel_webhook_deliveries_issue_exactly_one_licence(pay):
     assert status(e)["offer"]["plan"] == "standard"
 
 
-def test_two_separate_payments_issue_two_licences(pay):
+def test_pay_pressed_twice_is_one_request_and_one_licence(pay):
     e = pay
-    a, b = start(e), start(e)  # double-clicked Pay online: two pay pages, the owner paid both
-    assert a != b
+    a, b = start(e), start(e)  # double-clicked Pay online: the same request, so Stripe hands back the same pay page
+    assert a == b
     assert hook(e, a).status_code == 200 and hook(e, b).status_code == 200
-    assert issued(e) == 2
-    lids = {r["issued_license_id"] for r in e.sql("select issued_license_id from license_requests where status='issued'")}
-    assert len(lids) == 2  # every licence id is new, so the unique-per-tenant index never collides
+    assert issued(e) == 1
 
 
 def test_webhook_after_the_operator_already_issued_it_changes_nothing(pay):

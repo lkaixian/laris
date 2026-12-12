@@ -36,8 +36,8 @@ def _esc(s) -> str:
     return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def _logo(url):
-    """A reportlab Image from a stored data URL, scaled into LOGO_BOX with its aspect kept, or None. Never raises."""
+def _logo(url, box=LOGO_BOX):
+    """A reportlab Image from a stored data URL, scaled into `box` with its aspect kept, or None. Never raises."""
     m = re.fullmatch(r"data:image/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})", url or "")
     if not m:
         return None
@@ -47,10 +47,10 @@ def _logo(url):
         w, h = im.size
         if not (0 < w * h <= LOGO_MAX_PIXELS):
             return None
-        im.thumbnail((LOGO_BOX[0] * 4, LOGO_BOX[1] * 4))  # plenty for print, keeps the PDF small
+        im.thumbnail((box[0] * 4, box[1] * 4))  # plenty for print, keeps the PDF small
         buf = io.BytesIO()
         im.convert("RGBA").save(buf, "PNG")
-        k = min(LOGO_BOX[0] / w, LOGO_BOX[1] / h)
+        k = min(box[0] / w, box[1] / h)
         return Image(io.BytesIO(buf.getvalue()), width=w * k, height=h * k)
     except Exception as e:  # corrupt, truncated, unsupported: the quote still goes out without it
         log.warning("quote logo skipped: %s", type(e).__name__)
@@ -256,7 +256,8 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         return [Spacer(1, 6 * mm), KeepTogether([*([P(w("good_order"), body, True), Spacer(1, 2 * mm)] if kind == "delivery_order" else []), t, *note])]
 
     def chop():
-        t = Table([[P(w("chop"), small)]], colWidths=[50 * mm], rowHeights=[28 * mm], hAlign="LEFT")
+        img = _logo(i.get("chop_url"), (44 * mm, 24 * mm))
+        t = Table([[img or P(w("chop"), small)]], colWidths=[50 * mm], rowHeights=[28 * mm], hAlign="LEFT")
         t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.5, colors.grey, None, (3, 3)), ("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
         return [Spacer(1, 4 * mm), t]
 
@@ -265,10 +266,17 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
 
     draw = dict(header=header, meta=meta, parties=parties, lines=lines, totals=totals, deposit=deposit, terms=terms, bank=bank,
                 signature=signature, chop=chop, footer=footer)
+    paper = _logo(i.get("letterhead_url"), A4)  # the business's own page: drawn behind everything, and it replaces the header block
+    def behind(canvas, _doc):
+        if paper:
+            paper.drawOn(canvas, (A4[0] - paper.drawWidth) / 2, A4[1] - paper.drawHeight)
+    # ponytail: fixed clear space for the letterhead's head and foot; make the two margins settings if a paper needs other values
+    margins = {"topMargin": 42 * mm, "bottomMargin": 30 * mm} if paper else {}
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, title=f"{doc_layout.title(sp, lang, sst)} {m['doc_no']}", author=i["name"], leftMargin=16 * mm,
-                      rightMargin=16 * mm).build([x for b in sp["blocks"] for x in draw[b]()],
-                                                 canvasmaker=lambda *a, **k: _Numbered(*a, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
+                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] if not (paper and b == "header") for x in draw[b]()],
+                                                            onFirstPage=behind, onLaterPages=behind,
+                                                            canvasmaker=lambda *a, **k: _Numbered(*a, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
     return buf.getvalue()
 
 

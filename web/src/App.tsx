@@ -95,6 +95,7 @@ const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
 const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
 const BriefingCard = lazyNamed(() => import('./Briefing'), 'BriefingCard')
+const PaperImages = lazyNamed(() => import('./PaperImages'), 'PaperImages')
 const CalendarFeed = lazyNamed(() => import('./CalendarFeed'), 'CalendarFeed')
 const WebhooksCard = lazyNamed(() => import('./Webhooks'), 'WebhooksCard')
 const AutoFollowups = lazyNamed(() => import('./AutoFollowups'), 'AutoFollowups')
@@ -385,7 +386,7 @@ function SettingsView({ owner, setDark }: { owner: boolean; setDark: (d: boolean
       </Async>}
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
         <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
-          {tab === 'business' && <><EinvoiceSettings /><PermitsCard /></>}
+          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard /></>}
           {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}
@@ -751,18 +752,18 @@ function AppShell() {
 // (the stored limit is 200 KB). PNG keeps transparency when it already fits.
 const LOGO_MAX = 190 * 1024
 const dataUrlBytes = (u: string) => Math.ceil((u.length - u.indexOf(',') - 1) * 3 / 4)
-export async function shrinkLogo(file: File): Promise<string> {
+export async function shrinkLogo(file: File, side = 512, max = LOGO_MAX): Promise<string> {
   const read = () => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(file) })
   const src = await read()
   const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src })
-  const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight))
-  if (scale === 1 && file.size <= LOGO_MAX) return src
+  const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight))
+  if (scale === 1 && file.size <= max) return src
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale))
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   const png = c.toDataURL('image/png')
-  if (dataUrlBytes(png) <= LOGO_MAX) return png
-  for (const q of [0.92, 0.85, 0.75, 0.6, 0.45]) { const u = c.toDataURL('image/webp', q); if (u.startsWith('data:image/webp') && dataUrlBytes(u) <= LOGO_MAX) return u }
-  for (const q of [0.85, 0.7, 0.5]) { const u = c.toDataURL('image/jpeg', q); if (dataUrlBytes(u) <= LOGO_MAX) return u }
+  if (dataUrlBytes(png) <= max) return png
+  for (const q of [0.92, 0.85, 0.75, 0.6, 0.45]) { const u = c.toDataURL('image/webp', q); if (u.startsWith('data:image/webp') && dataUrlBytes(u) <= max) return u }
+  for (const q of [0.85, 0.7, 0.5]) { const u = c.toDataURL('image/jpeg', q); if (dataUrlBytes(u) <= max) return u }
   throw new Error('too large')
 }

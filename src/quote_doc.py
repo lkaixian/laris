@@ -47,6 +47,7 @@ def compose(org: dict, doc: dict, customer: str, lines: list[dict], party: dict 
             "issuer": {"name": org["name"], "address": org["address"], "ssm_no": org["ssm_no"],
                        "sst_no": org["sst_no"] if org["sst_registered"] else None, "email": org.get("issuer_email"),
                        "phone": org.get("issuer_phone"), "logo_url": org.get("logo_data_url"),
+                       "chop_url": org.get("chop_data_url"), "letterhead_url": org.get("letterhead_data_url"),
                        "brand_color": org.get("brand_color") or DEFAULT_COLOR, "bank_details": org["bank_details"]}}
 
 
@@ -75,7 +76,7 @@ def load(conn, doc_id, convert: bool = False) -> dict:
 def org(conn, tenant_id) -> dict:
     return conn.execute(
         """select coalesce(display_name, name) as name, ssm_no, address, bank_details, sst_registered, sst_no, logo_data_url, brand_color,
-                  issuer_email, issuer_phone, quote_payment_terms, quote_terms_text, currency from tenants where id=%s""", (tenant_id,)).fetchone()
+                  issuer_email, issuer_phone, quote_payment_terms, quote_terms_text, currency, chop_data_url, letterhead_data_url from tenants where id=%s""", (tenant_id,)).fetchone()
 
 
 def costs(conn, doc_id) -> dict:

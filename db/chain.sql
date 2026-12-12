@@ -3,6 +3,8 @@
 -- Selling side only: nothing here holds cost. Row level security FORCE + the audit trigger of transitions.sql on every table.
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS doc_language text NOT NULL DEFAULT 'en' CHECK (doc_language IN ('en','ms','zh','ta'));
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS doc_layouts jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(doc_layouts) = 'object');  -- per-kind overrides, validated by doc_layout.merge before they are saved
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS chop_data_url text;  -- the company chop, printed in the chop box; sniffed and size-capped by the API
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS letterhead_data_url text;  -- a full A4 page printed behind every document
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS proforma_prefix text NOT NULL DEFAULT 'PF' CHECK (proforma_prefix ~ '^[A-Z0-9-]{1,8}$');
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS delivery_order_prefix text NOT NULL DEFAULT 'DO' CHECK (delivery_order_prefix ~ '^[A-Z0-9-]{1,8}$');
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS invoice_prefix text NOT NULL DEFAULT 'INV' CHECK (invoice_prefix ~ '^[A-Z0-9-]{1,8}$');

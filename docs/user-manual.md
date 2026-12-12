@@ -323,6 +323,16 @@ Open **Government** in the menu (owner only).
 - **ESG records.** In the ESG starter report, an electricity entry in kWh can use the official Energy Commission grid emission factor (0.740 kg CO2e per kWh, Peninsular Malaysia 2024, provisional). It is offered with its source and used only when you tick "Use this factor". The report lists four SEDG Basic items as answered or empty (the guide's item codes read TO VERIFY). The readiness page has an ESG check: electricity entered for at least 3 of the last 12 months and a waste entry.
 - **Financing evidence pack** (when switched on, `JSSEZ_FINPACK=1`). On the Government page, download a PDF with your letterhead and company chop: 12 months of invoiced sales, credit notes and money received, money owed by age, on-time delivery, complete paperwork, SST and e-invoice status (with the LHDN check date), the readiness score and its weekly trend, and a one-line ESG summary. Funding schemes are listed for information only; check eligibility with the provider. Nothing is audited.
 
+## Chapter 11: The opportunity board
+
+Needs `JSSEZ_OPPORTUNITIES=1`. Open **Government**, then **Opportunities**.
+1. **Join.** Read the consent line, tick the categories you serve (at least one) and press **Save**. Press **×** to leave on any day.
+2. **When a buyer posts a need** in one of your categories, you get an email (and a Telegram line if you linked the helper bot). It never carries the buyer's name or contact. Up to 20 businesses are told, the best fit first.
+3. **Quote this** opens a normal enquiry with the buyer's text. Quote it as usual. The buyer's email appears only when you send the quote.
+4. The buyer sees your business name, the date you quoted and whether LHDN confirmed your tax number. Never your prices.
+5. **Buyers:** post at `#/opportunities/new`, confirm the email link, keep the private link to read replies and close or fill the posting. The posting ends on its date.
+Limit: the buyer's details are self-declared and not checked by LARIS.
+
 ## Appendix: Limits
 
 | Feature | Limit |

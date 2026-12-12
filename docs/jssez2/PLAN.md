@@ -25,3 +25,6 @@ D. Gap-fill/audit of P1/P2/P4 (items above) -> gate
 1. "Never push" vs standing "always push to laris 2.0".
 2. Branch `jssez-2` vs standing "use laris 2.0 branch".
 3. Mandatory reviewer subagent after every phase (cost).
+
+## Outcome (final)
+Built: A (switches, ESG check, SEDG, factor), B (financing pack), C (opportunity board). Phases 1, 2 and 4 already existed (chat check, TIN verify, cohort). Stopped on purpose: extra demo-data seeding for opportunities (the video posts one live), a Telegram alert for owners who did not link the bot, a buyer-profile auto-attach, CAPTCHA.

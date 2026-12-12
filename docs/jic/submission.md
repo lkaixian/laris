@@ -36,13 +36,16 @@ LARIS is a working web app for quoting and order tracking. For JS-SEZ readiness 
 
 | Need | What LARIS does |
 |---|---|
-| Know what is missing | Readiness page: nine checks against the business's own records, by fixed rules |
+| Know what is missing | Readiness page: ten checks against the business's own records, by fixed rules |
 | Checked with LHDN, not self-declared | The business's tax number and SSM number (and each buyer's) are verified with LHDN MyInvois; readiness counts the e-invoice item only after LHDN confirms. An SST return worksheet is prepared from invoices for the owner to file on MySST |
 | Show a buyer who you are | A profile link: registration, currencies, quote turnaround, on-time delivery. Expires and can be revoked |
 | Quote in SGD | Owner types the rate; quote, accept page, proforma, invoice and receipt show SGD beside the legal ringgit amount |
 | Correct documents | SST fields, quote to delivery order to invoice to receipt, e-invoice details |
 | Delivery record | Tap-to-sign delivery orders; on-time share calculated from jobs |
-| Basic ESG data | Monthly electricity and material entries, waste log, CSV and PDF; carbon only as a labelled estimate from the owner's own factor |
+| Basic ESG data | Monthly electricity and material entries, waste log, CSV and PDF; carbon only as a labelled estimate. The official Peninsular grid factor is offered on tick (marked "provisional, to verify") and the SEDG items are listed with codes still to confirm |
+| Get financing evidence | One PDF of 12 months of sales, receivables, on-time delivery and the readiness trend, with letterhead and chop; funding schemes listed for information only, no eligibility claim (challenge: access to finance) |
+| Find buyers | Opportunity board: a buyer posts a need, opted-in businesses in that category are told, "Quote this" opens an enquiry; the buyer's email is released only when the business sends a quote (challenge: market access) |
+| Run it as a programme | Cohort and partner dashboard: group figures only, minimum group of 3, each owner opts in and can leave (challenge: scaling through partners) |
 
 ## Technology
 - React 19 and TypeScript web app, FastAPI, PostgreSQL with row-level security so one business cannot read another's data.
@@ -56,6 +59,11 @@ LARIS is a working web app for quoting and order tracking. For JS-SEZ readiness 
 - MyInvois is not connected (needs the business's LHDN credentials). WhatsApp is not connected (needs a Meta Business account).
 - The accept signature is simulated, not a legal e-signature.
 - SGD wording has not been reviewed by an accountant. Privacy wording has not been reviewed by a lawyer.
+- Everything involving LHDN (TIN and SSM check, validate rate limit) is tested against a mock only. It needs the business's MyInvois sandbox credentials.
+- The opportunity board and the financing pack are switched off by default (`JSSEZ_OPPORTUNITIES`, `JSSEZ_FINPACK`). They have run only on a local build with synthetic data.
+- The grid factor (0.740 kg CO2e/kWh) and the SEDG codes are from memory and marked "to verify" until checked at the publishers. The funding scheme lines are for information and were not checked with the providers.
+- No real partner organisation has run a cohort. The Telegram check has not been tried against the real Telegram API in this build.
+- Consent texts (cohort, opportunity board) have not been reviewed by a lawyer.
 - All data shown is synthetic.
 
 ## Stakeholders to approach

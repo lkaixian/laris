@@ -2,10 +2,12 @@
 expire and can be revoked, one generic 404, rate limited, small bodies, and only what is the customer's own (never costs, margins,
 internal notes, who is assigned, or anyone else's records)."""
 import logging
+import re
 import secrets
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
+from types import SimpleNamespace
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -15,7 +17,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import auth, db, pipeline
+from .. import auth, db, pipeline, quote_doc, quote_pdf
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
@@ -45,16 +47,16 @@ def _revoke(ctx: Ctx, col: str, rid: UUID) -> int:
     return ctx.conn.execute(f"update customer_links set revoked_at=now() where {col}=%s and tenant_id=%s and revoked_at is null", (rid, ctx.tenant_id)).rowcount
 
 
-def _new_link(ctx: Ctx, col: str, rid: UUID, page: str, entity: str):
+def _new_link(ctx: Ctx, col: str, rid: UUID, page: str, entity: str, documents: bool = False):
     """A new link; the old one stops working. The address is shown once: only its hash is stored. LARIS sends nothing."""
     require_perm(ctx, "manage_contacts")
     _target(ctx, col, rid)
     _revoke(ctx, col, rid)
     tok = secrets.token_urlsafe(24)
     expires = datetime.now(timezone.utc) + timedelta(days=LINK_DAYS)
-    ctx.conn.execute(f"insert into customer_links(tenant_id,{col},token_hash,expires_at,created_by) values (%s,%s,%s,%s,%s)",
-                     (ctx.tenant_id, rid, auth.token_hash(tok), expires, ctx.user_id))
-    audit(ctx, entity, rid, "customer link created")
+    ctx.conn.execute(f"insert into customer_links(tenant_id,{col},token_hash,expires_at,created_by,with_documents) values (%s,%s,%s,%s,%s,%s)",
+                     (ctx.tenant_id, rid, auth.token_hash(tok), expires, ctx.user_id, documents))
+    audit(ctx, entity, rid, "customer link created" + (" (with prices and documents)" if documents else ""))
     return reply(ctx, {"path": f"/#/{page}/{tok}", "expires_at": expires}, 201)
 
 
@@ -72,8 +74,10 @@ def track_link(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
 
 
 @r.post("/jobs/{job_id}/track-link")
-def new_track_link(job_id: UUID, ctx: Ctx = Depends(write_ctx)):
-    return _new_link(ctx, "job_id", job_id, "o", "jobs")
+def new_track_link(job_id: UUID, documents: bool = False, ctx: Ctx = Depends(write_ctx)):
+    if documents:
+        require_perm(ctx, "record_payments")  # it shows money
+    return _new_link(ctx, "job_id", job_id, "o", "jobs", documents)
 
 
 @r.delete("/jobs/{job_id}/track-link")
@@ -87,7 +91,7 @@ def _public(request: Request, token: str, col: str, write: bool = False):
     ip = auth.client_ip(request)
     throttle(f"cust{'w' if write else ''}:{ip}", 20 if write else 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "customer:link", tenant=db.ALL_TENANTS) as c:
-        link = c.execute(f"""select l.id, l.tenant_id, l.{col} as ref, coalesce(t.display_name, t.name) as business
+        link = c.execute(f"""select l.id, l.tenant_id, l.{col} as ref, l.with_documents, coalesce(t.display_name, t.name) as business
                              from customer_links l join tenants t on t.id=l.tenant_id
                              where l.token_hash=%s and l.{col} is not null and l.revoked_at is null and l.expires_at > now()""",
                          (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
@@ -116,7 +120,42 @@ def order_view(c, tenant_id, job_id) -> dict:
 @r.get("/public/order/{token}")
 def public_order(token: str, request: Request):
     with _public(request, token, "job_id") as (c, link):
-        return JR({"business": link["business"], **order_view(c, link["tenant_id"], link["ref"])})
+        out = {"business": link["business"], **order_view(c, link["tenant_id"], link["ref"])}
+        if link["with_documents"]:
+            out.update(order_money(c, link["tenant_id"], link["ref"]))
+        return JR(out)
+
+
+def order_money(c, tenant_id, job_id) -> dict:
+    """Only for a link made with documents: the quote and the issued documents (totals are the customer's own), and what is left to pay."""
+    j = c.execute("""select j.order_total, j.quote_id, d.doc_no as quote_no from jobs j left join documents d on d.id=j.quote_id
+                     where j.id=%s and j.tenant_id=%s""", (job_id, tenant_id)).fetchone()
+    docs = [{"id": j["quote_id"], "kind": "quotation", "doc_no": j["quote_no"], "total": None}] if j["quote_id"] else []
+    docs += c.execute("select id, kind, doc_no, total from deal_docs where job_id=%s and tenant_id=%s and status <> 'void' order by issued_at",
+                      (job_id, tenant_id)).fetchall()
+    paid = c.execute("select coalesce(sum(case when reverses_payment_id is null then amount else -amount end), 0) as p from payments where job_id=%s",
+                     (job_id,)).fetchone()["p"]
+    return {"documents": docs, "balance": None if j["order_total"] is None else j["order_total"] - paid}
+
+
+@r.get("/public/order/{token}/documents/{doc_id}/pdf")
+def public_order_pdf(token: str, doc_id: UUID, request: Request):
+    from .chain import deal_doc_model  # local: chain is a large module this one otherwise does not need
+    with _public(request, token, "job_id") as (c, link):
+        if not link["with_documents"]:
+            raise ApiError(404, "not_found", "This link is not valid.")
+        tid = link["tenant_id"]
+        d = c.execute("select * from deal_docs where id=%s and job_id=%s and tenant_id=%s and status <> 'void'", (doc_id, link["ref"], tid)).fetchone()
+        if d:
+            lang = c.execute("select doc_language from tenants where id=%s", (tid,)).fetchone()["doc_language"]
+            pdf, no = quote_pdf.render(d["kind"], deal_doc_model(SimpleNamespace(conn=c, tenant_id=tid), d), d["layout_snapshot"], lang), d["doc_no"]
+        elif c.execute("select 1 from jobs where id=%s and quote_id=%s and tenant_id=%s", (link["ref"], doc_id, tid)).fetchone():
+            m = quote_doc.load(c, doc_id, convert=True)
+            pdf, no = quote_pdf.render_model(m), m["doc_no"]
+        else:
+            raise ApiError(404, "not_found", "document not found")
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", no or "document")
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})
 
 
 @r.get("/contacts/{pid}/account-link")

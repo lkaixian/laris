@@ -19,6 +19,10 @@ const S = {
   items: { en: 'What you ordered', ms: 'Pesanan anda mengandungi', zh: '订购内容', ta: 'நீங்கள் ஆர்டர் செய்தவை' }, stages: { en: 'Progress', ms: 'Kemajuan', zh: '进度', ta: 'முன்னேற்றம்' },
   deliveries: { en: 'Deliveries', ms: 'Penghantaran', zh: '送货', ta: 'விநியோகங்கள்' }, signed: { en: 'Received', ms: 'Diterima', zh: '已签收', ta: 'பெறப்பட்டது' },
   issued: { en: 'On the way', ms: 'Dalam penghantaran', zh: '配送中', ta: 'வழியில்' },
+  withDocs: { en: 'Also show prices, PDF documents and the balance to pay', ms: 'Turut papar harga, dokumen PDF dan baki bayaran', zh: '同时显示价格、PDF 单据和应付余额', ta: 'விலைகள், PDF ஆவணங்கள், செலுத்த வேண்டிய மீதத்தையும் காட்டு' },
+  docs: { en: 'Documents', ms: 'Dokumen', zh: '单据', ta: 'ஆவணங்கள்' }, balance: { en: 'Balance to pay', ms: 'Baki bayaran', zh: '应付余额', ta: 'செலுத்த வேண்டிய மீதம்' },
+  k_quotation: { en: 'Quotation', ms: 'Sebut harga', zh: '报价单', ta: 'விலைப்புள்ளி' }, k_proforma: { en: 'Proforma', ms: 'Proforma', zh: '形式发票', ta: 'ப்ரோஃபார்மா' }, k_delivery_order: { en: 'Delivery order', ms: 'Order penghantaran', zh: '送货单', ta: 'டெலிவரி ஆர்டர்' },
+  k_invoice: { en: 'Invoice', ms: 'Invois', zh: '发票', ta: 'இன்வாய்ஸ்' }, k_receipt: { en: 'Receipt', ms: 'Resit', zh: '收据', ta: 'ரசீது' }, k_credit_note: { en: 'Credit note', ms: 'Nota kredit', zh: '贷项通知单', ta: 'கிரெடிட் நோட்' },
   trackH: { en: 'Customer tracking link', ms: 'Pautan jejak pelanggan', zh: '客户订单跟踪链接', ta: 'வாடிக்கையாளர் கண்காணிப்பு இணைப்பு' },
   trackHint: { en: 'The customer sees this order, its stages and deliveries, no costs or notes. Copy the link and send it yourself; it is shown once.', ms: 'Pelanggan melihat pesanan ini, peringkat dan penghantarannya, tanpa kos atau nota. Salin pautan dan hantar sendiri; ia dipaparkan sekali sahaja.', zh: '客户可查看此订单、工序和送货情况，看不到成本或备注。请复制链接自行发送；仅显示一次。', ta: 'வாடிக்கையாளர் இந்த ஆர்டர், அதன் நிலைகள், விநியோகங்களைப் பார்ப்பார்; செலவு, குறிப்புகள் தெரியாது. இணைப்பை நகலெடுத்து நீங்களே அனுப்புங்கள்; ஒருமுறை மட்டுமே காட்டப்படும்.' },
   account: { en: 'Your account', ms: 'Akaun anda', zh: '您的账户', ta: 'உங்கள் கணக்கு' }, orders: { en: 'Your orders', ms: 'Pesanan anda', zh: '订单记录', ta: 'உங்கள் ஆர்டர்கள்' },
@@ -90,6 +94,7 @@ interface Order {
   business: string; label: string; status: 'todo' | 'doing' | 'done'; due_on: string | null
   lines: { description: string; qty: string; uom: string }[]; stages: { name: string; status: 'todo' | 'doing' | 'done' }[]
   deliveries: { doc_no: string; status: 'issued' | 'signed'; issued_on: string }[]
+  documents?: { id: string; kind: string; doc_no: string; total: string | null }[]; balance?: string | null
 }
 const day = (d: string) => new Date(d).toLocaleDateString(locale())
 
@@ -107,12 +112,15 @@ export function OrderTrack({ token }: { token: string }) {
           <ul className="grid gap-1 text-sm">{v.lines.map((l, i) => <li key={i}>{l.description}: {Number(l.qty)} {l.uom}</li>)}</ul></section>}
         {v.deliveries.length > 0 && <section className="card grid gap-2" aria-label={t(S.deliveries)}><h2 className="text-lg font-semibold">{t(S.deliveries)}</h2>
           <ul className="grid gap-1 text-sm">{v.deliveries.map(d => <li key={d.doc_no}>{d.doc_no} · {day(d.issued_on)} · {t(S[d.status])}</li>)}</ul></section>}
+        {!!v.documents?.length && <section className="card grid gap-2" aria-label={t(S.docs)}><h2 className="text-lg font-semibold">{t(S.docs)}</h2>
+          <ul className="grid gap-1 text-sm">{v.documents.map(d => <li key={d.id} className="flex flex-wrap justify-between gap-2"><a className="link min-h-11 py-2" href={`/api/public/order/${encodeURIComponent(token)}/documents/${d.id}/pdf`} download>{t(S[`k_${d.kind}` as 'k_invoice'])} {d.doc_no}</a>{d.total != null && <span className="tabular-nums">{rm(d.total)}</span>}</li>)}</ul>
+          {v.balance != null && <p className="text-right font-semibold tabular-nums">{t(S.balance)} {rm(v.balance)}</p>}</section>}
       </>}
     </Shell>
   )
 }
 
-export const TrackLink = ({ jobId }: { jobId: string }) => <LinkCard path={`/jobs/${jobId}/track-link`} title={S.trackH} hint={S.trackHint} />
+export const TrackLink = ({ jobId }: { jobId: string }) => <LinkCard path={`/jobs/${jobId}/track-link`} title={S.trackH} hint={S.trackHint} option={{ label: S.withDocs, query: 'documents=true' }} />
 
 interface Account {
   business: string; name: string

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS customer_links (
   FOREIGN KEY (tenant_id, job_id) REFERENCES jobs (tenant_id, id) ON DELETE CASCADE,
   CHECK ((job_id IS NULL) <> (party_id IS NULL))
 );
+ALTER TABLE customer_links ADD COLUMN IF NOT EXISTS with_documents boolean NOT NULL DEFAULT false;  -- the tracking link also shows prices and PDFs
 
 -- A draft quote a customer asked for from their account page: which accepted quote it copies. The owner approves and sends it, as any draft.
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS reorder_of uuid REFERENCES documents;

@@ -181,3 +181,18 @@ def test_driver_route_keeps_the_hand_set_order(env, monkeypatch):
     e.c.put("/api/route", json={"job_ids": [a, b]}, headers=other)
     assert stops(e.O) == [b, a] and stops(other) == []
     assert not any(w in e.c.get("/api/route", headers=e.O).text for w in ("total", "price", "cost"))
+
+
+def test_documents_show_only_on_a_link_made_for_them(env):
+    e = env
+    job, _ = order(e)
+    url = f"/api/jobs/{job}/track-link"
+    plain = token(e, url)
+    assert "documents" not in e.c.get(f"/api/public/order/{plain}").json()
+    assert e.c.post(url + "?documents=true", headers=e.S).status_code == 403  # staff without record_payments cannot share money
+    tok = e.c.post(url + "?documents=true", headers=e.O).json()["path"].rsplit("/", 1)[1]
+    r = e.c.get(f"/api/public/order/{tok}").json()
+    assert r["documents"][0]["kind"] == "quotation" and "balance" in r
+    pdf = e.c.get(f"/api/public/order/{tok}/documents/{r['documents'][0]['id']}/pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    assert e.c.get(f"/api/public/order/{tok}/documents/{job}/pdf").status_code == 404

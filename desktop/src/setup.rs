@@ -198,6 +198,8 @@ impl Wizard {
                         self.done = Some(if installing {
                             std::env::current_exe().map_err(|e| e.to_string()).and_then(|me| install(&places, &me, self.desktop))
                         } else {
+                            // a kept sign-in never outlives the program
+                            crate::remember::clear();
                             let prefs = crate::prefs_file();
                             uninstall(&places, prefs.as_deref().filter(|_| !self.keep_prefs))
                         });

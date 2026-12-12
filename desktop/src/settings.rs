@@ -1,4 +1,4 @@
-//! The settings page (General, Appearance, Accounts, Updates, Advanced with developer options) and the About window.
+//! The settings page (General to Advanced, then About) and the About window.
 use super::*;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -10,9 +10,11 @@ pub enum Tab {
     Accounts,
     Updates,
     Advanced,
+    WhatsNew,
+    About,
 }
 
-const TABS: [(Tab, (&str, &str)); 7] = [
+const TABS: [(Tab, (&str, &str)); 9] = [
     (Tab::General, ("General", "Umum")),
     (Tab::Appearance, ("Appearance", "Penampilan")),
     (Tab::Keyboard, ("Keyboard", "Papan kekunci")),
@@ -20,6 +22,8 @@ const TABS: [(Tab, (&str, &str)); 7] = [
     (Tab::Accounts, ("Accounts", "Akaun")),
     (Tab::Updates, ("Updates", "Kemas kini")),
     (Tab::Advanced, ("Advanced", "Lanjutan")),
+    (Tab::WhatsNew, ("What's new", "Apa yang baharu")),
+    (Tab::About, ("About", "Perihal")),
 ];
 
 /// What the support person needs and nothing private: version, system, server address.
@@ -202,7 +206,7 @@ impl App {
                             self.login = Login::default();
                             self.settings = None;
                         }
-                        ui.weak(t(("Passwords are never kept. Sign-ins stay in memory and end when you close the app.", "Kata laluan tidak disimpan. Log masuk kekal dalam memori dan tamat apabila aplikasi ditutup.")));
+                        ui.weak(t(("Passwords are never kept. A kept sign-in ends when you sign out, or when the server ends the session.", "Kata laluan tidak disimpan. Log masuk yang disimpan tamat apabila anda log keluar, atau apabila pelayan menamatkan sesi.")));
                     }
                     Tab::Updates => {
                         section(ui, t(("Version", "Versi")));
@@ -232,6 +236,8 @@ impl App {
                         }
                         ui.weak(t(("The check asks your LARIS server for the newest hosted version. It sends nothing about you.", "Semakan bertanya pelayan LARIS anda tentang versi terkini. Tiada maklumat tentang anda dihantar.")));
                     }
+                    Tab::About => self.about_body(ui),
+                    Tab::WhatsNew => whats_new(ui),
                     Tab::Advanced => {
                         if cfg!(windows) {
                             section(ui, t(("This program", "Program ini")));
@@ -274,6 +280,7 @@ impl App {
                                     self.sidebar = true;
                                     keys::reset_all();
                                     toast::load("");
+                                    pins::load("");
                                     self.confirm_reset = false;
                                 }
                                 if ui.button(t(("Cancel", "Batal"))).clicked() {
@@ -413,10 +420,20 @@ impl App {
     }
 
     pub fn about_window(&mut self, ctx: &egui::Context) {
-        let logo = self.logo_image(72.0);
-        let server = self.server.clone();
         let modal = egui::Modal::new(egui::Id::unique("about")).show(ctx, |ui| {
             ui.set_width(440.0);
+            self.about_body(ui);
+            ui.button(t(("Close", "Tutup"))).clicked()
+        });
+        if modal.inner || modal.should_close() {
+            self.about = false;
+        }
+    }
+
+    fn about_body(&mut self, ui: &mut egui::Ui) {
+        let logo = self.logo_image(72.0);
+        let server = self.server.clone();
+        {
             ui.horizontal(|ui| {
                 if let Some(l) = logo {
                     ui.add(l);
@@ -456,7 +473,6 @@ impl App {
                 ui.hyperlink_to("GitHub", REPO);
             });
             ui.add_space(8.0);
-            let mut done = false;
             ui.horizontal(|ui| {
                 if ui.button(t(("Copy details", "Salin butiran"))).clicked() {
                     ui.ctx().copy_text(diagnostics(&server));
@@ -464,13 +480,51 @@ impl App {
                 if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
                     open(ui.ctx(), feedback_url());
                 }
-                done = ui.button(t(("Close", "Tutup"))).clicked();
             });
             ui.weak(t(("Apache License 2.0. Made by SPARK SURGE.", "Lesen Apache 2.0. Dibuat oleh SPARK SURGE.")));
-            done
-        });
-        if modal.inner || modal.should_close() {
-            self.about = false;
+        }
+    }
+}
+
+/// The changes in this version, newest work first. Update it with the version number.
+fn whats_new(ui: &mut egui::Ui) {
+    ui.weak(format!("{} {VERSION}", t(("Version", "Versi"))));
+    let groups: [(i18n::L, &[i18n::L]); 3] = [
+        (("New", "Baharu"), &[
+            ("Pop-up messages in the corner you choose, with a close cross and a limit of 1 to 7", "Pemberitahuan di sudut pilihan anda, dengan pangkah tutup dan had 1 hingga 7"),
+            ("Install and uninstall from inside the app, with a Start menu shortcut", "Pasang dan nyahpasang dari dalam aplikasi, dengan pintasan menu Mula"),
+            ("Keep me signed in (for as long as the server keeps the session)", "Kekalkan log masuk (selagi pelayan mengekalkan sesi)"),
+            ("Online shop: your own address, colours, banner and page blocks", "Kedai dalam talian: alamat sendiri, warna, sepanduk dan blok halaman"),
+            ("Morning briefing: choose the lines and add your own note", "Taklimat pagi: pilih baris dan tambah nota anda sendiri"),
+            ("The Assistant is a chat, with a privacy agreement first", "Pembantu kini berbentuk sembang, dengan persetujuan privasi dahulu"),
+            ("Compare prices shows who is cheapest and why, in plain words", "Banding harga menunjukkan siapa termurah dan sebabnya, dalam bahasa mudah"),
+            ("Every report can be saved as a spreadsheet", "Setiap laporan boleh disimpan sebagai hamparan"),
+            ("Bookmark up to 5 pages: the star beside a title, or right-click in the menu", "Tanda sehingga 5 halaman: bintang di sebelah tajuk, atau klik kanan pada menu"),
+            ("A picture for each supplier (needs the updated server)", "Gambar untuk setiap pembekal (perlukan pelayan dikemas kini)"),
+            ("About and What's new pages in Settings", "Halaman Perihal dan Apa yang baharu dalam Tetapan"),
+        ]),
+        (("Better", "Lebih baik"), &[
+            ("Cleaner screens, reports, jobs board and quote view", "Skrin, laporan, papan kerja dan paparan sebut harga yang lebih kemas"),
+            ("System status in plain words, with what each service means", "Status sistem dalam bahasa mudah, dengan maksud setiap perkhidmatan"),
+            ("Find anything is now Ctrl+K, the same as the website", "Carian kini Ctrl+K, sama seperti laman web"),
+            ("Pop-ups slide and fade", "Pemberitahuan meluncur dan pudar"),
+        ]),
+        (("Fixed", "Dibaiki"), &[
+            ("Long text is no longer cut off; rows and cards grow to fit", "Teks panjang tidak lagi terpotong; baris dan kad membesar mengikut isi"),
+            ("A new pop-up showed only after something else changed", "Pemberitahuan baharu hanya muncul selepas sesuatu lain berubah"),
+            ("Cancelling a download showed an empty pop-up", "Membatalkan muat turun memaparkan pemberitahuan kosong"),
+            ("A huge Yes tag on the Bot messages page", "Tanda Ya yang sangat besar pada halaman Mesej bot"),
+            ("Revoked API keys stayed in the list", "Kunci API yang dibatalkan kekal dalam senarai"),
+        ]),
+    ];
+    for (title, items) in groups {
+        section(ui, t(title));
+        for item in items {
+            ui.horizontal_top(|ui| {
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 18.0), egui::Sense::hover());
+                ui.painter().circle_filled(dot.center(), 3.0, ui.visuals().weak_text_color());
+                ui.add(egui::Label::new(t(*item)).wrap());
+            });
         }
     }
 }

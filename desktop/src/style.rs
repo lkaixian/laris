@@ -195,8 +195,11 @@ fn button(r: egui::Response, text: &str) -> egui::Response {
 }
 
 /// One line of the left menu: a round icon and a name; the current one is tinted.
-pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool) -> bool {
-    let (rect, r) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 44.0), Sense::click());
+pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool) -> egui::Response {
+    let width = ui.available_width();
+    let font = if selected { bold(15.0) } else { regular(15.0) };
+    let label = ui.painter().layout(text.to_owned(), font, ui.visuals().text_color(), width - 58.0);
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(width, (label.size().y + 16.0).max(44.0)), Sense::click());
     let r = button(r, text);
     let accent = theme::accent(theme::current());
     let fill = if selected {
@@ -209,9 +212,8 @@ pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool) -> bool {
     ui.painter().rect_filled(rect, 10.0, fill);
     let (circle, ink) = if selected { (accent, Color32::WHITE) } else { (ui.visuals().widgets.inactive.weak_bg_fill, ui.visuals().text_color()) };
     badge(ui.painter(), rect.left_center() + Vec2::new(24.0, 0.0), 16.0, icon, circle, ink);
-    let font = if selected { bold(15.0) } else { regular(15.0) };
-    clipped(ui.painter(), rect.left_center() + Vec2::new(50.0, 0.0), rect.width() - 58.0, text, font, ui.visuals().text_color());
-    r.clicked()
+    ui.painter().galley(rect.left_center() + Vec2::new(50.0, -label.size().y / 2.0), label, ui.visuals().text_color());
+    r
 }
 
 /// A round icon button, as in the top bar.
@@ -236,7 +238,12 @@ pub fn search_pill(ui: &mut egui::Ui, text: &str, width: f32) -> bool {
 
 /// A clickable card: coloured icon, title, one line about it.
 pub fn tile(ui: &mut egui::Ui, icon: Icon, hue: Color32, title: &str, about: &str, size: Vec2) -> bool {
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    let room = size.x - 82.0;
+    let weak = ui.visuals().weak_text_color();
+    let head = ui.painter().layout(title.to_owned(), bold(16.0), ui.visuals().text_color(), room);
+    let body = ui.painter().layout(about.to_owned(), regular(12.5), weak, room);
+    let text = head.size().y + 2.0 + body.size().y;
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(size.x, size.y.max(text + 24.0)), Sense::click());
     let r = button(r, title);
     if ui.is_rect_visible(rect) {
         let v = ui.visuals();
@@ -247,16 +254,12 @@ pub fn tile(ui: &mut egui::Ui, icon: Icon, hue: Color32, title: &str, about: &st
         ui.painter().add(shadow.as_shape(lifted, 14));
         ui.painter().rect(lifted, 14.0, v.window_fill, Stroke::new(1.0, line), egui::StrokeKind::Inside);
         badge(ui.painter(), lifted.left_center() + Vec2::new(36.0, 0.0), 22.0, icon, tint(ui, hue), hue);
-        let x = lifted.left() + 70.0;
-        let w = lifted.right() - x - 12.0;
-        let weak = ui.visuals().weak_text_color();
-        let mut job = egui::text::LayoutJob::simple(about.to_owned(), regular(12.5), weak, w);
-        job.wrap.max_rows = 2;
-        let g = ui.painter().layout_job(job);
         // title and explanation centred together
-        let top = lifted.center().y - (22.0 + g.size().y) / 2.0;
-        clipped(ui.painter(), Pos2::new(x, top + 10.0), w, title, bold(16.0), ui.visuals().text_color());
-        ui.painter().galley(Pos2::new(x, top + 22.0), g, weak);
+        let at = Pos2::new(lifted.left() + 70.0, lifted.center().y - text / 2.0);
+        let below = at + Vec2::new(0.0, head.size().y + 2.0);
+        let ink = ui.visuals().text_color();
+        ui.painter().galley(at, head, ink);
+        ui.painter().galley(below, body, weak);
     }
     r.on_hover_text(about).clicked()
 }
@@ -279,13 +282,6 @@ pub fn status_hue(raw: &str) -> Color32 {
     }
 }
 
-pub fn pill(p: &egui::Painter, left_center: Pos2, text: &str, hue: Color32, fill: Color32) {
-    let g = p.layout_no_wrap(text.to_owned(), bold(12.5), hue);
-    let rect = Rect::from_min_size(Pos2::new(left_center.x, left_center.y - 11.0), Vec2::new(g.size().x + 18.0, 22.0));
-    p.rect_filled(rect, 11.0, fill);
-    p.galley(Pos2::new(rect.left() + 9.0, rect.center().y - g.size().y / 2.0), g, hue);
-}
-
 /// Rounded box around a block of content.
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
@@ -306,7 +302,7 @@ pub fn primary(text: &str) -> egui::Button<'static> {
 }
 
 /// The top of every screen: its picture, name and one line about it.
-pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>) {
+pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>, id: &str) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
         let blue = theme::accent(theme::current());
@@ -318,6 +314,7 @@ pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>) {
                 ui.weak(a);
             }
         });
+        crate::pins::star(ui, id, title);
     });
     ui.add_space(6.0);
 }
@@ -350,13 +347,15 @@ pub fn banner(ui: &mut egui::Ui, hue: Color32, text: &str) {
     });
 }
 
-/// One large figure with its name.
+/// One large figure with its name. A sentence is shown as a note across the page instead.
 pub fn stat(ui: &mut egui::Ui, name: &str, figure: &str) {
+    let note = figure.chars().count() > 18;
     card(ui, |ui| {
         ui.vertical(|ui| {
-            ui.set_width(180.0);
+            ui.set_width(if note { ui.available_width().min(820.0) } else { 180.0 });
             ui.weak(name);
-            ui.add(egui::Label::new(egui::RichText::new(figure).font(bold(24.0))).truncate());
+            let text = egui::RichText::new(figure).font(if note { regular(15.0) } else { bold(24.0) });
+            ui.add(egui::Label::new(text).wrap());
         });
     });
 }
@@ -367,4 +366,23 @@ pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) {
     egui::Frame::new().fill(fill).corner_radius(11).inner_margin(egui::Margin::symmetric(9, 2)).show(ui, |ui| {
         ui.label(egui::RichText::new(text).font(bold(12.5)).color(hue));
     });
+}
+
+/// Cards of one width side by side, moving to a new row when the window has no room.
+pub fn rows<T>(ui: &mut egui::Ui, items: &[T], width: f32, mut each: impl FnMut(&mut egui::Ui, &T)) {
+    // the card's own padding and the gap to the next one
+    let fit = ((ui.available_width() / (width + 44.0)).floor() as usize).max(1);
+    for line in items.chunks(fit) {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            line.iter().for_each(|x| each(ui, x));
+        });
+    }
+}
+
+/// Figures side by side, then any sentences as notes across the page.
+pub fn stats(ui: &mut egui::Ui, all: &[(String, String)]) {
+    let (notes, figures): (Vec<_>, Vec<_>) = all.iter().partition(|x| x.1.chars().count() > 18);
+    rows(ui, &figures, 180.0, |ui, x| stat(ui, &x.0, &x.1));
+    notes.iter().for_each(|x| stat(ui, &x.0, &x.1));
 }

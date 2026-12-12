@@ -96,6 +96,8 @@ pub fn hint(id: &str) -> Option<&'static str> {
 
 /// Labels for JSON keys and form fields: (key, English, Malay).
 const LABELS: &[(&str, &str, &str)] = &[
+    ("offers", "Supplier prices", "Harga pembekal"),
+    ("aliases", "Also known as", "Juga dikenali sebagai"),
     ("photo", "Photo", "Foto"),
     ("lat", "Latitude (optional)", "Latitud (pilihan)"),
     ("lng", "Longitude (optional)", "Longitud (pilihan)"),
@@ -162,7 +164,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("contact", "Phone / chat", "Telefon / sembang"),
     ("contract_status", "Contract", "Kontrak"),
     ("cost", "Cost", "Kos"),
-    ("coverage", "Contract cover", "Perlindungan kontrak"),
+    ("coverage", "Contract", "Kontrak"),
     ("created_at", "Created", "Dicipta"),
     ("credit_limit", "Credit limit (RM)", "Had kredit (RM)"),
     ("currency", "Currency", "Mata wang"),
@@ -345,7 +347,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("product", "Product", "Produk"),
     ("min_packs", "Minimum packs", "Pek minimum"),
     ("old_price", "Old price", "Harga lama"),
-    ("base_uom", "Base unit", "Unit asas"),
+    ("base_uom", "Counted in", "Dikira dalam"),
     ("quote_no", "Quote", "Sebut harga"),
     ("auto", "Automatic", "Automatik"),
     ("avg_lead_days", "Average lead time (days)", "Purata tempoh bekalan (hari)"),
@@ -399,6 +401,19 @@ pub fn label(key: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
+/// A choice in a form, worded for the field it belongs to.
+pub fn choice(field: &str, v: &str) -> Option<&'static str> {
+    match (field, v) {
+        ("lines", "due_today") => Some(t(("Jobs due today", "Kerja perlu siap hari ini"))),
+        ("lines", "overdue") => Some(t(("Invoices overdue", "Invois tertunggak"))),
+        ("lines", "followups") => Some(t(("Follow-ups to decide", "Susulan perlu diputuskan"))),
+        ("lines", "permits") => Some(t(("Licences or permits expiring", "Lesen atau permit hampir tamat"))),
+        ("lines", "late") => Some(t(("Jobs overdue", "Kerja lewat"))),
+        ("lines", "waiting") => Some(t(("Quotes waiting for the customer", "Sebut harga menunggu pelanggan"))),
+        _ => status(v),
+    }
+}
+
 #[cfg(test)]
 pub fn known(key: &str) -> bool {
     LABELS.iter().any(|x| x.0 == key)
@@ -406,6 +421,16 @@ pub fn known(key: &str) -> bool {
 
 /// Status words, the same wording as web/src/strings.ts.
 const STATUSES: &[(&str, &str, &str)] = &[
+    // choices that are not statuses but are shown the same way
+    ("auto", "Automatic", "Automatik"),
+    ("in_contract", "Under contract", "Dalam kontrak"),
+    ("not_in_contract", "No contract", "Tiada kontrak"),
+    ("partial", "Partly under contract", "Sebahagian dalam kontrak"),
+    ("expiring", "Contract ending soon", "Kontrak hampir tamat"),
+    ("pc", "Piece", "Unit"),
+    ("kg", "Kilogram", "Kilogram"),
+    ("l", "Litre", "Liter"),
+    ("m", "Metre", "Meter"),
     ("received", "Received", "Diterima masuk"),
     ("draft", "Draft", "Draf"),
     ("parsed", "Parsed", "Telah dibaca"),

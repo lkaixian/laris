@@ -334,7 +334,7 @@ fn is_money(key: &str) -> bool {
 }
 
 pub fn show(key: &str, v: &Value) -> String {
-    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing"];
+    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom"];
     match v {
         Value::Null => "-".into(),
         Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),
@@ -342,7 +342,17 @@ pub fn show(key: &str, v: &Value) -> String {
         Value::String(s) if s.is_empty() => "-".into(),
         Value::String(s) if is_money(key) => grouped(s).unwrap_or_else(|| local_time(s)),
         Value::String(s) if WORDS.contains(&key) => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
+        Value::String(s) if key == "language" => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
         Value::String(s) => local_time(s),
+        // days of the week (1 = Monday) and the briefing's lines, by name
+        Value::Array(a) if key == "days" => {
+            const DAYS: [(&str, &str); 7] = [("Mon", "Isn"), ("Tue", "Sel"), ("Wed", "Rab"), ("Thu", "Kha"), ("Fri", "Jum"), ("Sat", "Sab"), ("Sun", "Ahd")];
+            a.iter().filter_map(|d| DAYS.get(d.as_u64()?.checked_sub(1)? as usize)).map(|d| t(*d)).collect::<Vec<_>>().join(", ")
+        }
+        Value::Array(a) if key == "lines" && a.iter().all(Value::is_string) => {
+            let names: Vec<&str> = a.iter().filter_map(|x| i18n::choice(key, x.as_str()?)).collect();
+            if names.is_empty() { "-".into() } else { names.join(", ") }
+        }
         Value::Array(a) if a.iter().all(|x| !x.is_object() && !x.is_array()) => {
             if a.is_empty() {
                 "-".into()
@@ -364,15 +374,7 @@ pub fn show(key: &str, v: &Value) -> String {
 }
 
 fn hidden(key: &str) -> bool {
-    key == "id" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "sparkline", "radar", "bbox", "has_mark", "idempotency_key"].contains(&key)
-}
-
-fn short(s: String) -> String {
-    let one = s.replace(['\n', '\r'], " ");
-    match one.char_indices().nth(80) {
-        Some((i, _)) => format!("{}...", &one[..i]),
-        None => one,
-    }
+    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key"].contains(&key)
 }
 
 /// Declared columns that some row actually has (cost fields may be absent); otherwise whatever the rows hold.
@@ -432,20 +434,40 @@ pub fn table(
         egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
             // the first column is the widest; many columns scroll sideways instead of squeezing
             let room = 116.0 * actions.len() as f32;
-            let unit = ((ui.available_width() - room - 16.0) / (cols.len() as f32 + 0.6)).clamp(130.0, 320.0);
-            let widths: Vec<f32> = (0..cols.len()).map(|n| if n == 0 { unit * 1.6 } else { unit }).collect();
+            // wider columns for longer text; many columns scroll sideways instead of squeezing
+            let weight: Vec<f32> = cols.iter().map(|c| shown.iter().take(40).map(|&i| show(c, &rows[i][c.as_str()]).chars().count()).max().unwrap_or(0).clamp(9, 44) as f32).collect();
+            let free = (ui.available_width() - room - 16.0).max(0.0);
+            let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 { 170.0 } else { 112.0 })).collect();
             let total = widths.iter().sum::<f32>() + room + 16.0;
             let weak = ui.visuals().weak_text_color();
-            let (head, _) = ui.allocate_exact_size(egui::vec2(total, 24.0), egui::Sense::hover());
+            let ink = ui.visuals().text_color();
+            let lay = |ui: &egui::Ui, text: String, font: egui::FontId, color: egui::Color32, width: f32| ui.painter().layout(text, font, color, width.max(24.0));
+            let titles: Vec<_> = cols.iter().zip(&widths).map(|(c, w)| lay(ui, label(c), crate::style::bold(12.5), weak, w - 12.0)).collect();
+            let tallest = titles.iter().map(|g| g.size().y).fold(0.0, f32::max);
+            let (head, _) = ui.allocate_exact_size(egui::vec2(total, tallest + 8.0), egui::Sense::hover());
             let mut x = head.left() + 8.0;
-            for (c, w) in cols.iter().zip(&widths) {
-                crate::style::clipped(ui.painter(), egui::pos2(x, head.center().y), w - 12.0, &label(c), crate::style::bold(12.5), weak);
+            for (g, w) in titles.into_iter().zip(&widths) {
+                ui.painter().galley(egui::pos2(x, head.top() + 4.0), g, weak);
                 x += w;
             }
             ui.spacing_mut().item_spacing.y = 0.0;
             for &i in shown.iter().take(MAX_ROWS) {
                 let row = &rows[i];
-                let (rect, r) = ui.allocate_exact_size(egui::vec2(total, 52.0), egui::Sense::click());
+                let cells: Vec<_> = cols
+                    .iter()
+                    .zip(&widths)
+                    .enumerate()
+                    .map(|(n, (c, w))| {
+                        let avatar = n == 0 && person(c);
+                        let pill = (c == "status" || c == "state") && row[c.as_str()].is_string();
+                        let font = if n == 0 { crate::style::bold(15.0) } else if pill { crate::style::bold(12.5) } else { crate::style::regular(14.5) };
+                        let room = w - 12.0 - if avatar { 44.0 } else { 0.0 } - if pill { 18.0 } else { 0.0 };
+                        let color = if pill { crate::style::status_hue(row[c.as_str()].as_str().unwrap_or("")) } else { ink };
+                        (lay(ui, show(c, &row[c.as_str()]), font, color, room), avatar, pill, color)
+                    })
+                    .collect();
+                let height = cells.iter().map(|x| x.0.size().y + 24.0).fold(if actions.is_empty() { 52.0 } else { 60.0 }, f32::max);
+                let (rect, r) = ui.allocate_exact_size(egui::vec2(total, height), egui::Sense::click());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, show(&cols[0], &row[cols[0].as_str()])));
                 if !ui.is_rect_visible(rect) {
                     continue;
@@ -460,24 +482,19 @@ pub fn table(
                 }
                 let mut x = rect.left() + 8.0;
                 let y = rect.center().y;
-                for (n, (c, w)) in cols.iter().zip(&widths).enumerate() {
-                    let raw = row.get(c).unwrap_or(&Value::Null);
-                    let text = short(show(c, raw));
+                for ((g, avatar, pill, color), w) in cells.into_iter().zip(&widths) {
                     let mut at = x;
-                    if n == 0 && person(c) {
-                        crate::style::avatar(ui.painter(), egui::pos2(x + 17.0, y), 17.0, &text);
+                    if avatar {
+                        crate::photo::avatar(ui.painter(), egui::pos2(x + 17.0, y), 17.0, g.text(), row["photo"].as_str());
                         at += 44.0;
                     }
-                    match raw.as_str() {
-                        Some(word) if c == "status" || c == "state" => {
-                            let hue = crate::style::status_hue(word);
-                            crate::style::pill(ui.painter(), egui::pos2(at, y), &text, hue, crate::style::tint(ui, hue));
-                        }
-                        _ => {
-                            let font = if n == 0 { crate::style::bold(15.0) } else { crate::style::regular(14.5) };
-                            crate::style::clipped(ui.painter(), egui::pos2(at, y), x + w - at - 12.0, &text, font, ui.visuals().text_color());
-                        }
+                    let top = y - g.size().y / 2.0;
+                    if pill {
+                        let back = egui::Rect::from_min_size(egui::pos2(at, top - 4.0), g.size() + egui::vec2(18.0, 8.0));
+                        ui.painter().rect_filled(back, 11.0, crate::style::tint(ui, color));
+                        at += 9.0;
                     }
+                    ui.painter().galley(egui::pos2(at, top), g, color);
                     x += w;
                 }
                 if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -485,8 +502,8 @@ pub fn table(
                 }
                 let mut left = x;
                 for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
-                    let at = egui::Rect::from_min_size(egui::pos2(left, y - 18.0), egui::vec2(108.0, 36.0));
-                    if ui.put(at, egui::Button::new(t(a.label)).truncate()).clicked() {
+                    let at = egui::Rect::from_min_size(egui::pos2(left, y - 24.0), egui::vec2(108.0, 48.0));
+                    if ui.put(at, egui::Button::new(t(a.label)).wrap()).clicked() {
                         clicks.push(Click { action: a, row: row.clone(), parent: parent.clone() });
                     }
                     left += 116.0;
@@ -529,20 +546,19 @@ pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
             let plain_fields: Vec<_> = o.iter().filter(|(k, v)| !hidden(k) && !nested(v)).collect();
             let (figures, rest): (Vec<_>, Vec<_>) = plain_fields.into_iter().partition(|(_, v)| report && figure(v));
             if !figures.is_empty() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
-                    for (k, v) in figures {
-                        crate::style::stat(ui, &label(k), &show(k, v));
-                    }
-                });
+                crate::style::stats(ui, &figures.iter().map(|(k, v)| (label(k), show(k, v))).collect::<Vec<_>>());
             }
             if !rest.is_empty() {
                 crate::style::card(ui, |ui| {
                     ui.set_width(ui.available_width().min(760.0));
-                    egui::Grid::new((id, "kv")).num_columns(2).spacing([28.0, 14.0]).show(ui, |ui| {
-                        for (k, v) in rest {
-                            ui.weak(label(k));
-                            match v {
+                    ui.spacing_mut().item_spacing.y = 14.0;
+                    for (k, v) in rest {
+                        ui.horizontal_top(|ui| {
+                            ui.allocate_ui_with_layout(egui::vec2(180.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                                ui.set_width(180.0);
+                                ui.add(egui::Label::new(egui::RichText::new(label(k)).weak()).wrap());
+                            });
+                            ui.vertical(|ui| match v {
                                 Value::Bool(b) => crate::style::chip(ui, &show(k, v), if *b { crate::style::GREEN } else { crate::style::ORANGE }),
                                 Value::String(s) if s.starts_with("https://") => {
                                     ui.hyperlink(s);
@@ -550,10 +566,9 @@ pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
                                 _ => {
                                     ui.add(egui::Label::new(show(k, v)).wrap());
                                 }
-                            }
-                            ui.end_row();
-                        }
-                    });
+                            });
+                        });
+                    }
                 });
             }
             for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && nested(v)) {
@@ -609,6 +624,14 @@ pub struct Subs {
 }
 
 impl Subs {
+    /// Made-up data for the screen pictures.
+    #[cfg(test)]
+    pub fn demo(&mut self, load: Load<Value>) {
+        if let Some(first) = self.list.first_mut() {
+            first.1 = Some(load);
+        }
+    }
+
     pub fn load(ctx: &egui::Context, client: &Client, me: &Value, subs: &'static [Sub], row: &Value) -> Self {
         let list = subs
             .iter()
@@ -640,6 +663,10 @@ impl Subs {
                 } else {
                     v.get(sub.rows).unwrap_or(&Value::Null)
                 };
+                if sub.get.contains("/compare") {
+                    crate::compare::show(ui, v);
+                    return;
+                }
                 match v.as_array() {
                     Some(rows) if sub.rows != "." => {
                         table(ui, &id, rows, sub.cols, "", None, sub.actions, me, record, clicks);
@@ -683,7 +710,7 @@ pub enum FormResult {
 }
 
 /// `data:image/...;base64,` for a picture the person chose; the server checks the real type.
-fn data_url(bytes: &[u8]) -> String {
+pub fn data_url(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mime = if bytes.starts_with(b"\x89PNG") { "png" } else if bytes.starts_with(b"RIFF") { "webp" } else { "jpeg" };
     let mut s = format!("data:image/{mime};base64,");
@@ -864,7 +891,7 @@ impl Form {
             let choices: Vec<(String, String)> = if !f.options.is_empty() {
                 f.options
                     .iter()
-                    .map(|o| (o.to_string(), i18n::status(o).map_or_else(|| o.to_string(), str::to_string)))
+                    .map(|o| (o.to_string(), i18n::choice(f.key, o).map_or_else(|| o.to_string(), str::to_string)))
                     .collect()
             } else {
                 match &self.sources[i].val {

@@ -523,7 +523,6 @@ pub static SCREENS: &[Screen] = &[
         title: ("Assistant", "Pembantu"),
         get: "/api/assistant/suggestions",
         rows: ".",
-        top: &[post(("Ask a question", "Tanya soalan"), "/api/assistant", "message*:long")],
         ..SCREEN
     },
     // ---------------------------------------------------------------- Suppliers
@@ -616,12 +615,12 @@ pub static SCREENS: &[Screen] = &[
         title: ("Compare prices", "Banding harga"),
         perm: "view_costs|manage_contracts",
         get: "/api/products",
-        cols: "name base_uom category item_key coverage",
+        cols: "name base_uom category coverage",
         top: &[
             post(("Add product", "Tambah produk"), "/api/products", "name* base_uom*=kg|l|pc|m category item_key").perm("manage_contacts"),
             put(("Add a supplier price", "Tambah harga pembekal"), "/api/offers", "supplier_id*>/api/suppliers product_id*>/api/products pack_label~pack pack_size~1 tiers*:rows(min_packs,price) lead_days~1 valid_until:date").perm("manage_contacts"),
         ],
-        subs: &[Sub { title: ("Comparison for 1 unit", "Perbandingan untuk 1 unit"), get: "/api/products/{id}/compare?qty=1", rows: ".", ..SUB }],
+        subs: &[Sub { title: ("Where to buy (1 unit)", "Di mana hendak beli (1 unit)"), get: "/api/products/{id}/compare?qty=1", rows: ".", ..SUB }],
         ..SCREEN
     },
     Screen { id: "alerts", group: 1, title: ("Stale costs", "Kos lapuk"), perm: "view_costs", get: "/api/alerts/stale-costs", cols: "quote_no customer item_key old_cost current_cost margin_delta status", doc: "quote_id", ..SCREEN },
@@ -1054,7 +1053,7 @@ pub static SCREENS: &[Screen] = &[
     Screen { id: "price-rules", group: 5, title: ("Price rules", "Peraturan harga"), perm: "owner", get: "/api/settings/price-rules", rows: ".", ..SCREEN },
     Screen { id: "auto-followups", group: 5, title: ("Automatic follow-ups", "Susulan automatik"), perm: "owner", get: "/api/settings/followup-auto", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/followup-auto", "enabled:bool daily_max max_value").edit()], ..SCREEN },
     Screen { id: "reminders", group: 5, title: ("Payment reminders", "Peringatan bayaran"), perm: "owner", get: "/api/settings/payment-reminders", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/payment-reminders", "enabled:bool").edit()], ..SCREEN },
-    Screen { id: "briefing", group: 5, title: ("Morning briefing", "Taklimat pagi"), perm: "owner", get: "/api/settings/briefing", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/briefing", "enabled:bool").edit()], ..SCREEN },
+    Screen { id: "briefing", group: 5, title: ("Morning briefing", "Taklimat pagi"), perm: "owner", get: "/api/settings/briefing", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/briefing", "enabled:bool note:long lines:multi=due_today|late|overdue|waiting|followups|permits").edit()], ..SCREEN },
     Screen { id: "web-form", group: 5, title: ("Web enquiry form", "Borang pertanyaan web"), perm: "owner", get: "/api/settings/web-form", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/web-form", "enabled:bool").edit()], ..SCREEN },
     Screen {
         id: "booking",

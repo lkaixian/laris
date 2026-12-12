@@ -20,7 +20,7 @@ const S = {
   h1b: { en: 'JS-SEZ buyers', ms: 'yang dipercayai', zh: 'JS-SEZ 买家' },
   h1c: { en: 'can trust.', ms: 'pembeli JS-SEZ.', zh: '信得过的供应商。' },
   lead: { en: 'LARIS gets Johor SMEs ready for the Johor–Singapore Special Economic Zone. See what buyers will ask for, prove it with records LHDN and banks accept, and get found by the buyers moving in. All from the chats you already use.', ms: 'LARIS menyediakan PKS Johor untuk Zon Ekonomi Khas Johor–Singapura. Lihat apa yang pembeli akan minta, buktikannya dengan rekod yang diterima LHDN dan bank, dan ditemui oleh pembeli yang masuk. Semuanya dari sembang yang anda sudah guna.', zh: 'LARIS 帮助柔佛中小企业为柔新经济特区做好准备：了解买家会要求什么，用 LHDN 和银行认可的记录证明实力，并让进驻的买家找到您。一切都在您常用的聊天软件里完成。' },
-  create: { en: 'Check my readiness, free', ms: 'Semak kesediaan saya, percuma', zh: '免费检查我的就绪度', ta: 'என் தயார்நிலையைச் சரிபார், இலவசம்' },
+  create: { en: 'Start free readiness check', ms: 'Mula semakan kesediaan percuma', zh: '免费开始就绪检查', ta: 'இலவசத் தயார்நிலைச் சோதனையைத் தொடங்கு' },
   signIn: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS' },
   how: { en: 'See how it works', ms: 'Lihat cara ia berfungsi', zh: '了解运作方式' },
@@ -212,7 +212,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
               {signedIn
                 ? <a className="lp-btn lp-btn-white" href="#/home">{t(S.open)}<Icon name="right" className="size-4" /></a>
                 : <><a className="lp-btn lp-btn-white" href="#/register">{t(S.create)}<Icon name="right" className="size-4" /></a><a className="lp-btn lp-btn-ghost" href="#/login">{t(S.signIn)}</a></>}
-              <ContactUs className="lp-btn lp-btn-ghost" />
+              <ContactUs className="lp-btn lp-btn-ghost" wrap="contents text-white/85 [&>span]:w-full" />
             </div>
           </div></div></Reveal>
         </section>

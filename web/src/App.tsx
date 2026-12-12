@@ -717,7 +717,8 @@ function AppShell() {
   }
   const orgName = me?.org.name ?? 'LARIS'
   if (me && lic && blocked(lic) && !roOk) {
-    // Enforced and unusable: activation instead of the app (the purchase page is the one other screen).
+    // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
+    if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
     if (route === 'purchase') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }

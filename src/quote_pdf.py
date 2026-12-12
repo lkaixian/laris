@@ -69,9 +69,9 @@ def _header_colors(hexcolor):
 class _Numbered(Canvas):
     """Two passes so every page can say 'Page x of y'. footer(page, pages) -> a Paragraph."""
 
-    def __init__(self, *a, footer, **k):
+    def __init__(self, *a, footer, y=10 * mm, **k):
         super().__init__(*a, **k)
-        self._pages, self._footer = [], footer
+        self._pages, self._footer, self._y = [], footer, y
 
     def showPage(self):
         self._pages.append(dict(self.__dict__))
@@ -83,7 +83,7 @@ class _Numbered(Canvas):
             self.__dict__.update(p)
             para = self._footer(self._pageNumber, n)
             para.wrapOn(self, 60 * mm, 10 * mm)
-            para.drawOn(self, A4[0] - 76 * mm, 10 * mm)
+            para.drawOn(self, A4[0] - 76 * mm, self._y)
             super().showPage()
         super().save()
 
@@ -153,6 +153,9 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         contact = [f"{w('email')} {i['email']}" if i["email"] else "", f"{w('tel')} {i['phone']}" if i["phone"] else ""]
         block = [P(i["name"], name, True), *([P(i["address"], st)] if i["address"] else []),
                  *(P(" | ".join(x for x in line if x), st) for line in (ids, contact) if any(line))]
+        if paper:  # the letterhead artwork carries the name and address; the registration numbers must still print (a tax invoice needs them)
+            line = " | ".join(x for x in ids if x)
+            return [P(line, small)] if line else []
         logo = _logo(i["logo_url"])
         if sp["style"] == "classic":  # centred, one rule underneath
             t = Table([[x] for x in ([logo] if logo else []) + block], colWidths=[WIDTH])
@@ -195,7 +198,7 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
                  "discount": f"{l['discount_pct']:g}%" if l["discount_pct"] else "", "amount": money(l["amount"])}
             rows.append([P(v[c], right if c in RIGHT else body) for c in cols])
         ws = [COLW[c] * mm if c in COLW else WIDTH - sum(COLW[x] for x in cols if x in COLW) * mm for c in cols]
-        t = Table(rows, colWidths=ws, repeatRows=1)
+        t = Table(rows, colWidths=ws, repeatRows=1, splitInRow=1)  # a very tall description continues on the next page
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.lightgrey),
                                *([("LINEBELOW", (0, 0), (-1, 0), 1, colors.black)] if sp["style"] == "classic" else [("BACKGROUND", (0, 0), (-1, 0), bg)])]))
         return [Spacer(1, 6 * mm), t, Spacer(1, 3 * mm)]
@@ -217,8 +220,9 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
 
     def totals():
         est = kind == "proforma" and sst
-        return [box([(w("subtotal"), money(m["subtotal"])), *([(w("sst_est") if est else "SST", money(m["tax_total"]))] if m["tax_total"] is not None else []),
-                     *other(w("total"), m["total"]), (f"{w('total')} ({cur})", money(m["total"]))]), *rate_note()] if prices else []
+        off, rounding = m.get("discount") or 0, m.get("rounding") or 0  # typed orders: the lines are before discount, so show the steps
+        return [box([(w("subtotal"), money(m["subtotal"] + off)), *([(w("discount"), f"-{money(off)}")] if off else []), *([(w("sst_est") if est else "SST", money(m["tax_total"]))] if m["tax_total"] is not None else []),
+                     *([(w("rounding"), money(rounding))] if rounding else []), *other(w("total"), m["total"]), (f"{w('total')} ({cur})", money(m["total"]))]), *rate_note()] if prices else []
 
     def deposit():  # the money box: proforma = deposit due; invoice = deposit paid and balance due; receipt = what was received
         d, pay, bal, rows = m.get("deposit") or {}, m.get("payment") or {}, m.get("balance_due"), []
@@ -271,12 +275,12 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         if paper:
             paper.drawOn(canvas, (A4[0] - paper.drawWidth) / 2, A4[1] - paper.drawHeight)
     # ponytail: fixed clear space for the letterhead's head and foot; make the two margins settings if a paper needs other values
-    margins = {"topMargin": 42 * mm, "bottomMargin": 30 * mm} if paper else {}
+    margins = {"topMargin": 42 * mm, "bottomMargin": 36 * mm} if paper else {}  # the page number sits above the 30 mm foot
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, title=f"{doc_layout.title(sp, lang, sst)} {m['doc_no']}", author=i["name"], leftMargin=16 * mm,
-                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] if not (paper and b == "header") for x in draw[b]()],
+                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] for x in draw[b]()] or meta(),  # an empty layout still prints a page
                                                             onFirstPage=behind, onLaterPages=behind,
-                                                            canvasmaker=lambda *a, **k: _Numbered(*a, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
+                                                            canvasmaker=lambda *a, **k: _Numbered(*a, y=31 * mm if paper else 10 * mm, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
     return buf.getvalue()
 
 

@@ -283,7 +283,7 @@ function toError(res: Response, data: any): ApiError {  // eslint-disable-line @
 interface Req extends ReqOpts { body?: unknown; as?: 'json' | 'blob'; auth?: boolean; user?: boolean; quiet?: boolean; role?: Role }
 
 async function once<T>(method: string, path: string, o: Req, ms: number): Promise<T> {
-  const sent = getToken()
+  const sent = getToken(), known = userId  // both as they were when the request left, not when the answer arrives
   const form = o.body instanceof FormData
   const headers: Record<string, string> = {}
   if (o.auth) { headers['X-Role'] = o.role ?? role; if (o.user && userId) headers['X-User'] = userId; if (sent) headers['Authorization'] = 'Bearer ' + sent }
@@ -293,7 +293,7 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
     const res = MOCK ? await mockFetch(method, path, o.role ?? role, o.body, signal)
       : await fetch('/api' + path, { method, headers, signal, body: o.body === undefined ? undefined : form ? (o.body as FormData) : JSON.stringify(o.body) })
     // A 401 to a call made before GET /me answered (demo mode: no token, no user id yet) says nothing about the session, so it must not sign out.
-    if (o.auth && (sent || userId || !o.user)) expired(res, sent)  // expired or revoked: back to the sign-in screen with a notice
+    if (o.auth && (sent || known || !o.user)) expired(res, sent)  // expired or revoked: back to the sign-in screen with a notice
     if (res.ok) return (o.as === 'blob' ? await res.blob() : await res.json().catch(() => null)) as T
     throw toError(res, await res.json().catch(() => null))
   } catch (e) {

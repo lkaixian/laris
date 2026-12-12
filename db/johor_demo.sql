@@ -7,7 +7,7 @@
 -- business still named as a synthetic sample: it never writes into real books. Prices here are invented history, not the rules engine's.
 CREATE OR REPLACE FUNCTION seed_johor_history(t uuid) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
-  u uuid; sg uuid; dc uuid; hw uuid; party uuid; enq uuid; q uuid; j uuid; pay uuid; i int; amt numeric(14,2); sent timestamptz; due date; lines jsonb;
+  u uuid; sg uuid; dc uuid; hw uuid; party uuid; dn uuid; enq uuid; q uuid; j uuid; pay uuid; i int; amt numeric(14,2); sent timestamptz; due date; lines jsonb;
   today date := (now() at time zone 'Asia/Kuala_Lumpur')::date;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM tenants WHERE id=t AND name LIKE 'SAMPLE %(synthetic)') THEN RETURN; END IF;
@@ -37,8 +37,10 @@ BEGIN
       VALUES (t,q,'done',due,sent + make_interval(days => CASE WHEN i = 4 THEN 13 ELSE 9 END),amt,sent) RETURNING id INTO j;
     lines := jsonb_build_array(jsonb_build_object('no',1,'description','Fabricated brackets and site signage (synthetic)','qty','1','uom','lot',
                                'unit_price',amt::text,'discount_pct',null,'tax_rate',null,'is_header',false,'amount',amt::text));
-    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,layout_snapshot,issued_by)
-      VALUES (t,j,'delivery_order','DEMO-DO-'||i,lines,amt,amt,'{}',u);
+    INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,status,lines,subtotal,total,layout_snapshot,issued_by)
+      VALUES (t,j,'delivery_order','DEMO-DO-'||i,'signed',lines,amt,amt,'{}',u) RETURNING id INTO dn;
+    INSERT INTO delivery_signatures(tenant_id,deal_doc_id,signer_name,agreed,doc_sha256,signed_at)
+      VALUES (t,dn,'Site receiver (synthetic)',true,'synthetic-demo',sent + make_interval(days => CASE WHEN i = 4 THEN 13 ELSE 9 END));
     CONTINUE WHEN i > 10;  -- the two oldest are still missing their invoice and receipt
     INSERT INTO deal_docs(tenant_id,job_id,kind,doc_no,lines,subtotal,total,extra,layout_snapshot,issued_by)
       VALUES (t,j,'invoice','DEMO-INV-'||i,lines,amt,amt,jsonb_build_object('deposit_paid','0','balance_due',amt::text),'{}',u);

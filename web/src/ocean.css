@@ -370,3 +370,8 @@ main#main.max-w-md { max-width: 32rem !important; margin-inline: auto !important
    pop-ups) to the panel instead of the screen. isolation keeps the stacking the filter used to give. */
 #main { position: relative; isolation: isolate; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 #main::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; -webkit-backdrop-filter: blur(36px) saturate(1.5); backdrop-filter: blur(36px) saturate(1.5); }
+/* Menus that drop from the top bar inherit its light text, so their card must be solid and dark, not the see-through glass. */
+@media (min-width: 768px) { header.glass-pane .card { background: #0e3550 !important; border-color: rgb(255 255 255 / 0.25) !important; color: var(--ink); --on-accent: #06283d; --accent-hover: #a6e5ff; } }
+/* Smoke is dark glass with light text, so the panel behind that text must be dark on a wide screen too (the phone rules already do this). */
+@media (min-width: 768px) { :root[data-theme="light"][data-glass="smoke"] #main { background: rgb(20 40 48 / 0.66) !important; } }
+:root[data-theme="light"][data-glass="smoke"] #main { --ink-2: #dbe8ef; --tint: rgb(255 255 255 / 0.14); --hairline: rgb(255 255 255 / 0.2); --accent: #8fe6c3; --accent-hover: #b0f0d6; --on-accent: #06281d; }

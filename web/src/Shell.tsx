@@ -185,7 +185,7 @@ function LangSwitch() {
   const [lang] = useLang()
   return (
     <div role="group" aria-label={`${tx('user.language')} / Language`} className="grid grid-cols-2 gap-1 px-2 py-1">
-      {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className="btn min-h-11 px-2 text-sm aria-pressed:bg-tint aria-pressed:font-bold" aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
+      {LANGS.map(([l, n]) => <button key={l} type="button" lang={l} className={`btn min-h-11 px-2 text-sm ${lang === l ? 'btn-primary' : ''}`} aria-pressed={lang === l} onClick={() => setLang(l)}>{n}</button>)}
     </div>
   )
 }

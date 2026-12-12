@@ -39,7 +39,7 @@ export function startTour(kind?: TourKind): void {
 }
 
 // ---- helpers
-const visible = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+const visible = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest('details:not([open])') }  // a tile inside a closed <details> still has a size but cannot be seen
 const findEl = (sel: string) => {
   for (const s of sel.split(' || ')) { const e = [...document.querySelectorAll<HTMLElement>(s)].find(visible); if (e) return e }
   return null
@@ -131,16 +131,21 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
     setEl(null); setBox(null)
     if (step.route && routeOf(location.hash) !== step.route) location.hash = '#/' + step.route
     if (!step.sel) return
-    let cur: HTMLElement | null = null, miss = 0, revealed = false, rescrolls = 0
+    let cur: HTMLElement | null = null, miss = 0, revealed = false, fixes = 0
+    const show = (e: HTMLElement) => {  // instant: a smooth scroll is cut short by the next layout shift
+      e.scrollIntoView({ block: 'center', behavior: 'instant' })
+      const r = e.getBoundingClientRect()  // scrollIntoView does nothing for some cards on Home (inside an animated section): move the window ourselves
+      if (r.top < 0 || r.bottom > innerHeight) scrollBy({ top: r.top + r.height / 2 - innerHeight / 2, behavior: 'instant' })
+    }
     const id = setInterval(() => {
       if (!cur || !cur.isConnected) {
         cur = findEl(step.sel!)
         if (!cur) { if (!revealed && miss > 3) { const b = step.reveal?.(); if (b) { revealed = true; b.click() } } if (++miss > 30) { clearInterval(id); if (!step.soft) missing() } return }
-        miss = 0; cur.scrollIntoView({ block: 'center' }); setEl(cur)
+        miss = 0; show(cur); setEl(cur)
       }
       let r = cur.getBoundingClientRect()
-      // the page can still move after the first scroll (late data, the app scrolling to top): bring a target that left the screen back, a few times only
-      if ((r.top >= innerHeight || r.bottom <= 0) && ++rescrolls <= 5) { cur.scrollIntoView({ block: 'center' }); r = cur.getBoundingClientRect() }
+      // the page can still move after the first scroll (late data, the app scrolling back to top): bring a target that left the screen back, up to 40 times
+      if ((r.top < 0 || r.bottom > innerHeight) && r.height < innerHeight && fixes++ < 40) { show(cur); r = cur.getBoundingClientRect() }
       setBox(p => p && p.x === r.x && p.y === r.y && p.w === r.width && p.h === r.height ? p : { x: r.x, y: r.y, w: r.width, h: r.height })
     }, 100)
     return () => clearInterval(id)

@@ -80,7 +80,7 @@ export function CustomersView({ owner, arg }: { owner: boolean; arg?: string }) 
   const get = async (d: Row, pdf: boolean) => {
     setBusy(d.id + (pdf ? 'p' : ''))
     try { const ext = save(await fileBlob(`/customers/${stage}/${d.id}/file${pdf ? '?format=pdf' : ''}`), d.doc_no); toast(t(C.made).replace('{0}', ext === 'docx' ? t(C.word) : t(C.std))) }
-    catch (e) { toast(msg(e)) } finally { setBusy('') }
+    catch (e) { toast.error(msg(e)) } finally { setBusy('') }
   }
   const kind = NEW_KIND[stage]
   return (

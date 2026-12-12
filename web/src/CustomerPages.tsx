@@ -202,7 +202,7 @@ export function Appointments({ owner }: { owner: boolean }) {
   useLang()
   const s = useFetch<{ enabled: boolean; path: string | null; slots: Slot[] }>('/booking')
   const toast = useToast()
-  const go = (p: Promise<unknown>) => void p.then(s.reload).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => void p.then(s.reload).catch(e => toast.error(msg(e)))
   return (
     <section className="card mt-6 grid gap-3" aria-label={t(S.appts)}>
       <h2 className="text-lg font-semibold">{t(S.appts)}</h2><p className="text-muted text-sm">{t(S.apptsHint)}</p>
@@ -232,7 +232,7 @@ export function ReviewRequestCard() {
   return (
     <section className="card mt-4 grid gap-3" aria-label={t(S.review)}>
       <h2 className="text-lg font-semibold">{t(S.review)}</h2><p className="text-muted text-sm">{t(S.reviewHint)}</p>
-      <Async s={s}>{s.data && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void api('PUT', '/settings/review-request', { enabled: f.get('on') === 'on', url: f.get('url') || null }).then(s.reload).catch(x => toast(msg(x))) }}>
+      <Async s={s}>{s.data && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); void api('PUT', '/settings/review-request', { enabled: f.get('on') === 'on', url: f.get('url') || null }).then(s.reload).catch(x => toast.error(msg(x))) }}>
         <label className="grid gap-1 text-sm"><span>{t(S.reviewUrl)}</span><input className="input" type="url" name="url" maxLength={300} pattern="https://.*" defaultValue={s.data.url ?? ''} /></label>
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-(--accent)" name="on" defaultChecked={s.data.enabled} />{t(S.reviewOn)}</label>
         <div><button type="submit" className="btn">{t(S.save)}</button></div>
@@ -254,7 +254,7 @@ export function Loyalty({ pid }: { pid: string }) {
   const send = (what: 'redeem' | 'adjust') => (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = e.currentTarget, f = new FormData(form)
-    void api('POST', `/contacts/${pid}/loyalty/${what}`, { points: Number(f.get('points')), note: f.get('note') }).then(() => { form.reset(); s.reload() }).catch(x => toast(msg(x)))
+    void api('POST', `/contacts/${pid}/loyalty/${what}`, { points: Number(f.get('points')), note: f.get('note') }).then(() => { form.reset(); s.reload() }).catch(x => toast.error(msg(x)))
   }
   const row = (what: 'redeem' | 'adjust', label: Text) => (
     <form className="flex flex-wrap items-end gap-2" onSubmit={send(what)}>
@@ -271,7 +271,7 @@ export function Loyalty({ pid }: { pid: string }) {
       {d.enabled && can('record_payments') && row('redeem', S.redeem)}
       {d.enabled && can('record_payments') && d.rewards.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label={t(S.rewards)}>{d.rewards.map(x =>
         <button key={x.name} type="button" className="btn btn-sm" disabled={d.balance < x.points}
-          onClick={() => void api('POST', `/contacts/${pid}/loyalty/redeem`, { reward: x.name }).then(s.reload).catch(e => toast(msg(e)))}>{t(S.redeem)}: {x.name} ({x.points})</button>)}</div>}
+          onClick={() => void api('POST', `/contacts/${pid}/loyalty/redeem`, { reward: x.name }).then(s.reload).catch(e => toast.error(msg(e)))}>{t(S.redeem)}: {x.name} ({x.points})</button>)}</div>}
       {owner && row('adjust', S.adjust)}
       <ul className="grid gap-1 text-sm">{d.moves.map((m, i) => <li key={i} className="tabular-nums">{day(m.created_at)} · {t(KIND[m.kind])} · {m.points > 0 ? '+' : ''}{m.points}{m.note ? ` · ${m.note}` : ''}</li>)}</ul>
     </section>
@@ -325,7 +325,7 @@ export function ShopCard() {
       <Async s={s}>{s.data && <>
         {s.data.path && <input className="input" readOnly value={location.origin + s.data.path} aria-label={t(S.store)} onFocus={e => e.target.select()} />}
         <p className="text-sm">{t(S.shownN)}: {s.data.items}</p>
-        <div><button type="button" className="btn" onClick={() => void api('PUT', '/settings/shop', { enabled: !s.data!.enabled }).then(s.reload).catch(x => toast(msg(x)))}>{t(s.data.enabled ? S.storeOff : S.storeOn)}</button></div>
+        <div><button type="button" className="btn" onClick={() => void api('PUT', '/settings/shop', { enabled: !s.data!.enabled }).then(s.reload).catch(x => toast.error(msg(x)))}>{t(s.data.enabled ? S.storeOff : S.storeOn)}</button></div>
         <ShopBuilder data={s.data} onSaved={s.reload} />
       </>}</Async>
     </section>
@@ -337,5 +337,5 @@ export function ShopToggle({ id, shown, onChanged }: { id: string; shown: boolea
   const toast = useToast()
   if (getRole() !== 'owner') return null
   return <label className="mt-3 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-(--accent)" checked={shown}
-    onChange={e => void api('PUT', `/catalog/items/${id}/shop`, { shown: e.target.checked }).then(onChanged).catch(x => toast(msg(x)))} />{t(S.inShop)}</label>
+    onChange={e => void api('PUT', `/catalog/items/${id}/shop`, { shown: e.target.checked }).then(onChanged).catch(x => toast.error(msg(x)))} />{t(S.inShop)}</label>
 }

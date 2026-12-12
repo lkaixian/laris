@@ -24,7 +24,7 @@ export function CustomerPricing({ id }: { id: string }) {
   useEffect(() => { if (s.data) { setTier(s.data.tier ?? ''); setRows(Object.entries(s.data.prices)) } }, [s.data])
   const d = s.data
   if (!d) return null
-  const save = () => void api('PUT', `/customers/${id}/prices`, { tier: tier || null, prices: Object.fromEntries(rows) }).then(() => toast(t(S.saved))).catch(e => toast(msg(e)))
+  const save = () => void api('PUT', `/customers/${id}/prices`, { tier: tier || null, prices: Object.fromEntries(rows) }).then(() => toast(t(S.saved))).catch(e => toast.error(msg(e)))
   return (
     <form className="mt-4 grid gap-2 border-t border-soft pt-3" onSubmit={e => { e.preventDefault(); save() }} aria-label={t(S.h)}>
       <h3 className="font-semibold">{t(S.h)}</h3>

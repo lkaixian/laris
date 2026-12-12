@@ -24,7 +24,7 @@ export function PermitsCard() {
   const toast = useToast()
   const [f, setF] = useState({ name: '', number: '', expires_on: '' })
   const [drop, setDrop] = useState<Permit>()
-  const go = (p: Promise<unknown>) => p.then(() => s.reload()).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.then(() => s.reload()).catch(e => toast.error(msg(e)))
   if (MOCK) return null
   return (
     <section className="card mt-4 grid gap-3" aria-labelledby="permit-h">

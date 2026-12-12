@@ -22,7 +22,7 @@ export function LinkCard({ path, title, hint }: { path: string; title: Text; hin
   const s = useFetch<{ link: { expires_at: string } | null }>(path)
   const toast = useToast()
   const [url, setUrl] = useState('')
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   return (
     <section className="card mt-4 grid gap-2" aria-label={t(title)}>
       <h2 className="text-lg font-semibold">{t(title)}</h2><p className="text-muted text-sm">{t(hint)}</p>
@@ -41,7 +41,7 @@ export const PortalLink = ({ sid }: { sid: string }) => <LinkCard path={`/suppli
 function Updates({ owner }: { owner: boolean }) {
   const s = useFetch<{ id: string; vendor: string; product: string; pack_label: string; min_packs: number; price: string; old_price: string | null; note: string | null }[]>('/portal-updates')
   const toast = useToast()
-  const decide = (id: string, approve: boolean) => void api('POST', `/portal-updates/${id}/decide`, { approve }).then(s.reload).catch(e => toast(msg(e)))
+  const decide = (id: string, approve: boolean) => void api('POST', `/portal-updates/${id}/decide`, { approve }).then(s.reload).catch(e => toast.error(msg(e)))
   if (!s.data?.length) return null
   return (
     <section className="card mt-4 grid gap-2" aria-label={t(S.updates)}>

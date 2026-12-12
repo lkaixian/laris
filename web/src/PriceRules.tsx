@@ -55,11 +55,11 @@ export function PriceRulesCard() {
   const save = () => void api<Data>('PUT', '/settings/price-rules', {
     ...f, markup_pct: f.markup_pct || null, minimum_charge: f.minimum_charge || '0', rush_pct: f.rush_pct || '0', peak_pct: f.peak_pct || '0',
     area: f.area.map(({ askText, ...a }) => ({ ...a, cost: a.cost || null, min_area: a.min_area || '0', ask: askList(askText ?? (a.ask ?? []).join(', ')) })),
-  }).then(d => { setF(withText(d.rules)); setProducts(d.products); toast(t(S.saved)) }).catch(e => toast(msg(e)))
+  }).then(d => { setF(withText(d.rules)); setProducts(d.products); toast(t(S.saved)) }).catch(e => toast.error(msg(e)))
   const key = c.key || products[0]?.key || ''
   const byArea = products.find(p => p.key === key)?.by_area
   const calc = () => void api<Result>('POST', '/price-preview', { rush: c.rush, items: [{ key, qty: c.qty, ...(byArea ? { width: c.width, height: c.height, size_unit: c.size_unit } : {}) }] })
-    .then(setOut).catch(e => { setOut(undefined); toast(msg(e)) })
+    .then(setOut).catch(e => { setOut(undefined); toast.error(msg(e)) })
   return (
     <section className="card mt-4 grid gap-4" aria-labelledby="pr-h">
       <h2 id="pr-h" className="text-lg font-semibold">{t(S.h)}</h2>

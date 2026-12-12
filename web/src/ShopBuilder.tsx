@@ -52,7 +52,7 @@ export function ShopBuilder({ data, onSaved }: { data: ShopData; onSaved: () => 
   const save = (e: React.FormEvent) => {
     e.preventDefault()
     void api('PUT', '/settings/shop-page', { slug: slug || null, show_logo: logo, colors, blocks, ...(banner === undefined ? {} : { banner }) })
-      .then(() => { toast(t(S.saved)); onSaved() }).catch(x => toast(msg(x)))
+      .then(() => { toast(t(S.saved)); onSaved() }).catch(x => toast.error(msg(x)))
   }
   const check = 'size-5 accent-(--accent)'
   return (

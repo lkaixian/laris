@@ -23,7 +23,7 @@ export function PriceHints({ id, onApplied }: { id: string; onApplied: () => voi
   const s = useFetch<{ lines: Hint[]; min_decided: number }>(`/documents/${id}/price-suggestions`)
   const d = s.data
   if (!d || d.lines.length === 0) return null
-  const use = (l: Hint) => void api('POST', `/documents/${id}/lines/${l.line_id}`, { unit_price: l.suggested }).then(() => { onApplied(); s.reload() }).catch(e => toast(msg(e)))
+  const use = (l: Hint) => void api('POST', `/documents/${id}/lines/${l.line_id}`, { unit_price: l.suggested }).then(() => { onApplied(); s.reload() }).catch(e => toast.error(msg(e)))
   return (
     <section className="card grid gap-2" aria-labelledby="ph-h">
       <h2 id="ph-h" className="text-lg font-semibold">{t(S.h)}</h2>

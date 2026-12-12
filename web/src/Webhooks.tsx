@@ -26,9 +26,9 @@ export function WebhooksCard() {
       <p className="text-sm text-muted">{t(S.hint)}</p>
       <Async s={s} empty={false}><ul className="grid gap-2 text-sm">{s.data?.map(h => <li key={h.id} className="flex flex-wrap items-center gap-2"><span className="break-all">{h.url}</span>
         {h.last_error && <span className="text-warn">{h.last_error} ({h.failures})</span>}
-        <button type="button" className="btn btn-sm" aria-label={`${t(S.remove)} ${h.url}`} onClick={() => void api('DELETE', `/webhooks-out/${h.id}`).then(s.reload).catch(e => toast(msg(e)))}>{t(S.remove)}</button></li>)}</ul></Async>
+        <button type="button" className="btn btn-sm" aria-label={`${t(S.remove)} ${h.url}`} onClick={() => void api('DELETE', `/webhooks-out/${h.id}`).then(s.reload).catch(e => toast.error(msg(e)))}>{t(S.remove)}</button></li>)}</ul></Async>
       {secret && <label className="grid gap-1 text-sm"><span>{t(S.once)}</span><input className="input" readOnly value={secret} onFocus={e => e.target.select()} /></label>}
-      <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void api<{ secret: string }>('POST', '/webhooks-out', { url }).then(r => { setSecret(r.secret); setUrl(''); s.reload() }).catch(x => toast(msg(x))) }}>
+      <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void api<{ secret: string }>('POST', '/webhooks-out', { url }).then(r => { setSecret(r.secret); setUrl(''); s.reload() }).catch(x => toast.error(msg(x))) }}>
         <input type="url" className="input min-w-0 flex-1" required pattern="https://.*" maxLength={500} aria-label={t(S.url)} placeholder={t(S.url)} value={url} onChange={e => setUrl(e.target.value)} />
         <button type="submit" className="btn">{t(S.add)}</button>
       </form>

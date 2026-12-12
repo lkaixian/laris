@@ -25,8 +25,8 @@ export function CalendarFeed() {
       <p className="text-sm text-muted">{t(S.hint)}</p>
       {url && <label className="grid gap-1 text-sm"><span>{t(S.once)}</span><input className="input" readOnly value={url} onFocus={e => e.target.select()} /></label>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn" onClick={() => void api<{ path: string }>('POST', '/settings/calendar-feed').then(r => setUrl(location.origin + r.path)).catch(e => toast(msg(e)))}>{t(S.make)}</button>
-        <button type="button" className="btn" onClick={() => void api('DELETE', '/settings/calendar-feed').then(() => { setUrl(''); toast(t(S.stopped)) }).catch(e => toast(msg(e)))}>{t(S.off)}</button>
+        <button type="button" className="btn" onClick={() => void api<{ path: string }>('POST', '/settings/calendar-feed').then(r => setUrl(location.origin + r.path)).catch(e => toast.error(msg(e)))}>{t(S.make)}</button>
+        <button type="button" className="btn" onClick={() => void api('DELETE', '/settings/calendar-feed').then(() => { setUrl(''); toast(t(S.stopped)) }).catch(e => toast.error(msg(e)))}>{t(S.off)}</button>
       </div>
     </section>
   )

@@ -104,7 +104,7 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
   const save = async () => {
     setBusy(true)
     try { const d = await api<CDoc>('POST', '/chain', { kind, customer_id: who || people.data?.[0]?.id, ref: ref.trim() || undefined, lines: lines.filter(l => l.description.trim() && l.qty > 0) }); toast(`${docName(pack, kind)} ${d.doc_no} created`); onDone() }
-    catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   return (
     <form className="card mb-4 grid gap-3" onSubmit={e => { e.preventDefault(); void save() }} aria-label={t(A.newDoc)}>
@@ -163,7 +163,7 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
   const d = s.data
   const run = async (fn: () => Promise<string>) => {
     setBusy(true)
-    try { toast(await fn()); s.reload(); onChanged() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    try { toast(await fn()); s.reload(); onChanged() } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   const [asking, setAsking] = useState<string>()
   const [reason, setReason] = useState('')

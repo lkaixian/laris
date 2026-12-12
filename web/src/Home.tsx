@@ -231,7 +231,7 @@ function ForRole({ layout }: { layout: Layout }) {
   const toast = useToast()
   const id = role || s.data?.roles?.[0]?.id
   if (!id) return null
-  const save = (value: Layout | null) => void api('PUT', `/roles/${id}/home-layout`, { layout: value }).then(() => toast(t(R.saved))).catch(e => toast(msg(e)))
+  const save = (value: Layout | null) => void api('PUT', `/roles/${id}/home-layout`, { layout: value }).then(() => toast(t(R.saved))).catch(e => toast.error(msg(e)))
   return <>
     <select className="input" aria-label={t(R.role)} value={id} onChange={e => setRole(e.target.value)}>{s.data!.roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
     <button type="button" className="btn btn-sm" onClick={() => save(layout)}>{t(R.use)}</button>

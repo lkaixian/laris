@@ -18,7 +18,7 @@ function Form({ init }: { init: Allow }) {
   const toast = useToast()
   const [text, setText] = useState(init.addresses.join('\n'))
   return (
-    <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void api('PUT', '/settings/ip-allowlist', { addresses: text.split(/[\s,]+/).filter(Boolean) }).then(() => toast(t(S.saved))).catch(x => toast(msg(x))) }}>
+    <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void api('PUT', '/settings/ip-allowlist', { addresses: text.split(/[\s,]+/).filter(Boolean) }).then(() => toast(t(S.saved))).catch(x => toast.error(msg(x))) }}>
       <textarea className="input min-h-20 py-2 font-mono text-sm" aria-label={t(S.h)} value={text} onChange={e => setText(e.target.value)} />
       <p className="text-sm text-muted">{t(S.yours).replace('{0}', init.your_address)}</p>
       <div><button type="submit" className="btn">{t(S.save)}</button></div>

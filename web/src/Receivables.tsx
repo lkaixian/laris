@@ -51,7 +51,7 @@ function Reminders() {
       <h2 id="rem-h" className="text-lg font-semibold">{t(S.rem)}</h2>
       <p className="text-sm text-muted">{t(S.remHint)}</p>
       {auto.error ? <p role="alert" className="text-sm text-warn">{auto.error}</p> : <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
-        <input type="checkbox" className="size-5 accent-(--accent)" checked={!!auto.data?.enabled} disabled={!auto.data || a.busy} onChange={e => { void toggle(e.target.checked).catch(x => toast(msg(x))) }} />{t(S.auto)}</label>}
+        <input type="checkbox" className="size-5 accent-(--accent)" checked={!!auto.data?.enabled} disabled={!auto.data || a.busy} onChange={e => { void toggle(e.target.checked).catch(x => toast.error(msg(x))) }} />{t(S.auto)}</label>}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn" disabled={a.busy} onClick={() => void send(true)}>{t(S.preview)}</button>
         {run?.dry_run && run.reminders.length > 0 && <button type="button" className="btn btn-primary" disabled={a.busy} onClick={() => void send(false)}>{t(S.sendNow)}</button>}
@@ -71,7 +71,7 @@ export function ReceivablesView({ owner }: { owner: boolean }) {
   return (
     <>
       <PageHeader title={t(S.title)} description={t(S.desc)}
-        actions={<button type="button" className="btn" onClick={() => void download('/receivables/aging.csv', 'aging-report.csv').catch(e => toast(msg(e)))}>{t(S.csv)}</button>} />
+        actions={<button type="button" className="btn" onClick={() => void download('/receivables/aging.csv', 'aging-report.csv').catch(e => toast.error(msg(e)))}>{t(S.csv)}</button>} />
       {owner && <Reminders />}
       <Async s={s} shape="table">
         {d && <>

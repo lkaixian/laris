@@ -21,7 +21,7 @@ export function BriefingCard() {
       <h2 id="brief-h" className="text-lg font-semibold">{t(S.h)}</h2>
       <Async s={s} empty={false}>{s.data && <>
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5 accent-(--accent)" checked={s.data.enabled}
-          onChange={e => void api('PUT', '/settings/briefing', { enabled: e.target.checked }).then(s.reload).catch(x => toast(msg(x)))} />{t(S.on)}</label>
+          onChange={e => void api('PUT', '/settings/briefing', { enabled: e.target.checked }).then(s.reload).catch(x => toast.error(msg(x)))} />{t(S.on)}</label>
         {!s.data.linked && <p className="text-sm text-warn">{t(S.link)}</p>}
         <pre className="whitespace-pre-wrap text-sm text-muted">{s.data.preview}</pre>
       </>}</Async>

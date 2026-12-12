@@ -25,7 +25,7 @@ export function TwoFactor() {
   const [setup, setSetup] = useState<{ secret: string; svg: string }>()
   const [codes, setCodes] = useState<string[]>()
   if (MOCK) return null
-  const go = (p: Promise<unknown>) => p.catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.catch(e => toast.error(msg(e)))
   const input = (label: Text, value: string, set: (v: string) => void, type = 'text') => (
     <label className="grid gap-1 text-sm"><span>{t(label)}</span><input className="input" type={type} required value={value} autoComplete={type === 'password' ? 'current-password' : 'one-time-code'} onChange={e => set(e.target.value)} /></label>)
   const submit = () => {

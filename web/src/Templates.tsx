@@ -52,15 +52,15 @@ export function TemplatesView({ owner }: { owner: boolean }) {
       const f = new FormData(); f.append('file', file)
       const r = await api<Result>('PUT', `/settings/doc-templates/${st}`, f)
       setNote(n => ({ ...n, [st]: r })); toast(t(T.saved)); s.reload()
-    } catch (e) { toast(msg(e)) } finally { setBusy(''); if (pick.current) pick.current.value = '' }
+    } catch (e) { toast.error(msg(e)) } finally { setBusy(''); if (pick.current) pick.current.value = '' }
   }
   const [ask, setAsk] = useState<Stage>()
   const drop = async (st: Stage) => {
     setAsk(undefined)
     setBusy(st)
-    try { await api('DELETE', `/settings/doc-templates/${st}`); setNote(n => ({ ...n, [st]: undefined })); toast(t(T.removed)); s.reload() } catch (e) { toast(msg(e)) } finally { setBusy('') }
+    try { await api('DELETE', `/settings/doc-templates/${st}`); setNote(n => ({ ...n, [st]: undefined })); toast(t(T.removed)); s.reload() } catch (e) { toast.error(msg(e)) } finally { setBusy('') }
   }
-  const starter = async (st: Stage) => { try { save(await fileBlob(`/settings/doc-templates/${st}/starter`), `${st}-template.docx`) } catch (e) { toast(msg(e)) } }
+  const starter = async (st: Stage) => { try { save(await fileBlob(`/settings/doc-templates/${st}/starter`), `${st}-template.docx`) } catch (e) { toast.error(msg(e)) } }
   const by = Object.fromEntries((s.data?.stages ?? []).map(i => [i.stage, i])) as Partial<Record<Stage, Info>>
   return (
     <>

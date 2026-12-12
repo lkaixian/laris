@@ -63,7 +63,7 @@ function StlForm({ o, owner, reload }: { o: Options; owner: boolean; reload: () 
   const layer = m.layer_heights.includes(spec.layer_height) ? spec.layer_height : m.layer_heights.includes(0.2) ? 0.2 : m.layer_heights[0]
   const set = (p: Partial<typeof spec>) => { setSpec({ ...spec, ...p }); setOut(undefined) }
   const body = () => { const f = new FormData(); f.append('file', file!); f.append('unit', unit); f.append('spec', JSON.stringify({ ...spec, colour, layer_height: layer })); return f }
-  const run = (p: () => Promise<unknown>) => { setBusy(true); void p().catch(e => toast(msg(e))).finally(() => setBusy(false)) }
+  const run = (p: () => Promise<unknown>) => { setBusy(true); void p().catch(e => toast.error(msg(e))).finally(() => setBusy(false)) }
   const select = (label: Text, value: string, onChange: (v: string) => void, options: [string, string][]) => (
     <label className="grid gap-1 text-sm"><span>{t(label)}</span><select className="input" value={value} onChange={e => onChange(e.target.value)}>{options.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>)
   return (
@@ -107,7 +107,7 @@ function StlForm({ o, owner, reload }: { o: Options; owner: boolean; reload: () 
 function RatesForm({ rates, printers, materials, onSaved }: { rates: Rates; printers: Record<string, string>; materials: Options['materials']; onSaved: () => void }) {
   const toast = useToast()
   const [r, setR] = useState(rates)
-  const save = () => void api('PUT', '/print3d/rates', r).then(() => { toast(t(S.saved)); onSaved() }).catch(e => toast(msg(e)))
+  const save = () => void api('PUT', '/print3d/rates', r).then(() => { toast(t(S.saved)); onSaved() }).catch(e => toast.error(msg(e)))
   const input = (label: string, value: number | string, onChange: (v: string) => void, key: string) => (
     <label key={key} className="grid gap-1 text-sm"><span>{label}</span><input className="input w-40" type="number" min={0} step="0.01" required value={value} onChange={e => onChange(e.target.value)} /></label>)
   return (

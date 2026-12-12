@@ -32,7 +32,7 @@ export function CapacityView({ owner }: { owner: boolean }) {
   const [start, setStart] = useState('')
   const s = useFetch<Plan>('/capacity' + (start ? `?start=${start}` : ''))
   const toast = useToast()
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   const [b, setB] = useState({ resource_id: '', job_id: '', day: '', hours: '' })
   const [r, setR] = useState({ name: '', kind: 'machine', hours_per_day: '8' })
   const d = s.data

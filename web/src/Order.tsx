@@ -138,7 +138,7 @@ function PayForm({ c, purpose, run }: { c: Chain; purpose: 'deposit' | 'balance'
       if (p.amount) setAmount(String(Number(p.amount).toFixed(2)))
       if (p.paid_on) setPaidOn(p.paid_on)
       if (p.reference) setReference(p.reference)
-    } catch (e) { toast(msg(e)) } finally { setReading(false); if (file.current) file.current.value = '' }
+    } catch (e) { toast.error(msg(e)) } finally { setReading(false); if (file.current) file.current.value = '' }
   }
   const submit = () => run(async () => {
     const r = await api<{ receipt: { doc_no: string } | null }>('POST', `/jobs/${c.job.id}/payments`, {
@@ -240,7 +240,7 @@ function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; 
           <div className="flex flex-wrap items-center gap-2">
             {!d.signature && ok && <button className="btn" onClick={() => void get(d.id)}>{TT('link')}</button>}
             {!d.signature && ok && <button className="btn" onClick={() => void get(d.id, true)}>{t(D.sendSign)}</button>}
-            <button className="btn" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast(msg(e)))}>{TT('pdf')}</button>
+            <button className="btn" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button>
           </div>
           {links[d.id] && <div className="grid gap-1"><label className="grid gap-1 text-sm"><span>{TT('linkL')}</span>
             <input className="input" readOnly value={links[d.id]} onFocus={e => e.currentTarget.select()} /></label>
@@ -308,7 +308,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
   const linked = (list.data ?? []).filter(d => d.job_id === id)
   const run: Run = async fn => {
     setBusy(true)
-    try { toast(await fn()); s.reload(); list.reload() } catch (e) { toast(msg(e)) } finally { setBusy(false) }
+    try { toast(await fn()); s.reload(); list.reload() } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   const live = (k: Doc['kind']) => c?.documents.some(d => d.kind === k && d.status !== 'void')
   const steps: [string, string, 'done' | 'now' | 'todo', string?, string?][] = !c ? [] : [
@@ -363,7 +363,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
               { key: 'k', head: TT('type'), mobile: 'sub', cell: d => TT(d.kind) },
               { key: 'st', head: TT('st'), mobile: 'badge', cell: d => <Status v={d.status} /> },
               { key: 'tot', head: TT('total'), num: true, mobile: 'meta', cell: d => rm(d.total) },
-              { key: 'pdf', head: TT('pdf'), mobile: 'meta', cell: d => <button className="btn btn-sm" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast(msg(e)))}>{TT('pdf')}</button> },
+              { key: 'pdf', head: TT('pdf'), mobile: 'meta', cell: d => <button className="btn btn-sm" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button> },
               { key: 'tg', head: 'Telegram', mobile: 'meta', cell: d => d.kind === 'credit_note' ? null : <SendCell d={d} sent={c.sent?.[d.id]} run={run} busy={busy} /> }]} />
           </section>
           {c.payments.length > 0 && <section aria-label={TT('pays')} className="card mb-4"><h2 className="mb-2 text-lg font-semibold">{TT('pays')}</h2>

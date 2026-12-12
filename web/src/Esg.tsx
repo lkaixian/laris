@@ -28,7 +28,7 @@ export function EsgCard() {
   const blank = { month: new Date().toISOString().slice(0, 7), kind: 'electricity', label: '', qty: '', unit: 'kWh', factor: '' }
   const [f, setF] = useState(blank)
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }))
-  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast(msg(e)))
+  const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   const field = (k: keyof typeof blank, label: Text, props: object) => <label className="grid gap-1 text-sm"><span>{t(label)}</span><input className="input" value={f[k]} onChange={set(k)} {...props} /></label>
   return (
     <section className="card mt-4 grid gap-3" aria-label={t(S.h)}>
@@ -50,7 +50,7 @@ export function EsgCard() {
         {s.data.estimate_kg != null && <p className="text-sm font-semibold">{t(S.total)}: {Number(s.data.estimate_kg)} kg CO2e ({t(S.estimate)}){s.data.without_factor > 0 && <span className="font-normal text-muted"> · {s.data.without_factor} {t(S.noFactor)}</span>}</p>}
       </>}</Async>
       <div className="flex gap-2">
-        {(['csv', 'pdf'] as const).map(x => <button key={x} type="button" className="btn" onClick={() => void download(`/esg/export?format=${x}`, `esg-report.${x}`).catch(e => toast(msg(e)))}>{x.toUpperCase()}</button>)}
+        {(['csv', 'pdf'] as const).map(x => <button key={x} type="button" className="btn" onClick={() => void download(`/esg/export?format=${x}`, `esg-report.${x}`).catch(e => toast.error(msg(e)))}>{x.toUpperCase()}</button>)}
       </div>
     </section>
   )

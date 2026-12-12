@@ -29,8 +29,8 @@ export function DiscountPanel({ id, owner, onChanged }: { id: string; owner: boo
   const d = s.data
   if (!d) return null
   const done = (text: Text) => { toast(t(text)); s.reload(); onChanged() }
-  const apply = () => void api<{ status: string }>('POST', `/documents/${id}/discount`, { pct, reason }).then(r => done(r.status === 'applied' ? S.applied : S.sent)).catch(e => toast(msg(e)))
-  const decide = (approve: boolean) => void api('POST', `/documents/${id}/discount/decide`, { approve }).then(() => done(S.saved)).catch(e => toast(msg(e)))
+  const apply = () => void api<{ status: string }>('POST', `/documents/${id}/discount`, { pct, reason }).then(r => done(r.status === 'applied' ? S.applied : S.sent)).catch(e => toast.error(msg(e)))
+  const decide = (approve: boolean) => void api('POST', `/documents/${id}/discount/decide`, { approve }).then(() => done(S.saved)).catch(e => toast.error(msg(e)))
   return (
     <section className="card grid gap-2" aria-labelledby="dsc-h">
       <h2 id="dsc-h" className="text-lg font-semibold">{t(S.h)}</h2>
@@ -52,7 +52,7 @@ export function DiscountLimits() {
   const s = useFetch<{ id: string; name: string; max_discount_pct: string }[]>(MOCK ? null : '/settings/discount-limits')
   const [edit, setEdit] = useState<Record<string, string>>({})
   if (MOCK || !s.data) return null
-  const save = () => void api('PUT', '/settings/discount-limits', { limits: edit }).then(() => { toast(t(S.saved)); setEdit({}); s.reload() }).catch(e => toast(msg(e)))
+  const save = () => void api('PUT', '/settings/discount-limits', { limits: edit }).then(() => { toast(t(S.saved)); setEdit({}); s.reload() }).catch(e => toast.error(msg(e)))
   return (
     <form className="card mt-4 grid gap-2" onSubmit={e => { e.preventDefault(); save() }} aria-label={t(S.limitsH)}>
       <h2 className="text-lg font-semibold">{t(S.limitsH)}</h2>

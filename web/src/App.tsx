@@ -15,6 +15,7 @@ import { AssistantView, AssistantWidget } from './Assistant'
 import { SandboxBanner } from './SandboxBanner'
 import { StatusView, HealthBanner } from './Status'
 import { FeaturesCard } from './Features'
+import { FindPlan } from './FindPlan'
 import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -572,6 +573,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
+  start: { render: () => <FindPlan onDone={() => {}} /> },
   issuer: { render: () => <IssuerView /> },
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
   help: { render: c => <HelpView arg={c.arg} /> },
@@ -720,7 +722,8 @@ function AppShell() {
   if (me && lic && blocked(lic) && !roOk) {
     // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
-    if (route === 'purchase') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx>
+    if (route === 'purchase') return <LicenseProvider value={{ lic, readOnly: true, reload: () => setLicTries(t => t + 1) }}><OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx></LicenseProvider>
+    if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onDone={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
   const entry = PAGES[route]

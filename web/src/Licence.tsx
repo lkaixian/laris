@@ -144,6 +144,8 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   useIssuerProbe()
   const operator = issuerOn()
   useEffect(() => { if (operator) location.replace('#/issuer') }, [operator])
+  // A new owner with no key yet answers the plan finder first (once: the answer is remembered).
+  useEffect(() => { if (owner && lic.status === 'missing' && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
   useEffect(() => { document.title = `${t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })} · ${org}`; focusTop() }, [org])
   return (
     <Frame org={org} dark={dark} setDark={setDark}>
@@ -232,7 +234,8 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
   const [sent, setSent] = useState(false)
   const done = useRef<HTMLDivElement>(null)
   const plans = s.data?.plans ?? []
-  useEffect(() => { if (plans.length && !plan) { setPlan(plans[0].key); setSeats(String(plans[0].seats)) } }, [plans, plan])
+  const picked = useLicense().lic?.chosen_plan
+  useEffect(() => { if (plans.length && !plan) { const p = plans.find(x => x.key === picked) ?? plans[0]; setPlan(p.key); setSeats(String(p.seats)) } }, [plans, plan, picked])
   useEffect(() => { if (sent) done.current?.focus() }, [sent])
   const email = (getAccount() ?? '').includes('@') ? getAccount() : t({ en: 'the email address on your account', ms: 'alamat e-mel pada akaun anda', zh: '您账户上的邮箱地址', ta: 'உங்கள் கணக்கில் உள்ள மின்னஞ்சல் முகவரி' })
   const submit = async () => {

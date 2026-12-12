@@ -5,7 +5,7 @@ import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 // Settings > Advanced (owner): switch parts of LARIS off for this business (src/features.py). The menu updates at once; the desktop app at its next refresh.
-const NAME: Record<string, Text> = {
+export const NAME: Record<string, Text> = {
   enquiries: { en: 'Enquiries inbox', ms: 'Peti pertanyaan', zh: '询价收件箱' }, jobs: { en: 'Jobs and delays', ms: 'Kerja dan kelewatan', zh: '工单与进度' },
   bookings: { en: 'Bookings and capacity', ms: 'Tempahan dan kapasiti', zh: '预约与产能' }, readiness: { en: 'JS-SEZ readiness and ESG', ms: 'Kesediaan JS-SEZ dan ESG', zh: 'JS-SEZ 准备度与 ESG' },
   finance: { en: 'Money, revenue and reports', ms: 'Wang, hasil dan laporan', zh: '资金、收入与报表' }, suppliers: { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购' },

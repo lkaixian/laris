@@ -31,7 +31,9 @@ def plans():
 def get_license(ctx: Ctx = Depends(read_ctx)):
     o = _offer(ctx) if ctx.owner else None  # not cached with the status: it changes the moment the issuer sends a licence
     offer = {"plan": o[1]["plan"], "seats": o[1]["seats"], "expires_at": lic._iso(o[1]["expires_at"])} if o else None
-    return reply(ctx, {**lic.status(ctx.conn, ctx.tenant_id), "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
+    prof = ctx.conn.execute("select profile from tenants where id=%s", (ctx.tenant_id,)).fetchone()["profile"] if ctx.owner else None
+    picked = {} if prof is None else {"chosen_plan": prof.get("chosen") or ""}  # "" = the plan finder was skipped
+    return reply(ctx, {**picked, **lic.status(ctx.conn, ctx.tenant_id), "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
 
 
 class Activate(BaseModel, extra="forbid"):

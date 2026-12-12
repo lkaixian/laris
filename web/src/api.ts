@@ -240,6 +240,7 @@ export interface License {
   status: 'missing' | 'active' | 'expiring' | 'expired' | 'invalid' | 'clock_unverified'; plan: string | null; seats: number | null; seats_used: number
   expires_at: string | null; days_left: number | null; enforced: boolean; read_only: boolean
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
+  chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
   offer?: { plan: string; seats: number; expires_at: string } | null  // a licence the platform operator issued for this business, ready to activate
 }
 const licence402 = (e: unknown) => { if (e instanceof ApiError && e.status === 402 && e.code === 'license_required') window.dispatchEvent(new Event('laris:license402')) }

@@ -165,6 +165,8 @@ REQ = {
     ("POST", "/api/license/accept-offer"): {},
     ("POST", "/api/license/request"): {"json": {"plan": "starter", "seats": 1}},
     ("PUT", "/api/settings/features"): {"json": {"off": []}},
+    ("POST", "/api/license/profile"): {"json": {"people": 1, "quotes": 1}},
+    ("PUT", "/api/license/profile"): {"json": {"chosen": "free"}},
     ("POST", "/api/license/checkout"): {"json": {"plan": "starter"}},
     ("PUT", "/api/suppliers/{sid}/profile"): {"json": {}},
     ("POST", "/api/products"): {"json": {"name": "x", "base_uom": "kg"}},

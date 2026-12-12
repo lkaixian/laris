@@ -7,6 +7,7 @@ import io
 import logging
 import re
 from pathlib import Path
+from decimal import Decimal
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -204,10 +205,20 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         t.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 0.5, colors.black)]))
         return t
 
+    def other(label, amount):  # the same amount in the quote's currency, at the rate the business typed
+        fx = m.get("fx")
+        return [(f"{label} ({fx['currency']})", money(quote_doc._q(amount / Decimal(fx["rate"]))))] if fx and amount is not None else []
+
+    def rate_note():
+        fx = m.get("fx")
+        if not fx:
+            return []
+        return [P(w("fx_note").format(c=fx["currency"], b=cur, r=f"{Decimal(fx['rate']).normalize():f}", d=f" ({fx['on']})" if fx["on"] else ""), small)]
+
     def totals():
         est = kind == "proforma" and sst
         return [box([(w("subtotal"), money(m["subtotal"])), *([(w("sst_est") if est else "SST", money(m["tax_total"]))] if m["tax_total"] is not None else []),
-                     (f"{w('total')} ({cur})", money(m["total"]))])] if prices else []
+                     *other(w("total"), m["total"]), (f"{w('total')} ({cur})", money(m["total"]))]), *rate_note()] if prices else []
 
     def deposit():  # the money box: proforma = deposit due; invoice = deposit paid and balance due; receipt = what was received
         d, pay, bal, rows = m.get("deposit") or {}, m.get("payment") or {}, m.get("balance_due"), []
@@ -225,7 +236,9 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
             rows.append((w("balance_due" if kind == "invoice" else "balance"), money(bal)))
         if not rows or not prices:
             return []
-        return [Spacer(1, 3 * mm), box(rows), *([P(w("paid"), right, True)] if kind == "receipt" and bal is not None and not bal else [])]
+        due = (w("deposit_due"), d.get("amount")) if kind == "proforma" else (w("received"), pay.get("amount")) if kind == "receipt" else (w("balance_due"), bal)
+        rows += other(*due) if rows else []
+        return [Spacer(1, 3 * mm), box(rows), *(rate_note() if kind == "receipt" else []), *([P(w("paid"), right, True)] if kind == "receipt" and bal is not None and not bal else [])]
 
     def terms():
         return [y for label, text in (("pterms", m["payment_terms"]), ("terms", m["terms_text"])) if text for y in (Spacer(1, 4 * mm), L(w(label), text))]

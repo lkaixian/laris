@@ -126,6 +126,10 @@ def _spec(c, tenant_id, kind: str) -> dict:
 
 def _issue(ctx: Ctx, job_id, kind: str, m: dict, extra: dict, payment_id=None) -> dict:
     c = ctx.conn
+    fx = None if kind == "delivery_order" else c.execute("""select d.fx_currency, d.fx_rate, d.fx_on from jobs j join documents d on d.id = j.quote_id
+        where j.id=%s and d.fx_currency is not null and d.fx_rate is not null""", (job_id,)).fetchone()
+    if fx:  # the legal amounts stay in the business currency; the quote's currency is frozen beside them for the customer
+        extra = {**extra, "fx": {"currency": fx["fx_currency"], "rate": str(fx["fx_rate"]), "on": fx["fx_on"] and str(fx["fx_on"])}}
     return c.execute(
         """insert into deal_docs(tenant_id, job_id, kind, doc_no, lines, subtotal, tax_total, total, extra, layout_snapshot, issued_by, payment_id)
            values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
@@ -473,7 +477,7 @@ def deal_doc_model(ctx: Ctx, d: dict) -> dict:
     j = _job(ctx, d["job_id"])
     m = _order_model(ctx, j)  # issuer, customer and terms are read live; lines and totals come from the snapshot
     m.update(doc_no=d["doc_no"], status=d["status"], issued_on=d["issued_at"].date(), valid_until=None, subtotal=d["subtotal"], tax_total=d["tax_total"],
-             total=d["total"], lines=[{**l, **{k: Decimal(l[k]) for k in DEC if l.get(k) is not None}} for l in d["lines"]])
+             total=d["total"], lines=[{**l, **{k: Decimal(l[k]) for k in DEC if l.get(k) is not None}} for l in d["lines"]], fx=d["extra"].get("fx"))
     if d["kind"] == "proforma":
         m["deposit"] = {"pct": Decimal(d["extra"]["deposit_pct"]), "amount": Decimal(d["extra"]["deposit_amount"]), "paid": _net(c, d["job_id"])[1]}
     elif d["kind"] == "receipt":

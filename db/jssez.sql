@@ -22,3 +22,14 @@ BEGIN
     EXECUTE format('CREATE POLICY tenant_scope ON %I USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id))', t);
   END LOOP;
 END $$;
+
+-- The day the exchange rate was typed, printed on every document that shows the other currency. Replaces wave3.sql's default-rate trigger.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS fx_on date;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS fx_on date;
+CREATE OR REPLACE FUNCTION quote_default_fx() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.direction = 'out' AND NEW.status = 'draft' AND NEW.fx_currency IS NULL AND NEW.parent_id IS NULL THEN
+    SELECT fx_currency, fx_rate, fx_on INTO NEW.fx_currency, NEW.fx_rate, NEW.fx_on FROM tenants WHERE id = NEW.tenant_id AND fx_rate IS NOT NULL;
+  END IF;
+  RETURN NEW;
+END $$;

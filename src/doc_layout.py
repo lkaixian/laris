@@ -25,6 +25,8 @@ def _t(en, ms, zh, ta):
 WORDS = {
     "subtotal": _t("Subtotal", "Jumlah kecil", "小计", "உப மொத்தம்"),
     "total": _t("Total", "Jumlah", "总计", "மொத்தம்"),
+    "fx_note": _t("1 {c} = {b} {r}{d}, rate set by the seller. The {b} amounts are the legal amounts.", "1 {c} = {b} {r}{d}, kadar ditetapkan penjual. Amaun {b} ialah amaun rasmi.",
+                  "1 {c} = {b} {r}{d}，汇率由卖方设定。{b} 金额为法定金额。", "1 {c} = {b} {r}{d}, விகிதம் விற்பனையாளர் நிர்ணயித்தது. {b} தொகைகளே சட்டப்பூர்வத் தொகைகள்."),
     "sst_est": _t("SST (estimate)", "SST (anggaran)", "SST（预估）", "SST (மதிப்பீடு)"),
     "issued": _t("Issued", "Dikeluarkan", "开具日期", "வழங்கிய தேதி"),
     "valid": _t("Valid until", "Sah sehingga", "有效期至", "செல்லுபடியாகும் வரை"),

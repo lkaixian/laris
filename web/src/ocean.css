@@ -366,3 +366,7 @@ select option, select optgroup { color: #121417; background-color: #ffffff; }
 :root[data-theme="light"]:not([data-glass="smoke"]) #main:not([data-shell]) { background: rgb(255 255 255 / 0.86) !important; }
 /* The sign-in pages are one narrow column; the page panel rules above would stretch them across the screen. */
 main#main.max-w-md { max-width: 32rem !important; margin-inline: auto !important; }
+/* The panel's blur lives on a layer behind it. On #main itself, backdrop-filter pins every position:fixed child (the Ask LARIS robot, guides,
+   pop-ups) to the panel instead of the screen. isolation keeps the stacking the filter used to give. */
+#main { position: relative; isolation: isolate; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+#main::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; -webkit-backdrop-filter: blur(36px) saturate(1.5); backdrop-filter: blur(36px) saturate(1.5); }

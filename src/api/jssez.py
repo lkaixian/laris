@@ -240,4 +240,4 @@ def financing_pack(format: Literal["pdf", "json"] = "pdf", lang: Literal["en", "
     if format == "json":
         return reply(ctx, d)
     org = ctx.conn.execute("select logo_data_url, chop_data_url, letterhead_data_url from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    return Response(finpack.pdf(d, org, lang), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="financing-pack.pdf"'})
+    return Response(finpack.pdf(d, org, lang), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="financing-pack.pdf"', "Cache-Control": "no-store"})

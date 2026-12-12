@@ -1,4 +1,4 @@
-//! Colour themes in the style of Visual Studio Code (Dark+, Light+, High contrast) and the saved choice.
+//! Colour themes (LARIS green light and dark, High contrast), readable text sizes and the saved choice.
 use eframe::egui::{self, Color32};
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -10,7 +10,7 @@ pub enum Theme {
 }
 
 pub const ALL: [Theme; 3] = [Theme::Dark, Theme::Light, Theme::Contrast];
-static CURRENT: AtomicU8 = AtomicU8::new(0);
+static CURRENT: AtomicU8 = AtomicU8::new(1); // Light
 static COMPACT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -46,7 +46,7 @@ impl Theme {
         }
     }
     pub fn from_key(s: &str) -> Theme {
-        ALL.into_iter().find(|t| t.key() == s).unwrap_or(Theme::Dark)
+        ALL.into_iter().find(|t| t.key() == s).unwrap_or(Theme::Light)
     }
     pub fn name(self) -> (&'static str, &'static str) {
         match self {
@@ -66,12 +66,12 @@ pub fn set(ctx: &egui::Context, theme: Theme) {
     apply(ctx, theme);
 }
 
-/// (page, side bar, text, accent, selection, border) as in VS Code's default themes.
+/// (page, side bar, text, accent, selection, border) in the web app's greens.
 fn palette(t: Theme) -> (Color32, Color32, Color32, Color32, Color32, Color32) {
     let c = |r, g, b| Color32::from_rgb(r, g, b);
     match t {
-        Theme::Dark => (c(0x1e, 0x1e, 0x1e), c(0x25, 0x25, 0x26), c(0xcc, 0xcc, 0xcc), c(0x00, 0x7a, 0xcc), c(0x09, 0x47, 0x71), c(0x3c, 0x3c, 0x3c)),
-        Theme::Light => (c(0xff, 0xff, 0xff), c(0xf3, 0xf3, 0xf3), c(0x33, 0x33, 0x33), c(0x00, 0x66, 0xb8), c(0xcc, 0xe4, 0xf7), c(0xd4, 0xd4, 0xd4)),
+        Theme::Dark => (c(0x10, 0x1c, 0x18), c(0x16, 0x26, 0x20), c(0xe4, 0xee, 0xe9), c(0x6f, 0xd3, 0xae), c(0x1f, 0x4a, 0x3b), c(0x2c, 0x44, 0x3b)),
+        Theme::Light => (c(0xf7, 0xfa, 0xf8), c(0xe8, 0xf1, 0xec), c(0x14, 0x22, 0x1d), c(0x0f, 0x5c, 0x47), c(0xbf, 0xe3, 0xd2), c(0xc3, 0xd5, 0xcc)),
         Theme::Contrast => (c(0, 0, 0), c(0, 0, 0), c(0xff, 0xff, 0xff), c(0x6f, 0xc3, 0xdf), c(0x1b, 0x3a, 0x57), c(0x6f, 0xc3, 0xdf)),
     }
 }
@@ -105,12 +105,22 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     v.selection.bg_fill = select;
     v.selection.stroke = egui::Stroke::new(1.0, accent);
     v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, border);
-    v.widgets.inactive.weak_bg_fill = if t == Theme::Light { Color32::from_rgb(0xe8, 0xe8, 0xe8) } else { side };
+    v.widgets.inactive.weak_bg_fill = if t == Theme::Light { Color32::WHITE } else { side };
     v.widgets.hovered.weak_bg_fill = select;
-    v.widgets.active.weak_bg_fill = accent;
+    v.widgets.active.weak_bg_fill = select;
+    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.corner_radius = egui::CornerRadius::same(8);
+    }
     ctx.set_visuals(v);
     ctx.all_styles_mut(|s| {
-        let (gap, pad) = if compact() { (egui::vec2(6.0, 3.0), egui::vec2(6.0, 2.0)) } else { (egui::vec2(9.0, 6.0), egui::vec2(10.0, 4.0)) };
+        let (gap, pad) = if compact() { (egui::vec2(6.0, 3.0), egui::vec2(6.0, 2.0)) } else { (egui::vec2(10.0, 8.0), egui::vec2(14.0, 7.0)) };
+        s.spacing.interact_size.y = if compact() { 22.0 } else { 32.0 };
+        // larger than egui's defaults: this is read by people, not programmers
+        for (style, size) in [(egui::TextStyle::Small, 12.0), (egui::TextStyle::Body, 15.5), (egui::TextStyle::Button, 15.5), (egui::TextStyle::Monospace, 14.0), (egui::TextStyle::Heading, 25.0)] {
+            if let Some(f) = s.text_styles.get_mut(&style) {
+                f.size = size;
+            }
+        }
         s.spacing.item_spacing = gap;
         s.spacing.button_padding = pad;
     });
@@ -121,10 +131,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_round_trip_and_unknown_means_dark() {
+    fn keys_round_trip_and_unknown_means_light() {
         for t in ALL {
             assert_eq!(Theme::from_key(t.key()), t);
         }
-        assert_eq!(Theme::from_key("nonsense"), Theme::Dark);
+        assert_eq!(Theme::from_key("nonsense"), Theme::Light);
     }
 }

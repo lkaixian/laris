@@ -321,9 +321,6 @@ struct Session {
     form: Option<Form>,
     result: Option<Value>,
     status: String,
-    group: usize,
-    tabs: Vec<&'static str>,
-    filter: String,
     palette: Option<Palette>,
 }
 
@@ -351,7 +348,6 @@ enum Entry {
     Go(&'static str),
     Do(Cmd),
     Refresh,
-    CloseTab,
 }
 
 /// Case-blind "letters in order" match. Lower is better: a match that starts early and stays together wins.
@@ -440,9 +436,6 @@ impl Session {
             form: None,
             result: None,
             status: String::new(),
-            group: screen("home").group,
-            tabs: vec!["home"],
-            filter: String::new(),
             palette: None,
         }
     }
@@ -452,8 +445,7 @@ impl Session {
         let mut v: Vec<(String, Entry)> = visible(&self.me).map(|s| (format!("{}: {}", t(GROUPS[s.group]), t(s.title)), Entry::Go(s.id))).collect();
         let c = |label: (&'static str, &'static str)| t(label).to_string();
         v.push((c(("Refresh this screen", "Muat semula skrin ini")), Entry::Refresh));
-        v.push((c(("Close tab", "Tutup tab")), Entry::CloseTab));
-        v.push((c(("View: show or hide the side bar", "Lihat: tunjuk atau sembunyi bar sisi")), Entry::Do(Cmd::ToggleSidebar)));
+        v.push((c(("View: show or hide the menu", "Lihat: tunjuk atau sembunyi menu")), Entry::Do(Cmd::ToggleSidebar)));
         for th in theme::ALL {
             v.push((format!("{}: {}", t(("Colour theme", "Tema warna")), t(th.name())), Entry::Do(Cmd::Theme(th))));
         }
@@ -470,29 +462,11 @@ impl Session {
 
     fn go(&mut self, ctx: &egui::Context, id: &'static str) {
         self.doc = None;
-        self.group = screen(id).group;
-        if !self.tabs.contains(&id) {
-            if self.tabs.len() >= 8 {
-                self.tabs.remove(0);
-            }
-            self.tabs.push(id);
-        }
-        self.page = Page::open(ctx, &self.client, screen(id));
-    }
-
-    fn close_tab(&mut self, ctx: &egui::Context, id: &'static str) {
-        let Some(i) = self.tabs.iter().position(|x| *x == id) else { return };
-        if self.tabs.len() == 1 {
-            return;
-        }
-        self.tabs.remove(i);
-        if self.page.screen.id == id {
-            let next = self.tabs[i.saturating_sub(1).min(self.tabs.len() - 1)];
-            self.go(ctx, next);
+        if self.page.screen.id != id {
+            self.page = Page::open(ctx, &self.client, screen(id));
         }
     }
 
-    /// The quick-open box. Returns what to do when something is chosen.
     fn palette_ui(&mut self, ctx: &egui::Context) -> Option<Entry> {
         let mut chosen = None;
         let all = self.entries();
@@ -560,13 +534,12 @@ impl Session {
         let ctx = ui.ctx().clone();
         let mut cmd = None;
         // shortcuts, as in VS Code: the longer combination is looked at first
-        let (cmd_palette, quick, toggle, close, refresh, prefs_key) = ctx.input_mut(|i| {
+        let (cmd_palette, quick, toggle, refresh, prefs_key) = ctx.input_mut(|i| {
             use egui::{Key, KeyboardShortcut as K, Modifiers as M};
             (
                 i.consume_shortcut(&K::new(M::COMMAND | M::SHIFT, Key::P)),
                 i.consume_shortcut(&K::new(M::COMMAND, Key::P)),
                 i.consume_shortcut(&K::new(M::COMMAND, Key::B)),
-                i.consume_shortcut(&K::new(M::COMMAND, Key::W)),
                 i.consume_shortcut(&K::new(M::NONE, Key::F5)) | i.consume_shortcut(&K::new(M::COMMAND, Key::R)),
                 i.consume_shortcut(&K::new(M::COMMAND, Key::Comma)),
             )
@@ -580,10 +553,6 @@ impl Session {
         if prefs_key {
             cmd = Some(Cmd::Settings);
         }
-        if close {
-            let id = self.page.screen.id;
-            self.close_tab(&ctx, id);
-        }
         if refresh {
             self.reload(&ctx);
         }
@@ -596,64 +565,16 @@ impl Session {
         let mut events = Vec::new();
 
         let th = theme::current();
-        egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::accent(th)).inner_margin(egui::Margin::symmetric(8, 2))).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.visuals_mut().override_text_color = Some(egui::Color32::WHITE);
-                let role = self.me["role_name"].as_str().or(self.me["role"].as_str()).unwrap_or("");
-                ui.label(format!("{} - {} ({role})", self.me["org"]["name"].as_str().unwrap_or("LARIS"), self.me["name"].as_str().unwrap_or("")));
-                if !self.status.is_empty() {
-                    ui.label("|");
-                    ui.label(&self.status);
-                    if ui.small_button("x").clicked() {
-                        self.status.clear();
-                    }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(t(("Ctrl+P go to... | Ctrl+Shift+P commands", "Ctrl+P pergi ke... | Ctrl+Shift+P arahan")));
-                    ui.label("|");
-                    if ui.small_button(t(th.name())).clicked() {
-                        let next = theme::ALL[(theme::ALL.iter().position(|x| *x == th).unwrap_or(0) + 1) % theme::ALL.len()];
-                        cmd = Some(Cmd::Theme(next));
-                    }
-                });
-            });
-        });
-        egui::Panel::left("activity").resizable(false).default_size(44.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(4))).show(ui, |ui| {
-            for (g, title) in GROUPS.iter().enumerate() {
-                if visible(&self.me).all(|s| s.group != g) {
-                    continue;
-                }
-                let on = self.group == g;
-                let letter = t(*title).chars().next().unwrap_or('?').to_uppercase().to_string();
-                let b = egui::Button::new(egui::RichText::new(letter).strong().size(16.0)).min_size(egui::vec2(34.0, 34.0)).selected(on);
-                if ui.add(b).on_hover_text(t(*title)).clicked() {
-                    self.group = g;
-                    if !sidebar {
-                        cmd = Some(Cmd::ToggleSidebar);
-                    }
-                }
-            }
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("\u{2699}").size(18.0)).min_size(egui::vec2(34.0, 34.0))).on_hover_text(format!("{} (Ctrl+,)", t(("Settings", "Tetapan")))).clicked() {
-                    cmd = Some(Cmd::Settings);
-                }
-            });
-        });
         if sidebar {
-            egui::Panel::left("nav").resizable(true).default_size(220.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(8))).show(ui, |ui| self.sidebar(ui, &mut events));
+            egui::Panel::left("nav").resizable(true).default_size(240.0).frame(egui::Frame::new().fill(theme::sidebar_fill(th)).inner_margin(egui::Margin::same(10))).show(ui, |ui| self.menu(ui, &mut events, &mut cmd));
         }
-        if self.tabs.len() > 1 {
-            egui::Panel::top("tabs").frame(egui::Frame::new().fill(theme::sidebar_fill(th))).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for id in self.tabs.clone() {
-                        let on = self.page.screen.id == id;
-                        if ui.selectable_label(on, t(screen(id).title)).clicked() {
-                            events.push(Ev::Go(id));
-                        }
-                        if ui.small_button("x").on_hover_text(t(("Close tab (Ctrl+W)", "Tutup tab (Ctrl+W)"))).clicked() {
-                            self.close_tab(&ctx, id);
-                        }
-                        ui.add_space(6.0);
+        // the last thing that happened ("Saved: done"), until closed
+        if !self.status.is_empty() {
+            egui::Panel::bottom("status").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(&self.status);
+                    if ui.button(t(("OK", "OK"))).clicked() {
+                        self.status.clear();
                     }
                 });
             });
@@ -727,26 +648,41 @@ impl Session {
             Some(Entry::Go(id)) => self.go(&ctx, id),
             Some(Entry::Do(c)) => cmd = Some(c),
             Some(Entry::Refresh) => self.reload(&ctx),
-            Some(Entry::CloseTab) => {
-                let id = self.page.screen.id;
-                self.close_tab(&ctx, id);
-            }
             None => {}
         }
         cmd
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
-        ui.strong(t(GROUPS[self.group]).to_uppercase());
-        ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text(t(("Filter screens", "Tapis skrin"))).desired_width(f32::INFINITY));
-        ui.add_space(4.0);
-        let q = self.filter.trim().to_string();
+    /// The one menu on the left: every screen in plain words, under a few headings.
+    fn menu(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>, cmd: &mut Option<Cmd>) {
+        if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(t(("\u{1F50D}  Find a screen (Ctrl+P)", "\u{1F50D}  Cari skrin (Ctrl+P)")))).clicked() {
+            self.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
+        }
+        ui.add_space(6.0);
+        let current = self.page.screen;
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
-            // a filter looks in every group; otherwise just the chosen one
-            for s in visible(&self.me).filter(|s| if q.is_empty() { s.group == self.group } else { fuzzy(&q, t(s.title)).is_some() }) {
-                if ui.selectable_label(self.page.screen.id == s.id, t(s.title)).clicked() {
+            let mut item = |ui: &mut egui::Ui, s: &'static Screen| {
+                let on = self.doc.is_none() && current.id == s.id;
+                if ui.add_sized([ui.available_width(), 30.0], egui::Button::selectable(on, t(s.title)).right_text("")).clicked() {
                     events.push(Ev::Go(s.id));
                 }
+            };
+            item(ui, screen("home"));
+            for (g, title) in GROUPS.iter().enumerate() {
+                let items: Vec<_> = visible(&self.me).filter(|s| s.group == g && s.id != "home").collect();
+                if items.is_empty() {
+                    continue;
+                }
+                ui.add_space(4.0);
+                egui::CollapsingHeader::new(egui::RichText::new(t(*title)).strong()).id_salt(("group", g)).default_open(g == 0 || g == current.group).show(ui, |ui| {
+                    for s in items {
+                        item(ui, s);
+                    }
+                });
+            }
+            ui.add_space(8.0);
+            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(t(("\u{2699}  Settings", "\u{2699}  Tetapan")))).clicked() {
+                *cmd = Some(Cmd::Settings);
             }
         });
     }
@@ -754,8 +690,12 @@ impl Session {
     fn main(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
         let s = self.page.screen;
         let mut reload = false;
+        ui.heading(t(s.title));
+        if let Some(hint) = i18n::hint(s.id) {
+            ui.weak(hint);
+        }
+        ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            ui.heading(t(s.title));
             reload |= ui.button(t(("Refresh", "Muat semula"))).clicked();
             if s.rows != "." && s.id != "home" {
                 ui.add(
@@ -1031,28 +971,55 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
     picked
 }
 
+/// The things people open the app to do: (screen, what it is, one line about it).
+const TASKS: &[(&str, i18n::L, i18n::L)] = &[
+    ("enquiries", ("Answer a customer", "Jawab pelanggan"), ("New messages asking for a price", "Mesej baharu yang bertanya harga")),
+    ("tracker", ("See my quotes", "Lihat sebut harga"), ("Check, approve and send them", "Semak, luluskan dan hantar")),
+    ("jobs", ("Today's jobs", "Kerja hari ini"), ("What to make and deliver", "Apa yang perlu dibuat dan dihantar")),
+    ("receivables", ("Who owes me", "Siapa berhutang"), ("Unpaid bills and reminders", "Bil belum dibayar dan peringatan")),
+    ("customers", ("Customers", "Pelanggan"), ("Names, contacts and history", "Nama, hubungan dan sejarah")),
+    ("stock", ("Stock", "Stok"), ("What you have and what is running low", "Apa yang ada dan yang hampir habis")),
+];
+
 fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
-    let tiles: &[(i18n::L, &str, &str)] = &[
-        (("Needs review", "Perlu disemak"), "/needs_review", "supplier-docs"),
-        (("Open quotes", "Sebut harga terbuka"), "/open_quotes", "tracker"),
-        (("Jobs to do", "Kerja belum mula"), "/jobs/todo", "jobs"),
-        (("Jobs in progress", "Kerja sedang dibuat"), "/jobs/doing", "jobs"),
-        (("Overdue jobs", "Kerja lewat"), "/jobs_overdue", "jobs"),
-        (("Due today", "Perlu siap hari ini"), "/jobs_due_today", "jobs"),
-        (("Follow-ups waiting", "Susulan menunggu"), "/followups_pending", "followups"),
-        (("Stale costs", "Kos lapuk"), "/stale_quotes", "alerts"),
-        (("Customers", "Pelanggan"), "/contacts/customers", "customers"),
-    ];
+    ui.heading(format!("{}, {}", t(("Hello", "Hai")), me["name"].as_str().unwrap_or("")));
+    ui.add_space(6.0);
+    ui.strong(t(("What do you want to do?", "Apa yang anda mahu buat?")));
     ui.horizontal_wrapped(|ui| {
-        for (title, pointer, go) in tiles {
-            // a tile the server left out (no permission) is not drawn
-            let Some(n) = v.pointer(pointer).filter(|n| !n.is_null()) else { continue };
-            let text = egui::RichText::new(format!("{}\n{}", view::show("count", n), t(*title))).size(16.0);
-            if ui.add_sized([180.0, 68.0], egui::Button::new(text)).clicked() && view::allowed(me, screen(go).perm) {
-                events.push(Ev::Go(go));
+        for (id, title, about) in TASKS {
+            let Some(s) = visible(me).find(|s| s.id == *id) else { continue };
+            let mut text = egui::text::LayoutJob::default();
+            text.append(t(*title), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(19.0), color: ui.visuals().text_color(), ..Default::default() });
+            text.append(&format!("\n{}", t(*about)), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: ui.visuals().weak_text_color(), ..Default::default() });
+            if ui.add_sized([280.0, 78.0], egui::Button::new(text)).clicked() {
+                events.push(Ev::Go(s.id));
             }
         }
     });
+    let waiting: &[(i18n::L, &str, &str)] = &[
+        (("documents to check", "dokumen perlu disemak"), "/needs_review", "supplier-docs"),
+        (("quotes not finished", "sebut harga belum selesai"), "/open_quotes", "tracker"),
+        (("jobs late", "kerja lewat"), "/jobs_overdue", "jobs"),
+        (("jobs due today", "kerja perlu siap hari ini"), "/jobs_due_today", "jobs"),
+        (("customers to follow up", "pelanggan perlu disusuli"), "/followups_pending", "followups"),
+        (("prices out of date", "harga sudah lapuk"), "/stale_quotes", "alerts"),
+    ];
+    // only what has something in it, and only what this person may open (a count the server left out is not drawn)
+    let due: Vec<_> = waiting
+        .iter()
+        .filter_map(|(title, pointer, go)| v.pointer(pointer).and_then(Value::as_f64).filter(|n| *n > 0.0).map(|n| (n, title, go)))
+        .filter(|(_, _, go)| view::allowed(me, screen(go).perm))
+        .collect();
+    ui.add_space(12.0);
+    ui.strong(t(("Needs your attention", "Perlu perhatian anda")));
+    if due.is_empty() {
+        ui.label(t(("Nothing is waiting. Well done.", "Tiada yang menunggu. Syabas.")));
+    }
+    for (n, title, go) in due {
+        if ui.add_sized([360.0, 34.0], egui::Button::new(format!("{n}  {}", t(*title))).right_text("\u{27A1}")).clicked() {
+            events.push(Ev::Go(go));
+        }
+    }
     for (title, key, cols, id_key) in [
         (("Recent documents", "Dokumen terkini"), "recent_documents", "doc_no party status total updated_at", "id"),
         (("Customer replies", "Balasan pelanggan"), "customer_replies", "doc_no customer kind text at", "document_id"),
@@ -1321,7 +1288,6 @@ impl App {
                         let r = ui.add(egui::TextEdit::singleline(value).password(secret).desired_width(f32::INFINITY)).labelled_by(id);
                         enter |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     };
-                    field(ui, t(("Server", "Pelayan")), &mut self.server, false);
                     field(ui, t(("User name or email", "Nama pengguna atau e-mel")), &mut l.username, false);
                     field(ui, t(("Password", "Kata laluan")), &mut l.password, true);
                     if l.need_code {
@@ -1336,10 +1302,13 @@ impl App {
                             }
                         });
                     }
+                    egui::CollapsingHeader::new(t(("Advanced: server address", "Lanjutan: alamat pelayan"))).id_salt("server").show(ui, |ui| {
+                        field(ui, t(("Server", "Pelayan")), &mut self.server, false);
+                    });
                 });
                 ui.add_space(8.0);
                 let ready = !busy && !l.username.trim().is_empty() && !l.password.is_empty();
-                if (ui.add_enabled(ready, egui::Button::new(t(("Sign in", "Log masuk")))).clicked() || enter) && ready {
+                if (ui.add_enabled(ready, egui::Button::new(egui::RichText::new(t(("Sign in", "Log masuk"))).size(18.0)).min_size(egui::vec2(360.0, 42.0))).clicked() || enter) && ready {
                     l.notice.clear();
                     let server = self.server.clone();
                     let body = json!({ "username": l.username.trim(), "password": l.password });
@@ -1395,7 +1364,7 @@ mod tests {
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
         let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Dark, zoom: 1.0, sidebar: true, dev: false, compact: false });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false });
     }
 
     #[test]

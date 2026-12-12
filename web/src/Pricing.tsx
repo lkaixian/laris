@@ -17,7 +17,9 @@ const S = {
   navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
   h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数' },
   lead: { en: 'Pick the number of seats your team needs. Every plan includes quoting from chat, rules-based pricing, the margin guard and the tracker.', ms: 'Pilih bilangan tempat untuk pasukan anda. Setiap pelan termasuk sebut harga dari sembang, harga berasaskan peraturan, pelindung margin dan penjejak.', zh: '按团队需要的席位数选择。每个套餐都包含聊天报价、规则定价、利润保护和追踪。' },
-  freeNote: { en: 'Just starting? The Free plan has 1 seat and 20 quotes sent a month, at no charge. Create an account to begin.', ms: 'Baru bermula? Pelan Percuma ada 1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran. Cipta akaun untuk bermula.', zh: '刚起步？免费套餐包含 1 个席位，每月可发送 20 份报价，无需付费。创建账户即可开始。' },
+  freeTag: { en: 'FREE PLAN', ms: 'PELAN PERCUMA', zh: '免费套餐' }, freeH: { en: 'Start free: RM 0', ms: 'Mulakan percuma: RM 0', zh: '免费开始：RM 0' },
+  freeSub: { en: '1 seat and 20 quotes sent a month, at no charge.', ms: '1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran.', zh: '1 个席位，每月可发送 20 份报价，无需付费。' },
+  freeCta: { en: 'Create a free account', ms: 'Cipta akaun percuma', zh: '创建免费账户' },
   indicative: { en: 'Prices in MYR, per business, before SST.', ms: 'Harga dalam MYR, setiap perniagaan, sebelum SST.', zh: '价格为每家企业的马币价格，未含 SST。' },
   month: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
   billing: { en: 'Billing period', ms: 'Tempoh bil', zh: '计费周期' }, monthly: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, yearly: { en: 'Yearly', ms: 'Tahunan', zh: '按年' },
@@ -84,7 +86,13 @@ export function Pricing({ dark, setDark }: Props) {
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-12 outline-none md:py-16">
         <h1 className="text-3xl font-bold md:text-4xl">{t(S.h1)}</h1>
         <p className="mt-4 max-w-2xl text-md text-muted">{t(S.lead)}</p>
-        <p className="mt-2 max-w-2xl text-sm font-semibold text-accent">{t(S.freeNote)}</p>
+        <aside aria-label={t(S.freeTag)} className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-ui border-2 border-accent bg-surface p-4 shadow-2 md:p-5">
+          <div className="grid gap-1">
+            <p className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-accent px-3 py-0.5 text-xs font-bold tracking-wide text-on-accent">{t(S.freeTag)}</span><span className="text-lg font-bold md:text-xl">{t(S.freeH)}</span></p>
+            <p className="text-sm text-muted">{t(S.freeSub)}</p>
+          </div>
+          {!signedIn && <a className="btn btn-primary min-h-11" href="#/register">{t(S.freeCta)}</a>}
+        </aside>
         <div role="radiogroup" aria-label={t(S.billing)} className="relative mt-6 inline-grid grid-cols-2 rounded-full border border-hairline bg-surface p-1">
           <span aria-hidden className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-accent shadow-1 transition-transform duration-300 ease-out" style={{ transform: per === 'year' ? 'translateX(100%)' : 'none' }} />
           {(['month', 'year'] as const).map(k => (

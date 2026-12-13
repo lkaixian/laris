@@ -1,6 +1,6 @@
 """JS-SEZ 2.0 module switches. A module that is off answers 404 on its routes and its screens are hidden (GET /api/jssez/flags tells the web app).
 Modules that already ran before the switches existed (CHATCHECK, VERIFY, COHORT) stay ON unless JSSEZ_<NAME>=0, so no installation loses a feature;
-new modules (OPPORTUNITIES, FINPACK) stay OFF unless JSSEZ_<NAME>=1, like FREE_TIER."""
+new modules (OPPORTUNITIES, FINPACK, CROSSBORDER_GUIDE, CROSSBORDER_SHIPPING) stay OFF unless JSSEZ_<NAME>=1, like FREE_TIER."""
 import os
 
 from fastapi import Depends
@@ -8,7 +8,7 @@ from fastapi import Depends
 from .errors import ApiError
 
 OLD = ("CHATCHECK", "VERIFY", "COHORT")
-NEW = ("OPPORTUNITIES", "FINPACK")
+NEW = ("OPPORTUNITIES", "FINPACK", "CROSSBORDER_GUIDE", "CROSSBORDER_SHIPPING")
 
 
 def on(name: str) -> bool:

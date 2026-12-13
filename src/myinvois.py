@@ -31,7 +31,7 @@ GENERAL_PUBLIC_TIN = "EI00000000010"   # a consolidated e-invoice for buyers who
 FOREIGN_BUYER_TIN = "EI00000000020"
 CENT = Decimal("0.01")
 MAX_DOC_BYTES = 300_000
-TYPE_CODES = {"invoice": "01", "credit_note": "02"}
+TYPE_CODES = {"invoice": "01", "credit_note": "02", "self_billed": "11"}  # 11 = self-billed invoice (to verify with LHDN, config/crossborder_rules.yaml)
 STATES = {"01": "Johor", "02": "Kedah", "03": "Kelantan", "04": "Melaka", "05": "Negeri Sembilan", "06": "Pahang", "07": "Pulau Pinang", "08": "Perak", "09": "Perlis",
           "10": "Selangor", "11": "Terengganu", "12": "Sabah", "13": "Sarawak", "14": "Kuala Lumpur", "15": "Labuan", "16": "Putrajaya", "17": "Not Applicable"}
 UNITS = {"pcs": "C62", "pc": "C62", "unit": "C62", "lot": "C62", "kg": "KGM", "g": "GRM", "m": "MTR", "cm": "CMT", "sqft": "FTK", "sqm": "MTK", "sheet": "SHT", "set": "SET",
@@ -148,7 +148,7 @@ def _party(p: dict, *, supplier: bool, general: bool = False) -> list:
     party = {"PartyIdentification": ids,
              "PostalAddress": [{"CityName": _one(str(p.get("city") or "NA")), "PostalZone": _one(str(p.get("postcode") or "NA")),
                                 "CountrySubentityCode": _one(str(p.get("state") or "17")), "AddressLine": addr_lines,
-                                "Country": [{"IdentificationCode": [_v("MYS", listID="ISO3166-1", listAgencyID="6")]}]}],
+                                "Country": [{"IdentificationCode": [_v(str(p.get("country3") or "MYS"), listID="ISO3166-1", listAgencyID="6")]}]}],
              "PartyLegalEntity": [{"RegistrationName": _one("General Public" if general else str(p.get("name") or "NA"))}],
              "Contact": [{"Telephone": _one(str(p.get("phone") or "NA")), "ElectronicMail": _one(str(p.get("email") or "NA"))}]}
     if supplier:
@@ -157,7 +157,8 @@ def _party(p: dict, *, supplier: bool, general: bool = False) -> list:
 
 
 def build(*, kind: str, doc_no: str, supplier: dict, buyer: dict | None, lines: list[dict], tax_total, tax_type: str = "01", currency: str = "MYR",
-          now: datetime | None = None, consolidated: bool = False, original: dict | None = None, note: str | None = None) -> dict:
+          now: datetime | None = None, consolidated: bool = False, original: dict | None = None, note: str | None = None,
+          classification: str | None = None, fx_rate=None) -> dict:
     """The MyInvois document. lines: [{description, qty, uom, unit_price, discount_pct, amount}] as frozen on the invoice (amount is the line total before SST).
     tax_total: the SST of the whole document (None or 0 = none). original: {uuid, no} of the invoice a credit note is against. now: the issue time (UTC)."""
     if kind not in TYPE_CODES:
@@ -192,7 +193,7 @@ def build(*, kind: str, doc_no: str, supplier: dict, buyer: dict | None, lines: 
                 "TaxTotal": [{"TaxAmount": money(t), "TaxSubtotal": [{"TaxableAmount": money(a), "TaxAmount": money(t),
                                                                        "Percent": [_v(float(rate))] if t > 0 else [],
                                                                        "TaxCategory": [{"ID": _one(cat), "TaxScheme": [{"ID": [_v("OTH", schemeID="UN/ECE 5153", schemeAgencyID="6")]}]}]}]}],
-                "Item": [{"CommodityClassification": [{"ItemClassificationCode": [_v(CLASS_CONSOLIDATED if consolidated else CLASS_OTHERS, listID="CLASS")]}],
+                "Item": [{"CommodityClassification": [{"ItemClassificationCode": [_v(CLASS_CONSOLIDATED if consolidated else (classification or CLASS_OTHERS), listID="CLASS")]}],
                           "Description": _one(re.sub(r"\s+", " ", str(l.get("description") or "Item")).strip()[:300])}],
                 "Price": [{"PriceAmount": money(price)}], "ItemPriceExtension": [{"Amount": money(gross)}]}
         if disc > 0:
@@ -203,6 +204,8 @@ def build(*, kind: str, doc_no: str, supplier: dict, buyer: dict | None, lines: 
 
     inv = {"ID": _one(doc_no), "IssueDate": _one(now.strftime("%Y-%m-%d")), "IssueTime": _one(now.strftime("%H:%M:%SZ")),
            "InvoiceTypeCode": [_v(TYPE_CODES[kind], listVersionID="1.0")], "DocumentCurrencyCode": _one(cur), "TaxCurrencyCode": _one(cur)}
+    if fx_rate and cur != "MYR":  # an amount in a foreign currency carries the rate to ringgit (MYR per 1 unit)
+        inv["TaxExchangeRate"] = [{"CalculationRate": _one(float(Decimal(str(fx_rate)))), "SourceCurrencyCode": _one(cur), "TargetCurrencyCode": _one("MYR")}]
     if kind == "credit_note":
         inv["BillingReference"] = [{"InvoiceDocumentReference": [{"UUID": _one(original["uuid"]), "ID": _one(original["no"])}]}]
     if note:

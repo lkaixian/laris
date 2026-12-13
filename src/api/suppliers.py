@@ -935,5 +935,7 @@ def load_demo(set: Literal["default", "johor"] = Query("default"), ctx: Ctx = De
     """Owner: load the synthetic demo suppliers, offers and contracts (once). set=johor loads Johor-only signage suppliers and customers instead."""
     require_owner(ctx)
     ctx.conn.execute("select seed_johor_demo(%s)" if set == "johor" else "select seed_supplier_demo(%s)", (ctx.tenant_id,))
+    if set == "johor" and flags.on("CROSSBORDER_GUIDE"):  # overseas suppliers, two foreign POs and (with the shipping switch) four invented shipping companies with quotes
+        ctx.conn.execute("select seed_crossborder_demo(%s, %s)", (ctx.tenant_id, flags.on("CROSSBORDER_SHIPPING")))
     audit(ctx, "tenants", ctx.tenant_id, "demo suppliers loaded" + (" (Johor)" if set == "johor" else ""))
     return out({"ok": True}, 201)

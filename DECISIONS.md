@@ -133,3 +133,8 @@ Preview is free and sends nothing; submit is owner-only, throttled, once per ord
 
 ## D-33 No pay-for-placement in the shipping directory
 The directory is platform-wide and edited only by the platform admin. A company cannot pay to be listed or ranked. If LARIS ever earns a referral fee from a company, its card says "LARIS may receive a fee" (`referral_fee`), and that flag is never read by any ranking code. "Verified by LARIS on <date>" is set only by the admin and is withdrawn when the company's licence claims change. Public applications go to an admin queue and never publish themselves; imports and approvals create paused, unverified companies.
+
+## D-34 Neutral ranking and fair reviews
+Ranking is fixed arithmetic (price, speed, reliability; min-max; earliest quote wins a tie) and shows its working. A quote with no transit time scores 0 on speed so omitting it never helps. Reliability and every public
+figure need 5 finished shipments from at least 3 different businesses, so one business cannot build or bury a record. Same-email-domain owners are excluded, the admin hides text but never a number, a company gets one
+public reply, and reviews show no date, business or person. Shipments are typed by owners: "recorded on LARIS" does not mean LARIS verified delivery.

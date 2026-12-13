@@ -352,6 +352,17 @@ export const ARTICLES: Article[] = [
     keywords: kw('tour|walkthrough|guide|onboarding|tutorial|start', 'lawatan|panduan|permulaan|tutorial|mula', '导览|引导|入门|教程|开始', 'சுற்றுலா|வழிகாட்டுதல்|தொடக்கம்|பயிற்சி|தொடங்கு'),
     navKeys: ['home'],
   },
+  { id: 'buy-overseas', title: T('Buying from overseas', 'Membeli dari luar negara', '海外采购', 'வெளிநாட்டில் வாங்குதல்'),
+    summary: T('A guide to what to declare and pay, and a fair way to compare shipping quotes.', 'Panduan apa yang perlu diisytihar dan dibayar, dan cara adil membandingkan sebut harga penghantaran.', '申报与缴纳指南，以及公平比较运费报价的方法。', 'அறிவிக்க, செலுத்த வேண்டியவை மற்றும் கப்பல் விலைகளை நியாயமாக ஒப்பிடுதல்.'),
+    who: ['owner', 'staff'], path: ['Buying', 'Orders'],
+    body: [
+      p('LARIS is a guidance and connection platform. It does not ship goods, is not a freight forwarder or customs agent, does not submit customs declarations, does not classify goods and does not give legal or tax advice.', 'LARIS ialah platform panduan dan hubungan. Ia tidak menghantar barang, bukan ejen pengangkutan atau kastam, tidak mengemukakan pengisytiharan kastam, tidak mengelaskan barang dan tidak memberi nasihat undang-undang atau cukai.', 'LARIS 是指引与对接平台：不运送货物，不是货运代理或报关行，不递交报关单，不归类商品，也不提供法律或税务意见。', 'LARIS வழிகாட்டும், இணைக்கும் தளம். அது பொருட்களை அனுப்பாது, சுங்க அறிவிப்பு சமர்ப்பிக்காது, சட்ட/வரி ஆலோசனை தராது.'),
+      steps(['Add the supplier with its country, currency and usual Incoterm.', 'Tambah pembekal dengan negara, mata wang dan Incoterm biasa.', '添加供应商：国家、货币和常用贸易术语。', 'நாடு, நாணயம், Incoterm உடன் விநியோகஸ்தரைச் சேர்க்கவும்.'],
+        ['On the order, open "What to declare and pay" and type the HS code and rates yourself.', 'Pada pesanan, buka "What to declare and pay" dan taip kod HS dan kadar sendiri.', '在订单上打开"需申报与缴纳的事项"，自行输入 HS 编码和税率。', 'ஆர்டரில் HS குறியீடு, விகிதங்களை நீங்களே உள்ளிடவும்.'],
+        ['Use "Find shipping" to ask up to 5 companies for a quote, then compare and choose. Contact the company directly to book.', 'Guna "Find shipping" untuk minta sebut harga daripada 5 syarikat, banding dan pilih. Hubungi syarikat terus untuk menempah.', '用"寻找货运"向最多 5 家公司询价，比较后选择，再直接联系对方订舱。', '"Find shipping" மூலம் 5 நிறுவனங்களிடம் விலை கேட்டு ஒப்பிட்டு தேர்ந்தெடுக்கவும்.']),
+      note('Every rule card says TO VERIFY until a person has checked the official source. Guidance, not legal or tax advice.', 'Setiap kad peraturan bertanda TO VERIFY sehingga seseorang menyemak sumber rasmi. Panduan, bukan nasihat undang-undang atau cukai.', '在有人核对官方来源之前，每张规则卡都标为"待核实"。仅为指引，不是法律或税务意见。', 'அதிகாரப்பூர்வ ஆதாரம் சரிபார்க்கப்படும் வரை ஒவ்வொரு விதியும் TO VERIFY.'),
+    ],
+    related: [], keywords: kw('import|overseas|shipping|freight|customs|incoterm|china|singapore', 'import|luar negara|penghantaran|kastam', '进口|海外|运费|海关', 'இறக்குமதி|கப்பல்|சுங்கம்'), navKeys: [] },
 ]
 
 export const findArticle = (id?: string) => ARTICLES.find(a => a.id === id)

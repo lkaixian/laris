@@ -266,3 +266,58 @@ BEGIN
   PERFORM set_config('laris.tenant', o, true);
   RETURN coh;
 END $$;
+
+-- SYNTHETIC DEMO DATA, buying from overseas: a China supplier (Shenzhen, CNY, FOB Shenzhen) and a Singapore supplier (SGD, DAP Johor Bahru), one foreign purchase order each,
+-- four invented shipping companies with quotes, and six shipments recorded for one of them. Only into a business still named as a synthetic sample, loads once, and is called only
+-- when the cross-border switches are on (POST /api/suppliers-demo?set=johor). No duty, tax or freight rate is invented: the import file stays empty for the owner to type, and the one
+-- exchange rate on the shipping request is labelled synthetic. The six shipments sit in ONE business, so the directory still says "Not enough history" (it needs 3 different businesses).
+CREATE OR REPLACE FUNCTION seed_crossborder_demo(t uuid, with_shipping boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  u uuid; cn uuid; sgp uuid; po_cn uuid; po_sg uuid; req uuid; tg uuid; i int; names text[] := ARRAY['A','B','C','D']; cid uuid; co uuid[] := '{}';
+  prices numeric[] := ARRAY[1180, 1450, 990, 1320]; cur text[] := ARRAY['MYR','CNY','MYR','MYR']; days int[] := ARRAY[18, 12, NULL, 24];
+  today date := (now() at time zone 'Asia/Kuala_Lumpur')::date; prev text := coalesce(current_setting('laris.tenant', true), '');
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM tenants WHERE id=t AND name LIKE 'SAMPLE %(synthetic)') THEN RETURN; END IF;
+  IF EXISTS (SELECT 1 FROM parties WHERE tenant_id=t AND name='SAMPLE Shenzhen Brightlight Co (synthetic)') THEN RETURN; END IF;
+  SELECT id INTO u FROM users WHERE tenant_id=t AND role='owner' LIMIT 1;
+  IF u IS NULL THEN RETURN; END IF;
+  INSERT INTO parties(tenant_id,role,name,contact,address) VALUES (t,'supplier','SAMPLE Shenzhen Brightlight Co (synthetic)','+60-000-5000001','1 Sample Road, Shenzhen, China') RETURNING id INTO cn;
+  INSERT INTO supplier_profiles(supplier_id,tenant_id,country,currency,foreign_tax_id,default_incoterm,loading_place,languages,contact_channel)
+    VALUES (cn,t,'CN','CNY','SYNTHETIC-CN-0001','FOB','Shenzhen',ARRAY['zh','en'],'wechat');
+  INSERT INTO parties(tenant_id,role,name,contact,address) VALUES (t,'supplier','SAMPLE Tuas Precision Pte Ltd (synthetic)','+60-000-5000002','2 Sample Link, Tuas, Singapore') RETURNING id INTO sgp;
+  INSERT INTO supplier_profiles(supplier_id,tenant_id,country,currency,foreign_tax_id,default_incoterm,loading_place,languages,contact_channel)
+    VALUES (sgp,t,'SG','SGD','SYNTHETIC-SG-0001','DAP','Johor Bahru',ARRAY['en'],'email');
+  INSERT INTO chain_docs(tenant_id,kind,doc_no,status,deal_id,party_id,lines,subtotal,total,currency,incoterm,incoterm_place,created_by) VALUES
+    (t,'spo','XB-PO-CN-1','draft',gen_random_uuid(),cn,jsonb_build_array(jsonb_build_object('no',1,'description','LED strip, 5 m reels (synthetic)','qty','400','uom','reel','unit_price','2.50','line_total','1000.00')),1000,1000,'CNY','FOB','Shenzhen',u) RETURNING id INTO po_cn;
+  INSERT INTO chain_docs(tenant_id,kind,doc_no,status,deal_id,party_id,lines,subtotal,total,currency,incoterm,incoterm_place,created_by) VALUES
+    (t,'spo','XB-PO-SG-1','draft',gen_random_uuid(),sgp,jsonb_build_array(jsonb_build_object('no',1,'description','Precision brackets (synthetic)','qty','200','uom','pc','unit_price','6.00','line_total','1200.00')),1200,1200,'SGD','DAP','Johor Bahru',u) RETURNING id INTO po_sg;
+  IF NOT with_shipping THEN RETURN; END IF;
+
+  PERFORM set_config('laris.tenant','*',true);   -- the directory belongs to no business
+  FOR i IN 1..4 LOOP
+    SELECT id INTO cid FROM shipping_companies WHERE name='SAMPLE Freight '||names[i] AND synthetic;
+    IF cid IS NULL THEN
+      INSERT INTO shipping_companies(name,country,services,lanes,handles,contact_email,website,synthetic,status)
+        VALUES ('SAMPLE Freight '||names[i],'CN',ARRAY['sea_lcl'],ARRAY['Shenzhen to Pasir Gudang'],'Synthetic demo company: not real.','ops'||lower(names[i])||'@example.invalid','https://example.invalid','t','active') RETURNING id INTO cid;
+    END IF;
+    co := co || cid;
+  END LOOP;
+  PERFORM set_config('laris.tenant', t::text, true);
+  INSERT INTO shipping_requests(tenant_id,po_id,service,origin,destination,incoterm,weight_kg,cbm,packages,goods_description,dangerous_goods,ready_on,needs_clearance,fx,created_by)
+    VALUES (t,po_cn,'sea_lcl','Shenzhen','Pasir Gudang','FOB',420,3.5,12,'LED strip lights',false,today+10,true,
+            jsonb_build_object('CNY',jsonb_build_object('rate','0.62','on',today::text,'source','synthetic demo rate: type your own')),u) RETURNING id INTO req;
+  FOR i IN 1..4 LOOP
+    INSERT INTO shipping_request_targets(tenant_id,request_id,company_id,company_name,token_hash,expires_at,mailed_at)
+      VALUES (t,req,co[i],'SAMPLE Freight '||names[i],encode(sha256(gen_random_uuid()::text::bytea),'hex'),now()+interval '14 days',now()) RETURNING id INTO tg;
+    INSERT INTO shipping_quotes(tenant_id,request_id,target_id,price,currency,inclusions,transit_days,valid_until,notes)
+      VALUES (t,req,tg,prices[i],cur[i],'Port to port; clearance not included (synthetic)',days[i],today+30,'Synthetic demo quote');
+  END LOOP;
+  PERFORM set_config('laris.tenant', t::text, true);
+  FOR i IN 1..6 LOOP   -- six finished shipments with company A: five on time, one late
+    INSERT INTO shipping_requests(tenant_id,po_id,service,origin,destination,weight_kg,cbm,packages,goods_description,ready_on)
+      VALUES (t,po_cn,'sea_lcl','Shenzhen','Pasir Gudang',100,1,4,'Earlier synthetic order',today-60-i*10) RETURNING id INTO req;
+    INSERT INTO shipments(tenant_id,request_id,company_id,service,quoted_transit_days,ship_on,delivered_on,total_paid,paid_currency,problems,extra_charges,outcome_at)
+      VALUES (t,req,co[1],'sea_lcl',18,today-50-i*10,today-50-i*10+CASE WHEN i=6 THEN 25 ELSE 16 END,1180,'MYR',CASE WHEN i=6 THEN ARRAY['late'] ELSE '{}' END,false,now());
+  END LOOP;
+  PERFORM set_config('laris.tenant', prev, true);
+END $$;

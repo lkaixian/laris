@@ -129,3 +129,4 @@ The same list was checked again, line by line, against master. Everything in "Al
 | Opportunity board (`JSSEZ_OPPORTUNITIES`) | Built, tested, off by default. Buyer email release at send time, Telegram alert only for owners who linked the bot, profile link not auto-attached |
 | Financing evidence pack (`JSSEZ_FINPACK`) | Built, tested, off by default. Schemes are information only and not checked with the providers |
 | ESG readiness check, SEDG list, official grid factor | Built. Factor 0.740 and SEDG codes marked "TO VERIFY" |
+| Buying from overseas (`JSSEZ_CROSSBORDER_GUIDE`, `JSSEZ_CROSSBORDER_SHIPPING`) | Built and tested against mocks, off by default. Every rule card TO VERIFY; no shipping company is real; MyInvois self-billed send untried against the real sandbox; see `docs/crossborder/REPORT.md` |

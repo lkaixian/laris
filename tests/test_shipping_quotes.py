@@ -122,24 +122,29 @@ def test_expired_quote_is_listed_but_not_ranked(ship):
     assert [x["rank"] for x in q] == [1, None] and q[1]["expired"]
 
 
-def test_reliability_from_recorded_shipments_only_at_five_or_more(ship):
+def test_reliability_from_recorded_shipments_only_at_five_from_three_businesses(ship):
     e = ship
     _, po = cn_po(e)
     cid = e.ids["SAMPLE Freight A"]
     tid = e.sql("select id from tenants limit 1")[0]["id"]
-    other = e.sql("insert into tenants(name, trade_template, min_margin_pct) values ('Other','made_to_order',20) returning id")[0]["id"]
+    others = [e.sql("insert into tenants(name, trade_template, min_margin_pct) values (%s,'made_to_order',20) returning id", (f"T{i}",))[0]["id"] for i in range(2)]
     rid = ask(e, po, "AB").json()["id"]
     reply(e, 0), reply(e, 1, price="900")
-    def shipments(n, on_time, tenant):
-        for i in range(n):
-            q = e.sql("insert into shipping_requests(tenant_id,po_id,service,origin,destination,weight_kg,cbm,packages,goods_description,ready_on) select %s,po_id,service,origin,destination,weight_kg,cbm,packages,goods_description,ready_on from shipping_requests where id=%s returning id", (tenant, rid))[0]["id"] if tenant == tid else None
-            if q:
-                e.sql("insert into shipments(tenant_id,request_id,company_id,service,quoted_transit_days,ship_on,delivered_on) values (%s,%s,%s,'sea_lcl',10,'2026-01-01',%s)", (tenant, q, cid, "2026-01-09" if i < on_time else "2026-01-20"))
-    shipments(4, 3, tid)
+
+    def shipments(n, on_time, tenants):
+        with psycopg.connect(e.pg, autocommit=True) as c:
+            c.execute("set session_replication_role = replica")  # synthetic fixture rows: no purchase order exists in the other businesses
+            for i in range(n):
+                t = tenants[i % len(tenants)]
+                q = c.execute("insert into shipping_requests(tenant_id,po_id,service,origin,destination,weight_kg,cbm,packages,goods_description,ready_on) values (%s,%s,'sea_lcl','AA','BB',1,1,1,'xx','2030-01-01') returning id", (t, po)).fetchone()[0]
+                c.execute("insert into shipments(tenant_id,request_id,company_id,service,quoted_transit_days,ship_on,delivered_on) values (%s,%s,%s,'sea_lcl',10,'2026-01-01',%s)", (t, q, cid, "2026-01-09" if i < on_time else "2026-01-20"))
     by = lambda: {q["company"][-1]: q for q in e.c.get(f"/api/shipping-requests/{rid}/recommendation", headers=e.O).json()["quotes"]}
+    shipments(4, 3, [tid, *others])
     assert by()["A"]["reliability"] is None                                           # 4 shipments: not enough history
-    shipments(1, 1, tid)
-    assert by()["A"]["reliability"] == "80.0" and by()["A"]["reliability_note"] is None  # 4 of 5 on time
+    shipments(1, 1, [tid])
+    assert by()["A"]["reliability"] == "80.0" and by()["A"]["reliability_note"] is None  # 4 of 5 on time, from 3 businesses
+    e.sql("delete from shipments where tenant_id <> %s", (tid,))
+    assert by()["A"]["reliability"] is None                                           # one business alone cannot build a record
 
 
 def test_choose_records_a_shipment_shows_direct_contact_and_closes_the_request(ship):

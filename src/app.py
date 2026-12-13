@@ -27,7 +27,7 @@ from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
 from .api import features as feature_routes
-from .api import accept, ai_activity, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
+from .api import accept, ai_activity, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -138,6 +138,7 @@ app.include_router(deals.r)
 app.include_router(import_guide.r)
 app.include_router(shipping_dir.r)
 app.include_router(shipping_quotes.r)
+app.include_router(shipping_outcomes.r)
 app.include_router(revenue_routes.r)
 app.include_router(customers_routes.r)
 app.include_router(public_api.r)

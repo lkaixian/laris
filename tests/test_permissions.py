@@ -20,6 +20,7 @@ OPEN = {
     ("POST", "/api/admin/shipping/companies"), ("PUT", "/api/admin/shipping/companies/{cid}"), ("POST", "/api/admin/shipping/companies/{cid}/verify"),
     ("POST", "/api/admin/shipping/companies/{cid}/status"), ("POST", "/api/admin/shipping/companies/{cid}/referral"), ("POST", "/api/admin/shipping/applications/{aid}/decide"),
     ("POST", "/api/admin/shipping/import"), ("POST", "/api/admin/shipping/demo"),  # platform admin only: 404 for everyone else, tests/test_shipping_directory.py
+    ("POST", "/api/admin/shipping/reviews/{vid}/hide"), ("POST", "/api/public/shipping/reply/{token}"),  # admin only (404) / a company's own reply link: tests/test_shipping_outcomes.py
     ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
@@ -89,6 +90,7 @@ REQ = {
     ("PUT", "/api/chain/{doc_id}/import-file"): {"json": {"asked_docs": True}},
     ("POST", "/api/chain/{doc_id}/shipping-requests"): {"json": {"service": "sea_lcl", "origin": "Shenzhen", "destination": "Pasir Gudang", "weight_kg": "10", "cbm": "1", "packages": 1, "goods_description": "LED strips", "ready_on": "2030-01-01", "company_ids": [ID]}},
     ("PUT", "/api/shipping-requests/{rid}/fx"): {"json": {"currency": "CNY", "rate": "0.62", "on": "2026-12-13", "source": "typed"}},
+    ("PUT", "/api/shipping-requests/{rid}/outcome"): {"json": {"ship_on": "2026-01-01", "delivered_on": "2026-01-02", "total_paid": "10", "currency": "MYR"}},
     ("POST", "/api/shipping-requests/{rid}/choose"): {"json": {"quote_id": ID}},
     ("POST", "/api/chain/{doc_id}/self-billed/submit"): {},
     ("POST", "/api/chain/{doc_id}/transition"): {"json": {"to": "cancelled", "reason": "x"}},

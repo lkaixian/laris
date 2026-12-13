@@ -22,8 +22,9 @@ const S = {
 }
 const SERVICES = ['sea_fcl', 'sea_lcl', 'air', 'courier', 'road_sg_jb', 'rail']
 const SVC: Record<string, string> = { sea_fcl: 'Sea FCL', sea_lcl: 'Sea LCL', air: 'Air', courier: 'Courier', road_sg_jb: 'Road SG-JB', rail: 'Rail' }
+interface Stats { n: number; on_time_pct: number; extra_charges_pct: number | null; rating_avg: number | null; rating_n: number; reviews: { rating: number | null; text: string; reply: string | null }[] }
 interface Co { id: string; name: string; legal_entity: string | null; country: string; website: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; services: string[]; lanes: string[]; handles: string | null
-  licences: string[]; licences_verified_on: string | null; languages: string[]; min_shipment: string | null; referral_fee: boolean; synthetic: boolean; status?: string }
+  stats?: Stats | null; licences: string[]; licences_verified_on: string | null; languages: string[]; min_shipment: string | null; referral_fee: boolean; synthetic: boolean; status?: string }
 
 function Company({ c }: { c: Co }) {
   return (
@@ -34,6 +35,9 @@ function Company({ c }: { c: Co }) {
       {c.lanes.length > 0 && <p className="text-muted">{c.lanes.join(' · ')}</p>}
       {c.handles && <p>{c.handles}</p>}
       {c.licences_verified_on ? <p>{t(S.ver)} {c.licences_verified_on}: {c.licences.join(', ')}</p> : c.licences.length > 0 && <p className="text-muted">{t(S.claimed)}: {c.licences.join(', ')}</p>}
+      {c.stats ? <div className="grid gap-1"><p>{c.stats.n} shipments recorded on LARIS by different businesses · on time {c.stats.on_time_pct}% (owner-reported dates against the quoted days; a quote without days counts as not on time; LARIS does not verify delivery){c.stats.extra_charges_pct != null ? ` · extra charges ${c.stats.extra_charges_pct}%` : ''}{c.stats.rating_avg != null ? ` · rating ${c.stats.rating_avg}/5 (${c.stats.rating_n})` : ''}</p>
+        {c.stats.reviews.map((v, i) => <blockquote key={i} className="border-l-2 pl-2 text-muted">{v.rating ? `${v.rating}/5 · ` : ''}{v.text}{v.reply && <div>↳ {v.reply}</div>}</blockquote>)}</div>
+        : <p className="text-muted">Not enough history</p>}
       {c.referral_fee && <p className="font-medium">{t(S.fee)}</p>}
       <p>{[c.contact_name, c.contact_email, c.contact_phone].filter(Boolean).join(' · ')}{c.website && <> · <a href={c.website} target="_blank" rel="noreferrer noopener">{c.website.replace('https://', '')}</a></>}</p>
     </li>

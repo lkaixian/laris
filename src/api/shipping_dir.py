@@ -99,6 +99,9 @@ def _log(ctx: Ctx, cid, event: str):
 def directory(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
     rows = ctx.conn.execute("select shipping_directory() as d").fetchone()["d"]
+    stats = ctx.conn.execute("select shipping_stats() as s").fetchone()["s"]
+    for c in rows:
+        c["stats"] = stats.get(c["id"])  # None below 5 finished shipments recorded on LARIS: "Not enough history"
     return reply(ctx, {"companies": rows, "note": "LARIS lists companies; it does not ship goods, book, or guarantee any company. A company marked 'LARIS may receive a fee' pays LARIS a referral fee; this never changes any ranking."})
 
 

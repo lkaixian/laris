@@ -59,8 +59,29 @@ function Recommendation({ rid }: { rid: string }) {
               <td><details><summary>{t(U.why)}</summary><ul>{q.why.map(p => <li key={p.part}>{p.part}: {p.value} → {p.scaled} × {p.share}</li>)}</ul>{q.all_in?.landed && <p>{t(U.allin)}: {q.all_in.landed.landed} {d.base}</p>}</details>
                 {!d.chosen && !q.expired && <button className="btn" onClick={() => void pick(q.id)}>{t(U.choose)}</button>}</td></tr>))}</tbody></table>)}
       {done && <p role="status">{done}</p>}
+      {(d.chosen || done) && <Outcome rid={rid} />}
       <p className="text-xs text-muted">{d.footer}</p>
     </div>
+  )
+}
+
+function Outcome({ rid }: { rid: string }) {
+  const toast = useToast()
+  const o = useFetch<{ shipment: { delivered_on: string | null; total_paid: string | null; paid_currency: string | null; problems: string[]; excluded: boolean }; review: { rating: number | null; body: string | null; hidden: boolean } | null }>(`/shipping-requests/${rid}/outcome`)
+  const [f, setF] = useState({ ship_on: '', delivered_on: '', total_paid: '', currency: 'MYR', rating: '', review: '' })
+  const [problems, setProblems] = useState<string[]>([])
+  if (!o.data) return null
+  const s = o.data.shipment
+  if (s.delivered_on) return <p className="text-sm">Recorded: delivered {s.delivered_on}, paid {s.total_paid} {s.paid_currency}{s.problems.length ? `, problems: ${s.problems.join(', ')}` : ''}.{s.excluded ? ' Not counted in public figures: same email domain as the company.' : ''}</p>
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }))
+  const save = async () => { try { await api('PUT', `/shipping-requests/${rid}/outcome`, { ...f, rating: f.rating ? Number(f.rating) : null, review: f.review || null, problems }); o.reload() } catch (e) { toast.error(msg(e)) } }
+  return (
+    <form className="grid gap-2 text-sm" onSubmit={e => { e.preventDefault(); void save() }}>
+      <h4 className="font-semibold">How did it go? (recorded once; it cannot be edited)</h4>
+      {(['ship_on', 'delivered_on', 'total_paid', 'currency', 'rating', 'review'] as const).map(k => <label key={k} className="grid gap-1"><span>{k}{k === 'rating' ? ' (1-5, optional)' : k === 'review' ? ' (optional; no links, contact details or names of people)' : ''}</span><input className="input" required={k !== 'rating' && k !== 'review'} type={k.endsWith('_on') ? 'date' : 'text'} value={f[k]} onChange={set(k)} /></label>)}
+      <fieldset className="flex flex-wrap gap-3"><legend>Problems</legend>{['late', 'damaged', 'extra_charges', 'paperwork', 'communication', 'other'].map(p => <label key={p} className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-(--accent)" checked={problems.includes(p)} onChange={e => setProblems(x => e.target.checked ? [...x, p] : x.filter(y => y !== p))} />{p}</label>)}</fieldset>
+      <button className="btn btn-primary justify-self-start">Save outcome</button>
+    </form>
   )
 }
 
@@ -119,6 +140,29 @@ export function ShippingQuotePage({ token }: { token: string }) {
         {state !== 'idle' && state !== 'loading' && <p role="alert" className="text-sm">{state}</p>}
       </form>
       <p className="text-xs text-muted">LARIS is a guidance and connection platform. It is not a freight forwarder, does not book shipments and does not pay you. One quote per link.</p>
+    </main>
+  )
+}
+
+// The company's one public reply to a review: no account; sees the rating and text only.
+export function ShippingReplyPage({ token }: { token: string }) {
+  useLang()
+  const [v, setV] = useState<{ company: string; rating: number | null; text: string | null; answered: boolean } | null>(null)
+  const [text, setText] = useState('')
+  const [state, setState] = useState('loading')
+  useEffect(() => { publicApi<NonNullable<typeof v>>('GET', `/public/shipping/reply/${token}`).then(x => { setV(x); setState(x.answered ? 'sent' : 'idle') }, () => setState('invalid')) }, [token])
+  const send = async () => { try { await publicApi('POST', `/public/shipping/reply/${token}`, { text }); setState('sent') } catch (e) { setState(msg(e)) } }
+  if (state === 'invalid') return <main id="main" className="mx-auto max-w-xl p-4"><p role="alert">This link is not valid or has expired.</p></main>
+  if (state === 'sent') return <main id="main" className="mx-auto max-w-xl p-4"><p role="status">Thank you. The reply is public and cannot be changed.</p></main>
+  return (
+    <main id="main" className="mx-auto grid max-w-xl gap-3 p-4">
+      <h1 className="text-xl font-semibold">Feedback{v ? ` · ${v.company}` : ''}</h1>
+      {v && <p>{v.rating ? `${v.rating}/5 · ` : ''}{v.text}</p>}
+      <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void send() }}>
+        <label className="grid gap-1 text-sm"><span>Your public reply (one only; no links, contact details or names of people)</span><textarea className="input" required maxLength={300} value={text} onChange={e => setText(e.target.value)} /></label>
+        <button className="btn btn-primary justify-self-start">Post reply</button>
+        {state !== 'idle' && state !== 'loading' && <p role="alert" className="text-sm">{state}</p>}
+      </form>
     </main>
   )
 }

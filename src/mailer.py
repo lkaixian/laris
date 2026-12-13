@@ -149,6 +149,14 @@ def shipping_request_mail(url: str, origin: str, dest: str) -> tuple[str, str, s
                  "You got this email because your company is listed in the LARIS shipping directory. Reply to remove your listing.")
 
 
+def shipping_review_mail(url: str) -> tuple[str, str, str]:
+    """(subject, text, html) telling a shipping company a business left feedback and it may reply once, publicly. Names no business and quotes nothing."""
+    return _mail("A business left feedback about a shipment", "Feedback about a shipment", "You may reply once, publicly.",
+                 [("p", "A business that shipped with you through the LARIS guidance platform left feedback. You can read it and add one public reply."), ("button", "Read it and reply", url),
+                  ("note", "The link works for 60 days and takes one reply. LARIS does not edit ratings and does not let any company pay for a better one.")],
+                 "You got this email because your company is listed in the LARIS shipping directory.")
+
+
 def sst_mail(start, end, due, days_left: int) -> tuple[str, str, str]:
     """(subject, text, html) reminding the owner that the SST return for a taxable period is due. LARIS files nothing: the worksheet is prepared for MySST."""
     when = "is due today" if days_left == 0 else f"is due in {days_left} day{'s' if days_left != 1 else ''}"

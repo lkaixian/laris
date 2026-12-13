@@ -217,30 +217,10 @@
 
 /* Johor-Singapore map: coast draws in, the land fills, towns pop with a pulse, arcs flow from each Johor town to a Singapore hub with a parcel riding each one. Under reduced motion it shows finished and still. */
 .lp-map svg text { font: 600 15px/1 var(--font-sans); fill: rgb(255 255 255 / .85); paint-order: stroke; stroke: #06243a; stroke-width: 3px; }
-.lpm-near { fill: rgb(255 255 255 / .06); stroke: rgb(255 255 255 / .28); stroke-width: 1; }
-.lpm-land { stroke-width: 1.6; stroke-dasharray: 1; stroke-dashoffset: 1; fill-opacity: 0; transition: stroke-dashoffset 2.2s cubic-bezier(.4, 0, .2, 1), fill-opacity 1.2s 1.4s ease; }
-.lpm-johor { fill: url(#lpm-jh); stroke: #7fe3ff; }
-.lpm-sg { fill: #ffc44d; stroke: #ffd27a; transition-delay: .5s, 1.8s; }
-.lp-map[data-on="true"] .lpm-land { stroke-dashoffset: 0; fill-opacity: 1; }
-.lp-map[data-on="true"] .lpm-sg { fill-opacity: .55; }
-.lpm-sg-glow { opacity: 0; transition: opacity 1s 2s; }
-.lp-map[data-on="true"] .lpm-sg-glow { opacity: 1; animation: lpm-breathe 4s 3s ease-in-out infinite; }
-@keyframes lpm-breathe { 50% { opacity: .45; } }
-.lpm-sea { font-style: italic; font-weight: 500 !important; fill: rgb(127 227 255 / .7) !important; letter-spacing: .04em; }
-.lpm-sg-label, .lpm-jh-label { font-size: 17px !important; letter-spacing: .32em; fill: rgb(255 255 255 / .5) !important; }
-.lpm-arc { fill: none; stroke: url(#lpm-arc); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .9; }
-.lp-map[data-on="true"] .lpm-arc { animation: lpm-arc-in 1.4s calc(1.6s + var(--d)) cubic-bezier(.4, 0, .2, 1) forwards; }
-@keyframes lpm-arc-in { to { stroke-dashoffset: 0; } }
-.lpm-parcel { fill: #fff; filter: drop-shadow(0 0 6px #ffc44d); }
-.lpm-link line { stroke: #fff; stroke-width: 4; stroke-linecap: round; }
-.lpm-link text { font-size: 13px !important; fill: #ffe6a6 !important; }
-.lpm-town circle:not(.lpm-ring) { fill: #7fe3ff; stroke: #06243a; stroke-width: 2; }
-.lpm-ring { fill: none; stroke: #7fe3ff; stroke-width: 1.5; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.lpm-town { opacity: 0; transition: opacity .5s calc(1s + var(--d)); }
-.lp-map[data-on="true"] .lpm-town { opacity: 1; }
-.lp-map[data-on="true"] .lpm-ring { animation: lpm-pulse 2.6s calc(1.6s + var(--d)) ease-out infinite; }
-@keyframes lpm-pulse { 0% { opacity: .9; transform: scale(.5); } 100% { opacity: 0; transform: scale(2.2); } }
-.lpm-hub circle { fill: #ffc44d; stroke: #06243a; stroke-width: 2; }
+.lpm-stage { background: #062236; }
+.lpm-sea { font-style: italic; font-weight: 500 !important; fill: rgb(127 227 255 / .75) !important; letter-spacing: .04em; }
+.lpm-sg-label, .lpm-jh-label { font-size: 17px !important; letter-spacing: .32em; fill: rgb(255 255 255 / .6) !important; }
+.lpm-link-t { font-size: 13px !important; fill: #ffe6a6 !important; }
 .lp-map-li { opacity: 0; transform: translateX(-14px); transition: opacity .6s calc(.4s + var(--n) * .15s), transform .6s calc(.4s + var(--n) * .15s) cubic-bezier(.2, .8, .2, 1); }
 .lp-map[data-on="true"] .lp-map-li { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .lpm-land, .lpm-arc { stroke-dashoffset: 0; fill-opacity: 1; } .lpm-sg { fill-opacity: .55; } .lpm-town, .lp-map-li, .lpm-sg-glow { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .lp-map-li { opacity: 1; transform: none; } }

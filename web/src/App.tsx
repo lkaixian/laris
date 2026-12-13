@@ -1,5 +1,5 @@
 import { HelloBanner } from './HelloBanner'
-import { Suspense, lazy, startTransition, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ReactNode } from 'react'
 import { api, resolveMe, getRole, setRole, MOCK, authConfig, getToken, getAccount, can, canOpen, ApiError } from './api'
@@ -622,15 +622,24 @@ function AppShell() {
   const [role, setRoleState] = useState<Role>(getRole())
   const prev = useRef({ from: location.hash, now: location.hash })
   const seen = useRef(new Map<string, number>())  // route -> scrollY when it was left
+  const settle = useRef<(() => void) | null>(null)  // ends a page-to-page view transition once the next page has rendered
+  useLayoutEffect(() => { settle.current?.(); settle.current = null }, [hash])
   useEffect(() => {
     history.scrollRestoration = 'manual'
     const h = () => {
       seen.current.set(routeOf(prev.current.now), scrollY)  // read before React swaps the page
       const was = routeOf(prev.current.now), to = routeOf(location.hash)
       prev.current = { from: prev.current.now, now: location.hash }
-      // Sign-in <-> register <-> forgot: the card slides the way you are going (view transition; see .auth-card in theme.css). Anything else just swaps.
-      const a = AUTH_ORDER[was], b = AUTH_ORDER[to]
-      if (a !== undefined && b !== undefined && was !== to && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // Sign-in <-> register <-> forgot: the card slides the way you are going (view transition; see .auth-card in theme.css).
+      // Any other change of page: the old page lifts away and the next one settles in (html[data-page-move] in theme.css). The old page stays up while
+      // the next one's file loads (startTransition); the transition ends when it has rendered, or after 1.5 s at the latest.
+      const a = AUTH_ORDER[was], b = AUTH_ORDER[to], move = was !== to && !!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (move && (a === undefined || b === undefined)) {
+        const root = document.documentElement, next = location.hash
+        root.dataset.pageMove = ''
+        document.startViewTransition(() => new Promise<void>(res => { settle.current = res; setTimeout(res, 1500); startTransition(() => setHash(next)) }))
+          .finished.finally(() => delete root.dataset.pageMove)
+      } else if (a !== undefined && b !== undefined && move) {
         const root = document.documentElement
         root.dataset.authDir = b >= a ? 'fwd' : 'back'
         const next = location.hash

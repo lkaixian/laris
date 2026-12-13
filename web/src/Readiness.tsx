@@ -26,6 +26,9 @@ const S = {
   none: { en: 'No snapshot yet. The first one is saved this week, or save one now.', ms: 'Belum ada rekod. Yang pertama disimpan minggu ini, atau simpan sekarang.' },
   sinceHead: { en: 'Since you started', ms: 'Sejak anda bermula' }, score: { en: 'Readiness score', ms: 'Skor kesediaan' },
   quote: { en: 'Quote turnaround', ms: 'Masa siapkan sebut harga' }, onTime: { en: 'On-time delivery', ms: 'Penghantaran tepat masa' },
+  packFor: { en: 'Ready for {0}: {1} of {2}', ms: 'Sedia untuk {0}: {1} daripada {2}' }, packNone: { en: 'Pick up to three target sectors in Settings, Business tab, to see how ready you are for each.', ms: 'Pilih sehingga tiga sektor sasaran di Tetapan, tab Perniagaan, untuk melihat tahap kesediaan anda bagi setiap satu.' },
+  packSrc: { en: 'Source', ms: 'Sumber' }, packSelf: { en: 'Self-declared, answered', ms: 'Dinyatakan sendiri, dijawab' }, yes: { en: 'Yes', ms: 'Ya' }, no: { en: 'No', ms: 'Tidak' },
+  packDoc: { en: 'Add this document in Settings, Business tab', ms: 'Tambah dokumen ini di Tetapan, tab Perniagaan' }, packAns: { en: 'Do you meet this?', ms: 'Adakah anda memenuhinya?' },
   week: { en: 'Week of', ms: 'Minggu' }, noFig: { en: 'no records', ms: 'tiada rekod' },
 } satisfies Record<string, Text>
 
@@ -60,6 +63,37 @@ const ITEMS: Record<string, Item> = {
   sgd: { name: { en: 'Quoting in SGD', ms: 'Sebut harga dalam SGD' }, why: { en: 'Singapore buyers compare prices in their own currency.', ms: 'Pembeli Singapura membandingkan harga dalam mata wang mereka.' },
     action: { en: 'Set SGD and your exchange rate', ms: 'Tetapkan SGD dan kadar pertukaran anda' }, href: '#/settings/quotes', at: '[data-guide=st-currency]',
     source: d => d.rate ? { en: `1 SGD = RM ${Number(d.rate)}, your own rate`, ms: `1 SGD = RM ${Number(d.rate)}, kadar anda sendiri` } : { en: 'No SGD rate set', ms: 'Kadar SGD belum ditetapkan' } },
+}
+
+interface PackCheck { key: string; label: { en: string; ms: string }; why: { en: string; ms: string }; source: { ref: string; retrieved: string }; kind: 'readiness' | 'document' | 'declared'; state: Check['state']; ref: string | null; answered_at: string | null; answer: boolean | null }
+interface Pack { id: string; name: { en: string; ms: string }; done: number; total: number; checks: PackCheck[] }
+
+// One card per target sector (config/sector_packs.yaml): the same fix-it pattern as the checks above. A self-declared answer is stored with its time and shown to buyers as SELF-DECLARED.
+function PacksCard() {
+  const [lang] = useLang()
+  const s = useFetch<Pack[]>('/readiness/packs')
+  const toast = useToast()
+  const L = lang === 'ms' ? 'ms' : 'en'
+  const answer = (p: Pack, c: PackCheck, a: boolean) => void api('PUT', `/readiness/packs/${p.id}/${c.key}`, { answer: a }).then(() => s.reload(), x => toast.error(msg(x)))
+  return (
+    <Async s={s} empty={false}>{s.data && (s.data.length === 0 ? <p className="card mt-4 text-sm text-muted">{t(S.packNone)}</p> : s.data.map(p => (
+      <section key={p.id} className="card mt-4 grid gap-2" aria-labelledby={`pack-${p.id}`}>
+        <h2 id={`pack-${p.id}`} className="text-lg font-semibold">{t(S.packFor).replace('{0}', p.name[L]).replace('{1}', String(p.done)).replace('{2}', String(p.total))}</h2>
+        <ul className="grid gap-3">{p.checks.filter(c => c.state !== 'info').map(c => {
+          const it = c.kind === 'readiness' && c.ref ? ITEMS[c.ref] : undefined
+          return <li key={c.key} className="grid gap-1 border-t border-hairline pt-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><b>{c.label[L]}</b><span className={c.state === 'ok' ? 'chip' : 'chip chip-warn'}>{t(S[c.state])}</span></div>
+            <p><span className="text-muted">{t(S.why)}: </span>{c.why[L]}</p>
+            <p className="text-xs text-muted">{t(S.packSrc)}: {c.source.ref} ({c.source.retrieved})</p>
+            {c.kind === 'declared' && <p className="flex flex-wrap items-center gap-2"><span>{t(S.packAns)}</span>
+              <button type="button" className="btn" aria-pressed={c.answer === true} onClick={() => answer(p, c, true)}>{t(S.yes)}</button><button type="button" className="btn" aria-pressed={c.answer === false} onClick={() => answer(p, c, false)}>{t(S.no)}</button>
+              {c.answered_at && <span className="text-xs text-muted">{t(S.packSelf)} {c.answered_at.slice(0, 10)}</span>}</p>}
+            {c.state !== 'ok' && it && <p><a className="btn" href={it.href}>{t(S.fix)}: {t(it.action)}</a></p>}
+            {c.state !== 'ok' && c.kind === 'document' && <p><a className="btn" href="#/settings/business">{t(S.fix)}: {t(S.packDoc)}</a></p>}
+          </li>
+        })}</ul>
+      </section>)))}</Async>
+  )
 }
 
 const W = 520, H = 140
@@ -125,7 +159,7 @@ export function ReadinessView() {
           })}
         </ul>
       </>}</Async>}
-      {!MOCK && <><EsgCard /><PassportCard /></>}
+      {!MOCK && <><PacksCard /><EsgCard /><PassportCard /></>}
     </>
   )
 }

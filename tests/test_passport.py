@@ -68,7 +68,7 @@ def test_nothing_private_is_in_the_passport_or_its_pdf():
 
 
 def test_documents_show_type_and_validity_never_names_or_files():
-    docs = [{"doc_type": "permit", "expires_on": date(2027, 1, 1), "days_left": 27}, {"doc_type": "permit", "expires_on": date(2026, 11, 1), "days_left": -34}]
+    docs = [{"doc_type": "insurance", "expires_on": date(2027, 1, 1), "days_left": 27}, {"doc_type": "bank_letter", "expires_on": date(2026, 11, 1), "days_left": -34}]
     p = passport.compose(T, facts(), [], docs, TODAY, NOW)
     items = [i for g in p["groups"] if g["key"] == "documents" for i in g["items"]]
     assert [i["data"]["valid"] for i in items] == [True, False] and all(i["label"] == "self_declared" for i in items)

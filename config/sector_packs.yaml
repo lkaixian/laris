@@ -1,0 +1,65 @@
+# Sector packs for the JS-SEZ Supplier Passport (src/sector_packs.py). A pack is a short list of checks a business can aim at for one buyer sector.
+#
+# HONEST STATUS: no JS-SEZ buyer has been interviewed yet (docs/jic/submission.md, "What is not proven yet"). Every check below is therefore the team's
+# own reading of buyer needs, taken from the one sentence in docs/jic/submission.md that lists them, and it maps to a readiness check LARIS already runs.
+# The three packs differ only in which of those sourced needs they put first. Real sector differences wait for a buyer interview or a published
+# vendor-registration page: they are listed in the TODO block at the bottom, never shipped.
+#
+# A check needs: key, label and why (en + ms, one plain line each), eval, and a source with a ref (a URL, a file, or "buyer interview, <date>") and a retrieved date.
+# The loader refuses a check without them. eval kinds:
+#   {kind: readiness, key: <readiness check key>}     an existing check of src/readiness.py
+#   {kind: document, type: <document type>}           that document type is on file and has not expired
+#   {kind: declared}                                  the owner answers yes or no; the answer is stored with its time and shown as SELF-DECLARED
+version: 1
+
+packs:
+  - id: data_centre
+    name: {en: Data centre, ms: Pusat data}
+    sector: {en: Data-centre builders and operators in the JS-SEZ, ms: Pembina dan pengendali pusat data di JS-SEZ}
+    checks:
+      - {key: sgd, label: {en: Quotes in SGD, ms: Sebut harga dalam SGD}, why: {en: A Singapore-headquartered buyer compares prices in SGD., ms: Pembeli berpangkalan di Singapura membandingkan harga dalam SGD.}, eval: {kind: readiness, key: sgd}, source: &need {ref: "docs/jic/submission.md, section Problem: buyers expect quotes in SGD and MYR, fast and consistent replies, correct SST documents ready for e-invoicing, a delivery record and basic ESG data. The team's reading, not an interview", retrieved: 2026-12-12}}
+      - {key: quote_speed, label: {en: Fast, consistent quotes, ms: Sebut harga pantas dan konsisten}, why: {en: The buyer expects fast replies., ms: Pembeli mengharapkan jawapan pantas.}, eval: {kind: readiness, key: quote_speed}, source: *need}
+      - {key: sst, label: {en: SST details correct, ms: Butiran SST betul}, why: {en: The buyer expects correct SST documents., ms: Pembeli mengharapkan dokumen SST yang betul.}, eval: {kind: readiness, key: sst}, source: *need}
+      - {key: einvoice, label: {en: Ready for e-invoicing, ms: Sedia untuk e-invois}, why: {en: The buyer expects documents ready for e-invoicing., ms: Pembeli mengharapkan dokumen sedia untuk e-invois.}, eval: {kind: readiness, key: einvoice}, source: *need}
+      - {key: on_time, label: {en: A delivery record, ms: Rekod penghantaran}, why: {en: The buyer asks for a delivery record., ms: Pembeli meminta rekod penghantaran.}, eval: {kind: readiness, key: on_time}, source: *need}
+      - {key: esg, label: {en: Basic ESG records, ms: Rekod ESG asas}, why: {en: The buyer asks for basic ESG data., ms: Pembeli meminta data ESG asas.}, eval: {kind: readiness, key: esg}, source: *need}
+
+  - id: advanced_manufacturing
+    name: {en: Advanced manufacturing, ms: Pembuatan termaju}
+    sector: {en: Advanced manufacturers in the JS-SEZ, ms: Pengilang termaju di JS-SEZ}
+    checks:
+      - {key: quote_speed, label: {en: Fast, consistent quotes, ms: Sebut harga pantas dan konsisten}, why: {en: The buyer expects fast replies., ms: Pembeli mengharapkan jawapan pantas.}, eval: {kind: readiness, key: quote_speed}, source: *need}
+      - {key: sst, label: {en: SST details correct, ms: Butiran SST betul}, why: {en: The buyer expects correct SST documents., ms: Pembeli mengharapkan dokumen SST yang betul.}, eval: {kind: readiness, key: sst}, source: *need}
+      - {key: einvoice, label: {en: Ready for e-invoicing, ms: Sedia untuk e-invois}, why: {en: The buyer expects documents ready for e-invoicing., ms: Pembeli mengharapkan dokumen sedia untuk e-invois.}, eval: {kind: readiness, key: einvoice}, source: *need}
+      - {key: on_time, label: {en: A delivery record, ms: Rekod penghantaran}, why: {en: The buyer asks for a delivery record., ms: Pembeli meminta rekod penghantaran.}, eval: {kind: readiness, key: on_time}, source: *need}
+      - {key: waste, label: {en: A waste log, ms: Log sisa}, why: {en: The buyer asks for basic ESG data, and waste is the part a small firm can show first., ms: Pembeli meminta data ESG asas, dan sisa ialah bahagian yang boleh ditunjukkan dahulu.}, eval: {kind: readiness, key: waste}, source: *need}
+      - {key: esg, label: {en: Basic ESG records, ms: Rekod ESG asas}, why: {en: The buyer asks for basic ESG data., ms: Pembeli meminta data ESG asas.}, eval: {kind: readiness, key: esg}, source: *need}
+
+  - id: logistics
+    name: {en: Logistics, ms: Logistik}
+    sector: {en: Logistics firms serving the JS-SEZ, ms: Firma logistik yang berkhidmat di JS-SEZ}
+    checks:
+      - {key: sgd, label: {en: Quotes in SGD, ms: Sebut harga dalam SGD}, why: {en: A Singapore-headquartered buyer compares prices in SGD., ms: Pembeli berpangkalan di Singapura membandingkan harga dalam SGD.}, eval: {kind: readiness, key: sgd}, source: *need}
+      - {key: quote_speed, label: {en: Fast, consistent quotes, ms: Sebut harga pantas dan konsisten}, why: {en: The buyer expects fast replies., ms: Pembeli mengharapkan jawapan pantas.}, eval: {kind: readiness, key: quote_speed}, source: *need}
+      - {key: sst, label: {en: SST details correct, ms: Butiran SST betul}, why: {en: The buyer expects correct SST documents., ms: Pembeli mengharapkan dokumen SST yang betul.}, eval: {kind: readiness, key: sst}, source: *need}
+      - {key: einvoice, label: {en: Ready for e-invoicing, ms: Sedia untuk e-invois}, why: {en: The buyer expects documents ready for e-invoicing., ms: Pembeli mengharapkan dokumen sedia untuk e-invois.}, eval: {kind: readiness, key: einvoice}, source: *need}
+      - {key: on_time, label: {en: A delivery record, ms: Rekod penghantaran}, why: {en: The buyer asks for a delivery record., ms: Pembeli meminta rekod penghantaran.}, eval: {kind: readiness, key: on_time}, source: *need}
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------
+# TODO: sector-specific requirements. Each one needs a real source: a buyer interview or a published vendor-registration page. Until it has one it
+# is NOT shipped and the loader never sees it. Do not invent certifications, licence grades or standards to fill these in.
+#
+# data_centre
+#   - TODO needs a real source: buyer interview or published vendor-registration page. Which supplier documents does a data-centre operator ask a
+#     contractor for before site access (insurance, safety certificate)? The document types insurance and safety_certificate already exist in LARIS.
+#   - TODO needs a real source: whether a data-centre buyer asks suppliers for an energy or sustainability statement beyond monthly electricity records.
+# advanced_manufacturing
+#   - TODO needs a real source: buyer interview or published vendor-registration page. Which quality-management certificate (if any) a supplier must hold,
+#     and at what level. The document type iso_certificate already exists in LARIS.
+#   - TODO needs a real source: whether suppliers must show a safety record or a safety certificate for work on site.
+# logistics
+#   - TODO needs a real source: buyer interview or published vendor-registration page. Which licences or permits a logistics firm must show a shipper,
+#     and whether proof of insurance is asked. The permits card already tracks any licence with its expiry.
+#   - TODO needs a real source: any tracking or proof-of-delivery requirement beyond the delivery record LARIS already keeps.
+# all packs
+#   - TODO needs a real source: the buyers' own wording of these needs. The labels above are our plain-language reading of one sentence.

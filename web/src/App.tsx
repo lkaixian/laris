@@ -82,6 +82,7 @@ const PriceRulesCard = lazyNamed(() => import('./PriceRules'), 'PriceRulesCard')
 const DiscountLimits = lazyNamed(() => import('./Discount'), 'DiscountLimits')
 const CurrencySettings = lazyNamed(() => import('./Currency'), 'CurrencySettings')
 const StlView = lazyNamed(() => import('./Stl'), 'StlView')
+const SectorsCard = lazyNamed(() => import('./Sectors'), 'SectorsCard')
 const PermitsCard = lazyNamed(() => import('./Permits'), 'PermitsCard')
 const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
@@ -391,7 +392,7 @@ function SettingsView({ owner }: { owner: boolean }) {
       </Async>}
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
         <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
-          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard />{flags.cohort && <CohortCard />}</>}
+          {tab === 'business' && <><PaperImages /><EinvoiceSettings /><SectorsCard /><PermitsCard />{flags.cohort && <CohortCard />}</>}
           {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}

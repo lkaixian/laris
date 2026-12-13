@@ -10,7 +10,7 @@ Labels (docs/passport/PLAN.md section 2):
 The passport never carries prices, costs, customer names, TIN, email, phone, rates, payment terms or files. Add a line here only after the same test."""
 from datetime import date, datetime, timedelta, timezone
 
-from . import readiness
+from . import readiness, sector_packs
 
 MIN_RECORDS = 5  # a rate or a median from fewer records is not shown (our judgement, not a standard: docs/passport/PLAN.md)
 CATEGORY_MAX = 30
@@ -47,7 +47,25 @@ def _rate(key, name, good, total, today, noun_en, noun_ms) -> dict:
                  _t(f"Measured from {total} {noun_en}, {a} to {b}", f"Diukur daripada {total} {noun_ms}, {a} hingga {b}"), pct=pct, good=good, n=total, period=[a, b])
 
 
-def compose(t: dict, f: dict, categories: list[str], docs: list[dict], today: date, now: datetime) -> dict:
+def pack_group(pk: dict) -> dict:
+    items = []
+    for c in pk["checks"]:
+        st = c["state"]
+        if st == "info":
+            continue
+        if st == "ok":
+            lab = PACK_LABEL.get(c["ref"], "self_declared") if c["kind"] == "readiness" else "self_declared"
+            ev = _t(f"Answered yes by the supplier on {c['answered_at'][:10]}", f"Dijawab ya oleh pembekal pada {c['answered_at'][:10]}") if c["kind"] == "declared" else None
+            items.append(_line("pack:" + c["key"], c["label"], lab, _t("Met", "Dipenuhi"), ev, kind=c["kind"]))
+        elif st == "no_data":
+            items.append(_line("pack:" + c["key"], c["label"], "insufficient", None, _t("Not enough records yet", "Rekod belum cukup"), kind=c["kind"]))
+        else:
+            items.append(_line("pack:" + c["key"], c["label"], "not_provided", _t("Not met yet", "Belum dipenuhi"), None, kind=c["kind"]))
+    n = pk["done"]
+    return {"key": "sector:" + pk["id"], "name": _t(f"Ready for {pk['name']['en']}: {n} of {pk['total']}", f"Sedia untuk {pk['name']['ms']}: {n} daripada {pk['total']}"), "items": items, "done": n, "total": pk["total"]}
+
+
+def compose(t: dict, f: dict, categories: list[str], docs: list[dict], today: date, now: datetime, packs: list[dict] = ()) -> dict:
     """Pure: stored rows in, passport out. `t` is the tenant row, `f` is readiness.facts(), `docs` are permit rows (days_left, doc_type)."""
     verified = f["tin_verified_on"] if f.get("ssm_no") else None
     stated = _t("Stated by the supplier", "Dinyatakan oleh pembekal")
@@ -101,10 +119,15 @@ def compose(t: dict, f: dict, categories: list[str], docs: list[dict], today: da
                        {"key": "paperwork", "name": _t("Paperwork", "Dokumen"), "items": [_rate("chain", _t("Complete document chain (quote to receipt)", "Rantaian dokumen lengkap (sebut harga hingga resit)"), f["complete"], f["done"], today, "finished jobs", "kerja siap")]},
                        {"key": "tax", "name": _t("Tax and e-invoice", "Cukai dan e-invois"), "items": tax},
                        {"key": "esg", "name": _t("ESG records", "Rekod ESG"), "items": esg},
-                       {"key": "documents", "name": _t("Documents on file", "Dokumen disimpan"), "items": docs_l}]}
+                       {"key": "documents", "name": _t("Documents on file", "Dokumen disimpan"), "items": docs_l},
+                       *[pack_group(pk) for pk in packs]]}
 
 
-DOC_NAMES = {"permit": _t("Licence or permit", "Lesen atau permit"), "other": _t("Other document", "Dokumen lain")}
+DOC_NAMES = {"ssm_certificate": _t("SSM certificate", "Sijil SSM"), "sst_registration": _t("SST registration", "Pendaftaran SST"), "bank_letter": _t("Bank confirmation letter", "Surat pengesahan bank"),
+             "insurance": _t("Insurance", "Insurans"), "iso_certificate": _t("ISO certificate", "Sijil ISO"), "safety_certificate": _t("Safety certificate", "Sijil keselamatan"), "other": _t("Other document", "Dokumen lain")}
+# The label of a met sector-pack check follows what the check is made of: only the e-invoice check needs an LHDN confirmation, the rest of the readiness checks are counted
+# from records, and what the owner typed or ticked stays SELF-DECLARED.
+PACK_LABEL = {"einvoice": "verified", "quote_speed": "measured", "on_time": "measured", "chain": "measured", "esg": "measured", "waste": "measured"}
 
 
 def build(c, tenant_id, today: date) -> dict:
@@ -112,6 +135,7 @@ def build(c, tenant_id, today: date) -> dict:
     t = c.execute("""select coalesce(display_name, name) as business, buyer_about, currency, einvoice_city, einvoice_state from tenants where id=%s""", (tenant_id,)).fetchone()
     cats = [x["category"][:60] for x in c.execute("""select distinct category from listing_items where tenant_id=%s and status='confirmed' and category is not null
                                                       order by 1 limit %s""", (tenant_id, CATEGORY_MAX))]
-    docs = [{"doc_type": "permit", "expires_on": x["expires_on"], "days_left": (x["expires_on"] - today).days}
-            for x in c.execute("select expires_on from permits where tenant_id=%s order by expires_on", (tenant_id,))]
-    return compose(t, readiness.facts(c, tenant_id, today), cats, docs, today, datetime.now(timezone.utc))
+    docs = [{**x, "days_left": None if x["expires_on"] is None else (x["expires_on"] - today).days}  # type and validity only: never the name, number or file
+            for x in c.execute("select doc_type, expires_on from permits where tenant_id=%s order by doc_type, expires_on nulls last", (tenant_id,))]
+    f = readiness.facts(c, tenant_id, today)
+    return compose(t, f, cats, docs, today, datetime.now(timezone.utc), sector_packs.evaluate_targets(c, tenant_id, today, f))

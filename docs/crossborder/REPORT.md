@@ -7,8 +7,8 @@ Switches: `JSSEZ_CROSSBORDER_GUIDE` (phases 1, 2, 6), `JSSEZ_CROSSBORDER_SHIPPIN
 | Phase | Commit | What | Gate |
 |---|---|---|---|
 | Plan | `c1ecf38` | PLAN.md, THREATS.md | n/a |
-| 1 Foreign suppliers | `8261716` | country, currency, foreign tax ID, Incoterm card, overseas PO terms, bilingual PO PDF (migration 0023) | green apart from the flake |
-| 2 Import guide | `256d19c` | six-step guide from 12 rule cards, landed-cost estimate (Decimal, typed rates), declaration worksheet CSV, self-billed e-invoice preview and owner-only send, reminders (0024); reviewer run | green apart from the flake |
+| 1 Foreign suppliers | `8261716` | country, currency, foreign tax ID, Incoterm card, overseas PO terms, bilingual PO PDF (migration 0024) | green apart from the flake |
+| 2 Import guide | `256d19c` | six-step guide from 12 rule cards, landed-cost estimate (Decimal, typed rates), declaration worksheet CSV, self-billed e-invoice preview and owner-only send, reminders (0025); reviewer run | green apart from the flake |
 | 3 Directory | `5db43bd` | platform-wide shipping directory, admin curation, public application form, synthetic demo companies (0025) | green apart from the flake |
 | 4 Quotes and recommendation | `80b2e19` | up to 5 emailed private links, one quote each, dated FX, deterministic ranking with "why", all-in landed cost apart, choose records a shipment (0026); reviewer run | 1738 passed, 2 skipped, 1 flake |
 | 5 Outcomes and reviews | `23b0102` | recorded-once outcome, optional rating and text, exclusions, admin hide, one company reply (0027); reviewer run | 1743 passed, 2 skipped, 2 failed (flake and a test fixed afterwards) |
@@ -38,7 +38,11 @@ All 12 cards, the Incoterm cards and the constants (document type 11, classifica
 3. Legal review of the positioning text, the directory terms, the review and reply rules, and the privacy treatment of review text.
 4. Confirmation from a licensed customs agent that the declaration worksheet holds what an agent needs.
 5. Try the self-billed e-invoice against the real LHDN sandbox before anyone presses send.
-6. Renumber migrations 0023 to 0027 when merging if `laris-2.0-upgrade` already uses 0023.
+6. Done: migrations were renumbered to 0024 to 0028 and `laris-2.0-upgrade` was merged in (its supplier-passport migration is 0023).
+
+## Decision after review: what stays demo, what waits
+Items 1 to 3 and 5 stay as they are: rule cards TO VERIFY, synthetic shipping companies, unreviewed legal text and the mock e-invoice, all labelled demo on screen. They need a person with official access and cannot be done from this environment.
+Item 4 (a licensed customs agent confirming the declaration worksheet) is on hold and is a **future improvement**: the worksheet says on its first line that it is a worksheet for the person's own agent to check.
 
 ## Non-goals (next steps)
 Booking or paying shipments; live freight APIs; shipment tracking; submitting K1 or Singapore permits; HS classification; duty drawback; free-trade-zone or licensed-warehouse rules; export from Malaysia; insurance sales.

@@ -1,5 +1,7 @@
 # Cross-border rule cards
 
+> **Status: not fully confirmed.** Everything here is built and tested against mocks only. The rule cards are still TO VERIFY, the shipping companies are demo data, and the legal wording, the e-invoice send and the customs-agent check of the declaration worksheet (a future improvement) have not been confirmed by a person with official access.
+
 Every legal or tax statement LARIS shows for buying from overseas comes from a card in `config/crossborder_rules.yaml`. No model writes or decides any of it.
 A card is **VERIFIED** only when a person has read the official source and entered their initials and the date; until then it is **TO VERIFY** and the screen says so.
 A card older than 180 days since its last check shows a "may be out of date" note. Drafted from general knowledge on 2026-12-13; **none has been checked against an official source yet.**

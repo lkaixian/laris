@@ -1,5 +1,7 @@
 # Cross-border buying: build report
 
+> **Status: not fully confirmed.** Everything here is built and tested against mocks only. The rule cards are still TO VERIFY, the shipping companies are demo data, and the legal wording, the e-invoice send and the customs-agent check of the declaration worksheet (a future improvement) have not been confirmed by a person with official access.
+
 Branch `cross-border` (6 commits on master `ddf5abc`; no push, no deploy, `.env` and the Pi untouched). LARIS is a guidance and connection platform. It does not ship goods, is not a freight forwarder or customs agent, does not submit customs declarations, does not classify goods and does not give legal or tax advice.
 Switches: `JSSEZ_CROSSBORDER_GUIDE` (phases 1, 2, 6), `JSSEZ_CROSSBORDER_SHIPPING` (phases 3 to 5). Both are off unless set to `1`.
 

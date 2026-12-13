@@ -32,7 +32,8 @@ const O = {
 } satisfies Record<string, unknown>
 const rowKeys = ['export_clearance', 'main_freight', 'insurance', 'import_clearance', 'duties_and_taxes'] as const
 
-export const Footer = () => { useLang(); return <p className="mt-2 text-xs text-muted">{t(O.foot)}</p> }
+const NC = { en: 'Not fully confirmed: rules are still being checked against official sources, and any shipping companies shown may be demo data.', ms: 'Belum disahkan sepenuhnya: peraturan masih disemak dengan sumber rasmi, dan syarikat penghantaran yang dipaparkan mungkin data demo.', zh: '尚未完全确认：规则仍在对照官方来源核实，所示货运公司可能是演示数据。', ta: 'முழுமையாக உறுதிப்படுத்தப்படவில்லை: விதிகள் அதிகாரப்பூர்வ ஆதாரங்களுடன் சரிபார்க்கப்படுகின்றன; காட்டப்படும் நிறுவனங்கள் டெமோ தரவாக இருக்கலாம்.' }
+export const Footer = () => { useLang(); return <p className="mt-2 text-xs text-muted">{t(O.foot)} {t(NC)}</p> }
 
 interface Card { term: string; name: string; who: Record<string, 's' | 'b' | 'n'>; risk_passes: Record<string, string> | string; warning: Record<string, string> | string | null; status: string; checked_on: string; source: string }
 const say = (v: Record<string, string> | string | null) => (v == null ? '' : typeof v === 'string' ? v : (v[getLang()] ?? v.en))

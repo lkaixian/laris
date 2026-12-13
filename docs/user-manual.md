@@ -335,6 +335,8 @@ Limit: the buyer's details are self-declared and not checked by LARIS.
 
 ## Chapter 12: Buying from overseas
 
+**Not fully confirmed:** the rules are still TO VERIFY against official sources, shipping companies shown may be demo data, and the declaration worksheet has not been checked by a customs agent (a future improvement).
+
 Needs `JSSEZ_CROSSBORDER_GUIDE=1` (guide) and `JSSEZ_CROSSBORDER_SHIPPING=1` (shipping). LARIS is a guidance and connection platform. It does not ship goods, is not a freight forwarder or customs agent, does not submit customs declarations, does not classify goods and does not give legal or tax advice.
 1. **Overseas supplier.** Open a supplier, then **Overseas**: country, currency, foreign tax ID, usual Incoterm and loading place. A purchase order to this supplier takes its currency, Incoterm and place; press the Incoterm to see who pays for what. **PO PDF** makes a bilingual PO.
 2. **What to declare and pay** (on the order). Six steps, each with its rule card, official source and a TO VERIFY or VERIFIED label: before ordering, landed-cost estimate, customs declaration, after clearance, self-billed e-invoice, keep your records. You type the HS code and every rate yourself; LARIS never looks one up or guesses. Download the declaration worksheet (CSV) for your customs agent. The self-billed e-invoice preview is free; sending to LHDN is owner-only and works only when MyInvois is connected.

@@ -3,6 +3,7 @@ Off (404 and the screen hides) until the operator sets VAPID_PUBLIC_KEY, VAPID_P
 import logging
 import os
 
+import psycopg
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
@@ -48,10 +49,14 @@ def subscribe(body: Sub, request: Request, ctx: Ctx = Depends(write_ctx)):
     if mine >= MAX_PER_USER:
         raise ApiError(409, "too_many_devices", f"At most {MAX_PER_USER} devices per person. Turn one off first.")
     # a device that changes hands (another sign-in on the same browser) moves to the new person, within this business only
-    c.execute("""insert into push_subscriptions(tenant_id, user_id, endpoint, p256dh, auth, user_agent) values (%s,%s,%s,%s,%s,%s)
-                 on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent
-                 where push_subscriptions.tenant_id = excluded.tenant_id""",
-              (ctx.tenant_id, ctx.user_id, body.endpoint, body.p256dh, body.auth, push._label(request.headers.get("user-agent", ""))))
+    try:
+        with c.transaction():  # savepoint: the failed statement must not poison the request transaction
+            c.execute("""insert into push_subscriptions(tenant_id, user_id, endpoint, p256dh, auth, user_agent) values (%s,%s,%s,%s,%s,%s)
+                         on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent
+                         where push_subscriptions.tenant_id = excluded.tenant_id""",
+                      (ctx.tenant_id, ctx.user_id, body.endpoint, body.p256dh, body.auth, push._label(request.headers.get("user-agent", ""))))
+    except psycopg.errors.InsufficientPrivilege:
+        pass  # the endpoint is another business's row (row-level security refuses the update): answered like a success, nothing changes and nothing is revealed
     audit(ctx, "users", ctx.user_id, "phone alerts turned on for a device")
     return reply(ctx, {"ok": True}, 201)
 

@@ -52,7 +52,8 @@ scratch_url=$(printf '%s' "$admin" | sed -E "s#^([a-z]+://[^/]+)/postgres#\1/$sc
 # a dump is SQL that psql runs: refuse anything that could run a shell command or read a file (only COPY data escapes and pg_dump's own lines are expected)
 unsafe=$(gunzip -c "$work/dump.gz" | LC_ALL=C grep -avxE '\\(un)?restrict [A-Za-z0-9]+' | LC_ALL=C grep -anP -i '(?<!\\)(?:\\\\)*\\(?:[^N.\\tnrbfvx0-7]|$)|(to|from)\s+program|pg_read_|pg_ls_dir|lo_(import|export)' | head -n 1 | cut -c1-60 || true)
 [ -z "$unsafe" ] || { msg="the copy holds a psql command that is not plain data, so it was not loaded"; echo "$msg ($unsafe)" >&2; exit 4; }
-gunzip -c "$work/dump.gz" | psql "$scratch_url" -q -v ON_ERROR_STOP=1 -1 >/dev/null || { msg="the dump did not load into the scratch database"; echo "$msg" >&2; exit 6; }
+# (a dump from a newer pg_dump than this server carries SET transaction_timeout, which an older server refuses; only that line is dropped)
+gunzip -c "$work/dump.gz" | LC_ALL=C grep -av "^SET transaction_timeout = " | psql "$scratch_url" -q -v ON_ERROR_STOP=1 -1 >/dev/null || { msg="the dump did not load into the scratch database"; echo "$msg" >&2; exit 6; }
 count() { psql "$1" -qAtc "$2"; }
 t_live=$(count "$live" "select count(*) from information_schema.tables where table_schema='public'")
 t_drill=$(count "$scratch_url" "select count(*) from information_schema.tables where table_schema='public'")

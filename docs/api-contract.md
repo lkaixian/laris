@@ -331,7 +331,7 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `POST /api/public/delivery/{token}/feedback {rating 1-5, comment?}` (409 `not_signed`; rate limited), `GET /api/feedback` (manage_contacts).
 - `POST/DELETE /api/settings/calendar-feed` (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).
 - `GET/POST /api/webhooks-out {url}`, `DELETE /api/webhooks-out/{id}` (owner). Body `{event, id, ref, at}`, header `X-Laris-Signature: sha256=<hex>`; the secret is returned once.
-- `GET /api/system/health` may report `backup_stale` when `BACKUP_DIR` is set.
+- `GET /api/system/health` may report, when `BACKUP_DIR` is set, `backup_stale` and `backup_failed` and `restore_drill_failed` (critical), and `backup_offsite_off`, `backup_offsite_old` and `restore_drill_due` (warn); its `services` list has a `backups` row (`ok`, `warn`, `down` or `off`). The public `/status` Backups card is amber for the warn states. Rules: `src/backup_state.py`, files: `docs/backups.md`.
 - `GET /status` (public HTML).
 - `POST /api/login` takes `code`; 401 `totp_required` / `bad_code`. `GET /api/me/2fa`, `POST /api/me/2fa/setup {password}`, `/enable {code}`, `/disable {password, code}`; `DELETE /api/users/{id}/2fa` (owner, not self).
 - `GET/PUT /api/settings/ip-allowlist {addresses}` (owner); signed-in requests and API / MCP key requests from elsewhere get 403 `ip_blocked`.
@@ -459,6 +459,10 @@ No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).
 
 `POST /api/import/price-list/preview` (upload_documents; multipart `file`) -> `{rows, more}`; import with `POST /api/documents/manual`.
 
+Onboarding: `GET /api/onboarding/next` (owner) -> `{next, reached}`; `GET /api/admin/funnel` (platform admin, else 404) -> `{businesses, steps[{key, reached}]}`, each figure a number or `"<5"`.
+
+Customer import (manage_contacts, customers only): `POST /api/import/contacts/preview` (multipart `file`: CSV, XLSX or vCard, 5 MB, 5,000 rows) -> `{rows[{n,name,phone,email,address,notes,errors,warnings,dup}], truncated, max_rows, counts}`; records nothing. `POST /api/import/contacts` `{rows, on_duplicate: skip|update|add}` (a row may carry its own `choice`) -> 201 `{id, added, updated, skipped}`, one transaction; every row is checked again on the server. `GET /api/import/contacts` -> last 5 imports with `can_undo`. `POST /api/import/contacts/{batch}/undo` (24 h) -> `{removed, kept, restored}`: customers that already have documents are kept; a changed field is put back only while it still holds the imported value.
+
 ## Setup wizard
 
 Web only (`#/setup`); uses `/api/settings` and `/api/contacts`.
@@ -482,6 +486,12 @@ No API change.
 ## Branches
 
 `GET /api/branches` (manage_contacts; sales value for the owner only), `POST /api/branches`, `DELETE /api/branches/{id}` (owner), `PUT /api/jobs/{id}/branch {branch_id}` (manage_contacts).
+## Phone alerts (web push)
+- `GET /api/push/key` -> `{key, devices}`: the public key and how many devices this person has on. 404 `push_off` until the server has the three `VAPID_*` variables.
+- `POST /api/push/subscribe` `{endpoint, p256dh, auth}` -> 201. Any signed-in role, for their own device; only https addresses of the Google, Mozilla, Apple and Windows push services are accepted (422 `bad_endpoint`), at most 10 devices per person (409 `too_many_devices`).
+- `POST /api/push/unsubscribe` `{endpoint}`; `POST /api/push/test` -> `{devices, sent, removed}` (a device the push service no longer knows is deleted).
+- Alerts are sent for a new enquiry, an accepted quote and a payment; the text has no price or phone number. Rules: `src/push.py`, decision D-25.
+
 ## Home screen cards per role
 
 `GET /api/home-layout` (anyone signed in; their own role's `layout` or null). `PUT /api/roles/{id}/home-layout {layout: [{id, size: S|M|L|XL, hidden}] | null}` (owner). Card ids are a fixed list; unknown ids, extra fields, repeats and an all-hidden layout are refused (422). It arranges cards only and grants no access.

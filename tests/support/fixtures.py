@@ -7,7 +7,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from src import ai_log, clock, db
+from src import ai_log, clock, db, scheduler
 from src.api import deps, webhooks
 from src.api.deps import Services
 from src.app import app
@@ -110,6 +110,8 @@ class Env:
 @pytest.fixture
 def env(pg_url, monkeypatch):
     ai_log._pending.set(None)  # None, not []: a list would be shared by every request the client makes (they copy this context) and be recorded again each time. A test that called the model helper directly leaves notes in this thread; the next test must not count them
+    scheduler.last_run.update(at=None, ok=None, errors=0, last_error=None)  # process-wide: a test that ran a pass (or an app start) must not leave "failing" or "overdue" for the next one
+    scheduler.started_at = None
     monkeypatch.setenv("DATABASE_URL", pg_url)
     monkeypatch.setenv("ILMU_API_KEY", "test-key")
     monkeypatch.setenv("TELEGRAM_ASK_PROFILE", "0")  # the name-and-number question is tested in test_telegram_profile.py

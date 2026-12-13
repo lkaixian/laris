@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import ai_quota, availability, db, pipeline, tgbots
+from .. import ai_quota, availability, db, pipeline, push, tgbots
 from .. import license as lic
 from ..channels import telegram, whatsapp
 from ..errors import ApiError
@@ -224,6 +224,7 @@ def _hold(conn, tid, p, m):
     """Licence blocks processing: keep only the raw message (as a new enquiry) so the owner can see it. No model, no reply."""
     pid = p["id"] or pipeline.party(conn, tid, "customer", f"{m.channel} {m.sender}"[:100], m.sender)
     enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'new') returning id", (tid, pid, m.channel)).fetchone()["id"]
+    push.notify(tid, "enquiry", name=p.get("name") or "")
     return pipeline._record_message(conn, enq, None, "in", m.channel, (m.text or f"[{m.media_kind}]")[:2000], m.external_id)
 
 

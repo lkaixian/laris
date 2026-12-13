@@ -4,7 +4,7 @@ import os
 import shutil
 import time
 
-from . import auth, db, mailer, ocr, probe, scheduler, vision
+from . import auth, backup_state, db, mailer, ocr, probe, scheduler, vision
 from . import license as lic
 
 log = logging.getLogger("laris")
@@ -152,20 +152,20 @@ def privacy_requests_waiting(ctx):
 
 
 def backup_stale(ctx):
-    """Only where a backup folder is configured (docker-compose): the newest dump (scripts/backup.sh) must be less than 36 hours old.
-    A failed dump leaves a nearly empty file, so tiny ones do not count."""
-    d = os.environ.get("BACKUP_DIR", "").strip()
-    if not d:
-        return None
-    try:
-        newest = max((e.stat().st_mtime for e in os.scandir(d) if e.name.endswith(".sql.gz") and e.stat().st_size > 1024), default=0)
-    except OSError:
-        newest = 0
-    if time.time() - newest > 36 * 3600:
-        return _item("critical", "backup_stale", "There is no database backup from the last 36 hours.", "Check that the backup service is running (docker compose logs backup).")
+    """Only where a backup folder is configured (docker-compose): a failed run, a stale dump or a failed restore drill is critical (src/backup_state.py)."""
+    st = backup_state.assess()
+    if st and st["level"] == "bad":
+        return _item("critical", st["code"] if st["code"] == "backup_stale" else "backup_failed", st["message"], st["fix"])
 
 
-CHECKS = (backup_stale, email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set,
+def backup_offsite(ctx):
+    """Warn while the backups never leave this machine, the newest off-site copy is old, or the monthly restore drill is due."""
+    st = backup_state.assess()
+    if st and st["level"] == "warn":
+        return _item("warn", st["code"], st["message"], st["fix"])
+
+
+CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set,
           whatsapp_not_set, telegram_not_set, telegram_helper_not_set, ocr_missing, public_url_unset, secret_key_unset, proxy_not_trusted, no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed)
 
 
@@ -221,6 +221,11 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     add("email", lambda: "off" if not mailer.enabled() else "warn" if _set("MAILTRAP_INBOX_ID") else "set")
     add("telegram", lambda: "set" if _set("TELEGRAM_BOT_TOKEN") or _own_bot(ctx) else "off")
     add("telegram_helper", lambda: "set" if _set("LARIS_HELPER_BOT_TOKEN") and _set("LARIS_HELPER_WEBHOOK_SECRET") else "off")
+    def backups_state():
+        st = backup_state.assess()
+        return "off" if not st else {"ok": "ok", "warn": "warn", "bad": "down"}[st["level"]]
+
+    add("backups", backups_state)
     add("whatsapp", lambda: "set" if _set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID") else "off")
     if not live:
         return out, None

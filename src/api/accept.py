@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, clock, db, logsetup, mailer, pipeline, pricing, quote_doc
+from .. import auth, clock, db, logsetup, mailer, pipeline, push, pricing, quote_doc
 from ..errors import ApiError
 from .deps import JR, Ctx, require_owner, throttle, write_ctx
 from .routes import _out_doc
@@ -166,6 +166,7 @@ def _decide(request: Request, token: str, decision: str, name: str | None, reaso
         return _err(409, "already_decided", "This quotation has already been decided.",
                     decided={"decision": res["decision"], "at": res["decided_at"], "name": res["signer_name"]})
     if decision == "accepted":
+        push.notify_quote(res["quote_id"])
         deposits.on_accepted(request.app.state.svc, res["quote_id"])  # the proforma, the Stripe deposit link and both on Telegram; never raises
     return JR({"status": "accepted", "job_created": True, "simulated": True} if decision == "accepted" else {"status": "rejected", "simulated": True})
 

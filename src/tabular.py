@@ -82,7 +82,7 @@ def _cell(v) -> str:
         return (v.date() if v.time() == time() else v).isoformat()
     if isinstance(v, date):
         return v.isoformat()
-    return str(v).strip()
+    return " ".join(str(v).split())  # a newline or tab inside a cell must not split the row or shift the columns of the text form
 
 
 def _capped(sheets: list[tuple[str | None, list]]) -> str:

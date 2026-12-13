@@ -121,7 +121,7 @@ docker compose exec -T db createdb -U laris laris
 gunzip -c backups/laris-<time>.sql.gz | docker compose exec -T db psql -U laris -d laris -v ON_ERROR_STOP=1 -1 -q
 docker compose up -d
 ```
- Not yet tried against Replit's Postgres. With Docker Compose the `backup` service runs it daily into `./backups` and System status warns when the newest dump is over 36 hours old. Nothing removes old dumps and they sit on the same disk: copy them elsewhere and clear old ones yourself.
+ Not yet tried against Replit's Postgres. With Docker Compose the `backup` service runs it daily into `./backups` and System status warns when the newest dump is over 36 hours old. Old dumps are deleted after `BACKUP_KEEP_LOCAL_DAYS` (90) but the newest 7 stay. For an encrypted off-site copy and a monthly restore drill follow [backups.md](backups.md); without it dumps sit on the same disk and `/status` says so.
 
 ## Updating a Docker Compose install (Raspberry Pi)
 On the machine that runs it, in the LARIS folder: `./scripts/deploy.sh`. It saves a database dump to `backups/laris-predeploy-<time>.sql.gz`, runs `git pull --ff-only`, runs `docker compose up -d --build`, then waits up to 200 seconds for `/ready`. It stops before pulling if the folder has local changes. The schema and views (`db/views.sql` included) are applied by the app when it starts, so there is no separate migration step. If the app does not become ready it prints the last log lines and the command to go back to the previous commit; it never deletes a dump or a volume. `./scripts/deploy.sh --no-backup` skips the dump. The Pi follows whichever branch is checked out: `git branch --show-current` tells you which.

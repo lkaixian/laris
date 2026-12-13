@@ -92,9 +92,11 @@ SQ_METRES = {"m2": Decimal(1), "sqft": Decimal("0.09290304")}
 def with_rules(template: dict, tenant: dict) -> dict:
     """The trade template plus the owner's area products, which then behave like any other recipe."""
     area = (tenant.get("price_rules") or {}).get("area") or []
-    if not area:
+    asks = tenant.get("ask_defaults")
+    if not area and not asks:
         return template
-    return {**template, "recipes": {**template["recipes"], **{a["key"]: {"description": a["name"], "uom": "pcs", "area": a} for a in area}}}
+    recipes = {k: {**r, "ask": r.get("ask") or r["ask_default"]} if asks and r.get("ask_default") else r for k, r in template["recipes"].items()}  # a business switched on by default gets the template's questions
+    return {**template, "recipes": {**recipes, **{a["key"]: {"description": a["name"], "uom": "pcs", "area": a} for a in area}}}
 
 
 def _area_line(rule: dict, attrs: dict, name: str):

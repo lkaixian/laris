@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { NextStep } from './Funnel'
 import { api, can, canOpen } from './api'
 import type { DocSummary, Me, Settings } from './api'
 import { Async, EmptyState, Status, msg, rm, useFetch } from './ui'
@@ -185,6 +186,7 @@ export function HomeView({ me, owner }: { me: Me; owner: boolean }) {
       <Async s={s} empty={false} rows={4} shape="tiles">
         {s.data && <>
           <HomeOcean d={s.data} me={me} />
+          <NextStep owner={owner} />
           <div className="mt-4"><GetStarted d={s.data} owner={owner} /></div>
           <details className="oc-card mt-4">
             <summary className="cursor-pointer text-sm font-bold">{t({ en: 'More tiles and layout', ms: 'Lebih banyak jubin dan susun atur', zh: '更多卡片与布局', ta: 'மேலும் அட்டைகள்' })}</summary>

@@ -4,6 +4,7 @@ import { Async, EmptyState, PageHeader, Skeleton, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
 import { Licences } from './IssuerLicences'
+import { FunnelCard } from './Funnel'
 import { buildPayload, ed25519Supported, fingerprint, fromPem, generateKeys, publicKeyOf, signToken, toPem } from './licenseSign'
 
 /*
@@ -229,6 +230,7 @@ export function IssuerView() {
       <KeyStep cfg={cfg.data} key_={key_} setKey={setKey} reload={cfg.reload} />
       <RequestsStep key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
       <Licences key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
+      <FunnelCard />
     </>
   )
 }

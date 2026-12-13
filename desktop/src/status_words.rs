@@ -3,6 +3,10 @@
 /// (code or code:level, message, how to fix). {n} and {v} are filled from the English text.
 pub const CODES: &[(&str, &str, &str)] = &[
     ("backup_stale", "Tiada sandaran pangkalan data dalam 36 jam lepas.", "Semak bahawa perkhidmatan sandaran berjalan (docker compose logs backup)."),
+    ("backup_failed", "Larian sandaran terakhir gagal.", "Baca docker compose logs backup, kemudian lihat docs/backups.md."),
+    ("backup_offsite_off", "Sandaran kekal pada mesin ini sahaja.", "Tetapkan BACKUP_REMOTE dan kunci penyulitan untuk perkhidmatan sandaran (docs/backups.md)."),
+    ("backup_offsite_old", "Sandaran luar tapak yang terbaharu lebih 30 jam lamanya.", "Semak log perkhidmatan sandaran dan kelayakan baldi."),
+    ("restore_drill_due", "Latihan pemulihan bulanan tidak berjalan lebih 40 hari.", "Jalankan scripts/restore_drill.sh dan pastikan ia lulus."),
     ("email_off", "E-mel dimatikan, jadi kod daftar, set semula kata laluan dan sebut harga tidak dapat dihantar melalui e-mel.", "Tetapkan MAILTRAP_API_TOKEN dalam Secrets dan mulakan semula."),
     ("email_sandbox", "E-mel dihantar ke peti masuk ujian, jadi tiada sesiapa yang menerimanya.", "Buang MAILTRAP_INBOX_ID daripada Secrets apabila anda sedia menghantar e-mel sebenar."),
     ("rls_bypass", "Log masuk pangkalan data boleh melihat data setiap perniagaan; perniagaan tidak diasingkan.", "Sambung sebagai peranan laris_app (db/roles.sql) dalam DATABASE_URL."),
@@ -42,6 +46,7 @@ pub const SERVICES: &[(&str, &str, &str)] = &[
     ("email", "Email (Mailtrap)", "E-mel (Mailtrap)"),
     ("telegram", "Telegram bot", "Bot Telegram"),
     ("telegram_helper", "Telegram helper bot", "Bot pembantu Telegram"),
+    ("backups", "Backups", "Sandaran"),
     ("whatsapp", "WhatsApp", "WhatsApp"),
 ];
 

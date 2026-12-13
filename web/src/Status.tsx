@@ -204,6 +204,15 @@ function LevelBadge({ level }: { level: Level }) {
   return <span className={`badge ${bad ? 'badge-warn' : ''}`}>{bad && <Icon name="warn" className="size-4" />}{t(NAME[level])}</span>
 }
 
+// Where each finding is fixed inside the app: [page, the part of it to scroll to and light up]. Codes not listed are settings on the server itself.
+import { jump } from './jump'
+const FIX: Record<string, [string, string]> = {
+  telegram_helper_not_set: ['#/settings/channels', '[data-guide=st-channels]'],
+  privacy_dpo_missing: ['#/privacy', '[data-guide=pv-dpo]'], breach_overdue: ['#/privacy', '[data-guide=pv-breach]'],
+  privacy_requests_waiting: ['#/privacy', '[data-guide=pv-requests]'], licence_expiring: ['#/licence', '[data-guide=lic-activate], [data-guide=lic-status]'],
+  telegram_not_set: ['#/settings/channels', '[data-guide=st-channels]'], ai_not_reviewed: ['#/ai-settings', '[data-guide=ai-mode]'],
+  no_owner_email: ['#/team', '[data-guide=tm-list]'],
+}
 // #/status (owner only): what is not set up or not working, worst first, each with how to fix it.
 export function StatusView() {
   useLang()
@@ -226,9 +235,12 @@ export function StatusView() {
                 <h2 id={`st-${l}`} className="mb-2 text-lg font-semibold">{t(GROUP[l])} <span className="text-sm font-normal text-muted">({g.length})</span></h2>
                 <ul className="grid gap-2">
                   {g.map(i => (
-                    <li key={i.code} data-guide="sys-fix" className={`card ${l === 'info' ? '' : 'border-l-4 border-l-amber'}`}>
+                    <li key={i.code} data-guide="sys-fix" className={`card ${l === 'info' ? '' : 'border-l-4 border-l-amber'} ${FIX[i.code] ? 'cursor-pointer hover:bg-tint' : ''}`} onClick={FIX[i.code] && (() => jump(...FIX[i.code]))}>
                       <p className="flex flex-wrap items-center gap-2"><LevelBadge level={l} /><span className="font-semibold">{healthText(i).message}</span></p>
                       <p className="mt-2 text-sm"><strong>{t({ en: 'How to fix: ', ms: 'Cara membetulkan: ', zh: '解决方法：', ta: 'சரிசெய்வது எப்படி: ' })}</strong>{healthText(i).fix}</p>
+                      {FIX[i.code]
+                        ? <button type="button" className="link mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold">{t({ en: 'Take me there', ms: 'Bawa saya ke sana', zh: '前往处理', ta: 'அங்கு செல்' })}<Icon name="right" className="size-4" /><span className="sr-only">: {healthText(i).message}</span></button>
+                        : <p className="mt-2 text-sm text-muted">{t({ en: 'This is a setting on the server itself (its .env file), so it cannot be changed from the website.', ms: 'Ini tetapan pada pelayan itu sendiri (fail .env), jadi tidak boleh diubah dari laman web.', zh: '这是服务器本身的设置（.env 文件），无法在网页上更改。', ta: 'இது சேவையகத்தின் அமைப்பு (.env கோப்பு); இணையதளத்தில் மாற்ற முடியாது.' })}</p>}
                     </li>
                   ))}
                 </ul>
@@ -268,7 +280,7 @@ export function HealthBanner({ owner, hash }: { owner: boolean; hash: string }) 
     <div role="region" aria-label={t({ en: 'System status notice', ms: 'Notis status sistem', zh: '系统状态通知', ta: 'கணினி நிலை அறிவிப்பு' })} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warn-bg px-4 py-2 text-center text-sm text-warn">
       <span className="inline-flex items-center gap-2"><Icon name="warn" className="size-4 shrink-0" /><span><strong>{t(NAME[h.level])}: </strong>{healthText(items[0]).message}{rest > 0 && t({ en: ` (and ${rest} more ${rest === 1 ? 'item' : 'items'})`, ms: ` (dan ${rest} item lagi)`, zh: `（还有 ${rest} 项）`, ta: ` (மேலும் ${rest} உருப்படிகள்)` })}</span></span>
       <span className="flex items-center gap-3 font-semibold">
-        <a className="inline-flex min-h-11 items-center underline underline-offset-2" href="#/status">{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தையும் பார்' })}</a>
+        <a className="inline-flex min-h-11 items-center underline underline-offset-2" href="#/status" onClick={e => { e.preventDefault(); jump('#/status', '[data-guide=sys-group]') }}>{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தையும் பார்' })}</a>
         <button type="button" className="inline-flex min-h-11 items-center underline underline-offset-2" onClick={() => { try { sessionStorage.setItem(KEY, sig) } catch { /* storage blocked */ } setGone(sig) }}>{t({ en: 'Dismiss', ms: 'Tolak', zh: '关闭', ta: 'நிராகரி' })}<span className="sr-only">{t({ en: ' this notice', ms: ' notis ini', zh: ' 此通知', ta: ' இந்த அறிவிப்பை' })}</span></button>
       </span>
     </div>

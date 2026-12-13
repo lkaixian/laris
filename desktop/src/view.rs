@@ -21,6 +21,11 @@ pub fn allowed(me: &Value, perm: &str) -> bool {
     perm.split('|').any(|any| any.split('+').all(has))
 }
 
+/// False for a screen of a part the owner switched off (GET /api/me `hidden_screens`).
+pub fn switched_on(me: &Value, id: &str) -> bool {
+    !me["hidden_screens"].as_array().is_some_and(|h| h.iter().any(|x| x == id))
+}
+
 /// A value as the text used in conditions, paths and form fields.
 pub fn plain(v: &Value) -> String {
     match v {

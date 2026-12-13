@@ -3,6 +3,7 @@ import { api, ApiError } from './api'
 import { Async, EmptyState, PageHeader, Skeleton, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
+import { Licences } from './IssuerLicences'
 import { buildPayload, ed25519Supported, fingerprint, fromPem, generateKeys, publicKeyOf, signToken, toPem } from './licenseSign'
 
 /*
@@ -12,7 +13,7 @@ import { buildPayload, ed25519Supported, fingerprint, fromPem, generateKeys, pub
 interface Config { public_key: string | null; source: 'environment' | 'dashboard' | null; enforced: boolean }
 interface Request { id: string; org: string; email: string; plan: string; seats: number; note?: string; requested_at: string; status: 'pending' | 'issued'; offer_expires_at: string | null }
 interface Plan { key: string; name: string; seats: number }
-interface Key { pkcs8: ArrayBuffer; pub: string }
+export interface Key { pkcs8: ArrayBuffer; pub: string }
 
 const date = (s: string) => new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -155,7 +156,7 @@ function RequestCard({ r, plans, key_, ready, onIssued }: { r: Request; plans: P
     try {
       const token = await signToken(key_.pkcs8, buildPayload({ email: r.email, org: r.org, plan, seats: n, days: d }))
       const out = await api<{ ok: boolean; emailed: boolean }>('POST', '/license/admin/issue', { request_id: r.id, token })
-      toast(out.emailed ? t({ en: `Licence emailed to ${r.email}.`, ms: `Lesen dihantar melalui e-mel ke ${r.email}.`, zh: `许可证已通过邮件发送至 ${r.email}。`, ta: `உரிமம் ${r.email} க்கு மின்னஞ்சல் செய்யப்பட்டது.` }) : t({ en: 'Saved. The email could not be sent, the owner can still activate it from the Licence page.', ms: 'Disimpan. E-mel tidak dapat dihantar, pemilik masih boleh mengaktifkannya dari halaman Lesen.', zh: '已保存。邮件未能发出，所有者仍可在“许可证”页面激活。', ta: 'சேமிக்கப்பட்டது. மின்னஞ்சலை அனுப்ப முடியவில்லை; உரிமையாளர் இன்னும் உரிமம் பக்கத்திலிருந்து செயல்படுத்தலாம்.' }))
+      ;(out.emailed ? toast : toast.warn)(out.emailed ? t({ en: `Licence emailed to ${r.email}.`, ms: `Lesen dihantar melalui e-mel ke ${r.email}.`, zh: `许可证已通过邮件发送至 ${r.email}。`, ta: `உரிமம் ${r.email} க்கு மின்னஞ்சல் செய்யப்பட்டது.` }) : t({ en: 'Saved. The email could not be sent, the owner can still activate it from the Licence page.', ms: 'Disimpan. E-mel tidak dapat dihantar, pemilik masih boleh mengaktifkannya dari halaman Lesen.', zh: '已保存。邮件未能发出，所有者仍可在“许可证”页面激活。', ta: 'சேமிக்கப்பட்டது. மின்னஞ்சலை அனுப்ப முடியவில்லை; உரிமையாளர் இன்னும் உரிமம் பக்கத்திலிருந்து செயல்படுத்தலாம்.' }))
       onIssued()
     } catch (e) {
       setErr(e instanceof ApiError && e.code === 'token_mismatch' ? t({ en: 'The server rejected the licence. Check that the key in this tab matches the server key.', ms: 'Pelayan menolak lesen. Semak bahawa kunci dalam tab ini sepadan dengan kunci pelayan.', zh: '服务器拒绝了该许可证。请检查此标签页中的密钥是否与服务器密钥匹配。', ta: 'சேவையகம் உரிமத்தை நிராகரித்தது. இந்த தாவலில் உள்ள விசை சேவையக விசையுடன் பொருந்துகிறதா எனச் சரிபார்க்கவும்.' }) : msg(e))
@@ -227,6 +228,7 @@ export function IssuerView() {
       {header}
       <KeyStep cfg={cfg.data} key_={key_} setKey={setKey} reload={cfg.reload} />
       <RequestsStep key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
+      <Licences key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
     </>
   )
 }

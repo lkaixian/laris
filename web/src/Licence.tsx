@@ -1,3 +1,4 @@
+import { FREE_PTS, PLANS, PRICE } from './Pricing'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, getAccount, logout, ApiError } from './api'
@@ -140,6 +141,12 @@ const WHY: Record<string, Text> = {
 // Full-page screen when licensing is enforced and the licence is not usable. Owners activate, staff are told to ask the owner.
 export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly }: { lic: License; owner: boolean; org: string; dark: boolean; setDark: (d: boolean) => void; reload: () => void; onReadOnly: () => void }) {
   useLang()
+  // The platform operator's own workspace needs no licence to issue them: go straight to that page.
+  useIssuerProbe()
+  const operator = issuerOn()
+  useEffect(() => { if (operator) location.replace('#/issuer') }, [operator])
+  // A new owner with no key yet answers the plan finder first (once: the answer is remembered).
+  useEffect(() => { if (owner && lic.status === 'missing' && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
   useEffect(() => { document.title = `${t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })} · ${org}`; focusTop() }, [org])
   return (
     <Frame org={org} dark={dark} setDark={setDark}>
@@ -228,7 +235,8 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
   const [sent, setSent] = useState(false)
   const done = useRef<HTMLDivElement>(null)
   const plans = s.data?.plans ?? []
-  useEffect(() => { if (plans.length && !plan) { setPlan(plans[0].key); setSeats(String(plans[0].seats)) } }, [plans, plan])
+  const picked = useLicense().lic?.chosen_plan
+  useEffect(() => { if (plans.length && !plan) { const p = plans.find(x => x.key === picked) ?? plans[0]; setPlan(p.key); setSeats(String(p.seats)) } }, [plans, plan, picked])
   useEffect(() => { if (sent) done.current?.focus() }, [sent])
   const email = (getAccount() ?? '').includes('@') ? getAccount() : t({ en: 'the email address on your account', ms: 'alamat e-mel pada akaun anda', zh: '您账户上的邮箱地址', ta: 'உங்கள் கணக்கில் உள்ள மின்னஞ்சல் முகவரி' })
   const submit = async () => {
@@ -262,13 +270,14 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
           <Async2 s={s} />
           {!s.loading && !s.error && plans.length === 0 && <EmptyState title={t({ en: 'No plans are available yet.', ms: 'Belum ada pelan tersedia.', zh: '暂无可用套餐。', ta: 'திட்டங்கள் எதுவும் இன்னும் கிடைக்கவில்லை.' })} />}
           {plans.length > 0 && <>
-            <ul aria-label={t({ en: 'Plans', ms: 'Pelan', zh: '套餐', ta: 'திட்டங்கள்' })} className="mb-4 grid gap-3 sm:grid-cols-3">
+            <ul aria-label={t({ en: 'Plans', ms: 'Pelan', zh: '套餐', ta: 'திட்டங்கள்' })} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {plans.map(p => (
                 <li key={p.key} className={`card ${p.key === plan ? 'border-accent' : ''}`}>
                   <h2 className="text-lg font-semibold">{p.name}</h2>
                   {p.key === plan && <p className="text-sm font-semibold text-accent">{t({ en: 'Selected', ms: 'Dipilih', zh: '已选', ta: 'தேர்ந்தெடுக்கப்பட்டது' })}</p>}
                   <p className="text-sm text-muted">{t({ en: `${p.seats} seats`, ms: `${p.seats} tempat`, zh: `${p.seats} 个席位`, ta: `${p.seats} இடங்கள்` })}</p>
-                  <p className="mt-2 font-semibold">{p.price}</p>
+                  <p className="mt-2 font-semibold">{p.key in PRICE.month ? `RM ${PRICE.month[p.key as keyof typeof PRICE.month]} ${t({ en: '/ month', ms: '/ bulan', zh: '/ 月' })}` : 'RM 0'}</p>
+                  <ul className="mt-2 grid gap-1 text-sm">{(PLANS.find(x => x.key === p.key)?.pts ?? FREE_PTS).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}</ul>
                 </li>
               ))}
             </ul>

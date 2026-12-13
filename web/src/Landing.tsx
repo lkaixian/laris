@@ -1,3 +1,4 @@
+import { ContactUs } from './ContactUs'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { getToken } from './api'
@@ -5,12 +6,14 @@ import { Icon } from './icons'
 import type { IconName } from './icons'
 import { t, useLang } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
+import { JohorMap } from './LandingMap'
 import { PRICING_TEASER_TITLE, PricingTeaser, Ticker, TradeStory } from './LandingParts'
+import { FeatureTiles } from './LandingFeatures'
 import { LoopSteps, Numbers, ReadinessCard, useInView } from './LandingLoop'
 import type { Text } from './i18n'
 
 // Public homepage for signed-out visitors (#/welcome, and the bare address), in the app's own look: the ocean backdrop with white glass panels.
-// Order: hero (readiness card), the six-step JS-SEZ loop, quoting from chat, the trade loop, numbers, trust, plans, call to action.
+// Order: hero (readiness card), every feature as a tile, the six-step JS-SEZ loop, quoting from chat, the trade loop, numbers, trust, plans, call to action.
 // Tamil falls back to English where a string has no `ta`. Nothing here calls the staff API; the status dot reads the public /health only.
 const S = {
   eyebrow: { en: 'Johor Innovation Challenge 2026 · JS-SEZ readiness', ms: 'Johor Innovation Challenge 2026 · Kesediaan JS-SEZ', zh: '2026 柔佛创新挑战赛 · JS-SEZ 就绪' },
@@ -18,7 +21,7 @@ const S = {
   h1b: { en: 'JS-SEZ buyers', ms: 'yang dipercayai', zh: 'JS-SEZ 买家' },
   h1c: { en: 'can trust.', ms: 'pembeli JS-SEZ.', zh: '信得过的供应商。' },
   lead: { en: 'LARIS gets Johor SMEs ready for the Johor–Singapore Special Economic Zone. See what buyers will ask for, prove it with records LHDN and banks accept, and get found by the buyers moving in. All from the chats you already use.', ms: 'LARIS menyediakan PKS Johor untuk Zon Ekonomi Khas Johor–Singapura. Lihat apa yang pembeli akan minta, buktikannya dengan rekod yang diterima LHDN dan bank, dan ditemui oleh pembeli yang masuk. Semuanya dari sembang yang anda sudah guna.', zh: 'LARIS 帮助柔佛中小企业为柔新经济特区做好准备：了解买家会要求什么，用 LHDN 和银行认可的记录证明实力，并让进驻的买家找到您。一切都在您常用的聊天软件里完成。' },
-  create: { en: 'Check my readiness, free', ms: 'Semak kesediaan saya, percuma', zh: '免费检查我的就绪度', ta: 'என் தயார்நிலையைச் சரிபார், இலவசம்' },
+  create: { en: 'Start free readiness check', ms: 'Mula semakan kesediaan percuma', zh: '免费开始就绪检查', ta: 'இலவசத் தயார்நிலைச் சோதனையைத் தொடங்கு' },
   signIn: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS' },
   how: { en: 'See how it works', ms: 'Lihat cara ia berfungsi', zh: '了解运作方式' },
@@ -54,7 +57,6 @@ const S = {
   plansK: { en: 'Plans', ms: 'Pelan', zh: '方案' },
   ctaH: { en: 'Find out how ready you are in two minutes.', ms: 'Ketahui tahap kesediaan anda dalam dua minit.', zh: '两分钟了解您的就绪程度。' },
   ctaP: { en: 'Open a free account and run the ten checks on your own records, or send /ready to our Telegram bot without signing up.', ms: 'Buka akaun percuma dan jalankan sepuluh semakan pada rekod anda, atau hantar /siap kepada bot Telegram kami tanpa mendaftar.', zh: '免费开户，用自己的记录跑完十项检查；或不注册，直接在 Telegram 向我们的机器人发送 /ready。' },
-  mail: { en: 'Talk to us', ms: 'Hubungi kami', zh: '联系我们' },
   exTag: { en: 'Example enquiry', ms: 'Contoh pertanyaan', zh: '询价示例' },
   exMsg: { en: '“Boss, 3 pcs 4×2 ft acrylic signboard, white LED, need by Friday.”', ms: '“Boss, 3 keping papan tanda akrilik 4×2 kaki, LED putih, perlu hari Jumaat.”', zh: '“老板，3 块 4×2 尺亚克力招牌，白色 LED，周五要。”' },
   exReading: { en: 'Reading the request…', ms: 'Membaca permintaan…', zh: '正在读取需求…' },
@@ -152,6 +154,10 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
           <Ticker />
         </section>
 
+        <FeatureTiles id="features-h" />
+
+        <section id="zone" className={sec} aria-labelledby="map-h"><JohorMap /></section>
+
         <section id="loop" className={sec} aria-labelledby="loop-h">
           <Reveal><Head id="loop-h" k={S.loopK} h={S.loopH} p={S.loopP} /><LoopSteps /></Reveal>
         </section>
@@ -160,7 +166,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
           <Reveal className="grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-center">
             <div>
               <Head id="quote-h" k={S.quoteK} h={S.quoteH} p={S.quoteP} />
-              <ol className="mt-8 grid gap-3 sm:grid-cols-2">
+              <ol className="mt-8 grid gap-4 sm:grid-cols-2">
                 {S.steps.map((s, n) => (
                   <li key={s.icon} className="lp-dark-glass flex gap-3 p-4">
                     <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#0b1b26]"><Icon name={s.icon} className="size-5" /></span>
@@ -209,7 +215,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
               {signedIn
                 ? <a className="lp-btn lp-btn-white" href="#/home">{t(S.open)}<Icon name="right" className="size-4" /></a>
                 : <><a className="lp-btn lp-btn-white" href="#/register">{t(S.create)}<Icon name="right" className="size-4" /></a><a className="lp-btn lp-btn-ghost" href="#/login">{t(S.signIn)}</a></>}
-              <a className="lp-btn lp-btn-ghost" href="mailto:larismalaysiaofficial@gmail.com">{t(S.mail)}</a>
+              <ContactUs className="lp-btn lp-btn-ghost" wrap="contents text-white/85 [&>span]:w-full" />
             </div>
           </div></div></Reveal>
         </section>

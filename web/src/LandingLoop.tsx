@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { Icon } from './icons'
 import type { IconName } from './icons'
+import { Shot } from './LandingShot'
 import { t } from './i18n'
 import type { Text } from './i18n'
 import './landing.css'
@@ -101,24 +102,24 @@ export function ReadinessCard() {
 }
 
 // ---------------------------------------------------------------- the six-step loop (the JIC brief's challenges, in the order a business meets them)
-interface Step { k: string; icon: IconName; n: Text; h: Text; p: Text; proof: Text }
+interface Step { k: string; shot?: string; icon: IconName; n: Text; h: Text; p: Text; proof: Text }
 export const LOOP_STEPS: Step[] = [
-  { k: 'assess', icon: 'check', n: { en: 'Assess', ms: 'Nilai', zh: '评估' }, h: { en: 'Know exactly what a zone buyer will ask for', ms: 'Tahu apa yang pembeli zon akan minta', zh: '清楚知道特区买家会要求什么' },
+  { k: 'assess', shot: 'readiness', icon: 'check', n: { en: 'Assess', ms: 'Nilai', zh: '评估' }, h: { en: 'Know exactly what a zone buyer will ask for', ms: 'Tahu apa yang pembeli zon akan minta', zh: '清楚知道特区买家会要求什么' },
     p: { en: 'Ten readiness checks run on your own records, by fixed rules, not AI. Each gap says what to do next. No account? Send /ready to the Telegram bot.', ms: 'Sepuluh semakan kesediaan dijalankan pada rekod anda sendiri, dengan peraturan tetap, bukan AI. Setiap jurang menyatakan langkah seterusnya. Tiada akaun? Hantar /siap kepada bot Telegram.', zh: '十项就绪检查基于您自己的记录、按固定规则运行，不用 AI。每个缺口都告诉您下一步。没有账户？在 Telegram 发送 /ready。' },
     proof: { en: 'Readiness page · Telegram /ready', ms: 'Halaman kesediaan · Telegram /siap', zh: '就绪度页面 · Telegram /ready' } },
-  { k: 'verify', icon: 'lock', n: { en: 'Verify', ms: 'Sahkan', zh: '核实' }, h: { en: 'Checked with LHDN, not self-declared', ms: 'Disemak dengan LHDN, bukan diisytihar sendiri', zh: '经 LHDN 核实，而非自我申报' },
+  { k: 'verify', shot: 'government', icon: 'lock', n: { en: 'Verify', ms: 'Sahkan', zh: '核实' }, h: { en: 'Checked with LHDN, not self-declared', ms: 'Disemak dengan LHDN, bukan diisytihar sendiri', zh: '经 LHDN 核实，而非自我申报' },
     p: { en: 'Your tax number and SSM number are validated against MyInvois. The e-invoice check only turns green after LHDN confirms the pair.', ms: 'Nombor cukai dan nombor SSM anda disahkan dengan MyInvois. Semakan e-invois hanya hijau selepas LHDN mengesahkan pasangan itu.', zh: '税号与 SSM 编号通过 MyInvois 核验。只有 LHDN 确认后，电子发票检查才会变绿。' },
     proof: { en: 'Government page · SST worksheet', ms: 'Halaman Kerajaan · lembaran kerja SST', zh: '政府页面 · SST 工作表' } },
-  { k: 'improve', icon: 'settings', n: { en: 'Improve', ms: 'Tambah baik', zh: '改进' }, h: { en: 'Close the gaps inside the work you already do', ms: 'Tutup jurang dalam kerja harian anda', zh: '在日常工作中补齐缺口' },
+  { k: 'improve', shot: 'esg', icon: 'settings', n: { en: 'Improve', ms: 'Tambah baik', zh: '改进' }, h: { en: 'Close the gaps inside the work you already do', ms: 'Tutup jurang dalam kerja harian anda', zh: '在日常工作中补齐缺口' },
     p: { en: 'Quote in ringgit and Singapore dollars, sign deliveries on a phone, log electricity and waste for a starter ESG report with the official grid factor.', ms: 'Sebut harga dalam ringgit dan dolar Singapura, tandatangan penghantaran di telefon, rekod elektrik dan sisa untuk laporan ESG permulaan dengan faktor grid rasmi.', zh: '用令吉和新元报价，手机签收送货，记录用电与废料，用官方电网系数生成入门 ESG 报告。' },
     proof: { en: 'SGD quotes · ESG report', ms: 'Sebut harga SGD · laporan ESG', zh: '新元报价 · ESG 报告' } },
-  { k: 'prove', icon: 'revenue', n: { en: 'Prove', ms: 'Buktikan', zh: '证明' }, h: { en: 'Evidence a bank or a buyer can read in a minute', ms: 'Bukti yang boleh dibaca bank atau pembeli dalam seminit', zh: '银行或买家一分钟就能看懂的证据' },
+  { k: 'prove', shot: 'reports', icon: 'revenue', n: { en: 'Prove', ms: 'Buktikan', zh: '证明' }, h: { en: 'Evidence a bank or a buyer can read in a minute', ms: 'Bukti yang boleh dibaca bank atau pembeli dalam seminit', zh: '银行或买家一分钟就能看懂的证据' },
     p: { en: 'One financing pack: twelve months of sales, money owed, on-time delivery and your readiness trend, on your letterhead. Plus a buyer profile link.', ms: 'Satu pek pembiayaan: dua belas bulan jualan, hutang, penghantaran tepat masa dan trend kesediaan anda, atas kepala surat anda. Serta pautan profil pembeli.', zh: '一份融资资料包：十二个月的销售、应收款、准时交货率和就绪度趋势，印在您的信头上。另附买家资料链接。' },
     proof: { en: 'Financing pack PDF · buyer profile', ms: 'PDF pek pembiayaan · profil pembeli', zh: '融资资料包 PDF · 买家资料' } },
   { k: 'scale', icon: 'team', n: { en: 'Scale', ms: 'Skala', zh: '扩展' }, h: { en: 'Programmes follow a whole cohort, not one firm', ms: 'Program mengikuti seluruh kohort, bukan satu firma', zh: '项目跟进整个梯队，而不只是一家企业' },
     p: { en: 'A partner such as SME Corp or a chamber sees group progress week by week. Never a price, a customer or a quote. Each owner opts in and can leave.', ms: 'Rakan seperti SME Corp atau dewan perniagaan melihat kemajuan kumpulan setiap minggu. Tidak pernah harga, pelanggan atau sebut harga. Setiap pemilik memilih untuk menyertai dan boleh keluar.', zh: '像 SME Corp 或商会这样的伙伴可按周查看群体进展，但看不到任何价格、客户或报价。每位老板自愿加入，可随时退出。' },
     proof: { en: 'Partner dashboard · cohort report', ms: 'Papan pemuka rakan · laporan kohort', zh: '伙伴仪表板 · 梯队报告' } },
-  { k: 'connect', icon: 'plug', n: { en: 'Connect', ms: 'Hubung', zh: '对接' }, h: { en: 'Buyers in the zone find you', ms: 'Pembeli dalam zon menemui anda', zh: '特区买家找到您' },
+  { k: 'connect', shot: 'opportunities', icon: 'plug', n: { en: 'Connect', ms: 'Hubung', zh: '对接' }, h: { en: 'Buyers in the zone find you', ms: 'Pembeli dalam zon menemui anda', zh: '特区买家找到您' },
     p: { en: 'A buyer posts one need. Ready businesses in that trade are told first and quote it in a tap. The buyer’s email stays private until a quote is sent.', ms: 'Pembeli menyiarkan satu keperluan. Perniagaan yang bersedia dalam bidang itu dimaklumkan dahulu dan memberi sebut harga dengan satu ketik. E-mel pembeli kekal peribadi sehingga sebut harga dihantar.', zh: '买家发布一项需求，相关行业中已就绪的企业优先收到通知，一键报价。报价发出前，买家的电邮保持私密。' },
     proof: { en: 'Opportunity board', ms: 'Papan peluang', zh: '商机看板' } },
 ]
@@ -150,7 +151,7 @@ export function LoopSteps() {
     <div ref={ref} className="mt-8">
       <div className="relative">
         <div aria-hidden className="lp-track absolute left-[8%] right-[8%] top-7 hidden h-1 rounded-full md:block"><span style={{ width: `${(i / (LOOP_STEPS.length - 1)) * 100}%` }} /></div>
-        <div role="tablist" aria-label={t(L.list)} onKeyDown={key} className="relative grid grid-cols-3 gap-3 md:grid-cols-6">
+        <div role="tablist" aria-label={t(L.list)} onKeyDown={key} className="relative grid grid-cols-3 gap-4 md:grid-cols-6">
           {LOOP_STEPS.map((x, n) => (
             <button key={x.k} id={'loop-tab-' + n} role="tab" type="button" aria-selected={i === n} aria-controls="loop-panel" tabIndex={i === n ? 0 : -1} onClick={() => pick(n)}
               className="lp-stop group grid justify-items-center gap-2 rounded-2xl p-1 text-center" data-s={n < i ? 'done' : n === i ? 'now' : 'next'}>
@@ -167,6 +168,7 @@ export function LoopSteps() {
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">0{i + 1} · {t(s.n)}</p>
             <h3 className="mt-2 text-2xl font-bold leading-tight tracking-tight">{t(s.h)}</h3>
             <p className="mt-3 text-[15px] leading-relaxed text-muted">{t(s.p)}</p>
+            {s.shot && <Shot name={s.shot} title={t(s.h)} className="mt-4 max-w-md" />}
           </div>
           <div className="lp-proof rounded-2xl p-5">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{t(L.where)}</p>
@@ -195,5 +197,5 @@ function Num({ v, suf, l, on }: { v: number; suf: string; l: Text; on: boolean }
 export function Numbers() {
   const ref = useRef<HTMLDivElement>(null)
   const on = useInView(ref, 0.4)
-  return <div ref={ref} className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{N.map(x => <Num key={x.l.en} {...x} on={on} />)}</div>
+  return <div ref={ref} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{N.map(x => <Num key={x.l.en} {...x} on={on} />)}</div>
 }

@@ -65,3 +65,25 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS license_config_guard ON license_config;
 CREATE TRIGGER license_config_guard BEFORE DELETE ON license_config FOR EACH ROW EXECUTE FUNCTION license_config_guard();
+
+-- Licences the platform operator has withdrawn (src/api/license_routes.py "licence desk"). Only this server honours it: a copy that checks keys offline
+-- stops at the key's expiry. Deleting the rows restores the licence.
+CREATE TABLE IF NOT EXISTS license_revocations (
+  license_id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants ON DELETE CASCADE,
+  reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 300),
+  revoked_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE license_revocations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE license_revocations FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_scope ON license_revocations;
+CREATE POLICY tenant_scope ON license_revocations USING (laris_tenant_ok(tenant_id)) WITH CHECK (laris_tenant_ok(tenant_id));
+
+-- LARIS cloud (src/api/cloud.py): how many AI calls each licence made this month. No tenant: the caller is another installation.
+CREATE TABLE IF NOT EXISTS cloud_usage (
+  license_id uuid NOT NULL,
+  month date NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('ai','photo')),
+  calls int NOT NULL DEFAULT 0,
+  PRIMARY KEY (license_id, month, kind)
+);

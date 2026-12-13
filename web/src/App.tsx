@@ -1,5 +1,5 @@
 import { HelloBanner } from './HelloBanner'
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, startTransition, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ReactNode } from 'react'
 import { api, resolveMe, getRole, setRole, MOCK, authConfig, getToken, getAccount, can, canOpen, ApiError } from './api'
@@ -14,6 +14,9 @@ import IdleGuard from './Idle'
 import { AssistantView, AssistantWidget } from './Assistant'
 import { SandboxBanner } from './SandboxBanner'
 import { StatusView, HealthBanner } from './Status'
+import { FeaturesCard } from './Features'
+import { FindPlan } from './FindPlan'
+import { AddressFields, BankFields } from './AddressBank'
 import { LANGS, setLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
@@ -41,6 +44,7 @@ const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default
 const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
 const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
 const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
+const DeleteBusiness = lazyNamed(() => import('./DeleteBusiness'), 'DeleteBusiness')
 const RolesView = lazyNamed(() => import('./Roles'), 'RolesView')
 const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
 const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
@@ -299,7 +303,7 @@ function SettingsView({ owner }: { owner: boolean }) {
   const toast = useToast()
   useEffect(() => { if (s.data) setF(s.data) }, [s.data])
   if (!owner) return <><PageHeader title={t(S.settings)} /><p className="card text-muted">{t(S.noAccess)}</p></>
-  const text = (k: 'ssm_no' | 'address' | 'bank_details' | 'sst_no', name: string) => (
+  const text = (k: 'ssm_no' | 'sst_no', name: string) => (
     <label className="flex flex-col gap-1 text-sm font-semibold">{name}
       <input className="input font-normal" value={f?.[k] ?? ''} onChange={e => f && setF({ ...f, [k]: e.target.value })} /></label>
   )
@@ -374,9 +378,9 @@ function SettingsView({ owner }: { owner: boolean }) {
               <Hint id="mf-help">{t(S.floorHint)}</Hint></label>}
             {tab === 'business' && <>
               {text('ssm_no', t(S.ssm))}
-              {text('address', t(S.address))}
-              {text('bank_details', t(S.bank))}
-              <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+              <AddressFields value={f.address ?? ''} onChange={v => setF(x => x && { ...x, address: v })} />
+              <BankFields value={f.bank_details ?? ''} onChange={v => setF(x => x && { ...x, bank_details: v })} />
+              <label className="flex min-h-11 items-center gap-2 text-sm font-semibold" data-guide="st-sst">
                 <input type="checkbox" checked={f.sst_registered} onChange={e => setF({ ...f, sst_registered: e.target.checked })} /> {t(S.sstReg)}</label>
               {f.sst_registered && text('sst_no', t(S.sstNo))}
             </>}
@@ -392,7 +396,7 @@ function SettingsView({ owner }: { owner: boolean }) {
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}
           {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
-          {tab === 'advanced' && <><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
+          {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
         </div>
       </Suspense>
     </>
@@ -528,7 +532,7 @@ const NotFound = () => { useLang(); return <><PageHeader title={t(S.notFound)} /
 const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   home: { render: c => <HomeView me={c.me} owner={can('view_costs')} /> },
   reports: { render: () => <ReportsView /> },
-  revenue: { render: () => <><RevenueView /><CashFlow /><Profitability /><ReceiptCapture /><ReportSchedule /></> },
+  revenue: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><RevenueView /><CashFlow /><Profitability /><ReceiptCapture /><ReportSchedule /></div> },
   performance: { render: c => <><InsightsView owner={c.owner} /><BranchesView /></> },
   receivables: { render: c => <><ReceivablesView owner={c.owner} /><Recurring /><BankMatch /></> },
   stock: { render: c => <StockView owner={c.owner} /> },
@@ -538,7 +542,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   inbox: { render: () => <InboxView /> },
   stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
-  approvals: { render: () => <><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></> },  // what needs a person to check or approve
+  approvals: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></div> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
@@ -567,10 +571,11 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
-  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry /></> },
+  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
+  start: { render: () => <FindPlan onDone={() => {}} /> },
   issuer: { render: () => <IssuerView /> },
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
   help: { render: c => <HelpView arg={c.arg} /> },
@@ -629,7 +634,7 @@ function AppShell() {
         root.dataset.authDir = b >= a ? 'fwd' : 'back'
         const next = location.hash
         document.startViewTransition(() => flushSync(() => setHash(next))).finished.finally(() => delete root.dataset.authDir)
-      } else setHash(location.hash)
+      } else startTransition(() => setHash(location.hash))  // the old page stays up while the next one's file loads
     }
     addEventListener('hashchange', h); return () => removeEventListener('hashchange', h)
   }, [])
@@ -651,7 +656,7 @@ function AppShell() {
     if (!MOCK) authConfig().then(c => { setDemo(!c.login_required); setGate(c.login_required && !getToken() ? 'login' : 'ready') }, () => setGate('ready'))
     const out = () => { setMe(undefined); setLic(undefined); setRoOk(false); setGate('login') }
     addEventListener('laris:signedout', out)
-    const l402 = () => { toast(t(S.lic402), { href: '#/licence', label: t(S.openLic) }); setLicTries(t => t + 1) }
+    const l402 = () => { toast.error(t(S.lic402), { href: '#/licence', label: t(S.openLic) }); setLicTries(t => t + 1) }
     addEventListener('laris:license402', l402)
     return () => { removeEventListener('laris:signedout', out); removeEventListener('laris:license402', l402) }
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -698,16 +703,17 @@ function AppShell() {
     focusTop(!!y || to !== from)
     return y ? restoreScroll(y) : undefined
   }, [hash])
-  const onRole = (r: Role) => { setRole(r); setRoleState(r); toast(t({ en: `Viewing as ${r === 'owner' ? 'Owner' : 'Staff'}`, ms: `Melihat sebagai ${t(r === 'owner' ? S.owner : S.staff)}`, zh: `当前身份：${t(r === 'owner' ? S.owner : S.staff)}`, ta: `${t(r === 'owner' ? S.owner : S.staff)} ஆகப் பார்க்கிறீர்கள்` })) }
+  const onRole = (r: Role) => { setRole(r); setRoleState(r); toast.info(t({ en: `Viewing as ${r === 'owner' ? 'Owner' : 'Staff'}`, ms: `Melihat sebagai ${t(r === 'owner' ? S.owner : S.staff)}`, zh: `当前身份：${t(r === 'owner' ? S.owner : S.staff)}`, ta: `${t(r === 'owner' ? S.owner : S.staff)} ஆகப் பார்க்கிறீர்கள்` })) }
   if (oppPub) return <OpportunityPublic hash={hash} />
   if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; if (routeOf(hash).startsWith('partner')) return <PartnerRoute hash={hash} />; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : routeOf(hash) === 's' ? <SupplierPortal token={tok} /> : routeOf(hash) === 'o' ? <OrderTrack token={tok} /> : routeOf(hash) === 'c' ? <CustomerAccount token={tok} /> : routeOf(hash) === 'b' ? <BookingPage token={tok} /> : (routeOf(hash) === 'p' || routeOf(hash) === 'passport') ? <BuyerProfile token={tok} /> : routeOf(hash) === 'shop' ? <ShopPage token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
+  // Public pages need no sign-in check, so they open at once.
+  if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
+  if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.
   // Public homepage: #/welcome, and the bare address for a visitor who is not signed in.
-  if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
-  if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} />
   if (gate === 'login' || (['login', 'register', 'forgot'].includes(route) && (MOCK || !getToken()))) {
     if (route === 'register') return <Register dark={dark} setDark={setDark} />
@@ -716,8 +722,10 @@ function AppShell() {
   }
   const orgName = me?.org.name ?? 'LARIS'
   if (me && lic && blocked(lic) && !roOk) {
-    // Enforced and unusable: activation instead of the app (the purchase page is the one other screen).
-    if (route === 'purchase') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx>
+    // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
+    if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
+    if (route === 'purchase') return <LicenseProvider value={{ lic, readOnly: true, reload: () => setLicTries(t => t + 1) }}><OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx></LicenseProvider>
+    if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onDone={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
   const entry = PAGES[route]

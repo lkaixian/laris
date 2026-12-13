@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { CSSProperties, RefObject } from 'react'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 import { t } from './i18n'
@@ -44,10 +44,16 @@ const TK = [
   { icon: 'ask', t: { en: 'Goods received: filament 4 kg', ms: 'Barang diterima: filamen 4 kg', zh: '已收货：耗材 4 公斤' } },
 ] satisfies { icon: IconName; t: Text }[]
 export function Ticker() {
-  const row = (k: string) => TK.map(x => <li key={k + x.t.en} className="flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-surface px-3 py-1.5 text-sm"><Icon name={x.icon} className="size-4 text-accent" />{t(x.t)}</li>)
+  // Two rows drifting opposite ways; each pill "arrives" in turn (its dot flashes), like events landing in the app. Pauses on hover.
+  const row = (k: string, list: typeof TK) => list.map((x, i) => (
+    <li key={k + x.t.en} style={{ '--i': i } as CSSProperties} className="lp-pill flex shrink-0 items-center gap-2.5 rounded-full bg-white py-1.5 pl-1.5 pr-4 text-sm font-medium text-[#121417] shadow-[0_8px_20px_-12px_rgb(0_12_24/.6)]">
+      <span className="grid size-7 place-items-center rounded-full bg-[#121417] text-white"><Icon name={x.icon} className="size-3.5" /></span>{t(x.t)}<span className="lp-pill-dot" />
+    </li>))
+  const back = [...TK].reverse()
   return (
-    <div aria-hidden="true" className="lp-ticker overflow-hidden border-y border-hairline bg-surface-2/60 py-3">
-      <ul className="lp-marquee flex w-max gap-3 pl-3">{row('a')}{row('b')}</ul>
+    <div aria-hidden="true" className="lp-ticker grid gap-3 overflow-hidden py-4">
+      <ul className="lp-marquee flex w-max gap-3 pl-3">{row('a', TK)}{row('b', TK)}</ul>
+      <ul className="lp-marquee lp-marquee-rev flex w-max gap-3 pl-3">{row('c', back)}{row('d', back)}</ul>
     </div>
   )
 }
@@ -164,6 +170,8 @@ const PT = {
   h: { en: 'Simple pricing, monthly or yearly', ms: 'Harga mudah, bulanan atau tahunan', zh: '简单价格，按月或按年' },
   p: { en: 'One price per business, not per quote. Pay monthly, or yearly and get two months free.', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga. Bayar bulanan, atau tahunan dan dapat dua bulan percuma.', zh: '按企业收费，不按报价次数。按月付款，或按年付款送两个月。' },
   month: { en: 'Monthly', ms: 'Bulanan', zh: '按月' }, year: { en: 'Yearly', ms: 'Tahunan', zh: '按年' }, mo: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, yr: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
+  freeTag: { en: 'FREE PLAN', ms: 'PELAN PERCUMA', zh: '免费套餐' }, freeH: { en: 'Start free: RM 0', ms: 'Mulakan percuma: RM 0', zh: '免费开始：RM 0' },
+  freeSub: { en: '1 seat and 20 quotes sent a month, at no charge.', ms: '1 tempat dan 20 sebut harga dihantar sebulan, tanpa bayaran.', zh: '1 个席位，每月可发送 20 份报价，无需付费。' }, freeCta: { en: 'Create a free account', ms: 'Cipta akaun percuma', zh: '创建免费账户' },
   seats: { en: 'Up to {0} people', ms: 'Sehingga {0} orang', zh: '最多 {0} 人' }, see: { en: 'See every plan', ms: 'Lihat semua pelan', zh: '查看全部套餐' }, free: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月' },
 }
 const PT_PLANS = [{ k: 'starter', name: 'Lite', seats: 3 }, { k: 'standard', name: 'Standard', seats: 10 }, { k: 'pro', name: 'Pro', seats: 25 }] as const
@@ -186,7 +194,11 @@ export function PricingTeaser() {
           </span>
         ))}
       </div>
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
+      <a href="#/register" className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-ui border-2 border-accent bg-surface p-4 no-underline shadow-2 md:p-5">
+        <span className="grid gap-1"><span className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-accent px-3 py-0.5 text-xs font-bold tracking-wide text-on-accent">{t(PT.freeTag)}</span><span className="text-lg font-bold md:text-xl">{t(PT.freeH)}</span></span><span className="text-sm text-muted">{t(PT.freeSub)}</span></span>
+        <span className="btn btn-primary min-h-11">{t(PT.freeCta)}</span>
+      </a>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
         {PT_PLANS.map((p, n) => (
           <a key={p.k} href="#/pricing" className={`lp-plan card block p-6 no-underline ${n === 1 ? 'mid border-accent shadow-2' : ''}`}>
             <h3 className="text-lg font-semibold">{p.name}</h3>

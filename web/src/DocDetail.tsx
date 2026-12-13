@@ -172,7 +172,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
       const r = await api<{ delivery?: string }>('POST', `/documents/${id}/transition`, { to, reason: reason.trim() || undefined })
       setReason(''); s.reload(); focusTop()
       const st = stageLabel(to), moved = t({ en: `${docNo} moved to ${st}.`, ms: `${docNo} dipindahkan ke ${st}.`, zh: `${docNo} 已转为${st}。`, ta: `${docNo} ${st} நிலைக்கு மாற்றப்பட்டது.` })
-      if (r.delivery === 'not_sent') toast(`${moved} ${t(S.noDelivery)}`)
+      if (r.delivery === 'not_sent') toast.warn(`${moved} ${t(S.noDelivery)}`)
       else toast(moved)
       if (r.delivery === 'failed') setErr(t(S.failed))
     } catch (e) { setErr(msg(e)); if (e instanceof ApiError && e.status === 409) s.reload() } finally { setBusy('') }  // 409: the document changed under us, show its real state
@@ -202,7 +202,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
               </>} />
 
             <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
-            <div className="min-w-0 lg:order-1">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:order-1">
             {d.doc.direction === 'out' && <QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} />}
             {d.doc.direction === 'out' && d.doc.status === 'draft' && can('manage_contacts') && !MOCK && <DiscountPanel key={`dsc-${id}`} id={id} owner={owner} onChanged={s.reload} />}
             {d.doc.direction === 'out' && d.doc.status === 'draft' && owner && !MOCK && <PriceHints key={`ph-${id}`} id={id} onApplied={s.reload} />}

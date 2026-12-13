@@ -1,19 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { MOCK, login, setAccessToken, takeNotice, takePrefill, ApiError } from './api'
+import { login, takeNotice, takePrefill, ApiError } from './api'
 import type { Business } from './api'
-import type { ReactNode } from 'react'
-import { Brand, ThemeToggle } from './ui'
+import type { CSSProperties, ReactNode } from 'react'
+import { Brand } from './ui'
+import { Icon } from './icons'
+import './auth.css'
 import { useBuddy } from './Buddy'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 const S = {
+  kicker: { en: 'JS-SEZ readiness', ms: 'Kesediaan JS-SEZ', zh: 'JS-SEZ 就绪', ta: 'JS-SEZ தயார்நிலை' },
+  heroH: { en: 'Get ready for JS-SEZ buyers.', ms: 'Bersedia untuk pembeli JS-SEZ.', zh: '为 JS-SEZ 买家做好准备。', ta: 'JS-SEZ வாங்குநர்களுக்குத் தயாராகுங்கள்.' },
+  heroP: { en: 'Quotes, records and readiness checks, from the chats you already use.', ms: 'Sebut harga, rekod dan semakan kesediaan, daripada sembang yang anda sudah guna.', zh: '报价、记录和就绪检查，全在您常用的聊天里完成。', ta: 'நீங்கள் ஏற்கனவே பயன்படுத்தும் அரட்டைகளிலிருந்தே விலைப்புள்ளி, பதிவுகள், தயார்நிலை சோதனைகள்.' },
+  stat1: { en: 'readiness checks', ms: 'semakan kesediaan', zh: '项就绪检查', ta: 'தயார்நிலை சோதனைகள்' },
+  stat2: { en: 'prices set by AI', ms: 'harga ditetapkan AI', zh: '个价格由 AI 决定', ta: 'AI நிர்ணயிக்கும் விலைகள்' },
+  stat3: { en: 'languages', ms: 'bahasa', zh: '种语言', ta: 'மொழிகள்' },
+  kickerR: { en: 'Free to start', ms: 'Percuma untuk bermula', zh: '免费开始', ta: 'இலவசமாகத் தொடங்கு' },
+  heroHR: { en: 'Open your free account in three steps.', ms: 'Buka akaun percuma anda dalam tiga langkah.', zh: '三步开通免费账户。', ta: 'மூன்று படிகளில் இலவசக் கணக்கைத் திற.' },
+  rstat1: { en: 'free plan', ms: 'pelan percuma', zh: '免费套餐', ta: 'இலவசத் திட்டம்' }, rstat2: { en: 'quotes a month', ms: 'sebut harga sebulan', zh: '份报价每月', ta: 'மாதம் மேற்கோள்கள்' }, rstat3: { en: 'seat included', ms: 'tempat disertakan', zh: '个席位', ta: 'இருக்கை' },
   home: { en: 'Back to home', ms: 'Kembali ke laman utama', zh: '返回首页', ta: 'முகப்புக்குத் திரும்பு' },
   goSignIn: { en: 'LARIS, go to sign in', ms: 'LARIS, pergi ke log masuk', zh: 'LARIS，前往登录', ta: 'LARIS, உள்நுழைவுக்குச் செல்' },
   title: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   need: { en: 'Enter your email or username and your password.', ms: 'Masukkan e-mel atau nama pengguna dan kata laluan anda.', zh: '请输入您的邮箱或用户名以及密码。', ta: 'உங்கள் மின்னஞ்சல் அல்லது பயனர்பெயரையும் கடவுச்சொல்லையும் உள்ளிடவும்.' },
   fail: { en: 'Could not sign in.', ms: 'Tidak dapat log masuk.', zh: '无法登录。', ta: 'உள்நுழைய முடியவில்லை.' },
-  paste: { en: 'Paste the access token.', ms: 'Tampal token akses.', zh: '请粘贴访问令牌。', ta: 'அணுகல் டோக்கனை ஒட்டவும்.' },
   choose: { en: 'Choose a business', ms: 'Pilih perniagaan', zh: '选择企业', ta: 'வணிகத்தைத் தேர்ந்தெடுக்கவும்' },
   chooseLead: { en: 'This email is used by more than one business. Pick the one to sign in to.', ms: 'E-mel ini digunakan oleh lebih daripada satu perniagaan. Pilih perniagaan untuk log masuk.', zh: '此邮箱被多家企业使用。请选择要登录的企业。', ta: 'இந்த மின்னஞ்சல் ஒன்றுக்கு மேற்பட்ட வணிகங்களால் பயன்படுத்தப்படுகிறது. உள்நுழைய வேண்டியதைத் தேர்ந்தெடுக்கவும்.' },
   business: { en: 'Business', ms: 'Perniagaan', zh: '企业', ta: 'வணிகம்' },
@@ -31,9 +41,6 @@ const S = {
   wait: { en: 'Wait a moment...', ms: 'Tunggu sebentar...', zh: '请稍候...', ta: 'சற்று காத்திருக்கவும்...' },
   forgot: { en: 'Forgot password?', ms: 'Lupa kata laluan?', zh: '忘记密码？', ta: 'கடவுச்சொல்லை மறந்துவிட்டீர்களா?' },
   create: { en: 'Create a business account', ms: 'Cipta akaun perniagaan', zh: '创建企业账户', ta: 'வணிகக் கணக்கை உருவாக்கு' },
-  demo: { en: 'Demo deployment: use an access token instead', ms: 'Pelaksanaan demo: gunakan token akses sebaliknya', zh: '演示部署：改用访问令牌', ta: 'டெமோ வரிசைப்படுத்தல்: அதற்குப் பதிலாக அணுகல் டோக்கனைப் பயன்படுத்தவும்' },
-  token: { en: 'Access token', ms: 'Token akses', zh: '访问令牌', ta: 'அணுகல் டோக்கன்' },
-  useToken: { en: 'Use token', ms: 'Guna token', zh: '使用令牌', ta: 'டோக்கனைப் பயன்படுத்து' },
 } satisfies Record<string, Text>
 
 const COOLDOWN_MS = 3000 // button pause after a 429, so a held Enter key does not hammer the server
@@ -43,28 +50,42 @@ const BIZ_KEY = 'laris.biz'
 const lastBiz = (email: string): string => { try { return JSON.parse(localStorage.getItem(BIZ_KEY) ?? '{}')[email.toLowerCase()] ?? '' } catch { return '' } }
 const rememberBiz = (email: string, id: string) => { try { const m = JSON.parse(localStorage.getItem(BIZ_KEY) ?? '{}'); m[email.toLowerCase()] = id; localStorage.setItem(BIZ_KEY, JSON.stringify(m)) } catch { /* storage blocked */ } }
 
+const PERKS: Text[] = [{ en: 'Run the ten readiness checks on your own records', ms: 'Jalankan sepuluh semakan kesediaan pada rekod anda sendiri', zh: '用自己的记录跑十项就绪检查', ta: 'உங்கள் சொந்தப் பதிவுகளில் பத்து சோதனைகளை இயக்குங்கள்' },
+    { en: 'Quote from Telegram or WhatsApp, priced by your rules', ms: 'Sebut harga dari Telegram atau WhatsApp, harga ikut peraturan anda', zh: '在 Telegram 或 WhatsApp 报价，按您的规则定价', ta: 'டெலிகிராம் அல்லது வாட்ஸ்அப்பில் மேற்கோள்' },
+    { en: 'Nothing goes to a customer until you approve it', ms: 'Tiada apa dihantar kepada pelanggan tanpa kelulusan anda', zh: '您批准前不会发给客户任何内容', ta: 'நீங்கள் ஒப்புக்கொள்ளும் வரை எதுவும் செல்லாது' }]
+
 // Full-bleed centred page for sign-in, register, verify and reset: logo, theme toggle, then the card(s). No sidebar.
 // The logo always links to sign-in; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
-export function AuthPage({ dark, setDark, children, onBrand, busy, oops }: { busy?: boolean; oops?: boolean; dark: boolean; setDark: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
+export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }: { mode?: 'login' | 'register'; busy?: boolean; oops?: boolean; dark: boolean; setDark?: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
   useLang()
   const { robot, watch } = useBuddy(busy, oops)
+  const rise = (i: number) => ({ '--i': i } as CSSProperties)
   return (
-    <main id="main" className="mx-auto grid min-h-screen max-w-md grid-cols-[minmax(0,1fr)] content-center gap-6 px-4 py-8">
-      <div className="auth-head flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <a href="#/login" aria-label={t(S.goSignIn)} onClick={onBrand} className="inline-flex min-h-11 items-center"><Brand dark={dark} /></a>
-        <div className="flex items-center gap-2">
-          <a href="#/welcome" onClick={onBrand} className="link inline-flex min-h-11 items-center text-sm">{t(S.home)}</a>
-          <ThemeToggle dark={dark} setDark={setDark} />
+    <main id="content" tabIndex={-1} className={`auth-page auth-${mode}`}>
+      <div className="auth-shell">
+        <header className="auth-head auth-bar auth-rise" style={rise(0)}>
+          <a href="#/login" aria-label={t(S.goSignIn)} onClick={onBrand}><Brand dark={dark} /></a>
+          <a href="#/welcome" onClick={onBrand} className="auth-home"><span className="coin"><Icon name="home" className="size-5" /></span><Icon name="left" className="arr" />{t(S.home)}</a>
+        </header>
+        <section className="auth-hero auth-rise" style={rise(1)} aria-label="LARIS">
+          <span className="auth-kicker"><i aria-hidden />{t(mode === 'register' ? S.kickerR : S.kicker)}</span>
+          <h2>{t(mode === 'register' ? S.heroHR : S.heroH)}</h2>
+          {mode === 'register'
+            ? <ul className="auth-perks">{PERKS.map(p => <li key={p.en}><Icon name="check" className="size-4" />{t(p)}</li>)}</ul>
+            : <p className="lead">{t(S.heroP)}</p>}
+          {robot}
+        </section>
+        <div className="auth-form auth-card auth-rise grid gap-6" style={rise(2)} {...watch}>{children}</div>
+        <div className="auth-stats" aria-hidden>
+          {(mode === 'register' ? [['RM 0', S.rstat1], ['20', S.rstat2], ['1', S.rstat3]] : [['10', S.stat1], ['0', S.stat2], ['4', S.stat3]]).map(([n, l], i) => <div key={i} className="auth-stat auth-rise" style={rise(3 + i)}><b>{n as string}</b><span>{t(l as Text)}</span></div>)}
         </div>
       </div>
-      <div className="auth-card grid gap-6" {...watch}>{robot}{children}</div>
     </main>
   )
 }
 
 // Sign-in screen. Accounts come from self-service sign-up (#/register), an owner (Team page) or `scripts/create_token.py account`.
-// `demo` is true when the server still allows the shared access token (auth config says login is not required).
-export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void; demo: boolean }) {
+export default function Login({ dark, setDark, onDone }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void; demo?: boolean }) {
   const [lang] = useLang()
   const [username, setUsername] = useState(takePrefill)  // the email from sign-up or reset, when there is one
   const [password, setPassword] = useState('')
@@ -72,7 +93,6 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
   const [needCode, setNeedCode] = useState(false)
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
-  const [token, setTokenText] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [cooling, setCooling] = useState(false)
@@ -102,11 +122,6 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
       if (!second && (!(e instanceof ApiError) || (e.status >= 400 && e.status < 500 && e.status !== 429))) setPassword('')  // keep it on network, timeout and server errors: nothing was wrong with the password
       pw.current?.focus()
     } finally { setBusy(false) }
-  }
-  const submitToken = () => {
-    if (!token.trim()) return setErr(t(S.paste))
-    setAccessToken(token)
-    onDone()
   }
 
   if (choices) return (
@@ -165,16 +180,6 @@ export default function Login({ dark, setDark, onDone, demo }: { dark: boolean; 
           <a className="link inline-flex min-h-11 items-center" href="#/register">{t(S.create)}</a>
         </p>
       </form>
-      {demo && !MOCK && (
-        <details className="text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center text-muted">{t(S.demo)}</summary>
-          <form className="mt-2 flex gap-2" onSubmit={e => { e.preventDefault(); submitToken() }}>
-            <label className="sr-only" htmlFor="tok">{t(S.token)}</label>
-            <input id="tok" className="input min-w-0 flex-1" type="password" autoComplete="off" value={token} onChange={e => setTokenText(e.target.value)} />
-            <button type="submit" className="btn">{t(S.useToken)}</button>
-          </form>
-        </details>
-      )}
     </AuthPage>
   )
 }

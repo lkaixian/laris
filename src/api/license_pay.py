@@ -60,11 +60,14 @@ def checkout(body: Checkout, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(422, "email_needed", "Your account needs a verified email: the licence is bound to it.")
     throttle(f"licpay:{ctx.tenant_id}", 5, 3600, "Too many checkout attempts. Wait a while.")
     seats = lic.PLANS[body.plan]["seats"]
-    rid = ctx.conn.execute("insert into license_requests(tenant_id, requested_by, email, plan, seats, note) values (%s,%s,%s,%s,%s,'paid online') returning id",
-                           (ctx.tenant_id, ctx.user_id, u["e"], body.plan, seats)).fetchone()["id"]
+    # Pressing Pay again reuses the same request, and the Idempotency-Key below makes Stripe hand back the same payment page: one payment, not several.
+    old = ctx.conn.execute("""select id from license_requests where tenant_id=%s and status='new' and plan=%s and email=%s and note='checkout started'
+                              order by created_at desc limit 1""", (ctx.tenant_id, body.plan, u["e"])).fetchone()
+    rid = (old or ctx.conn.execute("insert into license_requests(tenant_id, requested_by, email, plan, seats, note) values (%s,%s,%s,%s,%s,'checkout started') returning id",
+                                   (ctx.tenant_id, ctx.user_id, u["e"], body.plan, seats)).fetchone())["id"]
     b = mailer.base_url()
     try:
-        resp = httpx.post("https://api.stripe.com/v1/checkout/sessions", auth=(os.environ["STRIPE_SECRET_KEY"], ""), timeout=15, data={
+        resp = httpx.post("https://api.stripe.com/v1/checkout/sessions", auth=(os.environ["STRIPE_SECRET_KEY"], ""), timeout=15, headers={"Idempotency-Key": f"lic-{rid}"}, data={
             "mode": "payment", "line_items[0][price]": price, "line_items[0][quantity]": 1, "client_reference_id": str(rid),
             "customer_email": u["e"], "success_url": f"{b}/#/licence?paid=1", "cancel_url": f"{b}/#/purchase"})
         resp.raise_for_status()
@@ -95,7 +98,7 @@ def issue_paid(rid: str) -> bool:
             return False
         lid = str(uuid4())
         token = lic.sign(private_key(), q["email"], q["plan"], q["seats"], DAYS, q["org"][:200], lid=lid)
-        c.execute("update license_requests set status='issued', issued_token=%s, issued_at=now(), issued_license_id=%s where id=%s", (token, lid, rid))
+        c.execute("update license_requests set status='issued', note='paid online', issued_token=%s, issued_at=now(), issued_license_id=%s where id=%s", (token, lid, rid))
         c.execute("""insert into audit_log(tenant_id, actor, entity, entity_id, event, after)
                      select tenant_id, 'system:stripe', 'license_requests', id, 'license issued after payment', %s::jsonb from license_requests where id=%s""",
                   (json.dumps({"license_id": lid, "plan": q["plan"], "seats": q["seats"]}), rid))  # never the token

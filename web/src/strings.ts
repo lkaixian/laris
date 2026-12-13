@@ -13,7 +13,7 @@ const D = {
   // ---- shell
   'nav.group.Work': { en: 'Work', ms: 'Kerja', zh: '工作', ta: 'பணி' },
   'nav.group.Sales': { en: 'Sales', ms: 'Jualan', zh: '销售', ta: 'விற்பனை' },
-  'nav.group.Money': { en: 'Money', ms: 'Wang', zh: '资金', ta: 'பணம்' },
+  'nav.group.Money': { en: 'Business', ms: 'Perniagaan', zh: '经营', ta: 'வணிகம்' },
   'nav.group.Advanced': { en: 'Advanced', ms: 'Lanjutan', zh: '高级', ta: 'மேம்பட்டவை' },
   'nav.group.Suppliers': { en: 'Suppliers', ms: 'Pembekal', zh: '供应商', ta: 'சப்ளையர்கள்' },
   'nav.group.Insight': { en: 'Insight', ms: 'Wawasan', zh: '洞察', ta: 'நுண்ணறிவு' },
@@ -51,7 +51,7 @@ const D = {
   'nav.roles': { en: 'Roles', ms: 'Peranan', zh: '角色', ta: 'பங்குகள்' },
   'nav.settings': { en: 'Settings', ms: 'Tetapan', zh: '设置', ta: 'அமைப்புகள்' },
   'nav.privacy': { en: 'Privacy and data', ms: 'Privasi dan data', zh: '隐私与数据', ta: 'தனியுரிமை மற்றும் தரவு' },
-  'nav.api-access': { en: 'Connect your other systems', ms: 'Sambung sistem anda yang lain', zh: '连接您的其他系统', ta: 'பிற அமைப்பு இணைப்பு' },
+  'nav.api-access': { en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தள இணைப்பு' },
   'nav.ai-settings': { en: 'AI settings', ms: 'Tetapan AI', zh: 'AI 设置', ta: 'AI அமைப்புகள்' },
   'nav.status': { en: 'System status', ms: 'Status sistem', zh: '系统状态', ta: 'அமைப்பு நிலை' },
   'nav.licence': { en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' },

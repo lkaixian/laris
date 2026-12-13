@@ -36,7 +36,7 @@ PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5
          "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None},
          "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None}}
 BLOCKING = ("missing", "expired", "invalid", "clock_unverified")  # statuses that put an enforced installation into read-only mode
-ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password")  # writes that stay open: licensing itself, own sessions, own password
+ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password", "/api/me/business/deletion")  # writes that stay open: licensing itself, own sessions, own password
 _CACHE: dict = {}
 
 
@@ -175,6 +175,10 @@ def _iso(ts: int) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat()
 
 
+def revoked(conn, license_id) -> bool:
+    return conn.execute("select 1 from license_revocations where license_id=%s", (license_id,)).fetchone() is not None
+
+
 def status(conn, tenant_id) -> dict:
     """missing | active | expiring (<=14 days) | expired | invalid | clock_unverified, with plan, seats, seats_used, expires_at, days_left,
     enforced and the clock. Cached 60 s per tenant; activation invalidates it. conn must see the tenant (RLS)."""
@@ -191,7 +195,7 @@ def status(conn, tenant_id) -> dict:
         tok = conn.execute("select license_token from tenants where id=%s", (tenant_id,)).fetchone()
         if tok and tok["license_token"]:
             p, _ = inspect(tok["license_token"])  # re-verified each time: a row edited by hand falls to 'invalid'
-            if not p:
+            if not p or revoked(conn, p["lid"]):
                 out["status"] = "invalid"
             else:
                 left = (p["expires_at"] - clk["now"]) / 86400

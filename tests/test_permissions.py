@@ -25,7 +25,8 @@ OPEN = {
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
     ("POST", "/api/me/password"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
-    ("POST", "/api/license/admin/public-key"), ("POST", "/api/license/admin/issue"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
+    ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
+    ("POST", "/api/license/admin/public-key"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
     ("POST", "/api/me/onboarding"),  # a person's own tour progress, tests/test_onboarding.py
     ("POST", "/api/v1/quote-price"),  # no user session at all: an owner-issued API key (X-API-Key) is the credential; read-only pricing, tests/test_public_api.py
     ("POST", "/api/public/quote/{token}/accept"), ("POST", "/api/public/quote/{token}/decline"),  # the customer's own link, tests/test_accept.py
@@ -45,6 +46,8 @@ ID = str(uuid4())
 SEND = {"to": "parsed"}
 # Minimal VALID request per gated route, so the 403 can only come from the gate and not from a 404 / 422 on the way.
 REQ = {
+    ("POST", "/api/me/business/deletion/code"): {"json": {"password": "x"}}, ("POST", "/api/me/business/deletion"): {"json": {"password": "x", "code": "000000"}},
+    ("DELETE", "/api/me/business/deletion"): {},  # owner only, src/api/closing.py
     ("POST", "/api/documents/{doc_id}/transition"): {"json": SEND},
     ("POST", "/api/documents/{doc_id}/send"): {"json": {"channel": "email"}},
     ("POST", "/api/documents/{doc_id}/accept-link"): {},
@@ -163,6 +166,9 @@ REQ = {
     ("POST", "/api/license"): {"json": {"key": "x"}},
     ("POST", "/api/license/accept-offer"): {},
     ("POST", "/api/license/request"): {"json": {"plan": "starter", "seats": 1}},
+    ("PUT", "/api/settings/features"): {"json": {"off": []}},
+    ("POST", "/api/license/profile"): {"json": {"people": 1, "quotes": 1}},
+    ("PUT", "/api/license/profile"): {"json": {"chosen": "free"}},
     ("POST", "/api/license/checkout"): {"json": {"plan": "starter"}},
     ("PUT", "/api/suppliers/{sid}/profile"): {"json": {}},
     ("POST", "/api/products"): {"json": {"name": "x", "base_uom": "kg"}},

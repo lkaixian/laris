@@ -8,6 +8,10 @@ import type { Text } from './i18n'
 // Seven days of machine and staff hours (src/api/production.py). The server refuses a booking past a day's hours.
 const S = {
   title: { en: 'Bookings', ms: 'Tempahan', zh: '预约排班', ta: 'முன்பதிவுகள்' },
+  howT: { en: 'How bookings work', ms: 'Cara tempahan berfungsi', zh: '排班怎么用' },
+  how1: { en: 'Add each machine or person, with the hours they work in a day.', ms: 'Tambah setiap mesin atau orang, dengan jam bekerja sehari.', zh: '添加每台机器或每位人员及其每天工时。' },
+  how2: { en: 'Book hours for an order on a day. A day cannot be booked past its hours.', ms: 'Tempah jam untuk pesanan pada sesuatu hari. Jam tidak boleh melebihi had sehari.', zh: '为订单按天预约工时，每天不能超过上限。' },
+  how3: { en: 'Read the week across to see who is full and who is free. Press a booking to remove it.', ms: 'Lihat seminggu untuk tahu siapa penuh dan siapa lapang. Tekan tempahan untuk membuangnya.', zh: '按周查看谁已排满、谁有空。点击预约即可删除。' },
   earlier: { en: 'Earlier week', ms: 'Minggu sebelumnya', zh: '上一周', ta: 'முந்தைய வாரம்' }, later: { en: 'Next week', ms: 'Minggu depan', zh: '下一周', ta: 'அடுத்த வாரம்' },
   who: { en: 'Machine or person', ms: 'Mesin atau orang', zh: '机器或人员', ta: 'இயந்திரம் அல்லது நபர்' }, none: { en: 'Add a machine or a person to start planning.', ms: 'Tambah mesin atau orang untuk mula merancang.', zh: '添加机器或人员后即可排班。', ta: 'திட்டமிட இயந்திரம் அல்லது நபரைச் சேர்க்கவும்.' },
   book: { en: 'Book time', ms: 'Tempah masa', zh: '排工', ta: 'நேரம் ஒதுக்கு' }, job: { en: 'Order', ms: 'Pesanan', zh: '订单', ta: 'ஆர்டர்' },
@@ -40,6 +44,8 @@ export function CapacityView({ owner }: { owner: boolean }) {
   return (
     <>
       <PageHeader title={t(S.title)} />
+      <details className="card mb-4"><summary className="min-h-11 cursor-pointer font-semibold">{t(S.howT)}</summary>
+        <ol className="mt-2 grid list-decimal gap-1 pl-5 text-sm">{[S.how1, S.how2, S.how3].map(x => <li key={x.en}>{t(x)}</li>)}</ol></details>
       <Async s={s}>{d && <>
         <div className="mb-3 flex gap-2"><button type="button" className="btn" onClick={() => setStart(shift(d.days[0], -7))}>{t(S.earlier)}</button><button type="button" className="btn" onClick={() => setStart(shift(d.days[0], 7))}>{t(S.later)}</button></div>
         {d.resources.length === 0 ? <p className="text-muted mb-4">{t(S.none)}</p> :

@@ -1,0 +1,6 @@
+version: 2
+secret:
+  ignored-paths:
+    # The published RFC 8291 test vectors (section 5 and appendix A): example keys that appear in the standard, not credentials.
+    - tests/test_webpush.py
+    - tests/test_push.py

@@ -17,6 +17,10 @@ from test_roles import member, role
 OPEN = {
     ("POST", "/api/admin/cohorts"), ("POST", "/api/admin/cohorts/demo"), ("POST", "/api/admin/cohorts/{cid}/join-code"), ("POST", "/api/admin/cohorts/{cid}/partner-invites"),  # platform admin only: 404 for everyone else, tests/test_cohorts.py
     ("POST", "/api/admin/opportunities/{pid}/remove"),  # platform admin only: 404 for everyone else, tests/test_opportunities.py
+    ("POST", "/api/admin/shipping/companies"), ("PUT", "/api/admin/shipping/companies/{cid}"), ("POST", "/api/admin/shipping/companies/{cid}/verify"),
+    ("POST", "/api/admin/shipping/companies/{cid}/status"), ("POST", "/api/admin/shipping/companies/{cid}/referral"), ("POST", "/api/admin/shipping/applications/{aid}/decide"),
+    ("POST", "/api/admin/shipping/import"), ("POST", "/api/admin/shipping/demo"),  # platform admin only: 404 for everyone else, tests/test_shipping_directory.py
+    ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
     ("POST", "/api/partner/login"), ("POST", "/api/partner/logout"), ("POST", "/api/partner/invite/preview"), ("POST", "/api/partner/invite/accept"),  # a partner's own token, no business role: tests/test_cohorts.py
     ("POST", "/api/login"), ("POST", "/api/logout"),
@@ -280,6 +284,7 @@ def test_every_write_route_refuses_a_role_with_no_permissions(env, monkeypatch):
     e = env
     monkeypatch.setenv("JSSEZ_OPPORTUNITIES", "1")  # a module that is off answers 404 before any role check
     monkeypatch.setenv("JSSEZ_CROSSBORDER_GUIDE", "1")
+    monkeypatch.setenv("JSSEZ_CROSSBORDER_SHIPPING", "1")
     who = member(e, role(e, "Nothing", []))
     seen, bad = 0, []
     for m, path in write_routes():

@@ -1,9 +1,10 @@
-"""The supplier profile a business can send to a Singapore or JS-SEZ buyer: one secret, revocable, read-only link. It shows what the owner
+"""The Supplier Passport (formerly the buyer profile) a business can send to a Singapore or JS-SEZ buyer: one secret, revocable, read-only link. It shows what the owner
 wrote about the business and figures worked out by fixed rules (src/readiness.py). Never costs, margins, customer names or prices.
 The link follows the other public links: only the token's SHA-256 is stored, it expires, one generic 404, rate limited."""
 import csv
 import io
 import secrets
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import auth, db, pipeline, readiness
+from .. import auth, db, duitnow, mailer, passport, passport_pdf, pipeline
 from ..flags import all_flags, need, on
 from . import chat_check
 from ..errors import ApiError
@@ -37,6 +38,13 @@ def link_status(ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {"link": x, "about": about})
 
 
+@r.get("/settings/passport/preview")
+def passport_preview(ctx: Ctx = Depends(read_ctx)):
+    """Owner only: exactly what a buyer sees, built by the same function as the public page."""
+    require_owner(ctx)
+    return reply(ctx, passport.build(ctx.conn, ctx.tenant_id, pipeline.today_my()))
+
+
 class About(BaseModel, extra="forbid"):
     about: str = Field(max_length=1000)
 
@@ -45,12 +53,12 @@ class About(BaseModel, extra="forbid"):
 def put_about(body: About, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     ctx.conn.execute("update tenants set buyer_about=%s where id=%s", (body.about.strip() or None, ctx.tenant_id))
-    audit(ctx, "tenants", ctx.tenant_id, "buyer profile description changed")
+    audit(ctx, "tenants", ctx.tenant_id, "supplier passport description changed")
     return reply(ctx, {"ok": True})
 
 
 @r.post("/settings/buyer-link")
-def new_link(ctx: Ctx = Depends(write_ctx)):
+def new_link(request: Request, ctx: Ctx = Depends(write_ctx)):
     """A new link (owner); the old one stops working. The address is shown once: only its hash is stored. LARIS sends nothing."""
     require_owner(ctx)
     _revoke(ctx)
@@ -58,15 +66,15 @@ def new_link(ctx: Ctx = Depends(write_ctx)):
     expires = datetime.now(timezone.utc) + timedelta(days=LINK_DAYS)
     ctx.conn.execute("insert into buyer_links(tenant_id,token_hash,expires_at,created_by) values (%s,%s,%s,%s)",
                      (ctx.tenant_id, auth.token_hash(tok), expires, ctx.user_id))
-    audit(ctx, "tenants", ctx.tenant_id, "buyer profile link created")
-    return reply(ctx, {"path": f"/#/p/{tok}", "expires_at": expires}, 201)
+    audit(ctx, "tenants", ctx.tenant_id, "supplier passport link created")
+    return reply(ctx, {"path": f"/#/p/{tok}", "expires_at": expires, "qr": duitnow.svg(f"{mailer.base_url() or str(request.base_url).rstrip('/')}/#/p/{tok}")}, 201)
 
 
 @r.delete("/settings/buyer-link")
 def revoke_link(ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     if _revoke(ctx):
-        audit(ctx, "tenants", ctx.tenant_id, "buyer profile link revoked")
+        audit(ctx, "tenants", ctx.tenant_id, "supplier passport link revoked")
     return reply(ctx, {"ok": True})
 
 
@@ -183,30 +191,35 @@ def flags():
     return JR(all_flags())
 
 
-@r.get("/public/profile/{token}")
-def public_profile(token: str, request: Request):
+@contextmanager
+def _open_link(token: str, request: Request):
+    """Throttle, then find the live link; yields (connection, tenant id) with row-level security set to that business. One generic 404 for any bad link."""
     throttle(f"profile:{auth.client_ip(request)}", 60, 600, "Too many requests. Try again later.")
     with db.tx("staff", "buyer:link", tenant=db.ALL_TENANTS) as c:
         link = c.execute("select id, tenant_id from buyer_links where token_hash=%s and revoked_at is null and expires_at > now()",
                          (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
         if not link:
             raise ApiError(404, "not_found", "This link is not valid.")
-        tid = link["tenant_id"]
-        c.execute("select set_config('laris.tenant', %s, true)", (str(tid),))
+        c.execute("select set_config('laris.tenant', %s, true)", (str(link["tenant_id"]),))
         c.execute("update buyer_links set last_used_at=now() where id=%s", (link["id"],))
-        t = c.execute("""select coalesce(display_name, name) as business, buyer_about, currency, einvoice_city, einvoice_state, issuer_email, issuer_phone
-                         from tenants where id=%s""", (tid,)).fetchone()
-        cats = [x["category"] for x in c.execute("""select distinct category from listing_items where tenant_id=%s and status='confirmed'
-                                                    and category is not null order by 1 limit 30""", (tid,))]
-        f = readiness.facts(c, tid, pipeline.today_my())
-    # a fixed list of fields: nothing else about the business, its customers or its money leaves through this page
-    return JR({"business": t["business"], "about": t["buyer_about"], "categories": cats, "city": t["einvoice_city"], "johor": t["einvoice_state"] == "01",
-               "sst_no": f["sst_no"] if f["sst_registered"] else None,
-               "einvoice_ready": all(f[k] for k in ("einvoice_tin", "einvoice_msic", "einvoice_state", "einvoice_postcode")),
-               "tin_verified_on": str(f["tin_verified_on"]) if f["tin_verified_on"] else None,  # only a valid LHDN check of this TIN + SSM number pair, in the last 180 days
-               "median_minutes": f["median_minutes"], "quotes": f["quotes"], "on_time": f["on_time"], "dated": f["dated"], "days": readiness.DAYS,
-               "currencies": [t["currency"]] + (["SGD"] if f["fx_currency"] == "SGD" and f["fx_rate"] and t["currency"] != "SGD" else []),
-               "email": t["issuer_email"], "phone": t["issuer_phone"]})
+        yield c, link["tenant_id"]
+
+
+@r.get("/public/passport/{token}")
+@r.get("/public/profile/{token}")  # the address issued links used before the rename: kept so no sent link breaks
+def public_passport(token: str, request: Request):
+    with _open_link(token, request) as (c, tid):
+        d = passport.build(c, tid, pipeline.today_my())
+    return JR(d)  # the fixed lines of src/passport.py: nothing else about the business, its customers or its money leaves through this page
+
+
+@r.get("/public/passport/{token}/pdf")
+def public_passport_pdf(token: str, request: Request, lang: Literal["en", "ms"] = "en"):
+    with _open_link(token, request) as (c, tid):
+        d = passport.build(c, tid, pipeline.today_my())
+        org = c.execute("select logo_data_url, letterhead_data_url from tenants where id=%s", (tid,)).fetchone()
+    url = f"{mailer.base_url() or str(request.base_url).rstrip('/')}/#/p/{token}"
+    return Response(passport_pdf.pdf(d, org, lang, url), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="supplier-passport.pdf"', "Cache-Control": "no-store"})
 
 
 @r.get("/jssez/chat-checks/summary", dependencies=[need("CHATCHECK")])

@@ -138,7 +138,7 @@ def remind_permits(c, tid) -> int:
     owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
     sent = 0
     for p in permit_rows(c, tid):
-        due = min((d for d in PERMIT_DAYS if p["days_left"] <= d), default=None)
+        due = None if p["days_left"] is None else min((d for d in PERMIT_DAYS if p["days_left"] <= d), default=None)  # no expiry, nothing to remind
         if due is None or (p["reminded_at_days"] is not None and p["reminded_at_days"] <= due):
             continue
         ok = sum(bool(send_mail(o["email"], *mailer.permit_mail(p["name"], p["expires_on"], p["days_left"]), category="permit_reminder")) for o in owners)

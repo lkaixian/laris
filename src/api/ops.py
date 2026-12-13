@@ -4,6 +4,7 @@ import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
@@ -21,8 +22,9 @@ PERMIT_DAYS = (60, 30, 7, 0)  # days before expiry at which the owner is emailed
 
 def permit_rows(conn, tenant_id) -> list[dict]:
     today = pipeline.today_my()
-    rows = conn.execute("select id, name, number, expires_on, reminded_at_days from permits where tenant_id=%s order by expires_on, name", (tenant_id,)).fetchall()
-    return [{**x, "days_left": (x["expires_on"] - today).days} for x in rows]
+    rows = conn.execute("""select id, name, number, expires_on, reminded_at_days, doc_type, file_name from permits where tenant_id=%s
+                           order by expires_on nulls last, name""", (tenant_id,)).fetchall()
+    return [{**x, "days_left": None if x["expires_on"] is None else (x["expires_on"] - today).days} for x in rows]  # a document with no expiry has no days left
 
 
 @r.get("/permits")
@@ -34,7 +36,8 @@ def permits(ctx: Ctx = Depends(read_ctx)):
 class PermitIn(BaseModel, extra="forbid"):
     name: str = Field(min_length=1, max_length=120)
     number: str | None = Field(None, max_length=60)
-    expires_on: date
+    expires_on: date | None = None  # empty for a document that does not expire (a bank letter, a certificate)
+    doc_type: Literal["ssm_certificate", "sst_registration", "bank_letter", "insurance", "iso_certificate", "safety_certificate", "other"] = "other"
 
 
 @r.post("/permits")
@@ -42,10 +45,48 @@ def add_permit(body: PermitIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     if not body.name.strip():
         raise ApiError(422, "bad_param", "name cannot be blank")
-    pid = ctx.conn.execute("insert into permits(tenant_id, name, number, expires_on, created_by) values (%s,%s,%s,%s,%s) returning id",
-                           (ctx.tenant_id, body.name.strip(), body.number, body.expires_on, ctx.user_id)).fetchone()["id"]
+    pid = ctx.conn.execute("insert into permits(tenant_id, name, number, expires_on, doc_type, created_by) values (%s,%s,%s,%s,%s,%s) returning id",
+                           (ctx.tenant_id, body.name.strip(), body.number, body.expires_on, body.doc_type, ctx.user_id)).fetchone()["id"]
     audit(ctx, "permits", pid, "licence or permit added")
     return reply(ctx, {"id": pid}, 201)
+
+
+MAX_DOC = 2 * 1024 * 1024
+MAGIC = {b"%PDF-": "application/pdf", b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}  # the real bytes decide the type, never the name or the header the browser sent
+
+
+@r.post("/permits/{permit_id}/file")
+def attach_file(permit_id: UUID, file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    """Owner: keep the document itself (PDF, PNG or JPEG, 2 MB). Only the owner can download it; the Supplier Passport never serves it."""
+    require_owner(ctx)
+    data = read_capped(file, MAX_DOC, "The file is over 2 MB.")
+    mime = next((m for k, m in MAGIC.items() if data.startswith(k)), None)
+    if not mime:
+        raise ApiError(415, "bad_file", "Only PDF, PNG or JPEG files can be kept.")
+    name = (file.filename or "document").replace("\\", "/").rsplit("/", 1)[-1][:120] or "document"
+    if not ctx.conn.execute("update permits set file_name=%s, file_mime=%s, file_data=%s where id=%s and tenant_id=%s returning id", (name, mime, data, permit_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    audit(ctx, "permits", permit_id, "document file attached")
+    return reply(ctx, {"file_name": name, "bytes": len(data)}, 201)
+
+
+@r.get("/permits/{permit_id}/file")
+def get_file(permit_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    x = ctx.conn.execute("select file_name, file_mime, file_data from permits where id=%s and tenant_id=%s and file_data is not null", (permit_id, ctx.tenant_id)).fetchone()
+    if not x:
+        raise ApiError(404, "not_found", "not found")
+    audit(ctx, "permits", permit_id, "document file downloaded")
+    return Response(bytes(x["file_data"]), media_type=x["file_mime"], headers={"Content-Disposition": "attachment; filename=\"document\"; filename*=UTF-8''" + quote(x["file_name"], safe=""), "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
+
+@r.delete("/permits/{permit_id}/file")
+def drop_file(permit_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    if not ctx.conn.execute("update permits set file_name=null, file_mime=null, file_data=null where id=%s and tenant_id=%s returning id", (permit_id, ctx.tenant_id)).fetchone():
+        raise ApiError(404, "not_found", "not found")
+    audit(ctx, "permits", permit_id, "document file removed")
+    return reply(ctx, {"removed": True})
 
 
 @r.delete("/permits/{permit_id}")
@@ -310,7 +351,7 @@ def calendar_feed(token: str, request: Request):
         c.execute("select set_config('laris.tenant', %s, true)", (str(t["id"]),))
         jobs = c.execute("""select j.id, j.due_on, coalesce(d.doc_no, j.title) as ref, p.name as customer from jobs j left join documents d on d.id = j.quote_id
                             left join parties p on p.id = coalesce(d.party_id, j.party_id) where j.tenant_id=%s and j.status <> 'done' and j.due_on is not null""", (t["id"],)).fetchall()
-        permits = c.execute("select id, name, expires_on from permits where tenant_id=%s", (t["id"],)).fetchall()
+        permits = c.execute("select id, name, expires_on from permits where tenant_id=%s and expires_on is not null", (t["id"],)).fetchall()
     events = [(f"job-{j['id']}", j["due_on"], " - ".join(x for x in (j["ref"], j["customer"]) if x)) for j in jobs]
     events += [(f"permit-{p['id']}", p["expires_on"], f"Expires: {p['name']}") for p in permits]
     return Response(ics.calendar(t["name"], events), media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "no-store"})

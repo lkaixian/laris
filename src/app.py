@@ -42,6 +42,7 @@ from .api import inbox as inbox_routes
 from .api import print3d as print3d_routes
 from .api import stock as stock_routes
 from .api import jssez as jssez_routes
+from .api import packs as packs_routes
 from .api import portal as portal_routes
 from .api import customer as customer_routes
 from .api import production as production_routes
@@ -106,6 +107,7 @@ app.include_router(print3d_routes.r)
 app.include_router(stock_routes.r)
 app.include_router(portal_routes.r)
 app.include_router(jssez_routes.r)
+app.include_router(packs_routes.r)
 app.include_router(customer_routes.r)
 app.include_router(production_routes.r)
 app.include_router(quoting_routes.r)

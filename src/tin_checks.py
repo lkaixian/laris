@@ -1,5 +1,5 @@
 """What LHDN MyInvois said when asked whether a TIN belongs to a registration number (table tin_checks, db/migrations/0017_tin_checks.sql). Reads only: the
-endpoints in api/gov.py write the rows. Used by readiness (the business's own pair), the buyer profile and the e-invoice warning for a customer."""
+endpoints in api/gov.py write the rows. Used by readiness (the business's own pair), the Supplier Passport and the e-invoice warning for a customer."""
 from datetime import date
 
 from .myinvois import mask

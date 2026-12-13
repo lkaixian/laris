@@ -25,13 +25,13 @@ def _toc(items):
 
 def _switch(path, lang):
     to, words = (path, "Read this in English") if lang == "ms" else (path + "?lang=ms", "Baca dalam Bahasa Malaysia")
-    return f'<p><a href="{to}" hreflang="{"en" if lang == "ms" else "ms"}">{words}</a></p>'
+    return f'<p><a class="chip" href="{to}" hreflang="{"en" if lang == "ms" else "ms"}">{words}</a></p>'
 
 
 def _page(title, intro, sections, path="", lang="en"):
     toc = _toc([t for t, _ in sections])
     back, updated, contents = ("Kembali ke kandungan", f"Kemas kini terakhir: {UPDATED_MS}", "Kandungan") if lang == "ms" else ("Back to contents", f"Last updated: {UPDATED}", "Contents")
-    up = f'<p><a class="up" href="#contents">&uarr; {back}</a></p>'
+    up = f'<p><a class="chip up" href="#contents">&uarr; {back}</a></p>'
     body = "".join(f'<h2 id="s{i}">{i}. {t}</h2>{b}{up}' for i, (t, b) in enumerate(sections, 1))
     body = body.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")  # wide tables scroll on a phone, not the page
     return f'<h1>{title}</h1><p class="meta">{updated}</p>{_switch(path, lang)}{intro}<nav class="panel" id="contents" aria-label="{contents}" style="display:block"><h2>{contents}</h2>{toc}</nav>{body}'

@@ -33,11 +33,11 @@ export function FeatureTiles({ id }: { id: string }) {
       <h2 id={id} className="lp-sec-title mt-3 text-white">{t(H)}</h2>
       <ul className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
         {FEATURES.map(f => (
-          <li key={f.h.en} className="lp-glass-soft grid content-start gap-2 p-4">
+          <li key={f.h.en} className="lp-glass-soft flex flex-col gap-2 p-4">
             <span className="grid size-9 place-items-center rounded-xl bg-[#121417] text-white"><Icon name={f.icon} className="size-5" /></span>
             <h3 className="text-[15px] font-semibold leading-tight">{t(f.h)}</h3>
             <p className="text-[13px] leading-snug text-muted">{t(f.p)}</p>
-            <Shot name={f.shot} title={t(f.h)} className="mt-1 self-end" />
+            <Shot name={f.shot} title={t(f.h)} className="mt-auto pt-1" />
           </li>
         ))}
       </ul>

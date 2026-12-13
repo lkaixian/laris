@@ -104,12 +104,12 @@ def latest(rels: list):
 def render(rels: list | None = None) -> str:
     m = manifest() if rels is None else None
     if m and m.get("files"):
-        rows = "".join(f'<tr><td><a href="/download/files/{escape(f["name"])}">{escape(f["name"])}</a></td><td>{_size(f["size"])}</td><td><code>{escape(f["sha256"][:16])}…</code></td></tr>' for f in m["files"])
+        rows = "".join(f'<tr><td><a class="dl" href="/download/files/{escape(f["name"])}">{escape(f["name"])}</a></td><td>{_size(f["size"])}</td><td><code>{escape(f["sha256"][:16])}…</code></td></tr>' for f in m["files"])
         got = (f'<h2>Latest: {escape(m["version"])}{" (beta)" if m.get("prerelease") else ""}</h2><table><tr><th>File</th><th>Size</th><th>SHA-256 (start)</th></tr>{rows}</table>'
                '<p class="meta">Hosted on this server. The desktop app tells you here when a newer version is out.</p>')
     elif (r := latest(releases() if rels is None else rels)):
         rows = "".join(
-            f'<tr><td><a href="{escape(a["browser_download_url"])}">{escape(a["name"])}</a></td><td>{_size(a.get("size"))}</td></tr>'
+            f'<tr><td><a class="dl" href="{escape(a["browser_download_url"])}">{escape(a["name"])}</a></td><td>{_size(a.get("size"))}</td></tr>'
             for a in r.get("assets", []) if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/"))
         tag = escape(str(r["tag_name"]).removeprefix("desktop-v"))
         got = f'<h2>Latest: {tag}{" (beta)" if r.get("prerelease") else ""}</h2><table><tr><th>File</th><th>Size</th></tr>{rows}</table>'
@@ -120,11 +120,12 @@ def render(rels: list | None = None) -> str:
 <p class="meta">Desktop app (beta). Most people do not need it: LARIS works in any browser, on a phone too.</p>
 <p>The desktop app is a native program (not a browser in a window) for people who work in LARIS all day. It starts fast, has keyboard shortcuts (Ctrl+P to jump to any screen),
 and Dark, Light and High contrast themes. It covers most of the screens in the web app, in English and Bahasa Malaysia.</p>
-{got}
-<h2>Install</h2>
+<p class="actions"><a href="/#/login">Use LARIS in your browser</a></p>
+<section class="panel">{got}</section>
+<section class="panel"><h2>Install</h2>
 <ul><li><b>Windows 10 or 11 (64-bit):</b> unzip and run <code>laris-desktop.exe</code>. It is not code-signed yet, so Windows may warn: choose More info, then Run anyway.</li>
 <li><b>Linux (64-bit x86):</b> unpack the <code>.tar.gz</code> and run <code>./laris-desktop</code>. It needs GTK 3 and OpenSSL 3 (on Debian or Ubuntu: <code>sudo apt install libgtk-3-0 libssl3</code>).</li>
-<li>Not available yet: macOS, ARM computers, phones and tablets. Use the browser there.</li></ul>
-<h2>Sign in</h2><p>Use the same account as the website. The server address is already <code>https://laris.larmkx.com</code>. The app keeps no password on your computer.</p>
+<li>Not available yet: macOS, ARM computers, phones and tablets. Use the browser there.</li></ul></section>
+<section class="panel"><h2>Sign in</h2><p>Use the same account as the website. The server address is already <code>https://laris.larmkx.com</code>. The app keeps no password on your computer.</p></section>
 <p>All releases and the source: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. This is a beta: please <a href="https://github.com/lkaixian/laris/issues">send feedback</a>.</p>"""
     return shell("Download LARIS", body, path="/download")

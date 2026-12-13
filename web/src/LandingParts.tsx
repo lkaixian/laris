@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { CSSProperties, RefObject } from 'react'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 import { t } from './i18n'
@@ -44,10 +44,16 @@ const TK = [
   { icon: 'ask', t: { en: 'Goods received: filament 4 kg', ms: 'Barang diterima: filamen 4 kg', zh: '已收货：耗材 4 公斤' } },
 ] satisfies { icon: IconName; t: Text }[]
 export function Ticker() {
-  const row = (k: string) => TK.map(x => <li key={k + x.t.en} className="flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-surface px-3 py-1.5 text-sm"><Icon name={x.icon} className="size-4 text-accent" />{t(x.t)}</li>)
+  // Two rows drifting opposite ways; each pill "arrives" in turn (its dot flashes), like events landing in the app. Pauses on hover.
+  const row = (k: string, list: typeof TK) => list.map((x, i) => (
+    <li key={k + x.t.en} style={{ '--i': i } as CSSProperties} className="lp-pill flex shrink-0 items-center gap-2.5 rounded-full bg-white py-1.5 pl-1.5 pr-4 text-sm font-medium text-[#121417] shadow-[0_8px_20px_-12px_rgb(0_12_24/.6)]">
+      <span className="grid size-7 place-items-center rounded-full bg-[#121417] text-white"><Icon name={x.icon} className="size-3.5" /></span>{t(x.t)}<span className="lp-pill-dot" />
+    </li>))
+  const back = [...TK].reverse()
   return (
-    <div aria-hidden="true" className="lp-ticker overflow-hidden border-y border-hairline bg-surface-2/60 py-3">
-      <ul className="lp-marquee flex w-max gap-3 pl-3">{row('a')}{row('b')}</ul>
+    <div aria-hidden="true" className="lp-ticker grid gap-3 overflow-hidden py-4">
+      <ul className="lp-marquee flex w-max gap-3 pl-3">{row('a', TK)}{row('b', TK)}</ul>
+      <ul className="lp-marquee lp-marquee-rev flex w-max gap-3 pl-3">{row('c', back)}{row('d', back)}</ul>
     </div>
   )
 }

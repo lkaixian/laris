@@ -69,7 +69,7 @@ def import_contacts(body: ImportIn, ctx: Ctx = Depends(write_ctx)):
             continue
         choice = src.choice or body.on_duplicate
         dup = row["dup"]
-        if dup and (choice == "skip" or (choice == "update" and "existing_id" not in dup)):
+        if dup and (choice == "skip" or (choice == "update" and (dup["kind"] == "name" or "existing_id" not in dup))):  # a same-name row may be another person: never overwrite on the name alone
             skipped += 1
             continue
         if dup and choice == "update":
@@ -79,7 +79,9 @@ def import_contacts(body: ImportIn, ctx: Ctx = Depends(write_ctx)):
             if ch:
                 ctx.conn.execute("update parties set " + ", ".join(f"{k}=%({k})s" for k in ch) + " where id=%(id)s and tenant_id=%(t)s",
                                  {**{k: v[1] for k, v in ch.items()}, "id": dup["existing_id"], "t": ctx.tenant_id})
-                before.setdefault(dup["existing_id"], {}).update(ch)
+                kept = before.setdefault(dup["existing_id"], {})
+                for k, v in ch.items():
+                    kept[k] = [kept[k][0] if k in kept else v[0], v[1]]  # the first old value wins when two rows update the same customer
                 updated += 1
             else:
                 skipped += 1
@@ -120,6 +122,8 @@ def undo(batch: UUID, ctx: Ctx = Depends(write_ctx)):
     for pid in b["created_ids"]:
         try:
             with ctx.conn.transaction():  # a customer that already has quotes or jobs stays: its references would break
+                if ctx.conn.execute("select 1 from opportunity_matches where party_id=%s and tenant_id=%s", (pid, ctx.tenant_id)).fetchone():
+                    raise ValueError("linked to an opportunity")  # that link would be cut silently
                 removed += ctx.conn.execute("delete from parties where id=%s and tenant_id=%s", (pid, ctx.tenant_id)).rowcount
         except Exception:
             kept += 1

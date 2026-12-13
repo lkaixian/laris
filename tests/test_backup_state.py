@@ -48,8 +48,8 @@ def test_every_state(tmp_path_factory):
     assert lvl(folder(t(), run=good_run(), drill={"ok": False, "at": iso(5)})) == ("bad", "restore_drill_failed")
     assert lvl(folder(t())) == ("warn", "backup_offsite_off")  # fresh local dump, no run record: still only on this machine
     assert lvl(folder(t(), run={"ok": True, "remote_configured": False})) == ("warn", "backup_offsite_off")
-    assert lvl(folder(t(), run=good_run(last_remote_ok_at=iso(27)))) == ("warn", "backup_offsite_old")
-    assert lvl(folder(t(), run=good_run(last_remote_ok_at=iso(25)))) == ("ok", "backup_ok")  # 26 h is the line
+    assert lvl(folder(t(), run=good_run(last_remote_ok_at=iso(31)))) == ("warn", "backup_offsite_old")
+    assert lvl(folder(t(), run=good_run(last_remote_ok_at=iso(29)))) == ("ok", "backup_ok")  # 30 h is the line
     assert lvl(folder(t(), run=good_run(last_remote_ok_at=None))) == ("warn", "backup_offsite_old")
     assert lvl(folder(t(), run=good_run(), drill={"ok": True, "at": iso(24 * 41)})) == ("warn", "restore_drill_due")
     assert lvl(folder(t(), run=good_run(), drill={"ok": True, "at": iso(24 * 10)})) == ("ok", "backup_ok")

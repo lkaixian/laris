@@ -132,3 +132,33 @@ def test_staff_without_permission_cannot_import_and_other_tenant_cannot_see_or_u
 def test_a_telegram_chat_id_is_not_mistaken_for_a_phone_number(env):
     env.c.post("/api/contacts", json={"role": "customer", "name": "Tele Guy", "contact": "tg:123456789"}, headers=env.O)
     assert up(env, "Name,Phone\nNew Person,0123456789\n").json()["rows"][0]["dup"] is None
+
+
+def test_xlsx_multiline_cell_and_second_sheet_do_not_make_bogus_customers(env):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Name", "Phone", "Address"])
+    ws.append(["Xl Cust", "0123334444", "No 1 Jalan X\nKuala Lumpur"])
+    ws2 = wb.create_sheet("Other")
+    ws2.append(["Name", "Phone"])
+    ws2.append(["Second", "0129998888"])
+    b = io.BytesIO()
+    wb.save(b)
+    j = env.c.post("/api/import/contacts/preview", files={"file": ("c.xlsx", b.getvalue(), "application/octet-stream")}, headers=env.O).json()
+    assert [x["name"] for x in j["rows"]] == ["Xl Cust"] and j["rows"][0]["address"] == "No 1 Jalan X Kuala Lumpur"
+
+
+def test_name_only_match_is_never_updated_and_two_rows_on_one_customer_undo_to_the_original(env):
+    env.c.post("/api/contacts", json={"role": "customer", "name": "Ahmad", "contact": "0121111111", "email": "a@example.test"}, headers=env.O)
+    other = [{"name": "Ahmad", "phone": "0122222222"}]
+    assert commit(env, other, on_duplicate="update").json()["updated"] == 0 and names(env)["Ahmad"]["contact"] == "0121111111"
+    rows = [{"name": "A1", "phone": "0123333333", "email": "a@example.test"}, {"name": "A2", "phone": "0124444444", "email": "a@example.test"}]
+    b = commit(env, rows, on_duplicate="update").json()
+    assert b["updated"] == 2 and names(env)["Ahmad"]["contact"] == "+60124444444"
+    env.c.post(f"/api/import/contacts/{b['id']}/undo", headers=env.O)
+    assert names(env)["Ahmad"]["contact"] == "0121111111"
+
+
+def test_a_huge_csv_cell_is_a_clean_422(env):
+    assert up(env, "Name,Phone\nA," + "x" * 200_000 + "\n").status_code == 422

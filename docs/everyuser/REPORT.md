@@ -19,3 +19,7 @@ Full pytest: **1834 passed, 2 skipped, 0 failed** (19 min). schema, db and roles
 
 ## HUMAN list
 Set `VAPID_*` and `BACKUP_*` variables, run one restore drill on the Pi, have a Malay speaker read the import column names, decide whether staff may import.
+
+## Reviewer pass (before merge)
+A fresh reviewer read items 2 and 4; each finding was checked against the code. Fixed: the restore drill now refuses any backslash command that is not COPY data (and `TO/FROM PROGRAM`, file-reading functions), no longer allows `\connect`, and stops if the scratch URL cannot be told from the live one; `backup.sh` sets `umask 077`; the off-site age limit is 30 h (the loop sleeps a day after the drill); XLSX cells with a newline or tab no longer split rows, only the first sheet is read; a same-name row is never updated on the name alone; undo restores the first old value when two rows hit one customer and keeps a customer an opportunity points at; a huge CSV cell is a clean 422.
+Left as they are: the drill still runs as the database owner, so the real fix is a restricted role (HUMAN, in the runbook); vCard quoted-printable names stay undecoded; the passwords stay in the command line inside the backup container; `restore_drill_failed` shows under the code `backup_failed` in System status (the text is right).

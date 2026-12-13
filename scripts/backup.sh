@@ -9,6 +9,7 @@
 #   BACKUP_KEEP_REMOTE_DAYS  default 90
 # The newest 7 dumps are always kept, whatever their age. Each run writes $dir/.last-run.json for /status (no secrets in it).
 set -euo pipefail
+umask 077  # a run by hand must not leave a readable dump behind
 dir="${1:-backups}"
 keep_local="${BACKUP_KEEP_LOCAL_DAYS:-90}"
 keep_remote="${BACKUP_KEEP_REMOTE_DAYS:-90}"

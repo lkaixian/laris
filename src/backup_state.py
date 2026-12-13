@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 LOCAL_MAX = 36 * 3600  # the newest dump on this machine
-REMOTE_MAX = 26 * 3600  # the newest copy off this machine: daily run plus a little slack
+REMOTE_MAX = 30 * 3600  # the newest copy off this machine: the loop sleeps a day after the run and the monthly drill, so a day plus slack
 DRILL_MAX = 40 * 86400  # a restore drill is due monthly
 DOCS = "docs/backups.md"
 
@@ -53,7 +53,7 @@ def assess(folder: str | None = None, now: float | None = None) -> dict | None:
         return out("warn", "backup_offsite_off", "Backups stay on this machine only.", f"Set BACKUP_REMOTE and an encryption key for the backup service ({DOCS}).")
     age = _age(run.get("last_remote_ok_at"), now)
     if age is None or age > REMOTE_MAX:
-        return out("warn", "backup_offsite_old", "The newest off-site backup is more than 26 hours old.", "Check the backup service logs and the bucket credentials.")
+        return out("warn", "backup_offsite_old", "The newest off-site backup is more than 30 hours old.", "Check the backup service logs and the bucket credentials.")
     dage = _age(drill.get("at"), now) if drill else None
     since = _age(run.get("first_remote_ok_at"), now)  # off-site for a while and never proven by a drill
     if not drill and since is not None and since > DRILL_MAX:

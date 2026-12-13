@@ -118,9 +118,13 @@ def parse(data: bytes, filename: str | None = None, declared: str | None = None)
             except Exception as e:
                 raise Unreadable("could not read that Excel file") from e
             cut = "[truncated" in text
-            rows = _from_table([x.split("\t") for x in text.split("\n") if x and not x.startswith(("## sheet:", "[truncated"))])
+            first = text.split("\n## sheet:")[0]  # the first sheet only: a later sheet's header row would become a customer
+            rows = _from_table([x.split("\t") for x in first.split("\n") if x and not x.startswith(("## sheet:", "[truncated"))])
         elif mime == "text/csv" and b"\x00" not in head:
-            rows, cut = _from_table(list(csv.reader(io.StringIO(tabular._decode(data)), _dialect(data)))), False
+            try:
+                rows, cut = _from_table(list(csv.reader(io.StringIO(tabular._decode(data)), _dialect(data)))), False
+            except csv.Error as e:  # a cell over the reader's field limit
+                raise Unreadable("could not read that CSV file") from e
         else:
             raise Unreadable("send a CSV, Excel (.xlsx) or vCard (.vcf) file")
     rows = [r for r in rows if r["name"] or r["phones"] or r["email"]]

@@ -48,8 +48,9 @@ gzip -t "$work/dump.gz" || { msg="the decrypted file is not a valid dump"; echo 
 
 psql "$admin" -qAtc "create database $scratch" || { msg="could not create the scratch database (the database user needs CREATEDB)"; echo "$msg" >&2; exit 5; }
 scratch_url=$(printf '%s' "$admin" | sed -E "s#/postgres#/$scratch#")
+[ "$scratch_url" != "$live" ] && [ "$scratch_url" != "$admin" ] && [[ "$scratch_url" == */$scratch* ]] || { msg="DATABASE_URL has no database name, so the scratch database cannot be told apart from the live one"; echo "$msg" >&2; exit 5; }
 # a dump is SQL that psql runs: refuse anything that could run a shell command or read a file (only COPY data escapes and pg_dump's own lines are expected)
-unsafe=$(gunzip -c "$work/dump.gz" | LC_ALL=C grep -an '^\\' | LC_ALL=C grep -avE '^[0-9]+:\\([N.\\tnrbfv]|connect |restrict |unrestrict )' | head -n 1 | cut -c1-60 || true)
+unsafe=$(gunzip -c "$work/dump.gz" | LC_ALL=C grep -avxE '\\(un)?restrict [A-Za-z0-9]+' | LC_ALL=C grep -anP -i '(?<!\\)(?:\\\\)*\\(?:[^N.\\tnrbfvx0-7]|$)|(to|from)\s+program|pg_read_|pg_ls_dir|lo_(import|export)' | head -n 1 | cut -c1-60 || true)
 [ -z "$unsafe" ] || { msg="the copy holds a psql command that is not plain data, so it was not loaded"; echo "$msg ($unsafe)" >&2; exit 4; }
 gunzip -c "$work/dump.gz" | psql "$scratch_url" -q -v ON_ERROR_STOP=1 -1 >/dev/null || { msg="the dump did not load into the scratch database"; echo "$msg" >&2; exit 6; }
 count() { psql "$1" -qAtc "$2"; }

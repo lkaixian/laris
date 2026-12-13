@@ -6,9 +6,9 @@ What each state means:
 
 | /status Backups | Meaning | What to do |
 |---|---|---|
-| Working | A copy left this machine in the last 26 h, and the last restore drill passed or is not due | Nothing |
+| Working | A copy left this machine in the last 30 h, and the last restore drill passed or is not due | Nothing |
 | Attention: "Backups stay on this machine only" | No `BACKUP_REMOTE` yet | Do the set-up below |
-| Attention: off-site copy older than 26 h | The upload is failing or the service stopped | `docker compose logs backup`, check the bucket keys |
+| Attention: off-site copy older than 30 h | The upload is failing or the service stopped | `docker compose logs backup`, check the bucket keys |
 | Attention: restore drill due | No drill for 40 days | `docker compose exec backup bash /restore_drill.sh /backups` |
 | Problem | No dump in 36 h, the last run failed, or the last drill failed | Read the log line named in the message |
 

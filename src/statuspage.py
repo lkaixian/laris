@@ -1,10 +1,11 @@
 """Public /status: current state, 90 days of history and incidents. Sampled once a minute by the scheduler process.
 This runs on the server it reports on: while the server is off nothing is sampled, so the gap is recorded as an outage on the next sample."""
+import html
 import logging
 import os
 from datetime import datetime, timedelta
 
-from . import db, health, pipeline, scheduler
+from . import backup_state, db, pipeline, scheduler
 from .sitepage import shell
 
 log = logging.getLogger("laris")
@@ -21,8 +22,8 @@ def current(database: bool) -> dict:
     if os.environ.get("SCHEDULER") == "1":
         st = scheduler.status()
         parts["background"] = not st["errors"] and st["ok"] is not False
-    if os.environ.get("BACKUP_DIR", "").strip():
-        parts["backups"] = health.backup_stale(None) is None
+    if st := backup_state.assess():  # True working, "warn" working but not safe enough (amber), False broken
+        parts["backups"] = {"ok": True, "warn": "warn", "bad": False}[st["level"]]
     return parts
 
 
@@ -53,6 +54,7 @@ def sample(now: datetime | None = None):
             elif last and now - last["at"] > GAP:
                 _outage(c, "application", last["at"].astimezone(pipeline.MY), now)
             for key, ok in current(True).items():
+                ok = ok is not False  # amber still counts as up: it is a warning, not an outage
                 _add(c, key, now.date(), ok=int(ok), bad=int(not ok))
                 if ok:
                     c.execute("update status_incidents set resolved_at=%s where service=%s and resolved_at is null", (now, key))
@@ -71,7 +73,7 @@ def sample(now: datetime | None = None):
 CSS = """.banner{display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between;align-items:center;padding:1rem 1.2rem;border-radius:12px;color:#fff;font-weight:600;font-size:1.15rem}
 .banner small{font-weight:400;font-size:.85rem}.banner.ok{background:#1f7a4a}.banner.bad{background:#b3382f}
 .card{border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:0 6px 18px rgb(22 35 29/.06);padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;align-items:center;gap:1rem}.head .meta{display:block}
-.foot{font-size:.8rem;color:var(--muted)}.pill{border-radius:99px;padding:.1rem .7rem;font-size:.85rem;font-weight:700;white-space:nowrap;background:#e2f3e9;color:#14603a}.pill.down{background:#fbe5e3;color:#97271f}
+.foot{font-size:.8rem;color:var(--muted)}.pill{border-radius:99px;padding:.1rem .7rem;font-size:.85rem;font-weight:700;white-space:nowrap;background:#e2f3e9;color:#14603a}.pill.down{background:#fbe5e3;color:#97271f}.pill.warn{background:#fff1cc;color:#7a5200}.note{display:block;margin-top:.5rem;font-size:.9rem;color:#7a5200}
 .bars{display:flex;gap:1px;height:34px;margin:.6rem 0 .2rem}.bars i,.key i{flex:1;border-radius:2px}
 .key{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;font-size:.85rem;color:var(--muted)}.key i{display:inline-block;width:.7rem;height:.7rem;margin-right:.35rem}
 .bars .ok,.key .ok{background:#2e9e5b}.part{background:#d99a00}.bars .bad,.key .bad{background:#d64545}.none{background:#8883}"""
@@ -87,6 +89,12 @@ def _incident(i):
         return f"<div class='card'><b>{name}: problem</b><br>Since {_when(i['started_at'])}</div>"
     mins = max(1, round((i["resolved_at"] - i["started_at"]).total_seconds() / 60))
     return f"<div class='card'><b>{name}: resolved</b><br>{_when(i['started_at'])} to {_when(i['resolved_at'])} ({mins} min)</div>"
+
+
+def reason(key, up) -> str:
+    """The one-line reason under a card that is amber or red (backups only today). The text comes from src/backup_state.py and holds no secret."""
+    st = backup_state.assess() if key == "backups" and up != True else None  # noqa: E712
+    return f"<span class='note'>{html.escape(st['message'])}</span>" if st else ""
 
 
 def render() -> str:
@@ -114,9 +122,9 @@ def render() -> str:
         # say how much history the percentage rests on: "100%" from two days is not "100% for 90 days"
         pct = f"{100 * ok_all / (ok_all + bad_all):.2f}% uptime over {recorded} day{'s' if recorded != 1 else ''}" if recorded else "no history yet"
         cards.append(f"<div class='card'><div class='head'><span><b>{NAMES[key]}</b><span class='meta'>{WHAT[key]}</span></span>"
-                     f"<span class='pill{'' if up else ' down'}'>{'&#10003; Working' if up else '&#9888; Problem'}</span></div>"
+                     f"<span class='pill{' warn' if up == 'warn' else '' if up else ' down'}'>{'&#9888; Attention' if up == 'warn' else '&#10003; Working' if up else '&#9888; Problem'}</span></div>{reason(key, up)}"
                      f"<div class='bars' role='img' aria-label='{NAMES[key]}: {pct}'>{''.join(bars)}</div><div class='foot'><span>90 days ago</span><span>{pct}</span><span>Today</span></div></div>")
-    broken = [k for k, up in parts.items() if not up]
+    broken = [k for k, up in parts.items() if up is False]
     open_now = [_incident(i) for i in incidents if not i["resolved_at"]]
     past = [_incident(i) for i in incidents if i["resolved_at"]]
     body = (f'<h1>LARIS status</h1><div class="banner {"bad" if broken else "ok"}">'

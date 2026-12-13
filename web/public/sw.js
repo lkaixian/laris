@@ -13,3 +13,19 @@ self.addEventListener('fetch', e => {
   if (r.mode === 'navigate' && u.pathname === '/') e.respondWith(fetch(r).then(keep).catch(() => caches.match('/')))
   else if (STATIC.test(u.pathname)) e.respondWith(caches.match(r).then(hit => hit || fetch(r).then(keep)))
 })
+
+// Phone alerts (src/push.py). The text arrives already free of prices and phone numbers; nothing is stored, and a tap opens a screen of this site only.
+self.addEventListener('push', e => {
+  let d = {}
+  try { d = e.data ? e.data.json() : {} } catch { d = {} }
+  e.waitUntil(self.registration.showNotification(String(d.title || 'LARIS').slice(0, 60), { body: String(d.body || '').slice(0, 120), tag: String(d.tag || 'laris'), data: { url: String(d.url || '/#/') } }))
+})
+self.addEventListener('notificationclick', e => {
+  e.notification.close()
+  const to = new URL(e.notification.data && e.notification.data.url || '/#/', self.location.origin)
+  const url = to.origin === self.location.origin ? to.href : self.location.origin + '/'
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
+    const w = ws.find(x => x.url.startsWith(self.location.origin))
+    return w ? w.focus().then(() => w.navigate ? w.navigate(url) : undefined) : self.clients.openWindow(url)
+  }))
+})

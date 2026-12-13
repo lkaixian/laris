@@ -126,7 +126,7 @@ def create_tenant(c, name: str, trade_template: str, currency: str = "MYR"):
     key = name
     while c.execute("select 1 from tenants where lower(name)=lower(%s)", (key,)).fetchone():
         key = f"{name}-{secrets.token_hex(2)}"
-    tid = c.execute("insert into tenants(name, display_name, trade_template, currency, min_margin_pct) values (%s,%s,%s,%s,%s) returning id",
+    tid = c.execute("insert into tenants(name, display_name, trade_template, currency, min_margin_pct, ask_defaults) values (%s,%s,%s,%s,%s,true) returning id",
                     (key, name, trade_template, currency, t["min_margin_pct"])).fetchone()["id"]
     seed_tenant_fields(c, tid, trade_template)
     return tid

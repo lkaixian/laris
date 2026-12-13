@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from .. import auth, db, duitnow, mailer, pipeline
+from .. import auth, db, duitnow, mailer, pipeline, push
 from ..tabular import sniff
 from ..errors import ApiError
 from .routes import MAX_UPLOAD, read_capped
@@ -101,6 +101,7 @@ def submit(token: str, request: Request, name: str = Form(""), phone: str = Form
         if not hit(f"enq-shop:{t['id']}", 100, 86400):
             return _page(t["name"], "<p>The form is busy today. Please contact the business directly.</p>", 429)
         _store(c, t["id"], name, phone, email.lower(), message)
+    push.notify(t["id"], "enquiry", name=name)
     return sent
 
 

@@ -58,9 +58,7 @@ def test_codes_follow_env(env, monkeypatch):
 
 
 def test_scheduler_failing_and_failed_check_is_skipped(env, monkeypatch):
-    # earlier tests can leave the runner "started" or "not ok"; pin it so only `errors` decides here
-    monkeypatch.setattr(scheduler, "started_at", None)
-    monkeypatch.setitem(scheduler.last_run, "ok", True)
+    assert "scheduler_failing" not in codes(env)  # the fixture starts every test from a clean scheduler state
     monkeypatch.setitem(scheduler.last_run, "errors", 2)
     assert "scheduler_failing" in codes(env)
     monkeypatch.setitem(scheduler.last_run, "errors", 0)
@@ -87,7 +85,7 @@ def test_services_list_shape_and_states(env, monkeypatch):
     for k in ("TELEGRAM_BOT_TOKEN", "WHATSAPP_TOKEN", "ILMU_API_KEY", "MAILTRAP_API_TOKEN", "SCHEDULER"):
         monkeypatch.delenv(k, raising=False)
     sv = {s["key"]: s["state"] for s in get(env).json()["services"]}
-    assert set(sv) == {"database", "licence", "clock", "scheduler", "rag", "mcp", "ilmu", "vision", "ocr", "email", "telegram", "telegram_helper", "whatsapp"}
+    assert set(sv) == {"database", "licence", "clock", "scheduler", "rag", "mcp", "ilmu", "vision", "ocr", "email", "telegram", "telegram_helper", "whatsapp", "backups"}
     assert set(sv.values()) <= {"ok", "set", "warn", "down", "off"}
     assert sv["database"] in ("ok", "warn") and sv["ilmu"] == "off" and sv["whatsapp"] == "off" and sv["scheduler"] == "off" and sv["mcp"] == "off"
     monkeypatch.setenv("ILMU_API_KEY", "sekret-ilmu")
@@ -95,3 +93,12 @@ def test_services_list_shape_and_states(env, monkeypatch):
     sv = {s["key"]: s["state"] for s in get(env).json()["services"]}
     assert sv["ilmu"] == "set" and sv["scheduler"] in ("ok", "warn")
     assert "sekret-ilmu" not in get(env).text
+
+
+def test_a_test_may_leave_the_scheduler_state_dirty():
+    scheduler.last_run.update(ok=False, errors=3)
+    scheduler.started_at = scheduler.datetime.fromisoformat("2020-01-01T00:00:00+08:00")
+
+
+def test_the_next_test_starts_clean_whatever_ran_before(env):
+    assert scheduler.status()["ok"] is None and scheduler.status()["errors"] == 0 and "scheduler_failing" not in codes(env)

@@ -88,7 +88,7 @@ def put_rules(body: PriceRules, ctx: Ctx = Depends(write_ctx)):
             a.key = f"area_{secrets.token_hex(4)}"
         keys.add(a.key)
     old = ctx.conn.execute("select price_rules from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()["price_rules"]
-    ctx.conn.execute("update tenants set price_rules=%s where id=%s", (Jsonb(body.model_dump(mode="json")), ctx.tenant_id))
+    ctx.conn.execute("update tenants set price_rules=%s, price_rules_first_at=coalesce(price_rules_first_at, now()) where id=%s", (Jsonb(body.model_dump(mode="json")), ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, "pricing rules changed", old, body.model_dump(mode="json"))
     return get_rules(ctx)
 

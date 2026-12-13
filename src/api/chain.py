@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import ai_log, ai_quota, doc_layout, ilmu, pipeline, quote_doc, quote_pdf, vision
+from .. import ai_log, ai_quota, doc_layout, ilmu, pipeline, push, quote_doc, quote_pdf, vision
 from .. import track_rules as tr
 from ..chain import DEFAULT_DEPOSIT_PCT
 from ..errors import ApiError
@@ -331,6 +331,7 @@ def record_payment(job_id: UUID, request: Request, body: PaymentIn, ctx: Ctx = D
     p, rc = make_payment(ctx, j, body.amount, body.method, body.reference, body.paid_on, body.purpose, body.idempotency_key, body.extraction)
     from . import deposits  # local: deposits imports this module
     deposits.after_receipt(ctx, svc(request), rc)  # the receipt goes to the customer on Telegram; never raises
+    push.notify(ctx.tenant_id, "payment")
     return reply(ctx, _pay_out(c, p), 201)
 
 

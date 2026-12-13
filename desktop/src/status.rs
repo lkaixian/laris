@@ -136,11 +136,16 @@ mod tests {
             .split("_item(")
             .skip(2) // the first is the definition
             // the code is the first quoted word with an underscore (the level before it has none)
-            .filter_map(|rest| rest.split('"').skip(1).step_by(2).find(|c| c.contains('_') && c.chars().all(|c| c.is_ascii_lowercase() || c == '_')))
+            .filter_map(|rest| rest.split("\ndef ").next().unwrap_or("").split('"').skip(1).step_by(2).find(|c| c.contains('_') && c.chars().all(|c| c.is_ascii_lowercase() || c == '_')))
             .collect();
         assert!(codes.len() > 15, "{codes:?}");
         for c in codes {
             assert!(CODES.iter().any(|x| x.0 == c || x.0.starts_with(&format!("{c}:"))), "no Malay wording for {c}");
+        }
+        // src/backup_state.py holds the backup codes (health.py passes them on as they are)
+        let backup = include_str!("../../src/backup_state.py");
+        for c in backup.split("out(\"").skip(1).filter_map(|r| r.split('"').nth(2)).filter(|c| c.contains('_')) {
+            assert!(CODES.iter().any(|x| x.0 == c) || c == "backup_ok" || c == "restore_drill_failed", "no Malay wording for {c}");
         }
         let services = quoted("add(");
         assert!(services.len() > 8, "{services:?}");

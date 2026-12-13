@@ -12,6 +12,7 @@ rate_card:            # RM/hour
   labour_hour: 15.00
 recipes:
   nasi_ayam_set:
+    ask_default: [delivery_date]   # asked for when the customer leaves it out (tenants.ask_defaults)
     description: Nasi ayam set (per pax)
     uom: pax
     markup_pct: 80
@@ -22,6 +23,7 @@ recipes:
       - {item_key: packaging_box, qty: 1}
     hours: {labour_hour: 0.1}
   service_staff:
+    ask_default: [delivery_date]   # asked for when the customer leaves it out (tenants.ask_defaults)
     description: Service staff (per hour)
     uom: hour
     fixed_rate: labour_hour

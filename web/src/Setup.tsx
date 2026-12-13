@@ -16,6 +16,7 @@ const S = {
   address: T('Address', 'Alamat', '地址', 'முகவரி'), phone: T('Phone', 'Telefon', '电话', 'தொலைபேசி'),
   docs: T('Your documents', 'Dokumen anda', '您的单据', 'உங்கள் ஆவணங்கள்'), lang: T('Language of quotes and invoices', 'Bahasa sebut harga dan invois', '报价单和发票语言', 'மேற்கோள், இன்வாய்ஸ் மொழி'),
   terms: T('Payment terms', 'Syarat bayaran', '付款条件', 'கட்டண விதிமுறை'), bank: T('Bank details', 'Butiran bank', '银行账户', 'வங்கி விவரம்'),
+  many: T('Have many customers? Import them from a file.', 'Ramai pelanggan? Import dari fail.', '客户很多？可从文件导入。', 'நிறைய வாடிக்கையாளர்களா? கோப்பிலிருந்து இறக்குமதி செய்யவும்.'),
   customer: T('Your first customer', 'Pelanggan pertama', '第一位客户', 'முதல் வாடிக்கையாளர்'),
   costs: T('Your supplier prices', 'Harga pembekal anda', '供应商价格', 'சப்ளையர் விலைகள்'), costsHint: T('Import a price list, or upload a supplier quote. Quotes are priced from these.', 'Import senarai harga atau muat naik sebut harga pembekal. Sebut harga anda dikira daripadanya.', '导入价目表或上传供应商报价，您的报价以此计算。', 'விலைப் பட்டியலை இறக்குமதி செய்யவும் அல்லது சப்ளையர் மேற்கோளைப் பதிவேற்றவும்.'),
   team: T('Your team', 'Pasukan anda', '您的团队', 'உங்கள் குழு'), teamHint: T('Invite the people who help you and choose what each may see.', 'Jemput orang yang membantu anda dan pilih apa yang boleh dilihat.', '邀请同事，并设定各人可见内容。', 'உதவுபவர்களை அழைத்து, யார் என்ன பார்க்கலாம் என்று தேர்வு செய்யவும்.'),
@@ -37,7 +38,7 @@ export function SetupWizard() {
     { title: S.docs, body: <>
       <label className="grid gap-1 text-sm">{t(S.lang)}<select name="doc_language" className="input" defaultValue={s.data?.doc_language ?? 'en'}><option value="en">English</option><option value="ms">Bahasa Melayu</option><option value="zh">中文</option><option value="ta">தமிழ்</option></select></label>
       {field('quote_payment_terms', S.terms, { maxLength: 500 })}{field('bank_details', S.bank, { maxLength: 400 })}</>, save: v => api('POST', '/settings', v) },
-    { title: S.customer, body: <><label className="grid gap-1 text-sm">{t(S.name)}<input name="name" className="input" required maxLength={120} /></label><label className="grid gap-1 text-sm">{t(S.phone)}<input name="phone" className="input" maxLength={60} /></label></>,
+    { title: S.customer, body: <><label className="grid gap-1 text-sm">{t(S.name)}<input name="name" className="input" required maxLength={120} /></label><label className="grid gap-1 text-sm">{t(S.phone)}<input name="phone" className="input" maxLength={60} /></label><p className="text-sm"><a className="link" href="#/contacts">{t(S.many)}</a></p></>,
       save: v => api('POST', '/contacts', { role: 'customer', name: v.name, contact: v.phone || null }) },
     { title: S.costs, body: link('#/suppliers', S.costsHint) },
     { title: S.team, body: link('#/team', S.teamHint) },

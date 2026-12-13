@@ -16,3 +16,4 @@ backups
 **/*.pem
 **/*.key
 !src/license_public.key
+backup-config

@@ -18,7 +18,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from .. import db, mailer, perms, pipeline, quote_pdf, tgbots
+from .. import db, mailer, perms, pipeline, push, quote_pdf, tgbots
 from ..channels import telegram
 from ..errors import ApiError
 from .chain import _job, _net, deal_doc_model, make_payment, make_proforma, money
@@ -213,6 +213,7 @@ def settle(s, session: dict, source: str) -> str:
     with db.tx("owner", f"system:{source}", tenant=db.ALL_TENANTS) as c:
         outcome, tenant_id, rc_id = settle_in(c, session)
     if rc_id:
+        push.notify(tenant_id, "payment")
         with db.tx("owner", f"system:{source}", tenant=db.ALL_TENANTS) as c:
             send_doc(c, s, tenant_id, rc_id)
     return outcome

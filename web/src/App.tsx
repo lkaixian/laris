@@ -78,6 +78,7 @@ const Recurring = lazyNamed(() => import('./Finance'), 'Recurring')
 const InsightsView = lazyNamed(() => import('./Insights'), 'InsightsView')
 const InboxView = lazyNamed(() => import('./Inbox'), 'InboxView')
 const WebFormCard = lazyNamed(() => import('./Inbox'), 'WebFormCard')
+const PushCard = lazyNamed(() => import('./Push'), 'PushCard')
 const PriceRulesCard = lazyNamed(() => import('./PriceRules'), 'PriceRulesCard')
 const DiscountLimits = lazyNamed(() => import('./Discount'), 'DiscountLimits')
 const CurrencySettings = lazyNamed(() => import('./Currency'), 'CurrencySettings')
@@ -394,7 +395,7 @@ function SettingsView({ owner }: { owner: boolean }) {
           {tab === 'business' && <><PaperImages /><EinvoiceSettings /><PermitsCard />{flags.cohort && <CohortCard />}</>}
           {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
-          {tab === 'channels' && <><ChannelsCard /><WebFormCard /><BriefingCard /></>}
+          {tab === 'channels' && <><ChannelsCard /><WebFormCard /><PushCard /><BriefingCard /></>}
           {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
           {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
         </div>

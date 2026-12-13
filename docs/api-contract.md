@@ -482,6 +482,12 @@ No API change.
 ## Branches
 
 `GET /api/branches` (manage_contacts; sales value for the owner only), `POST /api/branches`, `DELETE /api/branches/{id}` (owner), `PUT /api/jobs/{id}/branch {branch_id}` (manage_contacts).
+## Phone alerts (web push)
+- `GET /api/push/key` -> `{key, devices}`: the public key and how many devices this person has on. 404 `push_off` until the server has the three `VAPID_*` variables.
+- `POST /api/push/subscribe` `{endpoint, p256dh, auth}` -> 201. Any signed-in role, for their own device; only https addresses of the Google, Mozilla, Apple and Windows push services are accepted (422 `bad_endpoint`), at most 10 devices per person (409 `too_many_devices`).
+- `POST /api/push/unsubscribe` `{endpoint}`; `POST /api/push/test` -> `{devices, sent, removed}` (a device the push service no longer knows is deleted).
+- Alerts are sent for a new enquiry, an accepted quote and a payment; the text has no price or phone number. Rules: `src/push.py`, decision D-25.
+
 ## Home screen cards per role
 
 `GET /api/home-layout` (anyone signed in; their own role's `layout` or null). `PUT /api/roles/{id}/home-layout {layout: [{id, size: S|M|L|XL, hidden}] | null}` (owner). Card ids are a fixed list; unknown ids, extra fields, repeats and an all-hidden layout are refused (422). It arranges cards only and grants no access.

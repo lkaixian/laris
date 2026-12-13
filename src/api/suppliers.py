@@ -5,13 +5,16 @@ import json
 import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
+from .. import flags
 from .. import suppliers_engine as E
+from ..countries import CODES
+from ..incoterms import TERMS
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, guarded, read_ctx, require_owner, require_perm, write_ctx
 from .routes import Transition, logo_ok, transition
@@ -285,7 +288,7 @@ def supplier(sid: UUID, ctx: Ctx = Depends(read_ctx)):
     rel = E.D(p["on_time_pct"] or 0)
     radar = {"price": float(p["price_stability_pct"] or 0), "speed": float(max(0, 100 - (p["response_hours"] or 0) * 4)),
              "reliability": float(rel), "quality": float(p["on_time_pct"] or 0) * 0.9, "flexibility": float(min(100, 40 + (p["payment_days"] or 0)))}
-    return out({**p, "offers": offers, "contracts": cons, "purchases": purchases, "radar": radar,
+    return out({**p, "is_foreign": (p.get("country") or "MY") != "MY", "offers": offers, "contracts": cons, "purchases": purchases, "radar": radar,
                 "contract_status": contract_status_map(ctx, t).get(str(sid), "not_in_contract")})
 
 
@@ -298,6 +301,14 @@ class ProfileIn(BaseModel, extra="forbid"):
     on_time_pct: float | None = Field(None, ge=0, le=100)
     distance_km: float | None = Field(None, ge=0)
     photo: str | None = None  # a data address; null removes it
+    # overseas supplier fields (CROSSBORDER_GUIDE)
+    country: str | None = Field(None, pattern="^[A-Z]{2}$")
+    currency: str | None = Field(None, pattern="^[A-Z]{3}$")
+    foreign_tax_id: str | None = Field(None, max_length=40)
+    default_incoterm: str | None = None
+    loading_place: str | None = Field(None, max_length=80)
+    languages: list[str] | None = Field(None, max_length=5)
+    contact_channel: Literal["email", "whatsapp", "telegram", "wechat", "phone"] | None = None
 
 
 @r.put("/suppliers/{sid}/profile")
@@ -306,6 +317,22 @@ def put_profile(sid: UUID, body: ProfileIn, ctx: Ctx = Depends(write_ctx)):
     if not ctx.conn.execute("select 1 from parties where id=%s and tenant_id=%s and role='supplier'", (sid, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "supplier not found")
     sets = body.model_dump(exclude_unset=True)
+    xb = {"country", "currency", "foreign_tax_id", "default_incoterm", "loading_place", "languages", "contact_channel"} & sets.keys()
+    if xb:
+        if not flags.on("CROSSBORDER_GUIDE"):
+            raise ApiError(404, "not_found", "not found")
+        from .quoting import Code
+        if sets.get("country", "MY") not in CODES:
+            raise ApiError(422, "bad_country", "country must be an ISO 3166-1 code such as CN or SG")
+        if sets.get("currency", "MYR") not in ("MYR", *get_args(Code)):
+            raise ApiError(422, "bad_currency", "currency not supported")
+        if sets.get("default_incoterm") is not None and sets["default_incoterm"] not in TERMS:
+            raise ApiError(422, "bad_incoterm", "unknown Incoterm")
+        if sets.get("languages") is not None and not all(re.fullmatch(r"[a-z]{2}", x) for x in sets["languages"]):
+            raise ApiError(422, "bad_language", "languages are two-letter codes such as en, ms, zh")
+        for k in ("country", "currency"):
+            if k in sets and sets[k] is None:
+                del sets[k]  # these two have no 'unset': a local supplier is MY / MYR
     if sets.get("photo") is not None:
         sets["photo"] = logo_ok(sets["photo"], 150_000, "picture")
     if "standing" in sets:

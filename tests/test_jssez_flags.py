@@ -9,7 +9,7 @@ def test_defaults_and_the_flags_endpoint(env, monkeypatch):
     e = env
     for n in flags.OLD + flags.NEW:
         monkeypatch.delenv(f"JSSEZ_{n}", raising=False)
-    assert e.c.get("/api/jssez/flags").json() == {"chatcheck": True, "verify": True, "cohort": True, "opportunities": False, "finpack": False}
+    assert e.c.get("/api/jssez/flags").json() == {"chatcheck": True, "verify": True, "cohort": True, "opportunities": False, "finpack": False, "crossborder_guide": False, "crossborder_shipping": False}
     monkeypatch.setenv("JSSEZ_COHORT", "0")
     monkeypatch.setenv("JSSEZ_FINPACK", "1")
     got = e.c.get("/api/jssez/flags").json()

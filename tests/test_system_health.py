@@ -58,6 +58,9 @@ def test_codes_follow_env(env, monkeypatch):
 
 
 def test_scheduler_failing_and_failed_check_is_skipped(env, monkeypatch):
+    # earlier tests can leave the runner "started" or "not ok"; pin it so only `errors` decides here
+    monkeypatch.setattr(scheduler, "started_at", None)
+    monkeypatch.setitem(scheduler.last_run, "ok", True)
     monkeypatch.setitem(scheduler.last_run, "errors", 2)
     assert "scheduler_failing" in codes(env)
     monkeypatch.setitem(scheduler.last_run, "errors", 0)

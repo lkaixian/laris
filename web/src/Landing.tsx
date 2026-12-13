@@ -6,6 +6,7 @@ import { Icon } from './icons'
 import type { IconName } from './icons'
 import { t, useLang } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
+import { JohorMap } from './LandingMap'
 import { PRICING_TEASER_TITLE, PricingTeaser, Ticker, TradeStory } from './LandingParts'
 import { FeatureTiles } from './LandingFeatures'
 import { LoopSteps, Numbers, ReadinessCard, useInView } from './LandingLoop'
@@ -154,6 +155,8 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
         </section>
 
         <FeatureTiles id="features-h" />
+
+        <section id="zone" className={sec} aria-labelledby="map-h"><JohorMap /></section>
 
         <section id="loop" className={sec} aria-labelledby="loop-h">
           <Reveal><Head id="loop-h" k={S.loopK} h={S.loopH} p={S.loopP} /><LoopSteps /></Reveal>

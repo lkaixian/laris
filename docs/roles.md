@@ -124,3 +124,12 @@ Audit events name entities by id, never by email. Invitations log `invitation se
 | Business owner | Opt in with categories, read matches, "Quote this", download the financing pack. Owner only, not assignable |
 | Staff and partner | Nothing here. A partner account never reads a posting or a pack |
 | Platform admin | List and remove postings (404 for everyone else) |
+
+## Buying from overseas and shipping
+| Who | Can |
+|---|---|
+| Owner, and staff with manage_contacts and view_costs | Overseas supplier details, import guide, declaration worksheet, find shipping, recommendation, choose, record the outcome |
+| Owner only | Send the self-billed e-invoice to LHDN |
+| Staff without both permissions | Nothing here: 403 |
+| Shipping company (no account) | Its own quote request and review reply through a private link; never the business name |
+| Platform admin | Directory, verification, referral label, review hiding (404 for everyone else) |

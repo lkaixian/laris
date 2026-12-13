@@ -333,6 +333,18 @@ Needs `JSSEZ_OPPORTUNITIES=1`. Open **Government**, then **Opportunities**.
 5. **Buyers:** post at `#/opportunities/new`, confirm the email link, keep the private link to read replies and close or fill the posting. The posting ends on its date.
 Limit: the buyer's details are self-declared and not checked by LARIS.
 
+## Chapter 12: Buying from overseas
+
+**Not fully confirmed:** the rules are still TO VERIFY against official sources, shipping companies shown may be demo data, and the declaration worksheet has not been checked by a customs agent (a future improvement).
+
+Needs `JSSEZ_CROSSBORDER_GUIDE=1` (guide) and `JSSEZ_CROSSBORDER_SHIPPING=1` (shipping). LARIS is a guidance and connection platform. It does not ship goods, is not a freight forwarder or customs agent, does not submit customs declarations, does not classify goods and does not give legal or tax advice.
+1. **Overseas supplier.** Open a supplier, then **Overseas**: country, currency, foreign tax ID, usual Incoterm and loading place. A purchase order to this supplier takes its currency, Incoterm and place; press the Incoterm to see who pays for what. **PO PDF** makes a bilingual PO.
+2. **What to declare and pay** (on the order). Six steps, each with its rule card, official source and a TO VERIFY or VERIFIED label: before ordering, landed-cost estimate, customs declaration, after clearance, self-billed e-invoice, keep your records. You type the HS code and every rate yourself; LARIS never looks one up or guesses. Download the declaration worksheet (CSV) for your customs agent. The self-billed e-invoice preview is free; sending to LHDN is owner-only and works only when MyInvois is connected.
+3. **Find shipping.** Fill in the shipment, tick up to 5 companies from the directory and send. Each company gets an email with a private link, replies once, and never sees your business name. A quote in another currency is converted only at the rate, date and source you type.
+4. **Recommendation.** Quotes are ranked by price, speed and reliability (default 50, 30, 20; change the weights). "Why this rank" shows the working. Reliability comes only from shipments recorded on LARIS and needs 5 shipments from 3 different businesses, otherwise it says "Not enough history" and is left out. A quote with no transit time is flagged and scores 0 on speed. Ties go to the earliest quote. Nobody can pay for a better rank.
+5. **Choose, then record.** Choosing records the shipment and shows the company's own contact: book and pay with them directly. LARIS does not book, pay or track. After delivery, record the real dates, what you paid, any problems and an optional rating and short text, once, without names or contact details. The company may reply once, publicly.
+Limit: every rule card is still TO VERIFY, and shipments, dates and ratings are typed by owners; LARIS does not verify delivery.
+
 ## Appendix: Limits
 
 | Feature | Limit |

@@ -120,6 +120,10 @@ const ReadinessView = lazyNamed(() => import('./Readiness'), 'ReadinessView')
 const GovernmentView = lazyNamed(() => import('./Government'), 'GovernmentView')
 const OpportunitiesView = lazyNamed(() => import('./Opportunities'), 'OpportunitiesView')
 const OpportunityPublic = lazyNamed(() => import('./Opportunities'), 'OpportunityPublic')
+const ShippingView = lazyNamed(() => import('./Shipping'), 'ShippingView')
+const ShippingApply = lazyNamed(() => import('./Shipping'), 'ShippingApply')
+const ShippingQuotePage = lazyNamed(() => import('./ShippingQuotes'), 'ShippingQuotePage')
+const ShippingReplyPage = lazyNamed(() => import('./ShippingQuotes'), 'ShippingReplyPage')
 const BuyerProfile = lazyNamed(() => import('./Passport').then(m => ({ BuyerProfile: m.default })), 'BuyerProfile')
 const ApiAccessView = lazyNamed(() => import('./ApiAccess'), 'ApiAccessView')
 const AiSettingsView = lazyNamed(() => import('./AiSettings'), 'AiSettingsView')
@@ -569,6 +573,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   readiness: { render: () => <ReadinessView /> },
   government: { render: () => <GovernmentView /> },
   opportunities: { render: () => <OpportunitiesView /> },
+  shipping: { render: () => <ShippingView /> },
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
@@ -683,7 +688,10 @@ function AppShell() {
     return () => { live = false }
   }, [gate, me?.id, licTries])  // eslint-disable-line react-hooks/exhaustive-deps
   const oppPub = routeOf(hash) === 'opportunities' && ['new', 'verify', 'manage'].includes(hash.split('?')[0].split('/')[2] ?? '')  // the buyer's pages: no sign-in
-  const pub = oppPub || ['q', 'd', 's', 'o', 'c', 'b', 'p', 'passport', 'shop', 'partner', 'partner-invite'].includes(routeOf(hash))  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
+  const shipPub = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'apply'  // a freight company applying: no sign-in
+  const shipQuote = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'quote' ? hash.split('?')[0].split('/')[3] ?? '' : null  // a freight company replying through its private link
+  const shipReply = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'reply' ? hash.split('?')[0].split('/')[3] ?? '' : null
+  const pub = oppPub || shipPub || shipQuote !== null || shipReply !== null || ['q', 'd', 's', 'o', 'c', 'b', 'p', 'passport', 'shop', 'partner', 'partner-invite'].includes(routeOf(hash))  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
   useEffect(() => {
     if (gate !== 'ready' || pub) return
     let live = true
@@ -715,6 +723,9 @@ function AppShell() {
   }, [hash])
   const onRole = (r: Role) => { setRole(r); setRoleState(r); toast.info(t({ en: `Viewing as ${r === 'owner' ? 'Owner' : 'Staff'}`, ms: `Melihat sebagai ${t(r === 'owner' ? S.owner : S.staff)}`, zh: `当前身份：${t(r === 'owner' ? S.owner : S.staff)}`, ta: `${t(r === 'owner' ? S.owner : S.staff)} ஆகப் பார்க்கிறீர்கள்` })) }
   if (oppPub) return <OpportunityPublic hash={hash} />
+  if (shipPub) return <ShippingApply />
+  if (shipReply !== null) return <ShippingReplyPage token={shipReply} />
+  if (shipQuote !== null) return <ShippingQuotePage token={shipQuote} />
   if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; if (routeOf(hash).startsWith('partner')) return <PartnerRoute hash={hash} />; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : routeOf(hash) === 's' ? <SupplierPortal token={tok} /> : routeOf(hash) === 'o' ? <OrderTrack token={tok} /> : routeOf(hash) === 'c' ? <CustomerAccount token={tok} /> : routeOf(hash) === 'b' ? <BookingPage token={tok} /> : (routeOf(hash) === 'p' || routeOf(hash) === 'passport') ? <BuyerProfile token={tok} /> : routeOf(hash) === 'shop' ? <ShopPage token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   // Public pages need no sign-in check, so they open at once.

@@ -135,6 +135,28 @@ def permit_mail(name: str, expires_on, days_left: int) -> tuple[str, str, str]:
                  "You got this email because this licence or permit is listed in your LARIS settings.")
 
 
+def import_mail(what: str, when: str) -> tuple[str, str, str]:
+    """(subject, text, html) for an overseas order: a document or deadline that needs the owner. LARIS files and ships nothing."""
+    return _mail(what, what, when, [("p", f"{what}. {when}"), ("p", "Open the order in LARIS and its \"What to declare and pay\" guide. This is guidance, not legal or tax advice.")],
+                 "You got this email because this order has overseas terms in your LARIS.")
+
+
+def shipping_request_mail(url: str, origin: str, dest: str) -> tuple[str, str, str]:
+    """(subject, text, html) asking a shipping company for a quote. It names no business and no person: only the shipment and a private reply link."""
+    return _mail(f"Quote request: {origin} to {dest}", "Quote request", "Reply with one private link: no account needed.",
+                 [("p", f"A Malaysian business asks for a quote for a shipment from {origin} to {dest}, through the LARIS guidance platform."), ("button", "See the details and send your quote", url),
+                  ("note", "The link works for 14 days and takes one quote. LARIS is not a freight forwarder and does not book shipments; the business contacts you directly if it chooses you.")],
+                 "You got this email because your company is listed in the LARIS shipping directory. Reply to remove your listing.")
+
+
+def shipping_review_mail(url: str) -> tuple[str, str, str]:
+    """(subject, text, html) telling a shipping company a business left feedback and it may reply once, publicly. Names no business and quotes nothing."""
+    return _mail("A business left feedback about a shipment", "Feedback about a shipment", "You may reply once, publicly.",
+                 [("p", "A business that shipped with you through the LARIS guidance platform left feedback. You can read it and add one public reply."), ("button", "Read it and reply", url),
+                  ("note", "The link works for 60 days and takes one reply. LARIS does not edit ratings and does not let any company pay for a better one.")],
+                 "You got this email because your company is listed in the LARIS shipping directory.")
+
+
 def sst_mail(start, end, due, days_left: int) -> tuple[str, str, str]:
     """(subject, text, html) reminding the owner that the SST return for a taxable period is due. LARIS files nothing: the worksheet is prepared for MySST."""
     when = "is due today" if days_left == 0 else f"is due in {days_left} day{'s' if days_left != 1 else ''}"

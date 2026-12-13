@@ -8,6 +8,10 @@ import { DataTable } from './kit'
 
 import { useToast } from './Toast'
 import { BuyLane } from './BuyLane'
+import { PoTerms } from './Overseas'
+import { ImportGuide } from './ImportGuide'
+import { FindShipping } from './ShippingQuotes'
+import { useFlags } from './flags'
 import { docName, say, useSector } from './sectorPacks'
 import type { DocKind, SectorPack } from './sectorPacks'
 
@@ -100,6 +104,8 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
   const [round5, setRound5] = useState(pack.defaults.round5)
   const [lines, setLines] = useState(() => pack.sampleLines.map(l => ({ ...l })))
   const [busy, setBusy] = useState(false)
+  const [terms, setTerms] = useState<{ incoterm?: string; incoterm_place?: string; currency?: string }>({})
+  const xb = useFlags().crossborder_guide && kind === 'spo'
   const upd = (i: number, k: 'description' | 'qty' | 'unit_price', v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: k === 'description' ? v : Number(v) } : l)))
   const kinds = only ?? (['so', 'cpo', 'spo'] as const).filter(k => pack.docs.includes(k))
   const sum = lines.reduce((a, l) => a + l.qty * l.unit_price, 0)
@@ -107,7 +113,7 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
   const off = Math.round(sum * (Number(disc) || 0)) / 100, net = sum - off, due = round5 ? Math.round(net * 20) / 20 : net
   const save = async () => {
     setBusy(true)
-    try { const d = await api<CDoc>('POST', '/chain', { kind, customer_id: who || people.data?.[0]?.id, ref: ref.trim() || undefined, lines: lines.filter(l => l.description.trim() && l.qty > 0), discount_pct: Number(disc) || 0, round5 }); toast(`${docName(pack, kind)} ${d.doc_no} created`); onDone() }
+    try { const d = await api<CDoc>('POST', '/chain', { kind, customer_id: who || people.data?.[0]?.id, ref: ref.trim() || undefined, lines: lines.filter(l => l.description.trim() && l.qty > 0), discount_pct: Number(disc) || 0, round5, ...(xb ? terms : {}) }); toast(`${docName(pack, kind)} ${d.doc_no} created`); onDone() }
     catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }
   return (
@@ -119,6 +125,7 @@ export function NewDoc({ pack, only, onDone }: { pack: SectorPack; only?: ('cpo'
           <select className="input" value={who} onChange={e => setWho(e.target.value)}>{(people.data ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         {kind === 'cpo' && <label className="grid gap-1 text-sm"><span>Their PO number</span><input className="input" value={ref} maxLength={80} onChange={e => setRef(e.target.value)} /></label>}
       </div>
+      {xb && <PoTerms supplier={who || people.data?.[0]?.id || ''} onChange={setTerms} />}
       <div className="grid gap-2">
         {lines.map((l, i) => (
           <div key={i} className="grid grid-cols-[1fr_5rem_6rem] gap-2">
@@ -170,6 +177,7 @@ function Pipeline({ trail, current, pack }: { trail: CDoc[]; current: string; pa
 
 function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPack; owner: boolean; onChanged: () => void }) {
   const s = useFetch<Detail>(`/chain/${id}`)
+  const flags = useFlags()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const d = s.data
@@ -223,7 +231,9 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
               <button className="btn btn-danger" disabled={busy || !reason.trim()}>Confirm {asking}</button>
               <button type="button" className="btn btn-quiet" onClick={() => setAsking(undefined)}>Cancel</button></form>}
           </section>
-          <section aria-label={t(A.history)} className="card">
+          {d.kind === 'spo' && flags.crossborder_guide && <ImportGuide id={id} owner={owner} />}
+          {d.kind === 'spo' && flags.crossborder_shipping && <FindShipping po={id} />}
+          <section aria-label={t(A.history)} className="card mt-4">
             <h2 className="mb-2 text-lg font-semibold">History</h2>
             <ul className="grid gap-1 text-sm">{d.history.map((h, i) => <li key={i}><span className="text-muted">{new Date(h.at).toLocaleString()}</span> {h.event}</li>)}</ul>
           </section>

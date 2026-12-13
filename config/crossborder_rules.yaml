@@ -1,0 +1,85 @@
+# Rule cards for the cross-border import guide (docs/crossborder/RULES.md lists them). Every legal or tax statement LARIS shows comes from here, never from a model.
+# status: VERIFIED needs verified_by (a person's initials) and last_checked (the date they read the official source). Anything else is TO VERIFY.
+# Written from general knowledge on drafted_on, NOT yet read against the official source: a human must check each card (see docs/crossborder/RULES.md).
+# params are the constants the code uses (document type, TINs, classification code); correct them here, not in code.
+params:
+  self_billed_type_code: "11"
+  self_billed_classification: "034"
+  foreign_supplier_tin: "EI00000000030"
+  foreign_supplier_msic: "00000"
+  hs_digits: {MY: 10, SG: 8}
+  stale_after_days: 180
+  drafted_on: 2026-12-13
+cards:
+  my_hs_lookup:
+    jurisdiction: MY
+    authority: Royal Malaysian Customs Department
+    source_url: https://www.customs.gov.my
+    en: "Goods are classified under the Malaysian customs tariff with an HS code (10 digits). LARIS does not choose the code for you. Look it up on the official tariff search or ask a licensed customs agent, then type it in."
+    ms: "Barangan dikelaskan di bawah tarif kastam Malaysia dengan kod HS (10 digit). LARIS tidak memilih kod untuk anda. Cari di carian tarif rasmi atau tanya ejen kastam berlesen, kemudian taip kod itu."
+  my_prohibited:
+    jurisdiction: MY
+    authority: Royal Malaysian Customs Department
+    source_url: https://www.customs.gov.my
+    en: "Some goods are prohibited or need a permit from another agency before they can be imported. Check the official lists before you order, and tick the box once you have checked."
+    ms: "Sesetengah barangan dilarang atau memerlukan permit daripada agensi lain sebelum boleh diimport. Semak senarai rasmi sebelum memesan, dan tanda kotak selepas anda menyemak."
+  my_docs_before:
+    jurisdiction: MY
+    authority: Royal Malaysian Customs Department
+    source_url: https://www.customs.gov.my
+    en: "Ask the supplier for a commercial invoice and a packing list. Your customs agent, or you, will need both to declare the goods."
+    ms: "Minta pembekal untuk invois komersial dan senarai pembungkusan. Ejen kastam anda, atau anda, memerlukan kedua-duanya untuk mengisytiharkan barang."
+  my_form_e:
+    jurisdiction: MY
+    authority: Ministry of Investment, Trade and Industry (MITI) / Royal Malaysian Customs Department
+    source_url: https://www.miti.gov.my
+    en: "For goods from China, an ACFTA Certificate of Origin (Form E) can let you claim a lower or zero import duty if the goods qualify. It is issued in China, so ask the supplier for it before the goods ship. An RCEP certificate of origin is another route for some goods. Whether your goods qualify is for customs or your agent to confirm."
+    ms: "Bagi barangan dari China, Sijil Asal ACFTA (Borang E) boleh membolehkan tuntutan duti import yang lebih rendah atau sifar jika barang layak. Ia dikeluarkan di China, jadi minta pembekal sebelum barang dihantar. Sijil asal RCEP ialah laluan lain bagi sesetengah barang. Sama ada barang anda layak, ditentukan oleh kastam atau ejen anda."
+  my_form_d:
+    jurisdiction: MY
+    authority: Ministry of Investment, Trade and Industry (MITI) / Royal Malaysian Customs Department
+    source_url: https://www.miti.gov.my
+    en: "For goods made in an ASEAN country such as Singapore, an ATIGA Certificate of Origin (Form D) can let you claim a lower or zero import duty if the goods qualify. Ask the supplier whether they can provide it."
+    ms: "Bagi barangan buatan negara ASEAN seperti Singapura, Sijil Asal ATIGA (Borang D) boleh membolehkan tuntutan duti import yang lebih rendah atau sifar jika barang layak. Tanya pembekal sama ada mereka boleh menyediakannya."
+  my_landed_cost:
+    jurisdiction: MY
+    authority: Royal Malaysian Customs Department
+    source_url: https://www.customs.gov.my
+    en: "Customs normally values imported goods on a CIF basis: the goods, plus insurance, plus freight to Malaysia. Import duty is a percentage of that value; excise (if any) and sales tax are worked out on top. This is an estimate with the rates you typed in; customs assesses the final amount."
+    ms: "Kastam biasanya menilai barang import atas asas CIF: harga barang, tambah insurans, tambah tambang ke Malaysia. Duti import ialah peratusan nilai itu; eksais (jika ada) dan cukai jualan dikira di atasnya. Ini anggaran dengan kadar yang anda masukkan; kastam menentukan jumlah akhir."
+  my_k1:
+    jurisdiction: MY
+    authority: Royal Malaysian Customs Department
+    source_url: https://www.customs.gov.my
+    en: "Imports are declared on Customs Form No. 1 (K1) through the uCustoms system, by the importer or by a licensed customs agent for them. LARIS does not submit declarations. The declaration pack below is a worksheet you can give to your agent."
+    ms: "Import diisytiharkan menggunakan Borang Kastam No. 1 (K1) melalui sistem uCustoms, oleh pengimport atau ejen kastam berlesen bagi pihaknya. LARIS tidak menghantar pengisytiharan. Pek pengisytiharan di bawah ialah lembaran kerja yang boleh anda beri kepada ejen anda."
+  my_self_billed:
+    jurisdiction: MY
+    authority: Inland Revenue Board of Malaysia (LHDN)
+    source_url: https://www.hasil.gov.my/en/e-invoice/
+    en: "An overseas supplier cannot issue you a Malaysian e-invoice, so you issue a self-billed e-invoice for the purchase yourself, using the foreign supplier's own tax ID, or the generic foreign-supplier TIN when they have none. LARIS prepares it and sends it only when the owner presses send. A business that is exempt from e-invoicing may also be exempt from self-billing: check."
+    ms: "Pembekal luar negara tidak boleh mengeluarkan e-invois Malaysia kepada anda, jadi anda mengeluarkan e-invois layan-bil sendiri untuk pembelian itu, menggunakan ID cukai pembekal, atau TIN generik pembekal asing jika tiada. LARIS menyediakannya dan hanya menghantar apabila pemilik menekan hantar. Perniagaan yang dikecualikan daripada e-invois mungkin juga dikecualikan daripada layan-bil sendiri: semak."
+  my_self_billed_due:
+    jurisdiction: MY
+    authority: Inland Revenue Board of Malaysia (LHDN)
+    source_url: https://www.hasil.gov.my/en/e-invoice/
+    en: "The self-billed e-invoice is due by the end of the month after the month the goods cleared customs."
+    ms: "E-invois layan-bil sendiri perlu dikeluarkan menjelang akhir bulan selepas bulan barang melepasi kastam."
+  my_records:
+    jurisdiction: MY
+    authority: Inland Revenue Board of Malaysia (LHDN) / Royal Malaysian Customs Department
+    source_url: https://www.hasil.gov.my
+    en: "Keep the commercial invoice, packing list, K1 and its approval, Form E or D, freight and insurance papers, and proof of payment for every import. Records are normally kept for seven years."
+    ms: "Simpan invois komersial, senarai pembungkusan, K1 beserta kelulusannya, Borang E atau D, dokumen tambang dan insurans, serta bukti bayaran bagi setiap import. Rekod biasanya disimpan selama tujuh tahun."
+  sg_export_permit:
+    jurisdiction: SG
+    authority: Singapore Customs
+    source_url: https://www.customs.gov.sg
+    en: "Goods leaving Singapore are declared by the exporter, or their agent, with a Singapore Customs export permit applied for through TradeNet. This is the Singapore supplier's side, unless your Incoterm makes you responsible for export clearance (EXW)."
+    ms: "Barang yang keluar dari Singapura diisytiharkan oleh pengeksport, atau ejennya, dengan permit eksport Kastam Singapura yang dipohon melalui TradeNet. Ini tanggungjawab pembekal Singapura, kecuali Incoterm anda menjadikan anda bertanggungjawab ke atas pelepasan eksport (EXW)."
+  sg_checkpoint:
+    jurisdiction: SG
+    authority: Immigration and Checkpoints Authority (ICA) / Singapore Customs
+    source_url: https://www.customs.gov.sg
+    en: "Road shipments between Singapore and Johor normally cross at the Woodlands or Tuas Checkpoint. The Malaysian import side (K1, duty and tax) still applies on arrival."
+    ms: "Penghantaran jalan raya antara Singapura dan Johor biasanya melalui Pusat Pemeriksaan Woodlands atau Tuas. Pihak import Malaysia (K1, duti dan cukai) masih terpakai apabila tiba."

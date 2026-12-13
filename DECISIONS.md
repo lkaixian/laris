@@ -117,3 +117,24 @@ Owner brief (2026-12-12), flag `JSSEZ_OPPORTUNITIES` (off unless `=1`). A buyer 
 **Decided against:** auto-attaching the business's buyer-profile link to the quote (not built, the owner can attach it), a Telegram alert to owners who did not link the bot, a public listing of postings.
 **Risks:** "delivered" means the mail provider accepted it, not that the buyer read it. Consent text is not lawyer-reviewed. Matching is by self-chosen categories, so a business can opt into everything.
 **Review:** categories list and the 11 Johor locations; whether to add a buyer-side verification beyond email.
+
+
+## D-30 Cross-border buying: guidance only, behind two switches
+Owner brief (2026-12-13). LARIS is a guidance and connection platform. It does not ship goods, is not a freight forwarder or customs agent, submits no customs declaration, does not classify goods and gives no legal or tax advice; the UI and docs say so. Two switches, both OFF unless `=1`: `JSSEZ_CROSSBORDER_GUIDE` (overseas suppliers, POs, import guide) and `JSSEZ_CROSSBORDER_SHIPPING` (directory, quotes, outcomes). No model decides any number, rate, classification, ranking or legal statement. Supplier fields live on `supplier_profiles`; `chain_docs` gains `currency`, `incoterm`, `incoterm_place`.
+**Risks:** foreign supplier POs are left out of the cash-flow forecast (they are not ringgit). **Review:** the Incoterm explainer text against the ICC source.
+
+## D-31 Legal and tax statements are rule cards (data), all TO VERIFY until a person checks them
+Every statement comes from `config/crossborder_rules.yaml`: authority, official source URL, text (en, ms), status VERIFIED (a person's initials and the date they read the source) or TO VERIFY, and a 180-day staleness note. They were drafted from general knowledge and none has been checked. Constants the code relies on (self-billed type 11, classification 034, generic TIN `EI00000000030`) are in the same file so a correction needs no code change.
+**Review:** every card, before anyone relies on it (docs/crossborder/RULES.md).
+
+## D-32 The self-billed e-invoice is built by LARIS and sent only on the owner's press
+Preview is free and sends nothing; submit is owner-only, throttled, once per order (unique index), and answers 409 `einvoice_off` while MyInvois is not connected. It uses the supplier's own tax ID, or the generic foreign-supplier TIN only when they gave none; an invalid tax ID blocks rather than being swapped. Proven against mocked MyInvois only.
+**Review:** document type and classification codes, and the foreign-currency fields, at the LHDN sandbox.
+
+## D-33 No pay-for-placement in the shipping directory
+The directory is platform-wide and edited only by the platform admin. A company cannot pay to be listed or ranked. If LARIS ever earns a referral fee from a company, its card says "LARIS may receive a fee" (`referral_fee`), and that flag is never read by any ranking code. "Verified by LARIS on <date>" is set only by the admin and is withdrawn when the company's licence claims change. Public applications go to an admin queue and never publish themselves; imports and approvals create paused, unverified companies.
+
+## D-34 Neutral ranking and fair reviews
+Ranking is fixed arithmetic (price, speed, reliability; min-max; earliest quote wins a tie) and shows its working. A quote with no transit time scores 0 on speed so omitting it never helps. Reliability and every public
+figure need 5 finished shipments from at least 3 different businesses, so one business cannot build or bury a record. Same-email-domain owners are excluded, the admin hides text but never a number, a company gets one
+public reply, and reviews show no date, business or person. Shipments are typed by owners: "recorded on LARIS" does not mean LARIS verified delivery.

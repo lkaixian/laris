@@ -511,3 +511,21 @@ Switches: `GET /api/jssez/flags` (public) returns `{chatcheck, verify, cohort, o
 | `GET /api/opportunities` | owner | matches with the public fields only; `unseen` count |
 | `POST /api/opportunities/{id}/seen`, `POST /api/opportunities/{id}/quote` | owner | quote returns `{enquiry_id}`, idempotent, 409 `post_ended` |
 | `GET /api/admin/opportunities`, `POST /api/admin/opportunities/{id}/remove` | platform admin (others get 404) | remove needs `{reason}`; audited |
+
+## Buying from overseas (`JSSEZ_CROSSBORDER_GUIDE`, `JSSEZ_CROSSBORDER_SHIPPING`; 404 when off)
+| Route | Who | Notes |
+|---|---|---|
+| `GET /api/incoterms/{term}`, `GET /api/chain/{id}/pdf` | read | Incoterm card (status TO VERIFY); bilingual PO PDF |
+| `PUT /api/chain/{id}/import-file`, `GET /api/chain/{id}/import-guide`, `GET /api/chain/{id}/declaration-pack` | manage_contacts + view_costs | typed rates only; 404 for a local supplier or another business |
+| `GET /api/chain/{id}/self-billed`, `POST /api/chain/{id}/self-billed/submit` | read / owner | submit 409 `einvoice_off` until MyInvois is connected |
+| `GET /api/crossborder/rules` | read | every rule card with status and source |
+| `GET /api/shipping/directory` | manage_contacts | active companies; `stats` is null below 5 shipments from 3 businesses |
+| `POST /api/chain/{id}/shipping-requests`, `GET /api/chain/{id}/shipping-requests` | manage_contacts + view_costs | at most 5 companies; 201 `{id, sent, not_sent}` |
+| `PUT /api/shipping-requests/{id}/fx` | same | `{currency, rate, on, source}`: MYR per 1 unit, typed by the owner |
+| `GET /api/shipping-requests/{id}/recommendation?price=&speed=&reliability=` | same | ranked quotes, "why", all-in landed cost apart; 422 `bad_weights` |
+| `POST /api/shipping-requests/{id}/choose` | same | `{quote_id}`; 409 `already_chosen`, 409 `quote_expired`; returns the company's contact |
+| `PUT\|GET /api/shipping-requests/{id}/outcome` | same | recorded once (409 `already_recorded`); optional rating and text |
+| `GET\|POST /api/public/shipping/quote/{token}` | public (hashed private link, 14 days) | one quote per link (409), no business name shown |
+| `GET\|POST /api/public/shipping/reply/{token}` | public (hashed private link, 60 days) | one public reply per review |
+| `POST /api/public/shipping/apply` | public | queued for the platform admin |
+| `/api/admin/shipping/...` (companies, verify, status, referral, applications, import, demo, reviews, `reviews/{id}/hide`) | platform admin (others get 404) | hiding review text never changes a number |

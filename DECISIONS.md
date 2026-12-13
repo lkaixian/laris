@@ -131,6 +131,24 @@ Owner brief (2026-12-12). `src/webpush.py` signs a VAPID ES256 token and encrypt
 **Risks:** the alert is sent when the event is recorded, not after its commit, so a later rollback of the same request could leave an alert for something that did not happen (rare: these events are the last step of their requests). Only Google, Mozilla, Apple and Windows push hosts are accepted, so a new push service needs a line in `src/webpush.py`. On iPhone it works only after Add to Home Screen (iOS 16.4+). The private key must not change, or every device must turn alerts on again.
 **Review:** whether staff should be able to opt out of enquiry alerts per type; adding a per-person quiet-hours window if people ask.
 
+## D-26 Customer import: customers only, every row checked again on the server, a 24 hour undo
+Owner brief (2026-12-12). `src/contact_import.py` reads CSV, XLSX and vCard (English and Malay headers), tidies phone numbers to +60 form and finds duplicates by phone, e-mail or exact name, against the book and inside the file. `POST /api/import/contacts` takes the rows back from the preview but re-checks every one and finds the duplicate itself, so a client cannot name another record. One transaction, one `contact_imports` row, and an undo within 24 hours that removes only what that import created (a customer that already has documents stays) and puts a changed field back only while it still holds the imported value.
+**Decided against:** importing suppliers (a supplier's number decides where its chat is routed and needs `edit_supplier_contacts`); a second review step before saving (the preview is that step); keeping the uploaded file (only the rows the owner confirms are stored).
+**Risks:** a spreadsheet cell that starts with `=` is stored as typed and made safe only on export (`safe()`); an XLSX is read to 2,000 rows by `tabular.py`, a CSV or vCard to 5,000, and the preview says when it stopped early.
+**Review:** whether staff should import at all, or only owners; a Malay-language review of the column names.
+
+## D-27 Missing-detail questions are on for new businesses only
+Owner brief (2026-12-12). A template recipe may list `ask_default`; `pricing.with_rules` turns it into `ask` only when `tenants.ask_defaults` is true. Migration 0031 gives every existing business false, so their quotes do not change; `db.create_tenant` gives new ones true. Shipped for catering (delivery date) and tailoring (size, window size) only: those are the recipes whose price or lead time cannot be set without the detail.
+**Decided against:** asking for details in every template (a fixed-price recipe has nothing to ask); a settings switch (not asked for; the column can be set by hand).
+**Risks:** the model must put the detail under the exact name in `attrs`; a customer who gave it in other words is asked once more.
+**Review:** which other recipes deserve a question once owners say what they get asked by phone.
+
+## D-28 The onboarding funnel counts businesses, never shows one
+Owner brief (2026-12-12). `src/funnel.py` reads seven milestones from records that exist (first user, first price rules, enquiry, sent quote, order, invoice, payment); only the price-rule time is new (`tenants.price_rules_first_at`, migration 0032, filled from the audit log). The platform admin sees how many businesses reached each step; a number under 5 shows as "<5" and the synthetic demo businesses are left out. The owner sees one "Next:" line on Home.
+**Decided against:** names, money or dates in the admin view; a score per business.
+**Risks:** a business that skips a step is counted at the later ones; a business that records everything by hand never shows an enquiry.
+**Review:** whether the admin wants step-to-step conversion once there are enough businesses for it not to identify anyone.
+
 ## D-30 Cross-border buying: guidance only, behind two switches
 Owner brief (2026-12-13). LARIS is a guidance and connection platform. It does not ship goods, is not a freight forwarder or customs agent, submits no customs declaration, does not classify goods and gives no legal or tax advice; the UI and docs say so. Two switches, both OFF unless `=1`: `JSSEZ_CROSSBORDER_GUIDE` (overseas suppliers, POs, import guide) and `JSSEZ_CROSSBORDER_SHIPPING` (directory, quotes, outcomes). No model decides any number, rate, classification, ranking or legal statement. Supplier fields live on `supplier_profiles`; `chain_docs` gains `currency`, `incoterm`, `incoterm_place`.
 **Risks:** foreign supplier POs are left out of the cash-flow forecast (they are not ringgit). **Review:** the Incoterm explainer text against the ICC source.

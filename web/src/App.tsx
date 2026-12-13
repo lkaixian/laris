@@ -67,6 +67,7 @@ const RevenueView = lazyNamed(() => import('./Revenue'), 'RevenueView')
 const ReceivablesView = lazyNamed(() => import('./Receivables'), 'ReceivablesView')
 const Approvals = lazyNamed(() => import('./Extras'), 'Approvals')
 const BranchesView = lazyNamed(() => import('./Extras'), 'BranchesView')
+const ContactImport = lazyNamed(() => import('./ContactImport'), 'ContactImport')
 const PriceImport = lazyNamed(() => import('./Extras'), 'PriceImport')
 const ReportSchedule = lazyNamed(() => import('./Extras'), 'ReportSchedule')
 const Workflow = lazyNamed(() => import('./Extras'), 'Workflow')
@@ -556,7 +557,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   product: { render: c => c.arg ? <ProductView id={c.arg} owner={c.owner} /> : <NotFound /> },
   contracts: { render: c => <ContractsView owner={c.owner} /> },
   contract: { render: c => c.arg ? <ContractDetail id={c.arg} owner={c.owner} /> : <NotFound /> },
-  contacts: { render: c => <ContactsView owner={can('view_costs')} arg={c.arg} /> },
+  contacts: { render: c => <><ContactsView owner={can('view_costs')} arg={c.arg} />{!c.arg && <ContactImport />}</> },
   contact: { render: c => c.arg ? <ContactDetail id={c.arg} owner={can('view_costs')} /> : <NotFound /> },
   ask: { render: () => <AskView owner={can('view_replies_prices')} /> },
   catalog: { render: c => <CatalogView me={c.me} owner={c.owner} id={c.arg} /> },

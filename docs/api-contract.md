@@ -459,6 +459,8 @@ No API change. `/manifest.webmanifest`, `/sw.js` (served `no-cache`).
 
 `POST /api/import/price-list/preview` (upload_documents; multipart `file`) -> `{rows, more}`; import with `POST /api/documents/manual`.
 
+Customer import (manage_contacts, customers only): `POST /api/import/contacts/preview` (multipart `file`: CSV, XLSX or vCard, 5 MB, 5,000 rows) -> `{rows[{n,name,phone,email,address,notes,errors,warnings,dup}], truncated, max_rows, counts}`; records nothing. `POST /api/import/contacts` `{rows, on_duplicate: skip|update|add}` (a row may carry its own `choice`) -> 201 `{id, added, updated, skipped}`, one transaction; every row is checked again on the server. `GET /api/import/contacts` -> last 5 imports with `can_undo`. `POST /api/import/contacts/{batch}/undo` (24 h) -> `{removed, kept, restored}`: customers that already have documents are kept; a changed field is put back only while it still holds the imported value.
+
 ## Setup wizard
 
 Web only (`#/setup`); uses `/api/settings` and `/api/contacts`.

@@ -3,7 +3,7 @@
 <p align="center">
 <a href="https://github.com/lkaixian/laris/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lkaixian/laris/actions/workflows/ci.yml/badge.svg"></a>
 <a href="https://github.com/lkaixian/laris/actions/workflows/desktop.yml"><img alt="Desktop build" src="https://github.com/lkaixian/laris/actions/workflows/desktop.yml/badge.svg"></a>
-<img alt="Tests" src="https://img.shields.io/badge/tests-1500%2B-2e9e5b">
+<img alt="Tests" src="https://img.shields.io/badge/tests-1800%2B-2e9e5b">
 <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue">
 <img alt="Python" src="https://img.shields.io/badge/python-3.13-3776ab?logo=python&logoColor=white">
 <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
@@ -35,7 +35,9 @@ LARIS lets a small made-to-order business quote from the chat apps it already us
 | **Your business, your rules** | Per-business home screen, public storefront page, custom loyalty rules and documents templates. No single ruleset. |
 | **Reach** | English, Bahasa Malaysia, Chinese and Tamil screens. Owner reports by email or chat. Calendar feed. API access for your other systems. |
 | **Safe by design** | Each business isolated inside the database (row-level security), roles and permissions, two-step sign-in, signed webhooks, PDPA tools: consent, export and erase, breach register. |
-| **Run it anywhere** | Docker Compose with daily backups and a Cloudflare tunnel, a public [status page](https://laris.larmkx.com/status) with 90-day history, and a native desktop client. |
+| **Buy overseas (guide only)** | Foreign supplier records, an import guide, landed-cost estimate, customs declaration worksheet, self-billed e-invoice (pressed by the user), a shipping directory with quote requests and neutral ranking. Off by default behind two flags. It is guidance, not a freight forwarder or customs agent, and every rule card is marked "not fully confirmed". See [`docs/crossborder/`](docs/crossborder/REPORT.md). |
+| **Every-user pack** | Encrypted off-site backups with a monthly restore drill, web push alerts, customer import from CSV, XLSX or vCard (with undo), ask-by-default pricing for new businesses, and an owner-only onboarding funnel. See [`docs/everyuser/`](docs/everyuser/REPORT.md). |
+| **Run it anywhere** | Docker Compose with daily backups (encrypted off-site copy and monthly restore drill, [`docs/backups.md`](docs/backups.md)) and a Cloudflare tunnel, a public [status page](https://laris.larmkx.com/status) with 90-day history, and a native desktop client. |
 
 ## Desktop app (beta)
 
@@ -43,7 +45,7 @@ A native Rust client (not a browser wrapper) for Windows and Linux, English and 
 
 ## Tests
 
-About **1,500 automated tests** run on every push in GitHub Actions: backend tests against a real PostgreSQL database in parallel groups, a row-level-security and roles check, the web tests and type check, and the desktop build. One box per area, sized by test count, one square per test:
+About **1,800 automated tests** (1,834 backend plus 38 web unit tests at the last full run) run on every push in GitHub Actions: backend tests against a real PostgreSQL database in parallel groups, a row-level-security and roles check, the web tests and type check, and the desktop build. One box per area, sized by test count, one square per test:
 
 ![Automated tests per area of the app: one box per area sized by test count, one square per test](docs/tests.svg)
 
@@ -104,7 +106,7 @@ A customer sends a text or a Manglish voice note. ILMU transcribes it and extrac
 - **Look and Home**: brand-green dark mode, glass skin with Reduce transparency and Lite visuals, reorderable Home, and a 3D-printing price engine (STL analysis, not yet wired into quotes).
 - **Owner control**: approval step, custom roles and permissions, activity log with filters (dates, person, module, action, words) and a CSV or PDF download of only the chosen entries, multi-business isolation with row-level security, sign-in with sessions and email invites, signed software licence.
 - **Privacy tools (PDPA)**: consent notice on first chat contact, bot commands `/privacy`, `/mydata` and `/forget`, per-person export and erase, breach register with deadline clocks, DPO contact, retention purge. Not reviewed by a lawyer.
-- **Help**: guided tour, Ctrl+K command palette, 17 help articles. An optional in-app AI guide is off by default and the owner opts in; it sees only a redacted question. A floating **Ask** button opens the Assistant on every page: it looks things up, and can move a job or skip a follow-up only after the person confirms (it never prices, approves, sends or deletes).
+- **Help**: guided tour, Ctrl+K command palette, 18 help articles. An optional in-app AI guide is off by default and the owner opts in; it sees only a redacted question. A floating **Ask** button opens the Assistant on every page: it looks things up, and can move a job or skip a follow-up only after the person confirms (it never prices, approves, sends or deletes).
 - **API access**: API keys (hash stored) for a read-only recipe list and a price check priced by the same rules engine, without costs or margins.
 
 ## Tech Stack
@@ -130,11 +132,14 @@ The full model and library list with licences is in `submission/SDC2026_SparkSur
 .
 ├── src/                  # FastAPI app, pricing, pipeline, ILMU, vision, channels
 ├── web/                  # React + Vite frontend
-├── db/                   # Schema, migrations, roles, synthetic seed
+├── db/                   # Schema, 32 numbered migrations, roles, synthetic seed
 ├── config/templates/     # Trade templates (YAML)
+├── config/crossborder_rules.yaml  # Import rule cards (12, all marked to verify)
+├── desktop/              # Native Rust desktop client
+├── .github/workflows/    # CI and desktop build
 ├── scripts/              # Channel setup, licence tools, checks
 ├── tests/                # pytest suite and PGlite schema/role checks
-├── docs/                 # PRD, user manual, deployment, API contract, roles, licensing, privacy runbook, build log
+├── docs/                 # PRD, user manual, deployment, API contract, roles, licensing, privacy runbook, backups, cross-border and every-user plans and reports, build log
 ├── knowledge/            # Research notes, sources, decisions
 ├── submission/           # Submission PDFs (Preliminary, Final report, Final tech declaration, Replit and RunPod proof of use)
 ├── .replit, replit.nix, run.sh   # Replit run and deploy configuration
@@ -185,6 +190,16 @@ uvicorn src.app:app --port 8000
 
 The app reads environment variables directly and does not load `.env`. Leave API keys unset for offline work.
 
+### Optional settings
+
+| Setting | Effect |
+|---|---|
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Turn on web push alerts. |
+| `BACKUP_REMOTE` and `BACKUP_AGE_RECIPIENT` (or a GPG or key-file option) | Send an encrypted copy of each backup off the machine. Steps are in [`docs/backups.md`](docs/backups.md). |
+| `JSSEZ_CROSSBORDER_GUIDE=1`, `JSSEZ_CROSSBORDER_SHIPPING=1` | Show the cross-border guide and the shipping directory. Both are off by default. |
+
+All names are in `.env.example`. Secrets come only from environment variables.
+
 ### Update or restore a Docker Compose install (for example the Raspberry Pi)
 
 ```bash
@@ -202,7 +217,7 @@ python -m pytest -q
 npm ci && node tests/schema_check.mjs && node tests/db_check.mjs && node tests/roles_check.mjs
 ```
 
-The suite has 1066 tests (and 9 web unit tests run by `npm test`). GitHub Actions runs them on every push as parallel jobs: the backend tests in four file groups (a-c, d-l, m-r, s-z) on PGlite, the same four groups again against a real Postgres 16 service (`backend-pg`), a `checks` job (schema, db and roles checks, pip-audit) and the web build. Each group has its own runner, so no single process holds every test (one run of all of them was killed for memory). The web job runs on Node 24 (it runs the TypeScript unit tests); the backend jobs stay on Node 20. CI has been read and was green on master at the last merge (PR #5).
+The backend suite has about 1,800 tests (1,834 passed, 2 skipped at the last full run; 38 web unit tests run by `npm test`). GitHub Actions runs them on every push as parallel jobs: the backend tests in four file groups (a-c, d-l, m-r, s-z) on PGlite, the same four groups again against a real Postgres 16 service (`backend-pg`), a `checks` job (schema, db and roles checks, pip-audit) and the web build. Each group has its own runner, so no single process holds every test (one run of all of them was killed for memory). The web job runs on Node 24 (it runs the TypeScript unit tests); the backend jobs stay on Node 20. The last full run was green apart from a GitGuardian scan that flags public RFC 8291 test vectors in the web push tests (false positive).
 
 ## Challenges & Learnings
 
@@ -234,6 +249,8 @@ The suite has 1066 tests (and 9 web unit tests run by `npm test`). GitHub Action
 - [x] Match raw-material enquiries (row 208)
 - [ ] Run the Manglish accuracy tools with a live ILMU key
 - [ ] Lawyer review of the privacy wording and DPO appointment
+- [ ] Customs-agent confirmation of the cross-border rule cards, then turn the flags on
+- [ ] Set `VAPID_*` and `BACKUP_*` on the deployment and run one restore drill there
 
 Owners, prerequisites and done-when for each item are in `docs/teammate-handoff.md`, Section 7.
 
@@ -241,15 +258,15 @@ Owners, prerequisites and done-when for each item are in `docs/teammate-handoff.
 
 | Name | Role | GitHub |
 |---|---|---|
-| Harrish Govind a/l Sethulingam | Team Leader | - |
-| Larm Kai Xian | Full-stack developer | [@lkaixian](https://github.com/lkaixian) |
+| Larm Kai Xian | Team Leader, Full-stack developer | [@lkaixian](https://github.com/lkaixian) |
 | Kevinraj Gaunder a/l Selvaraju | Researcher / Tester | - |
 | Teoh Yeong Boon | Store and quotation dataset synthesizer | - |
 | Muhammad Aqil bin Abdul Malik | Deck designer / Tester | - |
+| Kishen Naidu | Team member | - |
 
 ## History
 
-LARIS began as team SPARK SURGE's entry to SDC 2026 (Domain 2, SDG 8 target 8.3, Universiti Tun Hussein Onn Malaysia, team leader Harrish Govind a/l Sethulingam). It was first hosted on Replit, with catalog photos read on a RunPod GPU (`Qwen/Qwen2.5-VL-7B-Instruct` with vLLM).
+LARIS began as team SPARK SURGE's entry to SDC 2026 (Domain 2, SDG 8 target 8.3, Universiti Tun Hussein Onn Malaysia). It was first hosted on Replit, with catalog photos read on a RunPod GPU (`Qwen/Qwen2.5-VL-7B-Instruct` with vLLM).
 
 - [Slide deck (PDF)](submission/SDC2026_SparkSurge_SlideDeck.pdf) · [PPTX](submission/SDC2026_SparkSurge_SlideDeck.pptx) · [Final report](submission/SDC2026_SparkSurge_Final.pdf) · [Tech declaration](submission/SDC2026_SparkSurge_Final_TechDeclaration.pdf)
 - [Demo video](https://youtu.be/JVA05hTM_HU) · [backup](https://youtu.be/gE6c4qGsy24)

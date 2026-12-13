@@ -116,11 +116,11 @@ From the project README. `[TEAM]` confirm this is the team entering, and add who
 
 | Name | Role |
 |---|---|
-| Harrish Govind a/l Sethulingam | Team Leader |
-| Larm Kai Xian | Full-stack developer |
+| Larm Kai Xian | Team Leader, Full-stack developer |
 | Kevinraj Gaunder a/l Selvaraju | Researcher / Tester |
 | Teoh Yeong Boon | Store and quotation dataset synthesizer |
 | Muhammad Aqil bin Abdul Malik | Deck designer / Tester |
+| Kishen Naidu | Team member |
 
 ## AI and tools declaration
 Full list with licences: [`docs/tech-and-tools-declaration.md`](../tech-and-tools-declaration.md) (dated 22 Oct 2026).

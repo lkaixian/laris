@@ -85,7 +85,7 @@ def test_services_list_shape_and_states(env, monkeypatch):
     for k in ("TELEGRAM_BOT_TOKEN", "WHATSAPP_TOKEN", "ILMU_API_KEY", "MAILTRAP_API_TOKEN", "SCHEDULER"):
         monkeypatch.delenv(k, raising=False)
     sv = {s["key"]: s["state"] for s in get(env).json()["services"]}
-    assert set(sv) == {"database", "licence", "clock", "scheduler", "rag", "mcp", "ilmu", "vision", "ocr", "email", "telegram", "telegram_helper", "whatsapp"}
+    assert set(sv) == {"database", "licence", "clock", "scheduler", "rag", "mcp", "ilmu", "vision", "ocr", "email", "telegram", "telegram_helper", "whatsapp", "backups"}
     assert set(sv.values()) <= {"ok", "set", "warn", "down", "off"}
     assert sv["database"] in ("ok", "warn") and sv["ilmu"] == "off" and sv["whatsapp"] == "off" and sv["scheduler"] == "off" and sv["mcp"] == "off"
     monkeypatch.setenv("ILMU_API_KEY", "sekret-ilmu")

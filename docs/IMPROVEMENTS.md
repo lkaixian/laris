@@ -19,7 +19,8 @@ From three read-only audits on 2026-12-11. Static reading only; verify each item
 
 ## Reliability and performance
 - [x] Backup: write under a temporary name, then rename
-- [ ] Backup: delete old dumps and copy off the Pi (owner decision)
+- [x] Backup: delete old dumps (local and remote, newest 7 always kept) and copy off the Pi, encrypted (built: docs/backups.md; the owner still creates the bucket and key)
+- [x] Monthly restore drill from the off-site copy, shown on `/status` (`scripts/restore_drill.sh`; the first drill is the owner's step)
 - [x] Working restore instructions, rehearsed once (scratch database on the Pi, 76 tables)
 - [x] Log rotation, app healthcheck, `init` for the backup loop
 - [x] Memory limits (check the Pi has the memory cgroup) Limits set; still to check on the Pi that `docker info` shows no "No memory limit support" warning

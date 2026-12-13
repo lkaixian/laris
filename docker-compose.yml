@@ -55,24 +55,39 @@ services:
     ports:
       - "127.0.0.1:5000:5000"  # tunnel only: TRUST_PROXY trusts X-Forwarded-For, so no direct LAN access
 
-  # scripts/backup.sh every day into ./backups. Same disk, and old dumps are kept: copy them elsewhere and clear old ones yourself.
+  # scripts/backup.sh every day into ./backups, and, when BACKUP_REMOTE is set, an encrypted copy to your bucket (docs/backups.md). The monthly restore drill runs here too.
+  # Put the bucket settings and keys in ./backup-config (rclone.conf, backup.key) and the BACKUP_* lines in .env. Without BACKUP_REMOTE dumps stay on this disk and /status says so.
   backup:
     <<: *hardening
     mem_limit: ${BACKUP_MEM:-256m}
     cap_add: [DAC_OVERRIDE]  # runs as root and writes into ./backups, which belongs to the host user
     logging: *logging
-    image: postgres:16
+    build:
+      context: .
+      dockerfile: scripts/backup.Dockerfile
+    image: laris-backup:local
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_AGE_IDENTITY: /config/age-identity.txt
+      BACKUP_GPG_RECIPIENT: ${BACKUP_GPG_RECIPIENT:-}
+      BACKUP_KEY_FILE: /config/backup.key
+      BACKUP_KEEP_LOCAL_DAYS: ${BACKUP_KEEP_LOCAL_DAYS:-90}
+      BACKUP_KEEP_REMOTE_DAYS: ${BACKUP_KEEP_REMOTE_DAYS:-90}
+      RCLONE_CONFIG: /config/rclone.conf
     volumes:
       - ./backups:/backups
+      - ./backup-config:/config:ro
       - ./scripts/backup.sh:/backup.sh:ro
+      - ./scripts/restore_drill.sh:/restore_drill.sh:ro
     init: true  # so stop and restart do not wait for the sleeping loop
-    command: ["bash", "-c", "umask 077; while true; do if bash /backup.sh /backups; then sleep 86400; else echo backup failed; sleep 3600; fi; done"]
+    command: ["bash", "-c", "umask 077; while true; do if bash /backup.sh /backups; then bash /restore_drill.sh /backups --if-due || echo restore drill failed; sleep 86400; else echo backup failed; sleep 3600; fi; done"]
 
   # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
   tunnel:

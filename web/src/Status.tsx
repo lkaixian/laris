@@ -17,6 +17,21 @@ const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
   backup_stale: [
     { ms: 'Tiada sandaran pangkalan data dalam 36 jam lepas.', zh: '最近 36 小时内没有数据库备份。', ta: 'கடந்த 36 மணி நேரத்தில் தரவுத்தள காப்புப்பிரதி இல்லை.' },
     { ms: 'Semak bahawa perkhidmatan sandaran berjalan (docker compose logs backup).', zh: '请检查备份服务是否在运行（docker compose logs backup）。', ta: 'காப்புப்பிரதி சேவை இயங்குகிறதா எனச் சரிபார்க்கவும் (docker compose logs backup).' }],
+  backup_failed: [
+    { ms: 'Larian sandaran terakhir gagal.', zh: '最近一次备份运行失败。', ta: 'கடைசி காப்புப்பிரதி இயக்கம் தோல்வியடைந்தது.' },
+    { ms: 'Baca docker compose logs backup, kemudian lihat docs/backups.md.', zh: '查看 docker compose logs backup，然后参阅 docs/backups.md。', ta: 'docker compose logs backup ஐப் படித்து, பின்னர் docs/backups.md ஐப் பார்க்கவும்.' }],
+  backup_offsite_off: [
+    { ms: 'Sandaran kekal pada mesin ini sahaja.', zh: '备份只保存在这台机器上。', ta: 'காப்புப்பிரதிகள் இந்த இயந்திரத்தில் மட்டுமே இருக்கும்.' },
+    { ms: 'Tetapkan BACKUP_REMOTE dan kunci penyulitan untuk perkhidmatan sandaran (docs/backups.md).', zh: '为备份服务设置 BACKUP_REMOTE 和加密密钥（docs/backups.md）。', ta: 'காப்புப்பிரதி சேவைக்கு BACKUP_REMOTE மற்றும் குறியாக்கச் சாவியை அமைக்கவும் (docs/backups.md).' }],
+  backup_offsite_old: [
+    { ms: 'Sandaran luar tapak yang terbaharu lebih 26 jam lamanya.', zh: '最新的异地备份已超过 26 小时。', ta: 'தளத்திற்கு வெளியே உள்ள சமீபத்திய காப்புப்பிரதி 26 மணி நேரத்திற்கு மேல் பழையது.' },
+    { ms: 'Semak log perkhidmatan sandaran dan kelayakan baldi.', zh: '请检查备份服务日志和存储桶凭据。', ta: 'காப்புப்பிரதி சேவை பதிவுகளையும் பக்கெட் சான்றுகளையும் சரிபார்க்கவும்.' }],
+  restore_drill_failed: [
+    { ms: 'Latihan pemulihan terakhir gagal membina semula pangkalan data daripada salinan luar tapak.', zh: '最近一次恢复演练无法用异地备份重建数据库。', ta: 'கடைசி மீட்பு பயிற்சி தளத்திற்கு வெளியே உள்ள பிரதியிலிருந்து தரவுத்தளத்தை மீண்டும் உருவாக்க முடியவில்லை.' },
+    { ms: 'Jalankan scripts/restore_drill.sh secara manual dan baca outputnya (docs/backups.md).', zh: '手动运行 scripts/restore_drill.sh 并查看输出（docs/backups.md）。', ta: 'scripts/restore_drill.sh ஐ கைமுறையாக இயக்கி வெளியீட்டைப் படிக்கவும் (docs/backups.md).' }],
+  restore_drill_due: [
+    { ms: 'Latihan pemulihan bulanan tidak berjalan lebih 40 hari.', zh: '每月恢复演练已超过 40 天未运行。', ta: 'மாதாந்திர மீட்பு பயிற்சி 40 நாட்களுக்கு மேலாக இயங்கவில்லை.' },
+    { ms: 'Jalankan scripts/restore_drill.sh dan pastikan ia lulus.', zh: '运行 scripts/restore_drill.sh 并确认通过。', ta: 'scripts/restore_drill.sh ஐ இயக்கி அது வெற்றி பெறுகிறதா என்று பார்க்கவும்.' }],
   email_off: [
     { ms: 'E-mel dimatikan, jadi kod daftar, set semula kata laluan dan sebut harga tidak dapat dihantar melalui e-mel.', zh: '电子邮件已关闭，因此无法通过邮件发送注册验证码、密码重置和报价单。', ta: 'மின்னஞ்சல் அணைக்கப்பட்டுள்ளது, எனவே பதிவுக் குறியீடுகள், கடவுச்சொல் மீட்டமைப்புகள், விலைப்புள்ளிகளை மின்னஞ்சலில் அனுப்ப முடியாது.' },
     { ms: 'Tetapkan MAILTRAP_API_TOKEN dalam Secrets dan mulakan semula.', zh: '在 Secrets 中设置 MAILTRAP_API_TOKEN，然后重启。', ta: 'Secrets இல் MAILTRAP_API_TOKEN ஐ அமைத்து மீண்டும் தொடங்கவும்.' }],
@@ -114,6 +129,7 @@ const SVC: Record<string, Text> = {
   telegram: { en: 'Telegram bot', ms: 'Bot Telegram', zh: 'Telegram 机器人', ta: 'Telegram பாட்' },
   telegram_helper: { en: 'Telegram helper bot', ms: 'Bot pembantu Telegram', zh: 'Telegram 助手机器人', ta: 'Telegram உதவி பாட்' },
   whatsapp: { en: 'WhatsApp', ms: 'WhatsApp', zh: 'WhatsApp', ta: 'WhatsApp' },
+  backups: { en: 'Backups', ms: 'Sandaran', zh: '备份', ta: 'காப்புப்பிரதிகள்' },
 }
 const SVC_STATE: Record<SvcState, Text> = {
   ok: { en: 'Working', ms: 'Berfungsi', zh: '正常', ta: 'செயல்படுகிறது' },

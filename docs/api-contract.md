@@ -331,7 +331,7 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `POST /api/public/delivery/{token}/feedback {rating 1-5, comment?}` (409 `not_signed`; rate limited), `GET /api/feedback` (manage_contacts).
 - `POST/DELETE /api/settings/calendar-feed` (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).
 - `GET/POST /api/webhooks-out {url}`, `DELETE /api/webhooks-out/{id}` (owner). Body `{event, id, ref, at}`, header `X-Laris-Signature: sha256=<hex>`; the secret is returned once.
-- `GET /api/system/health` may report `backup_stale` when `BACKUP_DIR` is set.
+- `GET /api/system/health` may report, when `BACKUP_DIR` is set, `backup_stale` and `backup_failed` and `restore_drill_failed` (critical), and `backup_offsite_off`, `backup_offsite_old` and `restore_drill_due` (warn); its `services` list has a `backups` row (`ok`, `warn`, `down` or `off`). The public `/status` Backups card is amber for the warn states. Rules: `src/backup_state.py`, files: `docs/backups.md`.
 - `GET /status` (public HTML).
 - `POST /api/login` takes `code`; 401 `totp_required` / `bad_code`. `GET /api/me/2fa`, `POST /api/me/2fa/setup {password}`, `/enable {code}`, `/disable {password, code}`; `DELETE /api/users/{id}/2fa` (owner, not self).
 - `GET/PUT /api/settings/ip-allowlist {addresses}` (owner); signed-in requests and API / MCP key requests from elsewhere get 403 `ip_blocked`.

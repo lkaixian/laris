@@ -80,15 +80,16 @@ def due_on(cleared: date) -> date:
     return date(y, m, calendar.monthrange(y, m)[1])
 
 
-def _estimate(d: dict, f: dict | None, cur: str, mine: str) -> tuple[dict | None, list[str]]:
+def _estimate(d: dict, f: dict | None, cur: str, mine: str, freight_myr=None) -> tuple[dict | None, list[str]]:
+    """freight_myr: a quoted freight price already in ringgit; it replaces the typed freight amount."""
     f = f or {}
-    need_ = [k for k in ("duty_pct", "excise_pct", "sales_pct", "insurance_amount", "freight_amount") if f.get(k) is None]
+    need_ = [k for k in ("duty_pct", "excise_pct", "sales_pct", "insurance_amount", *([] if freight_myr is not None else ["freight_amount"])) if f.get(k) is None]
     if cur != mine and (f.get("fx_rate") is None or not f.get("fx_on") or not f.get("fx_source")):
         need_ += [k for k in ("fx_rate", "fx_on", "fx_source") if not f.get(k)]
     if need_:
         return None, need_
     qty = sum(Decimal(str(x["qty"])) for x in d["lines"])
-    est = landed_cost.estimate(goods=f["goods_amount"] if f.get("goods_amount") is not None else d["subtotal"] - d["discount"], insurance=f["insurance_amount"], freight=f["freight_amount"],
+    est = landed_cost.estimate(goods=f["goods_amount"] if f.get("goods_amount") is not None else d["subtotal"] - d["discount"], insurance=f["insurance_amount"], freight=0 if freight_myr is not None else f["freight_amount"], freight_myr=freight_myr or 0,
                                rate=f["fx_rate"] if cur != mine else 1, duty_pct=f["duty_pct"], excise_pct=f["excise_pct"], sales_pct=f["sales_pct"],
                                fees=f.get("fees_myr") or 0, delivery=f.get("delivery_myr") or 0, qty=qty)
     est["currency"], est["rate"], est["rate_on"], est["rate_source"] = mine, str(f["fx_rate"]) if cur != mine else "1", f.get("fx_on"), f.get("fx_source")

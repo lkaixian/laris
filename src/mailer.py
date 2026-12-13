@@ -141,6 +141,14 @@ def import_mail(what: str, when: str) -> tuple[str, str, str]:
                  "You got this email because this order has overseas terms in your LARIS.")
 
 
+def shipping_request_mail(url: str, origin: str, dest: str) -> tuple[str, str, str]:
+    """(subject, text, html) asking a shipping company for a quote. It names no business and no person: only the shipment and a private reply link."""
+    return _mail(f"Quote request: {origin} to {dest}", "Quote request", "Reply with one private link: no account needed.",
+                 [("p", f"A Malaysian business asks for a quote for a shipment from {origin} to {dest}, through the LARIS guidance platform."), ("button", "See the details and send your quote", url),
+                  ("note", "The link works for 14 days and takes one quote. LARIS is not a freight forwarder and does not book shipments; the business contacts you directly if it chooses you.")],
+                 "You got this email because your company is listed in the LARIS shipping directory. Reply to remove your listing.")
+
+
 def sst_mail(start, end, due, days_left: int) -> tuple[str, str, str]:
     """(subject, text, html) reminding the owner that the SST return for a taxable period is due. LARIS files nothing: the worksheet is prepared for MySST."""
     when = "is due today" if days_left == 0 else f"is due in {days_left} day{'s' if days_left != 1 else ''}"

@@ -18,12 +18,13 @@ def q(x) -> Decimal:
     return Decimal(str(x)).quantize(CENT, ROUND_HALF_UP)
 
 
-def estimate(*, goods, insurance=0, freight=0, rate=1, duty_pct=0, excise_pct=0, sales_pct=0, fees=0, delivery=0, qty=None) -> dict:
-    """Amounts of goods, insurance and freight are in the supplier's currency; rate is MYR per 1 unit of it. fees and delivery are already MYR."""
+def estimate(*, goods, insurance=0, freight=0, rate=1, duty_pct=0, excise_pct=0, sales_pct=0, fees=0, delivery=0, qty=None, freight_myr=0) -> dict:
+    """Amounts of goods, insurance and freight are in the supplier's currency; rate is MYR per 1 unit of it. fees, delivery and freight_myr (a quoted freight price) are already MYR."""
     rate = Decimal(str(rate))
     if rate <= 0:
         raise ValueError("rate must be above zero")
     g, i, f = (q(Decimal(str(x)) * rate) for x in (goods, insurance, freight))
+    f += q(freight_myr)  # a freight quote already in ringgit
     cif = g + i + f
     duty = q(cif * Decimal(str(duty_pct)) / 100)
     excise = q((cif + duty) * Decimal(str(excise_pct)) / 100)

@@ -43,17 +43,26 @@ const TK = [
   { icon: 'alerts', t: { en: 'Supplier price changed: quote flagged', ms: 'Harga pembekal berubah: sebut harga ditandakan', zh: '供应商涨价：相关报价已标出' } },
   { icon: 'ask', t: { en: 'Goods received: filament 4 kg', ms: 'Barang diterima: filamen 4 kg', zh: '已收货：耗材 4 公斤' } },
 ] satisfies { icon: IconName; t: Text }[]
+const TK2 = [  // the second row: different events, so the two rows never read as the same list
+  { icon: 'inbox', t: { en: 'New enquiry on Telegram: 200 name cards', ms: 'Pertanyaan baharu di Telegram: 200 kad nama', zh: 'Telegram 新询价：200 张名片' } },
+  { icon: 'revenue', t: { en: 'Quote sent in SGD · books kept in MYR', ms: 'Sebut harga dihantar dalam SGD · akaun dalam MYR', zh: '以新币报价 · 账目仍为马币' } },
+  { icon: 'clock', t: { en: 'Follow-up due: quote opened, no reply', ms: 'Susulan perlu: sebut harga dibuka, tiada balasan', zh: '待跟进：报价已打开，未回复' } },
+  { icon: 'check', t: { en: 'e-Invoice validated by MyInvois', ms: 'e-Invois disahkan oleh MyInvois', zh: '电子发票已通过 MyInvois 验证' } },
+  { icon: 'pipeline', t: { en: 'Job moved to “Ready to deliver”', ms: 'Kerja dipindah ke “Sedia dihantar”', zh: '工单移至“待送货”' } },
+  { icon: 'warn', t: { en: 'Stock low: acrylic 3 mm, 4 sheets left', ms: 'Stok rendah: akrilik 3 mm, tinggal 4 keping', zh: '库存偏低：3 毫米亚克力仅剩 4 张' } },
+  { icon: 'quote', t: { en: 'Purchase order sent to supplier', ms: 'Pesanan belian dihantar kepada pembekal', zh: '采购订单已发给供应商' } },
+  { icon: 'gauge', t: { en: 'Readiness score up: 72 to 81', ms: 'Skor kesediaan naik: 72 ke 81', zh: '准备度评分上升：72 到 81' } },
+] satisfies { icon: IconName; t: Text }[]
 export function Ticker() {
   // Two rows drifting opposite ways; each pill "arrives" in turn (its dot flashes), like events landing in the app. Pauses on hover.
-  const row = (k: string, list: typeof TK) => list.map((x, i) => (
+  const row = (k: string, list: { icon: IconName; t: Text }[]) => list.map((x, i) => (
     <li key={k + x.t.en} style={{ '--i': i } as CSSProperties} className="lp-pill flex shrink-0 items-center gap-2.5 rounded-full bg-white py-1.5 pl-1.5 pr-4 text-sm font-medium text-[#121417] shadow-[0_8px_20px_-12px_rgb(0_12_24/.6)]">
       <span className="grid size-7 place-items-center rounded-full bg-[#121417] text-white"><Icon name={x.icon} className="size-3.5" /></span>{t(x.t)}<span className="lp-pill-dot" />
     </li>))
-  const back = [...TK].reverse()
   return (
     <div aria-hidden="true" className="lp-ticker grid gap-3 overflow-hidden py-4">
       <ul className="lp-marquee flex w-max gap-3 pl-3">{row('a', TK)}{row('b', TK)}</ul>
-      <ul className="lp-marquee lp-marquee-rev flex w-max gap-3 pl-3">{row('c', back)}{row('d', back)}</ul>
+      <ul className="lp-marquee lp-marquee-rev flex w-max gap-3 pl-3">{row('c', TK2)}{row('d', TK2)}</ul>
     </div>
   )
 }

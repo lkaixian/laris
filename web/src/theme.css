@@ -227,6 +227,15 @@
   ::view-transition-old(auth-card) { animation: auth-out 200ms ease-in both; }
   ::view-transition-new(auth-card) { animation: auth-in 360ms var(--ease-tile) 90ms both; }
   html[data-auth-dir='back'] { --auth-out: 28px; --auth-in: -40px; }
+  /* Any other change of page (App.tsx sets data-page-move for the length of the view transition): the page area lifts away and the next one
+     rises into place; the header and menu stay where they are. Skipped under reduced motion. */
+  html[data-page-move] main { view-transition-name: page; }
+  html[data-page-move]::view-transition-old(root), html[data-page-move]::view-transition-new(root) { animation-duration: 180ms; }
+  ::view-transition-group(page) { animation-duration: 480ms; animation-timing-function: var(--ease-tile); }
+  ::view-transition-old(page) { animation: page-leave 200ms ease-in both; }
+  ::view-transition-new(page) { animation: page-come 480ms var(--ease-tile) 70ms both; }
+  @keyframes page-leave { to { opacity: 0; transform: translateY(-10px) scale(0.99); filter: blur(4px); } }
+  @keyframes page-come { from { opacity: 0; transform: translateY(18px) scale(0.985); filter: blur(6px); } }
   @keyframes auth-out { to { opacity: 0; transform: translateX(var(--auth-out, -28px)) scale(0.98); } }
   @keyframes auth-in { from { opacity: 0; transform: translateX(var(--auth-in, 40px)) scale(0.98); } }
   /* Ask Laris. The panel grows out of its button and stays mounted, so reopening is instant and the conversation is kept; closed, it is

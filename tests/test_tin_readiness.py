@@ -81,9 +81,12 @@ def test_the_buyer_profile_says_verified_only_when_true(env):
     e = env
     fill(e)
     token = e.c.post("/api/settings/buyer-link", headers=e.O).json()["path"].rsplit("/", 1)[-1]
-    assert e.c.get(f"/api/public/profile/{token}").json()["tin_verified_on"] is None
+    tin = lambda: {i["key"]: i for g in e.c.get(f"/api/public/passport/{token}").json()["groups"] for i in g["items"]}  # noqa: E731
+    assert tin()["tin_check"]["label"] == "not_provided" and tin()["ssm"]["label"] == "self_declared"
     check(e, env_="sandbox")
-    assert e.c.get(f"/api/public/profile/{token}").json()["tin_verified_on"] is None
+    assert tin()["tin_check"]["label"] == "not_provided"
     check(e)
-    j = e.c.get(f"/api/public/profile/{token}").json()
-    assert j["tin_verified_on"] and TIN not in str(j) and BRN not in str(j)
+    j = e.c.get(f"/api/public/passport/{token}").json()
+    t = tin()
+    assert t["tin_check"]["label"] == "verified" and t["tin_check"]["data"]["by"] == "LHDN MyInvois" and t["ssm"]["label"] == "verified"
+    assert TIN not in str(j)  # the tax number never leaves; the SSM number is shown on purpose

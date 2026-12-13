@@ -24,7 +24,7 @@ const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
     { ms: 'Sandaran kekal pada mesin ini sahaja.', zh: '备份只保存在这台机器上。', ta: 'காப்புப்பிரதிகள் இந்த இயந்திரத்தில் மட்டுமே இருக்கும்.' },
     { ms: 'Tetapkan BACKUP_REMOTE dan kunci penyulitan untuk perkhidmatan sandaran (docs/backups.md).', zh: '为备份服务设置 BACKUP_REMOTE 和加密密钥（docs/backups.md）。', ta: 'காப்புப்பிரதி சேவைக்கு BACKUP_REMOTE மற்றும் குறியாக்கச் சாவியை அமைக்கவும் (docs/backups.md).' }],
   backup_offsite_old: [
-    { ms: 'Sandaran luar tapak yang terbaharu lebih 26 jam lamanya.', zh: '最新的异地备份已超过 26 小时。', ta: 'தளத்திற்கு வெளியே உள்ள சமீபத்திய காப்புப்பிரதி 26 மணி நேரத்திற்கு மேல் பழையது.' },
+    { ms: 'Sandaran luar tapak yang terbaharu lebih 30 jam lamanya.', zh: '最新的异地备份已超过 30 小时。', ta: 'தளத்திற்கு வெளியே உள்ள சமீபத்திய காப்புப்பிரதி 30 மணி நேரத்திற்கு மேல் பழையது.' },
     { ms: 'Semak log perkhidmatan sandaran dan kelayakan baldi.', zh: '请检查备份服务日志和存储桶凭据。', ta: 'காப்புப்பிரதி சேவை பதிவுகளையும் பக்கெட் சான்றுகளையும் சரிபார்க்கவும்.' }],
   restore_drill_failed: [
     { ms: 'Latihan pemulihan terakhir gagal membina semula pangkalan data daripada salinan luar tapak.', zh: '最近一次恢复演练无法用异地备份重建数据库。', ta: 'கடைசி மீட்பு பயிற்சி தளத்திற்கு வெளியே உள்ள பிரதியிலிருந்து தரவுத்தளத்தை மீண்டும் உருவாக்க முடியவில்லை.' },

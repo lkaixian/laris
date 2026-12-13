@@ -135,6 +135,12 @@ def permit_mail(name: str, expires_on, days_left: int) -> tuple[str, str, str]:
                  "You got this email because this licence or permit is listed in your LARIS settings.")
 
 
+def import_mail(what: str, when: str) -> tuple[str, str, str]:
+    """(subject, text, html) for an overseas order: a document or deadline that needs the owner. LARIS files and ships nothing."""
+    return _mail(what, what, when, [("p", f"{what}. {when}"), ("p", "Open the order in LARIS and its \"What to declare and pay\" guide. This is guidance, not legal or tax advice.")],
+                 "You got this email because this order has overseas terms in your LARIS.")
+
+
 def sst_mail(start, end, due, days_left: int) -> tuple[str, str, str]:
     """(subject, text, html) reminding the owner that the SST return for a taxable period is due. LARIS files nothing: the worksheet is prepared for MySST."""
     when = "is due today" if days_left == 0 else f"is due in {days_left} day{'s' if days_left != 1 else ''}"

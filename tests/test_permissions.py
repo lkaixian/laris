@@ -81,6 +81,8 @@ REQ = {
     ("POST", "/api/chain/{doc_id}/convert"): {"json": {"to": "so"}},
     ("POST", "/api/chain/{doc_id}/receive"): {"json": {"lines": [{"no": 1, "qty": 1}]}},
     ("POST", "/api/jobs/{job_id}/credit-notes"): {"json": {"amount": "10.00", "reason": "test"}},
+    ("PUT", "/api/chain/{doc_id}/import-file"): {"json": {"asked_docs": True}},
+    ("POST", "/api/chain/{doc_id}/self-billed/submit"): {},
     ("POST", "/api/chain/{doc_id}/transition"): {"json": {"to": "cancelled", "reason": "x"}},
     ("POST", "/api/chain/buy/compare"): {"json": {"quotes": [{"supplier": "A", "total": 1}, {"supplier": "B", "total": 2}]}},
     ("POST", "/api/chain/buy/margin"): {"json": {"sell_total": 2, "cost_total": 1}},
@@ -277,6 +279,7 @@ def write_routes():
 def test_every_write_route_refuses_a_role_with_no_permissions(env, monkeypatch):
     e = env
     monkeypatch.setenv("JSSEZ_OPPORTUNITIES", "1")  # a module that is off answers 404 before any role check
+    monkeypatch.setenv("JSSEZ_CROSSBORDER_GUIDE", "1")
     who = member(e, role(e, "Nothing", []))
     seen, bad = 0, []
     for m, path in write_routes():

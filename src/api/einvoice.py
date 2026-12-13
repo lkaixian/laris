@@ -183,15 +183,15 @@ def preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
                        "environment": "production" if _settings(ctx.conn, ctx.tenant_id)["production"] else "sandbox"})
 
 
-def _send(ctx: Ctx, request: Request, *, kind: str, doc_no: str, doc: dict, deal_doc_id=None, period=None, covers=None) -> dict:
+def _send(ctx: Ctx, request: Request, *, kind: str, doc_no: str, doc: dict, deal_doc_id=None, period=None, covers=None, import_file_id=None) -> dict:
     """Reserve the submission row, send it, and record LHDN's answer. A transport failure raises (the row is rolled back, so it can be retried)."""
     cfg = _settings(ctx.conn, ctx.tenant_id)
     client = _client(request, cfg["production"])
     packed = mi.pack(doc)
     try:
-        row = ctx.conn.execute("""insert into einvoice_submissions(tenant_id, deal_doc_id, kind, doc_no, period, covers, status, document_hash, document, production, created_by)
-                                  values (%s,%s,%s,%s,%s,%s,'submitted',%s,%s,%s,%s) returning *""",
-                               (ctx.tenant_id, deal_doc_id, kind, doc_no, period, Jsonb(covers or []), packed["documentHash"], Jsonb(doc), cfg["production"], ctx.user_id)).fetchone()
+        row = ctx.conn.execute("""insert into einvoice_submissions(tenant_id, deal_doc_id, kind, doc_no, period, covers, status, document_hash, document, production, created_by, import_file_id)
+                                  values (%s,%s,%s,%s,%s,%s,'submitted',%s,%s,%s,%s,%s) returning *""",
+                               (ctx.tenant_id, deal_doc_id, kind, doc_no, period, Jsonb(covers or []), packed["documentHash"], Jsonb(doc), cfg["production"], ctx.user_id, import_file_id)).fetchone()
     except psycopg.errors.UniqueViolation:
         raise ApiError(409, "already_submitted", "this document has already been sent to LHDN") from None
     try:

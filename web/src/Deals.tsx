@@ -9,6 +9,7 @@ import { DataTable } from './kit'
 import { useToast } from './Toast'
 import { BuyLane } from './BuyLane'
 import { PoTerms } from './Overseas'
+import { ImportGuide } from './ImportGuide'
 import { useFlags } from './flags'
 import { docName, say, useSector } from './sectorPacks'
 import type { DocKind, SectorPack } from './sectorPacks'
@@ -175,6 +176,7 @@ function Pipeline({ trail, current, pack }: { trail: CDoc[]; current: string; pa
 
 function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPack; owner: boolean; onChanged: () => void }) {
   const s = useFetch<Detail>(`/chain/${id}`)
+  const flags = useFlags()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const d = s.data
@@ -228,7 +230,8 @@ function DealDetail({ id, pack, owner, onChanged }: { id: string; pack: SectorPa
               <button className="btn btn-danger" disabled={busy || !reason.trim()}>Confirm {asking}</button>
               <button type="button" className="btn btn-quiet" onClick={() => setAsking(undefined)}>Cancel</button></form>}
           </section>
-          <section aria-label={t(A.history)} className="card">
+          {d.kind === 'spo' && flags.crossborder_guide && <ImportGuide id={id} owner={owner} />}
+          <section aria-label={t(A.history)} className="card mt-4">
             <h2 className="mb-2 text-lg font-semibold">History</h2>
             <ul className="grid gap-1 text-sm">{d.history.map((h, i) => <li key={i}><span className="text-muted">{new Date(h.at).toLocaleString()}</span> {h.event}</li>)}</ul>
           </section>

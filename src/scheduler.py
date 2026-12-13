@@ -4,6 +4,8 @@ import logging
 import os
 from datetime import datetime, time, timedelta
 
+from psycopg.types.json import Jsonb
+
 from . import cloud, db, mailer, pipeline, snapshots
 from . import license as lic
 from .templates import load_template
@@ -136,13 +138,43 @@ def remind_permits(c, tid) -> int:
     owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
     sent = 0
     for p in permit_rows(c, tid):
-        due = min((d for d in PERMIT_DAYS if p["days_left"] <= d), default=None)
+        due = None if p["days_left"] is None else min((d for d in PERMIT_DAYS if p["days_left"] <= d), default=None)  # no expiry, nothing to remind
         if due is None or (p["reminded_at_days"] is not None and p["reminded_at_days"] <= due):
             continue
         ok = sum(bool(send_mail(o["email"], *mailer.permit_mail(p["name"], p["expires_on"], p["days_left"]), category="permit_reminder")) for o in owners)
         if ok:
             c.execute("update permits set reminded_at_days=%s where id=%s", (due, p["id"]))
         sent += ok
+    return sent
+
+
+def remind_imports(c, tid) -> int:
+    """Overseas orders (switch CROSSBORDER_GUIDE): email the owners once each when the Form E is still missing 7 days before the estimated ship date, when the
+    self-billed e-invoice is due within 7 days, and 3 days before the estimated arrival. Each is recorded in import_files.reminded so it is sent once."""
+    from . import flags
+    if not flags.on("CROSSBORDER_GUIDE") or lic.status(c, tid)["read_only"]:
+        return 0
+    from .api.import_guide import due_on
+    today = pipeline.today_my()
+    owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
+    sent = 0
+    for f in c.execute("""select f.id, f.reminded, f.form_e_received_on, f.est_ship_on, f.est_arrival_on, f.cleared_on, f.k1_ref, d.status, d.doc_no, sp.country,
+                                 exists (select 1 from einvoice_submissions e where e.import_file_id=f.id and e.status in ('submitted','valid')) as billed
+                          from import_files f join chain_docs d on d.id=f.po_id left join supplier_profiles sp on sp.supplier_id=d.party_id where f.tenant_id=%s and d.status not in ('cancelled','void')""", (tid,)).fetchall():
+        due = []
+        if f["country"] == "CN":  # ACFTA Form E
+            if f["form_e_received_on"] is None and f["est_ship_on"] and 0 <= (f["est_ship_on"] - today).days <= 7:
+                due.append(("form_e", str(f["est_ship_on"]), f"{f['doc_no']}: the Form E has not arrived", f"The goods are due to ship on {f['est_ship_on']}. Ask the supplier for the Form E now."))
+        if f["cleared_on"] and not f["billed"] and (due_on(f["cleared_on"]) - today).days <= 7:
+            due.append(("self_billed", str(f["cleared_on"]), f"{f['doc_no']}: self-billed e-invoice due {due_on(f['cleared_on'])}", "Check it in the order's import guide and press send if it is right."))
+        if f["est_arrival_on"] and not f["k1_ref"] and not f["cleared_on"] and 0 <= (f["est_arrival_on"] - today).days <= 3:
+            due.append(("arrival", str(f["est_arrival_on"]), f"{f['doc_no']}: expected to arrive {f['est_arrival_on']}", "Make sure the customs declaration is ready."))
+        for key, mark, what, when in due:
+            if f["reminded"].get(key) == mark:  # sent once per date: a corrected date earns a new reminder
+                continue
+            if sum(bool(send_mail(o["email"], *mailer.import_mail(what, when), category="import_reminder")) for o in owners):
+                c.execute("update import_files set reminded = reminded || %s where id=%s", (Jsonb({key: mark}), f["id"]))
+                sent += 1
     return sent
 
 
@@ -306,7 +338,7 @@ def _run() -> dict:
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
                           ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
-                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, remind_sst, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
+                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, remind_imports, remind_sst, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     n = step(c)

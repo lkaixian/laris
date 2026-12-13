@@ -295,6 +295,7 @@ def cashflow(ctx: Ctx = Depends(read_ctx)):
     # supplier orders not yet received
     money_out = [(x["expected_on"], x["total"]) for x in c.execute("""
         select expected_on, total from chain_docs s where tenant_id=%s and kind='spo' and status not in ('cancelled')
+        and (s.currency is null or s.currency = (select currency from tenants where id = s.tenant_id))  -- an order in another currency is not business-currency cash
         and not exists (select 1 from chain_docs g where g.parent_id = s.id and g.kind='grn' and g.status <> 'cancelled')""", (t,)).fetchall()]
     spent = c.execute("select coalesce(sum(amount), 0) as a from expenses where tenant_id=%s and voided_at is null and spent_on > %s", (t, today - timedelta(days=91))).fetchone()["a"]
     weekly = (spent / 13).quantize(Decimal("0.01"))  # ponytail: the last 13 weeks' average, no seasonality

@@ -130,3 +130,23 @@ Owner brief (2026-12-12). `src/webpush.py` signs a VAPID ES256 token and encrypt
 **Decided against:** quiet hours (the app has no such setting, so adding one only for alerts would be a second rule to explain), a push library dependency, storing the full User-Agent (a short label only), sending from the browser's own endpoint list without a host check.
 **Risks:** the alert is sent when the event is recorded, not after its commit, so a later rollback of the same request could leave an alert for something that did not happen (rare: these events are the last step of their requests). Only Google, Mozilla, Apple and Windows push hosts are accepted, so a new push service needs a line in `src/webpush.py`. On iPhone it works only after Add to Home Screen (iOS 16.4+). The private key must not change, or every device must turn alerts on again.
 **Review:** whether staff should be able to opt out of enquiry alerts per type; adding a per-person quiet-hours window if people ask.
+
+## D-30 Cross-border buying: guidance only, behind two switches
+Owner brief (2026-12-13). LARIS is a guidance and connection platform. It does not ship goods, is not a freight forwarder or customs agent, submits no customs declaration, does not classify goods and gives no legal or tax advice; the UI and docs say so. Two switches, both OFF unless `=1`: `JSSEZ_CROSSBORDER_GUIDE` (overseas suppliers, POs, import guide) and `JSSEZ_CROSSBORDER_SHIPPING` (directory, quotes, outcomes). No model decides any number, rate, classification, ranking or legal statement. Supplier fields live on `supplier_profiles`; `chain_docs` gains `currency`, `incoterm`, `incoterm_place`.
+**Risks:** foreign supplier POs are left out of the cash-flow forecast (they are not ringgit). **Review:** the Incoterm explainer text against the ICC source.
+
+## D-31 Legal and tax statements are rule cards (data), all TO VERIFY until a person checks them
+Every statement comes from `config/crossborder_rules.yaml`: authority, official source URL, text (en, ms), status VERIFIED (a person's initials and the date they read the source) or TO VERIFY, and a 180-day staleness note. They were drafted from general knowledge and none has been checked. Constants the code relies on (self-billed type 11, classification 034, generic TIN `EI00000000030`) are in the same file so a correction needs no code change.
+**Review:** every card, before anyone relies on it (docs/crossborder/RULES.md).
+
+## D-32 The self-billed e-invoice is built by LARIS and sent only on the owner's press
+Preview is free and sends nothing; submit is owner-only, throttled, once per order (unique index), and answers 409 `einvoice_off` while MyInvois is not connected. It uses the supplier's own tax ID, or the generic foreign-supplier TIN only when they gave none; an invalid tax ID blocks rather than being swapped. Proven against mocked MyInvois only.
+**Review:** document type and classification codes, and the foreign-currency fields, at the LHDN sandbox.
+
+## D-33 No pay-for-placement in the shipping directory
+The directory is platform-wide and edited only by the platform admin. A company cannot pay to be listed or ranked. If LARIS ever earns a referral fee from a company, its card says "LARIS may receive a fee" (`referral_fee`), and that flag is never read by any ranking code. "Verified by LARIS on <date>" is set only by the admin and is withdrawn when the company's licence claims change. Public applications go to an admin queue and never publish themselves; imports and approvals create paused, unverified companies.
+
+## D-34 Neutral ranking and fair reviews
+Ranking is fixed arithmetic (price, speed, reliability; min-max; earliest quote wins a tie) and shows its working. A quote with no transit time scores 0 on speed so omitting it never helps. Reliability and every public
+figure need 5 finished shipments from at least 3 different businesses, so one business cannot build or bury a record. Same-email-domain owners are excluded, the admin hides text but never a number, a company gets one
+public reply, and reviews show no date, business or person. Shipments are typed by owners: "recorded on LARIS" does not mean LARIS verified delivery.

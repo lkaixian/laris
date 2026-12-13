@@ -17,6 +17,12 @@ from test_roles import member, role
 OPEN = {
     ("POST", "/api/admin/cohorts"), ("POST", "/api/admin/cohorts/demo"), ("POST", "/api/admin/cohorts/{cid}/join-code"), ("POST", "/api/admin/cohorts/{cid}/partner-invites"),  # platform admin only: 404 for everyone else, tests/test_cohorts.py
     ("POST", "/api/admin/opportunities/{pid}/remove"),  # platform admin only: 404 for everyone else, tests/test_opportunities.py
+    ("POST", "/api/admin/shipping/companies"), ("PUT", "/api/admin/shipping/companies/{cid}"), ("POST", "/api/admin/shipping/companies/{cid}/verify"),
+    ("POST", "/api/admin/shipping/companies/{cid}/status"), ("POST", "/api/admin/shipping/companies/{cid}/referral"), ("POST", "/api/admin/shipping/applications/{aid}/decide"),
+    ("POST", "/api/admin/shipping/import"), ("POST", "/api/admin/shipping/demo"),  # platform admin only: 404 for everyone else, tests/test_shipping_directory.py
+    ("POST", "/api/admin/shipping/reviews/{vid}/hide"), ("POST", "/api/public/shipping/reply/{token}"),  # admin only (404) / a company's own reply link: tests/test_shipping_outcomes.py
+    ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
+    ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
     ("POST", "/api/partner/login"), ("POST", "/api/partner/logout"), ("POST", "/api/partner/invite/preview"), ("POST", "/api/partner/invite/accept"),  # a partner's own token, no business role: tests/test_cohorts.py
     ("POST", "/api/login"), ("POST", "/api/logout"),
@@ -82,6 +88,12 @@ REQ = {
     ("POST", "/api/chain/{doc_id}/convert"): {"json": {"to": "so"}},
     ("POST", "/api/chain/{doc_id}/receive"): {"json": {"lines": [{"no": 1, "qty": 1}]}},
     ("POST", "/api/jobs/{job_id}/credit-notes"): {"json": {"amount": "10.00", "reason": "test"}},
+    ("PUT", "/api/chain/{doc_id}/import-file"): {"json": {"asked_docs": True}},
+    ("POST", "/api/chain/{doc_id}/shipping-requests"): {"json": {"service": "sea_lcl", "origin": "Shenzhen", "destination": "Pasir Gudang", "weight_kg": "10", "cbm": "1", "packages": 1, "goods_description": "LED strips", "ready_on": "2030-01-01", "company_ids": [ID]}},
+    ("PUT", "/api/shipping-requests/{rid}/fx"): {"json": {"currency": "CNY", "rate": "0.62", "on": "2026-12-13", "source": "typed"}},
+    ("PUT", "/api/shipping-requests/{rid}/outcome"): {"json": {"ship_on": "2026-01-01", "delivered_on": "2026-01-02", "total_paid": "10", "currency": "MYR"}},
+    ("POST", "/api/shipping-requests/{rid}/choose"): {"json": {"quote_id": ID}},
+    ("POST", "/api/chain/{doc_id}/self-billed/submit"): {},
     ("POST", "/api/chain/{doc_id}/transition"): {"json": {"to": "cancelled", "reason": "x"}},
     ("POST", "/api/chain/buy/compare"): {"json": {"quotes": [{"supplier": "A", "total": 1}, {"supplier": "B", "total": 2}]}},
     ("POST", "/api/chain/buy/margin"): {"json": {"sell_total": 2, "cost_total": 1}},
@@ -201,6 +213,10 @@ REQ = {
     ("PUT", "/api/settings/ip-allowlist"): {"json": {"addresses": []}},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
+    ("POST", "/api/permits/{permit_id}/file"): {"files": {"file": ("a.png", b"x", "image/png")}},
+    ("DELETE", "/api/permits/{permit_id}/file"): {},
+    ("PUT", "/api/settings/target-sectors"): {"json": {"sectors": []}},
+    ("PUT", "/api/readiness/packs/{pack_id}/{check_key}"): {"json": {"answer": True}},
     ("POST", "/api/insights/readiness/snapshot"): {},
     ("POST", "/api/einvoice/verify/self"): {},
     ("PUT", "/api/gov/sst"): {"json": {"parity": 1}},
@@ -278,6 +294,8 @@ def write_routes():
 def test_every_write_route_refuses_a_role_with_no_permissions(env, monkeypatch):
     e = env
     monkeypatch.setenv("JSSEZ_OPPORTUNITIES", "1")  # a module that is off answers 404 before any role check
+    monkeypatch.setenv("JSSEZ_CROSSBORDER_GUIDE", "1")
+    monkeypatch.setenv("JSSEZ_CROSSBORDER_SHIPPING", "1")
     who = member(e, role(e, "Nothing", []))
     seen, bad = 0, []
     for m, path in write_routes():

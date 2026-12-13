@@ -1,5 +1,6 @@
 // Remakes web/public/shots/*.webp, the "real screen, sample data" pictures on the homepage, with one recipe so every picture has the same scale:
-// the app 1440 wide, the main panel cropped at its full width from the top of the page title (or the named section), 16:10, saved 960x600 WebP.
+// the app in a 1440x900 window (the backdrop looks as it does on a real screen), the page panel cropped with the same 24 px margin on the left, right
+// and above the page title (or the named section), 16:10, saved 960x600 WebP. Banners above the page are hidden.
 // Run against a local server with the synthetic demo data (DEMO_MODE=1 JSSEZ_OPPORTUNITIES=1, db/johor_demo.sql):  NODE_PATH=$(npm root -g) node scripts/landing_shots.cjs http://localhost:8055
 // Needs Playwright with Chromium installed globally (not a project dependency).
 const { chromium } = require('playwright')
@@ -16,10 +17,10 @@ const SHOTS = {
 }
 ;(async () => {
   const b = await chromium.launch()
-  const p = await b.newPage({ viewport: { width: 1440, height: 1600 } })  // tall, so the 16:10 crop never runs past the window
+  const p = await b.newPage({ viewport: { width: 1440, height: 900 } })
   await p.goto(base + '/#/home', { waitUntil: 'networkidle' })
   // no floating helper, banners or toasts in the pictures
-  const hide = '.bot,.lp-toast,[role="status"]{visibility:hidden!important}'
+  const hide = '.bot,.lp-toast,.toast,[role="status"]{visibility:hidden!important} #main[data-shell]>:not(.glass-stage){display:none!important} header.glass-pane{visibility:hidden!important}'
   for (const [name, [route, start, click]] of Object.entries(SHOTS)) {
     const list = click && p.waitForResponse(r => /\/api\/tracker(\?|$)/.test(r.url()))
     await p.goto(base + '/#/' + route, { waitUntil: 'networkidle' })
@@ -32,13 +33,13 @@ const SHOTS = {
     await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(2500)  // page transitions finish
     const top = start ? p.locator(start).first() : p.locator('#main h1').first()
     await top.scrollIntoViewIfNeeded()
-    const y0 = await top.evaluate(e => { const r = e.getBoundingClientRect(); window.scrollBy(0, r.top - 120); return 0 })
+    const y0 = await top.evaluate(e => { const r = e.getBoundingClientRect(); window.scrollBy(0, r.top - 90); return 0 })
     await p.waitForTimeout(600)
     const clip = await p.evaluate(sel => {
-      const m = document.getElementById('main').getBoundingClientRect()
+      const G = 24, m = (document.querySelector('#main .glass-stage') || document.getElementById('main')).getBoundingClientRect()
       const t = (sel ? document.querySelector(sel) : document.querySelector('#main h1')).getBoundingClientRect()
-      const y = Math.max(m.top, t.top - 28), w = m.width
-      return { x: m.left, y, width: w, height: Math.round(w * 0.625) }
+      const w = m.width + 2 * G
+      return { x: m.left - G, y: Math.max(0, t.top - G), width: w, height: Math.round(w * 0.625) }
     }, start && start.split(',')[0].replace(/:text-is\("[^"]*"\)/, '')).catch(() => null)
     const png = await p.screenshot({ clip: clip ?? { x: 258, y: 99, width: 1165, height: 728 } })
     const webp = await p.evaluate(async b64 => {

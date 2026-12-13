@@ -177,20 +177,42 @@ def test_readiness_is_worked_out_by_fixed_rules_and_is_owner_only(env):
     assert "readiness_open" not in e.c.get("/api/dashboard", headers=e.S).json()
 
 
-def test_buyer_profile_link_is_owner_made_revocable_and_shows_no_money_or_customers(env):
+def _items(v):
+    return {i["key"]: i for g in v["groups"] for i in g["items"]}
+
+
+def test_passport_link_is_owner_made_revocable_and_shows_no_money_customers_or_contacts(env):
     e = env
     err(e.c.post("/api/settings/buyer-link", headers=e.S), 403, "owner_only")
+    err(e.c.get("/api/settings/passport/preview", headers=e.S), 403, "owner_only")
     assert e.c.put("/api/settings/buyer-link/about", json={"about": "Laser cutting and signage"}, headers=e.O).status_code == 200
-    path = e.c.post("/api/settings/buyer-link", headers=e.O).json()["path"]
-    tok = path.split("/#/p/")[1]
-    v = e.c.get(f"/api/public/profile/{tok}").json()
-    assert v["about"] == "Laser cutting and signage" and v["currencies"] == ["MYR"]
-    assert set(v) == {"business", "about", "categories", "city", "johor", "sst_no", "einvoice_ready", "tin_verified_on", "median_minutes", "quotes",
-                      "on_time", "dated", "days", "currencies", "email", "phone"}
-    assert e.sql("select token_hash from buyer_links")[0]["token_hash"] != tok
-    err(e.c.get("/api/public/profile/nope"), 404, "not_found")
+    made = e.c.post("/api/settings/buyer-link", headers=e.O).json()
+    tok = made["path"].split("/#/p/")[1]
+    assert made["qr"].startswith("<?xml") or "<svg" in made["qr"]
+    v = e.c.get(f"/api/public/passport/{tok}").json()
+    assert v == e.c.get(f"/api/public/profile/{tok}").json()  # the old address of issued links still works
+    assert set(v) == {"business", "generated_at", "period", "min_records", "groups"}
+    it = _items(v)
+    assert it["about"]["label"] == "self_declared" and it["about"]["value"]["en"] == "Laser cutting and signage"
+    assert it["currencies"]["value"]["en"] == "MYR"
+    blob = str(v)
+    for secret in ("email", "phone", "rate", "terms", "price", "cost", "margin"):
+        assert secret not in {k for g in v["groups"] for i in g["items"] for k in i["data"]}, secret
+    assert e.c.get("/api/settings/passport/preview", headers=e.O).json()["groups"] == v["groups"]  # the owner sees exactly what a buyer sees
+    assert e.sql("select token_hash from buyer_links")[0]["token_hash"] != tok and tok not in blob
+    pdf = e.c.get(f"/api/public/passport/{tok}/pdf?lang=ms")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and pdf.headers["cache-control"] == "no-store"
+    assert e.c.get(f"/api/public/passport/{tok}/pdf?lang=zh").status_code == 422
+    assert e.sql("select last_used_at from buyer_links")[0]["last_used_at"] is not None
+    e.sql("update buyer_links set expires_at = now() - interval '1 second'")
+    err(e.c.get(f"/api/public/passport/{tok}"), 404, "not_found")  # an expired link is the same generic 404 as a wrong one
+    e.sql("update buyer_links set expires_at = now() + interval '1 day'")
+    err(e.c.get("/api/public/passport/nope"), 404, "not_found")
+    err(e.c.get("/api/public/passport/" + "x" * 65), 404, "not_found")
     assert e.c.delete("/api/settings/buyer-link", headers=e.O).status_code == 200
-    err(e.c.get(f"/api/public/profile/{tok}"), 404, "not_found")
+    err(e.c.get(f"/api/public/passport/{tok}"), 404, "not_found")
+    err(e.c.get(f"/api/public/passport/{tok}/pdf"), 404, "not_found")
+
 
 
 def test_esg_report_multiplies_only_the_owners_own_factor_and_exports(env):

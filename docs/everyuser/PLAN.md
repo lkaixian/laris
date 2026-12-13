@@ -26,7 +26,7 @@ Cause (to confirm by running): `scheduler.last_run["ok"]` and `scheduler.started
 
 ## Item 3: web push
 - `src/webpush.py` with `cryptography` only: VAPID ES256 JWT, RFC 8291 aes128gcm payload encryption, send over httpx. Unit test against the RFC 8291 section 5 vectors. `scripts/gen_vapid.py` prints the keys.
-- Migration `0024_push.sql`: `push_subscriptions` (tenant_id, user_id, endpoint unique, p256dh, auth, user_agent label, created_at, last_ok_at), RLS forced.
+- Migration `0029_push.sql`: `push_subscriptions` (tenant_id, user_id, endpoint unique, p256dh, auth, user_agent label, created_at, last_ok_at), RLS forced.
 - API: `GET /api/push/key`, `POST /api/push/subscribe`, `DELETE /api/push/subscribe`, `POST /api/push/test`. Off (404 on subscribe, UI hidden) when the VAPID env is unset.
 - Sender `push.notify(conn, tenant, event, ...)` called from the same moments the owner cares about: new enquiry (`webhooks._handle`, `inbox._store`), quote accepted/declined (`accept`), payment (`chain`), deposit (`deposits`). Text has no price, no phone number. Role rule: only owners and users with the relevant permission; payment events say "Payment received" with no amount for anyone without `view_revenue`. Quiet hours do not exist, so I add `users`-level none; instead respect the existing 8:00 to 22:00 floor used by `send_owner_report` for non-urgent events and always send enquiries during 8:00 to 22:00 only (decision D-number).
 - Failures never break the request: sends run after commit in a try/except that logs a masked endpoint. 404 or 410 deletes the row.

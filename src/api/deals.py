@@ -3,19 +3,24 @@
 chain.py and delivery.py against the order's jobs row, and chain_docs.job_id points at that row, so an order has one place for its money.
 Preparation only: nothing here is filed with any authority or sent to anyone."""
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, get_args
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from .. import buyside, chain, pipeline
+import re
+
+from fastapi.responses import Response
+
+from .. import buyside, chain, flags, incoterms, pipeline, po_pdf
+from .quoting import Code
 from ..errors import ApiError
 from .deps import Ctx, Jsonb, audit, read_ctx, reply, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
 COLS = ("id, kind, doc_no, status, deal_id, parent_id, job_id, quote_id, party_id, ref, lines, discount_pct, sst_rate, round5, subtotal, discount, sst, "
-        "rounding, total, note, void_reason, created_at, expected_on, supplier_confirmed_at, supplier_date, supplier_note")
+        "rounding, total, note, void_reason, created_at, expected_on, supplier_confirmed_at, supplier_date, supplier_note, currency, incoterm, incoterm_place")
 
 
 class Line(BaseModel, extra="forbid"):
@@ -73,6 +78,37 @@ def party(ctx: Ctx, pid: UUID, role: str) -> None:
         raise ApiError(422, "bad_party", f"party_id is not one of your {role}s")
 
 
+def foreign_terms(ctx: Ctx, body) -> tuple | None:
+    """(currency, incoterm, place) to store on a supplier PO, or None for an ordinary local one. A purchase order from a supplier whose country is not MY takes
+    that supplier's currency and default Incoterm unless the request says otherwise, and needs a named place with the term."""
+    given = body.currency or body.incoterm or body.incoterm_place
+    if body.kind != "spo":
+        if given:
+            raise ApiError(422, "spo_only", "currency and Incoterm are for a supplier purchase order")
+        return None
+    sp = ctx.conn.execute("select country, currency, default_incoterm, loading_place from supplier_profiles where supplier_id=%s and tenant_id=%s", (body.customer_id, ctx.tenant_id)).fetchone()
+    foreign = bool(sp and sp["country"] != "MY")
+    if not (given or foreign):
+        return None
+    if not flags.on("CROSSBORDER_GUIDE"):
+        if given:
+            raise ApiError(422, "crossborder_off", "buying from overseas is switched off for this installation")
+        return None
+    cur = body.currency or (sp["currency"] if sp else None)
+    if cur and cur not in ("MYR", *get_args(Code)):
+        raise ApiError(422, "bad_currency", "that currency is not supported")
+    term = body.incoterm or (sp["default_incoterm"] if foreign else None)
+    place = (body.incoterm_place or "").strip() or (sp["loading_place"] if sp and body.incoterm is None and foreign else None)
+    if foreign and not term:
+        raise ApiError(422, "incoterm_needed", "an overseas purchase order needs an Incoterm: pick one, or set the supplier's usual one")
+    if term and not place:
+        raise ApiError(422, "place_needed", f"{term} needs a named place, for example the port or city")
+    if place and (re.search(r"[<>@]|https?:|www\.", place) or any(ord(c) < 32 for c in place)):
+        raise ApiError(422, "bad_place", "give the place as plain words")
+    t = ctx.conn.execute("select currency from tenants where id=%s", (ctx.tenant_id,)).fetchone()["currency"]
+    return (None if cur == t else cur, term, place)
+
+
 class NewDoc(BaseModel, extra="forbid"):
     kind: Literal["cpo", "so", "spo"]
     customer_id: UUID  # the customer, or the supplier for a supplier PO
@@ -83,6 +119,9 @@ class NewDoc(BaseModel, extra="forbid"):
     round5: bool = False
     note: str | None = Field(None, max_length=2000)
     serves: UUID | None = None  # demand pass-through: the customer order this supplier PO is for (shares its deal trail)
+    currency: str | None = Field(None, pattern="^[A-Z]{3}$")  # supplier PO only: the supplier's currency; missing = the supplier's own (foreign) or the business currency
+    incoterm: Literal["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"] | None = None
+    incoterm_place: str | None = Field(None, max_length=80)  # the named place that belongs to the term
 
 
 @r.post("/chain")
@@ -94,6 +133,7 @@ def create(body: NewDoc, ctx: Ctx = Depends(write_ctx)):
     if body.kind == "cpo" and ref and ctx.conn.execute("select 1 from chain_docs where tenant_id=%s and kind='cpo' and party_id=%s and lower(ref)=lower(%s) and status<>'cancelled'",
                                                        (ctx.tenant_id, body.customer_id, ref)).fetchone():
         raise ApiError(409, "duplicate_po", "this customer's PO number is already recorded")
+    cb = foreign_terms(ctx, body)
     link = {}
     if body.serves:
         if body.kind != "spo":
@@ -104,6 +144,10 @@ def create(body: NewDoc, ctx: Ctx = Depends(write_ctx)):
         link = {"deal_id": order["deal_id"], "parent": order["id"], "job_id": order["job_id"]}
     doc = make(ctx, body.kind, party_id=body.customer_id, lines=[x.model_dump() for x in body.lines], discount_pct=body.discount_pct,
                sst_rate=body.sst_rate, round5=body.round5, ref=ref, note=(body.note or "").strip() or None, new_job=body.kind != "spo", **link)
+    if cb:
+        ctx.conn.execute("update chain_docs set currency=%s, incoterm=%s, incoterm_place=%s where id=%s and tenant_id=%s", (*cb, doc["id"], ctx.tenant_id))
+        audit(ctx, "chain_docs", doc["id"], f"overseas terms: {cb[0]}, {cb[1] or 'no Incoterm'} {cb[2] or ''}".strip())
+        doc = load(ctx, doc["id"])
     return reply(ctx, shape(doc), 201)
 
 
@@ -254,6 +298,34 @@ def receivables(ctx: Ctx = Depends(read_ctx)):
                                        where p.job_id = d.job_id and p.purpose = 'deposit') < (d.extra->>'deposit_amount')::numeric""", (ctx.tenant_id,)).fetchone()["n"]
     return reply(ctx, {"as_of": today, "deposits_waiting": waiting, "buckets": buckets, "total": sum((b["outstanding"] for b in buckets.values()), Decimal(0)),
                        "note": "Reminders are drafts for the owner to send; LARIS sends nothing by itself."})
+
+
+@r.get("/chain/{doc_id}/pdf")
+def po_pdf_route(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    """A supplier purchase order as a PDF. Prices are costs, so it needs the cost permission."""
+    require_perm(ctx, "manage_contacts")
+    require_perm(ctx, "view_costs")
+    d = load(ctx, doc_id)
+    if d["kind"] != "spo":
+        raise ApiError(404, "not_found", "document not found")
+    c = ctx.conn
+    t = c.execute("select name, address, ssm_no, currency from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    s = c.execute("""select p.name, p.address, p.attention, sp.country, sp.languages from parties p left join supplier_profiles sp on sp.supplier_id=p.id
+                     where p.id=%s and p.tenant_id=%s""", (d["party_id"], ctx.tenant_id)).fetchone() or {}
+    lines = [{**x, "amount": str(chain.money(Decimal(x["qty"]) * Decimal(x["unit_price"])))} for x in d["lines"]]
+    m = {"doc_no": d["doc_no"], "date": d["created_at"].date(), "ref": d["ref"], "currency": d["currency"] or t["currency"], "incoterm": d["incoterm"],
+         "incoterm_place": d["incoterm_place"], "buyer": {"name": t["name"], "address": t["address"]}, "supplier": {**s, "languages": s.get("languages") or []},
+         "lines": lines, "subtotal": str(d["subtotal"]), "discount": str(d["discount"]), "total": str(d["total"]), "note": d["note"]}
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", d["doc_no"])
+    return Response(po_pdf.render(m), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})
+
+
+@r.get("/incoterms/{term}")
+def incoterm_card(term: str, place: str | None = Query(None, max_length=80), ctx: Ctx = Depends(read_ctx)):
+    """Who arranges and pays what under one Incoterm (2020), in plain words. Guidance; see src/incoterms.py."""
+    if term not in incoterms.TERMS:
+        raise ApiError(404, "not_found", "unknown Incoterm")
+    return reply(ctx, incoterms.explain(term, place))
 
 
 @r.get("/chain/{doc_id}")

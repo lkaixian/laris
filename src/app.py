@@ -28,7 +28,7 @@ from .api import plan_finder
 from .api import closing
 from .api import features as feature_routes
 from .api import push as push_routes
-from .api import accept, ai_activity, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, privacy, public_api, rfq, roles, routes, signup, suppliers, system, telegram_bots, track, webhooks
+from .api import accept, ai_activity, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -43,6 +43,7 @@ from .api import inbox as inbox_routes
 from .api import print3d as print3d_routes
 from .api import stock as stock_routes
 from .api import jssez as jssez_routes
+from .api import packs as packs_routes
 from .api import portal as portal_routes
 from .api import customer as customer_routes
 from .api import production as production_routes
@@ -108,6 +109,7 @@ app.include_router(print3d_routes.r)
 app.include_router(stock_routes.r)
 app.include_router(portal_routes.r)
 app.include_router(jssez_routes.r)
+app.include_router(packs_routes.r)
 app.include_router(customer_routes.r)
 app.include_router(production_routes.r)
 app.include_router(quoting_routes.r)
@@ -137,6 +139,10 @@ app.include_router(accept.r)
 app.include_router(chain.r)
 app.include_router(delivery.r)
 app.include_router(deals.r)
+app.include_router(import_guide.r)
+app.include_router(shipping_dir.r)
+app.include_router(shipping_quotes.r)
+app.include_router(shipping_outcomes.r)
 app.include_router(revenue_routes.r)
 app.include_router(customers_routes.r)
 app.include_router(public_api.r)

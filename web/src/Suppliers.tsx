@@ -8,6 +8,8 @@ import { getLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { ContractWizard } from './Contracts'
 import { Scorecards } from './Scorecards'
+import { SupplierOverseas } from './Overseas'
+import { useFlags } from './flags'
 import { PriceUpdates } from './PortalCards'
 import { Dialog, ModeSwitch, Ring, S, Spark, StatusChip, fmtDate, inMode, num, reason, rm, useDetail } from './suppliersKit'
 import type { Card, Compare, Mode, Product, Row, Summary } from './suppliersKit'
@@ -266,6 +268,7 @@ export function SupplierDetail({ id }: { id: string }) {
   useLang()
   const s = useFetch<Detail>(`/suppliers/${id}`)
   const [tab, setTab] = useState('overview')
+  const xb = useFlags().crossborder_guide
   const d = s.data
   const name = d?.name.replace(/^SAMPLE /, '').replace(/ \(synthetic\)$/, '')
   return (
@@ -285,6 +288,7 @@ export function SupplierDetail({ id }: { id: string }) {
                 <div className="col-span-2"><dt className="text-muted">{t({ en: 'Contact', ms: 'Hubungan', zh: '联系方式', ta: 'தொடர்பு' })}</dt><dd>{d.contact ?? '-'} <a className="ml-2" href={`#/contact/${d.id}`}>{t({ en: 'Edit in Address book', ms: 'Edit di Kenalan', zh: '在联系人中编辑', ta: 'தொடர்புகளில் திருத்து' })}</a></dd></div>
                 <div className="col-span-2 flex flex-wrap gap-1">{d.certs.map(x => <span key={x} className="badge">{x}</span>)}</div>
               </dl></section>
+              {xb && <div className="md:col-span-2"><SupplierOverseas id={id} onSaved={s.reload} /></div>}
             </div>
           )}
           {tab === 'prices' && (d.offers.length === 0 ? <EmptyState title={t(T.none)} /> : (

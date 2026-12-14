@@ -190,7 +190,8 @@ def test_passport_link_is_owner_made_revocable_and_shows_no_money_customers_or_c
     tok = made["path"].split("/#/p/")[1]
     assert made["qr"].startswith("<?xml") or "<svg" in made["qr"]
     v = e.c.get(f"/api/public/passport/{tok}").json()
-    assert v == e.c.get(f"/api/public/profile/{tok}").json()  # the old address of issued links still works
+    old = e.c.get(f"/api/public/profile/{tok}").json()
+    assert {**v, "generated_at": 0} == {**old, "generated_at": 0}  # the old address of issued links still works (the timestamp ticks every second)
     assert set(v) == {"business", "generated_at", "period", "min_records", "groups"}
     it = _items(v)
     assert it["about"]["label"] == "self_declared" and it["about"]["value"]["en"] == "Laser cutting and signage"

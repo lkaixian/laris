@@ -33,19 +33,26 @@ fn decode(text: &str) -> Vec<Saved> {
         .collect()
 }
 
+/// Extra secret mixed into the encryption, so another program running as the same Windows user cannot
+/// simply call CryptUnprotectData on the file: it has to know this too. It is in this program, so it
+/// raises the effort, it does not make the file safe from someone who reads the program.
+const ENTROPY: &[u8] = b"laris-desktop signin v1";
+
 #[cfg(windows)]
-fn crypt(data: &[u8], protect: bool) -> Option<Vec<u8>> {
+fn crypt(data: &[u8], protect: bool, entropy: bool) -> Option<Vec<u8>> {
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     let input = CRYPT_INTEGER_BLOB { cbData: u32::try_from(data.len()).ok()?, pbData: data.as_ptr().cast_mut() };
+    let extra = CRYPT_INTEGER_BLOB { cbData: ENTROPY.len() as u32, pbData: ENTROPY.as_ptr().cast_mut() };
+    let extra: *const CRYPT_INTEGER_BLOB = if entropy { &extra } else { std::ptr::null() };
     let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
     // SAFETY: `input` points at `data` for the length given and is only read; on success Windows allocates `out`,
     // which is copied and then freed exactly once.
     unsafe {
         let ok = if protect {
-            CryptProtectData(&input, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+            CryptProtectData(&input, std::ptr::null(), extra, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
         } else {
-            CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+            CryptUnprotectData(&input, std::ptr::null_mut(), extra, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
         };
         if ok == 0 {
             return None;
@@ -57,12 +64,16 @@ fn crypt(data: &[u8], protect: bool) -> Option<Vec<u8>> {
 }
 
 #[cfg(not(windows))]
-fn crypt(data: &[u8], _protect: bool) -> Option<Vec<u8>> {
+fn crypt(data: &[u8], _protect: bool, _entropy: bool) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
 
 pub fn load() -> Vec<Saved> {
-    let read = || String::from_utf8(crypt(&std::fs::read(file()?).ok()?, false)?).ok();
+    // a file written by 0.2 has no extra secret: read it that way once, the next store adds it
+    let read = || {
+        let bytes = std::fs::read(file()?).ok()?;
+        String::from_utf8(crypt(&bytes, false, true).or_else(|| crypt(&bytes, false, false))?).ok()
+    };
     decode(&read().unwrap_or_default())
 }
 
@@ -72,7 +83,7 @@ fn store(all: &[Saved]) {
         let _ = std::fs::remove_file(path);
         return;
     }
-    let Some(bytes) = crypt(encode(all).as_bytes(), true) else { return };
+    let Some(bytes) = crypt(encode(all).as_bytes(), true, true) else { return };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -120,11 +131,14 @@ mod tests {
             Saved { server: "https://x.test".into(), user: "aminah".into(), token: "tok-secret".into() },
             Saved { server: "https://x.test".into(), user: "bo\tb".into(), token: String::new() },
         ];
-        let hidden = crypt(encode(&all).as_bytes(), true).unwrap();
+        let hidden = crypt(encode(&all).as_bytes(), true, true).unwrap();
         if cfg!(windows) {
             assert!(!hidden.windows(10).any(|w| w == b"tok-secret"), "the token is readable in the file");
+            assert!(crypt(&hidden, false, false).is_none(), "Windows alone, without the extra secret, opened it");
+            let old = crypt(b"x\ty\tz\n", true, false).unwrap();
+            assert!(crypt(&old, false, true).is_none() && crypt(&old, false, false).is_some(), "a 0.2 file must still open");
         }
-        let back = decode(&String::from_utf8(crypt(&hidden, false).unwrap()).unwrap());
+        let back = decode(&String::from_utf8(crypt(&hidden, false, true).unwrap()).unwrap());
         assert_eq!(back[0], all[0]);
         assert_eq!((back[1].user.as_str(), back[1].token.as_str()), ("bob", ""));
     }

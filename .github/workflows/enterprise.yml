@@ -1,0 +1,127 @@
+name: enterprise
+
+# The whole life of a LARIS Enterprise install on a real Docker host: install, sign in, activate a licence, check, change a setting, back up, update to a
+# newer signed release (and refuse a tampered one), roll back, security update, uninstall (keeping data, then removing it).
+on:
+  push:
+    paths:
+      - "enterprise/**"
+      - "docker-compose.yml"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "VERSION"
+      - "scripts/release.py"
+      - "scripts/first_owner.py"
+      - "scripts/doctor.py"
+      - "scripts/backup.sh"
+      - "scripts/restore.sh"
+      - ".github/workflows/enterprise.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enterprise-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LARIS_YES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: A vendor key, an installer's public key, a signed release 2.0.1 and a licence
+        run: |
+          set -euo pipefail
+          git config user.email ci@example.test && git config user.name ci
+          K="$RUNNER_TEMP/vendor.pem"
+          PUB="$(python -c "import sys; sys.path.insert(0,'scripts'); import issue_license as i; print(i.keygen(__import__('pathlib').Path('$K')))")"
+          echo "PUB=$PUB" >> "$GITHUB_ENV"
+          echo "K=$K" >> "$GITHUB_ENV"
+          # release 2.0.1 is made from a commit one version above the one that gets installed
+          cp VERSION "$RUNNER_TEMP/VERSION.keep"
+          echo 2.0.1 > VERSION && git commit -qam "ci: 2.0.1" && python scripts/release.py make --out "$RUNNER_TEMP/rel" --key "$K"
+          git reset -q --hard HEAD~1
+          python scripts/issue_license.py issue --email owner@ci.example.test --plan enterprise --days 30 --seats 10 --org CI --key "$K" | grep '^LARIS1\.' > "$RUNNER_TEMP/licence.txt"
+          test "$(cat VERSION)" = "2.0.0"
+          ls -l "$RUNNER_TEMP/rel"
+      - name: install
+        run: |
+          out="$(./enterprise/laris.sh install --yes --no-tls --offline --public-key "$PUB" --business "CI Shop" --owner-name Owner --owner-user ciowner --owner-email owner@ci.example.test)"
+          echo "$out" | sed -E 's/(password )[^ ]+/\1<hidden>/'
+          echo "$out" | sed -n 's/.*password \([^ ]*\).*/\1/p' | head -1 > "$RUNNER_TEMP/pw"
+          test -s "$RUNNER_TEMP/pw"
+          test "$(stat -c %a .env)" = "600"
+          grep -q "^SIGNUP_OFF='1'" .env
+      - name: sign in and activate the licence key
+        run: |
+          set -euo pipefail
+          pw="$(cat "$RUNNER_TEMP/pw")"
+          tok="$(curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | python -c 'import sys,json; print(json.load(sys.stdin)["token"])')"
+          echo "::add-mask::$tok"
+          curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' -d "{\"key\":\"$(cat "$RUNNER_TEMP/licence.txt")\"}" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
+          # a stranger cannot make a business here
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"X","owner_name":"Y","email":"x@y.test","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
+          test "$code" = "403"
+      - name: status and doctor
+        run: |
+          ./enterprise/laris.sh status
+          ./enterprise/laris.sh doctor
+          ./enterprise/laris.sh doctor --bundle
+          ls laris-diagnostics-*.zip laris-diagnostics-*-log.txt
+          ! grep -rq "$(grep '^SECRET_KEY=' .env | cut -d"'" -f2)" laris-diagnostics-*-log.txt
+          rm -f laris-diagnostics-*
+      - name: change a setting
+        run: |
+          ./enterprise/laris.sh config set LOG_LEVEL DEBUG
+          test "$(./enterprise/laris.sh config get LOG_LEVEL)" = "DEBUG"
+          ./enterprise/laris.sh config list | grep -q "SECRET_KEY = (set, hidden)"
+          ./enterprise/laris.sh config unset LOG_LEVEL
+          curl -fsS http://127.0.0.1:5000/ready
+      - name: backup
+        run: ./enterprise/laris.sh backup
+      - name: a tampered release is refused, the signed one is installed
+        run: |
+          set -uo pipefail
+          cp "$RUNNER_TEMP/rel/laris-2.0.1.tar.gz" "$RUNNER_TEMP/bad.tar.gz"; cp "$RUNNER_TEMP/rel/laris-2.0.1.tar.gz.sig" "$RUNNER_TEMP/bad.tar.gz.sig"
+          echo "tamper" >> "$RUNNER_TEMP/bad.tar.gz"
+          if ./enterprise/laris.sh update "$RUNNER_TEMP/bad.tar.gz"; then echo "a tampered release was accepted"; exit 1; fi
+          test "$(cat VERSION)" = "2.0.0"
+          set -e
+          ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2.0.1.tar.gz"
+          test "$(cat VERSION)" = "2.0.1"
+          curl -fsS http://127.0.0.1:5000/ready
+          # the same version again is refused
+          if ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2.0.1.tar.gz"; then echo "same version accepted"; exit 1; fi
+      - name: the data survived the update, then roll back
+        run: |
+          set -euo pipefail
+          pw="$(cat "$RUNNER_TEMP/pw")"
+          curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
+          ./enterprise/laris.sh rollback
+          test "$(cat VERSION)" = "2.0.0"
+          curl -fsS http://127.0.0.1:5000/ready
+          curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
+      - name: security update
+        run: ./enterprise/laris.sh security
+      - name: uninstall keeping the data, then removing everything
+        run: |
+          set -euo pipefail
+          ./enterprise/laris.sh uninstall --keep-data --confirm uninstall
+          test -z "$(docker ps -q --filter name=laris)"
+          docker volume ls -q | grep -q "laris_db"
+          ./enterprise/laris.sh uninstall --confirm uninstall
+          ! docker volume ls -q | grep -q "laris_db"
+          ls "$HOME"/laris-final-backup-*.tar.gz
+      - name: logs when something failed
+        if: failure()
+        run: |
+          docker compose --profile tls ps -a || true
+          docker compose logs --tail 120 app db backup || true

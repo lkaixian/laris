@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 ENVF="$ROOT/.env"
 PREV="$ROOT/.previous"
-YES=0
+YES="${LARIS_YES:-0}"  # LARIS_YES=1 answers every yes/no question with yes (for scripts); the typed word of a destructive step is still needed
 B='' R='' G='' Y='' N=''
 if [ -t 1 ]; then B=$'\033[1m' R=$'\033[31m' G=$'\033[32m' Y=$'\033[33m' N=$'\033[0m'; fi
 
@@ -83,7 +83,7 @@ public_url() { local d; d="$(env_get DOMAIN)"; if [ -n "$d" ]; then echo "https:
 
 # ---------------------------------------------------------------- install
 cmd_install() {
-  local domain="" tls=1 pubkey="" cloud="https://laris.larmkx.com" offline=0 owner_user="owner" biz="" owner_name="" force=0
+  local domain="" tls=1 pubkey="" cloud="https://laris.larmkx.com" offline=0 owner_user="owner" biz="" owner_name="" owner_email="" force=0
   while [ $# -gt 0 ]; do case "$1" in
     --domain) domain="$2"; shift 2 ;;
     --no-tls) tls=0; shift ;;
@@ -94,6 +94,7 @@ cmd_install() {
     --business) biz="$2"; shift 2 ;;
     --owner-name) owner_name="$2"; shift 2 ;;
     --owner-user) owner_user="$2"; shift 2 ;;
+    --owner-email) owner_email="$2"; shift 2 ;;
     --force) force=1; shift ;;
     --yes) YES=1; shift ;;
     *) die "unknown option for install: $1" ;;
@@ -117,6 +118,8 @@ cmd_install() {
   [ -n "$biz" ] || biz="$(ask "Business name" "My Business")"
   [ -n "$owner_name" ] || owner_name="$(ask "Owner's name" "Owner")"
   [ -n "$owner_user" ] || owner_user="owner"
+  [ -n "$owner_email" ] || owner_email="$(ask "Owner's email (the address your licence key was issued to)" "")"
+  [[ "$owner_email" =~ ^[^@\ ]+@[^@\ ]+\.[^@\ ]+$ ]] || die "The licence is bound to the owner's email, so a valid address is needed (--owner-email)."
   local owner_pw; owner_pw="$(secret)"
 
   touch "$ENVF"; chmod 600 "$ENVF"
@@ -143,7 +146,7 @@ cmd_install() {
   dc up -d
   wait_ready 420 || { warn "LARIS did not become ready in time. Run: ./enterprise/laris.sh logs app"; exit 1; }
 
-  FIRST_OWNER_PASSWORD="$owner_pw" dc exec -T -e FIRST_OWNER_PASSWORD app python scripts/first_owner.py "$biz" "$owner_name" "$owner_user" || die "The first owner could not be created: see the message above."
+  FIRST_OWNER_PASSWORD="$owner_pw" dc exec -T -e FIRST_OWNER_PASSWORD app python scripts/first_owner.py "$biz" "$owner_name" "$owner_user" --email "$owner_email" || die "The first owner could not be created: see the message above."
 
   ok "LARIS is running."
   say ""
@@ -151,7 +154,7 @@ cmd_install() {
   say "${B}Sign in:${N}   user name ${B}$owner_user${N}   password ${B}$owner_pw${N}   (shown once: change it under Account, and keep it safe)"
   say ""
   say "Next:"
-  say "  1. Sign in, open Licence, and paste your licence key."
+  say "  1. Sign in, open Licence, and activate your licence key (it is bound to $owner_email)."
   say "  2. ./enterprise/laris.sh ai cloud     (AI features through the LARIS cloud, after the key is activated)  or  ./enterprise/laris.sh ai own <key>"
   say "  3. ./enterprise/laris.sh offsite      (encrypted backups to a bucket you own: strongly recommended)"
   say "  4. ./enterprise/laris.sh doctor       (checks everything and says how to fix what is wrong)"
@@ -294,7 +297,6 @@ keep_previous() {  # keep_previous version dumpname: the code as it is now, for 
   local present=() d; for d in "${code_dirs[@]}" Dockerfile docker-compose.yml VERSION requirements.txt run.sh; do [ -e "$d" ] && present+=("$d"); done
   tar -czf "$PREV/source.tar.gz" "${present[@]}"
   echo "$1" > "$PREV/version"; echo "${2:-}" > "$PREV/dump"
-  dc images -q app >/dev/null 2>&1 || true
   docker tag laris-app:current laris-app:previous 2>/dev/null || true
 }
 
@@ -327,8 +329,8 @@ cmd_update() {
   preflight
   say "Checking the signature..."
   dc run --rm --no-deps -T -v "$tar:/rel/release.tar.gz:ro" -v "$sig:/rel/release.sig:ro" app python scripts/release.py verify /rel/release.tar.gz /rel/release.sig || die "Not installed: this file is not a genuine LARIS release."
-  local new old top; top="$(tar -tzf "$tar" | head -1 | cut -d/ -f1)"; old="$(version)"
-  new="$(tar -xzOf "$tar" "$top/VERSION" 2>/dev/null | head -1 | tr -d '\r\n')"
+  local new old top; top="$(tar -tzf "$tar" 2>/dev/null | head -1 | cut -d/ -f1 || true)"; old="$(version)"
+  new="$(tar -xzOf "$tar" "$top/VERSION" 2>/dev/null | head -1 | tr -d '\r\n' || true)"
   [[ "$new" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || die "The release has no readable version."
   if [ "$force" = 0 ] && { [ "$old" = "$new" ] || [ "$(newer "$old" "$new")" != "$new" ]; }; then die "This is version $new and you run $old: not newer. Use --force to install it anyway."; fi
   say "Updating $old to $new. The data is backed up first and the old version is kept for rollback."
@@ -424,7 +426,7 @@ cmd_help() {
   cat <<EOF
 ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
 
- Install    install [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline | --cloud-url U] [--business N --owner-name N --owner-user U] [--yes]
+ Install    install [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline | --cloud-url U] [--business N --owner-name N --owner-user U --owner-email E] [--yes]
  Check      status | doctor [--bundle] | logs [service]
  Run        start | stop | restart
  Change     config list|get|set|unset | domain <name|--none> | ai cloud|own <key> | offsite | reset-owner

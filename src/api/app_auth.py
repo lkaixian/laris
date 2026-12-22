@@ -10,6 +10,7 @@ they see on the screen, then confirms with their fingerprint or screen lock. A w
 start cannot be approved by habit."""
 import base64
 import secrets
+import threading
 import time
 from uuid import UUID
 
@@ -19,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db
+from .. import auth, db, fcm
 from ..errors import ApiError
 from .deps import Ctx, audit, read_ctx, reply, throttle, write_ctx
 
@@ -186,6 +187,23 @@ def waiting(body: Listing):
     return {"challenges": [{"id": str(x["id"]), "options": _options(x["number"]), "ip": x["ip"], "agent": x["agent"], "seconds": x["seconds"]} for x in rows]}
 
 
+class PushToken(BaseModel, extra="forbid"):
+    device_id: UUID
+    token: str = Field(min_length=20, max_length=4096)
+    ts: int
+    sig: str = Field(max_length=200)  # over "push\n<device_id>\n<token>\n<ts>"
+
+
+@r.post("/app/push-token")
+def push_token(body: PushToken):
+    """The phone says where to send a push (its Firebase token). Signed, so nobody else can point a person's pushes elsewhere."""
+    throttle(f"app-push:{body.device_id}", 10, 600, "Slow down.")
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        _device(c, body.device_id, f"push\n{body.device_id}\n{body.token}\n{body.ts}", body.ts, body.sig)
+        c.execute("update app_devices set push_token=%s where id=%s", (body.token, body.device_id))
+    return {"ok": True, "push": fcm.enabled()}
+
+
 class Answer(BaseModel, extra="forbid"):
     device_id: UUID
     challenge_id: UUID
@@ -210,6 +228,16 @@ def answer(body: Answer):
 
 
 # ---- the sign-in screen
+def _push(tokens: list[str]) -> None:
+    for tok in tokens:
+        if fcm.send(tok, "LARIS", "A sign-in is waiting. Open the app to approve or refuse it.", {"kind": "signin"}) == "gone":
+            try:
+                with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+                    c.execute("update app_devices set push_token=null where push_token=%s", (tok,))
+            except Exception:  # best effort
+                pass
+
+
 def app_step(c, user_id, request: Request) -> dict | None:
     """After the password: for an account with phone approval (and no authenticator app), a challenge to wait for. Same shape as email_step."""
     u = c.execute("select app_2fa, tenant_id, totp_secret_enc from users where id=%s", (user_id,)).fetchone()
@@ -220,6 +248,9 @@ def app_step(c, user_id, request: Request) -> dict | None:
     cid = c.execute("""insert into app_challenges(tenant_id, user_id, secret_hash, number, ip, agent, expires_at)
                        values (%s,%s,%s,%s,%s,%s, now() + %s * interval '1 second') returning id""",
                     (u["tenant_id"], user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
+    tokens = [x["push_token"] for x in c.execute("select push_token from app_devices where user_id=%s and push_token is not null", (user_id,)).fetchall()]
+    if tokens and fcm.enabled():
+        threading.Thread(target=_push, args=(tokens,), daemon=True).start()  # after this answer, never holding up the sign-in
     return {"error": ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and tap {number}.",
                               challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS)}
 

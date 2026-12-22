@@ -174,3 +174,28 @@ def test_a_phone_with_two_keys_answers_only_with_the_approval_key(env):
                    "approval_key": base64.b64encode(forged.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode(),
                    "ts": ts, "sig": forged.sign(f"pair\n{code}\n{ts}"), "approval_sig": forged.sign(f"pair-approval\n{code}\n{ts}")}  # signed with the wrong key for the second proof
     assert e.c.post("/api/app/pair", json=forged_body).status_code == 401
+
+
+def test_a_push_goes_to_the_registered_phone_and_a_forged_token_registration_is_refused(env, monkeypatch):
+    from src import fcm
+    e = env
+    sent = []
+    monkeypatch.setattr(fcm, "enabled", lambda: True)
+    monkeypatch.setattr(fcm, "send", lambda tok, title, body, data=None: sent.append((tok, title, body, data)) or "sent")
+    _, phone, _ = _paired_and_on(e)
+    TOKEN = "fcm-token-" + "x" * 30
+    ts = int(time.time())
+    msg = f"push\n{phone.id}\n{TOKEN}\n{ts}"
+    bad = e.c.post("/api/app/push-token", json={"device_id": phone.id, "token": TOKEN, "ts": ts, "sig": Phone(e).sign(msg)})  # someone else's key
+    assert bad.status_code == 401
+    ok = e.c.post("/api/app/push-token", json={"device_id": phone.id, "token": TOKEN, "ts": ts, "sig": phone.sign(msg)})
+    assert ok.status_code == 200 and ok.json() == {"ok": True, "push": True}
+    other = e.c.post("/api/app/push-token", json={"device_id": phone.id, "token": TOKEN + "!", "ts": ts, "sig": phone.sign(msg)})
+    assert other.status_code == 401, "the signature covers the token itself"
+    _ask(e)
+    for _ in range(50):  # the push is sent from a thread, after the answer
+        if sent:
+            break
+        time.sleep(0.05)
+    assert [(x[0], x[3]) for x in sent] == [(TOKEN, {"kind": "signin"})]
+    assert "number" not in sent[0][2].lower() and not any(ch.isdigit() for ch in sent[0][2]), "no number travels in a push"

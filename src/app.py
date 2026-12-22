@@ -161,8 +161,16 @@ app.include_router(telegram_bots.r)
 app.include_router(webhooks.r)
 
 
+RETRY_AFTER = {429: 60, 502: 10, 503: 10, 504: 10}  # seconds a client (curl script, the apps) should wait before asking again
+
+
 def _err(status, code, msg, headers=None, **extra):
-    return JR({"error": {"code": code, "message": msg, "request_id": logsetup.request_id.get(), **extra}}, status_code=status, headers=headers)
+    """The one error envelope. `retryable` says whether asking again unchanged can work; Retry-After (header and `retry_after`) says when."""
+    wait = RETRY_AFTER.get(status)
+    body = {"code": code, "message": msg, "request_id": logsetup.request_id.get(), "retryable": wait is not None, **({"retry_after": wait} if wait else {}), **extra}
+    if wait and not any(k.lower() == "retry-after" for k in (headers or {})):
+        headers = {**(headers or {}), "Retry-After": str(wait)}
+    return JR({"error": body}, status_code=status, headers=headers)
 
 
 def _log_err(request, status, code, cause=None):

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -5,8 +6,16 @@ import 'package:http/http.dart' as http;
 import 'keys.dart';
 
 class ApiError implements Exception {
-  ApiError(this.code, this.message);
+  ApiError(this.code, this.message, [this.status = 0]);
   final String code, message;
+  /// 0 = no answer at all.
+  final int status;
+
+  /// The service, not the request, is the problem: no answer, a proxy's 502/504 or bare 503, or LARIS's own 503 (database down).
+  /// Same rules as the web and desktop apps and docs/API_ERRORS.md.
+  bool get serviceDown => (status == 0 && (code == 'network' || code == 'timeout')) || status == 502 || status == 504 || (status == 503 && (code == 'error' || code == 'http_error'));
+  bool get serviceUnavailable => status == 503 && !serviceDown;
+
   @override
   String toString() => message;
 }
@@ -39,13 +48,25 @@ class Api {
     final http.Response r;
     try {
       r = await http.post(Uri.parse('$server$path'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body)).timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      throw ApiError('timeout', 'The server took too long to answer.');
     } catch (_) {
       throw ApiError('network', 'Cannot reach the server.');
     }
-    final data = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body) as Map<String, dynamic>;
+    // a proxy's 502 or a maintenance page is HTML, not JSON: that must not crash the app
+    Map<String, dynamic> data;
+    try {
+      final j = r.body.isEmpty ? null : jsonDecode(r.body);
+      data = j is Map<String, dynamic> ? j : <String, dynamic>{};
+    } catch (_) {
+      data = <String, dynamic>{};
+    }
     if (r.statusCode >= 200 && r.statusCode < 300) return data;
-    final e = (data['error'] ?? {}) as Map<String, dynamic>;
-    throw ApiError('${e['code'] ?? 'error'}', '${e['message'] ?? 'Request failed (${r.statusCode})'}');
+    final e = (data['error'] is Map<String, dynamic> ? data['error'] : <String, dynamic>{}) as Map<String, dynamic>;
+    final code = '${e['code'] ?? 'error'}';
+    // 5xx: never show server internals; a 503 with its own message (database) keeps it
+    final own = e['message'] is String && (r.statusCode < 500 || (r.statusCode == 503 && code != 'error'));
+    throw ApiError(code, own ? '${e['message']}' : (r.statusCode >= 500 ? 'Server error (${r.statusCode}).' : 'Request failed (${r.statusCode})'), r.statusCode);
   }
 
   /// Pairs this phone: proves both keys belong to it, and returns the device id the server made.

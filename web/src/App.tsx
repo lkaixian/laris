@@ -9,6 +9,7 @@ import { lazyNamed } from './lazyPage'
 import { LicenseProvider, LicenceGate, LicenceBanner, LicenceView, PurchaseView, Frame, blocked, setLicenceOn } from './Licence'
 import { Shell } from './Shell'
 import { ErrorBoundary } from './ErrorBoundary'
+import { ServerDown } from './ServerDown'
 import { ToastProvider, useToast } from './Toast'
 import IdleGuard from './Idle'
 import { AssistantView, AssistantWidget } from './Assistant'
@@ -660,6 +661,8 @@ function AppShell() {
   // The user id comes from GET /api/me (X-Role only). Re-resolved whenever the simulated role changes; nothing renders before it.
   const [me, setMe] = useState<Me>()
   const [meErr, setMeErr] = useState('')
+  const [down, setDown] = useState(false)  // api.ts: LARIS is not answering at all
+  useEffect(() => { const h = (e: Event) => setDown(!(e as CustomEvent<boolean>).detail); addEventListener('laris:reach', h); return () => removeEventListener('laris:reach', h) }, [])
   const [tries, setTries] = useState(0)
   // 'login' shows the sign-in screen: when the server needs accounts and this tab has no session, or the session ended.
   const [gate, setGate] = useState<'checking' | 'login' | 'ready'>(MOCK ? 'ready' : 'checking')
@@ -752,6 +755,7 @@ function AppShell() {
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
   const entry = PAGES[route]
+  if (down && !me) return <ServerDown onRetry={() => setTries(t => t + 1)} />  // nothing to show yet and no answer: the whole page says so
   return (
     <LicenseProvider value={{ lic, readOnly: !!lic?.enforced && lic.read_only, reload: () => setLicTries(t => t + 1) }}>
     <OrgCtx value={orgName}>

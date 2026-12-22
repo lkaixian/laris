@@ -157,6 +157,7 @@ class WaitingPage extends StatefulWidget {
 class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   List<Challenge> _list = [];
   String _problem = '';
+  bool _down = false; // the server is not answering (no network, proxy 502/504, or LARIS's own 503)
   bool _loaded = false, _busy = false;
   Timer? _timer;
 
@@ -218,7 +219,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     if (_busy) return;
     try {
       final l = await widget.api.waiting();
-      if (mounted) setState(() { _list = l; _problem = ''; _loaded = true; });
+      if (mounted) setState(() { _list = l; _problem = ''; _down = false; _loaded = true; });
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.code == 'bad_device') {
@@ -227,7 +228,8 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
         await widget.onUnpair();
       } else {
         setState(() {
-          _problem = e.code == 'network' ? tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.') : e.message;
+          _down = e.serviceDown || e.serviceUnavailable;
+          _problem = e.serviceDown ? tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.') : e.message;
           _loaded = true;
         });
       }
@@ -283,11 +285,13 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
       ]),
       body: SafeArea(
         child: Column(children: [
-          if (_problem.isNotEmpty) MaterialBanner(content: Text(_problem), actions: const [SizedBox.shrink()], backgroundColor: t.colorScheme.errorContainer),
+          if (_problem.isNotEmpty && !(_down && _list.isEmpty)) MaterialBanner(content: Text(_problem), actions: const [SizedBox.shrink()], backgroundColor: t.colorScheme.errorContainer),
           Expanded(
             child: !_loaded
                 ? const Center(child: CircularProgressIndicator())
-                : _list.isEmpty
+                : _down && _list.isEmpty
+                    ? _DownView(unavailable: _problem != tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.'), onRetry: _look)
+                    : _list.isEmpty
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(28),
@@ -339,4 +343,41 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
           ]),
         ),
       );
+}
+
+/// Full page when the list cannot be read and there is nothing else to show. The app looks again every 3 seconds by itself.
+class _DownView extends StatelessWidget {
+  const _DownView({required this.unavailable, required this.onRetry});
+  final bool unavailable;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.cloud_off_outlined, size: 56, color: t.colorScheme.error),
+          const SizedBox(height: 14),
+          Semantics(
+            liveRegion: true,
+            child: Text(unavailable ? tr('LARIS cannot do this right now', 'LARIS tidak dapat melakukannya sekarang') : tr('Cannot reach LARIS', 'Tidak dapat sambung ke LARIS'), style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            unavailable
+                ? tr('The server says a part it needs, such as the database, is not available. Nothing is lost.', 'Pelayan memaklumkan satu bahagian yang diperlukan, seperti pangkalan data, tidak tersedia. Tiada apa yang hilang.')
+                : tr('This phone got no answer. Check your internet connection. If other apps work, the LARIS server may be restarting: that usually takes a minute or two.',
+                    'Telefon ini tidak mendapat jawapan. Semak sambungan internet anda. Jika aplikasi lain berfungsi, pelayan LARIS mungkin sedang dimulakan semula: ini biasanya mengambil seminit dua.'),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(tr('This app looks again every few seconds by itself.', 'Aplikasi ini mencuba semula sendiri setiap beberapa saat.'), style: t.textTheme.bodySmall, textAlign: TextAlign.center),
+          const SizedBox(height: 18),
+          FilledButton(onPressed: onRetry, child: Text(tr('Try again now', 'Cuba lagi sekarang'))),
+        ]),
+      ),
+    );
+  }
 }

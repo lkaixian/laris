@@ -1641,6 +1641,42 @@ impl App {
         save_prefs(ctx, &self.server, self.sidebar);
     }
 
+    /// The server is not answering and the screen has nothing of its own to show: the whole window says so instead.
+    fn nothing_to_show(&self) -> bool {
+        matches!(api::down(), Some((_, api::Trouble::Unreachable | api::Trouble::Unavailable))) && self.sessions.get(self.active).is_some_and(|s| s.page.list.ok().is_none())
+    }
+
+    /// Full-page "cannot reach LARIS": retries by itself after 5 s, 15 s, then every 30 s; the button tries now.
+    fn down_page(&mut self, ui: &mut egui::Ui) {
+        let Some((since, trouble)) = api::down() else { return };
+        let id = egui::Id::NULL.with("down_retry");
+        let (key, mut attempt, mut next): (std::time::Instant, u32, std::time::Instant) = ui.data(|d| d.get_temp(id)).filter(|x: &(std::time::Instant, u32, std::time::Instant)| x.0 == since).unwrap_or((since, 0, std::time::Instant::now() + std::time::Duration::from_secs(5)));
+        let now = std::time::Instant::now();
+        let mut go = now >= next;
+        ui.vertical_centered(|ui| {
+            ui.add_space(70.0);
+            if let Some(l) = self.logo_image(64.0) {
+                ui.add(l);
+            }
+            ui.add_space(10.0);
+            ui.set_max_width(560.0);
+            if style::trouble_card(ui, trouble, "") {
+                go = true;
+            }
+            ui.add_space(6.0);
+            let secs = next.saturating_duration_since(now).as_secs();
+            ui.weak(format!("{} {secs} s", t(("Trying again in", "Mencuba semula dalam"))));
+            ui.weak(t(("Nothing you saved is lost.", "Tiada apa yang anda simpan hilang.")));
+        });
+        if go {
+            attempt += 1;
+            next = now + std::time::Duration::from_secs([5, 15, 30][(attempt as usize).min(2)]);
+            api::ask_retry();
+        }
+        ui.data_mut(|d| d.insert_temp(id, (key, attempt, next)));
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+    }
+
     /// While the server is not answering: one slim line under the top bar on every screen, until a request gets through again.
     fn outage_bar(&mut self, ui: &mut egui::Ui) {
         let Some((since, trouble)) = api::down() else { return };
@@ -2132,6 +2168,8 @@ impl eframe::App for App {
             });
         } else if self.sessions.is_empty() || self.adding {
             egui::CentralPanel::default().show(ui, |ui| self.login_screen(ui));
+        } else if self.nothing_to_show() {
+            egui::CentralPanel::default().show(ui, |ui| self.down_page(ui));
         } else {
             let (sidebar, i) = (self.sidebar, self.active);
             if let Some(c) = self.sessions[i].ui(ui, sidebar) {

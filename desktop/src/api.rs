@@ -1,4 +1,4 @@
-//! The REST client. Blocking ureq on short-lived threads; nothing here writes to disk or logs.
+//! The REST client. Blocking ureq on a small pool of worker threads; nothing here writes to disk or logs.
 
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -286,7 +286,34 @@ impl Client {
     }
 }
 
-/// One piece of work on its own thread. Dropping it drops the receiver, so a late answer is ignored.
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Requests wait in a line for one of a few worker threads, instead of each starting a thread of its own:
+/// clicking quickly through screens cannot pile up threads (each holds its own stack) or flood the server.
+const WORKERS: usize = 8;
+
+fn run(job: Job) {
+    static POOL: std::sync::OnceLock<mpsc::Sender<Job>> = std::sync::OnceLock::new();
+    let tx = POOL.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Job>();
+        let rx = Arc::new(std::sync::Mutex::new(rx));
+        for _ in 0..WORKERS {
+            let rx = rx.clone();
+            std::thread::spawn(move || loop {
+                // the lock is held only while waiting for the next job, never while running one
+                let next = rx.lock().unwrap_or_else(|p| p.into_inner()).recv();
+                match next {
+                    Ok(job) => job(),
+                    Err(_) => break,
+                }
+            });
+        }
+        tx
+    });
+    let _ = tx.send(job);
+}
+
+/// One piece of work on a worker thread. Dropping it drops the receiver, so a late answer is ignored.
 pub struct Load<T> {
     rx: Option<mpsc::Receiver<Result<T, ApiError>>>,
     pub val: Option<Result<T, ApiError>>,
@@ -302,10 +329,10 @@ impl<T: Send + 'static> Load<T> {
     pub fn start(ctx: &eframe::egui::Context, f: impl FnOnce() -> Result<T, ApiError> + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
+        run(Box::new(move || {
             let _ = tx.send(f());
             ctx.request_repaint();
-        });
+        }));
         Load { rx: Some(rx), val: None }
     }
 
@@ -339,6 +366,28 @@ pub fn get(ctx: &eframe::egui::Context, client: &Client, path: String) -> Load<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_share_a_few_workers() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        static NOW: AtomicUsize = AtomicUsize::new(0);
+        static MOST: AtomicUsize = AtomicUsize::new(0);
+        let (tx, rx) = mpsc::channel();
+        for _ in 0..40 {
+            let tx = tx.clone();
+            run(Box::new(move || {
+                let n = NOW.fetch_add(1, SeqCst) + 1;
+                MOST.fetch_max(n, SeqCst);
+                std::thread::sleep(Duration::from_millis(5));
+                NOW.fetch_sub(1, SeqCst);
+                let _ = tx.send(());
+            }));
+        }
+        for _ in 0..40 {
+            rx.recv_timeout(Duration::from_secs(10)).expect("a request never ran");
+        }
+        assert!(MOST.load(SeqCst) <= WORKERS, "more than {WORKERS} at once");
+    }
 
     #[test]
     fn server_url() {

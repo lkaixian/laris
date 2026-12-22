@@ -185,6 +185,7 @@ REQ = {
     ("POST", "/api/settings/ai/test"): {},
     ("POST", "/api/license"): {"json": {"key": "x"}},
     ("POST", "/api/license/accept-offer"): {},
+    ("POST", "/api/license/check"): {},
     ("POST", "/api/license/request"): {"json": {"plan": "starter", "seats": 1}},
     ("PUT", "/api/settings/features"): {"json": {"off": []}},
     ("POST", "/api/license/profile"): {"json": {"people": 1, "quotes": 1}},

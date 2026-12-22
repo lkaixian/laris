@@ -11,6 +11,7 @@ from .. import auth, db, duitnow, mailer, tgbots, totp
 from .. import license as lic
 from ..errors import ApiError
 from .deps import Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
+from .app_auth import app_step
 from .roles import find_role
 from .signup import _issue, _redeem
 
@@ -75,7 +76,7 @@ def login(body: Login, request: Request):
                            businesses=[{"id": str(u["tenant_id"]), "name": u["business"]} for u in good])
         u = good[0]
         second_step(c, u["id"], body.code, key, ip, name)
-        wait = email_step(c, u["id"], body.code, key, ip, name)  # recorded (code issued, wrong tries counted) before the error below is raised
+        wait = app_step(c, u["id"], request) or email_step(c, u["id"], body.code, key, ip, name)  # recorded (code issued, wrong tries counted) before the error below is raised
         if not wait:
             auth.cleared(key)
             if auth.needs_rehash(u["password_hash"]):  # weaker scrypt parameters than today's: upgrade now that we hold the plaintext
@@ -299,8 +300,8 @@ def two_factor_setup(body: Password, ctx: Ctx = Depends(write_ctx)):
     u = _check_password(ctx, body.password)
     if u["totp_secret_enc"]:
         raise ApiError(409, "already_on", "Two-step sign-in is already on. Switch it off first.")
-    if ctx.conn.execute("select email_2fa from users where id=%s", (ctx.user_id,)).fetchone()["email_2fa"]:
-        raise ApiError(409, "already_on", "Sign-in by e-mailed code is on. Switch it off first.")
+    if ctx.conn.execute("select email_2fa or app_2fa as other from users where id=%s", (ctx.user_id,)).fetchone()["other"]:
+        raise ApiError(409, "already_on", "Another two-step method is on. Switch it off first.")
     secret = totp.new_secret()
     ctx.conn.execute("update users set totp_pending_enc=%s where id=%s", (tgbots.encrypt(secret), ctx.user_id))
     return reply(ctx, {"secret": secret, "svg": duitnow.svg(totp.uri(secret, u["username"] or u["email"] or "account"))})
@@ -327,7 +328,7 @@ def two_factor_enable(body: Code, request: Request, ctx: Ctx = Depends(write_ctx
     return reply(ctx, {"recovery_codes": codes})
 
 
-OFF = "update users set email_2fa=false, totp_secret_enc=null, totp_pending_enc=null, totp_last_step=null, totp_recovery=null where id=%s and tenant_id=%s returning id"
+OFF = "update users set app_2fa=false, email_2fa=false, totp_secret_enc=null, totp_pending_enc=null, totp_last_step=null, totp_recovery=null where id=%s and tenant_id=%s returning id"
 
 
 @r.post("/me/2fa/disable")
@@ -344,9 +345,9 @@ def two_factor_disable(body: PasswordCode, request: Request, ctx: Ctx = Depends(
 def email_two_factor_send(body: Password, request: Request, bg: BackgroundTasks, ctx: Ctx = Depends(write_ctx)):
     """A code to the account's verified address: to switch the method on, or (with it on) to switch it off."""
     u = _check_password(ctx, body.password)
-    row = ctx.conn.execute("select email, email_verified_at is not null as verified, totp_secret_enc is not null as app from users where id=%s", (ctx.user_id,)).fetchone()
+    row = ctx.conn.execute("select email, email_verified_at is not null as verified, totp_secret_enc is not null or app_2fa as app from users where id=%s", (ctx.user_id,)).fetchone()
     if row["app"]:
-        raise ApiError(409, "app_in_use", "An authenticator app is on. Switch it off first.")
+        raise ApiError(409, "app_in_use", "Another two-step method is on. Switch it off first.")
     if not (row["email"] and row["verified"]):
         raise ApiError(409, "no_verified_email", "Add and verify an e-mail address first.")
     throttle(f"login-code:{ctx.user_id}", 3, 600, "Too many codes asked for. Wait a few minutes and try again.")

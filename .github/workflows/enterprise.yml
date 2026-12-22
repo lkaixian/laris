@@ -120,7 +120,7 @@ jobs:
           docker volume ls -q | grep -q "laris_db"
           ./enterprise/laris.sh uninstall --confirm uninstall
           ! docker volume ls -q | grep -q "laris_db"
-          ls "$HOME"/laris-final-backup-*.tar.gz
+          test -s "$(ls -d "$HOME"/laris-final-backup-*)/laris.sql.gz"
       - name: logs when something failed
         if: failure()
         run: |

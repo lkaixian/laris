@@ -59,7 +59,7 @@ It checks the signature against the key your server already trusts (a damaged, c
 
 ## Removing it
 
-`./enterprise/laris.sh uninstall` stops LARIS, removes its images and its database, after saving a last backup (database, settings and backup key) in your home folder: it holds secrets, keep it private. You must type the word `uninstall`.
+`./enterprise/laris.sh uninstall` stops LARIS, removes its images and its database, after saving a last backup in a new folder in your home folder (`laris-final-backup-<date>`: the database dump, the settings and the backup key). It holds secrets, keep it private. The database is started for this if it was stopped, and if the backup cannot be made nothing is removed. You must type the word `uninstall`.
 
 - `--keep-data` leaves the database and backups, so a new install can pick them up.
 - `--purge` also deletes the install folder.

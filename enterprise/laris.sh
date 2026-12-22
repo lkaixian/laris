@@ -404,15 +404,13 @@ cmd_uninstall() {
   typed uninstall "This cannot be undone." || die "Cancelled, nothing changed."
   local final=""
   if [ "$keep" = 0 ]; then
-    final="$HOME/laris-final-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
-    if dc ps --status running --services 2>/dev/null | grep -qx db; then
-      dc exec -T db pg_dump -U laris --no-owner --no-privileges laris | gzip > "$ROOT/backups/laris-final.sql.gz" || die "The final backup failed, so nothing was removed."
-      ( umask 077; tar -czf "$final" -C "$ROOT" .env backups backup-config 2>/dev/null || tar -czf "$final" -C "$ROOT" .env backups )
-      ok "Final backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
-    else
-      warn "The database is not running, so no final backup could be made now. The backup files already in ./backups are kept in $final."
-      ( umask 077; tar -czf "$final" -C "$ROOT" .env backups backup-config 2>/dev/null || tar -czf "$final" -C "$ROOT" .env backups )
-    fi
+    final="$HOME/laris-final-backup-$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$final"; chmod 700 "$final"
+    dc up -d --wait db >/dev/null 2>&1 || die "The database could not be started for the final backup, so nothing was removed. Look at: ./enterprise/laris.sh logs db"
+    ( umask 077; dc exec -T db pg_dump -U laris --no-owner --no-privileges laris | gzip > "$final/laris.sql.gz" ) || die "The final backup failed, so nothing was removed."
+    [ -s "$final/laris.sql.gz" ] || die "The final backup is empty, so nothing was removed."
+    ( umask 077; cp .env "$final/env"; [ -d backup-config ] && cp -r backup-config "$final/" ) || true
+    ok "Final backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
   fi
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
@@ -422,7 +420,7 @@ cmd_uninstall() {
   else
     ok "LARIS is removed. This folder is left as it is; delete it yourself when you no longer need it."
   fi
-  [ -z "$final" ] || say "To restore later: install again, then ./enterprise/laris.sh restore <the .sql.gz inside $final>."
+  [ -z "$final" ] || say "To restore later: install again, then ./enterprise/laris.sh restore $final/laris.sql.gz  (older daily dumps in ./backups stay in this folder unless you purge it)."
 }
 
 cmd_help() {

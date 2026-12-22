@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,10 +14,17 @@ import 'keys.dart';
 String tr(String en, String ms) => ui.PlatformDispatcher.instance.locale.languageCode == 'ms' ? ms : en;
 
 const defaultServer = 'https://laris.larmkx.com';
+/// True when this build has the Firebase project's google-services.json.
+bool pushReady = false;
+
 const green = Color(0xFF00563F); // the LARIS logo's dark green (DESIGN.md)
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp(); // fails without google-services.json: then there is no push and the app looks every 3 seconds
+    pushReady = true;
+  } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
   runApp(LarisApp(prefs));
 }
@@ -156,12 +165,36 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _start();
+    _push();
+  }
+
+  StreamSubscription<RemoteMessage>? _onPush;
+  StreamSubscription<String>? _onToken;
+
+  /// Asks to show notifications, tells the server this phone's push address, and looks at once when a push arrives while the app is open.
+  Future<void> _push() async {
+    if (!pushReady) return;
+    try {
+      final m = FirebaseMessaging.instance;
+      await m.requestPermission();
+      // The registration-token calls are marked deprecated in favour of installation ids, which are off by default and need a different send
+      // address (src/fcm.py sends to a token). They still work on Android; move both together.
+      // ignore: deprecated_member_use
+      final token = await m.getToken();
+      if (token != null) await widget.api.registerPush(token);
+      // ignore: deprecated_member_use
+      _onToken = m.onTokenRefresh.listen((t) => widget.api.registerPush(t).catchError((_) {}));
+      _onPush = FirebaseMessaging.onMessage.listen((_) => _look());
+      FirebaseMessaging.onMessageOpenedApp.listen((_) => _start());
+    } catch (_) {} // push is a convenience: the 3 second look keeps working
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _onPush?.cancel();
+    _onToken?.cancel();
     super.dispose();
   }
 

@@ -40,6 +40,12 @@ kotlin {
     }
 }
 
+// Push needs the project's own google-services.json (Firebase console > Project settings > Your apps > Android, package my.laris.laris_approve).
+// It is not in the repository. Without it the app still builds and works; it just has no push and looks every 3 seconds while open.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
 }

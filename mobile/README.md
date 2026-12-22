@@ -10,9 +10,17 @@ Approves LARIS sign-ins from a paired phone. Android 11 or newer. This is the fi
 
 A wrong number, or "No, it was not me", refuses the sign-in. The key that signs the answer only works for 20 seconds after you confirm, so nothing running in the background can approve a request.
 
+## Push (needs your Firebase project)
+
+When a sign-in waits for approval the server can push "A sign-in is waiting" to the phone through Firebase Cloud Messaging. It carries no number and no answer: tap it, open the app, tap the number, confirm with the fingerprint. To switch it on:
+
+1. In the Firebase console add an Android app with the package `my.laris.laris_approve`, download `google-services.json` and put it in `mobile/android/app/` (it is git-ignored).
+2. Give the server a service account key: `FIREBASE_SERVICE_ACCOUNT` in `.env` (see `.env.example`).
+3. Build the app again. Without the file the app builds and works, and only looks every 3 seconds while it is open.
+
 ## What it does not do yet
 
-- It looks for requests every 3 seconds **while the app is open**. There are no push notifications yet (they need a Firebase project). Keep the app open when signing in.
+- Without the Firebase setup above there is no push: keep the app open when signing in.
 - Only English and Malay.
 - Android only, no iPhone version.
 - Unpairing in the app does not remove the phone on the server: remove it on the website too, or switch phone approval off there.

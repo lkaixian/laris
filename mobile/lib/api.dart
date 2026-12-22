@@ -64,6 +64,12 @@ class Api {
     return data['device_id'] as String;
   }
 
+  /// Tells the server where to push ("a sign-in is waiting"). Signed with the listing key over the token itself.
+  Future<void> registerPush(String token) async {
+    final ts = _ts;
+    await _post('/api/app/push-token', {'device_id': deviceId, 'token': token, 'ts': ts, 'sig': await PhoneKeys.signList('push\n$deviceId\n$token\n$ts')});
+  }
+
   Future<List<Challenge>> waiting() async {
     final ts = _ts;
     final data = await _post('/api/app/challenges', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signList('list\n$deviceId\n$ts')});

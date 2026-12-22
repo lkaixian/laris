@@ -1,5 +1,8 @@
 package my.laris.laris_approve
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -24,6 +27,13 @@ import java.security.spec.ECGenParameterSpec
 class MainActivity : FlutterFragmentActivity() {
     private val list = "laris_list_key"
     private val approval = "laris_approval_key"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // the channel the server's push names: loud enough to show over other apps, because a sign-in only waits two minutes
+        val channel = NotificationChannel("signins", "Sign-in requests", NotificationManager.IMPORTANCE_HIGH)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

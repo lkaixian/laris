@@ -323,12 +323,22 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   }
 }
 
+let reachable = true
+function tell(up: boolean) {
+  if (up === reachable) return
+  reachable = up
+  window.dispatchEvent(new CustomEvent('laris:reach', { detail: up }))
+}
+
 // Only GET/HEAD are retried (once, after 800 ms): repeating a POST could save twice.
 async function request<T>(method: string, path: string, o: Req = {}): Promise<T> {
   const ms = o.timeoutMs ?? ((MOCK && Number(mockQ('timeout'))) || (o.body instanceof FormData || LONG.test(path) ? 120_000 : 30_000))
   const safe = method === 'GET' || method === 'HEAD'
   for (let n = 0; ; n++) {
-    try { return await once<T>(method, path, o, ms) } catch (e) {
+    try { const out = await once<T>(method, path, o, ms); tell(true); return out } catch (e) {
+      // the service itself is not answering (no network, server off, a proxy's 502/504 or its own 503 page): the shell says so once, for every screen
+      if (e instanceof ApiError && !o.signal?.aborted && (e.status === 0 || e.status === 502 || e.status === 504 || (e.status === 503 && !e.code))) tell(false)
+      else if (e instanceof ApiError && e.status > 0 && e.status < 500) tell(true)
       if (n === 0 && safe && !o.signal?.aborted && e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) { await sleep(800, o.signal); continue }
       // A 5xx nobody put on screen (msg(), Async) within 300 ms gets the global error toast, once.
       if (e instanceof ApiError && !o.quiet && ((e.status >= 500 && e.status !== 503) || e.code === 'db_unavailable'))

@@ -618,7 +618,15 @@ fn nested(v: &Value) -> bool {
 }
 
 pub fn error_line(ui: &mut egui::Ui, e: &api::ApiError) {
-    crate::style::banner(ui, crate::style::RED, &e.text());
+    match e.trouble() {
+        // the server, not the request, is the problem: say what and what to do, with a button
+        Some(t) => {
+            if crate::style::trouble_card(ui, t, &e.request_id) {
+                api::ask_retry();
+            }
+        }
+        None => crate::style::banner(ui, crate::style::RED, &e.text()),
+    }
 }
 
 /// Spinner, error or content.

@@ -347,6 +347,51 @@ pub fn banner(ui: &mut egui::Ui, hue: Color32, text: &str) {
     });
 }
 
+/// What to say for each kind of trouble: (heading, what happened and what to do).
+pub fn trouble_words(t: crate::api::Trouble) -> (&'static str, &'static str) {
+    use crate::api::Trouble::{ServerError, Unavailable, Unreachable};
+    use crate::i18n::t as tr;
+    match t {
+        Unreachable => (
+            tr(("Cannot reach LARIS", "Tidak dapat sambung ke LARIS")),
+            tr(("Your computer got no answer from the server. Check your internet connection. If other websites work, the LARIS server may be off or restarting: try again in a minute. If you changed the server address, check it under Advanced on the sign-in screen.",
+                "Komputer anda tidak mendapat jawapan daripada pelayan. Semak sambungan internet anda. Jika laman lain berfungsi, pelayan LARIS mungkin dimatikan atau sedang dimulakan semula: cuba lagi sebentar lagi. Jika anda menukar alamat pelayan, semaknya di bawah Lanjutan pada skrin log masuk.")),
+        ),
+        Unavailable => (
+            tr(("LARIS is running but cannot do this right now", "LARIS berjalan tetapi tidak dapat melakukannya sekarang")),
+            tr(("The server says a part it needs, such as the database, is not available. Your data is not lost. Try again in a minute.",
+                "Pelayan memaklumkan satu bahagian yang diperlukan, seperti pangkalan data, tidak tersedia. Data anda tidak hilang. Cuba lagi sebentar lagi.")),
+        ),
+        ServerError => (
+            tr(("Something went wrong on our side", "Berlaku masalah di pihak kami")),
+            tr(("The server hit an error. Try again. If it keeps happening, tell us the reference below.", "Pelayan menghadapi ralat. Cuba lagi. Jika berterusan, beritahu kami rujukan di bawah.")),
+        ),
+    }
+}
+
+/// A whole-panel explanation for a screen that could not load. True when "Try again" is pressed.
+pub fn trouble_card(ui: &mut egui::Ui, trouble: crate::api::Trouble, reference: &str) -> bool {
+    let (head, body) = trouble_words(trouble);
+    let mut retry = false;
+    card(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.vertical_centered(|ui| {
+            ui.add_space(22.0);
+            ui.label(egui::RichText::new(head).font(bold(20.0)));
+            ui.add_space(6.0);
+            ui.add(egui::Label::new(body).wrap());
+            if !reference.is_empty() {
+                ui.add_space(4.0);
+                ui.weak(format!("{} {reference}", crate::i18n::t(("Reference:", "Rujukan:"))));
+            }
+            ui.add_space(12.0);
+            retry = ui.add(primary(crate::i18n::t(("Try again", "Cuba lagi")))).clicked();
+            ui.add_space(22.0);
+        });
+    });
+    retry
+}
+
 /// One large figure with its name. A sentence is shown as a note across the page instead.
 pub fn stat(ui: &mut egui::Ui, name: &str, figure: &str) {
     let note = figure.chars().count() > 18;

@@ -773,7 +773,7 @@ impl Session {
         if prefs_key {
             self.open_hub();
         }
-        if refresh {
+        if refresh || api::take_retry() {
             self.reload(&ctx);
         }
         self.photo_saved(&ctx);
@@ -1641,6 +1641,26 @@ impl App {
         save_prefs(ctx, &self.server, self.sidebar);
     }
 
+    /// While the server is not answering: one slim line under the top bar on every screen, until a request gets through again.
+    fn outage_bar(&mut self, ui: &mut egui::Ui) {
+        let Some((since, trouble)) = api::down() else { return };
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs(5)); // the elapsed time moves on by itself
+        let (head, _) = style::trouble_words(trouble);
+        let mins = since.elapsed().as_secs() / 60;
+        let ago = if mins == 0 { t(("just now", "sebentar tadi")).to_string() } else { format!("{mins} {}", t(("min ago", "min lalu"))) };
+        egui::Panel::top("outage").frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 6))).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(format!("{head} ({} {ago})", t(("since", "sejak")))).color(style::ORANGE).strong());
+                if ui.button(t(("Try again", "Cuba lagi"))).clicked() {
+                    api::ask_retry();
+                }
+                if ui.button(t(("Dismiss", "Tutup"))).clicked() {
+                    api::mark_up();
+                }
+            });
+        });
+    }
+
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         let signed_in = !self.sessions.is_empty();
         ui.horizontal(|ui| {
@@ -2095,6 +2115,7 @@ impl eframe::App for App {
         self.locked = false;
         let bar = egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(14, 8));
         egui::Panel::top("top").frame(bar).show(ui, |ui| self.top_bar(ui));
+        self.outage_bar(ui);
         if self.settings.is_some() {
             self.settings_page(ui);
         } else if self.sessions.is_empty() && !self.restoring.is_empty() {

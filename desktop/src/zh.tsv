@@ -1052,3 +1052,12 @@ webhook failing	webhook 出错
 webhook not registered	webhook 未注册
 with	含
 This server has Google sign-in switched off.	此服务器未开启 Google 登录。
+Cannot reach LARIS	无法连接到 LARIS
+Your computer got no answer from the server. Check your internet connection. If other websites work, the LARIS server may be off or restarting: try again in a minute. If you changed the server address, check it under Advanced on the sign-in screen.	您的电脑没有收到服务器的回应。请检查网络连接。如果其他网站可以打开，可能是 LARIS 服务器已关闭或正在重启：请一分钟后再试。如果您改过服务器地址，请在登录页的“高级”中检查。
+LARIS is running but cannot do this right now	LARIS 正在运行，但目前无法执行此操作
+The server says a part it needs, such as the database, is not available. Your data is not lost. Try again in a minute.	服务器表示它所需的某个部分（例如数据库）暂时不可用。您的数据没有丢失。请一分钟后再试。
+Something went wrong on our side	我们这边出了问题
+The server hit an error. Try again. If it keeps happening, tell us the reference below.	服务器遇到错误。请重试。如果一直出现，请把下面的参考编号告诉我们。
+Check your internet connection and the server address, or try again in a minute: the server may be restarting.	请检查网络连接和服务器地址，或一分钟后再试：服务器可能正在重启。
+since	自
+Reference:	参考编号：

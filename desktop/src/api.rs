@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 pub const DEFAULT_SERVER: &str = "https://laris.larmkx.com";
@@ -74,12 +74,70 @@ impl ApiError {
 
     /// What to put on screen: the message plus the server reference.
     pub fn text(&self) -> String {
+        // sign-in and other one-line notices: say what to do, not just what failed
+        if matches!(self.trouble(), Some(Trouble::Unreachable)) {
+            return format!("{} {}", self.message, crate::i18n::t(("Check your internet connection and the server address, or try again in a minute: the server may be restarting.", "Semak sambungan internet dan alamat pelayan, atau cuba lagi sebentar lagi: pelayan mungkin sedang dimulakan semula.")));
+        }
         if self.request_id.is_empty() {
             self.message.clone()
         } else {
             format!("{} (request_id: {})", self.message, self.request_id)
         }
     }
+}
+
+/// What is wrong when the problem is the service and not the request. Same words and rules as web/src/serverHealth.ts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The computer got no answer from LARIS: no network, the server is off, the address is wrong, or a proxy in front answered with its own 502 or 504.
+    Unreachable,
+    /// LARIS answered that it cannot work right now (503 with its own message, such as the database being down).
+    Unavailable,
+    /// LARIS answered with a 500: a fault of ours, with a reference to quote.
+    ServerError,
+}
+
+impl ApiError {
+    pub fn trouble(&self) -> Option<Trouble> {
+        match self.status {
+            0 if self.code == "network" || self.code == "timeout" => Some(Trouble::Unreachable),
+            502 | 504 => Some(Trouble::Unreachable),
+            503 if self.code.is_empty() || self.code == "http_error" => Some(Trouble::Unreachable), // a proxy's own page, not ours
+            503 => Some(Trouble::Unavailable),
+            500..=599 => Some(Trouble::ServerError),
+            _ => None,
+        }
+    }
+}
+
+/// Since when the server has not been answering (None = it is). Set by every request, read by the screen.
+static DOWN: Mutex<Option<(std::time::Instant, Trouble)>> = Mutex::new(None);
+static RETRY: AtomicBool = AtomicBool::new(false);
+
+pub fn down() -> Option<(std::time::Instant, Trouble)> {
+    *DOWN.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn note(out: &Result<Reply, ApiError>) {
+    let mut d = DOWN.lock().unwrap_or_else(|p| p.into_inner());
+    match out.as_ref().err().and_then(ApiError::trouble) {
+        Some(Trouble::ServerError) => {} // one failed request is not an outage; the server answered
+        Some(t) => *d = Some((d.map_or_else(std::time::Instant::now, |x| x.0), t)),
+        None => *d = None,
+    }
+}
+
+pub fn mark_up() {
+    *DOWN.lock().unwrap_or_else(|p| p.into_inner()) = None;
+}
+
+/// A "Try again" button anywhere asks the app to load the screen again.
+pub fn ask_retry() {
+    RETRY.store(true, Ordering::Relaxed);
+}
+
+pub fn take_retry() -> bool {
+    RETRY.swap(false, Ordering::Relaxed)
 }
 
 /// The same reading of the error envelope as web/src/api.ts.
@@ -227,6 +285,7 @@ impl Client {
     pub fn call(&self, method: &str, path: &str, body: Body) -> Result<Reply, ApiError> {
         let start = std::time::Instant::now();
         let out = self.send(method, path, body);
+        note(&out);
         if DEV_LOG.load(Ordering::Relaxed) {
             let status = match &out {
                 Ok(_) => "ok".to_string(),
@@ -368,6 +427,20 @@ pub fn get(ctx: &eframe::egui::Context, client: &Client, path: String) -> Load<V
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn service_trouble_is_told_apart_from_a_refused_request() {
+        use super::*;
+        let e = |status: u16, code: &str| ApiError { status, code: code.into(), ..Default::default() };
+        assert_eq!(ApiError::local("x").trouble(), Some(Trouble::Unreachable));
+        assert_eq!(e(502, "").trouble(), Some(Trouble::Unreachable));
+        assert_eq!(e(503, "").trouble(), Some(Trouble::Unreachable), "a proxy's own page");
+        assert_eq!(e(503, "db_unavailable").trouble(), Some(Trouble::Unavailable));
+        assert_eq!(e(500, "internal").trouble(), Some(Trouble::ServerError));
+        assert_eq!(e(401, "unauthorized").trouble(), None);
+        assert_eq!(e(422, "invalid").trouble(), None);
+        assert!(ApiError::local("Cannot reach the server.").text().contains("internet"));
+    }
+
     use super::*;
 
     #[test]

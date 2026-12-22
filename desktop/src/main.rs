@@ -12,6 +12,7 @@ mod remember;
 mod setup;
 mod toast;
 mod keys;
+mod lock;
 mod photo;
 mod pins;
 mod screens;
@@ -116,6 +117,8 @@ struct Prefs {
     toasts: String,
     /// Bookmarked screens, as pins::save writes them.
     pins: String,
+    /// Minutes of quiet before the screen locks, as lock::save writes it.
+    lock: String,
 }
 
 impl Prefs {
@@ -132,13 +135,14 @@ impl Prefs {
             keys: get("keys=").unwrap_or("").to_string(),
             toasts: get("toasts=").unwrap_or("").to_string(),
             pins: get("pins=").unwrap_or("").to_string(),
+            lock: get("lock=").unwrap_or("").to_string(),
         }
     }
 
     fn text(&self) -> String {
         let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
         format!(
-            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\ntoasts={}\npins={}\n",
+            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\ntoasts={}\npins={}\nlock={}\n",
             if self.malay { "ms" } else { "en" },
             self.theme.key(),
             self.zoom,
@@ -147,7 +151,8 @@ impl Prefs {
             if self.compact { "on" } else { "off" },
             self.keys,
             self.toasts,
-            self.pins
+            self.pins,
+            self.lock
         )
     }
 }
@@ -158,7 +163,7 @@ fn load_prefs() -> Prefs {
 
 fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save(), toasts: toast::save(), pins: pins::save() };
+    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save(), toasts: toast::save(), pins: pins::save(), lock: lock::save() };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(path, p.text());
@@ -225,6 +230,7 @@ fn sign_in(server: &str, mut body: Value, business: &str, code: &str) -> Result<
         body["code"] = code.trim().into();
     }
     let mut client = Client::new(base);
+    client.user = body["username"].as_str().unwrap_or("").to_string();
     let reply = client.call("POST", "/api/login", Body::Json(body))?.json();
     let token = reply["token"]
         .as_str()
@@ -235,12 +241,31 @@ fn sign_in(server: &str, mut body: Value, business: &str, code: &str) -> Result<
 }
 
 /// A kept session is good if the server still says who it belongs to.
-fn resume(server: &str, token: &str) -> Result<(Client, Value), ApiError> {
+fn resume(server: &str, user: &str, token: &str) -> Result<(Client, Value), ApiError> {
     let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
     let mut client = Client::new(base);
+    client.user = user.to_string();
     client.set_token(token);
     let me = client.call("GET", "/api/me", Body::None)?.json();
     Ok((client, me))
+}
+
+/// Asks the server whether this is the password. A session made only for the check is ended at once.
+fn unlock_check(server: &str, user: &str, password: &str) -> Result<(), ApiError> {
+    let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
+    let client = Client::new(base);
+    match client.call("POST", "/api/login", Body::Json(json!({ "username": user, "password": password }))) {
+        Ok(r) => {
+            if let Some(token) = r.json()["token"].as_str() {
+                let mut c = client.clone();
+                c.set_token(token);
+                let _ = c.call("POST", "/api/logout", Body::Json(json!({})));
+            }
+            Ok(())
+        }
+        Err(e) if lock::password_ok(&e) => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 // ------------------------------------------------------------------ signed in
@@ -1291,6 +1316,12 @@ struct App {
     /// The shortcut waiting for a new key combination, and why the last one was refused.
     capture: Option<keys::Act>,
     key_note: String,
+    /// Last mouse or keyboard use, and whether the screen is hidden behind the password.
+    last_active: std::time::Instant,
+    locked: bool,
+    unlock_pw: String,
+    unlock: Load<()>,
+    unlock_note: String,
 }
 
 impl App {
@@ -1302,6 +1333,7 @@ impl App {
         keys::load(&prefs.keys);
         toast::load(&prefs.toasts);
         pins::load(&prefs.pins);
+        lock::load(&prefs.lock);
         theme::set(ctx, prefs.theme);
         let logo = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")).ok().map(|i| ctx.load_texture("logo", egui::ColorImage::from_rgba_unmultiplied([i.width as usize, i.height as usize], &i.rgba), Default::default()));
         ctx.set_zoom_factor(prefs.zoom);
@@ -1324,6 +1356,11 @@ impl App {
             update,
             update_server: server_for_update,
             about: false,
+            last_active: std::time::Instant::now(),
+            locked: false,
+            unlock_pw: String::new(),
+            unlock: Load::default(),
+            unlock_note: String::new(),
         }
     }
 
@@ -1336,7 +1373,8 @@ impl App {
                 continue;
             }
             let (server, token) = (saved.server.clone(), saved.token.clone());
-            let load = Load::start(ctx, move || resume(&server, &token));
+            let user = saved.user.clone();
+            let load = Load::start(ctx, move || resume(&server, &user, &token));
             self.restoring.push((saved, load));
         }
     }
@@ -1520,6 +1558,69 @@ impl App {
         });
     }
 
+    /// The screen is hidden until the password is typed again. Signing out is the other way out.
+    fn lock_screen(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        if self.unlock.poll() {
+            match self.unlock.val.take() {
+                Some(Ok(())) => {
+                    self.locked = false;
+                    self.last_active = std::time::Instant::now();
+                    self.unlock_pw.clear();
+                    return;
+                }
+                Some(Err(e)) => self.unlock_note = e.text(),
+                None => {}
+            }
+        }
+        let (name, org, user, server) = {
+            let s = &self.sessions[self.active.min(self.sessions.len() - 1)];
+            (s.me["name"].as_str().unwrap_or("").to_string(), s.me["org"]["name"].as_str().unwrap_or("LARIS").to_string(), s.client.user.clone(), s.client.base.clone())
+        };
+        let mut sign_out = false;
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.set_max_width(380.0);
+                ui.add_space(110.0);
+                if let Some(l) = self.logo_image(64.0) {
+                    ui.add(l);
+                }
+                ui.label(egui::RichText::new(t(("Locked", "Dikunci"))).font(style::bold(28.0)));
+                ui.weak(format!("{org} - {name}"));
+                ui.add_space(14.0);
+                let busy = self.unlock.busy();
+                let mut enter = false;
+                ui.add_enabled_ui(!busy, |ui| {
+                    let id = ui.label(t(("Password", "Kata laluan"))).id;
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.unlock_pw).password(true).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
+                    r.request_focus();
+                    enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                });
+                ui.add_space(8.0);
+                let ready = !busy && !self.unlock_pw.is_empty() && !user.is_empty();
+                if (ui.add_enabled(ready, style::primary(t(("Unlock", "Buka kunci"))).min_size(egui::vec2(380.0, 46.0))).clicked() || enter) && ready {
+                    self.unlock_note.clear();
+                    let pw = self.unlock_pw.clone();
+                    self.unlock = Load::start(&ctx, move || unlock_check(&server, &user, &pw));
+                }
+                if busy {
+                    ui.spinner();
+                }
+                if !self.unlock_note.is_empty() {
+                    ui.colored_label(ui.visuals().warn_fg_color, &self.unlock_note);
+                }
+                ui.add_space(10.0);
+                if ui.button(t(("Sign out instead", "Log keluar sebaliknya"))).clicked() {
+                    sign_out = true;
+                }
+            });
+        });
+        if sign_out {
+            self.locked = false;
+            self.sign_out(t(("You signed out.", "Anda telah log keluar.")));
+        }
+    }
+
     fn login_screen(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         if self.login.pending.poll() {
@@ -1643,6 +1744,23 @@ impl eframe::App for App {
             self.sign_out_at(i, ended);
             toast::push(toast::Kind::Warning, ended);
         }
+        if ui.input(|i| i.pointer.is_moving() || i.pointer.any_down() || !i.events.is_empty()) {
+            self.last_active = std::time::Instant::now();
+        }
+        if !self.locked && !self.sessions.is_empty() {
+            if lock::due(self.last_active.elapsed()) {
+                (self.locked, self.unlock_note) = (true, String::new());
+                self.unlock_pw.clear();
+            } else if lock::minutes() > 0 {
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(20));
+            }
+        }
+        if self.locked && !self.sessions.is_empty() {
+            self.lock_screen(ui);
+            toast::show(ui.ctx());
+            return;
+        }
+        self.locked = false;
         let bar = egui::Frame::new().fill(ui.visuals().window_fill).inner_margin(egui::Margin::symmetric(14, 8));
         egui::Panel::top("top").frame(bar).show(ui, |ui| self.top_bar(ui));
         if self.settings.is_some() {
@@ -1684,9 +1802,9 @@ mod tests {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into() };
+        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new() });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
     }
 
     #[test]
@@ -1857,9 +1975,9 @@ mod tests {
     #[test]
     fn a_kept_session_signs_in_by_itself() {
         let (url, seen) = mock(vec![(200, r#"{"role":"owner","permissions":[]}"#), (401, r#"{"error":{"code":"bad_token","message":"gone"}}"#)]);
-        let (client, me) = resume(&url, "tok-kept").unwrap();
+        let (client, me) = resume(&url, "aminah", "tok-kept").unwrap();
         assert_eq!((me["role"].as_str(), client.token()), (Some("owner"), Some("tok-kept")));
-        assert_eq!(resume(&url, "tok-old").err().unwrap().status, 401);
+        assert_eq!(resume(&url, "aminah", "tok-old").err().unwrap().status, 401);
         assert!(seen.join().unwrap()[0].to_ascii_lowercase().contains("authorization: bearer tok-kept"));
     }
 

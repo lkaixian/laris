@@ -192,6 +192,8 @@ fn agent() -> ureq::Agent {
 #[derive(Clone)]
 pub struct Client {
     pub base: String,
+    /// The sign-in name, kept so the lock screen can ask for the password again.
+    pub user: String,
     token: Option<Arc<str>>,
     agent: ureq::Agent,
     /// Set by any signed-in request that gets a 401; the app then returns to sign-in.
@@ -202,6 +204,7 @@ impl Client {
     pub fn new(base: String) -> Self {
         Client {
             base,
+            user: String::new(),
             token: None,
             agent: agent(),
             expired: Arc::new(AtomicBool::new(false)),

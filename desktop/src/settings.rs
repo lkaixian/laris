@@ -83,6 +83,17 @@ impl App {
                         if ui.checkbox(&mut self.sidebar, format!("{} ({})", t(("Show the menu", "Tunjuk menu")), keys::text(keys::Act::Menu))).changed() {
                             save = true;
                         }
+                        section(ui, t(("Lock the screen", "Kunci skrin")));
+                        ui.horizontal(|ui| {
+                            for m in lock::CHOICES {
+                                let label = if m == 0 { t(("Never", "Tidak pernah")).to_string() } else { format!("{m} {}", t(("minutes", "minit"))) };
+                                if ui.selectable_label(lock::minutes() == m, label).clicked() && lock::minutes() != m {
+                                    lock::set(m);
+                                    save = true;
+                                }
+                            }
+                        });
+                        ui.weak(t(("After this long without the mouse or keyboard the screen hides until the password is typed again. You stay signed in.", "Selepas tempoh ini tanpa tetikus atau papan kekunci, skrin disembunyikan sehingga kata laluan ditaip semula. Anda kekal log masuk.")));
                         section(ui, t(("Help", "Bantuan")));
                         ui.horizontal(|ui| {
                             if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {

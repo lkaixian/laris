@@ -92,7 +92,7 @@ pub fn avatar(p: &egui::Painter, center: Pos2, r: f32, name: &str, photo: Option
 mod tests {
     #[test]
     fn the_least_recently_used_picture_is_let_go() {
-        let id = |n: u32| eframe::egui::Id::new(n);
+        let id = |n: u32| eframe::egui::Id::unique(n);
         let mut order = Vec::new();
         for n in 1..=3 {
             assert!(super::touch(&mut order, id(n), 3).is_empty());

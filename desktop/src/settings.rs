@@ -28,7 +28,7 @@ const TABS: [(Tab, (&str, &str)); 9] = [
 
 /// What the support person needs and nothing private: version, system, server address.
 pub fn diagnostics(server: &str) -> String {
-    format!("LARIS desktop {VERSION}\nOS: {} {}\nServer: {server}\nTheme: {}\nLanguage: {}\n", std::env::consts::OS, std::env::consts::ARCH, theme::current().key(), if i18n::malay() { "ms" } else { "en" })
+    format!("LARIS desktop {VERSION}\nOS: {} {}\nServer: {server}\nTheme: {}\nLanguage: {}\n", std::env::consts::OS, std::env::consts::ARCH, theme::current().key(), i18n::code())
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
@@ -71,14 +71,14 @@ impl App {
                     Tab::General => {
                         section(ui, t(("Language", "Bahasa")));
                         ui.horizontal(|ui| {
-                            for (ms, name) in [(false, "English"), (true, "Bahasa Melayu")] {
-                                if ui.selectable_label(i18n::malay() == ms, name).clicked() && i18n::malay() != ms {
-                                    i18n::set_malay(ms);
+                            for (code, name) in i18n::LANGUAGES {
+                                if ui.selectable_label(i18n::code() == code, name).clicked() && i18n::code() != code {
+                                    i18n::set_code(code);
                                     save = true;
                                 }
                             }
                         });
-                        ui.weak(t(("Chinese and Tamil are on the web app; this app draws text with its own engine that cannot shape them yet.", "Cina dan Tamil ada di aplikasi web; aplikasi ini belum boleh memaparkannya.")));
+                        ui.weak(t(("Tamil is on the web app only: this app's text engine cannot shape Tamil yet. Chinese covers most screens; a few texts stay in English.", "Tamil hanya ada di aplikasi web: enjin teks aplikasi ini belum boleh memaparkannya. Cina meliputi kebanyakan skrin; beberapa teks kekal dalam bahasa Inggeris.")));
                         section(ui, t(("Layout", "Susun atur")));
                         if ui.checkbox(&mut self.sidebar, format!("{} ({})", t(("Show the menu", "Tunjuk menu")), keys::text(keys::Act::Menu))).changed() {
                             save = true;
@@ -283,7 +283,7 @@ impl App {
                                         let _ = std::fs::remove_file(f);
                                     }
                                     let p = Prefs::parse("");
-                                    i18n::set_malay(p.malay);
+                                    i18n::set_code(p.lang);
                                     theme::set(&ctx, p.theme);
                                     theme::set_compact(&ctx, false);
                                     theme::set_dev(false);

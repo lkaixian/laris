@@ -76,6 +76,11 @@ fn add_system_fonts(ctx: &egui::Context) {
         heavy.insert(0, n);
     }
     fonts.families.insert(Name("bold".into()), heavy);
+    // The Chinese letters this app uses ship inside it (Noto Sans SC, SIL Open Font License), so Chinese looks the same on every computer.
+    fonts.font_data.insert("noto-sc".into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../assets/NotoSansSC-subset.ttf"))));
+    for family in [Proportional, Monospace, Name("bold".into())] {
+        fonts.families.entry(family).or_default().push("noto-sc".into());
+    }
     for path in [
         win.join("msyh.ttc"),
         win.join("Nirmala.ttc"),
@@ -105,7 +110,7 @@ fn prefs_file() -> Option<std::path::PathBuf> {
 #[derive(Clone, Debug, PartialEq)]
 struct Prefs {
     server: String,
-    malay: bool,
+    lang: &'static str,
     theme: theme::Theme,
     zoom: f32,
     sidebar: bool,
@@ -126,7 +131,11 @@ impl Prefs {
         let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k));
         Prefs {
             server: get("server=").filter(|s| api::base_url(s).is_ok()).unwrap_or(api::DEFAULT_SERVER).to_string(),
-            malay: get("lang=") == Some("ms"),
+            lang: match get("lang=") {
+                Some("ms") => "ms",
+                Some("zh") => "zh",
+                _ => "en",
+            },
             theme: theme::Theme::from_key(get("theme=").unwrap_or("")),
             zoom: get("zoom=").and_then(|z| z.parse::<f32>().ok()).filter(|z| (0.5..=3.0).contains(z)).unwrap_or(1.0),
             sidebar: get("sidebar=") != Some("off"),
@@ -143,7 +152,7 @@ impl Prefs {
         let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
         format!(
             "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\ntoasts={}\npins={}\nlock={}\n",
-            if self.malay { "ms" } else { "en" },
+            self.lang,
             self.theme.key(),
             self.zoom,
             if self.sidebar { "on" } else { "off" },
@@ -163,7 +172,7 @@ fn load_prefs() -> Prefs {
 
 fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let p = Prefs { server: server.into(), malay: i18n::malay(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save(), toasts: toast::save(), pins: pins::save(), lock: lock::save() };
+    let p = Prefs { server: server.into(), lang: i18n::code(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save(), toasts: toast::save(), pins: pins::save(), lock: lock::save() };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(path, p.text());
@@ -1384,7 +1393,7 @@ struct App {
 impl App {
     fn new(ctx: &egui::Context) -> Self {
         let prefs = load_prefs();
-        i18n::set_malay(prefs.malay);
+        i18n::set_code(prefs.lang);
         theme::set_dev(prefs.dev);
         theme::set_compact_quiet(prefs.compact);
         keys::load(&prefs.keys);
@@ -1553,7 +1562,7 @@ impl App {
             Cmd::Theme(th) => theme::set(ctx, th),
             Cmd::Zoom(0) => ctx.set_zoom_factor(1.0),
             Cmd::Zoom(d) => ctx.set_zoom_factor((ctx.zoom_factor() + 0.1 * f32::from(d)).clamp(0.6, 2.0)),
-            Cmd::Language => i18n::set_malay(!i18n::malay()),
+            Cmd::Language => i18n::set_code(i18n::next_code()),
             Cmd::SignOut => {
                 self.sign_out("");
                 return;
@@ -1857,9 +1866,9 @@ impl App {
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
                     ui.add_space(95.0);
-                    for (ms, name) in [(false, "English"), (true, "Bahasa Melayu")] {
-                        if ui.selectable_label(i18n::malay() == ms, name).clicked() {
-                            i18n::set_malay(ms);
+                    for (code, name) in i18n::LANGUAGES {
+                        if ui.selectable_label(i18n::code() == code, name).clicked() {
+                            i18n::set_code(code);
                         }
                     }
                 });
@@ -1938,9 +1947,9 @@ mod tests {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
+        let p = Prefs { server: "https://laris.larmkx.com".into(), lang: "zh", theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), lang: "en", theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
     }
 
     #[test]
@@ -2015,8 +2024,8 @@ mod tests {
         let row = json!({"id": "1", "job_id": "2", "quote_id": "3", "doc_id": "3", "document_id": "3", "stage": "invoice", "name": "Name", "label": "QT-1",
             "status": "todo", "direction": "out", "kind": "quote", "total": "10.5", "overdue": true, "priority": "high", "assignee": {"id": "4", "name": "C"},
             "reply_id": "5", "created_at": "2026-01-01T00:00:00+00:00", "tags": ["a"], "nested": {"deep": [{"x": 1}]}});
-        for malay in [false, true] {
-            i18n::set_malay(malay);
+        for lang in ["en", "ms", "zh"] {
+            i18n::set_code(lang);
             for sc in SCREENS {
                 s.page = Page::open(&ctx, &client, sc);
                 let mut object = row.clone();
@@ -2179,7 +2188,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare"] {
+        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email"] {
             let ctx_me = me.clone();
             let client = client.clone();
             let mut app: Option<(App, bool)> = None;
@@ -2189,11 +2198,18 @@ mod tests {
                 let (a, _) = app.get_or_insert_with(|| {
                     add_system_fonts(&ctx);
                     let mut a = App::new(&ctx);
-                    i18n::set_malay(false);
+                    i18n::set_code(&std::env::var("LARIS_SHOT_LANG").unwrap_or_else(|_| "en".into()));
                     theme::set_compact(&ctx, false);
                     theme::set(&ctx, theme::Theme::Light);
                     ctx.set_zoom_factor(1.0);
-                    if name != "login" {
+                    if name == "approval" {
+                        a.login.approval = Some(Approval { challenge: "c".into(), secret: "s".into(), number: 47, next: std::time::Instant::now() + std::time::Duration::from_secs(3600), check: Load::default() });
+                    }
+                    if name == "login-email" {
+                        a.login.need_code = true;
+                        a.login.email_to = "a***@example.test".into();
+                    }
+                    if !name.starts_with("login") && name != "approval" {
                         let mut s = Session::new(&ctx, client.clone(), ctx_me.clone());
                         match name {
                             "home" => s.page.list = ready(json!({"needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "recent_documents": docs.clone(), "customer_replies": []})),
@@ -2296,6 +2312,9 @@ mod tests {
                             _ => {}
                         }
                         a.sessions.push(Box::new(s));
+                    }
+                    if name == "lock" {
+                        a.locked = true;
                     }
                     if name == "device" || name == "keyboard" {
                         a.settings = Some(if name == "device" { settings::Tab::General } else { settings::Tab::Keyboard });

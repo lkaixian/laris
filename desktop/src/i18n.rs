@@ -6,8 +6,57 @@ pub type L = (&'static str, &'static str);
 
 static MALAY: AtomicBool = AtomicBool::new(false);
 
+static ZH: AtomicBool = AtomicBool::new(false);
+
 pub fn set_malay(on: bool) {
     MALAY.store(on, Ordering::Relaxed);
+    if on {
+        ZH.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Simplified Chinese. Every text is looked up by its English wording in `zh.tsv`; a text with no entry stays in English, never blank.
+pub fn set_zh(on: bool) {
+    ZH.store(on, Ordering::Relaxed);
+    if on {
+        MALAY.store(false, Ordering::Relaxed);
+    }
+}
+
+pub fn zh() -> bool {
+    ZH.load(Ordering::Relaxed)
+}
+
+/// "en", "ms" or "zh": the value kept in the preferences file.
+pub fn code() -> &'static str {
+    if zh() {
+        "zh"
+    } else if malay() {
+        "ms"
+    } else {
+        "en"
+    }
+}
+
+pub const LANGUAGES: [(&str, &str); 3] = [("en", "English"), ("ms", "Bahasa Melayu"), ("zh", "中文")];
+
+/// The language after the current one, for the command that switches language.
+pub fn next_code() -> &'static str {
+    let i = LANGUAGES.iter().position(|x| x.0 == code()).unwrap_or(0);
+    LANGUAGES[(i + 1) % LANGUAGES.len()].0
+}
+
+pub fn set_code(c: &str) {
+    set_zh(c == "zh");
+    set_malay(c == "ms");
+}
+
+fn chinese(en: &'static str) -> Option<&'static str> {
+    static TABLE: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> = std::sync::OnceLock::new();
+    TABLE
+        .get_or_init(|| include_str!("zh.tsv").lines().filter_map(|l| l.split_once('\t')).collect())
+        .get(en)
+        .copied()
 }
 
 pub fn malay() -> bool {
@@ -15,6 +64,9 @@ pub fn malay() -> bool {
 }
 
 pub fn t(l: L) -> &'static str {
+    if zh() {
+        return chinese(l.0).unwrap_or(l.0);
+    }
     if malay() {
         l.1
     } else {
@@ -476,4 +528,36 @@ const STATUSES: &[(&str, &str, &str)] = &[
 
 pub fn status(v: &str) -> Option<&'static str> {
     STATUSES.iter().find(|x| x.0 == v).map(|x| t((x.1, x.2)))
+}
+
+#[cfg(test)]
+mod zh_tests {
+    use super::*;
+
+    #[test]
+    fn chinese_comes_from_the_table_and_a_missing_text_stays_english() {
+        assert_eq!(chinese("Reports"), Some("报表"));
+        assert_eq!(chinese("Lock the screen"), Some("锁定屏幕"));
+        assert_eq!(chinese("a text nobody translated"), None);
+    }
+
+    #[test]
+    fn every_chinese_entry_is_filled_in_and_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for l in include_str!("zh.tsv").lines() {
+            let (en, zh) = l.split_once('\t').unwrap_or_else(|| panic!("no tab in {l:?}"));
+            assert!(!en.is_empty() && !zh.trim().is_empty(), "empty side in {l:?}");
+            assert!(seen.insert(en), "{en:?} twice");
+            assert!(!zh.contains('\u{2014}'), "no long dash in {zh:?}");
+        }
+        assert!(seen.len() > 900);
+    }
+
+    #[test]
+    fn language_codes_round_trip() {
+        for (code, _) in LANGUAGES {
+            assert!(["en", "ms", "zh"].contains(&code));
+        }
+        assert_eq!(LANGUAGES.len(), 3);
+    }
 }

@@ -31,7 +31,8 @@ jobs:
       - run: node tests/schema_check.mjs
       - run: node tests/db_check.mjs
       - run: node tests/roles_check.mjs
-      - run: pip-audit -r requirements.txt
+      # CVE-2026-13794 (pillow 13.0.0): no fixed release exists yet. Drop this ignore and bump pillow when one ships.
+      - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-13794
 
   backend-pg:
     # every test, against a real Postgres server. One runner per file group: they run in parallel and stay within memory

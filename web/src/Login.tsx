@@ -91,6 +91,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [needCode, setNeedCode] = useState(false)
+  const [byEmail, setByEmail] = useState(false)  // the code is one we e-mailed, not one from an app
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
   const [err, setErr] = useState('')
@@ -104,18 +105,18 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   useEffect(() => { document.title = `${t(S.title)} · LARIS`; (username ? pw : first).current?.focus() }, [lang])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (choices) document.getElementById('biz-' + biz)?.focus() }, [choices])  // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async (businessId?: string) => {
+  const submit = async (businessId?: string, newCode = false) => {
     if (busy || cooling) return
     if (!username.trim() || !password) { setErr(t(S.need)); (username.trim() ? pw : first).current?.focus(); return }
     setBusy(true); setErr('')
-    try { await login(username.trim(), password, businessId, code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId); onDone() }
+    try { await login(username.trim(), password, businessId, newCode ? undefined : code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId); onDone() }
     catch (e) {
       if (e instanceof ApiError && e.code === 'choose_business' && e.businesses?.length) {
         const l = lastBiz(username.trim())
         setBiz(e.businesses.some(b => b.id === l) ? l : e.businesses[0].id); setChoices(e.businesses); setBusy(false); return
       }
-      const second = e instanceof ApiError && (e.code === 'totp_required' || e.code === 'bad_code')  // the password was right
-      if (second) { setNeedCode(true); setCode('') }
+      const second = e instanceof ApiError && (e.code === 'totp_required' || e.code === 'bad_code' || e.code === 'email_code_required')  // the password was right
+      if (second) { setNeedCode(true); setCode(''); if (e.code !== 'bad_code') setByEmail(e.code === 'email_code_required') }
       setChoices(undefined)  // any other answer (wrong password, 429) goes back to the form with the normal error
       setErr(e instanceof ApiError ? e.message : t(S.fail))
       if (e instanceof ApiError && e.status === 429) { setCooling(true); setTimeout(() => setCooling(false), COOLDOWN_MS) }
@@ -170,8 +171,11 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
             <button type="button" className="btn" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t(S.hide) : t(S.show)}<span className="sr-only">{t(S.pwWord)}</span></button>
           </span>
         </label>
-        {needCode && <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Code from your authenticator app, or a recovery code', ms: 'Kod daripada aplikasi pengesah, atau kod pemulihan', zh: '验证器应用中的验证码，或恢复码', ta: 'Authenticator செயலிக் குறியீடு அல்லது மீட்புக் குறியீடு' })}
-          <input autoFocus className="input font-normal" autoComplete="one-time-code" maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
+        {needCode && <label className="flex flex-col gap-1 text-sm font-semibold">{byEmail
+          ? t({ en: 'The 6-digit code we e-mailed you', ms: 'Kod 6 digit yang kami e-melkan kepada anda', zh: '我们发到您邮箱的 6 位验证码', ta: 'நாங்கள் மின்னஞ்சலில் அனுப்பிய 6 இலக்கக் குறியீடு' })
+          : t({ en: 'Code from your authenticator app, or a recovery code', ms: 'Kod daripada aplikasi pengesah, atau kod pemulihan', zh: '验证器应用中的验证码，或恢复码', ta: 'Authenticator செயலிக் குறியீடு அல்லது மீட்புக் குறியீடு' })}
+          <input autoFocus className="input font-normal" autoComplete="one-time-code" inputMode={byEmail ? 'numeric' : undefined} maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
+        {needCode && byEmail && <button type="button" className="btn w-fit text-sm" disabled={busy || cooling} onClick={() => void submit(biz || undefined, true)}>{t({ en: 'E-mail me a new code', ms: 'E-melkan kod baharu kepada saya', zh: '重新发送验证码', ta: 'புதிய குறியீட்டை மின்னஞ்சலில் அனுப்பு' })}</button>}
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>

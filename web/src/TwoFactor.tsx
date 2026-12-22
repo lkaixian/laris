@@ -14,11 +14,44 @@ const S = {
   start: { en: 'Set up', ms: 'Sediakan', zh: '设置', ta: 'அமை' }, enable: { en: 'Switch on', ms: 'Hidupkan', zh: '开启', ta: 'இயக்கு' }, off: { en: 'Switch off', ms: 'Matikan', zh: '关闭', ta: 'அணை' },
   scan: { en: 'Scan this with your authenticator app, or type the key, then enter the code it shows.', ms: 'Imbas dengan aplikasi pengesah, atau taip kuncinya, kemudian masukkan kod yang dipaparkan.', zh: '用验证器应用扫描，或手动输入密钥，然后填入它显示的验证码。', ta: 'authenticator செயலியில் ஸ்கேன் செய்யவும் அல்லது சாவியைத் தட்டச்சு செய்து, காட்டும் குறியீட்டை உள்ளிடவும்.' },
   keep: { en: 'Keep these recovery codes somewhere safe. Each works once if you lose your phone. They are shown only now.', ms: 'Simpan kod pemulihan ini di tempat selamat. Setiap satu boleh digunakan sekali jika telefon hilang. Dipaparkan sekarang sahaja.', zh: '请妥善保存这些恢复码。手机丢失时每个可使用一次。只在此时显示。', ta: 'இந்த மீட்புக் குறியீடுகளைப் பாதுகாப்பாக வைக்கவும். ஒவ்வொன்றும் ஒருமுறை. இப்போது மட்டுமே காட்டப்படும்.' },
+  mail: { en: 'Sign-in code by e-mail', ms: 'Kod log masuk melalui e-mel', zh: '邮件登录验证码', ta: 'மின்னஞ்சல் வழி உள்நுழைவுக் குறியீடு' },
+  mailHint: { en: 'If you cannot use an authenticator app: each sign-in sends a 6-digit code to {0}. It works once and expires in 10 minutes. An app is safer, because anyone who can read your mailbox could read the code.', ms: 'Jika anda tidak boleh guna aplikasi pengesah: setiap log masuk menghantar kod 6 digit ke {0}. Ia sah sekali dan tamat dalam 10 minit. Aplikasi lebih selamat, kerana sesiapa yang boleh baca peti mel anda boleh baca kod itu.', zh: '如果无法使用验证器应用：每次登录会向 {0} 发送 6 位验证码，仅可使用一次，10 分钟后失效。验证器应用更安全，因为能读取您邮箱的人也能看到验证码。', ta: 'authenticator செயலியைப் பயன்படுத்த முடியாவிட்டால்: ஒவ்வொரு உள்நுழைவிலும் {0} முகவரிக்கு 6 இலக்கக் குறியீடு அனுப்பப்படும். அது ஒருமுறை மட்டுமே செல்லும்; 10 நிமிடங்களில் காலாவதியாகும். செயலி பாதுகாப்பானது; உங்கள் அஞ்சல்பெட்டியைப் படிக்க முடிந்தவர் குறியீட்டையும் படிக்க முடியும்.' },
+  mailOn: { en: 'On. Codes go to {0}.', ms: 'Aktif. Kod dihantar ke {0}.', zh: '已开启。验证码发送到 {0}。', ta: 'இயக்கத்தில். குறியீடுகள் {0} முகவரிக்குச் செல்லும்.' },
+  send: { en: 'E-mail me a code', ms: 'E-melkan kod kepada saya', zh: '给我发送验证码', ta: 'குறியீட்டை மின்னஞ்சலில் அனுப்பு' },
+  sent: { en: 'We sent a code to {0}.', ms: 'Kami menghantar kod ke {0}.', zh: '已向 {0} 发送验证码。', ta: '{0} முகவரிக்குக் குறியீடு அனுப்பப்பட்டது.' },
 } satisfies Record<string, Text>
+
+type State = { enabled: boolean; recovery_left: number; email_enabled?: boolean; email_usable?: boolean; email?: string | null }
+
+// The e-mailed code: for people who cannot use an app. Needs a verified address, and is off while an authenticator app is on.
+function EmailCode({ s }: { s: { data?: State; reload: () => void } }) {
+  const toast = useToast()
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [sentTo, setSentTo] = useState('')
+  const go = (p: Promise<unknown>) => p.catch(e => toast.error(msg(e)))
+  const d = s.data
+  if (!d || d.enabled || !(d.email_usable || d.email_enabled)) return null
+  const send = () => go(api<{ to: string }>('POST', '/me/2fa/email/send', { password }).then(r => { setSentTo(r.to); setCode('') }))
+  const finish = () => go(api('POST', `/me/2fa/email/${d.email_enabled ? 'disable' : 'enable'}`, d.email_enabled ? { password, code } : { code }).then(() => { setPassword(''); setCode(''); setSentTo(''); s.reload() }))
+  const field = (label: Text, value: string, set: (v: string) => void, type = 'text') => (
+    <label className="grid gap-1 text-sm"><span>{t(label)}</span><input className="input" type={type} required value={value} autoComplete={type === 'password' ? 'current-password' : 'one-time-code'} inputMode={type === 'text' ? 'numeric' : undefined} maxLength={type === 'text' ? 20 : 200} onChange={e => set(e.target.value)} /></label>)
+  return (
+    <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-mail">
+      <h3 id="tfa-mail" className="text-sm font-semibold">{t(S.mail)}</h3>
+      <p className="text-sm text-muted">{t(d.email_enabled ? S.mailOn : S.mailHint).replace('{0}', d.email ?? '')}</p>
+      {sentTo && <p role="status" className="text-sm">{t(S.sent).replace('{0}', sentTo)}</p>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void (sentTo ? finish() : send()) }}>
+        {(!sentTo || d.email_enabled) && field(S.pw, password, setPassword, 'password')}
+        {sentTo && field(S.code, code, setCode)}
+        <button type="submit" className="btn">{sentTo ? t(d.email_enabled ? S.off : S.enable) : t(S.send)}</button>
+      </form>
+    </div>)
+}
 
 export function TwoFactor() {
   useLang()
-  const s = useFetch<{ enabled: boolean; recovery_left: number }>('/me/2fa')
+  const s = useFetch<State>('/me/2fa')
   const toast = useToast()
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -46,6 +79,7 @@ export function TwoFactor() {
           {(setup || s.data.enabled) && input(S.code, code, setCode)}
           <button type="submit" className="btn">{t(s.data.enabled ? S.off : setup ? S.enable : S.start)}</button>
         </form>
+        <EmailCode s={s} />
       </>}</Async>
     </section>
   )

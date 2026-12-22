@@ -255,7 +255,7 @@ def email_step(c, user_id, code: str | None, key: str, ip: str, account: str | N
     if not (code or "").strip():
         throttle(f"login-code:{user_id}", 3, 600, "Too many codes asked for. Wait a few minutes and try again.")
         new = _issue(c, user_id, u["tenant_id"], "login")
-        return {"send": (u["email"], new), "error": ApiError(401, "email_code_required", "We e-mailed you a code. Enter it to sign in.", to=mask(u["email"]))}
+        return {"send": (u["email"], new), "error": ApiError(401, "email_code_required", f"We e-mailed a code to {mask(u['email'])}. Enter it to sign in.", to=mask(u["email"]))}
     if _redeem(c, [{"id": user_id}], "login", code.strip()):
         return None
     auth.failed(key, ip, account)

@@ -148,6 +148,8 @@ cmd_install() {
 
   FIRST_OWNER_PASSWORD="$owner_pw" dc exec -T -e FIRST_OWNER_PASSWORD app python scripts/first_owner.py "$biz" "$owner_name" "$owner_user" --email "$owner_email" || die "The first owner could not be created: see the message above."
 
+  dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: ./enterprise/laris.sh logs backup"
+
   ok "LARIS is running."
   say ""
   say "${B}Open:${N}      $(public_url)"

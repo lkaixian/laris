@@ -44,6 +44,17 @@ def env_checks():
     return out
 
 
+def _app_bypasses_rls(owner_conn) -> bool:
+    """The running app signs in as laris_app when LARIS_APP_PASSWORD is set, while this process holds the owner login: test the login the app really uses."""
+    pw = os.environ.get("LARIS_APP_PASSWORD")
+    if not pw:
+        return db.rls_status(owner_conn)[0]
+    import psycopg
+    from psycopg.rows import dict_row
+    with psycopg.connect(db.app_role_url(db.url(), pw), row_factory=dict_row, prepare_threshold=None, connect_timeout=10) as c:
+        return db.rls_status(c)[0]
+
+
 def db_checks():
     out = []
     try:
@@ -53,7 +64,7 @@ def db_checks():
             out.append(item(OK, "database", f"PostgreSQL {ver} answers."))
             out.append(item(OK, "schema", "The tables are installed.") if tenants else item(FAIL, "schema", "The LARIS tables are missing.", "laris.sh restart (the app installs them on start), then look at laris.sh logs"))
             if tenants:
-                bypass = db.rls_status(c)[0]
+                bypass = _app_bypasses_rls(c)
                 out.append(item(FAIL, "business separation", "The database login can see every business's data.", "Set LARIS_APP_PASSWORD so the app uses the restricted login (laris.sh config set LARIS_APP_PASSWORD ...)") if bypass
                            else item(OK, "business separation", "Each business's data is kept apart by the database."))
     except Exception as e:  # the type only: a driver message can quote a row

@@ -57,11 +57,13 @@ def _fresh(ts: int):
         raise ApiError(401, "bad_time", "The phone's clock is wrong. Set it to automatic time.")
 
 
-def _device(c, device_id: UUID, message: str, ts: int, sig: str) -> dict:
-    """The device row if `sig` is its signature of `message`; one 401 for every kind of failure, so a probe learns nothing."""
+def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool = False) -> dict:
+    """The device row if `sig` is its signature of `message`; one 401 for every kind of failure, so a probe learns nothing.
+    An answer must be signed with the approval key (the one behind the fingerprint) when the phone has one."""
     _fresh(ts)
-    d = c.execute("select id, user_id, tenant_id, public_key from app_devices where id=%s", (device_id,)).fetchone()
-    if not d or not _check(_public(bytes(d["public_key"])), message, sig):
+    d = c.execute("select id, user_id, tenant_id, public_key, approval_key from app_devices where id=%s", (device_id,)).fetchone()
+    der = bytes(d["approval_key"] if approving and d and d["approval_key"] else d["public_key"]) if d else b""
+    if not d or not _check(_public(der), message, sig):
         raise ApiError(401, "bad_device", "This phone is not recognised. Pair it again.")
     c.execute("update app_devices set last_seen_at=now() where id=%s", (device_id,))
     return d
@@ -128,9 +130,11 @@ def disable(body: Password, ctx: Ctx = Depends(write_ctx)):
 class Pair(BaseModel, extra="forbid"):
     code: str = Field(pattern=r"^[0-9]{9}$")
     name: str = Field(min_length=1, max_length=60)
-    public_key: str = Field(max_length=400)  # base64 of the key's DER (SubjectPublicKeyInfo)
+    public_key: str = Field(max_length=400)  # base64 of the key's DER (SubjectPublicKeyInfo): the key that asks what is waiting
+    approval_key: str | None = Field(None, max_length=400)  # the key behind the fingerprint, which signs answers
     ts: int
     sig: str = Field(max_length=200)  # over "pair\n<code>\n<ts>": the phone proves it holds the private key
+    approval_sig: str | None = Field(None, max_length=200)  # the approval key's signature of "pair-approval\n<code>\n<ts>"
 
 
 @r.post("/app/pair")
@@ -141,13 +145,19 @@ def pair(body: Pair, request: Request):
     key = _public(_b64(body.public_key, "key"))
     if not _check(key, f"pair\n{body.code}\n{body.ts}", body.sig):
         raise ApiError(401, "bad_proof", "The phone could not prove its key.")
+    approval = None
+    if body.approval_key:
+        akey = _public(_b64(body.approval_key, "key"))
+        if not body.approval_sig or not _check(akey, f"pair-approval\n{body.code}\n{body.ts}", body.approval_sig):
+            raise ApiError(401, "bad_proof", "The phone could not prove its approval key.")
+        approval = akey.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         p = c.execute("select id, user_id, tenant_id from app_pairings where code_hash=%s and used_at is null and expires_at > now() for update", (auth.token_hash(body.code),)).fetchone()
         if not p:
             raise ApiError(404, "bad_code", "That code is not right or has expired.")
         c.execute("update app_pairings set used_at=now() where id=%s", (p["id"],))
-        did = c.execute("insert into app_devices(tenant_id, user_id, name, public_key) values (%s,%s,%s,%s) returning id",
-                        (p["tenant_id"], p["user_id"], body.name.strip()[:60] or "Phone", key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo))).fetchone()["id"]
+        did = c.execute("insert into app_devices(tenant_id, user_id, name, public_key, approval_key) values (%s,%s,%s,%s,%s) returning id",
+                        (p["tenant_id"], p["user_id"], body.name.strip()[:60] or "Phone", key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo), approval)).fetchone()["id"]
     return {"device_id": str(did)}
 
 
@@ -189,7 +199,7 @@ class Answer(BaseModel, extra="forbid"):
 def answer(body: Answer):
     throttle(f"app-answer:{body.device_id}", 30, 60, "Slow down.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
-        d = _device(c, body.device_id, f"answer\n{body.challenge_id}\n{body.choice}\n{str(body.approve).lower()}\n{body.ts}", body.ts, body.sig)
+        d = _device(c, body.device_id, f"answer\n{body.challenge_id}\n{body.choice}\n{str(body.approve).lower()}\n{body.ts}", body.ts, body.sig, approving=True)
         ch = c.execute("select id, number from app_challenges where id=%s and user_id=%s and status='pending' and expires_at > now() for update",
                        (body.challenge_id, d["user_id"])).fetchone()
         if not ch:

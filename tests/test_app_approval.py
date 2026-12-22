@@ -12,16 +12,22 @@ PW = "correct horse battery"
 
 
 class Phone:
-    def __init__(self, e):
+    def __init__(self, e, two_keys=False):
         self.e, self.key, self.id = e, ec.generate_private_key(ec.SECP256R1()), None
+        self.approval = ec.generate_private_key(ec.SECP256R1()) if two_keys else None  # the key behind the fingerprint
 
-    def sign(self, message: str) -> str:
-        return base64.b64encode(self.key.sign(message.encode(), ec.ECDSA(hashes.SHA256()))).decode()
+    def sign(self, message: str, approval=False) -> str:
+        key = self.approval if approval and self.approval else self.key
+        return base64.b64encode(key.sign(message.encode(), ec.ECDSA(hashes.SHA256()))).decode()
 
     def pair(self, code, ts=None, name="Aisyah's phone"):
         ts = ts or int(time.time())
         der = self.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-        r = self.e.c.post("/api/app/pair", json={"code": code, "name": name, "public_key": base64.b64encode(der).decode(), "ts": ts, "sig": self.sign(f"pair\n{code}\n{ts}")})
+        body = {"code": code, "name": name, "public_key": base64.b64encode(der).decode(), "ts": ts, "sig": self.sign(f"pair\n{code}\n{ts}")}
+        if self.approval:
+            adder = self.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+            body |= {"approval_key": base64.b64encode(adder).decode(), "approval_sig": self.sign(f"pair-approval\n{code}\n{ts}", approval=True)}
+        r = self.e.c.post("/api/app/pair", json=body)
         if r.status_code == 200:
             self.id = r.json()["device_id"]
         return r
@@ -34,7 +40,7 @@ class Phone:
     def answer(self, cid, choice, approve=True, ts=None):
         ts = ts or int(time.time())
         return self.e.c.post("/api/app/challenges/answer", json={"device_id": self.id, "challenge_id": cid, "choice": choice, "approve": approve, "ts": ts,
-                                                                 "sig": self.sign(f"answer\n{cid}\n{choice}\n{str(approve).lower()}\n{ts}")})
+                                                                 "sig": self.sign(f"answer\n{cid}\n{choice}\n{str(approve).lower()}\n{ts}", approval=True)})
 
 
 def _ready(e):
@@ -145,3 +151,26 @@ def _answered_login(e, phone):
     ask = _ask(e)
     phone.answer(phone.waiting().json()["challenges"][0]["id"], ask["number"])
     return _poll(e, ask).json()["token"]
+
+
+def test_a_phone_with_two_keys_answers_only_with_the_approval_key(env):
+    e = env
+    H = _ready(e)
+    code = e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"]
+    phone = Phone(e, two_keys=True)
+    assert phone.pair(code).status_code == 200
+    assert e.c.post("/api/me/app/enable", json={"password": PW}, headers=H).status_code == 200
+    ask = _ask(e)
+    cid = phone.waiting().json()["challenges"][0]["id"]  # listing needs only the first key
+    ts = int(time.time())
+    weak = e.c.post("/api/app/challenges/answer", json={"device_id": phone.id, "challenge_id": cid, "choice": ask["number"], "approve": True, "ts": ts,
+                                                       "sig": phone.sign(f"answer\n{cid}\n{ask['number']}\ntrue\n{ts}")})  # the listing key must not approve
+    assert weak.status_code == 401
+    assert phone.answer(cid, ask["number"]).json() == {"status": "approved"}
+    stranger = Phone(e, two_keys=True)
+    assert stranger.pair("111111111").status_code == 404
+    forged = Phone(e, two_keys=True)
+    forged_body = {"code": code, "name": "x", "public_key": base64.b64encode(forged.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode(),
+                   "approval_key": base64.b64encode(forged.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode(),
+                   "ts": ts, "sig": forged.sign(f"pair\n{code}\n{ts}"), "approval_sig": forged.sign(f"pair-approval\n{code}\n{ts}")}  # signed with the wrong key for the second proof
+    assert e.c.post("/api/app/pair", json=forged_body).status_code == 401

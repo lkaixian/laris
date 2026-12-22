@@ -117,7 +117,7 @@ def test_the_desktop_collects_a_google_sign_in_once(env):
     assert env.c.post("/api/login/google/device/approve", json={"code": "ZZZZZZZZ", "id_token": token()}).status_code == 404
     assert env.c.post("/api/login/google/device/approve", json={"code": start["code"].lower(), "id_token": token()}).status_code == 200
     got = env.c.post("/api/login/google", json=ask)
-    assert got.status_code == 200 and got.json()["token"]
+    assert got.status_code == 200 and got.json()["token"] and got.json()["username"] == "boss"
     assert env.c.post("/api/login/google", json=ask).status_code == 404, "single use"
     assert env.c.post("/api/login/google/device/approve", json={"code": start["code"], "id_token": token()}).status_code == 404
 

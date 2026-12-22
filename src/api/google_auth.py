@@ -141,13 +141,13 @@ def login(body: GoogleLogin, request: Request):
     wait = None
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         if sub:
-            cands = c.execute("""select u.id, u.name, u.role, t.id as tenant_id, coalesce(t.display_name, t.name) as business from google_links l
+            cands = c.execute("""select u.id, u.name, u.username, u.role, t.id as tenant_id, coalesce(t.display_name, t.name) as business from google_links l
                                  join users u on u.id = l.user_id join tenants t on t.id = u.tenant_id
                                  where l.google_sub=%s and u.active and (%s::uuid is null or u.tenant_id = %s::uuid) order by t.name, u.id limit 5""",
                               (sub, body.business_id, body.business_id)).fetchall()
             ticket = None
         else:
-            ticket = c.execute("""select d.id, d.status, u.id as user_id, u.name, u.role, u.tenant_id from google_device_logins d join users u on u.id = d.user_id
+            ticket = c.execute("""select d.id, d.status, u.id as user_id, u.name, u.username, u.role, u.tenant_id from google_device_logins d join users u on u.id = d.user_id
                                   where d.code_hash=%s and d.secret_hash=%s and d.status = 'approved' and d.expires_at > now() and u.active for update of d""",
                                (auth.token_hash((body.device or "").strip().upper()), auth.token_hash(body.secret))).fetchone()
             if ticket is None:
@@ -156,7 +156,7 @@ def login(body: GoogleLogin, request: Request):
                 if waiting:
                     return {"status": "pending"}
                 raise ApiError(404, "not_found", "That sign-in request is gone. Start again.")
-            cands = [{"id": ticket["user_id"], "name": ticket["name"], "role": ticket["role"], "tenant_id": ticket["tenant_id"]}]
+            cands = [{"id": ticket["user_id"], "name": ticket["name"], "username": ticket["username"], "role": ticket["role"], "tenant_id": ticket["tenant_id"]}]
         if not cands:
             raise ApiError(401, "google_not_linked", "This Google account is not linked to a LARIS user. Sign in with your password, then link it under Account.")
         if len(cands) > 1:
@@ -173,4 +173,4 @@ def login(body: GoogleLogin, request: Request):
         if wait.get("send"):
             svc(request).mail(wait["send"][0], *mailer.login_code_mail(wait["send"][1]), category="login-code")
         raise wait["error"]
-    return {"status": "approved", "token": tok, "expires_at": exp.isoformat(), "user": {"id": str(u["id"]), "name": u["name"], "role": u["role"]}}
+    return {"status": "approved", "token": tok, "expires_at": exp.isoformat(), "username": u["username"], "user": {"id": str(u["id"]), "name": u["name"], "role": u["role"]}}

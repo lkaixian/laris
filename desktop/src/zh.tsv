@@ -1051,3 +1051,4 @@ service error	服务出错
 webhook failing	webhook 出错
 webhook not registered	webhook 未注册
 with	含
+This server has Google sign-in switched off.	此服务器未开启 Google 登录。

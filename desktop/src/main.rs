@@ -230,6 +230,8 @@ struct Login {
     /// "Sign in with Google": the code is being asked for, or the browser has it and we wait for the answer.
     google_start: Load<(String, String)>,
     google: Option<GoogleFlow>,
+    /// Does the server have Google sign-in on? (server asked, answer)
+    google_on: Option<(String, Load<bool>)>,
 }
 
 /// A Google sign-in made in the browser. The browser ties `device` to the Google account; this app, holding `secret`, collects the session.
@@ -288,6 +290,12 @@ fn approval_check(server: &str, user: &str, challenge: &str, secret: &str) -> Re
     client.set_token(token);
     let me = client.call("GET", "/api/me", Body::None)?.json();
     Ok(Some((client, me)))
+}
+
+/// Whether the server has Google sign-in switched on (`/api/auth/google`). Any failure counts as off.
+fn google_enabled(server: &str) -> Result<bool, ApiError> {
+    let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
+    Ok(Client::new(base).call("GET", "/api/auth/google", Body::None)?.json()["enabled"] == true)
 }
 
 /// Asks the server for a code to show in the browser: (code, secret).
@@ -2014,8 +2022,23 @@ impl App {
                 }
                 ui.add_space(6.0);
                 ui.weak(t(("or", "atau")));
+                // ask the server once per address (and again when the address is changed); until it says yes the button stays grey
+                if l.google_on.as_ref().is_none_or(|(s, load)| *s != self.server && !load.busy()) && api::base_url(&self.server).is_ok() {
+                    let server = self.server.clone();
+                    let s2 = server.clone();
+                    l.google_on = Some((server, Load::start(&ctx, move || google_enabled(&s2))));
+                }
+                let on = match &mut l.google_on {
+                    Some((s, load)) => {
+                        load.poll();
+                        *s == self.server && load.ok().is_some_and(|v| *v)
+                    }
+                    None => false,
+                };
                 let waiting = l.google_start.busy();
-                if ui.add_enabled(!busy && !waiting, egui::Button::new(t(("Sign in with Google", "Log masuk dengan Google"))).min_size(egui::vec2(380.0, 42.0))).clicked() {
+                let r = ui.add_enabled(on && !busy && !waiting, egui::Button::new(t(("Sign in with Google", "Log masuk dengan Google"))).min_size(egui::vec2(380.0, 42.0)));
+                let r = if on { r } else { r.on_disabled_hover_text(t(("This server has Google sign-in switched off.", "Pelayan ini tidak menghidupkan log masuk Google."))) };
+                if r.clicked() {
                     l.notice.clear();
                     let server = self.server.clone();
                     l.google_start = Load::start(&ctx, move || google_start(&server));
@@ -2341,6 +2364,15 @@ mod tests {
         assert!(seen[0].starts_with("POST /api/login/google/device "));
         assert!(seen[1].starts_with("POST /api/login/google ") && seen[1].contains(r#""device":"ABCD2345""#) && !seen[1].contains(r#""code""#));
         assert!(seen[3].contains(r#""code":"123456""#));
+    }
+
+    #[test]
+    fn the_google_button_follows_what_the_server_says() {
+        let (url, seen) = mock(vec![(200, r#"{"enabled":true,"web":{}}"#), (200, r#"{"enabled":false,"web":{}}"#), (500, r#"{"error":{"code":"x","message":"down"}}"#)]);
+        assert!(google_enabled(&url).unwrap());
+        assert!(!google_enabled(&url).unwrap());
+        assert!(google_enabled(&url).is_err(), "an error is shown as off");
+        assert!(seen.join().unwrap()[0].starts_with("GET /api/auth/google "));
     }
 
     #[test]

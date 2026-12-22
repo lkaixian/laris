@@ -1,0 +1,27 @@
+# LARIS for Android (beta)
+
+Approves LARIS sign-ins from a paired phone. Android 11 or newer. This is the first part of the phone app: it does one job, approving sign-ins, and it is the second step of "Two-step sign-in" on the web and desktop apps.
+
+## How it works
+
+1. On the website (Account, Two-step sign-in, Approve sign-ins on your phone) choose **Pair a phone** and type the password. A 9-digit code shows for 10 minutes.
+2. In this app type the server address, the code and a name for the phone. The phone makes two keys in the Android Keystore and sends only their public halves, with a signature from each to prove it holds them.
+3. On the website choose **Switch on**. From then on, after the password, the sign-in screen shows a number. The app shows three numbers; tap the one on the screen, then confirm with your fingerprint or screen lock.
+
+A wrong number, or "No, it was not me", refuses the sign-in. The key that signs the answer only works for 20 seconds after you confirm, so nothing running in the background can approve a request.
+
+## What it does not do yet
+
+- It looks for requests every 3 seconds **while the app is open**. There are no push notifications yet (they need a Firebase project). Keep the app open when signing in.
+- Only English and Malay.
+- Android only, no iPhone version.
+- Unpairing in the app does not remove the phone on the server: remove it on the website too, or switch phone approval off there.
+
+## Build
+
+    cd mobile
+    flutter pub get
+    flutter test
+    flutter build apk --release     # build/app/outputs/flutter-apk/app-release.apk
+
+The release build is signed with the debug key, which is fine for installing by hand and **not** for a store: make a release key before publishing. The server API it talks to is `src/api/app_auth.py`, tested in `tests/test_app_approval.py`.

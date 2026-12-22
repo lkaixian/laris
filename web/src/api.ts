@@ -214,6 +214,13 @@ export async function login(username: string, password: string, businessId?: str
   try { sessionStorage.setItem('acct', username) } catch { /* storage blocked */ }
 }
 
+// Has the phone answered? 'pending' until it has; approved signs in; a refusal, a timeout or a used request throws.
+export async function checkApproval(challenge: string, secret: string): Promise<'pending' | 'approved'> {
+  const data = await publicApi<{ status: 'pending' | 'approved'; token?: string }>('POST', '/login/approval', { challenge, secret })
+  if (data.status === 'approved' && data.token) { setToken(data.token); return 'approved' }
+  return 'pending'
+}
+
 // Shared access token (APP_TOKEN, demo deployments): same header, no account behind it.
 export const setAccessToken = (t: string) => setToken(t.trim())
 
@@ -230,6 +237,8 @@ export class ApiError extends Error {
   retryAfter?: number
   fields?: { field: string; message: string }[]
   details?: { licences?: number }
+  /** After the password, when the sign-in waits for approval on the paired phone (src/api/app_auth.py). */
+  approval?: { challenge: string; secret: string; number: number; seconds: number }
   shown = false
   toasted = false
   constructor(public status: number, public code: string, message: string, public businesses?: Business[]) { super(message) }
@@ -278,6 +287,7 @@ function toError(res: Response, data: any): ApiError {  // eslint-disable-line @
   if (f?.message) message = f.field ? `${cap(String(f.field).replace(/_/g, ' '))}: ${f.message}` : f.message
   const e = new ApiError(res.status, er?.code ?? 'error', message, er?.businesses)
   e.requestId = rid; e.fields = er?.fields; e.details = er?.details
+  if (er?.code === 'app_approval_required') e.approval = { challenge: er.challenge, secret: er.secret, number: er.number, seconds: er.seconds }
   const ra = Number(res.headers.get('Retry-After'))
   if (res.status === 429 && ra > 0) e.retryAfter = ra
   return e

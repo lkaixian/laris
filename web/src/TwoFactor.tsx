@@ -19,9 +19,15 @@ const S = {
   mailOn: { en: 'On. Codes go to {0}.', ms: 'Aktif. Kod dihantar ke {0}.', zh: '已开启。验证码发送到 {0}。', ta: 'இயக்கத்தில். குறியீடுகள் {0} முகவரிக்குச் செல்லும்.' },
   send: { en: 'E-mail me a code', ms: 'E-melkan kod kepada saya', zh: '给我发送验证码', ta: 'குறியீட்டை மின்னஞ்சலில் அனுப்பு' },
   sent: { en: 'We sent a code to {0}.', ms: 'Kami menghantar kod ke {0}.', zh: '已向 {0} 发送验证码。', ta: '{0} முகவரிக்குக் குறியீடு அனுப்பப்பட்டது.' },
+  phone: { en: 'Approve sign-ins on your phone', ms: 'Luluskan log masuk pada telefon anda', zh: '在手机上批准登录', ta: 'உள்நுழைவுகளை தொலைபேசியில் அனுமதிக்கவும்' },
+  phoneHint: { en: 'With the LARIS Android app: each sign-in shows a number, and you tap the same number on your phone and confirm with your fingerprint or screen lock. Nothing secret leaves the phone.', ms: 'Dengan aplikasi LARIS Android: setiap log masuk memaparkan satu nombor; anda ketik nombor yang sama pada telefon dan sahkan dengan cap jari atau kunci skrin. Tiada rahsia keluar dari telefon.', zh: '使用 LARIS 安卓应用：每次登录会显示一个数字，您在手机上点同一个数字，并用指纹或屏幕锁确认。手机上的密钥不会外传。', ta: 'LARIS Android செயலியுடன்: ஒவ்வொரு உள்நுழைவிலும் ஒரு எண் காட்டப்படும்; தொலைபேசியில் அதே எண்ணைத் தட்டி கைரேகை அல்லது திரைப் பூட்டால் உறுதிப்படுத்துங்கள். ரகசியம் எதுவும் தொலைபேசியை விட்டு வெளியேறாது.' },
+  pair: { en: 'Pair a phone', ms: 'Pasangkan telefon', zh: '配对手机', ta: 'தொலைபேசியை இணை' },
+  pairCode: { en: 'In the app choose Pair, then type this code and this server address. It works once, for {0} minutes.', ms: 'Dalam aplikasi pilih Pasangkan, kemudian taip kod ini dan alamat pelayan ini. Ia sah sekali, selama {0} minit.', zh: '在应用中选择“配对”，然后输入此代码和本服务器地址。仅可使用一次，{0} 分钟内有效。', ta: 'செயலியில் இணை என்பதைத் தேர்ந்தெடுத்து, இந்தக் குறியீட்டையும் சேவையக முகவரியையும் உள்ளிடவும். ஒருமுறை மட்டும், {0} நிமிடங்கள்.' },
+  remove: { en: 'Remove', ms: 'Buang', zh: '移除', ta: 'நீக்கு' },
+  phoneOn: { en: 'On: every sign-in must be approved on a paired phone.', ms: 'Aktif: setiap log masuk mesti diluluskan pada telefon yang dipasangkan.', zh: '已开启：每次登录都需在已配对的手机上批准。', ta: 'இயக்கத்தில்: ஒவ்வொரு உள்நுழைவும் இணைக்கப்பட்ட தொலைபேசியில் அனுமதிக்கப்பட வேண்டும்.' },
 } satisfies Record<string, Text>
 
-type State = { enabled: boolean; recovery_left: number; email_enabled?: boolean; email_usable?: boolean; email?: string | null }
+type State = { enabled: boolean; recovery_left: number; email_enabled?: boolean; app_enabled?: boolean; email_usable?: boolean; email?: string | null }
 
 // The e-mailed code: for people who cannot use an app. Needs a verified address, and is off while an authenticator app is on.
 function EmailCode({ s }: { s: { data?: State; reload: () => void } }) {
@@ -31,7 +37,7 @@ function EmailCode({ s }: { s: { data?: State; reload: () => void } }) {
   const [sentTo, setSentTo] = useState('')
   const go = (p: Promise<unknown>) => p.catch(e => toast.error(msg(e)))
   const d = s.data
-  if (!d || d.enabled || !(d.email_usable || d.email_enabled)) return null
+  if (!d || d.enabled || d.app_enabled || !(d.email_usable || d.email_enabled)) return null
   const send = () => go(api<{ to: string }>('POST', '/me/2fa/email/send', { password }).then(r => { setSentTo(r.to); setCode('') }))
   const finish = () => go(api('POST', `/me/2fa/email/${d.email_enabled ? 'disable' : 'enable'}`, d.email_enabled ? { password, code } : { code }).then(() => { setPassword(''); setCode(''); setSentTo(''); s.reload() }))
   const field = (label: Text, value: string, set: (v: string) => void, type = 'text') => (
@@ -45,6 +51,35 @@ function EmailCode({ s }: { s: { data?: State; reload: () => void } }) {
         {(!sentTo || d.email_enabled) && field(S.pw, password, setPassword, 'password')}
         {sentTo && field(S.code, code, setCode)}
         <button type="submit" className="btn">{sentTo ? t(d.email_enabled ? S.off : S.enable) : t(S.send)}</button>
+      </form>
+    </div>)
+}
+
+type Phone = { enabled: boolean; devices: { id: string; name: string; created_at: string; last_seen_at: string | null }[] }
+
+// Approval on a paired phone (src/api/app_auth.py). Not offered while another method is on: one at a time.
+function PhoneApp({ other }: { other: boolean }) {
+  const toast = useToast()
+  const p = useFetch<Phone>('/me/app')
+  const [password, setPassword] = useState('')
+  const [pairing, setPairing] = useState<{ code: string; minutes: number }>()
+  const go = (x: Promise<unknown>) => x.catch(e => toast.error(msg(e)))
+  const d = p.data
+  if (!d || (other && !d.enabled && d.devices.length === 0)) return null
+  const act = (path: string, then?: (r: never) => void) => go(api(path.startsWith('DELETE ') ? 'DELETE' : 'POST', path.replace('DELETE ', ''), path.startsWith('DELETE ') ? undefined : { password }).then(r => { setPassword(''); then?.(r as never); p.reload() }))
+  const code = pairing ? `${pairing.code.slice(0, 3)} ${pairing.code.slice(3, 6)} ${pairing.code.slice(6)}` : ''
+  return (
+    <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-phone">
+      <h3 id="tfa-phone" className="text-sm font-semibold">{t(S.phone)}</h3>
+      <p className="text-sm text-muted">{t(d.enabled ? S.phoneOn : S.phoneHint)}</p>
+      {d.devices.length > 0 && <ul className="grid gap-1 text-sm">{d.devices.map(x => (
+        <li key={x.id} className="flex items-center justify-between gap-2"><span>{x.name}</span>
+          <button type="button" className="btn" onClick={() => void go(api('DELETE', `/me/app/devices/${x.id}`).then(() => p.reload()))}>{t(S.remove)}</button></li>))}</ul>}
+      {pairing && <div className="card"><p className="text-sm">{t(S.pairCode).replace('{0}', String(pairing.minutes))}</p><p className="mt-1 font-mono text-2xl tracking-widest">{code}</p><p className="mt-1 break-all text-sm">{location.origin}</p></div>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void act('/me/app/pair', r => setPairing(r as { code: string; minutes: number })) }}>
+        <label className="grid gap-1 text-sm"><span>{t(S.pw)}</span><input className="input" type="password" required value={password} autoComplete="current-password" onChange={e => setPassword(e.target.value)} /></label>
+        <button type="submit" className="btn">{t(S.pair)}</button>
+        {d.devices.length > 0 && <button type="button" className="btn" disabled={!password} onClick={() => void act(d.enabled ? '/me/app/disable' : '/me/app/enable')}>{t(d.enabled ? S.off : S.enable)}</button>}
       </form>
     </div>)
 }
@@ -80,6 +115,7 @@ export function TwoFactor() {
           <button type="submit" className="btn">{t(s.data.enabled ? S.off : setup ? S.enable : S.start)}</button>
         </form>
         <EmailCode s={s} />
+        <PhoneApp other={s.data.enabled || !!s.data.email_enabled} />
       </>}</Async>
     </section>
   )

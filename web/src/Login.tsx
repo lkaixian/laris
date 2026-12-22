@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { login, takeNotice, takePrefill, ApiError } from './api'
+import { login, takeNotice, takePrefill, checkApproval, ApiError } from './api'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
@@ -91,6 +91,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [needCode, setNeedCode] = useState(false)
+  const [approval, setApproval] = useState<NonNullable<ApiError['approval']>>()  // waiting for the phone
   const [byEmail, setByEmail] = useState(false)  // the code is one we e-mailed, not one from an app
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
@@ -115,6 +116,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         const l = lastBiz(username.trim())
         setBiz(e.businesses.some(b => b.id === l) ? l : e.businesses[0].id); setChoices(e.businesses); setBusy(false); return
       }
+      if (e instanceof ApiError && e.approval) { setApproval(e.approval); setChoices(undefined); setBusy(false); return }
       const second = e instanceof ApiError && (e.code === 'totp_required' || e.code === 'bad_code' || e.code === 'email_code_required')  // the password was right
       if (second) { setNeedCode(true); setCode(''); if (e.code !== 'bad_code') setByEmail(e.code === 'email_code_required') }
       setChoices(undefined)  // any other answer (wrong password, 429) goes back to the form with the normal error
@@ -124,6 +126,27 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
       pw.current?.focus()
     } finally { setBusy(false) }
   }
+
+  useEffect(() => {  // ask every two seconds whether the phone has answered
+    if (!approval) return
+    let stop = false
+    const timer = setInterval(async () => {
+      try { if (await checkApproval(approval.challenge, approval.secret) === 'approved' && !stop) { stop = true; onDone() } }
+      catch (e) { if (!stop) { stop = true; setApproval(undefined); setPassword(''); setErr(e instanceof ApiError ? e.message : t(S.fail)) } }
+    }, 2000)
+    return () => { stop = true; clearInterval(timer) }
+  }, [approval])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (approval) return (
+    <AuthPage dark={dark} setDark={setDark} busy={false} oops={false}>
+      <div className="card grid gap-4" role="status" aria-live="polite">
+        <h1 className="text-lg font-semibold">{t({ en: 'Approve this sign-in on your phone', ms: 'Luluskan log masuk ini pada telefon anda', zh: '请在手机上批准此次登录', ta: 'இந்த உள்நுழைவை உங்கள் தொலைபேசியில் அனுமதிக்கவும்' })}</h1>
+        <p className="text-sm">{t({ en: 'Open the LARIS app and tap this number:', ms: 'Buka aplikasi LARIS dan ketik nombor ini:', zh: '打开 LARIS 应用，点击这个数字：', ta: 'LARIS செயலியைத் திறந்து இந்த எண்ணைத் தட்டவும்:' })}</p>
+        <p className="text-5xl font-semibold tabular-nums" aria-label={String(approval.number)}>{approval.number}</p>
+        <p className="text-sm text-muted">{t({ en: 'If you did not just try to sign in, tap a different number, or choose No, in the app.', ms: 'Jika bukan anda yang cuba log masuk, ketik nombor lain, atau pilih Tidak, dalam aplikasi.', zh: '如果不是您本人在登录，请在应用中点其他数字，或选择“否”。', ta: 'நீங்கள் உள்நுழைய முயலவில்லை என்றால், செயலியில் வேறு எண்ணைத் தட்டவும் அல்லது இல்லை என்பதைத் தேர்ந்தெடுக்கவும்.' })}</p>
+        <button type="button" className="btn w-fit" onClick={() => { setApproval(undefined); setPassword('') }}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' })}</button>
+      </div>
+    </AuthPage>)
 
   if (choices) return (
     <AuthPage dark={dark} setDark={setDark} busy={busy} oops={!!err}>

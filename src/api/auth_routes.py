@@ -291,7 +291,7 @@ def _check_password(ctx: Ctx, password: str) -> dict:
 @r.get("/me/2fa")
 def two_factor_state(ctx: Ctx = Depends(read_ctx)):
     u = ctx.conn.execute("""select totp_secret_enc is not null as enabled, coalesce(array_length(totp_recovery, 1), 0) as recovery_left,
-                         email_2fa as email_enabled, email is not null and email_verified_at is not null as email_usable, email from users where id=%s""", (ctx.user_id,)).fetchone()
+                         email_2fa as email_enabled, app_2fa as app_enabled, email is not null and email_verified_at is not null as email_usable, email from users where id=%s""", (ctx.user_id,)).fetchone()
     return reply(ctx, {**u, "email": mask(u["email"]) if u["email"] else None})
 
 

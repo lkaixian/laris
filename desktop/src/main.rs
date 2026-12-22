@@ -270,6 +270,20 @@ fn unlock_check(server: &str, user: &str, password: &str) -> Result<(), ApiError
 
 // ------------------------------------------------------------------ signed in
 
+/// A list answer has arrived. A good one replaces what was there. If the server cannot be reached, the answer before it
+/// (for the same request) goes back on screen, marked with when it came; any other error is shown as it is.
+fn settle(val: &mut Option<Result<Value, ApiError>>, prev: &mut Option<(String, Value, std::time::Instant)>, path: &str, loaded_at: &mut std::time::Instant, offline: &mut Option<std::time::Instant>) {
+    match val {
+        Some(Ok(_)) => (*loaded_at, *offline, *prev) = (std::time::Instant::now(), None, None),
+        Some(Err(e)) if e.code == "network" && prev.as_ref().is_some_and(|p| p.0 == path) => {
+            if let Some((_, v, at)) = prev.take() {
+                (*val, *loaded_at, *offline) = (Some(Ok(v)), at, Some(at));
+            }
+        }
+        _ => *prev = None,
+    }
+}
+
 struct Record {
     row: Value,
     detail: Load<Value>,
@@ -295,6 +309,13 @@ struct Page {
     search: String,
     selected: Option<Record>,
     subs: Option<Subs>,
+    /// What the list asked for last, and when its answer arrived.
+    path: String,
+    loaded_at: std::time::Instant,
+    /// The answer before the one being fetched (moved, not copied): shown again, marked, if the server cannot be reached.
+    prev: Option<(String, Value, std::time::Instant)>,
+    /// Set while the list on screen is an older answer, with when it came.
+    offline: Option<std::time::Instant>,
 }
 
 impl Page {
@@ -309,6 +330,10 @@ impl Page {
             search: String::new(),
             selected: None,
             subs: None,
+            path: String::new(),
+            loaded_at: std::time::Instant::now(),
+            prev: None,
+            offline: None,
         };
         p.reload(ctx, client);
         p
@@ -327,7 +352,9 @@ impl Page {
             path.push(if path.contains('?') { '&' } else { '?' });
             path.push_str(&format!("{}={}", f.key, api::encode(v)));
         }
-        self.list = api::get(ctx, client, path);
+        self.prev = std::mem::take(&mut self.list.val).and_then(Result::ok).map(|v| (self.path.clone(), v, self.loaded_at)).or(self.prev.take());
+        self.list = api::get(ctx, client, path.clone());
+        self.path = path;
         self.subs = None;
     }
 
@@ -348,6 +375,7 @@ impl Page {
 
     fn poll(&mut self, ctx: &egui::Context, client: &Client, me: &Value) {
         if self.list.poll() {
+            settle(&mut self.list.val, &mut self.prev, &self.path, &mut self.loaded_at, &mut self.offline);
             if self.screen.rows == "." {
                 if let Some(v) = self.list.ok() {
                     self.subs = Some(Subs::load(ctx, client, me, self.screen.subs, v));
@@ -897,6 +925,11 @@ impl Session {
         ui.add_space(8.0);
         if reload {
             self.page.reload(&ui.ctx().clone(), &self.client);
+        }
+        if let Some(at) = self.page.offline {
+            let mins = at.elapsed().as_secs() / 60;
+            let ago = if mins == 0 { t(("just now", "sebentar tadi")).to_string() } else { format!("{mins} {}", t(("min ago", "min lalu"))) };
+            style::banner(ui, style::ORANGE, &format!("{} {ago}.", t(("Cannot reach the server. This is what was shown", "Tidak dapat sambung ke pelayan. Ini yang dipaparkan"))));
         }
         if !self.page.list.busy() && self.page.list.val.is_none() {
             style::empty(ui, style::Icon::Search, t(("Nothing to show yet", "Belum ada apa-apa")), t(("Fill in the boxes above, then press Show.", "Isi kotak di atas, kemudian tekan Papar.")));
@@ -1805,6 +1838,29 @@ mod tests {
         let p = Prefs { server: "https://laris.larmkx.com".into(), malay: true, theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
         assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), malay: false, theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
+    }
+
+    #[test]
+    fn an_unreachable_server_brings_back_the_last_answer() {
+        let (now, mut loaded, mut offline) = (std::time::Instant::now(), std::time::Instant::now(), None);
+        let mut prev = Some(("/api/x?a=1".to_string(), json!({"rows": [1]}), now));
+        let mut val = Some(Err(ApiError::local("down")));
+        settle(&mut val, &mut prev, "/api/x?a=1", &mut loaded, &mut offline);
+        assert_eq!((val.unwrap().unwrap()["rows"][0].clone(), offline.is_some(), prev.is_none()), (json!(1), true, true));
+        // another request (a changed filter) does not borrow the old answer
+        let mut prev = Some(("/api/x?a=1".to_string(), json!({}), now));
+        let mut val = Some(Err(ApiError::local("down")));
+        settle(&mut val, &mut prev, "/api/x?a=2", &mut loaded, &mut offline);
+        assert!(val.unwrap().is_err() && prev.is_none());
+        // a real server error is shown, not hidden
+        let mut prev = Some(("p".to_string(), json!({}), now));
+        let mut val = Some(Err(ApiError { code: "forbidden".into(), ..ApiError::local("no") }));
+        settle(&mut val, &mut prev, "p", &mut loaded, &mut offline);
+        assert!(val.unwrap().is_err());
+        // a good answer clears the mark
+        let mut val = Some(Ok(json!({})));
+        settle(&mut val, &mut Some(("p".into(), json!({}), now)), "p", &mut loaded, &mut offline);
+        assert!(offline.is_none());
     }
 
     #[test]

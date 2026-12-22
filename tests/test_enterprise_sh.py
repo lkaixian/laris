@@ -1,0 +1,62 @@
+"""enterprise/laris.sh: the parts that need no Docker (settings file, version order, help). The Docker parts run in CI (.github/workflows/enterprise.yml)."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+BASH = shutil.which("bash")
+SRC = Path(__file__).resolve().parent.parent / "enterprise" / "laris.sh"
+pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
+
+
+@pytest.fixture
+def box(tmp_path):
+    (tmp_path / "enterprise").mkdir()
+    shutil.copy(SRC, tmp_path / "enterprise" / "laris.sh")
+    return tmp_path
+
+
+def sh(box, script, check=True):
+    p = subprocess.run([BASH, "-c", f'export LARIS_SH_SOURCE_ONLY=1; source "{(box / "enterprise" / "laris.sh").as_posix()}"; {script}'],
+                       capture_output=True, text=True, cwd=box)
+    if check:
+        assert p.returncode == 0, p.stderr
+    return p
+
+
+def test_settings_roundtrip_with_awkward_values(box):
+    web = json.dumps({"apiKey": "AIza-x", "authDomain": "a.firebaseapp.com", "projectId": "a"})
+    sh(box, f"env_set FIREBASE_WEB_CONFIG '{web}'; env_set SECRET_KEY 'a b=c$d'; env_set SCHEDULER 1")
+    assert sh(box, "env_get FIREBASE_WEB_CONFIG").stdout.strip() == web
+    assert sh(box, "env_get SECRET_KEY").stdout.strip() == "a b=c$d"
+    sh(box, "env_set SCHEDULER 0")
+    assert (box / ".env").read_text().count("SCHEDULER=") == 1 and sh(box, "env_get SCHEDULER").stdout.strip() == "0"
+    sh(box, "env_unset SCHEDULER")
+    assert sh(box, "env_get SCHEDULER").stdout.strip() == "" and "SECRET_KEY" in (box / ".env").read_text()
+    if hasattr(__import__("os"), "chmod") and __import__("os").name == "posix":
+        assert oct((box / ".env").stat().st_mode & 0o777) == "0o600"  # readable by the owner only
+
+
+def test_a_bad_name_or_a_quote_is_refused(box):
+    assert sh(box, "env_set lower x", check=False).returncode != 0
+    assert sh(box, "env_set NAME \"it's\"", check=False).returncode != 0
+
+
+def test_config_list_and_get_never_show_secrets(box):
+    sh(box, "env_set POSTGRES_PASSWORD hunter2hunter2; env_set APP_PUBLIC_URL https://x.example")
+    out = sh(box, "cmd_config list").stdout
+    assert "hunter2" not in out and "APP_PUBLIC_URL = https://x.example" in out and "POSTGRES_PASSWORD = (set, hidden)" in out
+    assert "hunter2" not in sh(box, "cmd_config get POSTGRES_PASSWORD").stdout
+
+
+def test_version_order(box):
+    assert sh(box, "newer 2.0.9 2.0.10").stdout.strip() == "2.0.10"
+    assert sh(box, "newer 2.1.0 2.0.10").stdout.strip() == "2.1.0"
+
+
+def test_help_lists_every_stage_of_the_life_of_an_install(box):
+    out = sh(box, "cmd_help").stdout
+    for word in ("install", "doctor", "update", "security", "rollback", "backup", "restore", "uninstall", "config", "domain"):
+        assert word in out

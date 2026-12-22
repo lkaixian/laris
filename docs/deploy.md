@@ -1,5 +1,7 @@
 # Deploy LARIS on Replit (Reserved VM)
 
+> Running LARIS on your own server with Docker (your own address, backups and updates)? That is **LARIS Enterprise**: see [ENTERPRISE.md](ENTERPRISE.md) and use `./enterprise/laris.sh`, which writes the settings below for you.
+
 Status: written from the repo files, not yet run on Replit. Every Replit step marked **UNVERIFIED** must be checked in the Replit UI on first use and this file corrected if the UI differs.
 
 Deadline reference: Sun 25 Oct 2026, 7:59:59 AM (handbook). The FAQ says 11:59 PM; follow the handbook.

@@ -427,8 +427,7 @@ pub fn table(
         return None;
     }
     let cols = columns(rows, cols);
-    let needle = search.to_lowercase();
-    let shown: Vec<usize> = (0..rows.len()).filter(|&i| needle.is_empty() || rows[i].to_string().to_lowercase().contains(&needle)).collect();
+    let shown = shown(rows, search);
     if shown.is_empty() {
         crate::style::empty(ui, crate::style::Icon::Search, t(("Nothing matches", "Tiada yang sepadan")), t(("Try fewer letters in the filter.", "Cuba kurangkan huruf dalam tapisan.")));
         return None;
@@ -523,6 +522,25 @@ pub fn table(
         )));
     }
     picked
+}
+
+/// The positions of the rows that match the filter box, in table order.
+pub fn shown(rows: &[Value], search: &str) -> Vec<usize> {
+    let needle = search.to_lowercase();
+    (0..rows.len()).filter(|&i| needle.is_empty() || rows[i].to_string().to_lowercase().contains(&needle)).collect()
+}
+
+/// The row to open after J / Down (`step` 1) or K / Up (`step` -1) from `current`: the first or last shown row when nothing is open, and the ends stay put.
+pub fn step_row(rows: &[Value], search: &str, current: Option<&Value>, step: i32) -> Option<usize> {
+    let shown = shown(rows, search);
+    let at = current.and_then(|c| shown.iter().position(|&i| same(c, &rows[i])));
+    let next = match (at, step > 0) {
+        (None, true) => 0,
+        (None, false) => shown.len().checked_sub(1)?,
+        (Some(p), true) => (p + 1).min(shown.len() - 1),
+        (Some(p), false) => p.saturating_sub(1),
+    };
+    shown.get(next).copied()
 }
 
 pub fn same(a: &Value, b: &Value) -> bool {
@@ -990,6 +1008,19 @@ impl Form {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn j_and_k_move_through_the_rows_that_match_the_filter() {
+        let rows = vec![json!({"id": 1, "name": "Ali"}), json!({"id": 2, "name": "Bina"}), json!({"id": 3, "name": "Alia"}), json!({"id": 4, "name": "Chong"})];
+        assert_eq!(step_row(&rows, "", None, 1), Some(0), "nothing open: J opens the first");
+        assert_eq!(step_row(&rows, "", None, -1), Some(3), "nothing open: K opens the last");
+        assert_eq!(step_row(&rows, "", Some(&rows[1]), 1), Some(2));
+        assert_eq!(step_row(&rows, "", Some(&rows[1]), -1), Some(0));
+        assert_eq!(step_row(&rows, "", Some(&rows[3]), 1), Some(3), "the end stays put");
+        assert_eq!(step_row(&rows, "", Some(&rows[0]), -1), Some(0));
+        assert_eq!(step_row(&rows, "ali", Some(&rows[0]), 1), Some(2), "rows the filter hides are skipped");
+        assert_eq!(step_row(&rows, "zzz", None, 1), None);
+    }
 
     #[test]
     fn permissions_and_conditions() {

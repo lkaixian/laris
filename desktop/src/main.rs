@@ -1027,6 +1027,13 @@ impl Session {
                         view::table(ui, s.id, rows, s.cols, &self.page.search, selected, &[], &self.me, &Value::Null, &mut Vec::new())
                     };
                     picked = index.and_then(|i| rows.get(i).cloned());
+                    // J / Down and K / Up move through the list when no box is being typed in
+                    if !s.board && picked.is_none() && ui.memory(|m| m.focused()).is_none() {
+                        let step = ui.input(|i| i32::from(i.key_pressed(egui::Key::J) || i.key_pressed(egui::Key::ArrowDown)) - i32::from(i.key_pressed(egui::Key::K) || i.key_pressed(egui::Key::ArrowUp)));
+                        if step != 0 {
+                            picked = view::step_row(rows, &self.page.search, self.page.selected.as_ref().map(|r| &r.row), step).and_then(|i| rows.get(i).cloned());
+                        }
+                    }
                 }
             });
         });

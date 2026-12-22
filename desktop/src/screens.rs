@@ -527,6 +527,18 @@ pub static SCREENS: &[Screen] = &[
     },
     // ---------------------------------------------------------------- Suppliers
     Screen {
+        id: "shipping",
+        group: 1,
+        title: ("Shipping companies", "Syarikat penghantaran"),
+        perm: "manage_contacts",
+        get: "/api/shipping/directory",
+        rows: "companies",
+        cols: "name country services licences_verified_on referral_fee",
+        // Recommended: licences checked by LARIS, then the on-time record. Community: ratings from real shipments. Same companies, a different order.
+        filters: "view=recommended|community~recommended",
+        ..SCREEN
+    },
+    Screen {
         id: "suppliers",
         group: 1,
         title: ("Supplier directory", "Direktori pembekal"),

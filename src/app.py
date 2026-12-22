@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json
 import logging
 import os
 import re
@@ -200,6 +201,20 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe
        + "; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 
 
+def google_csp() -> str:
+    """The Content-Security-Policy of /google.html only (Firebase's Google sign-in window loads a script from apis.google.com and talks to Google's
+    identity servers). The app itself keeps CSP above; this page holds no business data and no LARIS session."""
+    try:
+        domain = json.loads(os.environ.get("FIREBASE_WEB_CONFIG", "") or "{}").get("authDomain", "")
+    except ValueError:
+        domain = ""
+    domain = domain if re.fullmatch(r"[A-Za-z0-9.-]+", domain or "") else ""
+    frames = " ".join(["https://accounts.google.com", "https://apis.google.com", *([f"https://{domain}"] if domain else [])])
+    return ("default-src 'self'; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://apis.google.com"
+            f"; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src {frames}"
+            "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+
+
 @app.middleware("http")  # defined last = outermost, so it also decorates the 411 / 413 above
 async def _secure_headers(request, call_next):
     try:
@@ -215,6 +230,9 @@ async def _secure_headers(request, call_next):
     h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(self)"
     h["Content-Security-Policy"] = CSP
     h["X-Frame-Options"] = "DENY"
+    if request.url.path == "/google.html":
+        h["Content-Security-Policy"] = google_csp()
+        h["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"  # Firebase opens its own window from this one
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]

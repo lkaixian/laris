@@ -125,3 +125,11 @@ def test_the_desktop_collects_a_google_sign_in_once(env):
 def test_a_request_must_name_exactly_one_way(env):
     assert env.c.post("/api/login/google", json={}).status_code == 422
     assert env.c.post("/api/login/google", json={"id_token": token(), "secret": "x" * 20, "device": "ABCDEFGH"}).status_code == 422
+
+
+def test_only_the_google_page_gets_the_looser_policy():
+    from src import app as app_module
+    csp = app_module.google_csp()
+    assert "https://apis.google.com" in csp and "https://laris-test.firebaseapp.com" in csp and "frame-ancestors 'none'" in csp
+    assert "apis.google.com" not in app_module.CSP and "googleapis" not in app_module.CSP, "the app's own policy stays strict"
+    assert "script-src 'self' https://apis.google.com;" in csp and "unsafe-eval" not in csp and "*" not in csp.split("img-src")[0]

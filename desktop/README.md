@@ -1,6 +1,6 @@
 # LARIS desktop (Windows and Linux, beta)
 
-A native client (Rust, egui, no web view) for the LARIS REST API. Windows and Linux, x86_64 only (no ARM). English and Malay.
+A native client (Rust, egui, no web view) for the LARIS REST API. Windows and Linux, x86_64 only (no ARM). English, Malay and Chinese (simplified); Tamil is on the web app only, because this app's text engine cannot shape it.
 
 ## Run
 
@@ -24,6 +24,15 @@ Shortcuts: `Ctrl+K` find a screen, `Ctrl+Shift+P` commands, `Ctrl+B` show or hid
 - Supplier pictures: **Add picture** on a supplier. The picture is cut to a small square before it is sent.
 - System status: each service and problem in words, with **Check now**.
 
+## New in 0.3
+
+- **Lock screen**: after 5, 15 (default), 30 minutes or never without the mouse or keyboard, the screen hides until the password is typed again (Settings, General). You stay signed in.
+- **Offline**: if the server cannot be reached, the last list stays on screen under a banner saying how old it is, instead of an empty page.
+- **Two-step sign-in**: besides an authenticator app, an e-mailed code, or approval on a paired phone (the LARIS app for Android in `mobile/`): the sign-in screen shows a number and you tap the same number on the phone. Manage them under Account.
+- **Shipping companies**: the directory, in a Recommended view (licences checked by LARIS, then on-time record) or a Community view (ratings from real shipments). The same companies either way; a fee or paid listing never changes an order.
+- **Chinese (simplified)**: Settings, General, or the sign-in screen. About 1,040 texts are translated and have not yet been checked by a native speaker; anything missing shows in English. The letters ship inside the app (Noto Sans SC, SIL Open Font License; see `assets/`).
+- **Lighter and safer**: a bounded set of background workers, a limit on cached pictures, and the kept sign-in is now bound to this app as well as to your Windows user. Releases come with `SHA256SUMS.txt`; compare it with the file you downloaded.
+
 ## Staying signed in
 
 With "Keep me signed in" ticked, the next start goes straight in. Only the session token is kept, never the password, in `signin.bin` beside `prefs.txt` (encrypted for your Windows user; on Linux readable only by you). The server ends a session 12 hours after sign-in (`SESSION_HOURS`), after which the password is asked again. Signing out or uninstalling removes it.
@@ -34,7 +43,7 @@ Run `LARIS-Setup.exe` (or any copy of the program with "setup" in its name): it 
 
 ## Linux
 
-Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It needs a desktop with X11 or Wayland, GTK 3 (for the open and save dialogs) and OpenSSL 3 (on Debian and Ubuntu: `sudo apt install libgtk-3-0 libssl3`). To show Chinese and Tamil customer names, install Noto fonts (`fonts-noto-cjk`).
+Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It needs a desktop with X11 or Wayland, GTK 3 (for the open and save dialogs) and OpenSSL 3 (on Debian and Ubuntu: `sudo apt install libgtk-3-0 libssl3`). Chinese is built in. To show Tamil customer names, install a Noto Tamil font (`fonts-noto-core`).
 
 ## Build and release
 

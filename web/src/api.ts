@@ -214,6 +214,12 @@ export async function login(username: string, password: string, businessId?: str
   try { sessionStorage.setItem('acct', username) } catch { /* storage blocked */ }
 }
 
+// Sign in with a Google ID token (see google.ts). Same answers as login(): choose_business, a second step, or approval on the phone.
+export async function loginGoogle(idToken: string, businessId?: string, code?: string): Promise<void> {
+  const data = await publicApi<{ token: string }>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+  setToken(data.token)
+}
+
 // Has the phone answered? 'pending' until it has; approved signs in; a refusal, a timeout or a used request throws.
 export async function checkApproval(challenge: string, secret: string): Promise<'pending' | 'approved'> {
   const data = await publicApi<{ status: 'pending' | 'approved'; token?: string }>('POST', '/login/approval', { challenge, secret })

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/png" href="/brand/laris-mark.png" />
+    <title>LARIS: sign in with Google</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 0; display: grid; min-height: 100vh; place-items: center; background: #f6f8f7; color: #14211c; }
+      main { width: min(26rem, 92vw); background: #fff; border: 1px solid #cfdad5; border-radius: 10px; padding: 1.5rem; display: grid; gap: .9rem; }
+      h1 { font-size: 1.3rem; margin: 0; }
+      p { margin: 0; }
+      .code { font: 600 1.8rem/1.2 ui-monospace, monospace; letter-spacing: .15em; }
+      .warn { color: #8a3b00; }
+      button { font: inherit; font-weight: 600; min-height: 44px; border: 0; border-radius: 8px; background: #0b5d44; color: #fff; cursor: pointer; padding: 0 1rem; }
+      button:disabled { opacity: .6; cursor: default; }
+      button:focus-visible { outline: 3px solid #14211c; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/googlePage.ts"></script>
+  </body>
+</html>

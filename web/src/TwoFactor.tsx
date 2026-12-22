@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { MOCK, api } from './api'
 import { Async, msg, useFetch } from './ui'
+import { googleToken, GoogleCancelled } from './google'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -82,6 +83,48 @@ function PhoneApp({ other }: { other: boolean }) {
         {d.devices.length > 0 && <button type="button" className="btn" disabled={!password} onClick={() => void act(d.enabled ? '/me/app/disable' : '/me/app/enable')}>{t(d.enabled ? S.off : S.enable)}</button>}
       </form>
     </div>)
+}
+
+type GoogleState = { available: boolean; linked: boolean; email: string | null }
+
+const G = {
+  h: { en: 'Sign in with Google', ms: 'Log masuk dengan Google', zh: '使用 Google 登录', ta: 'Google மூலம் உள்நுழைவு' },
+  hint: { en: 'Link your Google account to sign in with one click, on the website and the desktop app. Two-step sign-in, if you use it, is still asked for.', ms: 'Pautkan akaun Google anda untuk log masuk dengan satu klik, di laman web dan aplikasi desktop. Log masuk dua langkah, jika anda guna, masih diminta.', zh: '关联您的 Google 账户，即可在网站和桌面应用一键登录。若您开启了两步登录，仍会要求验证。', ta: 'உங்கள் Google கணக்கை இணைத்தால் இணையதளத்திலும் டெஸ்க்டாப் செயலியிலும் ஒரே கிளிக்கில் உள்நுழையலாம். இரண்டு-படி உள்நுழைவு இருந்தால் அதுவும் கேட்கப்படும்.' },
+  linked: { en: 'Linked to {0}.', ms: 'Dipautkan kepada {0}.', zh: '已关联 {0}。', ta: '{0} உடன் இணைக்கப்பட்டது.' },
+  link: { en: 'Link a Google account', ms: 'Pautkan akaun Google', zh: '关联 Google 账户', ta: 'Google கணக்கை இணை' },
+  unlink: { en: 'Unlink', ms: 'Nyahpaut', zh: '解除关联', ta: 'இணைப்பை நீக்கு' },
+  pw: { en: 'Password', ms: 'Kata laluan', zh: '密码', ta: 'கடவுச்சொல்' },
+  done: { en: 'Google account linked.', ms: 'Akaun Google dipautkan.', zh: 'Google 账户已关联。', ta: 'Google கணக்கு இணைக்கப்பட்டது.' },
+  gone: { en: 'Google account unlinked.', ms: 'Akaun Google dinyahpaut.', zh: '已解除 Google 账户关联。', ta: 'Google கணக்கு நீக்கப்பட்டது.' },
+} satisfies Record<string, Text>
+
+// Linking needs the password and a fresh Google sign-in: only the person who owns the LARIS account can attach a Google account to it.
+export function GoogleLink() {
+  useLang()
+  const s = useFetch<GoogleState>('/me/google')
+  const toast = useToast()
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const d = s.data
+  if (MOCK || !d?.available) return null
+  const run = async () => {
+    setBusy(true)
+    try {
+      if (d.linked) { await api('DELETE', '/me/google', { password }); toast(t(G.gone)) }
+      else { await api('POST', '/me/google/link', { password, id_token: await googleToken() }); toast(t(G.done)) }
+      setPassword(''); s.reload()
+    } catch (e) { if (!(e instanceof GoogleCancelled)) toast.error(msg(e)) } finally { setBusy(false) }
+  }
+  return (
+    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="google-h">
+      <h2 id="google-h" className="text-base font-semibold">{t(G.h)}</h2>
+      <p className="text-sm text-muted">{t(G.hint)}</p>
+      {d.linked && <p className="text-sm font-semibold">{t(G.linked).replace('{0}', d.email ?? '')}</p>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void run() }}>
+        <label className="grid gap-1 text-sm"><span>{t(G.pw)}</span><input className="input" type="password" required value={password} autoComplete="current-password" onChange={e => setPassword(e.target.value)} /></label>
+        <button type="submit" className="btn" disabled={busy}>{t(d.linked ? G.unlink : G.link)}</button>
+      </form>
+    </section>)
 }
 
 export function TwoFactor() {

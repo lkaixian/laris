@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { login, takeNotice, takePrefill, checkApproval, ApiError } from './api'
+import { login, loginGoogle, takeNotice, takePrefill, checkApproval, ApiError } from './api'
+import { googleConfig, googleToken, GoogleCancelled } from './google'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
@@ -40,6 +41,9 @@ const S = {
   caps: { en: 'Caps Lock is on.', ms: 'Caps Lock dihidupkan.', zh: '大写锁定已开启。', ta: 'Caps Lock இயக்கத்தில் உள்ளது.' },
   wait: { en: 'Wait a moment...', ms: 'Tunggu sebentar...', zh: '请稍候...', ta: 'சற்று காத்திருக்கவும்...' },
   forgot: { en: 'Forgot password?', ms: 'Lupa kata laluan?', zh: '忘记密码？', ta: 'கடவுச்சொல்லை மறந்துவிட்டீர்களா?' },
+  google: { en: 'Sign in with Google', ms: 'Log masuk dengan Google', zh: '使用 Google 登录', ta: 'Google மூலம் உள்நுழைக' },
+  or: { en: 'or', ms: 'atau', zh: '或', ta: 'அல்லது' },
+  googleNote: { en: 'Only works for an account you linked to Google under Account.', ms: 'Hanya berfungsi untuk akaun yang anda pautkan dengan Google di bawah Akaun.', zh: '仅适用于您在“账户”中已关联 Google 的账户。', ta: 'கணக்கு பக்கத்தில் Google உடன் இணைத்த கணக்குக்கு மட்டுமே வேலை செய்யும்.' },
   create: { en: 'Create a business account', ms: 'Cipta akaun perniagaan', zh: '创建企业账户', ta: 'வணிகக் கணக்கை உருவாக்கு' },
 } satisfies Record<string, Text>
 
@@ -101,16 +105,24 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   const [notice] = useState(takeNotice)  // 'Your session ended' or 'Your account is ready'; read once
   const [choices, setChoices] = useState<Business[]>()  // set after 409 choose_business: the picker step. Credentials stay in this component's memory only.
   const [biz, setBiz] = useState('')
+  const [gtok, setGtok] = useState('')  // a Google sign-in waiting for a second step or a business choice (kept in memory only)
+  const [gOn, setGOn] = useState(false)
+  useEffect(() => { void googleConfig().then(c => setGOn(c.enabled)) }, [])
   const first = useRef<HTMLInputElement>(null)
   const pw = useRef<HTMLInputElement>(null)
   useEffect(() => { document.title = `${t(S.title)} · LARIS`; (username ? pw : first).current?.focus() }, [lang])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (choices) document.getElementById('biz-' + biz)?.focus() }, [choices])  // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async (businessId?: string, newCode = false) => {
+  const submit = async (businessId?: string, newCode = false, fresh?: string) => {
     if (busy || cooling) return
-    if (!username.trim() || !password) { setErr(t(S.need)); (username.trim() ? pw : first).current?.focus(); return }
+    const g = fresh ?? gtok
+    if (!g && (!username.trim() || !password)) { setErr(t(S.need)); (username.trim() ? pw : first).current?.focus(); return }
     setBusy(true); setErr('')
-    try { await login(username.trim(), password, businessId, newCode ? undefined : code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId); onDone() }
+    try {
+      if (g) await loginGoogle(g, businessId, newCode ? undefined : code.trim() || undefined)
+      else { await login(username.trim(), password, businessId, newCode ? undefined : code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId) }
+      onDone()
+    }
     catch (e) {
       if (e instanceof ApiError && e.code === 'choose_business' && e.businesses?.length) {
         const l = lastBiz(username.trim())
@@ -122,9 +134,17 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
       setChoices(undefined)  // any other answer (wrong password, 429) goes back to the form with the normal error
       setErr(e instanceof ApiError ? e.message : t(S.fail))
       if (e instanceof ApiError && e.status === 429) { setCooling(true); setTimeout(() => setCooling(false), COOLDOWN_MS) }
+      if (g && !second && !(e instanceof ApiError && e.code === 'choose_business')) setGtok('')  // the Google sign-in itself failed: start again
       if (!second && (!(e instanceof ApiError) || (e.status >= 400 && e.status < 500 && e.status !== 429))) setPassword('')  // keep it on network, timeout and server errors: nothing was wrong with the password
       pw.current?.focus()
     } finally { setBusy(false) }
+  }
+
+  const google = async () => {
+    if (busy || cooling) return
+    setErr('')
+    try { const tok = await googleToken(); setGtok(tok); await submit(undefined, false, tok) }
+    catch (e) { if (!(e instanceof GoogleCancelled)) setErr(e instanceof ApiError ? e.message : t(S.fail)) }
   }
 
   useEffect(() => {  // ask every two seconds whether the phone has answered
@@ -202,6 +222,11 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>
+        {gOn && <div className="grid gap-2">
+          <p className="flex items-center gap-3 text-sm text-muted" aria-hidden="true"><span className="h-px flex-1 bg-soft" />{t(S.or)}<span className="h-px flex-1 bg-soft" /></p>
+          <button type="button" className="btn" disabled={busy || cooling} onClick={() => void google()}>{t(S.google)}</button>
+          <p className="text-xs text-muted">{t(S.googleNote)}</p>
+        </div>}
         <p className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
           <a className="link inline-flex min-h-11 items-center" href="#/forgot">{t(S.forgot)}</a>
           <a className="link inline-flex min-h-11 items-center" href="#/register">{t(S.create)}</a>

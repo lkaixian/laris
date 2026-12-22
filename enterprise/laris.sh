@@ -213,13 +213,14 @@ cmd_stop() { need_installed; dc stop; ok "Stopped. Your data is kept. Start agai
 cmd_restart() { need_installed; dc up -d --force-recreate app; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: ./enterprise/laris.sh doctor"; }
 
 # ---------------------------------------------------------------- change
+apply() { dc up -d >/dev/null; wait_ready 240 && ok "Applied." || warn "Applied, but LARIS is not answering yet: ./enterprise/laris.sh doctor"; }  # restart what changed and wait until it answers
 cmd_config() {
   need_installed
   case "${1:-list}" in
     list) awk -F= '/^[A-Z]/{ n=$1; v=substr($0, length(n)+2); gsub(/^\047|\047$/, "", v); print n " = " (n ~ /(KEY|PASSWORD|TOKEN|SECRET)/ ? "(set, hidden)" : v) }' "$ENVF" ;;
     get) [ -n "${2:-}" ] || die "usage: config get NAME"; if [[ "$2" =~ (KEY|PASSWORD|TOKEN|SECRET) ]]; then env_get "$2" | sed 's/./*/g'; else env_get "$2"; fi ;;
-    set) [ $# -ge 3 ] || die "usage: config set NAME value"; env_set "$2" "$3"; ok "$2 saved."; dc up -d >/dev/null; ok "Applied." ;;
-    unset) [ -n "${2:-}" ] || die "usage: config unset NAME"; env_unset "$2"; ok "$2 removed."; dc up -d >/dev/null; ok "Applied." ;;
+    set) [ $# -ge 3 ] || die "usage: config set NAME value"; env_set "$2" "$3"; ok "$2 saved."; apply ;;
+    unset) [ -n "${2:-}" ] || die "usage: config unset NAME"; env_unset "$2"; ok "$2 removed."; apply ;;
     *) die "usage: config list | get NAME | set NAME value | unset NAME" ;;
   esac
 }

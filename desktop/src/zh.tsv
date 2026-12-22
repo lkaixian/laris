@@ -206,6 +206,7 @@ Connect a bot	连接机器人
 Connections	连接
 Consolidated e-invoice	汇总电子发票
 Contacts	联系人
+Continue	继续
 Contract	合同
 Contract ending soon	合同即将到期
 Contractor	承包商
@@ -342,6 +343,7 @@ Find a screen	查找画面
 Find anything	全局搜索
 Find anything is now Ctrl+K, the same as the website	全局搜索现在是 Ctrl+K，与网站一致
 Find it in the Start menu. To remove it later: Windows Settings, Apps.	可在开始菜单里找到。以后要移除：Windows 设置，应用。
+Finish signing in in your browser	请在浏览器中完成登录
 Fix now	立即修复
 Fixed	固定
 Follow-ups	跟进
@@ -358,6 +360,7 @@ Getting paid and tax	收款与税务
 Give a credit note	开贷记单
 Go to a screen (type > for commands)	跳到某个画面（输入 > 使用命令）
 Good to know	小提示
+Google sign-in is not available on this server.	此服务器不支持 Google 登录。
 Groups of permissions, such as Sales.	权限分组，例如“销售”。
 Hand over my approvals	交接我的审批
 Handovers	交接
@@ -558,7 +561,9 @@ Open settings	打开设置
 Open the LARIS app and tap this number:	打开 LARIS 应用，点击这个数字：
 Open the download page	打开下载页面
 Open the list	打开列表
+Open the page again	重新打开页面
 Opened	已打开
+Opens your browser. Only for an account you linked to Google under Account on the website.	会打开浏览器。仅适用于您已在网站“账户”中关联 Google 的账户。
 Order documents	订单文件
 Order from supplier	向供应商下单
 Order is below their minimum	订单低于对方的最低额
@@ -785,6 +790,7 @@ Show revoked	显示已撤销
 Show the menu	显示菜单
 Sign in	登录
 Sign in to your business	登录你的公司
+Sign in with Google	使用 Google 登录
 Sign off	签核
 Sign out	退出登录
 Sign out instead	改为退出登录
@@ -996,6 +1002,7 @@ Yes, reset	是，重置
 You already have 5 bookmarks. Remove one first.	你已有 5 个书签。请先移除一个。
 You have the newest version.	你用的已是最新版本。
 You signed out.	你已退出登录。
+Your browser should have opened. Check that it shows this code, then continue with Google.	浏览器应该已经打开。请确认它显示的是这个代码，然后继续使用 Google。
 Your business and documents	你的公司与文件
 Your contract	你的合同
 Your name, address, tax numbers and bank details.	你的名称、地址、税号和银行资料。
@@ -1034,6 +1041,7 @@ minutes	分钟
 more	更多
 no answer in time	超时未响应
 not on file	无记录
+or	或
 per	每
 piece	件
 record reading not agreed	尚未同意读取记录

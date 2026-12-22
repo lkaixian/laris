@@ -227,6 +227,23 @@ struct Login {
     forget_me: bool,
     /// The password was right and the sign-in waits for a tap on the paired phone.
     approval: Option<Approval>,
+    /// "Sign in with Google": the code is being asked for, or the browser has it and we wait for the answer.
+    google_start: Load<(String, String)>,
+    google: Option<GoogleFlow>,
+}
+
+/// A Google sign-in made in the browser. The browser ties `device` to the Google account; this app, holding `secret`, collects the session.
+struct GoogleFlow {
+    device: String,
+    secret: String,
+    next: std::time::Instant,
+    check: Load<Option<(Client, Value)>>,
+    /// Two-step sign-in: the server wants a code; polling stops until it is typed.
+    need_code: bool,
+    email_to: String,
+    code: String,
+    /// The code was just typed: send it with the next check.
+    send_code: bool,
 }
 
 struct Approval {
@@ -268,6 +285,32 @@ fn approval_check(server: &str, user: &str, challenge: &str, secret: &str) -> Re
     let reply = client.call("POST", "/api/login/approval", Body::Json(json!({ "challenge": challenge, "secret": secret })))?.json();
     let Some(token) = reply["token"].as_str().filter(|_| reply["status"] == "approved") else { return Ok(None) };
     client.user = user.to_string();
+    client.set_token(token);
+    let me = client.call("GET", "/api/me", Body::None)?.json();
+    Ok(Some((client, me)))
+}
+
+/// Asks the server for a code to show in the browser: (code, secret).
+fn google_start(server: &str) -> Result<(String, String), ApiError> {
+    let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
+    let reply = Client::new(base).call("POST", "/api/login/google/device", Body::Json(json!({})))?.json();
+    match (reply["code"].as_str(), reply["secret"].as_str()) {
+        (Some(c), Some(s)) => Ok((c.to_string(), s.to_string())),
+        _ => Err(ApiError::local(t(("Google sign-in is not available on this server.", "Log masuk Google tidak tersedia pada pelayan ini.")))),
+    }
+}
+
+/// Has the browser finished the Google sign-in? None while it has not.
+fn google_check(server: &str, device: &str, secret: &str, code: &str) -> Result<Option<(Client, Value)>, ApiError> {
+    let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
+    let mut client = Client::new(base);
+    let mut body = json!({ "device": device, "secret": secret });
+    if !code.trim().is_empty() {
+        body["code"] = code.trim().into();
+    }
+    let reply = client.call("POST", "/api/login/google", Body::Json(body))?.json();
+    let Some(token) = reply["token"].as_str().filter(|_| reply["status"] == "approved") else { return Ok(None) };
+    client.user = reply["username"].as_str().unwrap_or("").to_string();
     client.set_token(token);
     let me = client.call("GET", "/api/me", Body::None)?.json();
     Ok(Some((client, me)))
@@ -1756,6 +1799,111 @@ impl App {
         true
     }
 
+    /// The Google sign-in waiting for the browser. True while it takes the whole screen.
+    fn google_screen(&mut self, ui: &mut egui::Ui) -> bool {
+        let ctx = ui.ctx().clone();
+        let server = self.server.clone();
+        if self.login.google_start.poll() {
+            match self.login.google_start.val.take() {
+                Some(Ok((device, secret))) => {
+                    if let Ok(base) = api::base_url(&server) {
+                        open(&ctx, format!("{base}/google.html?mode=device&code={device}"));
+                    }
+                    self.login.google = Some(GoogleFlow { device, secret, next: std::time::Instant::now() + std::time::Duration::from_secs(2), check: Load::default(), need_code: false, email_to: String::new(), code: String::new(), send_code: false });
+                }
+                Some(Err(e)) => self.login.notice = e.text(),
+                None => {}
+            }
+        }
+        let Some(g) = &mut self.login.google else { return false };
+        if g.check.poll() {
+            match g.check.val.take() {
+                Some(Ok(Some((client, me)))) => {
+                    self.login.google = None;
+                    self.finish_login(&ctx, client, me);
+                    return true;
+                }
+                Some(Ok(None)) => g.next = std::time::Instant::now() + std::time::Duration::from_secs(2),
+                Some(Err(e)) => match e.code.as_str() {
+                    "totp_required" | "email_code_required" | "bad_code" => {
+                        g.need_code = true;
+                        g.email_to = e.extra["to"].as_str().unwrap_or("").to_string();
+                        g.code.clear();
+                        self.login.notice = if e.code == "bad_code" { e.text() } else { String::new() };
+                    }
+                    "app_approval_required" => {
+                        self.login.approval = Some(Approval {
+                            challenge: e.extra["challenge"].as_str().unwrap_or("").into(),
+                            secret: e.extra["secret"].as_str().unwrap_or("").into(),
+                            number: e.extra["number"].as_u64().unwrap_or(0),
+                            next: std::time::Instant::now() + std::time::Duration::from_secs(1),
+                            check: Load::default(),
+                        });
+                        self.login.google = None;
+                        return false;
+                    }
+                    _ => {
+                        self.login.notice = e.text();
+                        self.login.google = None;
+                        return false;
+                    }
+                },
+                None => {}
+            }
+        }
+        let Some(g) = &mut self.login.google else { return false };
+        if !g.check.busy() && !g.need_code && std::time::Instant::now() >= g.next || g.send_code && !g.check.busy() {
+            let (d, s, c) = (g.device.clone(), g.secret.clone(), if g.send_code { g.code.clone() } else { String::new() });
+            g.send_code = false;
+            g.check = Load::start(&ctx, move || google_check(&server, &d, &s, &c));
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        let (mut cancel, mut again, mut go) = (false, false, false);
+        let device = g.device.clone();
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(380.0);
+            ui.add_space(110.0);
+            ui.label(egui::RichText::new(t(("Finish signing in in your browser", "Lengkapkan log masuk dalam pelayar anda"))).font(style::bold(24.0)));
+            ui.add_space(8.0);
+            ui.label(t(("Your browser should have opened. Check that it shows this code, then continue with Google.", "Pelayar anda sepatutnya terbuka. Semak ia menunjukkan kod ini, kemudian teruskan dengan Google.")));
+            ui.label(egui::RichText::new(format!("{} {}", &device[..device.len().min(4)], device.get(4..).unwrap_or(""))).font(style::bold(40.0)));
+            ui.add_space(8.0);
+            if g.need_code {
+                let label = if g.email_to.is_empty() {
+                    t(("Authenticator or recovery code", "Kod pengesah atau kod pemulihan")).to_string()
+                } else {
+                    format!("{} {}", t(("Code we e-mailed to", "Kod yang kami e-melkan kepada")), g.email_to)
+                };
+                ui.label(label);
+                let r = ui.add(egui::TextEdit::singleline(&mut g.code).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
+                go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) | ui.add_enabled(!g.code.trim().is_empty(), style::primary(t(("Continue", "Teruskan"))).min_size(egui::vec2(380.0, 46.0))).clicked();
+            } else {
+                ui.spinner();
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                again = ui.button(t(("Open the page again", "Buka halaman semula"))).clicked();
+                cancel = ui.button(t(("Cancel", "Batal"))).clicked();
+            });
+            if !self.login.notice.is_empty() {
+                ui.colored_label(ui.visuals().warn_fg_color, &self.login.notice);
+            }
+        });
+        if go {
+            g.send_code = true;
+            g.need_code = false;
+        }
+        if again {
+            if let Ok(base) = api::base_url(&self.server) {
+                open(&ctx, format!("{base}/google.html?mode=device&code={}", g.device));
+            }
+        }
+        if cancel {
+            self.login.google = None;
+        }
+        true
+    }
+
     fn login_screen(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         if self.login.pending.poll() {
@@ -1796,7 +1944,7 @@ impl App {
                 None => {}
             }
         }
-        if self.approval_screen(ui) {
+        if self.approval_screen(ui) || self.google_screen(ui) {
             return;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1864,6 +2012,15 @@ impl App {
                 if busy {
                     ui.spinner();
                 }
+                ui.add_space(6.0);
+                ui.weak(t(("or", "atau")));
+                let waiting = l.google_start.busy();
+                if ui.add_enabled(!busy && !waiting, egui::Button::new(t(("Sign in with Google", "Log masuk dengan Google"))).min_size(egui::vec2(380.0, 42.0))).clicked() {
+                    l.notice.clear();
+                    let server = self.server.clone();
+                    l.google_start = Load::start(&ctx, move || google_start(&server));
+                }
+                ui.weak(t(("Opens your browser. Only for an account you linked to Google under Account on the website.", "Membuka pelayar anda. Hanya untuk akaun yang anda pautkan dengan Google di bawah Akaun pada laman web.")));
                 if !self.sessions.is_empty() && ui.button(t(("Cancel", "Batal"))).clicked() {
                     self.adding = false;
                 }
@@ -2165,6 +2322,28 @@ mod tests {
     }
 
     #[test]
+    fn a_google_sign_in_is_started_in_the_browser_and_collected_here() {
+        let (url, seen) = mock(vec![
+            (200, r#"{"code":"ABCD2345","secret":"s-secret-1","minutes":5}"#),
+            (200, r#"{"status":"pending"}"#),
+            (401, r#"{"error":{"code":"email_code_required","message":"We e-mailed a code","to":"a***@example.test"}}"#),
+            (200, r#"{"status":"approved","token":"tok-g","username":"aminah"}"#),
+            (200, r#"{"role":"owner","permissions":[]}"#),
+            (404, r#"{"error":{"code":"not_found","message":"That sign-in request is gone. Start again."}}"#),
+        ]);
+        assert_eq!(google_start(&url).unwrap(), ("ABCD2345".to_string(), "s-secret-1".to_string()));
+        assert!(google_check(&url, "ABCD2345", "s-secret-1", "").unwrap().is_none(), "pending is not an error");
+        assert_eq!(google_check(&url, "ABCD2345", "s-secret-1", "").err().unwrap().code, "email_code_required");
+        let (client, me) = google_check(&url, "ABCD2345", "s-secret-1", "123456").unwrap().unwrap();
+        assert_eq!((me["role"].as_str(), client.token(), client.user.as_str()), (Some("owner"), Some("tok-g"), "aminah"));
+        assert_eq!(google_check(&url, "ABCD2345", "s-secret-1", "").err().unwrap().code, "not_found");
+        let seen = seen.join().unwrap();
+        assert!(seen[0].starts_with("POST /api/login/google/device "));
+        assert!(seen[1].starts_with("POST /api/login/google ") && seen[1].contains(r#""device":"ABCD2345""#) && !seen[1].contains(r#""code""#));
+        assert!(seen[3].contains(r#""code":"123456""#));
+    }
+
+    #[test]
     fn a_kept_session_signs_in_by_itself() {
         let (url, seen) = mock(vec![(200, r#"{"role":"owner","permissions":[]}"#), (401, r#"{"error":{"code":"bad_token","message":"gone"}}"#)]);
         let (client, me) = resume(&url, "aminah", "tok-kept").unwrap();
@@ -2195,7 +2374,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email"] {
+        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             let ctx_me = me.clone();
             let client = client.clone();
             let mut app: Option<(App, bool)> = None;
@@ -2212,11 +2391,14 @@ mod tests {
                     if name == "approval" {
                         a.login.approval = Some(Approval { challenge: "c".into(), secret: "s".into(), number: 47, next: std::time::Instant::now() + std::time::Duration::from_secs(3600), check: Load::default() });
                     }
+                    if name == "google" {
+                        a.login.google = Some(GoogleFlow { device: "ABCD2345".into(), secret: "s".into(), next: std::time::Instant::now() + std::time::Duration::from_secs(3600), check: Load::default(), need_code: false, email_to: String::new(), code: String::new(), send_code: false });
+                    }
                     if name == "login-email" {
                         a.login.need_code = true;
                         a.login.email_to = "a***@example.test".into();
                     }
-                    if !name.starts_with("login") && name != "approval" {
+                    if !name.starts_with("login") && name != "approval" && name != "google" {
                         let mut s = Session::new(&ctx, client.clone(), ctx_me.clone());
                         match name {
                             "home" => s.page.list = ready(json!({"needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "recent_documents": docs.clone(), "customer_replies": []})),

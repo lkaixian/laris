@@ -208,6 +208,8 @@ struct Login {
     password: String,
     code: String,
     need_code: bool,
+    /// Where the server e-mailed a sign-in code (masked), when that is the kind of code it wants.
+    email_to: String,
     businesses: Vec<(String, String)>,
     business: String,
     notice: String,
@@ -1672,7 +1674,8 @@ impl App {
                 }
                 Some(Err(e)) => {
                     match e.code.as_str() {
-                        "totp_required" => self.login.need_code = true,
+                        "totp_required" => (self.login.need_code, self.login.email_to) = (true, String::new()),
+                        "email_code_required" => (self.login.need_code, self.login.email_to) = (true, e.extra["to"].as_str().unwrap_or("").to_string()),
                         "choose_business" => {
                             self.login.businesses = e.extra["businesses"]
                                 .as_array()
@@ -1705,6 +1708,7 @@ impl App {
                 let l = &mut self.login;
                 let busy = l.pending.busy();
                 let mut enter = false;
+                let mut resend = false;
                 ui.add_enabled_ui(!busy, |ui| {
                     let mut field = |ui: &mut egui::Ui, name: &str, value: &mut String, secret: bool| {
                         let id = ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| ui.label(name)).inner.id;
@@ -1714,7 +1718,15 @@ impl App {
                     field(ui, t(("User name or email", "Nama pengguna atau e-mel")), &mut l.username, false);
                     field(ui, t(("Password", "Kata laluan")), &mut l.password, true);
                     if l.need_code {
-                        field(ui, t(("Authenticator or recovery code", "Kod pengesah atau kod pemulihan")), &mut l.code, false);
+                        let label = if l.email_to.is_empty() {
+                            t(("Authenticator or recovery code", "Kod pengesah atau kod pemulihan")).to_string()
+                        } else {
+                            format!("{} {}", t(("Code we e-mailed to", "Kod yang kami e-melkan kepada")), l.email_to)
+                        };
+                        field(ui, &label, &mut l.code, false);
+                        if !l.email_to.is_empty() {
+                            resend = ui.small_button(t(("E-mail me a new code", "E-melkan kod baharu kepada saya"))).clicked();
+                        }
                     }
                     if !l.businesses.is_empty() {
                         ui.label(t(("Business", "Perniagaan")));
@@ -1735,8 +1747,11 @@ impl App {
                 }
                 ui.add_space(8.0);
                 let ready = !busy && !l.username.trim().is_empty() && !l.password.is_empty();
-                if (ui.add_enabled(ready, style::primary(t(("Sign in", "Log masuk"))).min_size(egui::vec2(380.0, 46.0))).clicked() || enter) && ready {
+                if (ui.add_enabled(ready, style::primary(t(("Sign in", "Log masuk"))).min_size(egui::vec2(380.0, 46.0))).clicked() || enter || resend) && ready {
                     l.notice.clear();
+                    if resend {
+                        l.code.clear(); // no code asks the server for a new one
+                    }
                     let server = self.server.clone();
                     let body = json!({ "username": l.username.trim(), "password": l.password });
                     let (business, code) = (l.business.clone(), l.code.clone());

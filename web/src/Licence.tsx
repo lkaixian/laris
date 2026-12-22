@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from 'r
 import type { ReactNode } from 'react'
 import { api, getAccount, logout, ApiError } from './api'
 import type { License } from './api'
-import { Brand, EmptyState, PageHeader, Skeleton, ThemeToggle, focusTop, msg, useFetch } from './ui'
+import { ActionError, Brand, EmptyState, PageHeader, Skeleton, ThemeToggle, focusTop, msg, useAction, useFetch } from './ui'
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
@@ -37,6 +37,7 @@ const STATUS = {
   missing: { en: 'No licence installed', ms: 'Tiada lesen dipasang', zh: '未安装许可证', ta: 'உரிமம் நிறுவப்படவில்லை' },
   expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期', ta: 'காலாவதியானது' },
   invalid: { en: 'Not valid', ms: 'Tidak sah', zh: '无效', ta: 'செல்லாதது' },
+  check_required: { en: 'Licence service not reached', ms: 'Perkhidmatan lesen tidak dapat dihubungi', zh: '无法连接许可证服务', ta: 'உரிமச் சேவையை அடைய முடியவில்லை' },
   clock_unverified: { en: 'Date could not be confirmed', ms: 'Tarikh tidak dapat disahkan', zh: '无法确认日期', ta: 'தேதியை உறுதிப்படுத்த முடியவில்லை' },
 } satisfies Record<License['status'], Text>
 const days = (n: number) => t({ en: `${n} ${n === 1 ? 'day' : 'days'}`, ms: `${n} hari`, zh: `${n} 天`, ta: `${n} நாட்கள்` })
@@ -135,6 +136,7 @@ const WHY: Record<string, Text> = {
   missing: { en: 'No licence is installed yet.', ms: 'Belum ada lesen dipasang.', zh: '尚未安装许可证。', ta: 'உரிமம் இன்னும் நிறுவப்படவில்லை.' },
   expired: { en: 'The licence has expired.', ms: 'Lesen telah tamat tempoh.', zh: '许可证已过期。', ta: 'உரிமம் காலாவதியாகிவிட்டது.' },
   invalid: { en: 'The installed licence is not valid.', ms: 'Lesen yang dipasang tidak sah.', zh: '已安装的许可证无效。', ta: 'நிறுவப்பட்ட உரிமம் செல்லாதது.' },
+  check_required: { en: 'This server could not reach the LARIS licence service for 14 days, so changes are paused. Nothing is lost.', ms: 'Pelayan ini tidak dapat menghubungi perkhidmatan lesen LARIS selama 14 hari, jadi perubahan dijeda. Tiada apa yang hilang.', zh: '此服务器已连续 14 天无法连接 LARIS 许可证服务，因此更改已暂停。数据不会丢失。', ta: 'இந்தச் சேவையகம் 14 நாட்களாக LARIS உரிமச் சேவையை அடைய முடியவில்லை, எனவே மாற்றங்கள் இடைநிறுத்தப்பட்டுள்ளன. எதுவும் இழக்கப்படவில்லை.' },
   clock_unverified: { en: 'The server could not confirm today\'s date, so the licence cannot be checked. Try again in a moment.', ms: 'Pelayan tidak dapat mengesahkan tarikh hari ini, jadi lesen tidak dapat disemak. Cuba lagi sebentar lagi.', zh: '服务器无法确认今天的日期，因此无法检查许可证。请稍后再试。', ta: 'இன்றைய தேதியை சேவையகத்தால் உறுதிப்படுத்த முடியவில்லை, எனவே உரிமத்தைச் சரிபார்க்க முடியாது. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.' },
 }
 
@@ -153,7 +155,7 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
       {owner ? <>
         <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">{t({ en: 'Activate your licence', ms: 'Aktifkan lesen anda', zh: '激活您的许可证', ta: 'உங்கள் உரிமத்தைச் செயல்படுத்துங்கள்' })}</h1>
         <p className="mt-1 text-muted">{WHY[lic.status] ? t(WHY[lic.status]) : ''} {t({ en: `Paste the licence key we emailed you to unlock changes for ${org}.`, ms: `Tampal kunci lesen yang kami e-melkan kepada anda untuk membuka kunci perubahan bagi ${org}.`, zh: `请粘贴我们通过邮件发给您的许可证密钥，以解除 ${org} 的修改限制。`, ta: `${org} க்கான மாற்றங்களைத் திறக்க நாங்கள் மின்னஞ்சலில் அனுப்பிய உரிம விசையை ஒட்டவும்.` })}</p>
-        <div className="mt-4">{lic.offer ? <Activate lic={lic} onDone={reload} /> : <div className="card"><KeyForm onDone={reload} /></div>}</div>
+        {lic.status === 'check_required' ? <LinkCheck reload={reload} /> : <div className="mt-4">{lic.offer ? <Activate lic={lic} onDone={reload} /> : <div className="card"><KeyForm onDone={reload} /></div>}</div>}
         <p className="mt-4 text-sm">{t({ en: "Don't have a licence?", ms: 'Tiada lesen?', zh: '没有许可证？', ta: 'உரிமம் இல்லையா?' })} <a className="link" href="#/purchase">{t({ en: 'Request one', ms: 'Mohon satu', zh: '申请一个', ta: 'ஒன்றைக் கோரவும்' })}</a></p>
       </> : <>
         <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">{t({ en: 'Licence needed', ms: 'Lesen diperlukan', zh: '需要许可证', ta: 'உரிமம் தேவை' })}</h1>
@@ -169,16 +171,31 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   )
 }
 
+// Enterprise: the server could not reach the LARIS licence service for 14 days. Fixing the server's internet access and pressing the button is the whole cure.
+function LinkCheck({ reload }: { reload: () => void }) {
+  const run = useAction()
+  const toast = useToast()
+  const check = () => void run.run(async () => { await api('POST', '/license/check'); reload(); toast(t({ en: 'Asked the licence service.', ms: 'Telah bertanya kepada perkhidmatan lesen.', zh: '已询问许可证服务。', ta: 'உரிமச் சேவையிடம் கேட்கப்பட்டது.' })) })
+  return (
+    <div className="card mt-4">
+      <p>{t({ en: 'Ask your IT person to check that this server can open the LARIS licence service address (LARIS_CLOUD_URL in its settings) over the internet. Then press the button.', ms: 'Minta orang IT anda menyemak bahawa pelayan ini boleh membuka alamat perkhidmatan lesen LARIS (LARIS_CLOUD_URL dalam tetapannya) melalui internet. Kemudian tekan butang.', zh: '请让您的 IT 人员确认此服务器能通过互联网访问 LARIS 许可证服务地址（其设置中的 LARIS_CLOUD_URL）。然后点击按钮。', ta: 'இந்தச் சேவையகம் LARIS உரிமச் சேவை முகவரியை (அதன் அமைப்புகளில் LARIS_CLOUD_URL) இணையம் வழியாகத் திறக்க முடியுமா என்று உங்கள் IT நபரிடம் சரிபார்க்கச் சொல்லுங்கள். பிறகு பொத்தானை அழுத்துங்கள்.' })}</p>
+      <ActionError err={run.err} onRetry={check} label={t({ en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயல்' })} />
+      <button type="button" className="btn btn-primary mt-3" disabled={run.busy} onClick={check}>{t({ en: 'Check now', ms: 'Semak sekarang', zh: '立即检查', ta: 'இப்போது சரிபார்' })}</button>
+    </div>
+  )
+}
+
 // Slim notice above the page: read-only, or a licence about to end. Nothing when licensing is not enforced.
 export function LicenceBanner({ lic, owner }: { lic?: License; owner: boolean }) {
   useLang()
   if (!lic?.enforced) return null
   const ro = lic.read_only
-  if (!ro && lic.status !== 'expiring') return null
+  const link = lic.link && lic.link.days_left <= 7 && !ro ? lic.link.days_left : null  // Enterprise: the licence service has not answered for a week or more
+  if (!ro && lic.status !== 'expiring' && link === null) return null
   const d = lic.days_left ?? 0
   return (
     <div role="region" aria-label={t({ en: 'Licence notice', ms: 'Notis lesen', zh: '许可证通知', ta: 'உரிம அறிவிப்பு' })} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warn-bg px-4 py-2 text-center text-sm text-warn">
-      <span>{ro ? t({ en: 'Read-only mode: the licence is missing or expired, so changes are blocked.', ms: 'Mod baca sahaja: lesen tiada atau telah tamat tempoh, jadi perubahan disekat.', zh: '只读模式：许可证缺失或已过期，因此无法进行修改。', ta: 'படிக்க மட்டும் பயன்முறை: உரிமம் இல்லை அல்லது காலாவதியாகிவிட்டது, எனவே மாற்றங்கள் தடுக்கப்படுகின்றன.' }) : t({ en: `Your licence ends in ${days(d)}.`, ms: `Lesen anda tamat dalam ${days(d)}.`, zh: `您的许可证将在 ${days(d)}后到期。`, ta: `உங்கள் உரிமம் ${days(d)} இல் முடிவடைகிறது.` })}</span>
+      <span>{link !== null && lic.status !== 'expiring' ? t({ en: `This server has not reached the LARIS licence service for a while. Changes pause in ${link} ${link === 1 ? 'day' : 'days'} unless it does.`, ms: `Pelayan ini sudah lama tidak dapat menghubungi perkhidmatan lesen LARIS. Perubahan dijeda dalam ${link} hari melainkan ia berjaya.`, zh: `此服务器已有一段时间无法连接 LARIS 许可证服务。若不恢复，${link} 天后将暂停更改。`, ta: `இந்தச் சேவையகம் சிறிது காலமாக LARIS உரிமச் சேவையை அடையவில்லை. அது நடக்காவிட்டால் ${link} நாளில் மாற்றங்கள் இடைநிறுத்தப்படும்.` }) : ro ? t({ en: 'Read-only mode: the licence is missing or expired, so changes are blocked.', ms: 'Mod baca sahaja: lesen tiada atau telah tamat tempoh, jadi perubahan disekat.', zh: '只读模式：许可证缺失或已过期，因此无法进行修改。', ta: 'படிக்க மட்டும் பயன்முறை: உரிமம் இல்லை அல்லது காலாவதியாகிவிட்டது, எனவே மாற்றங்கள் தடுக்கப்படுகின்றன.' }) : t({ en: `Your licence ends in ${days(d)}.`, ms: `Lesen anda tamat dalam ${days(d)}.`, zh: `您的许可证将在 ${days(d)}后到期。`, ta: `உங்கள் உரிமம் ${days(d)} இல் முடிவடைகிறது.` })}</span>
       <span className="flex gap-3 font-semibold">
         <a className="underline underline-offset-2" href="#/licence">{owner ? t({ en: 'Open licence', ms: 'Buka lesen', zh: '打开许可证', ta: 'உரிமத்தைத் திற' }) : t({ en: 'See licence status', ms: 'Lihat status lesen', zh: '查看许可证状态', ta: 'உரிம நிலையைப் பார்' })}</a>
         {owner && <a className="underline underline-offset-2" href="#/purchase">{ro ? t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' }) : t({ en: 'Request a renewal', ms: 'Mohon pembaharuan', zh: '申请续期', ta: 'புதுப்பிக்கக் கோரு' })}</a>}

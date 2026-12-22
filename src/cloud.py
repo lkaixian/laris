@@ -1,5 +1,6 @@
 """A self-hosted copy asking LARIS whether its licences were withdrawn (env LARIS_CLOUD_URL, e.g. https://laris.larmkx.com). Run by the scheduler.
-No answer changes nothing: a key keeps working offline until it expires."""
+A normal key keeps working offline until it expires. An Enterprise key with LARIS_CLOUD_URL set keeps working for 14 days without an answer
+(license.LINK_GRACE_DAYS), then pauses changes until one comes; the time of the last answer is in license_link. No LARIS_CLOUD_URL = fully offline Enterprise."""
 import logging
 import os
 
@@ -24,8 +25,14 @@ def check_licences() -> None:
             withdrawn = res.json()["revoked"] is True
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
             log.info("cloud: licence check had no answer (%s)", type(e).__name__)
+            with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:  # the first miss starts the grace; later misses leave last_ok_at alone
+                c.execute("""insert into license_link(tenant_id, last_error) values (%s,%s)
+                             on conflict (tenant_id) do update set last_try_at = now(), last_error = excluded.last_error""", (t["id"], type(e).__name__))
+            lic.invalidate(t["id"])
             continue
         with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
+            c.execute("""insert into license_link(tenant_id) values (%s)
+                         on conflict (tenant_id) do update set last_ok_at = now(), last_try_at = now(), last_error = null""", (t["id"],))
             if withdrawn:
                 c.execute("insert into license_revocations(license_id, tenant_id, reason) values (%s,%s,%s) on conflict (license_id) do nothing", (t["license_id"], t["id"], WHY))
             else:

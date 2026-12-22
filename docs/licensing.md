@@ -107,3 +107,7 @@ RUNPOD_API_KEY=<the same licence key>
 ```
 
 Calls count against the plan's monthly AI and photo numbers, per licence id. No answer from LARIS changes nothing: a key works offline until it expires. Customer text passes through the LARIS server (masked by the sending copy, not stored), so say so in that business's privacy notice.
+
+## Enterprise: the licence service link and its 14 days
+
+`plan: "enterprise"` is a normal key for a customer who runs their own server (docs/ENTERPRISE.md). With `LARIS_CLOUD_URL` set (https only) the scheduler asks our licence service every 15 minutes whether the key was withdrawn (`GET /api/cloud/license`, `src/cloud.py`); the last answer is kept in `license_link`. If no answer comes for `LINK_GRACE_DAYS` (14) the status becomes `check_required` and changes pause (read-only) until one does. A banner warns for the last 7 days; the owner can press Check now (`POST /api/license/check`). A withdrawn key is `invalid` at once. Without `LARIS_CLOUD_URL` an Enterprise key is fully offline and only its own expiry applies, like every other plan. Only Enterprise keys wait for the service; no other plan does.

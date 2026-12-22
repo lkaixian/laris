@@ -158,7 +158,7 @@ cmd_install() {
   say "  2. ./enterprise/laris.sh ai cloud     (AI features through the LARIS cloud, after the key is activated)  or  ./enterprise/laris.sh ai own <key>"
   say "  3. ./enterprise/laris.sh offsite      (encrypted backups to a bucket you own: strongly recommended)"
   say "  4. ./enterprise/laris.sh doctor       (checks everything and says how to fix what is wrong)"
-  [ "$tls" = 1 ] && say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."
+  if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
 }
 
 # ---------------------------------------------------------------- everyday

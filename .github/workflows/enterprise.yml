@@ -68,7 +68,7 @@ jobs:
           echo "::add-mask::$tok"
           curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' -d "{\"key\":\"$(cat "$RUNNER_TEMP/licence.txt")\"}" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
           # a stranger cannot make a business here
-          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"X","owner_name":"Y","email":"stranger@example.com","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"Stranger Shop","owner_name":"Stranger Person","email":"stranger@example.com","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
           echo "signup answered $code"
           test "$code" = "403"
       - name: status and doctor

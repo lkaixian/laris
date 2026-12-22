@@ -42,18 +42,37 @@ fn bytes_of(data_url: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The texture for a picture, decoded once and kept.
+/// Most pictures kept as textures at once; the one used longest ago is let go first and decoded again if it is needed.
+const KEEP: usize = 64;
+
+/// Which pictures are kept, oldest first. Returns the ones to let go of after `id` was used.
+fn touch(order: &mut Vec<egui::Id>, id: egui::Id, keep: usize) -> Vec<egui::Id> {
+    order.retain(|x| *x != id);
+    order.push(id);
+    let extra = order.len().saturating_sub(keep);
+    order.drain(..extra).collect()
+}
+
+/// The texture for a picture, decoded once and kept (up to `KEEP` pictures).
 fn texture(ctx: &egui::Context, data_url: &str) -> Option<egui::TextureHandle> {
+    static ORDER: std::sync::Mutex<Vec<egui::Id>> = std::sync::Mutex::new(Vec::new());
     let id = egui::Id::unique(("photo", data_url));
-    if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
-        return t;
-    }
-    let made = bytes_of(data_url).and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
-        let rgba = img.thumbnail(SIDE, SIDE).to_rgba8();
-        let pixels = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
-        ctx.load_texture("photo", pixels, egui::TextureOptions::LINEAR)
+    let found = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id));
+    let made = match found {
+        Some(t) => t,
+        None => bytes_of(data_url).and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
+            let rgba = img.thumbnail(SIDE, SIDE).to_rgba8();
+            let pixels = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+            ctx.load_texture("photo", pixels, egui::TextureOptions::LINEAR)
+        }),
+    };
+    let dropped = touch(&mut ORDER.lock().unwrap_or_else(|p| p.into_inner()), id, KEEP);
+    ctx.data_mut(|d| {
+        d.insert_temp(id, made.clone());
+        for old in dropped {
+            d.remove::<Option<egui::TextureHandle>>(old);
+        }
     });
-    ctx.data_mut(|d| d.insert_temp(id, made.clone()));
     made
 }
 
@@ -71,6 +90,17 @@ pub fn avatar(p: &egui::Painter, center: Pos2, r: f32, name: &str, photo: Option
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_least_recently_used_picture_is_let_go() {
+        let id = |n: u32| eframe::egui::Id::new(n);
+        let mut order = Vec::new();
+        for n in 1..=3 {
+            assert!(super::touch(&mut order, id(n), 3).is_empty());
+        }
+        assert!(super::touch(&mut order, id(1), 3).is_empty(), "using one again keeps it");
+        assert_eq!(super::touch(&mut order, id(4), 3), vec![id(2)]);
+    }
+
     #[test]
     fn a_picture_is_shrunk_to_a_small_square_and_read_back() {
         let mut big = std::io::Cursor::new(Vec::new());

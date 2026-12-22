@@ -216,6 +216,16 @@ struct Login {
     pending: Load<(Client, Value)>,
     /// "Keep me signed in" unticked.
     forget_me: bool,
+    /// The password was right and the sign-in waits for a tap on the paired phone.
+    approval: Option<Approval>,
+}
+
+struct Approval {
+    challenge: String,
+    secret: String,
+    number: u64,
+    next: std::time::Instant,
+    check: Load<Option<(Client, Value)>>,
 }
 
 fn sign_in(server: &str, mut body: Value, business: &str, code: &str) -> Result<(Client, Value), ApiError> {
@@ -240,6 +250,18 @@ fn sign_in(server: &str, mut body: Value, business: &str, code: &str) -> Result<
     client.set_token(token);
     let me = client.call("GET", "/api/me", Body::None)?.json();
     Ok((client, me))
+}
+
+/// Has the phone answered? None while it has not; a refusal or a timeout is an error.
+fn approval_check(server: &str, user: &str, challenge: &str, secret: &str) -> Result<Option<(Client, Value)>, ApiError> {
+    let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
+    let mut client = Client::new(base);
+    let reply = client.call("POST", "/api/login/approval", Body::Json(json!({ "challenge": challenge, "secret": secret })))?.json();
+    let Some(token) = reply["token"].as_str().filter(|_| reply["status"] == "approved") else { return Ok(None) };
+    client.user = user.to_string();
+    client.set_token(token);
+    let me = client.call("GET", "/api/me", Body::None)?.json();
+    Ok(Some((client, me)))
 }
 
 /// A kept session is good if the server still says who it belongs to.
@@ -1656,24 +1678,87 @@ impl App {
         }
     }
 
+    /// The server accepted the sign-in: keep it if asked, open the session.
+    fn finish_login(&mut self, ctx: &egui::Context, client: Client, me: Value) {
+        save_prefs(ctx, &self.server, self.sidebar);
+        if let (false, Some(token)) = (self.login.forget_me, client.token()) {
+            remember::add(remember::Saved { server: self.server.clone(), user: self.login.username.trim().into(), token: token.into() });
+        }
+        self.login.password.clear();
+        self.login.code.clear();
+        self.login.approval = None;
+        self.sessions.push(Box::new(Session::new(ctx, client, me)));
+        self.active = self.sessions.len() - 1;
+        self.adding = false;
+    }
+
+    /// While the sign-in waits for the phone: ask every two seconds, show the number to tap. True when this drew the screen.
+    fn approval_screen(&mut self, ui: &mut egui::Ui) -> bool {
+        let ctx = ui.ctx().clone();
+        let (server, user) = (self.server.clone(), self.login.username.trim().to_string());
+        let Some(ap) = &mut self.login.approval else { return false };
+        if ap.check.poll() {
+            match ap.check.val.take() {
+                Some(Ok(Some((client, me)))) => {
+                    self.finish_login(&ctx, client, me);
+                    return true;
+                }
+                Some(Ok(None)) => ap.next = std::time::Instant::now() + std::time::Duration::from_secs(2),
+                Some(Err(e)) => {
+                    self.login.notice = e.text();
+                    self.login.approval = None;
+                    self.login.password.clear();
+                    return false;
+                }
+                None => {}
+            }
+        }
+        if !ap.check.busy() && std::time::Instant::now() >= ap.next {
+            let (c, s) = (ap.challenge.clone(), ap.secret.clone());
+            ap.check = Load::start(&ctx, move || approval_check(&server, &user, &c, &s));
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        let number = ap.number;
+        let mut cancel = false;
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(380.0);
+            ui.add_space(110.0);
+            ui.label(egui::RichText::new(t(("Approve this sign-in on your phone", "Luluskan log masuk ini pada telefon anda"))).font(style::bold(24.0)));
+            ui.add_space(8.0);
+            ui.label(t(("Open the LARIS app and tap this number:", "Buka aplikasi LARIS dan ketik nombor ini:")));
+            ui.label(egui::RichText::new(number.to_string()).font(style::bold(64.0)));
+            ui.weak(t(("If you did not just try to sign in, tap a different number, or choose No, in the app.", "Jika bukan anda yang cuba log masuk, ketik nombor lain, atau pilih Tidak, dalam aplikasi.")));
+            ui.add_space(10.0);
+            ui.spinner();
+            ui.add_space(10.0);
+            cancel = ui.button(t(("Cancel", "Batal"))).clicked();
+        });
+        if cancel {
+            self.login.approval = None;
+            self.login.password.clear();
+        }
+        true
+    }
+
     fn login_screen(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         if self.login.pending.poll() {
             match self.login.pending.val.take() {
                 Some(Ok((client, me))) => {
-                    save_prefs(&ctx, &self.server, self.sidebar);
-                    if let (false, Some(token)) = (self.login.forget_me, client.token()) {
-                        remember::add(remember::Saved { server: self.server.clone(), user: self.login.username.trim().into(), token: token.into() });
-                    }
-                    self.login.password.clear();
-                    self.login.code.clear();
-                    self.sessions.push(Box::new(Session::new(&ctx, client, me)));
-                    self.active = self.sessions.len() - 1;
-                    self.adding = false;
+                    self.finish_login(&ctx, client, me);
                     return;
                 }
                 Some(Err(e)) => {
                     match e.code.as_str() {
+                        "app_approval_required" => {
+                            self.login.approval = Some(Approval {
+                                challenge: e.extra["challenge"].as_str().unwrap_or("").into(),
+                                secret: e.extra["secret"].as_str().unwrap_or("").into(),
+                                number: e.extra["number"].as_u64().unwrap_or(0),
+                                next: std::time::Instant::now() + std::time::Duration::from_secs(1),
+                                check: Load::default(),
+                            });
+                        }
                         "totp_required" => (self.login.need_code, self.login.email_to) = (true, String::new()),
                         "email_code_required" => (self.login.need_code, self.login.email_to) = (true, e.extra["to"].as_str().unwrap_or("").to_string()),
                         "choose_business" => {
@@ -1694,6 +1779,9 @@ impl App {
                 }
                 None => {}
             }
+        }
+        if self.approval_screen(ui) {
+            return;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.vertical_centered(|ui| {
@@ -2041,6 +2129,23 @@ mod tests {
         assert!(!seen[0].to_ascii_lowercase().contains("authorization"));
         assert!(seen[1].to_ascii_lowercase().contains("authorization: bearer tok-1"));
         assert!(seen[2].contains("name=\"text\"") && seen[2].contains("hello"));
+    }
+
+    #[test]
+    fn a_sign_in_waits_for_the_phone_then_gets_in() {
+        let (url, seen) = mock(vec![
+            (200, r#"{"status":"pending"}"#),
+            (200, r#"{"status":"approved","token":"tok-phone"}"#),
+            (200, r#"{"role":"owner","permissions":[]}"#),
+            (403, r#"{"error":{"code":"denied","message":"The sign-in was refused on the phone."}}"#),
+        ]);
+        assert!(approval_check(&url, "aminah", "c1", "s1").unwrap().is_none(), "pending is not an error");
+        let (client, me) = approval_check(&url, "aminah", "c1", "s1").unwrap().unwrap();
+        assert_eq!((me["role"].as_str(), client.token(), client.user.as_str()), (Some("owner"), Some("tok-phone"), "aminah"));
+        assert_eq!(approval_check(&url, "aminah", "c1", "s1").err().unwrap().code, "denied");
+        let seen = seen.join().unwrap();
+        assert!(seen[0].starts_with("POST /api/login/approval ") && seen[0].contains(r#""challenge":"c1""#) && seen[0].contains(r#""secret":"s1""#));
+        assert!(seen[2].to_ascii_lowercase().contains("authorization: bearer tok-phone"));
     }
 
     #[test]

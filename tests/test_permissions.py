@@ -42,6 +42,7 @@ OPEN = {
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),
     ("POST", "/api/me/2fa/email/send"), ("POST", "/api/me/2fa/email/enable"), ("POST", "/api/me/2fa/email/disable"),  # tests/test_email_2fa.py
     ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("DELETE", "/api/me/app/devices/{did}"),  # tests/test_app_approval.py
+    ("POST", "/api/me/google/link"), ("DELETE", "/api/me/google"), ("POST", "/api/login/google"), ("POST", "/api/login/google/device"), ("POST", "/api/login/google/device/approve"),  # a person's own Google link and sign-in: password or Google token is the credential, tests/test_google_signin.py
     ("POST", "/api/app/pair"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py

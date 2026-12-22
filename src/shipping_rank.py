@@ -62,3 +62,29 @@ def rank(quotes: list[dict], raw_weights: dict | None = None) -> dict:
              "reliability": "reliability was left out of the ranking: fewer than two of these companies have 5 or more shipments recorded on LARIS"}
     notes = [n for k, n in notes.items() if k not in counted and usable]
     return {"rows": rows, "left_out": left_out, "notes": notes, "weights": w}
+
+
+# ---- the two ways to look at the directory. Both only sort; neither hides a company, and a referral fee or a paid listing is never an input.
+VIEWS = ("recommended", "community")
+BASIS = {
+    "recommended": "Companies whose licences LARIS has checked come first, then by the share of recorded shipments that arrived within the quoted time. Companies without enough history follow, in alphabetical order.",
+    "community": "By the average rating businesses gave after real shipments recorded on LARIS (from 5 ratings), then by how many ratings there are. Companies without enough ratings follow, in alphabetical order.",
+}
+
+
+def order_companies(companies: list[dict], view: str) -> list[dict]:
+    """Directory rows, each with `stats` (None when there is not enough history) and `licences_verified_on`, in the order of `view`."""
+    if view not in VIEWS:
+        raise ValueError("view is recommended or community")
+
+    def key(c: dict):
+        st = c.get("stats") or {}
+        name = (c.get("name") or "").lower()
+        if view == "recommended":
+            on_time = st.get("on_time_pct")
+            return (0 if c.get("licences_verified_on") else 1, 0 if on_time is not None else 1, -float(on_time or 0), name)
+        rated = st.get("rating_avg")
+        return (0 if rated is not None else 1, -float(rated or 0), -int(st.get("rating_n") or 0), name)
+
+    return sorted(companies, key=key)
+

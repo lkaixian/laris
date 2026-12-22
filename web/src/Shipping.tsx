@@ -18,6 +18,12 @@ const S = {
   apply: { en: 'Apply to be listed', ms: 'Mohon untuk disenaraikan', zh: '申请列入名单', ta: 'பட்டியலில் சேர விண்ணப்பிக்க' },
   sent: { en: 'Thank you. We review every application by hand; listing is not automatic and has no fee.', ms: 'Terima kasih. Kami menyemak setiap permohonan secara manual; penyenaraian tidak automatik dan tiada yuran.', zh: '谢谢。每份申请都由人工审核；不会自动列入，也不收费。', ta: 'நன்றி. ஒவ்வொரு விண்ணப்பமும் கையால் பரிசீலிக்கப்படும்.' },
   send: { en: 'Send', ms: 'Hantar', zh: '提交', ta: 'அனுப்பு' },
+  rec: { en: 'Recommended', ms: 'Disyorkan', zh: '推荐', ta: 'பரிந்துரைக்கப்பட்டது' },
+  com: { en: 'Community', ms: 'Komuniti', zh: '社区', ta: 'சமூகம்' },
+  how: { en: 'Show the list by', ms: 'Tunjuk senarai mengikut', zh: '排序方式', ta: 'பட்டியல் வரிசை' },
+  recHint: { en: 'Recommended: licences checked by LARIS first, then the share of shipments that arrived on time.', ms: 'Disyorkan: lesen yang disemak LARIS dahulu, kemudian kadar penghantaran tepat masa.', zh: '推荐：先列 LARIS 已核实牌照的公司，再按准时送达比例排序。', ta: 'பரிந்துரை: LARIS சரிபார்த்த உரிமங்கள் முதலில், பின் சரியான நேரத்தில் சேர்ந்த அனுப்பல்களின் விகிதம்.' },
+  comHint: { en: 'Community: by the ratings other businesses gave after real shipments.', ms: 'Komuniti: mengikut penilaian perniagaan lain selepas penghantaran sebenar.', zh: '社区：按其他商家在真实货运后的评分排序。', ta: 'சமூகம்: உண்மையான அனுப்பல்களுக்குப் பின் பிற வணிகங்கள் அளித்த மதிப்பீடுகளின்படி.' },
+  same: { en: 'Both views list the same companies. A fee or a paid listing never changes either order.', ms: 'Kedua-dua paparan menyenaraikan syarikat yang sama. Yuran atau penyenaraian berbayar tidak mengubah mana-mana susunan.', zh: '两种排序列出相同的公司。费用或付费上架都不会改变任何排序。', ta: 'இரு பார்வைகளும் ஒரே நிறுவனங்களைக் காட்டும். கட்டணம் அல்லது பணம் கொடுத்த பட்டியல் எந்த வரிசையையும் மாற்றாது.' },
   admin: { en: 'Platform admin', ms: 'Pentadbir platform', zh: '平台管理', ta: 'தள நிர்வாகி' },
 }
 const SERVICES = ['sea_fcl', 'sea_lcl', 'air', 'courier', 'road_sg_jb', 'rail']
@@ -46,7 +52,8 @@ function Company({ c }: { c: Co }) {
 
 export function ShippingView() {
   useLang()
-  const d = useFetch<{ companies: Co[]; note: string }>('/shipping/directory')
+  const [view, setView] = useState<'recommended' | 'community'>('recommended')
+  const d = useFetch<{ companies: Co[]; note: string; basis: string }>(`/shipping/directory?view=${view}`)
   const adm = useFetch<{ companies: Co[]; applications: (Co & { contact_email: string })[]; log: { at: string; event: string; name: string | null }[] }>('/admin/shipping')
   const toast = useToast()
   const [csv, setCsv] = useState('')
@@ -56,6 +63,11 @@ export function ShippingView() {
     <main id="main" className="grid gap-4">
       <h1 className="text-xl font-semibold">{t(S.title)}</h1>
       <p className="text-sm text-muted">{t(S.lead)}</p>
+      <div role="group" aria-label={t(S.how)} className="flex flex-wrap items-center gap-2 text-sm">
+        <span>{t(S.how)}:</span>
+        {(['recommended', 'community'] as const).map(v => <button key={v} type="button" className={view === v ? 'btn btn-primary' : 'btn'} aria-pressed={view === v} onClick={() => setView(v)}>{t(v === 'recommended' ? S.rec : S.com)}</button>)}
+      </div>
+      <p className="text-sm text-muted">{t(view === 'recommended' ? S.recHint : S.comHint)} {t(S.same)}</p>
       <Async s={d} empty={!d.data?.companies.length} emptyText={t(S.none)}>
         <ul className="grid gap-3 md:grid-cols-2">{d.data?.companies.map(c => <Company key={c.id} c={c} />)}</ul>
       </Async>

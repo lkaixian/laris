@@ -47,6 +47,11 @@ def test_lifecycle_verify_pause_and_what_a_business_sees(ship, monkeypatch):
     assert e.c.post(f"/api/admin/shipping/companies/{cid}/status", json={"status": "active"}, headers=e.O).status_code == 200
     d = e.c.get("/api/shipping/directory", headers=e.O).json()["companies"]
     assert len(d) == 1 and d[0]["licences_verified_on"] and d[0]["name"] == GOOD["name"] and "status" not in d[0]
+    for view in ("recommended", "community"):
+        got = e.c.get("/api/shipping/directory?view=" + view, headers=e.O).json()
+        assert (got["view"], len(got["companies"]), bool(got["basis"])) == (view, 1, True)
+    assert e.c.get("/api/shipping/directory", headers=e.O).json()["view"] == "recommended", "the default"
+    assert e.c.get("/api/shipping/directory?view=paid", headers=e.O).json()["error"]["code"] == "bad_view"
     # staff without manage_contacts cannot read it; editing the licence claims withdraws the verification
     assert e.c.get("/api/shipping/directory", headers=role(e, "Nothing", [])).status_code == 403
     assert e.c.put(f"/api/admin/shipping/companies/{cid}", json={**GOOD, "licences": ["Another licence"]}, headers=e.O).status_code == 200

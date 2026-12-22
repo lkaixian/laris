@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, opportunity, pipeline
+from .. import auth, opportunity, pipeline, shipping_rank
 from ..countries import CODES
 from ..errors import ApiError
 from ..flags import need
@@ -96,13 +96,16 @@ def _log(ctx: Ctx, cid, event: str):
 
 # ------------------------------------------------------------------ a business: read the directory
 @r.get("/shipping/directory")
-def directory(ctx: Ctx = Depends(read_ctx)):
+def directory(view: str = "recommended", ctx: Ctx = Depends(read_ctx)):
+    """view=recommended (checked licences, then on-time record) or community (ratings from real shipments): a different order, the same companies."""
     require_perm(ctx, "manage_contacts")
+    if view not in shipping_rank.VIEWS:
+        raise ApiError(422, "bad_view", "view is recommended or community")
     rows = ctx.conn.execute("select shipping_directory() as d").fetchone()["d"]
     stats = ctx.conn.execute("select shipping_stats() as s").fetchone()["s"]
     for c in rows:
         c["stats"] = stats.get(c["id"])  # None below 5 finished shipments recorded on LARIS: "Not enough history"
-    return reply(ctx, {"companies": rows, "note": "LARIS lists companies; it does not ship goods, book, or guarantee any company. A company marked 'LARIS may receive a fee' pays LARIS a referral fee; this never changes any ranking."})
+    return reply(ctx, {"companies": shipping_rank.order_companies(rows, view), "view": view, "basis": shipping_rank.BASIS[view], "note": "LARIS lists companies; it does not ship goods, book, or guarantee any company. A company marked 'LARIS may receive a fee' pays LARIS a referral fee; this never changes any ranking."})
 
 
 # ------------------------------------------------------------------ the public application

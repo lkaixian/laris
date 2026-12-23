@@ -8,14 +8,14 @@ from statistics import median
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from .. import pipeline, pricing
 from ..errors import ApiError
 from ..templates import load_template
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
 from .public_api import current_costs
 from .routes import get_doc
 

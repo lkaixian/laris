@@ -9,7 +9,7 @@ import logging
 import re
 from collections import Counter, defaultdict, deque
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import ai_log, ilmu, pipeline, rag
@@ -17,7 +17,7 @@ from ..errors import ApiError
 from ..parse_util import contact_names
 from .ai_guide import AiError, ai_row, ask_json
 from .contacts import list_contacts, like
-from .deps import Ctx, read_ctx, reply, throttle, write_ctx
+from .deps import Depends, Ctx, read_ctx, reply, throttle, write_ctx
 from .routes import SUMMARY, summary
 
 log = logging.getLogger("laris")

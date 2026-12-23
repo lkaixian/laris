@@ -10,12 +10,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from functools import partial
 from uuid import UUID
 
 import httpx
 import psycopg
 from psycopg.types.json import Jsonb
-from fastapi import Request
+from fastapi import Depends as _Depends, Request
 from fastapi.responses import JSONResponse
 
 from .. import features, ai_log, db, mailer, ocr, perms
@@ -183,6 +184,10 @@ def read_ctx(request: Request):
 
 def write_ctx(request: Request):
     yield from _with_failed_ai_calls(lambda seen: _open(request, True, seen))
+
+
+# The database work ends before the answer leaves. FastAPI's default ends it after, so "saved" could arrive before the save was there.
+Depends = partial(_Depends, scope="function")
 
 
 GENERIC = "the change conflicts with existing data"

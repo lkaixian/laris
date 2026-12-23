@@ -1,12 +1,12 @@
 """An owner deletes their business. Needs the password and a second proof (authenticator code, or a code by e-mail), then waits
 WAIT_DAYS so a mistake or a stolen session can be undone. The scheduler erases it (db/migrations/0022)."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import auth
 from ..errors import ApiError
 from .auth_routes import Password, _check_password, second_step
-from .deps import Ctx, audit, read_ctx, require_owner, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, require_owner, svc, throttle, write_ctx
 from .signup import _issue, _redeem
 
 r = APIRouter(prefix="/api/me/business/deletion")

@@ -1,8 +1,8 @@
 """Where a business is in getting started (its owner), and the platform's funnel (the platform admin only, aggregates)."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from .. import funnel
-from .deps import Ctx, read_ctx, reply, require_owner
+from .deps import Depends, Ctx, read_ctx, reply, require_owner
 from .license_routes import _admin, _all_tenants
 
 r = APIRouter(prefix="/api")

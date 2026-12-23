@@ -9,12 +9,12 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, db, pipeline
 from ..errors import ApiError
-from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 LINK_DAYS = 90

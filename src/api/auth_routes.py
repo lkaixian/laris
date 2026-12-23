@@ -4,13 +4,13 @@ import time
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, db, duitnow, mailer, tgbots, totp
 from .. import license as lic
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 from .app_auth import app_step
 from .roles import find_role
 from .signup import _issue, _redeem

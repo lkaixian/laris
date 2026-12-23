@@ -11,7 +11,7 @@ from statistics import mean
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Body, File, Request, UploadFile
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
@@ -21,7 +21,7 @@ from .. import track_rules as tr
 from ..chain import DEFAULT_DEPOSIT_PCT
 from ..errors import ApiError
 from ..parse_util import _date, _dec, contact_names
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 from .listings import IMAGES, MAX_IMAGE, open_write
 from .routes import MAGIC, read_capped
 

@@ -7,7 +7,7 @@ import secrets
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, db, mailer
@@ -15,7 +15,7 @@ from .. import license as lic
 from ..errors import ApiError
 from ..invite_mail import invite_mail
 from .auth_routes import USERNAME, pick_role
-from .deps import Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 from .signup import Email
 
 log = logging.getLogger("laris")

@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Literal, get_args
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 import re
@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from .. import buyside, chain, flags, incoterms, pipeline, po_pdf
 from .quoting import Code
 from ..errors import ApiError
-from .deps import Ctx, Jsonb, audit, read_ctx, reply, require_perm, write_ctx
+from .deps import Depends, Ctx, Jsonb, audit, read_ctx, reply, require_perm, write_ctx
 
 r = APIRouter(prefix="/api")
 COLS = ("id, kind, doc_no, status, deal_id, parent_id, job_id, quote_id, party_id, ref, lines, discount_pct, sst_rate, round5, subtotal, discount, sst, "

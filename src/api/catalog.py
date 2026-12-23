@@ -4,12 +4,12 @@ import re
 from difflib import SequenceMatcher
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from ..errors import ApiError
 from .contacts import like
-from .deps import Ctx, audit, read_ctx, reply, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_perm, write_ctx
 from .listings import COLS, _item
 
 r = APIRouter(prefix="/api/catalog")

@@ -5,14 +5,14 @@ import logging
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from .. import pipeline, receivables, tgbots
 from ..channels import telegram
 from ..errors import ApiError
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")

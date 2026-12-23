@@ -6,13 +6,13 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from .. import pipeline
 from ..errors import ApiError
 from . import deals
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
 from .suppliers import OFFER_SQL
 
 r = APIRouter(prefix="/api/stock")

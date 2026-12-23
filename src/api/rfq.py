@@ -6,7 +6,7 @@ import re
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
@@ -15,7 +15,7 @@ from .. import pipeline, tgbots
 from ..channels import telegram
 from ..channels.telegram import NOT_STARTED
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 from .routes import MAGIC, Transition, read_capped, transition
 
 log = logging.getLogger("laris")

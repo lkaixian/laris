@@ -13,13 +13,13 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import ai_log, ilmu, tgbots
 from ..errors import ApiError
 from ..parse_util import Mask, contact_names
-from .deps import Ctx, audit, read_ctx, require_owner, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, require_owner, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")

@@ -13,7 +13,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -22,7 +22,7 @@ from .. import db, mailer, perms, pipeline, push, quote_pdf, tgbots
 from ..channels import telegram
 from ..errors import ApiError
 from .chain import _job, _net, deal_doc_model, make_payment, make_proforma, money
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 from .license_pay import MAX_BODY, verify
 
 log = logging.getLogger("laris")

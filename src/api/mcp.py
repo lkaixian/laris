@@ -8,7 +8,7 @@ unmask a [NAME_1]."""
 import json
 import time
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body
 from fastapi.responses import Response
 
 from .. import ai_log, ai_quota, perms, rag
@@ -16,7 +16,7 @@ from ..errors import ApiError
 from ..parse_util import Mask, contact_names
 from .ai_guide import ai_row
 from .assistant import rag_on
-from .deps import JR, Ctx
+from .deps import Depends, JR, Ctx
 from .public_api import key_conn
 
 r = APIRouter(prefix="/api")

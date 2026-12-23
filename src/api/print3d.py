@@ -6,7 +6,7 @@ import re
 from datetime import timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, UploadFile
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
@@ -15,7 +15,7 @@ from ..errors import ApiError
 from ..pricing import PriceInjection
 from ..print3d import pricing as engine
 from ..print3d.stl import StlError, analyse, parse_stl
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .routes import MAX_UPLOAD, read_capped
 
 r = APIRouter(prefix="/api")

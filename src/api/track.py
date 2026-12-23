@@ -6,13 +6,13 @@ from functools import lru_cache
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 
 from .. import track_rules as tr
 from ..errors import ApiError
 from ..templates import load_template
 from .contacts import like
-from .deps import Ctx, read_ctx, reply, require_perm
+from .deps import Depends, Ctx, read_ctx, reply, require_perm
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")

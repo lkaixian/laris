@@ -13,7 +13,7 @@ from uuid import UUID
 
 import httpx
 import psycopg
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -21,7 +21,7 @@ from .. import tgbots
 from ..channels import telegram
 from ..errors import ApiError
 from . import channel_settings, webhooks
-from .deps import Ctx, audit, read_ctx, reply, require_owner, svc, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")

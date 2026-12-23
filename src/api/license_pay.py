@@ -13,14 +13,14 @@ from uuid import UUID, uuid4
 import httpx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .. import db, license as lic, mailer
 from ..errors import ApiError
-from .deps import Ctx, audit, reply, require_owner, throttle, write_ctx
+from .deps import Depends, Ctx, audit, reply, require_owner, throttle, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter()

@@ -8,7 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import db, pricing
@@ -16,7 +16,7 @@ from ..errors import ApiError
 from ..pipeline import MAX_ITEMS, MAX_QTY, MY
 from ..templates import load_template
 from .ai_guide import ai_row
-from .deps import JR, Ctx, audit, check_ip, guarded, read_ctx, reply, require_owner, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, check_ip, guarded, read_ctx, reply, require_owner, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 MAX_BODY = 16_384

@@ -9,13 +9,13 @@ from decimal import Decimal
 from hashlib import sha256
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, File, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import ai_log, ilmu, perms, pipeline
 from ..errors import ApiError
 from ..parse_util import _dec, contact_names
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 from .listings import IMAGES
 from .routes import MAGIC, read_capped
 

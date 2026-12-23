@@ -6,14 +6,14 @@ import json
 import os
 import secrets
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, model_validator
 
 from .. import auth, db, firebase_id, mailer
 from ..errors import ApiError
 from .app_auth import Password, app_step
 from .auth_routes import email_step, second_step
-from .deps import Ctx, audit, read_ctx, reply, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, svc, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 DEVICE_MINUTES = 5

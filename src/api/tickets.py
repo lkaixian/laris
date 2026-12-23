@@ -8,12 +8,12 @@ import re
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
 from .. import auth, db, download_notify, mailer
 from ..errors import ApiError
-from .deps import JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
+from .deps import Depends, JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
 from .license_routes import _admin, _all_tenants
 from .routes import read_capped
 

@@ -13,14 +13,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import auth, db, duitnow, mailer, pipeline, quote_doc, quote_pdf, shop_design
 from ..errors import ApiError
-from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
 from .routes import logo_ok, read_capped
 

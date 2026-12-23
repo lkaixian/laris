@@ -17,12 +17,12 @@ from uuid import UUID
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, db, fcm
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 PAIR_MINUTES, CHALLENGE_SECONDS, SKEW_SECONDS = 10, 120, 60

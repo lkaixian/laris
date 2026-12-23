@@ -10,7 +10,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -21,7 +21,7 @@ from ..errors import ApiError
 from ..flags import need
 from . import einvoice as ei
 from .deals import load
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 
 r = APIRouter(prefix="/api", dependencies=[need("CROSSBORDER_GUIDE")])
 A3 = {"CN": "CHN", "SG": "SGP", "TH": "THA", "VN": "VNM", "ID": "IDN", "IN": "IND", "JP": "JPN", "KR": "KOR", "TW": "TWN", "HK": "HKG", "US": "USA", "DE": "DEU", "GB": "GBR",

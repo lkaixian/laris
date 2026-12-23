@@ -11,7 +11,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 from openpyxl import Workbook
 from psycopg.types.json import Jsonb
@@ -23,7 +23,7 @@ from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
 from ..tabular import MAGIC, sniff  # noqa: F401  (rfq.py imports MAGIC from here)
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")

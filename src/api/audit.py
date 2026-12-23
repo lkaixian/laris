@@ -4,13 +4,13 @@ import io
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
 from .. import pipeline, quote_pdf
 from ..errors import ApiError
 from ..safe import safe
-from .deps import Ctx, audit, read_ctx, reply, require_perm
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_perm
 
 r = APIRouter(prefix="/api")
 

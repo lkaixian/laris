@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Literal, get_args
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
 from .. import flags
@@ -16,7 +16,7 @@ from .. import suppliers_engine as E
 from ..countries import CODES
 from ..incoterms import TERMS
 from ..errors import ApiError
-from .deps import JR, Ctx, audit, guarded, read_ctx, require_owner, require_perm, write_ctx
+from .deps import Depends, JR, Ctx, audit, guarded, read_ctx, require_owner, require_perm, write_ctx
 from .routes import Transition, logo_ok, transition
 
 r = APIRouter(prefix="/api")

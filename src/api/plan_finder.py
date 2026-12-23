@@ -2,13 +2,13 @@
 Under /api/license, so it works before any licence exists. The suggestion is advice only: nothing here grants or limits a plan."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import features, license as lic
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, write_ctx
 
 r = APIRouter(prefix="/api/license")
 ORDER = ["free", "starter", "standard", "pro", "custom"]

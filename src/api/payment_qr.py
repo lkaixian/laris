@@ -5,13 +5,13 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import duitnow
 from ..errors import ApiError
 from . import chain
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
 from .listings import MAX_IMAGE
 from .routes import read_capped
 

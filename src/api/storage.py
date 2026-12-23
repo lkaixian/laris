@@ -1,12 +1,12 @@
 """How much of the database this business uses, what its plan allows, and whether the database and its backups are well. Shown only: nothing is refused when it is full."""
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from psycopg import sql
 
 from .. import backup_state, license as lic
 from .. import db
-from .deps import Ctx, read_ctx, reply, require_owner
+from .deps import Depends, Ctx, read_ctx, reply, require_owner
 
 r = APIRouter(prefix="/api")
 KEEP = 300  # seconds an answer is reused: measuring reads every row of the business

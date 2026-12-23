@@ -4,13 +4,13 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from .. import insights, pipeline, readiness, snapshots
 from ..errors import ApiError
 from . import receivables
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .revenue import ORDERS
 
 r = APIRouter(prefix="/api")

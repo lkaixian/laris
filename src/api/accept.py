@@ -7,12 +7,12 @@ import re
 import unicodedata
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, clock, db, logsetup, mailer, pipeline, push, pricing, quote_doc
 from ..errors import ApiError
-from .deps import JR, Ctx, require_owner, throttle, write_ctx
+from .deps import Depends, JR, Ctx, require_owner, throttle, write_ctx
 from .routes import _out_doc
 from . import deposits
 

@@ -3,13 +3,13 @@ from typing import Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
 from .. import pipeline, readiness
 from ..errors import ApiError
 from ..safe import safe
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_perm, write_ctx
 from .routes import SUMMARY, summary
 
 r = APIRouter(prefix="/api")

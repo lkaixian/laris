@@ -2,13 +2,13 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, File, UploadFile
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import contact_import as ci
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_perm, write_ctx
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")

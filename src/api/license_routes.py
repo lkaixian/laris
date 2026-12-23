@@ -7,12 +7,12 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
 from .. import clock, cloud, license as lic, mailer
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 BAD = "That licence key is not valid."

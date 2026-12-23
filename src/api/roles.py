@@ -5,13 +5,13 @@ from typing import Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import perms
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, write_ctx
 
 r = APIRouter(prefix="/api")
 COLS = "id, key, name, class, is_system, permissions, created_at"

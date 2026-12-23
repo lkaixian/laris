@@ -4,14 +4,14 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, File, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import license as lic
 from .. import pipeline, quote_pdf, revenue, tabular
 from ..errors import ApiError
-from .deps import Ctx, Services, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, write_ctx
+from .deps import Depends, Ctx, Services, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, write_ctx
 from .receivables import report as aging_report
 from .revenue import EXPENSES, ORDERS, PAYMENTS
 from .routes import read_capped

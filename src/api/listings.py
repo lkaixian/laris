@@ -7,14 +7,14 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import ai_quota, vision
 from ..errors import ApiError
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_perm, svc, throttle, write_ctx
 from .routes import MAGIC, read_capped
 from . import rfq
 

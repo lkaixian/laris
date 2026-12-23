@@ -8,7 +8,7 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -19,7 +19,7 @@ from ..errors import ApiError
 from . import einvoice
 from ..flags import need
 from .accounting import INVOICES
-from .deps import Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")

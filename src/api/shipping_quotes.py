@@ -8,14 +8,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, field_validator
 
 from .. import auth, db, mailer, opportunity, pipeline, shipping_rank
 from ..errors import ApiError
 from ..flags import need
 from . import import_guide as ig
-from .deps import JR, Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
 
 r = APIRouter(prefix="/api", dependencies=[need("CROSSBORDER_SHIPPING")])
 LINK_DAYS = 14

@@ -1059,3 +1059,40 @@ When the server cannot be reached, the last list stays on screen and says how ol
 A clear page when LARIS is down, which tries again by itself	LARIS 停止服务时显示清楚的页面，并自动重试
 Lighter: fewer background tasks and a limit on kept pictures	更轻巧：减少后台任务，限制保留的图片
 The kept sign-in only works in this app, for your Windows or Linux user	保存的登录只能在此应用中、由您的 Windows 或 Linux 用户使用
+3 to 40 small letters, numbers or dashes. Leave empty for the private-looking link.	3 至 40 个小写字母、数字或短横线。留空则使用不易猜到的链接。
+A picture is saved	已保存图片
+Add banner here	在此添加横幅
+Before you chat: personal information	聊天之前：个人资料
+Business reports	业务报告
+Choose a picture under 2 MB.	请选择小于 2 MB 的图片。
+Choose file...	选择文件...
+Clear	清除
+Costs and catalogue	成本与目录
+Customer reports	客户报告
+Do not type IC or passport numbers, bank details or passwords.	请勿输入身份证或护照号码、银行资料或密码。
+Do this?	要执行吗？
+Hello! Ask me about your quotes, jobs, customers and suppliers.	您好！可以问我报价、工作、客户和供应商的事。
+Hidden from the AI	不会给 AI 看到
+I understand and agree	我明白并同意
+LARIS hides personal details it recognises before the AI reads them, but it may miss some.	LARIS 会在 AI 读取前隐藏它认出的个人资料，但可能有遗漏。
+Making and delivery	制作与送货
+Money reports	财务报告
+More	更多
+Needs you now	需要您处理
+No picture	没有图片
+Nothing is waiting for you.	没有等待您处理的事项。
+One per line	每行一项
+Only the first 500 rows are shown. Use search to narrow the list.	只显示前 500 行。请用搜索缩小范围。
+Only type other people's details if you are allowed to use them for this (PDPA).	只有在获准为此用途使用时，才可输入他人的资料（PDPA）。
+Open a screen, start something new or search your records	打开页面、新建项目或搜索记录
+Please check, then confirm. This may not be undone.	请检查后确认。此操作可能无法撤销。
+Quotes, jobs, deliveries and invoices for small Malaysian businesses. A native app: it starts fast and works from the keyboard.	为马来西亚小型企业管理报价、工作、送货和发票。原生应用：启动快，可用键盘操作。
+Sales	销售
+Save	保存
+Search your records for	在记录中搜索
+Start chatting	开始聊天
+Suppliers and buying	供应商与采购
+Thinking...	思考中...
+This is a beta. Still on the web: customer pages (quote, delivery signing, tracking, shop, booking), supplier portal, camera features, 3D print quoting, and the document layout and price-rule editors.	这是测试版。以下功能仍在网页上：客户页面（报价、送货签收、追踪、商店、预约）、供应商门户、相机功能、3D 打印报价，以及文件版面和价格规则编辑器。
+Type a message	输入信息
+What you type is read by the AI service your business uses, to work out what you are asking.	您输入的内容会由贵公司使用的 AI 服务读取，以理解您的问题。

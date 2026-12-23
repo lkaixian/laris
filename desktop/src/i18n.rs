@@ -553,6 +553,30 @@ mod zh_tests {
         assert!(seen.len() > 900);
     }
 
+    /// Every ("English", "Malay") pair in the code has a Chinese line.
+    #[test]
+    fn no_text_is_left_without_chinese() {
+        let have: std::collections::HashSet<&str> = include_str!("zh.tsv").lines().filter_map(|l| l.split_once('\t')).map(|l| l.0).collect();
+        let mut missing = Vec::new();
+        for file in std::fs::read_dir("src").unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "rs")) {
+            let text = std::fs::read_to_string(file.path()).unwrap();
+            let code = text.split("mod tests {").next().unwrap_or("");
+            let parts: Vec<&str> = code.split("t((").collect();
+            for (before, part) in parts.iter().zip(&parts[1..]) {
+                if before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue; // the end of another name, such as id_salt((..))
+                }
+                // t(("English", "Malay")); an escaped quote inside is rare enough to be skipped
+                let mut q = part.split('"');
+                let (Some(lead), Some(en)) = (q.next(), q.next()) else { continue };
+                if lead.trim().is_empty() && !en.ends_with('\\') && !have.contains(en) {
+                    missing.push(en.to_string());
+                }
+            }
+        }
+        assert!(missing.is_empty(), "add to zh.tsv: {missing:#?}");
+    }
+
     #[test]
     fn language_codes_round_trip() {
         for (code, _) in LANGUAGES {

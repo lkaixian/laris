@@ -223,6 +223,7 @@ jobs:
         shell: bash
         run: python tests/enterprise_fixtures.py "$RUNNER_TEMP/fx" >> "$GITHUB_ENV"
       - name: Docker in WSL2
+        timeout-minutes: 8
         shell: pwsh
         run: |
           wsl --set-default-version 2
@@ -243,13 +244,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           # not through 127.0.0.1: the localhost relay of WSL drops a connection when one side has finished sending, and the output of `docker exec` with it
           $ip = (wsl -d Ubuntu-24.04 -u root -- hostname -I).Trim().Split(' ')[0]
-          docker pull -q alpine:3 | Out-Null
-          "through the relay: [$(docker run --rm alpine:3 echo hello)]"
           $env:DOCKER_HOST = "tcp://${ip}:2375"
-          docker run -d --name probe alpine:3 sleep 300 | Out-Null
-          "direct, docker exec: [$(docker exec probe echo hello)]"
-          "direct, with a closed input: [$($null | docker exec -i probe echo hello)]"
-          docker rm -f probe | Out-Null
           if ((docker run --rm alpine:3 echo hello) -ne 'hello') { throw 'Docker in WSL2 loses output' }
           "DOCKER_HOST=$env:DOCKER_HOST", 'COMPOSE_CONVERT_WINDOWS_PATHS=1' | Add-Content $env:GITHUB_ENV
           # Docker Desktop comes with buildx, this runner does not

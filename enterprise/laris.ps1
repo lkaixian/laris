@@ -305,7 +305,7 @@ function Invoke-Doctor {
     }
     if ($script:bad) { $script:Exit = 1 }
 }
-function Invoke-Logs { Assert-Installed; $svc = if ($A1) { $A1 } else { 'app' }; if ($NoFollow) { Dc logs --no-color --tail 200 $svc } else { Dc logs --tail 200 -f $svc } }
+function Invoke-Logs { Assert-Installed; $svc = if ($A1 -eq 'all') { @() } elseif ($A1) { @($A1) } else { @('app') }; if ($NoFollow) { Dc logs --no-color --tail 200 @svc } else { Dc logs --tail 200 -f @svc } }
 function Start-Laris { Assert-Installed; Assert-Host; Step 'Starting LARIS'; if (-not (DcOk up -d)) { Die 'LARIS could not be started: the lines above say why.' }; Show-Ready 'LARIS is running.' 420 }
 function Stop-Laris { Assert-Installed; Step 'Stopping LARIS'; if (-not (DcOk stop)) { Die 'LARIS could not be stopped: the lines above say why.' }; Ok "Stopped. Your data is kept. Start again with: $Tool start" }
 function Restart-Laris { Assert-Installed; Step 'Restarting LARIS'; if (-not (DcOk up -d --force-recreate app)) { Die 'The restart failed: the lines above say why.' }; Show-Ready 'LARIS is running.' }
@@ -570,7 +570,7 @@ function Show-Help {
     Say "LARIS Enterprise $(Get-LarisVersion) for Windows   powershell -ExecutionPolicy Bypass -File enterprise\laris.ps1 <command>"
     Say ''
     Say ' Install    install [-Domain D | -NoTls] [-PublicKey K | -PublicKeyFile F] [-Offline | -CloudUrl U] [-Business N -OwnerName N -OwnerUser U -OwnerEmail E] [-Yes]'
-    Say ' Check      check | status | doctor [-Bundle] | logs [service] [-NoFollow]'
+    Say ' Check      check | status | doctor [-Bundle] | logs [service|all] [-NoFollow]'
     Say ' Run        start | stop | restart'
     Say ' Change     config list|get|set|unset | domain <name|none> | ai cloud|own <key> | offsite | reset-owner [-List]'
     Say ' Update     update <laris-X.Y.Z.tar.gz> | security | rollback [-WithData]'

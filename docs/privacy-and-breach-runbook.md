@@ -8,7 +8,8 @@ Applies once LARIS holds real customer or supplier data. The demo uses synthetic
 |---|---|---|
 | Data protection officer (DPO) | set in the app under Settings, Privacy (`POST /api/settings/privacy`); health warns `privacy_dpo_missing` until set | [REAL DATA] |
 | Shop owner (tenant) | [REAL DATA] | [REAL DATA] |
-| Hosting (Replit) and AI vendors (ILMU, RunPod, Meta, Telegram) | see `docs/tech-and-tools-declaration.md` | vendor consoles |
+| Hosting: our own server (Raspberry Pi, Malaysia) behind a Cloudflare tunnel | [REAL DATA: who holds the SSH key] | SSH; Cloudflare dashboard |
+| Vendors: ILMU, RunPod, Meta, Telegram, Mailtrap, Stripe | list in `src/privacypage.py` ("Who we share data with") | vendor consoles |
 
 ## What personal data is held and where
 
@@ -28,7 +29,7 @@ Applies once LARIS holds real customer or supplier data. The demo uses synthetic
 
 ## If you suspect a breach
 
-1. **Contain (first hour).** Revoke affected tokens (`python scripts/create_token.py revoke <user>`), rotate `WHATSAPP_APP_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `WHATSAPP_TOKEN`, `ILMU_API_KEY`, `APP_TOKEN` in Replit Secrets, and redeploy. If the database URL leaked, rotate the database password.
+1. **Contain (first hour).** Revoke affected tokens (`python scripts/create_token.py revoke <user>`), rotate `WHATSAPP_APP_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `WHATSAPP_TOKEN`, `ILMU_API_KEY`, `APP_TOKEN` in `~/LARIS/.env` on the server, then `docker compose up -d app`. If the database password leaked, change `POSTGRES_PASSWORD` and `LARIS_APP_PASSWORD` too. If the server itself may be entered, stop the Cloudflare tunnel first: that takes the public site off the internet without losing evidence.
 2. **Preserve.** Do not edit the audit log (it cannot be edited by `laris_app`). Save app logs and the `audit_log` rows around the time. Note times in Malaysia time.
 3. **Assess.** Which tables, which tenants, how many people, what kind of data (names and numbers, or prices only). Was it read or only exposed?
 4. **Notify.** If personal data was accessed without authority and harm is likely, notify the regulator and the affected people as the law requires (confirm current thresholds and deadlines in the vault note and with a lawyer; the vault flags the rules as changing). The shop owner decides and signs.
@@ -36,7 +37,7 @@ Applies once LARIS holds real customer or supplier data. The demo uses synthetic
 
 ## Known limits to state honestly
 
-Postgres row-level security (`db/rls.sql`) keeps one tenant's rows from another's, but only when the app connects as `laris_app`; on the owner connection it is bypassed. Not tried on Replit's Postgres. Staff cost hiding is still done by the API. Outbound WhatsApp uses one token for every tenant (each tenant sends from its own number). Audio cannot be redacted before ILMU. Sign-in is by username and password (or a per-user bearer token).
+Postgres row-level security (`db/rls.sql`) keeps one tenant's rows from another's, but only when the app connects as `laris_app`; on the owner connection it is bypassed. The live server refuses to start without it (`REQUIRE_RLS=1`). Whoever has SSH access to the server, or a backup file, can still read every business's records; the privacy policy and the Database and storage page say so. Staff cost hiding is still done by the API. Outbound WhatsApp uses one token for every tenant (each tenant sends from its own number). Audio cannot be redacted before ILMU. Sign-in is by username and password (or a per-user bearer token).
 
 ## Data protection officer
 
@@ -69,20 +70,20 @@ Voice notes are downloaded from Meta or Telegram and sent to ILMU or RunPod for 
 
 | Data | Where |
 |---|---|
-| Contacts | `parties` (Postgres on Replit) |
+| Contacts | `parties` (Postgres on our own server) |
 | Chat text, transcripts | `messages` |
 | Quotes and prices | `documents`, `document_lines` |
 | Photos for suppliers and catalog | `rfq_items`, `listings`, `listing_items` (bytes in the row) |
 | DPO contact, breach register | `tenant_privacy`, `breach_incidents` |
 
-Vendors (from each vendor's own pages on 2026-10-30; re-check before relying): ILMU (text and audio transcription, contact details masked first; its docs say processed and stored in Malaysia, nothing kept after the request, not used for training; no DPA or API terms found), RunPod (catalog-photo vision, and audio when configured; data centres worldwide incl. the US, results kept 1 to 30 minutes; DPA with SCCs), Meta WhatsApp (processor for the business; messages kept up to 30 days; country not stated; not connected yet), Telegram (message transport; Telegram says bots are independent of it and it is the controller of its own users' data, so it is not our processor; no DPA for bot developers), Mailtrap (email, US; DPA), Replit (hosting and database; region not stated; DPA with SCCs). Details: `docs/lawyer-review-brief.md` section 4.
+Vendors (from each vendor's own pages on 2026-10-30; re-check before relying): ILMU (text and audio transcription, contact details masked first; its docs say processed and stored in Malaysia, nothing kept after the request, not used for training; no DPA or API terms found), RunPod (catalog-photo vision, and audio when configured; data centres worldwide incl. the US, results kept 1 to 30 minutes; DPA with SCCs), Meta WhatsApp (processor for the business; messages kept up to 30 days; country not stated; not connected yet), Telegram (message transport; Telegram says bots are independent of it and it is the controller of its own users' data, so it is not our processor; no DPA for bot developers), Mailtrap (email, US; DPA), Stripe (cards, only where a business connects it), Cloudflare (all web traffic passes through its tunnel). Hosting and database: our own server in Malaysia; Replit is no longer used. Details: `docs/lawyer-review-brief.md` section 4.
 
 ## Privacy in the chat (notice and customer rights)
 
 - **Notice.** The first time a customer messages a business (Telegram business bot, env bot, or WhatsApp), the bot sends a short privacy notice as its own message, then handles their message as usual. It covers the Act's s.7 items: what we collect and why, that giving it is voluntary, how long chat text is kept (`RETENTION_DAYS`, default 180), that voice audio is not kept by us, who sees it, that processors may be outside Malaysia, the data protection contact if set under Settings, Privacy, and the choices (`/mydata`, `/forget`, correct or limit by telling us). It is sent in Bahasa Melayu and English together in one message (s.7(3)), on every channel. It is recorded in `customer_consent` (`basis = notice_shown`, `notice_shown_at`, `notice_version`). If the owner turns on "ask new customers to reply YES" (Settings, Privacy), the first enquiry is held until the customer replies YES or YA; the answer is recorded (`basis = agreed_in_chat`, `agreed_at`) and the rights commands still work before it. Staff, suppliers and the helper bot never get it. Raise `notice_version` when the wording changes; existing customers are not re-shown it automatically.
 - **Commands (customers only, any case, optional `@botname`).** `/privacy` shows the notice again. `/mydata` sends the customer a JSON file of their own record (the same export as `GET /api/parties/{id}/export`, never a cost or margin). If the file cannot be sent they get a plain sentence. `/forget` creates one pending request (`data_requests`) and tells the customer the business will confirm after checking quotes it must keep. Nothing is erased automatically. At most 5 of these commands per sender per 10 minutes.
 - **How the owner handles a request.** Settings, Privacy lists requests (`GET /api/privacy/requests`), pending first. Check the person is who they say (the chat is the only proof we have), then choose erase (runs the normal erase, marks it done, tells the customer) or dismiss (tells the customer the business could not erase it and to contact the data protection contact). Health warns after 3 days pending. Answer within 21 days for an access request (s.31).
-- **Honest limits.** By default the notice is shown once and the enquiry goes ahead; whether that is enough under the PDPA, or whether a customer's own quote request is covered by s.6(2)(b), is a question for the lawyer (`docs/lawyer-review-brief.md` Q5). The owner can switch on the recorded YES above. The notice is recorded as shown when the reply is queued, not when the person read it; a failed send is not retried. Erase keeps quotes, lines and prices (business records), and earlier audit rows. Vendor copies (ILMU, RunPod, Meta, Telegram, Replit) are not erasable from here. `/mydata` includes the owner's notes on that customer, because they are about the person; remove internal remarks before relying on that. Anyone who controls the chat account can ask for the data: there is no second check.
+- **Honest limits.** By default the notice is shown once and the enquiry goes ahead; whether that is enough under the PDPA, or whether a customer's own quote request is covered by s.6(2)(b), is a question for the lawyer (`docs/lawyer-review-brief.md` Q5). The owner can switch on the recorded YES above. The notice is recorded as shown when the reply is queued, not when the person read it; a failed send is not retried. Erase keeps quotes, lines and prices (business records), and earlier audit rows. Vendor copies (ILMU, RunPod, Meta, Telegram, Mailtrap) are not erasable from here. `/mydata` includes the owner's notes on that customer, because they are about the person; remove internal remarks before relying on that. Anyone who controls the chat account can ask for the data: there is no second check.
 
 ## Legal points: verified and still open
 
@@ -114,7 +115,7 @@ A fourth AI mode, "Guide plus my data, read by the AI", off until the owner turn
 
 **Not kept:** the question, the extracts and the answer are not stored or logged. `ai_calls` holds one row per call with the time, kind, provider, result, duration and how many values of each type were hidden. It is purged after 90 days. The owner sees every call; anyone else sees only their own.
 
-**Cross-border transfer:** the notice names the provider the owner chose, and a custom server's host is logged. ILMU's own docs say Malaysia, nothing kept after the request and no training (not confirmed by a DPA); RunPod, Mailtrap, Replit and Meta process outside Malaysia or in an unstated region, so the notice now says some processors are outside Malaysia. Which s.129 basis applies to each is open (`docs/lawyer-review-brief.md` Q7).
+**Cross-border transfer:** the notice names the provider the owner chose, and a custom server's host is logged. ILMU's own docs say Malaysia, nothing kept after the request and no training (not confirmed by a DPA); RunPod, Mailtrap and Meta process outside Malaysia or in an unstated region, so the notice now says some processors are outside Malaysia. Which s.129 basis applies to each is open (`docs/lawyer-review-brief.md` Q7).
 
 **Owner responsibilities:** put the AI use in your privacy notice for customers and suppliers; keep MCP keys to tools you trust and revoke any you stop using (API access). Switching the mode off stops every MCP key at once.
 

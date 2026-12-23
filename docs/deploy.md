@@ -374,6 +374,7 @@ Redeploy the previous version from the Deployments history. **UNVERIFIED:** Repl
 ## Privacy tables and retention (PDPA)
 
 `db/privacy.sql` (applied on every start) adds `tenant_privacy` and `breach_incidents` with forced row-level security; a trigger refuses DELETE on `breach_incidents`. The scheduler also empties `rfq_items.image` after 90 days (as for `listings.image`). Raw voice audio is never stored. Owner procedure: `docs/privacy-and-breach-runbook.md`.
+Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `ticket_messages`, `ticket_files`, system-only) are deleted 12 months after they are closed; a report we answered closes by itself after 60 quiet days. The desk is on only where `LICENSE_ISSUER_EMAIL` is set.
 
 ## Customer accept links
 

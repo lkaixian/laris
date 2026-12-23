@@ -63,6 +63,8 @@ def purge_stale(c) -> int:
     n += c.execute("delete from opportunity_posts where status='pending' and created_at < now() - interval '7 days'").rowcount  # never confirmed: the buyer's address goes with it
     n += c.execute("update opportunity_posts set status='expired', ended_at=now(), contact_email=null where status='live' and needed_by < (now() at time zone 'Asia/Kuala_Lumpur')::date").rowcount
     n += c.execute("update opportunity_posts set contact_email=null where contact_email is not null and status in ('closed','filled','expired','removed')").rowcount
+    n += c.execute("delete from tickets where status = 'closed' and updated_at < now() - interval '12 months'").rowcount
+    n += c.execute("update tickets set status = 'closed' where status = 'waiting' and updated_at < now() - interval '60 days'").rowcount  # we answered, nobody wrote back
     n += c.execute("delete from ai_calls where at < now() - interval '90 days'").rowcount
     n += c.execute("update listing_items set cutout = null where cutout is not null and not in_shop and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount  # derived from the photo, so it expires with it
     n += c.execute("update listing_items set crop = ''::bytea where length(crop) > 0 and not in_shop and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount

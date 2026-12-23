@@ -41,7 +41,7 @@ PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5
          # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 2,000 are placeholders until it is set.
          "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None, "storage_mb": None}}
 BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required")  # statuses that put an enforced installation into read-only mode
-ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password", "/api/me/business/deletion")  # writes that stay open: licensing itself, own sessions, own password
+ALLOWED = ("/api/license", "/api/admin/tickets", "/api/me/sessions", "/api/me/password", "/api/me/business/deletion")  # writes that stay open: licensing itself, own sessions, own password
 _CACHE: dict = {}
 
 

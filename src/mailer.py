@@ -218,3 +218,19 @@ def mac_ready_mail(url: str) -> tuple[str, str, str]:
                  [("p", "You asked us to tell you when LARIS for Mac is ready. It is on our download page now."), ("button", "Download LARIS for Mac", url),
                   ("note", "This is the only email about this. We have deleted your address from the list.")],
                  "You got this email because you confirmed this address on the LARIS download page.")
+
+
+def ticket_mail(no: int, url: str, why: str) -> tuple[str, str, str]:
+    """To the person who reported something: received ("new") or answered ("answer"). None of the words of the report are in it: the address is not proven."""
+    new = why == "new"
+    title = "We have your report" if new else "We answered your report"
+    return _mail(f"LARIS report {no}: " + ("we have it" if new else "there is an answer"), title, "Follow it, add to it or delete it from one link.",
+                 [("p", "Thank you for writing to us. Our answer will appear on the page below, and we will email you when it does." if new else "Our answer is on the page below. You can write back there."),
+                  ("button", "Open the report", url),
+                  ("note", "This link is private: anyone who has it can read the report. We never ask for a password or a code. If this was not you, open the link and delete the report.")],
+                 f"You got this email because this address was entered in LARIS report {no}.")
+
+
+def ticket_team_mail(no: int, app: str, what: str, url: str) -> tuple[str, str, str]:
+    return _mail(f"{what}: {no} ({app})", f"{what}: {no}", f"About: {app}.", [("p", f"It is about: {app}. The words are on the desk only."), ("button", "Open the help desk", url)],
+                 "You got this email because this address looks after the LARIS help desk.")

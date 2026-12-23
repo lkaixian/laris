@@ -94,8 +94,9 @@ function start(): Draft {
   let d: Partial<Draft> = {}
   try { d = JSON.parse(sessionStorage.getItem(DRAFT) ?? '{}') as Partial<Draft> } catch { /* start empty */ }
   const app = q.get('app'), pick = APPS.find(x => x[0] === app)?.[0]
+  const kind = KINDS.find(x => x[0] === q.get('kind'))?.[0]
   return { kind: 'problem', title: '', text: '', email: '', app: 'web', version: '', reference: '', ...d,
-    ...(pick && { app: pick, version: '' }), ...(q.get('v') && { version: q.get('v')!.slice(0, 60) }), ...(q.get('ref') && { reference: q.get('ref')!.slice(0, 80) }) }
+    ...(kind && { kind }), ...(pick && { app: pick, version: '' }), ...(q.get('v') && { version: q.get('v')!.slice(0, 60) }), ...(q.get('ref') && { reference: q.get('ref')!.slice(0, 80) }) }
 }
 
 function Form({ lang }: { lang: Lang }) {

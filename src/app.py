@@ -392,6 +392,21 @@ def download_ask_remove(token: str):
     return HTMLResponse(downloadpage.notice("Your address is removed", "<p>We deleted it and will not write to you.</p>"), headers={"Cache-Control": "no-store"})
 
 
+@app.get("/download/android", response_class=HTMLResponse)
+def android_download(request: Request):
+    url = f"{mailer.base_url() or str(request.base_url).rstrip('/')}/download/android"
+    return HTMLResponse(downloadpage.android_page(downloadpage.os_of(request.headers.get("user-agent", "")), url, bool(os.environ.get("LICENSE_ISSUER_EMAIL", "").strip())),
+                        headers={"Cache-Control": "no-cache", "Vary": "User-Agent"})
+
+
+@app.get("/download/android/{name}")
+def android_file(name: str):
+    m = downloadpage.android()
+    if not m or m["name"] != name:
+        raise StarletteHTTPException(404, "Not Found")
+    return FileResponse(downloadpage.DIR / "android" / name, filename=name, media_type="application/vnd.android.package-archive", headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/download/latest.json")
 def download_latest():
     """Public: the newest desktop version, for the app's update notice."""

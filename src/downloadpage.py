@@ -1,4 +1,5 @@
-"""Public /download: the desktop client builds, read from the project's GitHub releases (cached 10 minutes).
+"""Public /download: the desktop client builds, read from the project's GitHub releases (cached 10 minutes), and /download/android: the Android test app,
+put on this server by hand (mobile/release.sh), never from GitHub.
 Only github.com addresses are ever linked. With no release yet, the page says so."""
 import hashlib
 import json
@@ -47,6 +48,15 @@ def file_path(name: str) -> Path | None:
     if m and SAFE.match(name) and any(f["name"] == name for f in m.get("files", [])) and (DIR / name).is_file():
         return DIR / name
     return None
+
+
+def android() -> dict | None:
+    """The Android test app on this server: {version, name, size, sha256}. Its own folder, because sync() clears old files next to the desktop builds."""
+    try:
+        m = json.loads((DIR / "android" / "latest.json").read_text())
+        return m if SAFE.match(m["name"]) and m["name"].endswith(".apk") and (DIR / "android" / m["name"]).is_file() else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def sync():
@@ -149,7 +159,7 @@ def _files(rels) -> tuple[dict | None, list]:
 
 
 CSS = """.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
-main p a.get{color:#fff;text-decoration:none;font-weight:600}main p a.get:hover,button.get:hover{background:#2a2f36;color:#fff}.get:focus-visible,.ask input:focus-visible,summary:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
+main p a.get{text-align:center;color:#fff;text-decoration:none;font-weight:600}main p a.get:hover,button.get:hover{background:#2a2f36;color:#fff}.get:focus-visible,.ask input:focus-visible,summary:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
 button.get:disabled{background:#d3d9df;color:#4a525b;cursor:not-allowed}
 .hero{padding-bottom:1.4rem}.hero p{margin:.6rem 0}.ask{display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0}.ask input{flex:1 1 15rem;min-width:0;min-height:48px;padding:0 1rem;border:1.5px solid #6b7680;border-radius:12px;background:#fff;color:var(--ink);font:inherit}
 .ask .get{min-height:48px;font-size:1rem;padding:0 1.4rem}label{font-weight:600}.bad{color:#a11212;font-weight:600}.build{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.2rem;padding:.9rem 0;border-top:1px solid var(--line)}.build>div{flex:1 1 15rem}.build a.chip{min-height:44px}@media(max-width:600px){.hero .get{width:100%}}"""
@@ -186,7 +196,8 @@ def _hero(os_: str, title: str, by: dict, ask: str) -> str:
         return ('<p><button class="get" type="button" disabled>Download for Mac</button></p>'
                 f"<p><b>The Mac version is not available yet. Stay tuned.</b> Until then, {BROWSER.replace('Use', 'use')}: it has every feature. This also works on an iPad.</p>{ask}")
     if os_ == "phone":
-        return '<p><a class="get" href="/#/login">Use LARIS in your browser</a></p><p>The desktop app is for computers. On a phone or tablet, LARIS runs in the browser.</p>'
+        return ('<p><a class="get" href="/#/login">Use LARIS in your browser</a></p><p>The desktop app is for computers. On a phone or tablet, LARIS runs in the browser.</p>'
+                '<p>For Android there is also a small test app that approves sign-ins: <a href="/download/android">LARIS for Android</a>.</p>')
     return ('<p><a class="get" href="#builds">See all builds</a></p><p>We could not tell which computer you have, or there is no build for it. '
             f"Pick one from the list below, or {BROWSER.replace('Use', 'use')}.</p>")
 
@@ -205,9 +216,10 @@ def _builds(version: str, by: dict) -> str:
     win = row("setup", "Installer", "Recommended. Adds LARIS to the Start menu.") + row("portable", "Run without installing", "One file. Good for a quick try or a USB stick.")
     lin = row("linux", "Archive (.tar.gz)", f"{linux} One file for all of them, 64-bit x86.")
     mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Tell me", "Tell me when the Mac version is ready")
+    phone = line("<b>Test version</b><br>Approves sign-ins from your phone. Android 11 or newer.", "/download/android", "Open", "Open the page of the Android test app")
     group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
-    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{sums}</section>'
+    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{sums}</section>'
 
 
 def render(rels: list | None = None, os_: str = "other", note: str = "", bad: str = "", email: str = "") -> str:
@@ -235,3 +247,42 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
 def notice(title: str, html: str) -> str:
     """The small pages behind the confirm link."""
     return shell(title, f'<h1>{escape(title)}</h1>{html}<p><a href="/download">Back to downloads</a></p>', css=CSS, head='<meta name="robots" content="noindex">')
+
+
+ANDROID_CSS = """.two{display:grid;gap:1rem 3rem}.qr svg{width:180px;height:180px;shape-rendering:crispEdges;border-radius:12px;background:#fff}.qr p{max-width:14rem}.steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere}
+@media(min-width:760px){.two{grid-template-columns:1fr auto}}"""
+
+
+def android_page(os_: str, url: str, desk: bool) -> str:
+    """`desk`: this is the server of the LARIS team; a customer's own server sends people there for the file."""
+    from . import duitnow
+    m = android()
+    if m:
+        report = f"/#/report?app=android&v={escape(m['version'])}"
+        get = (f'<p><a class="get" href="/download/android/{escape(m["name"])}?v={escape(m["sha256"][:12])}">Download the test app</a></p>'
+               f'<p class="meta">Version {escape(m["version"])}, {_size(m["size"])}. For Android 11 or newer.</p>')
+    elif desk:
+        report = "/#/report?app=android"
+        get = '<p class="note"><b>The test is not open yet.</b> Want to be one of the first testers? <a href="/#/report?app=android&amp;kind=idea">Write to us</a>.</p>'
+    else:
+        report = "https://laris.larmkx.com/#/report?app=android"
+        get = '<p><a class="get" href="https://laris.larmkx.com/download/android">Get it from laris.larmkx.com</a></p><p>The app works with this server too: type its address when you pair the phone.</p>'
+    qr = "" if os_ == "phone" else f'<div class="qr">{"<svg" + duitnow.svg(url).split("<svg", 1)[1]}<p class="meta">On a computer? Point your phone\'s camera here to open this page on the phone.</p></div>'
+    body = f"""<h1>LARIS for Android</h1>
+<p class="meta">A test version with one job: approving sign-ins from your phone. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
+<section class="panel hero"><div class="two"><div><h2>Try the test app</h2>{get}</div>{qr}</div></section>
+<h2>What it does</h2><p>After your password, the computer shows a number. The app shows three: tap the same one and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
+<h2>Install it</h2><ol class="steps">
+<li>Press the download button on your phone and open the file. Android asks if your browser may install apps: allow it for this one.</li>
+<li>Android may warn that it does not know the app, because it is not in the Play Store. Go on only if you got the file from this page.</li>
+<li>On the website open Account, Two-step sign-in, Approve sign-ins on your phone, and choose Pair a phone. Type the 9 digits into the app.</li>
+<li>Back on the website press Switch on. Afterwards take the browser's permission to install apps away again in the phone's settings.</li></ol>
+<p>The guide with pictures: <a href="/#/support/android-pair">Set up the Android app</a>. You need a LARIS account and a screen lock on the phone.</p>
+<h2>Good to know</h2><ul class="steps">
+<li>Save your recovery codes before you rely on the app. If the phone is lost, they are how you get in.</li>
+<li>Keep the app open while you sign in: this version has no notifications.</li>
+<li>It does not update itself. Come back to this page for a newer version and install it over the old one.</li>
+<li>English and Malay only. There is no iPhone app: on an iPhone, <a href="/#/support/laris-on-a-phone">put LARIS on the home screen</a>.</li></ul>
+<p>Something wrong, or an idea? <a href="{report}">Tell us</a>. No account needed.</p>
+{f'<p class="meta sum">To check the file: SHA-256 {escape(m["sha256"])}</p>' if m else ""}"""
+    return shell("LARIS for Android", body, css=CSS + ANDROID_CSS, path="/download")

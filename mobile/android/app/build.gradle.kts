@@ -1,8 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// The key every published copy is signed with (mobile/make-key.ps1). Not in the repository. Without it a release build uses this computer's debug key: fine for your own phone, never publish it.
+val key = Properties().apply { rootProject.file("key.properties").let { if (it.exists()) it.inputStream().use(::load) } }
 
 android {
     namespace = "my.laris.laris_approve"
@@ -25,11 +30,18 @@ android {
         versionName = "2026.3.BETA"  // what people see; pubspec.yaml holds it as 2026.3.0-beta
     }
 
+    signingConfigs {
+        if (!key.isEmpty) create("release") {
+            storeFile = file(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("storePassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (key.isEmpty) "debug" else "release")
         }
     }
 }

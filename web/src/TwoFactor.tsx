@@ -72,7 +72,7 @@ function PhoneApp({ other }: { other: boolean }) {
   return (
     <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-phone">
       <h3 id="tfa-phone" className="text-sm font-semibold">{t(S.phone)}</h3>
-      <p className="text-sm text-muted">{t(d.enabled ? S.phoneOn : S.phoneHint)}</p>
+      <p className="text-sm text-muted">{t(d.enabled ? S.phoneOn : S.phoneHint)} <a className="link" href="/download/android" target="_blank" rel="noreferrer">{t({ en: 'Get the Android app', ms: 'Dapatkan aplikasi Android', zh: '获取安卓应用', ta: 'Android செயலியைப் பெறு' })}</a></p>
       {d.devices.length > 0 && <ul className="grid gap-1 text-sm">{d.devices.map(x => (
         <li key={x.id} className="flex items-center justify-between gap-2"><span>{x.name}</span>
           <button type="button" className="btn" onClick={() => void go(api('DELETE', `/me/app/devices/${x.id}`).then(() => p.reload()))}>{t(S.remove)}</button></li>))}</ul>}

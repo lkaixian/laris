@@ -32,4 +32,13 @@ When a sign-in waits for approval the server can push "A sign-in is waiting" to 
     flutter test
     flutter build apk --release     # build/app/outputs/flutter-apk/app-release.apk
 
-The release build is signed with the debug key, which is fine for installing by hand and **not** for a store: make a release key before publishing. The server API it talks to is `src/api/app_auth.py`, tested in `tests/test_app_approval.py`.
+Without a key of its own the release build is signed with this computer's debug key: fine for your own phone, never for publishing. The server API it talks to is `src/api/app_auth.py`, tested in `tests/test_app_approval.py`.
+
+## Publish a test version
+
+1. Once: `powershell -ExecutionPolicy Bypass -File mobile\make-key.ps1` makes the signing key. Keep a copy of both files it names away from this computer: without them no phone can be updated.
+2. Raise `version:` in `pubspec.yaml` (the number after `+` too) and `versionName` in `android/app/build.gradle.kts`.
+3. `bash mobile/release.sh` tests, builds, checks the signature and writes `mobile/build/download/`.
+4. Copy the `.apk` and then `latest.json` to `downloads/android/` on the server. `/download/android` shows the button at once.
+
+From 2027 Android asks for a registered developer behind every app, also one downloaded from a website (developer.android.com/developer-verification). Until LARIS is registered, people will then have to go through a one-day wait to install it.

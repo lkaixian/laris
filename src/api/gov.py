@@ -202,7 +202,7 @@ def status(ctx: Ctx = Depends(read_ctx)):
     """One page for every official connection. Read-only: it asks LHDN nothing, it only reads what LARIS already holds."""
     require_owner(ctx)
     t = ctx.conn.execute("""select einvoice_tin as tin, ssm_no as brn, einvoice_production as production, sst_registered, sst_period_parity as parity, sst_worksheet_at,
-                                   duitnow_proxy_type, duitnow_proxy_value, duitnow_merchant_city, duitnow_mcc from tenants where id=%s""", (ctx.tenant_id,)).fetchone()
+                                   duitnow_qr from tenants where id=%s""", (ctx.tenant_id,)).fetchone()
     p = ctx.conn.execute("select dpo_name, dpo_email, dpo_phone from tenant_privacy where tenant_id=%s", (ctx.tenant_id,)).fetchone() or {}
     brn = (t["brn"] or "").strip().upper()
     verified = tc.verified_on(ctx.conn, ctx.tenant_id, t["tin"], brn) if t["tin"] and brn else None
@@ -211,6 +211,6 @@ def status(ctx: Ctx = Depends(read_ctx)):
         "myinvois": {"state": mi_state},
         "tin_verified_on": verified,
         "sst": {"registered": t["sst_registered"], "period_chosen": bool(t["parity"]), "last_prepared": t["sst_worksheet_at"]},
-        "duitnow_set": bool(t["duitnow_proxy_type"] and t["duitnow_proxy_value"] and t["duitnow_merchant_city"] and t["duitnow_mcc"]),
+        "duitnow_set": bool(t["duitnow_qr"]),
         "pdpa_dpo_named": bool(p.get("dpo_name") and (p.get("dpo_email") or p.get("dpo_phone"))),
         "not_connected": [{"key": k, "why": w} for k, w in NOT_CONNECTED]})

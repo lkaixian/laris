@@ -1,7 +1,38 @@
-"""DuitNow QR payloads (src/duitnow.py): checksum against the standard vector, field layout, amounts, limits, round-trip and the SVG."""
+"""DuitNow QR (src/duitnow.py): reading the bank's code from a picture, what is refused, and putting an order's amount and bill number in it."""
+import io
+
 import pytest
+from PIL import Image, ImageDraw
 
 from src import duitnow as dn
+
+
+def bank_qr(**change) -> str:
+    """The lasting code a bank gives a shop, laid out as in PayNet's table. change: tag number -> value, None leaves the tag out."""
+    f = {"00": "02", "01": "11", "26": dn.tlv("00", dn.AID) + dn.tlv("01", "588734") + dn.tlv("02", "MBBQR1234567890"), "52": "5943", "53": "458", "58": "MY",
+         "59": "KEDAI MAJU SDN BHD", "60": "JOHOR BAHRU", "62": dn.tlv("07", "TERM01"), **{k[1:]: v for k, v in change.items()}}
+    body = dn._join({k: v for k, v in f.items() if v is not None}) + "6304"
+    return body + f"{dn.crc16(body.encode()):04X}"
+
+
+def picture(text: str | None, fmt="PNG", turn=0, second=None) -> bytes:
+    """A poster with the code on it, drawn from reportlab's own modules so that what LARIS draws is also what is read back."""
+    from reportlab.graphics.barcode import qrencoder
+    im = Image.new("RGB", (900, 900), "white")
+    for t, at, px in ((text, 40, 9), (second, 600, 6)):
+        if not t:
+            continue
+        q = qrencoder.QRCode(None, qrencoder.QRErrorCorrectLevel.M)
+        q.addData(t)
+        q.make()
+        d = ImageDraw.Draw(im)
+        for r in range(q.getModuleCount()):
+            for c in range(q.getModuleCount()):
+                if q.isDark(r, c):
+                    d.rectangle((at + c * px, at + r * px, at + c * px + px - 1, at + r * px + px - 1), fill="black")
+    b = io.BytesIO()
+    im.rotate(turn, expand=True, fillcolor="white").save(b, fmt)
+    return b.getvalue()
 
 
 def test_crc_matches_the_standard_test_vector():
@@ -9,67 +40,67 @@ def test_crc_matches_the_standard_test_vector():
     assert dn.crc16(b"") == 0xFFFF
 
 
-def mk(**kw):
-    return dn.build(proxy_type="mobile", proxy_value="012-345 6789", merchant_name="Kedai Maju Sdn Bhd", city="Johor Bahru", **kw)
+def test_a_bank_code_is_recognised():
+    assert dn.check(bank_qr()) == {"merchant": "KEDAI MAJU SDN BHD", "bank": "Maybank", "fixed": False}
+    assert dn.check(bank_qr(_26=dn.tlv("00", dn.AID) + dn.tlv("01", "999999") + dn.tlv("02", "X1")))["bank"] == "Bank code 999999"
 
 
-def test_dynamic_code_has_every_field_and_a_valid_checksum():
-    p = mk(amount="1234.5", reference="INV-2026-0007")
-    f = dn.parse(p)                                            # parse re-checks the CRC
-    assert f["00"] == "01" and f["01"] == "12" and f["53"] == "458" and f["54"] == "1234.50" and f["58"] == "MY"
-    assert f["59"] == "Kedai Maju Sdn Bhd" and f["60"] == "Johor Bahru" and f["62"] == "0113INV-2026-0007"
-    inner = f["26"]
-    assert inner == f"00{len(dn.AID):02d}{dn.AID}" + "010201" + "0212+60123456789"
-    assert p.endswith(f"6304{dn.crc16(p[:-4].encode()):04X}")
+def test_the_amount_and_bill_number_go_in_and_nothing_else_changes():
+    old, new = dn.parse(bank_qr()), dn.parse(dn.for_order(bank_qr(), "1234.5", "INV-2026/0007"))      # parse re-checks the checksum
+    assert new["01"] == "12" and new["54"] == "1234.50"
+    assert new["62"] == dn.tlv("01", "INV-20260007") + dn.tlv("07", "TERM01")                            # the bank's terminal label stays
+    assert {k: v for k, v in new.items() if k not in ("01", "54", "62", "63")} == {k: v for k, v in old.items() if k not in ("01", "62", "63")}
+    assert list(new)[:5] == ["00", "01", "26", "52", "53"] and list(new)[-1] == "63"
+    assert dn.parse(dn.for_order(bank_qr(_62=None), 5, "INV-1"))["62"] == "0105INV-1" and "62" not in dn.parse(dn.for_order(bank_qr(_62=None), 5))
+    full = dn.tlv("05", "A" * 25) + dn.tlv("07", "B" * 25) + dn.tlv("08", "C" * 25)
+    assert dn.parse(dn.for_order(bank_qr(_62=full), 5, "INV-2026-0007-LONG"))["62"] == full             # no room: the bank's own parts win
 
 
-def test_static_code_has_no_amount():
-    f = dn.parse(mk())
-    assert f["01"] == "11" and "54" not in f and "62" not in f
-
-
-@pytest.mark.parametrize("amt,out", [("0.005", "0.01"), ("10", "10.00"), (10.239, "10.24"), ("99999999.99", "99999999.99")])
+@pytest.mark.parametrize("amt,out", [("0.005", "0.01"), ("10", "10.00"), (10.239, "10.24"), ("9999999999.99", "9999999999.99")])
 def test_amount_formats_to_two_decimals_half_up(amt, out):
-    assert dn.parse(mk(amount=amt))["54"] == out
+    assert dn.parse(dn.for_order(bank_qr(), amt))["54"] == out
 
 
-@pytest.mark.parametrize("amt", ["0", "0.004", "-5", "100000000"])
+@pytest.mark.parametrize("amt", ["0", "0.004", "-5", "10000000000"])
 def test_bad_amounts_are_refused(amt):
     with pytest.raises(dn.QrError):
-        mk(amount=amt)
+        dn.for_order(bank_qr(), amt)
 
 
-def test_a_tampered_payload_fails_the_checksum():
-    p = mk(amount="10")
-    bad = p.replace("10.00", "99.00")
-    with pytest.raises(dn.QrError, match="checksum"):
-        dn.parse(bad)
+def test_a_code_the_bank_sealed_is_never_changed():
+    assert dn.check(bank_qr(_82="ab" * 32))["fixed"] is True
+    with pytest.raises(dn.QrError, match="sealed"):
+        dn.for_order(bank_qr(_82="ab" * 32), 10)
+
+
+@pytest.mark.parametrize("change,why", [
+    ({"_01": "12", "_54": "10.00"}, "one payment"), ({"_54": "10.00"}, "one payment"), ({"_53": "702"}, "ringgit"), ({"_58": "SG"}, "Malaysia"), ({"_26": None}, "not a DuitNow"),
+    ({"_26": dn.tlv("00", dn.AID) + dn.tlv("01", "898989") + dn.tlv("02", "12345")}, "JomPAY"),
+    ({"_26": dn.tlv("00", "A0000006150000") + dn.tlv("01", "01") + dn.tlv("02", "+60123456789")}, "not a DuitNow")])      # the last is what LARIS made before 2026-12-23
+def test_other_codes_are_refused_with_the_reason(change, why):
+    with pytest.raises(dn.QrError, match=why):
+        dn.check(bank_qr(**change))
+
+
+@pytest.mark.parametrize("text", ["", "hello", "https://example.com/pay?x=1", bank_qr().replace("KEDAI", "KEDAX"), bank_qr()[:-10]])
+def test_broken_or_unrelated_text_is_refused(text):
     with pytest.raises(dn.QrError):
-        dn.parse("hello")
+        dn.check(text)
 
 
-def test_name_city_and_reference_are_cleaned_and_limited():
-    p = dn.build(proxy_type="brn", proxy_value="202301012345", merchant_name="Kedai   Maju™ 馬来 Sdn Bhd Extra Long Name Here", city="Kuala Lumpur Wilayah Persekutuan", amount=5,
-                 reference="inv/2026 0007 #$%" + "X" * 40)
-    f = dn.parse(p)
-    assert len(f["59"]) <= 25 and f["59"].startswith("Kedai Maju") and len(f["60"]) <= 15
-    assert f["62"][4:] == ("inv20260007" + "X" * 40)[:25] and len(f["62"][4:]) == 25
-    with pytest.raises(dn.QrError):
-        dn.build(proxy_type="mobile", proxy_value="0123456789", merchant_name="馬来", amount=1)   # nothing a QR can carry is left
-
-
-@pytest.mark.parametrize("kind,val,out", [("mobile", "0123456789", "+60123456789"), ("mobile", "+60 12-345 6789", "+60123456789"), ("mobile", "60123456789", "+60123456789"),
-                                          ("nric", "900101-14-5678", "900101145678"), ("brn", "ab 123456-x", "AB123456X")])
-def test_proxy_normalising(kind, val, out):
-    assert dn.normalise_proxy(kind, val) == out
-
-
-@pytest.mark.parametrize("kind,val", [("mobile", "12345"), ("mobile", "0223456789"), ("brn", "123"), ("email", "a@b.com")])
-def test_bad_proxies_are_refused(kind, val):
-    with pytest.raises(dn.QrError):
-        dn.normalise_proxy(kind, val)
+def test_the_code_is_read_from_a_picture():
+    for fmt, turn in (("PNG", 0), ("JPEG", 12), ("WEBP", 90)):
+        assert dn.read_picture(picture(bank_qr(), fmt, turn)) == bank_qr(), (fmt, turn)
+    assert dn.read_picture(picture("https://bank.example/app", second=bank_qr())) == bank_qr()           # a poster with another QR on it
+    ready = dn.for_order(bank_qr(), "88.80", "INV-1")
+    with pytest.raises(dn.QrError, match="one payment"):
+        dn.read_picture(picture(ready))
+    with pytest.raises(dn.QrError, match="no QR"):
+        dn.read_picture(picture(None))
+    with pytest.raises(dn.QrError, match="could not be opened"):
+        dn.read_picture(b"not a picture")
 
 
 def test_svg_is_a_real_image_that_depends_on_the_payload():
-    a, b = dn.svg(mk(amount="1")), dn.svg(mk(amount="2"))
+    a, b = dn.svg(dn.for_order(bank_qr(), 1)), dn.svg(dn.for_order(bank_qr(), 2))
     assert a.startswith("<?xml") and "<svg" in a and "</svg>" in a and a != b and "<script" not in a

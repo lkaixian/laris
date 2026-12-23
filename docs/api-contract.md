@@ -286,8 +286,10 @@ Owner-only unless a permission is named. Money is a string with two decimals. Ba
 ### DuitNow QR (`src/duitnow.py`, `src/api/payment_qr.py`, `db/payments_my.sql`)
 | Route | Notes |
 |---|---|
-| `GET` / `PUT /api/settings/duitnow` | `PUT {proxy_type: mobile\|nric\|passport\|brn, proxy_value, city?, mcc?}` is the owner's; 422 `bad_duitnow_id`. `GET` needs `record_payments`. |
-| `GET /api/jobs/{id}/pay-qr?amount=` | `record_payments`. `{payload, svg, amount, balance, reference, merchant, note}`. `amount` defaults to the balance and may not exceed it (422 `too_much`; 409 `nothing_due`, `duitnow_off`). The reference is the invoice or proforma number. LARIS never receives the money; record the payment as usual. The PayNet identifier constant must be confirmed with a real banking app scan before going live (see the module docstring). |
+| `GET /api/settings/duitnow` | `record_payments`. `{configured, merchant, bank, as_is, fixed}`. `fixed` = the bank sealed its QR (field 82), so the amount cannot be added. |
+| `POST /api/settings/duitnow` | Owner. Multipart `photo`: a picture of the DuitNow QR the bank gave the shop. Only its text is kept. 422 `bad_duitnow_qr` says what is wrong (no QR, a JomPAY or one-payment QR, not DuitNow). |
+| `PUT` / `DELETE /api/settings/duitnow` | Owner. `PUT {as_is}`: true shows the bank's QR unchanged and the customer types the amount. 409 `duitnow_off`. |
+| `GET /api/jobs/{id}/pay-qr?amount=` | `record_payments`. `{payload, svg, amount, amount_in_qr, balance, reference, merchant, bank, note}`. `amount` defaults to the balance and may not exceed it (422 `too_much`; 409 `nothing_due`, `duitnow_off`). The reference is the invoice or proforma number. LARIS never receives the money; record the payment as usual. The QR is the bank's own with the amount and bill number put in: scan one with a real banking app before showing it to a customer. |
 
 ### LHDN MyInvois e-invoice (`src/myinvois.py`, `src/api/einvoice.py`, `db/einvoice.sql`)
 | Route | Notes |

@@ -299,8 +299,6 @@ Draft a quote	生成报价草稿
 Due	截止
 Due date	到期日
 Due to order again	该再次下单的客户
-DuitNow ID	DuitNow ID
-DuitNow ID type	DuitNow 编号类型
 DuitNow QR	DuitNow 二维码
 E-invoice details	电子发票资料
 E-invoice setup	电子发票设置
@@ -1301,3 +1299,8 @@ Website: a Support page with guides for the website and every app	网站：支�
 LARIS for Android (beta): approve a sign-in with your fingerprint or screen lock	LARIS 安卓版（测试版）：用指纹或屏幕锁批准登录
 LARIS Enterprise: LARIS on your own Windows computer or Linux server, with its own backups and updates	LARIS Enterprise：在自己的 Windows 电脑或 Linux 服务器上运行 LARIS，自带备份和更新
 Problems fixed	已修复的问题
+Upload the QR from your bank	上传银行给您的二维码
+Amount in the QR	二维码中的金额
+Name customers see	客户看到的名称
+Show the bank's QR without the amount	显示不带金额的银行二维码
+Sealed by the bank (the customer types the amount)	银行已锁定（由客户输入金额）

@@ -1,7 +1,5 @@
--- Malaysian payment collection: the business's DuitNow ID, used to draw a pay-by-QR code on an order. Applied by the owner on every start (idempotent).
--- The ID is the business's own public receiving ID (a phone, NRIC, passport or SSM number the customer would otherwise type into their banking app);
--- it is not a secret, but only the owner can change it and every change is audited by the tenants audit trigger of transitions.sql where present.
-ALTER TABLE tenants ADD COLUMN IF NOT EXISTS duitnow_proxy_type text CHECK (duitnow_proxy_type IN ('mobile','nric','passport','brn'));
-ALTER TABLE tenants ADD COLUMN IF NOT EXISTS duitnow_proxy_value text CHECK (length(duitnow_proxy_value) <= 30);
-ALTER TABLE tenants ADD COLUMN IF NOT EXISTS duitnow_merchant_city text CHECK (length(duitnow_merchant_city) <= 15);
-ALTER TABLE tenants ADD COLUMN IF NOT EXISTS duitnow_mcc text CHECK (duitnow_mcc ~ '^[0-9]{4}$');
+-- Malaysian payment collection: the text inside the DuitNow QR the business's bank gave it (src/duitnow.py). Applied by the owner on every start (idempotent).
+-- It is what the business prints for customers, so it is not a secret, but only the owner can change it and every change is audited.
+-- Older installations also have duitnow_proxy_type, _proxy_value, _merchant_city and _mcc: not used since 2026-12-23, a code cannot be made from a phone or SSM number.
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS duitnow_qr text CHECK (length(duitnow_qr) <= 1000);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS duitnow_as_is boolean NOT NULL DEFAULT false;

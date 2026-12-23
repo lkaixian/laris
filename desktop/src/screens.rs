@@ -1086,7 +1086,10 @@ pub static SCREENS: &[Screen] = &[
     Screen { id: "shop", group: 5, title: ("Online shop", "Kedai dalam talian"), perm: "owner", get: "/api/shop", rows: ".", ..SCREEN },
     Screen { id: "review", group: 5, title: ("Review requests", "Permintaan ulasan"), perm: "owner", get: "/api/settings/review-request", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/review-request", "enabled:bool url").edit()], ..SCREEN },
     Screen { id: "loyalty", group: 5, title: ("Loyalty points", "Mata kesetiaan"), perm: "owner", get: "/api/settings/loyalty", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/loyalty", "enabled:bool points_per_rm rm_per_point min_redeem").edit()], ..SCREEN },
-    Screen { id: "duitnow", group: 5, title: ("DuitNow QR", "QR DuitNow"), perm: "owner", get: "/api/settings/duitnow", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/duitnow", "proxy_type* proxy_value* city mcc").edit()], ..SCREEN },
+    Screen { id: "duitnow", group: 5, title: ("DuitNow QR", "QR DuitNow"), perm: "owner", get: "/api/settings/duitnow", rows: ".", top: &[
+        post(("Upload the QR from your bank", "Muat naik QR daripada bank anda"), "/api/settings/duitnow", "photo*:file"),
+        put(("Amount in the QR", "Jumlah dalam QR"), "/api/settings/duitnow", "as_is:bool").edit(),
+    ], ..SCREEN },
     Screen { id: "einvoice-settings", group: 5, title: ("E-invoice setup", "Tetapan e-invois"), perm: "owner", get: "/api/settings/einvoice", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/einvoice", "tin* msic* msic_desc state* postcode* city* tax_type~01 production:bool").edit()], ..SCREEN },
     Screen {
         id: "stripe",

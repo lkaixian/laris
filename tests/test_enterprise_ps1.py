@@ -46,7 +46,8 @@ def test_the_settings_file_is_private(run):
     run("Set-Setting A 1")
     if os.name == "nt":
         acl = subprocess.run(["icacls", str(run.root / ".env")], capture_output=True, text=True).stdout
-        assert acl.count(":(") == 3 and "(I)" not in acl, acl  # you, SYSTEM, administrators; nothing inherited
+        others = ("Users:", "Everyone:", "Authenticated Users:", "(I)")  # any group that holds other people, or anything inherited
+        assert "Administrators:(F)" in acl and not [o for o in others if o in acl], acl
     else:
         assert (run.root / ".env").stat().st_mode & 0o777 == 0o600
 

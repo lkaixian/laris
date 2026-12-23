@@ -228,7 +228,16 @@ jobs:
       - run: pip install pytest -r requirements.txt
       - name: The tool without a database
         run: python -m pytest -q --noconftest tests/test_enterprise_win.py
+      # a change to the test alone does not build the same file again
+      - uses: actions/cache@v4
+        id: exe
+        with:
+          path: |
+            out
+            next
+          key: laris-exe-${{ hashFiles('enterprise/**', 'src/**', 'db/**', 'scripts/**', 'config/**', 'knowledge/**', 'web/src/**', 'web/public/**', 'web/*.*', 'requirements.txt', 'VERSION') }}-${{ vars.LARIS_LICENSE_PUBLIC_KEY }}
       - name: The web pages
+        if: steps.exe.outputs.cache-hit != 'true'
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build
       - uses: actions/cache@v4
@@ -236,6 +245,7 @@ jobs:
           path: parts
           key: laris-parts-${{ hashFiles('enterprise/windows/build.ps1') }}
       - name: Build LARIS-Enterprise.exe
+        if: steps.exe.outputs.cache-hit != 'true'
         shell: pwsh
         env:
           PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # optional repository variable: with it, customers do not have to paste the key
@@ -247,6 +257,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
       - name: A newer one, to update to
+        if: steps.exe.outputs.cache-hit != 'true'
         shell: pwsh
         run: enterprise/windows/build.ps1 -Parts parts -Version 2.0.1 -Out next -Fast
       - name: Ports 80 and 443 free, as on a normal computer

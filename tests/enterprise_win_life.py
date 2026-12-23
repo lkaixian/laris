@@ -90,7 +90,8 @@ def setting(k):
 
 def sql(q):
     env = {**os.environ, "PGPASSWORD": setting("POSTGRES_PASSWORD"), "PGCLIENTENCODING": "UTF8"}
-    return subprocess.run([HOME / "versions" / ver() / "pgsql/bin/psql.exe", "-h", "127.0.0.1", "-p", setting("LARIS_DB_PORT"), "-U", "laris", "-d", "laris", "-XAtc", q], env=env, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+    # the query goes in by stdin: psql reads its command line in the old Windows code page, which has no Chinese or Cyrillic
+    return subprocess.run([HOME / "versions" / ver() / "pgsql/bin/psql.exe", "-h", "127.0.0.1", "-p", setting("LARIS_DB_PORT"), "-U", "laris", "-d", "laris", "-XAt", "-v", "ON_ERROR_STOP=1"], input=q, env=env, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
 
 
 def procs(text):

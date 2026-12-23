@@ -52,6 +52,22 @@ function DcOk { $ErrorActionPreference = 'Continue'; & docker compose @args | Ou
 function DcQuiet { $ErrorActionPreference = 'Continue'; & docker compose @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerQuiet { $ErrorActionPreference = 'Continue'; & docker @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerText { $ErrorActionPreference = 'Continue'; (& docker @args 2>$null | Out-String).Trim() }
+# Run something inside a running part of LARIS. Not `docker compose exec`: that also attaches the input, and with a closed input (the window has none)
+# the connection can end before the output has arrived. The first argument is the service; -e NAME hands over one environment variable.
+function Get-Box([string]$service) {
+    $ErrorActionPreference = 'Continue'
+    $id = @(& docker compose ps -q $service 2>$null)[0]
+    if (-not $id) { Die "The $service service is not running. Run: $Tool start" }
+    $id
+}
+function Invoke-In([string]$service, [string[]]$a) {
+    $ErrorActionPreference = 'Continue'
+    $id = Get-Box $service
+    if ($a[0] -eq '-e') { $rest = $a[2..($a.Count - 1)]; & docker exec -e $a[1] $id @rest } else { & docker exec $id @a }
+}
+function Box([string]$service) { Invoke-In $service $args }
+function BoxOk([string]$service) { Invoke-In $service $args | Out-Host; $LASTEXITCODE -eq 0 }
+function BoxQuiet([string]$service) { $ErrorActionPreference = 'Continue'; Invoke-In $service $args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function Add-DockerPath {  # Docker Desktop installed after this window was opened is not on its PATH yet
     if (-not $OnWindows -or (Get-Command docker -ErrorAction SilentlyContinue)) { return }
     $bin = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin'
@@ -216,11 +232,11 @@ function Invoke-Install {
     $given = $env:LARIS_OWNER_PASSWORD  # the window makes the password itself, so it never appears in the log
     $pw = if ($given) { $given } else { New-Secret }
     $env:FIRST_OWNER_PASSWORD = $pw
-    $made = DcOk exec -T -e FIRST_OWNER_PASSWORD app python scripts/first_owner.py $Business $OwnerName $OwnerUser --email $OwnerEmail
+    $made = BoxOk app -e FIRST_OWNER_PASSWORD python scripts/first_owner.py $Business $OwnerName $OwnerUser --email $OwnerEmail
     $env:FIRST_OWNER_PASSWORD = $null
     if (-not $made) { Die 'The first owner could not be created: see the message above.' }
     [IO.File]::WriteAllText($DoneFile, (Get-LarisVersion))
-    if (DcQuiet exec -T backup bash /backup.sh /backups) { Ok 'First backup taken.' } else { Warn "The first backup did not run: $Tool logs backup" }
+    if (BoxQuiet backup bash /backup.sh /backups) { Ok 'First backup taken.' } else { Warn "The first backup did not run: $Tool logs backup" }
 
     Ok 'LARIS is running.'
     Say ''
@@ -291,7 +307,7 @@ function Invoke-Doctor {
     $ErrorActionPreference = 'Continue'
     if ($Bundle) {
         $out = Join-Path $Root "laris-diagnostics-$(Get-Date -Format yyyyMMdd-HHmmss)"
-        if (-not (DcOk exec -T app python scripts/doctor.py --bundle /tmp/laris-diagnostics.zip)) { $script:bad = $true }
+        if (-not (BoxOk app python scripts/doctor.py --bundle /tmp/laris-diagnostics.zip)) { $script:bad = $true }
         if (-not (DcQuiet cp app:/tmp/laris-diagnostics.zip "$out.zip")) { Warn 'could not copy the bundle out of the container' }
         # recent log lines with addresses, emails and long tokens removed
         $log = & docker compose logs --no-color --tail 300 app 2>&1 | ForEach-Object {
@@ -300,7 +316,7 @@ function Invoke-Doctor {
         [IO.File]::WriteAllText("$out-log.txt", ($log -join "`n"), $Utf8)
         Ok "Send these two files to support: $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
     } else {
-        & docker compose exec -T app python scripts/doctor.py | ForEach-Object { Write-Host ($_ -creplace 'laris\.sh', $Tool) }
+        Box app python scripts/doctor.py | ForEach-Object { Write-Host ($_ -creplace 'laris\.sh', $Tool) }
         if ($LASTEXITCODE) { $script:bad = $true }
     }
     if ($script:bad) { $script:Exit = 1 }
@@ -340,7 +356,7 @@ function Invoke-Ai {
     if ($A1 -eq 'cloud') {
         $base = Get-Setting 'LARIS_CLOUD_URL'
         if (-not $base) { Die "AI through the LARIS cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://laris.larmkx.com" }
-        $tok = (Dc exec -T db psql -U laris -d laris -Atc 'select license_token from tenants where license_token is not null order by name limit 1' | Out-String).Trim()
+        $tok = (Box db psql -U laris -d laris -Atc 'select license_token from tenants where license_token is not null order by name limit 1' | Out-String).Trim()
         if (-not $tok) { Die 'Activate your licence key in the app first (Licence page), then do this again.' }
         Set-Setting 'ILMU_BASE_URL' "$base/api/cloud/v1"; Set-Setting 'ILMU_API_KEY' $tok
         Set-Setting 'RUNPOD_VISION_URL' "$base/api/cloud/v1"; Set-Setting 'RUNPOD_API_KEY' $tok
@@ -371,18 +387,18 @@ function Invoke-Offsite {
     Set-Setting 'BACKUP_REMOTE' "offsite:$bucket/laris"
     Step 'Sending a first encrypted copy'
     if (-not (DcOk up -d --force-recreate backup)) { Die 'The backup service could not be restarted: the lines above say why.' }
-    if (-not (DcOk exec -T backup bash /backup.sh /backups)) { Die 'The settings are saved, but the first copy could not be sent: check the endpoint, bucket and keys, then do this again.' }
+    if (-not (BoxOk backup bash /backup.sh /backups)) { Die 'The settings are saved, but the first copy could not be sent: check the endpoint, bucket and keys, then do this again.' }
     Ok 'Off-site backups are on. Copies are encrypted with backup-config\backup.key.'
     Warn "COPY $(Join-Path $dir 'backup.key') somewhere safe OUTSIDE this computer now (a password manager). Without it the off-site copies cannot be opened."
 }
 function Reset-Owner {
     Assert-Installed
-    if ($List -or -not ($A1 -or $env:LARIS_USER)) { Dc exec -T app python scripts/create_token.py list; if ($List) { return } }
+    if ($List -or -not ($A1 -or $env:LARIS_USER)) { Box app python scripts/create_token.py list; if ($List) { return } }
     $who = if ($A1) { $A1 } elseif ($env:LARIS_USER) { $env:LARIS_USER } else { Ask 'User (name as listed)' }
     $name = if ($A2) { $A2 } elseif ($env:LARIS_SIGNIN) { $env:LARIS_SIGNIN } else { Ask 'New sign-in name' 'owner' }
     if (-not $who) { Die 'A user is needed.' }
     if ("$who$name" -match '"' -or "$who`n$name" -match '(?m)\\$') { Die 'Names cannot contain a double quote or end with a backslash.' }
-    if ($env:LARIS_NEW_PASSWORD) { $done = DcOk exec -T -e LARIS_NEW_PASSWORD app python scripts/create_token.py account $who $name --reactivate }
+    if ($env:LARIS_NEW_PASSWORD) { $done = BoxOk app -e LARIS_NEW_PASSWORD python scripts/create_token.py account $who $name --reactivate }
     else { & docker compose exec app python scripts/create_token.py account $who $name --reactivate; $done = $LASTEXITCODE -eq 0 }
     if (-not $done) { Die 'The password was not changed: see the message above.' }
 }
@@ -390,27 +406,27 @@ function Reset-Owner {
 # ---------------------------------------------------------------- backup and restore
 function Get-Dumps { @(Get-ChildItem (Join-Path $Root 'backups') -Filter 'laris-*.sql.gz' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending) }
 function New-Dump {  # a backup right now; returns its path
-    if (-not (DcQuiet exec -T backup bash /backup.sh /backups)) { Die "The backup failed, so nothing was changed. Look at: $Tool logs backup" }
+    if (-not (BoxQuiet backup bash /backup.sh /backups)) { Die "The backup failed, so nothing was changed. Look at: $Tool logs backup" }
     $f = Get-Dumps | Where-Object { $_.Name -match '^laris-\d{8}-\d{6}\.sql\.gz$' } | Select-Object -First 1
     if (-not $f) { Die 'The backup ran but no dump file was found in the backups folder.' }
     $f.FullName
 }
 function Save-Database([string]$to) {  # packed inside the container: Windows PowerShell damages binary data in a pipe
-    if (-not (DcQuiet exec -T db sh -c 'set -o pipefail; pg_dump -U laris --no-owner --no-privileges laris | gzip > /tmp/laris-out.sql.gz')) { return $false }
+    if (-not (BoxQuiet db sh -c 'set -o pipefail; pg_dump -U laris --no-owner --no-privileges laris | gzip > /tmp/laris-out.sql.gz')) { return $false }
     $good = DcQuiet cp db:/tmp/laris-out.sql.gz $to
-    [void](DcQuiet exec -T db rm -f /tmp/laris-out.sql.gz)
+    [void](BoxQuiet db rm -f /tmp/laris-out.sql.gz)
     $good -and (Test-Path $to) -and (Get-Item $to).Length -gt 0
 }
 function Restore-Dump([string]$dump) {
     if (-not (DcQuiet cp $dump db:/tmp/laris-in.sql.gz)) { Die "could not read $dump, or the database is not running ($Tool start)" }
-    if (-not (DcQuiet exec -T db gzip -t /tmp/laris-in.sql.gz)) { Die "$dump is not a complete backup file; it will not be used" }
+    if (-not (BoxQuiet db gzip -t /tmp/laris-in.sql.gz)) { Die "$dump is not a complete backup file; it will not be used" }
     $safety = Join-Path $Root "backups/laris-before-restore-$(Get-Date -Format yyyyMMdd-HHmmss).sql.gz"
     if (-not (Save-Database $safety)) { Die 'The current data could not be saved first, so nothing was changed.' }
     Ok "The data as it is now was saved to $safety"
     if (-not (DcQuiet stop app backup)) { Die 'LARIS could not be paused for the restore, so nothing was changed.' }
-    $good = (DcOk exec -T db dropdb -U laris laris) -and (DcOk exec -T db createdb -U laris laris) -and
-        (DcOk exec -T db sh -c 'set -o pipefail; gunzip -c /tmp/laris-in.sql.gz | psql -U laris -d laris -v ON_ERROR_STOP=1 -1 -q')
-    [void](DcQuiet exec -T db rm -f /tmp/laris-in.sql.gz)
+    $good = (BoxOk db dropdb -U laris laris) -and (BoxOk db createdb -U laris laris) -and
+        (BoxOk db sh -c 'set -o pipefail; gunzip -c /tmp/laris-in.sql.gz | psql -U laris -d laris -v ON_ERROR_STOP=1 -1 -q')
+    [void](BoxQuiet db rm -f /tmp/laris-in.sql.gz)
     if (-not $good) { Die "The restore FAILED and the database is empty or partial. Put the earlier data back with: $Tool restore `"$safety`"" }
     if (-not (DcOk up -d)) { Die 'The data is back, but LARIS could not be started: the lines above say why.' }
     Ok "Restored from $dump"
@@ -483,7 +499,7 @@ function Invoke-Update {
     $s = (Resolve-Path $s).Path
     Step '1/4 Checking the signature'
     Assert-Host
-    if (-not (DcOk run --rm --no-deps -T -v "${file}:/rel/release.tar.gz:ro" -v "${s}:/rel/release.sig:ro" app python scripts/release.py verify /rel/release.tar.gz /rel/release.sig)) { Die 'Not installed: this file is not a genuine LARIS release.' }
+    if (-not (DcOk run --rm --no-deps -T --interactive=false -v "${file}:/rel/release.tar.gz:ro" -v "${s}:/rel/release.sig:ro" app python scripts/release.py verify /rel/release.tar.gz /rel/release.sig)) { Die 'Not installed: this file is not a genuine LARIS release.' }
     $tmp = Expand-Tar $file 1
     try {
         $old = Get-LarisVersion

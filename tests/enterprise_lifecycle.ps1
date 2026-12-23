@@ -25,11 +25,13 @@ $t = SignIn 'ciowner' $Pw
 Must 'the owner can sign in' $t
 $l = Call '/api/license' @{ key = (Get-Content $Licence -TotalCount 1).Trim() } $t
 Must 'the Enterprise key is active' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
-$name = & docker compose exec -T db psql -U laris -d laris -Atc "select encode(convert_to(coalesce(display_name, name), 'UTF8'), 'hex') from tenants"
+$name = & docker exec laris-db-1 psql -U laris -d laris -Atc "select encode(convert_to(coalesce(display_name, name), 'UTF8'), 'hex') from tenants"
 Must 'the business name arrived in its own alphabet' ("$name".Trim() -eq -join ([Text.Encoding]::UTF8.GetBytes($shop) | ForEach-Object { $_.ToString('x2') }))
 
 Good status
-Good doctor
+$seen = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 doctor
+$seen | Out-Host
+Must 'doctor passes and its findings from inside LARIS arrive' ($LASTEXITCODE -eq 0 -and ($seen -match '^\[PASS\] business separation'))
 Good doctor -Bundle
 $secret = [regex]::Match((Get-Content .env -Raw), "(?m)^SECRET_KEY='(.+)'").Groups[1].Value
 Must 'the support files hold no secret' ((Get-ChildItem laris-diagnostics-*.zip) -and -not (Select-String -Path laris-diagnostics-*-log.txt -SimpleMatch $secret))
@@ -46,7 +48,7 @@ Must 'the new password works and the old one does not' ((SignIn 'boss' "$Pw-new"
 Good backup
 if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }  # on Linux the dumps belong to the container's root
 $dump = (Get-ChildItem backups/laris-*.sql.gz | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
-[void](& docker compose exec -T db psql -U laris -d laris -c "update users set username = 'changed' where username = 'boss'")
+[void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'changed' where username = 'boss'")
 Must 'the change is there' (SignIn 'changed' "$Pw-new")
 Refused restore $dump -Yes
 Good restore $dump -Yes -ConfirmWord restore
@@ -60,7 +62,7 @@ Must 'a changed file is refused' ((Ver) -eq '2.0.0')
 Good update $Release -Yes
 Must 'the update is installed' ((Ver) -eq '2.0.1' -and (SignIn 'boss' "$Pw-new"))
 Refused update $Release -Yes
-[void](& docker compose exec -T db psql -U laris -d laris -c "update users set username = 'after' where username = 'boss'")
+[void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'after' where username = 'boss'")
 if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }
 Good rollback -Yes -WithData
 Must 'back on the old version with the old data' ((Ver) -eq '2.0.0' -and (SignIn 'boss' "$Pw-new"))

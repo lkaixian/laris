@@ -259,6 +259,7 @@ REQ = {
     ("PUT", "/api/settings/shop-page"): {"json": {"slug": None, "show_logo": False, "colors": None, "blocks": []}},
     ("PUT", "/api/route"): {"json": {"job_ids": []}},
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
+    ("POST", "/api/shop/pictures"): {"files": {"file": ("p.png", b"x", "image/png")}},
     ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},
     ("PUT", "/api/settings/loyalty"): {"json": {"enabled": False, "points_per_rm": 1, "rm_per_point": "0.01", "min_redeem": 1}},
     ("POST", "/api/contacts/{pid}/loyalty/redeem"): {"json": {"points": 1, "note": "x"}},

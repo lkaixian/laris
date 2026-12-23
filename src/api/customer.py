@@ -1,6 +1,7 @@
 """Customer pages behind a secret link (LARIS 2.0 batch C). Same rules as the supplier portal: only the token's SHA-256 is stored, links
 expire and can be revoked, one generic 404, rate limited, small bodies, and only what is the customer's own (never costs, margins,
 internal notes, who is assigned, or anyone else's records)."""
+import io
 import logging
 import re
 import secrets
@@ -12,16 +13,16 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import auth, db, pipeline, quote_doc, quote_pdf
+from .. import auth, db, duitnow, mailer, pipeline, quote_doc, quote_pdf, shop_design
 from ..errors import ApiError
 from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
-from .routes import logo_ok
+from .routes import logo_ok, read_capped
 
 r = APIRouter(prefix="/api")
 log = logging.getLogger("laris")
@@ -603,13 +604,27 @@ def adjust(pid: UUID, body: PointsIn, ctx: Ctx = Depends(write_ctx)):
 SHOWN = "i.in_shop and i.status='confirmed'"
 
 
+SHOP_ITEMS = f"""select i.id, i.listing_id, i.description, i.sizes, i.category, (i.cutout is not null or length(i.crop) > 0) as picture, i.cutout is not null as cut
+                 from listing_items i where i.tenant_id=%s and {SHOWN} order by i.category nulls last, i.description limit 200"""
+
+
 def _shop(ctx: Ctx) -> dict:
-    t = ctx.conn.execute("select shop_token, shop_slug, shop_banner, shop_page, web_form_token is not null as web_form from tenants where id=%s",
-                         (ctx.tenant_id,)).fetchone()
+    t = ctx.conn.execute("""select shop_token, shop_slug, shop_banner, shop_page, web_form_token is not null as web_form, coalesce(display_name, name) as business,
+                            logo_data_url, issuer_phone, issuer_email, address from tenants where id=%s""", (ctx.tenant_id,)).fetchone()
     n = ctx.conn.execute(f"select count(*) as n from listing_items i where i.tenant_id=%s and {SHOWN}", (ctx.tenant_id,)).fetchone()["n"]
-    cats = [x["category"] for x in ctx.conn.execute(f"select distinct i.category from listing_items i where i.tenant_id=%s and {SHOWN} and i.category is not null order by 1", (ctx.tenant_id,))]
-    return {"enabled": bool(t["shop_token"]), "path": f"/#/shop/{t['shop_slug'] or t['shop_token']}" if t["shop_token"] else None, "items": n, "web_form": t["web_form"],
-            "slug": t["shop_slug"], "banner": t["shop_banner"], "page": {**NO_PAGE, **(t["shop_page"] or {})}, "categories": cats}
+    items = ctx.conn.execute(SHOP_ITEMS, (ctx.tenant_id,)).fetchall()
+    cats = sorted({x["category"] for x in items if x["category"]})
+    contact = {"phone": t["issuer_phone"] or "", "email": t["issuer_email"] or "", "address": (t["address"] or "")[:300], "hours": ""}
+    if not re.fullmatch(SHOP_PHONE, contact["phone"]):  # the settings take any text; the page builds links from this one
+        contact["phone"] = ""
+    path = f"/#/shop/{t['shop_slug'] or t['shop_token']}" if t["shop_token"] else None
+    return {"enabled": bool(t["shop_token"]), "path": path, "items": n, "web_form": t["web_form"],
+            "slug": t["shop_slug"], "banner": t["shop_banner"], "page": {**NO_PAGE, **(t["shop_page"] or {})}, "categories": cats,
+            "business": t["business"], "logo_url": t["logo_data_url"], "contact": contact,
+            "designs": shop_design.DESIGNS, "templates": shop_design.templates(contact),
+            "qr": duitnow.svg(f"{mailer.base_url()}{path}") if path and mailer.base_url() else None,
+            "products": [{"id": x["id"], "description": x["description"], "sizes": x["sizes"], "category": x["category"],
+                          "image": f"/api/listings/{x['listing_id']}/items/{x['id']}/{'cutout' if x['cut'] else 'crop'}" if x["picture"] else None} for x in items]}
 
 
 @r.get("/shop")
@@ -628,8 +643,10 @@ def set_shop(body: Switch, ctx: Ctx = Depends(write_ctx)):
 
 
 # ---- the page builder: data only. Text is shown as text, block types and colour format are fixed, the picture is sniffed and capped ----
-NO_PAGE = {"show_logo": False, "colors": None, "blocks": []}
+NO_PAGE = {"show_logo": False, "colors": None, "blocks": [], "tagline": "", "notice": "", "search": True, "look": shop_design.LOOK}
 MAX_BANNER = 500_000
+MAX_PICTURE, PICTURE_SIDE, MAX_PICTURES = 6_000_000, 1600, 60
+SHOP_PHONE = r"^(\+?[0-9 ()-]{6,30})?$"
 Colour = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 
 
@@ -657,23 +674,74 @@ class Products(BaseModel, extra="forbid"):
     type: Literal["products"]
     title: str = Field("", max_length=120)
     category: str | None = Field(None, max_length=200)  # null = every product shown on the storefront
+    items: list[UUID] = Field(default_factory=list, max_length=24)  # hand-picked, in this order; empty = by category
+
+
+class Picture(BaseModel, extra="forbid"):
+    """One picture, alone or beside a text."""
+    type: Literal["image"]
+    picture: UUID
+    title: str = Field("", max_length=120)
+    text: str = Field("", max_length=1000)
+    side: Literal["left", "right", "full"] = "left"
+
+
+class Gallery(BaseModel, extra="forbid"):
+    type: Literal["gallery"]
+    title: str = Field("", max_length=120)
+    pictures: list[UUID] = Field(min_length=1, max_length=12)
+
+
+class Question(BaseModel, extra="forbid"):
+    q: str = Field(min_length=1, max_length=200)
+    a: str = Field(min_length=1, max_length=1000)
+
+
+class Faq(BaseModel, extra="forbid"):
+    type: Literal["faq"]
+    title: str = Field("", max_length=120)
+    items: list[Question] = Field(min_length=1, max_length=12)
+
+
+class Button(BaseModel, extra="forbid"):
+    """Where it goes is picked from a list; the page makes the link itself. An owner cannot type an address here."""
+    type: Literal["button"]
+    text: str = Field(min_length=1, max_length=60)
+    action: Literal["enquire", "whatsapp", "products"]
 
 
 class Contact(BaseModel, extra="forbid"):
     """How to reach the business. Only these fields; the page builds tel:, WhatsApp and mail links from them itself."""
     type: Literal["contact"]
-    phone: str = Field("", max_length=30, pattern=r"^(\+?[0-9 ()-]{6,30})?$")
+    phone: str = Field("", max_length=30, pattern=SHOP_PHONE)
     email: str = Field("", max_length=120, pattern=r"^([^@\s?&]+@[^@\s?&]+\.[^@\s?&]+)?$")
     address: str = Field("", max_length=300)
     hours: str = Field("", max_length=120)
+
+
+class Look(BaseModel, extra="forbid"):
+    font: Literal["modern", "classic"] = "modern"
+    corners: Literal["square", "soft", "round"] = "soft"
+    products: Literal["grid", "list", "large"] = "grid"
+    header: Literal["left", "centre", "cover"] = "left"
 
 
 class ShopPageIn(BaseModel, extra="forbid"):
     slug: str | None = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
     show_logo: bool
     colors: Colours | None
-    blocks: list[Annotated[Heading | Para | BannerBlock | Products | Contact, Field(discriminator="type")]] = Field(max_length=20)
+    blocks: list[Annotated[Heading | Para | BannerBlock | Products | Contact | Picture | Gallery | Faq | Button, Field(discriminator="type")]] = Field(max_length=20)
     banner: str | None = None  # left out = keep the picture; null = remove it
+    # left out = keep what is saved, so that an older app does not wipe what it does not know
+    look: Look = Look()
+    tagline: str = Field("", max_length=160)
+    notice: str = Field("", max_length=200)
+    search: bool = True
+
+
+def _pictures(blocks: list) -> set[str]:
+    """The ids of the uploaded pictures a page uses (blocks as saved)."""
+    return {str(x) for b in blocks for x in (b.get("pictures") or [b.get("picture")]) if x}
 
 
 def contrast(a: str, b: str) -> float:
@@ -690,19 +758,61 @@ def set_shop_page(body: ShopPageIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     if body.colors and min(contrast(body.colors.text, body.colors.background), contrast(body.colors.accent, body.colors.background)) < 4.5:
         raise ApiError(422, "low_contrast", "the text and button colours must each stand out from the background (contrast at least 4.5 to 1)")
-    banner = ctx.conn.execute("select shop_banner from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()["shop_banner"]
+    old = ctx.conn.execute("select shop_banner, shop_page from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()
+    banner = old["shop_banner"]
     if "banner" in body.model_fields_set:
         banner = logo_ok(body.banner, MAX_BANNER, "banner") if body.banner else None
     n = sum(b.type == "banner" for b in body.blocks)
     if n > 1 or (n and not banner):
         raise ApiError(422, "bad_banner", "add a banner picture first, and place it only once")
-    page = body.model_dump(include={"show_logo", "colors", "blocks"})
+    if any(b.type == "button" and b.action == "whatsapp" for b in body.blocks) and not any(b.type == "contact" and b.phone for b in body.blocks):
+        raise ApiError(422, "no_phone", "a WhatsApp button needs a phone number: add contact details with a phone first")
+    page = {**(old["shop_page"] or {}), **body.model_dump(mode="json", exclude={"slug", "banner"} | ({"look", "tagline", "notice", "search"} - body.model_fields_set))}
+    used = _pictures(page["blocks"])
+    if used and ctx.conn.execute("select count(*) as n from shop_pictures where tenant_id=%s and id=any(%s::uuid[])", (ctx.tenant_id, list(used))).fetchone()["n"] != len(used):
+        raise ApiError(422, "bad_picture", "a picture on the page is no longer there: add it again")
     try:
         ctx.conn.execute("update tenants set shop_slug=%s, shop_banner=%s, shop_page=%s where id=%s", (body.slug, banner, Jsonb(page), ctx.tenant_id))
     except psycopg.errors.UniqueViolation:
         raise ApiError(409, "slug_taken", "That address is already taken. Choose another.")
+    # a day of grace: another device may be holding pictures for a page it has not saved yet
+    ctx.conn.execute("delete from shop_pictures where tenant_id=%s and created_at < now() - interval '1 day' and not id=any(%s::uuid[])", (ctx.tenant_id, list(used)))
     audit(ctx, "tenants", ctx.tenant_id, "storefront page changed")
     return reply(ctx, _shop(ctx))
+
+
+@r.post("/shop/pictures")
+def add_shop_picture(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
+    """A picture for the page, made smaller and written again by the server: whatever else was in the file (a phone's location) is gone."""
+    from PIL import Image, ImageOps
+    require_owner(ctx)
+    data = read_capped(file, MAX_PICTURE, "picture over 6 MB")
+    if ctx.conn.execute("select count(*) as n from shop_pictures where tenant_id=%s", (ctx.tenant_id,)).fetchone()["n"] >= MAX_PICTURES:
+        raise ApiError(422, "too_many", f"at most {MAX_PICTURES} pictures: save the page to clear the ones you no longer use, or try again tomorrow")
+    try:
+        im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+        if im.width * im.height > 40_000_000:
+            raise OSError
+        im = ImageOps.exif_transpose(im)
+        im.thumbnail((PICTURE_SIDE, PICTURE_SIDE))
+        out = io.BytesIO()
+        im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB").save(out, "WEBP", quality=80)
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise ApiError(415, "unsupported_media", "send a PNG, JPEG or WebP picture") from None
+    if out.tell() > 1_000_000:
+        raise ApiError(413, "too_large", "this picture has too much detail to keep: try a smaller one")
+    row = ctx.conn.execute("insert into shop_pictures(tenant_id, data) values (%s, %s) returning id", (ctx.tenant_id, out.getvalue())).fetchone()
+    audit(ctx, "shop_pictures", row["id"], "storefront picture added")
+    return reply(ctx, {"id": row["id"]})
+
+
+@r.get("/shop/pictures/{pic_id}")
+def shop_picture(pic_id: UUID, ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    x = ctx.conn.execute("select data from shop_pictures where id=%s and tenant_id=%s", (pic_id, ctx.tenant_id)).fetchone()
+    if not x:
+        raise ApiError(404, "not_found", "no picture")
+    return Response(bytes(x["data"]), media_type="image/webp")
 
 
 class InShop(BaseModel, extra="forbid"):
@@ -722,14 +832,26 @@ def set_in_shop(item_id: UUID, body: InShop, ctx: Ctx = Depends(write_ctx)):
 @r.get("/public/shop/{token}")
 def public_shop(token: str, request: Request):
     with _by_slug(request, "shop_token", token) as (c, t):
-        items = c.execute(f"""select i.id, i.description, i.sizes, i.category from listing_items i where i.tenant_id=%s and {SHOWN}
-                              order by i.category nulls last, i.description limit 200""", (t["id"],)).fetchall()
+        items = [{k: x[k] for k in ("id", "description", "sizes", "category", "picture")} for x in c.execute(SHOP_ITEMS, (t["id"],))]
         s = c.execute("select shop_page, shop_banner, logo_data_url from tenants where id=%s", (t["id"],)).fetchone()
     page = {**NO_PAGE, **(s["shop_page"] or {})}
     return JR({"business": t["business"], "items": items, "colors": page["colors"], "blocks": page["blocks"],
+               **{k: page[k] for k in ("look", "tagline", "notice", "search")},
                "logo_url": s["logo_data_url"] if page["show_logo"] else None,
                "banner": s["shop_banner"] if any(b["type"] == "banner" for b in page["blocks"]) else None,
                "enquiry_url": f"/api/public/enquire/{t['web_form_token']}" if t["web_form_token"] else None})
+
+
+@r.get("/public/shop/{token}/picture/{pic_id}")
+def public_shop_picture(token: str, pic_id: UUID, request: Request):
+    """Only a picture the saved page shows, and only while the shop is open."""
+    throttle(f"shopimg:{auth.client_ip(request)}", 600, 600, "Too many requests. Try again later.")
+    with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
+        x = c.execute("""select p.data, t.shop_page from shop_pictures p join tenants t on t.id=p.tenant_id
+                         where t.shop_token is not null and (t.shop_token=%s or t.shop_slug=%s) and p.id=%s""", (token, token, pic_id)).fetchone() if len(token) <= 64 else None
+    if not x or str(pic_id) not in _pictures((x["shop_page"] or {}).get("blocks", [])):
+        raise ApiError(404, "not_found", "no picture")
+    return Response(bytes(x["data"]), media_type="image/webp", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @r.get("/public/shop/{token}/image/{item_id}")

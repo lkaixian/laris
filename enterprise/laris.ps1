@@ -1,4 +1,4 @@
-# LARIS Enterprise for Windows: install, check, change, update, back up and remove your own LARIS server (docs/ENTERPRISE.md).
+# LARIS Enterprise for Windows with Docker Desktop: install, check, change, update, back up and remove your own LARIS server (docs/ENTERPRISE.md).
 #   powershell -ExecutionPolicy Bypass -File enterprise\laris.ps1 help
 # The same commands as enterprise/laris.sh. The window (enterprise/windows/laris-gui.ps1) runs this file for everything it does.
 # Works in Windows PowerShell 5.1 and PowerShell 7. Keep this file plain ASCII: 5.1 reads a file without a BOM in the local code page.
@@ -261,7 +261,7 @@ function Invoke-Status {
         [pscustomobject]@{
             version = Get-LarisVersion; installed = $in; finished = (Test-Path $DoneFile); docker = $daemon; url = $(if ($in) { Get-PublicUrl } else { '' })
             services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready"))
-            previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
+            running = ($in -and $daemon -and @(Get-Running).Count -gt 0); update = ''; previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
         } | ConvertTo-Json -Compress
         return
     }

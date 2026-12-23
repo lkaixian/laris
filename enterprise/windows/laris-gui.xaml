@@ -99,7 +99,7 @@
 
           <StackPanel x:Name="PageCheck" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Set up LARIS on this computer"/>
-            <TextBlock Style="{StaticResource P}" Text="Your own server: your data, your address and your backups stay with you. Setup takes about 10 minutes, most of it downloading. First, a look at this computer."/>
+            <TextBlock x:Name="CheckText" Style="{StaticResource P}" Text="Your own server: your data, your address and your backups stay with you. Setup takes a few minutes and needs nothing else installed. First, a look at this computer."/>
             <StackPanel x:Name="CheckList" Margin="0,4,0,10" AutomationProperties.LiveSetting="Polite"/>
             <WrapPanel>
               <Button x:Name="BtnGetDocker" Content="Get _Docker Desktop" Visibility="Collapsed"/>
@@ -161,7 +161,7 @@
 
           <StackPanel x:Name="PageWork" Visibility="Collapsed">
             <TextBlock x:Name="WorkTitle" Style="{StaticResource H1}" Text="Installing LARIS"/>
-            <TextBlock x:Name="WorkText" Style="{StaticResource P}" Text="Keep this window open. You can use the computer for other things meanwhile."/>
+            <TextBlock x:Name="WorkText" Style="{StaticResource P}" Text="Keep this window open. This takes a few minutes."/>
             <TextBlock x:Name="WorkError" Style="{StaticResource Err}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
           </StackPanel>
 
@@ -175,7 +175,7 @@
               <Button x:Name="BtnCopyPassword" Content="_Copy password" Margin="0"/>
             </StackPanel></Border>
             <TextBlock Style="{StaticResource H2}" Text="What to do next"/>
-            <TextBlock Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: Settings turns on AI, Backups sends encrypted copies to storage you own.&#10;3. In Docker Desktop, under Settings, General, turn on &quot;Start Docker Desktop when you sign in&quot;, so LARIS comes back after a restart."/>
+            <TextBlock x:Name="NextText" Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: Settings turns on AI, Backups sends encrypted copies to storage you own.&#10;3. Keep this computer on and signed in to Windows: LARIS runs in the background and starts again when you sign in. In Windows Settings, System, Power, stop it from going to sleep."/>
           </StackPanel>
 
           <StackPanel x:Name="PageHome" Visibility="Collapsed">
@@ -205,11 +205,13 @@
             <TextBlock Style="{StaticResource H1}" Text="Updates"/>
             <TextBlock Style="{StaticResource P}" Text="Every update backs up your data first and goes back by itself if the new version does not start."/>
             <TextBlock Style="{StaticResource H2}" Text="New version of LARIS"/>
-            <TextBlock Style="{StaticResource P}" Text="Keep the two files we send (.tar.gz and .tar.gz.sig) in the same folder. A file that is damaged or not from us is refused."/>
+            <TextBlock x:Name="UpdateText" Style="{StaticResource P}" Text="Keep the two files we send (.exe and .exe.sig) in the same folder. A file that is damaged or not from us is refused. Security updates of the parts LARIS brings along come the same way."/>
             <Button x:Name="BtnUpdate" Style="{StaticResource Main}" Content="_Choose the update file..."/>
-            <TextBlock Style="{StaticResource H2}" Text="Security update"/>
-            <TextBlock Style="{StaticResource P}" Text="Same LARIS, with fresh system parts underneath. Do this about once a month. It takes several minutes."/>
-            <Button x:Name="BtnSecurity" Content="Install _security update"/>
+            <StackPanel x:Name="SecurityBox" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H2}" Text="Security update"/>
+              <TextBlock Style="{StaticResource P}" Text="Same LARIS, with fresh system parts underneath. Do this about once a month. It takes several minutes."/>
+              <Button x:Name="BtnSecurity" Content="Install _security update"/>
+            </StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="Go back one version"/>
             <TextBlock x:Name="RollbackText" Style="{StaticResource P}"/>
             <CheckBox x:Name="CkWithData" Content="Also put the _data back as it was before the update (newer entries are lost)"/>
@@ -260,7 +262,7 @@
           <StackPanel x:Name="PageRemove" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Remove LARIS"/>
             <RadioButton x:Name="RbKeep" GroupName="rm" IsChecked="True" Content="_Keep my data"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,14" Text="Removes the running parts only. The database, backups and settings stay, and Start brings LARIS back."/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,14" Text="Stops LARIS and no longer starts it with Windows. The database, backups and settings stay, and Start brings LARIS back."/>
             <RadioButton x:Name="RbWipe" GroupName="rm" Content="Remove the _data too"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,14" Text="Deletes the database for good. A last backup is saved in your user folder first; if that fails, nothing is removed."/>
             <Label Target="{Binding ElementName=InWord}" Content="_Type uninstall to go on"/><TextBox x:Name="InWord" MaxLength="20"/>

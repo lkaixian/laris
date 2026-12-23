@@ -8,6 +8,7 @@ on:
       - "enterprise/**"
       - "docker-compose.yml"
       - "Dockerfile"
+      - "requirements.txt"
       - ".dockerignore"
       - "VERSION"
       - "scripts/release.py"

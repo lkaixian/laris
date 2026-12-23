@@ -278,8 +278,11 @@ def test_download_page_lists_only_github_release_files(env):
     html = d.render([{"tag_name": "desktop-v0.1.0-beta.2", "prerelease": True, "assets": [
         {"name": "laris-desktop-linux-x86_64.tar.gz", "size": 5242880, "browser_download_url": "https://github.com/lkaixian/laris/releases/download/x/a.tar.gz"},
         {"name": "evil.exe", "size": 1, "browser_download_url": "https://evil.example/evil.exe"}]}])
-    assert "0.1.0-beta.2 (beta)" in html and "a.tar.gz" in html and "5.0 MB" in html and "evil" not in html
-    assert "Latest: 2026.3.BETA</h2>" in d.render([{"tag_name": "desktop-v2026.3.0-beta", "prerelease": True}])
+    assert "a.tar.gz" in html and "5.0 MB" in html and "evil" not in html
+    linux = {"name": "laris-desktop-linux-x86_64.tar.gz", "size": 5242880, "browser_download_url": "https://github.com/lkaixian/laris/releases/download/x/a.tar.gz"}
+    page = lambda v: d.render([{"tag_name": f"desktop-v{v}", "prerelease": True, "assets": [linux]}], os_="linux")  # noqa: E731
+    assert "Version 0.1.0-beta.2 (beta), 5.0 MB" in page("0.1.0-beta.2") and "Version 2026.3.BETA, 5.0 MB" in page("2026.3.0-beta")
+    assert "Older versions cannot start this build" in page("2026.3.0-beta") and "Ubuntu 22.04, Debian 12" in page("2026.3.1-beta")
     assert [d.named(v) for v in ("0.2.1", "2026.3.0", "2026.3.1-beta")] == ["0.2.1", "2026.3", "2026.3.1.BETA"]
     assert env.c.get("/download").status_code == 200
 
@@ -295,4 +298,78 @@ def test_downloads_are_served_only_from_the_manifest(env, tmp_path, monkeypatch)
     assert env.c.get("/download/files/a.tar.gz").content == b"x" * 10
     assert env.c.get("/download/files/secret.txt").status_code == 404 and env.c.get("/download/files/..%2Fsecret.txt").text != "no"
     assert env.c.get("/download/latest.json").json()["version"] == "1.0.0"
-    assert "Hosted on this server" in env.c.get("/download").text and "/download/files/a.tar.gz" in env.c.get("/download").text
+    assert "/download/files/a.tar.gz" in env.c.get("/download").text
+
+
+UA = {"windows": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143", "linux": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:145.0) Firefox/145", "mac": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605",
+      "phone": "Mozilla/5.0 (Linux; Android 16; K) Chrome/143 Mobile", "other": "Mozilla/5.0 (X11; Linux aarch64) Firefox/145"}
+
+
+def _builds(d, tmp_path, monkeypatch, *more):
+    import json
+    names = ["laris-desktop-linux-x86_64.tar.gz", "laris-desktop-windows-x86_64.zip", "laris-desktop.exe", "LARIS-Setup.exe", "SHA256SUMS.txt", *more]
+    monkeypatch.setattr(d, "DIR", tmp_path)
+    (tmp_path / "latest.json").write_text(json.dumps({"tag": "desktop-v2026.3.1-beta", "version": "2026.3.1-beta", "files": [{"name": n, "size": 10, "sha256": "ab" * 32} for n in names]}))
+
+
+def test_download_page_shows_one_button_for_the_visitors_system(env, tmp_path, monkeypatch):
+    from src import downloadpage as d
+    _builds(d, tmp_path, monkeypatch)
+    assert {k: d.os_of(v) for k, v in UA.items()} == {k: k for k in UA}
+    assert d.os_of("Mozilla/5.0 (X11; CrOS x86_64 1) Chrome/143") == d.os_of("") == "other" and d.os_of("Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)") == "phone"
+
+    def page(ua, q=""):
+        r = env.c.get("/download" + q, headers={"user-agent": UA[ua]})
+        assert r.status_code == 200 and "User-Agent" in r.headers["vary"] and r.text.count('class="get"') == 1  # one main button
+        return r.text.split('id="builds"')
+    top, bottom = page("windows")
+    assert 'class="get" href="/download/files/LARIS-Setup.exe">Download for Windows<' in top and "laris-desktop.exe" not in top
+    assert all(x in bottom for x in ("LARIS-Setup.exe", "laris-desktop.exe", "linux-x86_64.tar.gz", "Not available yet", "SHA256SUMS.txt")) and ".zip" not in bottom
+    assert "linux-x86_64.tar.gz" in page("linux")[0] and "Use LARIS in your browser" in page("phone")[0] and "See all builds" in page("other")[0]
+    top, _ = page("mac")
+    assert 'type="button" disabled>Download for Mac' in top and "not available yet. Stay tuned" in top and "<form" not in top  # email is off here
+    assert "Download for Mac" in page("windows", "?os=mac")[0] and "Download for Windows" in page("windows", "?os=nonsense")[0]
+
+
+def test_mac_waiting_list_needs_a_confirmed_address_and_writes_once(env, tmp_path, monkeypatch):
+    import re
+    from src import download_notify as n, downloadpage as d, logsetup, mailer
+    from src.api.deps import HITS
+    e = env
+    HITS.clear()
+    _builds(d, tmp_path, monkeypatch)
+    assert e.c.post("/download/notify", data={"email": "a@shop.example"}).status_code == 404  # no email set up: no form, no list
+    monkeypatch.setenv("MAILTRAP_API_TOKEN", "x")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://laris.example")
+    assert 'action="/download/notify"' in e.c.get("/download?os=mac").text
+    bad = e.c.post("/download/notify", data={"email": '"><b>x'})
+    assert bad.status_code == 422 and "does not look like" in bad.text and "<b>x" not in bad.text
+    before = len(e.svc.outbox)
+    for _ in range(3):  # the third one today sends nothing more, and says the same
+        r = e.c.post("/download/notify", data={"email": " Mac@Shop.example "}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/download?os=mac&sent=1"
+    assert "Almost done" in e.c.get("/download?os=mac&sent=1").text
+    mails = e.svc.outbox[before:]
+    assert [m[0] for m in mails] == ["mac@shop.example"] * 2
+    path = re.search(r"https://laris\.example(/download/notify/[0-9a-f-]{36})", mails[0][2])[1]
+    assert "***" in logsetup.mask_path(path) and path.rsplit("/", 1)[1] not in logsetup.mask_path(path)
+
+    sent = []
+    monkeypatch.setattr(mailer, "send", lambda to, *a, **k: sent.append(to) or True)
+    _builds(d, tmp_path, monkeypatch, "LARIS-macos.dmg")
+    assert "Yes, tell me" in e.c.get(path).text and n.run() == 0  # opening the link (a mail scanner does) confirms nothing
+    assert "You are on the list" in e.c.post(path).text
+    _builds(d, tmp_path, monkeypatch)
+    assert n.run() == 0  # confirmed, but there is no Mac build
+    _builds(d, tmp_path, monkeypatch, "LARIS-macos.dmg")
+    assert (n.run(), n.run(), sent) == (1, 0, ["mac@shop.example"])  # once, then the address is gone
+    assert e.c.get(path).status_code == 404 and e.sql("select count(*) n from download_notify")[0]["n"] == 0
+    assert "Download for Mac</a>" in e.c.get("/download?os=mac").text
+
+    link = n.subscribe("b@shop.example").removeprefix("https://laris.example")
+    e.c.post(link)
+    assert "address is removed" in e.c.post(link + "/remove").text and e.c.get(link).status_code == 404 and e.c.get("/download/notify/nonsense").status_code == 404
+    n.subscribe("old@shop.example")
+    e.sql("update download_notify set created_at = now() - interval '8 days'")
+    n.run()
+    assert e.sql("select count(*) n from download_notify")[0]["n"] == 0

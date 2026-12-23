@@ -112,31 +112,125 @@ def _title(version: str, pre) -> str:
     return name + (" (beta)" if pre and "BETA" not in name else "")
 
 
-def render(rels: list | None = None) -> str:
+def os_of(user_agent: str) -> str:
+    """windows | mac | linux (64-bit x86 only, the build we have) | phone | other. An iPad says it is a Mac: the Mac panel also offers the browser."""
+    ua = (user_agent or "").lower()
+    if any(x in ua for x in ("iphone", "ipad", "ipod", "android", "mobile")):
+        return "phone"
+    if "windows" in ua:
+        return "windows"
+    if "macintosh" in ua or "mac os x" in ua:
+        return "mac"
+    return "linux" if "linux" in ua and not any(x in ua for x in ("aarch64", "arm", "i686", "cros")) else "other"
+
+
+def kind(name: str) -> str | None:
+    """setup | portable (Windows), linux, mac; None for the zip and the checksums, which the page does not offer as a choice."""
+    n = name.lower()
+    if n.endswith((".dmg", ".pkg")) or "macos" in n:
+        return "mac"
+    if n.endswith(".exe"):
+        return "setup" if "setup" in n else "portable"
+    return "linux" if n.endswith((".tar.gz", ".deb", ".rpm", ".appimage")) else None
+
+
+def _files(rels) -> tuple[dict | None, list]:
+    """(release, its files as {name, size, url}): from this server when it has them, else from GitHub (only github.com addresses)."""
     m = manifest() if rels is None else None
     if m and m.get("files"):
-        rows = "".join(f'<tr><td><a class="dl" href="/download/files/{escape(f["name"])}">{escape(f["name"])}</a></td><td>{_size(f["size"])}</td><td><code>{escape(f["sha256"][:16])}…</code></td></tr>' for f in m["files"])
-        got = (f'<h2>Latest: {escape(_title(m["version"], m.get("prerelease")))}</h2><table><tr><th>File</th><th>Size</th><th>SHA-256 (start)</th></tr>{rows}</table>'
-               '<p class="meta">Hosted on this server. The desktop app tells you here when a newer version is out.</p>')
-    elif (r := latest(releases() if rels is None else rels)):
-        rows = "".join(
-            f'<tr><td><a class="dl" href="{escape(a["browser_download_url"])}">{escape(a["name"])}</a></td><td>{_size(a.get("size"))}</td></tr>'
-            for a in r.get("assets", []) if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/"))
-        tag = escape(_title(str(r["tag_name"]).removeprefix("desktop-v"), r.get("prerelease")))
-        got = f'<h2>Latest: {tag}</h2><table><tr><th>File</th><th>Size</th></tr>{rows}</table>'
+        return m, [{"name": f["name"], "size": f["size"], "url": f"/download/files/{f['name']}"} for f in m["files"]]
+    r = latest(releases() if rels is None else rels)
+    if not r:
+        return None, []
+    return ({"version": str(r["tag_name"]).removeprefix("desktop-v"), "prerelease": r.get("prerelease")},
+            [{"name": a["name"], "size": a.get("size"), "url": a["browser_download_url"]} for a in r.get("assets", [])
+             if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/")])
+
+
+CSS = """.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
+main p a.get{color:#fff;text-decoration:none;font-weight:600}main p a.get:hover,button.get:hover{background:#2a2f36;color:#fff}.get:focus-visible,.ask input:focus-visible,summary:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
+button.get:disabled{background:#d3d9df;color:#4a525b;cursor:not-allowed}
+.hero{padding-bottom:1.4rem}.hero p{margin:.6rem 0}.ask{display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0}.ask input{flex:1 1 15rem;min-width:0;min-height:48px;padding:0 1rem;border:1.5px solid #6b7680;border-radius:12px;background:#fff;color:var(--ink);font:inherit}
+.ask .get{min-height:48px;font-size:1rem;padding:0 1.4rem}label{font-weight:600}.bad{color:#a11212;font-weight:600}.build{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.2rem;padding:.9rem 0;border-top:1px solid var(--line)}.build>div{flex:1 1 15rem}.build a.chip{min-height:44px}@media(max-width:600px){.hero .get{width:100%}}"""
+BROWSER = '<a href="/#/login">Use LARIS in your browser</a>'
+NAMES = {"windows": "Windows", "linux": "Linux", "mac": "Mac"}
+
+
+def _ask(note: str, bad: str, email: str) -> str:
+    """The waiting list form of the Mac panel, or what happened after it was sent."""
+    from . import download_notify  # local: it imports this module
+    if note:
+        return f'<p class="note" role="status">{escape(note)}</p>'
+    if not download_notify.on():
+        return '<p>New versions are listed at <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>.</p>'
+    err = f'<p class="bad" id="email-bad" role="alert">{escape(bad)}</p>' if bad else ""
+    return (f'<form method="post" action="/download/notify"><label for="email">Your email address</label>{err}<div class="ask">'
+            f'<input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{escape(email)}"{" aria-invalid=true aria-describedby=email-bad" if bad else ""}>'
+            '<button class="get" type="submit">Tell me when it is ready</button></div>'
+            '<p class="meta">One email when it is ready, then we delete your address. <a href="/privacy">Privacy policy</a></p></form>')
+
+
+def _hero(os_: str, title: str, by: dict, ask: str) -> str:
+    def button(k, name, needs):
+        f = by[k]
+        return (f'<p><a class="get" href="{escape(f["url"])}">Download for {name}</a></p><p class="meta">Version {title}, {_size(f["size"])}. {needs}</p>')
+    if os_ == "windows" and "setup" in by:
+        return button("setup", "Windows", "For Windows 10 and 11 (64-bit).") + (
+            "<p>Open the file and follow the steps. LARIS is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>.</p>")
+    if os_ == "linux" and "linux" in by:
+        return button("linux", "Linux", "For 64-bit computers (x86). Check your version in the list below.") + "<p>Unpack the file, then run <code>./laris-desktop</code>.</p>"
+    if os_ == "mac":
+        if "mac" in by:
+            return button("mac", "Mac", "")
+        return ('<p><button class="get" type="button" disabled>Download for Mac</button></p>'
+                f"<p><b>The Mac version is not available yet. Stay tuned.</b> Until then, {BROWSER.replace('Use', 'use')}: it has every feature. This also works on an iPad.</p>{ask}")
+    if os_ == "phone":
+        return '<p><a class="get" href="/#/login">Use LARIS in your browser</a></p><p>The desktop app is for computers. On a phone or tablet, LARIS runs in the browser.</p>'
+    return ('<p><a class="get" href="#builds">See all builds</a></p><p>We could not tell which computer you have, or there is no build for it. '
+            f"Pick one from the list below, or {BROWSER.replace('Use', 'use')}.</p>")
+
+
+def _builds(version: str, by: dict) -> str:
+    """Everything there is, per system, at the bottom of the page."""
+    def line(text, url, act, label):
+        return f'<div class="build"><div>{text}</div><a class="chip" href="{escape(url)}" aria-label="{label}">{act}</a></div>'
+
+    def row(k, what, who):
+        f = by.get(k)
+        return line(f"<b>{what}</b>, {_size(f['size'])}<br>{who}", f["url"], "Download", f"Download: {what}") if f else ""
+    # 2026.3.0-beta was built on a very new Linux by mistake; every later build is made for glibc 2.35 (checked in desktop.yml)
+    linux = ("Ubuntu 26.04, Fedora 44, or an up-to-date Arch or openSUSE Tumbleweed. Older versions cannot start this build."
+             if version == "2026.3.0-beta" else "Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36, Arch, openSUSE Tumbleweed, or anything newer.")
+    win = row("setup", "Installer", "Recommended. Adds LARIS to the Start menu.") + row("portable", "Run without installing", "One file. Good for a quick try or a USB stick.")
+    lin = row("linux", "Archive (.tar.gz)", f"{linux} One file for all of them, 64-bit x86.")
+    mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Tell me", "Tell me when the Mac version is ready")
+    group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
+    sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
+    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{sums}</section>'
+
+
+def render(rels: list | None = None, os_: str = "other", note: str = "", bad: str = "", email: str = "") -> str:
+    m, files = _files(rels)
+    by = {}
+    for f in files:
+        by.setdefault("sums" if f["name"] == "SHA256SUMS.txt" else kind(f["name"]), f)
+    title = escape(_title(m["version"], m.get("prerelease"))) if m else ""
+    ask = _ask(note, bad, email) if os_ == "mac" else ""
+    if m or os_ == "phone":
+        hero = _hero(os_, title, by, ask)
     else:
-        got = ('<div class="note"><b>No download is published yet.</b> The first beta is being tested. '
-               'Until then, use LARIS in your browser: it has every feature.</div>')
+        hero = f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
+    others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
     body = f"""<h1>Download LARIS</h1>
-<p class="meta">Desktop app (beta). Most people do not need it: LARIS works in any browser, on a phone too.</p>
-<p>The desktop app is a native program (not a browser in a window) for people who work in LARIS all day. It starts fast, has keyboard shortcuts (Ctrl+K to jump to any screen),
-and Dark, Light and High contrast themes. It covers most of the screens in the web app, in English and Bahasa Malaysia, and in Chinese from version 2026.3.</p>
-<p class="actions"><a href="/#/login">Use LARIS in your browser</a></p>
-<section class="panel">{got}</section>
-<section class="panel"><h2>Install</h2>
-<ul><li><b>Windows 10 or 11 (64-bit):</b> unzip and run <code>laris-desktop.exe</code>. It is not code-signed yet, so Windows may warn: choose More info, then Run anyway.</li>
-<li><b>Linux (64-bit x86):</b> unpack the <code>.tar.gz</code> and run <code>./laris-desktop</code>. It needs GTK 3 and OpenSSL 3 (on Debian or Ubuntu: <code>sudo apt install libgtk-3-0 libssl3</code>).</li>
-<li>Not available yet: macOS, ARM computers, phones and tablets. Use the browser there.</li></ul></section>
-<section class="panel"><h2>Sign in</h2><p>Use the same account as the website. The server address is already <code>https://laris.larmkx.com</code>. The app keeps no password on your computer.</p></section>
-<p>All releases and the source: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. This is a beta: please <a href="https://github.com/lkaixian/laris/issues">send feedback</a>.</p>"""
-    return shell("Download LARIS", body, path="/download")
+<p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
+<section class="panel hero">{f"<h2>LARIS for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p></section>
+<h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
+<p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
+{_builds(m["version"], by) if m else ""}
+<p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="https://github.com/lkaixian/laris/issues">Tell us</a>.</p>"""
+    return shell("Download LARIS", body, css=CSS, path="/download")
+
+
+def notice(title: str, html: str) -> str:
+    """The small pages behind the confirm link."""
+    return shell(title, f'<h1>{escape(title)}</h1>{html}<p><a href="/download">Back to downloads</a></p>', css=CSS, head='<meta name="robots" content="noindex">')

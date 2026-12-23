@@ -5,8 +5,8 @@ from html import escape
 
 from .sitepage import shell
 
-UPDATED = "13 December 2026"
-UPDATED_MS = "13 Disember 2026"
+UPDATED = "23 December 2026"
+UPDATED_MS = "23 Disember 2026"
 
 
 def _who() -> str:
@@ -85,6 +85,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Supplier reply text, and names and numbers on past appointments</td><td>180 days</td></tr>
 <tr><td>Catalogue photos</td><td>90 days (the catalogue entry stays)</td></tr>
 <tr><td>Sign-ups that were never verified</td><td>7 days</td></tr>
+<tr><td>An email address left on the download page to hear about the Mac version</td><td>Until we send that one email or you remove it; 7 days if you never confirm it. Used for nothing else.</td></tr>
 <tr><td>Quotes, orders, jobs, deliveries, invoices and payments</td><td>As long as the business needs them for its accounts, warranties and tax duties. Malaysian tax law generally requires business records to be kept for seven years.</td></tr>
 <tr><td>Account data</td><td>While the account is active, then removed or anonymised after closure unless a law requires it to be kept.</td></tr>
 <tr><td>Server logs</td><td>Overwritten automatically as they reach a fixed size. The activity log inside a business stays while its account exists.</td></tr>
@@ -205,6 +206,7 @@ def _privacy_ms(host: str) -> str:
         ("Pemindahan ke luar Malaysia", """<p>Sesetengah penyedia memproses data di luar Malaysia, termasuk Singapura, Amerika Syarikat dan Eropah. Di bawah seksyen 129 APDP, data boleh dipindahkan dengan persetujuan anda, apabila perlu untuk melaksanakan kontrak atau permintaan anda, atau apabila tempat atau penerima memberi perlindungan yang setara.</p>"""),
         ("Berapa lama data disimpan", """<ul><li>Teks mesej dan transkrip: dikosongkan selepas 180 hari. Rakaman suara tidak disimpan.</li>
 <li>Balasan pembekal serta nama dan nombor temu janji lepas: 180 hari. Gambar katalog: 90 hari. Pendaftaran tidak disahkan: 7 hari.</li>
+<li>Alamat e-mel yang ditinggalkan di halaman muat turun untuk berita versi Mac: sehingga kami menghantar satu e-mel itu atau anda membuangnya; 7 hari jika tidak disahkan. Tidak digunakan untuk tujuan lain.</li>
 <li>Rekod perniagaan (sebut harga, invois, bayaran): selagi diperlukan untuk akaun dan cukai, lazimnya tujuh tahun.</li>
 <li>Data akaun: selagi akaun aktif. Sandaran harian dipadam selepas 90 hari.</li></ul>"""),
         ("Hak anda", f"""<p>Anda boleh <b>mengakses</b> dan <b>membetulkan</b> data anda, <b>menarik balik persetujuan</b>, menghalang pemprosesan yang mungkin menyebabkan kerosakan atau kesusahan, <b>menolak pemasaran langsung</b>, meminta data dipindahkan (jika boleh dari segi teknikal), dan meminta data dipadam.</p>

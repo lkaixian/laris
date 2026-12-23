@@ -1113,3 +1113,10 @@ Today	今天
 Remove this line	删除这一行
 Add a line	添加一行
 You can paste rows from Excel.	可从 Excel 粘贴多行。
+Sort by	排序方式：
+A short menu: what you use every day on top, the rest in groups	精简菜单：每天用的在上面，其余分组收好
+Home lists what needs you now, with late work in red	主页列出需要您处理的事，逾期工作以红色显示
+New forms: a calendar, real rows for items, and mistakes shown at the box	新表单：有日历，项目逐行填写，错误直接显示在该栏
+Click a detail of a record to change it	点击记录中的资料即可修改
+Click a column name to sort a list	点击栏名即可排序
+Find anything also starts things and searches your records	“查找”也可新建项目和搜索记录

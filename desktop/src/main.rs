@@ -1004,44 +1004,35 @@ impl Session {
             self.hub = true;
             return;
         }
+        let is_list = s.rows != "." && s.id != "home";
         if s.id != "home" {
-            style::header(ui, style::icon_for(s.id), t(s.title), i18n::hint(s.id), s.id);
+            let count = Some(view::shown(self.page.rows(), &self.page.search).len()).filter(|n| is_list && *n > 0);
+            reload |= style::header(ui, t(s.title), count, i18n::hint(s.id), s.id);
         }
-        let mut first_add = true;
         let mut save_csv = false;
-        let toolbar = |ui: &mut egui::Ui| {
-            reload |= ui.button(t(("Refresh", "Muat semula"))).clicked();
-            // every report can be taken away as a spreadsheet
-            if s.group == 2 && self.page.list.ok().is_some() {
-                save_csv |= ui.button(t(("Save as spreadsheet", "Simpan sebagai hamparan"))).clicked();
-            }
-            if s.rows != "." && s.id != "home" {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.page.search)
-                        .hint_text(t(("Filter this list", "Tapis senarai ini")))
-                        .desired_width(180.0),
-                );
-            }
-            let object = if s.rows == "." {
-                self.page.list.ok().cloned().unwrap_or(Value::Null)
-            } else {
-                Value::Null
-            };
-            for a in s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)) {
+        let object = if s.rows == "." { self.page.list.ok().cloned().unwrap_or(Value::Null) } else { Value::Null };
+        let offered: Vec<&'static screens::Action> = s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)).collect();
+        // every report can be taken away as a spreadsheet
+        let report = s.group == 2 && self.page.list.ok().is_some();
+        if s.id != "home" && s.id != "assistant" && (is_list || report || !offered.is_empty()) {
+            ui.horizontal_wrapped(|ui| {
+                if is_list {
+                    let hint = t(("Filter this list", "Tapis senarai ini"));
+                    ui.scope(|ui| {
+                        let v = ui.visuals_mut();
+                        v.extreme_bg_color = v.window_fill;
+                        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, style::shade(style::LINE));
+                        ui.add(egui::TextEdit::singleline(&mut self.page.search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
+                    });
+                }
                 // an edit needs the current values first
-                let button = if first_add && a.method == "POST" && !a.edit {
-                    first_add = false;
-                    style::primary(t(a.label))
-                } else {
-                    egui::Button::new(t(a.label))
-                };
-                if ui.add_enabled(!a.edit || !object.is_null(), button).clicked() {
+                if let Some(a) = view::action_buttons(ui, offered, true, |a| !a.edit || !object.is_null()) {
                     events.push(Ev::Do(Click::new(a, object.clone())));
                 }
-            }
-        };
-        if s.id != "home" && s.id != "assistant" {
-            ui.horizontal_wrapped(toolbar);
+                if report {
+                    save_csv = ui.button(t(("Save as spreadsheet", "Simpan sebagai hamparan"))).clicked();
+                }
+            });
         }
         if let Some(v) = self.page.list.ok().filter(|_| save_csv) {
             let name = format!("laris-{}.csv", s.id);
@@ -1114,7 +1105,17 @@ impl Session {
                             o.remove(x.rows);
                         });
                     }
-                    view::value(ui, s.id, &v);
+                    // settings: the facts in the order of their form, and a click on one opens it there
+                    match s.top.iter().find(|a| a.edit && view::offered(a, &self.me, &v, &Value::Null)) {
+                        Some(action) => {
+                            let fields: Vec<&str> = view::parse_fields(action.fields).iter().map(|f| f.key).collect();
+                            if let Some(key) = view::facts(ui, &v, &fields, &fields, &[]) {
+                                events.push(Ev::Do(Click { focus: Some(key), ..Click::new(action, object.clone()) }));
+                            }
+                            view::nested_parts(ui, s.id, &v);
+                        }
+                        None => view::value(ui, s.id, &v),
+                    }
                     if let Some(subs) = &self.page.subs {
                         let mut clicks = Vec::new();
                         subs.show(ui, &self.me, self.page.list.ok().unwrap_or(&Value::Null), &mut clicks);
@@ -1135,7 +1136,8 @@ impl Session {
                         ui.data_mut(|d| d.insert_temp(key, show_gone));
                     }
                     hide_gone = !show_gone;
-                    let rows: Vec<Value> = self.page.rows().iter().filter(|r| show_gone || r["revoked"] != true).cloned().collect();
+                    let mut rows: Vec<Value> = self.page.rows().iter().filter(|r| show_gone || r["revoked"] != true).cloned().collect();
+                    view::sort(ui.ctx(), s.id, &mut rows);
                     let rows = rows.as_slice();
                     let index = if s.board {
                         board(ui, rows, &self.page.search)

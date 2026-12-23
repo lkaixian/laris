@@ -513,6 +513,12 @@ fn whats_new(ui: &mut egui::Ui) {
             ("Help and guides, from the sign-in screen and Settings", "Bantuan dan panduan, dari skrin log masuk dan Tetapan"),
         ]),
         (("Better", "Lebih baik"), &[
+            ("A short menu: what you use every day on top, the rest in groups", "Menu ringkas: yang digunakan setiap hari di atas, selebihnya dalam kumpulan"),
+            ("Home lists what needs you now, with late work in red", "Utama menyenaraikan yang perlu tindakan anda, kerja lewat berwarna merah"),
+            ("New forms: a calendar, real rows for items, and mistakes shown at the box", "Borang baharu: kalendar, baris sebenar untuk item, dan kesilapan ditunjukkan pada kotaknya"),
+            ("Click a detail of a record to change it", "Klik butiran rekod untuk mengubahnya"),
+            ("Click a column name to sort a list", "Klik nama lajur untuk menyusun senarai"),
+            ("Find anything also starts things and searches your records", "Cari apa sahaja juga memulakan tugas dan mencari rekod anda"),
             ("When the server cannot be reached, the last list stays on screen and says how old it is", "Apabila pelayan tidak dapat dicapai, senarai terakhir kekal di skrin dan menyatakan usianya"),
             ("A clear page when LARIS is down, which tries again by itself", "Halaman yang jelas apabila LARIS tergendala, yang mencuba semula sendiri"),
             ("Lighter: fewer background tasks and a limit on kept pictures", "Lebih ringan: kurang tugas latar belakang dan had gambar yang disimpan"),

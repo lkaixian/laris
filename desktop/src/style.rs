@@ -70,6 +70,7 @@ pub enum Icon {
     Store,
     Plus,
     Cross,
+    Refresh,
 }
 
 pub fn icon_for(id: &str) -> Icon {
@@ -182,6 +183,13 @@ pub fn draw(p: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Bell => {
             line(&[(4.5, 17.), (6.5, 14.5), (6.5, 9.5), (9., 5.5), (12., 4.5), (15., 5.5), (17.5, 9.5), (17.5, 14.5), (19.5, 17.), (4.5, 17.)]);
             line(&[(10., 20.), (14., 20.)]);
+        }
+        Icon::Refresh => {
+            let arc = |from: f32| (0..=10).map(|i| (from + i as f32 * 0.26).sin_cos()).map(|(y, x)| (12. + 7.5 * x, 12. + 7.5 * y)).collect::<Vec<_>>();
+            line(&arc(0.35));
+            line(&arc(3.49));
+            line(&[(20., 4.5), (19., 9.4), (14.4, 8.4)]);
+            line(&[(4., 19.5), (5., 14.6), (9.6, 15.6)]);
         }
         Icon::Cross => {
             line(&[(6., 6.), (18., 18.)]);
@@ -351,21 +359,30 @@ pub fn primary(text: &str) -> egui::Button<'static> {
         .min_size(Vec2::new(84.0, 36.0))
 }
 
-/// The top of every screen: its picture, name and one line about it.
-pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>, id: &str) {
+/// The top of every screen: its name with how many there are, one line about it, and Refresh at the right. True when that is pressed.
+pub fn header(ui: &mut egui::Ui, title: &str, count: Option<usize>, about: Option<&str>, id: &str) -> bool {
+    let mut refresh = false;
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
-        badge(ui.painter(), rect.center(), 24.0, icon, tint(accent()), accent());
         ui.vertical(|ui| {
+            ui.set_width((ui.available_width() - 46.0).max(80.0));
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.heading(title);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(title).font(bold(24.0)));
+                if let Some(n) = count {
+                    ui.label(egui::RichText::new(n.to_string()).font(regular(18.0)).color(ui.visuals().weak_text_color()));
+                }
+                if !crate::hub::EVERYDAY.contains(&id) {
+                    crate::pins::star(ui, id, title);
+                }
+            });
             if let Some(a) = about {
-                ui.weak(a);
+                ui.add(egui::Label::new(egui::RichText::new(a).color(ui.visuals().weak_text_color())).wrap());
             }
         });
-        crate::pins::star(ui, id, title);
+        refresh = icon_button(ui, Icon::Refresh, crate::i18n::t(("Refresh", "Muat semula"))).clicked();
     });
-    ui.add_space(6.0);
+    ui.add_space(4.0);
+    refresh
 }
 
 /// A button that opens a list of choices, with a small arrow.
@@ -458,7 +475,9 @@ pub fn trouble_words(t: crate::api::Trouble) -> (&'static str, &'static str) {
 pub fn trouble_card(ui: &mut egui::Ui, trouble: crate::api::Trouble, reference: &str) -> bool {
     let (head, body) = trouble_words(trouble);
     let mut retry = false;
-    card(ui, |ui| {
+    // a short column reads better than one long line
+    let side = ((ui.available_width() - 560.0) / 2.0).max(0.0);
+    egui::Frame::new().outer_margin(egui::Margin::symmetric(side.min(120.0) as i8, 0)).show(ui, |ui| card(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.vertical_centered(|ui| {
             ui.add_space(22.0);
@@ -473,7 +492,7 @@ pub fn trouble_card(ui: &mut egui::Ui, trouble: crate::api::Trouble, reference: 
             retry = ui.add(primary(crate::i18n::t(("Try again", "Cuba lagi")))).clicked();
             ui.add_space(22.0);
         });
-    });
+    }));
     retry
 }
 
@@ -510,10 +529,29 @@ pub fn rows<T>(ui: &mut egui::Ui, items: &[T], width: f32, mut each: impl FnMut(
     }
 }
 
-/// Figures side by side, then any sentences as notes across the page.
+/// Figures side by side in one card, then any sentences as notes across the page.
 pub fn stats(ui: &mut egui::Ui, all: &[(String, String)]) {
     let (notes, figures): (Vec<_>, Vec<_>) = all.iter().partition(|x| x.1.chars().count() > 18);
-    rows(ui, &figures, 180.0, |ui, x| stat(ui, &x.0, &x.1));
+    if !figures.is_empty() {
+        card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let fit = ((ui.available_width() / 170.0) as usize).clamp(1, 5).min(figures.len());
+            let w = ui.available_width() / fit as f32;
+            ui.spacing_mut().item_spacing = Vec2::new(0.0, 12.0);
+            for line in figures.chunks(fit) {
+                ui.horizontal_top(|ui| {
+                    for x in line {
+                        ui.allocate_ui_with_layout(Vec2::new(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.set_width(w - 12.0);
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.add(egui::Label::new(egui::RichText::new(&x.0).font(regular(13.5)).color(ui.visuals().weak_text_color())).wrap());
+                            ui.label(egui::RichText::new(&x.1).font(bold(22.0)));
+                        });
+                    }
+                });
+            }
+        });
+    }
     notes.iter().for_each(|x| stat(ui, &x.0, &x.1));
 }
 

@@ -411,7 +411,7 @@ pub fn columns(rows: &[Value], cols: &str) -> Vec<String> {
 /// What a record is most often opened for. The first of these that is offered becomes the main button, the second stays beside it.
 const LEAD: &[&str] = &[
     "Approve quote", "Record customer accepted", "Send to customer", "Create job", "Mark parsed", "Mark reviewed", "Approve supplier quote", "Add prices to cost book",
-    "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
+    "New enquiry", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
 ];
 /// Takes something away: at the end of the list, in red.
 const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
@@ -431,10 +431,15 @@ pub fn arrange(offered: Vec<&'static Action>) -> [Vec<&'static Action>; 4] {
 
 /// One or two buttons in sight, the others under "Download" and "More". `filled`: the first is the main button of the page.
 pub fn action_bar(ui: &mut egui::Ui, offered: Vec<&'static Action>, filled: bool, ready: impl Fn(&Action) -> bool) -> Option<&'static Action> {
+    ui.horizontal_wrapped(|ui| action_buttons(ui, offered, filled, ready)).inner
+}
+
+/// The same, inside a row that also holds other things.
+pub fn action_buttons(ui: &mut egui::Ui, offered: Vec<&'static Action>, filled: bool, ready: impl Fn(&Action) -> bool) -> Option<&'static Action> {
     let mut hit = None;
     let [main, files, more, danger] = arrange(offered);
     let red = |a: &Action| egui::RichText::new(t(a.label)).color(crate::style::shade(crate::style::RED));
-    ui.horizontal_wrapped(|ui| {
+    {
         for (i, a) in main.iter().enumerate() {
             let button = if filled && i == 0 { crate::style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
             if ui.add_enabled(ready(a), button).clicked() {
@@ -475,7 +480,7 @@ pub fn action_bar(ui: &mut egui::Ui, offered: Vec<&'static Action>, filled: bool
                 }
             });
         }
-    });
+    }
     hit
 }
 
@@ -581,7 +586,9 @@ pub fn table(
             // wider columns for longer text; many columns scroll sideways instead of squeezing
             let weight: Vec<f32> = cols.iter().map(|c| shown.iter().take(40).map(|&i| show(c, &rows[i][c.as_str()]).chars().count()).max().unwrap_or(0).clamp(9, 44) as f32).collect();
             let free = (ui.available_width() - room - 16.0).max(0.0);
-            let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 { 170.0 } else { 112.0 })).collect();
+            // amounts and counts stand under each other at the right of their column
+            let right: Vec<bool> = cols.iter().map(|c| is_money(c) || c == "qty" || shown.iter().take(40).any(|&i| rows[i][c.as_str()].is_number())).collect();
+            let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 && !right[0] { 170.0 } else if right[n] { 84.0 } else { 112.0 })).collect();
             // beside an open record the list keeps only the columns that fit; the record shows the rest
             let mut fits = cols.len();
             while selected.is_some() && fits > 1 && widths[..fits].iter().sum::<f32>() + room + 16.0 > ui.available_width() + 1.0 {
@@ -599,8 +606,38 @@ pub fn table(
             let tallest = titles.iter().map(|g| g.size().y).fold(0.0, f32::max);
             let (head, _) = ui.allocate_exact_size(egui::vec2(total, tallest + 8.0), egui::Sense::hover());
             let mut x = head.left() + 8.0;
-            for (g, w) in titles.into_iter().zip(&widths) {
-                ui.painter().galley(egui::pos2(x, head.top() + 4.0), g, weak);
+            // only a screen's own list can be put in another order
+            let sortable = crate::screens::SCREENS.iter().any(|s| s.id == id);
+            let now = ui.data(|d| d.get_temp::<(String, bool)>(sort_key(id)));
+            for (n, (g, w)) in titles.into_iter().zip(&widths).enumerate() {
+                let at = egui::pos2(if right[n] { x + w - 24.0 - g.size().x } else { x }, head.top() + 4.0);
+                let area = egui::Rect::from_min_size(at, g.size());
+                let mut color = weak;
+                if sortable {
+                    let r = ui.interact(area.expand2(egui::vec2(6.0, 6.0)), ui.scope_id().with(("sort", n)), egui::Sense::click());
+                    let tip = format!("{} {}", t(("Sort by", "Susun ikut")), g.text());
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+                    let down = now.as_ref().filter(|s| s.0 == cols[n]).map(|s| s.1);
+                    if r.hovered() || r.has_focus() || down.is_some() {
+                        color = ink;
+                    }
+                    if let Some(down) = down {
+                        let c = area.right_center() + egui::vec2(10.0, 0.0);
+                        let k = if down { 1.0 } else { -1.0 };
+                        let arrow = [(-3.5, -1.5), (0.0, 2.0), (3.5, -1.5)].iter().map(|q| c + egui::vec2(q.0, q.1 * k)).collect();
+                        ui.painter().add(egui::Shape::line(arrow, egui::Stroke::new(1.6, ink)));
+                    }
+                    // up, down, then back to the order it came in
+                    if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        ui.data_mut(|d| match down {
+                            Some(true) => d.remove::<(String, bool)>(sort_key(id)),
+                            other => {
+                                d.insert_temp(sort_key(id), (cols[n].clone(), other.is_some()));
+                            }
+                        });
+                    }
+                }
+                ui.painter().galley_with_override_text_color(at, g, color);
                 x += w;
             }
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -635,8 +672,8 @@ pub fn table(
                 }
                 let mut x = rect.left() + 8.0;
                 let y = rect.center().y;
-                for ((g, avatar, pill, color), w) in cells.into_iter().zip(&widths) {
-                    let mut at = x;
+                for (n, ((g, avatar, pill, color), w)) in cells.into_iter().zip(&widths).enumerate() {
+                    let mut at = if right[n] { x + w - 24.0 - g.size().x } else { x };
                     if avatar {
                         crate::photo::avatar(ui.painter(), egui::pos2(x + 17.0, y), 17.0, g.text(), row["photo"].as_str());
                         at += 44.0;
@@ -683,6 +720,33 @@ pub fn table(
         )));
     }
     picked
+}
+
+fn sort_key(id: &str) -> egui::Id {
+    egui::Id::unique(("sort", id))
+}
+
+/// Which way two values go: numbers by size, words by letter, nothing at the end.
+fn order(a: &Value, b: &Value, down: bool) -> std::cmp::Ordering {
+    let (x, y) = (plain(a), plain(b));
+    match (x.is_empty(), y.is_empty()) {
+        (true, true) => return std::cmp::Ordering::Equal,
+        (true, false) => return std::cmp::Ordering::Greater,
+        (false, true) => return std::cmp::Ordering::Less,
+        _ => {}
+    }
+    let o = match (x.parse::<f64>(), y.parse::<f64>()) {
+        (Ok(x), Ok(y)) => x.total_cmp(&y),
+        _ => x.to_lowercase().cmp(&y.to_lowercase()),
+    };
+    if down { o.reverse() } else { o }
+}
+
+/// Puts a screen's rows in the order the person chose by clicking a column name. Without a choice they stay as the server sent them.
+pub fn sort(ctx: &egui::Context, id: &str, rows: &mut [Value]) {
+    if let Some((col, down)) = ctx.data(|d| d.get_temp::<(String, bool)>(sort_key(id))) {
+        rows.sort_by(|a, b| order(&a[col.as_str()], &b[col.as_str()], down));
+    }
 }
 
 /// The positions of the rows that match the filter box, in table order.
@@ -910,6 +974,20 @@ mod tests {
         assert_eq!(main.len() + files.len() + more.len() + danger.len(), n, "nothing is lost");
         let labels: Vec<_> = crate::screens::all_actions().iter().map(|a| a.label.0).collect();
         assert!(LEAD.iter().all(|l| labels.contains(l)), "a name in LEAD that no button has");
+    }
+
+    #[test]
+    fn a_column_sorts_by_size_or_letter_with_nothing_last() {
+        let ctx = egui::Context::default();
+        let mut rows = vec![json!({"t": "9.5", "n": "kafe"}), json!({"t": null, "n": "Ali"}), json!({"t": "120.00", "n": "Bina"})];
+        let mut by = |col: &str, down: bool| {
+            ctx.data_mut(|d| d.insert_temp(sort_key("x"), (col.to_string(), down)));
+            sort(&ctx, "x", &mut rows);
+            rows.iter().map(|r| plain(&r["n"])).collect::<Vec<_>>()
+        };
+        assert_eq!(by("t", false), ["kafe", "Bina", "Ali"], "9.5 is less than 120");
+        assert_eq!(by("t", true), ["Bina", "kafe", "Ali"]);
+        assert_eq!(by("n", false), ["Ali", "Bina", "kafe"]);
     }
 
     #[test]

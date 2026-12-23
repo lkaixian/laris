@@ -500,40 +500,104 @@ impl App {
     }
 }
 
-/// The changes in this version, newest work first. Update it with the version number.
+/// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
+const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Online shop", "Kedai dalam talian"), &[
+        ("Seven ready-made looks, then your own colours, lettering and corners", "Tujuh rupa sedia ada, kemudian warna, gaya huruf dan bucu pilihan anda"),
+        ("Three starter pages, so you never begin with an empty one", "Tiga halaman permulaan, supaya anda tidak bermula dengan halaman kosong"),
+        ("New sections: picture with text, gallery, questions and answers, buttons, and products you pick yourself", "Bahagian baharu: gambar dengan teks, galeri, soal jawab, butang, dan produk pilihan anda sendiri"),
+        ("Your page is drawn beside you, as a phone or a computer shows it. Click a part to change it", "Halaman anda dipaparkan di sebelah, seperti pada telefon atau komputer. Klik satu bahagian untuk mengubahnya"),
+        ("Upload pictures for the page. They are made smaller, and the place stored inside a photo is removed", "Muat naik gambar untuk halaman. Gambar dikecilkan, dan lokasi yang tersimpan dalam foto dibuang"),
+        ("One line about you, a notice at the top, and a product search for customers", "Satu baris tentang anda, notis di atas, dan carian produk untuk pelanggan"),
+        ("Undo, and a question before unsaved work is lost", "Buat asal, dan soalan sebelum kerja yang belum disimpan hilang"),
+        ("Colours that are hard to read are pointed out and fixed in one click", "Warna yang sukar dibaca ditunjukkan dan dibaiki dengan satu klik"),
+        ("Save a QR code of your shop for your counter, van or name card", "Simpan kod QR kedai anda untuk kaunter, van atau kad nama"),
+    ]),
+    (("Home and menu", "Utama dan menu"), &[
+        ("A short menu: what you use every day on top, the rest in groups under More", "Menu ringkas: yang digunakan setiap hari di atas, selebihnya dalam kumpulan di bawah Lagi"),
+        ("A Shop and marketing group: online shop, web enquiry form, bookings, review requests and loyalty points", "Kumpulan Kedai dan pemasaran: kedai dalam talian, borang pertanyaan web, tempahan, permintaan ulasan dan mata kesetiaan"),
+        ("Home lists what needs you now, with late work in red", "Utama menyenaraikan yang perlu tindakan anda, kerja lewat berwarna merah"),
+        ("New enquiry, New job and Add customer are at the top of Home", "Pertanyaan baharu, kerja baharu dan tambah pelanggan berada di atas Utama"),
+        ("Find anything also starts things and searches your records", "Cari apa sahaja juga memulakan tugas dan mencari rekod anda"),
+        ("One calm green look in light, dark and high contrast, with labels that are easy to read", "Satu rupa hijau yang tenang dalam cerah, gelap dan kontras tinggi, dengan label yang mudah dibaca"),
+        ("Parts of LARIS that the owner switched off no longer show here", "Bahagian LARIS yang dimatikan oleh pemilik tidak lagi dipaparkan di sini"),
+    ]),
+    (("Records, quotes and lists", "Rekod, sebut harga dan senarai"), &[
+        ("The next step is one green button. The rest is under Download and More", "Langkah seterusnya ialah satu butang hijau. Selebihnya di bawah Muat turun dan Lagi"),
+        ("Anything that removes something comes last and is red", "Apa-apa yang membuang sesuatu berada di akhir dan berwarna merah"),
+        ("Click a detail of a record to change it", "Klik butiran rekod untuk mengubahnya"),
+        ("A quote reads like the paper, with the totals under the lines", "Sebut harga dibaca seperti atas kertas, dengan jumlah di bawah baris"),
+        ("Click a column name to sort a list. Amounts line up at the right", "Klik nama lajur untuk menyusun senarai. Jumlah wang sejajar di kanan"),
+        ("Go through a list with J and K or the arrow keys", "Lalui senarai dengan J dan K atau kekunci anak panah"),
+        ("In Settings, click a value to change it", "Dalam Tetapan, klik satu nilai untuk mengubahnya"),
+    ]),
+    (("Forms", "Borang"), &[
+        ("A calendar for dates, and lists you can search by typing", "Kalendar untuk tarikh, dan senarai yang boleh dicari dengan menaip"),
+        ("Real rows for the items of a quote. Pasting from Excel works", "Baris sebenar untuk item sebut harga. Tampal daripada Excel berfungsi"),
+        ("A mistake is shown at the box it is in", "Kesilapan ditunjukkan pada kotaknya sendiri"),
+        ("Boxes you may leave empty are folded away", "Kotak yang boleh dibiarkan kosong dilipat"),
+        ("Ctrl+S saves, and LARIS asks before it throws away what you typed", "Ctrl+S menyimpan, dan LARIS bertanya sebelum membuang apa yang anda taip"),
+    ]),
+    (("Signing in and safety", "Log masuk dan keselamatan"), &[
+        ("Two-step sign-in can also use an e-mailed code, or a tap on your paired phone", "Log masuk dua langkah juga boleh menggunakan kod e-mel, atau ketikan pada telefon yang dipasangkan"),
+        ("Sign in with Google, for an account you linked on the website", "Log masuk dengan Google, untuk akaun yang dipautkan di laman web"),
+        ("The screen locks after 5, 15 or 30 minutes away, or never. You stay signed in", "Skrin dikunci selepas 5, 15 atau 30 minit, atau tidak pernah. Anda kekal log masuk"),
+        ("The kept sign-in only works in this app, for your Windows or Linux user", "Log masuk yang disimpan hanya berfungsi dalam aplikasi ini, untuk pengguna Windows atau Linux anda"),
+        ("Each download comes with a checksum, so you can check the file is the real one", "Setiap muat turun disertakan checksum, supaya anda boleh menyemak fail itu yang sebenar"),
+    ]),
+    (("When something goes wrong", "Apabila berlaku masalah"), &[
+        ("When the server cannot be reached, the last list stays on screen and says how old it is", "Apabila pelayan tidak dapat dicapai, senarai terakhir kekal di skrin dan menyatakan usianya"),
+        ("A clear page when LARIS is down, which tries again by itself", "Halaman yang jelas apabila LARIS tergendala, yang mencuba semula sendiri"),
+        ("Messages say what went wrong and what to do: your connection, the server, or what you asked for", "Mesej menyatakan masalah dan apa yang perlu dibuat: sambungan anda, pelayan, atau permintaan anda"),
+    ]),
+    (("Languages, help and shipping", "Bahasa, bantuan dan penghantaran"), &[
+        ("Chinese (simplified), beside English and Malay. A native speaker has not checked it yet", "Bahasa Cina (ringkas), selain Inggeris dan Melayu. Belum disemak oleh penutur asli"),
+        ("Help and guides, from the sign-in screen and Settings", "Bantuan dan panduan, dari skrin log masuk dan Tetapan"),
+        ("Shipping companies: checked licences, on-time record and ratings from real shipments. Paying never moves a company up", "Syarikat penghantaran: lesen yang disemak, rekod tepat masa dan penilaian daripada penghantaran sebenar. Bayaran tidak menaikkan kedudukan syarikat"),
+    ]),
+    (("Lighter", "Lebih ringan"), &[
+        ("Fewer background tasks at once", "Kurang tugas latar belakang serentak"),
+        ("A limit on the pictures kept in memory", "Had pada gambar yang disimpan dalam memori"),
+    ]),
+    (("Problems fixed", "Masalah yang dibaiki"), &[
+        ("Product pictures were broken on a shop with its own address", "Gambar produk rosak pada kedai yang mempunyai alamat sendiri"),
+        ("Status labels were too pale to read easily", "Label status terlalu pucat untuk dibaca dengan mudah"),
+    ]),
+    (("The rest of LARIS", "Bahagian lain LARIS"), &[
+        ("Website: the same shop editor, the same new ways to sign in, and a page that says so when LARIS is down", "Laman web: editor kedai yang sama, cara log masuk baharu yang sama, dan halaman yang memaklumkan apabila LARIS tergendala"),
+        ("Website: a Support page with guides for the website and every app", "Laman web: halaman Sokongan dengan panduan untuk laman web dan setiap aplikasi"),
+        ("LARIS for Android (beta): approve a sign-in with your fingerprint or screen lock", "LARIS untuk Android (beta): luluskan log masuk dengan cap jari atau kunci skrin anda"),
+        ("LARIS Enterprise: LARIS on your own Windows computer or Linux server, with its own backups and updates", "LARIS Enterprise: LARIS pada komputer Windows atau pelayan Linux anda sendiri, dengan sandaran dan kemas kini sendiri"),
+    ]),
+];
+
 fn whats_new(ui: &mut egui::Ui) {
     ui.weak(format!("{} {VERSION} (Beta)", t(("Version", "Versi"))));
-    let groups: [(i18n::L, &[i18n::L]); 2] = [
-        (("New", "Baharu"), &[
-            ("Online shop: ready-made looks, new sections, and your page beside you while you change it", "Kedai dalam talian: rupa sedia ada, bahagian baharu, dan halaman anda di sebelah semasa mengubahnya"),
-            ("Chinese (simplified), beside English and Malay", "Bahasa Cina (ringkas), selain Inggeris dan Melayu"),
-            ("Lock screen after 5, 15 or 30 minutes away. You stay signed in", "Skrin kunci selepas 5, 15 atau 30 minit. Anda kekal log masuk"),
-            ("Two-step sign-in: an authenticator app, an e-mailed code, or a tap on your paired phone", "Log masuk dua langkah: aplikasi pengesah, kod e-mel, atau ketikan pada telefon yang dipasangkan"),
-            ("Sign in with Google, for an account you linked on the website", "Log masuk dengan Google, untuk akaun yang dipautkan di laman web"),
-            ("Shipping companies: checked licences, on-time record and ratings from real shipments", "Syarikat penghantaran: lesen yang disemak, rekod tepat masa dan penilaian daripada penghantaran sebenar"),
-            ("Help and guides, from the sign-in screen and Settings", "Bantuan dan panduan, dari skrin log masuk dan Tetapan"),
-        ]),
-        (("Better", "Lebih baik"), &[
-            ("A short menu: what you use every day on top, the rest in groups", "Menu ringkas: yang digunakan setiap hari di atas, selebihnya dalam kumpulan"),
-            ("Home lists what needs you now, with late work in red", "Utama menyenaraikan yang perlu tindakan anda, kerja lewat berwarna merah"),
-            ("New forms: a calendar, real rows for items, and mistakes shown at the box", "Borang baharu: kalendar, baris sebenar untuk item, dan kesilapan ditunjukkan pada kotaknya"),
-            ("Click a detail of a record to change it", "Klik butiran rekod untuk mengubahnya"),
-            ("Click a column name to sort a list", "Klik nama lajur untuk menyusun senarai"),
-            ("Find anything also starts things and searches your records", "Cari apa sahaja juga memulakan tugas dan mencari rekod anda"),
-            ("When the server cannot be reached, the last list stays on screen and says how old it is", "Apabila pelayan tidak dapat dicapai, senarai terakhir kekal di skrin dan menyatakan usianya"),
-            ("A clear page when LARIS is down, which tries again by itself", "Halaman yang jelas apabila LARIS tergendala, yang mencuba semula sendiri"),
-            ("Lighter: fewer background tasks and a limit on kept pictures", "Lebih ringan: kurang tugas latar belakang dan had gambar yang disimpan"),
-            ("The kept sign-in only works in this app, for your Windows or Linux user", "Log masuk yang disimpan hanya berfungsi dalam aplikasi ini, untuk pengguna Windows atau Linux anda"),
-        ]),
-    ];
-    for (title, items) in groups {
-        section(ui, t(title));
-        for item in items {
+    ui.weak(t(("Some of these need a LARIS server that is up to date too.", "Sebahagiannya memerlukan pelayan LARIS yang turut dikemas kini.")));
+    for (title, items) in WHATS_NEW {
+        section(ui, t(*title));
+        for item in *items {
             ui.horizontal_top(|ui| {
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 18.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 3.0, ui.visuals().weak_text_color());
                 ui.add(egui::Label::new(t(*item)).wrap());
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whats_new_is_in_chinese_and_in_the_changelog() {
+        let log = include_str!("../CHANGELOG.md").replace('\r', "");
+        let now = log.split("\n## ").find(|s| s.starts_with(&format!("{VERSION}\n"))).expect("CHANGELOG.md has no part for this version");
+        let listed: Vec<&str> = now.lines().filter_map(|l| l.strip_prefix("- ")).collect();
+        assert_eq!(listed, WHATS_NEW.iter().flat_map(|g| g.1).map(|l| l.0).collect::<Vec<_>>());
+        for l in WHATS_NEW.iter().flat_map(|g| std::iter::once(&g.0).chain(g.1)) {
+            assert!(include_str!("zh.tsv").lines().any(|z| z.split_once('\t').is_some_and(|z| z.0 == l.0)), "no Chinese: {}", l.0);
         }
     }
 }

@@ -115,7 +115,6 @@ Batch	批次
 Before	之前
 Best leads	最佳商机
 Best price	最低价
-Better	更好
 Biggest discount %	最大折扣 %
 Bills not paid yet, oldest first.	尚未付款的账单，最早的在前。
 Bills that repeat every month or so.	大约每月重复的账单。
@@ -1049,15 +1048,10 @@ since	自
 Reference:	参考编号：
 Trying again in	下次重试：
 Nothing you saved is lost.	您保存的内容不会丢失。
-Chinese (simplified), beside English and Malay	简体中文，与英文、马来文并列
-Lock screen after 5, 15 or 30 minutes away. You stay signed in	离开 5、15 或 30 分钟后锁屏，仍保持登录
-Two-step sign-in: an authenticator app, an e-mailed code, or a tap on your paired phone	两步登录：验证器应用、邮件验证码，或在已配对的手机上点按
 Sign in with Google, for an account you linked on the website	使用 Google 登录（需先在网站上绑定账户）
-Shipping companies: checked licences, on-time record and ratings from real shipments	货运公司：已核查的执照、准时记录和真实运单的评分
 Help and guides, from the sign-in screen and Settings	帮助与指南，可从登录页和设置打开
 When the server cannot be reached, the last list stays on screen and says how old it is	无法连接服务器时，保留最后的列表并注明时间
 A clear page when LARIS is down, which tries again by itself	LARIS 停止服务时显示清楚的页面，并自动重试
-Lighter: fewer background tasks and a limit on kept pictures	更轻巧：减少后台任务，限制保留的图片
 The kept sign-in only works in this app, for your Windows or Linux user	保存的登录只能在此应用中、由您的 Windows 或 Linux 用户使用
 3 to 40 small letters, numbers or dashes. Leave empty for the private-looking link.	3 至 40 个小写字母、数字或短横线。留空则使用不易猜到的链接。
 A picture is saved	已保存图片
@@ -1114,11 +1108,8 @@ Remove this line	删除这一行
 Add a line	添加一行
 You can paste rows from Excel.	可从 Excel 粘贴多行。
 Sort by	排序方式：
-A short menu: what you use every day on top, the rest in groups	精简菜单：每天用的在上面，其余分组收好
 Home lists what needs you now, with late work in red	主页列出需要您处理的事，逾期工作以红色显示
-New forms: a calendar, real rows for items, and mistakes shown at the box	新表单：有日历，项目逐行填写，错误直接显示在该栏
 Click a detail of a record to change it	点击记录中的资料即可修改
-Click a column name to sort a list	点击栏名即可排序
 Find anything also starts things and searches your records	“查找”也可新建项目和搜索记录
 Words	文字
 Write the text	请写文字
@@ -1230,7 +1221,55 @@ Design the page your customers see.	设计顾客看到的页面。
 Your online shop has changes that are not saved. Save them, or close the window again to leave without them.	你的网店有尚未保存的更改。请先保存，或再次关闭窗口以放弃更改。
 Picture	图片
 [Your business name]	[你的公司名称]
-Online shop: ready-made looks, new sections, and your page beside you while you change it	网店：现成外观、新的版块，修改时旁边就能看到页面
 On a phone	手机
 On a computer	电脑
 Shop address	网址
+Some of these need a LARIS server that is up to date too.	其中一些功能需要 LARIS 服务器也更新到最新版本。
+Seven ready-made looks, then your own colours, lettering and corners	七种现成外观，还可以自选颜色、字体和边角
+Three starter pages, so you never begin with an empty one	三个起始页面，不用从空白开始
+New sections: picture with text, gallery, questions and answers, buttons, and products you pick yourself	新版块：图文、图库、问答、按钮，以及自选产品
+Your page is drawn beside you, as a phone or a computer shows it. Click a part to change it	旁边直接显示页面在手机或电脑上的样子，点击某个部分即可修改
+Upload pictures for the page. They are made smaller, and the place stored inside a photo is removed	为页面上传图片，图片会自动缩小，照片里的位置信息会被删除
+One line about you, a notice at the top, and a product search for customers	一句简介、顶部通知，以及供顾客使用的产品搜索
+Undo, and a question before unsaved work is lost	可以撤销，丢失未保存的内容前会先询问
+Colours that are hard to read are pointed out and fixed in one click	难以看清的颜色会有提示，一键修正
+Save a QR code of your shop for your counter, van or name card	保存店面二维码，用于柜台、货车或名片
+Home and menu	主页和菜单
+A short menu: what you use every day on top, the rest in groups under More	菜单更简短：每天用的在上面，其余按组放在“更多”下
+A Shop and marketing group: online shop, web enquiry form, bookings, review requests and loyalty points	新的“网店与营销”组：网店、网上询价表格、预约、评价请求和积分
+New enquiry, New job and Add customer are at the top of Home	新询价、新工作和添加客户就在主页顶部
+One calm green look in light, dark and high contrast, with labels that are easy to read	浅色、深色和高对比度统一为清爽的绿色，标签更易读
+Parts of LARIS that the owner switched off no longer show here	负责人关闭的功能不再显示在这里
+Records, quotes and lists	记录、报价单和列表
+The next step is one green button. The rest is under Download and More	下一步是一个绿色按钮，其余放在“下载”和“更多”下
+Anything that removes something comes last and is red	会删除内容的操作放在最后，并用红色显示
+A quote reads like the paper, with the totals under the lines	报价单看起来像纸质单据，合计在明细下方
+Click a column name to sort a list. Amounts line up at the right	点击列名即可排序，金额靠右对齐
+Go through a list with J and K or the arrow keys	用 J、K 或方向键浏览列表
+In Settings, click a value to change it	在设置中，点击某个值即可修改
+Forms	表单
+A calendar for dates, and lists you can search by typing	日期可用日历选择，下拉列表可以输入查找
+Real rows for the items of a quote. Pasting from Excel works	报价项目用真正的表格行填写，可以从 Excel 粘贴
+A mistake is shown at the box it is in	错误会显示在对应的输入框旁
+Boxes you may leave empty are folded away	可以不填的内容会收起来
+Ctrl+S saves, and LARIS asks before it throws away what you typed	按 Ctrl+S 保存，丢弃已输入的内容前 LARIS 会先询问
+Signing in and safety	登录与安全
+Two-step sign-in can also use an e-mailed code, or a tap on your paired phone	两步登录还可以用邮件验证码，或在已配对的手机上点一下
+The screen locks after 5, 15 or 30 minutes away, or never. You stay signed in	离开 5、15 或 30 分钟后锁屏，也可设为从不，登录状态不变
+Each download comes with a checksum, so you can check the file is the real one	每个下载文件都附有校验值，可以核对文件是否为原件
+When something goes wrong	出现问题时
+Messages say what went wrong and what to do: your connection, the server, or what you asked for	提示会说明问题出在哪里、该怎么做：您的网络、服务器，还是您的请求
+Languages, help and shipping	语言、帮助与物流
+Chinese (simplified), beside English and Malay. A native speaker has not checked it yet	新增简体中文，与英文、马来文并列。译文尚未经母语人士校对
+Shipping companies: checked licences, on-time record and ratings from real shipments. Paying never moves a company up	物流公司：已核查的执照、准时记录和真实货运评价。付费不会提高排名
+Lighter	更轻快
+Fewer background tasks at once	同时运行的后台任务更少
+A limit on the pictures kept in memory	限制内存中保留的图片数量
+Product pictures were broken on a shop with its own address	使用自选网址的店面无法显示产品图片
+Status labels were too pale to read easily	状态标签颜色太浅，不易看清
+The rest of LARIS	LARIS 的其他部分
+Website: the same shop editor, the same new ways to sign in, and a page that says so when LARIS is down	网站：同样的店面编辑器、同样的新登录方式，LARIS 无法使用时也会显示说明页面
+Website: a Support page with guides for the website and every app	网站：支持页面，提供网站和各个应用的指南
+LARIS for Android (beta): approve a sign-in with your fingerprint or screen lock	LARIS 安卓版（测试版）：用指纹或屏幕锁批准登录
+LARIS Enterprise: LARIS on your own Windows computer or Linux server, with its own backups and updates	LARIS Enterprise：在自己的 Windows 电脑或 Linux 服务器上运行 LARIS，自带备份和更新
+Problems fixed	已修复的问题

@@ -1,5 +1,5 @@
 ; LARIS-Enterprise-Docker-<version>.exe: the edition that runs in Docker Desktop (setup.iss makes the one that needs nothing else). Puts LARIS in your user folder, makes a Start menu entry and opens the setup window (laris-gui.ps1), which does the real work.
-; Built by .github/workflows/enterprise.yml:  iscc /DStage=<unpacked release> /DVersion=2.0.0 enterprise\windows\setup-docker.iss
+; Built by .github/workflows/enterprise.yml:  iscc /DStage=<unpacked release> /DVersion=2026.0.0.ALPHA enterprise\windows\setup-docker.iss
 ; No administrator rights are needed: Docker Desktop, which runs LARIS, belongs to the signed-in user too.
 #ifndef Stage
   #error Pass /DStage=<folder of an unpacked release>

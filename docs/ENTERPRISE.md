@@ -96,7 +96,7 @@ What each version brings is in [enterprise/CHANGELOG.md](../enterprise/CHANGELOG
 **Codebase update.** We send a release: `laris-<version>.tar.gz` and `laris-<version>.tar.gz.sig`.
 
 ```sh
-./enterprise/laris.sh update laris-2.1.0.tar.gz
+./enterprise/laris.sh update laris-2026.0.1.tar.gz
 ```
 
 It checks the signature against the key your server already trusts (a damaged, changed or foreign file is refused and nothing is touched), takes a backup, keeps the old version, replaces the code, rebuilds, and **goes back by itself if the new version does not start**. It will not install the same or an older version unless you add `--force`. Your data, settings and backups are never replaced.
@@ -141,6 +141,7 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 
 ## For us (the vendor)
 
+- A version is three numbers, with `.ALPHA`, `.BETA` or `.RC` behind them until it is final: 2026.0.0.ALPHA, then 2026.0.0.BETA, 2026.0.0.RC, 2026.0.0, 2026.0.1.ALPHA. An update only goes up in that order, and never installs the same version again.
 - Before a release: raise `VERSION` and write its part in `enterprise/CHANGELOG.md` (a test fails without it). Changes to the website or server alone do not start the `enterprise` run, so start it by hand for the release commit.
 - Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it).
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.

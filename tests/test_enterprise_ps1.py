@@ -120,3 +120,10 @@ def test_what_runs_inside_a_container_gets_its_words_whole_and_no_input(run):
     assert out.split("\n")[:3] == ["exec|box-db|psql|-U|laris|-Atc|select 1", "exec|-e|PW|box-app|python|x.py|Kedai & Sons|--email|a@b.c", "exec|box-db|sh|-c|set -o pipefail; a | b -v X=1 -q"]
     src = (ENT / "laris.ps1").read_text()
     assert "exec -T" not in src
+
+
+def test_alpha_beta_rc_and_final_come_in_that_order(run):
+    line = "'2.0.0', '2026.0.0.ALPHA', '2026.0.0.BETA', '2026.0.0.RC', '2026.0.0', '2026.0.1.ALPHA'"
+    assert run(f"$l = {line}; 1..5 | ForEach-Object {{ (Get-Rank $l[$_]) -gt (Get-Rank $l[$_ - 1]) }}").stdout.split() == ["True"] * 5
+    same = [(ENT / f).read_text(encoding="utf-8").replace("\r", "").partition("function Get-Rank")[2].partition("\n}\n")[0] for f in ("laris.ps1", "windows/open.ps1")]
+    assert same[0] and same[0] == same[1]

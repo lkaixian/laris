@@ -4,11 +4,11 @@ param([string]$Shots = '', [switch]$Docker)
 $TestDocker = [bool]$Docker
 $ErrorActionPreference = 'Stop'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "laris gui $([guid]::NewGuid().ToString('N').Substring(0,8))"  # with a space, as in a real install
-New-Item -ItemType Directory "$tmp\versions\2.0.0\enterprise", "$tmp\backups" | Out-Null
-Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2.0.0\enterprise" -Recurse
-Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2.0.0\enterprise"
-[IO.File]::WriteAllText("$tmp\versions\2.0.0\VERSION", '2.0.0')
-if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2.0.0\runtime\python.exe" | Out-Null }  # what tells the editions apart
+New-Item -ItemType Directory "$tmp\versions\2026.0.0.ALPHA\enterprise", "$tmp\backups" | Out-Null
+Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2026.0.0.ALPHA\enterprise" -Recurse
+Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2026.0.0.ALPHA\enterprise"
+[IO.File]::WriteAllText("$tmp\versions\2026.0.0.ALPHA\VERSION", '2026.0.0.ALPHA')
+if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.0.ALPHA\runtime\python.exe" | Out-Null }  # what tells the editions apart
 # the stand-in records its arguments and the environment it was given, then answers like the real tool
 [IO.File]::WriteAllText("$tmp\fake.ps1", @'
 $e = [ordered]@{ args = $args }
@@ -18,14 +18,14 @@ foreach ($k in 'LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
 switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
-  'status' { $u = if ($mode -eq 'newer') { '2.0.1' } else { '' }; "{`"version`": `"2.0.0`", `"installed`": true, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
-  'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2.0.0') }
+  'status' { $u = if ($mode -eq 'newer') { '2026.0.0.BETA' } else { '' }; "{`"version`": `"2026.0.0.ALPHA`", `"installed`": true, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
+  'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.0.ALPHA') }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; exit 1 }
 }
 exit 0
 '@)
 $env:LARIS_PS_SOURCE_ONLY = '1'; $env:LARIS_ENGINE = "$tmp\fake.ps1"; $env:LARIS_HOME = $tmp
-. "$tmp\versions\2.0.0\enterprise\windows\laris-gui.ps1"
+. "$tmp\versions\2026.0.0.ALPHA\enterprise\windows\laris-gui.ps1"
 $script:Said = @()
 function Ask-YesNo([string]$t) { $script:Said += $t; $true }  # no message boxes in a test
 function Open-Laris([string]$url) { $script:Opened = $url }
@@ -98,11 +98,11 @@ try {
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
     foreach ($p in 'Home', 'Health', 'Updates', 'Backups', 'Settings', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
-    Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Version 2.0.0' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
+    Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.0.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
     Press $Ui.BtnRefresh
-    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update LARIS from 2.0.0 to 2.0.1?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
+    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update LARIS from 2026.0.0.ALPHA to 2026.0.0.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
     '' | Set-Content "$tmp\mode.txt"
     $Ui.NavList.SelectedIndex = 1; Press $Ui.BtnDoctor; Shot 'health'
     Check 'problems are listed with their fix' ((Texts $Ui.HealthList) -contains 'Health check, Show recent log' -and (Texts $Ui.HealthList) -contains 'Fix')
@@ -129,7 +129,7 @@ try {
     # every box has a name a screen reader can say, and every button does something
     $noLabel = $Ui.Keys | Where-Object { ($Ui[$_] -is [Windows.Controls.TextBox] -or $Ui[$_] -is [Windows.Controls.PasswordBox]) -and -not [Windows.Automation.AutomationProperties]::GetName($Ui[$_]) }
     Check "every box has a label $noLabel" (-not $noLabel)
-    $src = [IO.File]::ReadAllText("$tmp\versions\2.0.0\enterprise\windows\laris-gui.ps1")
+    $src = [IO.File]::ReadAllText("$tmp\versions\2026.0.0.ALPHA\enterprise\windows\laris-gui.ps1")
     $dead = $Ui.Keys | Where-Object { $Ui[$_] -is [Windows.Controls.Button] -and $src -notlike "*`$Ui.$_.Add_Click(*" }
     Check "every button does something $dead" (-not $dead)
 } finally {

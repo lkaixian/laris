@@ -1,7 +1,7 @@
 """LARIS Enterprise for Windows: runs the whole server without Docker, from what LARIS-Enterprise.exe unpacked (docs/ENTERPRISE.md).
     laris.cmd help        in %LOCALAPPDATA%\\LARIS Enterprise. The window (enterprise/windows/laris-gui.ps1) runs this file for everything it does.
 The commands and settings are those of enterprise/laris.sh. In that folder:
-    versions\\2.0.0\\   one folder per version: LARIS, its own Python (runtime), PostgreSQL (pgsql), Tesseract, Caddy and rclone
+    versions\\2026.0.0.ALPHA\\   one folder per version: LARIS, its own Python (runtime), PostgreSQL (pgsql), Tesseract, Caddy and rclone
     current, previous   which version runs, and which one an update replaced
     .env, pgdata, backups, backup-config, logs    yours: no update touches them
 `serve` is the program that stays running: it keeps the database, LARIS and HTTPS going and makes the daily backup. It starts when you sign in to Windows.
@@ -37,7 +37,7 @@ DATA, BACKUPS, CONFIG, LOGS, RUN = HOME / "pgdata", HOME / "backups", HOME / "ba
 TOOL, LOCAL, PORT = "laris.cmd", "http://127.0.0.1:5000", 5000
 HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SECRET = re.compile("KEY|PASSWORD|TOKEN|SECRET")
-VERSION = re.compile(r"\d+(\.\d+){1,3}")
+VERSION = re.compile(r"\d+(\.\d+){1,2}(\.(ALPHA|BETA|RC))?")
 AUTOSTART = r"Software\Microsoft\Windows\CurrentVersion\Run"
 PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS"}  # log files
 
@@ -76,9 +76,9 @@ def live() -> Path:
 
 
 def newer(a: str, b: str) -> bool:
-    def key(v):
-        n = [int(x) for x in v.split(".")]
-        return n + [0] * (4 - len(n))
+    def key(v):  # 2026.0.0.ALPHA, then .BETA, then .RC, then 2026.0.0 itself
+        n = [int(x) for x in v.split(".") if x.isdigit()]
+        return n + [0] * (3 - len(n)) + [{"ALPHA": 0, "BETA": 1, "RC": 2}.get(v.rsplit(".", 1)[-1], 3)]
     return key(a) > key(b)
 
 

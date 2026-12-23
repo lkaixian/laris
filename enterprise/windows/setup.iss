@@ -2,13 +2,15 @@
 ;   first time      unpacks to %LOCALAPPDATA%\LARIS Enterprise\versions\<version> and opens the setup window (laris-gui.ps1)
 ;   again           opens the control panel at once
 ;   a newer one     unpacks beside the running version; the window then backs up and changes over (enterprise/win.py switch)
-; No administrator rights are needed. Built by enterprise/windows/build.ps1:  iscc /DStage=<folder> /DVersion=2.0.0 setup.iss
+; No administrator rights are needed. Built by enterprise/windows/build.ps1:  iscc /DStage=<folder> /DVersion=2026.0.0.ALPHA setup.iss
 #ifndef Stage
   #error Pass /DStage=<folder made by build.ps1>
 #endif
 #ifndef Version
   #error Pass /DVersion=<version>
 #endif
+; Windows wants four numbers: ALPHA is 0, BETA 1, RC 2
+#define Numbers StringChange(StringChange(StringChange(Version, ".ALPHA", ".0"), ".BETA", ".1"), ".RC", ".2")
 #ifndef Pack
   #define Pack "lzma2/max"
 #endif
@@ -22,7 +24,9 @@ AppId={{2F6C1E0A-6E0D-4D3C-8F55-0C7A9B1E4D72}
 AppName=LARIS Enterprise
 AppVersion={#Version}
 AppVerName=LARIS Enterprise
-VersionInfoVersion={#Version}
+VersionInfoVersion={#Numbers}
+VersionInfoTextVersion={#Version}
+VersionInfoProductTextVersion={#Version}
 UninstallDisplayName=LARIS Enterprise
 UninstallDisplayIcon={app}\laris.ico
 DefaultDirName={localappdata}\LARIS Enterprise
@@ -86,6 +90,13 @@ begin
   if LoadStringFromFile(Here('current'), S) then Result := Trim(String(S));
 end;
 
+// 2026.0.0.ALPHA, then .BETA, then .RC, then 2026.0.0 itself
+function Rank(V: String; var Packed: Int64): Boolean;
+begin
+  if StringChange(V, '.ALPHA', '.0') + StringChange(V, '.BETA', '.1') + StringChange(V, '.RC', '.2') = 0 then V := V + '.3';
+  Result := StrToVersion(V, Packed);
+end;
+
 function InitializeSetup(): Boolean;
 var
   Mine, Theirs: Int64;
@@ -96,7 +107,7 @@ begin
   if WizardSilent() then exit;
   // unpacked before, or older than the version that runs: there is nothing to unpack, so just open the window
   Ready := FileExists(Here('versions\{#Version}\unpacked'));
-  if (not Ready) and FileExists(Here('.installed')) and StrToVersion('{#Version}', Mine) and StrToVersion(RunsNow(), Theirs) then
+  if (not Ready) and FileExists(Here('.installed')) and Rank('{#Version}', Mine) and Rank(RunsNow(), Theirs) then
     Ready := ComparePackedVersion(Mine, Theirs) < 0;
   if Ready and FileExists(Here('open.ps1')) then begin
     if Exec(ExpandConstant('{#Host}'), ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + ' -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + Here('open.ps1') + '" -Version {#Version}',

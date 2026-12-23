@@ -1,6 +1,6 @@
 # LARIS Enterprise: what changed
 
-## 2.0.0
+## 2026.0.0.ALPHA
 
 The first LARIS Enterprise.
 
@@ -50,5 +50,6 @@ The first LARIS Enterprise.
 
 ### Good to know
 
+- This is an alpha build: try it out before you rely on it for daily work
 - The Windows programs are not code-signed yet, so Windows may warn before the first start. Compare the SHA-256 we send you
 - The LARIS Enterprise window is in English. LARIS itself is in English, Malay, Chinese and Tamil

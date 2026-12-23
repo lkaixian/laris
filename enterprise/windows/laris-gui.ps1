@@ -2,7 +2,7 @@
 # One window for both editions. It does nothing itself: every action runs ..\win.py (nothing else needed) or ..\laris.ps1 (Docker), and it shows what that says. Windows PowerShell 5.1 (WPF). Keep this file plain ASCII.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
-$script:Code = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)  # versions\2.0.0, or the LARIS folder of the Docker edition
+$script:Code = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)  # versions\2026.0.0.ALPHA, or the LARIS folder of the Docker edition
 $script:Docker = -not (Test-Path (Join-Path $Code 'runtime\python.exe'))
 $script:Root = if ($env:LARIS_HOME) { $env:LARIS_HOME } elseif ($Docker) { $Code } else { Split-Path -Parent (Split-Path -Parent $Code) }  # settings, data and backups
 $script:Ui = @{}
@@ -168,7 +168,7 @@ function Update-News {  # enterprise\CHANGELOG.md, every version in it, newest f
     foreach ($l in $lines | Where-Object { $_ -and $_ -notlike '# *' }) {
         $t = New-Text ($l -replace '^(#+|-) ', "$(if ($l[0] -eq '-') { [string][char]0x2022 + ' ' })") '#1B2B25' ($l[0] -eq '#')
         $t.Margin = if ($l[0] -eq '#') { '0,16,0,6' } else { '0,0,0,6' }
-        if ($l -like '## *') { $t.Text = "Version $($t.Text)"; $t.FontSize = 18 }
+        if ($l -like '## *') { $t.Text = "Build $($t.Text)"; $t.FontSize = 18 }
         [void]$Ui.NewsList.Children.Add($t)
     }
 }
@@ -446,7 +446,7 @@ $Window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Sa
 # ---------------------------------------------------------------- start
 function Start-Window {
     $v = Join-Path $Code 'VERSION'
-    if (Test-Path $v) { $Ui.VersionText.Text = "Version $((Get-Content $v -TotalCount 1).Trim())" }
+    if (Test-Path $v) { $Ui.VersionText.Text = "Build $((Get-Content $v -TotalCount 1).Trim())" }
     Show-If $Ui.SecurityBox $Docker
     if ($Docker) {
         $Ui.CheckText.Text = 'Your own server: your data, your address and your backups stay with you. This edition runs in Docker Desktop. Setup takes about 10 minutes, most of it downloading. First, a look at this computer.'

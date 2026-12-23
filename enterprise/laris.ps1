@@ -126,6 +126,11 @@ function Test-PortFree([int]$port) {
 }
 function Test-Installed { Test-Path $EnvFile }
 function Assert-Installed { if (-not (Test-Installed)) { Die "LARIS is not installed here yet. Run: $Tool install" } }
+function Get-Rank([string]$v) {  # 2026.0.0.ALPHA, then .BETA, then .RC, then 2026.0.0 itself
+    $n = $v -replace '\.[A-Z]+$', ''; while ($n.Split('.').Count -lt 3) { $n += '.0' }
+    $s = @{ ALPHA = 0; BETA = 1; RC = 2 }[$v.Split('.')[-1]]; if ($null -eq $s) { $s = 3 }
+    [version]"$n.$s"
+}
 function Get-LarisVersion { $f = Join-Path $Root 'VERSION'; if (Test-Path $f) { (Get-Content $f -TotalCount 1).Trim() } else { 'unknown' } }
 function Get-PublicUrl { $d = Get-Setting 'DOMAIN'; if ($d) { "https://$d" } else { $Local } }
 function Get-FreeGB { [math]::Round((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))).AvailableFreeSpace / 1GB, 1) }
@@ -520,9 +525,9 @@ function Invoke-Update {
     try {
         $old = Get-LarisVersion
         $new = if (Test-Path "$tmp/VERSION") { (Get-Content "$tmp/VERSION" -TotalCount 1).Trim() } else { '' }
-        if ($new -notmatch '^\d+(\.\d+){1,3}$') { Die 'The release has no readable version.' }
+        if ($new -notmatch '^\d+(\.\d+){1,2}(\.(ALPHA|BETA|RC))?$') { Die 'The release has no readable version.' }
         if (-not (Test-Path "$tmp/enterprise/laris.ps1")) { Die 'This release has no Windows tool in it, so it cannot be installed from here.' }
-        if (-not $Force -and [version]$new -le [version]$old) { Die "This is version $new and you run ${old}: not newer. Use -Force to install it anyway." }
+        if (-not $Force -and (Get-Rank $new) -le (Get-Rank $old)) { Die "This is version $new and you run ${old}: not newer. Use -Force to install it anyway." }
         Step "2/4 Backing up and keeping version $old"
         $dump = New-Dump
         Ok "Backed up to $dump"

@@ -40,6 +40,9 @@ def test_settings_are_private_and_survive_a_change(home):
 
 def test_versions_compare_as_numbers():
     assert win.newer("2.0.10", "2.0.9") and win.newer("2.1", "2.0.9") and not win.newer("2.0", "2.0.0") and not win.newer("1.9.9", "2.0.0")
+    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA"]
+    assert all(win.newer(b, a) and not win.newer(a, b) and not win.newer(a, a) and win.VERSION.fullmatch(b) for a, b in zip(line, line[1:]))
+    assert not any(win.VERSION.fullmatch(v) for v in ("2026.0.0.alpha", "2026.0.0.ALPHA/..", "2026.0.0.X", "ALPHA", "2026"))
 
 
 def test_only_a_version_that_is_still_there_can_be_gone_back_to(home):

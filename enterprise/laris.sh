@@ -78,7 +78,13 @@ wait_ready() {  # wait_ready seconds
   echo; return 0
 }
 
-newer() { printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1; }  # the higher of two versions
+rank() {  # 2026.0.0.ALPHA is 2026.0.0.0, then .BETA, then .RC, then 2026.0.0 itself as 2026.0.0.3
+  local n="${1%%.[A-Z]*}" s=3
+  case "$1" in *.ALPHA) s=0 ;; *.BETA) s=1 ;; *.RC) s=2 ;; esac
+  while [[ "$n" != *.*.* ]]; do n="$n.0"; done
+  echo "$n.$s"
+}
+newer() { printf '%s %s\n%s %s\n' "$(rank "$1")" "$1" "$(rank "$2")" "$2" | sort -V | tail -1 | cut -d' ' -f2; }  # the higher of two versions
 version() { [ -f "$ROOT/VERSION" ] && cat "$ROOT/VERSION" || echo unknown; }
 public_url() { local d; d="$(env_get DOMAIN)"; if [ -n "$d" ]; then echo "https://$d"; else echo "http://127.0.0.1:5000"; fi; }
 
@@ -338,7 +344,7 @@ cmd_update() {
   dc run --rm --no-deps -T -v "$tar:/rel/release.tar.gz:ro" -v "$sig:/rel/release.sig:ro" app python scripts/release.py verify /rel/release.tar.gz /rel/release.sig || die "Not installed: this file is not a genuine LARIS release."
   local new old top; top="$(tar -tzf "$tar" 2>/dev/null | head -1 | cut -d/ -f1 || true)"; old="$(version)"
   new="$(tar -xzOf "$tar" "$top/VERSION" 2>/dev/null | head -1 | tr -d '\r\n' || true)"
-  [[ "$new" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || die "The release has no readable version."
+  [[ "$new" =~ ^[0-9]+(\.[0-9]+){1,2}(\.(ALPHA|BETA|RC))?$ ]] || die "The release has no readable version."
   if [ "$force" = 0 ] && { [ "$old" = "$new" ] || [ "$(newer "$old" "$new")" != "$new" ]; }; then die "This is version $new and you run $old: not newer. Use --force to install it anyway."; fi
   say "Updating $old to $new. The data is backed up first and the old version is kept for rollback."
   local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"

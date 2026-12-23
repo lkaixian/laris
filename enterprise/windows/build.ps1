@@ -1,5 +1,5 @@
 # Builds LARIS-Enterprise-<version>.exe from the committed files of this checkout (web/dist must have been built). Used by .github/workflows/enterprise.yml.
-#   pwsh enterprise/windows/build.ps1 [-Version 2.0.1] [-Out out] [-Fast]   -Fast: a bigger file, for tests. Needs any Python with pip, 7-Zip and Inno Setup 6
+#   pwsh enterprise/windows/build.ps1 [-Version 2026.0.0.BETA] [-Out out] [-Fast]   -Fast: a bigger file, for tests. Needs any Python with pip, 7-Zip and Inno Setup 6
 # Raising a part: change its address and SHA-256 here. A security fix in any of them needs a new LARIS-Enterprise.exe.
 param([string]$Version = '', [string]$Out = 'out', [switch]$Fast, [string]$Parts = "$env:TEMP\laris-parts")
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'

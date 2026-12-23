@@ -47,7 +47,7 @@ const TK2 = [  // the second row: different events, so the two rows never read a
   { icon: 'inbox', t: { en: 'New enquiry on Telegram: 200 name cards', ms: 'Pertanyaan baharu di Telegram: 200 kad nama', zh: 'Telegram 新询价：200 张名片' } },
   { icon: 'revenue', t: { en: 'Quote sent in SGD · books kept in MYR', ms: 'Sebut harga dihantar dalam SGD · akaun dalam MYR', zh: '以新币报价 · 账目仍为马币' } },
   { icon: 'clock', t: { en: 'Follow-up due: quote opened, no reply', ms: 'Susulan perlu: sebut harga dibuka, tiada balasan', zh: '待跟进：报价已打开，未回复' } },
-  { icon: 'check', t: { en: 'e-Invoice validated by MyInvois', ms: 'e-Invois disahkan oleh MyInvois', zh: '电子发票已通过 MyInvois 验证' } },
+  { icon: 'check', t: { en: 'SST worksheet ready to check', ms: 'Lembaran kerja SST sedia disemak', zh: 'SST 工作表已可核对' } },
   { icon: 'pipeline', t: { en: 'Job moved to “Ready to deliver”', ms: 'Kerja dipindah ke “Sedia dihantar”', zh: '工单移至“待送货”' } },
   { icon: 'warn', t: { en: 'Stock low: acrylic 3 mm, 4 sheets left', ms: 'Stok rendah: akrilik 3 mm, tinggal 4 keping', zh: '库存偏低：3 毫米亚克力仅剩 4 张' } },
   { icon: 'quote', t: { en: 'Purchase order sent to supplier', ms: 'Pesanan belian dihantar kepada pembekal', zh: '采购订单已发给供应商' } },

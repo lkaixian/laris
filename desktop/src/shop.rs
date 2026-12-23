@@ -523,7 +523,7 @@ impl Editor {
     fn tabs(&mut self, ui: &mut egui::Ui, both: bool) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            for (pane, name) in [(Pane::Look, t(("Look", "Rupa"))), (Pane::Sections, t(("Sections", "Bahagian"))), (Pane::Address, t(("Address", "Alamat"))), (Pane::Preview, t(("Preview", "Pratonton")))] {
+            for (pane, name) in [(Pane::Look, t(("Look", "Rupa"))), (Pane::Sections, t(("Sections", "Bahagian"))), (Pane::Address, t(("Shop address", "Alamat kedai"))), (Pane::Preview, t(("Preview", "Pratonton")))] {
                 if pane != Pane::Preview || !both {
                     choice(ui, &mut self.pane, pane, name);
                 }
@@ -536,8 +536,8 @@ impl Editor {
         let phone = self.phone.get_or_insert(narrow);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            choice(ui, phone, true, t(("Phone", "Telefon")));
-            choice(ui, phone, false, t(("Computer", "Komputer")));
+            choice(ui, phone, true, t(("On a phone", "Pada telefon")));
+            choice(ui, phone, false, t(("On a computer", "Pada komputer")));
             ui.add_space(8.0);
             ui.add(egui::Label::new(egui::RichText::new(t(("Click a part to change it.", "Klik satu bahagian untuk mengubahnya."))).color(ui.visuals().weak_text_color())).truncate())
                 .on_hover_text(t(("Drawn by this app at the page's real width. On the website, words can break at slightly different places.", "Dilukis oleh aplikasi ini pada lebar sebenar halaman. Di laman web, perkataan mungkin terputus di tempat yang sedikit berbeza.")));

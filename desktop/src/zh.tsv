@@ -1133,7 +1133,7 @@ Questions and answers	问答
 Button	按钮
 Contact details	联系资料
 Cover picture, here	封面图片放在这里
-Section made on the website	在网站上制作的部分
+Section made on the website	在网站上制作的版块
 This file is not a picture we can use. Choose a PNG or JPEG.	这个文件不是可用的图片。请选择 PNG 或 JPEG。
 Changes not saved yet	更改尚未保存
 All changes saved	所有更改已保存
@@ -1142,13 +1142,12 @@ Open my shop	打开我的网店
 Undo	撤销
 Uploading...	上传中…
 Look	外观
-Sections	内容
+Sections	版块
 Preview	预览
-Computer	电脑
 Click a part to change it.	点一下页面的任何部分即可修改。
 Drawn by this app at the page's real width. On the website, words can break at slightly different places.	由本应用按页面的真实宽度绘制。在网站上，文字换行的位置可能略有不同。
-Your LARIS server is older than this app. Ready-made looks, galleries and the other new sections appear here once it is updated.	你的 LARIS 服务器比这个应用旧。更新后，现成外观、图库和其他新内容会在这里出现。
-One section is not finished. It is open for you.	有一个部分还没完成，已为你打开。
+Your LARIS server is older than this app. Ready-made looks, galleries and the other new sections appear here once it is updated.	你的 LARIS 服务器比这个应用旧。更新后，现成外观、图库和其他新版块会在这里出现。
+One section is not finished. It is open for you.	有一个版块还没完成，已为你打开。
 The name in your address needs 3 to 40 letters or numbers.	网址里的名字需要 3 至 40 个字母或数字。
 Some words would be hard to read in these colours.	用这些颜色，有些文字会难以阅读。
 Ready-made looks	现成外观
@@ -1181,11 +1180,11 @@ Round	大圆角
 Let customers search products	让顾客搜索产品
 Appears with more than 6 products or 2 categories.	产品超过 6 个或有 2 个类别时出现。
 No product is shown in the shop yet. Open Products, choose one and press Show in shop.	网店里还没有产品。请打开“产品”，选一个并按“在网店显示”。
-No sections yet: the page shows all your products.	还没有内容：页面会显示你所有的产品。
+No sections yet: the page shows all your products.	还没有版块：页面会显示你所有的产品。
 Move down	下移
-Add a section	加入内容
+Add a section	添加版块
 Start from a ready page	从现成页面开始
-This replaces your sections. Undo brings them back.	这会取代你现有的内容。按“撤销”可以恢复。
+This replaces your sections. Undo brings them back.	这会取代你现有的版块。按“撤销”可以恢复。
 Your shop is closed. Only you can see this page.	你的网店已关闭，只有你能看到这个页面。
 Close the shop	关闭网店
 Open the shop	开启网店
@@ -1212,7 +1211,7 @@ Phone (also used for WhatsApp)	电话（也用于 WhatsApp）
 Opening hours	营业时间
 Fill in from my business settings	从公司设置填入
 Change the picture under Look.	请在“外观”更换图片。
-This app cannot edit this section yet. It stays as it is.	这个应用还不能修改这个部分，它会保持原样。
+This app cannot edit this section yet. It stays as it is.	这个应用还不能修改这个版块，它会保持原样。
 Pictures are made smaller, and the place a phone stored in them is removed.	图片会被缩小，手机存在里面的位置资料会被移除。
 All products	所有产品
 I choose them	我自己选
@@ -1229,4 +1228,7 @@ Design the page your customers see.	设计顾客看到的页面。
 Your online shop has changes that are not saved. Save them, or close the window again to leave without them.	你的网店有尚未保存的更改。请先保存，或再次关闭窗口以放弃更改。
 Picture	图片
 [Your business name]	[你的公司名称]
-Online shop: ready-made looks, new sections, and your page beside you while you change it	网店：现成外观、新的内容部分，修改时旁边就能看到页面
+Online shop: ready-made looks, new sections, and your page beside you while you change it	网店：现成外观、新的版块，修改时旁边就能看到页面
+On a phone	手机
+On a computer	电脑
+Shop address	网址

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { EmptyState, PageHeader } from './ui'
-import { LANGS, pick, t, useLang } from './i18n'
+import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
 import { ALL, txOr } from './strings'
 import { ARTICLES, findArticle } from './help/articles'
 import type { Article } from './help/articles'
+import { searchGuides } from './help/search'
 
 const S = {
   title: { en: 'Help Center', ms: 'Pusat Bantuan', zh: '帮助中心', ta: 'உதவி மையம்' },
@@ -40,15 +41,11 @@ const seg = (x: string, l: Lang) => {
   return (k && txOr(k, x)) || txOr(`nav.group.${x}`, '') || (SEG[x] && t(SEG[x], l)) || x
 }
 
-const hay = (a: Article, l: Lang) => [pick(a.title, l), pick(a.summary, l), ...pick(a.keywords, l)].join(' ').toLowerCase()
-// Every word typed must appear in the title, summary or keywords, in any of the four languages.
-export const matches = (a: Article, q: string) => q.toLowerCase().split(/\s+/).filter(Boolean).every(w => LANGS.some(l => hay(a, l[0]).includes(w)))
-
 const Who = ({ a, lang }: { a: Article; lang: Lang }) => <>{a.who.map(w => <span key={w} className="badge">{t(S[w], lang)}</span>)}</>
 
 function Index({ lang }: { lang: Lang }) {
   const [q, setQ] = useState('')
-  const list = q.trim() ? ARTICLES.filter(a => matches(a, q)) : ARTICLES
+  const list = q.trim() ? searchGuides(ARTICLES, q) : ARTICLES
   return (
     <>
       <PageHeader title={t(S.title, lang)} description={t(S.desc, lang)} />

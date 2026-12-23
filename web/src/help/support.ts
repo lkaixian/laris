@@ -113,7 +113,7 @@ export const SUPPORT: Article[] = [
       p('A plan sets the number of seats (people who can sign in) and how many AI requests and photo readings you can use each month. The Free plan has 1 seat and 20 quotes a month. The Pricing page shows every plan.', 'Pelan menetapkan bilangan tempat (orang yang boleh log masuk) serta bilangan permintaan AI dan bacaan gambar setiap bulan. Pelan Percuma ada 1 tempat dan 20 sebut harga sebulan. Halaman Harga menunjukkan semua pelan.', '套餐决定席位数（可登录人数）以及每月可用的 AI 请求和图片识别次数。免费套餐有 1 个席位，每月 20 份报价。价格页列出所有套餐。'),
       p('Open Licence to see your plan, expiry and seats. To change plan, press Request a licence; we email you a key to paste there.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Request a licence; kami e-melkan kunci untuk ditampal di situ.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，请申请许可证，我们会把密钥发到邮箱，粘贴即可。'),
       note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),
-    ], ['licence', 'changes-not-saved', 'invite-your-team'], 'plan|price|upgrade|seat|limit|free|billing|quota|ai limit', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
+    ], ['licence', 'changes-not-saved', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|quota|ai limit', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
 
   // ---- desktop app
   art('desktop-install', ['Install the desktop app', 'Pasang aplikasi desktop', '安装桌面版'],

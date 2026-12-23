@@ -163,6 +163,24 @@
 #main .pub-pick:hover { background: color-mix(in srgb, var(--tint) 60%, transparent); }
 #main .pub-pick[aria-pressed="true"] { background: var(--tint); }
 
+/* Support.tsx: rows and index links look like text until the pointer or the keyboard is on them; the whole row is the target. */
+.sup-search { width: 100%; min-height: 60px; padding: 0 18px 0 54px; border-radius: 16px; border: 0; background: #fff; color: #121417; font-size: 1.125rem; }
+.sup-search::placeholder { color: #5a6672; opacity: 1; }
+.sup-row { display: block; margin: 0 -12px; padding: 14px 12px; border-radius: 12px; transition: background .2s; }
+.sup-row:hover { background: var(--tint); }
+.sup-row:hover :is(h2, h3) { text-decoration: underline; text-underline-offset: 4px; }
+a.sup-row.flex { display: flex; }
+.sup-link { display: flex; align-items: center; min-height: 36px; padding: 6px 12px; border-radius: 10px; font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
+.sup-link:hover { background: var(--tint); text-decoration: underline; text-underline-offset: 4px; }
+.sup-link[aria-current] { background: var(--tint); font-weight: 700; }
+@media (pointer: coarse), (max-width: 767px) { .sup-link { min-height: 44px; } }
+.sup-art { font-size: 1rem; line-height: 1.625rem; }
+.sup-art > div { gap: 1.25rem; }
+.sup-art ol { padding-left: 1.75rem; }
+.sup-art ol > li { padding-left: .5rem; margin-block: 0 .75rem; }
+.sup-art ol > li::marker { font-weight: 700; }
+.sup-art .bg-tint { border-color: transparent; border-radius: 14px; padding: 14px 16px; font-size: .9375rem; line-height: 1.5rem; }
+
 /* ---- Public site chrome (SiteChrome.tsx; mirrored in src/sitepage.py) ---- */
 .sc-head { position: sticky; top: 0; z-index: 40; padding: 12px 16px 0; }
 .sc-bar { position: relative; max-width: 72rem; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: 999px;

@@ -373,3 +373,8 @@ def test_mac_waiting_list_needs_a_confirmed_address_and_writes_once(env, tmp_pat
     e.sql("update download_notify set created_at = now() - interval '8 days'")
     n.run()
     assert e.sql("select count(*) n from download_notify")[0]["n"] == 0
+
+
+def test_the_google_window_can_answer_the_app(env):
+    """A Cross-Origin-Opener-Policy that differs between the app and /google.html makes the browser cut window.opener: Google signs in, LARIS never hears of it."""
+    assert env.c.get("/google.html").headers.get("cross-origin-opener-policy") == env.c.get("/").headers.get("cross-origin-opener-policy")

@@ -242,7 +242,7 @@ async def _secure_headers(request, call_next):
     h["X-Frame-Options"] = "DENY"
     if request.url.path == "/google.html":
         h["Content-Security-Policy"] = google_csp()
-        h["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"  # Firebase opens its own window from this one
+        # no Cross-Origin-Opener-Policy here: with one that differs from the app's page the browser cuts window.opener, and the result cannot reach the app
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]

@@ -1,4 +1,4 @@
-//! The look: line icons drawn by hand, avatars, menu rows, pills, cards and the one blue button.
+//! The look: line icons drawn by hand, avatars, menu rows, pills, cards and the one filled button.
 use crate::theme;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
@@ -11,20 +11,39 @@ pub fn regular(size: f32) -> egui::FontId {
     egui::FontId::proportional(size)
 }
 
+// What a colour means, never decoration. These are the light theme's values; `shade` gives the one for the current theme.
+// Each is readable (4.5 to 1 or better) as small text on the page, on a card and on its own tint.
+pub const GREEN: Color32 = Color32::from_rgb(0x14, 0x71, 0x3f);
+pub const ORANGE: Color32 = Color32::from_rgb(0x8f, 0x4a, 0x00);
+pub const RED: Color32 = Color32::from_rgb(0xb4, 0x23, 0x2f);
+pub const SLATE: Color32 = Color32::from_rgb(0x3d, 0x4a, 0x57);
+
+pub fn shade_for(t: theme::Theme, c: Color32) -> Color32 {
+    match c {
+        _ if t == theme::Theme::Light => c,
+        GREEN => Color32::from_rgb(0x5f, 0xcf, 0x8e),
+        ORANGE => Color32::from_rgb(0xf0, 0xa4, 0x4b),
+        RED => Color32::from_rgb(0xff, 0x8a, 0x8f),
+        SLATE => Color32::from_rgb(0xb9, 0xc4, 0xcf),
+        c => c,
+    }
+}
+
+pub fn shade(c: Color32) -> Color32 {
+    shade_for(theme::current(), c)
+}
+
+/// The one brand colour.
+pub fn accent() -> Color32 {
+    theme::accent(theme::current())
+}
+
 /// A soft tint of `c` over the current card colour.
-pub fn tint(ui: &egui::Ui, c: Color32) -> Color32 {
-    let base = ui.visuals().window_fill;
+pub fn tint(c: Color32) -> Color32 {
+    let (base, c) = (theme::sidebar_fill(theme::current()), shade(c));
     let m = |x: u8, y: u8| (f32::from(x) * 0.86 + f32::from(y) * 0.14) as u8;
     Color32::from_rgb(m(base.r(), c.r()), m(base.g(), c.g()), m(base.b(), c.b()))
 }
-
-pub const BLUE: Color32 = Color32::from_rgb(0x08, 0x66, 0xff);
-pub const GREEN: Color32 = Color32::from_rgb(0x1f, 0xa8, 0x55);
-pub const ORANGE: Color32 = Color32::from_rgb(0xe8, 0x7a, 0x10);
-pub const RED: Color32 = Color32::from_rgb(0xe5, 0x3e, 0x4f);
-pub const PURPLE: Color32 = Color32::from_rgb(0x8b, 0x5c, 0xf6);
-pub const TEAL: Color32 = Color32::from_rgb(0x0f, 0x9b, 0xa8);
-const HUES: [Color32; 6] = [BLUE, GREEN, ORANGE, PURPLE, TEAL, RED];
 
 /// Line icons on a 24 by 24 grid, so that nothing depends on a symbol font.
 #[derive(Clone, Copy, PartialEq)]
@@ -194,26 +213,38 @@ fn button(r: egui::Response, text: &str) -> egui::Response {
     r.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// One line of the left menu: a round icon and a name; the current one is tinted.
-pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool) -> egui::Response {
+/// One line of the left menu: an icon and a name; the current one is tinted. `open` draws the arrow of a group.
+pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool, open: Option<bool>) -> egui::Response {
     let width = ui.available_width();
-    let font = if selected { bold(15.0) } else { regular(15.0) };
-    let label = ui.painter().layout(text.to_owned(), font, ui.visuals().text_color(), width - 58.0);
-    let (rect, r) = ui.allocate_exact_size(Vec2::new(width, (label.size().y + 16.0).max(44.0)), Sense::click());
+    let font = if selected { bold(14.5) } else { regular(14.5) };
+    let label = ui.painter().layout(text.to_owned(), font, ui.visuals().text_color(), width - if open.is_some() { 66.0 } else { 46.0 });
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(width, (label.size().y + 12.0).max(36.0)), Sense::click());
     let r = button(r, text);
-    let accent = theme::accent(theme::current());
     let fill = if selected {
-        tint(ui, accent)
+        tint(accent())
     } else if r.hovered() {
         ui.visuals().widgets.inactive.weak_bg_fill
     } else {
         Color32::TRANSPARENT
     };
-    ui.painter().rect_filled(rect, 10.0, fill);
-    let (circle, ink) = if selected { (accent, Color32::WHITE) } else { (ui.visuals().widgets.inactive.weak_bg_fill, ui.visuals().text_color()) };
-    badge(ui.painter(), rect.left_center() + Vec2::new(24.0, 0.0), 16.0, icon, circle, ink);
-    ui.painter().galley(rect.left_center() + Vec2::new(50.0, -label.size().y / 2.0), label, ui.visuals().text_color());
+    ui.painter().rect_filled(rect, 8.0, fill);
+    focus_ring(ui, &r, 8.0);
+    let ink = if selected { accent() } else { ui.visuals().weak_text_color() };
+    draw(ui.painter(), Rect::from_center_size(rect.left_center() + Vec2::new(20.0, 0.0), Vec2::splat(18.0)), icon, ink);
+    ui.painter().galley(rect.left_center() + Vec2::new(40.0, -label.size().y / 2.0), label, ui.visuals().text_color());
+    if let Some(open) = open {
+        let c = rect.right_center() - Vec2::new(16.0, 0.0);
+        let p = if open { [(-4., -2.), (0., 2.), (4., -2.)] } else { [(-2., -4.), (2., 0.), (-2., 4.)] };
+        ui.painter().add(egui::Shape::line(p.iter().map(|q| c + Vec2::new(q.0, q.1)).collect(), Stroke::new(1.6, ui.visuals().weak_text_color())));
+    }
     r
+}
+
+/// The outline of a hand-drawn control reached with Tab.
+fn focus_ring(ui: &egui::Ui, r: &egui::Response, radius: f32) {
+    if r.has_focus() {
+        ui.painter().rect_stroke(r.rect, radius, Stroke::new(2.0, accent()), egui::StrokeKind::Inside);
+    }
 }
 
 /// A round icon button, as in the top bar.
@@ -236,50 +267,45 @@ pub fn search_pill(ui: &mut egui::Ui, text: &str, width: f32) -> bool {
     r.clicked()
 }
 
-/// A clickable card: coloured icon, title, one line about it.
-pub fn tile(ui: &mut egui::Ui, icon: Icon, hue: Color32, title: &str, about: &str, size: Vec2) -> bool {
-    let room = size.x - 82.0;
+/// A clickable card: icon, title, one line about it. Flat, with one colour: a page of them must stay quiet.
+pub fn tile(ui: &mut egui::Ui, icon: Icon, title: &str, about: &str, size: Vec2) -> bool {
+    let room = size.x - 68.0;
     let weak = ui.visuals().weak_text_color();
-    let head = ui.painter().layout(title.to_owned(), bold(16.0), ui.visuals().text_color(), room);
-    let body = ui.painter().layout(about.to_owned(), regular(12.5), weak, room);
+    let ink = ui.visuals().text_color();
+    let head = ui.painter().layout(title.to_owned(), bold(15.0), ink, room);
+    let body = ui.painter().layout(about.to_owned(), regular(13.0), weak, room);
     let text = head.size().y + 2.0 + body.size().y;
     let (rect, r) = ui.allocate_exact_size(Vec2::new(size.x, size.y.max(text + 24.0)), Sense::click());
     let r = button(r, title);
     if ui.is_rect_visible(rect) {
         let v = ui.visuals();
-        let line = if r.hovered() { hue } else { v.widgets.noninteractive.bg_stroke.color };
-        let lifted = if r.hovered() { rect.translate(Vec2::new(0.0, -2.0)) } else { rect };
-        let (blur, alpha) = if r.hovered() { (16, 34) } else { (8, 14) };
-        let shadow = egui::Shadow { offset: [0, 3], blur, spread: 0, color: Color32::from_black_alpha(alpha) };
-        ui.painter().add(shadow.as_shape(lifted, 14));
-        ui.painter().rect(lifted, 14.0, v.window_fill, Stroke::new(1.0, line), egui::StrokeKind::Inside);
-        badge(ui.painter(), lifted.left_center() + Vec2::new(36.0, 0.0), 22.0, icon, tint(ui, hue), hue);
-        // title and explanation centred together
-        let at = Pos2::new(lifted.left() + 70.0, lifted.center().y - text / 2.0);
+        let line = if r.hovered() { accent() } else { v.widgets.noninteractive.bg_stroke.color };
+        ui.painter().rect(rect, 10.0, v.window_fill, Stroke::new(1.0, line), egui::StrokeKind::Inside);
+        focus_ring(ui, &r, 10.0);
+        let at = Pos2::new(rect.left() + 54.0, rect.center().y - text / 2.0);
+        draw(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 28.0, rect.center().y), Vec2::splat(22.0)), icon, accent());
         let below = at + Vec2::new(0.0, head.size().y + 2.0);
-        let ink = ui.visuals().text_color();
         ui.painter().galley(at, head, ink);
         ui.painter().galley(below, body, weak);
     }
-    r.on_hover_text(about).clicked()
+    r.clicked()
 }
 
-/// A coloured circle with the initials of a name, the same colour every time.
+/// A quiet circle with the initials of a name.
 pub fn avatar(p: &egui::Painter, center: Pos2, r: f32, name: &str) {
     let initials = name.split_whitespace().filter_map(|w| w.chars().find(|c| c.is_alphanumeric())).take(2).collect::<String>().to_uppercase();
-    let hue = HUES[name.bytes().map(usize::from).sum::<usize>() % HUES.len()];
-    p.circle_filled(center, r, hue);
-    p.text(center, egui::Align2::CENTER_CENTER, initials, bold(r * 0.85), Color32::WHITE);
+    p.circle_filled(center, r, tint(accent()));
+    p.text(center, egui::Align2::CENTER_CENTER, initials, bold(r * 0.8), accent());
 }
 
 /// Colour of a status word as the server sends it.
 pub fn status_hue(raw: &str) -> Color32 {
-    match raw {
-        "approved" | "done" | "paid" | "accepted" | "active" | "sent" | "delivered" | "won" | "ok" => GREEN,
-        "draft" | "todo" | "parsed" | "new" | "waiting" | "pending" => ORANGE,
+    shade(match raw {
+        "approved" | "done" | "paid" | "accepted" | "active" | "delivered" | "won" | "ok" => GREEN,
+        "waiting" | "pending" | "due" | "reviewed" => ORANGE,
         "overdue" | "rejected" | "failed" | "lost" | "cancelled" | "expired" => RED,
-        _ => BLUE,
-    }
+        _ => SLATE,
+    })
 }
 
 /// Rounded box around a block of content.
@@ -293,10 +319,10 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         .inner
 }
 
-/// The one blue button of a screen or form.
+/// The one filled button of a screen or form.
 pub fn primary(text: &str) -> egui::Button<'static> {
-    egui::Button::new(egui::RichText::new(text).font(bold(15.5)).color(Color32::WHITE))
-        .fill(theme::accent(theme::current()))
+    egui::Button::new(egui::RichText::new(text).font(bold(15.0)).color(theme::on_accent(theme::current())))
+        .fill(accent())
         .stroke(Stroke::NONE)
         .min_size(Vec2::new(110.0, 38.0))
 }
@@ -305,8 +331,7 @@ pub fn primary(text: &str) -> egui::Button<'static> {
 pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>, id: &str) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
-        let blue = theme::accent(theme::current());
-        badge(ui.painter(), rect.center(), 24.0, icon, tint(ui, blue), blue);
+        badge(ui.painter(), rect.center(), 24.0, icon, tint(accent()), accent());
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.heading(title);
@@ -336,7 +361,7 @@ pub fn empty(ui: &mut egui::Ui, icon: Icon, title: &str, about: &str) {
 
 /// A coloured strip for something the person should know.
 pub fn banner(ui: &mut egui::Ui, hue: Color32, text: &str) {
-    let fill = tint(ui, hue);
+    let (fill, hue) = (tint(hue), shade(hue));
     egui::Frame::new().fill(fill).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
@@ -407,7 +432,7 @@ pub fn stat(ui: &mut egui::Ui, name: &str, figure: &str) {
 
 /// A small coloured tag inside a layout.
 pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) {
-    let fill = tint(ui, hue);
+    let (fill, hue) = (tint(hue), shade(hue));
     egui::Frame::new().fill(fill).corner_radius(11).inner_margin(egui::Margin::symmetric(9, 2)).show(ui, |ui| {
         ui.label(egui::RichText::new(text).font(bold(12.5)).color(hue));
     });
@@ -430,4 +455,36 @@ pub fn stats(ui: &mut egui::Ui, all: &[(String, String)]) {
     let (notes, figures): (Vec<_>, Vec<_>) = all.iter().partition(|x| x.1.chars().count() > 18);
     rows(ui, &figures, 180.0, |ui, x| stat(ui, &x.0, &x.1));
     notes.iter().for_each(|x| stat(ui, &x.0, &x.1));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        let l = |c: Color32| {
+            let f = |v: u8| {
+                let v = f32::from(v) / 255.0;
+                if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+        };
+        let (a, b) = (l(a), l(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// WCAG AA for small text: tags on their tint, coloured words on a card, and the words on the filled button.
+    #[test]
+    fn coloured_text_is_readable_in_every_theme() {
+        for t in theme::ALL {
+            let card = theme::sidebar_fill(t);
+            assert!(contrast(theme::on_accent(t), theme::accent(t)) >= 4.5, "{t:?} button");
+            for c in [GREEN, ORANGE, RED, SLATE, theme::accent(t)] {
+                let c = shade_for(t, c);
+                let m = |x: u8, y: u8| (f32::from(x) * 0.86 + f32::from(y) * 0.14) as u8;
+                let soft = Color32::from_rgb(m(card.r(), c.r()), m(card.g(), c.g()), m(card.b(), c.b()));
+                assert!(contrast(c, card) >= 4.5 && contrast(c, soft) >= 4.5, "{t:?} {c:?}");
+            }
+        }
+    }
 }

@@ -70,8 +70,8 @@ pub fn set(ctx: &egui::Context, theme: Theme) {
 fn palette(t: Theme) -> (Color32, Color32, Color32, Color32, Color32, Color32) {
     let c = |r, g, b| Color32::from_rgb(r, g, b);
     match t {
-        Theme::Dark => (c(0x18, 0x19, 0x1a), c(0x24, 0x25, 0x26), c(0xe4, 0xe6, 0xeb), c(0x2d, 0x88, 0xff), c(0x26, 0x37, 0x50), c(0x3a, 0x3b, 0x3c)),
-        Theme::Light => (c(0xf5, 0xf6, 0xf8), c(0xff, 0xff, 0xff), c(0x10, 0x11, 0x14), c(0x08, 0x66, 0xff), c(0xdc, 0xea, 0xff), c(0xe4, 0xe6, 0xeb)),
+        Theme::Dark => (c(0x18, 0x19, 0x1a), c(0x24, 0x25, 0x26), c(0xe4, 0xe6, 0xeb), c(0x4f, 0xc7, 0x93), c(0x1f, 0x3b, 0x2f), c(0x3a, 0x3b, 0x3c)),
+        Theme::Light => (c(0xf5, 0xf6, 0xf8), c(0xff, 0xff, 0xff), c(0x10, 0x11, 0x14), c(0x0b, 0x6b, 0x4a), c(0xda, 0xec, 0xe4), c(0xe4, 0xe6, 0xeb)),
         Theme::Contrast => (c(0, 0, 0), c(0, 0, 0), c(0xff, 0xff, 0xff), c(0x6f, 0xc3, 0xdf), c(0x1b, 0x3a, 0x57), c(0x6f, 0xc3, 0xdf)),
     }
 }
@@ -91,6 +91,11 @@ pub fn accent(t: Theme) -> Color32 {
     palette(t).3
 }
 
+/// Text on top of the accent: the accent is dark in the light theme and light in the other two.
+pub fn on_accent(t: Theme) -> Color32 {
+    if t == Theme::Light { Color32::WHITE } else { Color32::from_rgb(0x08, 0x13, 0x0e) }
+}
+
 pub fn apply(ctx: &egui::Context, t: Theme) {
     let (page, side, text, accent, select, border) = palette(t);
     let c = |r, g, b| Color32::from_rgb(r, g, b);
@@ -107,6 +112,8 @@ pub fn apply(ctx: &egui::Context, t: Theme) {
     v.override_text_color = Some(text);
     v.weak_text_color = Some(if t == Theme::Light { c(0x65, 0x67, 0x6b) } else { c(0xb0, 0xb3, 0xb8) });
     v.hyperlink_color = accent;
+    v.error_fg_color = crate::style::shade_for(t, crate::style::RED);
+    v.warn_fg_color = crate::style::shade_for(t, crate::style::ORANGE);
     v.selection.bg_fill = select;
     v.selection.stroke = egui::Stroke::new(1.0, accent);
     v.window_corner_radius = egui::CornerRadius::same(16);

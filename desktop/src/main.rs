@@ -717,7 +717,7 @@ impl Session {
                         Entry::Go(id) => style::icon_for(id),
                         _ => style::Icon::Gear,
                     };
-                    if style::nav(ui, icon, label, n == p.sel).clicked() {
+                    if style::nav(ui, icon, label, n == p.sel, None).clicked() {
                         p.sel = n;
                         chosen = Some(*i);
                     }
@@ -882,12 +882,12 @@ impl Session {
         let on_screen = !self.hub && self.doc.is_none();
         let mut hub = false;
         egui::Panel::bottom("menu-foot").frame(egui::Frame::NONE).show(ui, |ui| {
-            hub = style::nav(ui, style::Icon::Gear, t(("Settings", "Tetapan")), self.hub || hub::listed(current.id)).clicked();
+            hub = style::nav(ui, style::Icon::Gear, t(("Settings", "Tetapan")), self.hub || hub::listed(current.id), None).clicked();
         });
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let mut item = |ui: &mut egui::Ui, s: &'static Screen| {
-                let r = style::nav(ui, style::icon_for(s.id), t(s.title), on_screen && current.id == s.id);
+                let r = style::nav(ui, style::icon_for(s.id), t(s.title), on_screen && current.id == s.id, None);
                 if r.clicked() {
                     events.push(Ev::Go(s.id));
                 }
@@ -1330,12 +1330,12 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                         ui.horizontal_wrapped(|ui| {
                             let late = r["overdue"] == true;
                             let due = format!("{}: {}", i18n::label("due_on"), view::show("due_on", &r["due_on"]));
-                            style::chip(ui, &due, if late { style::RED } else { style::BLUE });
+                            style::chip(ui, &due, if late { style::RED } else { style::SLATE });
                             if r["priority"] == "high" {
                                 style::chip(ui, i18n::status("high").unwrap_or("High"), style::ORANGE);
                             }
                             if let Some(who) = r["assignee"]["name"].as_str() {
-                                style::chip(ui, who, style::PURPLE);
+                                style::chip(ui, who, style::SLATE);
                             }
                         });
                     });
@@ -1368,12 +1368,11 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
     ui.label(egui::RichText::new(format!("{}, {name}", t(("Hello", "Hai")))).font(style::bold(30.0)));
     ui.label(egui::RichText::new(t(("What do you want to do?", "Apa yang anda mahu buat?"))).color(ui.visuals().weak_text_color()));
     ui.add_space(6.0);
-    let hues = [style::BLUE, style::PURPLE, style::ORANGE, style::GREEN, style::TEAL, style::RED];
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(14.0, 14.0);
-        for ((id, title, about), hue) in TASKS.iter().zip(hues) {
+        for (id, title, about) in TASKS {
             let Some(s) = visible(me).find(|s| s.id == *id) else { continue };
-            if style::tile(ui, style::icon_for(id), hue, t(*title), t(*about), egui::vec2(284.0, 92.0)) {
+            if style::tile(ui, style::icon_for(id), t(*title), t(*about), egui::vec2(284.0, 92.0)) {
                 events.push(Ev::Go(s.id));
             }
         }
@@ -1400,8 +1399,7 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(14.0, 14.0);
         for (n, title, go) in due {
-            let hue = if *go == "jobs" { style::RED } else { style::ORANGE };
-            if style::tile(ui, style::icon_for(go), hue, &format!("{n}  {}", t(*title)), t(("Open the list", "Buka senarai")), egui::vec2(284.0, 72.0)) {
+            if style::tile(ui, style::icon_for(go), &format!("{n}  {}", t(*title)), t(("Open the list", "Buka senarai")), egui::vec2(284.0, 72.0)) {
                 events.push(Ev::Go(go));
             }
         }
@@ -1695,7 +1693,7 @@ impl App {
         let ago = if mins == 0 { t(("just now", "sebentar tadi")).to_string() } else { format!("{mins} {}", t(("min ago", "min lalu"))) };
         egui::Panel::top("outage").frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 6))).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(format!("{head} ({} {ago})", t(("since", "sejak")))).color(style::ORANGE).strong());
+                ui.label(egui::RichText::new(format!("{head} ({} {ago})", t(("since", "sejak")))).color(style::shade(style::ORANGE)).strong());
                 if ui.button(t(("Try again", "Cuba lagi"))).clicked() {
                     api::ask_retry();
                 }
@@ -2174,7 +2172,7 @@ impl eframe::App for App {
                         ui.add(l);
                     }
                     ui.add_space(14.0);
-                    ui.add(egui::Spinner::new().size(32.0).color(style::BLUE));
+                    ui.add(egui::Spinner::new().size(32.0).color(style::accent()));
                     ui.label(t(("Signing you in...", "Sedang log masuk...")));
                 });
             });
@@ -2478,6 +2476,9 @@ mod tests {
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
         for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+            if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
+                continue;
+            }
             let ctx_me = me.clone();
             let client = client.clone();
             let mut app: Option<(App, bool)> = None;
@@ -2489,7 +2490,7 @@ mod tests {
                     let mut a = App::new(&ctx);
                     i18n::set_code(&std::env::var("LARIS_SHOT_LANG").unwrap_or_else(|_| "en".into()));
                     theme::set_compact(&ctx, false);
-                    theme::set(&ctx, theme::Theme::Light);
+                    theme::set(&ctx, theme::Theme::from_key(&std::env::var("LARIS_SHOT_THEME").unwrap_or_default()));
                     ctx.set_zoom_factor(1.0);
                     if name == "approval" {
                         a.login.approval = Some(Approval { challenge: "c".into(), secret: "s".into(), number: 47, next: std::time::Instant::now() + std::time::Duration::from_secs(3600), check: Load::default() });

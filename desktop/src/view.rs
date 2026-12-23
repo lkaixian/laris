@@ -478,7 +478,7 @@ pub fn table(
                 }
                 if selected.is_some_and(|s| same(s, row)) {
                     let accent = crate::theme::accent(crate::theme::current());
-                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(ui, accent));
+                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(accent));
                 } else if r.hovered() {
                     ui.painter().rect_filled(rect, 10.0, ui.visuals().faint_bg_color);
                 } else {
@@ -495,7 +495,7 @@ pub fn table(
                     let top = y - g.size().y / 2.0;
                     if pill {
                         let back = egui::Rect::from_min_size(egui::pos2(at, top - 4.0), g.size() + egui::vec2(18.0, 8.0));
-                        ui.painter().rect_filled(back, 11.0, crate::style::tint(ui, color));
+                        ui.painter().rect_filled(back, 11.0, crate::style::tint(color));
                         at += 9.0;
                     }
                     ui.painter().galley(egui::pos2(at, top), g, color);
@@ -639,7 +639,7 @@ pub fn loaded(ui: &mut egui::Ui, load: &Load<Value>, add: impl FnOnce(&mut egui:
                 ui.set_width(ui.available_width());
                 ui.vertical_centered(|ui| {
                     ui.add_space(24.0);
-                    ui.add(egui::Spinner::new().size(32.0).color(crate::style::BLUE));
+                    ui.add(egui::Spinner::new().size(32.0).color(crate::style::accent()));
                     ui.weak(t(("Loading...", "Memuatkan...")));
                     ui.add_space(24.0);
                 });

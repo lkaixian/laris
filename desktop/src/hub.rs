@@ -26,8 +26,7 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
     let q = search.trim().to_lowercase();
     let hit = |title: &str, about: &str| q.is_empty() || title.to_lowercase().contains(&q) || about.to_lowercase().contains(&q);
     egui::ScrollArea::vertical().id_salt("hub").auto_shrink(false).show(ui, |ui| {
-        let hues = [style::BLUE, style::GREEN, style::PURPLE, style::ORANGE, style::TEAL, style::RED, style::BLUE];
-        for ((heading, ids), hue) in SECTIONS.iter().zip(hues) {
+        for (heading, ids) in SECTIONS {
             let cards: Vec<_> = ids
                 .iter()
                 .filter_map(|id| visible(me).find(|s| s.id == *id))
@@ -41,7 +40,7 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
             ui.label(egui::RichText::new(t(*heading)).font(style::bold(17.0)));
             ui.horizontal_wrapped(|ui| {
                 for (id, title, about) in cards {
-                    if style::tile(ui, style::icon_for(id), hue, title, about, CARD) {
+                    if style::tile(ui, style::icon_for(id), title, about, CARD) {
                         go = Some(id);
                     }
                 }
@@ -51,7 +50,7 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
         if hit(device.0, device.1) {
             ui.add_space(14.0);
             ui.label(egui::RichText::new(t(("This computer", "Komputer ini"))).font(style::bold(17.0)));
-            if style::tile(ui, style::Icon::Gear, style::TEAL, device.0, device.1, CARD) {
+            if style::tile(ui, style::Icon::Gear, device.0, device.1, CARD) {
                 cmd = Some(Cmd::Device);
             }
         }

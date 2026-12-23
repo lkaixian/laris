@@ -66,10 +66,10 @@ fn bubble(ui: &mut egui::Ui, fill: Color32, add: impl FnOnce(&mut egui::Ui)) {
 /// What the person said: on the right, only as wide as the words.
 fn mine(ui: &mut egui::Ui, text: &str) {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let words = ui.painter().layout(text.to_string(), font, Color32::WHITE, (ui.available_width() * 0.75).min(560.0));
+    let words = ui.painter().layout(text.to_string(), font, crate::theme::on_accent(crate::theme::current()), (ui.available_width() * 0.75).min(560.0));
     ui.horizontal(|ui| {
         ui.add_space((ui.available_width() - words.size().x - 36.0).max(0.0));
-        egui::Frame::new().fill(style::BLUE).corner_radius(16).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+        egui::Frame::new().fill(style::accent()).corner_radius(16).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
             ui.add(egui::Label::new(words));
         });
     });
@@ -121,10 +121,10 @@ impl Chat {
             for turn in &self.turns {
                 match turn {
                     Turn::Me(text) => mine(ui, text),
-                    Turn::Note(text) => bubble(ui, style::tint(ui, style::GREEN), |ui| {
+                    Turn::Note(text) => bubble(ui, style::tint(style::GREEN), |ui| {
                         ui.label(text);
                     }),
-                    Turn::Problem(text) => bubble(ui, style::tint(ui, style::RED), |ui| {
+                    Turn::Problem(text) => bubble(ui, style::tint(style::RED), |ui| {
                         ui.add(egui::Label::new(text).wrap());
                     }),
                     Turn::Bot(a) => bubble(ui, grey, |ui| {

@@ -232,7 +232,7 @@ pub fn show(ctx: &egui::Context) {
 fn card(ui: &mut egui::Ui, id: u64, kind: Kind, text: &str) -> (bool, bool) {
     let (hue, title) = match kind {
         Kind::Success => (style::GREEN, t(("Done", "Selesai"))),
-        Kind::Info => (style::BLUE, t(("For your information", "Makluman"))),
+        Kind::Info => (style::SLATE, t(("For your information", "Makluman"))),
         Kind::Warning => (style::ORANGE, t(("Please note", "Sila ambil perhatian"))),
         Kind::Error => (style::RED, t(("Something went wrong", "Ada masalah"))),
     };
@@ -248,7 +248,7 @@ fn card(ui: &mut egui::Ui, id: u64, kind: Kind, text: &str) -> (bool, bool) {
             ui.set_width(334.0);
             ui.horizontal_top(|ui| {
                 let (mark, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                ui.painter().circle_filled(mark.center() + Vec2::new(0.0, 6.0), 5.0, hue);
+                ui.painter().circle_filled(mark.center() + Vec2::new(0.0, 6.0), 5.0, style::shade(hue));
                 ui.vertical(|ui| {
                     ui.set_width(270.0);
                     ui.label(egui::RichText::new(title).font(style::bold(14.5)));

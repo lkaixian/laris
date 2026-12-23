@@ -107,7 +107,7 @@ pub fn show(ui: &mut egui::Ui, v: &Value) {
         let c = &v["contract"];
         if let (Some(name), Some(price)) = (c["name"].as_str(), number(&c["price_per_base"])) {
             let with = c["supplier_name"].as_str().unwrap_or("");
-            facts.push((style::BLUE, format!("{} \"{name}\" {} {with}: {} {} {}", t(("Your contract", "Kontrak anda")), t(("with", "dengan")), rm(price), t(("per", "setiap")), unit(uom))));
+            facts.push((style::SLATE, format!("{} \"{name}\" {} {with}: {} {} {}", t(("Your contract", "Kontrak anda")), t(("with", "dengan")), rm(price), t(("per", "setiap")), unit(uom))));
             if c["insight"]["market_cheaper"] == true {
                 facts.push((style::ORANGE, t(("Buying outside the contract is cheaper right now. Worth raising at the next review.", "Membeli di luar kontrak lebih murah sekarang. Patut dibincangkan pada semakan seterusnya.")).into()));
             }

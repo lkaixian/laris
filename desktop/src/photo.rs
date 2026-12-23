@@ -21,7 +21,7 @@ pub fn pick() -> Option<Result<String, ()>> {
     Some(small_enough.then(|| std::fs::read(&path).ok()).flatten().and_then(|b| shrink(&b)).ok_or(()))
 }
 
-fn bytes_of(data_url: &str) -> Option<Vec<u8>> {
+pub fn bytes_of(data_url: &str) -> Option<Vec<u8>> {
     let text = data_url.split_once(";base64,")?.1.trim_end_matches('=');
     let (mut out, mut bits, mut n) = (Vec::with_capacity(text.len() * 3 / 4), 0u32, 0);
     for c in text.bytes() {

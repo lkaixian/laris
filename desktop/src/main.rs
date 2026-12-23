@@ -19,6 +19,7 @@ mod pins;
 mod screens;
 mod settings;
 mod shop;
+mod shopview;
 mod status;
 mod status_words;
 mod theme;
@@ -95,6 +96,14 @@ fn add_system_fonts(ctx: &egui::Context) {
                 fonts.families.entry(family).or_default().push(n.clone());
             }
         }
+    }
+    // the "Classic" lettering of the shop page's preview; without Georgia it looks like the rest
+    for (family, file, base) in [("serif", "georgia.ttf", Proportional), ("serif-bold", "georgiab.ttf", Name("bold".into()))] {
+        let mut names = fonts.families.get(&base).cloned().unwrap_or_default();
+        if let Some(n) = load(&mut fonts, win.join(file)) {
+            names.insert(0, n);
+        }
+        fonts.families.insert(Name(family.into()), names);
     }
     ctx.set_fonts(fonts);
 }
@@ -1085,15 +1094,17 @@ impl Session {
             }
             return;
         }
+        if s.id == "shop" {
+            // two panes that scroll on their own
+            view::loaded(ui, &self.page.list, |ui, v| self.shop.show(ui, &self.client, v));
+            return;
+        }
         let mut picked = None;
         let mut check_now = false;
         let mut hide_gone = false;
-        let mut reread = false;
         egui::ScrollArea::vertical().id_salt(s.id).auto_shrink(false).show(ui, |ui| {
             view::loaded(ui, &self.page.list, |ui, v| {
-                if s.id == "shop" {
-                    reread = self.shop.show(ui, &self.client, v);
-                } else if s.id == "status" {
+                if s.id == "status" {
                     check_now = status::page(ui, v);
                 } else if s.id == "home" {
                     home(ui, v, &self.me, events);
@@ -1158,9 +1169,6 @@ impl Session {
         });
         if hide_gone && self.page.selected.as_ref().is_some_and(|r| r.row["revoked"] == true) {
             self.page.selected = None;
-        }
-        if reread {
-            self.page.reload(&ui.ctx().clone(), &self.client);
         }
         if check_now {
             // only on request: this is when the server calls the outside services
@@ -1516,6 +1524,8 @@ struct App {
     /// Every signed-in account; `active` is the one on screen. Switching needs no password.
     /// Kept sign-ins still waiting for the server.
     restoring: Vec<(remember::Saved, Load<(Client, Value)>)>,
+    /// When closing the window was held back because of unsaved work.
+    close_asked: Option<std::time::Instant>,
     sessions: Vec<Box<Session>>,
     active: usize,
     /// Signing in to another account or business while the others stay open.
@@ -1565,6 +1575,7 @@ impl App {
             key_note: String::new(),
             login: Login::default(),
             restoring: Vec::new(),
+            close_asked: None,
             sessions: Vec::new(),
             active: 0,
             adding: false,
@@ -2222,6 +2233,12 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.update.poll(); // a failed check shows nothing
+        let asked = |at: std::time::Instant| at.elapsed().as_secs() < 30;
+        if ui.input(|i| i.viewport().close_requested()) && !self.close_asked.is_some_and(asked) && self.sessions.iter().any(|s| s.shop.unsaved()) {
+            self.close_asked = Some(std::time::Instant::now());
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            toast::push(toast::Kind::Warning, t(("Your online shop has changes that are not saved. Save them, or close the window again to leave without them.", "Kedai dalam talian anda ada perubahan yang belum disimpan. Simpan dahulu, atau tutup tetingkap sekali lagi untuk keluar tanpanya.")));
+        }
         if pins::take_changed() {
             save_prefs(ui.ctx(), &self.server, self.sidebar);
         }
@@ -2357,7 +2374,7 @@ mod tests {
     fn every_screen_and_form_draws() {
         let ctx = egui::Context::default();
         add_system_fonts(&ctx);
-        let mut client = Client::new("http://127.0.0.1:9".into());
+        let mut client = Client::new(std::env::var("LARIS_SHOT_SERVER").unwrap_or_else(|_| "http://127.0.0.1:9".into()));
         client.set_token("test");
         let perms: Vec<&str> = SCREENS
             .iter()
@@ -2567,7 +2584,7 @@ mod tests {
     fn shots() {
         let dir = std::path::PathBuf::from(std::env::var("LARIS_SHOTS").unwrap_or_else(|_| "target/shots".into()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut client = Client::new("http://127.0.0.1:9".into());
+        let mut client = Client::new(std::env::var("LARIS_SHOT_SERVER").unwrap_or_else(|_| "http://127.0.0.1:9".into()));
         client.set_token("test");
         let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).chain(["record_payments", "issue_delivery", "export_documents"]).collect();
         let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}});
@@ -2687,8 +2704,17 @@ mod tests {
                             }
                             "shop" => {
                                 s.go(&ctx, "shop");
-                                s.page.list = ready(json!({"enabled": true, "path": "/#/shop/kedai-maju", "slug": "kedai-maju", "items": 3, "banner": null, "categories": ["Signs"],
-                                    "page": {"show_logo": true, "colors": null, "blocks": [{"type": "heading", "text": "Signs made in Johor"}, {"type": "products", "title": "Our work", "category": null}]}}));
+                                // the live answer of a test server when there is one: LARIS_SHOT_SHOP=file
+                                let v = match std::env::var("LARIS_SHOT_SHOP") {
+                                    Ok(file) => serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap(),
+                                    Err(_) => json!({"enabled": true, "path": "/#/shop/kedai-maju", "slug": "kedai-maju", "items": 3, "banner": null, "categories": ["Signs"],
+                                        "page": {"show_logo": true, "colors": null, "blocks": [{"type": "heading", "text": "Signs made in Johor"}, {"type": "products", "title": "Our work", "category": null}]}}),
+                                };
+                                s.page.list = ready(v);
+                                if let Ok(how) = std::env::var("LARIS_SHOT_SHOP_VIEW") {
+                                    let mut how = how.split(',');
+                                    s.shop.demo(how.next().unwrap(), how.next().and_then(|n| n.parse().ok()), how.next().is_some());
+                                }
                             }
                             "chat" => {
                                 s.go(&ctx, "assistant");
@@ -2752,6 +2778,10 @@ mod tests {
                 eframe::App::ui(a, ui, &mut eframe::Frame::_new_kittest());
             });
             h.run_steps(4);
+            for _ in 0..if std::env::var_os("LARIS_SHOT_SERVER").is_some() { 25 } else { 0 } {
+                std::thread::sleep(std::time::Duration::from_millis(80)); // pictures come from the test server
+                h.run_steps(1);
+            }
             h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
         }
         // the installer window has its own size

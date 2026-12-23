@@ -1083,7 +1083,7 @@ pub static SCREENS: &[Screen] = &[
         ],
         ..SCREEN
     },
-    Screen { id: "shop", group: 5, title: ("Online shop", "Kedai dalam talian"), perm: "owner", get: "/api/shop", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/shop", "enabled:bool").edit()], ..SCREEN },
+    Screen { id: "shop", group: 5, title: ("Online shop", "Kedai dalam talian"), perm: "owner", get: "/api/shop", rows: ".", ..SCREEN },
     Screen { id: "review", group: 5, title: ("Review requests", "Permintaan ulasan"), perm: "owner", get: "/api/settings/review-request", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/review-request", "enabled:bool url").edit()], ..SCREEN },
     Screen { id: "loyalty", group: 5, title: ("Loyalty points", "Mata kesetiaan"), perm: "owner", get: "/api/settings/loyalty", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/loyalty", "enabled:bool points_per_rm rm_per_point min_redeem").edit()], ..SCREEN },
     Screen { id: "duitnow", group: 5, title: ("DuitNow QR", "QR DuitNow"), perm: "owner", get: "/api/settings/duitnow", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/duitnow", "proxy_type* proxy_value* city mcc").edit()], ..SCREEN },

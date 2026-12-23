@@ -104,7 +104,7 @@ pub fn hint(id: &str) -> Option<&'static str> {
         "bot" => ("What the bot says to customers.", "Apa yang bot kata kepada pelanggan."),
         "web-form" => ("An enquiry form for your website.", "Borang pertanyaan untuk laman web anda."),
         "booking" => ("Let customers book a time.", "Pelanggan tempah masa."),
-        "shop" => ("A simple online shop page.", "Halaman kedai dalam talian ringkas."),
+        "shop" => ("Design the page your customers see.", "Reka halaman yang dilihat pelanggan anda."),
         "auto-followups" => ("Remind quiet customers automatically.", "Ingatkan pelanggan secara automatik."),
         "briefing" => ("A summary sent to you each morning.", "Ringkasan dihantar setiap pagi."),
         "review" => ("Ask happy customers for a review.", "Minta ulasan daripada pelanggan."),

@@ -505,6 +505,7 @@ fn whats_new(ui: &mut egui::Ui) {
     ui.weak(format!("{} {VERSION} (Beta)", t(("Version", "Versi"))));
     let groups: [(i18n::L, &[i18n::L]); 2] = [
         (("New", "Baharu"), &[
+            ("Online shop: ready-made looks, new sections, and your page beside you while you change it", "Kedai dalam talian: rupa sedia ada, bahagian baharu, dan halaman anda di sebelah semasa mengubahnya"),
             ("Chinese (simplified), beside English and Malay", "Bahasa Cina (ringkas), selain Inggeris dan Melayu"),
             ("Lock screen after 5, 15 or 30 minutes away. You stay signed in", "Skrin kunci selepas 5, 15 atau 30 minit. Anda kekal log masuk"),
             ("Two-step sign-in: an authenticator app, an e-mailed code, or a tap on your paired phone", "Log masuk dua langkah: aplikasi pengesah, kod e-mel, atau ketikan pada telefon yang dipasangkan"),

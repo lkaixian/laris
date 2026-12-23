@@ -323,7 +323,7 @@ def test_download_page_shows_one_button_for_the_visitors_system(env, tmp_path, m
         assert r.status_code == 200 and "User-Agent" in r.headers["vary"] and r.text.count('class="get"') == 1  # one main button
         return r.text.split('id="builds"')
     top, bottom = page("windows")
-    assert 'class="get" href="/download/files/LARIS-Setup.exe">Download for Windows<' in top and "laris-desktop.exe" not in top
+    assert 'class="get" href="/download/files/LARIS-Setup.exe?v=abababababab">Download for Windows<' in top and "laris-desktop.exe" not in top
     assert all(x in bottom for x in ("LARIS-Setup.exe", "laris-desktop.exe", "linux-x86_64.tar.gz", "Not available yet", "SHA256SUMS.txt")) and ".zip" not in bottom
     assert "linux-x86_64.tar.gz" in page("linux")[0] and "Use LARIS in your browser" in page("phone")[0] and "See all builds" in page("other")[0]
     top, _ = page("mac")

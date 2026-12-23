@@ -138,7 +138,8 @@ def _files(rels) -> tuple[dict | None, list]:
     """(release, its files as {name, size, url}): from this server when it has them, else from GitHub (only github.com addresses)."""
     m = manifest() if rels is None else None
     if m and m.get("files"):
-        return m, [{"name": f["name"], "size": f["size"], "url": f"/download/files/{f['name']}"} for f in m["files"]]
+        # the file names never change, and Cloudflare and browsers keep a copy for hours: the hash gives every build its own address
+        return m, [{"name": f["name"], "size": f["size"], "url": f"/download/files/{f['name']}?v={f.get('sha256', '')[:12]}"} for f in m["files"]]
     r = latest(releases() if rels is None else rels)
     if not r:
         return None, []

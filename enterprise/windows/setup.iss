@@ -14,7 +14,8 @@
 #endif
 ; through conhost: with Windows Terminal as the default terminal, a hidden PowerShell would leave an empty window in the taskbar
 #define Host "{sys}\conhost.exe"
-#define Open "{sys}\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\open.ps1"""
+; single quotes, so the doubled ones reach [Icons] and [Run] still doubled
+#define Open '{sys}\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\open.ps1""'
 
 [Setup]
 AppId={{2F6C1E0A-6E0D-4D3C-8F55-0C7A9B1E4D72}

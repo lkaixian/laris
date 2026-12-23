@@ -66,3 +66,19 @@ def test_bad_weights_refused():
     for w in ({"price": -1}, {"price": 0, "speed": 0, "reliability": 0}, {"price": 101}):
         with pytest.raises(ValueError):
             sr.rank([Q("a", 1, 1)], w)
+
+
+def test_the_two_directory_views_only_change_the_order():
+    from src.shipping_rank import order_companies
+    co = lambda name, verified=False, on_time=None, rating=None, n=0: {  # noqa: E731
+        "name": name, "licences_verified_on": "2026-01-01" if verified else None, "referral_fee": True,
+        "stats": None if on_time is None and rating is None else {"on_time_pct": on_time, "rating_avg": rating, "rating_n": n}}
+    rows = [co("Zed Freight"), co("Alpha Cargo", on_time=70), co("Bravo Lines", verified=True, on_time=60, rating=4.9, n=9),
+            co("Cargo Co", verified=True, on_time=95, rating=3.1, n=40), co("Delta Air", verified=True), co("Echo Sea", on_time=99, rating=5.0, n=6)]
+    names = lambda v: [c["name"] for c in order_companies(rows, v)]  # noqa: E731
+    assert names("recommended") == ["Cargo Co", "Bravo Lines", "Delta Air", "Echo Sea", "Alpha Cargo", "Zed Freight"]
+    assert names("community") == ["Echo Sea", "Bravo Lines", "Cargo Co", "Alpha Cargo", "Delta Air", "Zed Freight"]
+    assert sorted(names("recommended")) == sorted(names("community")) == sorted(c["name"] for c in rows), "nobody is hidden"
+    assert order_companies(rows, "recommended") == order_companies(list(reversed(rows)), "recommended"), "the order does not depend on input order"
+    with pytest.raises(ValueError):
+        order_companies(rows, "paid")

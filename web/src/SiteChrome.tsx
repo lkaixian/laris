@@ -46,6 +46,7 @@ export const SITE_NAV: NavItem[] = [
   { id: 'pricing', label: C.pricing, href: '#/pricing' },
   { id: 'status', label: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }, href: '/status' },
   { id: 'download', label: { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }, href: '/download' },
+  { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
   { id: 'privacy', label: { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }, href: '/privacy' },
 ]
 
@@ -87,6 +88,7 @@ const FOOT: [string, Text][] = [
   ['#/pricing', C.pricing],
   ['/status', C.status],
   ['/download', { en: 'Download', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }],
+  ['#/support', { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }],
   ['/privacy', { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }],
   ['/terms', { en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' }],
   ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }],

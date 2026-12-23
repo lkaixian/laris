@@ -105,7 +105,7 @@ pub fn install(p: &Places, from: &Path, desktop: bool) -> Result<(), String> {
     let path = exe.display().to_string();
     for (name, data) in [
         ("DisplayName", "LARIS desktop".to_string()),
-        ("DisplayVersion", env!("CARGO_PKG_VERSION").to_string()),
+        ("DisplayVersion", crate::VERSION.to_string()),
         ("Publisher", "SPARK SURGE".to_string()),
         ("InstallLocation", p.dir.display().to_string()),
         ("DisplayIcon", path.clone()),
@@ -172,7 +172,7 @@ impl Wizard {
         let installing = self.mode == Mode::Install;
         let title = if installing { t(("Install LARIS", "Pasang LARIS")) } else { t(("Uninstall LARIS", "Nyahpasang LARIS")) };
         ui.label(egui::RichText::new(title).font(style::bold(28.0)));
-        ui.weak(format!("{} {} (Beta)", t(("Version", "Versi")), env!("CARGO_PKG_VERSION")));
+        ui.weak(format!("{} {}", t(("Version", "Versi")), crate::VERSION));
         ui.add_space(16.0);
         let Some(places) = Places::real().filter(|_| cfg!(windows)) else {
             ui.label(t(("The installer is for Windows. On Linux, unpack the archive and run it.", "Pemasang ini untuk Windows. Di Linux, buka arkib dan jalankan.")));

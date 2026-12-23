@@ -24,6 +24,8 @@ const S = {
   dark: { en: 'Dark theme', ms: 'Tema gelap', zh: '深色主题', ta: 'இருண்ட தீம்' },
   ages: { en: 'Age colours', ms: 'Warna umur', zh: '时长颜色', ta: 'வயது நிறங்கள்' },
   offline: { en: 'You are offline. Changes cannot be saved until you reconnect.', ms: 'Anda di luar talian. Perubahan tidak dapat disimpan sehingga anda bersambung semula.', zh: '您已离线。重新连接后才能保存更改。', ta: 'நீங்கள் ஆஃப்லைனில் உள்ளீர்கள். மீண்டும் இணைக்கும் வரை மாற்றங்களைச் சேமிக்க முடியாது.' },
+  down: { en: 'Cannot reach LARIS. Check your internet connection. If other websites work, the server may be restarting: try again in a minute. Your data is safe.', ms: 'Tidak dapat sambung ke LARIS. Semak sambungan internet anda. Jika laman lain berfungsi, pelayan mungkin sedang dimulakan semula: cuba lagi sebentar lagi. Data anda selamat.', zh: '无法连接到 LARIS。请检查网络连接。如果其他网站可以打开，可能是服务器正在重启：请一分钟后再试。您的数据是安全的。', ta: 'LARIS ஐ அடைய முடியவில்லை. உங்கள் இணைய இணைப்பைச் சரிபார்க்கவும். மற்ற இணையதளங்கள் வேலை செய்தால், சேவையகம் மறுதொடக்கம் ஆகிக்கொண்டிருக்கலாம்: ஒரு நிமிடம் கழித்து மீண்டும் முயலவும். உங்கள் தரவு பாதுகாப்பாக உள்ளது.' },
+  retryDown: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயல்' },
   back: { en: 'Back online', ms: 'Kembali dalam talian', zh: '已重新联网', ta: 'மீண்டும் ஆன்லைனில்' },
 } satisfies Record<string, Text>
 
@@ -154,7 +156,7 @@ function GuideButton() {
 }
 
 const ROUTE_ICON: Record<string, IconName> = { home: 'home', revenue: 'revenue', receivables: 'revenue', tracker: 'tracker', track: 'pipeline', jobs: 'jobs', deals: 'contacts', customers: 'contacts', buying: 'tracker', templates: 'upload', followups: 'clock', contacts: 'contacts', contact: 'contacts',
-  ask: 'ask', catalog: 'camera', alerts: 'alerts', reports: 'tracker', activity: 'activity', team: 'team', roles: 'roles', settings: 'settings', privacy: 'roles', 'api-access': 'key', 'ai-settings': 'ask',
+  ask: 'ask', catalog: 'camera', alerts: 'alerts', reports: 'tracker', activity: 'activity', team: 'team', roles: 'roles', settings: 'settings', privacy: 'roles', 'online-shop': 'camera', 'api-access': 'key', 'ai-settings': 'ask',
   status: 'warn', licence: 'key', issuer: 'key', purchase: 'key', doc: 'tracker', assistant: 'ask', account: 'team', help: 'ask', search: 'ask' }
 const routeNow = () => (location.hash.split('/')[1] || 'home').split('?')[0]
 
@@ -316,17 +318,20 @@ export const OverdueChip = ({ reason }: { reason?: string | null }) => <span cla
 // Slim status line in the shell's banner slot. Offline: say changes cannot be saved. Back online: say so for 3 s and tell loaders that failed to try again ('laris:online').
 export function OfflineBanner() {
   useLang()
-  const [state, setState] = useState<'on' | 'off' | 'back'>(navigator.onLine ? 'on' : 'off')
+  const [state, setState] = useState<'on' | 'off' | 'down' | 'back'>(navigator.onLine ? 'on' : 'off')
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined
     const off = () => { clearTimeout(t); setState('off') }
     const on = () => { setState('back'); window.dispatchEvent(new Event('laris:online')); clearTimeout(t); t = setTimeout(() => setState('on'), 3000) }
-    addEventListener('offline', off); addEventListener('online', on)
-    return () => { clearTimeout(t); removeEventListener('offline', off); removeEventListener('online', on) }
+    // the browser is online but LARIS is not answering (api.ts 'laris:reach'); the browser being offline is the clearer message and wins
+    const reach = (e: Event) => { if (!navigator.onLine) return; clearTimeout(t); if ((e as CustomEvent<boolean>).detail) on(); else setState('down') }
+    addEventListener('offline', off); addEventListener('online', on); addEventListener('laris:reach', reach)
+    return () => { clearTimeout(t); removeEventListener('offline', off); removeEventListener('online', on); removeEventListener('laris:reach', reach) }
   }, [])
   return (
-    <div role="status" className={state === 'on' ? undefined : `flex min-h-7 items-center justify-center px-4 text-xs ${state === 'off' ? 'bg-warn-bg text-warn' : 'bg-surface-2 text-ink'}`}>
-      {state === 'off' ? t(S.offline) : state === 'back' ? t(S.back) : ''}
+    <div role="status" className={state === 'on' ? undefined : `flex min-h-7 flex-wrap items-center justify-center gap-3 px-4 py-1 text-xs ${state === 'back' ? 'bg-surface-2 text-ink' : 'bg-warn-bg text-warn'}`}>
+      {state === 'off' ? t(S.offline) : state === 'down' ? t(S.down) : state === 'back' ? t(S.back) : ''}
+      {state === 'down' && <button type="button" className="btn" onClick={() => window.dispatchEvent(new Event('laris:online'))}>{t(S.retryDown)}</button>}
     </div>
   )
 }

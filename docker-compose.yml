@@ -32,6 +32,7 @@ services:
     mem_limit: ${APP_MEM:-1g}
     logging: *logging
     build: .
+    image: laris-app:current  # `enterprise/laris.sh update` keeps the one before as laris-app:previous, so a bad update can be undone
     restart: unless-stopped
     depends_on:
       db:
@@ -103,5 +104,27 @@ services:
     volumes:
       - ${TUNNEL_CREDENTIALS:-/dev/null}:/etc/cloudflared/tunnel.json:ro
 
+  # LARIS Enterprise: HTTPS in front of the app with a certificate that renews itself. COMPOSE_PROFILES=tls and DOMAIN in .env (enterprise/laris.sh domain).
+  caddy:
+    <<: *hardening
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: ${CADDY_MEM:-128m}
+    logging: *logging
+    image: caddy:2-alpine
+    profiles: [tls]
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./enterprise/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
 volumes:
+  caddy_data:
+  caddy_config:
   db:

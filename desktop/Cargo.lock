@@ -1871,7 +1871,7 @@ dependencies = [
 
 [[package]]
 name = "laris-desktop"
-version = "0.2.1"
+version = "2026.3.0-beta"
 dependencies = [
  "eframe",
  "egui_kittest",

@@ -17,3 +17,15 @@ backups
 **/*.key
 !src/license_public.key
 backup-config
+# data and secrets that live beside the code on an install must never be baked into an image layer
+backups
+backup-config
+downloads
+.previous
+*.old
+laris-diagnostics-*
+*.tar.gz
+*.sig
+desktop
+mobile
+enterprise/license_public.key

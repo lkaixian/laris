@@ -1,0 +1,3 @@
+NotoSansSC-subset.ttf is a subset (about 3,900 characters, regular weight) of Noto Sans SC, copyright The Noto Project Authors,
+licensed under the SIL Open Font License 1.1: https://openfontlicense.org
+The subset is made with: python -m fontTools varLib.instancer NotoSansSC-VF.ttf wght=400, then fontTools.subset with GB2312 level 1 and every character in src/zh.tsv.

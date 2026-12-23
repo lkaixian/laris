@@ -17,7 +17,7 @@ fn name(table: &[(&'static str, &'static str, &'static str)], key: &str) -> Stri
 fn hue(state: &str) -> Color32 {
     match state {
         "ok" => style::GREEN,
-        "set" => style::BLUE,
+        "set" => style::SLATE,
         "warn" => style::ORANGE,
         "down" => style::RED,
         _ => Color32::GRAY,
@@ -97,7 +97,7 @@ pub fn page(ui: &mut egui::Ui, v: &Value) -> bool {
     for (level, title, colour) in [
         ("critical", ("Fix now", "Baiki sekarang"), style::RED),
         ("warn", ("Needs attention", "Perlu perhatian"), style::ORANGE),
-        ("info", ("Good to know", "Untuk makluman"), style::BLUE),
+        ("info", ("Good to know", "Untuk makluman"), style::SLATE),
     ] {
         let mine: Vec<&Value> = items.iter().filter(|i| i["level"] == level).collect();
         if mine.is_empty() {

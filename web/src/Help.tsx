@@ -17,6 +17,8 @@ const S = {
   where: { en: 'Where to click', ms: 'Di mana untuk klik', zh: '在哪里点击', ta: 'எங்கே கிளிக் செய்வது' },
   related: { en: 'Related articles', ms: 'Artikel berkaitan', zh: '相关文章', ta: 'தொடர்புடைய கட்டுரைகள்' },
   ask: { en: 'Was something missing? Ask the owner or press Ctrl+K.', ms: 'Ada yang tertinggal? Tanya pemilik atau tekan Ctrl+K.', zh: '有遗漏吗？请询问负责人或按 Ctrl+K。', ta: 'ஏதேனும் விடுபட்டதா? உரிமையாளரிடம் கேளுங்கள் அல்லது Ctrl+K ஐ அழுத்தவும்.' },
+  inEnglish: { en: 'This guide is in English.', ms: 'Panduan ini dalam bahasa Inggeris.', zh: '本指南为英文。', ta: 'இந்த வழிகாட்டி தற்போது ஆங்கிலத்தில் மட்டுமே உள்ளது.' },
+  centre: { en: 'Desktop app, Android app, Enterprise and fixing problems: Support centre', ms: 'Aplikasi desktop, aplikasi Android, Enterprise dan membaiki masalah: Pusat sokongan', zh: '桌面版、安卓应用、Enterprise 与问题解决：支持中心', ta: 'டெஸ்க்டாப், Android, Enterprise, சிக்கல் தீர்வு: ஆதரவு மையம்' },
   note: { en: 'Note', ms: 'Nota', zh: '备注', ta: 'குறிப்பு' },
   owner: { en: 'Owner', ms: 'Pemilik', zh: '负责人', ta: 'உரிமையாளர்' }, staff: { en: 'Staff', ms: 'Staf', zh: '员工', ta: 'ஊழியர்' },
 } satisfies Record<string, Text>
@@ -40,7 +42,7 @@ const seg = (x: string, l: Lang) => {
 
 const hay = (a: Article, l: Lang) => [pick(a.title, l), pick(a.summary, l), ...pick(a.keywords, l)].join(' ').toLowerCase()
 // Every word typed must appear in the title, summary or keywords, in any of the four languages.
-const matches = (a: Article, q: string) => q.toLowerCase().split(/\s+/).filter(Boolean).every(w => LANGS.some(l => hay(a, l[0]).includes(w)))
+export const matches = (a: Article, q: string) => q.toLowerCase().split(/\s+/).filter(Boolean).every(w => LANGS.some(l => hay(a, l[0]).includes(w)))
 
 const Who = ({ a, lang }: { a: Article; lang: Lang }) => <>{a.who.map(w => <span key={w} className="badge">{t(S[w], lang)}</span>)}</>
 
@@ -50,6 +52,7 @@ function Index({ lang }: { lang: Lang }) {
   return (
     <>
       <PageHeader title={t(S.title, lang)} description={t(S.desc, lang)} />
+      <p className="mb-4"><a className="link inline-flex min-h-11 items-center" href="#/support">{t(S.centre, lang)}</a></p>
       <label className="mb-4 flex max-w-xl flex-col gap-1 text-sm font-semibold">{t(S.search, lang)}
         <input type="search" className="input font-normal" value={q} onChange={e => setQ(e.target.value)} />
       </label>
@@ -69,24 +72,35 @@ function Index({ lang }: { lang: Lang }) {
   )
 }
 
+/** The text of an article. Also used by the public Support centre, which has more articles (`find`) and its own address (`base`). */
+export function ArticleBody({ a, lang, base = '#/help', find = findArticle }: { a: Article; lang: Lang; base?: string; find?: (id: string) => Article | undefined }) {
+  const rel = a.related.map(find).filter((x): x is Article => !!x)
+  const english = lang === 'ta' && !a.title.ta
+  return (
+    <div className="grid max-w-2xl gap-4" lang={english ? 'en' : undefined}>
+      {english && <p lang="ta" className="text-sm text-muted">{S.inEnglish.ta}</p>}
+      {a.path.length > 0 && <p className="text-sm"><span className="font-semibold">{t(S.where, lang)}: </span>{a.path.map(x => seg(x, lang)).join(' > ')}</p>}
+      {a.body.map((b, i) => 'steps' in b
+        ? <ol key={i} className="list-decimal space-y-2 pl-5">{b.steps.map((s, j) => <li key={j}>{t(s, lang)}</li>)}</ol>
+        : 'note' in b
+          ? <p key={i} className="rounded-ui border border-line bg-tint p-3 text-sm"><strong>{t(S.note, lang)}: </strong>{t(b.note, lang)}</p>
+          : <p key={i}>{t(b.p, lang)}</p>)}
+      {rel.length > 0 && (
+        <section aria-labelledby="rel">
+          <h2 id="rel" className="mb-1 text-base font-semibold">{t(S.related, lang)}</h2>
+          <ul className="grid gap-1">{rel.map(r => <li key={r.id}><a className="link inline-flex min-h-11 items-center" href={`${base}/${r.id}`}>{t(r.title, lang)}</a></li>)}</ul>
+        </section>
+      )}
+    </div>
+  )
+}
+
 function ArticleView({ a, lang }: { a: Article; lang: Lang }) {
-  const rel = a.related.map(findArticle).filter((x): x is Article => !!x)
   return (
     <>
       <PageHeader back={{ href: '#/help', label: t(S.all, lang) }} title={t(a.title, lang)} description={t(a.summary, lang)} meta={<Who a={a} lang={lang} />} />
       <article className="grid max-w-2xl gap-4">
-        <p className="text-sm"><span className="font-semibold">{t(S.where, lang)}: </span>{a.path.map(x => seg(x, lang)).join(' > ')}</p>
-        {a.body.map((b, i) => 'steps' in b
-          ? <ol key={i} className="list-decimal space-y-2 pl-5">{b.steps.map((s, j) => <li key={j}>{t(s, lang)}</li>)}</ol>
-          : 'note' in b
-            ? <p key={i} className="rounded-ui border border-line bg-tint p-3 text-sm"><strong>{t(S.note, lang)}: </strong>{t(b.note, lang)}</p>
-            : <p key={i}>{t(b.p, lang)}</p>)}
-        {rel.length > 0 && (
-          <section aria-labelledby="rel">
-            <h2 id="rel" className="mb-1 text-base font-semibold">{t(S.related, lang)}</h2>
-            <ul className="grid gap-1">{rel.map(r => <li key={r.id}><a className="link inline-flex min-h-11 items-center" href={`#/help/${r.id}`}>{t(r.title, lang)}</a></li>)}</ul>
-          </section>
-        )}
+        <ArticleBody a={a} lang={lang} />
         <p className="text-sm text-muted">{t(S.ask, lang)}</p>
       </article>
     </>

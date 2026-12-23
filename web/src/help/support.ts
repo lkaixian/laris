@@ -1,0 +1,403 @@
+import type { Text } from '../i18n'
+import type { IconName } from '../icons'
+import { ARTICLES } from './articles.ts'
+import type { Article, Block } from './articles.ts'
+
+/*
+  The public Support centre (#/support, Support.tsx): the Help Center articles plus everything outside the web app: getting an account, the desktop app,
+  the Android app, LARIS Enterprise and fixing problems. Same rule as articles.ts: only what LARIS really does, no em dash characters.
+  English, Malay and Chinese; in Tamil these articles show in English and the page says so.
+*/
+type L3 = [en: string, ms: string, zh: string]
+const T = ([en, ms, zh]: L3): Text => ({ en, ms, zh })
+const p = (...a: L3): Block => ({ p: T(a) })
+const note = (...a: L3): Block => ({ note: T(a) })
+const steps = (...s: L3[]): Block => ({ steps: s.map(T) })
+const art = (id: string, title: L3, summary: L3, body: Block[], related: string[], en: string, ms = '', zh = ''): Article => ({
+  id, title: T(title), summary: T(summary), who: [], path: [], body, related, navKeys: [],
+  keywords: { en: en.split('|'), ms: ms ? ms.split('|') : [], zh: zh ? zh.split('|') : [], ta: [] },
+})
+
+export const SUPPORT: Article[] = [
+  // ---- getting started
+  art('create-an-account', ['Create a business account', 'Cipta akaun perniagaan', '创建企业账户'],
+    ['From your business name to the first sign-in.', 'Daripada nama perniagaan hingga log masuk pertama.', '从企业名称到第一次登录。'], [
+      steps(
+        ['On the sign-in page choose Create a business account.', 'Pada halaman log masuk pilih Cipta akaun perniagaan.', '在登录页选择"创建企业账户"。'],
+        ['Type your business name and type of business, then press Check availability.', 'Taip nama dan jenis perniagaan, kemudian tekan Semak ketersediaan.', '输入企业名称和类型，然后检查名称是否可用。'],
+        ['Type your name, email and a password of at least 10 characters. Very common passwords are refused.', 'Taip nama, e-mel dan kata laluan sekurang-kurangnya 10 aksara. Kata laluan yang terlalu biasa ditolak.', '输入姓名、邮箱和至少 10 个字符的密码。过于常见的密码会被拒绝。'],
+        ['Type the 6-digit code we email you. It works for 10 minutes.', 'Taip kod 6 digit yang kami e-melkan. Ia sah selama 10 minit.', '输入我们发到邮箱的 6 位验证码，10 分钟内有效。'],
+        ['Sign in. You are the owner of this business.', 'Log masuk. Anda ialah pemilik perniagaan ini.', '登录。您就是该企业的负责人。']),
+      note('If your boss or a colleague already uses LARIS, do not create a second business. Ask the owner to invite you.', 'Jika bos atau rakan sekerja sudah menggunakan LARIS, jangan cipta perniagaan kedua. Minta pemilik menjemput anda.', '如果您的老板或同事已在使用 LARIS，请不要再创建企业，请负责人邀请您加入。'),
+    ], ['first-things-to-set-up', 'email-code-missing', 'invite-your-team'], 'sign up|register|new account|create account|start', 'daftar|akaun baharu|mula', '注册|新账户|开始'),
+  art('first-things-to-set-up', ['The first things to set up', 'Perkara pertama untuk disediakan', '首先要设置的内容'],
+    ['Four steps, in this order, and you can send a real quote.', 'Empat langkah mengikut urutan ini, dan anda boleh menghantar sebut harga sebenar.', '按顺序完成四步，就可以发送真正的报价单。'], [
+      steps(
+        ['Business details: Settings, Business. The name, registration number, address and bank details appear on every quote.', 'Butiran perniagaan: Settings, Business. Nama, nombor pendaftaran, alamat dan butiran bank dipaparkan pada setiap sebut harga.', '企业资料：设置 > 企业。名称、注册号、地址和银行资料会显示在每张报价单上。'],
+        ['Margin floor: Settings, Quotes. LARIS flags every quote that earns less than this.', 'Lantai margin: Settings, Quotes. LARIS menandakan setiap sebut harga yang untungnya kurang daripada ini.', '最低利润率：设置 > 报价。利润低于此值的报价单会被标记。'],
+        ['Costs: upload a supplier quote, approve it and press Add prices to cost book. LARIS prices from these costs and your rules, never by guessing.', 'Kos: muat naik sebut harga pembekal, luluskan dan tekan Add prices to cost book. LARIS menetapkan harga daripada kos ini dan peraturan anda, bukan dengan meneka.', '成本：上传供应商报价单，批准后点击 Add prices to cost book。LARIS 按这些成本和您的规则定价，从不猜测。'],
+        ['Customers: connect your own Telegram bot, so an enquiry in the chat becomes a draft quote you approve.', 'Pelanggan: sambungkan bot Telegram anda, supaya pertanyaan dalam sembang menjadi draf sebut harga untuk anda luluskan.', '客户：连接您自己的 Telegram 机器人，聊天中的询价会变成待您批准的报价草稿。']),
+      note('No quote goes to a customer until you approve it, so it is safe to practise.', 'Tiada sebut harga dihantar kepada pelanggan sehingga anda meluluskannya, jadi selamat untuk berlatih.', '未经您批准，报价单不会发给客户，可以放心练习。'),
+    ], ['how-a-quote-is-priced', 'connect-customer-bot', 'approve-send-export-quote'], 'setup|begin|first steps|onboarding|getting started', 'persediaan|langkah pertama|bermula', '设置|入门|第一步'),
+  art('which-laris', ['Browser, desktop, phone or own server: which one?', 'Pelayar, desktop, telefon atau pelayan sendiri: yang mana?', '浏览器、桌面版、手机还是自己的服务器？'],
+    ['What each one is for. They all use the same account and data.', 'Kegunaan setiap satu. Semuanya menggunakan akaun dan data yang sama.', '各自的用途。它们使用同一个账户和数据。'], [
+      p('Browser: has every feature and needs no installation, on a computer, tablet or phone. Start here.', 'Pelayar: mempunyai semua ciri dan tidak perlu dipasang, pada komputer, tablet atau telefon. Mula di sini.', '浏览器：功能最全，无需安装，电脑、平板和手机都能用。请从这里开始。'),
+      p('Desktop app (beta, Windows and Linux): for people who work in LARIS all day. It opens fast, works with keyboard shortcuts and keeps the last list on screen when the internet drops. A few things still need the browser.', 'Aplikasi desktop (beta, Windows dan Linux): untuk mereka yang bekerja dalam LARIS sepanjang hari. Ia cepat dibuka, ada pintasan papan kekunci dan mengekalkan senarai terakhir apabila internet terputus. Beberapa perkara masih memerlukan pelayar.', '桌面版（测试版，Windows 和 Linux）：适合整天使用 LARIS 的人。启动快，支持快捷键，断网时保留最后的列表。少数功能仍需使用浏览器。'),
+      p('Android app (beta): does one job. It approves your sign-ins with a tap and your fingerprint. To work in LARIS on a phone, use the browser.', 'Aplikasi Android (beta): melakukan satu tugas. Ia meluluskan log masuk anda dengan satu ketikan dan cap jari. Untuk bekerja dalam LARIS di telefon, gunakan pelayar.', '安卓应用（测试版）：只做一件事，用点按和指纹批准您的登录。要在手机上使用 LARIS，请用浏览器。'),
+      p('LARIS Enterprise: the whole of LARIS on your own computer or server, with your own address and backups.', 'LARIS Enterprise: keseluruhan LARIS pada komputer atau pelayan anda sendiri, dengan alamat dan sandaran anda sendiri.', 'LARIS Enterprise：在您自己的电脑或服务器上运行完整的 LARIS，使用自己的网址和备份。'),
+    ], ['desktop-install', 'android-pair', 'enterprise-choose', 'laris-on-a-phone'], 'compare|versions|editions|app|difference|macos|iphone|tablet', 'banding|versi|aplikasi|beza', '比较|版本|应用|区别'),
+  art('laris-on-a-phone', ['Use LARIS on a phone or tablet', 'Guna LARIS pada telefon atau tablet', '在手机或平板上使用 LARIS'],
+    ['Open it in the browser and put it on your home screen.', 'Buka dalam pelayar dan letakkan pada skrin utama.', '在浏览器中打开，并添加到主屏幕。'], [
+      steps(
+        ['Open the LARIS address in Chrome (Android) or Safari (iPhone and iPad) and sign in.', 'Buka alamat LARIS dalam Chrome (Android) atau Safari (iPhone dan iPad) dan log masuk.', '用 Chrome（安卓）或 Safari（iPhone、iPad）打开 LARIS 网址并登录。'],
+        ['Android: open the browser menu and choose Add to Home screen. iPhone: press Share, then Add to Home Screen.', 'Android: buka menu pelayar dan pilih Add to Home screen. iPhone: tekan Share, kemudian Add to Home Screen.', '安卓：打开浏览器菜单，选择"添加到主屏幕"。iPhone：点"分享"，再点"添加到主屏幕"。'],
+        ['The menu button at the top opens the pages that a computer shows on the left.', 'Butang menu di atas membuka halaman yang dipaparkan di sebelah kiri pada komputer.', '顶部的菜单按钮会打开电脑上显示在左侧的页面。']),
+      note('There is no iPhone app. The browser has every feature.', 'Tiada aplikasi iPhone. Pelayar mempunyai semua ciri.', '没有 iPhone 应用。浏览器具备全部功能。'),
+    ], ['which-laris', 'android-pair'], 'mobile|phone|tablet|iphone|ipad|android|home screen', 'telefon|tablet|skrin utama', '手机|平板|主屏幕'),
+  art('invite-your-team', ['Invite your team', 'Jemput pasukan anda', '邀请您的团队'],
+    ['Each person gets their own sign-in. Staff never see cost or margin.', 'Setiap orang mendapat log masuk sendiri. Staf tidak pernah melihat kos atau margin.', '每个人都有自己的登录账户。员工看不到成本或利润。'], [
+      steps(
+        ['Owner: open Team and press Invite person.', 'Pemilik: buka Team dan tekan Invite person.', '负责人：打开"团队"，点击"邀请成员"。'],
+        ['By email: type the address and choose a role. The person gets a link and picks their own username and password.', 'Melalui e-mel: taip alamat dan pilih peranan. Orang itu menerima pautan dan memilih nama pengguna serta kata laluan sendiri.', '通过邮箱：输入地址并选择角色。对方会收到链接，自行设置用户名和密码。'],
+        ['With a password: for someone without email. You set the first password and tell them in person.', 'Dengan kata laluan: untuk orang tanpa e-mel. Anda tetapkan kata laluan pertama dan beritahu mereka sendiri.', '使用密码：适合没有邮箱的人。您设置初始密码并当面告知。'],
+        ['When someone leaves, choose Deactivate. Their session ends at once.', 'Apabila seseorang berhenti, pilih Deactivate. Sesi mereka tamat serta-merta.', '有人离职时，选择"停用"，其会话会立即结束。']),
+      note('Your plan sets how many people can join. Licence shows how many seats are used.', 'Pelan anda menetapkan bilangan orang yang boleh menyertai. Licence menunjukkan tempat yang digunakan.', '可加入的人数由套餐决定，"许可证"页面会显示已用席位。'),
+    ], ['roles-and-hidden-costs', 'plans-and-limits'], 'invite|staff|user|seat|role|employee|add person|deactivate', 'jemput|staf|pengguna|tempat|peranan', '邀请|员工|用户|席位|角色'),
+  art('language-and-look', ['Change the language, theme and background', 'Tukar bahasa, tema dan latar belakang', '更改语言、主题和背景'],
+    ['Four languages, light or dark, and calmer visuals if you need them.', 'Empat bahasa, cerah atau gelap, dan paparan lebih tenang jika perlu.', '四种语言、浅色或深色，还可选择更简洁的视觉效果。'], [
+      steps(
+        ['Press your avatar at the top right and choose English, Bahasa Melayu, 中文 or தமிழ்.', 'Tekan avatar di kanan atas dan pilih English, Bahasa Melayu, 中文 atau தமிழ்.', '点击右上角头像，选择 English、Bahasa Melayu、中文或 தமிழ்。'],
+        ['The moon or sun button switches between dark and light.', 'Butang bulan atau matahari menukar antara gelap dan cerah.', '月亮或太阳按钮可切换深色与浅色。'],
+        ['The palette button opens Background and glass. Owners also find Reduce transparency and Lite visuals under Settings: they make pages plainer and faster.', 'Butang palet membuka Background and glass. Pemilik juga boleh menghidupkan Reduce transparency dan Lite visuals di Settings: halaman menjadi lebih ringkas dan pantas.', '调色板按钮可打开背景设置。负责人还可在设置中开启"减少透明效果"和"精简视觉效果"，让页面更简洁、更快。']),
+      note('The choice is kept in this browser only. Messages from the server and AI answers can still be in English.', 'Pilihan disimpan dalam pelayar ini sahaja. Mesej pelayan dan jawapan AI mungkin masih dalam bahasa Inggeris.', '选择只保存在此浏览器中。服务器消息和 AI 回答可能仍为英文。'),
+    ], ['keyboard-shortcuts', 'take-the-tour'], 'language|malay|chinese|tamil|dark mode|theme|background|slow', 'bahasa|tema|gelap|latar', '语言|深色|主题|背景'),
+
+  // ---- signing in and security
+  art('two-step-sign-in', ['Turn on two-step sign-in', 'Hidupkan log masuk dua langkah', '开启两步登录'],
+    ['A second proof after the password. Three ways, use one.', 'Bukti kedua selepas kata laluan. Tiga cara, guna satu.', '输入密码后再验证一次。三种方式任选一种。'], [
+      p('Open your avatar, then Account, then Two-step sign-in. Only one way can be on at a time.', 'Buka avatar anda, kemudian Account, kemudian Two-step sign-in. Hanya satu cara boleh dihidupkan pada satu masa.', '点击头像 > 账户 > 两步登录。同一时间只能开启一种方式。'),
+      steps(
+        ['Authenticator app (Google Authenticator, Microsoft Authenticator and others): scan the picture, type the 6-digit code. Save the recovery codes: each works once if you lose your phone, and they are shown only then.', 'Aplikasi pengesah (Google Authenticator, Microsoft Authenticator dan lain-lain): imbas gambar, taip kod 6 digit. Simpan kod pemulihan: setiap satu boleh diguna sekali jika telefon hilang, dan hanya dipaparkan ketika itu.', '身份验证器应用（Google、Microsoft 等）：扫描图片，输入 6 位代码。请保存恢复码：手机丢失时每个可用一次，且只显示这一次。'],
+        ['LARIS app for Android: the sign-in screen shows a number, you tap the same number on the phone and confirm with your fingerprint or screen lock.', 'Aplikasi LARIS untuk Android: skrin log masuk memaparkan nombor, anda ketik nombor yang sama pada telefon dan sahkan dengan cap jari atau kunci skrin.', 'LARIS 安卓应用：登录屏幕显示一个数字，您在手机上点击相同数字，并用指纹或屏幕锁确认。'],
+        ['Code by e-mail: each sign-in sends a 6-digit code that works once, for 10 minutes. The other two are safer, because whoever can read your mailbox can read the code.', 'Kod melalui e-mel: setiap log masuk menghantar kod 6 digit yang sah sekali, selama 10 minit. Dua cara lain lebih selamat, kerana sesiapa yang boleh membaca e-mel anda boleh membaca kod itu.', '邮箱验证码：每次登录发送一个 6 位代码，10 分钟内可用一次。另外两种更安全，因为能看到您邮箱的人也能看到代码。']),
+      note('Text messages (SMS) are not offered.', 'Mesej teks (SMS) tidak ditawarkan.', '不提供短信验证码。'),
+    ], ['android-pair', 'lost-phone', 'account-and-password'], '2fa|two factor|two step|authenticator|otp|code|security|recovery code', '2fa|dua langkah|pengesah|kod|keselamatan', '两步|双重验证|验证器|代码|安全'),
+  art('lost-phone', ['I lost my phone and cannot sign in', 'Telefon saya hilang dan saya tidak dapat log masuk', '手机丢失，无法登录'],
+    ['Recovery codes first, then your owner, then us.', 'Kod pemulihan dahulu, kemudian pemilik, kemudian kami.', '先用恢复码，再找负责人，最后联系我们。'], [
+      steps(
+        ['With an authenticator app: type one of your recovery codes instead of the 6-digit code.', 'Dengan aplikasi pengesah: taip satu kod pemulihan sebagai ganti kod 6 digit.', '使用身份验证器：用一个恢复码代替 6 位代码。'],
+        ['Staff without a recovery code: ask the owner. In the desktop app, under Team, the owner chooses Reset two-step sign-in for you. Then sign in with your password and set it up again.', 'Staf tanpa kod pemulihan: minta pemilik. Dalam aplikasi desktop, di bawah Team, pemilik memilih Reset two-step sign-in untuk anda. Kemudian log masuk dengan kata laluan dan sediakannya semula.', '没有恢复码的员工：请负责人在桌面版的"团队"中为您选择 Reset two-step sign-in，然后用密码登录并重新设置。'],
+        ['Owner without a recovery code: write to us from the email address of your account. We will ask questions to be sure it is you.', 'Pemilik tanpa kod pemulihan: tulis kepada kami dari alamat e-mel akaun anda. Kami akan bertanya untuk memastikan itu anda.', '没有恢复码的负责人：请用账户邮箱写信给我们，我们会提问以确认是您本人。'],
+        ['Once you are in: Account, Devices and sessions, sign out what you do not recognise, and remove the lost phone under Two-step sign-in.', 'Selepas masuk: Account, Devices and sessions, log keluar peranti yang tidak dikenali, dan buang telefon yang hilang di bawah Two-step sign-in.', '登录后：在账户 > 设备与会话中退出不认识的设备，并在两步登录中移除丢失的手机。']),
+    ], ['two-step-sign-in', 'android-change-phone'], 'lost phone|locked out|stolen|recovery|cannot sign in|reset 2fa', 'telefon hilang|terkunci|dicuri|pemulihan', '手机丢失|锁定|被盗|恢复'),
+  art('sign-in-problems', ['Forgot password, or sign-in does not work', 'Lupa kata laluan, atau tidak dapat log masuk', '忘记密码或无法登录'],
+    ['The usual reasons and what to do.', 'Sebab biasa dan apa yang perlu dibuat.', '常见原因与处理方法。'], [
+      steps(
+        ['Forgot the password: press Forgot password? on the sign-in page. We email a 6-digit code, and you choose a new password.', 'Lupa kata laluan: tekan Forgot password? pada halaman log masuk. Kami e-melkan kod 6 digit dan anda pilih kata laluan baharu.', '忘记密码：在登录页点击"忘记密码？"。我们会发送 6 位验证码，您再设置新密码。'],
+        ['No email on the account: the owner sets a new password for you under Team.', 'Akaun tanpa e-mel: pemilik menetapkan kata laluan baharu untuk anda di bawah Team.', '账户没有邮箱：由负责人在"团队"中为您设置新密码。'],
+        ['Too many attempts: wait a minute, then try again. Check that Caps Lock is off.', 'Terlalu banyak cubaan: tunggu seminit, kemudian cuba lagi. Pastikan Caps Lock dimatikan.', '尝试次数过多：等一分钟再试，并确认大写锁定已关闭。'],
+        ['Asked to choose a business: your email belongs to more than one. Pick the one you want.', 'Diminta memilih perniagaan: e-mel anda digunakan oleh lebih daripada satu. Pilih yang anda mahu.', '要求选择企业：您的邮箱属于多个企业，请选择要进入的那个。']),
+      note('The website signs you out after 25 minutes without the mouse or keyboard, and every device after 12 hours. That is normal; an Enterprise server can use another time than 12 hours.', 'Laman web melog keluar anda selepas 25 minit tanpa tetikus atau papan kekunci, dan setiap peranti selepas 12 jam. Itu normal; pelayan Enterprise boleh menggunakan tempoh selain 12 jam.', '网站在 25 分钟无操作后会自动退出，所有设备在 12 小时后退出，这是正常的。Enterprise 服务器可将 12 小时改为其他时长。'),
+    ], ['email-code-missing', 'lost-phone', 'google-sign-in'], 'forgot password|cannot log in|wrong password|signed out|session|too many attempts', 'lupa kata laluan|tidak dapat log masuk|sesi', '忘记密码|无法登录|会话|退出'),
+  art('google-sign-in', ['Sign in with Google', 'Log masuk dengan Google', '使用 Google 登录'],
+    ['Link your Google account once, then sign in with it.', 'Pautkan akaun Google sekali, kemudian log masuk dengannya.', '绑定一次 Google 账户，之后即可用它登录。'], [
+      steps(
+        ['Sign in with your password. Open Account, Sign in with Google, Link a Google account.', 'Log masuk dengan kata laluan. Buka Account, Sign in with Google, Link a Google account.', '先用密码登录。打开账户 > 使用 Google 登录 > 绑定 Google 账户。'],
+        ['Next time, press Sign in with Google on the website or in the desktop app.', 'Lain kali, tekan Sign in with Google di laman web atau aplikasi desktop.', '下次在网站或桌面版点击"使用 Google 登录"。']),
+      note('A grey Google button means this LARIS server has not switched it on. Use your password. Two-step sign-in, if on, is still asked for.', 'Butang Google kelabu bermaksud pelayan LARIS ini belum menghidupkannya. Guna kata laluan. Log masuk dua langkah, jika dihidupkan, masih diminta.', 'Google 按钮呈灰色表示此 LARIS 服务器未启用该功能，请使用密码。若已开启两步登录，仍需验证。'),
+    ], ['two-step-sign-in', 'sign-in-problems'], 'google|gmail|oauth|sso|grey button', 'google|butang kelabu', 'google|谷歌|灰色按钮'),
+
+  // ---- plans
+  art('plans-and-limits', ['Plans, seats and monthly limits', 'Pelan, tempat dan had bulanan', '套餐、席位与每月限额'],
+    ['What a plan sets and what happens when you reach a limit.', 'Apa yang ditetapkan oleh pelan dan apa berlaku apabila anda mencapai had.', '套餐决定什么，以及达到限额时会怎样。'], [
+      p('A plan sets the number of seats (people who can sign in) and how many AI requests and photo readings you can use each month. The Free plan has 1 seat and 20 quotes a month. The Pricing page shows every plan.', 'Pelan menetapkan bilangan tempat (orang yang boleh log masuk) serta bilangan permintaan AI dan bacaan gambar setiap bulan. Pelan Percuma ada 1 tempat dan 20 sebut harga sebulan. Halaman Harga menunjukkan semua pelan.', '套餐决定席位数（可登录人数）以及每月可用的 AI 请求和图片识别次数。免费套餐有 1 个席位，每月 20 份报价。价格页列出所有套餐。'),
+      p('Open Licence to see your plan, expiry and seats. To change plan, press Request a licence; we email you a key to paste there.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Request a licence; kami e-melkan kunci untuk ditampal di situ.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，请申请许可证，我们会把密钥发到邮箱，粘贴即可。'),
+      note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),
+    ], ['licence', 'changes-not-saved', 'invite-your-team'], 'plan|price|upgrade|seat|limit|free|billing|quota|ai limit', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
+
+  // ---- desktop app
+  art('desktop-install', ['Install the desktop app', 'Pasang aplikasi desktop', '安装桌面版'],
+    ['Windows 10 or 11, or Linux, 64-bit Intel or AMD.', 'Windows 10 atau 11, atau Linux, Intel atau AMD 64-bit.', 'Windows 10 或 11，或 Linux，64 位 Intel 或 AMD。'], [
+      steps(
+        ['Open Downloads on this website.', 'Buka Muat turun di laman web ini.', '打开本网站的"下载"页面。'],
+        ['Windows: run LARIS-Setup.exe. It installs for you only, without an administrator password, and adds LARIS to the Start menu. The .zip holds a copy that runs without installing.', 'Windows: jalankan LARIS-Setup.exe. Ia dipasang untuk anda sahaja, tanpa kata laluan pentadbir, dan menambah LARIS ke menu Start. Fail .zip mengandungi salinan yang berjalan tanpa dipasang.', 'Windows：运行 LARIS-Setup.exe。只为您本人安装，无需管理员密码，并添加到开始菜单。.zip 内是免安装版本。'],
+        ['Linux: unpack the .tar.gz and run ./laris-desktop. It needs GTK 3 and OpenSSL 3 (Debian and Ubuntu: sudo apt install libgtk-3-0 libssl3).', 'Linux: nyahmampat .tar.gz dan jalankan ./laris-desktop. Ia memerlukan GTK 3 dan OpenSSL 3 (Debian dan Ubuntu: sudo apt install libgtk-3-0 libssl3).', 'Linux：解压 .tar.gz 并运行 ./laris-desktop。需要 GTK 3 和 OpenSSL 3（Debian、Ubuntu：sudo apt install libgtk-3-0 libssl3）。'],
+        ['Sign in with the same account as on the website.', 'Log masuk dengan akaun yang sama seperti di laman web.', '使用与网站相同的账户登录。']),
+      note('There is no version for macOS or ARM computers. Use the browser there.', 'Tiada versi untuk macOS atau komputer ARM. Guna pelayar.', '没有 macOS 或 ARM 电脑版本，请使用浏览器。'),
+    ], ['windows-warning', 'desktop-first-steps', 'desktop-own-server'], 'download|install|windows|linux|setup|exe|desktop', 'muat turun|pasang|desktop', '下载|安装|桌面'),
+  art('desktop-first-steps', ['Find your way in the desktop app', 'Kenali aplikasi desktop', '熟悉桌面版'],
+    ['The menu, shortcuts, bookmarks and themes.', 'Menu, pintasan, penanda halaman dan tema.', '菜单、快捷键、书签和主题。'], [
+      p('The first screen asks what you want to do and lists what needs attention. Every other screen is in the menu on the left.', 'Skrin pertama bertanya apa yang anda mahu buat dan menyenaraikan perkara yang perlu perhatian. Skrin lain ada dalam menu di kiri.', '首页询问您要做什么，并列出需要处理的事项。其他页面都在左侧菜单中。'),
+      steps(
+        ['Ctrl+K finds a screen, Ctrl+Shift+P opens commands, Ctrl+B shows or hides the menu, F5 refreshes, Ctrl+comma opens Settings. Change them under Settings, this computer, Keyboard.', 'Ctrl+K mencari skrin, Ctrl+Shift+P membuka arahan, Ctrl+B memaparkan atau menyembunyikan menu, F5 menyegar semula, Ctrl+koma membuka Settings. Tukar di Settings, this computer, Keyboard.', 'Ctrl+K 查找页面，Ctrl+Shift+P 打开命令，Ctrl+B 显示或隐藏菜单，F5 刷新，Ctrl+逗号打开设置。可在设置的键盘部分更改。'],
+        ['The star beside a page title bookmarks it. Up to five sit at the top of the menu.', 'Bintang di sebelah tajuk halaman menandakannya. Hingga lima berada di atas menu.', '页面标题旁的星号可添加书签，最多五个显示在菜单顶部。'],
+        ['Ctrl with plus or minus changes the size of everything. Themes: Light, Dark, High contrast.', 'Ctrl dengan tambah atau tolak menukar saiz semua paparan. Tema: Light, Dark, High contrast.', 'Ctrl 加加号或减号可缩放界面。主题：浅色、深色、高对比度。'],
+        ['Language is English, Malay or (from version 0.3) Chinese, on the sign-in screen or in Settings.', 'Bahasa ialah Inggeris, Melayu atau (dari versi 0.3) Cina, pada skrin log masuk atau dalam Settings.', '语言可选英文、马来文或中文（0.3 版起），在登录页或设置中更改。']),
+    ], ['desktop-lock-and-offline', 'desktop-or-browser'], 'shortcut|keyboard|bookmark|theme|zoom|menu|high contrast', 'pintasan|papan kekunci|penanda|tema', '快捷键|键盘|书签|主题|缩放'),
+  art('desktop-lock-and-offline', ['Lock screen, staying signed in and working offline', 'Skrin kunci, kekal log masuk dan luar talian', '锁屏、保持登录与离线'],
+    ['What the desktop app does when you walk away or the internet drops.', 'Apa yang dibuat aplikasi desktop apabila anda beredar atau internet terputus.', '您离开或断网时桌面版的行为。'], [
+      p('Lock screen (from version 0.3): after 15 minutes without the mouse or keyboard the screen hides until you type your password. Choose 5, 15, 30 minutes or never under Settings, General.', 'Skrin kunci (dari versi 0.3): selepas 15 minit tanpa tetikus atau papan kekunci, skrin disembunyikan sehingga anda menaip kata laluan. Pilih 5, 15, 30 minit atau tidak pernah di Settings, General.', '锁屏（0.3 版起）：15 分钟无操作后隐藏屏幕，输入密码才能继续。可在设置 > 常规中选择 5、15、30 分钟或从不。'),
+      p('Keep me signed in: the next start goes straight in, until the 12 hours of the session are over. Your password is never stored, only an encrypted session.', 'Kekal log masuk: permulaan seterusnya terus masuk, sehingga sesi 12 jam tamat. Kata laluan tidak pernah disimpan, hanya sesi yang disulitkan.', '保持登录：在 12 小时会话结束前，下次启动可直接进入。从不保存密码，只保存加密的会话。'),
+      p('Offline: the last list stays on screen under a banner that says how old it is. You cannot save changes until the connection is back; the app tries again by itself.', 'Luar talian: senarai terakhir kekal di skrin di bawah sepanduk yang menyatakan usianya. Anda tidak boleh menyimpan perubahan sehingga sambungan pulih; aplikasi mencuba semula sendiri.', '离线：保留最后的列表，并在横幅上注明时间。恢复连接前不能保存更改；应用会自动重试。'),
+    ], ['cannot-reach-laris', 'sign-in-problems'], 'lock|offline|stay signed in|idle|no internet', 'kunci|luar talian|kekal log masuk', '锁屏|离线|保持登录'),
+  art('online-shop', ['Build your online shop page', 'Bina halaman kedai dalam talian anda', '制作您的网上店面'],
+    ['A public page with your products, made by you, with no code. In the browser and in the desktop app.', 'Halaman awam dengan produk anda, dibuat sendiri tanpa kod. Dalam pelayar dan aplikasi desktop.', '展示您产品的公开页面，自己制作，无需代码。浏览器和桌面版都可以。'], [
+      steps(
+        ['Choose what customers see: open Products, open a product and tick Show on public storefront. Only products a person has confirmed can be shown.', 'Pilih apa yang dilihat pelanggan: buka Produk, buka satu produk dan tandakan Papar di kedai awam. Hanya produk yang telah disahkan boleh dipaparkan.', '选择顾客能看到的产品：打开"产品"，打开一个产品并勾选"在公开店面展示"。只有经人确认的产品才能展示。'],
+        ['Open Online shop (in the desktop app: Shop and marketing, Online shop). Under Look, pick one of the ready-made looks. You can still change colours, lettering and corners.', 'Buka Kedai dalam talian (dalam aplikasi desktop: Kedai dan pemasaran, Kedai dalam talian). Di bawah Rupa, pilih satu rupa sedia ada. Warna, gaya huruf dan bucu masih boleh diubah.', '打开"网上店面"（桌面版：网店与营销 > 网店）。在"外观"中选择一个现成外观，颜色、字体和边角仍可修改。'],
+        ['Under Sections, start from a ready page or add sections one by one: products, pictures, text, questions and answers, a button, contact details. Click any part of the page beside it to change that part.', 'Di bawah Bahagian, mula daripada halaman sedia ada atau tambah bahagian satu demi satu: produk, gambar, teks, soal jawab, butang, butiran hubungan. Klik mana-mana bahagian halaman di sebelah untuk mengubahnya.', '在"版块"中，从现成页面开始，或逐个添加：产品、图片、文字、问答、按钮、联系方式。点击旁边页面的任何部分即可修改。'],
+        ['Look at it as a phone and as a computer shows it, then press Save page. If a section is not finished, LARIS opens it for you.', 'Lihat paparannya pada telefon dan komputer, kemudian tekan Simpan halaman. Jika ada bahagian belum siap, LARIS membukanya untuk anda.', '分别查看手机和电脑上的样子，然后点击"保存页面"。如果有版块未完成，LARIS 会为您打开它。'],
+        ['Under Address, choose the name in your address and press Open the shop. Copy the address, or save the QR code for your counter, van or name card.', 'Di bawah Alamat, pilih nama dalam alamat anda dan tekan Buka kedai. Salin alamat, atau simpan kod QR untuk kaunter, van atau kad nama.', '在"网址"中设置网址中的名称，然后点击"开启店面"。复制网址，或保存二维码用于柜台、货车或名片。']),
+      note('Prices are never shown on this page. Customers ask you, by WhatsApp or by the enquiry form if you turned it on.', 'Harga tidak pernah dipaparkan pada halaman ini. Pelanggan bertanya kepada anda melalui WhatsApp, atau borang pertanyaan jika anda menghidupkannya.', '此页面从不显示价格。顾客通过 WhatsApp 向您询问；如果您开启了询价表单，也可以用表单。'),
+      p('Changes go public only when you save. Undo takes back one step at a time. If you change the name in your address, old links and printed QR codes stop working.', 'Perubahan hanya dilihat umum selepas anda menyimpan. Buat asal mengembalikan satu langkah pada satu masa. Jika nama dalam alamat ditukar, pautan lama dan kod QR yang dicetak tidak lagi berfungsi.', '只有保存后，更改才会公开。"撤销"每次退回一步。如果更改网址中的名称，旧链接和已印刷的二维码将失效。'),
+    ], ['approve-send-export-quote', 'ask-suppliers-and-catalog', 'desktop-first-steps'], 'storefront|online shop|website|web page|catalogue|catalog|qr code|gallery|banner|logo|colours', 'kedai dalam talian|laman web|katalog|kod qr|galeri|warna', '网店|网上店面|网站|目录|二维码|图库|颜色'),
+  art('desktop-or-browser', ['What still needs the browser', 'Apa yang masih memerlukan pelayar', '哪些功能仍需使用浏览器'],
+    ['The desktop app covers most screens. These are the exceptions.', 'Aplikasi desktop meliputi kebanyakan skrin. Ini pengecualiannya.', '桌面版涵盖大部分页面，以下是例外。'], [
+      steps(
+        ['Creating an account, accepting an invitation, resetting a password, buying a plan.', 'Mencipta akaun, menerima jemputan, menetapkan semula kata laluan, membeli pelan.', '创建账户、接受邀请、重置密码、购买套餐。'],
+        ['Using the camera: scanning barcodes and taking or masking photos. Choosing a picture file works.', 'Menggunakan kamera: mengimbas kod bar dan mengambil atau menutup gambar. Memilih fail gambar berfungsi.', '使用相机：扫描条码、拍照或遮盖照片。选择图片文件可以使用。'],
+        ['The document layout editor, editing price rules and customer price lists, revising quote lines.', 'Editor susun atur dokumen, menyunting peraturan harga dan senarai harga pelanggan, menyemak baris sebut harga.', '单据版式编辑、编辑定价规则和客户价目表、修改报价行。'],
+        ['Creating supplier contracts, importing a price list, the setup wizard and the tour.', 'Mencipta kontrak pembekal, mengimport senarai harga, wizard persediaan dan lawatan.', '创建供应商合同、导入价目表、设置向导和导览。'],
+        ['Tamil. The desktop app can only draw English, Malay and Chinese menus.', 'Bahasa Tamil. Menu aplikasi desktop hanya dalam bahasa Inggeris, Melayu dan Cina.', '泰米尔语。桌面版菜单只有英文、马来文和中文。']),
+      p('Your data is the same in both, so you can switch at any time.', 'Data anda sama dalam kedua-duanya, jadi anda boleh bertukar bila-bila masa.', '两边数据相同，可随时切换。'),
+    ], ['which-laris', 'desktop-first-steps'], 'missing feature|not available|difference|web only|camera|barcode', 'ciri tiada|beza|kamera', '缺少功能|区别|相机|条码'),
+  art('desktop-own-server', ['Connect the desktop app to your own server', 'Sambungkan aplikasi desktop ke pelayan anda', '将桌面版连接到自己的服务器'],
+    ['For businesses that run LARIS Enterprise.', 'Untuk perniagaan yang menjalankan LARIS Enterprise.', '适用于运行 LARIS Enterprise 的企业。'], [
+      steps(
+        ['On the sign-in screen open Advanced.', 'Pada skrin log masuk buka Advanced.', '在登录页打开"高级"。'],
+        ['Type your server address, for example https://laris.yourcompany.com, and sign in.', 'Taip alamat pelayan anda, contohnya https://laris.syarikatanda.com, dan log masuk.', '输入您的服务器地址，例如 https://laris.yourcompany.com，然后登录。']),
+      note('The address must start with https. Only on the server computer itself does http://127.0.0.1:5000 work.', 'Alamat mesti bermula dengan https. Hanya pada komputer pelayan itu sendiri http://127.0.0.1:5000 berfungsi.', '地址必须以 https 开头。只有在服务器本机上才能使用 http://127.0.0.1:5000。'),
+    ], ['enterprise-address', 'desktop-install'], 'server address|self host|enterprise|advanced|https', 'alamat pelayan|enterprise', '服务器地址|自托管|enterprise'),
+  art('desktop-update-remove', ['Update or remove the desktop app', 'Kemas kini atau buang aplikasi desktop', '更新或卸载桌面版'],
+    ['The app tells you about a new version; you decide.', 'Aplikasi memberitahu tentang versi baharu; anda yang memutuskan.', '有新版本时应用会提示，由您决定。'], [
+      steps(
+        ['Update: the app shows a link when a newer version is out. Download it and run it over the old one. It never downloads or runs anything by itself.', 'Kemas kini: aplikasi memaparkan pautan apabila ada versi baharu. Muat turun dan jalankan di atas yang lama. Ia tidak pernah memuat turun atau menjalankan apa-apa sendiri.', '更新：有新版本时会显示链接。下载后直接运行覆盖旧版。应用从不自行下载或运行任何内容。'],
+        ['Remove on Windows: Windows Settings, Apps, LARIS, Uninstall. The kept sign-in is deleted too.', 'Buang pada Windows: Windows Settings, Apps, LARIS, Uninstall. Log masuk yang disimpan turut dipadam.', '在 Windows 上卸载：Windows 设置 > 应用 > LARIS > 卸载。保存的登录也会被删除。'],
+        ['Remove on Linux: delete the program and the folder ~/.config/laris-desktop.', 'Buang pada Linux: padam program dan folder ~/.config/laris-desktop.', '在 Linux 上卸载：删除程序和 ~/.config/laris-desktop 文件夹。']),
+      p('Removing the app does not touch your business data, which is on the server.', 'Membuang aplikasi tidak menjejaskan data perniagaan anda, yang berada di pelayan.', '卸载应用不会影响服务器上的企业数据。'),
+    ], ['desktop-install', 'windows-warning'], 'update|new version|uninstall|remove|delete app', 'kemas kini|versi baharu|nyahpasang', '更新|新版本|卸载'),
+
+  // ---- Android app
+  art('android-pair', ['Set up the Android app', 'Sediakan aplikasi Android', '设置安卓应用'],
+    ['Pair your phone once, then approve sign-ins with a tap.', 'Pasangkan telefon sekali, kemudian luluskan log masuk dengan satu ketikan.', '手机配对一次，之后点按即可批准登录。'], [
+      p('The app is in beta and is not in the Play Store. Write to us for the installation file. It needs Android 11 or newer and a screen lock.', 'Aplikasi ini beta dan tiada di Play Store. Tulis kepada kami untuk fail pemasangan. Ia memerlukan Android 11 atau lebih baharu dan kunci skrin.', '该应用为测试版，尚未上架 Play 商店，请写信向我们索取安装文件。需要 Android 11 或更高版本并设置屏幕锁。'),
+      steps(
+        ['On the website: Account, Two-step sign-in, Approve sign-ins on your phone, Pair a phone. Type your password. A 9-digit code shows for 10 minutes.', 'Di laman web: Account, Two-step sign-in, Approve sign-ins on your phone, Pair a phone. Taip kata laluan. Kod 9 digit dipaparkan selama 10 minit.', '在网站上：账户 > 两步登录 > 在手机上批准登录 > 配对手机。输入密码后显示 9 位代码，10 分钟有效。'],
+        ['In the app type the server address, the code and a name for the phone, then confirm with your fingerprint or screen lock.', 'Dalam aplikasi taip alamat pelayan, kod dan nama telefon, kemudian sahkan dengan cap jari atau kunci skrin.', '在应用中输入服务器地址、代码和手机名称，然后用指纹或屏幕锁确认。'],
+        ['Back on the website press Switch on.', 'Kembali ke laman web tekan Switch on.', '回到网站点击"开启"。']),
+      note('If an authenticator app or e-mailed codes are on, switch them off first: only one way can be used.', 'Jika aplikasi pengesah atau kod e-mel dihidupkan, matikan dahulu: hanya satu cara boleh diguna.', '如果已开启身份验证器或邮箱验证码，请先关闭，因为只能使用一种方式。'),
+    ], ['android-approve', 'two-step-sign-in', 'android-change-phone'], 'android|apk|pair|play store|phone app|9 digit code', 'android|pasangkan|aplikasi telefon', '安卓|配对|手机应用|9 位代码'),
+  art('android-approve', ['Approve a sign-in on your phone', 'Luluskan log masuk pada telefon', '在手机上批准登录'],
+    ['Tap the number you see on the computer.', 'Ketik nombor yang anda lihat pada komputer.', '点击电脑上显示的数字。'], [
+      steps(
+        ['Sign in on the computer. It shows a number.', 'Log masuk pada komputer. Ia memaparkan nombor.', '在电脑上登录，屏幕会显示一个数字。'],
+        ['Open the LARIS app. Of the three numbers, tap the one on the computer.', 'Buka aplikasi LARIS. Daripada tiga nombor, ketik yang sama seperti pada komputer.', '打开 LARIS 应用，在三个数字中点击与电脑相同的那个。'],
+        ['Confirm with your fingerprint or screen lock within 20 seconds. The computer continues by itself.', 'Sahkan dengan cap jari atau kunci skrin dalam masa 20 saat. Komputer meneruskan sendiri.', '在 20 秒内用指纹或屏幕锁确认，电脑会自动继续。']),
+      note('A request you did not start means someone has your password. Tap No, it was not me, then change your password.', 'Permintaan yang bukan daripada anda bermaksud seseorang tahu kata laluan anda. Ketik No, it was not me, kemudian tukar kata laluan.', '如果出现并非您发起的请求，说明有人知道您的密码。请点击"不是我"，然后更改密码。'),
+      p('Nothing appears? Keep the app open and check that the phone is online. Notifications while the app is closed only come if your LARIS server has them set up.', 'Tiada apa yang muncul? Biarkan aplikasi terbuka dan pastikan telefon dalam talian. Pemberitahuan semasa aplikasi ditutup hanya datang jika pelayan LARIS anda menyediakannya.', '没有显示？请保持应用打开并确认手机已联网。只有服务器设置了通知，应用关闭时才会收到提醒。'),
+    ], ['android-pair', 'lost-phone'], 'approve|number|fingerprint|notification|nothing appears|not me', 'luluskan|nombor|cap jari|pemberitahuan', '批准|数字|指纹|通知'),
+  art('android-change-phone', ['Change or remove a paired phone', 'Tukar atau buang telefon yang dipasangkan', '更换或移除已配对的手机'],
+    ['Do it on the website, not only in the app.', 'Lakukan di laman web, bukan dalam aplikasi sahaja.', '请在网站上操作，不要只在应用中操作。'], [
+      steps(
+        ['While you still have the old phone, pair the new one: Account, Two-step sign-in, Pair a phone.', 'Semasa masih ada telefon lama, pasangkan yang baharu: Account, Two-step sign-in, Pair a phone.', '趁旧手机还在，先配对新手机：账户 > 两步登录 > 配对手机。'],
+        ['Press Remove beside the old phone in the same list.', 'Tekan Remove di sebelah telefon lama dalam senarai yang sama.', '在同一列表中点击旧手机旁的"移除"。'],
+        ['In the app on the old phone choose Unpair this phone.', 'Dalam aplikasi pada telefon lama pilih Unpair this phone.', '在旧手机的应用中选择"取消配对"。']),
+      note('Unpairing only in the app can lock you out, because the website still waits for that phone. Removing the last phone on the website switches phone approval off.', 'Menyahpasang dalam aplikasi sahaja boleh menyebabkan anda terkunci, kerana laman web masih menunggu telefon itu. Membuang telefon terakhir di laman web mematikan kelulusan telefon.', '只在应用中取消配对可能让您无法登录，因为网站仍在等待该手机。在网站上移除最后一部手机会关闭手机批准。'),
+    ], ['lost-phone', 'android-pair'], 'new phone|unpair|remove phone|replace', 'telefon baharu|nyahpasang', '新手机|取消配对|移除'),
+
+  // ---- Enterprise
+  art('enterprise-choose', ['What LARIS Enterprise is, and which edition to pick', 'Apa itu LARIS Enterprise dan edisi mana untuk dipilih', '什么是 LARIS Enterprise，如何选择版本'],
+    ['All of LARIS on a computer you own. Three ways to run it.', 'Keseluruhan LARIS pada komputer milik anda. Tiga cara menjalankannya.', '在您自己的电脑上运行完整的 LARIS，有三种方式。'], [
+      p('Your data, web address and backups stay with you. You need an Enterprise licence key and the licence public key; both come from us.', 'Data, alamat web dan sandaran kekal dengan anda. Anda memerlukan kunci lesen Enterprise dan kunci awam lesen; kedua-duanya daripada kami.', '数据、网址和备份都由您掌握。您需要 Enterprise 许可证密钥和许可证公钥，两者均由我们提供。'),
+      steps(
+        ['Windows: one file, LARIS-Enterprise.exe. Nothing else to install. For one office computer that stays on and signed in.', 'Windows: satu fail, LARIS-Enterprise.exe. Tiada yang lain perlu dipasang. Untuk satu komputer pejabat yang sentiasa hidup dan log masuk.', 'Windows：一个文件 LARIS-Enterprise.exe，无需安装其他软件。适合一台保持开机并登录的办公电脑。'],
+        ['Windows with Docker: LARIS-Enterprise-Docker.exe. For a computer that already runs Docker Desktop.', 'Windows dengan Docker: LARIS-Enterprise-Docker.exe. Untuk komputer yang sudah menjalankan Docker Desktop.', 'Windows + Docker：LARIS-Enterprise-Docker.exe。适合已运行 Docker Desktop 的电脑。'],
+        ['Linux with Docker: commands only, no window. For a server that is always on, also when nobody is signed in.', 'Linux dengan Docker: arahan sahaja, tiada tetingkap. Untuk pelayan yang sentiasa hidup, walaupun tiada sesiapa log masuk.', 'Linux + Docker：只有命令行，没有窗口。适合始终运行、无人登录的服务器。']),
+      p('Both Windows editions can be used through a window or through commands. A backup made in one edition can be put back in another.', 'Kedua-dua edisi Windows boleh digunakan melalui tetingkap atau arahan. Sandaran daripada satu edisi boleh dipulihkan dalam edisi lain.', '两个 Windows 版本都可以用窗口或命令操作。一个版本的备份可以恢复到另一个版本。'),
+    ], ['enterprise-windows', 'enterprise-docker', 'enterprise-linux', 'enterprise-licence-check'], 'enterprise|self host|own server|on premise|docker|edition', 'enterprise|pelayan sendiri|edisi', 'enterprise|自托管|自己的服务器|版本'),
+  art('enterprise-windows', ['Install Enterprise on Windows', 'Pasang Enterprise pada Windows', '在 Windows 上安装 Enterprise'],
+    ['One file, no administrator password, no Docker.', 'Satu fail, tanpa kata laluan pentadbir, tanpa Docker.', '一个文件，无需管理员密码，无需 Docker。'], [
+      p('You need Windows 10 (version 1809 or later) or 11, 64-bit, 4 GB of memory and 3 GB of free disk.', 'Anda memerlukan Windows 10 (versi 1809 atau lebih baharu) atau 11, 64-bit, 4 GB memori dan 3 GB ruang cakera.', '需要 64 位 Windows 10（1809 或更高版本）或 11、4 GB 内存和 3 GB 可用磁盘空间。'),
+      steps(
+        ['Double-click LARIS-Enterprise.exe. It unpacks and opens a window that checks the computer.', 'Klik dua kali LARIS-Enterprise.exe. Ia dinyahmampat dan membuka tetingkap yang menyemak komputer.', '双击 LARIS-Enterprise.exe，解压后会打开窗口检查电脑。'],
+        ['Fill in the licence public key, your business and the owner. Leave the web address empty to use LARIS on this computer only.', 'Isi kunci awam lesen, perniagaan dan pemilik. Biarkan alamat web kosong untuk guna LARIS pada komputer ini sahaja.', '填写许可证公钥、企业和负责人信息。网址留空表示只在本机使用。'],
+        ['Write down the owner password at the end. It is shown once.', 'Catat kata laluan pemilik pada akhirnya. Ia dipaparkan sekali sahaja.', '最后请记下负责人密码，只显示一次。'],
+        ['Open LARIS, sign in, open Licence and activate your licence key.', 'Buka LARIS, log masuk, buka Licence dan aktifkan kunci lesen.', '打开 LARIS 并登录，在"许可证"中激活密钥。']),
+      note('LARIS runs in the background and starts when someone signs in to Windows, not before. Stop the computer from going to sleep: Windows Settings, System, Power.', 'LARIS berjalan di latar belakang dan bermula apabila seseorang log masuk ke Windows, bukan sebelumnya. Halang komputer daripada tidur: Windows Settings, System, Power.', 'LARIS 在后台运行，有人登录 Windows 后才会启动。请关闭电脑的睡眠：Windows 设置 > 系统 > 电源。'),
+      p('If something stops the setup, press Try again: what is done is kept.', 'Jika persediaan terhenti, tekan Try again: apa yang sudah siap dikekalkan.', '如果安装中断，请点击 Try again，已完成的部分会保留。'),
+    ], ['windows-warning', 'enterprise-address', 'enterprise-backups', 'enterprise-problems'], 'enterprise|install|windows|exe|wizard|sleep', 'enterprise|pasang|windows', 'enterprise|安装|windows|睡眠'),
+  art('enterprise-docker', ['Install Enterprise on Windows with Docker', 'Pasang Enterprise pada Windows dengan Docker', '在 Windows + Docker 上安装 Enterprise'],
+    ['For a computer that already uses Docker Desktop.', 'Untuk komputer yang sudah menggunakan Docker Desktop.', '适合已使用 Docker Desktop 的电脑。'], [
+      steps(
+        ['Install Docker Desktop first and read its terms: larger companies need a paid Docker plan.', 'Pasang Docker Desktop dahulu dan baca termanya: syarikat besar memerlukan pelan Docker berbayar.', '先安装 Docker Desktop 并阅读其条款：较大的公司需要付费的 Docker 套餐。'],
+        ['In Docker Desktop, Settings, General, turn on starting when you sign in.', 'Dalam Docker Desktop, Settings, General, hidupkan permulaan semasa log masuk.', '在 Docker Desktop 的 Settings > General 中开启登录时自动启动。'],
+        ['Run LARIS-Enterprise-Docker.exe and follow the same window as the other edition. Setup takes about 10 minutes, most of it downloading.', 'Jalankan LARIS-Enterprise-Docker.exe dan ikut tetingkap yang sama seperti edisi lain. Persediaan mengambil kira-kira 10 minit, kebanyakannya memuat turun.', '运行 LARIS-Enterprise-Docker.exe，按窗口提示操作，步骤与另一版本相同。约需 10 分钟，大部分时间在下载。']),
+      note('Both Windows editions use port 5000, so only one can run at a time.', 'Kedua-dua edisi Windows menggunakan port 5000, jadi hanya satu boleh berjalan pada satu masa.', '两个 Windows 版本都使用 5000 端口，同一时间只能运行一个。'),
+    ], ['enterprise-choose', 'enterprise-updates'], 'docker|docker desktop|container|port 5000', 'docker', 'docker|容器|端口'),
+  art('enterprise-linux', ['Install Enterprise on Linux', 'Pasang Enterprise pada Linux', '在 Linux 上安装 Enterprise'],
+    ['One command, for a server that is always on.', 'Satu arahan, untuk pelayan yang sentiasa hidup.', '一条命令，适合始终在线的服务器。'], [
+      p('You need Docker Engine with the Compose plugin, 2 GB of memory and 5 GB of free disk. For your own address, point its name at the server and open ports 80 and 443.', 'Anda memerlukan Docker Engine dengan plugin Compose, 2 GB memori dan 5 GB ruang cakera. Untuk alamat sendiri, halakan namanya ke pelayan dan buka port 80 dan 443.', '需要 Docker Engine 和 Compose 插件、2 GB 内存和 5 GB 可用磁盘。使用自己的网址时，请将域名指向服务器并开放 80 和 443 端口。'),
+      steps(
+        ['Unpack the release: tar xzf laris-<version>.tar.gz, then cd laris-<version>', 'Nyahmampat keluaran: tar xzf laris-<version>.tar.gz, kemudian cd laris-<version>', '解压：tar xzf laris-<version>.tar.gz，然后 cd laris-<version>'],
+        ['Run ./enterprise/laris.sh install. It asks for the address, the public key, the business and the owner.', 'Jalankan ./enterprise/laris.sh install. Ia bertanya alamat, kunci awam, perniagaan dan pemilik.', '运行 ./enterprise/laris.sh install，按提示输入网址、公钥、企业和负责人。'],
+        ['Write down the one-time password, sign in and activate the licence key.', 'Catat kata laluan sekali guna, log masuk dan aktifkan kunci lesen.', '记下一次性密码，登录并激活许可证密钥。'],
+        ['Run ./enterprise/laris.sh doctor. It says what is wrong and how to fix it.', 'Jalankan ./enterprise/laris.sh doctor. Ia menyatakan apa yang tidak kena dan cara membetulkannya.', '运行 ./enterprise/laris.sh doctor，它会说明问题和解决方法。']),
+    ], ['enterprise-address', 'enterprise-commands', 'enterprise-problems'], 'linux|ubuntu|server|laris.sh|install|vps', 'linux|pelayan|pasang', 'linux|服务器|安装'),
+  art('enterprise-address', ['Give your server its own web address', 'Beri pelayan anda alamat web sendiri', '为服务器设置自己的网址'],
+    ['So the whole team, phones and customers can open it, over HTTPS.', 'Supaya seluruh pasukan, telefon dan pelanggan boleh membukanya melalui HTTPS.', '让整个团队、手机和客户都能通过 HTTPS 打开。'], [
+      p('Without an address LARIS opens only on the server computer itself, at http://127.0.0.1:5000. That is enough for a trial.', 'Tanpa alamat, LARIS hanya boleh dibuka pada komputer pelayan itu sendiri, di http://127.0.0.1:5000. Itu cukup untuk percubaan.', '没有网址时，只能在服务器本机通过 http://127.0.0.1:5000 打开，适合试用。'),
+      steps(
+        ['Point a name you own, for example laris.yourcompany.com, at your internet address (an A record at your domain provider).', 'Halakan nama milik anda, contohnya laris.syarikatanda.com, ke alamat internet anda (rekod A di penyedia domain).', '将您拥有的域名（如 laris.yourcompany.com）指向您的公网地址（在域名服务商处添加 A 记录）。'],
+        ['Open ports 80 and 443 to this computer in the router and the firewall.', 'Buka port 80 dan 443 ke komputer ini dalam penghala dan tembok api.', '在路由器和防火墙中将 80 和 443 端口开放到这台电脑。'],
+        ['Windows: Settings, Web address. Linux: laris.sh domain laris.yourcompany.com. The certificate is fetched and renewed for you.', 'Windows: Settings, Web address. Linux: laris.sh domain laris.syarikatanda.com. Sijil diperoleh dan diperbaharui untuk anda.', 'Windows：Settings > Web address。Linux：laris.sh domain laris.yourcompany.com。证书会自动获取和续期。']),
+      note('HTTPS does not come up? The name does not point here yet, or the ports are blocked. Some home internet lines cannot receive connections at all: ask your provider.', 'HTTPS tidak berfungsi? Nama belum menghala ke sini, atau port disekat. Sesetengah talian internet rumah tidak boleh menerima sambungan langsung: tanya penyedia anda.', 'HTTPS 无法使用？可能域名尚未指向这里，或端口被阻挡。某些家庭宽带无法接收外部连接，请咨询运营商。'),
+    ], ['enterprise-problems', 'desktop-own-server'], 'domain|https|certificate|port 443|dns|address|ssl', 'domain|alamat|sijil|port', '域名|网址|证书|端口|https'),
+  art('enterprise-backups', ['Back up and restore your own server', 'Sandar dan pulihkan pelayan anda', '备份与恢复自己的服务器'],
+    ['Daily by itself, with an encrypted copy elsewhere if you want it.', 'Setiap hari secara automatik, dengan salinan disulitkan di tempat lain jika mahu.', '每天自动备份，还可将加密副本存放到其他地方。'], [
+      steps(
+        ['Every day LARIS saves a backup in the backups folder. Back up now: Backups page, or the command backup.', 'Setiap hari LARIS menyimpan sandaran dalam folder backups. Sandar sekarang: halaman Backups, atau arahan backup.', '每天自动在 backups 文件夹保存备份。立即备份：Backups 页面或 backup 命令。'],
+        ['Turn on encrypted copies: Backups page, or the command offsite. You need storage of your own that speaks S3. Once a month LARIS proves that the newest copy can be restored.', 'Hidupkan salinan disulitkan: halaman Backups, atau arahan offsite. Anda memerlukan storan sendiri yang menyokong S3. Sebulan sekali LARIS membuktikan salinan terbaharu boleh dipulihkan.', '开启加密副本：Backups 页面或 offsite 命令。需要您自己的 S3 兼容存储。每月会验证最新副本可以恢复。'],
+        ['Copy the backup key (backup-config, backup.key) to a safe place outside the computer. Without it the encrypted copies cannot be opened by anyone, us included.', 'Salin kunci sandaran (backup-config, backup.key) ke tempat selamat di luar komputer. Tanpanya salinan disulitkan tidak boleh dibuka oleh sesiapa, termasuk kami.', '将备份密钥（backup-config 中的 backup.key）复制到电脑以外的安全位置。没有它，任何人（包括我们）都无法打开加密副本。'],
+        ['Restore: Backups page, choose the file and type the word it asks for. Newer entries are lost.', 'Pulihkan: halaman Backups, pilih fail dan taip perkataan yang diminta. Entri yang lebih baharu akan hilang.', '恢复：在 Backups 页面选择文件并输入要求的单词。较新的数据会丢失。']),
+      note('A backup on the same computer does not survive a broken disk. Turn on the copies elsewhere.', 'Sandaran pada komputer yang sama tidak terselamat jika cakera rosak. Hidupkan salinan di tempat lain.', '同一台电脑上的备份无法应对硬盘损坏，请开启异地副本。'),
+    ], ['enterprise-updates', 'enterprise-remove'], 'backup|restore|s3|encrypted|offsite|backup key|disaster', 'sandaran|pulih|salinan', '备份|恢复|加密|异地'),
+  art('enterprise-updates', ['Update Enterprise, or go back a version', 'Kemas kini Enterprise, atau kembali ke versi lama', '更新 Enterprise 或退回旧版本'],
+    ['Your data is backed up first, and a version that does not start undoes itself.', 'Data anda disandarkan dahulu, dan versi yang tidak bermula dibatalkan sendiri.', '先备份数据；无法启动的新版本会自动撤回。'], [
+      steps(
+        ['Windows: keep the .exe and the .exe.sig we send in one folder. Open Updates and choose the .exe. Our signature is checked first.', 'Windows: simpan .exe dan .exe.sig yang kami hantar dalam satu folder. Buka Updates dan pilih .exe. Tandatangan kami disemak dahulu.', 'Windows：将我们发送的 .exe 和 .exe.sig 放在同一文件夹，打开 Updates 并选择 .exe。会先检查我们的签名。'],
+        ['Docker and Linux: the same with laris-<version>.tar.gz and its .sig, on the Updates page or with laris.sh update.', 'Docker dan Linux: sama dengan laris-<version>.tar.gz dan .sig, pada halaman Updates atau dengan laris.sh update.', 'Docker 和 Linux：同样使用 laris-<version>.tar.gz 及其 .sig，在 Updates 页面或用 laris.sh update。'],
+        ['Go back: Updates, Go back one version. Tick the box only if the data must go back too; newer entries are then lost.', 'Kembali: Updates, Go back one version. Tandakan kotak hanya jika data juga perlu kembali; entri lebih baharu akan hilang.', '退回：Updates > Go back one version。只有数据也需退回时才勾选，较新的数据会丢失。']),
+      p('Security fixes: on Windows they come as a new version. With Docker or Linux, also run Install security update (laris.sh security) about once a month.', 'Pembaikan keselamatan: pada Windows ia datang sebagai versi baharu. Dengan Docker atau Linux, jalankan juga Install security update (laris.sh security) kira-kira sebulan sekali.', '安全修复：Windows 版随新版本提供。Docker 或 Linux 还应每月运行一次 Install security update（laris.sh security）。'),
+      note('A file that is damaged or not from us is refused and nothing changes. Never install a LARIS file from anyone else.', 'Fail yang rosak atau bukan daripada kami ditolak dan tiada apa berubah. Jangan pasang fail LARIS daripada orang lain.', '损坏或非我们提供的文件会被拒绝，不会有任何更改。请勿安装他人提供的 LARIS 文件。'),
+    ], ['enterprise-backups', 'enterprise-problems'], 'update|upgrade|rollback|security update|signature|new version', 'kemas kini|keselamatan|versi', '更新|升级|回滚|安全|签名'),
+  art('enterprise-problems', ['Find out what is wrong with your server', 'Ketahui apa yang tidak kena dengan pelayan', '排查服务器问题'],
+    ['The health check names each problem and its fix.', 'Pemeriksaan kesihatan menamakan setiap masalah dan pembetulannya.', '健康检查会列出每个问题及解决方法。'], [
+      steps(
+        ['Windows: open LARIS Enterprise, Health check. Linux: ./enterprise/laris.sh doctor.', 'Windows: buka LARIS Enterprise, Health check. Linux: ./enterprise/laris.sh doctor.', 'Windows：打开 LARIS Enterprise > Health check。Linux：./enterprise/laris.sh doctor。'],
+        ['Do what the line under each problem says, then check again.', 'Lakukan apa yang dinyatakan di bawah setiap masalah, kemudian semak semula.', '按每个问题下方的提示处理，然后重新检查。'],
+        ['LARIS does not open: press Restart on the Overview page. After a Windows restart, sign in to Windows first.', 'LARIS tidak terbuka: tekan Restart pada halaman Overview. Selepas Windows dimulakan semula, log masuk ke Windows dahulu.', 'LARIS 打不开：在 Overview 页面点击 Restart。Windows 重启后请先登录 Windows。'],
+        ['Disk nearly full: free some space at once. The database stops when the disk fills.', 'Cakera hampir penuh: kosongkan ruang segera. Pangkalan data berhenti apabila cakera penuh.', '磁盘快满：请立即释放空间，磁盘写满后数据库会停止。'],
+        ['Still stuck: make the support files on the Health check page (doctor --bundle on Linux) and send us both. They hold no passwords, keys or customer data.', 'Masih buntu: buat fail sokongan pada halaman Health check (doctor --bundle pada Linux) dan hantar kedua-duanya. Ia tidak mengandungi kata laluan, kunci atau data pelanggan.', '仍未解决：在 Health check 页面生成支持文件（Linux 用 doctor --bundle）并将两个文件发给我们。其中不含密码、密钥或客户数据。']),
+      note('Forgot the owner password? Settings page, or the command reset-owner.', 'Lupa kata laluan pemilik? Halaman Settings, atau arahan reset-owner.', '忘记负责人密码？使用 Settings 页面或 reset-owner 命令。'),
+    ], ['cannot-reach-laris', 'enterprise-commands', 'report-a-problem'], 'doctor|health check|diagnose|not starting|log|bundle|disk full', 'pemeriksaan|diagnosis|tidak bermula|log', '健康检查|诊断|无法启动|日志|磁盘'),
+  art('enterprise-commands', ['The commands, for people who prefer them', 'Arahan, untuk yang lebih suka menaip', '命令行用法'],
+    ['The same names on Windows and Linux.', 'Nama yang sama pada Windows dan Linux.', 'Windows 和 Linux 使用相同的命令名称。'], [
+      p('Windows: "%LOCALAPPDATA%\\LARIS Enterprise\\laris.cmd" help. Windows with Docker: powershell -ExecutionPolicy Bypass -File enterprise\\laris.ps1 help. Linux: ./enterprise/laris.sh help.', 'Windows: "%LOCALAPPDATA%\\LARIS Enterprise\\laris.cmd" help. Windows dengan Docker: powershell -ExecutionPolicy Bypass -File enterprise\\laris.ps1 help. Linux: ./enterprise/laris.sh help.', 'Windows："%LOCALAPPDATA%\\LARIS Enterprise\\laris.cmd" help。Windows + Docker：powershell -ExecutionPolicy Bypass -File enterprise\\laris.ps1 help。Linux：./enterprise/laris.sh help。'),
+      steps(
+        ['status, doctor, logs: see that it runs, what is wrong, and why.', 'status, doctor, logs: lihat ia berjalan, apa yang tidak kena, dan sebabnya.', 'status、doctor、logs：查看运行状态、问题和原因。'],
+        ['start, stop, restart.', 'start, stop, restart.', 'start、stop、restart：启动、停止、重启。'],
+        ['config list, config set NAME value: settings. Secrets are hidden.', 'config list, config set NAME value: tetapan. Rahsia disembunyikan.', 'config list、config set NAME value：设置，敏感信息会隐藏。'],
+        ['domain, ai, offsite, reset-owner: web address, AI, encrypted copies, a new password.', 'domain, ai, offsite, reset-owner: alamat web, AI, salinan disulitkan, kata laluan baharu.', 'domain、ai、offsite、reset-owner：网址、AI、加密副本、新密码。'],
+        ['backup, restore, update, rollback, uninstall.', 'backup, restore, update, rollback, uninstall.', 'backup、restore、update、rollback、uninstall：备份、恢复、更新、回退、卸载。']),
+    ], ['enterprise-problems', 'enterprise-updates'], 'cli|command line|powershell|terminal|laris.cmd|laris.sh|script', 'arahan|terminal|skrip', '命令行|终端|脚本'),
+  art('enterprise-licence-check', ['The Enterprise licence and what leaves your server', 'Lesen Enterprise dan apa yang keluar dari pelayan anda', 'Enterprise 许可证与离开服务器的数据'],
+    ['A small check, 14 days of grace, and no customer data.', 'Semakan kecil, tempoh ihsan 14 hari, dan tiada data pelanggan.', '简单的检查、14 天宽限期，不发送客户数据。'], [
+      p('Every 15 minutes your server asks our licence service whether your key is still valid. It sends the id of the key, nothing else.', 'Setiap 15 minit pelayan anda bertanya perkhidmatan lesen kami sama ada kunci masih sah. Ia menghantar id kunci sahaja.', '您的服务器每 15 分钟向我们的许可证服务查询密钥是否有效，只发送密钥编号。'),
+      p('If it gets no answer for 14 days, LARIS becomes read-only until it does. Nothing is lost. The owner sees a warning during the last 7 days, and a Check now button once changes are paused.', 'Jika tiada jawapan selama 14 hari, LARIS menjadi baca sahaja sehingga ada jawapan. Tiada apa hilang. Pemilik melihat amaran pada 7 hari terakhir, dan butang Check now apabila perubahan dijeda.', '如果连续 14 天没有回应，LARIS 会变为只读，直到恢复。数据不会丢失。负责人会在最后 7 天看到提醒，暂停后可点击"立即检查"。'),
+      p('A server without internet can use a key that needs no check. Ask us for one.', 'Pelayan tanpa internet boleh menggunakan kunci yang tidak perlu disemak. Minta daripada kami.', '没有互联网的服务器可以使用无需检查的密钥，请向我们索取。'),
+      note('AI features send the text, audio or photo of that request to the AI service you chose. With AI off, nothing is sent.', 'Ciri AI menghantar teks, audio atau gambar permintaan itu kepada perkhidmatan AI pilihan anda. Jika AI dimatikan, tiada apa dihantar.', '使用 AI 功能时，该请求的文字、音频或图片会发送到您选择的 AI 服务。关闭 AI 则不发送任何内容。'),
+    ], ['licence', 'changes-not-saved', 'privacy-basics'], '14 days|grace|offline|licence check|privacy|data leaves|read only', '14 hari|ihsan|luar talian|lesen', '14 天|宽限|离线|许可证|隐私'),
+  art('enterprise-remove', ['Move to another computer, or remove Enterprise', 'Pindah ke komputer lain, atau buang Enterprise', '迁移到另一台电脑或卸载 Enterprise'],
+    ['Take a backup with you. The data is only deleted if you say so.', 'Bawa sandaran bersama. Data hanya dipadam jika anda mahu.', '带走备份即可。只有您确认才会删除数据。'], [
+      steps(
+        ['Move: press Back up now, copy the newest laris-….sql.gz from the backups folder to the new computer, set LARIS up there and restore the file.', 'Pindah: tekan Back up now, salin laris-….sql.gz terbaharu dari folder backups ke komputer baharu, sediakan LARIS di sana dan pulihkan fail itu.', '迁移：点击 Back up now，将 backups 文件夹中最新的 laris-….sql.gz 复制到新电脑，在新电脑上安装 LARIS 并恢复该文件。'],
+        ['Check the new one, then remove the old one.', 'Semak yang baharu, kemudian buang yang lama.', '确认新电脑正常后，再卸载旧的。'],
+        ['Remove: the Remove LARIS page, or Windows Settings, Apps. Choose whether to keep the data. Linux: laris.sh uninstall.', 'Buang: halaman Remove LARIS, atau Windows Settings, Apps. Pilih sama ada mahu mengekalkan data. Linux: laris.sh uninstall.', '卸载：Remove LARIS 页面，或 Windows 设置 > 应用，并选择是否保留数据。Linux：laris.sh uninstall。']),
+      note('If you delete the data, a last backup is saved in your user folder first. It holds secrets, so keep it private.', 'Jika anda memadam data, sandaran terakhir disimpan dalam folder pengguna anda dahulu. Ia mengandungi rahsia, jadi simpan dengan selamat.', '如果选择删除数据，会先在您的用户文件夹中保存最后一次备份。其中含有敏感信息，请妥善保管。'),
+    ], ['enterprise-backups', 'enterprise-choose'], 'move|migrate|uninstall|remove|new computer', 'pindah|nyahpasang|buang', '迁移|卸载|新电脑'),
+
+  // ---- fixing problems
+  art('cannot-reach-laris', ['"Cannot reach LARIS"', '"Tidak dapat sambung ke LARIS"', '"无法连接到 LARIS"'],
+    ['The app got no answer from the server. Nothing you saved is lost.', 'Aplikasi tidak mendapat jawapan daripada pelayan. Tiada apa yang anda simpan hilang.', '应用没有收到服务器回应。已保存的内容不会丢失。'], [
+      steps(
+        ['Open another website. If that fails too, it is your internet: check the Wi-Fi or cable.', 'Buka laman web lain. Jika itu juga gagal, masalahnya internet anda: semak Wi-Fi atau kabel.', '打开其他网站。如果也打不开，是您的网络问题，请检查 Wi-Fi 或网线。'],
+        ['Other websites work: open Service status here. If LARIS is down, wait. A restart takes a minute or two and the page tries again by itself.', 'Laman web lain berfungsi: buka Status perkhidmatan di sini. Jika LARIS tidak aktif, tunggu. Mula semula mengambil seminit dua dan halaman mencuba sendiri.', '其他网站正常：请打开"服务状态"。如果 LARIS 停止服务，请稍候。重启需要一两分钟，页面会自动重试。'],
+        ['Status is fine but only you cannot connect: try another network, such as your phone\'s. An office firewall may block LARIS.', 'Status baik tetapi hanya anda tidak dapat menyambung: cuba rangkaian lain, seperti telefon anda. Tembok api pejabat mungkin menyekat LARIS.', '状态正常但只有您无法连接：请换一个网络，例如手机热点。公司防火墙可能阻挡了 LARIS。'],
+        ['Your own Enterprise server: check that the computer is on, then run the health check.', 'Pelayan Enterprise sendiri: pastikan komputer hidup, kemudian jalankan pemeriksaan kesihatan.', '自己的 Enterprise 服务器：确认电脑已开机，然后运行健康检查。']),
+      note('If you were saving when it happened, look whether the entry is there before you type it again.', 'Jika anda sedang menyimpan ketika itu, lihat sama ada entri sudah ada sebelum menaipnya semula.', '如果当时正在保存，请先查看记录是否已存在，再重新输入。'),
+    ], ['enterprise-problems', 'error-messages', 'desktop-lock-and-offline'], 'offline|server down|no connection|not loading|timeout|down', 'luar talian|pelayan|sambungan|tidak dimuat', '离线|服务器|无法连接|超时|打不开'),
+  art('error-messages', ['What an error message means', 'Maksud mesej ralat', '错误消息的含义'],
+    ['The ones you may see, and what to do.', 'Yang mungkin anda lihat, dan apa yang perlu dibuat.', '您可能看到的错误及处理方法。'], [
+      steps(
+        ['"The database is not reachable" (503): LARIS is busy or restarting. Wait a few seconds and try again.', '"The database is not reachable" (503): LARIS sibuk atau sedang dimulakan semula. Tunggu beberapa saat dan cuba lagi.', '"The database is not reachable"（503）：LARIS 正忙或正在重启。等几秒再试。'],
+        ['"Too many attempts" (429): wait one minute.', '"Too many attempts" (429): tunggu seminit.', '"Too many attempts"（429）：请等一分钟。'],
+        ['Signed out, or "unauthorized" (401): your session ended. Sign in again.', 'Dilog keluar, atau "unauthorized" (401): sesi anda tamat. Log masuk semula.', '已退出或 "unauthorized"（401）：会话已结束，请重新登录。'],
+        ['No permission (403): your role does not allow it. The message names the permission; ask the owner.', 'Tiada kebenaran (403): peranan anda tidak membenarkannya. Mesej menamakan kebenaran itu; tanya pemilik.', '没有权限（403）：您的角色不允许。消息会说明所需权限，请联系负责人。'],
+        ['A field is wrong (422): the message says which one.', 'Medan salah (422): mesej menyatakan yang mana.', '字段有误（422）：消息会指出是哪一项。'],
+        ['"Internal" (500): a fault on our side. Send us the request id shown with it.', '"Internal" (500): kesilapan di pihak kami. Hantar id permintaan yang dipaparkan.', '"Internal"（500）：是我们的故障，请将显示的请求编号发给我们。']),
+    ], ['cannot-reach-laris', 'report-a-problem', 'api-access'], 'error|500|503|429|403|401|422|code|request id|api', 'ralat|kod|kebenaran', '错误|代码|权限|请求编号'),
+  art('email-code-missing', ['The email code or invitation does not arrive', 'Kod e-mel atau jemputan tidak sampai', '收不到验证码或邀请邮件'],
+    ['Look in spam, check the address, ask for a new one.', 'Lihat dalam spam, semak alamat, minta yang baharu.', '查看垃圾邮件，检查地址，重新发送。'], [
+      steps(
+        ['Wait a minute and look in Spam or Promotions.', 'Tunggu seminit dan lihat dalam Spam atau Promotions.', '等一分钟，并查看垃圾邮件或推广邮件。'],
+        ['Check the address for typing mistakes. For your safety the page does not say whether an address is known.', 'Semak kesilapan ejaan alamat. Demi keselamatan, halaman tidak menyatakan sama ada alamat itu dikenali.', '检查邮箱是否输错。为了安全，页面不会说明该邮箱是否已注册。'],
+        ['Press Send a new code. Only the newest code works, for 10 minutes.', 'Tekan Send a new code. Hanya kod terbaharu sah, selama 10 minit.', '点击"重新发送验证码"。只有最新的代码有效，有效期 10 分钟。'],
+        ['An invitation: ask the owner to choose Resend invitation under Team.', 'Jemputan: minta pemilik memilih Resend invitation di bawah Team.', '邀请邮件：请负责人在"团队"中选择"重新发送邀请"。']),
+      note('An Enterprise server sends email only after its owner has set up a mail account in the settings.', 'Pelayan Enterprise menghantar e-mel hanya selepas pemiliknya menyediakan akaun mel dalam tetapan.', 'Enterprise 服务器需由负责人在设置中配置邮箱账户后才能发送邮件。'),
+    ], ['sign-in-problems', 'invite-your-team'], 'email|code|spam|invitation|not received|verify', 'e-mel|kod|spam|jemputan', '邮件|验证码|垃圾邮件|邀请'),
+  art('changes-not-saved', ['LARIS says changes are paused, or is read-only', 'LARIS menyatakan perubahan dijeda, atau baca sahaja', 'LARIS 提示已暂停更改或处于只读状态'],
+    ['It is about the licence. Everything you saved is still there.', 'Ini tentang lesen. Semua yang anda simpan masih ada.', '与许可证有关。已保存的内容都在。'], [
+      steps(
+        ['Owner: open Licence and read the status.', 'Pemilik: buka Licence dan baca statusnya.', '负责人：打开"许可证"查看状态。'],
+        ['Expired or missing: activate a waiting offer, paste a key, or press Request a licence.', 'Tamat atau tiada: aktifkan tawaran yang menunggu, tampal kunci, atau tekan Request a licence.', '已过期或缺失：激活待处理的许可证、粘贴密钥，或申请许可证。'],
+        ['Enterprise, no answer from the licence service: check the server\'s internet, then press Check now.', 'Enterprise, tiada jawapan daripada perkhidmatan lesen: semak internet pelayan, kemudian tekan Check now.', 'Enterprise 未收到许可证服务回应：检查服务器网络，然后点击"立即检查"。'],
+        ['The clock is wrong: set the date and time of the server to automatic.', 'Jam salah: tetapkan tarikh dan masa pelayan kepada automatik.', '时间不正确：将服务器的日期和时间设为自动。']),
+      p('Staff: tell the owner. Only the owner can change the licence.', 'Staf: beritahu pemilik. Hanya pemilik boleh menukar lesen.', '员工：请告知负责人，只有负责人可以更改许可证。'),
+    ], ['licence', 'enterprise-licence-check', 'plans-and-limits'], 'read only|paused|expired|cannot save|licence|clock', 'baca sahaja|dijeda|tamat|tidak dapat simpan', '只读|暂停|过期|无法保存|许可证'),
+  art('windows-warning', ['"Windows protected your PC"', '"Windows protected your PC"', '"Windows 已保护你的电脑"'],
+    ['Our Windows programs are not code-signed yet. Check the file before you run it.', 'Program Windows kami belum ditandatangani kod. Semak fail sebelum menjalankannya.', '我们的 Windows 程序尚未进行代码签名。运行前请先核对文件。'], [
+      steps(
+        ['Use only a file from the Downloads page here, or one we sent you.', 'Guna hanya fail dari halaman Muat turun di sini, atau yang kami hantar.', '只使用本站下载页的文件，或我们发送给您的文件。'],
+        ['Open PowerShell in the folder and run: Get-FileHash .\\LARIS-Setup.exe (use the name of your file).', 'Buka PowerShell dalam folder itu dan jalankan: Get-FileHash .\\LARIS-Setup.exe (guna nama fail anda).', '在该文件夹中打开 PowerShell，运行：Get-FileHash .\\LARIS-Setup.exe（使用您的文件名）。'],
+        ['Compare the result with the SHA-256 in our message. The Downloads page shows the first 16 characters. The same: choose More info, then Run anyway.', 'Bandingkan hasilnya dengan SHA-256 dalam mesej kami. Halaman Muat turun memaparkan 16 aksara pertama. Jika sama: pilih More info, kemudian Run anyway.', '将结果与我们消息中的 SHA-256 比较。下载页显示前 16 个字符。一致：选择"更多信息" > "仍要运行"。'],
+        ['Different: do not run it. Delete it and write to us.', 'Berbeza: jangan jalankan. Padam dan tulis kepada kami.', '不一致：请勿运行。删除文件并联系我们。']),
+      note('Do not switch off your antivirus for LARIS.', 'Jangan matikan antivirus anda untuk LARIS.', '请勿为了 LARIS 关闭杀毒软件。'),
+    ], ['desktop-install', 'enterprise-windows'], 'smartscreen|unknown publisher|virus|sha256|run anyway|protected your pc', 'amaran windows|antivirus|penerbit tidak dikenali', '警告|杀毒|未知发布者|sha256'),
+  art('report-a-problem', ['Report a problem so we can fix it fast', 'Lapor masalah supaya kami dapat membaikinya dengan cepat', '如何报告问题以便尽快解决'],
+    ['What to send, and what never to send.', 'Apa yang perlu dihantar, dan apa yang tidak boleh dihantar.', '应该发送什么，绝不要发送什么。'], [
+      steps(
+        ['Which one: browser, desktop app, Android app or Enterprise, and its version (Settings, or the left side of the Enterprise window).', 'Yang mana: pelayar, aplikasi desktop, aplikasi Android atau Enterprise, dan versinya (Settings, atau sebelah kiri tetingkap Enterprise).', '使用的是哪个：浏览器、桌面版、安卓应用或 Enterprise，以及版本号（在设置中，或 Enterprise 窗口左侧）。'],
+        ['What you did, what you expected, what happened, and the time.', 'Apa yang anda buat, apa yang dijangka, apa yang berlaku, dan masanya.', '您做了什么、预期结果、实际结果以及时间。'],
+        ['The words of the error and the request id if one is shown. A screenshot helps: cover customer names first.', 'Ayat ralat dan id permintaan jika dipaparkan. Tangkapan skrin membantu: tutup nama pelanggan dahulu.', '错误文字以及显示的请求编号。截图会有帮助，请先遮盖客户姓名。'],
+        ['Enterprise: the two support files from the Health check page.', 'Enterprise: dua fail sokongan daripada halaman Health check.', 'Enterprise：Health check 页面生成的两个支持文件。']),
+      note('Never send a password, a sign-in code, a recovery code, an API key or your backup key. We will never ask for them.', 'Jangan sekali-kali menghantar kata laluan, kod log masuk, kod pemulihan, kunci API atau kunci sandaran. Kami tidak akan memintanya.', '切勿发送密码、登录代码、恢复码、API 密钥或备份密钥。我们绝不会索取这些信息。'),
+    ], ['error-messages', 'enterprise-problems'], 'contact|bug|report|support|help|email', 'hubungi|lapor|sokongan|masalah', '联系|报告|支持|问题'),
+]
+
+export interface Topic { id: string; icon: IconName; title: Text; desc: Text; ids: string[] }
+const topic = (id: string, icon: IconName, title: Text, desc: Text, ids: string): Topic => ({ id, icon, title, desc, ids: ids.split(' ') })
+
+/** Every article of the Support centre, by topic. support.test.ts fails when an article is in no topic, or in two. */
+export const TOPICS: Topic[] = [
+  topic('getting-started', 'check', { en: 'Getting started', ms: 'Bermula', zh: '入门', ta: 'தொடங்குதல்' },
+    { en: 'An account, the first settings, your team.', ms: 'Akaun, tetapan pertama, pasukan anda.', zh: '账户、首次设置、团队。', ta: 'கணக்கு, முதல் அமைப்புகள், உங்கள் குழு.' },
+    'create-an-account first-things-to-set-up which-laris laris-on-a-phone invite-your-team language-and-look take-the-tour keyboard-shortcuts'),
+  topic('sign-in', 'lock', { en: 'Signing in and security', ms: 'Log masuk dan keselamatan', zh: '登录与安全', ta: 'உள்நுழைவும் பாதுகாப்பும்' },
+    { en: 'Passwords, two-step sign-in, a lost phone.', ms: 'Kata laluan, log masuk dua langkah, telefon hilang.', zh: '密码、两步登录、手机丢失。', ta: 'கடவுச்சொல், இரு படி உள்நுழைவு, தொலைந்த தொலைபேசி.' },
+    'sign-in-problems account-and-password two-step-sign-in lost-phone google-sign-in'),
+  topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
+    { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board online-shop'),
+  topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
+    { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
+    'ask-suppliers-and-catalog stale-costs buy-overseas'),
+  topic('manage', 'settings', { en: 'Plan, roles, privacy and connections', ms: 'Pelan, peranan, privasi dan sambungan', zh: '套餐、角色、隐私与连接', ta: 'திட்டம், பங்குகள், தனியுரிமை, இணைப்புகள்' },
+    { en: 'For the owner of the business.', ms: 'Untuk pemilik perniagaan.', zh: '适用于企业负责人。', ta: 'வணிக உரிமையாளருக்கு.' },
+    'plans-and-limits licence roles-and-hidden-costs privacy-basics ai-guide api-access'),
+  topic('desktop', 'home', { en: 'Desktop app', ms: 'Aplikasi desktop', zh: '桌面版', ta: 'டெஸ்க்டாப் செயலி' },
+    { en: 'Windows and Linux, beta.', ms: 'Windows dan Linux, beta.', zh: 'Windows 和 Linux，测试版。', ta: 'Windows, Linux, பீட்டா.' },
+    'desktop-install desktop-first-steps desktop-lock-and-offline desktop-or-browser desktop-own-server desktop-update-remove'),
+  topic('android', 'key', { en: 'Android app', ms: 'Aplikasi Android', zh: '安卓应用', ta: 'Android செயலி' },
+    { en: 'Approve sign-ins on your phone, beta.', ms: 'Luluskan log masuk pada telefon, beta.', zh: '在手机上批准登录，测试版。', ta: 'தொலைபேசியில் உள்நுழைவை அங்கீகரிக்க, பீட்டா.' },
+    'android-pair android-approve android-change-phone'),
+  topic('enterprise', 'plug', { en: 'LARIS Enterprise', ms: 'LARIS Enterprise', zh: 'LARIS Enterprise', ta: 'LARIS Enterprise' },
+    { en: 'LARIS on your own computer or server.', ms: 'LARIS pada komputer atau pelayan anda sendiri.', zh: '在自己的电脑或服务器上运行 LARIS。', ta: 'உங்கள் சொந்தக் கணினி அல்லது சர்வரில் LARIS.' },
+    'enterprise-choose enterprise-windows enterprise-docker enterprise-linux enterprise-address enterprise-backups enterprise-updates enterprise-problems enterprise-commands enterprise-licence-check enterprise-remove'),
+  topic('fix', 'warn', { en: 'Fix a problem', ms: 'Baiki masalah', zh: '解决问题', ta: 'சிக்கலைச் சரிசெய்' },
+    { en: 'What a message means and what to do next.', ms: 'Maksud mesej dan apa yang perlu dibuat.', zh: '消息的含义和下一步操作。', ta: 'ஒரு செய்தியின் பொருளும் அடுத்து செய்ய வேண்டியதும்.' },
+    'cannot-reach-laris error-messages email-code-missing changes-not-saved windows-warning report-a-problem'),
+]
+
+export const EVERY: Article[] = [...ARTICLES, ...SUPPORT]
+export const findAny = (id?: string) => EVERY.find(a => a.id === id)
+export const topicOf = (id: string) => TOPICS.find(x => x.ids.includes(id))

@@ -7,4 +7,6 @@ const target = process.env.VITE_API_PROXY || 'http://localhost:5000'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { proxy: { '/api': target } },
+  // two pages: the app, and the small Google sign-in page (it alone gets a looser Content-Security-Policy, see src/app.py)
+  build: { rollupOptions: { input: { main: 'index.html', google: 'google.html' } } },
 })

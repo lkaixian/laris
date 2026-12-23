@@ -10,7 +10,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from pydantic import BaseModel, Field
 
-from .. import clock, license as lic, mailer
+from .. import clock, cloud, license as lic, mailer
 from ..errors import ApiError
 from .deps import Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 
@@ -34,6 +34,15 @@ def get_license(ctx: Ctx = Depends(read_ctx)):
     prof = ctx.conn.execute("select profile from tenants where id=%s", (ctx.tenant_id,)).fetchone()["profile"] if ctx.owner else None
     picked = {} if prof is None else {"chosen_plan": prof.get("chosen") or ""}  # "" = the plan finder was skipped
     return reply(ctx, {**picked, **lic.status(ctx.conn, ctx.tenant_id), "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
+
+
+@r.post("/license/check")
+def check_now(ctx: Ctx = Depends(write_ctx)):
+    """Enterprise: ask the LARIS licence service now instead of waiting for the next scheduled check (the owner pressed Check now)."""
+    require_owner(ctx)
+    throttle(f"liccheck:{ctx.tenant_id}", 6, 3600, "You can check 6 times an hour. The server also checks by itself every 15 minutes.")
+    cloud.check_licences()
+    return reply(ctx, lic.status(ctx.conn, ctx.tenant_id))
 
 
 class Activate(BaseModel, extra="forbid"):
@@ -282,7 +291,7 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
 
 
 class Grant(BaseModel, extra="forbid"):
-    plan: str = Field(pattern="^(starter|standard|pro)$")
+    plan: str = Field(pattern="^(starter|standard|pro|enterprise)$")
     seats: int = Field(ge=1, le=1000)
 
 

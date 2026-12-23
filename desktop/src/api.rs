@@ -1,8 +1,8 @@
-//! The REST client. Blocking ureq on short-lived threads; nothing here writes to disk or logs.
+//! The REST client. Blocking ureq on a small pool of worker threads; nothing here writes to disk or logs.
 
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 pub const DEFAULT_SERVER: &str = "https://laris.larmkx.com";
@@ -74,12 +74,70 @@ impl ApiError {
 
     /// What to put on screen: the message plus the server reference.
     pub fn text(&self) -> String {
+        // sign-in and other one-line notices: say what to do, not just what failed
+        if matches!(self.trouble(), Some(Trouble::Unreachable)) {
+            return format!("{} {}", self.message, crate::i18n::t(("Check your internet connection and the server address, or try again in a minute: the server may be restarting.", "Semak sambungan internet dan alamat pelayan, atau cuba lagi sebentar lagi: pelayan mungkin sedang dimulakan semula.")));
+        }
         if self.request_id.is_empty() {
             self.message.clone()
         } else {
             format!("{} (request_id: {})", self.message, self.request_id)
         }
     }
+}
+
+/// What is wrong when the problem is the service and not the request. Same words and rules as web/src/serverHealth.ts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// The computer got no answer from LARIS: no network, the server is off, the address is wrong, or a proxy in front answered with its own 502 or 504.
+    Unreachable,
+    /// LARIS answered that it cannot work right now (503 with its own message, such as the database being down).
+    Unavailable,
+    /// LARIS answered with a 500: a fault of ours, with a reference to quote.
+    ServerError,
+}
+
+impl ApiError {
+    pub fn trouble(&self) -> Option<Trouble> {
+        match self.status {
+            0 if self.code == "network" || self.code == "timeout" => Some(Trouble::Unreachable),
+            502 | 504 => Some(Trouble::Unreachable),
+            503 if self.code.is_empty() || self.code == "http_error" => Some(Trouble::Unreachable), // a proxy's own page, not ours
+            503 => Some(Trouble::Unavailable),
+            500..=599 => Some(Trouble::ServerError),
+            _ => None,
+        }
+    }
+}
+
+/// Since when the server has not been answering (None = it is). Set by every request, read by the screen.
+static DOWN: Mutex<Option<(std::time::Instant, Trouble)>> = Mutex::new(None);
+static RETRY: AtomicBool = AtomicBool::new(false);
+
+pub fn down() -> Option<(std::time::Instant, Trouble)> {
+    *DOWN.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn note(out: &Result<Reply, ApiError>) {
+    let mut d = DOWN.lock().unwrap_or_else(|p| p.into_inner());
+    match out.as_ref().err().and_then(ApiError::trouble) {
+        Some(Trouble::ServerError) => {} // one failed request is not an outage; the server answered
+        Some(t) => *d = Some((d.map_or_else(std::time::Instant::now, |x| x.0), t)),
+        None => *d = None,
+    }
+}
+
+pub fn mark_up() {
+    *DOWN.lock().unwrap_or_else(|p| p.into_inner()) = None;
+}
+
+/// A "Try again" button anywhere asks the app to load the screen again.
+pub fn ask_retry() {
+    RETRY.store(true, Ordering::Relaxed);
+}
+
+pub fn take_retry() -> bool {
+    RETRY.swap(false, Ordering::Relaxed)
 }
 
 /// The same reading of the error envelope as web/src/api.ts.
@@ -192,6 +250,8 @@ fn agent() -> ureq::Agent {
 #[derive(Clone)]
 pub struct Client {
     pub base: String,
+    /// The sign-in name, kept so the lock screen can ask for the password again.
+    pub user: String,
     token: Option<Arc<str>>,
     agent: ureq::Agent,
     /// Set by any signed-in request that gets a 401; the app then returns to sign-in.
@@ -202,6 +262,7 @@ impl Client {
     pub fn new(base: String) -> Self {
         Client {
             base,
+            user: String::new(),
             token: None,
             agent: agent(),
             expired: Arc::new(AtomicBool::new(false)),
@@ -224,6 +285,7 @@ impl Client {
     pub fn call(&self, method: &str, path: &str, body: Body) -> Result<Reply, ApiError> {
         let start = std::time::Instant::now();
         let out = self.send(method, path, body);
+        note(&out);
         if DEV_LOG.load(Ordering::Relaxed) {
             let status = match &out {
                 Ok(_) => "ok".to_string(),
@@ -286,7 +348,34 @@ impl Client {
     }
 }
 
-/// One piece of work on its own thread. Dropping it drops the receiver, so a late answer is ignored.
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Requests wait in a line for one of a few worker threads, instead of each starting a thread of its own:
+/// clicking quickly through screens cannot pile up threads (each holds its own stack) or flood the server.
+const WORKERS: usize = 8;
+
+fn run(job: Job) {
+    static POOL: std::sync::OnceLock<mpsc::Sender<Job>> = std::sync::OnceLock::new();
+    let tx = POOL.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Job>();
+        let rx = Arc::new(std::sync::Mutex::new(rx));
+        for _ in 0..WORKERS {
+            let rx = rx.clone();
+            std::thread::spawn(move || loop {
+                // the lock is held only while waiting for the next job, never while running one
+                let next = rx.lock().unwrap_or_else(|p| p.into_inner()).recv();
+                match next {
+                    Ok(job) => job(),
+                    Err(_) => break,
+                }
+            });
+        }
+        tx
+    });
+    let _ = tx.send(job);
+}
+
+/// One piece of work on a worker thread. Dropping it drops the receiver, so a late answer is ignored.
 pub struct Load<T> {
     rx: Option<mpsc::Receiver<Result<T, ApiError>>>,
     pub val: Option<Result<T, ApiError>>,
@@ -302,10 +391,10 @@ impl<T: Send + 'static> Load<T> {
     pub fn start(ctx: &eframe::egui::Context, f: impl FnOnce() -> Result<T, ApiError> + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
+        run(Box::new(move || {
             let _ = tx.send(f());
             ctx.request_repaint();
-        });
+        }));
         Load { rx: Some(rx), val: None }
     }
 
@@ -338,7 +427,43 @@ pub fn get(ctx: &eframe::egui::Context, client: &Client, path: String) -> Load<V
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn service_trouble_is_told_apart_from_a_refused_request() {
+        use super::*;
+        let e = |status: u16, code: &str| ApiError { status, code: code.into(), ..Default::default() };
+        assert_eq!(ApiError::local("x").trouble(), Some(Trouble::Unreachable));
+        assert_eq!(e(502, "").trouble(), Some(Trouble::Unreachable));
+        assert_eq!(e(503, "").trouble(), Some(Trouble::Unreachable), "a proxy's own page");
+        assert_eq!(e(503, "db_unavailable").trouble(), Some(Trouble::Unavailable));
+        assert_eq!(e(500, "internal").trouble(), Some(Trouble::ServerError));
+        assert_eq!(e(401, "unauthorized").trouble(), None);
+        assert_eq!(e(422, "invalid").trouble(), None);
+        assert!(ApiError::local("Cannot reach the server.").text().contains("internet"));
+    }
+
     use super::*;
+
+    #[test]
+    fn requests_share_a_few_workers() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        static NOW: AtomicUsize = AtomicUsize::new(0);
+        static MOST: AtomicUsize = AtomicUsize::new(0);
+        let (tx, rx) = mpsc::channel();
+        for _ in 0..40 {
+            let tx = tx.clone();
+            run(Box::new(move || {
+                let n = NOW.fetch_add(1, SeqCst) + 1;
+                MOST.fetch_max(n, SeqCst);
+                std::thread::sleep(Duration::from_millis(5));
+                NOW.fetch_sub(1, SeqCst);
+                let _ = tx.send(());
+            }));
+        }
+        for _ in 0..40 {
+            rx.recv_timeout(Duration::from_secs(10)).expect("a request never ran");
+        }
+        assert!(MOST.load(SeqCst) <= WORKERS, "more than {WORKERS} at once");
+    }
 
     #[test]
     fn server_url() {

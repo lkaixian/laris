@@ -31,7 +31,10 @@ jobs:
       - run: node tests/schema_check.mjs
       - run: node tests/db_check.mjs
       - run: node tests/roles_check.mjs
-      - run: pip-audit -r requirements.txt
+      # CVE-2026-137940 (pillow 13.0.0): no fixed release exists yet (looked 2026-12-23). It is only in ImageMath, which LARIS does not use:
+      # the next line fails if that changes. Drop both and bump pillow when a fix ships. Everything with a fix gets upgraded, not ignored.
+      - run: '! grep -rn ImageMath src scripts --include=*.py'
+      - run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
   backend-pg:
     # every test, against a real Postgres server. One runner per file group: they run in parallel and stay within memory

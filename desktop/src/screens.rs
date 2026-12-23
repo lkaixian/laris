@@ -127,15 +127,6 @@ pub const SCREEN: Screen = Screen {
     subs: &[],
 };
 
-pub const GROUPS: [L; 6] = [
-    ("Daily work", "Kerja harian"),
-    ("Buying and stock", "Belian dan stok"),
-    ("Reports", "Laporan"),
-    ("Records and safety", "Rekod dan keselamatan"),
-    ("Connections", "Sambungan"),
-    ("My business", "Perniagaan saya"),
-];
-
 const SAVE_CHANGES: L = ("Edit", "Edit");
 const DELETE: L = ("Delete", "Padam");
 const REMOVE: L = ("Remove", "Buang");
@@ -527,6 +518,18 @@ pub static SCREENS: &[Screen] = &[
     },
     // ---------------------------------------------------------------- Suppliers
     Screen {
+        id: "shipping",
+        group: 1,
+        title: ("Shipping companies", "Syarikat penghantaran"),
+        perm: "manage_contacts",
+        get: "/api/shipping/directory",
+        rows: "companies",
+        cols: "name country services licences_verified_on referral_fee",
+        // Recommended: licences checked by LARIS, then the on-time record. Community: ratings from real shipments. Same companies, a different order.
+        filters: "view=recommended|community~recommended",
+        ..SCREEN
+    },
+    Screen {
         id: "suppliers",
         group: 1,
         title: ("Supplier directory", "Direktori pembekal"),
@@ -912,6 +915,13 @@ pub static SCREENS: &[Screen] = &[
             post(("Set up two-step", "Sediakan dua langkah"), "/api/me/2fa/setup", "password*:pw"),
             post(("Switch two-step on", "Hidupkan dua langkah"), "/api/me/2fa/enable", "code*"),
             post(("Switch two-step off", "Matikan dua langkah"), "/api/me/2fa/disable", "password*:pw code*").confirm(),
+            post(("E-mail me a sign-in code", "E-melkan kod log masuk kepada saya"), "/api/me/2fa/email/send", "password*:pw"),
+            post(("Switch e-mailed code on", "Hidupkan kod e-mel"), "/api/me/2fa/email/enable", "code*"),
+            post(("Switch e-mailed code off", "Matikan kod e-mel"), "/api/me/2fa/email/disable", "password*:pw code*").confirm(),
+            act(("Paired phones", "Telefon dipasangkan"), "GET", "/api/me/app", ""),
+            post(("Pair a phone", "Pasangkan telefon"), "/api/me/app/pair", "password*:pw"),
+            post(("Switch phone approval on", "Hidupkan kelulusan telefon"), "/api/me/app/enable", "password*:pw"),
+            post(("Switch phone approval off", "Matikan kelulusan telefon"), "/api/me/app/disable", "password*:pw").confirm(),
             post(("Link my Telegram", "Pautkan Telegram saya"), "/api/me/telegram-link", ""),
             del(("Unlink my Telegram", "Nyahpaut Telegram saya"), "/api/me/telegram-link"),
         ],
@@ -1073,7 +1083,7 @@ pub static SCREENS: &[Screen] = &[
         ],
         ..SCREEN
     },
-    Screen { id: "shop", group: 5, title: ("Online shop", "Kedai dalam talian"), perm: "owner", get: "/api/shop", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/shop", "enabled:bool").edit()], ..SCREEN },
+    Screen { id: "shop", group: 5, title: ("Online shop", "Kedai dalam talian"), perm: "owner", get: "/api/shop", rows: ".", ..SCREEN },
     Screen { id: "review", group: 5, title: ("Review requests", "Permintaan ulasan"), perm: "owner", get: "/api/settings/review-request", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/review-request", "enabled:bool url").edit()], ..SCREEN },
     Screen { id: "loyalty", group: 5, title: ("Loyalty points", "Mata kesetiaan"), perm: "owner", get: "/api/settings/loyalty", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/loyalty", "enabled:bool points_per_rm rm_per_point min_redeem").edit()], ..SCREEN },
     Screen { id: "duitnow", group: 5, title: ("DuitNow QR", "QR DuitNow"), perm: "owner", get: "/api/settings/duitnow", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/duitnow", "proxy_type* proxy_value* city mcc").edit()], ..SCREEN },
@@ -1338,7 +1348,7 @@ mod tests {
         let mut ids = HashSet::new();
         for s in SCREENS {
             assert!(ids.insert(s.id), "duplicate screen {}", s.id);
-            assert!(s.group < GROUPS.len());
+            assert!(s.group < 6);
         }
         let cols = SCREENS.iter().map(|s| s.cols).chain(SCREENS.iter().flat_map(|s| s.subs).map(|s| s.cols));
         for c in cols.flat_map(str::split_whitespace) {

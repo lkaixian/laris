@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json
 import logging
 import os
 import re
@@ -30,7 +31,7 @@ from .api import features as feature_routes
 from .api import push as push_routes
 from .api import contact_import as contact_import_routes
 from .api import funnel as funnel_routes
-from .api import accept, ai_activity, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
+from .api import accept, ai_activity, app_auth, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -90,6 +91,8 @@ app.state.svc = Services()
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()],
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth_routes.r)
+app.include_router(app_auth.r)
+app.include_router(google_auth.r)
 app.include_router(catalog.r)
 app.include_router(feature_routes.r)
 app.include_router(cloud_routes.r)
@@ -158,8 +161,16 @@ app.include_router(telegram_bots.r)
 app.include_router(webhooks.r)
 
 
+RETRY_AFTER = {429: 60, 502: 10, 503: 10, 504: 10}  # seconds a client (curl script, the apps) should wait before asking again
+
+
 def _err(status, code, msg, headers=None, **extra):
-    return JR({"error": {"code": code, "message": msg, "request_id": logsetup.request_id.get(), **extra}}, status_code=status, headers=headers)
+    """The one error envelope. `retryable` says whether asking again unchanged can work; Retry-After (header and `retry_after`) says when."""
+    wait = RETRY_AFTER.get(status)
+    body = {"code": code, "message": msg, "request_id": logsetup.request_id.get(), "retryable": wait is not None, **({"retry_after": wait} if wait else {}), **extra}
+    if wait and not any(k.lower() == "retry-after" for k in (headers or {})):
+        headers = {**(headers or {}), "Retry-After": str(wait)}
+    return JR({"error": body}, status_code=status, headers=headers)
 
 
 def _log_err(request, status, code, cause=None):
@@ -198,6 +209,20 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe
        + "; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 
 
+def google_csp() -> str:
+    """The Content-Security-Policy of /google.html only (Firebase's Google sign-in window loads a script from apis.google.com and talks to Google's
+    identity servers). The app itself keeps CSP above; this page holds no business data and no LARIS session."""
+    try:
+        domain = json.loads(os.environ.get("FIREBASE_WEB_CONFIG", "") or "{}").get("authDomain", "")
+    except ValueError:
+        domain = ""
+    domain = domain if re.fullmatch(r"[A-Za-z0-9.-]+", domain or "") else ""
+    frames = " ".join(["https://accounts.google.com", "https://apis.google.com", *([f"https://{domain}"] if domain else [])])
+    return ("default-src 'self'; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; script-src 'self' https://apis.google.com"
+            f"; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src {frames}"
+            "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+
+
 @app.middleware("http")  # defined last = outermost, so it also decorates the 411 / 413 above
 async def _secure_headers(request, call_next):
     try:
@@ -213,6 +238,9 @@ async def _secure_headers(request, call_next):
     h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(self)"
     h["Content-Security-Policy"] = CSP
     h["X-Frame-Options"] = "DENY"
+    if request.url.path == "/google.html":
+        h["Content-Security-Policy"] = google_csp()
+        h["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"  # Firebase opens its own window from this one
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]

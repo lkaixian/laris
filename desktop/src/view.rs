@@ -1,6 +1,6 @@
 //! The generic renderer: tables, record details and action forms, driven by `screens.rs`.
 
-use crate::api::{self, Body, Client, Load, Reply};
+use crate::api::{self, Body, Client, Load};
 use crate::i18n::{self, label, t};
 use crate::screens::{Action, Sub};
 use eframe::egui;
@@ -135,7 +135,13 @@ fn civil(unix: i64) -> (i64, i64, i64, i64, i64) {
     (yoe + era * 400 + i64::from(m <= 2), m, d, secs / 3600, secs % 3600 / 60)
 }
 
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+/// (year, month, day) of a number of days since 1970-01-01.
+pub fn civil_day(days: i64) -> (i64, i64, i64) {
+    let (y, m, d, ..) = civil(days * 86400 - 8 * 3600);
+    (y, m, d)
+}
+
+pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = y - i64::from(m <= 2);
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -246,6 +252,7 @@ pub fn build(
                                 .collect(),
                         )
                     })
+                    .filter(|r| r.as_object().is_some_and(|o| !o.is_empty()))
                     .collect();
                 // price tiers go as pairs, everything else as objects
                 if names == ["min_packs", "price"] {
@@ -401,11 +408,149 @@ pub fn columns(rows: &[Value], cols: &str) -> Vec<String> {
     out
 }
 
+/// What a record is most often opened for. The first of these that is offered becomes the main button, the second stays beside it.
+const LEAD: &[&str] = &[
+    "Approve quote", "Record customer accepted", "Send to customer", "Create job", "Mark parsed", "Mark reviewed", "Approve supplier quote", "Add prices to cost book",
+    "New enquiry", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
+];
+/// Takes something away: at the end of the list, in red.
+const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
+
+pub fn takes_away(a: &Action) -> bool {
+    a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w))
+}
+
+/// The buttons of a record in four parts: up to two in sight, files to save, the rest, and what takes something away.
+pub fn arrange(offered: Vec<&'static Action>) -> [Vec<&'static Action>; 4] {
+    let (files, rest): (Vec<&'static Action>, Vec<&'static Action>) = offered.into_iter().partition(|a| a.method == "FILE");
+    let (danger, mut rest): (Vec<&'static Action>, Vec<&'static Action>) = rest.into_iter().partition(|a| takes_away(a));
+    rest.sort_by_key(|a| LEAD.iter().position(|l| *l == a.label.0).unwrap_or(LEAD.len()));
+    let more = rest.split_off(rest.len().min(2));
+    [rest, files, more, danger]
+}
+
+/// One or two buttons in sight, the others under "Download" and "More". `filled`: the first is the main button of the page.
+pub fn action_bar(ui: &mut egui::Ui, offered: Vec<&'static Action>, filled: bool, ready: impl Fn(&Action) -> bool) -> Option<&'static Action> {
+    ui.horizontal_wrapped(|ui| action_buttons(ui, offered, filled, ready)).inner
+}
+
+/// The same, inside a row that also holds other things.
+pub fn action_buttons(ui: &mut egui::Ui, offered: Vec<&'static Action>, filled: bool, ready: impl Fn(&Action) -> bool) -> Option<&'static Action> {
+    let mut hit = None;
+    let [main, files, more, danger] = arrange(offered);
+    let red = |a: &Action| egui::RichText::new(t(a.label)).color(crate::style::shade(crate::style::RED));
+    {
+        for (i, a) in main.iter().enumerate() {
+            let button = if filled && i == 0 { crate::style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
+            if ui.add_enabled(ready(a), button).clicked() {
+                hit = Some(*a);
+            }
+        }
+        if !files.is_empty() {
+            crate::style::menu(ui, t(("Download", "Muat turun")), |ui| {
+                for a in &files {
+                    if ui.button(t(a.label)).clicked() {
+                        hit = Some(*a);
+                    }
+                }
+            });
+        }
+        // a menu of one would only hide it
+        if more.len() + danger.len() == 1 {
+            for a in more.iter().chain(&danger) {
+                let text = if takes_away(a) { red(a) } else { egui::RichText::new(t(a.label)) };
+                if ui.add_enabled(ready(a), egui::Button::new(text)).clicked() {
+                    hit = Some(*a);
+                }
+            }
+        } else if !more.is_empty() || !danger.is_empty() {
+            crate::style::menu(ui, t(("More", "Lagi")), |ui| {
+                for a in &more {
+                    if ui.add_enabled(ready(a), egui::Button::new(t(a.label))).clicked() {
+                        hit = Some(*a);
+                    }
+                }
+                if !more.is_empty() && !danger.is_empty() {
+                    ui.separator();
+                }
+                for a in &danger {
+                    if ui.add_enabled(ready(a), egui::Button::new(red(a))).clicked() {
+                        hit = Some(*a);
+                    }
+                }
+            });
+        }
+    }
+    hit
+}
+
+/// The plain facts of a record, in the order of `first`. A fact the person may change opens its form: returns its name.
+pub fn facts(ui: &mut egui::Ui, v: &Value, first: &[&str], editable: &[&str], skip: &[&str]) -> Option<String> {
+    let o = v.as_object()?;
+    let known = |k: &str| editable.contains(&k);
+    // an empty fact is only worth a line when it can be filled in
+    let mut keys: Vec<&String> = o.iter().filter(|(k, v)| !hidden(k) && !nested(v) && !skip.contains(&k.as_str()) && (known(k) || !matches!(show(k, v).as_str(), "-"))).map(|(k, _)| k).collect();
+    keys.sort_by_key(|k| first.iter().position(|f| f == k).unwrap_or(first.len()));
+    if keys.is_empty() {
+        return None;
+    }
+    let mut hit = None;
+    crate::style::card(ui, |ui| {
+        ui.set_width(ui.available_width().min(760.0));
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let name_width = (ui.available_width() * 0.36).min(180.0);
+        for k in keys {
+            let (v, weak, ink) = (&o[k], ui.visuals().weak_text_color(), ui.visuals().text_color());
+            let empty = show(k, v) == "-";
+            let text = if empty { t(("Add", "Tambah")).to_string() } else { show(k, v) };
+            let color = if empty { crate::style::accent() } else { ink };
+            let name = ui.painter().layout(label(k), crate::style::regular(14.0), weak, name_width - 12.0);
+            let body = ui.painter().layout(text, crate::style::regular(14.5), color, (ui.available_width() - name_width - 60.0).max(60.0));
+            let height = name.size().y.max(body.size().y) + 14.0;
+            let sense = if known(k) { egui::Sense::click() } else { egui::Sense::hover() };
+            let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), sense);
+            let said = format!("{}: {}", label(k), show(k, v));
+            if known(k) {
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {said}", t(("Edit", "Edit")))));
+                if r.hovered() || r.has_focus() {
+                    ui.painter().rect_filled(rect.expand2(egui::vec2(6.0, 0.0)), 8.0, ui.visuals().faint_bg_color);
+                    ui.painter().text(rect.right_center(), egui::Align2::RIGHT_CENTER, t(("Edit", "Edit")), crate::style::bold(13.0), crate::style::accent());
+                }
+            } else {
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+            }
+            ui.painter().galley(rect.left_top() + egui::vec2(0.0, 7.0), name, weak);
+            ui.painter().galley(rect.left_top() + egui::vec2(name_width, 7.0), body, color);
+            if known(k) && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                hit = Some(k.clone());
+            }
+        }
+    });
+    hit
+}
+
+/// The lists and groups inside a record, each under its own name.
+pub fn nested_parts(ui: &mut egui::Ui, id: &str, v: &Value) {
+    for (k, v) in v.as_object().into_iter().flatten().filter(|(k, v)| !hidden(k) && nested(v)) {
+        ui.add_space(12.0);
+        crate::style::section(ui, &label(k));
+        value(ui, &format!("{id}.{k}"), v);
+    }
+}
+
 /// A button was pressed on a row.
 pub struct Click {
     pub action: &'static Action,
     pub row: Value,
     pub parent: Value,
+    /// The field to put the cursor in.
+    pub focus: Option<String>,
+}
+
+impl Click {
+    pub fn new(action: &'static Action, row: Value) -> Self {
+        Click { action, row, parent: Value::Null, focus: None }
+    }
 }
 
 /// Rows with their cells and any row buttons. Returns the index of a row the person picked.
@@ -427,8 +572,7 @@ pub fn table(
         return None;
     }
     let cols = columns(rows, cols);
-    let needle = search.to_lowercase();
-    let shown: Vec<usize> = (0..rows.len()).filter(|&i| needle.is_empty() || rows[i].to_string().to_lowercase().contains(&needle)).collect();
+    let shown = shown(rows, search);
     if shown.is_empty() {
         crate::style::empty(ui, crate::style::Icon::Search, t(("Nothing matches", "Tiada yang sepadan")), t(("Try fewer letters in the filter.", "Cuba kurangkan huruf dalam tapisan.")));
         return None;
@@ -438,11 +582,22 @@ pub fn table(
     crate::style::card(ui, |ui| {
         egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
             // the first column is the widest; many columns scroll sideways instead of squeezing
-            let room = 116.0 * actions.len() as f32;
+            let room = if actions.is_empty() { 0.0 } else { 116.0 };
             // wider columns for longer text; many columns scroll sideways instead of squeezing
             let weight: Vec<f32> = cols.iter().map(|c| shown.iter().take(40).map(|&i| show(c, &rows[i][c.as_str()]).chars().count()).max().unwrap_or(0).clamp(9, 44) as f32).collect();
             let free = (ui.available_width() - room - 16.0).max(0.0);
-            let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 { 170.0 } else { 112.0 })).collect();
+            // amounts and counts stand under each other at the right of their column
+            let right: Vec<bool> = cols.iter().map(|c| is_money(c) || c == "qty" || shown.iter().take(40).any(|&i| rows[i][c.as_str()].is_number())).collect();
+            let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 && !right[0] { 170.0 } else if right[n] { 84.0 } else { 112.0 })).collect();
+            // beside an open record the list keeps only the columns that fit; the record shows the rest
+            let mut fits = cols.len();
+            while selected.is_some() && fits > 1 && widths[..fits].iter().sum::<f32>() + room + 16.0 > ui.available_width() + 1.0 {
+                fits -= 1;
+            }
+            let (cols, mut widths) = (&cols[..fits], widths[..fits].to_vec());
+            if fits < weight.len() {
+                widths[0] += (free - widths.iter().sum::<f32>()).max(0.0);
+            }
             let total = widths.iter().sum::<f32>() + room + 16.0;
             let weak = ui.visuals().weak_text_color();
             let ink = ui.visuals().text_color();
@@ -451,8 +606,38 @@ pub fn table(
             let tallest = titles.iter().map(|g| g.size().y).fold(0.0, f32::max);
             let (head, _) = ui.allocate_exact_size(egui::vec2(total, tallest + 8.0), egui::Sense::hover());
             let mut x = head.left() + 8.0;
-            for (g, w) in titles.into_iter().zip(&widths) {
-                ui.painter().galley(egui::pos2(x, head.top() + 4.0), g, weak);
+            // only a screen's own list can be put in another order
+            let sortable = crate::screens::SCREENS.iter().any(|s| s.id == id);
+            let now = ui.data(|d| d.get_temp::<(String, bool)>(sort_key(id)));
+            for (n, (g, w)) in titles.into_iter().zip(&widths).enumerate() {
+                let at = egui::pos2(if right[n] { x + w - 24.0 - g.size().x } else { x }, head.top() + 4.0);
+                let area = egui::Rect::from_min_size(at, g.size());
+                let mut color = weak;
+                if sortable {
+                    let r = ui.interact(area.expand2(egui::vec2(6.0, 6.0)), ui.scope_id().with(("sort", n)), egui::Sense::click());
+                    let tip = format!("{} {}", t(("Sort by", "Susun ikut")), g.text());
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+                    let down = now.as_ref().filter(|s| s.0 == cols[n]).map(|s| s.1);
+                    if r.hovered() || r.has_focus() || down.is_some() {
+                        color = ink;
+                    }
+                    if let Some(down) = down {
+                        let c = area.right_center() + egui::vec2(10.0, 0.0);
+                        let k = if down { 1.0 } else { -1.0 };
+                        let arrow = [(-3.5, -1.5), (0.0, 2.0), (3.5, -1.5)].iter().map(|q| c + egui::vec2(q.0, q.1 * k)).collect();
+                        ui.painter().add(egui::Shape::line(arrow, egui::Stroke::new(1.6, ink)));
+                    }
+                    // up, down, then back to the order it came in
+                    if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        ui.data_mut(|d| match down {
+                            Some(true) => d.remove::<(String, bool)>(sort_key(id)),
+                            other => {
+                                d.insert_temp(sort_key(id), (cols[n].clone(), other.is_some()));
+                            }
+                        });
+                    }
+                }
+                ui.painter().galley_with_override_text_color(at, g, color);
                 x += w;
             }
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -479,7 +664,7 @@ pub fn table(
                 }
                 if selected.is_some_and(|s| same(s, row)) {
                     let accent = crate::theme::accent(crate::theme::current());
-                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(ui, accent));
+                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(accent));
                 } else if r.hovered() {
                     ui.painter().rect_filled(rect, 10.0, ui.visuals().faint_bg_color);
                 } else {
@@ -487,8 +672,8 @@ pub fn table(
                 }
                 let mut x = rect.left() + 8.0;
                 let y = rect.center().y;
-                for ((g, avatar, pill, color), w) in cells.into_iter().zip(&widths) {
-                    let mut at = x;
+                for (n, ((g, avatar, pill, color), w)) in cells.into_iter().zip(&widths).enumerate() {
+                    let mut at = if right[n] { x + w - 24.0 - g.size().x } else { x };
                     if avatar {
                         crate::photo::avatar(ui.painter(), egui::pos2(x + 17.0, y), 17.0, g.text(), row["photo"].as_str());
                         at += 44.0;
@@ -496,7 +681,7 @@ pub fn table(
                     let top = y - g.size().y / 2.0;
                     if pill {
                         let back = egui::Rect::from_min_size(egui::pos2(at, top - 4.0), g.size() + egui::vec2(18.0, 8.0));
-                        ui.painter().rect_filled(back, 11.0, crate::style::tint(ui, color));
+                        ui.painter().rect_filled(back, 11.0, crate::style::tint(color));
                         at += 9.0;
                     }
                     ui.painter().galley(egui::pos2(at, top), g, color);
@@ -505,13 +690,25 @@ pub fn table(
                 if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     picked = Some(i);
                 }
-                let mut left = x;
-                for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
-                    let at = egui::Rect::from_min_size(egui::pos2(left, y - 24.0), egui::vec2(108.0, 48.0));
-                    if ui.put(at, egui::Button::new(t(a.label)).wrap()).clicked() {
-                        clicks.push(Click { action: a, row: row.clone(), parent: parent.clone() });
-                    }
-                    left += 116.0;
+                let mine: Vec<&'static Action> = actions.iter().filter(|a| offered(a, me, row, parent)).collect();
+                let at = egui::Rect::from_min_size(egui::pos2(x, y - 18.0), egui::vec2(108.0, 36.0));
+                let mut hit = None;
+                if let [a] = mine[..] {
+                    hit = ui.put(at, egui::Button::new(t(a.label)).truncate()).clicked().then_some(a);
+                } else if !mine.is_empty() {
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(at).id_salt(("row", i)), |ui| {
+                        crate::style::menu(ui, t(("Actions", "Tindakan")), |ui| {
+                            for a in &mine {
+                                let text = egui::RichText::new(t(a.label));
+                                if ui.button(if takes_away(a) { text.color(crate::style::shade(crate::style::RED)) } else { text }).clicked() {
+                                    hit = Some(*a);
+                                }
+                            }
+                        });
+                    });
+                }
+                if let Some(action) = hit {
+                    clicks.push(Click { action, row: row.clone(), parent: parent.clone(), focus: None });
                 }
             }
         });
@@ -523,6 +720,52 @@ pub fn table(
         )));
     }
     picked
+}
+
+fn sort_key(id: &str) -> egui::Id {
+    egui::Id::unique(("sort", id))
+}
+
+/// Which way two values go: numbers by size, words by letter, nothing at the end.
+fn order(a: &Value, b: &Value, down: bool) -> std::cmp::Ordering {
+    let (x, y) = (plain(a), plain(b));
+    match (x.is_empty(), y.is_empty()) {
+        (true, true) => return std::cmp::Ordering::Equal,
+        (true, false) => return std::cmp::Ordering::Greater,
+        (false, true) => return std::cmp::Ordering::Less,
+        _ => {}
+    }
+    let o = match (x.parse::<f64>(), y.parse::<f64>()) {
+        (Ok(x), Ok(y)) => x.total_cmp(&y),
+        _ => x.to_lowercase().cmp(&y.to_lowercase()),
+    };
+    if down { o.reverse() } else { o }
+}
+
+/// Puts a screen's rows in the order the person chose by clicking a column name. Without a choice they stay as the server sent them.
+pub fn sort(ctx: &egui::Context, id: &str, rows: &mut [Value]) {
+    if let Some((col, down)) = ctx.data(|d| d.get_temp::<(String, bool)>(sort_key(id))) {
+        rows.sort_by(|a, b| order(&a[col.as_str()], &b[col.as_str()], down));
+    }
+}
+
+/// The positions of the rows that match the filter box, in table order.
+pub fn shown(rows: &[Value], search: &str) -> Vec<usize> {
+    let needle = search.to_lowercase();
+    (0..rows.len()).filter(|&i| needle.is_empty() || rows[i].to_string().to_lowercase().contains(&needle)).collect()
+}
+
+/// The row to open after J / Down (`step` 1) or K / Up (`step` -1) from `current`: the first or last shown row when nothing is open, and the ends stay put.
+pub fn step_row(rows: &[Value], search: &str, current: Option<&Value>, step: i32) -> Option<usize> {
+    let shown = shown(rows, search);
+    let at = current.and_then(|c| shown.iter().position(|&i| same(c, &rows[i])));
+    let next = match (at, step > 0) {
+        (None, true) => 0,
+        (None, false) => shown.len().checked_sub(1)?,
+        (Some(p), true) => (p + 1).min(shown.len() - 1),
+        (Some(p), false) => p.saturating_sub(1),
+    };
+    shown.get(next).copied()
 }
 
 pub fn same(a: &Value, b: &Value) -> bool {
@@ -600,7 +843,15 @@ fn nested(v: &Value) -> bool {
 }
 
 pub fn error_line(ui: &mut egui::Ui, e: &api::ApiError) {
-    crate::style::banner(ui, crate::style::RED, &e.text());
+    match e.trouble() {
+        // the server, not the request, is the problem: say what and what to do, with a button
+        Some(t) => {
+            if crate::style::trouble_card(ui, t, &e.request_id) {
+                api::ask_retry();
+            }
+        }
+        None => crate::style::banner(ui, crate::style::RED, &e.text()),
+    }
 }
 
 /// Spinner, error or content.
@@ -613,7 +864,7 @@ pub fn loaded(ui: &mut egui::Ui, load: &Load<Value>, add: impl FnOnce(&mut egui:
                 ui.set_width(ui.available_width());
                 ui.vertical_centered(|ui| {
                     ui.add_space(24.0);
-                    ui.add(egui::Spinner::new().size(32.0).color(crate::style::BLUE));
+                    ui.add(egui::Spinner::new().size(32.0).color(crate::style::accent()));
                     ui.weak(t(("Loading...", "Memuatkan...")));
                     ui.add_space(24.0);
                 });
@@ -692,304 +943,52 @@ impl Subs {
     }
 }
 
-// ------------------------------------------------------------------ action forms
-
-pub struct Form {
-    pub action: &'static Action,
-    row: Value,
-    parent: Value,
-    fields: Vec<Field>,
-    values: Vec<String>,
-    original: Vec<String>,
-    sources: Vec<Load<Value>>,
-    submit: Load<Reply>,
-    error: String,
-    /// Nothing to ask: send at once.
-    auto: bool,
-}
-
-pub enum FormResult {
-    Open,
-    Closed,
-    Done(Reply),
-}
-
-/// `data:image/...;base64,` for a picture the person chose; the server checks the real type.
-pub fn data_url(bytes: &[u8]) -> String {
-    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mime = if bytes.starts_with(b"\x89PNG") { "png" } else if bytes.starts_with(b"RIFF") { "webp" } else { "jpeg" };
-    let mut s = format!("data:image/{mime};base64,");
-    for c in bytes.chunks(3) {
-        let n = c.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
-        for i in 0..4 {
-            s.push(if i <= c.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-        }
-    }
-    s
-}
-
-fn key_now() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    format!("desktop-{nanos:x}")
-}
-
-impl Form {
-    pub fn open(ctx: &egui::Context, client: &Client, click: Click) -> Self {
-        let Click { action, row, parent } = click;
-        let fields = parse_fields(action.fields);
-        let values: Vec<String> = fields
-            .iter()
-            .map(|f| match row.get(f.key) {
-                _ if f.kind == "key" => key_now(),
-                Some(v) if action.edit => plain(v),
-                // a job carries `assignee: {id, name}` while the form field is `assignee_id`
-                None if action.edit && f.key.ends_with("_id") => row.get(f.key.trim_end_matches("_id")).map(plain).unwrap_or_default(),
-                // a tick box always says yes or no, except where an edit leaves it alone
-                _ if f.kind == "bool" && !action.edit && f.default.is_empty() => "false".into(),
-                _ => default_value(f),
-            })
-            .collect();
-        let sources = fields
-            .iter()
-            .map(|f| match fill(f.source, &row, &parent) {
-                Some(p) if !f.source.is_empty() => api::get(ctx, client, p),
-                _ => Load::default(),
-            })
-            .collect();
-        let auto = !action.confirm && fields.iter().all(|f| f.kind == "const" || f.kind == "key");
-        Form {
-            action,
-            original: values.clone(),
-            values,
-            sources,
-            fields,
-            row,
-            parent,
-            submit: Load::default(),
-            error: String::new(),
-            auto,
-        }
-    }
-
-    fn send(&mut self, ctx: &egui::Context, client: &Client) {
-        let mut files = Vec::new();
-        for (f, v) in self.fields.iter().zip(&self.values) {
-            if f.kind != "file" || v.is_empty() {
-                files.push(None);
-                continue;
-            }
-            let path = std::path::Path::new(v);
-            let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
-            // the server's largest limit is 10 MB: stop early instead of reading something huge
-            let read = std::fs::metadata(path).and_then(|m| {
-                if m.len() > 12 * 1024 * 1024 {
-                    Err(std::io::Error::other("file over 12 MB"))
-                } else {
-                    std::fs::read(path)
-                }
-            });
-            match read {
-                Ok(bytes) => files.push(Some((name, bytes))),
-                Err(e) => {
-                    self.error = e.to_string();
-                    return;
-                }
-            }
-        }
-        // a chosen picture travels inside the request as a data URL; an unchanged one is already in that form
-        let mut values = self.values.clone();
-        for (f, v) in self.fields.iter().zip(&mut values) {
-            if f.kind == "image" && !v.is_empty() && !v.starts_with("data:") {
-                match std::fs::read(v.as_str()) {
-                    Ok(bytes) if bytes.len() <= 2 * 1024 * 1024 => *v = data_url(&bytes),
-                    Ok(_) => {
-                        self.error = t(("Choose a picture under 2 MB.", "Pilih gambar bawah 2 MB.")).into();
-                        return;
-                    }
-                    Err(e) => {
-                        self.error = e.to_string();
-                        return;
-                    }
-                }
-            }
-        }
-        match build(self.action, &self.fields, &values, &self.original, &files, &self.row, &self.parent) {
-            Ok((path, body)) => {
-                self.error.clear();
-                let method = if self.action.method == "FILE" { "GET" } else { self.action.method };
-                let c = client.clone();
-                self.submit = Load::start(ctx, move || c.call(method, &path, body));
-            }
-            Err(e) => self.error = e,
-        }
-    }
-
-    pub fn show(&mut self, ctx: &egui::Context, client: &Client) -> FormResult {
-        for s in &mut self.sources {
-            s.poll();
-        }
-        if self.submit.poll() {
-            match self.submit.val.take() {
-                Some(Ok(r)) => return FormResult::Done(r),
-                Some(Err(e)) => self.error = e.text(),
-                None => {}
-            }
-        }
-        if self.auto {
-            self.auto = false;
-            self.send(ctx, client);
-        }
-        let mut result = FormResult::Open;
-        let busy = self.submit.busy();
-        let modal = egui::Modal::new(egui::Id::unique("action-form")).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.heading(t(self.action.label));
-            ui.add_space(4.0);
-            if self.action.confirm {
-                ui.label(t((
-                    "Please check, then confirm. This may not be undone.",
-                    "Sila semak, kemudian sahkan. Ini mungkin tidak boleh dibatalkan.",
-                )));
-            }
-            egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
-                ui.add_enabled_ui(!busy, |ui| self.inputs(ui));
-            });
-            if !self.error.is_empty() {
-                ui.colored_label(ui.visuals().error_fg_color, &self.error);
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                let ok = if self.action.confirm { ("Confirm", "Sahkan") } else { ("Save", "Simpan") };
-                if ui.add_enabled(!busy, crate::style::primary(t(ok))).clicked() {
-                    self.send(ctx, client);
-                }
-                if ui.button(t(("Cancel", "Batal"))).clicked() {
-                    result = FormResult::Closed;
-                }
-                if busy {
-                    ui.spinner();
-                }
-            });
-        });
-        // Escape closes; a stray click outside must not throw typed text away
-        if modal.is_top_modal && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            result = FormResult::Closed;
-        }
-        result
-    }
-
-    fn inputs(&mut self, ui: &mut egui::Ui) {
-        for (i, f) in self.fields.iter().enumerate() {
-            if f.kind == "const" || f.kind == "key" {
-                continue;
-            }
-            let value = &mut self.values[i];
-            let name = format!("{}{}", label(f.key), if f.required { " *" } else { "" });
-            if f.kind == "bool" {
-                let mut on = value == "true";
-                if ui.checkbox(&mut on, name).changed() {
-                    *value = if on { "true".into() } else { "false".into() };
-                }
-                continue;
-            }
-            let shown = ui.label(name).id;
-            let choices: Vec<(String, String)> = if !f.options.is_empty() {
-                f.options
-                    .iter()
-                    .map(|o| (o.to_string(), i18n::choice(f.key, o).map_or_else(|| o.to_string(), str::to_string)))
-                    .collect()
-            } else {
-                match &self.sources[i].val {
-                    Some(Ok(v)) => {
-                        let rows = if f.source_rows.is_empty() { v } else { &v[f.source_rows] };
-                        rows.as_array()
-                            .map(|a| a.iter().map(|r| (plain(&r[f.value_key]), show(f.label_key, &r[f.label_key]))).collect())
-                            .unwrap_or_default()
-                    }
-                    Some(Err(e)) => {
-                        error_line(ui, e);
-                        Vec::new()
-                    }
-                    None => Vec::new(),
-                }
-            };
-            if self.sources[i].busy() {
-                ui.spinner();
-            }
-            if f.kind == "multi" {
-                let mut chosen: Vec<String> = value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
-                egui::ScrollArea::vertical().id_salt(f.key).max_height(140.0).show(ui, |ui| {
-                    for (v, text) in &choices {
-                        let mut on = chosen.contains(v);
-                        if ui.checkbox(&mut on, text).changed() {
-                            if on {
-                                chosen.push(v.clone());
-                            } else {
-                                chosen.retain(|x| x != v);
-                            }
-                            *value = chosen.join(", ");
-                        }
-                    }
-                });
-            } else if !f.options.is_empty() || !f.source.is_empty() {
-                let current = choices.iter().find(|c| c.0 == *value).map_or_else(|| value.clone(), |c| c.1.clone());
-                egui::ComboBox::from_id_salt(f.key).width(420.0).selected_text(current).show_ui(ui, |ui| {
-                    if !f.required {
-                        ui.selectable_value(value, String::new(), "-");
-                    }
-                    for (v, text) in &choices {
-                        ui.selectable_value(value, v.clone(), text);
-                    }
-                });
-            } else if f.kind == "image" {
-                ui.horizontal(|ui| {
-                    if ui.button(t(("Choose picture...", "Pilih gambar..."))).clicked() {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("PNG, JPEG, WebP", &["png", "jpg", "jpeg", "webp"]).pick_file() {
-                            *value = p.display().to_string();
-                        }
-                    }
-                    if !value.is_empty() && ui.button(t(("Remove", "Buang"))).clicked() {
-                        value.clear();
-                    }
-                });
-                ui.weak(match value.as_str() {
-                    "" => t(("No picture", "Tiada gambar")),
-                    v if v.starts_with("data:") => t(("A picture is saved", "Gambar sudah disimpan")),
-                    v => v,
-                });
-            } else if f.kind == "file" {
-                ui.horizontal(|ui| {
-                    if ui.button(t(("Choose file...", "Pilih fail..."))).clicked() {
-                        if let Some(p) = rfd::FileDialog::new().pick_file() {
-                            *value = p.display().to_string();
-                        }
-                    }
-                    if !value.is_empty() && ui.small_button(t(("Clear", "Kosongkan"))).clicked() {
-                        value.clear();
-                    }
-                });
-                ui.weak(value.as_str());
-            } else if f.kind == "long" || f.kind.starts_with("rows(") {
-                if let Some(cols) = f.kind.strip_prefix("rows(") {
-                    let names: Vec<String> = cols.trim_end_matches(')').split(',').map(label).collect();
-                    ui.weak(format!("{}: {}", t(("One per line", "Satu setiap baris")), names.join(" | ")));
-                }
-                ui.add(egui::TextEdit::multiline(value).desired_rows(3).desired_width(f32::INFINITY)).labelled_by(shown);
-            } else {
-                let mut edit = egui::TextEdit::singleline(value).password(f.kind == "pw").margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY);
-                if f.kind == "date" {
-                    edit = edit.hint_text("YYYY-MM-DD");
-                }
-                ui.add(edit).labelled_by(shown);
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::form::data_url;
     use serde_json::json;
+
+    #[test]
+    fn j_and_k_move_through_the_rows_that_match_the_filter() {
+        let rows = vec![json!({"id": 1, "name": "Ali"}), json!({"id": 2, "name": "Bina"}), json!({"id": 3, "name": "Alia"}), json!({"id": 4, "name": "Chong"})];
+        assert_eq!(step_row(&rows, "", None, 1), Some(0), "nothing open: J opens the first");
+        assert_eq!(step_row(&rows, "", None, -1), Some(3), "nothing open: K opens the last");
+        assert_eq!(step_row(&rows, "", Some(&rows[1]), 1), Some(2));
+        assert_eq!(step_row(&rows, "", Some(&rows[1]), -1), Some(0));
+        assert_eq!(step_row(&rows, "", Some(&rows[3]), 1), Some(3), "the end stays put");
+        assert_eq!(step_row(&rows, "", Some(&rows[0]), -1), Some(0));
+        assert_eq!(step_row(&rows, "ali", Some(&rows[0]), 1), Some(2), "rows the filter hides are skipped");
+        assert_eq!(step_row(&rows, "zzz", None, 1), None);
+    }
+
+    #[test]
+    fn a_record_shows_two_buttons_and_hides_what_takes_away_at_the_end() {
+        let all: Vec<&'static Action> = crate::screens::DOC_ACTIONS.iter().filter(|a| matches(a.when, &json!({"status": "draft", "direction": "out"}))).collect();
+        let n = all.len();
+        let [main, files, more, danger] = arrange(all);
+        let names = |v: &[&Action]| v.iter().map(|a| a.label.0).collect::<Vec<_>>();
+        assert_eq!(names(&main)[0], "Approve quote");
+        assert_eq!((main.len(), names(&danger)), (2, vec!["Cancel quote"]));
+        assert!(files.iter().all(|a| a.method == "FILE") && more.iter().all(|a| a.method != "FILE"));
+        assert_eq!(main.len() + files.len() + more.len() + danger.len(), n, "nothing is lost");
+        let labels: Vec<_> = crate::screens::all_actions().iter().map(|a| a.label.0).collect();
+        assert!(LEAD.iter().all(|l| labels.contains(l)), "a name in LEAD that no button has");
+    }
+
+    #[test]
+    fn a_column_sorts_by_size_or_letter_with_nothing_last() {
+        let ctx = egui::Context::default();
+        let mut rows = vec![json!({"t": "9.5", "n": "kafe"}), json!({"t": null, "n": "Ali"}), json!({"t": "120.00", "n": "Bina"})];
+        let mut by = |col: &str, down: bool| {
+            ctx.data_mut(|d| d.insert_temp(sort_key("x"), (col.to_string(), down)));
+            sort(&ctx, "x", &mut rows);
+            rows.iter().map(|r| plain(&r["n"])).collect::<Vec<_>>()
+        };
+        assert_eq!(by("t", false), ["kafe", "Bina", "Ali"], "9.5 is less than 120");
+        assert_eq!(by("t", true), ["Bina", "kafe", "Ali"]);
+        assert_eq!(by("n", false), ["Ali", "Bina", "kafe"]);
+    }
 
     #[test]
     fn permissions_and_conditions() {

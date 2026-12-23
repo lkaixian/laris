@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { login, takeNotice, takePrefill, ApiError } from './api'
+import { login, loginGoogle, takeNotice, takePrefill, checkApproval, ApiError } from './api'
+import { googleConfig, googleToken, GoogleCancelled } from './google'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
@@ -39,7 +40,11 @@ const S = {
   pwWord: { en: ' password', ms: ' kata laluan', zh: '密码', ta: ' கடவுச்சொல்' },
   caps: { en: 'Caps Lock is on.', ms: 'Caps Lock dihidupkan.', zh: '大写锁定已开启。', ta: 'Caps Lock இயக்கத்தில் உள்ளது.' },
   wait: { en: 'Wait a moment...', ms: 'Tunggu sebentar...', zh: '请稍候...', ta: 'சற்று காத்திருக்கவும்...' },
+  help: { en: 'Help with signing in', ms: 'Bantuan log masuk', zh: '登录帮助', ta: 'உள்நுழைவு உதவி' },
   forgot: { en: 'Forgot password?', ms: 'Lupa kata laluan?', zh: '忘记密码？', ta: 'கடவுச்சொல்லை மறந்துவிட்டீர்களா?' },
+  google: { en: 'Sign in with Google', ms: 'Log masuk dengan Google', zh: '使用 Google 登录', ta: 'Google மூலம் உள்நுழைக' },
+  or: { en: 'or', ms: 'atau', zh: '或', ta: 'அல்லது' },
+  googleNote: { en: 'Only works for an account you linked to Google under Account.', ms: 'Hanya berfungsi untuk akaun yang anda pautkan dengan Google di bawah Akaun.', zh: '仅适用于您在“账户”中已关联 Google 的账户。', ta: 'கணக்கு பக்கத்தில் Google உடன் இணைத்த கணக்குக்கு மட்டுமே வேலை செய்யும்.' },
   create: { en: 'Create a business account', ms: 'Cipta akaun perniagaan', zh: '创建企业账户', ta: 'வணிகக் கணக்கை உருவாக்கு' },
 } satisfies Record<string, Text>
 
@@ -91,6 +96,8 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [needCode, setNeedCode] = useState(false)
+  const [approval, setApproval] = useState<NonNullable<ApiError['approval']>>()  // waiting for the phone
+  const [byEmail, setByEmail] = useState(false)  // the code is one we e-mailed, not one from an app
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
   const [err, setErr] = useState('')
@@ -99,30 +106,68 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   const [notice] = useState(takeNotice)  // 'Your session ended' or 'Your account is ready'; read once
   const [choices, setChoices] = useState<Business[]>()  // set after 409 choose_business: the picker step. Credentials stay in this component's memory only.
   const [biz, setBiz] = useState('')
+  const [gtok, setGtok] = useState('')  // a Google sign-in waiting for a second step or a business choice (kept in memory only)
+  const [gOn, setGOn] = useState(false)
+  useEffect(() => { void googleConfig().then(c => setGOn(c.enabled)) }, [])
   const first = useRef<HTMLInputElement>(null)
   const pw = useRef<HTMLInputElement>(null)
   useEffect(() => { document.title = `${t(S.title)} · LARIS`; (username ? pw : first).current?.focus() }, [lang])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (choices) document.getElementById('biz-' + biz)?.focus() }, [choices])  // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async (businessId?: string) => {
+  const submit = async (businessId?: string, newCode = false, fresh?: string) => {
     if (busy || cooling) return
-    if (!username.trim() || !password) { setErr(t(S.need)); (username.trim() ? pw : first).current?.focus(); return }
+    const g = fresh ?? gtok
+    if (!g && (!username.trim() || !password)) { setErr(t(S.need)); (username.trim() ? pw : first).current?.focus(); return }
     setBusy(true); setErr('')
-    try { await login(username.trim(), password, businessId, code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId); onDone() }
+    try {
+      if (g) await loginGoogle(g, businessId, newCode ? undefined : code.trim() || undefined)
+      else { await login(username.trim(), password, businessId, newCode ? undefined : code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId) }
+      onDone()
+    }
     catch (e) {
       if (e instanceof ApiError && e.code === 'choose_business' && e.businesses?.length) {
         const l = lastBiz(username.trim())
         setBiz(e.businesses.some(b => b.id === l) ? l : e.businesses[0].id); setChoices(e.businesses); setBusy(false); return
       }
-      const second = e instanceof ApiError && (e.code === 'totp_required' || e.code === 'bad_code')  // the password was right
-      if (second) { setNeedCode(true); setCode('') }
+      if (e instanceof ApiError && e.approval) { setApproval(e.approval); setChoices(undefined); setBusy(false); return }
+      const second = e instanceof ApiError && (e.code === 'totp_required' || e.code === 'bad_code' || e.code === 'email_code_required')  // the password was right
+      if (second) { setNeedCode(true); setCode(''); if (e.code !== 'bad_code') setByEmail(e.code === 'email_code_required') }
       setChoices(undefined)  // any other answer (wrong password, 429) goes back to the form with the normal error
       setErr(e instanceof ApiError ? e.message : t(S.fail))
       if (e instanceof ApiError && e.status === 429) { setCooling(true); setTimeout(() => setCooling(false), COOLDOWN_MS) }
+      if (g && !second && !(e instanceof ApiError && e.code === 'choose_business')) setGtok('')  // the Google sign-in itself failed: start again
       if (!second && (!(e instanceof ApiError) || (e.status >= 400 && e.status < 500 && e.status !== 429))) setPassword('')  // keep it on network, timeout and server errors: nothing was wrong with the password
       pw.current?.focus()
     } finally { setBusy(false) }
   }
+
+  const google = async () => {
+    if (busy || cooling) return
+    setErr('')
+    try { const tok = await googleToken(); setGtok(tok); await submit(undefined, false, tok) }
+    catch (e) { if (!(e instanceof GoogleCancelled)) setErr(e instanceof ApiError ? e.message : t(S.fail)) }
+  }
+
+  useEffect(() => {  // ask every two seconds whether the phone has answered
+    if (!approval) return
+    let stop = false
+    const timer = setInterval(async () => {
+      try { if (await checkApproval(approval.challenge, approval.secret) === 'approved' && !stop) { stop = true; onDone() } }
+      catch (e) { if (!stop) { stop = true; setApproval(undefined); setPassword(''); setErr(e instanceof ApiError ? e.message : t(S.fail)) } }
+    }, 2000)
+    return () => { stop = true; clearInterval(timer) }
+  }, [approval])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (approval) return (
+    <AuthPage dark={dark} setDark={setDark} busy={false} oops={false}>
+      <div className="card grid gap-4" role="status" aria-live="polite">
+        <h1 className="text-lg font-semibold">{t({ en: 'Approve this sign-in on your phone', ms: 'Luluskan log masuk ini pada telefon anda', zh: '请在手机上批准此次登录', ta: 'இந்த உள்நுழைவை உங்கள் தொலைபேசியில் அனுமதிக்கவும்' })}</h1>
+        <p className="text-sm">{t({ en: 'Open the LARIS app and tap this number:', ms: 'Buka aplikasi LARIS dan ketik nombor ini:', zh: '打开 LARIS 应用，点击这个数字：', ta: 'LARIS செயலியைத் திறந்து இந்த எண்ணைத் தட்டவும்:' })}</p>
+        <p className="text-5xl font-semibold tabular-nums" aria-label={String(approval.number)}>{approval.number}</p>
+        <p className="text-sm text-muted">{t({ en: 'If you did not just try to sign in, tap a different number, or choose No, in the app.', ms: 'Jika bukan anda yang cuba log masuk, ketik nombor lain, atau pilih Tidak, dalam aplikasi.', zh: '如果不是您本人在登录，请在应用中点其他数字，或选择“否”。', ta: 'நீங்கள் உள்நுழைய முயலவில்லை என்றால், செயலியில் வேறு எண்ணைத் தட்டவும் அல்லது இல்லை என்பதைத் தேர்ந்தெடுக்கவும்.' })}</p>
+        <button type="button" className="btn w-fit" onClick={() => { setApproval(undefined); setPassword('') }}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' })}</button>
+      </div>
+    </AuthPage>)
 
   if (choices) return (
     <AuthPage dark={dark} setDark={setDark} busy={busy} oops={!!err}>
@@ -170,13 +215,22 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
             <button type="button" className="btn" aria-pressed={show} onClick={() => setShow(!show)}>{show ? t(S.hide) : t(S.show)}<span className="sr-only">{t(S.pwWord)}</span></button>
           </span>
         </label>
-        {needCode && <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Code from your authenticator app, or a recovery code', ms: 'Kod daripada aplikasi pengesah, atau kod pemulihan', zh: '验证器应用中的验证码，或恢复码', ta: 'Authenticator செயலிக் குறியீடு அல்லது மீட்புக் குறியீடு' })}
-          <input autoFocus className="input font-normal" autoComplete="one-time-code" maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
+        {needCode && <label className="flex flex-col gap-1 text-sm font-semibold">{byEmail
+          ? t({ en: 'The 6-digit code we e-mailed you', ms: 'Kod 6 digit yang kami e-melkan kepada anda', zh: '我们发到您邮箱的 6 位验证码', ta: 'நாங்கள் மின்னஞ்சலில் அனுப்பிய 6 இலக்கக் குறியீடு' })
+          : t({ en: 'Code from your authenticator app, or a recovery code', ms: 'Kod daripada aplikasi pengesah, atau kod pemulihan', zh: '验证器应用中的验证码，或恢复码', ta: 'Authenticator செயலிக் குறியீடு அல்லது மீட்புக் குறியீடு' })}
+          <input autoFocus className="input font-normal" autoComplete="one-time-code" inputMode={byEmail ? 'numeric' : undefined} maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
+        {needCode && byEmail && <button type="button" className="btn w-fit text-sm" disabled={busy || cooling} onClick={() => void submit(biz || undefined, true)}>{t({ en: 'E-mail me a new code', ms: 'E-melkan kod baharu kepada saya', zh: '重新发送验证码', ta: 'புதிய குறியீட்டை மின்னஞ்சலில் அனுப்பு' })}</button>}
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>
+        {gOn && <div className="grid gap-2">
+          <p className="flex items-center gap-3 text-sm text-muted" aria-hidden="true"><span className="h-px flex-1 bg-soft" />{t(S.or)}<span className="h-px flex-1 bg-soft" /></p>
+          <button type="button" className="btn" disabled={busy || cooling} onClick={() => void google()}>{t(S.google)}</button>
+          <p className="text-xs text-muted">{t(S.googleNote)}</p>
+        </div>}
         <p className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
           <a className="link inline-flex min-h-11 items-center" href="#/forgot">{t(S.forgot)}</a>
+          <a className="link inline-flex min-h-11 items-center" href="#/support/sign-in">{t(S.help)}</a>
           <a className="link inline-flex min-h-11 items-center" href="#/register">{t(S.create)}</a>
         </p>
       </form>

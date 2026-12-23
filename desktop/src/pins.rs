@@ -76,7 +76,7 @@ pub fn star(ui: &mut egui::Ui, id: &str, name: &str) {
             c + Vec2::new(angle.cos(), angle.sin()) * radius
         })
         .collect();
-    let gold: Color32 = style::ORANGE;
+    let gold: Color32 = style::accent();
     if on {
         // a star is not convex: fill it as triangles around the centre
         for i in 0..10 {

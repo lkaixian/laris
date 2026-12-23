@@ -176,7 +176,7 @@ const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
-const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
@@ -214,6 +214,19 @@ export async function login(username: string, password: string, businessId?: str
   try { sessionStorage.setItem('acct', username) } catch { /* storage blocked */ }
 }
 
+// Sign in with a Google ID token (see google.ts). Same answers as login(): choose_business, a second step, or approval on the phone.
+export async function loginGoogle(idToken: string, businessId?: string, code?: string): Promise<void> {
+  const data = await publicApi<{ token: string }>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+  setToken(data.token)
+}
+
+// Has the phone answered? 'pending' until it has; approved signs in; a refusal, a timeout or a used request throws.
+export async function checkApproval(challenge: string, secret: string): Promise<'pending' | 'approved'> {
+  const data = await publicApi<{ status: 'pending' | 'approved'; token?: string }>('POST', '/login/approval', { challenge, secret })
+  if (data.status === 'approved' && data.token) { setToken(data.token); return 'approved' }
+  return 'pending'
+}
+
 // Shared access token (APP_TOKEN, demo deployments): same header, no account behind it.
 export const setAccessToken = (t: string) => setToken(t.trim())
 
@@ -230,6 +243,8 @@ export class ApiError extends Error {
   retryAfter?: number
   fields?: { field: string; message: string }[]
   details?: { licences?: number }
+  /** After the password, when the sign-in waits for approval on the paired phone (src/api/app_auth.py). */
+  approval?: { challenge: string; secret: string; number: number; seconds: number }
   shown = false
   toasted = false
   constructor(public status: number, public code: string, message: string, public businesses?: Business[]) { super(message) }
@@ -237,8 +252,9 @@ export class ApiError extends Error {
 
 // ---- licence (docs/licensing.md). A 402 license_required on a write never signs out: it raises an event, the shell refreshes the licence and shows a toast with a link.
 export interface License {
-  status: 'missing' | 'active' | 'expiring' | 'expired' | 'invalid' | 'clock_unverified'; plan: string | null; seats: number | null; seats_used: number
+  status: 'missing' | 'active' | 'expiring' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required'; plan: string | null; seats: number | null; seats_used: number
   expires_at: string | null; days_left: number | null; enforced: boolean; read_only: boolean
+  link?: { last_ok: string | null; days_left: number; last_error: string | null } | null  // Enterprise with the LARIS licence service on: days left of the 14 without an answer
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
   chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
   offer?: { plan: string; seats: number; expires_at: string } | null  // a licence the platform operator issued for this business, ready to activate
@@ -278,6 +294,7 @@ function toError(res: Response, data: any): ApiError {  // eslint-disable-line @
   if (f?.message) message = f.field ? `${cap(String(f.field).replace(/_/g, ' '))}: ${f.message}` : f.message
   const e = new ApiError(res.status, er?.code ?? 'error', message, er?.businesses)
   e.requestId = rid; e.fields = er?.fields; e.details = er?.details
+  if (er?.code === 'app_approval_required') e.approval = { challenge: er.challenge, secret: er.secret, number: er.number, seconds: er.seconds }
   const ra = Number(res.headers.get('Retry-After'))
   if (res.status === 429 && ra > 0) e.retryAfter = ra
   return e
@@ -307,12 +324,22 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   }
 }
 
+let reachable = true
+function tell(up: boolean) {
+  if (up === reachable) return
+  reachable = up
+  window.dispatchEvent(new CustomEvent('laris:reach', { detail: up }))
+}
+
 // Only GET/HEAD are retried (once, after 800 ms): repeating a POST could save twice.
 async function request<T>(method: string, path: string, o: Req = {}): Promise<T> {
   const ms = o.timeoutMs ?? ((MOCK && Number(mockQ('timeout'))) || (o.body instanceof FormData || LONG.test(path) ? 120_000 : 30_000))
   const safe = method === 'GET' || method === 'HEAD'
   for (let n = 0; ; n++) {
-    try { return await once<T>(method, path, o, ms) } catch (e) {
+    try { const out = await once<T>(method, path, o, ms); tell(true); return out } catch (e) {
+      // the service itself is not answering (no network, server off, a proxy's 502/504 or its own 503 page): the shell says so once, for every screen
+      if (e instanceof ApiError && !o.signal?.aborted && (e.status === 0 || e.status === 502 || e.status === 504 || (e.status === 503 && !e.code))) tell(false)
+      else if (e instanceof ApiError && e.status > 0 && e.status < 500) tell(true)
       if (n === 0 && safe && !o.signal?.aborted && e instanceof ApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) { await sleep(800, o.signal); continue }
       // A 5xx nobody put on screen (msg(), Async) within 300 ms gets the global error toast, once.
       if (e instanceof ApiError && !o.quiet && ((e.status >= 500 && e.status !== 503) || e.code === 'db_unavailable'))

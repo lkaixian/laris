@@ -1,0 +1,55 @@
+# LARIS Enterprise: what changed
+
+## 2026.0.0.ALPHA
+
+The first LARIS Enterprise.
+
+### Three ways to run it
+
+- Windows: one file with everything inside, with no administrator rights and nothing to install first
+- Windows with Docker: the same window, for a computer that already runs Docker Desktop
+- Linux: one tool with plain commands, for a server that is always on
+- A backup made in one can be put back in another
+
+### Setting up
+
+- The window checks the computer, asks for the licence, the business and the web address, and does the rest
+- The owner gets a password on the screen, so no email has to work first
+- HTTPS on your own web address
+- Strangers cannot make an account: people join when the owner invites them
+- A first backup is made right after setup
+
+### Looking after it
+
+- Health check says what is wrong and how to fix it
+- Files for support hold no passwords and no customer records
+- The Windows program starts when you sign in, and starts LARIS again if it crashes
+- A backup every day, and encrypted copies in storage you own
+- A new password for an owner who forgot theirs
+
+### Updates
+
+- A file that is damaged or not from us is refused
+- Your data is backed up first, and the old version comes back by itself if the new one does not start
+- Go back one version, with today's data or with the data from before the update
+
+### Licence
+
+- Works without contact with us if you choose so when installing
+- With the licence check on, LARIS keeps working for 14 days without an answer. After that you can still read everything, and changes wait until it gets one
+
+### New in LARIS itself
+
+- Online shop: seven ready-made looks, starter pages, new sections, picture uploads, your page beside you while you change it, and a QR code
+- Two-step sign-in with an e-mailed code or a tap on a paired Android phone, beside an authenticator app
+- Sign in with Google, if you connect your own Firebase project
+- Shipping companies: checked licences, on-time record and ratings from real shipments
+- A Support page with guides for the website and every app
+- A clear page when LARIS cannot be reached, which tries again by itself
+- The LARIS desktop app can use your server: type its address under Advanced on the sign-in screen
+
+### Good to know
+
+- This is an alpha build: try it out before you rely on it for daily work
+- The Windows programs are not code-signed yet, so Windows may warn before the first start. Compare the SHA-256 we send you
+- The LARIS Enterprise window is in English. LARIS itself is in English, Malay, Chinese and Tamil

@@ -2,7 +2,7 @@ import io
 import os
 import threading
 
-TESS_DIR = r"C:\Program Files\Tesseract-OCR"
+TESS_DIR = os.environ.get("TESS_DIR") or r"C:\Program Files\Tesseract-OCR"  # LARIS Enterprise for Windows brings its own
 
 
 MAX_PIXELS = 25_000_000  # decompression-bomb guard (about 5000x5000)

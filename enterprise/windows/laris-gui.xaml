@@ -1,0 +1,304 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LARIS Enterprise" Width="940" Height="700" MinWidth="760" MinHeight="560" WindowStartupLocation="CenterScreen"
+        Background="#FFFFFF" Foreground="#1B2B25" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Green" Color="#00563F"/>
+    <SolidColorBrush x:Key="Muted" Color="#52635C"/>
+    <SolidColorBrush x:Key="Line" Color="#C9D5CF"/>
+    <SolidColorBrush x:Key="Edge" Color="#7A8C84"/>
+    <SolidColorBrush x:Key="Soft" Color="#F1F6F3"/>
+    <SolidColorBrush x:Key="Bad" Color="#B3261E"/>
+    <Style x:Key="Focus">
+      <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+        <Rectangle Margin="-3" RadiusX="6" RadiusY="6" StrokeThickness="2" Stroke="#1B2B25"/>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="{StaticResource Green}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Green}"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="16,8"/><Setter Property="Margin" Value="0,0,10,8"/><Setter Property="MinHeight" Value="36"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#E3EEE9"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Background" Value="#EEF1EF"/><Setter TargetName="b" Property="BorderBrush" Value="#C9D5CF"/><Setter Property="Foreground" Value="#5F6E67"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource Green}"/><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#003F2E"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Background" Value="#DDE4E0"/><Setter Property="Foreground" Value="#52635C"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="BorderBrush" Value="{StaticResource Bad}"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Padding" Value="8,6"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="Margin" Value="0,4,0,14"/><Setter Property="MaxLength" Value="400"/>
+    </Style>
+    <Style TargetType="PasswordBox">
+      <Setter Property="Padding" Value="8,6"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="Margin" Value="0,4,0,14"/>
+    </Style>
+    <Style TargetType="Label"><Setter Property="Padding" Value="0"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#1B2B25"/></Style>
+    <Style TargetType="RadioButton"><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/></Style>
+    <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,0,0,12"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/></Style>
+    <Style x:Key="H1" TargetType="TextBlock"><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="H2" TargetType="TextBlock"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,18,0,6"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="P" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,14"/><Setter Property="LineHeight" Value="21"/></Style>
+    <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Margin" Value="0,-8,0,14"/></Style>
+    <Style x:Key="Err" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
+    <Style x:Key="Nav" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,10"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+        <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#0C6B50"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#00563F"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#F2B134"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#C4DBD2"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="210"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+    <DockPanel Background="{StaticResource Green}">
+      <StackPanel DockPanel.Dock="Top" Margin="24,26,16,24">
+        <TextBlock Text="LARIS" Foreground="#FFFFFF" FontSize="26" FontWeight="Bold"/>
+        <TextBlock Text="Enterprise" Foreground="#FFFFFF" FontSize="15"/>
+        <TextBlock x:Name="VersionText" Foreground="#D5E7DF" FontSize="12" Margin="0,4,0,0"/>
+      </StackPanel>
+      <StackPanel x:Name="StepList" Margin="24,0,12,0" Visibility="Collapsed"/>
+      <ListBox x:Name="NavList" AutomationProperties.Name="Sections" Background="Transparent" BorderThickness="0" Margin="10,0" Visibility="Collapsed" ItemContainerStyle="{StaticResource Nav}">
+        <ListBoxItem Tag="Home" Content="Overview"/>
+        <ListBoxItem Tag="Health" Content="Health check"/>
+        <ListBoxItem Tag="Updates" Content="Updates"/>
+        <ListBoxItem Tag="Backups" Content="Backups"/>
+        <ListBoxItem Tag="Settings" Content="Settings"/>
+        <ListBoxItem Tag="News" Content="What's new"/>
+        <ListBoxItem Tag="Remove" Content="Remove LARIS"/>
+      </ListBox>
+    </DockPanel>
+
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+      <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Grid x:Name="Pages" Margin="32,28,32,16" MaxWidth="700" HorizontalAlignment="Stretch">
+
+          <StackPanel x:Name="PageCheck" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Set up LARIS on this computer"/>
+            <TextBlock x:Name="CheckText" Style="{StaticResource P}" Text="Your own server: your data, your address and your backups stay with you. Setup takes a few minutes and needs nothing else installed. First, a look at this computer."/>
+            <StackPanel x:Name="CheckList" Margin="0,4,0,10" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel>
+              <Button x:Name="BtnGetDocker" Content="Get _Docker Desktop" Visibility="Collapsed"/>
+              <Button x:Name="BtnStartDocker" Content="Start _Docker Desktop" Visibility="Collapsed"/>
+              <Button x:Name="BtnRecheck" Content="_Check again"/>
+            </WrapPanel>
+            <TextBlock x:Name="DockerNote" Style="{StaticResource P}" Foreground="{StaticResource Muted}" Visibility="Collapsed" Margin="0,6,0,0"
+                       Text="LARIS runs inside Docker Desktop, a program from Docker, Inc. Larger companies need a paid Docker plan: read its terms when you install it. Windows may have to restart afterwards."/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageLicence" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Your licence"/>
+            <StackPanel x:Name="KeyBox">
+              <Label Target="{Binding ElementName=InKey}" Content="Licence _public key"/>
+              <TextBox x:Name="InKey" FontFamily="Consolas"/>
+              <TextBlock Style="{StaticResource Hint}" Text="44 characters ending in =. We sent it with your licence. It lets this server check your licence and every update."/>
+              <Button x:Name="BtnKeyFile" Content="Read it from a _file..." Margin="0,0,0,16"/>
+            </StackPanel>
+            <TextBlock x:Name="KeyShipped" Style="{StaticResource P}" Visibility="Collapsed" Text="The licence public key came with this installer."/>
+            <Label Target="{Binding ElementName=InEmail}" Content="Owner's _email"/>
+            <TextBox x:Name="InEmail"/>
+            <TextBlock Style="{StaticResource Hint}" Text="The address your licence key was issued to. The key works for this address only."/>
+            <TextBlock Style="{StaticResource H2}" Text="Licence check"/>
+            <RadioButton x:Name="RbCloud" GroupName="lic" IsChecked="True" Content="_Online: ask the LARIS licence service every 15 minutes"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="Needed for AI through the LARIS cloud. If the service cannot be reached for 14 days, changes pause until it can."/>
+            <RadioButton x:Name="RbOffline" GroupName="lic" Content="O_ffline: never contact the licence service"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="The key works until its own end date."/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageBusiness" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Your business"/>
+            <TextBlock Style="{StaticResource P}" Text="This creates the first business and its owner. You can add staff, a logo and details in LARIS afterwards."/>
+            <Label Target="{Binding ElementName=InBusiness}" Content="_Business name"/>
+            <TextBox x:Name="InBusiness" MaxLength="120"/>
+            <Label Target="{Binding ElementName=InOwner}" Content="_Owner's name"/>
+            <TextBox x:Name="InOwner" MaxLength="120"/>
+            <Label Target="{Binding ElementName=InUser}" Content="_User name to sign in with"/>
+            <TextBox x:Name="InUser" Text="owner" MaxLength="60"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Setup makes a strong password and shows it at the end."/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageAddress" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Where people open LARIS"/>
+            <RadioButton x:Name="RbLocal" GroupName="addr" IsChecked="True" Content="On _this computer only"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,16" Text="http://127.0.0.1:5000. Good for trying it out, or when you have your own web server in front. You can change this later."/>
+            <RadioButton x:Name="RbDomain" GroupName="addr" Content="On my own _web address, with HTTPS"/>
+            <StackPanel x:Name="DomainBox" Margin="22,-2,0,0" IsEnabled="False">
+              <Label Target="{Binding ElementName=InDomain}" Content="Web _address"/>
+              <TextBox x:Name="InDomain"/>
+              <TextBlock Style="{StaticResource Hint}" Text="For example laris.yourcompany.com, without https://. The address must already point to your internet connection, and ports 80 and 443 must be sent to this computer by your router and allowed by Windows Firewall. The certificate is then fetched and renewed for you."/>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageReview" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Ready to install"/>
+            <Border Background="{StaticResource Soft}" Padding="18,16" CornerRadius="4" Margin="0,4,0,16"><Grid x:Name="ReviewGrid"/></Border>
+            <TextBlock Style="{StaticResource P}" Text="LARIS makes its own database passwords and keys, and saves them where only you and this computer's administrators can read them. People cannot sign up by themselves: the owner invites them."/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageWork" Visibility="Collapsed">
+            <TextBlock x:Name="WorkTitle" Style="{StaticResource H1}" Text="Installing LARIS"/>
+            <TextBlock x:Name="WorkText" Style="{StaticResource P}" Text="Keep this window open. This takes a few minutes."/>
+            <TextBlock x:Name="WorkError" Style="{StaticResource Err}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageDone" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="LARIS is running"/>
+            <TextBlock Style="{StaticResource P}" Text="Write the password down now, for example in a password manager. It is shown only this once."/>
+            <Border Background="{StaticResource Soft}" Padding="18,16" CornerRadius="4" Margin="0,4,0,16"><StackPanel>
+              <Label Target="{Binding ElementName=OutUrl}" Content="Address"/><TextBox x:Name="OutUrl" IsReadOnly="True"/>
+              <Label Target="{Binding ElementName=OutUser}" Content="User name"/><TextBox x:Name="OutUser" IsReadOnly="True"/>
+              <Label Target="{Binding ElementName=OutPassword}" Content="Password"/><TextBox x:Name="OutPassword" IsReadOnly="True" FontFamily="Consolas"/>
+              <Button x:Name="BtnCopyPassword" Content="_Copy password" Margin="0"/>
+            </StackPanel></Border>
+            <TextBlock Style="{StaticResource H2}" Text="What to do next"/>
+            <TextBlock x:Name="NextText" Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: Settings turns on AI, Backups sends encrypted copies to storage you own.&#10;3. Keep this computer on and signed in to Windows: LARIS runs in the background and starts again when you sign in. In Windows Settings, System, Power, stop it from going to sleep."/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageHome" Visibility="Collapsed">
+            <TextBlock x:Name="HomeTitle" Style="{StaticResource H1}" Text="Looking at LARIS..." AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="HomeText" Style="{StaticResource P}"/>
+            <WrapPanel Margin="0,6,0,0">
+              <Button x:Name="BtnOpen" Style="{StaticResource Main}" Content="_Open LARIS"/>
+              <Button x:Name="BtnStart" Style="{StaticResource Main}" Content="_Start"/>
+              <Button x:Name="BtnRestart" Content="_Restart"/>
+              <Button x:Name="BtnStop" Content="S_top"/>
+              <Button x:Name="BtnRefresh" Content="Re_fresh"/>
+            </WrapPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageHealth" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Health check"/>
+            <TextBlock Style="{StaticResource P}" Text="Looks at this computer, the database, every licence, the web address and the backups, and says how to fix what is wrong."/>
+            <WrapPanel>
+              <Button x:Name="BtnDoctor" Style="{StaticResource Main}" Content="_Check now"/>
+              <Button x:Name="BtnBundle" Content="Make files for _support"/>
+              <Button x:Name="BtnLogs" Content="Show recent _log"/>
+              <Button x:Name="BtnGuides" Content="Open the _guides" ToolTip="The LARIS support pages, in your browser"/>
+            </WrapPanel>
+            <StackPanel x:Name="HealthList" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageUpdates" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Updates"/>
+            <TextBlock Style="{StaticResource P}" Text="Every update backs up your data first and goes back by itself if the new version does not start."/>
+            <TextBlock Style="{StaticResource H2}" Text="New version of LARIS"/>
+            <TextBlock x:Name="UpdateText" Style="{StaticResource P}" Text="Keep the two files we send (.exe and .exe.sig) in the same folder. A file that is damaged or not from us is refused. Security updates of the parts LARIS brings along come the same way."/>
+            <Button x:Name="BtnUpdate" Style="{StaticResource Main}" Content="_Choose the update file..."/>
+            <StackPanel x:Name="SecurityBox" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H2}" Text="Security update"/>
+              <TextBlock Style="{StaticResource P}" Text="Same LARIS, with fresh system parts underneath. Do this about once a month. It takes several minutes."/>
+              <Button x:Name="BtnSecurity" Content="Install _security update"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Go back one version"/>
+            <TextBlock x:Name="RollbackText" Style="{StaticResource P}"/>
+            <CheckBox x:Name="CkWithData" Content="Also put the _data back as it was before the update (newer entries are lost)"/>
+            <Button x:Name="BtnRollback" Content="_Go back"/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageBackups" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Backups"/>
+            <TextBlock Style="{StaticResource P}" Text="LARIS backs up every day by itself to the backups folder on this computer."/>
+            <Button x:Name="BtnBackup" Style="{StaticResource Main}" Content="_Back up now"/>
+            <TextBlock Style="{StaticResource H2}" Text="Put a backup back"/>
+            <TextBlock x:Name="DumpEmpty" Style="{StaticResource P}" Text="There are no backups yet."/>
+            <ListBox x:Name="DumpList" AutomationProperties.Name="Backups on this computer" MaxHeight="170" BorderBrush="{StaticResource Edge}" Margin="0,4,0,12"/>
+            <WrapPanel><Button x:Name="BtnRestore" Style="{StaticResource Danger}" Content="_Put the selected backup back..." IsEnabled="False"/><Button x:Name="BtnRestoreFile" Style="{StaticResource Danger}" Content="_From another file..."/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Copies outside this computer"/>
+            <TextBlock x:Name="OffsiteText" Style="{StaticResource P}"/>
+            <Label Target="{Binding ElementName=InEndpoint}" Content="Storage _endpoint"/><TextBox x:Name="InEndpoint"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Any S3-compatible storage: Cloudflare R2, Backblaze B2, AWS S3, MinIO. Starts with https://. Keep the bucket private."/>
+            <Label Target="{Binding ElementName=InBucket}" Content="B_ucket name"/><TextBox x:Name="InBucket"/>
+            <Label Target="{Binding ElementName=InAccess}" Content="_Access key id"/><TextBox x:Name="InAccess"/>
+            <Label Target="{Binding ElementName=InSecret}" Content="Sec_ret access key"/><PasswordBox x:Name="InSecret"/>
+            <WrapPanel><Button x:Name="BtnOffsite" Content="Turn _on encrypted copies"/><Button x:Name="BtnShowKey" Content="Show the backup _key file"/></WrapPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageSettings" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Settings"/>
+            <TextBlock Style="{StaticResource H2}" Text="Web address"/>
+            <Label Target="{Binding ElementName=SetDomain}" Content="_Address, without https://"/><TextBox x:Name="SetDomain"/>
+            <TextBlock Style="{StaticResource Hint}" Text="Leave it empty to serve LARIS on this computer only. The address must point here, with ports 80 and 443 open."/>
+            <Button x:Name="BtnDomain" Content="_Change address"/>
+            <TextBlock Style="{StaticResource H2}" Text="AI features"/>
+            <TextBlock Style="{StaticResource P}" Text="Through the LARIS cloud, AI counts against your plan's monthly numbers. Activate your licence key in LARIS first."/>
+            <Button x:Name="BtnAiCloud" Content="Use the _LARIS cloud"/>
+            <Label Target="{Binding ElementName=InAiKey}" Content="Or your own ILMU _key" Margin="0,8,0,0"/><PasswordBox x:Name="InAiKey"/>
+            <Button x:Name="BtnAiOwn" Content="Use _my own key"/>
+            <TextBlock Style="{StaticResource H2}" Text="Forgotten password"/>
+            <Label Target="{Binding ElementName=InResetUser}" Content="_Person's name, exactly as in LARIS"/><TextBox x:Name="InResetUser"/>
+            <Label Target="{Binding ElementName=InResetSignin}" Content="_User name to sign in with"/><TextBox x:Name="InResetSignin"/>
+            <Label Target="{Binding ElementName=InResetPassword}" Content="_New password (10 characters or more)"/><PasswordBox x:Name="InResetPassword"/>
+            <WrapPanel><Button x:Name="BtnReset" Content="_Set new password"/><Button x:Name="BtnPeople" Content="Show _names"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Other settings"/>
+            <TextBlock Style="{StaticResource P}" Text="Email, WhatsApp, Telegram and the rest, by name. The guide lists them. Secrets are never shown."/>
+            <Label Target="{Binding ElementName=InSetName}" Content="Settin_g name"/><TextBox x:Name="InSetName" FontFamily="Consolas"/>
+            <Label Target="{Binding ElementName=InSetValue}" Content="_Value"/><TextBox x:Name="InSetValue" FontFamily="Consolas" MaxLength="4000"/>
+            <WrapPanel><Button x:Name="BtnSet" Content="Sa_ve setting"/><Button x:Name="BtnUnset" Content="_Remove setting"/><Button x:Name="BtnListSettings" Content="Show _all settings"/></WrapPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageNews" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="What's new"/>
+            <StackPanel x:Name="NewsList"/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageRemove" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Remove LARIS"/>
+            <RadioButton x:Name="RbKeep" GroupName="rm" IsChecked="True" Content="_Keep my data"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,14" Text="Stops LARIS and no longer starts it with Windows. The database, backups and settings stay, and Start brings LARIS back."/>
+            <RadioButton x:Name="RbWipe" GroupName="rm" Content="Remove the _data too"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,14" Text="Deletes the database for good. A last backup is saved in your user folder first; if that fails, nothing is removed."/>
+            <Label Target="{Binding ElementName=InWord}" Content="_Type uninstall to go on"/><TextBox x:Name="InWord" MaxLength="20"/>
+            <Button x:Name="BtnRemove" Style="{StaticResource Danger}" Content="_Remove LARIS" IsEnabled="False"/>
+            <TextBlock Style="{StaticResource P}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" Text="This program itself is then removed in Windows Settings, Apps, Installed apps."/>
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+
+      <Border x:Name="JobPanel" Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="{StaticResource Soft}" Padding="32,12,32,14" Visibility="Collapsed">
+        <StackPanel>
+          <DockPanel>
+            <Button x:Name="BtnDetails" DockPanel.Dock="Right" Content="Show _details" Margin="12,0,0,0" Padding="12,5" MinHeight="30"/>
+            <TextBlock x:Name="JobText" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+          </DockPanel>
+          <ProgressBar x:Name="JobBar" Height="6" Margin="0,10,0,0" Foreground="{StaticResource Green}" Background="#DDE4E0" BorderThickness="0" AutomationProperties.Name="Progress"/>
+          <TextBox x:Name="LogBox" AutomationProperties.Name="Details" Visibility="Collapsed" IsReadOnly="True" Height="190" Margin="0,10,0,0" MaxLength="0" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        </StackPanel>
+      </Border>
+
+      <Border x:Name="Footer" Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="32,14,32,10" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock x:Name="FormError" Style="{StaticResource Err}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+          <DockPanel LastChildFill="False">
+            <Button x:Name="BtnBack" DockPanel.Dock="Left" Content="_Back" Margin="0"/>
+            <Button x:Name="BtnNext" DockPanel.Dock="Right" Style="{StaticResource Main}" Content="_Next" Margin="0" IsDefault="True"/>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

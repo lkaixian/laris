@@ -1,0 +1,82 @@
+# LARIS desktop: what changed
+
+## 2026.3.BETA
+
+Beta. First called 0.3. Compared with 0.2.1. Some of these need a LARIS server that is up to date too.
+
+### Online shop
+
+- Seven ready-made looks, then your own colours, lettering and corners
+- Three starter pages, so you never begin with an empty one
+- New sections: picture with text, gallery, questions and answers, buttons, and products you pick yourself
+- Your page is drawn beside you, as a phone or a computer shows it. Click a part to change it
+- Upload pictures for the page. They are made smaller, and the place stored inside a photo is removed
+- One line about you, a notice at the top, and a product search for customers
+- Undo, and a question before unsaved work is lost
+- Colours that are hard to read are pointed out and fixed in one click
+- Save a QR code of your shop for your counter, van or name card
+
+### Home and menu
+
+- A short menu: what you use every day on top, the rest in groups under More
+- A Shop and marketing group: online shop, web enquiry form, bookings, review requests and loyalty points
+- Home lists what needs you now, with late work in red
+- New enquiry, New job and Add customer are at the top of Home
+- Find anything also starts things and searches your records
+- One calm green look in light, dark and high contrast, with labels that are easy to read
+- Parts of LARIS that the owner switched off no longer show here
+
+### Records, quotes and lists
+
+- The next step is one green button. The rest is under Download and More
+- Anything that removes something comes last and is red
+- Click a detail of a record to change it
+- A quote reads like the paper, with the totals under the lines
+- Click a column name to sort a list. Amounts line up at the right
+- Go through a list with J and K or the arrow keys
+- In Settings, click a value to change it
+
+### Forms
+
+- A calendar for dates, and lists you can search by typing
+- Real rows for the items of a quote. Pasting from Excel works
+- A mistake is shown at the box it is in
+- Boxes you may leave empty are folded away
+- Ctrl+S saves, and LARIS asks before it throws away what you typed
+
+### Signing in and safety
+
+- Two-step sign-in can also use an e-mailed code, or a tap on your paired phone
+- Sign in with Google, for an account you linked on the website
+- The screen locks after 5, 15 or 30 minutes away, or never. You stay signed in
+- The kept sign-in only works in this app, for your Windows or Linux user
+- Each download comes with a checksum, so you can check the file is the real one
+
+### When something goes wrong
+
+- When the server cannot be reached, the last list stays on screen and says how old it is
+- A clear page when LARIS is down, which tries again by itself
+- Messages say what went wrong and what to do: your connection, the server, or what you asked for
+
+### Languages, help and shipping
+
+- Chinese (simplified), beside English and Malay. A native speaker has not checked it yet
+- Help and guides, from the sign-in screen and Settings
+- Shipping companies: checked licences, on-time record and ratings from real shipments. Paying never moves a company up
+
+### Lighter
+
+- Fewer background tasks at once
+- A limit on the pictures kept in memory
+
+### Problems fixed
+
+- Product pictures were broken on a shop with its own address
+- Status labels were too pale to read easily
+
+### The rest of LARIS
+
+- Website: the same shop editor, the same new ways to sign in, and a page that says so when LARIS is down
+- Website: a Support page with guides for the website and every app
+- LARIS for Android (beta): approve a sign-in with your fingerprint or screen lock
+- LARIS Enterprise: LARIS on your own Windows computer or Linux server, with its own backups and updates

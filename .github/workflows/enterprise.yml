@@ -1,0 +1,345 @@
+name: enterprise
+
+# The whole life of a LARIS Enterprise install on a real Docker host: install, sign in, activate a licence, check, change a setting, back up, update to a
+# newer signed release (and refuse a tampered one), roll back, security update, uninstall (keeping data, then removing it).
+on:
+  push:
+    paths:
+      - "enterprise/**"
+      - "docker-compose.yml"
+      - "Dockerfile"
+      - "requirements.txt"
+      - ".dockerignore"
+      - "VERSION"
+      - "scripts/release.py"
+      - "scripts/first_owner.py"
+      - "scripts/doctor.py"
+      - "scripts/backup.sh"
+      - "scripts/restore.sh"
+      - "scripts/create_token.py"
+      - "tests/enterprise_*"
+      - "tests/test_enterprise_*"
+      - ".github/workflows/enterprise.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enterprise-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LARIS_YES: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: A vendor key, an installer's public key, a signed release 2026.0.0.BETA and a licence
+        run: |
+          set -euo pipefail
+          git config user.email ci@example.test && git config user.name ci
+          K="$RUNNER_TEMP/vendor.pem"
+          PUB="$(python -c "import sys; sys.path.insert(0,'scripts'); import issue_license as i; print(i.keygen(__import__('pathlib').Path('$K')))")"
+          echo "PUB=$PUB" >> "$GITHUB_ENV"
+          echo "K=$K" >> "$GITHUB_ENV"
+          # release 2026.0.0.BETA is made from a commit one version above the one that gets installed
+          cp VERSION "$RUNNER_TEMP/VERSION.keep"
+          echo 2026.0.0.BETA > VERSION && git commit -qam "ci: 2026.0.0.BETA" && python scripts/release.py make --out "$RUNNER_TEMP/rel" --key "$K"
+          git reset -q --hard HEAD~1
+          python scripts/issue_license.py issue --email owner@ci.example.test --plan enterprise --days 30 --seats 10 --org CI --key "$K" | grep '^LARIS1\.' > "$RUNNER_TEMP/licence.txt"
+          test "$(cat VERSION)" = "2026.0.0.ALPHA"
+          ls -l "$RUNNER_TEMP/rel"
+      - name: install
+        run: |
+          out="$(./enterprise/laris.sh install --yes --no-tls --offline --public-key "$PUB" --business "CI Shop" --owner-name Owner --owner-user ciowner --owner-email owner@ci.example.test)"
+          echo "$out" | sed -E 's/(password )[^ ]+/\1<hidden>/'
+          echo "$out" | sed -n 's/.*password \([^ ]*\).*/\1/p' | head -1 > "$RUNNER_TEMP/pw"
+          test -s "$RUNNER_TEMP/pw"
+          test "$(stat -c %a .env)" = "600"
+          grep -q "^SIGNUP_OFF='1'" .env
+      - name: sign in and activate the licence key
+        run: |
+          set -euo pipefail
+          pw="$(cat "$RUNNER_TEMP/pw")"
+          tok="$(curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | python -c 'import sys,json; print(json.load(sys.stdin)["token"])')"
+          echo "::add-mask::$tok"
+          curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' -d "{\"key\":\"$(cat "$RUNNER_TEMP/licence.txt")\"}" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
+          # a stranger cannot make a business here
+          code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"Stranger Shop","owner_name":"Stranger Person","email":"stranger@example.com","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
+          echo "signup answered $code"
+          test "$code" = "403"
+      - name: status and doctor
+        run: |
+          ./enterprise/laris.sh status
+          ./enterprise/laris.sh doctor
+          ./enterprise/laris.sh doctor --bundle
+          ls laris-diagnostics-*.zip laris-diagnostics-*-log.txt
+          ! grep -rq "$(grep '^SECRET_KEY=' .env | cut -d"'" -f2)" laris-diagnostics-*-log.txt
+          rm -f laris-diagnostics-*
+      - name: change a setting
+        run: |
+          ./enterprise/laris.sh config set LOG_LEVEL DEBUG
+          test "$(./enterprise/laris.sh config get LOG_LEVEL)" = "DEBUG"
+          ./enterprise/laris.sh config list | grep -q "SECRET_KEY = (set, hidden)"
+          ./enterprise/laris.sh config unset LOG_LEVEL
+          curl -fsS http://127.0.0.1:5000/ready
+      - name: backup
+        run: ./enterprise/laris.sh backup
+      - name: a tampered release is refused, the signed one is installed
+        run: |
+          set -uo pipefail
+          cp "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz" "$RUNNER_TEMP/bad.tar.gz"; cp "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz.sig" "$RUNNER_TEMP/bad.tar.gz.sig"
+          echo "tamper" >> "$RUNNER_TEMP/bad.tar.gz"
+          if ./enterprise/laris.sh update "$RUNNER_TEMP/bad.tar.gz"; then echo "a tampered release was accepted"; exit 1; fi
+          test "$(cat VERSION)" = "2026.0.0.ALPHA"
+          set -e
+          ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz"
+          test "$(cat VERSION)" = "2026.0.0.BETA"
+          curl -fsS http://127.0.0.1:5000/ready
+          # the same version again is refused
+          if ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz"; then echo "same version accepted"; exit 1; fi
+      - name: the data survived the update, then roll back
+        run: |
+          set -euo pipefail
+          pw="$(cat "$RUNNER_TEMP/pw")"
+          curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
+          ./enterprise/laris.sh rollback
+          test "$(cat VERSION)" = "2026.0.0.ALPHA"
+          curl -fsS http://127.0.0.1:5000/ready
+          curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
+      - name: security update
+        run: ./enterprise/laris.sh security
+      - name: uninstall keeping the data, then removing everything
+        run: |
+          set -euo pipefail
+          ./enterprise/laris.sh uninstall --keep-data --confirm uninstall
+          test -z "$(docker ps -q --filter name=laris)"
+          docker volume ls -q | grep -q "laris_db"
+          ./enterprise/laris.sh uninstall --confirm uninstall
+          ! docker volume ls -q | grep -q "laris_db"
+          test -s "$(ls -d "$HOME"/laris-final-backup-*)/laris.sql.gz"
+      - name: logs when something failed
+        if: failure()
+        run: |
+          docker compose --profile tls ps -a || true
+          docker compose logs --tail 120 app db backup || true
+
+  # the same life through the Windows tool (enterprise/laris.ps1), in PowerShell 7 against the runner's Docker
+  windows-tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: Signed release and licence
+        run: python tests/enterprise_fixtures.py "$RUNNER_TEMP/fx" >> "$GITHUB_ENV"
+      - run: pwsh -NoProfile -File tests/enterprise_lifecycle.ps1 -Release "$FX_RELEASE" -PublicKey "$FX_PUBLIC_KEY" -Licence "$FX_LICENCE"
+      - name: logs when something failed
+        if: failure()
+        run: docker compose logs --tail 120 app db backup || true
+
+  # the window of both editions, and the program that installs the Docker edition
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false  # the files go into Linux containers as they are
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest
+      - name: The tool in Windows PowerShell 5.1 and PowerShell 7
+        run: python -m pytest -q --noconftest tests/test_enterprise_ps1.py
+      - name: The window, every page and button
+        shell: powershell
+        run: |
+          $bad = 0
+          powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\enterprise_gui.ps1 -Shots shots\exe; $bad += $LASTEXITCODE
+          powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\enterprise_gui.ps1 -Docker -Shots shots\docker; $bad += $LASTEXITCODE
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-pictures
+          path: shots
+      - name: Build LARIS-Enterprise-Docker.exe
+        shell: pwsh
+        env:
+          PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # optional repository variable: with it, customers do not have to paste the key
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
+          git archive --format=tar -o "$env:RUNNER_TEMP\s.tar" HEAD
+          mkdir stage | Out-Null; & "$env:SystemRoot\System32\tar.exe" -xf "$env:RUNNER_TEMP\s.tar" -C stage
+          if ($env:PUBLIC_KEY) { [IO.File]::WriteAllText("$pwd\stage\enterprise\license_public.key", $env:PUBLIC_KEY.Trim()) }
+          & $iscc /Qp "/DStage=$pwd\stage" "/DVersion=$((Get-Content VERSION).Trim())" "/O$pwd\out" enterprise\windows\setup-docker.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem out | ForEach-Object { "$($_.Name) $([math]::Round($_.Length/1MB,1)) MB  $((Get-FileHash $_).Hash)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LARIS-Enterprise-Docker
+          path: out/*.exe
+          if-no-files-found: error
+      - name: Install, refuse to write over a working install, uninstall and keep the data
+        shell: powershell
+        run: |
+          $setup = (Get-ChildItem out\*.exe).FullName; $app = "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
+          function Must($what, $ok) { if (-not $ok) { throw "WRONG: $what" }; "ok  $what" }
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
+          Must 'installs without questions' ((Start-Process $setup $quiet -Wait -PassThru).ExitCode -eq 0)
+          Must 'the files are there' ((Test-Path "$app\enterprise\laris.ps1") -and (Test-Path "$app\.dockerignore") -and (Test-Path "$app\web\package.json"))
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\LARIS Enterprise (Docker).lnk")
+          Must 'the Start menu entry opens the window' ($lnk.Arguments -like "*-File `"$app\enterprise\windows\laris-gui.ps1`"")
+          Start-Process $lnk.TargetPath $lnk.Arguments
+          foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $w = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'LARIS Enterprise'; if ($w) { break } }
+          Must 'and it does open' $w
+          $w | Stop-Process
+          [IO.File]::WriteAllText("$app\.env", "A='1'`n"); mkdir "$app\backups" | Out-Null; 'x' | Set-Content "$app\backups\laris-1.sql.gz"
+          Must 'a second Setup leaves a working install alone' ((Start-Process $setup $quiet -Wait -PassThru).ExitCode -ne 0)
+          Start-Process "$app\unins000.exe" $quiet -Wait
+          foreach ($i in 1..30) { if (-not (Test-Path "$app\VERSION")) { break }; Start-Sleep 1 }
+          Must 'the program is gone' (-not (Test-Path "$app\src") -and -not (Test-Path "$app\enterprise") -and -not (Test-Path "$app\VERSION"))
+          Must 'settings and backups are kept' ((Test-Path "$app\.env") -and (Test-Path "$app\backups\laris-1.sql.gz"))
+
+  # LARIS-Enterprise.exe: one file, no Docker. Built, then its whole life on a Windows that has nothing of LARIS on it
+  windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pip install pytest -r requirements.txt
+      - name: The tool without a database
+        run: python -m pytest -q --noconftest tests/test_enterprise_win.py
+      # a change to the test alone does not build the same file again
+      - uses: actions/cache/restore@v4
+        id: exe
+        with:
+          path: |
+            out
+            next
+          key: laris-exe-${{ hashFiles('enterprise/**', 'src/**', 'db/**', 'scripts/**', 'config/**', 'knowledge/**', 'web/src/**', 'web/public/**', 'web/*.*', 'requirements.txt', 'VERSION') }}-${{ vars.LARIS_LICENSE_PUBLIC_KEY }}
+      - name: The web pages
+        if: steps.exe.outputs.cache-hit != 'true'
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - uses: actions/cache@v4
+        with:
+          path: parts
+          key: laris-parts-${{ hashFiles('enterprise/windows/build.ps1') }}
+      - name: Build LARIS-Enterprise.exe
+        if: steps.exe.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # optional repository variable: with it, customers do not have to paste the key
+        run: enterprise/windows/build.ps1 -Parts parts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LARIS-Enterprise
+          path: out/*.exe
+          compression-level: 0
+          if-no-files-found: error
+      - name: A newer one, to update to
+        if: steps.exe.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: enterprise/windows/build.ps1 -Parts parts -Version 2026.0.0.BETA -Out next -Fast
+      - uses: actions/cache/save@v4  # here, not at the end: a failed test must not lose the build
+        if: steps.exe.outputs.cache-hit != 'true'
+        with:
+          path: |
+            out
+            next
+          key: ${{ steps.exe.outputs.cache-primary-key }}
+      - name: Ports 80 and 443 free, as on a normal computer
+        shell: pwsh
+        run: Get-Service W3SVC, WAS -ErrorAction SilentlyContinue | Where-Object Status -eq Running | Stop-Service -Force
+      - name: The whole life
+        shell: pwsh
+        run: python tests/enterprise_win_life.py out/LARIS-Enterprise-$((Get-Content VERSION).Trim()).exe next/LARIS-Enterprise-2026.0.0.BETA.exe "$env:RUNNER_TEMP/fx"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-exe-screen
+          path: screen.png
+          if-no-files-found: ignore
+
+  # the same life on Windows itself: installed by Setup.exe, Windows PowerShell 5.1, with Docker in WSL2 as Docker Desktop has it
+  windows-docker:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: Signed release and licence
+        shell: bash
+        run: python tests/enterprise_fixtures.py "$RUNNER_TEMP/fx" >> "$GITHUB_ENV"
+      - name: Docker in WSL2
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          wsl --set-default-version 2
+          wsl --install -d Ubuntu-24.04 --no-launch --web-download
+          $setup = @(
+            'set -e'
+            'printf "[automount]\nroot = /\n[boot]\nsystemd = false\n" > /etc/wsl.conf'
+            'curl -fsSL https://get.docker.com | sh > /tmp/get.log 2>&1 || { tail -20 /tmp/get.log; exit 1; }') -join "`n"
+          [IO.File]::WriteAllText("$env:RUNNER_TEMP\s.sh", $setup + "`n")
+          $f = "$env:RUNNER_TEMP\s.sh"; $lin = '/mnt/' + $f.Substring(0, 1).ToLower() + $f.Substring(2).Replace('\', '/')
+          wsl -d Ubuntu-24.04 -u root -- bash $lin
+          if ($LASTEXITCODE) { exit 1 }
+          wsl --terminate Ubuntu-24.04
+          Start-Process wsl -ArgumentList '-d Ubuntu-24.04 -u root -- dockerd -H unix:///var/run/docker.sock -H tcp://0.0.0.0:2375 --tls=false' -WindowStyle Hidden
+          $env:DOCKER_HOST = 'tcp://127.0.0.1:2375'
+          foreach ($i in 1..40) { if ((docker info --format '{{.OSType}}' 2>$null) -eq 'linux') { break }; Start-Sleep 2 }
+          docker info --format '{{.OSType}} {{.ServerVersion}} {{.KernelVersion}}'
+          if ($LASTEXITCODE) { exit 1 }
+          # not through 127.0.0.1: the localhost relay of WSL drops a connection when one side has finished sending, and the output of `docker exec` with it
+          $ip = (wsl -d Ubuntu-24.04 -u root -- hostname -I).Trim().Split(' ')[0]
+          $env:DOCKER_HOST = "tcp://${ip}:2375"
+          if ((docker run --rm alpine:3 echo hello) -ne 'hello') { throw 'Docker in WSL2 loses output' }
+          "DOCKER_HOST=$env:DOCKER_HOST", 'COMPOSE_CONVERT_WINDOWS_PATHS=1' | Add-Content $env:GITHUB_ENV
+          # Docker Desktop comes with buildx, this runner does not
+          $d = "$env:USERPROFILE\.docker\cli-plugins"; mkdir -Force $d | Out-Null
+          curl.exe -fsSL -o "$d\docker-buildx.exe" https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.windows-amd64.exe
+          if ((Get-FileHash "$d\docker-buildx.exe").Hash -ne '4a665d2c71f6f87a42313cb8847b8e834e2dfb1626a1b57fcdbaacf41a6c8387') { throw 'buildx: wrong checksum' }
+          docker compose version; docker buildx version
+      - uses: actions/download-artifact@v4
+        with:
+          name: LARIS-Enterprise-Docker
+          path: out
+      - name: Setup.exe, then the whole life
+        shell: powershell
+        run: |
+          Start-Process (Get-ChildItem out\*.exe).FullName '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          Set-Location "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\enterprise_lifecycle.ps1" -Release $env:FX_RELEASE -PublicKey $env:FX_PUBLIC_KEY -Licence $env:FX_LICENCE -Quick
+          exit $LASTEXITCODE
+      - name: logs when something failed
+        if: failure()
+        shell: powershell
+        run: |
+          Set-Location "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
+          docker compose logs --tail 80 app db backup
+          exit 0

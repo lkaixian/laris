@@ -1,0 +1,464 @@
+# The window for LARIS Enterprise on Windows: a setup wizard on a new computer, a control panel once LARIS is installed (docs/ENTERPRISE.md).
+# One window for both editions. It does nothing itself: every action runs ..\win.py (nothing else needed) or ..\laris.ps1 (Docker), and it shows what that says. Windows PowerShell 5.1 (WPF). Keep this file plain ASCII.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
+$script:Code = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)  # versions\2026.0.0.ALPHA, or the LARIS folder of the Docker edition
+$script:Docker = -not (Test-Path (Join-Path $Code 'runtime\python.exe'))
+$script:Root = if ($env:LARIS_HOME) { $env:LARIS_HOME } elseif ($Docker) { $Code } else { Split-Path -Parent (Split-Path -Parent $Code) }  # settings, data and backups
+$script:Ui = @{}
+$script:Job = $null
+$script:Page = ''
+$script:Status = $null
+$script:Steps = @(@('Check', 'This computer'), @('Licence', 'Your licence'), @('Business', 'Your business'), @('Address', 'Web address'), @('Review', 'Ready to install'), @('Work', 'Installing'), @('Done', 'Finished'))
+$script:Password = ''
+$script:UpdateOffered = $false
+
+[xml]$xaml = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'laris-gui.xaml'))
+$script:Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
+foreach ($n in $xaml.SelectNodes('//*[@*[local-name()="Name" and namespace-uri()="http://schemas.microsoft.com/winfx/2006/xaml"]]')) {
+    $name = $n.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml')
+    $Ui[$name] = $Window.FindName($name)
+}
+foreach ($n in $xaml.SelectNodes('//*[local-name()="Label"]')) {  # a screen reader says the label when its box gets the focus
+    if ($n.Target -match 'ElementName=(\w+)') { [Windows.Automation.AutomationProperties]::SetName($Ui[$Matches[1]], ($n.Content -replace '_', '')) }
+}
+$Window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $PSScriptRoot 'laris.ico'))
+
+function Show-If($el, [bool]$on) { $el.Visibility = if ($on) { 'Visible' } else { 'Collapsed' } }
+function New-Text([string]$t, [string]$color = '#1B2B25', [bool]$bold = $false) {
+    $b = New-Object Windows.Controls.TextBlock
+    $b.Text = $t; $b.TextWrapping = 'Wrap'; $b.Foreground = $color
+    if ($bold) { $b.FontWeight = 'SemiBold' }
+    $b
+}
+function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS Enterprise', 'YesNo', 'Warning', 'No') -eq 'Yes' }
+
+function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
+    foreach ($r in @(
+            @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
+            @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('rollback', 'Updates, Go back'))) {
+        $t = $t -creplace "laris\.(cmd|ps1|sh) $($r[0])", $r[1]
+    }
+    $t
+}
+
+# ---------------------------------------------------------------- running the tool without freezing the window
+function ConvertTo-PsArgs([string[]]$a) {  # the same words for laris.ps1: --owner-user x becomes -OwnerUser x
+    foreach ($x in $a) { if ($x -eq '--confirm') { '-ConfirmWord' } elseif ($x -match '^--[a-z]') { '-' + ((($x.Substring(2) -split '-') | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join '') } else { $x } }
+    if ($a[0] -eq 'logs') { '-NoFollow' }
+    '-Yes'
+}
+function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
+    if ($Job) { return }
+    $p = New-Object Diagnostics.Process
+    $i = $p.StartInfo
+    if ($Docker) { $arguments = @(ConvertTo-PsArgs $arguments) }
+    if ($Docker -or $env:LARIS_ENGINE) {  # LARIS_ENGINE: a stand-in, for the tests
+        $file = if ($env:LARIS_ENGINE) { $env:LARIS_ENGINE } else { Join-Path $Code 'enterprise\laris.ps1' }
+        $i.FileName = Join-Path $PSHOME 'powershell.exe'; $i.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$file`" "
+    }
+    else { $i.FileName = Join-Path $Code 'runtime\python.exe'; $i.Arguments = "-X utf8 `"$(Join-Path $Code 'enterprise\win.py')`" " }
+    $i.Arguments += (($arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' ')
+    $i.WorkingDirectory = $Root
+    $i.UseShellExecute = $false; $i.CreateNoWindow = $true
+    $i.RedirectStandardInput = $true; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+    $i.StandardOutputEncoding = [Text.Encoding]::UTF8; $i.StandardErrorEncoding = [Text.Encoding]::UTF8
+    foreach ($k in $vars.Keys) { $i.EnvironmentVariables[$k] = [string]$vars[$k] }  # not on the command line, where other programs could read them
+    [void]$p.Start()
+    $p.StandardInput.Close()
+    $script:Job = @{ Process = $p; Title = $title; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
+    if (-not $quiet) {
+        $Ui.LogBox.Clear()
+        $Ui.JobText.Text = $title; $Ui.JobText.Foreground = '#1B2B25'
+        $Ui.JobBar.IsIndeterminate = $true; Show-If $Ui.JobBar $true
+        Show-If $Ui.JobPanel $true
+    }
+    Update-Enabled
+    $Timer.Start()
+}
+function Add-JobLine([string]$raw) {
+    $t = $raw -replace '\x1b\[[0-9;?]*[A-Za-z]', ''
+    $Job.Lines.Add($t)
+    if ($t.StartsWith('ERROR: ')) { $Job.Error = ConvertTo-WindowWords $t.Substring(7) }
+    if ($Job.Quiet) { return }
+    if ($t -match '^== (?:(\d+)/(\d+) )?(.+)$') {
+        $Ui.JobText.Text = $Matches[3]
+        if ($Matches[1]) { $Ui.JobBar.IsIndeterminate = $false; $Ui.JobBar.Maximum = [int]$Matches[2]; $Ui.JobBar.Value = [int]$Matches[1] - 0.5; $Ui.JobText.Text = "Step $($Matches[1]) of $($Matches[2]): $($Matches[3])" }
+    }
+    $Ui.LogBox.AppendText("$t`n")
+    if ($Ui.LogBox.LineCount -gt 4000) { $Ui.LogBox.Text = $Ui.LogBox.Text.Substring([int]($Ui.LogBox.Text.Length / 2)) }
+    $Ui.LogBox.ScrollToEnd()
+}
+function Step-Job {  # called by the timer: take the lines that have arrived, and finish when the program has
+    if (-not $Job) { $Timer.Stop(); return }
+    foreach ($k in 'Out', 'Err') {
+        $reader = if ($k -eq 'Out') { $Job.Process.StandardOutput } else { $Job.Process.StandardError }
+        for ($n = 0; $n -lt 200 -and $Job[$k] -and $Job[$k].IsCompleted; $n++) {
+            $line = $Job[$k].Result
+            if ($null -eq $line) { $Job[$k] = $null } else { Add-JobLine $line; $Job[$k] = $reader.ReadLineAsync() }
+        }
+    }
+    if ($Job.Out -or $Job.Err -or -not $Job.Process.HasExited) { return }
+    $Timer.Stop()
+    $j = $Job; $script:Job = $null
+    $j.Ok = $j.Process.ExitCode -eq 0
+    if (-not $j.Quiet) {
+        Show-If $Ui.JobBar $false
+        if ($j.Ok) { $Ui.JobText.Text = "Done: $($j.Title)" }
+        else { $Ui.JobText.Text = $(if ($j.Error) { $j.Error } else { "$($j.Title): not finished. See the details." }); $Ui.JobText.Foreground = '#B3261E' }
+    }
+    $j.Process.Dispose()
+    Update-Enabled
+    if ($j.Done) { & $j.Done $j }
+}
+$script:Timer = New-Object Windows.Threading.DispatcherTimer
+$Timer.Interval = [TimeSpan]::FromMilliseconds(120)
+$Timer.Add_Tick({ Step-Job })
+
+# ---------------------------------------------------------------- pages
+function Update-Enabled {
+    $idle = -not $Job
+    $Ui.Pages.IsEnabled = $idle
+    $Ui.NavList.IsEnabled = $idle
+    $Ui.BtnBack.IsEnabled = $idle
+    $Ui.BtnNext.IsEnabled = $idle -and ($Page -ne 'Check' -or $script:ChecksPass)
+    if ($Status) {
+        $up = $Status.ready
+        Show-If $Ui.BtnOpen $up; Show-If $Ui.BtnRestart $up; Show-If $Ui.BtnStart (-not $up)
+        $Ui.BtnStop.IsEnabled = [bool]$Status.running
+        $Ui.BtnRollback.IsEnabled = [bool]$Status.previous; $Ui.CkWithData.IsEnabled = [bool]$Status.previous
+        $Ui.RollbackText.Text = if ($Status.previous) { "Version $($Status.previous) was kept from before the last update." } else { 'Nothing to go back to: no update has been installed yet.' }
+    }
+}
+function Show-Page([string]$name) {
+    $script:Page = $name
+    foreach ($k in @($Ui.Keys)) { if ($k -like 'Page?*' -and $k -ne 'Pages') { Show-If $Ui[$k] ($k -eq "Page$name") } }
+    $Ui.Scroll.ScrollToTop()
+    Show-If $Ui.FormError $false
+    $at = -1
+    for ($i = 0; $i -lt $Steps.Count; $i++) { if ($Steps[$i][0] -eq $name) { $at = $i } }
+    $wizard = $at -ge 0
+    Show-If $Ui.StepList $wizard; Show-If $Ui.NavList (-not $wizard); Show-If $Ui.Footer ($wizard -and $name -ne 'Work')
+    if ($wizard) {
+        $Ui.StepList.Children.Clear()
+        for ($i = 0; $i -lt $Steps.Count; $i++) {
+            $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.Margin = '0,0,0,14'
+            $tag = New-Object Windows.Controls.Border; $tag.Width = 8; $tag.Height = 8; $tag.CornerRadius = 1; $tag.Margin = '0,1,10,0'  # the amber tag of the LARIS logo marks where you are
+            $tag.Background = if ($i -eq $at) { '#F2B134' } else { 'Transparent' }
+            [void]$row.Children.Add($tag)
+            [void]$row.Children.Add((New-Text $Steps[$i][1] $(if ($i -gt $at) { '#C4DBD2' } else { '#FFFFFF' }) ($i -eq $at)))
+            [Windows.Automation.AutomationProperties]::SetName($row, "$($Steps[$i][1])$(if ($i -eq $at) { ', current step' } elseif ($i -lt $at) { ', done' })")
+            [void]$Ui.StepList.Children.Add($row)
+        }
+        Show-If $Ui.BtnBack ($at -ge 1 -and $name -ne 'Done')
+        $Ui.BtnNext.Content = @{ Review = '_Install LARIS'; Done = '_Open LARIS' }[$name]
+        if (-not $Ui.BtnNext.Content) { $Ui.BtnNext.Content = '_Next' }
+        $first = @{ Licence = $(if ($KeyShipped) { 'InEmail' } else { 'InKey' }); Business = 'InBusiness'; Address = 'RbLocal' }[$name]
+        if ($first) { [void]$Ui[$first].Focus() }
+    }
+    if ($name -eq 'Backups') { Update-Dumps }
+    if ($name -eq 'Review') { Update-Review }
+    if ($name -eq 'News') { Update-News }
+    Update-Enabled
+}
+function Update-News {  # enterprise\CHANGELOG.md, every version in it, newest first
+    if ($Ui.NewsList.Children.Count) { return }
+    $f = Join-Path $Code 'enterprise\CHANGELOG.md'
+    $lines = if (Test-Path $f) { [IO.File]::ReadAllLines($f) } else { @('The list of changes is missing from this copy.') }
+    foreach ($l in $lines | Where-Object { $_ -and $_ -notlike '# *' }) {
+        $t = New-Text ($l -replace '^(#+|-) ', "$(if ($l[0] -eq '-') { [string][char]0x2022 + ' ' })") '#1B2B25' ($l[0] -eq '#')
+        $t.Margin = if ($l[0] -eq '#') { '0,16,0,6' } else { '0,0,0,6' }
+        if ($l -like '## *') { $t.Text = "Build $($t.Text)"; $t.FontSize = 18 }
+        [void]$Ui.NewsList.Children.Add($t)
+    }
+}
+function Get-ShownStatus($c) { @{ PASS = @('OK', '#00563F'); WARN = @('Look at', '#7A4B00'); FAIL = @('Fix', '#B3261E') }[$c] }
+function Add-Finding($panel, [string]$level, [string]$text, [string]$fix = '') {
+    $g = New-Object Windows.Controls.Grid; $g.Margin = '0,0,0,10'
+    foreach ($w in '70', '*') { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = $w; $g.ColumnDefinitions.Add($c) }
+    $s = Get-ShownStatus $level
+    [void]$g.Children.Add((New-Text $s[0] $s[1] $true))
+    $b = New-Object Windows.Controls.StackPanel; [Windows.Controls.Grid]::SetColumn($b, 1)
+    [void]$b.Children.Add((New-Text $text))
+    if ($fix) { [void]$b.Children.Add((New-Text $fix '#52635C')) }
+    [void]$g.Children.Add($b); [void]$panel.Children.Add($g)
+}
+
+# ---------------------------------------------------------------- the wizard
+$script:ChecksPass = $false
+$script:KeyShipped = Test-Path (Join-Path $Code 'enterprise\license_public.key')
+function Start-Checks {
+    $script:ChecksPass = $false
+    $Ui.CheckList.Children.Clear(); [void]$Ui.CheckList.Children.Add((New-Text 'Checking...' '#52635C'))
+    Start-Job2 'Checking this computer' @('check', '--json') @{} { param($j) Show-Checks $j } $true
+}
+function Show-Checks($j) {
+    $Ui.CheckList.Children.Clear()
+    $list = $null
+    try { $list = ($j.Lines | Where-Object { $_.StartsWith('[{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    if (-not $list) { Add-Finding $Ui.CheckList FAIL 'This computer could not be checked.' $j.Error; $list = @() } else { $script:ChecksPass = -not ($list | Where-Object { $_.level -eq 'FAIL' }) }
+    foreach ($c in $list) { Add-Finding $Ui.CheckList $c.level "$($c.name): $($c.message)" $c.fix }
+    $need = @($list | ForEach-Object { $_.action })
+    Show-If $Ui.BtnGetDocker ($need -contains 'get-docker'); Show-If $Ui.DockerNote ($need -contains 'get-docker'); Show-If $Ui.BtnStartDocker ($need -contains 'start-docker')
+    Update-Enabled
+}
+function Test-Page([string]$name) {  # what is wrong with this page, or nothing
+    switch ($name) {
+        'Licence' {
+            if (-not $KeyShipped -and ($Ui.InKey.Text -replace '\s', '') -notmatch '^[A-Za-z0-9+/]{43}=$') { [void]$Ui.InKey.Focus(); return 'The licence public key is 44 characters and ends in =. Copy it again from our message.' }
+            if ($Ui.InEmail.Text.Trim() -notmatch '^[^@\s"]+@[^@\s"]+\.[^@\s"]+$') { [void]$Ui.InEmail.Focus(); return "Enter the owner's email address, the one your licence key was issued to." }
+        }
+        'Business' {
+            foreach ($f in @(@('InBusiness', 'the business name'), @('InOwner', "the owner's name"), @('InUser', 'a user name'))) {
+                $v = $Ui[$f[0]].Text.Trim()
+                if (-not $v) { [void]$Ui[$f[0]].Focus(); return "Enter $($f[1])." }
+                if ($v -match '"' -or $v -match '\\$' -or $v -match '^-') { [void]$Ui[$f[0]].Focus(); return "In $($f[1]), leave out double quotes, a hyphen at the start and a backslash at the end. You can change names in LARIS later." }
+            }
+        }
+        'Address' {
+            if ($Ui.RbDomain.IsChecked -and $Ui.InDomain.Text.Trim() -notmatch '^[A-Za-z0-9]([A-Za-z0-9-]*\.)+[A-Za-z0-9-]*[A-Za-z0-9]$') { [void]$Ui.InDomain.Focus(); return 'Enter the web address like laris.yourcompany.com, with no https:// and no slash.' }
+        }
+    }
+}
+function Update-Review {
+    $g = $Ui.ReviewGrid; $g.Children.Clear(); $g.RowDefinitions.Clear(); $g.ColumnDefinitions.Clear()
+    foreach ($w in '130', '*') { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = $w; $g.ColumnDefinitions.Add($c) }
+    $rows = @(
+        @('Business', $Ui.InBusiness.Text.Trim()), @('Owner', "$($Ui.InOwner.Text.Trim()) ($($Ui.InEmail.Text.Trim()))"), @('User name', $Ui.InUser.Text.Trim()),
+        @('Address', $(if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000 (this computer only)' })),
+        @('Licence check', $(if ($Ui.RbOffline.IsChecked) { 'Offline' } else { 'Online, every 15 minutes' })), @('Folder', $Root))
+    for ($i = 0; $i -lt $rows.Count; $i++) {
+        $g.RowDefinitions.Add((New-Object Windows.Controls.RowDefinition))
+        foreach ($k in 0, 1) { $t = New-Text $rows[$i][$k] $(if ($k) { '#1B2B25' } else { '#52635C' }); $t.Margin = '0,4,8,4'; [Windows.Controls.Grid]::SetRow($t, $i); [Windows.Controls.Grid]::SetColumn($t, $k); [void]$g.Children.Add($t) }
+    }
+}
+function New-Password {  # easy to type: no look-alike characters, in groups of five (about 98 bits)
+    $abc = 'abcdefghjkmnpqrstuvwxyz23456789'; $b = New-Object byte[] 1; $out = ''
+    $r = [Security.Cryptography.RandomNumberGenerator]::Create()
+    while ($out.Length -lt 20) { $r.GetBytes($b); if ($b[0] -lt 248) { $out += $abc[$b[0] % 31] } }
+    $r.Dispose()
+    $out -replace '(.{5})(?=.)', '$1-'
+}
+function Start-Install {
+    if (-not $Password) { $script:Password = New-Password }
+    $a = @('install', '--owner-user', $Ui.InUser.Text.Trim(), '--owner-email', $Ui.InEmail.Text.Trim())
+    if (Test-Path (Join-Path $Root '.env')) { $a += '--force' }  # an install that stopped halfway: go on with it
+    if (-not $KeyShipped) { $a += '--public-key', ($Ui.InKey.Text -replace '\s', '') }
+    if ($Ui.RbDomain.IsChecked) { $a += '--domain', $Ui.InDomain.Text.Trim() }
+    if ($Ui.RbOffline.IsChecked) { $a += '--offline' }
+    Show-Page 'Work'
+    $Ui.WorkTitle.Text = 'Installing LARIS'; Show-If $Ui.WorkText $true; Show-If $Ui.WorkError $false
+    Start-Job2 'Installing LARIS' $a @{ LARIS_BUSINESS = $Ui.InBusiness.Text.Trim(); LARIS_OWNER_NAME = $Ui.InOwner.Text.Trim(); LARIS_OWNER_PASSWORD = $Password } {
+        param($j)
+        if ($j.Ok) {
+            $Ui.OutUrl.Text = if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000' }
+            $Ui.OutUser.Text = $Ui.InUser.Text.Trim(); $Ui.OutPassword.Text = $Password
+            Show-If $Ui.JobPanel $false
+            Show-Page 'Done'
+        } else {
+            $Ui.WorkTitle.Text = 'Setup stopped'; Show-If $Ui.WorkText $false
+            $Ui.WorkError.Text = "$(if ($j.Error) { $j.Error } else { 'Something went wrong. The details below say what.' }) Go back and install again: what is already done is kept."
+            Show-If $Ui.WorkError $true; Show-Log $true
+            Show-If $Ui.Footer $true; Show-If $Ui.BtnBack $true; $Ui.BtnNext.Content = '_Try again'
+        }
+    }
+}
+function Move-Next {
+    if ($Job) { return }
+    $why = Test-Page $Page
+    if ($why) { $Ui.FormError.Text = $why; Show-If $Ui.FormError $true; return }
+    switch ($Page) {
+        'Check' { Show-Page 'Licence' } 'Licence' { Show-Page 'Business' } 'Business' { Show-Page 'Address' } 'Address' { Show-Page 'Review' }
+        'Review' { Start-Install } 'Work' { Start-Install }
+        'Done' { Open-Laris $Ui.OutUrl.Text; $script:Password = ''; $Ui.OutPassword.Clear(); Show-Panel }
+    }
+}
+function Move-Back {
+    if ($Job) { return }
+    if ($Page -eq 'Work') { Show-If $Ui.JobPanel $false }
+    $to = @{ Licence = 'Check'; Business = 'Licence'; Address = 'Business'; Review = 'Address'; Work = 'Review' }[$Page]
+    if ($to) { Show-Page $to }
+}
+
+# ---------------------------------------------------------------- the control panel
+function Open-Laris([string]$url) { if ($url -match '^https?://[A-Za-z0-9.:-]+$') { Start-Process $url } }
+function Show-Log([bool]$on) { Show-If $Ui.LogBox $on; $Ui.BtnDetails.Content = if ($on) { 'Hide _details' } else { 'Show _details' } }
+function Update-Status { Start-Job2 'Looking at LARIS' @('status', '--json') @{} { param($j) Show-Status $j } $true }
+function Show-Status($j) {
+    $s = $null
+    try { $s = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    if (-not $s) { $Ui.HomeTitle.Text = 'LARIS could not be checked'; $Ui.HomeText.Text = $j.Error; return }
+    $script:Status = $s
+    $Ui.VersionText.Text = "Build $($s.version)"
+    if ($s.ready) { $Ui.HomeTitle.Text = 'LARIS is running'; $Ui.HomeText.Text = "People open it at $($s.url)" }
+    elseif ($Docker -and -not $s.docker) { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Docker Desktop is not running. Start it from the Windows Start menu, wait until it says it is running, then press Start.' }
+    elseif ($s.running) { $Ui.HomeTitle.Text = 'LARIS is not answering'; $Ui.HomeText.Text = 'It is on, but it does not answer yet. Wait a minute and press Refresh, or run the health check.' }
+    else { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Your data is safe. Press Start to bring LARIS back.' }
+    $Ui.SetDomain.Text = if ($s.url -like 'https://*') { $s.url.Substring(8) } else { '' }
+    $env = Join-Path $Root '.env'
+    $on = (Test-Path $env) -and [bool](Select-String -LiteralPath $env -Pattern '^BACKUP_REMOTE=.\S' -Quiet)
+    $Ui.OffsiteText.Text = if ($on) { 'On: an encrypted copy goes to your storage after every backup. Fill in the form to change where.' } else { 'Off: if this computer is lost or broken, the backups on it are lost too. Send encrypted copies to storage you own.' }
+    Show-If $Ui.BtnShowKey (Test-Path (Join-Path $Root 'backup-config\backup.key'))
+    Update-Enabled
+    if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
+        $script:UpdateOffered = $true
+        if (Ask-YesNo "Update LARIS from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
+    }
+}
+function Show-Panel { $Ui.NavList.SelectedIndex = 0; Show-Page 'Home'; Update-Status }
+function Start-Action([string]$title, [string[]]$a, [hashtable]$vars = @{}, [bool]$details = $false) {  # an action, then a fresh look at LARIS
+    Show-Log $details
+    Start-Job2 $title $a $vars { param($j) if ($Page -eq 'Backups') { Update-Dumps }; Update-Status }
+}
+function Update-Dumps {
+    $Ui.DumpList.Items.Clear()
+    $files = @(Get-ChildItem (Join-Path $Root 'backups') -Filter 'laris-*.sql.gz' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+    foreach ($f in $files) {
+        $i = New-Object Windows.Controls.ListBoxItem
+        $size = if ($f.Length -ge 1MB) { '{0:N1} MB' -f ($f.Length / 1MB) } else { '{0:N0} KB' -f [math]::Ceiling($f.Length / 1KB) }
+        $i.Content = '{0:d MMM yyyy, HH:mm}   {1}{2}' -f $f.LastWriteTime, $size, $(if ($f.Name -like '*before-restore*') { '   (saved before a restore)' })
+        $i.Tag = $f.FullName; $i.Padding = '8,6'
+        [void]$Ui.DumpList.Items.Add($i)
+    }
+    Show-If $Ui.DumpList ($files.Count -gt 0); Show-If $Ui.DumpEmpty ($files.Count -eq 0)
+    $Ui.BtnRestore.IsEnabled = $false
+}
+function Show-Health($j) {
+    $Ui.HealthList.Children.Clear()
+    for ($i = 0; $i -lt $j.Lines.Count; $i++) {
+        if ($j.Lines[$i] -match '^\[(PASS|WARN|FAIL)\] (.+)$') {
+            $level = $Matches[1]; $text = $Matches[2]; $fix = ''
+            if ($i + 1 -lt $j.Lines.Count -and $j.Lines[$i + 1] -match '^\s+fix: (.+)$') { $fix = ConvertTo-WindowWords $Matches[1] }
+            Add-Finding $Ui.HealthList $level ($text.Substring(0, 1).ToUpper() + $text.Substring(1)) $fix
+        }
+    }
+    if (-not $Ui.HealthList.Children.Count) { Add-Finding $Ui.HealthList FAIL 'The check could not run.' $j.Error }
+}
+function Start-Restore([string]$file) {
+    if (Ask-YesNo "Put this backup back?`n`n$file`n`nEverything entered in LARIS since then disappears. The data as it is now is saved first, so this can be undone.") {
+        Start-Action 'Putting the backup back' @('restore', $file, '--confirm', 'restore')
+    }
+}
+function Select-File([string]$filter, [string]$title) {
+    $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Filter = $filter; $d.Title = $title
+    if ($d.ShowDialog($Window)) { $d.FileName }
+}
+function Say-Wrong([string]$t) { $Ui.JobText.Text = $t; $Ui.JobText.Foreground = '#B3261E'; Show-If $Ui.JobBar $false; $Ui.LogBox.Clear(); Show-If $Ui.JobPanel $true }
+
+# ---------------------------------------------------------------- what each control does
+$Ui.BtnNext.Add_Click({ Move-Next })
+$Ui.BtnBack.Add_Click({ Move-Back })
+$Ui.BtnDetails.Add_Click({ Show-Log ($Ui.LogBox.Visibility -ne 'Visible') })
+$Ui.BtnRecheck.Add_Click({ Start-Checks })
+$Ui.BtnGetDocker.Add_Click({ Start-Process 'https://www.docker.com/products/docker-desktop/' })
+$Ui.BtnStartDocker.Add_Click({
+    $exe = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    $Ui.CheckList.Children.Clear()
+    if (Test-Path $exe) { Start-Process $exe; [void]$Ui.CheckList.Children.Add((New-Text 'Docker Desktop is starting. This can take a minute or two. When it says it is running, press Check again.')) }
+    else { [void]$Ui.CheckList.Children.Add((New-Text 'Docker Desktop was not found in its usual folder. Start it from the Windows Start menu, then press Check again.')) }
+})
+$Ui.BtnKeyFile.Add_Click({ $f = Select-File 'Licence public key|*.key;*.txt|All files|*.*' 'Licence public key'; if ($f -and (Get-Item $f).Length -lt 4096) { $Ui.InKey.Text = [IO.File]::ReadAllText($f).Trim() } })
+$Ui.RbDomain.Add_Checked({ $Ui.DomainBox.IsEnabled = $true; [void]$Ui.InDomain.Focus() })
+$Ui.RbLocal.Add_Checked({ $Ui.DomainBox.IsEnabled = $false })
+$Ui.BtnCopyPassword.Add_Click({ [Windows.Clipboard]::SetText($Ui.OutPassword.Text); $Ui.BtnCopyPassword.Content = 'Copied' })
+
+$Ui.NavList.Add_SelectionChanged({ param($s, $e) if ($e.Source -eq $Ui.NavList -and $Ui.NavList.SelectedItem) { Show-Page $Ui.NavList.SelectedItem.Tag } })
+$Ui.BtnOpen.Add_Click({ Open-Laris $Status.url })
+$Ui.BtnRefresh.Add_Click({ Update-Status })
+$Ui.BtnStart.Add_Click({ Start-Action 'Starting LARIS' @('start') })
+$Ui.BtnRestart.Add_Click({ Start-Action 'Restarting LARIS' @('restart') })
+$Ui.BtnStop.Add_Click({ if (Ask-YesNo 'Stop LARIS? Nobody can use it until you press Start. Your data is kept.') { Start-Action 'Stopping LARIS' @('stop') } })
+$Ui.BtnDoctor.Add_Click({ $Ui.HealthList.Children.Clear(); Show-Log $false; Start-Job2 'Health check' @('doctor') @{} { param($j) Show-Health $j; if ($Ui.HealthList.Children.Count) { Show-If $Ui.JobPanel $false } } })
+# our website, not this LARIS: the guides are wanted most when this one does not run
+$Ui.BtnGuides.Add_Click({ Start-Process 'https://laris.larmkx.com/#/support/enterprise' })
+$Ui.BtnBundle.Add_Click({
+    Show-Log $false
+    Start-Job2 'Making files for support' @('doctor', '--bundle') @{} {
+        param($j)
+        $z = Get-ChildItem $Root -Filter 'laris-diagnostics-*.zip' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($z) { $Ui.JobText.Foreground = '#1B2B25'; $Ui.JobText.Text = "Send $($z.Name) and the log file beside it. No passwords, keys or customer data are in them."; Start-Process explorer.exe "/select,`"$($z.FullName)`"" }
+    }
+})
+$Ui.BtnLogs.Add_Click({ Start-Action 'Recent log' @('logs', 'all') @{} $true })
+$Ui.BtnUpdate.Add_Click({ $f = Select-File $(if ($Docker) { 'LARIS update|laris-*.tar.gz' } else { 'LARIS update|LARIS-Enterprise-*.exe' }) 'Choose the update file'; if ($f) { $script:UpdateOffered = $true; Start-Action 'Updating LARIS' @('update', $f) } })
+$Ui.BtnSecurity.Add_Click({ if (Ask-YesNo 'Install the security update now? LARIS restarts at the end, and people cannot use it for about a minute.') { Start-Action 'Security update' @('security') } })
+$Ui.BtnRollback.Add_Click({
+    $a = @('rollback'); $q = "Go back to version $($Status.previous)?"
+    if ($Ui.CkWithData.IsChecked) { $a += '--with-data'; $q += "`n`nEverything entered in LARIS since the update disappears." }
+    if (Ask-YesNo $q) { Start-Action 'Going back one version' $a }
+})
+$Ui.BtnBackup.Add_Click({ Start-Action 'Backing up' @('backup') })
+$Ui.DumpList.Add_SelectionChanged({ $Ui.BtnRestore.IsEnabled = [bool]$Ui.DumpList.SelectedItem })
+$Ui.BtnRestore.Add_Click({ if ($Ui.DumpList.SelectedItem) { Start-Restore $Ui.DumpList.SelectedItem.Tag } })
+$Ui.BtnRestoreFile.Add_Click({ $f = Select-File 'LARIS backup|*.sql.gz' 'Choose a backup'; if ($f) { Start-Restore $f } })
+$Ui.BtnOffsite.Add_Click({
+    $v = @{ OFFSITE_ENDPOINT = $Ui.InEndpoint.Text.Trim(); OFFSITE_BUCKET = $Ui.InBucket.Text.Trim(); OFFSITE_KEY_ID = $Ui.InAccess.Text.Trim(); OFFSITE_SECRET = $Ui.InSecret.Password }
+    if ($v.Values -contains '') { Say-Wrong 'Fill in all four boxes to turn on encrypted copies.'; return }
+    if ($v.OFFSITE_ENDPOINT -notmatch '^https?://') { Say-Wrong 'The storage endpoint starts with https://'; return }
+    Show-Log $false
+    Start-Job2 'Turning on encrypted copies' @('offsite') $v {
+        param($j)
+        if ($j.Ok) { $Ui.InSecret.Clear(); $Ui.JobText.Text = 'Encrypted copies are on. Now save the backup key file somewhere outside this computer: without it the copies cannot be opened.' }
+        Update-Status
+    }
+})
+$Ui.BtnShowKey.Add_Click({ Start-Process explorer.exe "/select,`"$(Join-Path $Root 'backup-config\backup.key')`"" })
+$Ui.BtnDomain.Add_Click({
+    $d = $Ui.SetDomain.Text.Trim()
+    if ($d -and $d -notmatch '^[A-Za-z0-9]([A-Za-z0-9-]*\.)+[A-Za-z0-9-]*[A-Za-z0-9]$') { Say-Wrong 'Enter the web address like laris.yourcompany.com, with no https:// and no slash.'; return }
+    Start-Action 'Changing the web address' @('domain', $(if ($d) { $d } else { 'none' }))
+})
+$Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through the LARIS cloud' @('ai', 'cloud') })
+$Ui.BtnAiOwn.Add_Click({ $k = $Ui.InAiKey.Password.Trim(); if (-not $k) { Say-Wrong 'Enter your ILMU key first.'; return }; $Ui.InAiKey.Clear(); Start-Action 'Saving your AI key' @('ai', 'own') @{ LARIS_VALUE = $k } })
+$Ui.BtnPeople.Add_Click({ Start-Action 'Names in LARIS' @('reset-owner', '--list') @{} $true })
+$Ui.BtnReset.Add_Click({
+    $who = $Ui.InResetUser.Text.Trim(); $as = $Ui.InResetSignin.Text.Trim(); $pw = $Ui.InResetPassword.Password
+    if (-not $who -or -not $as) { Say-Wrong "Enter the person's name and the user name to sign in with."; return }
+    if ($pw.Length -lt 10) { Say-Wrong 'The new password needs 10 characters or more.'; return }
+    if (Ask-YesNo "Set a new password for $who? They are signed out everywhere.") { $Ui.InResetPassword.Clear(); Start-Action 'Setting a new password' @('reset-owner') @{ LARIS_USER = $who; LARIS_SIGNIN = $as; LARIS_NEW_PASSWORD = $pw } }
+})
+$Ui.BtnSet.Add_Click({
+    $n = $Ui.InSetName.Text.Trim().ToUpper(); $v = $Ui.InSetValue.Text.Trim()
+    if ($n -notmatch '^[A-Z][A-Z0-9_]*$' -or -not $v) { Say-Wrong 'Enter a setting name (letters, digits and underscores) and a value.'; return }
+    $Ui.InSetValue.Clear(); Start-Action "Saving $n" @('config', 'set', $n) @{ LARIS_VALUE = $v }
+})
+$Ui.BtnUnset.Add_Click({
+    $n = $Ui.InSetName.Text.Trim().ToUpper()
+    if ($n -notmatch '^[A-Z][A-Z0-9_]*$') { Say-Wrong 'Enter the name of the setting to remove.'; return }
+    if ($n -in 'POSTGRES_PASSWORD', 'SECRET_KEY', 'LARIS_APP_PASSWORD', 'LICENSE_PUBLIC_KEY') { Say-Wrong "$n cannot be removed: LARIS does not start without it."; return }
+    if (Ask-YesNo "Remove the setting $n?") { Start-Action "Removing $n" @('config', 'unset', $n) }
+})
+$Ui.BtnListSettings.Add_Click({ Start-Action 'All settings' @('config', 'list') @{} $true })
+$Ui.InWord.Add_TextChanged({ $Ui.BtnRemove.IsEnabled = $Ui.InWord.Text.Trim() -eq 'uninstall' })
+$Ui.BtnRemove.Add_Click({
+    $a = @('uninstall', '--confirm', 'uninstall'); if ($Ui.RbKeep.IsChecked) { $a += '--keep-data' }
+    if ($Ui.RbWipe.IsChecked -and -not (Ask-YesNo 'Delete the LARIS database on this computer for good?')) { return }
+    $Ui.InWord.Clear()
+    Start-Action 'Removing LARIS' $a @{} $true
+})
+$Window.Add_Closing({
+    param($s, $e)
+    if ($Job -and -not $Job.Quiet -and -not (Ask-YesNo "$($Job.Title) is still going on. Closing this window stops it halfway.`n`nClose anyway?")) { $e.Cancel = $true; return }
+    if ($Job) { try { $Job.Process.Kill() } catch { } }
+})
+$Window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Say-Wrong "Something went wrong in this window: $($e.Exception.Message)" })
+
+# ---------------------------------------------------------------- start
+function Start-Window {
+    $v = Join-Path $Code 'VERSION'
+    if (Test-Path $v) { $Ui.VersionText.Text = "Build $((Get-Content $v -TotalCount 1).Trim())" }
+    Show-If $Ui.SecurityBox $Docker
+    if ($Docker) {
+        $Ui.CheckText.Text = 'Your own server: your data, your address and your backups stay with you. This edition runs in Docker Desktop. Setup takes about 10 minutes, most of it downloading. First, a look at this computer.'
+        $Ui.UpdateText.Text = 'Keep the two files we send (.tar.gz and .tar.gz.sig) in the same folder. A file that is damaged or not from us is refused.'
+        $Ui.NextText.Text = $Ui.NextText.Text -replace '(?s)3\. .*$', '3. In Docker Desktop, under Settings, General, turn on "Start Docker Desktop when you sign in", so LARIS comes back after a restart.'
+    }
+    Show-If $Ui.KeyBox (-not $KeyShipped); Show-If $Ui.KeyShipped $KeyShipped
+    if (Test-Path (Join-Path $Root '.installed')) { Show-Panel } else { Show-Page 'Check'; Start-Checks }
+}
+if ($env:LARIS_PS_SOURCE_ONLY -eq '1') { return }
+if ($env:OS -ne 'Windows_NT') { throw 'This window needs Windows.' }
+Set-Location $env:USERPROFILE  # not inside the LARIS folder: Windows does not let a program's current folder be removed
+$Window.Add_ContentRendered({ [void]$Window.Activate() })
+Start-Window
+[void]$Window.ShowDialog()

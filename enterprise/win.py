@@ -1,0 +1,979 @@
+"""LARIS Enterprise for Windows: runs the whole server without Docker, from what LARIS-Enterprise.exe unpacked (docs/ENTERPRISE.md).
+    laris.cmd help        in %LOCALAPPDATA%\\LARIS Enterprise. The window (enterprise/windows/laris-gui.ps1) runs this file for everything it does.
+The commands and settings are those of enterprise/laris.sh. In that folder:
+    versions\\2026.0.0.ALPHA\\   one folder per version: LARIS, its own Python (runtime), PostgreSQL (pgsql), Tesseract, Caddy and rclone
+    current, previous   which version runs, and which one an update replaced
+    .env, pgdata, backups, backup-config, logs    yours: no update touches them
+`serve` is the program that stays running: it keeps the database, LARIS and HTTPS going and makes the daily backup. It starts when you sign in to Windows.
+Lines that start with "== " are steps and "ERROR: " says why something failed: the window shows both."""
+import argparse
+import base64
+import ctypes
+import json
+import logging
+import logging.handlers
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import win_backup  # noqa: E402
+from win_backup import Problem  # noqa: E402
+
+CODE = Path(__file__).resolve().parent.parent  # the version this file belongs to; not always the one that runs
+HOME = Path(os.environ.get("LARIS_HOME") or CODE.parent.parent)
+ENV, DONE, CURRENT, PREVIOUS = HOME / ".env", HOME / ".installed", HOME / "current", HOME / "previous"
+DATA, BACKUPS, CONFIG, LOGS, RUN = HOME / "pgdata", HOME / "backups", HOME / "backup-config", HOME / "logs", HOME / "run"
+TOOL, LOCAL, PORT = "laris.cmd", "http://127.0.0.1:5000", 5000
+HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SECRET = re.compile("KEY|PASSWORD|TOKEN|SECRET")
+VERSION = re.compile(r"\d+(\.\d+){1,2}(\.(ALPHA|BETA|RC))?")
+AUTOSTART = r"Software\Microsoft\Windows\CurrentVersion\Run"
+PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS"}  # log files
+
+
+def say(t: str = "") -> None:
+    print(t, flush=True)
+
+
+def step(t: str) -> None:
+    say(f"== {t}")
+
+
+# ---------------------------------------------------------------- versions
+def version_of(code: Path) -> str:
+    try:
+        return (code / "VERSION").read_text(encoding="utf-8").split("\n")[0].strip()
+    except OSError:
+        return ""
+
+
+def current() -> str:
+    try:
+        v = CURRENT.read_text(encoding="utf-8").strip()
+    except OSError:
+        v = ""
+    return v if VERSION.fullmatch(v) else version_of(CODE)
+
+
+def folder(version: str) -> Path:
+    return HOME / "versions" / version
+
+
+def live() -> Path:
+    """The version that runs. This file may belong to a newer one, while it is being installed."""
+    return folder(current())
+
+
+def newer(a: str, b: str) -> bool:
+    def key(v):  # 2026.0.0.ALPHA, then .BETA, then .RC, then 2026.0.0 itself
+        n = [int(x) for x in v.split(".") if x.isdigit()]
+        return n + [0] * (3 - len(n)) + [{"ALPHA": 0, "BETA": 1, "RC": 2}.get(v.rsplit(".", 1)[-1], 3)]
+    return key(a) > key(b)
+
+
+def previous() -> dict:
+    try:
+        p = json.loads(PREVIOUS.read_text(encoding="utf-8"))
+        return p if folder(p["version"]).is_dir() else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+# ---------------------------------------------------------------- settings in .env (one KEY='value' per line, the same file as on Linux)
+def protect(path: Path) -> None:
+    """Readable by you, SYSTEM and administrators only."""
+    sid = subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe"), "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, creationflags=HIDE).stdout.strip().split('"')[-2]
+    f = "(OI)(CI)F" if path.is_dir() else "F"
+    r = subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:{f}", f"*S-1-5-18:{f}", f"*S-1-5-32-544:{f}", "/q"], capture_output=True, creationflags=HIDE)
+    if r.returncode:
+        raise Problem(f"could not restrict who may read {path}")
+
+
+def lines() -> list[str]:
+    return ENV.read_text(encoding="utf-8").splitlines() if ENV.exists() else []
+
+
+def settings() -> dict[str, str]:
+    out = {}
+    for x in lines():
+        if m := re.fullmatch(r"([A-Z][A-Z0-9_]*)=(.*)", x):
+            v = m[2]
+            out[m[1]] = v[1:-1] if len(v) > 1 and v[0] == v[-1] == "'" else v
+    return out
+
+
+def save(changes: dict[str, str | None]) -> None:
+    """None removes a setting. The file is made private before anything secret is in it."""
+    out = lines()
+    for k, v in changes.items():
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", k):
+            raise Problem(f"a setting name is capital letters, digits and underscores: {k}")
+        if v is not None and re.search(r"['\r\n\0]", v):
+            raise Problem("a setting cannot contain a single quote or a line break")
+        at = next((i for i, x in enumerate(out) if x.startswith(k + "=")), None)
+        out = [x for i, x in enumerate(out) if i == at or not x.startswith(k + "=")]
+        if at is not None:
+            out[at:at + 1] = [] if v is None else [f"{k}='{v}'"]
+        elif v is not None:
+            out.append(f"{k}='{v}'")
+    new = ENV.with_name(".env.new")
+    new.write_text("", encoding="utf-8")
+    protect(new)
+    new.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    new.replace(ENV)
+
+
+def app_env(extra: dict | None = None) -> dict[str, str]:
+    """What docker-compose.yml gives the app on Linux."""
+    s, code = settings(), live()
+    e = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")} | s
+    e |= {"DATABASE_URL": f"postgresql://laris:{s.get('POSTGRES_PASSWORD', '')}@127.0.0.1:{s.get('LARIS_DB_PORT', '5433')}/laris", "SCHEDULER": "1", "REQUIRE_RLS": "1",
+          "BACKUP_DIR": str(BACKUPS), "DOWNLOAD_DIR": str(HOME / "downloads"), "TESS_DIR": str(code / "tesseract"), "TESSDATA_PREFIX": str(code / "tesseract" / "tessdata")}
+    return e | (extra or {})
+
+
+def python(*a: str, windowless: bool = False) -> list[str]:
+    return [str(live() / "runtime" / ("pythonw.exe" if windowless else "python.exe")), "-X", "utf8", *a]
+
+
+def script(*a: str, env: dict | None = None, quiet: bool = False) -> tuple[bool, str]:
+    """Run one of LARIS's own scripts with the settings of this server."""
+    r = subprocess.run(python(*a), cwd=live(), env=app_env(env), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDE)
+    text = r.stdout.replace("docker compose logs", f"{TOOL} logs").replace("laris.sh", TOOL).rstrip()
+    if text and not quiet:
+        say(text)
+    return r.returncode == 0, text
+
+
+# ---------------------------------------------------------------- the database
+class Pg:
+    flags = HIDE
+
+    def __init__(self):
+        s = settings()
+        self.port, self.password = int(s.get("LARIS_DB_PORT", "5433")), s.get("POSTGRES_PASSWORD", "")
+
+    def env(self) -> dict[str, str]:
+        return {**os.environ, "PGHOST": "127.0.0.1", "PGPORT": str(self.port), "PGUSER": "laris", "PGPASSWORD": self.password, "PGCLIENTENCODING": "UTF8", "PGCONNECT_TIMEOUT": "10"}
+
+    def cmd(self, name: str, *a: str) -> list[str]:
+        return [str(live() / "pgsql" / "bin" / f"{name}.exe"), *a]
+
+    def sql(self, q: str, database: str = "laris") -> str:
+        r = subprocess.run(self.cmd("psql", "-X", "-Atq", "-v", "ON_ERROR_STOP=1", "-d", database, "-c", q), env=self.env(), capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, creationflags=HIDE)
+        if r.returncode:
+            raise Problem("the database refused: " + (r.stderr.strip().splitlines() or ["no reason given"])[0][:200])
+        return r.stdout.strip()
+
+    def up(self) -> bool:
+        return not port_free(self.port)
+
+    def ctl(self, *a: str) -> bool:  # no pipes: the database would keep them open for as long as it runs
+        n = subprocess.DEVNULL
+        return subprocess.run(self.cmd("pg_ctl", "-D", str(DATA), *a), stdin=n, stdout=n, stderr=n, creationflags=HIDE).returncode == 0
+
+    def start(self) -> None:
+        if self.up():
+            return
+        log = LOGS / "db.log"
+        LOGS.mkdir(exist_ok=True)
+        if log.exists() and log.stat().st_size > 10_000_000:
+            log.replace(LOGS / "db.log.1")
+        if not self.ctl("start", "-w", "-t", "120", "-l", str(log), "-o", f"-p {self.port} -c listen_addresses=127.0.0.1 -c timezone=UTC -c log_timezone=UTC"):
+            raise Problem(f"the database did not start: {TOOL} logs db")
+        if self.sql("select count(*) from pg_database where datname = 'laris'", "postgres") == "0":
+            self.sql("create database laris", "postgres")
+
+    def stop(self) -> None:
+        if (DATA / "postmaster.pid").exists() and not self.ctl("stop", "-m", "fast", "-w", "-t", "60") and self.up():
+            raise Problem(f"the database did not stop: {TOOL} logs db")
+
+    def create(self) -> None:
+        """A new database folder. Made beside its place, so one that was interrupted is never mistaken for a good one."""
+        if (DATA / "PG_VERSION").exists():
+            return
+        new = HOME / "pgdata.new"
+        shutil.rmtree(new, ignore_errors=True)
+        new.mkdir()
+        protect(new)
+        word = RUN / "pw"
+        word.write_text("", encoding="utf-8")
+        protect(word)
+        word.write_text(self.password, encoding="utf-8")
+        try:  # ICU: letters of every alphabet sort and change case, which the C locale alone does not do
+            r = subprocess.run(self.cmd("initdb", "-D", str(new), "-U", "laris", f"--pwfile={word}", "--auth=scram-sha-256", "-E", "UTF8", "--locale=C", "--locale-provider=icu", "--icu-locale=und", "-T", "english"),
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", creationflags=HIDE)
+        finally:
+            word.unlink(missing_ok=True)
+        if r.returncode:
+            raise Problem("the database could not be created: " + " ".join(r.stderr.split())[-300:])
+        new.replace(DATA)
+
+
+@contextmanager
+def database():
+    """The database alone, for work that LARIS must not be running for (or when it is off)."""
+    pg = Pg()
+    mine = not pg.up()
+    pg.start()
+    try:
+        yield pg
+    finally:
+        if mine:
+            pg.stop()
+
+
+def backups(pg: Pg) -> win_backup.Backups:
+    s = settings()
+
+    def days(k):
+        return int(s[k]) if s.get(k, "").isdigit() else 90
+    return win_backup.Backups(pg, BACKUPS, CONFIG, s.get("BACKUP_REMOTE", ""), live() / "rclone.exe", days("BACKUP_KEEP_LOCAL_DAYS"), days("BACKUP_KEEP_REMOTE_DAYS"))
+
+
+# ---------------------------------------------------------------- checks
+def port_free(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
+def answers(url: str, seconds: float = 5) -> bool:
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if url.startswith(LOCAL) else urllib.request.build_opener()
+        with opener.open(url, timeout=seconds) as r:
+            return r.status == 200
+    except (OSError, ValueError):
+        return False
+
+
+def memory_gb() -> float:
+    class Status(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in "total free tpage fpage tvirt fvirt ext".split()]
+    s = Status()
+    s.size = ctypes.sizeof(s)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s))
+    return s.total / 2**30
+
+
+def host_checks() -> list[dict]:
+    out = []
+
+    def add(level, name, message, fix=""):
+        out.append({"level": level, "name": name, "message": message, "fix": fix})
+    gb, need = shutil.disk_usage(HOME).free / 2**30, 2 if DONE.exists() else 3
+    if gb < need:
+        add("FAIL", "Disk", f"Only {gb:.1f} GB free on this disk.", f"Free at least {need} GB: LARIS keeps its data and backups here.")
+    else:
+        add("PASS", "Disk", f"{gb:.0f} GB free.")
+    ram = memory_gb()
+    if ram < 3.5:
+        add("WARN", "Memory", f"This computer has {ram:.1f} GB of memory.", "LARIS will be slow. 4 GB or more is better.")
+    else:
+        add("PASS", "Memory", f"{ram:.0f} GB of memory.")
+    if not running() and not port_free(PORT):
+        add("FAIL", "Port 5000", "Another program on this computer already uses port 5000.", "Close that program, or stop the other LARIS on this computer, then check again.")
+    elif not running():
+        add("PASS", "Port 5000", "Free for LARIS.")
+    return out
+
+
+def assert_host() -> None:
+    for c in host_checks():
+        if c["level"] == "FAIL":
+            raise Problem(f"{c['message']} {c['fix']}")
+        if c["level"] == "WARN":
+            say(f"{c['message']} {c['fix']}")
+
+
+def assert_installed() -> None:
+    if not ENV.exists():
+        raise Problem("LARIS is not set up here yet.")
+
+
+def public_url() -> str:
+    d = settings().get("DOMAIN")
+    return f"https://{d}" if d else LOCAL
+
+
+# ---------------------------------------------------------------- the program that stays running
+def _lock():
+    """An open, locked file while LARIS runs; Windows lets go of it when the program ends, however it ends. None when someone else holds it."""
+    import msvcrt
+    RUN.mkdir(exist_ok=True)
+    f = open(RUN / "lock", "a+b")
+    try:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        return f
+    except OSError:
+        f.close()
+        return None
+
+
+def running() -> bool:
+    f = _lock()
+    if f:
+        f.close()
+    return f is None
+
+
+def _logger(name: str) -> logging.Logger:
+    LOGS.mkdir(exist_ok=True)
+    g = logging.getLogger(f"laris.{name}")
+    if not g.handlers:
+        h = logging.handlers.RotatingFileHandler(LOGS / f"{name}.log", maxBytes=10_000_000, backupCount=2, encoding="utf-8")
+        g.addHandler(h)
+        g.setLevel(logging.INFO)
+        g.propagate = False
+    return g
+
+
+class Part:
+    """A program LARIS needs, started again when it ends. Its output goes to logs\\<name>.log."""
+
+    def __init__(self, name: str, command, env):
+        self.name, self.command, self.env, self.p, self.next, self.wait = name, command, env, None, 0.0, 1
+
+    def keep(self) -> None:
+        now = time.monotonic()
+        if self.p and self.p.poll() is None:
+            if now - self.began > 60:
+                self.wait = 1
+            return
+        if self.p and self.next == 0.0:
+            _logger(self.name).info("%s ended with code %s; starting it again in %s s", PARTS[self.name], self.p.returncode, self.wait)
+            self.next, self.wait = now + self.wait, min(self.wait * 2, 60)
+        if now < self.next:
+            return
+        self.next, self.began = 0.0, now
+        self.p = subprocess.Popen(self.command(), cwd=live(), env=self.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=HIDE)
+        threading.Thread(target=self._copy, args=(self.p.stdout,), daemon=True).start()
+
+    def _copy(self, out) -> None:
+        for x in out:
+            _logger(self.name).info("%s", x.decode("utf-8", "replace").rstrip())
+
+    def stop(self, ask: bool) -> None:
+        if not self.p or self.p.poll() is not None:
+            return
+        if ask:  # the app stops by itself, after the requests it is answering, when its input closes
+            self.p.stdin.close()
+            try:
+                self.p.wait(30)
+            except subprocess.TimeoutExpired:
+                pass
+        if self.p.poll() is None:
+            self.p.kill()
+            self.p.wait(10)
+
+
+def serve() -> int:
+    for _ in range(20):
+        if lock := _lock():
+            break
+        time.sleep(0.5)
+    else:
+        return 0  # it runs already
+    log, blog, stop = _logger("app"), _logger("backup"), RUN / "stop"
+    log.info("%s LARIS %s starts", datetime.now().isoformat(timespec="seconds"), current())
+    pg = Pg()
+    parts = [Part("app", lambda: python("enterprise/win.py", "app"), app_env)]
+    if settings().get("DOMAIN"):
+        parts.append(Part("https", lambda: [str(live() / "caddy.exe"), "run", "--config", "enterprise/Caddyfile", "--adapter", "caddyfile"],
+                          lambda: app_env({"UPSTREAM": f"127.0.0.1:{PORT}", "XDG_DATA_HOME": str(HOME / "caddy"), "XDG_CONFIG_HOME": str(HOME / "caddy")})))
+
+    def daily():
+        while True:
+            time.sleep(60)
+            if not DONE.exists() or not answers(f"{LOCAL}/ready"):
+                continue
+            b = backups(pg)
+            for due, work, name in ((b.due, b.run, "backup"), (b.drill_due, b.drill, "restore test")):
+                if due():
+                    try:
+                        blog.info("%s %s: %s", datetime.now().isoformat(timespec="seconds"), name, work())
+                    except Exception as e:  # tried again later; the health check shows it
+                        blog.info("%s %s failed: %s", datetime.now().isoformat(timespec="seconds"), name, e)
+    threading.Thread(target=daily, daemon=True).start()
+    try:
+        n = 0
+        while not stop.exists():
+            try:
+                if n % 10 == 0:
+                    pg.start()
+                for p in parts:
+                    p.keep()
+            except Exception as e:
+                log.info("%s", e)
+                time.sleep(5)
+            n += 1
+            time.sleep(0.5)
+    finally:
+        for p in reversed(parts):
+            p.stop(ask=p.name == "app")
+        try:
+            pg.stop()
+        except Problem as e:
+            log.info("%s", e)
+        log.info("%s LARIS stopped", datetime.now().isoformat(timespec="seconds"))
+        stop.unlink(missing_ok=True)
+        lock.close()
+    return 0
+
+
+def run_app() -> int:
+    """LARIS itself. One worker: the scheduler and the sign-in throttles live in the process. It ends when its input closes, so it never outlives `serve`."""
+    import uvicorn
+    os.chdir(CODE)
+    sys.path.insert(0, str(CODE))
+    # no proxy headers here: the app reads the forwarded address itself (TRUST_PROXY), as it does on Linux
+    server = uvicorn.Server(uvicorn.Config("src.app:app", host="127.0.0.1", port=PORT, proxy_headers=False, timeout_graceful_shutdown=20))
+
+    def watch():
+        sys.stdin.buffer.read()
+        server.should_exit = True
+    threading.Thread(target=watch, daemon=True).start()
+    server.run()
+    return 0
+
+
+def autostart(on: bool) -> None:
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, AUTOSTART) as k:
+        if on:
+            winreg.SetValueEx(k, "LARIS Enterprise", 0, winreg.REG_SZ, subprocess.list2cmdline(python(str(live() / "enterprise" / "win.py"), "serve", windowless=True)))
+        else:
+            try:
+                winreg.DeleteValue(k, "LARIS Enterprise")
+            except FileNotFoundError:
+                pass
+
+
+def start(seconds: int = 300) -> None:
+    if (RUN / "stop").exists() and running():
+        stop()
+    (RUN / "stop").unlink(missing_ok=True)
+    if not running():
+        n = subprocess.DEVNULL
+        env = {k: v for k, v in os.environ.items() if not re.match("LARIS_(OWNER_|NEW_|VALUE|USER|SIGNIN|BUSINESS)|OFFSITE_", k)}  # secrets of this one action
+        subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "serve", windowless=True), cwd=HOME, env=env, stdin=n, stdout=n, stderr=n,
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    autostart(True)
+    say("Waiting for LARIS to answer...")
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if answers(f"{LOCAL}/ready", 4) and running():
+            return
+        time.sleep(1)
+    raise Problem(f"LARIS is not answering yet: {TOOL} logs app")
+
+
+def stop() -> None:
+    if running():
+        (RUN / "stop").write_text("", encoding="utf-8")
+        end = time.monotonic() + 120
+        while running():
+            if time.monotonic() > end:
+                raise Problem("LARIS did not stop in two minutes. Restart the computer, then try again.")
+            time.sleep(0.5)
+    if DATA.exists():
+        Pg().stop()  # left behind when `serve` was ended by force
+    (RUN / "stop").unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- install
+def cmd_install(a) -> None:
+    step("1/5 Checking this computer")
+    if DONE.exists() or (ENV.exists() and not a.force):
+        raise Problem("LARIS is already installed here.")
+    assert_host()
+    shipped = CODE / "enterprise" / "license_public.key"
+    key = a.public_key or (Path(a.public_key_file).read_text() if a.public_key_file else "") or (shipped.read_text() if shipped.exists() else "")
+    key = "".join(key.split())
+    if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
+        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>.")
+    base64.b64decode(key, validate=True)
+    if a.domain:
+        assert_domain(a.domain)
+        for p in 80, 443:
+            if not port_free(p):
+                raise Problem(f"Port {p} is used by another program (often IIS). HTTPS needs ports 80 and 443: stop that program first.")
+    business, owner = a.business or os.environ.get("LARIS_BUSINESS", ""), a.owner_name or os.environ.get("LARIS_OWNER_NAME", "")
+    if not business or not owner:
+        raise Problem("The business name and the owner's name are needed.")
+    if not re.fullmatch(r'[^@\s"]+@[^@\s"]+\.[^@\s"]+', a.owner_email or ""):
+        raise Problem("The licence is bound to the owner's email, so a valid address is needed (--owner-email).")
+    if any(re.search(r'^-|["\r\n]', v) for v in (business, owner, a.owner_user)):
+        raise Problem("Names cannot contain a double quote or start with a hyphen.")
+    if not a.offline and not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", a.cloud_url):
+        raise Problem("The licence service address must start with https:// and have no path.")
+
+    step("2/5 Saving settings")
+    for d in RUN, BACKUPS, CONFIG, LOGS, HOME / "downloads":
+        d.mkdir(exist_ok=True)
+    for d in BACKUPS, CONFIG, LOGS, RUN:
+        protect(d)
+    CURRENT.write_text(version_of(CODE), encoding="utf-8")
+    have = settings()  # an install that goes on after a failure keeps its passwords: a new one would lock out the database that already exists
+    fresh = {"POSTGRES_PASSWORD": secrets.token_hex(24), "LARIS_APP_PASSWORD": secrets.token_hex(24), "SECRET_KEY": secrets.token_hex(48)}
+    if "LARIS_DB_PORT" not in have:
+        fresh["LARIS_DB_PORT"] = str(next(p for p in range(5433, 5533) if port_free(p)))
+    save({k: v for k, v in fresh.items() if not have.get(k)} | {"LICENSE_PUBLIC_KEY": key, "TRUST_PROXY": "1", "SIGNUP_OFF": "1", "LARIS_CLOUD_URL": None if a.offline else a.cloud_url} | address(a.domain))
+    say("Settings saved (readable by you and administrators only).")
+
+    step("3/5 Creating the database")
+    Pg().create()
+    step("4/5 Starting LARIS")
+    start(420)
+
+    step("5/5 Creating the owner and a first backup")
+    given = os.environ.get("LARIS_OWNER_PASSWORD")  # the window makes the password itself, so it never appears in the log
+    pw = given or secrets.token_urlsafe(18)
+    if not script("scripts/first_owner.py", business, owner, a.owner_user, "--email", a.owner_email, env={"FIRST_OWNER_PASSWORD": pw})[0]:
+        raise Problem("The first owner could not be created: see the message above.")
+    DONE.write_text(version_of(CODE), encoding="utf-8")
+    try:
+        backups(Pg()).run()
+        say("First backup taken.")
+    except Problem as e:
+        say(f"The first backup did not run: {e}")
+    say("LARIS is running.")
+    say(f"Open:      {public_url()}")
+    if not given:
+        say(f"Sign in:   user name {a.owner_user}   password {pw}   (shown once: change it under Account, and keep it safe)")
+    say(f"Next: sign in, open Licence, and activate your licence key (it is bound to {a.owner_email}).")
+
+
+def assert_domain(d: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?", d):
+        raise Problem("That web address is not valid: only letters, digits, dots and hyphens, with no https:// in front.")
+
+
+def address(d: str) -> dict:
+    return {"DOMAIN": d or None, "APP_PUBLIC_URL": f"https://{d}" if d else LOCAL}
+
+
+# ---------------------------------------------------------------- everyday
+def cmd_check(a) -> None:
+    c = host_checks()
+    say(json.dumps(c) if a.json else "\n".join(f"[{x['level']}] {x['name']}: {x['message']} {x['fix']}".rstrip() for x in c))
+
+
+def cmd_status(a) -> None:
+    s = {"version": current(), "installed": ENV.exists(), "finished": DONE.exists(), "url": public_url(), "running": running(), "ready": answers(f"{LOCAL}/ready"), "previous": previous().get("version", "")}
+    mine = version_of(CODE)
+    s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
+    if a.json:
+        say(json.dumps(s))
+        return
+    assert_installed()
+    say(f"LARIS Enterprise {s['version']} at {s['url']}: " + ("running" if s["ready"] else "starting, or not answering" if s["running"] else "off"))
+
+
+def cmd_doctor(a) -> int:
+    assert_installed()
+    bad = False
+
+    def line(level, text, fix=""):
+        nonlocal bad
+        bad |= level == "FAIL"
+        say(f"[{level}] {text}" + (f"\n       fix: {fix}" if fix else ""))
+    say("This computer")
+    for c in host_checks():
+        line(c["level"], f"{c['name']}: {c['message']}", c["fix"])
+    if running():
+        line("PASS", "LARIS: running. It starts by itself when you sign in to Windows on this computer.")
+    else:
+        line("FAIL", "LARIS: not running", f"{TOOL} start")
+    if d := settings().get("DOMAIN"):
+        if answers(f"https://{d}/ready", 10):
+            line("PASS", f"web address: https://{d} answers with a valid certificate")
+        else:
+            line("WARN", f"web address: https://{d} did not answer from this computer", f"Check that the address points here and that ports 80 and 443 are open, then {TOOL} logs https")
+    say("\nInside LARIS")
+    if not a.bundle:
+        return int(not script("scripts/doctor.py")[0] or bad)
+    out = HOME / f"laris-diagnostics-{datetime.now():%Y%m%d-%H%M%S}"
+    good, _ = script("scripts/doctor.py", "--bundle", f"{out}.zip")
+    text = "\n".join(tail(n, 300) for n in PARTS)
+    for find, put in ((r"[\w.%+-]+@[\w.-]+\.[A-Za-z]+", "<email>"), (r"[\w-]{32,}", "<token>"), (r"\d{1,3}(\.\d{1,3}){3}", "<ip>")):
+        text = re.sub(find, put, text)
+    Path(f"{out}-log.txt").write_text(text, encoding="utf-8")
+    say(f"Send these two files to support: {out}.zip and {out}-log.txt (no passwords, keys or customer data are in them).")
+    return int(not good or bad)
+
+
+def tail(name: str, n: int) -> str:
+    try:
+        with open(LOGS / f"{name}.log", "rb") as f:
+            f.seek(max(0, f.seek(0, 2) - n * 400))
+            got = f.read().decode("utf-8", "replace").splitlines()[-n:]
+    except OSError:
+        got = []
+    return f"---- {PARTS[name]}\n" + "\n".join(got or ["(nothing yet)"])
+
+
+def cmd_logs(a) -> None:
+    if a.part != "all" and a.part not in PARTS:
+        raise Problem("logs: choose all, " + ", ".join(PARTS))
+    for n in PARTS if a.part == "all" else [a.part]:
+        say(tail(n, 200))
+
+
+def cmd_start(a) -> None:
+    assert_installed()
+    if not DONE.exists():
+        raise Problem("Setup has not finished here yet. Open LARIS Enterprise and go through it again: what is done is kept.")
+    step("Starting LARIS")
+    if not running():
+        assert_host()
+    start()
+    say("LARIS is running.")
+
+
+def cmd_stop(a) -> None:
+    assert_installed()
+    step("Stopping LARIS")
+    autostart(False)
+    stop()
+    say("Stopped. Your data is kept.")
+
+
+def cmd_restart(a=None) -> None:
+    assert_installed()
+    step("Restarting LARIS")
+    stop()
+    start()
+    say("LARIS is running.")
+
+
+# ---------------------------------------------------------------- change
+def cmd_config(a) -> None:
+    assert_installed()
+    s, what = settings(), a.what
+    if what == "list":
+        for k, v in s.items():
+            say(f"{k} = {'(set, hidden)' if SECRET.search(k) else v}")
+    elif what == "get" and a.name:
+        v = s.get(a.name, "")
+        say("*" * len(v) if SECRET.search(a.name) else v)
+    elif what == "set" and a.name and (v := a.value or os.environ.get("LARIS_VALUE")):
+        save({a.name: v})
+        say(f"{a.name} saved.")
+        cmd_restart()
+    elif what == "unset" and a.name:
+        save({a.name: None})
+        say(f"{a.name} removed.")
+        cmd_restart()
+    else:
+        raise Problem("usage: config list | get NAME | set NAME value | unset NAME")
+
+
+def cmd_domain(a) -> None:
+    assert_installed()
+    d = "" if a.name == "none" else a.name
+    if d:
+        assert_domain(d)
+        if d != settings().get("DOMAIN"):
+            for p in 80, 443:
+                if not settings().get("DOMAIN") and not port_free(p):
+                    raise Problem(f"Port {p} is used by another program (often IIS). HTTPS needs ports 80 and 443: stop that program first.")
+    save(address(d))
+    cmd_restart()
+    say(f"Now served at {public_url()}.")
+
+
+def cmd_ai(a) -> None:
+    assert_installed()
+    if a.how == "cloud":
+        base = settings().get("LARIS_CLOUD_URL")
+        if not base:
+            raise Problem(f"AI through the LARIS cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://laris.larmkx.com")
+        with database() as pg:
+            key = pg.sql("select license_token from tenants where license_token is not null order by name limit 1")
+        if not key:
+            raise Problem("Activate your licence key in LARIS first (Licence page), then do this again.")
+        save({"ILMU_BASE_URL": f"{base}/api/cloud/v1", "ILMU_API_KEY": key, "RUNPOD_VISION_URL": f"{base}/api/cloud/v1", "RUNPOD_API_KEY": key})
+    else:
+        key = a.key or os.environ.get("LARIS_VALUE")
+        if not key:
+            raise Problem("usage: ai own <your ILMU API key>")
+        save({"ILMU_API_KEY": key, "ILMU_BASE_URL": None, "RUNPOD_VISION_URL": None, "RUNPOD_API_KEY": None})
+    cmd_restart()
+    say("AI now goes through the LARIS cloud, counted against your plan's monthly numbers." if a.how == "cloud" else "AI now uses your own key.")
+
+
+def cmd_offsite(a) -> None:
+    assert_installed()
+    ep, bucket, kid, sk = (os.environ.get(f"OFFSITE_{k}", "") for k in ("ENDPOINT", "BUCKET", "KEY_ID", "SECRET"))
+    if not (ep and bucket and kid and sk):
+        raise Problem("OFFSITE_ENDPOINT, OFFSITE_BUCKET, OFFSITE_KEY_ID and OFFSITE_SECRET are all needed.")
+    if re.search(r"[\s']", ep + bucket + kid + sk):
+        raise Problem("These values cannot contain spaces, line breaks or single quotes.")
+    CONFIG.mkdir(exist_ok=True)
+    protect(CONFIG)
+    (CONFIG / "rclone.conf").write_text(f"[offsite]\ntype = s3\nprovider = Other\naccess_key_id = {kid}\nsecret_access_key = {sk}\nendpoint = {ep}\n", encoding="utf-8")
+    key = CONFIG / "backup.key"
+    if not key.exists():
+        key.write_text(secrets.token_hex(48), encoding="utf-8")
+    save({"BACKUP_REMOTE": f"offsite:{bucket}/laris"})
+    step("Sending a first encrypted copy")
+    with database() as pg:
+        backups(pg).run()
+        step("Testing that the copy restores")
+        say(backups(pg).drill())
+    say("Off-site backups are on. Copies are encrypted with backup-config\\backup.key.")
+    say(f"COPY {key} somewhere safe OUTSIDE this computer now (a password manager). Without it the off-site copies cannot be opened.")
+
+
+def cmd_reset_owner(a) -> None:
+    assert_installed()
+    who, name = a.user or os.environ.get("LARIS_USER", ""), a.signin or os.environ.get("LARIS_SIGNIN", "")
+    with database():
+        if a.list or not who:
+            script("scripts/create_token.py", "list")
+            return
+        if not name or not os.environ.get("LARIS_NEW_PASSWORD"):
+            raise Problem("A sign-in name and a new password (LARIS_NEW_PASSWORD) are needed.")
+        if not script("scripts/create_token.py", "account", who, name, "--reactivate")[0]:
+            raise Problem("The password was not changed: see the message above.")
+
+
+# ---------------------------------------------------------------- backup and restore
+def cmd_backup(a) -> None:
+    assert_installed()
+    step("Backing up")
+    with database() as pg:
+        say(f"Backup done: {backups(pg).run()}")
+
+
+def cmd_drill(a) -> None:
+    assert_installed()
+    step("Testing the off-site copy")
+    with database() as pg:
+        say(backups(pg).drill())
+
+
+def put_back(file: Path) -> None:
+    """LARIS must be off. The backup is loaded beside the live data, which is replaced only when all of it has loaded."""
+    with database() as pg:
+        safety = win_backup.dump(pg, BACKUPS / f"laris-before-restore-{datetime.now():%Y%m%d-%H%M%S}.sql.gz")
+        say(f"The data as it is now was saved to {safety}")
+        win_backup.load(pg, file, "laris_new")
+        pg.sql("drop database if exists laris_old", "postgres")
+        pg.sql("alter database laris rename to laris_old", "postgres")
+        pg.sql("alter database laris_new rename to laris", "postgres")
+        pg.sql("drop database laris_old", "postgres")
+    say(f"Restored from {file}")
+
+
+def cmd_restore(a) -> None:
+    assert_installed()
+    if a.list or not a.file:
+        for f in sorted(BACKUPS.glob("laris-*.sql.gz"), key=lambda f: f.stat().st_mtime, reverse=True):
+            say(f"{datetime.fromtimestamp(f.stat().st_mtime):%Y-%m-%d %H:%M}  {f.stat().st_size / 1e6:8.1f} MB  {f}")
+        return
+    file = Path(a.file).resolve()
+    if not file.is_file():
+        raise Problem(f"no such file: {file}")
+    typed(a, "restore", f"This replaces ALL current data with {file}. The current data is saved first.")
+    step("Checking the backup")
+    win_backup.check_dump(file)
+    step("Putting the backup back")
+    stop()
+    try:
+        put_back(file)
+    except Problem as e:
+        start()
+        raise Problem(f"Nothing was changed: {e}") from None
+    start()
+    say("LARIS is running.")
+
+
+# ---------------------------------------------------------------- versions: update and go back
+def cmd_update(a) -> None:
+    """A signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without this check: Windows has already run it then."""
+    assert_installed()
+    exe = Path(a.file).resolve()
+    sig = Path(a.sig) if a.sig else exe.with_name(exe.name + ".sig")
+    if not exe.is_file():
+        raise Problem(f"no such file: {exe}")
+    if not sig.is_file():
+        raise Problem(f"The signature file {sig.name} is missing. An update without its signature is never installed.")
+    step("1/4 Checking the signature")
+    good, text = script("scripts/release.py", "verify", str(exe), str(sig))
+    if not good:
+        raise Problem("Not installed: this file is not a genuine LARIS release." if "REFUSED" in text else "The signature could not be checked, so nothing was installed.")
+    new = str(json.loads(sig.read_text(encoding="utf-8"))["version"])
+    if not VERSION.fullmatch(new) or not newer(new, current()):
+        raise Problem(f"This is version {new} and you run {current()}: not newer.")
+    step(f"2/4 Unpacking version {new}")
+    r = subprocess.run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={HOME}"])
+    if r.returncode or version_of(folder(new)) != new:
+        raise Problem("The new version could not be unpacked, so nothing was changed. Is the disk full?")
+    switch(new, 2)
+
+
+def cmd_switch(a) -> None:
+    assert_installed()
+    new = version_of(CODE)
+    if not newer(new, current()):
+        raise Problem(f"Version {current()} runs already.")
+    switch(new, 0)
+
+
+def switch(new: str, done: int) -> None:
+    old = current()
+    step(f"{done + 1}/{done + 2} Backing up")
+    with database() as pg:
+        dump = backups(pg).run()
+    say(f"Backed up to {dump}")
+    step(f"{done + 2}/{done + 2} Starting version {new}")
+    stop()
+    CURRENT.write_text(new, encoding="utf-8")
+    try:
+        start(420)
+    except Problem:
+        say("The new version did not start. Going back to the version before.")
+        stop()
+        CURRENT.write_text(old, encoding="utf-8")
+        start()
+        raise Problem(f"The update was undone. LARIS runs version {old} as before.") from None
+    PREVIOUS.write_text(json.dumps({"version": old, "dump": str(dump)}), encoding="utf-8")
+    DONE.write_text(new, encoding="utf-8")
+    for d in (HOME / "versions").iterdir():  # one version to go back to is kept
+        if d.name not in (new, old):
+            shutil.rmtree(d, ignore_errors=True)
+    say(f"LARIS is now {new}.")
+
+
+def cmd_rollback(a) -> None:
+    assert_installed()
+    p = previous()
+    if not p:
+        raise Problem("There is no previous version to go back to.")
+    dump = Path(p["dump"])
+    if a.with_data and not dump.is_file():
+        raise Problem(f"The backup taken before the update ({dump}) is missing, so nothing was changed.")
+    step(f"Going back from {current()} to {p['version']}")
+    if a.with_data:
+        win_backup.check_dump(dump)
+    now = current()
+    stop()
+    try:
+        if a.with_data:
+            put_back(dump)
+    except Problem as e:
+        start()
+        raise Problem(f"Nothing was changed, version {now} still runs: {e}") from None
+    CURRENT.write_text(p["version"], encoding="utf-8")
+    PREVIOUS.unlink(missing_ok=True)
+    start()
+    say(f"LARIS is running version {current()}." + ("" if a.with_data else " The data was kept as it is now."))
+
+
+# ---------------------------------------------------------------- uninstall
+def cmd_uninstall(a) -> None:
+    assert_installed()
+    typed(a, "uninstall", "LARIS stops working until it is started again." if a.keep_data else "This deletes the LARIS database and cannot be undone. A last backup is saved in your user folder first.")
+    if a.keep_data:
+        cmd_stop(a)
+        return
+    step("Saving a last backup")
+    final = Path.home() / f"laris-final-backup-{datetime.now():%Y%m%d-%H%M%S}"
+    final.mkdir()
+    protect(final)
+    if (DATA / "PG_VERSION").exists():
+        with database() as pg:
+            win_backup.dump(pg, final / "laris.sql.gz")
+    shutil.copy(ENV, final / "env")
+    if CONFIG.exists():
+        shutil.copytree(CONFIG, final / "backup-config")
+    say(f"Last backup (database, settings and backup key): {final}  (it holds secrets: keep it private)")
+    step("Removing LARIS")
+    autostart(False)
+    stop()
+    shutil.rmtree(DATA, ignore_errors=False) if DATA.exists() else None
+    for f in ENV, DONE, PREVIOUS:
+        f.unlink(missing_ok=True)
+    say("LARIS is removed. The daily backups in its folder are left; delete them when you no longer need them.")
+    say("To bring the data back later: set LARIS up again, then put laris.sql.gz back under Backups.")
+
+
+def typed(a, word: str, what: str) -> None:
+    """A destructive step needs its word: --confirm on the command line, or typed."""
+    if a.confirm == word:
+        return
+    try:
+        got = input(f'{what} Type "{word}" to go on: ') if sys.stdin and sys.stdin.isatty() else None
+    except EOFError:  # NUL counts as a keyboard on Windows
+        got = None
+    if got is None:
+        raise Problem(f"{what} This needs --confirm {word}.")
+    if got != word:
+        raise Problem("Cancelled, nothing changed.")
+
+
+# ---------------------------------------------------------------- main
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog=TOOL, description=f"LARIS Enterprise {current()} for Windows", allow_abbrev=False)
+    sub = p.add_subparsers(dest="command", metavar="command", required=True)
+
+    def add(name, f, text, *args):
+        c = sub.add_parser(name, help=text, allow_abbrev=False)
+        c.set_defaults(run=f)
+        for x in args:
+            names, kw = (x if isinstance(x, tuple) else (x, {}))
+            c.add_argument(*names.split(), **(kw or ({"action": "store_true"} if names.startswith("-") else {})))
+    opt, maybe = {"default": ""}, {"nargs": "?", "default": ""}
+    add("install", cmd_install, "set LARIS up on this computer", ("--public-key", opt), ("--public-key-file", opt), ("--domain", opt), "--offline", ("--cloud-url", {"default": "https://laris.larmkx.com"}),
+        ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force")
+    add("check", cmd_check, "is this computer good for LARIS", "--json")
+    add("status", cmd_status, "is LARIS running", "--json")
+    add("doctor", cmd_doctor, "what is wrong and how to fix it", "--bundle")
+    add("logs", cmd_logs, "recent log lines: all, " + ", ".join(PARTS), ("part", {"nargs": "?", "default": "app"}))
+    add("start", cmd_start, "start LARIS, now and at every sign-in")
+    add("stop", cmd_stop, "stop LARIS until it is started again")
+    add("restart", cmd_restart, "stop and start")
+    add("config", cmd_config, "list | get NAME | set NAME value | unset NAME", ("what", {"nargs": "?", "default": "list"}), ("name", maybe), ("value", maybe))
+    add("domain", cmd_domain, "your web address with HTTPS, or none", "name")
+    add("ai", cmd_ai, "cloud | own KEY", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
+    add("offsite", cmd_offsite, "encrypted copies to storage you own (OFFSITE_... in the environment)")
+    add("reset-owner", cmd_reset_owner, "a new password for someone", ("user", maybe), ("signin", maybe), "--list")
+    add("backup", cmd_backup, "back up now")
+    add("restore", cmd_restore, "put a backup back", ("file", maybe), "--list", ("--confirm", opt))
+    add("drill", cmd_drill, "test that the off-site copy restores")
+    add("update", cmd_update, "install a signed LARIS-Enterprise-<version>.exe", "file", ("--sig", opt))
+    add("switch", cmd_switch, "change to the version this program belongs to")
+    add("rollback", cmd_rollback, "go back one version", "--with-data")
+    add("uninstall", cmd_uninstall, "remove LARIS", "--keep-data", ("--confirm", opt))
+    add("serve", lambda a: serve(), "(used by start) keep LARIS running")
+    add("app", lambda a: run_app(), "(used by serve) LARIS itself")
+    return p
+
+
+def main(argv=None) -> int:
+    a = parser().parse_args(argv)
+    try:
+        return a.run(a) or 0
+    except Problem as e:
+        say(f"ERROR: {e}")
+    except (OSError, subprocess.SubprocessError) as e:
+        say(f"ERROR: {type(e).__name__}: {e}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

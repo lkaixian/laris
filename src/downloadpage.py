@@ -96,30 +96,41 @@ def _size(n) -> str:
     return f"{n / 1048576:.1f} MB" if isinstance(n, int) else ""
 
 
+def named(version: str) -> str:
+    """What people see: 2026.3.0-beta is 2026.3.BETA. latest.json keeps the first form, the only one the 0.2 app can compare."""
+    m = re.fullmatch(r"(20\d\d\.\d+)(?:\.0|(\.\d+))(?:-(\w+))?", version)
+    return m[1] + (m[2] or "") + (f".{m[3].upper()}" if m[3] else "") if m else version
+
+
 def latest(rels: list):
     best = [r for r in rels if str(r.get("tag_name", "")).startswith("desktop-v") and not r.get("draft")]
     return best[0] if best else None
+
+
+def _title(version: str, pre) -> str:
+    name = named(version)
+    return name + (" (beta)" if pre and "BETA" not in name else "")
 
 
 def render(rels: list | None = None) -> str:
     m = manifest() if rels is None else None
     if m and m.get("files"):
         rows = "".join(f'<tr><td><a class="dl" href="/download/files/{escape(f["name"])}">{escape(f["name"])}</a></td><td>{_size(f["size"])}</td><td><code>{escape(f["sha256"][:16])}…</code></td></tr>' for f in m["files"])
-        got = (f'<h2>Latest: {escape(m["version"])}{" (beta)" if m.get("prerelease") else ""}</h2><table><tr><th>File</th><th>Size</th><th>SHA-256 (start)</th></tr>{rows}</table>'
+        got = (f'<h2>Latest: {escape(_title(m["version"], m.get("prerelease")))}</h2><table><tr><th>File</th><th>Size</th><th>SHA-256 (start)</th></tr>{rows}</table>'
                '<p class="meta">Hosted on this server. The desktop app tells you here when a newer version is out.</p>')
     elif (r := latest(releases() if rels is None else rels)):
         rows = "".join(
             f'<tr><td><a class="dl" href="{escape(a["browser_download_url"])}">{escape(a["name"])}</a></td><td>{_size(a.get("size"))}</td></tr>'
             for a in r.get("assets", []) if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/"))
-        tag = escape(str(r["tag_name"]).removeprefix("desktop-v"))
-        got = f'<h2>Latest: {tag}{" (beta)" if r.get("prerelease") else ""}</h2><table><tr><th>File</th><th>Size</th></tr>{rows}</table>'
+        tag = escape(_title(str(r["tag_name"]).removeprefix("desktop-v"), r.get("prerelease")))
+        got = f'<h2>Latest: {tag}</h2><table><tr><th>File</th><th>Size</th></tr>{rows}</table>'
     else:
         got = ('<div class="note"><b>No download is published yet.</b> The first beta is being tested. '
                'Until then, use LARIS in your browser: it has every feature.</div>')
     body = f"""<h1>Download LARIS</h1>
 <p class="meta">Desktop app (beta). Most people do not need it: LARIS works in any browser, on a phone too.</p>
-<p>The desktop app is a native program (not a browser in a window) for people who work in LARIS all day. It starts fast, has keyboard shortcuts (Ctrl+P to jump to any screen),
-and Dark, Light and High contrast themes. It covers most of the screens in the web app, in English and Bahasa Malaysia.</p>
+<p>The desktop app is a native program (not a browser in a window) for people who work in LARIS all day. It starts fast, has keyboard shortcuts (Ctrl+K to jump to any screen),
+and Dark, Light and High contrast themes. It covers most of the screens in the web app, in English and Bahasa Malaysia, and in Chinese from version 2026.3.</p>
 <p class="actions"><a href="/#/login">Use LARIS in your browser</a></p>
 <section class="panel">{got}</section>
 <section class="panel"><h2>Install</h2>

@@ -76,6 +76,21 @@ export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts:
 ]
 
 
+// LARIS Enterprise: the customer runs the server, the web page and the backups (docs/ENTERPRISE.md). No price is shown: it is by agreement.
+const ENT = {
+  h: { en: 'LARIS Enterprise: run it on your own server', ms: 'LARIS Enterprise: jalankan di pelayan anda sendiri', zh: 'LARIS Enterprise：在您自己的服务器上运行', ta: 'LARIS Enterprise: உங்கள் சொந்த சேவையகத்தில் இயக்குங்கள்' },
+  lead: { en: 'For a business that wants its own server, its own web address and its own backups. It is the same LARIS, installed with one command; only the licence check talks to us.', ms: 'Untuk perniagaan yang mahu pelayan, alamat web dan sandaran sendiri. Ia LARIS yang sama, dipasang dengan satu arahan; hanya semakan lesen yang berhubung dengan kami.', zh: '适合想要自己的服务器、自己的网址和自己的备份的企业。它就是同一个 LARIS，一条命令即可安装；只有许可证检查会与我们联系。', ta: 'தங்கள் சொந்த சேவையகம், சொந்த இணைய முகவரி, சொந்த காப்புப்பிரதி வேண்டும் வணிகங்களுக்கு. இது அதே LARIS, ஒரே கட்டளையில் நிறுவப்படும்; உரிமச் சரிபார்ப்பு மட்டுமே எங்களுடன் தொடர்புகொள்ளும்.' },
+  pts: [
+    { en: 'Your server, your web page and your own domain', ms: 'Pelayan anda, halaman web anda dan domain anda sendiri', zh: '您的服务器、网页和自有域名', ta: 'உங்கள் சேவையகம், இணையப் பக்கம், சொந்த டொமைன்' },
+    { en: 'Your own encrypted backups, in a bucket you own', ms: 'Sandaran disulitkan anda sendiri, dalam baldi milik anda', zh: '加密备份保存在您自己的存储桶', ta: 'உங்கள் சொந்தக் கூடையில் மறையாக்கப்பட்ட காப்புப்பிரதி' },
+    { en: 'Install, update, roll back and remove with one tool', ms: 'Pasang, kemas kini, undur dan buang dengan satu alat', zh: '一个工具完成安装、更新、回滚和卸载', ta: 'ஒரே கருவியில் நிறுவல், புதுப்பிப்பு, பின்னோக்கு, நீக்கம்' },
+    { en: 'A built-in check that says what is wrong and how to fix it', ms: 'Semakan terbina dalam yang memberitahu apa yang salah dan cara membetulkannya', zh: '内置检查，告诉您问题所在及修复方法', ta: 'என்ன தவறு, எப்படிச் சரிசெய்வது என்று சொல்லும் உள்ளமைந்த சோதனை' },
+    { en: 'Keeps working for 14 days if our licence service cannot be reached; a fully offline key is possible', ms: 'Terus berfungsi 14 hari jika perkhidmatan lesen kami tidak dapat dihubungi; kunci luar talian sepenuhnya boleh diatur', zh: '若无法连接我们的许可证服务，仍可继续使用 14 天；也可使用完全离线的密钥', ta: 'எங்கள் உரிமச் சேவையை அடைய முடியாவிட்டால் 14 நாட்கள் தொடர்ந்து இயங்கும்; முழுமையாக இணையமற்ற விசையும் சாத்தியம்' },
+    { en: 'All the features of the hosted LARIS', ms: 'Semua ciri LARIS yang dihos', zh: '具备托管版 LARIS 的全部功能', ta: 'ஹோஸ்ட் செய்யப்பட்ட LARIS இன் அனைத்து அம்சங்களும்' },
+  ] as Text[],
+  cta: { en: 'Request Enterprise', ms: 'Mohon Enterprise', zh: '申请 Enterprise', ta: 'Enterprise கோருங்கள்' },
+}
+
 type Props = { dark: boolean; setDark: (d: boolean) => void }
 
 export function Pricing({ dark, setDark }: Props) {
@@ -145,6 +160,17 @@ export function Pricing({ dark, setDark }: Props) {
           })}
         </ul>
         <p className="mt-6 text-sm text-muted">{t(S.indicative)}</p>
+        <section aria-labelledby="ent" className="card mt-8 grid gap-4 p-5 md:grid-cols-[1fr_auto] md:p-6">
+          <div className="grid gap-2">
+            <h2 id="ent" className="text-xl font-bold">{t(ENT.h)}</h2>
+            <p className="max-w-3xl text-sm text-muted">{t(ENT.lead)}</p>
+            <ul className="mt-1 grid gap-1 text-sm md:grid-cols-2">{ENT.pts.map((p, i) => <li key={i} className="flex gap-2"><span aria-hidden>•</span><span>{t(p)}</span></li>)}</ul>
+          </div>
+          <div className="grid content-start gap-2">
+            <a className="btn btn-primary min-h-11" href={signedIn ? '#/purchase' : '#/register'}>{t(ENT.cta)}</a>
+            <ContactUs subject="LARIS Enterprise" />
+          </div>
+        </section>
         <section aria-labelledby="custom" className="card mt-8 flex flex-wrap items-center justify-between gap-4 border-2 border-accent p-5 md:p-6">
           <div className="grid gap-1">
             <h2 id="custom" className="text-xl font-bold">{t(S.customH)}</h2>

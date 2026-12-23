@@ -161,11 +161,15 @@ def test_shop_shows_only_opted_in_products_and_no_price(env):
     assert not any(w in r.text for w in ("12.34", "SECRETLABEL", "SKU9", "Hidden"))
     assert e.c.get(f"/api/public/shop/{slug}/image/{ids[0]}").content == JPEG
     assert e.c.get(f"/api/public/shop/{slug}/image/{ids[1]}").status_code == 404
+    e.c.put("/api/settings/shop-page", json={"slug": "red-mugs", "show_logo": False, "colors": None, "blocks": []}, headers=e.O)
+    assert e.c.get(f"/api/public/shop/red-mugs/image/{ids[0]}").content == JPEG  # the chosen address shows the pictures too
+    assert e.c.get(f"/api/public/shop/red-mugs/image/{ids[1]}").status_code == 404
     e.c.put("/api/settings/web-form", json={"enabled": True}, headers=e.O)
     url = e.c.get(f"/api/public/shop/{slug}").json()["enquiry_url"]
     assert "Red mug &lt;b&gt;" in e.c.get(url, params={"about": "Red mug <b>"}).text
     e.c.put("/api/settings/shop", json={"enabled": False}, headers=e.O)
     assert e.c.get(f"/api/public/shop/{slug}").status_code == 404 and e.c.get(f"/api/public/shop/{slug}/image/{ids[0]}").status_code == 404
+    assert e.c.get(f"/api/public/shop/red-mugs/image/{ids[0]}").status_code == 404
 
 
 def test_driver_route_keeps_the_hand_set_order(env, monkeypatch):

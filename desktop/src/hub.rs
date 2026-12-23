@@ -1,18 +1,43 @@
-//! The Settings home: every business, team and connection screen as a card with one line about it.
+//! The Settings home: every business, team and connection screen as a card with one line about it; and the groups of the menu.
 use super::*;
 
 const CARD: egui::Vec2 = egui::vec2(300.0, 88.0);
 
-/// (heading, screens) in the order shown. A test keeps every settings screen listed exactly once.
+/// (heading, screens) in the order shown. A test keeps every settings screen listed exactly once, here or in the menu.
 pub const SECTIONS: &[(i18n::L, &[&str])] = &[
     (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "quote-rules", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits"]),
     (("Getting paid and tax", "Terima bayaran dan cukai"), &["duitnow", "stripe", "reminders", "einvoice-settings", "einvoices"]),
-    (("How customers reach you", "Cara pelanggan menghubungi anda"), &["channels", "telegram", "bot", "web-form", "booking", "shop"]),
-    (("Keeping customers", "Mengekalkan pelanggan"), &["auto-followups", "briefing", "review", "loyalty"]),
+    (("How customers reach you", "Cara pelanggan menghubungi anda"), &["channels", "telegram", "bot"]),
+    (("Sent by itself", "Dihantar secara automatik"), &["auto-followups", "briefing"]),
     (("People and sign-in", "Orang dan log masuk"), &["account", "team", "invites", "roles", "branches", "ip-allowlist"]),
     (("Records and privacy", "Rekod dan privasi"), &["activity", "ai-activity", "privacy", "breaches", "erasure"]),
     (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
 ];
+
+/// Always in the menu: what most people open every day.
+pub const EVERYDAY: &[&str] = &["home", "inbox", "tracker", "jobs", "customers", "receivables", "stock", "assistant"];
+
+/// The rest of the menu, folded: one group is open at a time, so the menu never needs scrolling.
+pub const GROUPS: &[(i18n::L, style::Icon, &[&str])] = &[
+    (("Sales", "Jualan"), style::Icon::Repeat, &["followups", "reorders", "recurring", "print3d", "contacts", "search"]),
+    (("Shop and marketing", "Kedai dan pemasaran"), style::Icon::Store, &["shop", "web-form", "booking", "review", "loyalty"]),
+    (("Making and delivery", "Buat dan hantar"), style::Icon::Truck, &["track", "agenda", "capacity", "machines", "route", "shipping"]),
+    (("Suppliers and buying", "Pembekal dan belian"), style::Icon::Cart, &["supplier-docs", "suppliers", "products", "ask", "buying", "contracts", "nudges", "purchases", "scorecards", "portal"]),
+    (("Costs and catalogue", "Kos dan katalog"), style::Icon::Box, &["costs", "alerts", "outdated", "forecast", "catalog", "categories"]),
+    (("Money reports", "Laporan wang"), style::Icon::Money, &["revenue", "cashflow", "profit", "margin", "supplier-summary", "accounting", "sst"]),
+    (("Customer reports", "Laporan pelanggan"), style::Icon::People, &["leads", "repeat", "quiet", "outcomes", "feedback"]),
+    (("Business reports", "Laporan perniagaan"), style::Icon::Chart, &["health", "reports", "targets", "staff", "anomalies", "waste", "esg", "value", "readiness"]),
+];
+
+/// The folded group a screen is in.
+pub fn group_of(id: &str) -> Option<usize> {
+    GROUPS.iter().position(|g| g.2.contains(&id))
+}
+
+/// Where a screen lives, in words, for the finder.
+pub fn place(id: &str) -> Option<&'static str> {
+    group_of(id).map(|g| t(GROUPS[g].0)).or_else(|| listed(id).then(|| t(("Settings", "Tetapan"))))
+}
 
 pub fn listed(id: &str) -> bool {
     SECTIONS.iter().any(|(_, ids)| ids.contains(&id))
@@ -26,8 +51,7 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
     let q = search.trim().to_lowercase();
     let hit = |title: &str, about: &str| q.is_empty() || title.to_lowercase().contains(&q) || about.to_lowercase().contains(&q);
     egui::ScrollArea::vertical().id_salt("hub").auto_shrink(false).show(ui, |ui| {
-        let hues = [style::BLUE, style::GREEN, style::PURPLE, style::ORANGE, style::TEAL, style::RED, style::BLUE];
-        for ((heading, ids), hue) in SECTIONS.iter().zip(hues) {
+        for (heading, ids) in SECTIONS {
             let cards: Vec<_> = ids
                 .iter()
                 .filter_map(|id| visible(me).find(|s| s.id == *id))
@@ -41,7 +65,7 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
             ui.label(egui::RichText::new(t(*heading)).font(style::bold(17.0)));
             ui.horizontal_wrapped(|ui| {
                 for (id, title, about) in cards {
-                    if style::tile(ui, style::icon_for(id), hue, title, about, CARD) {
+                    if style::tile(ui, style::icon_for(id), title, about, CARD) {
                         go = Some(id);
                     }
                 }
@@ -51,7 +75,7 @@ pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'sta
         if hit(device.0, device.1) {
             ui.add_space(14.0);
             ui.label(egui::RichText::new(t(("This computer", "Komputer ini"))).font(style::bold(17.0)));
-            if style::tile(ui, style::Icon::Gear, style::TEAL, device.0, device.1, CARD) {
+            if style::tile(ui, style::Icon::Gear, device.0, device.1, CARD) {
                 cmd = Some(Cmd::Device);
             }
         }

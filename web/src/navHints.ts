@@ -31,6 +31,7 @@ export const NAV_HINTS: Record<string, Text> = {
   roles: h('Choose what each role can see and do.', 'Pilih apa yang boleh dilihat dan dibuat setiap peranan.', '设置每个角色可查看和可操作的内容。', 'ஒவ்வொரு பங்கும் பார்க்க, செய்யக்கூடியதைத் தேர்ந்தெடுங்கள்.'),
   settings: h('Business name, logo, quote defaults and channels.', 'Nama perniagaan, logo, lalai sebut harga dan saluran.', '公司名称、标志、报价默认值和渠道。', 'வணிகப் பெயர், லோகோ, மேற்கோள் இயல்புகள், சேனல்கள்.'),
   privacy: h('Customer data rights, consent and the breach register.', 'Hak data pelanggan, persetujuan dan daftar pelanggaran.', '客户数据权利、同意和泄露登记。', 'வாடிக்கையாளர் தரவு உரிமைகள், ஒப்புதல், மீறல் பதிவு.'),
+  'online-shop': h('Design the page your customers see and open it to the public.', 'Reka halaman yang dilihat pelanggan dan buka kepada umum.', '设计客户看到的页面并对外开放。', 'வாடிக்கையாளர்கள் காணும் பக்கத்தை வடிவமைத்துத் திறக்கவும்.'),
   'api-access': h('Keys that let your other systems read your selling prices.', 'Kunci untuk sistem anda yang lain membaca harga jualan.', '让您的其他系统读取售价的密钥。', 'உங்கள் பிற அமைப்புகள் விற்பனை விலையைப் படிக்க விசைகள்.'),
   'ai-settings': h('Choose what the AI may read and see its activity.', 'Pilih apa yang AI boleh baca dan lihat aktivitinya.', '选择 AI 可读取的内容并查看其活动。', 'AI எதைப் படிக்கலாம் என்பதைத் தேர்ந்தெடுத்து செயல்பாட்டைப் பாருங்கள்.'),
   status: h('Is everything connected and working?', 'Adakah semuanya bersambung dan berfungsi?', '所有服务是否已连接并正常运行？', 'எல்லாம் இணைந்து வேலை செய்கிறதா?'),

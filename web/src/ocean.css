@@ -350,7 +350,7 @@ select option, select optgroup { color: #121417; background-color: #ffffff; }
 
 /* Phones: no floating side bar, so the page sits on the backdrop. Give it the same frosted panel as on a desktop, so dark text is never printed straight on the dark blue. */
 @media (max-width: 767px) {
-  #main { margin: 8px 8px 20px; padding: 16px 14px 24px; border-radius: 24px; border: 1px solid rgb(255 255 255 / 0.55); color: var(--ink); --muted: #1d3445;
+  #main { max-width: calc(100% - 16px); margin: 8px 8px 20px; padding: 16px 14px 24px; border-radius: 24px; border: 1px solid rgb(255 255 255 / 0.55); color: var(--ink); --muted: #1d3445;
     background: rgb(255 255 255 / 0.64); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); box-shadow: 0 20px 48px -28px rgb(0 40 70 / 0.5); }
   :root[data-theme="dark"] #main { background: rgb(20 40 48 / 0.66); border-color: rgb(255 255 255 / 0.16); --ink: #eef6f8; --muted: rgb(238 246 248 / 0.74); }
   :root[data-theme="light"][data-glass="smoke"] #main { background: rgb(20 40 48 / 0.62); --ink: #f2f8fb; --muted: rgb(242 248 251 / 0.8); }

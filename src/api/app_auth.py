@@ -1,0 +1,280 @@
+"""Sign-in approved on a paired phone (the LARIS Android app).
+
+Pairing: a signed-in person asks for a one-time code (password needed), types it into the app, and the app sends the public half of a key it
+made in the phone's secure store, with a signature proving it holds the private half. From then on the phone proves itself by signing each
+request; nothing secret is stored here but that public key.
+
+Signing in: after the password, the server makes a challenge and answers 401 app_approval_required with a number. The sign-in screen shows
+the number and polls with the challenge's secret. The phone lists the waiting challenges (each with three numbers) and the person taps the one
+they see on the screen, then confirms with their fingerprint or screen lock. A wrong number denies the sign-in, so a request they did not
+start cannot be approved by habit."""
+import base64
+import secrets
+import threading
+import time
+from uuid import UUID
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+
+from .. import auth, db, fcm
+from ..errors import ApiError
+from .deps import Ctx, audit, read_ctx, reply, throttle, write_ctx
+
+r = APIRouter(prefix="/api")
+PAIR_MINUTES, CHALLENGE_SECONDS, SKEW_SECONDS = 10, 120, 60
+
+
+def _b64(s: str, what: str) -> bytes:
+    try:
+        return base64.b64decode(s, validate=True)
+    except ValueError:
+        raise ApiError(422, "bad_" + what, f"{what} is not valid base64") from None
+
+
+def _public(der: bytes):
+    try:
+        key = serialization.load_der_public_key(der)
+    except ValueError:
+        raise ApiError(422, "bad_key", "That is not a public key.") from None
+    if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
+        raise ApiError(422, "bad_key", "Only P-256 keys are accepted.")
+    return key
+
+
+def _check(key, message: str, sig: str) -> bool:
+    try:
+        key.verify(_b64(sig, "signature"), message.encode(), ec.ECDSA(hashes.SHA256()))
+        return True
+    except (InvalidSignature, ApiError):
+        return False
+
+
+def _fresh(ts: int):
+    if abs(time.time() - ts) > SKEW_SECONDS:
+        raise ApiError(401, "bad_time", "The phone's clock is wrong. Set it to automatic time.")
+
+
+def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool = False) -> dict:
+    """The device row if `sig` is its signature of `message`; one 401 for every kind of failure, so a probe learns nothing.
+    An answer must be signed with the approval key (the one behind the fingerprint) when the phone has one."""
+    _fresh(ts)
+    d = c.execute("select id, user_id, tenant_id, public_key, approval_key from app_devices where id=%s", (device_id,)).fetchone()
+    der = bytes(d["approval_key"] if approving and d and d["approval_key"] else d["public_key"]) if d else b""
+    if not d or not _check(_public(der), message, sig):
+        raise ApiError(401, "bad_device", "This phone is not recognised. Pair it again.")
+    c.execute("update app_devices set last_seen_at=now() where id=%s", (device_id,))
+    return d
+
+
+# ---- the signed-in person: devices and the switch
+class Password(BaseModel, extra="forbid"):
+    password: str = Field(min_length=1, max_length=200)
+
+
+@r.get("/me/app")
+def state(ctx: Ctx = Depends(read_ctx)):
+    on = ctx.conn.execute("select app_2fa from users where id=%s", (ctx.user_id,)).fetchone()["app_2fa"]
+    devices = ctx.conn.execute("select id, name, created_at, last_seen_at from app_devices where user_id=%s order by created_at", (ctx.user_id,)).fetchall()
+    return reply(ctx, {"enabled": on, "devices": devices})
+
+
+@r.post("/me/app/pair")
+def pair_code(body: Password, ctx: Ctx = Depends(write_ctx)):
+    from .auth_routes import _check_password
+    _check_password(ctx, body.password)
+    throttle(f"app-pair:{ctx.user_id}", 5, 900, "Too many codes asked for. Wait a few minutes and try again.")
+    code = f"{secrets.randbelow(10 ** 9):09d}"
+    ctx.conn.execute("update app_pairings set used_at=now() where user_id=%s and used_at is null", (ctx.user_id,))  # one live code per person
+    ctx.conn.execute("insert into app_pairings(tenant_id, user_id, code_hash, expires_at) values (%s,%s,%s, now() + %s * interval '1 minute')",
+                     (ctx.tenant_id, ctx.user_id, auth.token_hash(code), PAIR_MINUTES))
+    return reply(ctx, {"code": code, "minutes": PAIR_MINUTES})
+
+
+@r.delete("/me/app/devices/{did}")
+def remove_device(did: UUID, ctx: Ctx = Depends(write_ctx)):
+    if not ctx.conn.execute("delete from app_devices where id=%s and user_id=%s", (did, ctx.user_id)).rowcount:
+        raise ApiError(404, "not_found", "phone not found")
+    if not ctx.conn.execute("select 1 from app_devices where user_id=%s", (ctx.user_id,)).fetchone():
+        ctx.conn.execute("update users set app_2fa=false where id=%s", (ctx.user_id,))  # no phone left to approve: back to the password alone
+    audit(ctx, "users", ctx.user_id, "phone removed")
+    return reply(ctx, {"ok": True})
+
+
+@r.post("/me/app/enable")
+def enable(body: Password, request: Request, ctx: Ctx = Depends(write_ctx)):
+    from .auth_routes import _bearer_hash, _check_password
+    u = _check_password(ctx, body.password)
+    if u["totp_secret_enc"] or ctx.conn.execute("select email_2fa from users where id=%s", (ctx.user_id,)).fetchone()["email_2fa"]:
+        raise ApiError(409, "other_method_on", "Switch off the other two-step method first.")
+    if not ctx.conn.execute("select 1 from app_devices where user_id=%s", (ctx.user_id,)).fetchone():
+        raise ApiError(409, "no_phone", "Pair a phone first.")
+    ctx.conn.execute("update users set app_2fa=true where id=%s", (ctx.user_id,))
+    auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))
+    audit(ctx, "users", ctx.user_id, "two-step sign-in by phone app switched on")
+    return reply(ctx, {"enabled": True})
+
+
+@r.post("/me/app/disable")
+def disable(body: Password, ctx: Ctx = Depends(write_ctx)):
+    from .auth_routes import _check_password
+    _check_password(ctx, body.password)
+    ctx.conn.execute("update users set app_2fa=false where id=%s", (ctx.user_id,))
+    audit(ctx, "users", ctx.user_id, "two-step sign-in by phone app switched off")
+    return reply(ctx, {"enabled": False})
+
+
+# ---- the phone
+class Pair(BaseModel, extra="forbid"):
+    code: str = Field(pattern=r"^[0-9]{9}$")
+    name: str = Field(min_length=1, max_length=60)
+    public_key: str = Field(max_length=400)  # base64 of the key's DER (SubjectPublicKeyInfo): the key that asks what is waiting
+    approval_key: str | None = Field(None, max_length=400)  # the key behind the fingerprint, which signs answers
+    ts: int
+    sig: str = Field(max_length=200)  # over "pair\n<code>\n<ts>": the phone proves it holds the private key
+    approval_sig: str | None = Field(None, max_length=200)  # the approval key's signature of "pair-approval\n<code>\n<ts>"
+
+
+@r.post("/app/pair")
+def pair(body: Pair, request: Request):
+    ip = auth.client_ip(request)
+    throttle(f"app-pairing:{ip}", 10, 3600, "Too many tries. Wait and ask for a new code.")
+    _fresh(body.ts)
+    key = _public(_b64(body.public_key, "key"))
+    if not _check(key, f"pair\n{body.code}\n{body.ts}", body.sig):
+        raise ApiError(401, "bad_proof", "The phone could not prove its key.")
+    approval = None
+    if body.approval_key:
+        akey = _public(_b64(body.approval_key, "key"))
+        if not body.approval_sig or not _check(akey, f"pair-approval\n{body.code}\n{body.ts}", body.approval_sig):
+            raise ApiError(401, "bad_proof", "The phone could not prove its approval key.")
+        approval = akey.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        p = c.execute("select id, user_id, tenant_id from app_pairings where code_hash=%s and used_at is null and expires_at > now() for update", (auth.token_hash(body.code),)).fetchone()
+        if not p:
+            raise ApiError(404, "bad_code", "That code is not right or has expired.")
+        c.execute("update app_pairings set used_at=now() where id=%s", (p["id"],))
+        did = c.execute("insert into app_devices(tenant_id, user_id, name, public_key, approval_key) values (%s,%s,%s,%s,%s) returning id",
+                        (p["tenant_id"], p["user_id"], body.name.strip()[:60] or "Phone", key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo), approval)).fetchone()["id"]
+    return {"device_id": str(did)}
+
+
+class Listing(BaseModel, extra="forbid"):
+    device_id: UUID
+    ts: int
+    sig: str = Field(max_length=200)  # over "list\n<device_id>\n<ts>"
+
+
+def _options(number: int) -> list[int]:
+    """The real number and two others, in an order that does not give it away."""
+    pool = {number}
+    while len(pool) < 3:
+        pool.add(secrets.randbelow(90) + 10)
+    out = sorted(pool, key=lambda _: secrets.randbelow(1 << 30))
+    return out
+
+
+@r.post("/app/challenges")
+def waiting(body: Listing):
+    throttle(f"app-list:{body.device_id}", 60, 60, "Slow down.")
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        d = _device(c, body.device_id, f"list\n{body.device_id}\n{body.ts}", body.ts, body.sig)
+        rows = c.execute("""select id, number, ip, agent, extract(epoch from expires_at - now())::int as seconds from app_challenges
+                            where user_id=%s and status='pending' and expires_at > now() order by created_at desc limit 5""", (d["user_id"],)).fetchall()
+    return {"challenges": [{"id": str(x["id"]), "options": _options(x["number"]), "ip": x["ip"], "agent": x["agent"], "seconds": x["seconds"]} for x in rows]}
+
+
+class PushToken(BaseModel, extra="forbid"):
+    device_id: UUID
+    token: str = Field(min_length=20, max_length=4096)
+    ts: int
+    sig: str = Field(max_length=200)  # over "push\n<device_id>\n<token>\n<ts>"
+
+
+@r.post("/app/push-token")
+def push_token(body: PushToken):
+    """The phone says where to send a push (its Firebase token). Signed, so nobody else can point a person's pushes elsewhere."""
+    throttle(f"app-push:{body.device_id}", 10, 600, "Slow down.")
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        _device(c, body.device_id, f"push\n{body.device_id}\n{body.token}\n{body.ts}", body.ts, body.sig)
+        c.execute("update app_devices set push_token=%s where id=%s", (body.token, body.device_id))
+    return {"ok": True, "push": fcm.enabled()}
+
+
+class Answer(BaseModel, extra="forbid"):
+    device_id: UUID
+    challenge_id: UUID
+    choice: int = Field(ge=0, le=99)
+    approve: bool
+    ts: int
+    sig: str = Field(max_length=200)  # over "answer\n<challenge_id>\n<choice>\n<approve>\n<ts>"
+
+
+@r.post("/app/challenges/answer")
+def answer(body: Answer):
+    throttle(f"app-answer:{body.device_id}", 30, 60, "Slow down.")
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        d = _device(c, body.device_id, f"answer\n{body.challenge_id}\n{body.choice}\n{str(body.approve).lower()}\n{body.ts}", body.ts, body.sig, approving=True)
+        ch = c.execute("select id, number from app_challenges where id=%s and user_id=%s and status='pending' and expires_at > now() for update",
+                       (body.challenge_id, d["user_id"])).fetchone()
+        if not ch:
+            raise ApiError(404, "not_found", "That sign-in is no longer waiting.")
+        ok = body.approve and body.choice == ch["number"]  # the wrong number counts as no
+        c.execute("update app_challenges set status=%s, decided_by=%s where id=%s", ("approved" if ok else "denied", d["id"], ch["id"]))
+    return {"status": "approved" if ok else "denied"}
+
+
+# ---- the sign-in screen
+def _push(tokens: list[str]) -> None:
+    for tok in tokens:
+        if fcm.send(tok, "LARIS", "A sign-in is waiting. Open the app to approve or refuse it.", {"kind": "signin"}) == "gone":
+            try:
+                with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+                    c.execute("update app_devices set push_token=null where push_token=%s", (tok,))
+            except Exception:  # best effort
+                pass
+
+
+def app_step(c, user_id, request: Request) -> dict | None:
+    """After the password: for an account with phone approval (and no authenticator app), a challenge to wait for. Same shape as email_step."""
+    u = c.execute("select app_2fa, tenant_id, totp_secret_enc from users where id=%s", (user_id,)).fetchone()
+    if u["totp_secret_enc"] or not u["app_2fa"]:
+        return None
+    throttle(f"app-challenge:{user_id}", 6, 600, "Too many sign-in requests. Wait a few minutes and try again.")
+    secret, number = secrets.token_urlsafe(24), secrets.randbelow(90) + 10
+    cid = c.execute("""insert into app_challenges(tenant_id, user_id, secret_hash, number, ip, agent, expires_at)
+                       values (%s,%s,%s,%s,%s,%s, now() + %s * interval '1 second') returning id""",
+                    (u["tenant_id"], user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
+    tokens = [x["push_token"] for x in c.execute("select push_token from app_devices where user_id=%s and push_token is not null", (user_id,)).fetchall()]
+    if tokens and fcm.enabled():
+        threading.Thread(target=_push, args=(tokens,), daemon=True).start()  # after this answer, never holding up the sign-in
+    return {"error": ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and tap {number}.",
+                              challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS)}
+
+
+class Poll(BaseModel, extra="forbid"):
+    challenge: UUID
+    secret: str = Field(min_length=10, max_length=100)
+
+
+@r.post("/login/approval")
+def poll(body: Poll, request: Request):
+    """The sign-in screen asks whether the phone has answered. A session is made once, for whoever holds the secret."""
+    throttle(f"app-poll:{body.challenge}", 90, 120, "Slow down.")
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        ch = c.execute("""select c.id, c.status, c.expires_at < now() as expired, u.id as user_id, u.name, u.role from app_challenges c join users u on u.id = c.user_id
+                          where c.id=%s and c.secret_hash=%s and u.active for update of c""", (body.challenge, auth.token_hash(body.secret))).fetchone()
+        if not ch or ch["status"] == "used":
+            raise ApiError(404, "not_found", "That sign-in request is gone. Sign in again.")
+        if ch["status"] == "denied":
+            raise ApiError(403, "denied", "The sign-in was refused on the phone.")
+        if ch["expired"]:
+            raise ApiError(410, "expired", "The request ran out of time. Sign in again.")
+        if ch["status"] == "pending":
+            return {"status": "pending"}
+        c.execute("update app_challenges set status='used' where id=%s", (ch["id"],))
+        tok, exp = auth.new_session(c, ch["user_id"], request.headers.get("user-agent", ""))
+    return {"status": "approved", "token": tok, "expires_at": exp.isoformat(), "user": {"id": str(ch["user_id"]), "name": ch["name"], "role": ch["role"]}}

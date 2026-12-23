@@ -1,0 +1,11 @@
+# HTTPS for a LARIS Enterprise install: Caddy gets and renews the certificate by itself for the address in DOMAIN (.env).
+# The address must point at this machine and ports 80 and 443 must reach it. Other options (your own certificate, a company proxy):
+# docs/ENTERPRISE.md, "Using your own proxy".
+{
+	# never add a certificate authority of its own to this computer (it would try for a local address such as laris.localhost)
+	skip_install_trust
+}
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy {$UPSTREAM:app:5000}
+}

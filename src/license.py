@@ -26,6 +26,7 @@ log = logging.getLogger("laris")
 PREFIX, KEYFILE = "LARIS1", Path(__file__).resolve().parent / "license_public.key"
 FIELDS = {"v", "lid", "email", "org", "plan", "seats", "issued_at", "expires_at"}
 MAX_TOKEN, MAX_TS, MAX_SEATS, EXPIRING_DAYS, CACHE_SECONDS = 4096, 4102444800, 10_000, 14, 60  # MAX_TS = year 2100
+LINK_GRACE_DAYS = 14  # Enterprise with the licence service switched on (LARIS_CLOUD_URL): days a copy may go without an answer from it
 B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ponytail: static catalog in code. REAL DATA needed: prices (shown as "contact us" until the owner of the product sets them).
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
@@ -34,8 +35,11 @@ B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5, "quotes_month": 20},
          "starter": {"name": "Starter", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None},
          "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None}}
-BLOCKING = ("missing", "expired", "invalid", "clock_unverified")  # statuses that put an enforced installation into read-only mode
+         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None},
+         # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
+         # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 2,000 are placeholders until it is set.
+         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None}}
+BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required")  # statuses that put an enforced installation into read-only mode
 ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password", "/api/me/business/deletion")  # writes that stay open: licensing itself, own sessions, own password
 _CACHE: dict = {}
 
@@ -179,6 +183,14 @@ def revoked(conn, license_id) -> bool:
     return conn.execute("select 1 from license_revocations where license_id=%s", (license_id,)).fetchone() is not None
 
 
+def _link(conn, tenant_id, now) -> dict:
+    """The licence service's last answer for an Enterprise copy that uses it: {last_ok, days_left (of the 14), last_error}. No row yet = nothing has failed."""
+    row = conn.execute("select extract(epoch from last_ok_at)::bigint ok, last_error from license_link where tenant_id=%s", (tenant_id,)).fetchone()
+    if not row:
+        return {"last_ok": None, "days_left": LINK_GRACE_DAYS, "last_error": None}
+    return {"last_ok": _iso(row["ok"]), "days_left": max(0, LINK_GRACE_DAYS - max(0, int((now - row["ok"]) // 86400))), "last_error": row["last_error"]}
+
+
 def status(conn, tenant_id) -> dict:
     """missing | active | expiring (<=14 days) | expired | invalid | clock_unverified, with plan, seats, seats_used, expires_at, days_left,
     enforced and the clock. Cached 60 s per tenant; activation invalidates it. conn must see the tenant (RLS)."""
@@ -188,7 +200,7 @@ def status(conn, tenant_id) -> dict:
         return hit[1]
     enforced = configured()
     out = {"status": "missing", "plan": None, "seats": None, "seats_used": conn.execute("select count(*) n from users where tenant_id=%s and active", (tenant_id,)).fetchone()["n"],
-           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False}
+           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None}
     if enforced:
         clk = clock.trusted_now(conn)
         out["clock"] = {"source": clk["source"], "trusted_at": clk["trusted_at"], "rollback": clk["rollback"]}
@@ -202,6 +214,10 @@ def status(conn, tenant_id) -> dict:
                 out.update(plan=p["plan"], seats=p["seats"], expires_at=_iso(p["expires_at"]), days_left=int(left // 1))
                 out["status"] = ("expired" if left <= 0 else "clock_unverified" if clk["unverified"]
                                  else "expiring" if left <= EXPIRING_DAYS else "active")
+                if p["plan"] == "enterprise" and os.environ.get("LARIS_CLOUD_URL", "").strip().startswith("https://"):
+                    out["link"] = _link(conn, tenant_id, clk["now"])
+                    if out["link"]["days_left"] <= 0 and out["status"] in ("active", "expiring"):
+                        out["status"] = "check_required"
         if out["status"] == "missing" and free_tier():
             out.update(status="free", plan="free", seats=PLANS["free"]["seats"])
         out["read_only"] = out["status"] in BLOCKING

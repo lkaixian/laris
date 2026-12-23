@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { MOCK, api } from './api'
 import { Async, msg, useFetch } from './ui'
+import { googleToken, GoogleCancelled } from './google'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -14,11 +15,121 @@ const S = {
   start: { en: 'Set up', ms: 'Sediakan', zh: '设置', ta: 'அமை' }, enable: { en: 'Switch on', ms: 'Hidupkan', zh: '开启', ta: 'இயக்கு' }, off: { en: 'Switch off', ms: 'Matikan', zh: '关闭', ta: 'அணை' },
   scan: { en: 'Scan this with your authenticator app, or type the key, then enter the code it shows.', ms: 'Imbas dengan aplikasi pengesah, atau taip kuncinya, kemudian masukkan kod yang dipaparkan.', zh: '用验证器应用扫描，或手动输入密钥，然后填入它显示的验证码。', ta: 'authenticator செயலியில் ஸ்கேன் செய்யவும் அல்லது சாவியைத் தட்டச்சு செய்து, காட்டும் குறியீட்டை உள்ளிடவும்.' },
   keep: { en: 'Keep these recovery codes somewhere safe. Each works once if you lose your phone. They are shown only now.', ms: 'Simpan kod pemulihan ini di tempat selamat. Setiap satu boleh digunakan sekali jika telefon hilang. Dipaparkan sekarang sahaja.', zh: '请妥善保存这些恢复码。手机丢失时每个可使用一次。只在此时显示。', ta: 'இந்த மீட்புக் குறியீடுகளைப் பாதுகாப்பாக வைக்கவும். ஒவ்வொன்றும் ஒருமுறை. இப்போது மட்டுமே காட்டப்படும்.' },
+  mail: { en: 'Sign-in code by e-mail', ms: 'Kod log masuk melalui e-mel', zh: '邮件登录验证码', ta: 'மின்னஞ்சல் வழி உள்நுழைவுக் குறியீடு' },
+  mailHint: { en: 'If you cannot use an authenticator app: each sign-in sends a 6-digit code to {0}. It works once and expires in 10 minutes. An app is safer, because anyone who can read your mailbox could read the code.', ms: 'Jika anda tidak boleh guna aplikasi pengesah: setiap log masuk menghantar kod 6 digit ke {0}. Ia sah sekali dan tamat dalam 10 minit. Aplikasi lebih selamat, kerana sesiapa yang boleh baca peti mel anda boleh baca kod itu.', zh: '如果无法使用验证器应用：每次登录会向 {0} 发送 6 位验证码，仅可使用一次，10 分钟后失效。验证器应用更安全，因为能读取您邮箱的人也能看到验证码。', ta: 'authenticator செயலியைப் பயன்படுத்த முடியாவிட்டால்: ஒவ்வொரு உள்நுழைவிலும் {0} முகவரிக்கு 6 இலக்கக் குறியீடு அனுப்பப்படும். அது ஒருமுறை மட்டுமே செல்லும்; 10 நிமிடங்களில் காலாவதியாகும். செயலி பாதுகாப்பானது; உங்கள் அஞ்சல்பெட்டியைப் படிக்க முடிந்தவர் குறியீட்டையும் படிக்க முடியும்.' },
+  mailOn: { en: 'On. Codes go to {0}.', ms: 'Aktif. Kod dihantar ke {0}.', zh: '已开启。验证码发送到 {0}。', ta: 'இயக்கத்தில். குறியீடுகள் {0} முகவரிக்குச் செல்லும்.' },
+  send: { en: 'E-mail me a code', ms: 'E-melkan kod kepada saya', zh: '给我发送验证码', ta: 'குறியீட்டை மின்னஞ்சலில் அனுப்பு' },
+  sent: { en: 'We sent a code to {0}.', ms: 'Kami menghantar kod ke {0}.', zh: '已向 {0} 发送验证码。', ta: '{0} முகவரிக்குக் குறியீடு அனுப்பப்பட்டது.' },
+  phone: { en: 'Approve sign-ins on your phone', ms: 'Luluskan log masuk pada telefon anda', zh: '在手机上批准登录', ta: 'உள்நுழைவுகளை தொலைபேசியில் அனுமதிக்கவும்' },
+  phoneHint: { en: 'With the LARIS Android app: each sign-in shows a number, and you tap the same number on your phone and confirm with your fingerprint or screen lock. Nothing secret leaves the phone.', ms: 'Dengan aplikasi LARIS Android: setiap log masuk memaparkan satu nombor; anda ketik nombor yang sama pada telefon dan sahkan dengan cap jari atau kunci skrin. Tiada rahsia keluar dari telefon.', zh: '使用 LARIS 安卓应用：每次登录会显示一个数字，您在手机上点同一个数字，并用指纹或屏幕锁确认。手机上的密钥不会外传。', ta: 'LARIS Android செயலியுடன்: ஒவ்வொரு உள்நுழைவிலும் ஒரு எண் காட்டப்படும்; தொலைபேசியில் அதே எண்ணைத் தட்டி கைரேகை அல்லது திரைப் பூட்டால் உறுதிப்படுத்துங்கள். ரகசியம் எதுவும் தொலைபேசியை விட்டு வெளியேறாது.' },
+  pair: { en: 'Pair a phone', ms: 'Pasangkan telefon', zh: '配对手机', ta: 'தொலைபேசியை இணை' },
+  pairCode: { en: 'In the app choose Pair, then type this code and this server address. It works once, for {0} minutes.', ms: 'Dalam aplikasi pilih Pasangkan, kemudian taip kod ini dan alamat pelayan ini. Ia sah sekali, selama {0} minit.', zh: '在应用中选择“配对”，然后输入此代码和本服务器地址。仅可使用一次，{0} 分钟内有效。', ta: 'செயலியில் இணை என்பதைத் தேர்ந்தெடுத்து, இந்தக் குறியீட்டையும் சேவையக முகவரியையும் உள்ளிடவும். ஒருமுறை மட்டும், {0} நிமிடங்கள்.' },
+  remove: { en: 'Remove', ms: 'Buang', zh: '移除', ta: 'நீக்கு' },
+  phoneOn: { en: 'On: every sign-in must be approved on a paired phone.', ms: 'Aktif: setiap log masuk mesti diluluskan pada telefon yang dipasangkan.', zh: '已开启：每次登录都需在已配对的手机上批准。', ta: 'இயக்கத்தில்: ஒவ்வொரு உள்நுழைவும் இணைக்கப்பட்ட தொலைபேசியில் அனுமதிக்கப்பட வேண்டும்.' },
 } satisfies Record<string, Text>
+
+type State = { enabled: boolean; recovery_left: number; email_enabled?: boolean; app_enabled?: boolean; email_usable?: boolean; email?: string | null }
+
+// The e-mailed code: for people who cannot use an app. Needs a verified address, and is off while an authenticator app is on.
+function EmailCode({ s }: { s: { data?: State; reload: () => void } }) {
+  const toast = useToast()
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [sentTo, setSentTo] = useState('')
+  const go = (p: Promise<unknown>) => p.catch(e => toast.error(msg(e)))
+  const d = s.data
+  if (!d || d.enabled || d.app_enabled || !(d.email_usable || d.email_enabled)) return null
+  const send = () => go(api<{ to: string }>('POST', '/me/2fa/email/send', { password }).then(r => { setSentTo(r.to); setCode('') }))
+  const finish = () => go(api('POST', `/me/2fa/email/${d.email_enabled ? 'disable' : 'enable'}`, d.email_enabled ? { password, code } : { code }).then(() => { setPassword(''); setCode(''); setSentTo(''); s.reload() }))
+  const field = (label: Text, value: string, set: (v: string) => void, type = 'text') => (
+    <label className="grid gap-1 text-sm"><span>{t(label)}</span><input className="input" type={type} required value={value} autoComplete={type === 'password' ? 'current-password' : 'one-time-code'} inputMode={type === 'text' ? 'numeric' : undefined} maxLength={type === 'text' ? 20 : 200} onChange={e => set(e.target.value)} /></label>)
+  return (
+    <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-mail">
+      <h3 id="tfa-mail" className="text-sm font-semibold">{t(S.mail)}</h3>
+      <p className="text-sm text-muted">{t(d.email_enabled ? S.mailOn : S.mailHint).replace('{0}', d.email ?? '')}</p>
+      {sentTo && <p role="status" className="text-sm">{t(S.sent).replace('{0}', sentTo)}</p>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void (sentTo ? finish() : send()) }}>
+        {(!sentTo || d.email_enabled) && field(S.pw, password, setPassword, 'password')}
+        {sentTo && field(S.code, code, setCode)}
+        <button type="submit" className="btn">{sentTo ? t(d.email_enabled ? S.off : S.enable) : t(S.send)}</button>
+      </form>
+    </div>)
+}
+
+type Phone = { enabled: boolean; devices: { id: string; name: string; created_at: string; last_seen_at: string | null }[] }
+
+// Approval on a paired phone (src/api/app_auth.py). Not offered while another method is on: one at a time.
+function PhoneApp({ other }: { other: boolean }) {
+  const toast = useToast()
+  const p = useFetch<Phone>('/me/app')
+  const [password, setPassword] = useState('')
+  const [pairing, setPairing] = useState<{ code: string; minutes: number }>()
+  const go = (x: Promise<unknown>) => x.catch(e => toast.error(msg(e)))
+  const d = p.data
+  if (!d || (other && !d.enabled && d.devices.length === 0)) return null
+  const act = (path: string, then?: (r: never) => void) => go(api(path.startsWith('DELETE ') ? 'DELETE' : 'POST', path.replace('DELETE ', ''), path.startsWith('DELETE ') ? undefined : { password }).then(r => { setPassword(''); then?.(r as never); p.reload() }))
+  const code = pairing ? `${pairing.code.slice(0, 3)} ${pairing.code.slice(3, 6)} ${pairing.code.slice(6)}` : ''
+  return (
+    <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-phone">
+      <h3 id="tfa-phone" className="text-sm font-semibold">{t(S.phone)}</h3>
+      <p className="text-sm text-muted">{t(d.enabled ? S.phoneOn : S.phoneHint)}</p>
+      {d.devices.length > 0 && <ul className="grid gap-1 text-sm">{d.devices.map(x => (
+        <li key={x.id} className="flex items-center justify-between gap-2"><span>{x.name}</span>
+          <button type="button" className="btn" onClick={() => void go(api('DELETE', `/me/app/devices/${x.id}`).then(() => p.reload()))}>{t(S.remove)}</button></li>))}</ul>}
+      {pairing && <div className="card"><p className="text-sm">{t(S.pairCode).replace('{0}', String(pairing.minutes))}</p><p className="mt-1 font-mono text-2xl tracking-widest">{code}</p><p className="mt-1 break-all text-sm">{location.origin}</p></div>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void act('/me/app/pair', r => setPairing(r as { code: string; minutes: number })) }}>
+        <label className="grid gap-1 text-sm"><span>{t(S.pw)}</span><input className="input" type="password" required value={password} autoComplete="current-password" onChange={e => setPassword(e.target.value)} /></label>
+        <button type="submit" className="btn">{t(S.pair)}</button>
+        {d.devices.length > 0 && <button type="button" className="btn" disabled={!password} onClick={() => void act(d.enabled ? '/me/app/disable' : '/me/app/enable')}>{t(d.enabled ? S.off : S.enable)}</button>}
+      </form>
+    </div>)
+}
+
+type GoogleState = { available: boolean; linked: boolean; email: string | null }
+
+const G = {
+  h: { en: 'Sign in with Google', ms: 'Log masuk dengan Google', zh: '使用 Google 登录', ta: 'Google மூலம் உள்நுழைவு' },
+  hint: { en: 'Link your Google account to sign in with one click, on the website and the desktop app. Two-step sign-in, if you use it, is still asked for.', ms: 'Pautkan akaun Google anda untuk log masuk dengan satu klik, di laman web dan aplikasi desktop. Log masuk dua langkah, jika anda guna, masih diminta.', zh: '关联您的 Google 账户，即可在网站和桌面应用一键登录。若您开启了两步登录，仍会要求验证。', ta: 'உங்கள் Google கணக்கை இணைத்தால் இணையதளத்திலும் டெஸ்க்டாப் செயலியிலும் ஒரே கிளிக்கில் உள்நுழையலாம். இரண்டு-படி உள்நுழைவு இருந்தால் அதுவும் கேட்கப்படும்.' },
+  linked: { en: 'Linked to {0}.', ms: 'Dipautkan kepada {0}.', zh: '已关联 {0}。', ta: '{0} உடன் இணைக்கப்பட்டது.' },
+  link: { en: 'Link a Google account', ms: 'Pautkan akaun Google', zh: '关联 Google 账户', ta: 'Google கணக்கை இணை' },
+  unlink: { en: 'Unlink', ms: 'Nyahpaut', zh: '解除关联', ta: 'இணைப்பை நீக்கு' },
+  pw: { en: 'Password', ms: 'Kata laluan', zh: '密码', ta: 'கடவுச்சொல்' },
+  done: { en: 'Google account linked.', ms: 'Akaun Google dipautkan.', zh: 'Google 账户已关联。', ta: 'Google கணக்கு இணைக்கப்பட்டது.' },
+  gone: { en: 'Google account unlinked.', ms: 'Akaun Google dinyahpaut.', zh: '已解除 Google 账户关联。', ta: 'Google கணக்கு நீக்கப்பட்டது.' },
+} satisfies Record<string, Text>
+
+// Linking needs the password and a fresh Google sign-in: only the person who owns the LARIS account can attach a Google account to it.
+export function GoogleLink() {
+  useLang()
+  const s = useFetch<GoogleState>('/me/google')
+  const toast = useToast()
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const d = s.data
+  if (MOCK || !d?.available) return null
+  const run = async () => {
+    setBusy(true)
+    try {
+      if (d.linked) { await api('DELETE', '/me/google', { password }); toast(t(G.gone)) }
+      else { await api('POST', '/me/google/link', { password, id_token: await googleToken() }); toast(t(G.done)) }
+      setPassword(''); s.reload()
+    } catch (e) { if (!(e instanceof GoogleCancelled)) toast.error(msg(e)) } finally { setBusy(false) }
+  }
+  return (
+    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="google-h">
+      <h2 id="google-h" className="text-base font-semibold">{t(G.h)}</h2>
+      <p className="text-sm text-muted">{t(G.hint)}</p>
+      {d.linked && <p className="text-sm font-semibold">{t(G.linked).replace('{0}', d.email ?? '')}</p>}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void run() }}>
+        <label className="grid gap-1 text-sm"><span>{t(G.pw)}</span><input className="input" type="password" required value={password} autoComplete="current-password" onChange={e => setPassword(e.target.value)} /></label>
+        <button type="submit" className="btn" disabled={busy}>{t(d.linked ? G.unlink : G.link)}</button>
+      </form>
+    </section>)
+}
 
 export function TwoFactor() {
   useLang()
-  const s = useFetch<{ enabled: boolean; recovery_left: number }>('/me/2fa')
+  const s = useFetch<State>('/me/2fa')
   const toast = useToast()
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
@@ -46,6 +157,8 @@ export function TwoFactor() {
           {(setup || s.data.enabled) && input(S.code, code, setCode)}
           <button type="submit" className="btn">{t(s.data.enabled ? S.off : setup ? S.enable : S.start)}</button>
         </form>
+        <EmailCode s={s} />
+        <PhoneApp other={s.data.enabled || !!s.data.email_enabled} />
       </>}</Async>
     </section>
   )

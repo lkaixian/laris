@@ -1,0 +1,81 @@
+# The whole life of a LARIS Enterprise install through enterprise/laris.ps1, against a real Docker. Used by .github/workflows/enterprise.yml only:
+# it installs into the current folder and DELETES the LARIS containers and database of that Docker at the end.
+#   <shell> -File tests/enterprise_lifecycle.ps1 -Release <laris-2026.0.0.BETA.tar.gz> -PublicKey <key> -Licence <file> [-Quick]     -Quick leaves out the second rebuild
+param([string]$Release, [string]$PublicKey, [string]$Licence, [switch]$Quick)
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'only for a throwaway CI machine: it deletes the LARIS database' }
+$Shell = (Get-Process -Id $PID).Path; $Api = 'http://127.0.0.1:5000'; $Pw = 'a-Long-unusual-passphrase-42'
+function Laris { Write-Host "--- laris.ps1 $args" -ForegroundColor Cyan; & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 @args | Out-Host; $script:Code = $LASTEXITCODE }
+function Good { Laris @args; if ($Code) { throw "failed: laris.ps1 $args" } }
+function Refused { Laris @args; if (-not $Code) { throw "was accepted: laris.ps1 $args" } }
+function Must([string]$what, $ok) { if (-not $ok) { throw "WRONG: $what" }; Write-Host "ok  $what" -ForegroundColor Green }
+function Call([string]$path, $body, [string]$token) {
+    $h = @{}; if ($token) { $h.Authorization = "Bearer $token" }
+    Invoke-RestMethod "$Api$path" -Method Post -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress $body))) -Headers $h -TimeoutSec 60
+}
+function SignIn([string]$user, [string]$pw) { try { (Call '/api/login' @{ username = $user; password = $pw }).token } catch { '' } }
+function Ver { (Get-Content VERSION -TotalCount 1).Trim() }
+
+$shop = "Kedai $([char]0x660E) & Sons"
+$env:LARIS_BUSINESS = $shop; $env:LARIS_OWNER_NAME = "Aminah O'Neil"; $env:LARIS_OWNER_PASSWORD = $Pw
+Good install -Yes -NoTls -Offline -PublicKey $PublicKey -OwnerUser ciowner -OwnerEmail owner@ci.example.test
+$env:LARIS_BUSINESS = $env:LARIS_OWNER_NAME = $env:LARIS_OWNER_PASSWORD = $null
+Refused install -Yes -NoTls -Offline -PublicKey $PublicKey -OwnerEmail owner@ci.example.test
+$t = SignIn 'ciowner' $Pw
+Must 'the owner can sign in' $t
+$l = Call '/api/license' @{ key = (Get-Content $Licence -TotalCount 1).Trim() } $t
+Must 'the Enterprise key is active' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
+$name = & docker exec laris-db-1 psql -U laris -d laris -Atc "select encode(convert_to(coalesce(display_name, name), 'UTF8'), 'hex') from tenants"
+Must 'the business name arrived in its own alphabet' ("$name".Trim() -eq -join ([Text.Encoding]::UTF8.GetBytes($shop) | ForEach-Object { $_.ToString('x2') }))
+
+Good status
+$seen = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 doctor
+$seen | Out-Host
+Must 'doctor passes and its findings from inside LARIS arrive' ($LASTEXITCODE -eq 0 -and ($seen -match '^\[PASS\] business separation'))
+Good doctor -Bundle
+$secret = [regex]::Match((Get-Content .env -Raw), "(?m)^SECRET_KEY='(.+)'").Groups[1].Value
+Must 'the support files hold no secret' ((Get-ChildItem laris-diagnostics-*.zip) -and -not (Select-String -Path laris-diagnostics-*-log.txt -SimpleMatch $secret))
+Good config set LOG_LEVEL DEBUG
+Must 'a setting is saved' ((Get-Content .env) -contains "LOG_LEVEL='DEBUG'")
+Good config unset LOG_LEVEL
+
+$env:LARIS_USER = "Aminah O'Neil"; $env:LARIS_SIGNIN = 'boss'; $env:LARIS_NEW_PASSWORD = "$Pw-new"
+Good reset-owner
+$env:LARIS_USER = $env:LARIS_SIGNIN = $env:LARIS_NEW_PASSWORD = $null
+Must 'the new password works and the old one does not' ((SignIn 'boss' "$Pw-new") -and -not (SignIn 'ciowner' $Pw))
+
+# a backup, a change, and the backup put back
+Good backup
+if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }  # on Linux the dumps belong to the container's root
+$dump = (Get-ChildItem backups/laris-*.sql.gz | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+[void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'changed' where username = 'boss'")
+Must 'the change is there' (SignIn 'changed' "$Pw-new")
+Refused restore $dump -Yes
+Good restore $dump -Yes -ConfirmWord restore
+Must 'the backup is back' ((SignIn 'boss' "$Pw-new") -and -not (SignIn 'changed' "$Pw-new"))
+
+# updates
+$bad = Join-Path (Split-Path $Release) 'bad.tar.gz'
+Copy-Item $Release $bad; Copy-Item "$Release.sig" "$bad.sig"; [IO.File]::AppendAllText($bad, 'x')
+$seen = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 update $bad -Yes
+$seen | Out-Host
+Must 'a changed file is refused because of its signature' ($LASTEXITCODE -ne 0 -and "$seen" -match 'REFUSED: the file does not match' -and (Ver) -eq '2026.0.0.ALPHA')
+Good update $Release -Yes
+Must 'the update is installed' ((Ver) -eq '2026.0.0.BETA' -and (SignIn 'boss' "$Pw-new"))
+Refused update $Release -Yes
+[void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'after' where username = 'boss'")
+if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }
+Good rollback -Yes -WithData
+Must 'back on the old version with the old data' ((Ver) -eq '2026.0.0.ALPHA' -and (SignIn 'boss' "$Pw-new"))
+if (-not $Quick) { Good security -Yes; Must 'LARIS runs after the security update' (SignIn 'boss' "$Pw-new") }
+
+# removing
+Refused uninstall -Yes
+Good uninstall -Yes -KeepData -ConfirmWord uninstall
+Must 'nothing runs, the data is kept' (-not (& docker ps -q --filter name=laris) -and ((& docker volume ls -q) -contains 'laris_db'))
+Good start
+Must 'Start brings everything back' (SignIn 'boss' "$Pw-new")
+Good uninstall -Yes -ConfirmWord uninstall
+$last = Get-ChildItem $HOME -Directory -Filter 'laris-final-backup-*' | Select-Object -First 1
+Must 'the database is gone and the last backup is there' (-not ((& docker volume ls -q) -contains 'laris_db') -and (Get-Item (Join-Path $last.FullName 'laris.sql.gz')).Length -gt 1000 -and -not (Test-Path .env))
+Write-Host 'ALL GOOD' -ForegroundColor Green

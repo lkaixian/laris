@@ -89,6 +89,12 @@ def verification_mail(code: str) -> tuple[str, str, str]:
                       "You got this email because someone signed up to LARIS with this address.")
 
 
+def login_code_mail(code: str) -> tuple[str, str, str]:
+    return _code_mail("Your LARIS sign-in code", "Your sign-in code", "sign-in code", code,
+                      ("to finish signing in", "If this was not you, someone knows your password: change it now."),
+                      "You got this email because someone entered your password to sign in to LARIS.")
+
+
 def reset_mail(code: str) -> tuple[str, str, str]:
     return _code_mail("Your LARIS password reset code", "Reset your password", "password reset code", code,
                       ("to choose a new password", "If you did not ask for it, ignore this email. Your password has not changed."),

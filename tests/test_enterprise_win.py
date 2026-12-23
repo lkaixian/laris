@@ -1,0 +1,147 @@
+"""LARIS Enterprise for Windows (enterprise/win.py, win_backup.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
+import gzip
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+ENT = Path(__file__).resolve().parent.parent / "enterprise"
+sys.path.insert(0, str(ENT))
+import win  # noqa: E402
+import win_backup as wb  # noqa: E402
+
+windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    for n, v in {"HOME": "", "ENV": ".env", "DONE": ".installed", "CURRENT": "current", "PREVIOUS": "previous", "DATA": "pgdata", "BACKUPS": "backups", "CONFIG": "backup-config", "LOGS": "logs", "RUN": "run"}.items():
+        monkeypatch.setattr(win, n, tmp_path / v if v else tmp_path)
+    return tmp_path
+
+
+@windows
+def test_settings_are_private_and_survive_a_change(home):
+    win.save({"A_KEY": "x$y \"z\" #1", "B": "2"})
+    win.save({"A_KEY": "new=1", "C": "明", "B": None})
+    assert win.settings() == {"A_KEY": "new=1", "C": "明"}
+    assert win.ENV.read_text(encoding="utf-8") == "A_KEY='new=1'\nC='明'\n"
+    who = subprocess.run(["icacls", str(win.ENV)], capture_output=True, text=True).stdout
+    assert "(I)" not in who and "BUILTIN\\Users" not in who and "Everyone" not in who, who
+    for k, v in (("B", "a'b"), ("B", "a\nC='3'"), ("b", "1")):
+        with pytest.raises(wb.Problem):
+            win.save({k: v})
+
+
+def test_versions_compare_as_numbers():
+    assert win.newer("2.0.10", "2.0.9") and win.newer("2.1", "2.0.9") and not win.newer("2.0", "2.0.0") and not win.newer("1.9.9", "2.0.0")
+    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA"]
+    assert all(win.newer(b, a) and not win.newer(a, b) and not win.newer(a, a) and win.VERSION.fullmatch(b) for a, b in zip(line, line[1:]))
+    assert not any(win.VERSION.fullmatch(v) for v in ("2026.0.0.alpha", "2026.0.0.ALPHA/..", "2026.0.0.X", "ALPHA", "2026"))
+
+
+def test_only_a_version_that_is_still_there_can_be_gone_back_to(home):
+    win.PREVIOUS.write_text(json.dumps({"version": "2.0.0", "dump": "x"}))
+    assert win.previous() == {}
+    (home / "versions" / "2.0.0").mkdir(parents=True)
+    assert win.previous()["version"] == "2.0.0"
+
+
+@pytest.mark.parametrize("word", ["restore", "uninstall"])
+def test_what_destroys_data_needs_its_word(home, word, monkeypatch, capsys):
+    win.ENV.write_text("A='1'\n")
+    monkeypatch.setattr(sys, "stdin", None)
+    f = home / "d.sql.gz"
+    f.write_bytes(gzip.compress(b"select 1;\n"))
+    assert win.main([word, *([str(f)] if word == "restore" else [])]) == 1
+    assert f"needs --confirm {word}" in capsys.readouterr().out and win.ENV.exists()
+    with open(os.devnull) as nul:  # a script with no input: a plain sentence, not a traceback
+        monkeypatch.setattr(sys, "stdin", nul)
+        assert win.main([word, *([str(f)] if word == "restore" else [])]) == 1
+    assert f"needs --confirm {word}" in capsys.readouterr().out and win.ENV.exists()
+
+
+@windows
+def test_a_second_copy_does_not_start(home):
+    a = win._lock()
+    assert a and win._lock() is None and win.running()
+    a.close()
+    assert not win.running()
+
+
+def test_a_part_that_ends_is_started_again(home, monkeypatch):
+    monkeypatch.setattr(win, "live", lambda: home)
+    p = win.Part("app", lambda: [sys.executable, "-c", "print('hello')"], lambda: None)
+    p.keep()
+    first = p.p
+    first.wait(20)
+    p.keep()
+    assert p.p is first and p.next > 0  # not at once: it waits a second first
+    p.next = 1.0
+    p.keep()
+    assert p.p is not first
+    p.p.wait(20)
+
+
+def test_encryption_is_the_one_openssl_uses(tmp_path):
+    key, src = tmp_path / "k", tmp_path / "a"
+    key.write_text("some words\n")
+    for size in 0, 15, 16, (1 << 20) + 5:
+        src.write_bytes(b"x" * size)
+        wb.encrypt(src, tmp_path / "b", key)
+        wb.decrypt(tmp_path / "b", tmp_path / "c", key)
+        assert (tmp_path / "c").read_bytes() == src.read_bytes()
+    exe = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
+    if Path(exe).exists():
+        subprocess.run([exe, "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", f"file:{key}", "-in", str(tmp_path / "b"), "-out", str(tmp_path / "d")], check=True)
+        assert (tmp_path / "d").read_bytes() == src.read_bytes()
+    key.write_text("other words")
+    with pytest.raises(wb.Problem):
+        wb.decrypt(tmp_path / "b", tmp_path / "c", key)
+
+
+def test_a_backup_with_foreign_commands_or_damage_is_not_loaded(tmp_path):
+    f = tmp_path / "d.sql.gz"
+    good = b"\\restrict abc123\nCREATE TABLE a (b text);\nCOPY public.a (b) FROM stdin;\n\\\\! not a command, a row\ncopied from program x\n\\.\nSELECT 1;\n\\unrestrict abc123\n"
+    f.write_bytes(gzip.compress(good))
+    wb.check_dump(f)
+    for bad in b"\\! calc\n", b"COPY a TO PROGRAM 'calc';\n", b"select pg_read_file('x');\n":
+        f.write_bytes(gzip.compress(good + bad))
+        with pytest.raises(wb.Problem, match="not part of a LARIS backup"):
+            wb.check_dump(f)
+    for broken in gzip.compress(good)[:-12], b"not gzip", gzip.compress(b""):
+        f.write_bytes(broken)
+        with pytest.raises(wb.Problem):
+            wb.check_dump(f)
+
+
+def test_old_backups_go_but_never_the_newest_seven():
+    now = datetime(2026, 12, 23)
+    old = [f"laris-202601{d:02}-010203.sql.gz" for d in range(1, 11)]
+    assert wb.prune(old + ["laris-before-restore-20260101-010203.sql.gz", "x"], 90, wb.LOCAL_NAME, now) == old[:3]
+    assert wb.prune(old + ["laris-20270101-010203.sql.gz"], 90, wb.LOCAL_NAME, now) == []  # a clock that was wrong once: touch nothing
+
+
+def test_a_failed_backup_is_written_down_for_the_health_check(tmp_path, monkeypatch):
+    from src import backup_state
+    b = wb.Backups(None, tmp_path, tmp_path, "offsite:b/laris", tmp_path / "no.exe")
+
+    def fake(pg, out):
+        out.write_bytes(b"x" * 2000)
+        return out
+    monkeypatch.setattr(wb, "dump", fake)
+    with pytest.raises(wb.Problem, match="no backup key"):
+        b.run()
+    m = json.loads((tmp_path / ".last-run.json").read_text())
+    assert m["ok"] is False and m["local_ok"] and m["step"] == "encrypt"
+    assert backup_state.assess(str(tmp_path))["code"] == "backup_failed"
+    b.remote = ""
+    b.run()
+    assert backup_state.assess(str(tmp_path))["code"] == "backup_offsite_off" and not b.due()
+
+

@@ -1,6 +1,6 @@
 # LARIS desktop (Windows and Linux, beta)
 
-A native client (Rust, egui, no web view) for the LARIS REST API. Windows and Linux, x86_64 only (no ARM). English and Malay.
+A native client (Rust, egui, no web view) for the LARIS REST API. Windows and Linux, x86_64 only (no ARM). English, Malay and Chinese (simplified); Tamil is on the web app only, because this app's text engine cannot shape it.
 
 ## Run
 
@@ -24,6 +24,10 @@ Shortcuts: `Ctrl+K` find a screen, `Ctrl+Shift+P` commands, `Ctrl+B` show or hid
 - Supplier pictures: **Add picture** on a supplier. The picture is cut to a small square before it is sent.
 - System status: each service and problem in words, with **Check now**.
 
+## What changed
+
+See [CHANGELOG.md](CHANGELOG.md). The app shows the same list under Settings, this computer, What's new, in English, Malay and Chinese; the release page on GitHub uses it too.
+
 ## Staying signed in
 
 With "Keep me signed in" ticked, the next start goes straight in. Only the session token is kept, never the password, in `signin.bin` beside `prefs.txt` (encrypted for your Windows user; on Linux readable only by you). The server ends a session 12 hours after sign-in (`SESSION_HOURS`), after which the password is asked again. Signing out or uninstalling removes it.
@@ -34,7 +38,7 @@ Run `LARIS-Setup.exe` (or any copy of the program with "setup" in its name): it 
 
 ## Linux
 
-Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It needs a desktop with X11 or Wayland, GTK 3 (for the open and save dialogs) and OpenSSL 3 (on Debian and Ubuntu: `sudo apt install libgtk-3-0 libssl3`). To show Chinese and Tamil customer names, install Noto fonts (`fonts-noto-cjk`).
+Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It needs a desktop with X11 or Wayland, GTK 3 (for the open and save dialogs) and OpenSSL 3 (on Debian and Ubuntu: `sudo apt install libgtk-3-0 libssl3`). Chinese is built in. To show Tamil customer names, install a Noto Tamil font (`fonts-noto-core`).
 
 ## Build and release
 
@@ -44,7 +48,7 @@ Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-re
 
 On Windows it needs Rust and the Microsoft C++ build tools; run cargo from PowerShell, because in Git Bash Git's `link.exe` hides the MSVC one. On Linux, install `pkg-config libssl-dev libgtk-3-dev libxkbcommon-dev libwayland-dev` first.
 
-The `desktop` GitHub Actions workflow tests and builds on every change and uploads the Windows exe and zip and the Linux tar.gz. Pushing a tag `desktop-v<version in Cargo.toml>` also publishes them as a GitHub pre-release.
+The `desktop` GitHub Actions workflow tests and builds on every change and uploads the Windows exe and zip and the Linux tar.gz. The version people see is `VERSION` in `src/main.rs` (2026.3.BETA); `Cargo.toml` holds the same one in the form programs compare (2026.3.0-beta), and a test keeps them together. Pushing a tag `desktop-v<version in Cargo.toml>` also publishes them as a GitHub pre-release.
 
 ## How it is put together
 
@@ -58,7 +62,7 @@ The `desktop` GitHub Actions workflow tests and builds on every change and uploa
 - Viewing photos, QR images (the DuitNow payload is shown as text)
 - Document layout editor, price rules and customer price list editing (shown read only), catalog price tiers, approval amount levels, revising quote lines and quote options
 - Creating supplier contracts, the supplier buy-compare helper, price list import, setup wizard, tour, in-app help
-- Chinese and Tamil
+- Tamil
 
 ## Look at the screens
 

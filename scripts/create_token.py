@@ -2,7 +2,7 @@
   python scripts/create_token.py list
   python scripts/create_token.py issue <user name or id> [--days N]     # token expires after N days (default 90)
   python scripts/create_token.py revoke <user name or id>               # kills the token and every session
-  python scripts/create_token.py account <user name or id> <username> [--reactivate] [--tenant <id>]   # first sign-in account (asks for the password)
+  python scripts/create_token.py account <user name or id> <username> [--reactivate] [--tenant <id>]   # first sign-in account (asks for the password, or takes LARIS_NEW_PASSWORD)
 With several tenants, `account` needs --tenant and refuses a user from another one.
 Needs DATABASE_URL. Then call the API with `Authorization: Bearer <token>`; role and tenant come from the user row."""
 import getpass
@@ -56,8 +56,9 @@ def main(a):
                 sys.exit("several tenants exist: pass --tenant <id> naming this user's tenant; nothing changed.")
             if not u["active"] and not reactivate:
                 sys.exit(f"{u['name']} is deactivated; nothing changed. Run again with --reactivate to turn the account back on.")
-            pw = getpass.getpass("Password (10+ characters): ")
-            if len(pw) < auth.MIN_PASSWORD or pw != getpass.getpass("Again: "):
+            given = os.environ.get("LARIS_NEW_PASSWORD")  # the Windows window has no terminal to ask on
+            pw = given or getpass.getpass("Password (10+ characters): ")
+            if len(pw) < auth.MIN_PASSWORD or pw != (given or getpass.getpass("Again: ")):
                 sys.exit("too short or not the same")
             if why := auth.weak_password(pw, a[2]):
                 sys.exit(why)

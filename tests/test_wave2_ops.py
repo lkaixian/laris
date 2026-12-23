@@ -279,6 +279,8 @@ def test_download_page_lists_only_github_release_files(env):
         {"name": "laris-desktop-linux-x86_64.tar.gz", "size": 5242880, "browser_download_url": "https://github.com/lkaixian/laris/releases/download/x/a.tar.gz"},
         {"name": "evil.exe", "size": 1, "browser_download_url": "https://evil.example/evil.exe"}]}])
     assert "0.1.0-beta.2 (beta)" in html and "a.tar.gz" in html and "5.0 MB" in html and "evil" not in html
+    assert "Latest: 2026.3.BETA</h2>" in d.render([{"tag_name": "desktop-v2026.3.0-beta", "prerelease": True}])
+    assert [d.named(v) for v in ("0.2.1", "2026.3.0", "2026.3.1-beta")] == ["0.2.1", "2026.3", "2026.3.1.BETA"]
     assert env.c.get("/download").status_code == 200
 
 

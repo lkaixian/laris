@@ -197,6 +197,7 @@
               <Button x:Name="BtnDoctor" Style="{StaticResource Main}" Content="_Check now"/>
               <Button x:Name="BtnBundle" Content="Make files for _support"/>
               <Button x:Name="BtnLogs" Content="Show recent _log"/>
+              <Button x:Name="BtnGuides" Content="Open the _guides" ToolTip="The LARIS support pages, in your browser"/>
             </WrapPanel>
             <StackPanel x:Name="HealthList" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
           </StackPanel>

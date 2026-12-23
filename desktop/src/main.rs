@@ -205,6 +205,9 @@ fn feedback_url() -> String {
     format!("{REPO}/issues/new?title={}&body={}", api::encode("[desktop beta] "), api::encode(&body))
 }
 
+/// The Support centre on our website, not on the chosen server: it must open when that one is down, or too old to have the page.
+const GUIDES: &str = "https://laris.larmkx.com/#/support/desktop";
+
 fn open(ctx: &egui::Context, url: impl Into<String>) {
     ctx.open_url(egui::OpenUrl::new_tab(url.into()));
 }
@@ -538,6 +541,7 @@ enum Cmd {
     /// Language, look, accounts and updates of this computer.
     Device,
     Feedback,
+    Guides,
 }
 
 enum Entry {
@@ -653,6 +657,7 @@ impl Session {
         v.push((c(("View: zoom out", "Lihat: zum keluar")), Entry::Do(Cmd::Zoom(-1))));
         v.push((c(("View: reset zoom", "Lihat: set semula zum")), Entry::Do(Cmd::Zoom(0))));
         v.push((c(("Language: English / Bahasa Melayu", "Bahasa: English / Bahasa Melayu")), Entry::Do(Cmd::Language)));
+        v.push((c(("Help and guides", "Bantuan dan panduan")), Entry::Do(Cmd::Guides)));
         v.push((c(("Send feedback", "Hantar maklum balas")), Entry::Do(Cmd::Feedback)));
         v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
         v.push((c(("About LARIS desktop", "Perihal LARIS desktop")), Entry::Do(Cmd::About)));
@@ -1633,6 +1638,10 @@ impl App {
                 self.settings = Some(settings::Tab::General);
                 return;
             }
+            Cmd::Guides => {
+                open(ctx, GUIDES);
+                return;
+            }
             Cmd::Feedback => {
                 open(ctx, feedback_url());
                 return;
@@ -2056,6 +2065,9 @@ impl App {
                     egui::CollapsingHeader::new(t(("Advanced: server address", "Lanjutan: alamat pelayan"))).id_salt("server").show(ui, |ui| {
                         field(ui, t(("Server", "Pelayan")), &mut self.server, false);
                     });
+                    if ui.link(t(("Help and guides", "Bantuan dan panduan"))).clicked() {
+                        open(&ctx, GUIDES);
+                    }
                 });
                 let mut keep = !l.forget_me;
                 if ui.checkbox(&mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {

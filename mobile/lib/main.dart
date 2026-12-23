@@ -138,6 +138,8 @@ class _PairPageState extends State<PairPage> {
           if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error, style: TextStyle(color: t.colorScheme.error), semanticsLabel: _error)),
           const SizedBox(height: 20),
           FilledButton(onPressed: _busy ? null : _pair, child: Padding(padding: const EdgeInsets.all(8), child: Text(_busy ? tr('Pairing...', 'Memasangkan...') : tr('Pair this phone', 'Pasangkan telefon ini')))),
+          const SizedBox(height: 20),
+          SelectableText(tr('Help: open $defaultServer/#/support/android in a browser.', 'Bantuan: buka $defaultServer/#/support/android dalam pelayar.'), style: t.textTheme.bodySmall),
         ]),
       ),
     );

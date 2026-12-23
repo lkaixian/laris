@@ -96,6 +96,9 @@ impl App {
                         ui.weak(t(("After this long without the mouse or keyboard the screen hides until the password is typed again. You stay signed in.", "Selepas tempoh ini tanpa tetikus atau papan kekunci, skrin disembunyikan sehingga kata laluan ditaip semula. Anda kekal log masuk.")));
                         section(ui, t(("Help", "Bantuan")));
                         ui.horizontal(|ui| {
+                            if ui.button(t(("Help and guides", "Bantuan dan panduan"))).clicked() {
+                                crate::open(ui.ctx(), crate::GUIDES);
+                            }
                             if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
                                 open(&ctx, feedback_url());
                             }

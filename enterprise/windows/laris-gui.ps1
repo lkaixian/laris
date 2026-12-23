@@ -357,6 +357,8 @@ $Ui.BtnStart.Add_Click({ Start-Action 'Starting LARIS' @('start') })
 $Ui.BtnRestart.Add_Click({ Start-Action 'Restarting LARIS' @('restart') })
 $Ui.BtnStop.Add_Click({ if (Ask-YesNo 'Stop LARIS? Nobody can use it until you press Start. Your data is kept.') { Start-Action 'Stopping LARIS' @('stop') } })
 $Ui.BtnDoctor.Add_Click({ $Ui.HealthList.Children.Clear(); Show-Log $false; Start-Job2 'Health check' @('doctor') @{} { param($j) Show-Health $j; if ($Ui.HealthList.Children.Count) { Show-If $Ui.JobPanel $false } } })
+# our website, not this LARIS: the guides are wanted most when this one does not run
+$Ui.BtnGuides.Add_Click({ Start-Process 'https://laris.larmkx.com/#/support/enterprise' })
 $Ui.BtnBundle.Add_Click({
     Show-Log $false
     Start-Job2 'Making files for support' @('doctor', '--bundle') @{} {

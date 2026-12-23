@@ -401,11 +401,144 @@ pub fn columns(rows: &[Value], cols: &str) -> Vec<String> {
     out
 }
 
+/// What a record is most often opened for. The first of these that is offered becomes the main button, the second stays beside it.
+const LEAD: &[&str] = &[
+    "Approve quote", "Record customer accepted", "Send to customer", "Create job", "Mark parsed", "Mark reviewed", "Approve supplier quote", "Add prices to cost book",
+    "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
+];
+/// Takes something away: at the end of the list, in red.
+const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
+
+fn takes_away(a: &Action) -> bool {
+    a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w))
+}
+
+/// The buttons of a record in four parts: up to two in sight, files to save, the rest, and what takes something away.
+pub fn arrange(offered: Vec<&'static Action>) -> [Vec<&'static Action>; 4] {
+    let (files, rest): (Vec<&'static Action>, Vec<&'static Action>) = offered.into_iter().partition(|a| a.method == "FILE");
+    let (danger, mut rest): (Vec<&'static Action>, Vec<&'static Action>) = rest.into_iter().partition(|a| takes_away(a));
+    rest.sort_by_key(|a| LEAD.iter().position(|l| *l == a.label.0).unwrap_or(LEAD.len()));
+    let more = rest.split_off(rest.len().min(2));
+    [rest, files, more, danger]
+}
+
+/// One or two buttons in sight, the others under "Download" and "More". `filled`: the first is the main button of the page.
+pub fn action_bar(ui: &mut egui::Ui, offered: Vec<&'static Action>, filled: bool, ready: impl Fn(&Action) -> bool) -> Option<&'static Action> {
+    let mut hit = None;
+    let [main, files, more, danger] = arrange(offered);
+    let red = |a: &Action| egui::RichText::new(t(a.label)).color(crate::style::shade(crate::style::RED));
+    ui.horizontal_wrapped(|ui| {
+        for (i, a) in main.iter().enumerate() {
+            let button = if filled && i == 0 { crate::style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
+            if ui.add_enabled(ready(a), button).clicked() {
+                hit = Some(*a);
+            }
+        }
+        if !files.is_empty() {
+            crate::style::menu(ui, t(("Download", "Muat turun")), |ui| {
+                for a in &files {
+                    if ui.button(t(a.label)).clicked() {
+                        hit = Some(*a);
+                    }
+                }
+            });
+        }
+        // a menu of one would only hide it
+        if more.len() + danger.len() == 1 {
+            for a in more.iter().chain(&danger) {
+                let text = if takes_away(a) { red(a) } else { egui::RichText::new(t(a.label)) };
+                if ui.add_enabled(ready(a), egui::Button::new(text)).clicked() {
+                    hit = Some(*a);
+                }
+            }
+        } else if !more.is_empty() || !danger.is_empty() {
+            crate::style::menu(ui, t(("More", "Lagi")), |ui| {
+                for a in &more {
+                    if ui.add_enabled(ready(a), egui::Button::new(t(a.label))).clicked() {
+                        hit = Some(*a);
+                    }
+                }
+                if !more.is_empty() && !danger.is_empty() {
+                    ui.separator();
+                }
+                for a in &danger {
+                    if ui.add_enabled(ready(a), egui::Button::new(red(a))).clicked() {
+                        hit = Some(*a);
+                    }
+                }
+            });
+        }
+    });
+    hit
+}
+
+/// The plain facts of a record, in the order of `first`. A fact the person may change opens its form: returns its name.
+pub fn facts(ui: &mut egui::Ui, v: &Value, first: &[&str], editable: &[&str], skip: &[&str]) -> Option<String> {
+    let o = v.as_object()?;
+    let known = |k: &str| editable.contains(&k);
+    // an empty fact is only worth a line when it can be filled in
+    let mut keys: Vec<&String> = o.iter().filter(|(k, v)| !hidden(k) && !nested(v) && !skip.contains(&k.as_str()) && (known(k) || !matches!(show(k, v).as_str(), "-"))).map(|(k, _)| k).collect();
+    keys.sort_by_key(|k| first.iter().position(|f| f == k).unwrap_or(first.len()));
+    if keys.is_empty() {
+        return None;
+    }
+    let mut hit = None;
+    crate::style::card(ui, |ui| {
+        ui.set_width(ui.available_width().min(760.0));
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let name_width = (ui.available_width() * 0.36).min(180.0);
+        for k in keys {
+            let (v, weak, ink) = (&o[k], ui.visuals().weak_text_color(), ui.visuals().text_color());
+            let empty = show(k, v) == "-";
+            let text = if empty { t(("Add", "Tambah")).to_string() } else { show(k, v) };
+            let color = if empty { crate::style::accent() } else { ink };
+            let name = ui.painter().layout(label(k), crate::style::regular(14.0), weak, name_width - 12.0);
+            let body = ui.painter().layout(text, crate::style::regular(14.5), color, (ui.available_width() - name_width - 60.0).max(60.0));
+            let height = name.size().y.max(body.size().y) + 14.0;
+            let sense = if known(k) { egui::Sense::click() } else { egui::Sense::hover() };
+            let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), sense);
+            let said = format!("{}: {}", label(k), show(k, v));
+            if known(k) {
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {said}", t(("Edit", "Edit")))));
+                if r.hovered() || r.has_focus() {
+                    ui.painter().rect_filled(rect.expand2(egui::vec2(6.0, 0.0)), 8.0, ui.visuals().faint_bg_color);
+                    ui.painter().text(rect.right_center(), egui::Align2::RIGHT_CENTER, t(("Edit", "Edit")), crate::style::bold(13.0), crate::style::accent());
+                }
+            } else {
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+            }
+            ui.painter().galley(rect.left_top() + egui::vec2(0.0, 7.0), name, weak);
+            ui.painter().galley(rect.left_top() + egui::vec2(name_width, 7.0), body, color);
+            if known(k) && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                hit = Some(k.clone());
+            }
+        }
+    });
+    hit
+}
+
+/// The lists and groups inside a record, each under its own name.
+pub fn nested_parts(ui: &mut egui::Ui, id: &str, v: &Value) {
+    for (k, v) in v.as_object().into_iter().flatten().filter(|(k, v)| !hidden(k) && nested(v)) {
+        ui.add_space(12.0);
+        crate::style::section(ui, &label(k));
+        value(ui, &format!("{id}.{k}"), v);
+    }
+}
+
 /// A button was pressed on a row.
 pub struct Click {
     pub action: &'static Action,
     pub row: Value,
     pub parent: Value,
+    /// The field to put the cursor in.
+    pub focus: Option<String>,
+}
+
+impl Click {
+    pub fn new(action: &'static Action, row: Value) -> Self {
+        Click { action, row, parent: Value::Null, focus: None }
+    }
 }
 
 /// Rows with their cells and any row buttons. Returns the index of a row the person picked.
@@ -437,11 +570,20 @@ pub fn table(
     crate::style::card(ui, |ui| {
         egui::ScrollArea::horizontal().id_salt((id, "h")).show(ui, |ui| {
             // the first column is the widest; many columns scroll sideways instead of squeezing
-            let room = 116.0 * actions.len() as f32;
+            let room = if actions.is_empty() { 0.0 } else { 116.0 };
             // wider columns for longer text; many columns scroll sideways instead of squeezing
             let weight: Vec<f32> = cols.iter().map(|c| shown.iter().take(40).map(|&i| show(c, &rows[i][c.as_str()]).chars().count()).max().unwrap_or(0).clamp(9, 44) as f32).collect();
             let free = (ui.available_width() - room - 16.0).max(0.0);
             let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 { 170.0 } else { 112.0 })).collect();
+            // beside an open record the list keeps only the columns that fit; the record shows the rest
+            let mut fits = cols.len();
+            while selected.is_some() && fits > 1 && widths[..fits].iter().sum::<f32>() + room + 16.0 > ui.available_width() + 1.0 {
+                fits -= 1;
+            }
+            let (cols, mut widths) = (&cols[..fits], widths[..fits].to_vec());
+            if fits < weight.len() {
+                widths[0] += (free - widths.iter().sum::<f32>()).max(0.0);
+            }
             let total = widths.iter().sum::<f32>() + room + 16.0;
             let weak = ui.visuals().weak_text_color();
             let ink = ui.visuals().text_color();
@@ -504,13 +646,25 @@ pub fn table(
                 if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     picked = Some(i);
                 }
-                let mut left = x;
-                for a in actions.iter().filter(|a| offered(a, me, row, parent)) {
-                    let at = egui::Rect::from_min_size(egui::pos2(left, y - 24.0), egui::vec2(108.0, 48.0));
-                    if ui.put(at, egui::Button::new(t(a.label)).wrap()).clicked() {
-                        clicks.push(Click { action: a, row: row.clone(), parent: parent.clone() });
-                    }
-                    left += 116.0;
+                let mine: Vec<&'static Action> = actions.iter().filter(|a| offered(a, me, row, parent)).collect();
+                let at = egui::Rect::from_min_size(egui::pos2(x, y - 18.0), egui::vec2(108.0, 36.0));
+                let mut hit = None;
+                if let [a] = mine[..] {
+                    hit = ui.put(at, egui::Button::new(t(a.label)).truncate()).clicked().then_some(a);
+                } else if !mine.is_empty() {
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(at).id_salt(("row", i)), |ui| {
+                        crate::style::menu(ui, t(("Actions", "Tindakan")), |ui| {
+                            for a in &mine {
+                                let text = egui::RichText::new(t(a.label));
+                                if ui.button(if takes_away(a) { text.color(crate::style::shade(crate::style::RED)) } else { text }).clicked() {
+                                    hit = Some(*a);
+                                }
+                            }
+                        });
+                    });
+                }
+                if let Some(action) = hit {
+                    clicks.push(Click { action, row: row.clone(), parent: parent.clone(), focus: None });
                 }
             }
         });
@@ -730,6 +884,8 @@ pub struct Form {
     sources: Vec<Load<Value>>,
     submit: Load<Reply>,
     error: String,
+    /// The field to put the cursor in on the next frame.
+    focus: Option<String>,
     /// Nothing to ask: send at once.
     auto: bool,
 }
@@ -761,7 +917,7 @@ fn key_now() -> String {
 
 impl Form {
     pub fn open(ctx: &egui::Context, client: &Client, click: Click) -> Self {
-        let Click { action, row, parent } = click;
+        let Click { action, row, parent, focus } = click;
         let fields = parse_fields(action.fields);
         let values: Vec<String> = fields
             .iter()
@@ -793,6 +949,7 @@ impl Form {
             parent,
             submit: Load::default(),
             error: String::new(),
+            focus,
             auto,
         }
     }
@@ -1006,7 +1163,11 @@ impl Form {
                 if f.kind == "date" {
                     edit = edit.hint_text("YYYY-MM-DD");
                 }
-                ui.add(edit).labelled_by(shown);
+                let r = ui.add(edit).labelled_by(shown);
+                if self.focus.as_deref() == Some(f.key) {
+                    self.focus = None;
+                    r.request_focus();
+                }
             }
         }
     }
@@ -1028,6 +1189,20 @@ mod tests {
         assert_eq!(step_row(&rows, "", Some(&rows[0]), -1), Some(0));
         assert_eq!(step_row(&rows, "ali", Some(&rows[0]), 1), Some(2), "rows the filter hides are skipped");
         assert_eq!(step_row(&rows, "zzz", None, 1), None);
+    }
+
+    #[test]
+    fn a_record_shows_two_buttons_and_hides_what_takes_away_at_the_end() {
+        let all: Vec<&'static Action> = crate::screens::DOC_ACTIONS.iter().filter(|a| matches(a.when, &json!({"status": "draft", "direction": "out"}))).collect();
+        let n = all.len();
+        let [main, files, more, danger] = arrange(all);
+        let names = |v: &[&Action]| v.iter().map(|a| a.label.0).collect::<Vec<_>>();
+        assert_eq!(names(&main)[0], "Approve quote");
+        assert_eq!((main.len(), names(&danger)), (2, vec!["Cancel quote"]));
+        assert!(files.iter().all(|a| a.method == "FILE") && more.iter().all(|a| a.method != "FILE"));
+        assert_eq!(main.len() + files.len() + more.len() + danger.len(), n, "nothing is lost");
+        let labels: Vec<_> = crate::screens::all_actions().iter().map(|a| a.label.0).collect();
+        assert!(LEAD.iter().all(|l| labels.contains(l)), "a name in LEAD that no button has");
     }
 
     #[test]

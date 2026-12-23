@@ -902,7 +902,7 @@ impl Session {
             Some(Entry::Go(id)) => self.go(&ctx, id),
             Some(Entry::Act(id, action)) => {
                 self.go(&ctx, id);
-                self.form = Some(Form::open(&ctx, &self.client, Click { action, row: Value::Null, parent: Value::Null }));
+                self.form = Some(Form::open(&ctx, &self.client, Click::new(action, Value::Null)));
             }
             Some(Entry::Search(q)) => {
                 self.go(&ctx, "search");
@@ -1034,11 +1034,7 @@ impl Session {
                     egui::Button::new(t(a.label))
                 };
                 if ui.add_enabled(!a.edit || !object.is_null(), button).clicked() {
-                    events.push(Ev::Do(Click {
-                        action: a,
-                        row: object.clone(),
-                        parent: Value::Null,
-                    }));
+                    events.push(Ev::Do(Click::new(a, object.clone())));
                 }
             }
         };
@@ -1178,35 +1174,38 @@ impl Session {
         let s = self.page.screen;
         let merged = r.merged();
         let mut close = false;
-        let name = ["name", "label", "doc_no", "title", "customer", "email", "product_name"].iter().find_map(|k| merged[*k].as_str()).unwrap_or(t(s.title));
+        let title = ["name", "label", "doc_no", "title", "customer", "email", "product_name"].into_iter().find(|k| merged[*k].is_string());
+        let name = title.and_then(|k| merged[k].as_str()).unwrap_or(t(s.title));
         ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-            photo::avatar(ui.painter(), rect.center(), 22.0, name, merged["photo"].as_str());
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
+            photo::avatar(ui.painter(), rect.center(), 20.0, name, merged["photo"].as_str());
             ui.vertical(|ui| {
-                ui.set_width((ui.available_width() - 90.0).max(80.0));
+                ui.set_width((ui.available_width() - 50.0).max(80.0));
+                ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add(egui::Label::new(egui::RichText::new(name).font(style::bold(19.0))).wrap());
-                ui.weak(t(s.title));
+                match merged["status"].as_str() {
+                    Some(raw) => style::chip(ui, &view::show("status", &merged["status"]), style::status_hue(raw)),
+                    None => {
+                        ui.weak(t(s.title));
+                    }
+                }
             });
-            close = ui.button(t(("Close", "Tutup"))).clicked();
+            close = style::round_button(ui, style::Icon::Cross, t(("Close", "Tutup")));
         });
-        if let Some(id) = merged.get(s.doc).and_then(Value::as_str) {
+        ui.add_space(4.0);
+        let doc_id = merged.get(s.doc).and_then(Value::as_str);
+        if let Some(id) = doc_id {
             if ui.add(style::primary(t(("Open document", "Buka dokumen")))).clicked() {
                 events.push(Ev::OpenDoc(id.to_string()));
             }
         }
-        ui.horizontal_wrapped(|ui| {
-            for a in s.row.iter().filter(|a| view::offered(a, &self.me, &merged, &Value::Null)) {
-                // editing waits for the detail so that no field is saved from half the data
-                let ready = !a.edit || s.detail.is_empty() || r.detail.ok().is_some();
-                if ui.add_enabled(ready, egui::Button::new(t(a.label))).clicked() {
-                    events.push(Ev::Do(Click {
-                        action: a,
-                        row: merged.clone(),
-                        parent: Value::Null,
-                    }));
-                }
-            }
-        });
+        let offered: Vec<&'static screens::Action> = s.row.iter().filter(|a| view::offered(a, &self.me, &merged, &Value::Null)).collect();
+        // editing waits for the detail so that no field is saved from half the data
+        let loaded = s.detail.is_empty() || r.detail.ok().is_some();
+        let edit = offered.iter().copied().find(|a| a.edit && ["Edit", "Change"].contains(&a.label.0));
+        if let Some(a) = view::action_bar(ui, offered, doc_id.is_none(), |a| !a.edit || loaded) {
+            events.push(Ev::Do(Click::new(a, merged.clone())));
+        }
         // a server that keeps pictures sends the field, even when it is empty
         let mut new_photo = None;
         if s.id == "suppliers" && merged.get("photo").is_some() && s.row.iter().any(|a| a.path.ends_with("/profile") && view::offered(a, &self.me, &merged, &Value::Null)) {
@@ -1228,12 +1227,13 @@ impl Session {
             let (client, path) = (self.client.clone(), format!("/api/suppliers/{id}/profile"));
             self.saving_photo = Load::start(ui.ctx(), move || client.call("PUT", &path, api::Body::Json(json!({ "photo": photo }))).map(|r| r.json()));
         }
-        ui.separator();
+        ui.add_space(8.0);
         let mut shown = merged.clone();
         if let Some(o) = shown.as_object_mut() {
             s.subs.iter().filter(|x| x.get.is_empty()).for_each(|x| {
                 o.remove(x.rows);
             });
+            o.remove("status");
         }
         if r.detail.busy() {
             ui.spinner();
@@ -1241,7 +1241,13 @@ impl Session {
         if let Some(Err(e)) = &r.detail.val {
             view::error_line(ui, e);
         }
-        view::value(ui, "record", &shown);
+        // the facts in the order of the edit form; a click on one opens the form there
+        let fields: Vec<&str> = edit.filter(|_| loaded).map(|a| view::parse_fields(a.fields).iter().map(|f| f.key).collect()).unwrap_or_default();
+        let order: Vec<&str> = fields.iter().copied().chain(s.cols.split_whitespace()).collect();
+        if let (Some(key), Some(action)) = (view::facts(ui, &shown, &order, &fields, title.as_slice()), edit) {
+            events.push(Ev::Do(Click { focus: Some(key), ..Click::new(action, merged.clone()) }));
+        }
+        view::nested_parts(ui, "record", &shown);
         let mut clicks = Vec::new();
         r.subs.show(ui, &self.me, &merged, &mut clicks);
         events.extend(clicks.into_iter().map(Ev::Do));
@@ -1254,93 +1260,82 @@ impl Session {
     fn document(&mut self, ui: &mut egui::Ui, events: &mut Vec<Ev>) {
         let Some(d) = &self.doc else { return };
         let mut back = false;
-        ui.horizontal(|ui| back = ui.button(t(("< Back", "< Kembali"))).clicked());
+        ui.horizontal(|ui| back = ui.button(format!("< {}", t(self.page.screen.title))).clicked());
+        ui.add_space(4.0);
         view::loaded(ui, &d.detail, |ui, v| {
             let doc = &v["doc"];
-            let party = doc["party"]["name"].as_str().unwrap_or("-");
-            style::card(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(egui::vec2(52.0, 52.0), egui::Sense::hover());
-                    style::avatar(ui.painter(), rect.center(), 26.0, party);
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new(doc["doc_no"].as_str().unwrap_or("-")).font(style::bold(22.0)));
-                        ui.label(party);
+            let money = |ui: &mut egui::Ui, key: &str, v: &Value, big: bool| {
+                let text = egui::RichText::new(format!("{} {}", doc["currency"].as_str().unwrap_or(""), view::show(key, v))).font(if big { style::bold(18.0) } else { style::regular(14.5) });
+                ui.label(text);
+            };
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(doc["doc_no"].as_str().unwrap_or("-")).font(style::bold(24.0)));
+                        style::chip(ui, &view::show("status", &doc["status"]), style::status_hue(doc["status"].as_str().unwrap_or("")));
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.vertical(|ui| {
-                            ui.label(egui::RichText::new(format!("{} {}", doc["currency"].as_str().unwrap_or(""), view::show("total", &doc["total"]))).font(style::bold(24.0)));
-                            ui.horizontal(|ui| {
-                                let raw = doc["status"].as_str().unwrap_or("");
-                                style::chip(ui, &view::show("status", &doc["status"]), style::status_hue(raw));
-                                ui.weak(format!("{} {}", i18n::label("valid_until"), view::show("valid_until", &doc["valid_until"])));
-                            });
-                        });
-                    });
+                    let mut line = doc["party"]["name"].as_str().unwrap_or("-").to_string();
+                    if doc["valid_until"].is_string() {
+                        line += &format!("  \u{b7}  {} {}", i18n::label("valid_until"), view::show("valid_until", &doc["valid_until"]));
+                    }
+                    ui.weak(line);
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new(format!("{} {}", doc["currency"].as_str().unwrap_or(""), view::show("total", &doc["total"]))).font(style::bold(24.0)));
                 });
             });
+            ui.add_space(6.0);
+            let offered = DOC_ACTIONS.iter().filter(|a| view::offered(a, &self.me, doc, &Value::Null)).collect();
+            if let Some(a) = view::action_bar(ui, offered, true, |_| true) {
+                events.push(Ev::Do(Click::new(a, doc.clone())));
+            }
+            ui.add_space(4.0);
             if doc["flags"]["needs_review"] == true {
                 style::banner(ui, style::ORANGE, t(("Some lines still need a review.", "Ada baris yang masih perlu disemak.")));
             }
             if doc["flags"]["cost_is_stale"] == true {
                 style::banner(ui, style::ORANGE, t(("A supplier cost has changed since pricing.", "Kos pembekal telah berubah sejak penetapan harga.")));
             }
-            ui.horizontal_wrapped(|ui| {
-                for a in DOC_ACTIONS.iter().filter(|a| view::offered(a, &self.me, doc, &Value::Null)) {
-                    let button = if a.label.0.starts_with("Approve") { style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
-                    if ui.add(button).clicked() {
-                        events.push(Ev::Do(Click {
-                            action: a,
-                            row: doc.clone(),
-                            parent: Value::Null,
-                        }));
-                    }
-                }
-            });
-            ui.separator();
             let mut clicks = Vec::new();
             if let Some(lines) = v["lines"].as_array() {
-                view::table(
-                    ui,
-                    "lines",
-                    lines,
-                    "line_no description qty uom unit_price discount_pct tax_rate needs_review review_reason",
-                    "",
-                    None,
-                    LINE_ACTIONS,
-                    &self.me,
-                    doc,
-                    &mut clicks,
-                );
+                view::table(ui, "lines", lines, "line_no description qty uom unit_price discount_pct tax_rate needs_review review_reason", "", None, LINE_ACTIONS, &self.me, doc, &mut clicks);
             }
             if let Some(p) = d.preview.ok() {
-                ui.add_space(10.0);
-                let totals: Vec<_> = ["subtotal", "tax_total", "total"]
-                    .iter()
-                    .filter(|k| !p[**k].is_null())
-                    .map(|k| (i18n::label(k), format!("{} {}", p["currency"].as_str().unwrap_or(""), view::show(k, &p[*k]))))
-                    .collect();
-                style::stats(ui, &totals);
+                // the sums under the lines, at the right, the way they stand on paper
+                for (k, big) in [("subtotal", false), ("tax_total", false), ("total", true)] {
+                    if p[k].is_null() {
+                        continue;
+                    }
+                    let line = egui::vec2(ui.available_width(), if big { 28.0 } else { 20.0 });
+                    ui.allocate_ui_with_layout(line, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(14.0);
+                        money(ui, k, &p[k], big);
+                        ui.weak(i18n::label(k));
+                    });
+                }
                 if let Some(ch) = p["channels"].as_array() {
                     ui.add_space(8.0);
-                    ui.label(egui::RichText::new(t(("Send channels", "Saluran penghantaran"))).font(style::bold(16.0)));
+                    style::section(ui, t(("Send channels", "Saluran penghantaran")));
                     ui.horizontal_wrapped(|ui| {
                         for c in ch {
                             let ready = c["available"] == true;
                             let to = if ready { c["to_hint"].as_str().unwrap_or("") } else { t(("not on file", "tiada dalam rekod")) };
-                            style::chip(ui, &format!("{}: {to}", c["channel"].as_str().unwrap_or("")), if ready { style::GREEN } else { style::ORANGE });
+                            style::chip(ui, &format!("{}: {to}", c["channel"].as_str().unwrap_or("")), if ready { style::GREEN } else { style::SLATE });
                         }
                     });
                 }
             }
-            // everything else the server chose to send (absent fields stay absent)
+            // everything else the server chose to send (absent fields stay absent), folded away
             let mut more = v.clone();
             if let Some(o) = more.as_object_mut() {
                 o.remove("lines");
                 o.remove("doc");
+                o.retain(|_, x| x.as_array().is_none_or(|a| !a.is_empty()));
             }
             ui.add_space(6.0);
-            view::value(ui, "doc-more", &more);
+            view::nested_parts(ui, "doc-more", &more);
+            ui.add_space(6.0);
             egui::CollapsingHeader::new(t(("All details", "Semua butiran"))).show(ui, |ui| view::value(ui, "doc-all", doc));
             d.subs.show(ui, &self.me, doc, &mut clicks);
             events.extend(clicks.into_iter().map(Ev::Do));
@@ -1442,7 +1437,7 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
             for (i, a) in starts.iter().enumerate().rev() {
                 let button = if i == 0 { style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
                 if ui.add(button).clicked() {
-                    events.push(Ev::Do(Click { action: a, row: Value::Null, parent: Value::Null }));
+                    events.push(Ev::Do(Click::new(a, Value::Null)));
                 }
             }
         });
@@ -2409,6 +2404,7 @@ mod tests {
                         action: a,
                         row: row.clone(),
                         parent: row.clone(),
+                        focus: None,
                     },
                 ));
                 frame(&ctx, &mut s);
@@ -2614,7 +2610,7 @@ mod tests {
                                 s.page.list = ready(match key { "." => json!({"name": "Kedai Cetak Maju", "address": "12 Jalan Industri, Johor Bahru", "ssm_no": "202601000001", "quote_valid_days": 14, "sst_rate": "0"}), "" => rows, k => json!({ k: rows }) });
                                 if name == "form" {
                                     if let Some(action) = s.page.screen.top.first() {
-                                        s.form = Some(Form::open(&ctx, &client, Click { action, row: Value::Null, parent: Value::Null }));
+                                        s.form = Some(Form::open(&ctx, &client, Click::new(action, Value::Null)));
                                     }
                                 }
                             }

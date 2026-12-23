@@ -67,6 +67,7 @@ pub enum Icon {
     Link,
     Store,
     Plus,
+    Cross,
 }
 
 pub fn icon_for(id: &str) -> Icon {
@@ -179,6 +180,10 @@ pub fn draw(p: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Bell => {
             line(&[(4.5, 17.), (6.5, 14.5), (6.5, 9.5), (9., 5.5), (12., 4.5), (15., 5.5), (17.5, 9.5), (17.5, 14.5), (19.5, 17.), (4.5, 17.)]);
             line(&[(10., 20.), (14., 20.)]);
+        }
+        Icon::Cross => {
+            line(&[(6., 6.), (18., 18.)]);
+            line(&[(18., 6.), (6., 18.)]);
         }
         Icon::Plus => {
             line(&[(12., 5.), (12., 19.)]);
@@ -329,7 +334,7 @@ pub fn primary(text: &str) -> egui::Button<'static> {
     egui::Button::new(egui::RichText::new(text).font(bold(15.0)).color(theme::on_accent(theme::current())))
         .fill(accent())
         .stroke(Stroke::NONE)
-        .min_size(Vec2::new(110.0, 38.0))
+        .min_size(Vec2::new(84.0, 36.0))
 }
 
 /// The top of every screen: its picture, name and one line about it.
@@ -347,6 +352,17 @@ pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>, i
         crate::pins::star(ui, id, title);
     });
     ui.add_space(6.0);
+}
+
+/// A button that opens a list of choices, with a small arrow.
+pub fn menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let (r, _) = egui::containers::menu::MenuButton::new(format!("{text}     ")).ui(ui, |ui| {
+        ui.set_min_width(210.0);
+        ui.spacing_mut().item_spacing.y = 2.0;
+        egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() * 0.7).show(ui, add);
+    });
+    let c = r.rect.right_center() - Vec2::new(18.0, 0.0);
+    ui.painter().add(egui::Shape::line([(-4., -2.), (0., 2.), (4., -2.)].iter().map(|q| c + Vec2::new(q.0, q.1)).collect(), Stroke::new(1.6, ui.visuals().weak_text_color())));
 }
 
 /// The name of a block of content.

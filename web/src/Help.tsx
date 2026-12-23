@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { EmptyState, PageHeader } from './ui'
 import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
@@ -6,6 +6,7 @@ import { ALL, txOr } from './strings'
 import { ARTICLES, findArticle } from './help/articles'
 import type { Article } from './help/articles'
 import { searchGuides } from './help/search'
+import { Figure, PictureNote, hasPictures } from './help/Figures'
 
 const S = {
   title: { en: 'Help Center', ms: 'Pusat Bantuan', zh: '帮助中心', ta: 'உதவி மையம்' },
@@ -79,10 +80,11 @@ export function ArticleBody({ a, lang, base = '#/help', find = findArticle }: { 
       {english && <p lang="ta" className="text-sm text-muted">{S.inEnglish.ta}</p>}
       {a.path.length > 0 && <p className="text-sm"><span className="font-semibold">{t(S.where, lang)}: </span>{a.path.map(x => seg(x, lang)).join(' > ')}</p>}
       {a.body.map((b, i) => 'steps' in b
-        ? <ol key={i} className="list-decimal space-y-2 pl-5">{b.steps.map((s, j) => <li key={j}>{t(s, lang)}</li>)}</ol>
-        : 'note' in b
-          ? <p key={i} className={`help-note rounded-ui border p-3 text-sm ${b.warn ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-tint'}`}><strong>{t(b.warn ? S.warn : S.note, lang)}: </strong>{t(b.note, lang)}</p>
-          : <p key={i}>{t(b.p, lang)}</p>)}
+        ? <ol key={i} className="help-steps">{b.steps.map((s, j) => <li key={j}><p>{t(s, lang)}</p><Figure id={`${a.id}-${i}-${j}`} lang={lang} /></li>)}</ol>
+        : <Fragment key={i}>{'note' in b
+          ? <p className={`help-note rounded-ui border p-3 text-sm ${b.warn ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-tint'}`}><strong>{t(b.warn ? S.warn : S.note, lang)}: </strong>{t(b.note, lang)}</p>
+          : <p>{t(b.p, lang)}</p>}<Figure id={`${a.id}-${i}`} lang={lang} /></Fragment>)}
+      {hasPictures(a.id) && <PictureNote lang={lang} />}
       {rel.length > 0 && (
         <section aria-labelledby="rel">
           <h2 id="rel" className="mb-1 text-base font-semibold">{t(S.related, lang)}</h2>

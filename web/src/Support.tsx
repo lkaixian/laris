@@ -9,6 +9,7 @@ import { EVERY, TOPICS, findAny, topicOf } from './help/support'
 import type { Topic } from './help/support'
 import type { Article } from './help/articles'
 import { searchGuides } from './help/search'
+import { cover } from './help/Figures'
 
 // Public Support centre: #/support, #/support?q=<words>, #/support/<topic>, #/support/<article>. Works signed out, and on a customer's own Enterprise server.
 // Reading this as: a reference page for a busy shop owner with a problem, in the LARIS ocean and white glass look, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
@@ -31,6 +32,7 @@ const S = {
   clear: { en: 'Show all topics', ms: 'Tunjuk semua topik', zh: '显示所有主题', ta: 'அனைத்துத் தலைப்புகளையும் காட்டு' },
   go: { en: 'Search', ms: 'Cari', zh: '搜索', ta: 'தேடு' },
   nowP: { en: 'Start here when something stops you. Each guide says what to try.', ms: 'Mula di sini apabila ada yang menghalang anda. Setiap panduan menyatakan apa yang perlu dicuba.', zh: '遇到问题时从这里开始，每篇指南都会说明该怎么做。', ta: 'ஏதாவது தடையாக இருந்தால் இங்கிருந்து தொடங்குங்கள். என்ன செய்யலாம் என்பதை ஒவ்வொரு வழிகாட்டியும் சொல்லும்.' },
+  first: { en: 'Your first order, in pictures', ms: 'Pesanan pertama anda, dalam gambar', zh: '图解您的第一笔订单', ta: 'உங்கள் முதல் ஆர்டர், படங்களில்' },
   using: { en: 'Using LARIS', ms: 'Menggunakan LARIS', zh: '使用 LARIS', ta: 'LARIS ஐப் பயன்படுத்துதல்' },
   apps: { en: 'Apps and your own server', ms: 'Aplikasi dan pelayan anda sendiri', zh: '应用与自己的服务器', ta: 'செயலிகளும் உங்கள் சொந்த சேவையகமும்' },
   count: { en: 'Guides in this topic: {0}', ms: 'Panduan dalam topik ini: {0}', zh: '本主题共 {0} 篇指南', ta: 'இந்தத் தலைப்பில் வழிகாட்டிகள்: {0}' },
@@ -43,16 +45,21 @@ const S = {
   ent: { en: 'What LARIS Enterprise is and how to ask for it', ms: 'Apa itu LARIS Enterprise dan cara memintanya', zh: '了解并申请 LARIS Enterprise', ta: 'LARIS Enterprise என்றால் என்ன, எப்படிக் கேட்பது' },
 } satisfies Record<string, Text>
 const PROBLEMS = ['cannot-reach-laris', 'sign-in-problems', 'lost-phone', 'email-code-missing', 'changes-not-saved', 'windows-warning']
+const FIRST = ['create-an-account', 'first-things-to-set-up', 'approve-send-export-quote', 'get-paid-by-qr']  // the order a new shop does them in
 const APPS = ['desktop', 'android', 'enterprise']
 const guides = (ids: string[]) => ids.map(findAny).filter((a): a is Article => !!a)
 const asked = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('q') ?? ''
 
+// The guide's first picture. Empty alt: the title beside it already names the guide.
+const Cover = ({ id }: { id: string }) => { const c = cover(id); return c ? <img className="sup-cover" src={c.src} width={c.w} height={c.h} loading="lazy" decoding="async" alt="" /> : null }
+
 // Guides one under another, with what each is about.
-const Rows = ({ list, lang, level: H = 'h3', topic }: { list: Article[]; lang: Lang; level?: 'h2' | 'h3'; topic?: boolean }) => (
+const Rows = ({ list, lang, level: H = 'h3', topic, pics }: { list: Article[]; lang: Lang; level?: 'h2' | 'h3'; topic?: boolean; pics?: boolean }) => (
   <ul className="grid">
     {list.map(a => (
       <li key={a.id} className="border-t border-hairline first:border-t-0">
-        <a href={`#/support/${a.id}`} className="sup-row">
+        <a href={`#/support/${a.id}`} className={`sup-row ${pics && cover(a.id) ? 'sup-pic' : ''}`}>
+          {pics && <Cover id={a.id} />}
           <H className="text-md font-semibold">{t(a.title, lang)}</H>
           <span className="mt-0.5 block text-base text-muted">{t(a.summary, lang)}{topic && topicOf(a.id) && <span className="block text-sm">{t(topicOf(a.id)!.title, lang)}</span>}</span>
         </a>
@@ -151,6 +158,12 @@ function Index({ lang }: { lang: Lang }) {
             </div>
             <div className="grid content-start gap-x-8 sm:grid-cols-2"><Rows list={problems.slice(0, 3)} lang={lang} /><div className="border-t border-hairline sm:border-0"><Rows list={problems.slice(3)} lang={lang} /></div></div>
           </section>
+          <section aria-labelledby="first" className="mt-14 md:mt-16">
+            <h2 id="first" className="mb-5 text-balance text-2xl font-bold">{t(S.first, lang)}</h2>
+            <ol className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+              {guides(FIRST).map((a, i) => <li key={a.id}><a className="sup-first" href={`#/support/${a.id}`}><Cover id={a.id} /><h3 className="mt-3 text-md font-semibold">{i + 1}. {t(a.title, lang)}</h3><span className="mt-1 block text-base text-muted">{t(a.summary, lang)}</span></a></li>)}
+            </ol>
+          </section>
           <TopicIndex title={S.using} topics={TOPICS.filter(x => x.id !== 'fix' && !APPS.includes(x.id))} lang={lang} />
           <TopicIndex title={S.apps} topics={TOPICS.filter(x => APPS.includes(x.id))} lang={lang} />
         </>
@@ -190,7 +203,7 @@ function TopicPage({ x, lang }: { x: Topic; lang: Lang }) {
           <h1 tabIndex={-1} className="text-balance text-3xl font-bold tracking-tight !outline-none md:text-4xl">{t(x.title, lang)}</h1>
           <p className="mt-3 text-md text-muted">{t(x.desc, lang)} {t(S.count, lang).replace('{0}', String(x.ids.length))}</p>
           {x.id === 'enterprise' && <p className="mt-4"><a className="btn min-h-11" href="#/enterprise">{t(S.ent, lang)}</a></p>}
-          <div className="mt-6 border-t border-hairline"><Rows list={guides(x.ids)} lang={lang} level="h2" /></div>
+          <div className="mt-6 border-t border-hairline"><Rows list={guides(x.ids)} lang={lang} level="h2" pics /></div>
         </div>
         <Aside id="other" title={S.other} items={TOPICS.filter(y => y.id !== x.id)} lang={lang} />
       </div>

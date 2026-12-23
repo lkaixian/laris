@@ -170,15 +170,17 @@
 .sup-row:hover { background: var(--tint); }
 .sup-row:hover :is(h2, h3) { text-decoration: underline; text-underline-offset: 4px; }
 a.sup-row.flex { display: flex; }
+.sup-cover { display: block; width: 100%; aspect-ratio: 33 / 19; object-fit: cover; border: 1px solid var(--line); border-radius: 12px; }
+.sup-first { display: block; }
+.sup-first:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
+@media (min-width: 640px) { .sup-pic { min-height: 118px; padding-left: 184px; position: relative; } .sup-pic .sup-cover { position: absolute; left: 12px; top: 14px; width: 154px; } }
+@media (max-width: 639px) { .sup-pic .sup-cover { display: none; } }
 .sup-link { display: flex; align-items: center; min-height: 36px; padding: 6px 12px; border-radius: 10px; font-size: .875rem; line-height: 1.25rem; font-weight: 500; }
 .sup-link:hover { background: var(--tint); text-decoration: underline; text-underline-offset: 4px; }
 .sup-link[aria-current] { background: var(--tint); font-weight: 700; }
 @media (pointer: coarse), (max-width: 767px) { .sup-link { min-height: 44px; } }
 .sup-art { font-size: 1rem; line-height: 1.625rem; }
 .sup-art > div { gap: 1.25rem; }
-.sup-art ol { padding-left: 1.75rem; }
-.sup-art ol > li { padding-left: .5rem; margin-block: 0 .75rem; }
-.sup-art ol > li::marker { font-weight: 700; }
 .sup-art .bg-tint { border-color: transparent; }
 .sup-art .help-note { border-radius: 14px; padding: 14px 16px; font-size: .9375rem; line-height: 1.5rem; }
 

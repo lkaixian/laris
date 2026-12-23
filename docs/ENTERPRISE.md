@@ -2,32 +2,50 @@
 
 LARIS Enterprise is the same LARIS, run on a machine you control: your server, your web page on your own address, your own database and your own backups. Only the licence check talks to us, and that can be switched off.
 
-On **Windows** everything is done in a window: see [Windows](#windows) below. On **Linux** (or macOS) it is one command-line tool, `./enterprise/laris.sh` (run `./enterprise/laris.sh help`). Both do the same things to the same LARIS.
+There are three ways to run it. All hold the same LARIS, and a backup made in one can be put back in another.
+
+| | Best for | You also need | With a window | With commands |
+|---|---|---|---|---|
+| **Windows** | One Windows computer in the office | Nothing | LARIS Enterprise | `laris.cmd` |
+| **Windows with Docker** | A Windows computer that already runs Docker | Docker Desktop | LARIS Enterprise (Docker) | `laris.ps1` |
+| **Linux with Docker** | A server that is always on | Docker | No window | `laris.sh` |
 
 ## Windows
 
-**What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; [Docker Desktop](https://www.docker.com/products/docker-desktop/) (larger companies need a paid Docker plan: read its terms); about 4 GB of memory to spare and 5 GB of free disk; your licence public key and licence key. Docker Desktop does not support Windows Server: use Linux for a server without a signed-in user.
+**What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; 4 GB of memory and 3 GB of free disk; your licence public key and licence key. No administrator rights, and nothing to install first.
 
-**Install.** Run `LARIS-Enterprise-Setup-<version>.exe`. It needs no administrator rights. The setup window then checks the computer, asks for the licence, the business and the address, installs LARIS (about 10 minutes, most of it downloading) and shows the owner's password once. If something stops it, such as a lost connection, press **Try again**: what is done is kept.
+**Install.** Double-click `LARIS-Enterprise-<version>.exe`. It unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
 
-The installer is not code-signed yet, so Windows may say "Windows protected your PC". Compare the file's SHA-256 with the one we sent (`Get-FileHash LARIS-Enterprise-Setup-<version>.exe` in PowerShell) before choosing **More info**, **Run anyway**.
+The program is not code-signed yet, so Windows may say "Windows protected your PC". Compare the file's SHA-256 with the one we sent (`Get-FileHash LARIS-Enterprise-<version>.exe` in PowerShell) before choosing **More info**, **Run anyway**.
 
-**Afterwards** open **LARIS Enterprise** from the Start menu:
+**Afterwards** double-click the same file, or open **LARIS Enterprise** from the Start menu:
 
 | Page | What it does |
 |---|---|
 | Overview | Open, start, stop and restart LARIS |
 | Health check | Says what is wrong and how to fix it; makes the files for support; shows the log |
-| Updates | Installs a signed update, the security update, goes back one version |
+| Updates | Installs a signed update, goes back one version |
 | Backups | Backs up now, puts a backup back, turns on encrypted copies in storage you own |
 | Settings | Web address, AI, a forgotten password, any other setting |
 | Remove LARIS | Removes it, keeping the data or not |
 
-**Turn on "Start Docker Desktop when you sign in"** (Docker Desktop, Settings, General). LARIS runs only while Docker Desktop runs, so after a restart it comes back when someone signs in. Also stop the computer from going to sleep (Windows Settings, System, Power).
+**Keep the computer on and signed in.** LARIS runs in the background, also when the window is closed. It starts when you sign in to Windows, not before, so after a restart someone has to sign in. Stop the computer from going to sleep (Windows Settings, System, Power). For a server nobody signs in to, use Linux.
+
+**Update.** Either choose the new file under **Updates**, which first checks our signature (keep the `.exe` and `.exe.sig` together), or double-click the new file, which asks before it changes anything. Your data is backed up first, and if the new version does not start, the old one comes back by itself. Security fixes for the parts LARIS brings along (PostgreSQL, Python, Caddy, Tesseract, rclone) come as a new version.
 
 **Uninstall** in Windows Settings, Apps, Installed apps. It asks whether to keep the data. Settings and backups are never deleted by it.
 
-**For scripts**, the same tool without the window: `powershell -ExecutionPolicy Bypass -File enterprise\laris.ps1 help` in the LARIS folder (`%LOCALAPPDATA%\LARIS Enterprise`). The commands below are the same there, with options written the PowerShell way (`-Domain` for `--domain`, `domain none` for `domain --none`).
+**With commands**, for scripts: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help`. The names are those of the Linux tool below. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
+
+## Windows with Docker
+
+The same window, for a computer that already runs [Docker Desktop](https://www.docker.com/products/docker-desktop/) (larger companies need a paid Docker plan: read its terms). Run `LARIS-Enterprise-Docker-<version>.exe`; setup takes about 10 minutes, most of it downloading. It has its own folder and Start menu entry, **LARIS Enterprise (Docker)**. Both editions use port 5000, so only one can run at a time.
+
+- Turn on "Start Docker Desktop when you sign in" (Docker Desktop, Settings, General): LARIS runs only while Docker Desktop runs.
+- Updates are the `laris-<version>.tar.gz` and `.sig` files, as on Linux. **Install security update** refreshes the system parts: do it about once a month.
+- With commands: `powershell -ExecutionPolicy Bypass -File enterprise\laris.ps1 help` in `%LOCALAPPDATA%\LARIS Enterprise (Docker)`. Options are written the PowerShell way (`-Domain` for `--domain`).
+
+**Moving between the two Windows editions, or to Linux:** back up, copy the newest `laris-*.sql.gz` from the `backups` folder, set the other one up, and put that file back there. Then remove the first one.
 
 ## Linux
 
@@ -122,6 +140,7 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 
 - Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it).
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.
-- The Windows installer: open the `enterprise` run for the release commit in GitHub Actions and download **LARIS-Enterprise-Setup**; the run's log shows its SHA-256 to send along. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and the installer carries the public key, so customers do not paste it. A release that Windows customers can update to must contain `enterprise/laris.ps1` (every release from now on does).
+- The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
+- The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.
 - The licence service is this same server run with `LARIS_CLOUD=1` and the licence private key held only there (`src/api/cloud.py`).
-- `.github/workflows/enterprise.yml` runs install, activation, doctor, update, tampered-release refusal, rollback, security update and both uninstalls on a real Docker host on every change to this kit, through both tools, and builds, installs and removes the Windows installer.
+- `.github/workflows/enterprise.yml` tests all three ways on every change to this kit: install, activation, health check, backup and restore, update, a refused update, going back and removal. The standalone program is also tested with a crash, an update that does not start, HTTPS and off-site copies to a test storage server.

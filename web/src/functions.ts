@@ -90,6 +90,7 @@ export const FUNCTIONS: Fn[] = [
 
   // ---- Help Center (help/articles.ts): the index, one entry per article, and the tour
   fn('help-center', 'ask', 'Help Center', 'Pusat Bantuan', 'help|faq|wiki|how to|guide|steps|manual|support', 'bantuan|faq|wiki|cara|panduan|langkah|manual|sokongan', 'Help', '#/help'),
+  fn('support-centre', 'ask', 'Support centre', 'Pusat sokongan', 'support|contact|desktop app|android app|enterprise|install|error|problem|troubleshoot', 'sokongan|hubungi|aplikasi desktop|enterprise|pasang|ralat|masalah', 'Help>Support centre', '#/support'),
   ...ARTICLES.map(a => ({ id: 'help-' + a.id, icon: 'ask' as const, label: a.title, keywords: a.keywords, path: ['Help', a.title.en], href: '#/help/' + a.id })),
   fn('take-tour', 'check', 'Take the tour', 'Ikuti lawatan', 'tour|walkthrough|guide|tutorial|onboarding|show me around', 'lawatan|panduan|tutorial|tunjuk', 'Account menu>Take the tour', '', undefined, 'tour'),
 ]

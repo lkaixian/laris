@@ -41,8 +41,8 @@ SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filte
     f':root[data-glass="{k}"] .sc-bar,:root[data-glass="{k}"] main{{background:rgb({v}/.88)}}' for k, v in TINTS.items())
 
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
-NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/status", "Status"), ("/download", "Downloads"), ("/privacy", "Privacy"))
-FOOT = (("/#/pricing", "Pricing"), ("/status", "Service status"), ("/download", "Download"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
+NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/status", "Status"), ("/download", "Downloads"), ("/#/support", "Support"), ("/privacy", "Privacy"))
+FOOT = (("/#/pricing", "Pricing"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
 
 
 def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "") -> str:

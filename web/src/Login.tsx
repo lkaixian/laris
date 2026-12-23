@@ -40,6 +40,7 @@ const S = {
   pwWord: { en: ' password', ms: ' kata laluan', zh: '密码', ta: ' கடவுச்சொல்' },
   caps: { en: 'Caps Lock is on.', ms: 'Caps Lock dihidupkan.', zh: '大写锁定已开启。', ta: 'Caps Lock இயக்கத்தில் உள்ளது.' },
   wait: { en: 'Wait a moment...', ms: 'Tunggu sebentar...', zh: '请稍候...', ta: 'சற்று காத்திருக்கவும்...' },
+  help: { en: 'Help with signing in', ms: 'Bantuan log masuk', zh: '登录帮助', ta: 'உள்நுழைவு உதவி' },
   forgot: { en: 'Forgot password?', ms: 'Lupa kata laluan?', zh: '忘记密码？', ta: 'கடவுச்சொல்லை மறந்துவிட்டீர்களா?' },
   google: { en: 'Sign in with Google', ms: 'Log masuk dengan Google', zh: '使用 Google 登录', ta: 'Google மூலம் உள்நுழைக' },
   or: { en: 'or', ms: 'atau', zh: '或', ta: 'அல்லது' },
@@ -229,6 +230,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         </div>}
         <p className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
           <a className="link inline-flex min-h-11 items-center" href="#/forgot">{t(S.forgot)}</a>
+          <a className="link inline-flex min-h-11 items-center" href="#/support/sign-in">{t(S.help)}</a>
           <a className="link inline-flex min-h-11 items-center" href="#/register">{t(S.create)}</a>
         </p>
       </form>

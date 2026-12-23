@@ -158,7 +158,19 @@ function Show-Page([string]$name) {
     }
     if ($name -eq 'Backups') { Update-Dumps }
     if ($name -eq 'Review') { Update-Review }
+    if ($name -eq 'News') { Update-News }
     Update-Enabled
+}
+function Update-News {  # enterprise\CHANGELOG.md, every version in it, newest first
+    if ($Ui.NewsList.Children.Count) { return }
+    $f = Join-Path $Code 'enterprise\CHANGELOG.md'
+    $lines = if (Test-Path $f) { [IO.File]::ReadAllLines($f) } else { @('The list of changes is missing from this copy.') }
+    foreach ($l in $lines | Where-Object { $_ -and $_ -notlike '# *' }) {
+        $t = New-Text ($l -replace '^(#+|-) ', "$(if ($l[0] -eq '-') { [string][char]0x2022 + ' ' })") '#1B2B25' ($l[0] -eq '#')
+        $t.Margin = if ($l[0] -eq '#') { '0,16,0,6' } else { '0,0,0,6' }
+        if ($l -like '## *') { $t.Text = "Version $($t.Text)"; $t.FontSize = 18 }
+        [void]$Ui.NewsList.Children.Add($t)
+    }
 }
 function Get-ShownStatus($c) { @{ PASS = @('OK', '#00563F'); WARN = @('Look at', '#7A4B00'); FAIL = @('Fix', '#B3261E') }[$c] }
 function Add-Finding($panel, [string]$level, [string]$text, [string]$fix = '') {

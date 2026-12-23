@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "laris gui $([guid]::NewGuid().ToString('N').Substring(0,8))"  # with a space, as in a real install
 New-Item -ItemType Directory "$tmp\versions\2.0.0\enterprise", "$tmp\backups" | Out-Null
 Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2.0.0\enterprise" -Recurse
+Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2.0.0\enterprise"
 [IO.File]::WriteAllText("$tmp\versions\2.0.0\VERSION", '2.0.0')
 if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2.0.0\runtime\python.exe" | Out-Null }  # what tells the editions apart
 # the stand-in records its arguments and the environment it was given, then answers like the real tool
@@ -96,7 +97,8 @@ try {
     Shot 'home'
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
-    foreach ($p in 'Home', 'Health', 'Updates', 'Backups', 'Settings', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
+    foreach ($p in 'Home', 'Health', 'Updates', 'Backups', 'Settings', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
+    Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Version 2.0.0' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
     Press $Ui.BtnRefresh

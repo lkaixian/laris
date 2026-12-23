@@ -27,6 +27,7 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 | Updates | Installs a signed update, goes back one version |
 | Backups | Backs up now, puts a backup back, turns on encrypted copies in storage you own |
 | Settings | Web address, AI, a forgotten password, any other setting |
+| What's new | What each version brought |
 | Remove LARIS | Removes it, keeping the data or not |
 
 **Keep the computer on and signed in.** LARIS runs in the background, also when the window is closed. It starts when you sign in to Windows, not before, so after a restart someone has to sign in. Stop the computer from going to sleep (Windows Settings, System, Power). For a server nobody signs in to, use Linux.
@@ -90,6 +91,8 @@ Backups run every day by themselves into `./backups` (and to your bucket after `
 
 ## Updating
 
+What each version brings is in [enterprise/CHANGELOG.md](../enterprise/CHANGELOG.md), and in the window under **What's new**.
+
 **Codebase update.** We send a release: `laris-<version>.tar.gz` and `laris-<version>.tar.gz.sig`.
 
 ```sh
@@ -138,6 +141,7 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 
 ## For us (the vendor)
 
+- Before a release: raise `VERSION` and write its part in `enterprise/CHANGELOG.md` (a test fails without it). Changes to the website or server alone do not start the `enterprise` run, so start it by hand for the release commit.
 - Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it).
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.
 - The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.

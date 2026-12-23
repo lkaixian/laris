@@ -87,6 +87,7 @@
         <ListBoxItem Tag="Updates" Content="Updates"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
         <ListBoxItem Tag="Settings" Content="Settings"/>
+        <ListBoxItem Tag="News" Content="What's new"/>
         <ListBoxItem Tag="Remove" Content="Remove LARIS"/>
       </ListBox>
     </DockPanel>
@@ -258,6 +259,11 @@
             <Label Target="{Binding ElementName=InSetName}" Content="Settin_g name"/><TextBox x:Name="InSetName" FontFamily="Consolas"/>
             <Label Target="{Binding ElementName=InSetValue}" Content="_Value"/><TextBox x:Name="InSetValue" FontFamily="Consolas" MaxLength="4000"/>
             <WrapPanel><Button x:Name="BtnSet" Content="Sa_ve setting"/><Button x:Name="BtnUnset" Content="_Remove setting"/><Button x:Name="BtnListSettings" Content="Show _all settings"/></WrapPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageNews" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="What's new"/>
+            <StackPanel x:Name="NewsList"/>
           </StackPanel>
 
           <StackPanel x:Name="PageRemove" Visibility="Collapsed">

@@ -36,7 +36,9 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+const VERSION: &str = "2026.3.BETA";
+/// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
+const BUILD: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "https://github.com/lkaixian/laris";
 
 fn main() -> eframe::Result {
@@ -49,7 +51,7 @@ fn main() -> eframe::Result {
         viewport = viewport.with_icon(icon);
     }
     eframe::run_native(
-        &format!("LARIS BETA {VERSION}"),
+        &format!("LARIS {VERSION}"),
         eframe::NativeOptions { viewport, ..Default::default() },
         Box::new(|cc| {
             add_system_fonts(&cc.egui_ctx);
@@ -191,6 +193,15 @@ fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
 
 // ------------------------------------------------------------------ updates and feedback
 
+/// The name people see: 2026.3.0-beta is 2026.3.BETA. Versions from before 2026 keep theirs.
+fn named(v: &str) -> String {
+    if !v.starts_with("20") {
+        return v.to_string();
+    }
+    let (core, pre) = v.split_once('-').map_or((v, String::new()), |(c, p)| (c, format!(".{}", p.to_uppercase())));
+    format!("{}{pre}", core.strip_suffix(".0").unwrap_or(core))
+}
+
 /// (major, minor, patch, beta); a final release sorts after its betas.
 fn parse_version(s: &str) -> Option<(u32, u32, u32, u32)> {
     let s = s.strip_prefix("desktop-v").unwrap_or(s);
@@ -207,7 +218,7 @@ fn parse_version(s: &str) -> Option<(u32, u32, u32, u32)> {
 /// The newest desktop version the server hosts (`/download/latest.json`), if it is above `current`: (version, download page).
 fn newer_version(latest: &Value, server: &str, current: &str) -> Option<(String, String)> {
     let version = latest["version"].as_str()?;
-    (parse_version(version)? > parse_version(current)?).then(|| (version.to_string(), format!("{server}/download")))
+    (parse_version(version)? > parse_version(current)?).then(|| (named(version), format!("{server}/download")))
 }
 
 /// Carries the app version and operating system, nothing about the person or their data.
@@ -1836,7 +1847,7 @@ impl App {
                         style::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"));
                     }
                 }
-                if let Some((tag, url)) = self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
+                if let Some((tag, url)) = self.update.ok().and_then(|r| newer_version(r, &self.update_server, BUILD)) {
                     if ui.link(format!("{} {tag}", t(("Update available:", "Kemas kini:")))).clicked() {
                         open(ui.ctx(), url);
                     }
@@ -2342,9 +2353,14 @@ mod tests {
         let at = |v: &str| newer_version(&json!({ "version": v }), "https://laris.larmkx.com", "0.1.0-beta.1");
         assert_eq!(at("0.1.0-beta.10").unwrap().1, "https://laris.larmkx.com/download");
         assert!(at("0.1.0-beta.1").is_none() && at("0.0.9").is_none());
-        assert!(newer_version(&json!({ "version": null, "files": [] }), "x", VERSION).is_none());
-        assert!(newer_version(&json!({}), "x", VERSION).is_none());
-        assert!(parse_version(VERSION).is_some());
+        assert!(newer_version(&json!({ "version": null, "files": [] }), "x", BUILD).is_none());
+        assert!(newer_version(&json!({}), "x", BUILD).is_none());
+        assert_eq!(named(BUILD), VERSION); // Cargo.toml and the name people see go together
+        assert_eq!((named("0.2.1"), named("2026.3.0"), named("2026.3.1-beta")), ("0.2.1".into(), "2026.3".into(), "2026.3.1.BETA".into()));
+        let from = |old: &str, new: &str| newer_version(&json!({ "version": new }), "x", old).map(|x| x.0);
+        assert_eq!(from("0.2.1", BUILD).as_deref(), Some(VERSION));
+        assert_eq!(from(BUILD, "2026.3.0").as_deref(), Some("2026.3"));
+        assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", BUILD).is_none());
         assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
     }
 

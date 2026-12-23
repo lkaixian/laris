@@ -225,7 +225,7 @@ impl App {
                     Tab::Updates => {
                         section(ui, t(("Version", "Versi")));
                         ui.label(format!("LARIS desktop {VERSION}"));
-                        match self.update.ok().and_then(|r| newer_version(r, &self.update_server, VERSION)) {
+                        match self.update.ok().and_then(|r| newer_version(r, &self.update_server, BUILD)) {
                             Some((v, url)) => {
                                 ui.colored_label(theme::accent(th), format!("{} {v}", t(("A newer version is available:", "Versi lebih baharu tersedia:"))));
                                 if ui.button(t(("Open the download page", "Buka halaman muat turun"))).clicked() {
@@ -454,7 +454,7 @@ impl App {
                 }
                 ui.vertical(|ui| {
                     ui.heading("LARIS desktop");
-                    ui.label(format!("{} {VERSION} (Beta)", t(("Version", "Versi"))));
+                    ui.label(format!("{} {VERSION}", t(("Version", "Versi"))));
                     ui.label(egui::RichText::new(" BETA ").strong().color(egui::Color32::BLACK).background_color(egui::Color32::from_rgb(255, 196, 0)));
                 });
             });
@@ -572,7 +572,7 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
 ];
 
 fn whats_new(ui: &mut egui::Ui) {
-    ui.weak(format!("{} {VERSION} (Beta)", t(("Version", "Versi"))));
+    ui.weak(format!("{} {VERSION}", t(("Version", "Versi"))));
     ui.weak(t(("Some of these need a LARIS server that is up to date too.", "Sebahagiannya memerlukan pelayan LARIS yang turut dikemas kini.")));
     for (title, items) in WHATS_NEW {
         section(ui, t(*title));

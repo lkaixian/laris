@@ -48,7 +48,7 @@ Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-re
 
 On Windows it needs Rust and the Microsoft C++ build tools; run cargo from PowerShell, because in Git Bash Git's `link.exe` hides the MSVC one. On Linux, install `pkg-config libssl-dev libgtk-3-dev libxkbcommon-dev libwayland-dev` first.
 
-The `desktop` GitHub Actions workflow tests and builds on every change and uploads the Windows exe and zip and the Linux tar.gz. Pushing a tag `desktop-v<version in Cargo.toml>` also publishes them as a GitHub pre-release.
+The `desktop` GitHub Actions workflow tests and builds on every change and uploads the Windows exe and zip and the Linux tar.gz. The version people see is `VERSION` in `src/main.rs` (2026.3.BETA); `Cargo.toml` holds the same one in the form programs compare (2026.3.0-beta), and a test keeps them together. Pushing a tag `desktop-v<version in Cargo.toml>` also publishes them as a GitHub pre-release.
 
 ## How it is put together
 

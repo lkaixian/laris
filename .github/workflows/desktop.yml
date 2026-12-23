@@ -112,11 +112,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          name=$(echo "${GITHUB_REF_NAME#desktop-v}" | sed -E 's/^([0-9]+\.[0-9]+)\.0(-|$)/\1\2/; s/-(.*)/.\U\1/')  # 2026.3.0-beta is 2026.3.BETA to people
           {
             echo "Beta of the native client for Windows and Linux (x86_64). Not code-signed, so Windows warns on first run. Check a download against SHA256SUMS.txt (Get-FileHash in PowerShell, sha256sum on Linux)."
-            awk -v v="## ${GITHUB_REF_NAME#desktop-v}" '$0 == v {p = 1; next} /^## / {p = 0} p' desktop/CHANGELOG.md
+            awk -v v="## $name" '$0 == v {p = 1; next} /^## / {p = 0} p' desktop/CHANGELOG.md
           } > notes.md
           gh release create "$GITHUB_REF_NAME" dist/LARIS-Setup.exe dist/laris-desktop.exe dist/laris-desktop-windows-x86_64.zip dist/laris-desktop-linux-x86_64.tar.gz dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
-            --title "LARIS desktop ${GITHUB_REF_NAME#desktop-v}" \
+            --title "LARIS desktop $name" \
             --notes-file notes.md

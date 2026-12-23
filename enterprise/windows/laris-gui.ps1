@@ -289,7 +289,7 @@ function Show-Status($j) {
     try { $s = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
     if (-not $s) { $Ui.HomeTitle.Text = 'LARIS could not be checked'; $Ui.HomeText.Text = $j.Error; return }
     $script:Status = $s
-    $Ui.VersionText.Text = "Version $($s.version)"
+    $Ui.VersionText.Text = "Build $($s.version)"
     if ($s.ready) { $Ui.HomeTitle.Text = 'LARIS is running'; $Ui.HomeText.Text = "People open it at $($s.url)" }
     elseif ($Docker -and -not $s.docker) { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Docker Desktop is not running. Start it from the Windows Start menu, wait until it says it is running, then press Start.' }
     elseif ($s.running) { $Ui.HomeTitle.Text = 'LARIS is not answering'; $Ui.HomeText.Text = 'It is on, but it does not answer yet. Wait a minute and press Refresh, or run the health check.' }

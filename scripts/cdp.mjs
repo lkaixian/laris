@@ -37,6 +37,8 @@ export async function launch({ width = 1100, height = 800, port = 9333, scheme =
     text: () => b.eval('document.body.innerText'),
     overflowX: () => b.eval('document.documentElement.scrollWidth > document.documentElement.clientWidth'),
     async shot(path) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(path, Buffer.from(r.data, 'base64')) },
+    // a part of the page (document coordinates) as WebP bytes
+    async clip(clip, quality = 82) { return Buffer.from((await send('Page.captureScreenshot', { format: 'webp', quality, clip })).data, 'base64') },
     async close() { try { ws.close() } catch { /* already closed */ } proc.kill() },
   }
   return b

@@ -7,6 +7,7 @@ mod api;
 mod chat;
 mod compare;
 mod export;
+mod form;
 mod i18n;
 mod remember;
 mod setup;
@@ -31,7 +32,8 @@ use i18n::t;
 use screens::{Screen, DOC_ACTIONS, DOC_SUBS, LINE_ACTIONS, SCREENS};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
-use view::{Click, Form, FormResult, Subs};
+use form::{Form, FormResult};
+use view::{Click, Subs};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "https://github.com/lkaixian/laris";
@@ -2571,7 +2573,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2612,6 +2614,21 @@ mod tests {
                                     if let Some(action) = s.page.screen.top.first() {
                                         s.form = Some(Form::open(&ctx, &client, Click::new(action, Value::Null)));
                                     }
+                                }
+                            }
+                            "form-edit" | "form-lines" | "form-bad" | "confirm" => {
+                                let (id, label) = match name {
+                                    "form-edit" => ("customers", "Edit"),
+                                    "form-lines" => ("supplier-docs", "Key in by hand"),
+                                    "form-bad" => ("jobs", "New job"),
+                                    _ => ("customers", "Erase personal data"),
+                                };
+                                s.go(&ctx, screen(id).id);
+                                s.page.list = ready(customers.clone());
+                                let action = s.page.screen.row.iter().chain(s.page.screen.top).find(|a| a.label.0 == label).unwrap();
+                                s.form = Some(Form::open(&ctx, &client, Click::new(action, if id == "customers" { customers[0].clone() } else { Value::Null })));
+                                if let Some(f) = &mut s.form {
+                                    f.demo(name, &ctx, &client);
                                 }
                             }
                             "hub" => s.open_hub(),

@@ -17,6 +17,8 @@ pub const GREEN: Color32 = Color32::from_rgb(0x14, 0x71, 0x3f);
 pub const ORANGE: Color32 = Color32::from_rgb(0x8f, 0x4a, 0x00);
 pub const RED: Color32 = Color32::from_rgb(0xb4, 0x23, 0x2f);
 pub const SLATE: Color32 = Color32::from_rgb(0x3d, 0x4a, 0x57);
+/// The edge of a box to type in (3 to 1 against the card, so the box can be seen).
+pub const LINE: Color32 = Color32::from_rgb(0x85, 0x8b, 0x94);
 
 pub fn shade_for(t: theme::Theme, c: Color32) -> Color32 {
     match c {
@@ -264,6 +266,18 @@ pub fn round_button(ui: &mut egui::Ui, icon: Icon, tip: &str) -> bool {
     let fill = if r.hovered() { ui.visuals().widgets.hovered.weak_bg_fill } else { ui.visuals().widgets.inactive.weak_bg_fill };
     badge(ui.painter(), rect.center(), 19.0, icon, fill, ui.visuals().text_color());
     r.on_hover_text(tip).clicked()
+}
+
+/// A small square button with only a picture; `tip` is its name.
+pub fn icon_button(ui: &mut egui::Ui, icon: Icon, tip: &str) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::click());
+    let r = button(r, tip);
+    if r.hovered() {
+        ui.painter().rect_filled(rect, 8.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    focus_ring(ui, &r, 8.0);
+    draw(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(18.0)), icon, ui.visuals().weak_text_color());
+    r.on_hover_text(tip)
 }
 
 /// The search-field look-alike that opens the screen finder.

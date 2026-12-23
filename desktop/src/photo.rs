@@ -11,7 +11,7 @@ pub fn shrink(bytes: &[u8]) -> Option<String> {
     let img = image::load_from_memory(bytes).ok()?.resize_to_fill(SIDE, SIDE, image::imageops::FilterType::Lanczos3);
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).ok()?;
-    Some(crate::view::data_url(out.get_ref()))
+    Some(crate::form::data_url(out.get_ref()))
 }
 
 /// Asks for a file. None when the person closes the window.
@@ -112,7 +112,7 @@ mod tests {
         assert!(super::shrink(b"not a picture").is_none());
         for n in 0..5 {
             let data: Vec<u8> = (0..n).collect();
-            assert_eq!(super::bytes_of(&crate::view::data_url(&data)).unwrap(), data);
+            assert_eq!(super::bytes_of(&crate::form::data_url(&data)).unwrap(), data);
         }
     }
 }

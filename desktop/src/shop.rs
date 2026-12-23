@@ -2,7 +2,7 @@
 //! Blocks are kept as the server sends them, so a page built on the web is saved back without loss.
 use crate::api::{Body, Client, Load};
 use crate::i18n::t;
-use crate::{style, toast, view};
+use crate::{style, toast};
 use eframe::egui;
 use serde_json::{json, Value};
 
@@ -106,7 +106,7 @@ impl Editor {
                 if ui.button(t(("Choose picture...", "Pilih gambar..."))).clicked() {
                     if let Some(p) = rfd::FileDialog::new().add_filter("PNG, JPEG, WebP", &["png", "jpg", "jpeg", "webp"]).pick_file() {
                         match std::fs::read(p) {
-                            Ok(bytes) if bytes.len() <= 500_000 => d.banner = Some(view::data_url(&bytes)),
+                            Ok(bytes) if bytes.len() <= 500_000 => d.banner = Some(crate::form::data_url(&bytes)),
                             Ok(_) => toast::push(toast::Kind::Warning, t(("The banner must be smaller than 500 kB.", "Sepanduk mesti kurang daripada 500 kB."))),
                             Err(e) => toast::push(toast::Kind::Error, e.to_string()),
                         }

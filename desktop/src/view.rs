@@ -1,6 +1,6 @@
 //! The generic renderer: tables, record details and action forms, driven by `screens.rs`.
 
-use crate::api::{self, Body, Client, Load, Reply};
+use crate::api::{self, Body, Client, Load};
 use crate::i18n::{self, label, t};
 use crate::screens::{Action, Sub};
 use eframe::egui;
@@ -135,7 +135,13 @@ fn civil(unix: i64) -> (i64, i64, i64, i64, i64) {
     (yoe + era * 400 + i64::from(m <= 2), m, d, secs / 3600, secs % 3600 / 60)
 }
 
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+/// (year, month, day) of a number of days since 1970-01-01.
+pub fn civil_day(days: i64) -> (i64, i64, i64) {
+    let (y, m, d, ..) = civil(days * 86400 - 8 * 3600);
+    (y, m, d)
+}
+
+pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = y - i64::from(m <= 2);
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -246,6 +252,7 @@ pub fn build(
                                 .collect(),
                         )
                     })
+                    .filter(|r| r.as_object().is_some_and(|o| !o.is_empty()))
                     .collect();
                 // price tiers go as pairs, everything else as objects
                 if names == ["min_packs", "price"] {
@@ -409,7 +416,7 @@ const LEAD: &[&str] = &[
 /// Takes something away: at the end of the list, in red.
 const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
 
-fn takes_away(a: &Action) -> bool {
+pub fn takes_away(a: &Action) -> bool {
     a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w))
 }
 
@@ -872,310 +879,10 @@ impl Subs {
     }
 }
 
-// ------------------------------------------------------------------ action forms
-
-pub struct Form {
-    pub action: &'static Action,
-    row: Value,
-    parent: Value,
-    fields: Vec<Field>,
-    values: Vec<String>,
-    original: Vec<String>,
-    sources: Vec<Load<Value>>,
-    submit: Load<Reply>,
-    error: String,
-    /// The field to put the cursor in on the next frame.
-    focus: Option<String>,
-    /// Nothing to ask: send at once.
-    auto: bool,
-}
-
-pub enum FormResult {
-    Open,
-    Closed,
-    Done(Reply),
-}
-
-/// `data:image/...;base64,` for a picture the person chose; the server checks the real type.
-pub fn data_url(bytes: &[u8]) -> String {
-    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mime = if bytes.starts_with(b"\x89PNG") { "png" } else if bytes.starts_with(b"RIFF") { "webp" } else { "jpeg" };
-    let mut s = format!("data:image/{mime};base64,");
-    for c in bytes.chunks(3) {
-        let n = c.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
-        for i in 0..4 {
-            s.push(if i <= c.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-        }
-    }
-    s
-}
-
-fn key_now() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    format!("desktop-{nanos:x}")
-}
-
-impl Form {
-    pub fn open(ctx: &egui::Context, client: &Client, click: Click) -> Self {
-        let Click { action, row, parent, focus } = click;
-        let fields = parse_fields(action.fields);
-        let values: Vec<String> = fields
-            .iter()
-            .map(|f| match row.get(f.key) {
-                _ if f.kind == "key" => key_now(),
-                Some(v) if action.edit => plain(v),
-                // a job carries `assignee: {id, name}` while the form field is `assignee_id`
-                None if action.edit && f.key.ends_with("_id") => row.get(f.key.trim_end_matches("_id")).map(plain).unwrap_or_default(),
-                // a tick box always says yes or no, except where an edit leaves it alone
-                _ if f.kind == "bool" && !action.edit && f.default.is_empty() => "false".into(),
-                _ => default_value(f),
-            })
-            .collect();
-        let sources = fields
-            .iter()
-            .map(|f| match fill(f.source, &row, &parent) {
-                Some(p) if !f.source.is_empty() => api::get(ctx, client, p),
-                _ => Load::default(),
-            })
-            .collect();
-        let auto = !action.confirm && fields.iter().all(|f| f.kind == "const" || f.kind == "key");
-        Form {
-            action,
-            original: values.clone(),
-            values,
-            sources,
-            fields,
-            row,
-            parent,
-            submit: Load::default(),
-            error: String::new(),
-            focus,
-            auto,
-        }
-    }
-
-    fn send(&mut self, ctx: &egui::Context, client: &Client) {
-        let mut files = Vec::new();
-        for (f, v) in self.fields.iter().zip(&self.values) {
-            if f.kind != "file" || v.is_empty() {
-                files.push(None);
-                continue;
-            }
-            let path = std::path::Path::new(v);
-            let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
-            // the server's largest limit is 10 MB: stop early instead of reading something huge
-            let read = std::fs::metadata(path).and_then(|m| {
-                if m.len() > 12 * 1024 * 1024 {
-                    Err(std::io::Error::other("file over 12 MB"))
-                } else {
-                    std::fs::read(path)
-                }
-            });
-            match read {
-                Ok(bytes) => files.push(Some((name, bytes))),
-                Err(e) => {
-                    self.error = e.to_string();
-                    return;
-                }
-            }
-        }
-        // a chosen picture travels inside the request as a data URL; an unchanged one is already in that form
-        let mut values = self.values.clone();
-        for (f, v) in self.fields.iter().zip(&mut values) {
-            if f.kind == "image" && !v.is_empty() && !v.starts_with("data:") {
-                match std::fs::read(v.as_str()) {
-                    Ok(bytes) if bytes.len() <= 2 * 1024 * 1024 => *v = data_url(&bytes),
-                    Ok(_) => {
-                        self.error = t(("Choose a picture under 2 MB.", "Pilih gambar bawah 2 MB.")).into();
-                        return;
-                    }
-                    Err(e) => {
-                        self.error = e.to_string();
-                        return;
-                    }
-                }
-            }
-        }
-        match build(self.action, &self.fields, &values, &self.original, &files, &self.row, &self.parent) {
-            Ok((path, body)) => {
-                self.error.clear();
-                let method = if self.action.method == "FILE" { "GET" } else { self.action.method };
-                let c = client.clone();
-                self.submit = Load::start(ctx, move || c.call(method, &path, body));
-            }
-            Err(e) => self.error = e,
-        }
-    }
-
-    pub fn show(&mut self, ctx: &egui::Context, client: &Client) -> FormResult {
-        for s in &mut self.sources {
-            s.poll();
-        }
-        if self.submit.poll() {
-            match self.submit.val.take() {
-                Some(Ok(r)) => return FormResult::Done(r),
-                Some(Err(e)) => self.error = e.text(),
-                None => {}
-            }
-        }
-        if self.auto {
-            self.auto = false;
-            self.send(ctx, client);
-        }
-        let mut result = FormResult::Open;
-        let busy = self.submit.busy();
-        let modal = egui::Modal::new(egui::Id::unique("action-form")).show(ctx, |ui| {
-            ui.set_width(460.0);
-            ui.heading(t(self.action.label));
-            ui.add_space(4.0);
-            if self.action.confirm {
-                ui.label(t((
-                    "Please check, then confirm. This may not be undone.",
-                    "Sila semak, kemudian sahkan. Ini mungkin tidak boleh dibatalkan.",
-                )));
-            }
-            egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| {
-                ui.add_enabled_ui(!busy, |ui| self.inputs(ui));
-            });
-            if !self.error.is_empty() {
-                ui.colored_label(ui.visuals().error_fg_color, &self.error);
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                let ok = if self.action.confirm { ("Confirm", "Sahkan") } else { ("Save", "Simpan") };
-                if ui.add_enabled(!busy, crate::style::primary(t(ok))).clicked() {
-                    self.send(ctx, client);
-                }
-                if ui.button(t(("Cancel", "Batal"))).clicked() {
-                    result = FormResult::Closed;
-                }
-                if busy {
-                    ui.spinner();
-                }
-            });
-        });
-        // Escape closes; a stray click outside must not throw typed text away
-        if modal.is_top_modal && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            result = FormResult::Closed;
-        }
-        result
-    }
-
-    fn inputs(&mut self, ui: &mut egui::Ui) {
-        for (i, f) in self.fields.iter().enumerate() {
-            if f.kind == "const" || f.kind == "key" {
-                continue;
-            }
-            let value = &mut self.values[i];
-            let name = format!("{}{}", label(f.key), if f.required { " *" } else { "" });
-            if f.kind == "bool" {
-                let mut on = value == "true";
-                if ui.checkbox(&mut on, name).changed() {
-                    *value = if on { "true".into() } else { "false".into() };
-                }
-                continue;
-            }
-            let shown = ui.label(name).id;
-            let choices: Vec<(String, String)> = if !f.options.is_empty() {
-                f.options
-                    .iter()
-                    .map(|o| (o.to_string(), i18n::choice(f.key, o).map_or_else(|| o.to_string(), str::to_string)))
-                    .collect()
-            } else {
-                match &self.sources[i].val {
-                    Some(Ok(v)) => {
-                        let rows = if f.source_rows.is_empty() { v } else { &v[f.source_rows] };
-                        rows.as_array()
-                            .map(|a| a.iter().map(|r| (plain(&r[f.value_key]), show(f.label_key, &r[f.label_key]))).collect())
-                            .unwrap_or_default()
-                    }
-                    Some(Err(e)) => {
-                        error_line(ui, e);
-                        Vec::new()
-                    }
-                    None => Vec::new(),
-                }
-            };
-            if self.sources[i].busy() {
-                ui.spinner();
-            }
-            if f.kind == "multi" {
-                let mut chosen: Vec<String> = value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
-                egui::ScrollArea::vertical().id_salt(f.key).max_height(140.0).show(ui, |ui| {
-                    for (v, text) in &choices {
-                        let mut on = chosen.contains(v);
-                        if ui.checkbox(&mut on, text).changed() {
-                            if on {
-                                chosen.push(v.clone());
-                            } else {
-                                chosen.retain(|x| x != v);
-                            }
-                            *value = chosen.join(", ");
-                        }
-                    }
-                });
-            } else if !f.options.is_empty() || !f.source.is_empty() {
-                let current = choices.iter().find(|c| c.0 == *value).map_or_else(|| value.clone(), |c| c.1.clone());
-                egui::ComboBox::from_id_salt(f.key).width(420.0).selected_text(current).show_ui(ui, |ui| {
-                    if !f.required {
-                        ui.selectable_value(value, String::new(), "-");
-                    }
-                    for (v, text) in &choices {
-                        ui.selectable_value(value, v.clone(), text);
-                    }
-                });
-            } else if f.kind == "image" {
-                ui.horizontal(|ui| {
-                    if ui.button(t(("Choose picture...", "Pilih gambar..."))).clicked() {
-                        if let Some(p) = rfd::FileDialog::new().add_filter("PNG, JPEG, WebP", &["png", "jpg", "jpeg", "webp"]).pick_file() {
-                            *value = p.display().to_string();
-                        }
-                    }
-                    if !value.is_empty() && ui.button(t(("Remove", "Buang"))).clicked() {
-                        value.clear();
-                    }
-                });
-                ui.weak(match value.as_str() {
-                    "" => t(("No picture", "Tiada gambar")),
-                    v if v.starts_with("data:") => t(("A picture is saved", "Gambar sudah disimpan")),
-                    v => v,
-                });
-            } else if f.kind == "file" {
-                ui.horizontal(|ui| {
-                    if ui.button(t(("Choose file...", "Pilih fail..."))).clicked() {
-                        if let Some(p) = rfd::FileDialog::new().pick_file() {
-                            *value = p.display().to_string();
-                        }
-                    }
-                    if !value.is_empty() && ui.small_button(t(("Clear", "Kosongkan"))).clicked() {
-                        value.clear();
-                    }
-                });
-                ui.weak(value.as_str());
-            } else if f.kind == "long" || f.kind.starts_with("rows(") {
-                if let Some(cols) = f.kind.strip_prefix("rows(") {
-                    let names: Vec<String> = cols.trim_end_matches(')').split(',').map(label).collect();
-                    ui.weak(format!("{}: {}", t(("One per line", "Satu setiap baris")), names.join(" | ")));
-                }
-                ui.add(egui::TextEdit::multiline(value).desired_rows(3).desired_width(f32::INFINITY)).labelled_by(shown);
-            } else {
-                let mut edit = egui::TextEdit::singleline(value).password(f.kind == "pw").margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY);
-                if f.kind == "date" {
-                    edit = edit.hint_text("YYYY-MM-DD");
-                }
-                let r = ui.add(edit).labelled_by(shown);
-                if self.focus.as_deref() == Some(f.key) {
-                    self.focus = None;
-                    r.request_focus();
-                }
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::form::data_url;
     use serde_json::json;
 
     #[test]

@@ -242,6 +242,10 @@ jobs:
           docker info --format '{{.OSType}} {{.ServerVersion}} {{.KernelVersion}}'
           if ($LASTEXITCODE) { exit 1 }
           'DOCKER_HOST=tcp://127.0.0.1:2375', 'COMPOSE_CONVERT_WINDOWS_PATHS=1' | Add-Content $env:GITHUB_ENV
+          # Docker Desktop comes with buildx, this runner does not
+          $d = "$env:USERPROFILE\.docker\cli-plugins"; mkdir -Force $d | Out-Null
+          curl.exe -fsSL -o "$d\docker-buildx.exe" https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.windows-amd64.exe
+          if ((Get-FileHash "$d\docker-buildx.exe").Hash -ne '4a665d2c71f6f87a42313cb8847b8e834e2dfb1626a1b57fcdbaacf41a6c8387') { throw 'buildx: wrong checksum' }
           docker compose version; docker buildx version
       - uses: actions/download-artifact@v4
         with:

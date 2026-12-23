@@ -502,6 +502,11 @@ impl App {
 
 /// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
 const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Setup and Linux", "Pemasangan dan Linux"), &[
+        ("Setup looks at this computer first: it installs LARIS, updates it, or opens the one you have", "Pemasang menyemak komputer ini dahulu: ia memasang LARIS, mengemas kininya, atau membuka yang sedia ada"),
+        ("An update keeps your preferences, sign-in and shortcuts, and waits until LARIS is closed", "Kemas kini mengekalkan keutamaan, log masuk dan pintasan anda, dan menunggu sehingga LARIS ditutup"),
+        ("LARIS for Linux starts on Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36 and newer", "LARIS untuk Linux berjalan pada Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36 dan yang lebih baharu"),
+    ]),
     (("Online shop", "Kedai dalam talian"), &[
         ("Seven ready-made looks, then your own colours, lettering and corners", "Tujuh rupa sedia ada, kemudian warna, gaya huruf dan bucu pilihan anda"),
         ("Three starter pages, so you never begin with an empty one", "Tiga halaman permulaan, supaya anda tidak bermula dengan halaman kosong"),
@@ -593,8 +598,9 @@ mod tests {
     #[test]
     fn whats_new_is_in_chinese_and_in_the_changelog() {
         let log = include_str!("../CHANGELOG.md").replace('\r', "");
-        let now = log.split("\n## ").find(|s| s.starts_with(&format!("{VERSION}\n"))).expect("CHANGELOG.md has no part for this version");
-        let listed: Vec<&str> = now.lines().filter_map(|l| l.strip_prefix("- ")).collect();
+        assert!(log.split("\n## ").nth(1).is_some_and(|s| s.starts_with(&format!("{VERSION}\n"))), "CHANGELOG.md does not start with this version");
+        // the app shows every 2026.3 part: many people come from 0.2.1 and never saw the first one
+        let listed: Vec<&str> = log.split("\n## ").filter(|s| s.starts_with("2026.3.")).flat_map(str::lines).filter_map(|l| l.strip_prefix("- ")).collect();
         assert_eq!(listed, WHATS_NEW.iter().flat_map(|g| g.1).map(|l| l.0).collect::<Vec<_>>());
         for l in WHATS_NEW.iter().flat_map(|g| std::iter::once(&g.0).chain(g.1)) {
             assert!(include_str!("zh.tsv").lines().any(|z| z.split_once('\t').is_some_and(|z| z.0 == l.0)), "no Chinese: {}", l.0);

@@ -50,25 +50,27 @@ const AI_MONTH = { starter: [800, 30], standard: [3000, 150], pro: [10000, 500] 
 const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p} 次照片识别` } }
 
 // Keep in step with PLANS['free'] in src/license.py.
+const room = (n: string): Text => ({ en: `${n} of storage for your records and photos`, ms: `${n} storan untuk rekod dan foto anda`, zh: `${n} 存储空间，用于记录和照片`, ta: `பதிவுகளுக்கும் படங்களுக்கும் ${n} சேமிப்பகம்` })  // storage_mb in src/license.py
 export const FREE_PTS: Text[] = [
   { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
   { en: '100 AI messages and 5 photo reads a month', ms: '100 mesej AI dan 5 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 5 次照片识别' },
+  room('100 MB'),
   { en: 'Quoting from chat with rules pricing', ms: 'Sebut harga dari sembang dengan harga ikut peraturan', zh: '聊天报价与规则定价' },
   { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
 ]
 
 export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
-  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'),
+  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'), room('1 GB'),
     { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
     { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
     { en: 'Quote tracker and follow-ups', ms: 'Penjejak sebut harga dan tindakan susulan', zh: '报价追踪与跟进' },
     { en: 'PDF, XLSX and CSV export', ms: 'Eksport PDF, XLSX dan CSV', zh: '导出 PDF、XLSX、CSV' }] },
-  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: [aiLine('standard'),
+  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: [aiLine('standard'), room('3 GB'),
     { en: 'Roles and permissions per staff member', ms: 'Peranan dan kebenaran bagi setiap staf', zh: '按员工设定角色与权限' },
     { en: 'Activity log with CSV and PDF download', ms: 'Log aktiviti dengan muat turun CSV dan PDF', zh: '活动记录，可下载 CSV 与 PDF' },
     { en: 'Job board from accepted quotes', ms: 'Papan kerja daripada sebut harga diterima', zh: '由已接受报价生成工作看板' },
     { en: 'Catalog photos and price list import', ms: 'Foto katalog dan import senarai harga', zh: '目录照片与价目表导入' }] },
-  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [aiLine('pro'),
+  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [aiLine('pro'), room('5 GB'),
     { en: 'Suppliers: directory, price comparison, contracts', ms: 'Pembekal: direktori, perbandingan harga, kontrak', zh: '供应商：名录、比价、合同' },
     { en: 'API access for your own systems', ms: 'Akses API untuk sistem anda sendiri', zh: '为您自己的系统开放 API' },
     { en: 'Ask LARIS assistant', ms: 'Pembantu Tanya LARIS', zh: '问 LARIS 助手' },
@@ -79,7 +81,7 @@ export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts:
 // LARIS Enterprise: the customer runs the server, the web page and the backups (docs/ENTERPRISE.md). No price is shown: it is by agreement.
 const ENT = {
   h: { en: 'LARIS Enterprise: run it on your own server', ms: 'LARIS Enterprise: jalankan di pelayan anda sendiri', zh: 'LARIS Enterprise：在您自己的服务器上运行', ta: 'LARIS Enterprise: உங்கள் சொந்த சேவையகத்தில் இயக்குங்கள்' },
-  lead: { en: 'For a business that wants its own server, its own web address and its own backups. It is the same LARIS, installed with one command; only the licence check talks to us.', ms: 'Untuk perniagaan yang mahu pelayan, alamat web dan sandaran sendiri. Ia LARIS yang sama, dipasang dengan satu arahan; hanya semakan lesen yang berhubung dengan kami.', zh: '适合想要自己的服务器、自己的网址和自己的备份的企业。它就是同一个 LARIS，一条命令即可安装；只有许可证检查会与我们联系。', ta: 'தங்கள் சொந்த சேவையகம், சொந்த இணைய முகவரி, சொந்த காப்புப்பிரதி வேண்டும் வணிகங்களுக்கு. இது அதே LARIS, ஒரே கட்டளையில் நிறுவப்படும்; உரிமச் சரிபார்ப்பு மட்டுமே எங்களுடன் தொடர்புகொள்ளும்.' },
+  lead: { en: 'For a business that wants its own server, its own web address and its own backups. It is the same LARIS, installed with one file or one command; only the licence check talks to us.', ms: 'Untuk perniagaan yang mahu pelayan, alamat web dan sandaran sendiri. Ia LARIS yang sama, dipasang dengan satu fail atau satu arahan; hanya semakan lesen yang berhubung dengan kami.', zh: '适合想要自己的服务器、自己的网址和自己的备份的企业。它就是同一个 LARIS，一个文件或一条命令即可安装；只有许可证检查会与我们联系。', ta: 'தங்கள் சொந்த சேவையகம், சொந்த இணைய முகவரி, சொந்த காப்புப்பிரதி வேண்டும் வணிகங்களுக்கு. இது அதே LARIS, ஒரே கோப்பிலோ ஒரே கட்டளையிலோ நிறுவப்படும்; உரிமச் சரிபார்ப்பு மட்டுமே எங்களுடன் தொடர்புகொள்ளும்.' },
   pts: [
     { en: 'Your server, your web page and your own domain', ms: 'Pelayan anda, halaman web anda dan domain anda sendiri', zh: '您的服务器、网页和自有域名', ta: 'உங்கள் சேவையகம், இணையப் பக்கம், சொந்த டொமைன்' },
     { en: 'Your own encrypted backups, in a bucket you own', ms: 'Sandaran disulitkan anda sendiri, dalam baldi milik anda', zh: '加密备份保存在您自己的存储桶', ta: 'உங்கள் சொந்தக் கூடையில் மறையாக்கப்பட்ட காப்புப்பிரதி' },
@@ -88,7 +90,7 @@ const ENT = {
     { en: 'Keeps working for 14 days if our licence service cannot be reached; a fully offline key is possible', ms: 'Terus berfungsi 14 hari jika perkhidmatan lesen kami tidak dapat dihubungi; kunci luar talian sepenuhnya boleh diatur', zh: '若无法连接我们的许可证服务，仍可继续使用 14 天；也可使用完全离线的密钥', ta: 'எங்கள் உரிமச் சேவையை அடைய முடியாவிட்டால் 14 நாட்கள் தொடர்ந்து இயங்கும்; முழுமையாக இணையமற்ற விசையும் சாத்தியம்' },
     { en: 'All the features of the hosted LARIS', ms: 'Semua ciri LARIS yang dihos', zh: '具备托管版 LARIS 的全部功能', ta: 'ஹோஸ்ட் செய்யப்பட்ட LARIS இன் அனைத்து அம்சங்களும்' },
   ] as Text[],
-  cta: { en: 'Request Enterprise', ms: 'Mohon Enterprise', zh: '申请 Enterprise', ta: 'Enterprise கோருங்கள்' },
+  cta: { en: 'See LARIS Enterprise', ms: 'Lihat LARIS Enterprise', zh: '了解 LARIS Enterprise', ta: 'LARIS Enterprise ஐப் பாருங்கள்' },
 }
 
 type Props = { dark: boolean; setDark: (d: boolean) => void }
@@ -167,8 +169,7 @@ export function Pricing({ dark, setDark }: Props) {
             <ul className="mt-1 grid gap-1 text-sm md:grid-cols-2">{ENT.pts.map((p, i) => <li key={i} className="flex gap-2"><span aria-hidden>•</span><span>{t(p)}</span></li>)}</ul>
           </div>
           <div className="grid content-start gap-2">
-            <a className="btn btn-primary min-h-11" href={signedIn ? '#/purchase' : '#/register'}>{t(ENT.cta)}</a>
-            <ContactUs subject="LARIS Enterprise" />
+            <a className="btn btn-primary min-h-11" href="#/enterprise">{t(ENT.cta)}</a>
           </div>
         </section>
         <section aria-labelledby="custom" className="card mt-8 flex flex-wrap items-center justify-between gap-4 border-2 border-accent p-5 md:p-6">

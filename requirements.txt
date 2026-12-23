@@ -9,6 +9,8 @@ pyyaml==6.0.5
 pypdf==7.4.2
 pillow==13.0.0
 pytesseract==0.3.13
+# reads the shop's bank QR from a photo (src/duitnow.py); Apache-2.0, abi3 wheels for Windows, Linux x64 and arm64
+zxing-cpp==3.2.2
 reportlab==5.0.1
 # Tamil shaping in PDFs (reportlab cannot shape complex scripts alone); Apache-2.0, abi3 wheel for Python 3.11+
 uharfbuzz==0.57.0

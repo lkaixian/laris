@@ -119,3 +119,14 @@ def test_contact_names_are_masked_whole_and_restored():
     out = ilmu.extract_json(t, {"type": "object"}, client=client(h), names=["Ali Trading Sdn Bhd", "Siti Aminah", "ab", None, "Ali"])
     assert "ALI trading" not in seen[0] and "Siti" not in seen[0] and "Alibaba" in seen[0] and "[NAME_1]" in seen[0]
     assert out == {"who": "ALI trading sdn bhd", "other": "Siti Aminah"}
+
+
+def test_extract_json_says_what_day_it_is():
+    """Without today's date the model guessed 2024 for "valid until 31 Oct", and the supplier's fresh price counted as expired."""
+    from src.pipeline import today_my
+
+    def h(req):
+        assert f"Today is {today_my():%Y-%m-%d}." in json.loads(req.content)["messages"][0]["content"]
+        return chat('{"a": 1}')
+
+    assert ilmu.extract_json("t", {}, client=client(h)) == {"a": 1}

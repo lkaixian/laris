@@ -12,6 +12,7 @@ type L3 = [en: string, ms: string, zh: string]
 const T = ([en, ms, zh]: L3): Text => ({ en, ms, zh })
 const p = (...a: L3): Block => ({ p: T(a) })
 const note = (...a: L3): Block => ({ note: T(a) })
+const warn = (...a: L3): Block => ({ note: T(a), warn: true })
 const steps = (...s: L3[]): Block => ({ steps: s.map(T) })
 const art = (id: string, title: L3, summary: L3, body: Block[], related: string[], en: string, ms = '', zh = ''): Article => ({
   id, title: T(title), summary: T(summary), who: [], path: [], body, related, navKeys: [],
@@ -107,13 +108,20 @@ export const SUPPORT: Article[] = [
       note('A grey Google button means this LARIS server has not switched it on. Use your password. Two-step sign-in, if on, is still asked for.', 'Butang Google kelabu bermaksud pelayan LARIS ini belum menghidupkannya. Guna kata laluan. Log masuk dua langkah, jika dihidupkan, masih diminta.', 'Google 按钮呈灰色表示此 LARIS 服务器未启用该功能，请使用密码。若已开启两步登录，仍需验证。'),
     ], ['two-step-sign-in', 'sign-in-problems'], 'google|gmail|oauth|sso|grey button', 'google|butang kelabu', 'google|谷歌|灰色按钮'),
 
+  // ---- invoices: one warning only. Write the steps when MyInvois is officially on (src/api/einvoice.py, needs MYINVOIS_CLIENT_ID on the server).
+  art('invoices-and-myinvois', ['Invoices and e-Invoice (LHDN MyInvois)', 'Invois dan e-Invois (MyInvois LHDN)', '发票与电子发票（LHDN MyInvois）'],
+    ['Sending e-invoices to LHDN is not officially available in LARIS yet.', 'Penghantaran e-invois ke LHDN belum tersedia secara rasmi dalam LARIS.', 'LARIS 尚未正式支持向 LHDN 发送电子发票。'], [
+      warn('LARIS does not officially support LHDN MyInvois yet. There are no steps or problem guides for it here until it does. Do not rely on LARIS to file an e-invoice with LHDN.', 'LARIS belum menyokong MyInvois LHDN secara rasmi. Langkah dan panduan masalah belum ada di sini sehingga ia disokong. Jangan bergantung pada LARIS untuk memfailkan e-invois dengan LHDN.', 'LARIS 尚未正式支持 LHDN MyInvois。在正式支持之前，这里没有相关步骤或问题指南。请勿依赖 LARIS 向 LHDN 提交电子发票。'),
+      p('An invoice you issue from an order in LARIS is an ordinary invoice for your customer. It is not an e-invoice validated by LHDN. If you must send e-invoices now, use LHDN\'s own MyInvois portal or ask your tax agent.', 'Invois yang anda keluarkan daripada pesanan dalam LARIS ialah invois biasa untuk pelanggan anda. Ia bukan e-invois yang disahkan oleh LHDN. Jika anda perlu menghantar e-invois sekarang, guna portal MyInvois LHDN atau tanya ejen cukai anda.', '您在 LARIS 中从订单开出的发票是给客户的普通发票，不是经 LHDN 验证的电子发票。如果现在必须提交电子发票，请使用 LHDN 的 MyInvois 门户或咨询您的税务代理。'),
+    ], ['jobs-board', 'report-a-problem'], 'invoice|e-invoice|einvoice|myinvois|lhdn|tax invoice|consolidated|tin', 'invois|e-invois|cukai|lhdn', '发票|电子发票|税务|lhdn'),
+
   // ---- plans
   art('plans-and-limits', ['Plans, seats and monthly limits', 'Pelan, tempat dan had bulanan', '套餐、席位与每月限额'],
     ['What a plan sets and what happens when you reach a limit.', 'Apa yang ditetapkan oleh pelan dan apa berlaku apabila anda mencapai had.', '套餐决定什么，以及达到限额时会怎样。'], [
-      p('A plan sets the number of seats (people who can sign in) and how many AI requests and photo readings you can use each month. The Free plan has 1 seat and 20 quotes a month. The Pricing page shows every plan.', 'Pelan menetapkan bilangan tempat (orang yang boleh log masuk) serta bilangan permintaan AI dan bacaan gambar setiap bulan. Pelan Percuma ada 1 tempat dan 20 sebut harga sebulan. Halaman Harga menunjukkan semua pelan.', '套餐决定席位数（可登录人数）以及每月可用的 AI 请求和图片识别次数。免费套餐有 1 个席位，每月 20 份报价。价格页列出所有套餐。'),
+      p('A plan sets the number of seats (people who can sign in) and how many AI requests and photo readings you can use each month. The Free plan has 1 seat and 20 quotes a month. The Pricing page shows every plan. Storage: Free 100 MB, Lite 1 GB, Standard 3 GB, Pro 5 GB. Advanced, Database and storage shows how much you use.', 'Pelan menetapkan bilangan tempat (orang yang boleh log masuk) serta bilangan permintaan AI dan bacaan gambar setiap bulan. Pelan Percuma ada 1 tempat dan 20 sebut harga sebulan. Halaman Harga menunjukkan semua pelan. Storan: Percuma 100 MB, Lite 1 GB, Standard 3 GB, Pro 5 GB. Advanced, Pangkalan data dan storan menunjukkan berapa banyak yang anda guna.', '套餐决定席位数（可登录人数）以及每月可用的 AI 请求和图片识别次数。免费套餐有 1 个席位，每月 20 份报价。价格页列出所有套餐。存储空间：免费 100 MB，Lite 1 GB，Standard 3 GB，Pro 5 GB。"高级 > 数据库与存储"显示已用空间。'),
       p('Open Licence to see your plan, expiry and seats. To change plan, press Request a licence; we email you a key to paste there.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Request a licence; kami e-melkan kunci untuk ditampal di situ.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，请申请许可证，我们会把密钥发到邮箱，粘贴即可。'),
       note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),
-    ], ['licence', 'changes-not-saved', 'invite-your-team'], 'plan|price|upgrade|seat|limit|free|billing|quota|ai limit', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
+    ], ['licence', 'changes-not-saved', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|quota|ai limit|storage|disk space|database size', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
 
   // ---- desktop app
   art('desktop-install', ['Install the desktop app', 'Pasang aplikasi desktop', '安装桌面版'],
@@ -140,6 +148,18 @@ export const SUPPORT: Article[] = [
       p('Keep me signed in: the next start goes straight in, until the 12 hours of the session are over. Your password is never stored, only an encrypted session.', 'Kekal log masuk: permulaan seterusnya terus masuk, sehingga sesi 12 jam tamat. Kata laluan tidak pernah disimpan, hanya sesi yang disulitkan.', '保持登录：在 12 小时会话结束前，下次启动可直接进入。从不保存密码，只保存加密的会话。'),
       p('Offline: the last list stays on screen under a banner that says how old it is. You cannot save changes until the connection is back; the app tries again by itself.', 'Luar talian: senarai terakhir kekal di skrin di bawah sepanduk yang menyatakan usianya. Anda tidak boleh menyimpan perubahan sehingga sambungan pulih; aplikasi mencuba semula sendiri.', '离线：保留最后的列表，并在横幅上注明时间。恢复连接前不能保存更改；应用会自动重试。'),
     ], ['cannot-reach-laris', 'sign-in-problems'], 'lock|offline|stay signed in|idle|no internet', 'kunci|luar talian|kekal log masuk', '锁屏|离线|保持登录'),
+  art('get-paid-by-qr', ['Get paid with your own QR codes', 'Terima bayaran dengan kod QR anda sendiri', '用您自己的二维码收款'],
+    ['Save up to 5 QR codes from your bank or wallet and show one on an order.', 'Simpan sehingga 5 kod QR daripada bank atau dompet dan tunjukkan pada pesanan.', '最多保存 5 个银行或钱包二维码，并在订单上显示。'], [
+      p('The money goes from the customer straight to your bank or wallet. LARIS never holds it, and it cannot see whether the customer has paid.', 'Wang pergi terus daripada pelanggan ke bank atau dompet anda. LARIS tidak memegangnya dan tidak dapat melihat sama ada pelanggan sudah membayar.', '款项由客户直接进入您的银行或钱包。LARIS 不经手款项，也无法看到客户是否已付款。'),
+      steps(
+        ['Open Settings, Channels. Choose a picture of the QR your bank or wallet gave you, give it a name and press Save QR.', 'Buka Settings, Channels. Pilih gambar QR yang diberi oleh bank atau dompet anda, beri nama dan tekan Save QR.', '打开"设置 > 渠道"。选择银行或钱包提供的二维码图片，输入名称，然后按 Save QR。'],
+        ['Open the order. Under Payment QR codes leave the amount empty for the whole balance, or type a part, then press Show pay QR.', 'Buka pesanan. Di bawah Payment QR codes, biarkan amaun kosong untuk seluruh baki, atau taip sebahagian, kemudian tekan Show pay QR.', '打开订单。在 Payment QR codes 下，金额留空表示全部余额，也可输入部分金额，然后按 Show pay QR。'],
+        ['Let the customer scan the screen, or press Save as a picture and send it to them.', 'Biarkan pelanggan mengimbas skrin, atau tekan Save as a picture dan hantar kepada mereka.', '让客户扫描屏幕，或按 Save as a picture 保存后发送给客户。'],
+        ['Check your bank or wallet app. When the money is there, record the payment on the order.', 'Semak aplikasi bank atau dompet anda. Apabila wang sudah masuk, rekodkan bayaran pada pesanan.', '查看您的银行或钱包应用。确认到账后，在订单上登记付款。']),
+      note('Before a customer uses a new QR, pay yourself a small amount with it. If a banking app refuses the QR with the amount in it, tick the box to show your bank\'s QR without the amount.', 'Sebelum pelanggan menggunakan QR baharu, bayar sedikit amaun kepada diri sendiri. Jika aplikasi bank menolak QR yang mengandungi amaun, tandakan kotak untuk menunjukkan QR bank tanpa amaun.', '在客户使用新二维码之前，请先给自己付一小笔款测试。如果银行应用拒绝带金额的二维码，请勾选显示不带金额的原始二维码。'),
+      warn('Alipay, WeChat Pay and Touch \'n Go links are shown exactly as you saved them, without the amount. A personal Alipay or WeChat code is often paid in yuan, not ringgit: agree the amount with the customer first.', 'Pautan Alipay, WeChat Pay dan Touch \'n Go ditunjukkan seperti yang disimpan, tanpa amaun. Kod peribadi Alipay atau WeChat selalunya dibayar dalam yuan, bukan ringgit: persetujui amaun dengan pelanggan dahulu.', '支付宝、微信支付和 Touch \'n Go 链接按保存时原样显示，不含金额。个人支付宝或微信收款码通常以人民币付款，而不是林吉特：请先与客户确认金额。'),
+      p('A supplier\'s bank details and QR codes, up to 5, are saved on the supplier\'s own page, so you can pay them from there.', 'Butiran bank dan kod QR pembekal, sehingga 5, disimpan pada halaman pembekal itu sendiri, supaya anda boleh membayar dari situ.', '供应商的银行资料和二维码（最多 5 个）保存在该供应商的页面上，方便您付款。'),
+    ], ['invoices-and-myinvois', 'jobs-board', 'first-things-to-set-up'], 'qr|qr code|accept alipay|accept payment|duitnow|tng|touch n go|alipay|wechat pay|payment|get paid|bank account|pay supplier|collect money', 'kod qr|duitnow|bayaran|terima bayaran|bank|bayar pembekal', '二维码|收款|支付宝|微信支付|付款|银行|供应商付款'),
   art('online-shop', ['Build your online shop page', 'Bina halaman kedai dalam talian anda', '制作您的网上店面'],
     ['A public page with your products, made by you, with no code. In the browser and in the desktop app.', 'Halaman awam dengan produk anda, dibuat sendiri tanpa kod. Dalam pelayar dan aplikasi desktop.', '展示您产品的公开页面，自己制作，无需代码。浏览器和桌面版都可以。'], [
       steps(
@@ -377,7 +397,7 @@ export const TOPICS: Topic[] = [
     'sign-in-problems account-and-password two-step-sign-in lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
-    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board online-shop'),
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr invoices-and-myinvois online-shop'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
     'ask-suppliers-and-catalog stale-costs buy-overseas'),

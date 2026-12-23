@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { MOCK, api } from './api'
 import { Async, msg, useFetch } from './ui'
-import { googleToken, GoogleCancelled } from './google'
+import { googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -106,7 +106,8 @@ export function GoogleLink() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const d = s.data
-  if (MOCK || !d?.available) return null
+  if (MOCK || !d) return null
+  const off = !d.available
   const run = async () => {
     setBusy(true)
     try {
@@ -118,12 +119,12 @@ export function GoogleLink() {
   return (
     <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="google-h">
       <h2 id="google-h" className="text-base font-semibold">{t(G.h)}</h2>
-      <p className="text-sm text-muted">{t(G.hint)}</p>
+      <p id="google-hint" className="text-sm text-muted">{t(off ? GOOGLE_OFF : G.hint)}</p>
       {d.linked && <p className="text-sm font-semibold">{t(G.linked).replace('{0}', d.email ?? '')}</p>}
-      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void run() }}>
+      {off && !d.linked ? <button type="button" className="btn w-fit" disabled aria-describedby="google-hint">{t(G.link)}</button> : <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void run() }}>
         <label className="grid gap-1 text-sm"><span>{t(G.pw)}</span><input className="input" type="password" required value={password} autoComplete="current-password" onChange={e => setPassword(e.target.value)} /></label>
         <button type="submit" className="btn" disabled={busy}>{t(d.linked ? G.unlink : G.link)}</button>
-      </form>
+      </form>}
     </section>)
 }
 

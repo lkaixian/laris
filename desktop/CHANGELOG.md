@@ -1,5 +1,15 @@
 # LARIS desktop: what changed
 
+## 2026.3.1.BETA
+
+Beta. A small update to 2026.3.BETA.
+
+### Setup and Linux
+
+- Setup looks at this computer first: it installs LARIS, updates it, or opens the one you have
+- An update keeps your preferences, sign-in and shortcuts, and waits until LARIS is closed
+- LARIS for Linux starts on Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36 and newer
+
 ## 2026.3.BETA
 
 Beta. First called 0.3. Compared with 0.2.1. Some of these need a LARIS server that is up to date too.

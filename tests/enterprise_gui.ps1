@@ -20,7 +20,7 @@ switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
   'status' { $u = if ($mode -eq 'newer') { '2026.0.0.BETA' } else { '' }; "{`"version`": `"2026.0.0.ALPHA`", `"installed`": true, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.0.ALPHA') }
-  'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; exit 1 }
+  'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
 }
 exit 0
 '@)
@@ -106,6 +106,7 @@ try {
     '' | Set-Content "$tmp\mode.txt"
     $Ui.NavList.SelectedIndex = 1; Press $Ui.BtnDoctor; Shot 'health'
     Check 'problems are listed with their fix' ((Texts $Ui.HealthList) -contains 'Health check, Show recent log' -and (Texts $Ui.HealthList) -contains 'Fix')
+    Check 'a setting to change is named' ((Texts $Ui.HealthList) -contains 'Settings, Other settings, MAILTRAP_API_TOKEN')
     $Ui.NavList.SelectedIndex = 3
     Check 'backups are listed' ($Ui.DumpList.Items.Count -eq 1 -and -not $Ui.BtnRestore.IsEnabled)
     $Ui.DumpList.SelectedIndex = 0; Press $Ui.BtnRestore

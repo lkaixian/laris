@@ -288,7 +288,7 @@ def supplier(sid: UUID, ctx: Ctx = Depends(read_ctx)):
     rel = E.D(p["on_time_pct"] or 0)
     radar = {"price": float(p["price_stability_pct"] or 0), "speed": float(max(0, 100 - (p["response_hours"] or 0) * 4)),
              "reliability": float(rel), "quality": float(p["on_time_pct"] or 0) * 0.9, "flexibility": float(min(100, 40 + (p["payment_days"] or 0)))}
-    return out({**p, "is_foreign": (p.get("country") or "MY") != "MY", "offers": offers, "contracts": cons, "purchases": purchases, "radar": radar,
+    return out({**p, "certs": p["certs"] or [], "categories": p["categories"] or [], "is_foreign": (p.get("country") or "MY") != "MY", "offers": offers, "contracts": cons, "purchases": purchases, "radar": radar,
                 "contract_status": contract_status_map(ctx, t).get(str(sid), "not_in_contract")})
 
 

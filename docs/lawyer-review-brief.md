@@ -1,6 +1,6 @@
 # LARIS: brief for a Malaysian lawyer (PDPA review)
 
-Prepared 2026-10-30 by a student team. This is our own research for you to confirm or correct, not legal advice. Every legal point is marked **[P]** (read in an official document) or **[S]** (secondary source only). Where we could not check, we say so and do not guess. All data in the demo is synthetic; no real customer data is held.
+Prepared 2026-10-30 and updated 2026-12-23 by a student team. This is our own research for you to confirm or correct, not legal advice. Every legal point is marked **[P]** (read in an official document) or **[S]** (secondary source only). Where we could not check, we say so and do not guess. All data in the demo is synthetic; no real customer data is held.
 
 ## 1. What LARIS is
 
@@ -56,7 +56,10 @@ The research tool summarised these pages, so treat quotes as pointers. Full tabl
 | Vendor | Gets | Where | Retention and training | Contract |
 |---|---|---|---|---|
 | ILMU | Voice audio, extraction text, AI questions | Malaysia (its docs say processed and stored in Malaysia) | Nothing stored after the request; not used for training (docs.ilmu.ai) | No DPA, API terms or subprocessor list found |
-| Replit | Whole app and Postgres | Region not stated; subprocessors mostly USA | Deleted up to 90 days after termination | Online DPA with SCCs |
+| Our own server (a Raspberry Pi we run in Malaysia; Replit is no longer used) | Whole app, Postgres and the daily backups | Malaysia | Backups kept 90 days, on that machine only until off-site storage is set up | None needed; who holds the access: [REAL DATA] |
+| Cloudflare (tunnel in front of the server) | All web traffic passes through it, IP addresses | Worldwide network; not checked by us | Not checked by us | Not checked by us |
+| Stripe (only if a business connects its own account, or for our subscriptions; test mode today) | Card details typed at Stripe, name, amount | Not checked by us | Not checked by us | Not checked by us |
+| An AI provider the business chooses itself | The question asked, with emails, phone and ID numbers masked | Depends on the provider | Depends on the provider | Between the business and that provider |
 | RunPod | Catalog photos (vision) | "throughout the world, including the United States"; we choose data centres | Job results kept 1 to 30 minutes; terms allow aggregated, anonymised use | DPA with SCCs |
 | Mailtrap | Emails (invites, notices) | US (AWS, Google) | Email body retention not found | DPA, EU-US DPF |
 | Telegram | Chat messages | Not stated for Malaysian users | Telegram calls bots "independent from us" and is controller of its users' data | No DPA for bot developers |
@@ -85,5 +88,7 @@ Anything you confirm, please date it: these instruments are still moving.
 ## 7. Public pages rewritten (2026-12-13)
 
 `/privacy`, `/terms` and `/data-deletion` now come in English and Malay (`?lang=ms`) and were corrected against the code. New for review: the processing terms (we are processor; 48-hour breach notice to the business), no DPO below the thresholds, 90-day backup deletion, the liability cap, and the Malay wording (not checked by a native legal drafter).
+
+New on 2026-12-23: `docs/trial-agreement.md`, one page for the first shops, English and Malay. Please check above all: who can sign while SPARK SURGE is not registered (a team member personally?), clause 5 (roles), clause 10 (RM100 cap for a free service), and whether clause 6 is enough: we can technically open a shop's records, and say so. Also new: LARIS shows a shop's own DuitNow or wallet QR with the order's amount filled in, and a supplier's bank details and QR to the shop. LARIS never receives or moves the money. Does that need anything from Bank Negara Malaysia or PayNet?
 
 Still open before charging money: SSM registration; a business phone number and address for the e-commerce disclosure rules (P.U.(A) 449/2024); whether Part IIIA of the Consumer Protection Act reaches these terms; vendor agreements with ILMU and Telegram.

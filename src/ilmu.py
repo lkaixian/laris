@@ -2,6 +2,7 @@ import base64
 import json
 import os
 import time
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -59,7 +60,9 @@ def extract_json(text: str, json_schema: dict, few_shot=(), *, client=None, name
     msgs = [{
         "role": "system",
         "content": "Extract data from the user's text. Reply with ONLY a JSON object "
-                   "matching this JSON schema:\n" + json.dumps(json_schema),
+                   "matching this JSON schema:\n" + json.dumps(json_schema)
+                   # without this the model guesses the year of "valid until 31 Oct", and a guess in the past makes a fresh price look expired
+                   + f"\nToday is {datetime.now(timezone(timedelta(hours=8))):%Y-%m-%d}. A date written without a year is in the year that puts it closest to today. A date the text does not give stays null.",
     }]
     for u, a in few_shot:
         msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": json.dumps(a)}]

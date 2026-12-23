@@ -37,6 +37,7 @@ const DealsView = lazyNamed(() => import('./Deals'), 'DealsView')
 const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
 const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
+const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
 const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
@@ -58,6 +59,7 @@ const ContractsView = lazyNamed(() => import('./Suppliers'), 'ContractsView')
 const ProductView = lazyNamed(() => import('./Suppliers'), 'ProductView')
 const ProductsView = lazyNamed(() => import('./Suppliers'), 'ProductsView')
 const SupplierDetail = lazyNamed(() => import('./Suppliers'), 'SupplierDetail')
+const SupplierPayCard = lazyNamed(() => import('./DuitNow'), 'SupplierPayCard')
 const SuppliersView = lazyNamed(() => import('./Suppliers'), 'SuppliersView')
 const SearchView = lazyNamed(() => import('./Search'), 'SearchView')
 // The guide is extra: if its file cannot be loaded the app carries on without it.
@@ -91,6 +93,7 @@ const PermitsCard = lazyNamed(() => import('./Permits'), 'PermitsCard')
 const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
 const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
+const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
 const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
 const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
@@ -555,7 +558,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   approvals: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></div> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
-  supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
+  supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{can('record_payments') && <SupplierPayCard id={c.arg} owner={c.owner} />}{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
   products: { render: c => <ProductsView owner={c.owner} /> },
   product: { render: c => c.arg ? <ProductView id={c.arg} owner={c.owner} /> : <NotFound /> },
   contracts: { render: c => <ContractsView owner={c.owner} /> },
@@ -586,6 +589,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
+  storage: { render: () => <StorageView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
   start: { render: () => <FindPlan onDone={() => {}} /> },
   issuer: { render: () => <IssuerView /> },
@@ -738,6 +742,7 @@ function AppShell() {
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   // Public pages need no sign-in check, so they open at once.
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
+  if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
   if (route === 'support') return <Support arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public, like pricing
   if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>

@@ -36,7 +36,7 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = "2026.3.BETA";
+const VERSION: &str = "2026.3.1.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "https://github.com/lkaixian/laris";
@@ -2359,8 +2359,9 @@ mod tests {
         assert_eq!((named("0.2.1"), named("2026.3.0"), named("2026.3.1-beta")), ("0.2.1".into(), "2026.3".into(), "2026.3.1.BETA".into()));
         let from = |old: &str, new: &str| newer_version(&json!({ "version": new }), "x", old).map(|x| x.0);
         assert_eq!(from("0.2.1", BUILD).as_deref(), Some(VERSION));
-        assert_eq!(from(BUILD, "2026.3.0").as_deref(), Some("2026.3"));
-        assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", BUILD).is_none());
+        assert_eq!(from("2026.3.0-beta", BUILD).as_deref(), Some(VERSION));
+        assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
+        assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
         assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
     }
 
@@ -2801,18 +2802,28 @@ mod tests {
             h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
         }
         // the installer window has its own size
-        let mut wizard: Option<setup::Wizard> = None;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(520.0, 380.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
-            let ctx = ui.ctx().clone();
-            let w = wizard.get_or_insert_with(|| {
-                add_system_fonts(&ctx);
-                theme::set(&ctx, theme::Theme::Light);
-                setup::Wizard::new(setup::Mode::Install)
+        use setup::{Found, Mode, Places, Wizard};
+        for (name, mode, found) in [
+            ("installer", Mode::Install, Found::Nothing),
+            ("installer-update", Mode::Install, Found::Older("0.2.1".into())),
+            ("installer-same", Mode::Install, Found::Same),
+            ("installer-newer", Mode::Install, Found::Newer("2027.1".into())),
+            ("installer-remove", Mode::Uninstall, Found::Same),
+        ] {
+            let mut start = Some(found);
+            let mut wizard: Option<Wizard> = None;
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(720.0, 440.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+                let ctx = ui.ctx().clone();
+                let w = wizard.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    theme::set(&ctx, theme::Theme::Light);
+                    Wizard::with(mode, Places::real(), start.take().unwrap())
+                });
+                eframe::App::ui(w, ui, &mut eframe::Frame::_new_kittest());
             });
-            eframe::App::ui(w, ui, &mut eframe::Frame::_new_kittest());
-        });
-        h.run_steps(4);
-        h.render().unwrap().save(dir.join("installer.png")).unwrap();
+            h.run_steps(4);
+            h.render().unwrap().save(dir.join(format!("{name}.png"))).unwrap();
+        }
     }
 
     #[test]

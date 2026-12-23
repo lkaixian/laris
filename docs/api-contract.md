@@ -286,8 +286,12 @@ Owner-only unless a permission is named. Money is a string with two decimals. Ba
 ### DuitNow QR (`src/duitnow.py`, `src/api/payment_qr.py`, `db/payments_my.sql`)
 | Route | Notes |
 |---|---|
-| `GET` / `PUT /api/settings/duitnow` | `PUT {proxy_type: mobile\|nric\|passport\|brn, proxy_value, city?, mcc?}` is the owner's; 422 `bad_duitnow_id`. `GET` needs `record_payments`. |
-| `GET /api/jobs/{id}/pay-qr?amount=` | `record_payments`. `{payload, svg, amount, balance, reference, merchant, note}`. `amount` defaults to the balance and may not exceed it (422 `too_much`; 409 `nothing_due`, `duitnow_off`). The reference is the invoice or proforma number. LARIS never receives the money; record the payment as usual. The PayNet identifier constant must be confirmed with a real banking app scan before going live (see the module docstring). |
+| `GET /api/settings/duitnow` | `record_payments`. `{configured, max: 5, codes: [{id, label, merchant, bank, duitnow, fixed, as_is, text, svg}]}`: the business's own payment QRs, oldest first. `duitnow` false = another wallet's QR (its content is in `text`), only ever shown unchanged. `fixed` = the amount cannot be added (sealed by the bank with field 82, or not DuitNow). |
+| `POST /api/settings/duitnow` | Owner. Multipart `photo`, optional `label`: adds one. Only the text in the QR is kept. 422 `bad_duitnow_qr` says what is wrong (no QR, a JomPAY or one-payment QR, a damaged one); 409 `too_many`, `duplicate`. |
+| `PUT` / `DELETE /api/settings/duitnow/{id}` | Owner. `PUT {label?, as_is?}`: `as_is` true shows the bank's QR unchanged and the customer types the amount. |
+| `GET /api/suppliers/{id}/payment` | `record_payments`. `{bank_details, max, codes}`: where this supplier is paid. LARIS sends no money. |
+| `PUT /api/suppliers/{id}/payment`, `POST` / `DELETE .../payment/codes[/{codeId}]` | Owner; audited with the old and new details. `PUT {bank_details}`; codes as above. |
+| `GET /api/jobs/{id}/pay-qr?amount=&code=` | `record_payments`. `{payload, svg, amount, amount_in_qr, balance, reference, merchant, bank, note}`. `amount` defaults to the balance and may not exceed it, `code` to the first saved QR (422 `too_much`; 409 `nothing_due`, `duitnow_off`). The reference is the invoice or proforma number. LARIS never receives the money; record the payment as usual. The QR is the bank's own with the amount and bill number put in: scan one with a real banking app before showing it to a customer. |
 
 ### LHDN MyInvois e-invoice (`src/myinvois.py`, `src/api/einvoice.py`, `db/einvoice.sql`)
 | Route | Notes |

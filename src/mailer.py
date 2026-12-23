@@ -203,3 +203,18 @@ def license_mail(plan: str, seats: int, token: str) -> tuple[str, str, str]:
     blocks += [("mono", token), ("note", "Keep it private: it works for one organisation.")]
     return _mail("Your LARIS licence key", "Your LARIS licence is ready", f"Your {plan} licence for {seats} seats is ready.", blocks,
                  "You got this email because a LARIS licence was issued for this address.")
+
+
+def mac_confirm_mail(url: str) -> tuple[str, str, str]:
+    """Asks the owner of an address to confirm it. Nothing typed on the page is echoed: the address is not proven yet."""
+    return _mail("Confirm: tell me when LARIS for Mac is ready", "One more step", "Confirm your address and we will write once.",
+                 [("p", "Someone asked us to tell this address when LARIS for Mac is ready."), ("button", "Confirm my address", url),
+                  ("note", "We send one email when it is ready, then delete your address. If this was not you, ignore this email: the address is deleted after 7 days.")],
+                 "You got this email because this address was entered on the LARIS download page.")
+
+
+def mac_ready_mail(url: str) -> tuple[str, str, str]:
+    return _mail("LARIS for Mac is ready", "LARIS for Mac is ready", "You asked us to tell you.",
+                 [("p", "You asked us to tell you when LARIS for Mac is ready. It is on our download page now."), ("button", "Download LARIS for Mac", url),
+                  ("note", "This is the only email about this. We have deleted your address from the list.")],
+                 "You got this email because you confirmed this address on the LARIS download page.")

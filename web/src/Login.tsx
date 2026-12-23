@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { login, loginGoogle, takeNotice, takePrefill, checkApproval, ApiError } from './api'
-import { googleConfig, googleToken, GoogleCancelled } from './google'
+import { googleConfig, googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
@@ -107,7 +107,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   const [choices, setChoices] = useState<Business[]>()  // set after 409 choose_business: the picker step. Credentials stay in this component's memory only.
   const [biz, setBiz] = useState('')
   const [gtok, setGtok] = useState('')  // a Google sign-in waiting for a second step or a business choice (kept in memory only)
-  const [gOn, setGOn] = useState(false)
+  const [gOn, setGOn] = useState<boolean>()  // undefined until the server has answered; the button is grey unless it says yes
   useEffect(() => { void googleConfig().then(c => setGOn(c.enabled)) }, [])
   const first = useRef<HTMLInputElement>(null)
   const pw = useRef<HTMLInputElement>(null)
@@ -223,11 +223,11 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>
-        {gOn && <div className="grid gap-2">
+        <div className="grid gap-2">
           <p className="flex items-center gap-3 text-sm text-muted" aria-hidden="true"><span className="h-px flex-1 bg-soft" />{t(S.or)}<span className="h-px flex-1 bg-soft" /></p>
-          <button type="button" className="btn" disabled={busy || cooling} onClick={() => void google()}>{t(S.google)}</button>
-          <p className="text-xs text-muted">{t(S.googleNote)}</p>
-        </div>}
+          <button type="button" className="btn" disabled={!gOn || busy || cooling} aria-describedby="google-note" onClick={() => void google()}>{t(S.google)}</button>
+          <p id="google-note" className="text-xs text-muted">{t(gOn === false ? GOOGLE_OFF : S.googleNote)}</p>
+        </div>
         <p className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
           <a className="link inline-flex min-h-11 items-center" href="#/forgot">{t(S.forgot)}</a>
           <a className="link inline-flex min-h-11 items-center" href="#/support/sign-in">{t(S.help)}</a>

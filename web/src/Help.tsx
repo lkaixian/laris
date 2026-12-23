@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { EmptyState, PageHeader } from './ui'
-import { LANGS, pick, t, useLang } from './i18n'
+import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
 import { ALL, txOr } from './strings'
 import { ARTICLES, findArticle } from './help/articles'
 import type { Article } from './help/articles'
+import { searchGuides } from './help/search'
+import { Figure, PictureNote, hasPictures } from './help/Figures'
 
 const S = {
   title: { en: 'Help Center', ms: 'Pusat Bantuan', zh: '帮助中心', ta: 'உதவி மையம்' },
@@ -19,6 +21,7 @@ const S = {
   ask: { en: 'Was something missing? Ask the owner or press Ctrl+K.', ms: 'Ada yang tertinggal? Tanya pemilik atau tekan Ctrl+K.', zh: '有遗漏吗？请询问负责人或按 Ctrl+K。', ta: 'ஏதேனும் விடுபட்டதா? உரிமையாளரிடம் கேளுங்கள் அல்லது Ctrl+K ஐ அழுத்தவும்.' },
   inEnglish: { en: 'This guide is in English.', ms: 'Panduan ini dalam bahasa Inggeris.', zh: '本指南为英文。', ta: 'இந்த வழிகாட்டி தற்போது ஆங்கிலத்தில் மட்டுமே உள்ளது.' },
   centre: { en: 'Desktop app, Android app, Enterprise and fixing problems: Support centre', ms: 'Aplikasi desktop, aplikasi Android, Enterprise dan membaiki masalah: Pusat sokongan', zh: '桌面版、安卓应用、Enterprise 与问题解决：支持中心', ta: 'டெஸ்க்டாப், Android, Enterprise, சிக்கல் தீர்வு: ஆதரவு மையம்' },
+  warn: { en: 'Warning', ms: 'Amaran', zh: '警告', ta: 'எச்சரிக்கை' },
   note: { en: 'Note', ms: 'Nota', zh: '备注', ta: 'குறிப்பு' },
   owner: { en: 'Owner', ms: 'Pemilik', zh: '负责人', ta: 'உரிமையாளர்' }, staff: { en: 'Staff', ms: 'Staf', zh: '员工', ta: 'ஊழியர்' },
 } satisfies Record<string, Text>
@@ -40,15 +43,11 @@ const seg = (x: string, l: Lang) => {
   return (k && txOr(k, x)) || txOr(`nav.group.${x}`, '') || (SEG[x] && t(SEG[x], l)) || x
 }
 
-const hay = (a: Article, l: Lang) => [pick(a.title, l), pick(a.summary, l), ...pick(a.keywords, l)].join(' ').toLowerCase()
-// Every word typed must appear in the title, summary or keywords, in any of the four languages.
-export const matches = (a: Article, q: string) => q.toLowerCase().split(/\s+/).filter(Boolean).every(w => LANGS.some(l => hay(a, l[0]).includes(w)))
-
 const Who = ({ a, lang }: { a: Article; lang: Lang }) => <>{a.who.map(w => <span key={w} className="badge">{t(S[w], lang)}</span>)}</>
 
 function Index({ lang }: { lang: Lang }) {
   const [q, setQ] = useState('')
-  const list = q.trim() ? ARTICLES.filter(a => matches(a, q)) : ARTICLES
+  const list = q.trim() ? searchGuides(ARTICLES, q) : ARTICLES
   return (
     <>
       <PageHeader title={t(S.title, lang)} description={t(S.desc, lang)} />
@@ -81,10 +80,11 @@ export function ArticleBody({ a, lang, base = '#/help', find = findArticle }: { 
       {english && <p lang="ta" className="text-sm text-muted">{S.inEnglish.ta}</p>}
       {a.path.length > 0 && <p className="text-sm"><span className="font-semibold">{t(S.where, lang)}: </span>{a.path.map(x => seg(x, lang)).join(' > ')}</p>}
       {a.body.map((b, i) => 'steps' in b
-        ? <ol key={i} className="list-decimal space-y-2 pl-5">{b.steps.map((s, j) => <li key={j}>{t(s, lang)}</li>)}</ol>
-        : 'note' in b
-          ? <p key={i} className="rounded-ui border border-line bg-tint p-3 text-sm"><strong>{t(S.note, lang)}: </strong>{t(b.note, lang)}</p>
-          : <p key={i}>{t(b.p, lang)}</p>)}
+        ? <ol key={i} className="help-steps">{b.steps.map((s, j) => <li key={j}><p>{t(s, lang)}</p><Figure id={`${a.id}-${i}-${j}`} lang={lang} /></li>)}</ol>
+        : <Fragment key={i}>{'note' in b
+          ? <p className={`help-note rounded-ui border p-3 text-sm ${b.warn ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-tint'}`}><strong>{t(b.warn ? S.warn : S.note, lang)}: </strong>{t(b.note, lang)}</p>
+          : <p>{t(b.p, lang)}</p>}<Figure id={`${a.id}-${i}`} lang={lang} /></Fragment>)}
+      {hasPictures(a.id) && <PictureNote lang={lang} />}
       {rel.length > 0 && (
         <section aria-labelledby="rel">
           <h2 id="rel" className="mb-1 text-base font-semibold">{t(S.related, lang)}</h2>

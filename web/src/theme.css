@@ -617,3 +617,32 @@
 /* Pricing: the number slides in when Monthly/Yearly changes (stopped by the reduced-motion rule above). */
 @keyframes price-swap { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .price-swap { animation: price-swap .3s ease-out; }
+
+/* Help and Support guides: numbered steps, each with its picture. The number is the step's place, so it is a real marker and not decoration. */
+.help-steps { counter-reset: step; display: grid; gap: 1.75rem; list-style: none; padding: 0; }
+.help-steps > li { counter-increment: step; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); column-gap: .875rem; row-gap: .875rem; }
+.help-steps > li::before { content: counter(step); display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--ink); color: var(--surface); font-weight: 700; font-variant-numeric: tabular-nums; }
+.help-steps > li > p { align-self: center; }
+.help-steps > li > :not(p) { grid-column: 2; }
+.help-shot { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
+.help-shot img { display: block; width: 100%; height: auto; }
+.help-fig { border: 1px solid var(--line); border-radius: 14px; background: var(--tint); padding: 1rem 1.125rem; }
+.help-flow { counter-reset: flow; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: .625rem; list-style: none; padding: 0; }
+.help-flow li { counter-increment: flow; display: grid; align-content: start; gap: .125rem; padding: .625rem .75rem; border: 1.5px solid currentColor; border-radius: 10px; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
+.help-flow li::before { content: counter(flow); font-variant-numeric: tabular-nums; }
+.help-flow li.off { border-style: dashed; font-weight: 500; }
+.help-hit { border-radius: 8px; outline: 3px solid #d9480f; outline-offset: 2px; }
+@media (max-width: 639px) {
+  .help-steps > li > :not(p) { grid-column: 1 / -1; }
+  .help-flow { grid-template-columns: 1fr; }
+  .help-flow li { grid-template-columns: 1.5rem 1fr; }
+}
+
+/* Database and storage: the four colours were checked for colour-blind readers side by side in this order, on the light and the dark glass. The amounts are also written below the bar. */
+.sto-bar { display: flex; gap: 2px; height: 28px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; }
+.sto-bar span { flex-basis: 0; min-width: 4px; border-radius: 4px; }
+.sto-bar .sto-free { background: transparent; }
+.sto-dot { width: .75rem; height: .75rem; margin-top: .3rem; flex-shrink: 0; border-radius: 3px; }
+.sto-files { background: #257de0; } .sto-records { background: #f47230; } .sto-chats { background: #00b894; } .sto-history { background: #f2a600; }
+[data-theme=dark] .sto-files { background: #338ced; } [data-theme=dark] .sto-records { background: #e76624; } [data-theme=dark] .sto-chats { background: #00a888; } [data-theme=dark] .sto-history { background: #d28e05; }
+@media (forced-colors: active) { .sto-bar span, .sto-dot { forced-color-adjust: none; } }

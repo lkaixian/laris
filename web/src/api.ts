@@ -176,7 +176,7 @@ const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
-const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }

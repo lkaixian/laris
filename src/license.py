@@ -32,13 +32,14 @@ B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
 # Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 30 / 150 / 500. The Pricing page (web/src/Pricing.tsx) repeats them.
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
-PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5, "quotes_month": 20},
-         "starter": {"name": "Starter", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None},
+# storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5, "quotes_month": 20, "storage_mb": 100},
+         "starter": {"name": "Starter", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None, "storage_mb": 1024},
+         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None, "storage_mb": 3072},
+         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None, "storage_mb": 5120},
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
          # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 2,000 are placeholders until it is set.
-         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None}}
+         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None, "storage_mb": None}}
 BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required")  # statuses that put an enforced installation into read-only mode
 ALLOWED = ("/api/license", "/api/me/sessions", "/api/me/password", "/api/me/business/deletion")  # writes that stay open: licensing itself, own sessions, own password
 _CACHE: dict = {}

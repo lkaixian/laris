@@ -7,7 +7,8 @@ const INVOICES = [
   { job_id: 'job-1', invoice_no: 'INV-2026-0003', customer: 'SAMPLE Customer (synthetic)', due_on: day(10), days_overdue: 0, bucket: 'current', balance: '1200.00' },
 ]
 let auto = false
-let duitnow: Record<string, unknown> | undefined
+const SAMPLE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff" stroke="#000"/><text x="50" y="54" font-size="11" text-anchor="middle">SAMPLE QR</text></svg>'  // not a scannable code: demo mode only marks where the server's QR goes
+let payCodes: { id: string; as_is: boolean; [k: string]: unknown }[] = []
 let einvoice: Record<string, unknown> = {}
 
 export function mockMoney(method: string, p: string, _q: string, owner: boolean, body: Record<string, unknown>): unknown {
@@ -28,16 +29,19 @@ export function mockMoney(method: string, p: string, _q: string, owner: boolean,
     own()
     return { dry_run: !!body.dry_run, reminders: [{ invoice_no: 'INV-2026-0002', customer: 'SAMPLE Warung Ali', level: 4, days_overdue: 40, balance: '250.00', status: body.dry_run ? 'would_send' : 'sent', detail: null }] }
   }
-  if (p === '/settings/duitnow') {
-    if (method === 'PUT') { own(); duitnow = body } else pay()
-    return { configured: !!duitnow, ...duitnow, proxy_types: ['mobile', 'nric', 'passport', 'brn'] }
+  if (p.startsWith('/settings/duitnow')) {
+    const id = p.split('/')[3]
+    if (method === 'GET') pay(); else own()
+    if (method === 'POST') { if (payCodes.length >= 5) throw new ApiError(409, 'too_many', '5 QR codes are saved already. Remove one first'); payCodes = [...payCodes, { id: `qr-${Date.now()}`, label: `SAMPLE QR ${payCodes.length + 1}`, merchant: 'SAMPLE Kedai Maju', bank: 'Maybank', duitnow: true, fixed: false, as_is: false, text: null, svg: SAMPLE_SVG }] }
+    if (method === 'PUT') payCodes = payCodes.map(c => c.id === id ? { ...c, ...body } : c)
+    if (method === 'DELETE') payCodes = payCodes.filter(c => c.id !== id)
+    return { configured: payCodes.length > 0, max: 5, codes: payCodes }
   }
   if (/^\/jobs\/[^/]+\/pay-qr$/.test(p)) {
     pay()
-    if (!duitnow) throw new ApiError(409, 'duitnow_off', "DuitNow is not set up. The owner can add the business's DuitNow ID under Settings.")
-    const amount = new URLSearchParams(_q).get('amount') ?? '1200.00'
-    // not a scannable code: demo mode only marks where the server's QR goes
-    return { payload: 'SAMPLE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff" stroke="#000"/><text x="50" y="54" font-size="11" text-anchor="middle">SAMPLE QR</text></svg>', amount, balance: '1200.00', reference: 'INV-2026-0003', merchant: 'SAMPLE Signage Works' }
+    const q = new URLSearchParams(_q), code = payCodes.find(c => c.id === q.get('code')) ?? payCodes[0]
+    if (!code) throw new ApiError(409, 'duitnow_off', 'No payment QR is saved. The owner can add one under Settings, Channels.')
+    return { payload: 'SAMPLE', svg: SAMPLE_SVG, amount: q.get('amount') ?? '1200.00', balance: '1200.00', reference: 'INV-2026-0003', merchant: 'SAMPLE Kedai Maju', bank: 'Maybank', amount_in_qr: !code.as_is }
   }
   if (p === '/accounting/formats') {
     pay()

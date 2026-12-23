@@ -1,12 +1,10 @@
-"""DuitNow QR payloads: the EMVCo merchant-presented QR text (tag-length-value with a CRC-16) and an SVG of it. Pure, no network, no new dependency
-(reportlab draws the code). A customer scans it in any Malaysian banking or e-wallet app and the amount and reference are already filled in.
+"""DuitNow QR for an order: the shop's own QR from its bank, with this order's amount and bill number put in. Also svg(), the QR drawing used elsewhere.
 
-What is certain: the TLV layout, the field order, the amount format, the 25-character name and reference limits and the CRC-16/CCITT-FALSE checksum
-(`tests/test_duitnow.py` checks the checksum against the standard test vector and re-reads every payload it makes).
-What the business must confirm before going live: the DuitNow network identifier and the proxy sub-fields below follow PayNet's merchant QR layout as
-published to participating banks. They are constants here (and DUITNOW_AID can override the identifier) so they can be corrected in one place; scan a
-generated code with a real banking app on a RM0.10 test before showing it to a customer. Money is Decimal, never float."""
-import os
+Format: PayNet, DuitNow QR, Merchant Presented Mode, QR Data Object V1.5 (docs.paynet.my, read 2026-12-23). Field 26 must hold the acquirer's (bank's) code and
+a merchant number that bank gave out, so LARIS cannot make a code from a phone or SSM number: it starts from the bank's code and changes only
+01 (one payment), 54 (amount), 62-01 (bill number) and 63 (checksum). A code with field 82 carries the bank's own hash of its content and is never changed.
+PayNet does not say every bank accepts a code changed this way: the owner scans one first, and can choose to show the bank's code as it is."""
+import io
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -14,11 +12,21 @@ from reportlab.graphics import renderSVG
 from reportlab.graphics.barcode import qr
 from reportlab.graphics.shapes import Drawing
 
-AID = os.environ.get("DUITNOW_AID", "A0000006150000")  # PayNet DuitNow network identifier (confirm with your bank; see the module note)
-PROXY_TYPES = {"mobile": "01", "nric": "02", "passport": "03", "brn": "04"}   # what the DuitNow ID is: phone, NRIC, passport or business registration number
+AID = "A0000006150001"   # DuitNow in Malaysia (field 26, part 00)
 CURRENCY_MYR = "458"
-COUNTRY = "MY"
-DEFAULT_MCC = "0000"
+MAX_PIXELS = 40_000_000
+EMV = re.compile(r"0002\d\d")   # how every payment QR of the EMVCo family begins (01 abroad, 02 for DuitNow)
+# PayNet table 9. Only for showing the owner whose code it is; a code from a bank not listed here still works.
+BANKS = {"501664": "Affin Bank", "504374": "Alliance Bank", "432134": "Al Rajhi Bank", "564169": "AmBank", "603346": "Bank Islam", "589267": "Bank Rakyat", "564167": "Bank Muamalat",
+         "589373": "Agrobank", "420709": "BSN", "629152": "Bank of China", "501854": "CIMB Bank", "589170": "Citibank", "588830": "Hong Leong Bank", "589836": "HSBC", "639406": "KFH",
+         "588734": "Maybank", "432310": "MBSB Bank", "504324": "OCBC Bank", "564162": "Public Bank", "564160": "RHB Bank", "539981": "Standard Chartered", "519469": "UOB",
+         "629295": "AEON Bank", "629303": "Boost Bank", "629279": "GXBank", "629311": "KAF Digital Bank", "629287": "Ryt Bank", "890012": "BigPay", "890061": "Boost",
+         "890160": "Curlec", "890020": "Fave", "890038": "Finexus", "890103": "GHL", "890046": "GrabPay", "890079": "iPay88", "890111": "Merchantrade", "890087": "Razer Merchant Services",
+         "890095": "Revenue Solution", "890129": "Setel", "890004": "ShopeePay", "890053": "Touch 'n Go eWallet", "890350": "Wise"}
+
+# Wallets with a QR of their own, known by its address. Shown unchanged: LARIS cannot put an amount in it.
+WALLETS = ((re.compile(r"https?://([a-z0-9-]+\.)*alipay\.com/", re.I), "Alipay"), (re.compile(r"(wxp|weixin)://", re.I), "WeChat Pay"),
+           (re.compile(r"https?://([a-z0-9-]+\.)*tngdigital\.com\.my/", re.I), "Touch 'n Go eWallet"))
 
 
 class QrError(ValueError):
@@ -41,66 +49,114 @@ def tlv(tag: str, value: str) -> str:
     return f"{tag}{len(value):02d}{value}"
 
 
-def _clean(s: str, n: int, what: str) -> str:
-    """Printable ASCII only (banking apps reject anything else in these fields), trimmed to n characters."""
-    out = re.sub(r"\s+", " ", "".join(ch if 32 <= ord(ch) < 127 else " " for ch in (s or ""))).strip()[:n].strip()
-    if not out:
-        raise QrError(f"{what} is empty after removing characters a QR cannot carry")
+def _split(text: str) -> dict:
+    """{tag: value} in the order they appear."""
+    out, i = {}, 0
+    while i < len(text):
+        tag, n = text[i:i + 2], text[i + 2:i + 4]
+        if not (tag.isdigit() and n.isdigit()) or tag in out or i + 4 + int(n) > len(text):
+            raise QrError("a field is cut short")
+        out[tag] = text[i + 4:i + 4 + int(n)]
+        i += 4 + int(n)
     return out
 
 
-def normalise_proxy(kind: str, value: str) -> str:
-    """The DuitNow ID as banks expect it: a mobile number as digits with the +60 country code; others as typed without spaces or dashes."""
-    if kind not in PROXY_TYPES:
-        raise QrError(f"proxy type must be one of {', '.join(PROXY_TYPES)}")
-    v = re.sub(r"[\s-]", "", value or "")
-    if kind == "mobile":
-        d = re.sub(r"\D", "", v)
-        d = d[1:] if d.startswith("0") else d[2:] if d.startswith("60") else d
-        if not 8 <= len(d) <= 10 or not d.startswith("1"):
-            raise QrError("a Malaysian mobile number looks like 012-345 6789")
-        return "+60" + d
-    if not re.fullmatch(r"[A-Za-z0-9]{6,20}", v):
-        raise QrError("the ID must be 6 to 20 letters or digits")
-    return v.upper()
-
-
-def build(*, proxy_type: str, proxy_value: str, merchant_name: str, city: str = "Malaysia", amount=None, reference: str | None = None, mcc: str = DEFAULT_MCC) -> str:
-    """The QR text. amount None makes a static code (the customer types the amount); an amount makes a dynamic one. reference is the bill number."""
-    if not re.fullmatch(r"\d{4}", mcc):
-        raise QrError("the merchant category code is four digits")
-    body = tlv("00", "01") + tlv("01", "11" if amount is None else "12")
-    body += tlv("26", tlv("00", AID) + tlv("01", PROXY_TYPES[proxy_type]) + tlv("02", normalise_proxy(proxy_type, proxy_value)))
-    body += tlv("52", mcc) + tlv("53", CURRENCY_MYR)
-    if amount is not None:
-        amt = Decimal(str(amount)).quantize(Decimal("0.01"), ROUND_HALF_UP)
-        if not Decimal("0.01") <= amt <= Decimal("99999999.99"):
-            raise QrError("the amount must be between RM0.01 and RM99,999,999.99")
-        body += tlv("54", f"{amt:.2f}")
-    body += tlv("58", COUNTRY) + tlv("59", _clean(merchant_name, 25, "the business name")) + tlv("60", _clean(city, 15, "the city"))
-    if reference:
-        ref = re.sub(r"[^A-Za-z0-9-]", "", reference)[:25]
-        if ref:
-            body += tlv("62", tlv("01", ref))
-    body += "6304"
-    return body + f"{crc16(body.encode('ascii')):04X}"
+def _join(f: dict) -> str:
+    return "".join(tlv(k, v) for k, v in f.items())
 
 
 def parse(payload: str) -> dict:
-    """Read a payload back to {tag: value} (top level) and check its checksum. Raises QrError when it is not a valid payload. Used by the tests and to
-    show the owner what a code says before it is sent."""
-    if not re.fullmatch(r"[\x20-\x7e]{12,}", payload or "") or payload[-8:-4] != "6304":
-        raise QrError("not a QR payload")
-    if f"{crc16(payload[:-4].encode('ascii')):04X}" != payload[-4:]:
+    """Read a payload back to {tag: value} (top level) and check its checksum. Raises QrError when it is not a valid payload."""
+    if not re.fullmatch(r"[\x20-\x7e]{12,1000}", payload or "") or payload[-8:-4] != "6304":
+        raise QrError("not a payment QR")
+    if f"{crc16(payload[:-4].encode('ascii')):04X}" != payload[-4:].upper():
         raise QrError("the checksum does not match")
-    out, i = {}, 0
-    while i < len(payload):
-        tag, n = payload[i:i + 2], payload[i + 2:i + 4]
-        if not n.isdigit() or i + 4 + int(n) > len(payload):
-            raise QrError("a field is cut short")
-        out[tag] = payload[i + 4:i + 4 + int(n)]
-        i += 4 + int(n)
-    return out
+    return _split(payload)
+
+
+def check(payload: str) -> dict:
+    """Is this the lasting DuitNow QR a bank gives a shop? -> {merchant, bank, fixed}; fixed = the bank sealed it, so the amount cannot be added."""
+    f = parse(payload)
+    acc = _split(f.get("26", ""))
+    if acc.get("00") != AID or not re.fullmatch(r"\d{1,6}", acc.get("01", "")) or not acc.get("02"):
+        raise QrError("this is not a DuitNow QR from a bank")
+    if acc["01"] == "898989":
+        raise QrError("this is a JomPAY QR. Use the DuitNow QR your bank gave you for receiving money")
+    if f.get("53") != CURRENCY_MYR or f.get("58") != "MY" or not f.get("59"):
+        raise QrError("this QR is not for a business in Malaysia paid in ringgit")
+    if f.get("01") != "11" or "54" in f:
+        raise QrError("this QR is for one payment only. Use the one your bank gave you to print and keep")
+    return {"merchant": f["59"], "bank": BANKS.get(acc["01"], f"Bank code {acc['01']}"), "fixed": "82" in f}
+
+
+def describe(payload: str) -> dict:
+    """check(), or for any other lasting QR a wallet gives (its own link, another country's QR) the same shape with duitnow False: it is only ever shown unchanged."""
+    try:
+        return {**check(payload), "duitnow": True}
+    except QrError as why:
+        if not re.fullmatch(r"[\x20-\x7e]{1,1000}", payload or ""):
+            raise QrError("this QR cannot be used for payments") from why
+        if EMV.match(payload):    # a payment QR: refuse a damaged one, one for a single payment, and JomPAY, which is for bills
+            f = parse(payload)
+            if "54" in f or f.get("01") == "12" or "JomPAY" in str(why):
+                raise
+            return {"merchant": f.get("59", ""), "bank": "", "fixed": True, "duitnow": False}
+        return {"merchant": "", "bank": next((name for at, name in WALLETS if at.match(payload)), ""), "fixed": True, "duitnow": False}
+
+
+def for_order(payload: str, amount, reference: str | None = None) -> str:
+    """The bank's code for one payment: same account, with the amount and the bill number."""
+    if check(payload)["fixed"]:
+        raise QrError("the bank sealed this QR, so an amount cannot be added")
+    amt = Decimal(str(amount)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    if not Decimal("0.01") <= amt <= Decimal("9999999999.99"):
+        raise QrError("the amount must be between RM0.01 and RM9,999,999,999.99")
+    old = parse(payload)
+    ref = re.sub(r"[^A-Za-z0-9-]", "", reference or "")[:25]
+    extra = _split(old.get("62", ""))
+    if ref:
+        extra = {"01": ref, **{k: v for k, v in extra.items() if k != "01"}}
+        if len(_join(extra)) > 99:      # the bank filled the field: its parts matter more than our bill number
+            extra = _split(old.get("62", ""))
+    f = {}
+    for k, v in old.items():
+        if k in ("54", "62", "63"):
+            continue
+        f[k] = v
+        if k == "53":
+            f["54"] = f"{amt:.2f}"
+    f["01"] = "12"
+    if extra:
+        f["62"] = _join(extra)
+    body = _join(f) + "6304"
+    return body + f"{crc16(body.encode('ascii')):04X}"
+
+
+def read_picture(data: bytes) -> str:
+    """The payment QR in a photo, screenshot or saved poster, a DuitNow one first. Raises QrError in words the owner can act on."""
+    import zxingcpp
+    from PIL import Image, ImageOps
+    try:
+        im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+        if im.width * im.height > MAX_PIXELS:
+            raise QrError("the picture is too large. Send a smaller one or a screenshot")
+        im = ImageOps.exif_transpose(im).convert("L")
+    except QrError:
+        raise
+    except Exception as e:
+        raise QrError("the picture could not be opened. Send a JPEG, PNG or WebP") from e
+    found = [x.text for x in zxingcpp.read_barcodes(im, formats=zxingcpp.BarcodeFormat.QRCode) if x.text]
+    if not found:
+        raise QrError("no QR was found in the picture. Take it straight on, in good light, with the whole QR showing")
+    good, why = [], None
+    for text in found:       # a poster can hold a second QR, such as a link to the bank's site
+        try:
+            good.append((not describe(text)["duitnow"], not EMV.match(text), text))
+        except QrError as e:
+            why = why or e
+    if why and all(plain for _, plain, _ in good):   # the payment QR itself is the wrong sort: say so, do not fall back to the link beside it
+        raise why
+    return min(good)[2]
 
 
 def svg(payload: str, size: int = 240) -> str:

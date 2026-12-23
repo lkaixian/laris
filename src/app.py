@@ -6,14 +6,16 @@ import os
 import re
 from contextlib import asynccontextmanager
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
+from urllib.parse import quote
 from uuid import uuid4
 
 import psycopg
-from fastapi import FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Form, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -23,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, pipeline, scheduler, statuspage, privacypage, downloadpage
+from . import auth, db, download_notify, mailer, pipeline, scheduler, statuspage, privacypage, downloadpage
 from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
@@ -38,6 +40,7 @@ from .api import reports as reports_routes
 from .api import deposits as deposits_routes
 from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
+from .api import storage as storage_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
 from .api import insights as insights_routes
@@ -53,7 +56,7 @@ from .api import production as production_routes
 from .api import quoting as quoting_routes
 from .api import finance as finance_routes
 from .api import extras as extras_routes
-from .api.deps import JR, Services, throttle
+from .api.deps import JR, Services, throttle, hit
 from .errors import ApiError
 
 
@@ -102,6 +105,7 @@ app.include_router(reports_routes.r)
 app.include_router(deposits_routes.r)
 app.include_router(receivables_routes.r)
 app.include_router(payment_qr_routes.r)
+app.include_router(storage_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(insights_routes.r)
@@ -240,7 +244,7 @@ async def _secure_headers(request, call_next):
     h["X-Frame-Options"] = "DENY"
     if request.url.path == "/google.html":
         h["Content-Security-Policy"] = google_csp()
-        h["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"  # Firebase opens its own window from this one
+        # no Cross-Origin-Opener-Policy here: with one that differs from the app's page the browser cuts window.opener, and the result cannot reach the app
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]
@@ -337,8 +341,53 @@ def public_status(request: Request):
 
 
 @app.get("/download", response_class=HTMLResponse)
-def public_download():
-    return HTMLResponse(downloadpage.render(), headers={"Cache-Control": "no-cache"})
+def public_download(request: Request, os: str = "", sent: str = ""):
+    """The one button is for the visitor's own system (from the browser's User-Agent); ?os= shows another one."""
+    mine = os if os in downloadpage.NAMES else downloadpage.os_of(request.headers.get("user-agent", ""))
+    note = "Almost done: open the email we just sent and press the button in it. Nothing there after a few minutes? Look in spam." if sent else ""
+    return HTMLResponse(downloadpage.render(os_=mine, note=note), headers={"Cache-Control": "no-cache", "Vary": "User-Agent"})
+
+
+@app.post("/download/notify", response_class=HTMLResponse)
+def download_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")):
+    """Join the Mac waiting list. The answer is the same for a new and a known address."""
+    again = lambda why, code: HTMLResponse(downloadpage.render(os_="mac", bad=why, email=email[:254]), status_code=code)  # noqa: E731
+    if not download_notify.on():
+        raise StarletteHTTPException(404, "Not Found")
+    to = download_notify.clean(email)
+    if not to:
+        return again("That does not look like an email address. Check it and try again.", 422)
+    ip = auth.client_ip(request)
+    if not (hit(f"dl-notify:{ip}", 5, 3600) and hit("dl-notify", 200, 86400)):
+        return again("Too many tries. Wait an hour, then try again.", 429)
+    if hit(f"dl-notify-to:{to}", 2, 86400) and (url := download_notify.subscribe(to)):
+        tasks.add_task(request.app.state.svc.mail, to, *mailer.mac_confirm_mail(url), category="download")
+    return RedirectResponse("/download?os=mac&sent=1", status_code=303)
+
+
+@app.get("/download/notify/{token}", response_class=HTMLResponse)
+def download_ask_link(token: str):
+    """Opening the link changes nothing (mail scanners open links): the button does."""
+    off = f'<form method="post" action="/download/notify/{escape(token)}/remove"><button class="get" type="submit">Remove my address</button></form>'
+    s = download_notify.state(token)
+    if s == "waiting":
+        return HTMLResponse(downloadpage.notice("Tell me about the Mac version", "<p>Press the button and we will write once, when LARIS for Mac is ready.</p>"
+                            f'<form method="post" action="/download/notify/{escape(token)}"><button class="get" type="submit">Yes, tell me</button></form>'), headers={"Cache-Control": "no-store"})
+    if s == "confirmed":
+        return HTMLResponse(downloadpage.notice("You are on the list", f"<p>We will write once, when LARIS for Mac is ready, and then delete your address. Changed your mind?</p>{off}"), headers={"Cache-Control": "no-store"})
+    return HTMLResponse(downloadpage.notice("This link no longer works", '<p>It is older than 7 days, or the address was removed. You can <a href="/download?os=mac">ask again</a>.</p>'), status_code=404)
+
+
+@app.post("/download/notify/{token}")
+def download_ask_confirm(token: str):
+    download_notify.confirm(token)
+    return RedirectResponse(f"/download/notify/{quote(token, safe='')}", status_code=303)
+
+
+@app.post("/download/notify/{token}/remove", response_class=HTMLResponse)
+def download_ask_remove(token: str):
+    download_notify.remove(token)
+    return HTMLResponse(downloadpage.notice("Your address is removed", "<p>We deleted it and will not write to you.</p>"), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/download/latest.json")

@@ -73,7 +73,7 @@ async function main() {
     } catch (e) {
       const c = (e as { code?: string }).code ?? ''
       btn.disabled = false; btn.textContent = tx('go')
-      if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') msg.textContent = c.startsWith('auth/') ? tx('fail') : ((e as Error).message || tx('fail'))
+      if (c !== 'auth/popup-closed-by-user' && c !== 'auth/cancelled-popup-request') msg.textContent = c.startsWith('auth/') ? `${tx('fail')} (${c})` : ((e as Error).message || tx('fail'))
     }
   }
 }

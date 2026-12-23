@@ -2566,14 +2566,14 @@ mod tests {
             let n = hub::EVERYDAY.iter().chain(hub::GROUPS.iter().flat_map(|g| g.2)).filter(|id| **id == s.id).count();
             assert_eq!(n, 1, "{}", s.id);
         }
-        // the closed menu fits a 720 pixel window without scrolling
+        // the closed menu fits a 760 pixel window without scrolling
         assert!(hub::EVERYDAY.len() + hub::GROUPS.len() <= 16);
     }
 
     #[test]
     fn every_settings_screen_has_a_card() {
         for s in SCREENS.iter().filter(|s| s.group >= 3) {
-            assert_eq!(hub::SECTIONS.iter().flat_map(|x| x.1).filter(|id| **id == s.id).count(), 1, "{}", s.id);
+            assert_eq!(hub::SECTIONS.iter().flat_map(|x| x.1).chain(hub::GROUPS.iter().flat_map(|g| g.2)).filter(|id| **id == s.id).count(), 1, "{}", s.id);
             assert!(i18n::hint(s.id).is_some(), "{}", s.id);
         }
     }

@@ -238,7 +238,7 @@ pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool, open: Opti
     let width = ui.available_width();
     let font = if selected { bold(14.5) } else { regular(14.5) };
     let label = ui.painter().layout(text.to_owned(), font, ui.visuals().text_color(), width - if open.is_some() { 66.0 } else { 46.0 });
-    let (rect, r) = ui.allocate_exact_size(Vec2::new(width, (label.size().y + 12.0).max(36.0)), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(width, (label.size().y + 12.0).max(33.0)), Sense::click());
     let r = button(r, text);
     let fill = if selected {
         tint(accent())

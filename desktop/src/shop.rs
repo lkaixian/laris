@@ -133,7 +133,7 @@ pub fn missing(b: &Value, all: &[Value], has: &Has) -> Option<L> {
 }
 
 /// Only leaves the button out of the page; it does not stop a save.
-const NO_FORM: L = ("Hidden until you turn on the web enquiry form (Settings, Channels)", "Tersembunyi sehingga borang pertanyaan web dihidupkan (Tetapan, Saluran)");
+const NO_FORM: L = ("Hidden until you turn on the web enquiry form (Shop and marketing)", "Tersembunyi sehingga borang pertanyaan web dihidupkan (Kedai dan pemasaran)");
 
 /// The products a section shows: hand-picked ones in their own order, else one category, else all.
 pub fn block_items<'a>(items: &'a [Value], b: &Value) -> Vec<&'a Value> {

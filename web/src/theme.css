@@ -637,3 +637,12 @@
   .help-flow { grid-template-columns: 1fr; }
   .help-flow li { grid-template-columns: 1.5rem 1fr; }
 }
+
+/* Database and storage: the four colours were checked for colour-blind readers side by side in this order, on the light and the dark glass. The amounts are also written below the bar. */
+.sto-bar { display: flex; gap: 2px; height: 28px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; }
+.sto-bar span { flex-basis: 0; min-width: 4px; border-radius: 4px; }
+.sto-bar .sto-free { background: transparent; }
+.sto-dot { width: .75rem; height: .75rem; margin-top: .3rem; flex-shrink: 0; border-radius: 3px; }
+.sto-files { background: #257de0; } .sto-records { background: #f47230; } .sto-chats { background: #00b894; } .sto-history { background: #f2a600; }
+[data-theme=dark] .sto-files { background: #338ced; } [data-theme=dark] .sto-records { background: #e76624; } [data-theme=dark] .sto-chats { background: #00a888; } [data-theme=dark] .sto-history { background: #d28e05; }
+@media (forced-colors: active) { .sto-bar span, .sto-dot { forced-color-adjust: none; } }

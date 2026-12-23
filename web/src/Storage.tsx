@@ -37,6 +37,18 @@ const PARTS: Part[] = ['files', 'records', 'chats', 'history']
 /** 1024 based, as the plans are. */
 export const size = (n: number) => { const f = (x: number, d: number) => x.toLocaleString(locale(), { maximumFractionDigits: d }); return n < 1024 ** 2 ? `${f(n / 1024, 0)} KB` : n < 1024 ** 3 ? `${f(n / 1024 ** 2, 1)} MB` : `${f(n / 1024 ** 3, 2)} GB` }
 
+// One bar, a piece for each kind of data and the free space after them, as a phone or computer shows its disk. Over the limit the pieces fill it all.
+function Bar({ d }: { d: Data }) {
+  const parts = PARTS.filter(k => d.parts[k] > 0), whole = Math.max(d.limit ?? 0, d.used, 1)
+  const share = (n: number) => (n / whole).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 1 })
+  return (
+    <div className="sto-bar" role="img" aria-label={parts.map(k => `${t(S[k])} ${size(d.parts[k])}`).concat(d.limit !== null && d.limit > d.used ? t(S.left).replace('{0}', size(d.limit - d.used)) : []).join(', ')}>
+      {parts.map(k => <span key={k} className={`sto-${k}`} style={{ flexGrow: d.parts[k] / whole }} title={`${t(S[k])}: ${size(d.parts[k])} (${share(d.parts[k])})`} />)}
+      {d.limit !== null && d.limit > d.used && <span className="sto-free" style={{ flexGrow: 1 - d.used / whole }} title={`${t(S.left).replace('{0}', size(d.limit - d.used))} (${share(d.limit - d.used)})`} />}
+    </div>
+  )
+}
+
 export function StorageView() {
   useLang()
   const s = useFetch<Data>('/storage'), d = s.data
@@ -48,12 +60,12 @@ export function StorageView() {
           <section className="card grid gap-4" aria-labelledby="sto-used">
             <h2 id="sto-used" className="text-md font-semibold">{t(S.used)}</h2>
             <p className="text-3xl font-bold tabular-nums">{d.limit === null ? size(d.used) : t(S.of).replace('{0}', size(d.used)).replace('{1}', size(d.limit))}</p>
+            <Bar d={d} />
             {d.limit === null ? <p className="text-muted">{t(S.none)}</p> : <>
-              <progress className="h-3 w-full accent-(--accent)" value={Math.min(d.used, d.limit)} max={d.limit} aria-labelledby="sto-used" />
               {d.used > d.limit ? <p role="alert" className="text-warn">{t(S.over)}</p> : <p>{t(S.left).replace('{0}', size(d.limit - d.used))}</p>}
               <p><a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(S.plans)}</a></p></>}
             <h3 className="font-semibold">{t(S.what)}</h3>
-            <dl>{PARTS.map(k => <div key={k} className="flex justify-between gap-6 border-t border-hairline py-2.5"><dt>{t(S[k])}</dt><dd className="shrink-0 font-semibold tabular-nums">{size(d.parts[k])}</dd></div>)}</dl>
+            <dl>{PARTS.map(k => <div key={k} className="flex justify-between gap-6 border-t border-hairline py-2.5"><dt className="flex gap-2.5"><i aria-hidden className={`sto-dot sto-${k}`} />{t(S[k])}</dt><dd className="shrink-0 font-semibold tabular-nums">{size(d.parts[k])}</dd></div>)}</dl>
             <p className="text-sm text-muted">{t(S.at).replace('{0}', new Date(d.measured_at * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}</p>
           </section>
           <div className="grid gap-5">

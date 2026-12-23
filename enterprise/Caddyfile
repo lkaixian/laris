@@ -3,5 +3,5 @@
 # docs/ENTERPRISE.md, "Using your own proxy".
 {$DOMAIN} {
 	encode zstd gzip
-	reverse_proxy app:5000
+	reverse_proxy {$UPSTREAM:app:5000}
 }

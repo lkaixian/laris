@@ -50,6 +50,7 @@ env_set() {
   K="$1" V="$2" awk -F= 'BEGIN{k=ENVIRON["K"]; v=ENVIRON["V"]; done=0} $1==k { print k "='\''" v "'\''"; done=1; next } { print } END { if (!done) print k "='\''" v "'\''" }' "$ENVF" > "$tmp"
   chmod 600 "$tmp"; mv "$tmp" "$ENVF"
 }
+env_once() { [ -n "$(env_get "$1")" ] || env_set "$1" "$2"; }  # a new password would lock LARIS out of a database that already exists
 env_unset() { [ -f "$ENVF" ] || return 0; local tmp; tmp="$(mktemp "$ENVF.XXXXXX")"; awk -F= -v k="$1" '$1!=k' "$ENVF" > "$tmp"; chmod 600 "$tmp"; mv "$tmp" "$ENVF"; }
 secret() { if command -v openssl >/dev/null; then openssl rand -hex 24; else head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; fi; }
 
@@ -123,9 +124,9 @@ cmd_install() {
   local owner_pw; owner_pw="$(secret)"
 
   touch "$ENVF"; chmod 600 "$ENVF"
-  env_set POSTGRES_PASSWORD "$(secret)"
-  env_set LARIS_APP_PASSWORD "$(secret)"
-  env_set SECRET_KEY "$(secret)$(secret)"
+  env_once POSTGRES_PASSWORD "$(secret)"
+  env_once LARIS_APP_PASSWORD "$(secret)"
+  env_once SECRET_KEY "$(secret)$(secret)"
   env_set LICENSE_PUBLIC_KEY "$pubkey"
   env_set SCHEDULER 1
   env_set TRUST_PROXY 1
@@ -294,10 +295,11 @@ cmd_backup() {
 cmd_restore() { need_installed; [ -n "${1:-}" ] || die "usage: restore backups/<dump>.sql.gz   (or --list)"; bash scripts/restore.sh "$@"; }
 
 # ---------------------------------------------------------------- update, security, rollback
+code_files=(Dockerfile docker-compose.yml .dockerignore VERSION requirements.txt run.sh)
 code_dirs=(src db scripts web config docs knowledge enterprise)  # replaced by an update; data, .env and backups are never touched
 keep_previous() {  # keep_previous version dumpname: the code as it is now, for rollback
   rm -rf "$PREV"; mkdir -p "$PREV"
-  local present=() d; for d in "${code_dirs[@]}" Dockerfile docker-compose.yml VERSION requirements.txt run.sh; do [ -e "$d" ] && present+=("$d"); done
+  local present=() d; for d in "${code_dirs[@]}" "${code_files[@]}"; do [ -e "$d" ] && present+=("$d"); done
   tar -czf "$PREV/source.tar.gz" "${present[@]}"
   echo "$1" > "$PREV/version"; echo "${2:-}" > "$PREV/dump"
   docker tag laris-app:current laris-app:previous 2>/dev/null || true
@@ -306,7 +308,9 @@ keep_previous() {  # keep_previous version dumpname: the code as it is now, for 
 rollback_code() {
   [ -f "$PREV/source.tar.gz" ] || die "There is no previous version to go back to."
   say "Putting the previous version ($(cat "$PREV/version")) back..."
-  tar -xzf "$PREV/source.tar.gz" -C "$ROOT" --exclude='enterprise/laris.sh'
+  local d; for d in "${code_dirs[@]}"; do rm -rf "${ROOT:?}/$d.old"; [ -e "$ROOT/$d" ] && mv "$ROOT/$d" "$ROOT/$d.old"; done  # moved away first, so files only the newer version had do not stay behind
+  tar -xzf "$PREV/source.tar.gz" -C "$ROOT"
+  for d in "${code_dirs[@]}"; do rm -rf "${ROOT:?}/$d.old"; done
   if docker image inspect laris-app:previous >/dev/null 2>&1; then docker tag laris-app:previous laris-app:current; dc up -d --no-build; else dc up -d --build; fi
 }
 
@@ -342,8 +346,7 @@ cmd_update() {
   local tmp; tmp="$(mktemp -d)"; tar -xzf "$tar" -C "$tmp" --strip-components=1
   local d; for d in "${code_dirs[@]}"; do rm -rf "${ROOT:?}/$d.old"; [ -e "$ROOT/$d" ] && mv "$ROOT/$d" "$ROOT/$d.old"; [ -e "$tmp/$d" ] && cp -a "$tmp/$d" "$ROOT/$d"; done
   [ -f "$ROOT/enterprise.old/license_public.key" ] && cp -f "$ROOT/enterprise.old/license_public.key" "$ROOT/enterprise/" || true  # a file of yours that is not in the release
-  cp -f "$tmp/Dockerfile" "$tmp/docker-compose.yml" "$tmp/VERSION" "$tmp/requirements.txt" "$ROOT/" 2>/dev/null || true
-  [ -f "$tmp/run.sh" ] && cp -f "$tmp/run.sh" "$ROOT/" || true
+  for d in "${code_files[@]}"; do if [ -f "$tmp/$d" ]; then cp -f "$tmp/$d" "$ROOT/"; fi; done
   for d in "${code_dirs[@]}"; do rm -rf "${ROOT:?}/$d.old"; done
   rm -rf "$tmp"
   if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
@@ -397,6 +400,7 @@ cmd_uninstall() {
     --keep-data) keep=1; shift ;; --purge) purge=1; shift ;; --yes) YES=1; shift ;; --confirm) CONFIRM="$2"; shift 2 ;;
     *) die "unknown option for uninstall: $1" ;;
   esac; done
+  if [ "$keep" = 1 ] && [ "$purge" = 1 ]; then die "Use --keep-data or --purge, not both: --purge deletes the settings and backups the data needs."; fi
   say "${B}Uninstall LARIS${N}"
   if [ "$keep" = 1 ]; then say "Stops and removes LARIS and its images. The database, the backups and the settings stay, so a new install can pick them up."
   else say "Stops and removes LARIS, its images AND its database. A last backup is saved first in your home folder."; fi
@@ -414,6 +418,8 @@ cmd_uninstall() {
   fi
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
+  if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: ./enterprise/laris.sh start"; return 0; fi
+  rm -f "$ENVF"  # a later install starts clean; the last backup holds a copy
   if [ "$purge" = 1 ]; then
     cd "$HOME"; rm -rf "${ROOT:?}"
     ok "LARIS and this folder are removed."

@@ -36,7 +36,7 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = "2026.3.BETA";
+const VERSION: &str = "2026.3.1.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 const REPO: &str = "https://github.com/lkaixian/laris";
@@ -2359,8 +2359,9 @@ mod tests {
         assert_eq!((named("0.2.1"), named("2026.3.0"), named("2026.3.1-beta")), ("0.2.1".into(), "2026.3".into(), "2026.3.1.BETA".into()));
         let from = |old: &str, new: &str| newer_version(&json!({ "version": new }), "x", old).map(|x| x.0);
         assert_eq!(from("0.2.1", BUILD).as_deref(), Some(VERSION));
-        assert_eq!(from(BUILD, "2026.3.0").as_deref(), Some("2026.3"));
-        assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", BUILD).is_none());
+        assert_eq!(from("2026.3.0-beta", BUILD).as_deref(), Some(VERSION));
+        assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
+        assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
         assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
     }
 

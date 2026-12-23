@@ -176,7 +176,7 @@ def _hero(os_: str, title: str, by: dict, ask: str) -> str:
         return (f'<p><a class="get" href="{escape(f["url"])}">Download for {name}</a></p><p class="meta">Version {title}, {_size(f["size"])}. {needs}</p>')
     if os_ == "windows" and "setup" in by:
         return button("setup", "Windows", "For Windows 10 and 11 (64-bit).") + (
-            "<p>Open the file and follow the steps. LARIS is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>.</p>")
+            "<p>Open the file and follow the steps. Already have LARIS? The same file updates it. LARIS is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>.</p>")
     if os_ == "linux" and "linux" in by:
         return button("linux", "Linux", "For 64-bit computers (x86). Check your version in the list below.") + "<p>Unpack the file, then run <code>./laris-desktop</code>.</p>"
     if os_ == "mac":

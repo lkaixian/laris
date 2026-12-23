@@ -116,6 +116,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "already published from a build made elsewhere: its files stay"; exit 0; fi
           name=$(echo "${GITHUB_REF_NAME#desktop-v}" | sed -E 's/^([0-9]+\.[0-9]+)\.0(-|$)/\1\2/; s/-(.*)/.\U\1/')  # 2026.3.0-beta is 2026.3.BETA to people
           {
             echo "Beta of the native client for Windows and Linux (x86_64). Not code-signed, so Windows warns on first run. Check a download against SHA256SUMS.txt (Get-FileHash in PowerShell, sha256sum on Linux)."

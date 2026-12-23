@@ -14,6 +14,7 @@ A weekly or monthly PDF summary.	每周或每月的 PDF 摘要。
 After the update	更新后
 AI activity	AI 活动
 AI assistant	AI 助手
+An update keeps your preferences, sign-in and shortcuts, and waits until LARIS is closed	更新会保留你的偏好设置、登录状态和快捷方式，并等待 LARIS 关闭后再进行
 API keys	API 密钥
 About	关于
 About LARIS	关于 LARIS
@@ -425,6 +426,7 @@ Key	按键
 Key in by hand	手动输入
 Keyboard	键盘
 Kilogram	千克
+LARIS for Linux starts on Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36 and newer	Linux 版可在 Ubuntu 22.04、Debian 12、Linux Mint 21、Fedora 36 及更新版本上运行
 LARIS goes into this folder:	LARIS 将安装到此文件夹：
 LARIS has been removed.	LARIS 已移除。
 LARIS is already installed	LARIS 已经安装
@@ -737,6 +739,8 @@ Rules	规则
 Running costs	经营开支
 Running without being installed.	未安装，直接运行中。
 SETTINGS	设置
+Setup and Linux	安装与 Linux
+Setup looks at this computer first: it installs LARIS, updates it, or opens the one you have	安装程序会先检查这台电脑：安装、更新，或打开已有的 LARIS
 SKU	货号
 SSM number	SSM 号码
 SST number	SST 号码

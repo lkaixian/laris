@@ -7,9 +7,9 @@ $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $Root
 if (-not $Version) { $Version = (Get-Content VERSION -TotalCount 1).Trim() }
 $Need = @{
-    'python.zip'   = 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip', ''
-    'pgsql.zip'    = 'https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64-binaries.zip', ''
-    'tesseract.exe' = 'https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe', ''
+    'python.zip'   = 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip', '52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964'
+    'pgsql.zip'    = 'https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64-binaries.zip', '5c0d06f3d26a929ecb36dd931409f1e51a4181355794a259b90aae8bffc57a9f'
+    'tesseract.exe' = 'https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe', 'c885fff6998e0608ba4bb8ab51436e1c6775c2bafc2559a19b423e18678b60c9'
     'caddy.zip'    = 'https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip', 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472'
     'rclone.zip'   = 'https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-windows-amd64.zip', 'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8'
 }

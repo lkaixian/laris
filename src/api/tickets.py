@@ -86,7 +86,7 @@ class Status(BaseModel, extra="forbid"):
 def _view(c, t: dict, team: bool = False) -> dict:
     m = c.execute("select id, author, body, created_at from ticket_messages where ticket_id=%s and (%s or author <> 'note') order by id", (t["id"], team)).fetchall()
     f = c.execute("select id, name, picture, length(data) size, created_at from ticket_files where ticket_id=%s order by created_at, id", (t["id"],)).fetchall()
-    keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("email", "lang") if team else ())
+    keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("id", "email", "lang") if team else ())
     return {**{k: t[k] for k in keys}, "answers_by_email": bool(t["email"]), "messages": m, "files": f}
 
 
@@ -182,19 +182,16 @@ def attach(tid: UUID, request: Request, file: UploadFile = File(...)):
         return JR(_view(c, _get(c, tid)), status_code=201)
 
 
-def _file(c, tid, fid) -> Response:
-    f = c.execute("select name, picture, data from ticket_files where id=%s and ticket_id=%s", (fid, tid)).fetchone()
+@r.get("/tickets/{tid}/files/{fid}")
+def file_(tid: UUID, fid: UUID, request: Request):
+    """Also what the team's page shows: a picture tag cannot send a session."""
+    throttle(f"ticket-read:{auth.client_ip(request)}", 300, 3600, SLOW)
+    with _tx() as c:
+        f = c.execute("select name, picture, data from ticket_files where id=%s and ticket_id=%s", (fid, tid)).fetchone()
     if not f:
         raise ApiError(404, "not_found", "no such file")
     how = {"Content-Disposition": "inline" if f["picture"] else f'attachment; filename="{f["name"].encode("ascii", "ignore").decode() or "file"}"', "Cache-Control": "private, no-store"}
     return Response(bytes(f["data"]), media_type="image/webp" if f["picture"] else "application/octet-stream", headers=how)
-
-
-@r.get("/tickets/{tid}/files/{fid}")
-def file_(tid: UUID, fid: UUID, request: Request):
-    throttle(f"ticket-read:{auth.client_ip(request)}", 300, 3600, SLOW)
-    with _tx() as c:
-        return _file(c, tid, fid)
 
 
 @r.post("/tickets/{tid}/close")
@@ -239,13 +236,6 @@ def admin_read(no: int, ctx: Ctx = Depends(read_ctx)):
     _admin(ctx)
     with _all_tenants(ctx):
         return reply(ctx, _view(ctx.conn, _by_no(ctx.conn, no), team=True))
-
-
-@r.get("/admin/tickets/{no}/files/{fid}")
-def admin_file(no: int, fid: UUID, ctx: Ctx = Depends(read_ctx)):
-    _admin(ctx)
-    with _all_tenants(ctx):
-        return _file(ctx.conn, _by_no(ctx.conn, no)["id"], fid)
 
 
 @r.post("/admin/tickets/{no}/reply", status_code=201)

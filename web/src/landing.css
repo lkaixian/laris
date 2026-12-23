@@ -163,6 +163,22 @@
 #main .pub-pick:hover { background: color-mix(in srgb, var(--tint) 60%, transparent); }
 #main .pub-pick[aria-pressed="true"] { background: var(--tint); }
 
+/* ticketKit.tsx: the report form, a report and the team's desk. */
+.tk-seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.tk-seg label { position: relative; display: inline-flex; cursor: pointer; }
+.tk-seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tk-seg span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--muted); border-radius: 10px; font-weight: 600; font-size: .9375rem; }
+.tk-seg input:not(:checked) + span:hover { background: var(--tint); }
+.tk-seg input:checked + span { background: var(--brand, var(--accent)); border-color: var(--brand, var(--accent)); color: var(--on-brand, var(--on-accent)); }
+.tk-seg input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+:root #main .tk-form .input { border-color: var(--muted); }
+.tk-pick { display: block; width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
+.tk-pick::file-selector-button { min-height: 44px; margin-right: 12px; padding: 0 16px; border: 1px solid var(--muted); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.tk-msg { min-width: 0; padding: 14px 16px; border: 1px solid var(--hairline); border-radius: 12px; }
+.tk-team { background: var(--tint); } .tk-note { border-style: dashed; border-color: var(--muted); }
+.tk-file { display: flex; align-items: center; gap: 12px; max-width: 18rem; min-height: 44px; padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 12px; } .tk-file:hover { background: var(--tint); }
+.tk-file img { width: 72px; height: 56px; flex: none; object-fit: cover; border-radius: 6px; }
+
 /* Enterprise.tsx: the hero and the request sit on their own dark ocean, the facts between them on a light sheet. #main's own panel is switched off, because
    a visitor who is signed in can have a pale background picture, and white type needs a dark one. */
 :root[data-theme] #main.ent.ent.ent { max-width: 80rem !important; margin: 14px auto 0 !important; padding: 0 16px !important; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 1rem; line-height: 1.5rem; }

@@ -27,8 +27,9 @@ const S = {
   missing: { en: 'There is no guide at this address.', ms: 'Tiada panduan di alamat ini.', zh: '此地址没有指南。', ta: 'இந்த முகவரியில் வழிகாட்டி இல்லை.' },
   back: { en: 'See all guides', ms: 'Lihat semua panduan', zh: '查看所有指南', ta: 'அனைத்து வழிகாட்டிகளையும் காண்க' },
   stuck: { en: 'Still stuck?', ms: 'Masih buntu?', zh: '仍未解决？', ta: 'இன்னும் தீரவில்லையா?' },
-  stuckP: { en: 'Write to us by email. Say which app you use and what the screen shows. Never send a password or a code.', ms: 'Tulis kepada kami melalui e-mel. Nyatakan aplikasi yang digunakan dan apa yang dipaparkan. Jangan hantar kata laluan atau kod.', zh: '请发邮件给我们，说明您使用的应用和屏幕显示的内容。切勿发送密码或验证码。', ta: 'எங்களுக்கு மின்னஞ்சல் அனுப்புங்கள். எந்தச் செயலி, திரையில் என்ன காட்டுகிறது என்று சொல்லுங்கள். கடவுச்சொல்லையோ குறியீட்டையோ அனுப்ப வேண்டாம்.' },
-  what: { en: 'What to put in the email', ms: 'Apa yang perlu ditulis dalam e-mel', zh: '邮件中应写什么', ta: 'மின்னஞ்சலில் என்ன எழுத வேண்டும்' },
+  stuckP: { en: 'Tell us what the screen shows. You get a private page where our answer appears. Never send a password or a code.', ms: 'Beritahu kami apa yang dipaparkan. Anda mendapat halaman peribadi tempat jawapan kami dipaparkan. Jangan hantar kata laluan atau kod.', zh: '告诉我们屏幕上显示的内容，您会得到一个专属页面查看答复。切勿发送密码或代码。', ta: 'திரையில் தெரிவதைச் சொல்லுங்கள். எங்கள் பதில் தோன்றும் தனிப் பக்கம் கிடைக்கும். கடவுச்சொல் அல்லது குறியீட்டை அனுப்ப வேண்டாம்.' },
+  what: { en: 'What helps us most', ms: 'Apa yang paling membantu kami', zh: '哪些信息最有帮助', ta: 'எங்களுக்கு மிகவும் உதவுவது' },
+  report: { en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' },
   clear: { en: 'Show all topics', ms: 'Tunjuk semua topik', zh: '显示所有主题', ta: 'அனைத்துத் தலைப்புகளையும் காட்டு' },
   go: { en: 'Search', ms: 'Cari', zh: '搜索', ta: 'தேடு' },
   nowP: { en: 'Start here when something stops you. Each guide says what to try.', ms: 'Mula di sini apabila ada yang menghalang anda. Setiap panduan menyatakan apa yang perlu dicuba.', zh: '遇到问题时从这里开始，每篇指南都会说明该怎么做。', ta: 'ஏதாவது தடையாக இருந்தால் இங்கிருந்து தொடங்குங்கள். என்ன செய்யலாம் என்பதை ஒவ்வொரு வழிகாட்டியும் சொல்லும்.' },
@@ -93,7 +94,7 @@ function Stuck({ subject, lang }: { subject: string; lang: Lang }) {
       <div>
         <h2 id="stuck" className="text-2xl font-bold">{t(S.stuck, lang)}</h2>
         <p className="mb-5 mt-2 max-w-md text-base text-muted">{t(S.stuckP, lang)}</p>
-        <ContactUs subject={subject} />
+        <div className="flex flex-wrap items-start gap-3"><a className="btn btn-primary min-h-11" href="#/report">{t(S.report, lang)}</a><ContactUs subject={subject} className="btn min-h-11" /></div>
       </div>
       {send && 'steps' in send && (
         <div>

@@ -96,7 +96,7 @@ export function Async({ s, empty, emptyText, emptyHint, emptyAction, rows, shape
   if (s.error) return (
     <div role="alert" className="card border-warn bg-warn-bg text-warn">
       <p className="flex items-start gap-2"><Icon name="warn" className="mt-0.5 size-4 shrink-0" />{s.error}</p>
-      {s.err instanceof ApiError && s.err.requestId && <p className="mt-1 text-xs">{t(S.ref)} {s.err.requestId}</p>}
+      {s.err instanceof ApiError && s.err.requestId && <p className="mt-1 text-xs">{t(S.ref)} {s.err.requestId} · <a className="underline" href={`#/report?ref=${encodeURIComponent(s.err.requestId)}`}>{t({ en: 'Report this', ms: 'Laporkan', zh: '报告此问题', ta: 'இதைத் தெரிவி' })}</a></p>}
       <button className="btn mt-3" onClick={s.reload}>{t(S.again)}</button>
     </div>
   )

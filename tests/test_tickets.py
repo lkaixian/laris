@@ -79,7 +79,7 @@ def test_files(env, on, admin):
     assert e.c.post(p, files={"file": ("x.html", b"<script>1</script>", "text/html")}).status_code == 415
     assert e.c.post(p, files={"file": ("x.png", b"<svg/>", "image/png")}).status_code == 415
     z = e.c.post(p, files={"file": ("laris-support.zip", b"PK..", "application/zip")}).json()["files"][1]
-    r = e.c.get(f"{A}/{t['no']}/files/{z['id']}", headers=admin)
+    r = e.c.get(f"/api/tickets/{e.c.get(A + '/' + str(t['no']), headers=admin).json()['id']}/files/{z['id']}")
     assert r.headers["content-type"] == "application/octet-stream" and r.headers["content-disposition"].startswith("attachment") and r.content == b"PK.."
     other = send(e)
     assert e.c.get(f"/api/tickets/{other['id']}/files/{z['id']}").status_code == 404  # a file opens only with its own report

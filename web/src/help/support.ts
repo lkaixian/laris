@@ -375,13 +375,14 @@ export const SUPPORT: Article[] = [
     ], ['desktop-install', 'enterprise-windows'], 'smartscreen|unknown publisher|virus|sha256|run anyway|protected your pc', 'amaran windows|antivirus|penerbit tidak dikenali', '警告|杀毒|未知发布者|sha256'),
   art('report-a-problem', ['Report a problem so we can fix it fast', 'Lapor masalah supaya kami dapat membaikinya dengan cepat', '如何报告问题以便尽快解决'],
     ['What to send, and what never to send.', 'Apa yang perlu dihantar, dan apa yang tidak boleh dihantar.', '应该发送什么，绝不要发送什么。'], [
+      p('Open Report a problem at the bottom of this page. You do not need an account, and our answer appears on a private page of your own.', 'Buka Lapor masalah di bawah halaman ini. Anda tidak memerlukan akaun, dan jawapan kami dipaparkan di halaman peribadi anda.', '打开本页底部的“报告问题”。无需账户，我们的答复会显示在您的专属页面上。'),
       steps(
         ['Which one: browser, desktop app, Android app or Enterprise, and its version (Settings, or the left side of the Enterprise window).', 'Yang mana: pelayar, aplikasi desktop, aplikasi Android atau Enterprise, dan versinya (Settings, atau sebelah kiri tetingkap Enterprise).', '使用的是哪个：浏览器、桌面版、安卓应用或 Enterprise，以及版本号（在设置中，或 Enterprise 窗口左侧）。'],
         ['What you did, what you expected, what happened, and the time.', 'Apa yang anda buat, apa yang dijangka, apa yang berlaku, dan masanya.', '您做了什么、预期结果、实际结果以及时间。'],
         ['The words of the error and the request id if one is shown. A screenshot helps: cover customer names first.', 'Ayat ralat dan id permintaan jika dipaparkan. Tangkapan skrin membantu: tutup nama pelanggan dahulu.', '错误文字以及显示的请求编号。截图会有帮助，请先遮盖客户姓名。'],
         ['Enterprise: the two support files from the Health check page.', 'Enterprise: dua fail sokongan daripada halaman Health check.', 'Enterprise：Health check 页面生成的两个支持文件。']),
       note('Never send a password, a sign-in code, a recovery code, an API key or your backup key. We will never ask for them.', 'Jangan sekali-kali menghantar kata laluan, kod log masuk, kod pemulihan, kunci API atau kunci sandaran. Kami tidak akan memintanya.', '切勿发送密码、登录代码、恢复码、API 密钥或备份密钥。我们绝不会索取这些信息。'),
-    ], ['error-messages', 'enterprise-problems'], 'contact|bug|report|support|help|email', 'hubungi|lapor|sokongan|masalah', '联系|报告|支持|问题'),
+    ], ['error-messages', 'enterprise-problems'], 'contact|bug|report|ticket|support|help|email', 'hubungi|lapor|tiket|sokongan|masalah', '联系|报告|支持|问题'),
 ]
 
 export interface Topic { id: string; icon: IconName; title: Text; desc: Text; ids: string[] }

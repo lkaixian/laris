@@ -38,6 +38,9 @@ const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
 const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
+const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
+const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
+const DeskView = lazyNamed(() => import('./Desk'), 'DeskView')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
 const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
@@ -593,6 +596,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   licence: { render: c => <LicenceView owner={c.owner} /> },
   start: { render: () => <FindPlan onDone={() => {}} /> },
   issuer: { render: () => <IssuerView /> },
+  tickets: { render: c => <DeskView arg={c.arg} /> },
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
   help: { render: c => <HelpView arg={c.arg} /> },
   doc: { render: c => c.arg ? <DetailView id={c.arg} owner={c.owner} /> : <NotFound /> },
@@ -743,6 +747,8 @@ function AppShell() {
   // Public pages need no sign-in check, so they open at once.
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
+  if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
+  if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
   if (route === 'support') return <Support arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public, like pricing
   if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>
@@ -759,6 +765,7 @@ function AppShell() {
   if (me && lic && blocked(lic) && !roOk) {
     // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
+    if (route === 'tickets') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><DeskView arg={page === 'tickets' ? arg : undefined} /></Suspense></Frame></OrgCtx>
     if (route === 'purchase') return <LicenseProvider value={{ lic, readOnly: true, reload: () => setLicTries(t => t + 1) }}><OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx></LicenseProvider>
     if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onDone={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />

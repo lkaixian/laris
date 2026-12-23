@@ -42,7 +42,7 @@ SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filte
 
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
 NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Status"), ("/download", "Downloads"), ("/#/support", "Support"), ("/privacy", "Privacy"))
-FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
+FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/#/report", "Report a problem"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
 
 
 def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "") -> str:

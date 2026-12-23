@@ -176,7 +176,7 @@ const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
-const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'tickets', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
@@ -310,7 +310,7 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   if (o.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const signal = AbortSignal.any([AbortSignal.timeout(ms), ...(o.signal ? [o.signal] : [])])
   try {
-    const res = MOCK ? await mockFetch(method, path, o.role ?? role, o.body, signal)
+    const res = MOCK && !path.startsWith('/ticket') ? await mockFetch(method, path, o.role ?? role, o.body, signal)
       : await fetch('/api' + path, { method, headers, signal, body: o.body === undefined ? undefined : form ? (o.body as FormData) : JSON.stringify(o.body) })
     // A 401 to a call made before GET /me answered (demo mode: no token, no user id yet) says nothing about the session, so it must not sign out.
     if (o.auth && (sent || known || !o.user)) expired(res, sent)  // expired or revoked: back to the sign-in screen with a notice

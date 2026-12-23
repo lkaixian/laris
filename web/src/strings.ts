@@ -57,6 +57,7 @@ const D = {
   'nav.storage': { en: 'Database and storage', ms: 'Pangkalan data dan storan', zh: '数据库与存储', ta: 'தரவுத்தளமும் சேமிப்பகமும்' },
   'nav.status': { en: 'System status', ms: 'Status sistem', zh: '系统状态', ta: 'அமைப்பு நிலை' },
   'nav.licence': { en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' },
+  'nav.tickets': { en: 'Help desk', ms: 'Meja bantuan', zh: '服务台', ta: 'உதவி மேசை' },
   'nav.issuer': { en: 'Issue licences', ms: 'Keluarkan lesen', zh: '签发许可证', ta: 'உரிமங்களை வழங்கு' },
   'nav.main': { en: 'Main', ms: 'Utama', zh: '主菜单', ta: 'முதன்மை' },
   'nav.help': { en: (x: string) => `Help: ${x}`, ms: (x: string) => `Bantuan: ${x}`, zh: (x: string) => `帮助：${x}`, ta: (x: string) => `உதவி: ${x}` },

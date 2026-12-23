@@ -96,6 +96,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
     { key: 'api-access', label: 'Connect to external platforms', icon: 'plug' },
     { key: 'issuer', label: 'Issue licences', icon: 'key', when: () => issuerOn() },
+    { key: 'tickets', label: 'Help desk', icon: 'inbox', when: () => issuerOn() },
   ] },
 ]
 
@@ -241,6 +242,7 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
           <a className="sidelink" href="#/pricing"><Icon name="revenue" />{t({ en: 'Plans and pricing', ms: 'Pelan dan harga', zh: '套餐与价格' })}</a>
           <a className="sidelink" href="#/welcome"><Icon name="home" />{t({ en: 'Website', ms: 'Laman web', zh: '官网' })}</a>
           <a className="sidelink" href="#/help"><Icon name="ask" />{tx('user.help')}</a>
+          <a className="sidelink" href="#/report"><Icon name="warn" />{t({ en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' })}</a>
           <button type="button" className="sidelink w-full text-left" onClick={() => { setOpen(false); startTour() }}><Icon name="check" />{tx('user.tour')}</button>
           <LangSwitch />
           {signedIn && <button type="button" className="sidelink w-full text-left" onClick={async () => { setOpen(false); await logout(); toast(tx('user.signedout')) }}><Icon name="logout" />{tx('user.signout')}</button>}

@@ -1,6 +1,7 @@
 """LARIS Enterprise for Windows (enterprise/win.py, win_backup.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
 import gzip
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -55,6 +56,10 @@ def test_what_destroys_data_needs_its_word(home, word, monkeypatch, capsys):
     f = home / "d.sql.gz"
     f.write_bytes(gzip.compress(b"select 1;\n"))
     assert win.main([word, *([str(f)] if word == "restore" else [])]) == 1
+    assert f"needs --confirm {word}" in capsys.readouterr().out and win.ENV.exists()
+    with open(os.devnull) as nul:  # a script with no input: a plain sentence, not a traceback
+        monkeypatch.setattr(sys, "stdin", nul)
+        assert win.main([word, *([str(f)] if word == "restore" else [])]) == 1
     assert f"needs --confirm {word}" in capsys.readouterr().out and win.ENV.exists()
 
 

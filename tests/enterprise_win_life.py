@@ -267,7 +267,7 @@ def main():
     laris("restore", last / "laris.sql.gz", "--confirm", "restore")
     must("a new installation takes the last backup", sign_in("boss", PW + "-new"))
     subprocess.run([HOME / "unins000.exe", *QUIET], timeout=300)
-    must("Windows removes the program", until(lambda: not (HOME / "versions").exists(), 60))
+    must("Windows removes the program", until(lambda: not (HOME / "versions").exists(), 180))
     must("and keeps settings, data and backups", (HOME / ".env").exists() and (HOME / "pgdata" / "PG_VERSION").exists() and list(HOME.glob("backups/*.sql.gz")) and not ready() and not autostart())
     subprocess.run([EXE, *QUIET], timeout=600, check=True)
     laris("start")

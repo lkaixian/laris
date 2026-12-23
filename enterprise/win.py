@@ -916,9 +916,13 @@ def typed(a, word: str, what: str) -> None:
     """A destructive step needs its word: --confirm on the command line, or typed."""
     if a.confirm == word:
         return
-    if not sys.stdin or not sys.stdin.isatty():
+    try:
+        got = input(f'{what} Type "{word}" to go on: ') if sys.stdin and sys.stdin.isatty() else None
+    except EOFError:  # NUL counts as a keyboard on Windows
+        got = None
+    if got is None:
         raise Problem(f"{what} This needs --confirm {word}.")
-    if input(f'{what} Type "{word}" to go on: ') != word:
+    if got != word:
         raise Problem("Cancelled, nothing changed.")
 
 

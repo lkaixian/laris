@@ -1,5 +1,5 @@
 # Builds LARIS-Enterprise-<version>.exe from the committed files of this checkout (web/dist must have been built). Used by .github/workflows/enterprise.yml.
-#   pwsh enterprise/windows/build.ps1 [-Version 2.0.1] [-Out out] [-Fast]   -Fast: a bigger file, for tests. Needs Python 3.13, 7-Zip and Inno Setup 6
+#   pwsh enterprise/windows/build.ps1 [-Version 2.0.1] [-Out out] [-Fast]   -Fast: a bigger file, for tests. Needs any Python with pip, 7-Zip and Inno Setup 6
 # Raising a part: change its address and SHA-256 here. A security fix in any of them needs a new LARIS-Enterprise.exe.
 param([string]$Version = '', [string]$Out = 'out', [switch]$Fast, [string]$Parts = "$env:TEMP\laris-parts")
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
@@ -7,7 +7,7 @@ $Root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $Root
 if (-not $Version) { $Version = (Get-Content VERSION -TotalCount 1).Trim() }
 $Need = @{
-    'python.zip'   = 'https://www.python.org/ftp/python/3.13.18/python-3.13.18-embed-amd64.zip', ''
+    'python.zip'   = 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip', ''
     'pgsql.zip'    = 'https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64-binaries.zip', ''
     'tesseract.exe' = 'https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe', ''
     'caddy.zip'    = 'https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip', 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472'
@@ -34,11 +34,11 @@ Remove-Item "$S.tar", "$S\enterprise\laris.sh", "$S\enterprise\laris.ps1", "$S\e
 if (-not (Test-Path web\dist\index.html)) { throw 'web/dist is missing: npm ci, npm run build in web/' }
 New-Item -ItemType Directory "$S\web" | Out-Null; Copy-Item web\dist "$S\web\dist" -Recurse
 if ($env:PUBLIC_KEY) { [IO.File]::WriteAllText("$S\enterprise\license_public.key", $env:PUBLIC_KEY.Trim()) }
-# its own Python: the ._pth file keeps it apart from any other Python on the computer
+# its own Python (3.14: python.org makes no Windows build of 3.13 any more): the ._pth file keeps it apart from any other Python on the computer
 Expand-Archive "$Parts\python.zip" "$S\runtime"
 $pth = (Get-Item "$S\runtime\python3*._pth").FullName
 [IO.File]::WriteAllText($pth, "$((Get-Item "$S\runtime\python3*.zip").Name)`n.`nLib\site-packages`nimport site`n")
-python -m pip install -q --only-binary ':all:' --no-compile --target "$S\runtime\Lib\site-packages" -r requirements.txt; Run 'pip'
+python -m pip install -q --only-binary ':all:' --python-version 3.14 --platform win_amd64 --no-compile --target "$S\runtime\Lib\site-packages" -r requirements.txt; Run 'pip'
 # PostgreSQL without its installer, pgAdmin, headers and debug files
 Expand-Archive "$Parts\pgsql.zip" "$S\pg"
 New-Item -ItemType Directory "$S\pgsql" | Out-Null

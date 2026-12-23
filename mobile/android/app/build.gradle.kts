@@ -22,7 +22,7 @@ android {
         minSdk = 30  // the fingerprint-or-screen-lock prompt that unlocks a key for a short time needs Android 11
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionName = "2026.3.BETA"  // what people see; pubspec.yaml holds it as 2026.3.0-beta
     }
 
     buildTypes {

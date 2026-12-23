@@ -227,13 +227,13 @@ jobs:
         run: |
           wsl --set-default-version 2
           wsl --install -d Ubuntu-24.04 --no-launch --web-download
-          ubuntu2404.exe install --root 2>$null
           $setup = @(
             'set -e'
             'printf "[automount]\nroot = /\n[boot]\nsystemd = false\n" > /etc/wsl.conf'
             'curl -fsSL https://get.docker.com | sh > /tmp/get.log 2>&1 || { tail -20 /tmp/get.log; exit 1; }') -join "`n"
           [IO.File]::WriteAllText("$env:RUNNER_TEMP\s.sh", $setup + "`n")
-          Get-Content "$env:RUNNER_TEMP\s.sh" -Raw | wsl -d Ubuntu-24.04 -u root -- bash -s
+          $f = "$env:RUNNER_TEMP\s.sh"; $lin = '/mnt/' + $f.Substring(0, 1).ToLower() + $f.Substring(2).Replace('\', '/')
+          wsl -d Ubuntu-24.04 -u root -- bash $lin
           if ($LASTEXITCODE) { exit 1 }
           wsl --terminate Ubuntu-24.04
           Start-Process wsl -ArgumentList '-d Ubuntu-24.04 -u root -- dockerd -H unix:///var/run/docker.sock -H tcp://0.0.0.0:2375 --tls=false' -WindowStyle Hidden

@@ -859,7 +859,7 @@ def public_shop_image(token: str, item_id: UUID, request: Request):
     throttle(f"shopimg:{auth.client_ip(request)}", 600, 600, "Too many requests. Try again later.")
     with db.tx("staff", "public:web", tenant=db.ALL_TENANTS) as c:
         x = c.execute(f"""select i.cutout, i.crop, i.crop_mime from listing_items i join tenants t on t.id=i.tenant_id
-                          where t.shop_token=%s and i.id=%s and {SHOWN}""", (token, item_id)).fetchone() if len(token) <= 64 else None
+                          where t.shop_token is not null and (t.shop_token=%s or t.shop_slug=%s) and i.id=%s and {SHOWN}""", (token, token, item_id)).fetchone() if len(token) <= 64 else None
     if not x or not (x["cutout"] or x["crop"]):
         raise ApiError(404, "not_found", "no picture")
     return Response(bytes(x["cutout"] or x["crop"]), media_type="image/png" if x["cutout"] else x["crop_mime"])

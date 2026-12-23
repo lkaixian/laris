@@ -14,6 +14,30 @@ pub const SECTIONS: &[(i18n::L, &[&str])] = &[
     (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
 ];
 
+/// Always in the menu: what most people open every day.
+pub const EVERYDAY: &[&str] = &["home", "inbox", "tracker", "jobs", "customers", "receivables", "stock", "assistant"];
+
+/// The rest of the menu, folded: one group is open at a time, so the menu never needs scrolling.
+pub const GROUPS: &[(i18n::L, style::Icon, &[&str])] = &[
+    (("Sales", "Jualan"), style::Icon::Repeat, &["followups", "reorders", "recurring", "print3d", "contacts", "search"]),
+    (("Making and delivery", "Buat dan hantar"), style::Icon::Truck, &["track", "agenda", "capacity", "machines", "route", "shipping"]),
+    (("Suppliers and buying", "Pembekal dan belian"), style::Icon::Cart, &["supplier-docs", "suppliers", "products", "ask", "buying", "contracts", "nudges", "purchases", "scorecards", "portal"]),
+    (("Costs and catalogue", "Kos dan katalog"), style::Icon::Box, &["costs", "alerts", "outdated", "forecast", "catalog", "categories"]),
+    (("Money reports", "Laporan wang"), style::Icon::Money, &["revenue", "cashflow", "profit", "margin", "supplier-summary", "accounting", "sst"]),
+    (("Customer reports", "Laporan pelanggan"), style::Icon::People, &["leads", "repeat", "quiet", "outcomes", "feedback"]),
+    (("Business reports", "Laporan perniagaan"), style::Icon::Chart, &["health", "reports", "targets", "staff", "anomalies", "waste", "esg", "value", "readiness"]),
+];
+
+/// The folded group a screen is in.
+pub fn group_of(id: &str) -> Option<usize> {
+    GROUPS.iter().position(|g| g.2.contains(&id))
+}
+
+/// Where a screen lives, in words, for the finder.
+pub fn place(id: &str) -> Option<&'static str> {
+    group_of(id).map(|g| t(GROUPS[g].0)).or_else(|| listed(id).then(|| t(("Settings", "Tetapan"))))
+}
+
 pub fn listed(id: &str) -> bool {
     SECTIONS.iter().any(|(_, ids)| ids.contains(&id))
 }

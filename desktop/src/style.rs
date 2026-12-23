@@ -66,6 +66,7 @@ pub enum Icon {
     Shield,
     Link,
     Store,
+    Plus,
 }
 
 pub fn icon_for(id: &str) -> Icon {
@@ -178,6 +179,10 @@ pub fn draw(p: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Bell => {
             line(&[(4.5, 17.), (6.5, 14.5), (6.5, 9.5), (9., 5.5), (12., 4.5), (15., 5.5), (17.5, 9.5), (17.5, 14.5), (19.5, 17.), (4.5, 17.)]);
             line(&[(10., 20.), (14., 20.)]);
+        }
+        Icon::Plus => {
+            line(&[(12., 5.), (12., 19.)]);
+            line(&[(5., 12.), (19., 12.)]);
         }
         Icon::Shield => line(&[(12., 3.), (20., 6.), (19., 14.), (12., 21.), (5., 14.), (4., 6.), (12., 3.)]),
         Icon::Link => {
@@ -342,6 +347,31 @@ pub fn header(ui: &mut egui::Ui, icon: Icon, title: &str, about: Option<&str>, i
         crate::pins::star(ui, id, title);
     });
     ui.add_space(6.0);
+}
+
+/// The name of a block of content.
+pub fn section(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).font(bold(16.0)));
+}
+
+/// "3  Jobs due today  >": a number, what it counts, and the whole line opens the list. Late ones are red.
+pub fn count_row(ui: &mut egui::Ui, n: u64, late: bool, text: &str, line: bool) -> bool {
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
+    let r = button(r, &format!("{n} {text}"));
+    if line {
+        ui.painter().hline(rect.x_range(), rect.top(), ui.visuals().widgets.noninteractive.bg_stroke);
+    }
+    if r.hovered() {
+        ui.painter().rect_filled(rect, 8.0, ui.visuals().faint_bg_color);
+    }
+    focus_ring(ui, &r, 8.0);
+    let (ink, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
+    let number = if late { shade(RED) } else if n == 0 { weak } else { ink };
+    ui.painter().text(rect.left_center() + Vec2::new(44.0, 0.0), egui::Align2::RIGHT_CENTER, n.to_string(), bold(18.0), number);
+    clipped(ui.painter(), rect.left_center() + Vec2::new(60.0, 0.0), rect.width() - 96.0, text, regular(15.0), ink);
+    let c = rect.right_center() - Vec2::new(16.0, 0.0);
+    ui.painter().add(egui::Shape::line([(-2., -4.), (2., 0.), (-2., 4.)].iter().map(|q| c + Vec2::new(q.0, q.1)).collect(), Stroke::new(1.6, weak)));
+    r.clicked()
 }
 
 /// What a list looks like when there is nothing in it.

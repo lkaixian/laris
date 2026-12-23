@@ -127,15 +127,6 @@ pub const SCREEN: Screen = Screen {
     subs: &[],
 };
 
-pub const GROUPS: [L; 6] = [
-    ("Daily work", "Kerja harian"),
-    ("Buying and stock", "Belian dan stok"),
-    ("Reports", "Laporan"),
-    ("Records and safety", "Rekod dan keselamatan"),
-    ("Connections", "Sambungan"),
-    ("My business", "Perniagaan saya"),
-];
-
 const SAVE_CHANGES: L = ("Edit", "Edit");
 const DELETE: L = ("Delete", "Padam");
 const REMOVE: L = ("Remove", "Buang");
@@ -1357,7 +1348,7 @@ mod tests {
         let mut ids = HashSet::new();
         for s in SCREENS {
             assert!(ids.insert(s.id), "duplicate screen {}", s.id);
-            assert!(s.group < GROUPS.len());
+            assert!(s.group < 6);
         }
         let cols = SCREENS.iter().map(|s| s.cols).chain(SCREENS.iter().flat_map(|s| s.subs).map(|s| s.cols));
         for c in cols.flat_map(str::split_whitespace) {

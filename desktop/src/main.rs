@@ -28,7 +28,7 @@ mod hub;
 use api::{ApiError, Body, Client, Load, Reply};
 use eframe::egui;
 use i18n::t;
-use screens::{Screen, DOC_ACTIONS, DOC_SUBS, GROUPS, LINE_ACTIONS, SCREENS};
+use screens::{Screen, DOC_ACTIONS, DOC_SUBS, LINE_ACTIONS, SCREENS};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use view::{Click, Form, FormResult, Subs};
@@ -514,6 +514,10 @@ struct Session {
     /// The Settings home is showing.
     hub: bool,
     hub_search: String,
+    /// The group of the menu that is unfolded.
+    open_group: Option<usize>,
+    /// It was just unfolded: bring its last line into sight.
+    show_group: bool,
     chat: chat::Chat,
     /// The shop page being edited.
     shop: shop::Editor,
@@ -546,6 +550,10 @@ enum Cmd {
 
 enum Entry {
     Go(&'static str),
+    /// Start something at once: the screen it belongs to and its button.
+    Act(&'static str, &'static screens::Action),
+    /// Look for the typed words in the records.
+    Search(String),
     Do(Cmd),
     Refresh,
 }
@@ -553,7 +561,13 @@ enum Entry {
 /// Case-blind "letters in order" match. Lower is better: a match that starts early and stays together wins.
 fn fuzzy(query: &str, text: &str) -> Option<usize> {
     let (q, t): (Vec<char>, Vec<char>) = (query.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect(), text.to_lowercase().chars().collect());
-    let (mut at, mut score, mut last) = (0, 0, None::<usize>);
+    // the words as typed beat scattered letters, and the start of a word beats its middle
+    let words = query.trim().to_lowercase();
+    if let Some(i) = text.to_lowercase().find(&words).filter(|_| !words.is_empty()) {
+        let starts = i == 0 || text.to_lowercase()[..i].ends_with([' ', '(']);
+        return Some(if starts { usize::from(i > 0) } else { 2 });
+    }
+    let (mut at, mut score, mut last) = (0, 10, None::<usize>);
     for c in q {
         let i = t[at..].iter().position(|x| *x == c)? + at;
         score += last.map_or(i, |l| i - l - 1);
@@ -638,6 +652,8 @@ impl Session {
             result: None,
             hub: false,
             hub_search: String::new(),
+            open_group: None,
+            show_group: false,
             chat: Default::default(),
             shop: Default::default(),
             palette: None,
@@ -646,7 +662,12 @@ impl Session {
 
     /// Every screen this person may open, then the commands, as (label, what it does).
     fn entries(&self) -> Vec<(String, Entry)> {
-        let mut v: Vec<(String, Entry)> = visible(&self.me).map(|s| (format!("{}: {}", t(GROUPS[s.group]), t(s.title)), Entry::Go(s.id))).collect();
+        let mut v: Vec<(String, Entry)> = visible(&self.me).map(|s| (hub::place(s.id).map_or_else(|| t(s.title).to_string(), |p| format!("{} ({p})", t(s.title))), Entry::Go(s.id))).collect();
+        for s in visible(&self.me) {
+            for a in s.top.iter().filter(|a| a.method == "POST" && !a.edit && view::offered(a, &self.me, &Value::Null, &Value::Null)) {
+                v.push((format!("{} ({})", t(a.label), t(s.title)), Entry::Act(s.id, a)));
+            }
+        }
         let c = |label: (&'static str, &'static str)| t(label).to_string();
         v.push((c(("Refresh this screen", "Muat semula skrin ini")), Entry::Refresh));
         v.push((c(("View: show or hide the menu", "Lihat: tunjuk atau sembunyi menu")), Entry::Do(Cmd::ToggleSidebar)));
@@ -676,22 +697,31 @@ impl Session {
         if self.page.screen.id != id {
             self.page = Page::open(ctx, &self.client, screen(id));
         }
+        let group = hub::group_of(id).or(self.open_group);
+        self.show_group |= group != self.open_group;
+        self.open_group = group;
     }
 
     fn palette_ui(&mut self, ctx: &egui::Context) -> Option<Entry> {
         let mut chosen = None;
-        let all = self.entries();
+        let mut all = self.entries();
+        let searchable = visible(&self.me).any(|s| s.id == "search");
         let Some(p) = &mut self.palette else { return None };
         let want: Vec<usize> = {
             let q = p.query.trim_start_matches('>').trim();
             let mut hits: Vec<(usize, usize)> = all
                 .iter()
                 .enumerate()
-                .filter(|(_, (_, e))| p.commands || p.query.starts_with('>') || matches!(e, Entry::Go(_)))
+                .filter(|(_, (_, e))| p.commands || p.query.starts_with('>') || !matches!(e, Entry::Do(_) | Entry::Refresh))
                 .filter_map(|(i, (label, _))| fuzzy(q, label).map(|sc| (sc, i)))
                 .collect();
             hits.sort();
-            hits.into_iter().take(12).map(|(_, i)| i).collect()
+            let mut want: Vec<usize> = hits.into_iter().take(9).map(|(_, i)| i).collect();
+            if searchable && q.chars().count() >= 2 && !p.query.starts_with('>') {
+                want.push(all.len());
+                all.push((format!("{} \"{q}\"", t(("Search your records for", "Cari dalam rekod anda:"))), Entry::Search(q.to_string())));
+            }
+            want
         };
         p.sel = p.sel.min(want.len().saturating_sub(1));
         let (down, up, enter, esc) = ctx.input(|i| {
@@ -708,13 +738,15 @@ impl Session {
         egui::Area::new(egui::Id::new("palette")).anchor(egui::Align2::CENTER_TOP, [0.0, 56.0]).order(egui::Order::Foreground).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(560.0);
-                let hint = if p.commands { t(("Type a command", "Taip arahan")) } else { t(("Go to a screen (type > for commands)", "Pergi ke skrin (taip > untuk arahan)")) };
+                let hint = if p.commands { t(("Type a command", "Taip arahan")) } else { t(("Open a screen, start something new or search your records", "Buka skrin, mula sesuatu atau cari rekod anda")) };
                 let r = ui.add(egui::TextEdit::singleline(&mut p.query).hint_text(hint).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
                 r.request_focus();
                 for (n, i) in want.iter().enumerate() {
                     let (label, entry) = &all[*i];
                     let icon = match entry {
                         Entry::Go(id) => style::icon_for(id),
+                        Entry::Act(..) => style::Icon::Plus,
+                        Entry::Search(_) => style::Icon::Search,
                         _ => style::Icon::Gear,
                     };
                     if style::nav(ui, icon, label, n == p.sel, None).clicked() {
@@ -868,6 +900,17 @@ impl Session {
         }
         match self.palette_ui(&ctx) {
             Some(Entry::Go(id)) => self.go(&ctx, id),
+            Some(Entry::Act(id, action)) => {
+                self.go(&ctx, id);
+                self.form = Some(Form::open(&ctx, &self.client, Click { action, row: Value::Null, parent: Value::Null }));
+            }
+            Some(Entry::Search(q)) => {
+                self.go(&ctx, "search");
+                if let Some(i) = self.page.filters.iter().position(|f| f.key == "q") {
+                    self.page.values[i] = q;
+                    self.page.reload(&ctx, &self.client);
+                }
+            }
             Some(Entry::Do(Cmd::Settings)) => self.open_hub(),
             Some(Entry::Do(c)) => cmd = Some(c),
             Some(Entry::Refresh) => self.reload(&ctx),
@@ -891,7 +934,7 @@ impl Session {
                 if r.clicked() {
                     events.push(Ev::Go(s.id));
                 }
-                if s.id != "home" {
+                if !hub::EVERYDAY.contains(&s.id) {
                     r.context_menu(|ui| {
                         let label = if pins::has(s.id) { t(("Remove bookmark", "Buang tanda")) } else { t(("Bookmark", "Tanda")) };
                         if ui.button(label).clicked() {
@@ -901,30 +944,50 @@ impl Session {
                     });
                 }
             };
-            item(ui, screen("home"));
-            // bookmarks, in the order they were added
-            let kept: Vec<&'static Screen> = pins::all().iter().filter_map(|id| visible(&self.me).find(|s| s.id == id)).collect();
+            let mine: Vec<&'static Screen> = visible(&self.me).collect();
+            let find = |id: &str| mine.iter().copied().find(|s| s.id == id);
+            for s in hub::EVERYDAY.iter().filter_map(|id| find(id)) {
+                item(ui, s);
+            }
+            // bookmarks, in the order they were added; an everyday screen is already in sight
+            let kept: Vec<_> = pins::all().iter().filter(|id| !hub::EVERYDAY.contains(&id.as_str())).filter_map(|id| find(id)).collect();
+            let heading = |ui: &mut egui::Ui, text: &str| {
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(10.0);
+                    ui.label(egui::RichText::new(text).font(style::bold(12.5)).color(ui.visuals().weak_text_color()));
+                });
+            };
             if !kept.is_empty() {
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new(t(("Bookmarks", "Tanda"))).font(style::bold(13.0)).color(ui.visuals().weak_text_color()));
+                heading(ui, t(("Bookmarks", "Tanda")));
                 for s in kept {
                     // its own ids: the same screen is also listed further down
                     ui.push_id("pin", |ui| item(ui, s));
                 }
             }
             // settings, team and connections live on the Settings home, not in this list
-            for (g, title) in GROUPS.iter().enumerate().take(3) {
-                let items: Vec<_> = visible(&self.me).filter(|s| s.group == g && s.id != "home").collect();
+            heading(ui, t(("More", "Lagi")));
+            for (g, (title, icon, ids)) in hub::GROUPS.iter().enumerate() {
+                let items: Vec<_> = ids.iter().filter_map(|id| find(id)).collect();
                 if items.is_empty() {
                     continue;
                 }
-                ui.add_space(8.0);
-                let head = egui::RichText::new(t(*title)).font(style::bold(13.0)).color(ui.visuals().weak_text_color());
-                egui::CollapsingHeader::new(head).id_salt(("group", g)).default_open(g == 0 || g == current.group).show_unindented(ui, |ui| {
-                    for s in items {
-                        item(ui, s);
+                let open = self.open_group == Some(g);
+                let here = !open && on_screen && ids.contains(&current.id);
+                if style::nav(ui, *icon, t(*title), here, Some(open)).clicked() {
+                    self.open_group = (!open).then_some(g);
+                    self.show_group = !open;
+                }
+                if open {
+                    let inside = ui.indent(("group", g), |ui| {
+                        for s in items {
+                            item(ui, s);
+                        }
+                    });
+                    if std::mem::take(&mut self.show_group) {
+                        inside.response.scroll_to_me(None);
                     }
-                });
+                }
             }
         });
         if hub {
@@ -1353,64 +1416,91 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
     picked
 }
 
-/// The things people open the app to do: (screen, what it is, one line about it).
-const TASKS: &[(&str, i18n::L, i18n::L)] = &[
-    ("inbox", ("Answer a customer", "Jawab pelanggan"), ("New messages asking for a price", "Mesej baharu yang bertanya harga")),
-    ("tracker", ("See my quotes", "Lihat sebut harga"), ("Check, approve and send them", "Semak, luluskan dan hantar")),
-    ("jobs", ("Today's jobs", "Kerja hari ini"), ("What to make and deliver", "Apa yang perlu dibuat dan dihantar")),
-    ("receivables", ("Who owes me", "Siapa berhutang"), ("Unpaid bills and reminders", "Bil belum dibayar dan peringatan")),
-    ("customers", ("Customers", "Pelanggan"), ("Names, contacts and history", "Nama, hubungan dan sejarah")),
-    ("stock", ("Stock", "Stok"), ("What you have and what is running low", "Apa yang ada dan yang hampir habis")),
+/// What people start most often, as (screen, its button). The first one offered is the filled button.
+const STARTS: &[(&str, &str)] = &[("inbox", "New enquiry"), ("jobs", "New job"), ("customers", "Add customer")];
+
+/// What can be waiting: (name, where its number is in the answer, the screen that lists it, late or not).
+const WAITING: &[(i18n::L, &str, &str, bool)] = &[
+    (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs", true),
+    (("Jobs due today", "Kerja perlu siap hari ini"), "/jobs_due_today", "jobs", false),
+    (("Documents to check", "Dokumen perlu disemak"), "/needs_review", "supplier-docs", false),
+    (("Quotes not finished", "Sebut harga belum selesai"), "/open_quotes", "tracker", false),
+    (("Customers to follow up", "Pelanggan perlu disusuli"), "/followups_pending", "followups", false),
+    (("Prices out of date", "Harga sudah lapuk"), "/stale_quotes", "alerts", false),
 ];
 
 fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
-    let name = me["name"].as_str().unwrap_or("");
-    ui.label(egui::RichText::new(format!("{}, {name}", t(("Hello", "Hai")))).font(style::bold(30.0)));
-    ui.label(egui::RichText::new(t(("What do you want to do?", "Apa yang anda mahu buat?"))).color(ui.visuals().weak_text_color()));
-    ui.add_space(6.0);
+    let can = |id: &str| visible(me).find(|s| s.id == id);
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(14.0, 14.0);
-        for (id, title, about) in TASKS {
-            let Some(s) = visible(me).find(|s| s.id == *id) else { continue };
-            if style::tile(ui, style::icon_for(id), t(*title), t(*about), egui::vec2(284.0, 92.0)) {
-                events.push(Ev::Go(s.id));
+        ui.label(egui::RichText::new(format!("{}, {}", t(("Hello", "Hai")), me["name"].as_str().unwrap_or(""))).font(style::bold(26.0)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let starts: Vec<_> = STARTS
+                .iter()
+                .filter_map(|(id, name)| can(id)?.top.iter().find(|a| a.label.0 == *name && view::offered(a, me, &Value::Null, &Value::Null)))
+                .collect();
+            // drawn from the right edge, so the main one comes last
+            for (i, a) in starts.iter().enumerate().rev() {
+                let button = if i == 0 { style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
+                if ui.add(button).clicked() {
+                    events.push(Ev::Do(Click { action: a, row: Value::Null, parent: Value::Null }));
+                }
             }
-        }
+        });
     });
-    let waiting: &[(i18n::L, &str, &str)] = &[
-        (("Documents to check", "Dokumen perlu disemak"), "/needs_review", "supplier-docs"),
-        (("Quotes not finished", "Sebut harga belum selesai"), "/open_quotes", "tracker"),
-        (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs"),
-        (("Jobs due today", "Kerja perlu siap hari ini"), "/jobs_due_today", "jobs"),
-        (("Customers to follow up", "Pelanggan perlu disusuli"), "/followups_pending", "followups"),
-        (("Prices out of date", "Harga sudah lapuk"), "/stale_quotes", "alerts"),
-    ];
+    ui.add_space(12.0);
     // only what has something in it, and only what this person may open (a count the server left out is not drawn)
-    let due: Vec<_> = waiting
-        .iter()
-        .filter_map(|(title, pointer, go)| v.pointer(pointer).and_then(Value::as_f64).filter(|n| *n > 0.0).map(|n| (n, title, go)))
-        .filter(|(_, _, go)| view::allowed(me, screen(go).perm) && view::switched_on(me, go))
-        .collect();
-    ui.add_space(18.0);
-    ui.label(egui::RichText::new(t(("Needs your attention", "Perlu perhatian anda"))).font(style::bold(18.0)));
-    if due.is_empty() {
-        ui.label(t(("Nothing is waiting. Well done.", "Tiada yang menunggu. Syabas.")));
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(14.0, 14.0);
-        for (n, title, go) in due {
-            if style::tile(ui, style::icon_for(go), &format!("{n}  {}", t(*title)), t(("Open the list", "Buka senarai")), egui::vec2(284.0, 72.0)) {
-                events.push(Ev::Go(go));
+    let due: Vec<_> = WAITING.iter().filter_map(|w| Some((v.pointer(w.1)?.as_u64().filter(|n| *n > 0)?, w))).filter(|(_, w)| can(w.2).is_some()).collect();
+    let today = |ui: &mut egui::Ui, events: &mut Vec<Ev>| {
+        style::section(ui, t(("Needs you now", "Perlu tindakan anda")));
+        style::card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if due.is_empty() {
+                ui.add_space(8.0);
+                ui.label(t(("Nothing is waiting for you.", "Tiada yang menunggu anda.")));
+                ui.add_space(8.0);
             }
-        }
-    });
+            for (i, (n, (title, _, go, late))) in due.iter().enumerate() {
+                if style::count_row(ui, *n, *late, t(*title), i > 0) {
+                    events.push(Ev::Go(go));
+                }
+            }
+        });
+    };
+    let jobs = v["jobs"].as_object().filter(|_| can("jobs").is_some());
+    let board = |ui: &mut egui::Ui, events: &mut Vec<Ev>| {
+        let Some(j) = jobs else { return };
+        style::section(ui, t(("Jobs", "Kerja")));
+        style::card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (i, k) in ["todo", "doing", "done"].iter().enumerate() {
+                if style::count_row(ui, j.get(*k).and_then(Value::as_u64).unwrap_or(0), false, i18n::status(k).unwrap_or(k), i > 0) {
+                    events.push(Ev::Go("jobs"));
+                }
+            }
+        });
+    };
+    let width = ui.available_width();
+    if width > 720.0 && jobs.is_some() {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 20.0;
+            let side = 280.0;
+            ui.allocate_ui_with_layout(egui::vec2(width - side - 20.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| today(ui, events));
+            ui.allocate_ui_with_layout(egui::vec2(side, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| board(ui, events));
+        });
+    } else {
+        today(ui, events);
+        ui.add_space(14.0);
+        board(ui, events);
+    }
     for (title, key, cols, id_key) in [
+        (("Customer replies", "Balasan pelanggan"), "customer_replies", "customer doc_no kind text at", "document_id"),
         (("Recent documents", "Dokumen terkini"), "recent_documents", "doc_no party status total updated_at", "id"),
-        (("Customer replies", "Balasan pelanggan"), "customer_replies", "doc_no customer kind text at", "document_id"),
     ] {
         let Some(rows) = v[key].as_array().filter(|r| !r.is_empty()) else { continue };
         ui.add_space(18.0);
-        ui.label(egui::RichText::new(t(title)).font(style::bold(18.0)));
+        style::section(ui, t(title));
         if let Some(i) = view::table(ui, key, rows, cols, "", None, &[], me, &Value::Null, &mut Vec::new()) {
             if let Some(id) = rows[i][id_key].as_str() {
                 events.push(Ev::OpenDoc(id.to_string()));
@@ -2454,6 +2544,16 @@ mod tests {
     }
 
     #[test]
+    fn every_work_screen_is_in_the_menu_once() {
+        for s in SCREENS.iter().filter(|s| s.group < 3) {
+            let n = hub::EVERYDAY.iter().chain(hub::GROUPS.iter().flat_map(|g| g.2)).filter(|id| **id == s.id).count();
+            assert_eq!(n, 1, "{}", s.id);
+        }
+        // the closed menu fits a 720 pixel window without scrolling
+        assert!(hub::EVERYDAY.len() + hub::GROUPS.len() <= 16);
+    }
+
+    #[test]
     fn every_settings_screen_has_a_card() {
         for s in SCREENS.iter().filter(|s| s.group >= 3) {
             assert_eq!(hub::SECTIONS.iter().flat_map(|x| x.1).filter(|id| **id == s.id).count(), 1, "{}", s.id);
@@ -2505,7 +2605,7 @@ mod tests {
                     if !name.starts_with("login") && name != "approval" && name != "google" {
                         let mut s = Session::new(&ctx, client.clone(), ctx_me.clone());
                         match name {
-                            "home" => s.page.list = ready(json!({"needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "recent_documents": docs.clone(), "customer_replies": []})),
+                            "home" => s.page.list = ready(json!({"needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "jobs": {"todo": 6, "doing": 3, "done": 41}, "recent_documents": docs.clone(), "customer_replies": []})),
                             "customers" | "tracker" | "settings" | "form" => {
                                 let id = if name == "tracker" { "tracker" } else if name == "settings" { "settings" } else { "customers" };
                                 s.go(&ctx, screen(id).id);
@@ -2633,6 +2733,7 @@ mod tests {
                     }
                     (a, true)
                 });
+                api::mark_up();
                 eframe::App::ui(a, ui, &mut eframe::Frame::_new_kittest());
             });
             h.run_steps(4);
@@ -2651,6 +2752,14 @@ mod tests {
         });
         h.run_steps(4);
         h.render().unwrap().save(dir.join("installer.png")).unwrap();
+    }
+
+    #[test]
+    fn every_start_button_exists() {
+        for (id, name) in STARTS {
+            assert!(screen(id).top.iter().any(|a| a.label.0 == *name && a.method == "POST"), "{id} {name}");
+        }
+        assert!(WAITING.iter().all(|w| screen(w.2).id == w.2));
     }
 
     #[test]

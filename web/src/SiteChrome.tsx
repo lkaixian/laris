@@ -11,12 +11,12 @@ const C = {
   sections: { en: 'Sections', ms: 'Bahagian', zh: '页面导航', ta: 'பிரிவுகள்' },
   signIn: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   signOut: { en: 'Sign out', ms: 'Log keluar', zh: '退出登录', ta: 'வெளியேறு' },
-  open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS' },
+  open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS', ta: 'LARIS ஐத் திற' },
   account: { en: 'Account menu', ms: 'Menu akaun', zh: '账户菜单' },
-  pricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
+  pricing: { en: 'Pricing', ms: 'Harga', zh: '价格', ta: 'விலை' },
   langL: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
   foot: { en: 'LARIS by SPARK SURGE', ms: 'LARIS oleh SPARK SURGE', zh: 'LARIS · SPARK SURGE 团队' },
-  status: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态' },
+  status: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
 }
 
 export interface NavItem { id: string; label: Text; href: string }
@@ -44,6 +44,7 @@ function Account() {
 export const SITE_NAV: NavItem[] = [
   { id: 'home', label: { en: 'Home', ms: 'Utama', zh: '首页', ta: 'முகப்பு' }, href: '#/welcome' },
   { id: 'pricing', label: C.pricing, href: '#/pricing' },
+  { id: 'enterprise', label: { en: 'Enterprise', ms: 'Enterprise' }, href: '#/enterprise' },
   { id: 'status', label: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }, href: '/status' },
   { id: 'download', label: { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }, href: '/download' },
   { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
@@ -86,6 +87,7 @@ export function SiteHeader({ items, active, onNav }: { dark?: boolean; setDark?:
 
 const FOOT: [string, Text][] = [
   ['#/pricing', C.pricing],
+  ['#/enterprise', { en: 'Enterprise', ms: 'Enterprise' }],
   ['/status', C.status],
   ['/download', { en: 'Download', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }],
   ['#/support', { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }],

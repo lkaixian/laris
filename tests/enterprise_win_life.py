@@ -1,0 +1,283 @@
+"""The whole life of LARIS-Enterprise.exe on a real Windows, with nothing installed beforehand. Used by .github/workflows/enterprise.yml only: it installs for the
+current user, uses ports 80, 443, 5000 and 9000, and DELETES the LARIS it installed.
+  python tests/enterprise_win_life.py <LARIS-Enterprise-2.0.0.exe> <LARIS-Enterprise-2.0.1.exe> <folder for the test key>"""
+import ctypes
+import gzip
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import winreg
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
+import issue_license  # noqa: E402
+import release  # noqa: E402
+from src import license as lic  # noqa: E402
+
+if os.environ.get("GITHUB_ACTIONS") != "true":
+    sys.exit("only for a throwaway CI machine: it deletes a LARIS installation")
+sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+EXE, EXE2, FX = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+HOME = Path(os.environ["LOCALAPPDATA"]) / "LARIS Enterprise"
+API, PW = "http://127.0.0.1:5000", "a-Long-unusual-passphrase-42"
+QUIET = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+T0 = time.time()
+
+
+def must(what, ok, seen=""):
+    if not ok:
+        raise SystemExit(f"WRONG: {what} {seen}")
+    print(f"ok  {time.time() - T0:4.0f}s  {what}")
+
+
+def ver():
+    return (HOME / "current").read_text().strip()
+
+
+def laris(*a, env=None, version=None, good=True):
+    v = HOME / "versions" / (version or ver())
+    print("---", "laris", *a)
+    r = subprocess.run([v / "runtime" / "python.exe", "-X", "utf8", v / "enterprise" / "win.py", *map(str, a)], env={**os.environ, **(env or {})}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=900)
+    print(r.stdout.rstrip())
+    if good is not None:
+        must(f"{a[0]} {'succeeds' if good else 'is refused'}", (r.returncode == 0) == good)
+    return r.stdout
+
+
+def call(path, body, token=""):
+    q = urllib.request.Request(API + path, json.dumps(body).encode(), {"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})})
+    with urllib.request.urlopen(q, timeout=60) as r:
+        return json.load(r)
+
+
+def sign_in(user, pw):
+    try:
+        return call("/api/login", {"username": user, "password": pw}).get("token")
+    except urllib.error.HTTPError:
+        return None
+
+
+def status():
+    return json.loads(laris("status", "--json").strip().splitlines()[-1])
+
+
+def ready():
+    try:
+        return urllib.request.urlopen(API + "/ready", timeout=4).status == 200
+    except OSError:
+        return False
+
+
+def until(f, seconds=60):
+    end = time.time() + seconds
+    while time.time() < end:
+        if x := f():
+            return x
+        time.sleep(0.5)
+    return None
+
+
+def setting(k):
+    return re.search(rf"(?m)^{k}='(.*)'$", (HOME / ".env").read_text(encoding="utf-8"))[1]
+
+
+def sql(q):
+    env = {**os.environ, "PGPASSWORD": setting("POSTGRES_PASSWORD"), "PGCLIENTENCODING": "UTF8"}
+    return subprocess.run([HOME / "versions" / ver() / "pgsql/bin/psql.exe", "-h", "127.0.0.1", "-p", setting("LARIS_DB_PORT"), "-U", "laris", "-d", "laris", "-XAtc", q], env=env, capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+
+
+def procs(text):
+    """Process ids of what LARIS runs with `text` on its command line."""
+    q = f"Get-CimInstance Win32_Process | Where-Object {{ $_.Name -like 'python*' -and $_.CommandLine -like '*win.py*{text}' }} | ForEach-Object ProcessId"
+    return subprocess.run(["powershell", "-NoProfile", "-Command", q], capture_output=True, text=True).stdout.split()
+
+
+def window():
+    return ctypes.windll.user32.FindWindowW(None, "LARIS Enterprise")
+
+
+def close_window():
+    ctypes.windll.user32.PostMessageW(window(), 0x10, 0, 0)
+    return until(lambda: not window(), 20)
+
+
+def autostart():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
+            return winreg.QueryValueEx(k, "LARIS Enterprise")[0]
+    except FileNotFoundError:
+        return ""
+
+
+def main():
+    FX.mkdir(parents=True, exist_ok=True)
+    public = issue_license.keygen(FX / "vendor.pem")
+    private = issue_license.load_private(FX / "vendor.pem")
+    licence = lic.sign(private, "owner@ci.example.test", "enterprise", 10, 30, "CI")
+
+    # ---- the one file
+    subprocess.run([EXE], timeout=600)  # as with a double click
+    must("a double click unpacks LARIS and opens its window", until(window, 60))
+    must("the window closes", close_window())
+    must("nothing runs before setup", not ready() and not (HOME / ".env").exists())
+    t = time.time()
+    subprocess.run([EXE], timeout=60)
+    must(f"the second double click opens the window without unpacking ({time.time() - t:.1f}s)", until(window, 60) and time.time() - t < 25)
+    close_window()
+    must("it is in the Start menu", (Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/LARIS Enterprise.lnk").exists())
+
+    # ---- setup
+    checks = json.loads(laris("check", "--json").strip().splitlines()[-1])
+    must("this computer passes", not [c for c in checks if c["level"] == "FAIL"])
+    shop, boss = "Kedai \u660e & Sons 100%", "Aminah O'Neil"
+    names = {"LARIS_BUSINESS": shop, "LARIS_OWNER_NAME": boss, "LARIS_OWNER_PASSWORD": PW}
+    first = ["install", "--offline", "--public-key", public, "--owner-user", "ciowner", "--owner-email", "owner@ci.example.test"]
+    out = laris(*first, env=names)
+    must("the password is not in the output", PW not in out)
+    laris(*first, env=names, good=False)
+    tok = sign_in("ciowner", PW)
+    must("the owner can sign in", tok)
+    got = call("/api/license", {"key": licence}, tok)
+    must("the Enterprise key is active", got["status"] == "active" and got["plan"] == "enterprise")
+    must("the business name arrived in its own alphabet", sql("select coalesce(display_name, name) from tenants") == shop)
+    must("letters of other alphabets change case in the database", sql("select lower('\u00c9\u0416')") == "\u00e9\u0436")
+    must("times are UTC, as on Linux", sql("show timezone") == "UTC")
+    must("it starts when you sign in", "serve" in autostart())
+    try:
+        call("/api/signup", {"business_name": "Stranger Shop", "owner_name": "Stranger Person", "email": "stranger@example.com", "password": PW, "trade_template": "made_to_order"})
+        must("a stranger cannot make a business here", False)
+    except urllib.error.HTTPError as e:
+        must("a stranger cannot make a business here", e.code == 403)
+    net = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True).stdout
+    for port in "5000", setting("LARIS_DB_PORT"):
+        at = set(re.findall(rf"TCP\s+(\S+):{port}\s+\S+\s+LISTENING", net))
+        must(f"port {port} answers this computer only", at == {"127.0.0.1"}, at)
+    for p in ".env", "backups", "backup-config", "pgdata", "logs":
+        who = subprocess.run(["icacls", HOME / p], capture_output=True, text=True).stdout
+        must(f"{p} is private", not re.search(r"BUILTIN\\Users|Everyone|Authenticated Users", who), who)
+
+    # ---- the health check, support files, text recognition
+    must("the health check reaches the database and the licence", "[PASS] business separation" in laris("doctor"))
+    laris("doctor", "--bundle")
+    log = next(HOME.glob("laris-diagnostics-*-log.txt")).read_text(encoding="utf-8")
+    must("the support files hold no secret", list(HOME.glob("laris-diagnostics-*.zip")) and not [k for k in ("SECRET_KEY", "POSTGRES_PASSWORD", "LARIS_APP_PASSWORD") if setting(k) in log])
+    v = HOME / "versions" / ver()
+    code = ("import sys, io; sys.path.insert(0, '.'); from PIL import Image, ImageDraw, ImageFont; from src import ocr; i = Image.new('RGB', (900, 200), 'white');"
+            "ImageDraw.Draw(i).text((40, 60), 'INVOICE 2026', fill='black', font=ImageFont.load_default(80)); b = io.BytesIO(); i.save(b, 'PNG'); print([x['text'] for x in ocr.ocr_image(b.getvalue())])")
+    r = subprocess.run([v / "runtime/python.exe", "-X", "utf8", "-c", code], cwd=v, env={**os.environ, "TESS_DIR": str(v / "tesseract"), "TESSDATA_PREFIX": str(v / "tesseract/tessdata")}, capture_output=True, text=True)
+    must("it reads text in a picture with its own Tesseract", "INVOICE" in r.stdout, r.stdout + r.stderr[-600:])
+
+    # ---- settings, passwords
+    laris("config", "set", "LOG_LEVEL", "DEBUG")
+    must("a setting is saved", setting("LOG_LEVEL") == "DEBUG" and "SECRET_KEY = (set, hidden)" in laris("config", "list"))
+    laris("config", "unset", "LOG_LEVEL")
+    laris("reset-owner", env={"LARIS_USER": boss, "LARIS_SIGNIN": "boss", "LARIS_NEW_PASSWORD": PW + "-new"})
+    must("the new password works and the old one does not", sign_in("boss", PW + "-new") and not sign_in("ciowner", PW))
+
+    # ---- it recovers by itself
+    app = procs(" app")
+    subprocess.run(["taskkill", "/f", "/pid", app[0]], capture_output=True)
+    must("LARIS comes back after it crashed", until(lambda: ready() and procs(" app") not in ([], app), 90))
+    for p in procs(" serve"):
+        subprocess.run(["taskkill", "/f", "/pid", p], capture_output=True)
+    must("nothing is left answering when its keeper is killed", until(lambda: not ready(), 40))
+    laris("start")
+    must("and it starts again on the same database", sign_in("boss", PW + "-new"))
+
+    # ---- backup and restore
+    laris("backup")
+    dump = max(HOME.glob("backups/laris-2*.sql.gz"), key=lambda p: p.stat().st_mtime)
+    sql("update users set username = 'changed' where username = 'boss'")
+    laris("restore", dump, good=False)
+    for name, data in ("cut.sql.gz", dump.read_bytes()[:-2000]), ("foreign.sql.gz", gzip.compress(gzip.decompress(dump.read_bytes()) + b"\\! echo hacked\n")), ("wrong.sql.gz", gzip.compress(gzip.decompress(dump.read_bytes()) + b"select no_such_thing;\n")):
+        (FX / name).write_bytes(data)
+        laris("restore", FX / name, "--confirm", "restore", good=False)
+        must(f"{name}: the data is as it was, and LARIS runs", sign_in("changed", PW + "-new"))
+    laris("restore", dump, "--confirm", "restore")
+    must("the backup is back", sign_in("boss", PW + "-new") and not sign_in("changed", PW + "-new"))
+
+    # ---- encrypted copies, on a storage server of our own
+    store = FX / "store"
+    (store / "shop").mkdir(parents=True)
+    s3 = subprocess.Popen([v / "rclone.exe", "serve", "s3", "--addr", "127.0.0.1:9000", "--auth-key", "ciid,cisecretcisecret", str(store)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(3)
+    off = {"OFFSITE_ENDPOINT": "http://127.0.0.1:9000", "OFFSITE_BUCKET": "shop", "OFFSITE_KEY_ID": "ciid", "OFFSITE_SECRET": "cisecretcisecret"}
+    out = laris("offsite", env=off)
+    must("the copy was sent and proven to restore", "restores." in out and "cisecret" not in out)
+    enc = next(store.rglob("laris-*.enc"))
+    must("no readable copy left the computer", not list(store.rglob("*.gz")) and b"CREATE TABLE" not in enc.read_bytes())
+    ssl = r"C:\Program Files\Git\usr\bin\openssl.exe"
+    subprocess.run([ssl, "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", f"file:{HOME / 'backup-config' / 'backup.key'}", "-in", enc, "-out", FX / "opened.gz"], check=True)
+    must("a Linux server could open it", b"CREATE TABLE" in gzip.decompress((FX / "opened.gz").read_bytes()))
+    s3.terminate()
+    laris("config", "unset", "BACKUP_REMOTE")
+
+    # ---- HTTPS
+    laris("domain", "laris.localhost")
+    seen = until(lambda: subprocess.run(["curl.exe", "-sk", "--noproxy", "*", "--resolve", "laris.localhost:443:127.0.0.1", "-o", "NUL", "-w", "%{http_code}", "https://laris.localhost/ready"], capture_output=True, text=True).stdout == "200", 60)
+    must("HTTPS answers on its own address", seen, (HOME / "logs/https.log").read_text(encoding="utf-8")[-1500:] if not seen else "")
+    laris("domain", "none")
+    must("and is off again", not subprocess.run(["tasklist", "/fi", "imagename eq caddy.exe", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.count("caddy.exe"))
+
+    # ---- updates
+    bad = FX / "LARIS-Enterprise-2.0.1.exe"
+    shutil.copy(EXE2, bad)
+    laris("update", bad, good=False)  # no signature
+    sig = json.dumps(release.sign_file(private, EXE2, "2.0.1"))
+    Path(f"{bad}.sig").write_text(sig)
+    with open(bad, "ab") as f:
+        f.write(b"x")
+    must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2.0.0")
+    r = subprocess.run([sys.executable, ROOT / "scripts/release.py", "sign", EXE2, "--key", FX / "vendor.pem"], capture_output=True, text=True)
+    must("the vendor can sign the program", r.returncode == 0, r.stderr)
+    laris("update", EXE2)
+    must("the update is installed, with the data", ver() == "2.0.1" and sign_in("boss", PW + "-new") and "2.0.1" in autostart())
+    laris("update", EXE2, good=False)
+    broken = HOME / "versions" / "2.0.2"
+    shutil.copytree(HOME / "versions" / "2.0.1", broken)
+    (broken / "VERSION").write_text("2.0.2\n")
+    (broken / "src" / "app.py").write_text("raise RuntimeError('broken on purpose')\n")
+    w = (broken / "enterprise" / "win.py").read_text(encoding="utf-8")
+    (broken / "enterprise" / "win.py").write_text(w.replace("start(420)", "start(25)"), encoding="utf-8")
+    must("an update that does not start undoes itself", "runs version 2.0.1 as before" in laris("switch", version="2.0.2", good=False) and ver() == "2.0.1" and sign_in("boss", PW + "-new"))
+    shutil.rmtree(broken)
+    sql("update users set username = 'after' where username = 'boss'")
+    laris("rollback", "--with-data")
+    must("back on the old version with the old data", ver() == "2.0.0" and sign_in("boss", PW + "-new"))
+    laris("rollback", good=False)
+
+    # ---- removing
+    laris("uninstall", good=False)
+    laris("uninstall", "--keep-data", "--confirm", "uninstall")
+    must("nothing runs or starts by itself, the data is kept", not ready() and not autostart() and not procs(" serve") and (HOME / "pgdata" / "PG_VERSION").exists())
+    r = subprocess.run(["cmd", "/c", HOME / "laris.cmd", "start"], capture_output=True, text=True)
+    must("laris.cmd start brings everything back", r.returncode == 0 and sign_in("boss", PW + "-new"), r.stdout + r.stderr)
+    laris("uninstall", "--confirm", "uninstall")
+    last = next(Path.home().glob("laris-final-backup-*"))
+    must("the database is gone and the last backup is there", not (HOME / "pgdata").exists() and not (HOME / ".env").exists() and (last / "laris.sql.gz").stat().st_size > 1000 and (last / "env").exists())
+    laris(*first, env=names)
+    laris("restore", last / "laris.sql.gz", "--confirm", "restore")
+    must("a new installation takes the last backup", sign_in("boss", PW + "-new"))
+    subprocess.run([HOME / "unins000.exe", *QUIET], timeout=300)
+    must("Windows removes the program", until(lambda: not (HOME / "versions").exists(), 60))
+    must("and keeps settings, data and backups", (HOME / ".env").exists() and (HOME / "pgdata" / "PG_VERSION").exists() and list(HOME.glob("backups/*.sql.gz")) and not ready() and not autostart())
+    subprocess.run([EXE, *QUIET], timeout=600, check=True)
+    laris("start")
+    must("installing it again brings LARIS back", sign_in("boss", PW + "-new"))
+    laris("uninstall", "--confirm", "uninstall")
+    print("ALL GOOD")
+
+
+try:
+    main()
+except BaseException:
+    for f in sorted((HOME / "logs").glob("*.log")):
+        print(f"======== {f.name}\n" + f.read_text(encoding="utf-8", errors="replace")[-5000:])
+    raise

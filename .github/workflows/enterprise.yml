@@ -18,7 +18,7 @@ on:
       - "scripts/restore.sh"
       - "scripts/create_token.py"
       - "tests/enterprise_*"
-      - "tests/test_enterprise_ps1.py"
+      - "tests/test_enterprise_*"
       - ".github/workflows/enterprise.yml"
   workflow_dispatch:
 
@@ -148,7 +148,7 @@ jobs:
         if: failure()
         run: docker compose logs --tail 120 app db backup || true
 
-  # the window and LARIS-Enterprise-Setup.exe
+  # the window of both editions, and the program that installs the Docker edition
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -163,13 +163,17 @@ jobs:
         run: python -m pytest -q --noconftest tests/test_enterprise_ps1.py
       - name: The window, every page and button
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\enterprise_gui.ps1 -Shots shots; exit $LASTEXITCODE
+        run: |
+          $bad = 0
+          powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\enterprise_gui.ps1 -Shots shots\exe; $bad += $LASTEXITCODE
+          powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\enterprise_gui.ps1 -Docker -Shots shots\docker; $bad += $LASTEXITCODE
+          exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: window-pictures
           path: shots
-      - name: Build LARIS-Enterprise-Setup.exe
+      - name: Build LARIS-Enterprise-Docker.exe
         shell: pwsh
         env:
           PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # optional repository variable: with it, customers do not have to paste the key
@@ -179,23 +183,23 @@ jobs:
           git archive --format=tar -o "$env:RUNNER_TEMP\s.tar" HEAD
           mkdir stage | Out-Null; & "$env:SystemRoot\System32\tar.exe" -xf "$env:RUNNER_TEMP\s.tar" -C stage
           if ($env:PUBLIC_KEY) { [IO.File]::WriteAllText("$pwd\stage\enterprise\license_public.key", $env:PUBLIC_KEY.Trim()) }
-          & $iscc /Qp "/DStage=$pwd\stage" "/DVersion=$((Get-Content VERSION).Trim())" "/O$pwd\out" enterprise\windows\setup.iss
+          & $iscc /Qp "/DStage=$pwd\stage" "/DVersion=$((Get-Content VERSION).Trim())" "/O$pwd\out" enterprise\windows\setup-docker.iss
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem out | ForEach-Object { "$($_.Name) $([math]::Round($_.Length/1MB,1)) MB  $((Get-FileHash $_).Hash)" }
       - uses: actions/upload-artifact@v4
         with:
-          name: LARIS-Enterprise-Setup
+          name: LARIS-Enterprise-Docker
           path: out/*.exe
           if-no-files-found: error
       - name: Install, refuse to write over a working install, uninstall and keep the data
         shell: powershell
         run: |
-          $setup = (Get-ChildItem out\*.exe).FullName; $app = "$env:LOCALAPPDATA\LARIS Enterprise"
+          $setup = (Get-ChildItem out\*.exe).FullName; $app = "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
           function Must($what, $ok) { if (-not $ok) { throw "WRONG: $what" }; "ok  $what" }
           $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES'
           Must 'installs without questions' ((Start-Process $setup $quiet -Wait -PassThru).ExitCode -eq 0)
           Must 'the files are there' ((Test-Path "$app\enterprise\laris.ps1") -and (Test-Path "$app\.dockerignore") -and (Test-Path "$app\web\package.json"))
-          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\LARIS Enterprise.lnk")
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\LARIS Enterprise (Docker).lnk")
           Must 'the Start menu entry opens the window' ($lnk.Arguments -like "*-File `"$app\enterprise\windows\laris-gui.ps1`"")
           Start-Process $lnk.TargetPath $lnk.Arguments
           foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $w = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'LARIS Enterprise'; if ($w) { break } }
@@ -207,6 +211,50 @@ jobs:
           foreach ($i in 1..30) { if (-not (Test-Path "$app\VERSION")) { break }; Start-Sleep 1 }
           Must 'the program is gone' (-not (Test-Path "$app\src") -and -not (Test-Path "$app\enterprise") -and -not (Test-Path "$app\VERSION"))
           Must 'settings and backups are kept' ((Test-Path "$app\.env") -and (Test-Path "$app\backups\laris-1.sql.gz"))
+
+  # LARIS-Enterprise.exe: one file, no Docker. Built, then its whole life on a Windows that has nothing of LARIS on it
+  windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pip install pytest -r requirements.txt
+      - name: The tool without a database
+        run: python -m pytest -q --noconftest tests/test_enterprise_win.py
+      - name: The web pages
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npm run build
+      - uses: actions/cache@v4
+        with:
+          path: parts
+          key: laris-parts-${{ hashFiles('enterprise/windows/build.ps1') }}
+      - name: Build LARIS-Enterprise.exe
+        shell: pwsh
+        env:
+          PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # optional repository variable: with it, customers do not have to paste the key
+        run: enterprise/windows/build.ps1 -Parts parts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LARIS-Enterprise
+          path: out/*.exe
+          compression-level: 0
+          if-no-files-found: error
+      - name: A newer one, to update to
+        shell: pwsh
+        run: enterprise/windows/build.ps1 -Parts parts -Version 2.0.1 -Out next -Fast
+      - name: Ports 80 and 443 free, as on a normal computer
+        shell: pwsh
+        run: Get-Service W3SVC, WAS -ErrorAction SilentlyContinue | Where-Object Status -eq Running | Stop-Service -Force
+      - name: The whole life
+        shell: pwsh
+        run: python tests/enterprise_win_life.py out/LARIS-Enterprise-$((Get-Content VERSION).Trim()).exe next/LARIS-Enterprise-2.0.1.exe "$env:RUNNER_TEMP/fx"
 
   # the same life on Windows itself: installed by Setup.exe, Windows PowerShell 5.1, with Docker in WSL2 as Docker Desktop has it
   windows-docker:
@@ -255,19 +303,19 @@ jobs:
           docker compose version; docker buildx version
       - uses: actions/download-artifact@v4
         with:
-          name: LARIS-Enterprise-Setup
+          name: LARIS-Enterprise-Docker
           path: out
       - name: Setup.exe, then the whole life
         shell: powershell
         run: |
           Start-Process (Get-ChildItem out\*.exe).FullName '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
-          Set-Location "$env:LOCALAPPDATA\LARIS Enterprise"
+          Set-Location "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\enterprise_lifecycle.ps1" -Release $env:FX_RELEASE -PublicKey $env:FX_PUBLIC_KEY -Licence $env:FX_LICENCE -Quick
           exit $LASTEXITCODE
       - name: logs when something failed
         if: failure()
         shell: powershell
         run: |
-          Set-Location "$env:LOCALAPPDATA\LARIS Enterprise"
+          Set-Location "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
           docker compose logs --tail 80 app db backup
           exit 0

@@ -52,8 +52,8 @@ function DcOk { $ErrorActionPreference = 'Continue'; & docker compose @args | Ou
 function DcQuiet { $ErrorActionPreference = 'Continue'; & docker compose @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerQuiet { $ErrorActionPreference = 'Continue'; & docker @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerText { $ErrorActionPreference = 'Continue'; (& docker @args 2>$null | Out-String).Trim() }
-# Run something inside a running part of LARIS. Not `docker compose exec`: that also attaches the input, and with a closed input (the window has none)
-# the connection can end before the output has arrived. The first argument is the service; -e NAME hands over one environment variable.
+# Run something inside a running part of LARIS. Not `docker compose exec`: that also attaches the input, which nothing here needs and the window does not have.
+# The first argument is the service; -e NAME hands over one environment variable.
 function Get-Box([string]$service) {
     $ErrorActionPreference = 'Continue'
     $id = @(& docker compose ps -q $service 2>$null)[0]
@@ -490,6 +490,22 @@ function Undo-Update([string]$why) {
     if (Wait-Ready 240) { Die 'The update was undone. LARIS runs as before and your data was not changed.' }
     Die "The update was undone, but LARIS is not answering yet. Run: $Tool doctor"
 }
+function Assert-Genuine([string]$file, [string]$sig) {  # checked by the LARIS that runs now, in a throwaway container; the files are copied in, so any folder and drive works
+    $ErrorActionPreference = 'Continue'
+    $env:LICENSE_PUBLIC_KEY = Get-Setting 'LICENSE_PUBLIC_KEY'
+    $id = DockerText create --network none -e LICENSE_PUBLIC_KEY laris-app:current python scripts/release.py verify /tmp/release.tar.gz /tmp/release.sig
+    $env:LICENSE_PUBLIC_KEY = $null
+    if (-not $id) { Die "The signature could not be checked, so nothing was installed: LARIS has no app image here. Run: $Tool start" }
+    $said = ''
+    if ((DockerQuiet cp $file "${id}:/tmp/release.tar.gz") -and (DockerQuiet cp $sig "${id}:/tmp/release.sig")) {
+        $said = (& docker start -a $id 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        $good = $LASTEXITCODE -eq 0
+    }
+    [void](DockerQuiet rm -f $id)
+    if ($said) { Say $said }
+    if ($said -match 'REFUSED') { Die 'Not installed: this file is not a genuine LARIS release.' }
+    if (-not $good) { Die 'The signature could not be checked, so nothing was installed. The lines above say why.' }
+}
 function Invoke-Update {
     Assert-Installed
     if (-not $A1 -or -not (Test-Path $A1)) { Die 'usage: update <laris-X.Y.Z.tar.gz> [-Sig <file>]   (the .sig file next to it is found by itself)' }
@@ -499,7 +515,7 @@ function Invoke-Update {
     $s = (Resolve-Path $s).Path
     Step '1/4 Checking the signature'
     Assert-Host
-    if (-not (DcOk run --rm --no-deps -T --interactive=false -v "${file}:/rel/release.tar.gz:ro" -v "${s}:/rel/release.sig:ro" app python scripts/release.py verify /rel/release.tar.gz /rel/release.sig)) { Die 'Not installed: this file is not a genuine LARIS release.' }
+    Assert-Genuine $file $s
     $tmp = Expand-Tar $file 1
     try {
         $old = Get-LarisVersion

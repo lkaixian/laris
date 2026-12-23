@@ -57,8 +57,9 @@ Must 'the backup is back' ((SignIn 'boss' "$Pw-new") -and -not (SignIn 'changed'
 # updates
 $bad = Join-Path (Split-Path $Release) 'bad.tar.gz'
 Copy-Item $Release $bad; Copy-Item "$Release.sig" "$bad.sig"; [IO.File]::AppendAllText($bad, 'x')
-Refused update $bad -Yes
-Must 'a changed file is refused' ((Ver) -eq '2.0.0')
+$seen = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 update $bad -Yes
+$seen | Out-Host
+Must 'a changed file is refused because of its signature' ($LASTEXITCODE -ne 0 -and "$seen" -match 'REFUSED: the file does not match' -and (Ver) -eq '2.0.0')
 Good update $Release -Yes
 Must 'the update is installed' ((Ver) -eq '2.0.1' -and (SignIn 'boss' "$Pw-new"))
 Refused update $Release -Yes

@@ -115,7 +115,6 @@ def test_scripts_are_plain_ascii():
 
 
 def test_what_runs_inside_a_container_gets_its_words_whole_and_no_input(run):
-    # `docker compose exec` attaches the input; with a closed one (the window) its output can be lost, so plain `docker exec` without -i is used
     fake = "function Get-Box($s) { \"box-$s\" }; function docker { Write-Host ($args -join '|') };"
     out = run(fake + "Box db psql -U laris -Atc 'select 1'; [void](BoxOk app -e PW python x.py 'Kedai & Sons' --email a@b.c); [void](BoxOk db sh -c 'set -o pipefail; a | b -v X=1 -q')").stdout
     assert out.split("\n")[:3] == ["exec|box-db|psql|-U|laris|-Atc|select 1", "exec|-e|PW|box-app|python|x.py|Kedai & Sons|--email|a@b.c", "exec|box-db|sh|-c|set -o pipefail; a | b -v X=1 -q"]

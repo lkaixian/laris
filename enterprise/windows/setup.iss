@@ -1,81 +1,111 @@
-; LARIS-Enterprise-Setup.exe: puts LARIS in your user folder, makes a Start menu entry and opens the setup window (laris-gui.ps1), which does the real work.
-; Built by .github/workflows/enterprise.yml:  iscc /DStage=<unpacked release> /DVersion=2.0.0 enterprise\windows\setup.iss
-; No administrator rights are needed: Docker Desktop, which runs LARIS, belongs to the signed-in user too.
+; LARIS-Enterprise-<version>.exe: the one file a customer gets. Everything is inside: LARIS, Python, PostgreSQL, Tesseract, Caddy, rclone.
+;   first time      unpacks to %LOCALAPPDATA%\LARIS Enterprise\versions\<version> and opens the setup window (laris-gui.ps1)
+;   again           opens the control panel at once
+;   a newer one     unpacks beside the running version; the window then backs up and changes over (enterprise/win.py switch)
+; No administrator rights are needed. Built by enterprise/windows/build.ps1:  iscc /DStage=<folder> /DVersion=2.0.0 setup.iss
 #ifndef Stage
-  #error Pass /DStage=<folder of an unpacked release>
+  #error Pass /DStage=<folder made by build.ps1>
 #endif
 #ifndef Version
   #error Pass /DVersion=<version>
 #endif
-#define Shell "{sys}\WindowsPowerShell\v1.0\powershell.exe"
+#ifndef Pack
+  #define Pack "lzma2/max"
+#endif
+; through conhost: with Windows Terminal as the default terminal, a hidden PowerShell would leave an empty window in the taskbar
+#define Host "{sys}\conhost.exe"
+#define Open "{sys}\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\open.ps1"""
 
 [Setup]
-; the same id is in enterprise/laris.ps1 (Set-Code), which keeps the version in "Installed apps" right after an update
-AppId={{7B0E5B1C-3C0E-4B0B-9C7E-5A1B0E2D4F61}
+AppId={{2F6C1E0A-6E0D-4D3C-8F55-0C7A9B1E4D72}
 AppName=LARIS Enterprise
 AppVersion={#Version}
 AppVerName=LARIS Enterprise
+VersionInfoVersion={#Version}
 UninstallDisplayName=LARIS Enterprise
-UninstallDisplayIcon={app}\enterprise\windows\laris.ico
+UninstallDisplayIcon={app}\laris.ico
 DefaultDirName={localappdata}\LARIS Enterprise
+DisableWelcomePage=yes
+DisableDirPage=yes
 DisableProgramGroupPage=yes
+DisableReadyPage=yes
+DisableFinishedPage=yes
 PrivilegesRequired=lowest
 MinVersion=10.0.17763
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+CloseApplications=no
 SetupIconFile={#Stage}\enterprise\windows\laris.ico
 WizardStyle=modern
-Compression=lzma2
+Compression={#Pack}
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
-OutputBaseFilename=LARIS-Enterprise-Setup-{#Version}
+OutputBaseFilename=LARIS-Enterprise-{#Version}
+
+[Messages]
+SetupAppTitle=LARIS Enterprise
+SetupWindowTitle=LARIS Enterprise
+WizardInstalling=Unpacking LARIS
+InstallingLabel=This takes a minute. The LARIS window opens by itself afterwards.
 
 [Files]
-#define Dir(str D) "Source: """ + Stage + "\" + D + "\*""; DestDir: ""{app}\" + D + """; Flags: recursesubdirs createallsubdirs ignoreversion"
-{#Dir("src")}
-{#Dir("db")}
-{#Dir("scripts")}
-{#Dir("web")}
-{#Dir("config")}
-{#Dir("docs")}
-{#Dir("knowledge")}
-{#Dir("enterprise")}
-Source: "{#Stage}\Dockerfile"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Stage}\docker-compose.yml"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Stage}\.dockerignore"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Stage}\VERSION"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Stage}\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Stage}\run.sh"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Stage}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\*"; DestDir: "{app}\versions\{#Version}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Stage}\enterprise\windows\laris.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\enterprise\windows\open.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\enterprise\windows\laris.cmd"; DestDir: "{app}"; Flags: ignoreversion
+; which version runs: only the first installation decides it here, afterwards the change-over in win.py does
+Source: "{#Stage}\VERSION"; DestDir: "{app}"; DestName: "current"; Flags: onlyifdoesntexist
 
 [Icons]
-; through conhost: with Windows Terminal as the default terminal, a hidden PowerShell would leave an empty window in the taskbar
-Name: "{autoprograms}\LARIS Enterprise"; Filename: "{sys}\conhost.exe"; Parameters: "{#Shell} -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\enterprise\windows\laris-gui.ps1"""; WorkingDir: "{userdocs}"; IconFilename: "{app}\enterprise\windows\laris.ico"; Comment: "Set up and look after your own LARIS server"
+Name: "{autoprograms}\LARIS Enterprise"; Filename: "{#Host}"; Parameters: "{#Open}"; WorkingDir: "{userdocs}"; IconFilename: "{app}\laris.ico"; Comment: "Set up and look after your own LARIS server"
 
 [Run]
-Filename: "{sys}\conhost.exe"; Parameters: "{#Shell} -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\enterprise\windows\laris-gui.ps1"""; WorkingDir: "{userdocs}"; Description: "Set up LARIS now"; Flags: postinstall nowait skipifsilent
+Filename: "{#Host}"; Parameters: "{#Open} -Version {#Version}"; WorkingDir: "{userdocs}"; Flags: nowait skipifsilent
 
 [UninstallDelete]
-; files an update added. Never .env, backups or backup-config: those are the customer's
-Type: filesandordirs; Name: "{app}\src"
-Type: filesandordirs; Name: "{app}\db"
-Type: filesandordirs; Name: "{app}\scripts"
-Type: filesandordirs; Name: "{app}\web"
-Type: filesandordirs; Name: "{app}\config"
-Type: filesandordirs; Name: "{app}\docs"
-Type: filesandordirs; Name: "{app}\knowledge"
-Type: filesandordirs; Name: "{app}\enterprise"
-Type: filesandordirs; Name: "{app}\.previous"
+; never .env, pgdata, backups or backup-config: those are the customer's
+Type: filesandordirs; Name: "{app}\versions"
+Type: filesandordirs; Name: "{app}\logs"
+Type: filesandordirs; Name: "{app}\run"
 Type: files; Name: "{app}\laris-diagnostics-*"
 Type: dirifempty; Name: "{app}\downloads"
 Type: dirifempty; Name: "{app}"
 
 [Code]
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function Here(Name: String): String;
+begin
+  Result := ExpandConstant('{localappdata}\LARIS Enterprise\') + Name;
+end;
+
+function RunsNow(): String;
+var
+  S: AnsiString;
 begin
   Result := '';
-  // writing over a working install would skip the backup and the way back that an update has
-  if FileExists(ExpandConstant('{app}\VERSION')) and FileExists(ExpandConstant('{app}\.env')) then
-    Result := 'LARIS is already installed in this folder. Open LARIS Enterprise from the Start menu: Updates installs a new version after a backup.';
+  if LoadStringFromFile(Here('current'), S) then Result := Trim(String(S));
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Mine, Theirs: Int64;
+  Code: Integer;
+  Ready: Boolean;
+begin
+  Result := True;
+  if WizardSilent() then exit;
+  // unpacked before, or older than the version that runs: there is nothing to unpack, so just open the window
+  Ready := FileExists(Here('versions\{#Version}\unpacked'));
+  if (not Ready) and FileExists(Here('.installed')) and StrToVersion('{#Version}', Mine) and StrToVersion(RunsNow(), Theirs) then
+    Ready := ComparePackedVersion(Mine, Theirs) < 0;
+  if Ready and FileExists(Here('open.ps1')) then begin
+    if Exec(ExpandConstant('{#Host}'), ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + ' -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + Here('open.ps1') + '" -Version {#Version}',
+      ExpandConstant('{userdocs}'), SW_SHOWNORMAL, ewNoWait, Code) then Result := False;
+  end;
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssPostInstall then SaveStringToFile(ExpandConstant('{app}\versions\{#Version}\unpacked'), '{#Version}', False);
 end;
 
 function InitializeUninstall(): Boolean;
@@ -89,12 +119,11 @@ begin
     'Yes: LARIS stops, and installing it again later brings everything back.' + #13#10 +
     'No: the database is deleted for good. A last backup is saved in your user folder first.', mbConfirmation, MB_YESNOCANCEL, IDYES);
   if Answer = IDCANCEL then begin Result := False; exit; end;
-  Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\enterprise\laris.ps1') + '" uninstall -Yes -ConfirmWord uninstall';
-  if Answer = IDYES then Args := Args + ' -KeepData';
-  if not Exec(ExpandConstant('{#Shell}'), Args, '', SW_SHOW, ewWaitUntilTerminated, Code) then Code := 1;
-  if (Code <> 0) and (Answer = IDNO) then begin
-    SuppressibleMsgBox('LARIS could not be removed, so nothing was uninstalled. Docker Desktop must be running to delete the database. Start it and try again.', mbError, MB_OK, IDOK);
+  Args := '/c ""' + ExpandConstant('{app}\laris.cmd') + '" uninstall --confirm uninstall';
+  if Answer = IDYES then Args := Args + ' --keep-data';
+  if not Exec(ExpandConstant('{cmd}'), Args + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) then Code := 1;
+  if Code <> 0 then begin
+    SuppressibleMsgBox('LARIS could not be stopped, so nothing was uninstalled and your data is safe. Restart the computer and try again.', mbError, MB_OK, IDOK);
     Result := False;
-  end else if Code <> 0 then
-    Result := SuppressibleMsgBox('LARIS could not be stopped, usually because Docker Desktop is not running. Your data is safe. Remove the program anyway?', mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  end;
 end;

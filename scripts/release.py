@@ -1,11 +1,13 @@
 """Signed releases for LARIS Enterprise. A customer's `laris.sh update` refuses a file that was not signed by the vendor key it already trusts
 (the same Ed25519 key that signs licences: LICENSE_PUBLIC_KEY), so a tampered or fake download is never installed.
   python scripts/release.py make [--out dist] [--key ~/.laris/license_private.pem]   run by the vendor on a clean checkout: writes laris-<version>.tar.gz and .sig
-  python scripts/release.py verify <file.tar.gz> <file.sig>                           run inside the app container; exit 0 only for a genuine file
+  python scripts/release.py sign <LARIS-Enterprise-2.0.1.exe> [--key ...]                run by the vendor on the Windows program CI built: writes <file>.sig
+  python scripts/release.py verify <file> <file.sig>                                  run inside the app container; exit 0 only for a genuine file
 The signature covers the version and the SHA-256 of the whole file."""
 import base64
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -66,6 +68,17 @@ def main(a) -> int:
         key = Path(a[a.index("--key") + 1]) if "--key" in a else None
         sys.path.insert(0, str(ROOT / "scripts"))
         print("wrote", make(out, key))
+        return 0
+    if a[:1] == ["sign"] and len(a) in (2, 4):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from issue_license import DEFAULT_KEY, load_private
+        exe = Path(a[1])
+        m = re.fullmatch(r"LARIS-Enterprise-(\d+(?:\.\d+){1,3})\.exe", exe.name)
+        if not m:
+            sys.exit("the version is read from the file name: LARIS-Enterprise-<version>.exe")
+        sig = exe.with_name(exe.name + ".sig")
+        sig.write_text(json.dumps(sign_file(load_private(Path(a[3]) if len(a) == 4 else DEFAULT_KEY), exe, m[1])))
+        print("wrote", sig)
         return 0
     if a[:1] == ["verify"] and len(a) == 3:
         from src import license as lic

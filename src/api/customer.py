@@ -807,12 +807,20 @@ def add_shop_picture(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)
 
 
 @r.get("/shop/pictures/{pic_id}")
-def shop_picture(pic_id: UUID, ctx: Ctx = Depends(read_ctx)):
+def shop_picture(pic_id: UUID, plain: bool = False, ctx: Ctx = Depends(read_ctx)):
+    """plain=1: a smaller PNG or JPEG, for the desktop app, which does not read WebP."""
     require_owner(ctx)
     x = ctx.conn.execute("select data from shop_pictures where id=%s and tenant_id=%s", (pic_id, ctx.tenant_id)).fetchone()
     if not x:
         raise ApiError(404, "not_found", "no picture")
-    return Response(bytes(x["data"]), media_type="image/webp")
+    if not plain:
+        return Response(bytes(x["data"]), media_type="image/webp")
+    from PIL import Image
+    im, out = Image.open(io.BytesIO(x["data"])), io.BytesIO()  # written by add_shop_picture
+    im.thumbnail((800, 800))
+    kind = "PNG" if "A" in im.getbands() else "JPEG"
+    im.save(out, kind, quality=85)
+    return Response(out.getvalue(), media_type=f"image/{kind.lower()}")
 
 
 class InShop(BaseModel, extra="forbid"):

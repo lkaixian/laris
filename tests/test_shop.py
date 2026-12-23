@@ -42,6 +42,8 @@ def test_pictures_are_rewritten_private_and_public_only_when_on_the_page(env):
     im = Image.open(io.BytesIO(got.content))
     assert im.format == "WEBP" and im.size == (1600, 800) and b"SECRETPHONE" not in got.content and not im.getexif()
     other = other_tenant(e)
+    plain = e.c.get(f"/api/shop/pictures/{pic}?plain=1", headers=e.O)  # the desktop app reads no WebP
+    assert plain.headers["content-type"] == "image/jpeg" and plain.content[:2] == b"\xff\xd8"
     assert e.c.get(f"/api/shop/pictures/{pic}", headers=other).status_code == 404
     blocks = [{"type": "image", "picture": pic, "title": "Our workshop", "text": "", "side": "right"}, {"type": "gallery", "title": "", "pictures": [pic]}]
     put = lambda blocks, who=e.O, **kw: e.c.put("/api/settings/shop-page", json={**BASE, "blocks": blocks, **kw}, headers=who)

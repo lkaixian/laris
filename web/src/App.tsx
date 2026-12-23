@@ -59,6 +59,7 @@ const ContractsView = lazyNamed(() => import('./Suppliers'), 'ContractsView')
 const ProductView = lazyNamed(() => import('./Suppliers'), 'ProductView')
 const ProductsView = lazyNamed(() => import('./Suppliers'), 'ProductsView')
 const SupplierDetail = lazyNamed(() => import('./Suppliers'), 'SupplierDetail')
+const SupplierPayCard = lazyNamed(() => import('./DuitNow'), 'SupplierPayCard')
 const SuppliersView = lazyNamed(() => import('./Suppliers'), 'SuppliersView')
 const SearchView = lazyNamed(() => import('./Search'), 'SearchView')
 // The guide is extra: if its file cannot be loaded the app carries on without it.
@@ -556,7 +557,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   approvals: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></div> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
-  supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
+  supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{can('record_payments') && <SupplierPayCard id={c.arg} owner={c.owner} />}{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
   products: { render: c => <ProductsView owner={c.owner} /> },
   product: { render: c => c.arg ? <ProductView id={c.arg} owner={c.owner} /> : <NotFound /> },
   contracts: { render: c => <ContractsView owner={c.owner} /> },

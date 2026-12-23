@@ -1,11 +1,12 @@
-"""Pay-by-QR for an order (src/duitnow.py draws it). The owner uploads the DuitNow QR the shop's bank gave it, once; any order with an amount to collect can then show a
-QR with the amount and the invoice number already filled in. LARIS never receives the money: the customer pays the business's own account, and the owner
-records the payment (with the bank slip or its reference) in the ledger as usual. Reading and making a code needs record_payments; the setting is the owner's."""
+"""Payment QRs (src/duitnow.py): up to 5 of the business's own, from any of its banks or e-wallets, and up to 5 with the bank details for each supplier it pays.
+An order with an amount to collect shows a DuitNow one with the amount and invoice number filled in. LARIS never receives or sends money: the customer pays the business's
+own account and the owner records the payment in the ledger as usual. Reading needs record_payments. Only the owner changes a QR or bank details, and each change is audited."""
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
-from pydantic import BaseModel
+import psycopg
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from pydantic import BaseModel, Field
 
 from .. import duitnow
 from ..errors import ApiError
@@ -15,72 +16,149 @@ from .listings import MAX_IMAGE
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")
-OFF = "DuitNow is not set up. The owner can upload the shop's DuitNow QR under Settings, Channels."
+OFF = "No payment QR is saved. The owner can add one under Settings, Channels."
+MAX = 5
 
 
-class DuitNowIn(BaseModel, extra="forbid"):
-    as_is: bool
+class CodeIn(BaseModel, extra="forbid"):
+    label: str | None = Field(None, max_length=40)
+    as_is: bool | None = None
 
 
-def _conf(conn, tenant_id) -> dict | None:
-    t = conn.execute("select duitnow_qr as qr, duitnow_as_is as as_is from tenants where id=%s", (tenant_id,)).fetchone()
-    return t if t and t["qr"] else None
+class BankIn(BaseModel, extra="forbid"):
+    bank_details: str | None = Field(max_length=400)
 
 
-def _view(c: dict | None) -> dict:
-    if not c:
-        return {"configured": False}
-    k = duitnow.check(c["qr"])
-    return {"configured": True, "merchant": k["merchant"], "bank": k["bank"], "as_is": c["as_is"] or k["fixed"], "fixed": k["fixed"]}
+def _view(c: dict) -> dict:
+    k = duitnow.describe(c["qr"])
+    return {"id": c["id"], "label": c["label"] or k["bank"] or k["merchant"] or "QR", "merchant": k["merchant"], "bank": k["bank"], "duitnow": k["duitnow"],
+            "fixed": k["fixed"], "as_is": c["as_is"] or k["fixed"], "text": None if k["duitnow"] else c["qr"], "svg": duitnow.svg(c["qr"])}
+
+
+def _codes(ctx: Ctx, party=None) -> list[dict]:
+    return ctx.conn.execute("select id, label, qr, as_is from pay_codes where tenant_id=%s and party_id is not distinct from %s::uuid order by created_at, id",
+                            (ctx.tenant_id, party)).fetchall()
+
+
+def _own(ctx: Ctx) -> dict:
+    codes = [_view(c) for c in _codes(ctx)]
+    return {"configured": bool(codes), "max": MAX, "codes": codes}
+
+
+def _supplier(ctx: Ctx, sid) -> dict:
+    p = ctx.conn.execute("select name, bank_details from parties where id=%s and tenant_id=%s and role='supplier'", (sid, ctx.tenant_id)).fetchone()
+    if not p:
+        raise ApiError(404, "not_found", "supplier not found")
+    return p
+
+
+def _supplier_view(ctx: Ctx, sid) -> dict:
+    return {"bank_details": _supplier(ctx, sid)["bank_details"], "max": MAX, "codes": [_view(c) for c in _codes(ctx, sid)]}
+
+
+def _add(ctx: Ctx, photo: UploadFile, label: str | None, party=None, whose="your business"):
+    try:
+        qr = duitnow.read_picture(read_capped(photo, MAX_IMAGE, "photo over 8 MB"))
+    except duitnow.QrError as e:
+        raise ApiError(422, "bad_duitnow_qr", str(e)) from e
+    ctx.conn.execute("select 1 from tenants where id=%s for update", (ctx.tenant_id,))   # two uploads at once cannot pass the limit
+    if len(_codes(ctx, party)) >= MAX:
+        raise ApiError(409, "too_many", f"{MAX} QR codes are saved already. Remove one first")
+    try:
+        with ctx.conn.transaction():
+            cid = ctx.conn.execute("insert into pay_codes(tenant_id, party_id, label, qr) values (%s,%s,%s,%s) returning id",
+                                   (ctx.tenant_id, party, (label or "").strip() or None, qr)).fetchone()["id"]
+    except psycopg.errors.UniqueViolation as e:
+        raise ApiError(409, "duplicate", "this QR is saved already") from e
+    k = duitnow.describe(qr)
+    audit(ctx, "pay_codes", cid, f"payment QR added for {whose} ({', '.join(x for x in (k['bank'], k['merchant']) if x) or 'not DuitNow'})")
+
+
+def _remove(ctx: Ctx, cid, party=None, whose="your business"):
+    if not ctx.conn.execute("delete from pay_codes where id=%s and tenant_id=%s and party_id is not distinct from %s::uuid", (cid, ctx.tenant_id, party)).rowcount:
+        raise ApiError(404, "not_found", "QR not found")
+    audit(ctx, "pay_codes", cid, f"payment QR removed for {whose}")
 
 
 @r.get("/settings/duitnow")
 def get_duitnow(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "record_payments")
-    return reply(ctx, _view(_conf(ctx.conn, ctx.tenant_id)))
+    return reply(ctx, _own(ctx))
 
 
 @r.post("/settings/duitnow")
-def upload_duitnow(photo: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
-    """The owner's picture of the shop's DuitNow QR from its bank. Only the text in the QR is kept, not the picture."""
+def add_duitnow(photo: UploadFile = File(...), label: str | None = Form(None, max_length=40), ctx: Ctx = Depends(write_ctx)):
+    """The owner's picture of a payment QR from a bank or e-wallet. Only the text in the QR is kept, not the picture."""
     require_owner(ctx)
-    try:
-        qr = duitnow.read_picture(read_capped(photo, MAX_IMAGE, "photo over 8 MB"))
-    except duitnow.QrError as e:
-        raise ApiError(422, "bad_duitnow_qr", str(e)) from e
-    ctx.conn.execute("update tenants set duitnow_qr=%s, duitnow_as_is=false where id=%s", (qr, ctx.tenant_id))
-    c = _view({"qr": qr, "as_is": False})
-    audit(ctx, "tenants", ctx.tenant_id, f"DuitNow QR set ({c['bank']}, {c['merchant']})")
-    return reply(ctx, c)
+    _add(ctx, photo, label)
+    return reply(ctx, _own(ctx), 201)
 
 
-@r.put("/settings/duitnow")
-def put_duitnow(body: DuitNowIn, ctx: Ctx = Depends(write_ctx)):
+@r.put("/settings/duitnow/{cid}")
+def put_duitnow(cid: UUID, body: CodeIn, ctx: Ctx = Depends(write_ctx)):
     """as_is: show the bank's QR unchanged (the customer types the amount), for a bank that refuses one with the amount in it."""
     require_owner(ctx)
-    if not _conf(ctx.conn, ctx.tenant_id):
-        raise ApiError(409, "duitnow_off", OFF)
-    ctx.conn.execute("update tenants set duitnow_as_is=%s where id=%s", (body.as_is, ctx.tenant_id))
-    audit(ctx, "tenants", ctx.tenant_id, "DuitNow QR shown as the bank made it" if body.as_is else "DuitNow QR shown with the amount")
-    return reply(ctx, _view(_conf(ctx.conn, ctx.tenant_id)))
+    sets = {k: v for k, v in body.model_dump(exclude_unset=True).items() if k == "label" or v is not None}
+    if not sets:
+        raise ApiError(422, "empty", "nothing to change")
+    if "label" in sets:
+        sets["label"] = (sets["label"] or "").strip() or None
+    if not ctx.conn.execute("update pay_codes set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(id)s and tenant_id=%(t)s and party_id is null",
+                            {**sets, "id": cid, "t": ctx.tenant_id}).rowcount:
+        raise ApiError(404, "not_found", "QR not found")
+    audit(ctx, "pay_codes", cid, "payment QR changed: " + ",".join(sorted(sets)))
+    return reply(ctx, _own(ctx))
 
 
-@r.delete("/settings/duitnow")
-def delete_duitnow(ctx: Ctx = Depends(write_ctx)):
+@r.delete("/settings/duitnow/{cid}")
+def delete_duitnow(cid: UUID, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    ctx.conn.execute("update tenants set duitnow_qr=null, duitnow_as_is=false where id=%s", (ctx.tenant_id,))
-    audit(ctx, "tenants", ctx.tenant_id, "DuitNow QR removed")
-    return reply(ctx, {"configured": False})
+    _remove(ctx, cid)
+    return reply(ctx, _own(ctx))
+
+
+@r.get("/suppliers/{sid}/payment")
+def supplier_payment(sid: UUID, ctx: Ctx = Depends(read_ctx)):
+    """Where this supplier is paid: its bank details and QRs. For the person who pays; LARIS sends no money."""
+    require_perm(ctx, "record_payments")
+    return reply(ctx, _supplier_view(ctx, sid))
+
+
+@r.put("/suppliers/{sid}/payment")
+def put_supplier_payment(sid: UUID, body: BankIn, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    p, new = _supplier(ctx, sid), (body.bank_details or "").strip() or None
+    ctx.conn.execute("update parties set bank_details=%s where id=%s and tenant_id=%s", (new, sid, ctx.tenant_id))
+    audit(ctx, "parties", sid, f"bank details changed for {p['name']}", {"bank_details": p["bank_details"]}, {"bank_details": new})
+    return reply(ctx, _supplier_view(ctx, sid))
+
+
+@r.post("/suppliers/{sid}/payment/codes")
+def add_supplier_code(sid: UUID, photo: UploadFile = File(...), label: str | None = Form(None, max_length=40), ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    _add(ctx, photo, label, sid, _supplier(ctx, sid)["name"])
+    return reply(ctx, _supplier_view(ctx, sid), 201)
+
+
+@r.delete("/suppliers/{sid}/payment/codes/{cid}")
+def delete_supplier_code(sid: UUID, cid: UUID, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    _remove(ctx, cid, sid, _supplier(ctx, sid)["name"])
+    return reply(ctx, _supplier_view(ctx, sid))
 
 
 @r.get("/jobs/{job_id}/pay-qr")
-def pay_qr(job_id: UUID, amount: Decimal | None = Query(None, gt=0, lt=Decimal(10) ** 9, decimal_places=2), ctx: Ctx = Depends(read_ctx)):
-    """A DuitNow QR for this order: the whole balance, or `amount` (a deposit, or part of it). Never more than is still owed."""
+def pay_qr(job_id: UUID, amount: Decimal | None = Query(None, gt=0, lt=Decimal(10) ** 9, decimal_places=2),
+           code: UUID | None = None, ctx: Ctx = Depends(read_ctx)):
+    """A QR for this order: the whole balance, or `amount` (a deposit, or part of it), never more than is still owed. `code` picks one of the saved QRs (default: the first)."""
     require_perm(ctx, "record_payments")
     c = ctx.conn
-    conf = _conf(c, ctx.tenant_id)
-    if not conf:
+    codes = _codes(ctx)
+    if not codes:
         raise ApiError(409, "duitnow_off", OFF)
+    conf = next((x for x in codes if code in (None, x["id"])), None)
+    if not conf:
+        raise ApiError(404, "not_found", "QR not found")
     j = chain._job(ctx, job_id)
     total = chain._total(ctx, j)
     if total is None:
@@ -93,11 +171,11 @@ def pay_qr(job_id: UUID, amount: Decimal | None = Query(None, gt=0, lt=Decimal(1
         raise ApiError(422, "too_much", f"only RM{balance:,.2f} is still owed on this order")
     ref = c.execute("select doc_no from deal_docs where job_id=%s and kind in ('invoice','proforma') and status <> 'void' order by (kind='invoice') desc limit 1", (job_id,)).fetchone()
     reference = ref["doc_no"] if ref else str(job_id).split("-")[0].upper()
-    k = duitnow.check(conf["qr"])
-    as_is = conf["as_is"] or k["fixed"]
+    k = _view(conf)
+    as_is = k["as_is"]
     try:
         payload = conf["qr"] if as_is else duitnow.for_order(conf["qr"], pay, reference)
     except duitnow.QrError as e:
         raise ApiError(422, "qr_failed", str(e)) from e
-    return reply(ctx, {"payload": payload, "svg": duitnow.svg(payload), "amount": pay, "amount_in_qr": not as_is, "balance": balance, "reference": reference, "merchant": k["merchant"], "bank": k["bank"],
+    return reply(ctx, {"payload": payload, "svg": duitnow.svg(payload), "amount": pay, "amount_in_qr": not as_is, "balance": balance, "reference": reference, "merchant": k["merchant"], "bank": k["bank"] or k["label"],
                        "note": "The customer pays the business's own account. Record the payment here once it arrives."})

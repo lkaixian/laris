@@ -15,6 +15,7 @@ from reportlab.graphics.shapes import Drawing
 AID = "A0000006150001"   # DuitNow in Malaysia (field 26, part 00)
 CURRENCY_MYR = "458"
 MAX_PIXELS = 40_000_000
+EMV = re.compile(r"0002\d\d")   # how every payment QR of the EMVCo family begins (01 abroad, 02 for DuitNow)
 # PayNet table 9. Only for showing the owner whose code it is; a code from a bank not listed here still works.
 BANKS = {"501664": "Affin Bank", "504374": "Alliance Bank", "432134": "Al Rajhi Bank", "564169": "AmBank", "603346": "Bank Islam", "589267": "Bank Rakyat", "564167": "Bank Muamalat",
          "589373": "Agrobank", "420709": "BSN", "629152": "Bank of China", "501854": "CIMB Bank", "589170": "Citibank", "588830": "Hong Leong Bank", "589836": "HSBC", "639406": "KFH",
@@ -22,6 +23,10 @@ BANKS = {"501664": "Affin Bank", "504374": "Alliance Bank", "432134": "Al Rajhi 
          "629295": "AEON Bank", "629303": "Boost Bank", "629279": "GXBank", "629311": "KAF Digital Bank", "629287": "Ryt Bank", "890012": "BigPay", "890061": "Boost",
          "890160": "Curlec", "890020": "Fave", "890038": "Finexus", "890103": "GHL", "890046": "GrabPay", "890079": "iPay88", "890111": "Merchantrade", "890087": "Razer Merchant Services",
          "890095": "Revenue Solution", "890129": "Setel", "890004": "ShopeePay", "890053": "Touch 'n Go eWallet", "890350": "Wise"}
+
+# Wallets with a QR of their own, known by its address. Shown unchanged: LARIS cannot put an amount in it.
+WALLETS = ((re.compile(r"https?://([a-z0-9-]+\.)*alipay\.com/", re.I), "Alipay"), (re.compile(r"(wxp|weixin)://", re.I), "WeChat Pay"),
+           (re.compile(r"https?://([a-z0-9-]+\.)*tngdigital\.com\.my/", re.I), "Touch 'n Go eWallet"))
 
 
 class QrError(ValueError):
@@ -62,7 +67,7 @@ def _join(f: dict) -> str:
 
 def parse(payload: str) -> dict:
     """Read a payload back to {tag: value} (top level) and check its checksum. Raises QrError when it is not a valid payload."""
-    if not re.fullmatch(r"[\x20-\x7e]{12,}", payload or "") or payload[-8:-4] != "6304":
+    if not re.fullmatch(r"[\x20-\x7e]{12,1000}", payload or "") or payload[-8:-4] != "6304":
         raise QrError("not a payment QR")
     if f"{crc16(payload[:-4].encode('ascii')):04X}" != payload[-4:].upper():
         raise QrError("the checksum does not match")
@@ -82,6 +87,21 @@ def check(payload: str) -> dict:
     if f.get("01") != "11" or "54" in f:
         raise QrError("this QR is for one payment only. Use the one your bank gave you to print and keep")
     return {"merchant": f["59"], "bank": BANKS.get(acc["01"], f"Bank code {acc['01']}"), "fixed": "82" in f}
+
+
+def describe(payload: str) -> dict:
+    """check(), or for any other lasting QR a wallet gives (its own link, another country's QR) the same shape with duitnow False: it is only ever shown unchanged."""
+    try:
+        return {**check(payload), "duitnow": True}
+    except QrError as why:
+        if not re.fullmatch(r"[\x20-\x7e]{1,1000}", payload or ""):
+            raise QrError("this QR cannot be used for payments") from why
+        if EMV.match(payload):    # a payment QR: refuse a damaged one, one for a single payment, and JomPAY, which is for bills
+            f = parse(payload)
+            if "54" in f or f.get("01") == "12" or "JomPAY" in str(why):
+                raise
+            return {"merchant": f.get("59", ""), "bank": "", "fixed": True, "duitnow": False}
+        return {"merchant": "", "bank": next((name for at, name in WALLETS if at.match(payload)), ""), "fixed": True, "duitnow": False}
 
 
 def for_order(payload: str, amount, reference: str | None = None) -> str:
@@ -113,7 +133,7 @@ def for_order(payload: str, amount, reference: str | None = None) -> str:
 
 
 def read_picture(data: bytes) -> str:
-    """The DuitNow QR in a photo, screenshot or saved poster. Raises QrError in words the owner can act on."""
+    """The payment QR in a photo, screenshot or saved poster, a DuitNow one first. Raises QrError in words the owner can act on."""
     import zxingcpp
     from PIL import Image, ImageOps
     try:
@@ -128,14 +148,15 @@ def read_picture(data: bytes) -> str:
     found = [x.text for x in zxingcpp.read_barcodes(im, formats=zxingcpp.BarcodeFormat.QRCode) if x.text]
     if not found:
         raise QrError("no QR was found in the picture. Take it straight on, in good light, with the whole QR showing")
-    why = None
+    good, why = [], None
     for text in found:       # a poster can hold a second QR, such as a link to the bank's site
         try:
-            check(text)
-            return text
+            good.append((not describe(text)["duitnow"], not EMV.match(text), text))
         except QrError as e:
             why = why or e
-    raise why
+    if why and all(plain for _, plain, _ in good):   # the payment QR itself is the wrong sort: say so, do not fall back to the link beside it
+        raise why
+    return min(good)[2]
 
 
 def svg(payload: str, size: int = 240) -> str:

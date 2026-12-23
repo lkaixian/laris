@@ -29,12 +29,12 @@ export function AddressFields({ value, onChange }: Props) {
   )
 }
 
-export function BankFields({ value, onChange }: Props) {
+export function BankFields({ value, onChange, supplier }: Props & { supplier?: boolean }) {
   useLang()
   const [b, setB] = useState(() => parseBank(value))
   const set = (p: Partial<typeof b>) => { const n = { ...b, ...p }; setB(n); onChange(joinBank(n)) }
   return (
-    <Panel title={{ en: 'Bank account for payments', ms: 'Akaun bank untuk bayaran', zh: '收款银行账户' }} guide="st-bank">
+    <Panel title={supplier ? { en: 'Supplier\'s bank account', ms: 'Akaun bank pembekal', zh: '供应商银行账户', ta: 'சப்ளையரின் வங்கிக் கணக்கு' } : { en: 'Bank account for payments', ms: 'Akaun bank untuk bayaran', zh: '收款银行账户' }} guide="st-bank">
       <Box wide label={{ en: 'Bank', ms: 'Bank', zh: '银行' }} value={b.bank} onChange={v => set({ bank: v })} placeholder="Maybank" maxLength={120} />
       <Box label={{ en: 'Account holder name', ms: 'Nama pemegang akaun', zh: '户名' }} value={b.holder} onChange={v => set({ holder: v })} maxLength={120} />
       <Box label={{ en: 'Account number', ms: 'Nombor akaun', zh: '账号' }} value={b.account} onChange={v => set({ account: v })} inputMode="numeric" maxLength={40} />

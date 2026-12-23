@@ -253,8 +253,9 @@ def test_government_status_reports_each_connection_in_plain_state(env, monkeypat
     monkeypatch.setenv("MYINVOIS_CLIENT_ID", "id")
     monkeypatch.setenv("MYINVOIS_CLIENT_SECRET", "secret")
     assert e.c.get("/api/gov/status", headers=e.O).json()["myinvois"]["state"] == "sandbox"
-    e.sql("update tenants set einvoice_production=true, einvoice_tin='C1234567890', ssm_no='202001000001', duitnow_qr='x', "
+    e.sql("update tenants set einvoice_production=true, einvoice_tin='C1234567890', ssm_no='202001000001', "
           "sst_registered=true, sst_period_parity=1")
+    e.sql("insert into pay_codes(tenant_id, qr) select id, 'x' from tenants")
     e.sql("insert into tenant_privacy(tenant_id, dpo_name, dpo_email) select id, 'Siti', 'siti@example.test' from tenants on conflict (tenant_id) do update set dpo_name='Siti', dpo_email='siti@example.test'")
     e.sql("insert into tin_checks(tenant_id, tin, id_type, id_value, result, environment) select id, 'C1234567890', 'BRN', '202001000001', 'valid', 'production' from tenants")
     s = e.c.get("/api/gov/status", headers=e.O).json()

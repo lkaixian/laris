@@ -101,6 +101,22 @@ def test_the_code_is_read_from_a_picture():
         dn.read_picture(b"not a picture")
 
 
+def test_another_wallets_lasting_code_is_kept_but_never_changed():
+    link = "https://wallet.example/pay/abc123"
+    assert dn.describe(link) == {"merchant": "", "bank": "", "fixed": True, "duitnow": False}
+    assert dn.read_picture(picture(link)) == link
+    for text, name in (("https://qr.alipay.com/fkx123", "Alipay"), ("HTTPS://QR.ALIPAY.COM/FKX123", "Alipay"), ("wxp://f2f0abc", "WeChat Pay"), ("https://alipay.com.evil.example/x", "")):
+        assert dn.describe(text)["bank"] == name
+    sg = bank_qr(_26=dn.tlv("00", "SG.PAYNOW") + dn.tlv("01", "2"), _53="702", _58="SG")      # a supplier in Singapore
+    assert dn.describe(sg)["merchant"] == "KEDAI MAJU SDN BHD" and not dn.describe(sg)["duitnow"] and dn.read_picture(picture(link, second=sg)) == sg
+    jompay = bank_qr(_26=dn.tlv("00", dn.AID) + dn.tlv("01", "898989") + dn.tlv("02", "12345"))
+    for bad in (jompay, dn.for_order(bank_qr(), 5), bank_qr().replace("KEDAI", "KEDAX"), "", "x" * 1001, "caf\u00e9"):
+        with pytest.raises(dn.QrError):
+            dn.describe(bad)
+    with pytest.raises(dn.QrError, match="JomPAY"):
+        dn.read_picture(picture(jompay, second=link))                                         # the wrong payment QR is not swapped for the link beside it
+
+
 def test_svg_is_a_real_image_that_depends_on_the_payload():
     a, b = dn.svg(dn.for_order(bank_qr(), 1)), dn.svg(dn.for_order(bank_qr(), 2))
     assert a.startswith("<?xml") and "<svg" in a and "</svg>" in a and a != b and "<script" not in a

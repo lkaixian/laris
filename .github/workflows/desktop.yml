@@ -48,7 +48,7 @@ jobs:
           if-no-files-found: error
 
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04  # old on purpose: a program built here (glibc 2.35) also runs on every newer Linux, not the other way round
     timeout-minutes: 40
     defaults:
       run:
@@ -66,6 +66,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends pkg-config libssl-dev libgtk-3-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - run: cargo test --locked
       - run: cargo build --locked --release
+      - name: Must start on Ubuntu 22.04, Debian 12 and newer (glibc 2.35)
+        run: |
+          need=$(readelf -Ws --dyn-syms target/release/laris-desktop | grep -v WEAK | grep -oE 'GLIBC_2\.[0-9]+' | sort -Vu | tail -1)
+          echo "needs $need"; [ -n "$need" ] && [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35 ]
       - name: Package
         run: |
           mkdir -p dist/laris-desktop

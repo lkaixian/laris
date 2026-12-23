@@ -38,7 +38,7 @@ Run `LARIS-Setup.exe` (or any copy of the program with "setup" in its name): it 
 
 ## Linux
 
-Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It needs a desktop with X11 or Wayland, GTK 3 (for the open and save dialogs) and OpenSSL 3 (on Debian and Ubuntu: `sudo apt install libgtk-3-0 libssl3`). Chinese is built in. To show Tamil customer names, install a Noto Tamil font (`fonts-noto-core`).
+Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It runs on Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36 and anything newer (glibc 2.35 and OpenSSL 3); 2026.3.BETA itself was built too new and needs Ubuntu 26.04 or Fedora 44. The open and save dialogs come from the desktop (`xdg-desktop-portal`, part of GNOME, KDE and the others). Chinese is built in. To show Tamil customer names, install a Noto Tamil font (`fonts-noto-core`).
 
 ## Build and release
 

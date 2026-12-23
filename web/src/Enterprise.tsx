@@ -5,46 +5,63 @@ import { ContactUs } from './ContactUs'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
 
 // Public page for LARIS Enterprise (#/enterprise). Works signed out. Every statement comes from docs/ENTERPRISE.md: change both together.
-// Reading this as: a product page for a shop owner and the person who looks after their computers, in the LARIS ocean and white glass look,
-// dial ENERGY 1 / RHYTHM 2 / MOTION 1. What stays and what leaves is the focal point: it is the reason to run your own server.
+// Reading this as: a product page for a shop owner and the person who looks after their computers, in the LARIS ocean look, dial ENERGY 2 / RHYTHM 3 / MOTION 1.
+// The edge of the customer's server is the focal point: the reader decides what crosses it, and those choices end up in the email at the bottom.
 // No price: it is by agreement. The pictures are the real window with sample data (tests/enterprise_gui.ps1 -Shots <folder>).
+const x = (en: string, ms: string, zh: string, ta: string): Text => ({ en, ms, zh, ta })
 const S = {
   h1: { en: 'Run LARIS on your own server', ms: 'Jalankan LARIS pada pelayan anda sendiri', zh: '在您自己的服务器上运行 LARIS', ta: 'உங்கள் சொந்த சேவையகத்தில் LARIS ஐ இயக்குங்கள்' },
   lead: { en: 'LARIS Enterprise is the same LARIS, installed on a computer you control. Your data, your web address and your backups stay with you.', ms: 'LARIS Enterprise ialah LARIS yang sama, dipasang pada komputer di bawah kawalan anda. Data, alamat web dan sandaran kekal dengan anda.', zh: 'LARIS Enterprise 就是同一个 LARIS，安装在由您掌控的电脑上。数据、网址和备份都由您保管。', ta: 'LARIS Enterprise அதே LARIS தான், உங்கள் கட்டுப்பாட்டில் உள்ள கணினியில் நிறுவப்படுகிறது. தரவு, இணைய முகவரி, காப்புப்பிரதிகள் உங்களிடமே இருக்கும்.' },
   ask: { en: 'Ask for Enterprise', ms: 'Minta Enterprise', zh: '申请 Enterprise', ta: 'Enterprise கேளுங்கள்' },
   guides: { en: 'Read the set-up guides', ms: 'Baca panduan pemasangan', zh: '阅读安装指南', ta: 'நிறுவல் வழிகாட்டிகளைப் படிக்கவும்' },
-  ver: { en: 'Current version: 2026.0.0.ALPHA, an early version. The price is by agreement.', ms: 'Versi semasa: 2026.0.0.ALPHA, versi awal. Harga mengikut persetujuan.', zh: '当前版本：2026.0.0.ALPHA（早期版本）。价格另行商定。', ta: 'தற்போதைய பதிப்பு: 2026.0.0.ALPHA, ஆரம்பப் பதிப்பு. விலை பேசி முடிவு செய்யப்படும்.' },
   real: { en: 'The real window, with sample data', ms: 'Tetingkap sebenar, dengan data contoh', zh: '真实窗口，示例数据', ta: 'உண்மையான சாளரம், மாதிரித் தரவுடன்' },
   larger: { en: 'Open the picture larger', ms: 'Buka gambar lebih besar', zh: '打开大图', ta: 'படத்தைப் பெரிதாகத் திற' },
   health: { en: 'Health check: each problem comes with its fix', ms: 'Health check: setiap masalah disertakan cara membaikinya', zh: 'Health check：每个问题都附有解决方法', ta: 'Health check: ஒவ்வொரு சிக்கலுக்கும் தீர்வு உண்டு' },
-
-  edgeH: { en: 'What stays with you, and what leaves', ms: 'Apa yang kekal dengan anda, dan apa yang keluar', zh: '哪些留在您这里，哪些会离开', ta: 'எது உங்களிடம் இருக்கும், எது வெளியே செல்லும்' },
   stayH: { en: 'On your server', ms: 'Pada pelayan anda', zh: '在您的服务器上', ta: 'உங்கள் சேவையகத்தில்' },
-  leaveH: { en: 'Leaves it, and when', ms: 'Keluar, dan bila', zh: '离开服务器的内容与时间', ta: 'வெளியே செல்வதும், எப்போது என்பதும்' },
   edgeMore: { en: 'More about the licence check and your data', ms: 'Lagi tentang semakan lesen dan data anda', zh: '进一步了解许可证检查与您的数据', ta: 'உரிமச் சரிபார்ப்பும் உங்கள் தரவும்: மேலும்' },
-
   edH: { en: 'Three ways to run it', ms: 'Tiga cara menjalankannya', zh: '三种运行方式', ta: 'இயக்க மூன்று வழிகள்' },
   edP: { en: 'All three hold the same LARIS. A backup made in one can be put back in another, so you can move later.', ms: 'Ketiga-tiganya LARIS yang sama. Sandaran daripada satu boleh dipulihkan dalam yang lain, jadi anda boleh berpindah kemudian.', zh: '三种都是同一个 LARIS。一种的备份可以恢复到另一种，日后可以迁移。', ta: 'மூன்றும் அதே LARIS. ஒன்றின் காப்புப்பிரதியை மற்றொன்றில் மீட்கலாம், எனவே பின்னர் மாறலாம்.' },
-  cEd: { en: 'Edition', ms: 'Edisi', zh: '版本', ta: 'பதிப்பு' },
-  cWhen: { en: 'Choose it when', ms: 'Pilih apabila', zh: '适合的情况', ta: 'எப்போது தேர்வு செய்வது' },
   cNeed: { en: 'The computer needs', ms: 'Komputer memerlukan', zh: '电脑要求', ta: 'கணினிக்குத் தேவை' },
   cBoot: { en: 'After a restart', ms: 'Selepas mula semula', zh: '重启之后', ta: 'மறுதொடக்கத்திற்குப் பிறகு' },
   cCare: { en: 'You look after it with', ms: 'Anda menguruskannya dengan', zh: '管理方式', ta: 'நிர்வகிக்கும் முறை' },
   steps: { en: 'Steps to install', ms: 'Langkah pemasangan', zh: '安装步骤', ta: 'நிறுவும் படிகள்' },
-
   careH: { en: 'One window from set-up to backups', ms: 'Satu tetingkap, dari pemasangan hingga sandaran', zh: '从安装到备份，一个窗口完成', ta: 'நிறுவல் முதல் காப்புப்பிரதி வரை ஒரே சாளரம்' },
   careCmd: { en: 'Prefer typing? The same jobs as commands', ms: 'Lebih suka menaip? Kerja yang sama sebagai arahan', zh: '更喜欢命令行？同样的操作也有命令', ta: 'தட்டச்சு செய்ய விருப்பமா? அதே பணிகள் கட்டளைகளாக' },
-
-  aiH: { en: 'You decide where AI runs', ms: 'Anda tentukan di mana AI berjalan', zh: 'AI 在哪里运行，由您决定', ta: 'AI எங்கு இயங்க வேண்டும் என்பதை நீங்களே முடிவு செய்யுங்கள்' },
-  aiP: { en: 'AI reads messages, voice notes and photos. Prices always come from your own cost book and rules, never from AI.', ms: 'AI membaca mesej, nota suara dan gambar. Harga sentiasa daripada buku kos dan peraturan anda sendiri, bukan AI.', zh: 'AI 用于读取消息、语音和图片。价格始终来自您自己的成本簿和规则，绝不由 AI 决定。', ta: 'AI செய்திகள், குரல் குறிப்புகள், படங்களைப் படிக்கிறது. விலை எப்போதும் உங்கள் செலவுப் புத்தகத்திலிருந்தும் விதிகளிலிருந்துமே வரும், AI இலிருந்து அல்ல.' },
-
   graceH: { en: 'If our licence service cannot be reached', ms: 'Jika perkhidmatan lesen kami tidak dapat dihubungi', zh: '如果无法连接我们的许可证服务', ta: 'எங்கள் உரிமச் சேவையை அடைய முடியாவிட்டால்' },
   graceP: { en: 'Your server keeps working for 14 days without an answer. Nothing is deleted.', ms: 'Pelayan anda terus berfungsi selama 14 hari tanpa jawapan. Tiada apa-apa dipadam.', zh: '没有回应时，您的服务器仍可正常使用 14 天。不会删除任何数据。', ta: 'பதில் இல்லாமலும் உங்கள் சேவையகம் 14 நாட்கள் இயங்கும். எதுவும் நீக்கப்படாது.' },
+  ver: x('2026.0.0.ALPHA, an early version', '2026.0.0.ALPHA, versi awal', '2026.0.0.ALPHA，早期版本', '2026.0.0.ALPHA, ஆரம்பப் பதிப்பு'),
+  price: x('Price by agreement', 'Harga mengikut persetujuan', '价格面议', 'விலை உடன்பாட்டின்படி'),
+  runs: x('Windows or Linux', 'Windows atau Linux', 'Windows 或 Linux', 'Windows அல்லது Linux'),
 
-  knowH: { en: 'Know this before you choose it', ms: 'Ketahui ini sebelum memilih', zh: '选择之前请先了解', ta: 'தேர்வு செய்யும் முன் இதை அறிந்துகொள்ளுங்கள்' },
-  askH: { en: 'Ask for Enterprise', ms: 'Minta Enterprise', zh: '申请 Enterprise', ta: 'Enterprise கேளுங்கள்' },
-  askP: { en: 'Write to us by email with the points on this list. Once the price is agreed, we send the installer and your licence keys.', ms: 'Tulis e-mel kepada kami dengan perkara dalam senarai ini. Selepas harga dipersetujui, kami hantar pemasang dan kunci lesen anda.', zh: '请按此清单给我们发邮件。价格商定后，我们会发送安装程序和许可证密钥。', ta: 'இந்தப் பட்டியலில் உள்ளவற்றுடன் மின்னஞ்சல் அனுப்புங்கள். விலை முடிவானதும் நிறுவியையும் உரிம விசைகளையும் அனுப்புவோம்.' },
-  askL: { en: 'Put in the email', ms: 'Masukkan dalam e-mel', zh: '邮件中请写明', ta: 'மின்னஞ்சலில் குறிப்பிடவும்' },
+  edgeH: x('You decide what leaves your server', 'Anda tentukan apa yang keluar dari pelayan anda', '哪些数据离开服务器，由您决定', 'உங்கள் சேவையகத்திலிருந்து எது வெளியேறும் என்பதை நீங்களே முடிவு செய்யுங்கள்'),
+  edgeP: x('Change the choices and see what goes out. You can change them again later.', 'Ubah pilihan dan lihat apa yang keluar. Anda boleh mengubahnya lagi kemudian.', '更改选项，看看哪些内容会发送出去。以后仍可再改。', 'தேர்வுகளை மாற்றி, எது வெளியேறுகிறது என்று பாருங்கள். பின்னரும் மாற்றலாம்.'),
+  always: x('Always here', 'Sentiasa di sini', '始终留在这里', 'எப்போதும் இங்கேயே'),
+  out: x('Leaves', 'Keluar', '会离开', 'வெளியேறும்'),
+  stay: x('Stays', 'Kekal', '不离开', 'இங்கேயே'),
+  sum: x('Leaves with these choices: {0}.', 'Keluar dengan pilihan ini: {0}.', '按此选择会离开：{0}。', 'இந்தத் தேர்வுகளில் வெளியேறுவது: {0}.'),
+  sum0: x('With these choices only the requests below leave.', 'Dengan pilihan ini, hanya permintaan di bawah yang keluar.', '按此选择，只有下列请求会离开。', 'இந்தத் தேர்வுகளில் கீழே உள்ள கோரிக்கைகள் மட்டுமே வெளியேறும்.'),
+  time: x('In every set-up the server asks for the exact time, and for a certificate if it has its own web address. The Docker editions also download system parts when you install or update.', 'Dalam setiap pemasangan, pelayan meminta masa tepat, dan sijil jika ia mempunyai alamat web sendiri. Edisi Docker juga memuat turun bahagian sistem semasa pemasangan atau kemas kini.', '无论如何设置，服务器都会获取准确时间；如有自己的网址，还会获取证书。Docker 版本在安装或更新时还会下载系统组件。', 'எந்த அமைப்பிலும் சேவையகம் சரியான நேரத்தைக் கேட்கும்; சொந்த இணைய முகவரி இருந்தால் சான்றிதழையும் கேட்கும். Docker பதிப்புகள் நிறுவும்போதும் புதுப்பிக்கும்போதும் கணினிப் பாகங்களைப் பதிவிறக்கும்.'),
+  needs: x('The LARIS cloud needs an online key.', 'Awan LARIS memerlukan kunci dalam talian.', 'LARIS 云端需要在线密钥。', 'LARIS மேகத்திற்கு இணைய விசை தேவை.'),
+
+  cmpH: x('LARIS online, or your own server?', 'LARIS dalam talian, atau pelayan sendiri?', '在线版 LARIS，还是自己的服务器？', 'இணைய LARIS ஆ, சொந்தச் சேவையகமா?'),
+  cmpP: x('The screens and features are the same. If nobody in your business looks after computers, choose LARIS online.', 'Skrin dan cirinya sama. Jika tiada sesiapa dalam perniagaan anda menjaga komputer, pilih LARIS dalam talian.', '界面和功能相同。如果企业里没有人维护电脑，请选择在线版 LARIS。', 'திரைகளும் அம்சங்களும் ஒன்றே. உங்கள் வணிகத்தில் கணினிகளைப் பராமரிக்க யாரும் இல்லையெனில், இணைய LARIS ஐத் தேர்ந்தெடுங்கள்.'),
+  online: x('LARIS online', 'LARIS dalam talian', '在线版 LARIS', 'இணைய LARIS'),
+  own: x('Your own server', 'Pelayan anda sendiri', '自己的服务器', 'சொந்தச் சேவையகம்'),
+  plans: x('See the online plans', 'Lihat pelan dalam talian', '查看在线版套餐', 'இணையத் திட்டங்களைப் பாருங்கள்'),
+  about: x('What differs', 'Perbezaan', '区别', 'வேறுபாடு'),
+
+  pick: x('Choose', 'Pilih', '选择', 'தேர்ந்தெடு'),
+  picked: x('Chosen', 'Dipilih', '已选择', 'தேர்ந்தெடுக்கப்பட்டது'),
+
+  askH: x('Your request, ready to send', 'Permintaan anda, sedia dihantar', '您的申请，可直接发送', 'உங்கள் கோரிக்கை, அனுப்பத் தயார்'),
+  askP: x('It carries the choices you made on this page. Add the name of the business and the owner\'s email in the message: the licence key works only for that email.', 'Ia membawa pilihan anda di halaman ini. Tambah nama perniagaan dan e-mel pemilik dalam mesej: kunci lesen hanya berfungsi untuk e-mel itu.', '其中包含您在本页的选择。请在邮件中补充企业名称和负责人邮箱：许可证密钥仅对该邮箱有效。', 'இந்தப் பக்கத்தில் நீங்கள் செய்த தேர்வுகள் இதில் உள்ளன. செய்தியில் வணிகத்தின் பெயரையும் உரிமையாளரின் மின்னஞ்சலையும் சேர்க்கவும்: உரிம விசை அந்த மின்னஞ்சலுக்கு மட்டுமே வேலை செய்யும்.'),
+  people: x('How many people will use it', 'Berapa orang akan menggunakannya', '使用人数', 'எத்தனை பேர் பயன்படுத்துவார்கள்'),
+  edition: x('Edition', 'Edisi', '版本', 'பதிப்பு'),
+  biz: x('Name of the business', 'Nama perniagaan', '企业名称', 'வணிகத்தின் பெயர்'),
+  mail: x("Owner's email", 'E-mel pemilik', '负责人邮箱', 'உரிமையாளரின் மின்னஞ்சல்'),
+  change: x('Change', 'Ubah', '更改', 'மாற்று'),
+  nextH: x('What happens next', 'Apa yang berlaku selepas itu', '接下来', 'அடுத்து என்ன நடக்கும்'),
+  knowH: x('Two things to know first', 'Dua perkara untuk diketahui dahulu', '请先了解两点', 'முதலில் அறிய வேண்டிய இரண்டு'),
 } satisfies Record<string, Text>
 
 const STAYS: Text[] = [
@@ -54,17 +71,29 @@ const STAYS: Text[] = [
   { en: 'Accounts and passwords of your team', ms: 'Akaun dan kata laluan pasukan anda', zh: '团队的账户和密码', ta: 'உங்கள் குழுவின் கணக்குகளும் கடவுச்சொற்களும்' },
   { en: 'The database, and a backup every day', ms: 'Pangkalan data, dan sandaran setiap hari', zh: '数据库，以及每日备份', ta: 'தரவுத்தளமும், தினசரி காப்புப்பிரதியும்' },
 ]
-const LEAVES: [Text, Text][] = [
-  [{ en: 'Licence check', ms: 'Semakan lesen', zh: '许可证检查', ta: 'உரிமச் சரிபார்ப்பு' },
-    { en: 'The number of your key, every 15 minutes. With an offline key there is no check.', ms: 'Nombor kunci anda, setiap 15 minit. Dengan kunci luar talian, tiada semakan.', zh: '每 15 分钟发送一次密钥编号。使用离线密钥则不检查。', ta: 'உங்கள் விசையின் எண், 15 நிமிடங்களுக்கு ஒருமுறை. இணையமற்ற விசையில் சரிபார்ப்பு இல்லை.' }],
-  [{ en: 'AI requests', ms: 'Permintaan AI', zh: 'AI 请求', ta: 'AI கோரிக்கைகள்' },
-    { en: 'The text, voice note or photo of that request. Customer details in text are masked first. Only if you switch AI on.', ms: 'Teks, nota suara atau gambar permintaan itu. Butiran pelanggan dalam teks disembunyikan dahulu. Hanya jika anda hidupkan AI.', zh: '该请求的文字、语音或图片。文字中的客户信息会先遮盖。仅在您开启 AI 时发送。', ta: 'அந்தக் கோரிக்கையின் உரை, குரல் குறிப்பு அல்லது படம். உரையில் வாடிக்கையாளர் விவரங்கள் முதலில் மறைக்கப்படும். AI ஐ இயக்கினால் மட்டும்.' }],
-  [{ en: 'Backup copies', ms: 'Salinan sandaran', zh: '备份副本', ta: 'காப்புப்பிரதி நகல்கள்' },
-    { en: 'Encrypted, to storage you own. Only if you set it up.', ms: 'Disulitkan, ke storan milik anda. Hanya jika anda menetapkannya.', zh: '加密后存入您自己的存储空间。仅在您设置后发送。', ta: 'மறையாக்கப்பட்டு, உங்களுக்குச் சொந்தமான சேமிப்பகத்திற்கு. நீங்கள் அமைத்தால் மட்டும்.' }],
-  [{ en: 'Services you connect', ms: 'Perkhidmatan yang anda sambungkan', zh: '您连接的服务', ta: 'நீங்கள் இணைக்கும் சேவைகள்' },
-    { en: 'Email, WhatsApp, Telegram, MyInvois or card payment. Only the ones you set up.', ms: 'E-mel, WhatsApp, Telegram, MyInvois atau bayaran kad. Hanya yang anda tetapkan.', zh: '邮件、WhatsApp、Telegram、MyInvois 或银行卡付款。仅限您设置的服务。', ta: 'மின்னஞ்சல், WhatsApp, Telegram, MyInvois அல்லது அட்டைக் கட்டணம். நீங்கள் அமைத்தவை மட்டும்.' }],
-  [{ en: 'Time, certificate and system parts', ms: 'Masa, sijil dan bahagian sistem', zh: '时间、证书和系统组件', ta: 'நேரம், சான்றிதழ், கணினிப் பாகங்கள்' },
-    { en: 'The server asks for the exact time and for the certificate of your web address. The Docker editions also download system parts when you install or update.', ms: 'Pelayan meminta masa tepat dan sijil untuk alamat web anda. Edisi Docker juga memuat turun bahagian sistem semasa pemasangan atau kemas kini.', zh: '服务器会获取准确时间和您网址的证书。Docker 版本在安装或更新时还会下载系统组件。', ta: 'சேவையகம் சரியான நேரத்தையும் உங்கள் இணைய முகவரிக்கான சான்றிதழையும் கேட்கும். Docker பதிப்புகள் நிறுவும்போதும் புதுப்பிக்கும்போதும் கணினிப் பாகங்களைப் பதிவிறக்கும்.' }],
+type Id = 'lic' | 'ai' | 'copy' | 'svc'
+const CHOICES: { id: Id; h: Text; opts: { v: string; l: Text; p: Text; out?: true }[] }[] = [
+  { id: 'lic', h: x('Licence check', 'Semakan lesen', '许可证检查', 'உரிமச் சரிபார்ப்பு'), opts: [
+    { v: 'online', out: true, l: x('Online key', 'Kunci dalam talian', '在线密钥', 'இணைய விசை'), p: x('The number of your key goes to us every 15 minutes. Nothing else.', 'Nombor kunci anda dihantar kepada kami setiap 15 minit. Tiada yang lain.', '每 15 分钟向我们发送一次密钥编号，仅此而已。', 'உங்கள் விசையின் எண் 15 நிமிடங்களுக்கு ஒருமுறை எங்களுக்கு வரும். வேறு எதுவும் இல்லை.') },
+    { v: 'offline', l: x('Offline key', 'Kunci luar talian', '离线密钥', 'இணையமற்ற விசை'), p: x('No check. Only the end date inside the key counts.', 'Tiada semakan. Hanya tarikh tamat dalam kunci dikira.', '不做检查，只以密钥内的到期日为准。', 'சரிபார்ப்பு இல்லை. விசையில் உள்ள முடிவுத் தேதி மட்டுமே பொருந்தும்.') }] },
+  { id: 'ai', h: x('AI requests', 'Permintaan AI', 'AI 请求', 'AI கோரிக்கைகள்'), opts: [
+    { v: 'cloud', out: true, l: x('LARIS cloud', 'Awan LARIS', 'LARIS 云端', 'LARIS மேகம்'), p: x('The text, voice note or photo of that request goes to us. Customer details in text are masked first. It counts against your plan.', 'Teks, nota suara atau gambar permintaan itu dihantar kepada kami. Butiran pelanggan dalam teks disembunyikan dahulu. Ia dikira dalam pelan anda.', '该请求的文字、语音或图片会发送给我们，文字中的客户信息会先遮盖。用量计入您的套餐。', 'அந்தக் கோரிக்கையின் உரை, குரல் குறிப்பு அல்லது படம் எங்களுக்கு வரும். உரையில் வாடிக்கையாளர் விவரங்கள் முதலில் மறைக்கப்படும். உங்கள் திட்டத்தில் கணக்கிடப்படும்.') },
+    { v: 'own', out: true, l: x('My ILMU key', 'Kunci ILMU saya', '我的 ILMU 密钥', 'என் ILMU விசை'), p: x('The request goes from your server straight to ILMU, on your account. Customer details in text are masked first.', 'Permintaan pergi terus dari pelayan anda ke ILMU, atas akaun anda. Butiran pelanggan dalam teks disembunyikan dahulu.', '请求从您的服务器直接发送到 ILMU，使用您自己的账户。文字中的客户信息会先遮盖。', 'கோரிக்கை உங்கள் சேவையகத்திலிருந்து நேராக ILMU க்கு, உங்கள் கணக்கில் செல்லும். உரையில் வாடிக்கையாளர் விவரங்கள் முதலில் மறைக்கப்படும்.') },
+    { v: 'off', l: x('No AI', 'Tanpa AI', '不用 AI', 'AI வேண்டாம்'), p: x('Nothing is sent. The AI features are off, the rest of LARIS works.', 'Tiada apa dihantar. Ciri AI dimatikan, bahagian lain LARIS berfungsi.', '不发送任何内容。AI 功能关闭，LARIS 其余部分照常使用。', 'எதுவும் அனுப்பப்படாது. AI அம்சங்கள் அணைந்திருக்கும், மற்ற LARIS வேலை செய்யும்.') }] },
+  { id: 'copy', h: x('Backup copies', 'Salinan sandaran', '备份副本', 'காப்புப்பிரதி நகல்கள்'), opts: [
+    { v: 'own', out: true, l: x('Also in my storage', 'Juga dalam storan saya', '也存到我的存储空间', 'என் சேமிப்பகத்திலும்'), p: x('Encrypted copies go to storage you own. We cannot open them.', 'Salinan disulitkan dihantar ke storan milik anda. Kami tidak boleh membukanya.', '加密副本存入您自己的存储空间，我们无法打开。', 'மறையாக்கப்பட்ட நகல்கள் உங்களுக்குச் சொந்தமான சேமிப்பகத்திற்குச் செல்லும். எங்களால் திறக்க முடியாது.') },
+    { v: 'here', l: x('On this computer only', 'Pada komputer ini sahaja', '只在这台电脑', 'இந்தக் கணினியில் மட்டும்'), p: x('Nothing is sent. If the computer breaks, its backups are lost too.', 'Tiada apa dihantar. Jika komputer rosak, sandarannya turut hilang.', '不发送任何内容。电脑损坏时，备份也会一起丢失。', 'எதுவும் அனுப்பப்படாது. கணினி பழுதானால் காப்புப்பிரதிகளும் இழக்கப்படும்.') }] },
+  { id: 'svc', h: x('Messages and payments', 'Mesej dan bayaran', '消息与付款', 'செய்திகளும் கட்டணங்களும்'), opts: [
+    { v: 'on', out: true, l: x('Connected', 'Disambungkan', '已连接', 'இணைக்கப்பட்டது'), p: x('Email, WhatsApp, Telegram or card payment. Only the ones you set up.', 'E-mel, WhatsApp, Telegram atau bayaran kad. Hanya yang anda tetapkan.', '邮件、WhatsApp、Telegram 或银行卡付款。仅限您设置的服务。', 'மின்னஞ்சல், WhatsApp, Telegram அல்லது அட்டைக் கட்டணம். நீங்கள் அமைத்தவை மட்டும்.') },
+    { v: 'off', l: x('None', 'Tiada', '不连接', 'எதுவும் இல்லை'), p: x('Nothing is sent. Quotes and password resets cannot go by email.', 'Tiada apa dihantar. Sebut harga dan set semula kata laluan tidak boleh dihantar melalui e-mel.', '不发送任何内容。报价和密码重置无法通过邮件发送。', 'எதுவும் அனுப்பப்படாது. மேற்கோள்களும் கடவுச்சொல் மீட்டமைப்பும் மின்னஞ்சலில் செல்ல முடியாது.') }] },
+]
+const COMPARE: [Text, Text, Text][] = [
+  [x('Where your data is', 'Di mana data anda', '数据在哪里', 'உங்கள் தரவு எங்கே'), x('On the server we run', 'Pada pelayan yang kami kendalikan', '在我们运行的服务器上', 'நாங்கள் இயக்கும் சேவையகத்தில்'), x('On your computer', 'Pada komputer anda', '在您的电脑上', 'உங்கள் கணினியில்')],
+  [x('Who could open it', 'Siapa boleh membukanya', '谁能打开数据', 'யார் திறக்க முடியும்'), x('Our team has no permission to read it. That is a rule, not a lock.', 'Pasukan kami tiada kebenaran untuk membacanya. Itu peraturan, bukan kunci.', '我们的团队无权阅读。这是规定，不是技术上的锁。', 'எங்கள் குழுவுக்குப் படிக்க அனுமதி இல்லை. அது விதி, பூட்டு அல்ல.'), x('Only people you let in. We have no access.', 'Hanya orang yang anda benarkan. Kami tiada akses.', '只有您允许的人。我们没有访问权限。', 'நீங்கள் அனுமதிப்பவர்கள் மட்டும். எங்களுக்கு அணுகல் இல்லை.')],
+  [x('Updates', 'Kemas kini', '更新', 'புதுப்பிப்புகள்'), x('We install them', 'Kami memasangnya', '由我们安装', 'நாங்கள் நிறுவுவோம்'), x('We send a signed file, you install it', 'Kami hantar fail bertandatangan, anda memasangnya', '我们发送已签名的文件，由您安装', 'கையொப்பமிட்ட கோப்பை அனுப்புவோம், நீங்கள் நிறுவுவீர்கள்')],
+  [x('Storage', 'Storan', '存储空间', 'சேமிப்பகம்'), x('100 MB to 5 GB, by plan', '100 MB hingga 5 GB, mengikut pelan', '100 MB 至 5 GB，视套餐而定', '100 MB முதல் 5 GB வரை, திட்டத்தின்படி'), x('As much as your disk holds', 'Sebanyak yang muat dalam cakera anda', '取决于您的磁盘', 'உங்கள் வட்டு கொள்ளும் அளவு')],
+  [x('To keep it open', 'Untuk kekal dibuka', '保持可用', 'தொடர்ந்து திறந்திருக்க'), x('We keep the server running', 'Kami memastikan pelayan berjalan', '由我们保持服务器运行', 'சேவையகத்தை நாங்கள் இயக்குவோம்'), x('Your computer has to stay on. You look after its power, internet and updates.', 'Komputer anda mesti sentiasa hidup. Anda menjaga kuasa, internet dan kemas kininya.', '您的电脑必须保持开机，电源、网络和系统更新由您维护。', 'உங்கள் கணினி எப்போதும் இயங்க வேண்டும். மின்சாரம், இணையம், புதுப்பிப்புகளை நீங்கள் கவனிக்க வேண்டும்.')],
+  [x('Price', 'Harga', '价格', 'விலை'), x('On the pricing page, with a free plan', 'Di halaman harga, ada pelan percuma', '见价格页，有免费套餐', 'விலைப் பக்கத்தில், இலவசத் திட்டமும் உண்டு'), x('By agreement', 'Mengikut persetujuan', '面议', 'உடன்பாட்டின்படி')],
 ]
 const WINDOW: Text = { en: 'A window, or commands', ms: 'Tetingkap, atau arahan', zh: '窗口或命令', ta: 'சாளரம் அல்லது கட்டளைகள்' }
 const EDITIONS: { name: string; guide: string; when: Text; need: Text; boot: Text; care: Text }[] = [
@@ -90,150 +119,168 @@ const CARE: { pic: string; h: Text; p: Text }[] = [
   { pic: 'backups', h: { en: 'Backups', ms: 'Sandaran', zh: '备份', ta: 'காப்புப்பிரதிகள்' },
     p: { en: 'A backup is made every day. Add storage you own and encrypted copies go there too, so a broken computer does not take the backups with it.', ms: 'Sandaran dibuat setiap hari. Tambah storan milik anda dan salinan disulitkan turut dihantar ke sana, jadi komputer yang rosak tidak menghilangkan sandaran.', zh: '每天自动备份。添加您自己的存储空间后，加密副本也会存到那里，电脑损坏时备份不会一起丢失。', ta: 'தினமும் காப்புப்பிரதி எடுக்கப்படும். உங்கள் சேமிப்பகத்தைச் சேர்த்தால் மறையாக்கப்பட்ட நகல்கள் அங்கும் செல்லும், எனவே கணினி பழுதானாலும் காப்புப்பிரதிகள் இழக்கப்படாது.' } },
 ]
-const AI: [Text, Text][] = [
-  [{ en: 'Through the LARIS cloud', ms: 'Melalui awan LARIS', zh: '通过 LARIS 云端', ta: 'LARIS மேகம் வழியாக' }, { en: 'Nothing to arrange. It counts against the monthly numbers of your plan.', ms: 'Tiada apa perlu diuruskan. Ia dikira dalam had bulanan pelan anda.', zh: '无需另外安排，用量计入您套餐的每月额度。', ta: 'எதுவும் ஏற்பாடு செய்ய வேண்டாம். உங்கள் திட்டத்தின் மாத வரம்பில் கணக்கிடப்படும்.' }],
-  [{ en: 'With your own ILMU key', ms: 'Dengan kunci ILMU anda sendiri', zh: '使用您自己的 ILMU 密钥', ta: 'உங்கள் சொந்த ILMU விசையுடன்' }, { en: 'Requests go from your server straight to ILMU, on your account.', ms: 'Permintaan pergi terus dari pelayan anda ke ILMU, atas akaun anda.', zh: '请求从您的服务器直接发送到 ILMU，使用您自己的账户。', ta: 'கோரிக்கைகள் உங்கள் சேவையகத்திலிருந்து நேராக ILMU க்கு, உங்கள் கணக்கில் செல்லும்.' }],
-  [{ en: 'Not at all', ms: 'Tiada langsung', zh: '完全不用', ta: 'வேண்டவே வேண்டாம்' }, { en: 'Nothing is sent. The AI features are off, the rest of LARIS works.', ms: 'Tiada apa dihantar. Ciri AI dimatikan, bahagian lain LARIS berfungsi.', zh: '不发送任何内容。AI 功能关闭，LARIS 其余部分照常使用。', ta: 'எதுவும் அனுப்பப்படாது. AI அம்சங்கள் அணைந்திருக்கும், மற்ற LARIS வேலை செய்யும்.' }],
-]
-const GRACE: { bar: string; h: Text; p: Text }[] = [
-  { bar: 'bg-[#1a7f5a]', h: { en: 'Days 1 to 7', ms: 'Hari 1 hingga 7', zh: '第 1 至 7 天', ta: 'நாள் 1 முதல் 7' }, p: { en: 'Everything works.', ms: 'Semuanya berfungsi.', zh: '一切正常。', ta: 'எல்லாம் வேலை செய்யும்.' } },
-  { bar: 'bg-[#b7791f]', h: { en: 'Days 8 to 14', ms: 'Hari 8 hingga 14', zh: '第 8 至 14 天', ta: 'நாள் 8 முதல் 14' }, p: { en: 'Everything works. The owner sees how many days are left.', ms: 'Semuanya berfungsi. Pemilik melihat baki hari.', zh: '一切正常。负责人会看到剩余天数。', ta: 'எல்லாம் வேலை செய்யும். மீதமுள்ள நாட்களை உரிமையாளர் பார்ப்பார்.' } },
-  { bar: 'bg-[#69737d]', h: { en: 'After that', ms: 'Selepas itu', zh: '之后', ta: 'அதன் பிறகு' }, p: { en: 'You can read everything. Changes wait until the first answer.', ms: 'Anda boleh membaca semuanya. Perubahan menunggu jawapan pertama.', zh: '可以查看所有内容，收到回应后才能更改。', ta: 'எல்லாவற்றையும் படிக்கலாம். முதல் பதில் வரும் வரை மாற்றங்கள் காத்திருக்கும்.' } },
+const GRACE: { tone: string; h: Text; p: Text }[] = [
+  { tone: 'ok', h: { en: 'Days 1 to 7', ms: 'Hari 1 hingga 7', zh: '第 1 至 7 天', ta: 'நாள் 1 முதல் 7' }, p: { en: 'Everything works.', ms: 'Semuanya berfungsi.', zh: '一切正常。', ta: 'எல்லாம் வேலை செய்யும்.' } },
+  { tone: 'soon', h: { en: 'Days 8 to 14', ms: 'Hari 8 hingga 14', zh: '第 8 至 14 天', ta: 'நாள் 8 முதல் 14' }, p: { en: 'Everything works. The owner sees how many days are left.', ms: 'Semuanya berfungsi. Pemilik melihat baki hari.', zh: '一切正常。负责人会看到剩余天数。', ta: 'எல்லாம் வேலை செய்யும். மீதமுள்ள நாட்களை உரிமையாளர் பார்ப்பார்.' } },
+  { tone: 'wait', h: { en: 'After that', ms: 'Selepas itu', zh: '之后', ta: 'அதன் பிறகு' }, p: { en: 'You can read everything. Changes wait until the first answer.', ms: 'Anda boleh membaca semuanya. Perubahan menunggu jawapan pertama.', zh: '可以查看所有内容，收到回应后才能更改。', ta: 'எல்லாவற்றையும் படிக்கலாம். முதல் பதில் வரும் வரை மாற்றங்கள் காத்திருக்கும்.' } },
 ]
 const KNOW: Text[] = [
   { en: 'It is an early version. Try it next to the way you work now before you move over.', ms: 'Ini versi awal. Cuba bersama cara kerja sekarang sebelum berpindah sepenuhnya.', zh: '这是早期版本。请先与现有工作方式并行试用，再正式迁移。', ta: 'இது ஆரம்பப் பதிப்பு. முழுமையாக மாறும் முன், இப்போதைய முறையுடன் சேர்த்து முயன்று பாருங்கள்.' },
   { en: 'The Windows program is not code-signed yet, so Windows shows a warning. We send a checksum so you can be sure the file is ours.', ms: 'Program Windows belum ditandatangani kod, jadi Windows memaparkan amaran. Kami hantar nilai semak supaya anda pasti fail itu daripada kami.', zh: 'Windows 程序尚未进行代码签名，因此 Windows 会显示警告。我们会提供校验值，供您确认文件来自我们。', ta: 'Windows நிரல் இன்னும் குறியீட்டுக் கையொப்பம் பெறவில்லை, எனவே Windows எச்சரிக்கை காட்டும். கோப்பு எங்களுடையதே என உறுதிசெய்ய சரிபார்ப்பு எண்ணை அனுப்புவோம்.' },
-  { en: 'The computer has to stay on. If it is off, nobody can open LARIS.', ms: 'Komputer mesti sentiasa hidup. Jika dimatikan, tiada sesiapa boleh membuka LARIS.', zh: '电脑必须保持开机。关机后任何人都无法打开 LARIS。', ta: 'கணினி எப்போதும் இயங்க வேண்டும். அணைந்தால் யாரும் LARIS ஐத் திறக்க முடியாது.' },
-  { en: 'You look after the computer itself: its power, its internet and its own updates.', ms: 'Anda menjaga komputer itu sendiri: bekalan kuasa, internet dan kemas kininya.', zh: '电脑本身由您维护：电源、网络和系统更新。', ta: 'கணினியை நீங்களே பராமரிக்க வேண்டும்: மின்சாரம், இணையம், அதன் புதுப்பிப்புகள்.' },
 ]
-const ASK: Text[] = [
-  { en: 'The name of the business', ms: 'Nama perniagaan', zh: '企业名称', ta: 'வணிகத்தின் பெயர்' },
-  { en: "The owner's email (the licence key works only for it)", ms: 'E-mel pemilik (kunci lesen hanya berfungsi untuknya)', zh: '负责人的邮箱（许可证密钥仅对该邮箱有效）', ta: 'உரிமையாளரின் மின்னஞ்சல் (உரிம விசை அதற்கு மட்டுமே வேலை செய்யும்)' },
-  { en: 'How many people will use it', ms: 'Berapa orang akan menggunakannya', zh: '使用人数', ta: 'எத்தனை பேர் பயன்படுத்துவார்கள்' },
-  { en: 'Which edition, and whether the server has internet', ms: 'Edisi mana, dan sama ada pelayan ada internet', zh: '选择哪个版本，服务器是否联网', ta: 'எந்தப் பதிப்பு, சேவையகத்திற்கு இணையம் உண்டா' },
+const NEXT: Text[] = [
+  x('We answer by email and agree the price with you.', 'Kami membalas melalui e-mel dan mempersetujui harga dengan anda.', '我们通过邮件回复，并与您商定价格。', 'மின்னஞ்சலில் பதிலளித்து, உங்களுடன் விலையை முடிவு செய்வோம்.'),
+  x('You get the installer, its checksum, the public key and your licence key.', 'Anda menerima pemasang, nilai semaknya, kunci awam dan kunci lesen anda.', '您会收到安装程序、校验值、公钥和许可证密钥。', 'நிறுவி, அதன் சரிபார்ப்பு மதிப்பு, பொது விசை, உரிம விசை ஆகியவற்றைப் பெறுவீர்கள்.'),
+  x('You run it. It checks the computer, asks its questions and sets LARIS up.', 'Anda jalankannya. Ia menyemak komputer, bertanya soalan dan menyediakan LARIS.', '运行安装程序。它会检查电脑、询问几个问题并装好 LARIS。', 'நீங்கள் இயக்குங்கள். அது கணினியைச் சரிபார்த்து, கேள்விகள் கேட்டு, LARIS ஐ அமைக்கும்.'),
+  x('The owner signs in, activates the licence and invites the team.', 'Pemilik log masuk, mengaktifkan lesen dan menjemput pasukan.', '负责人登录、激活许可证并邀请团队。', 'உரிமையாளர் உள்நுழைந்து, உரிமத்தைச் செயல்படுத்தி, குழுவை அழைப்பார்.'),
 ]
-const PIC = { w: 1390, h: 994 }
-// On a phone the picture is moved to the left past the window's green menu, so the part that matters is larger. Pressing it opens the whole picture.
-const Pic = ({ name, alt }: { name: string; alt: string }) => {
+const Pic = ({ name, alt, crop = '' }: { name: string; alt: string; crop?: string }) => {
   const src = `./shots/enterprise-${name}.webp`
-  return (
-    <a href={src} target="_blank" rel="noreferrer" aria-label={`${alt}. ${t(S.larger)}`} className="block cursor-zoom-in overflow-hidden rounded-xl border border-hairline bg-white max-sm:aspect-[4/3]">
-      <img src={src} alt="" width={PIC.w} height={PIC.h} decoding="async" className="block h-auto w-full max-sm:-ml-[30%] max-sm:w-[130%] max-sm:max-w-none" />
-    </a>
-  )
+  return <a href={src} target="_blank" rel="noreferrer" aria-label={`${alt}. ${t(S.larger)}`} className={`ent-pic ${crop}`}><img src={src} alt="" width={1390} height={994} decoding="async" /></a>
 }
 
 export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
   const [lang] = useLang()
   const [care, setCare] = useState(0)
+  const [ed, setEd] = useState(0)
+  const [people, setPeople] = useState('')
+  const [c, setC] = useState<Record<Id, string>>({ lic: 'online', ai: 'cloud', copy: 'own', svc: 'on' })
   useEffect(() => { document.title = 'LARIS Enterprise' }, [])
-  const body = ASK.map(x => `${t(x, lang)}:\n`).join('\n')
-  const cols: [Text, 'when' | 'need' | 'boot' | 'care'][] = [[S.cWhen, 'when'], [S.cNeed, 'need'], [S.cBoot, 'boot'], [S.cCare, 'care']]
+  // AI through the LARIS cloud signs in with the online key (enterprise/laris.sh ai), so an offline key moves it to the customer's own ILMU key.
+  const choose = (id: Id, v: string) => setC(o => ({ ...o, [id]: v, ...(id === 'lic' && v === 'offline' && o.ai === 'cloud' ? { ai: 'own' } : {}) }))
+  const now = CHOICES.map(q => ({ q, o: q.opts.find(o => o.v === c[q.id])! }))
+  const leaving = now.filter(n => n.o.out).map(n => t(n.q.h, lang))
+  const lines: [string, string][] = [[t(S.edition, lang), EDITIONS[ed].name], ...now.map(({ q, o }): [string, string] => [t(q.h, lang), t(o.l, lang)])]
+  const body = [...[S.biz, S.mail].map(k => `${t(k, lang)}: `), `${t(S.people, lang)}: ${people}`, ...lines.map(l => l.join(': '))].join('\n') + '\n'
+  const dot = lang === 'zh' ? '。' : '. '
+  const spec: [Text, 'need' | 'boot' | 'care'][] = [[S.cNeed, 'need'], [S.cBoot, 'boot'], [S.cCare, 'care']]
   return (
     <div className="min-h-screen">
       <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="enterprise" />
-      <main id="main" tabIndex={-1} className="pub mx-auto w-full max-w-6xl px-4 py-12 outline-none md:py-16">
-        <section className="grid items-center gap-x-12 gap-y-8 pt-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:py-6">
-          <div>
-            <h1 className="text-balance text-4xl font-bold leading-[1.08] tracking-tight md:text-5xl">{t(S.h1, lang)}</h1>
-            <p className="mt-5 max-w-xl text-md text-muted md:text-lg">{t(S.lead, lang)}</p>
-            <div className="mt-7 flex flex-wrap items-start gap-3">
-              <ContactUs subject="LARIS Enterprise" body={body} label={S.ask} />
-              <a className="btn min-h-11" href="#/support/enterprise">{t(S.guides, lang)}</a>
+      <main id="main" tabIndex={-1} className="ent mx-auto outline-none">
+        <section className="ent-hero">
+          <div className="ent-hero-text">
+            <h1>{t(S.h1, lang)}</h1>
+            <p className="ent-lead">{t(S.lead, lang)}</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <a className="lp-btn lp-btn-white" href="#ask" onClick={e => { e.preventDefault(); document.getElementById('ask')?.focus(); document.getElementById('ask')?.scrollIntoView() }}>{t(S.ask, lang)}</a>
+              <a className="lp-btn lp-btn-ghost" href="#/support/enterprise">{t(S.guides, lang)}</a>
             </div>
-            <p className="mt-6 max-w-md text-sm text-muted">{t(S.ver, lang)}</p>
+            <ul className="ent-facts">{[S.runs, S.price, S.ver].map(k => <li key={k.en}>{t(k, lang)}</li>)}</ul>
           </div>
-          <figure>
-            <div className="rounded-2xl shadow-[0_30px_60px_-34px_rgb(0_12_24/.7)]"><Pic name="health" alt={t(S.health, lang)} /></div>
-            <figcaption className="mt-3 text-sm text-muted"><strong className="font-semibold text-ink">{t(S.health, lang)}.</strong> {t(S.real, lang)}.</figcaption>
+          <figure className="ent-hero-pic">
+            <Pic name="health" alt={t(S.health, lang)} crop="cut" />
+            <figcaption>{t(S.health, lang)}{dot}{t(S.real, lang)}{dot}</figcaption>
           </figure>
         </section>
 
-        <section aria-labelledby="edge" className="pub-band mt-10 p-6 md:mt-12 md:p-10">
-          <h2 id="edge" className="max-w-2xl text-balance text-2xl font-bold md:text-3xl">{t(S.edgeH, lang)}</h2>
-          <div className="mt-7 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-0">
-            <div className="lg:pr-10">
-              <h3 className="text-md font-semibold text-[#7fe3ff]">{t(S.stayH, lang)}</h3>
-              <ul className="mt-3 grid gap-3 text-md font-medium md:text-lg">{STAYS.map(x => <li key={x.en}>{t(x, lang)}</li>)}</ul>
+        <div className="ent-sheet">
+          <section aria-labelledby="edge">
+            <h2 id="edge">{t(S.edgeH, lang)}</h2>
+            <p className="ent-sub">{t(S.edgeP, lang)}</p>
+            <div className="ent-edge">
+              <div className="ent-server">
+                <h3>{t(S.stayH, lang)}</h3>
+                <p>{t(S.always, lang)}</p>
+                <ul>{STAYS.map(k => <li key={k.en}>{t(k, lang)}</li>)}</ul>
+              </div>
+              {/* the dashed line is the edge of the customer's server: a choice that sends something draws an arrow through it */}
+              <div className="ent-rows">
+                {now.map(({ q, o }) => (
+                  <fieldset key={q.id} className="ent-row" data-out={!!o.out}>
+                    <legend>{t(q.h, lang)}</legend>
+                    <div className="ent-seg">
+                      {q.opts.map(k => { const no = q.id === 'ai' && k.v === 'cloud' && c.lic === 'offline'; return (
+                        <label key={k.v}><input type="radio" name={`ent-${q.id}`} checked={o.v === k.v} disabled={no} aria-describedby={no ? 'ent-needs' : undefined} onChange={() => choose(q.id, k.v)} /><span>{t(k.l, lang)}</span></label>) })}
+                    </div>
+                    <p><strong>{t(o.out ? S.out : S.stay, lang)}{dot}</strong>{t(o.p, lang)}{q.id === 'ai' && c.lic === 'offline' && <span id="ent-needs"> {t(S.needs, lang)}</span>}</p>
+                  </fieldset>
+                ))}
+                <p className="ent-sum" role="status">{leaving.length ? t(S.sum, lang).replace('{0}', leaving.join(lang === 'zh' ? '、' : ', ')) : t(S.sum0, lang)}</p>
+                <p className="ent-small">{t(S.time, lang)} <a className="link" href="#/support/enterprise-licence-check">{t(S.edgeMore, lang)}</a></p>
+              </div>
             </div>
-            {/* the dashed line is the edge of the customer's network: under the list on a phone, beside it on a wide screen */}
-            <div className="border-t-2 border-dashed border-white/40 pt-7 lg:border-l-2 lg:border-t-0 lg:pl-10 lg:pt-0">
-              <h3 className="text-md font-semibold text-[#7fe3ff]">{t(S.leaveH, lang)}</h3>
-              <dl className="mt-3 grid gap-4 text-base">
-                {LEAVES.map(([a, b]) => <div key={a.en} className="gap-5 sm:grid sm:grid-cols-[10.5rem_minmax(0,1fr)]"><dt className="font-semibold">{t(a, lang)}</dt><dd className="text-white/85">{t(b, lang)}</dd></div>)}
-              </dl>
-            </div>
-          </div>
-          <p className="mt-7"><a className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:text-[#7fe3ff]" href="#/support/enterprise-licence-check">{t(S.edgeMore, lang)}</a></p>
-        </section>
+          </section>
 
-        <section aria-labelledby="ed" className="mt-14 md:mt-20">
-          <h2 id="ed" className="text-2xl font-bold md:text-3xl">{t(S.edH, lang)}</h2>
-          <p className="mt-3 max-w-2xl text-md text-muted">{t(S.edP, lang)}</p>
-          {/* a table on a wide screen, one block per edition on a phone: the roles keep it a table for a screen reader either way */}
-          <table role="table" className="pub-table mt-6">
-            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">{t(S.cEd, lang)}</th>{cols.map(([h]) => <th role="columnheader" scope="col" key={h.en}>{t(h, lang)}</th>)}</tr></thead>
-            <tbody role="rowgroup">
-              {EDITIONS.map(e => (
-                <tr role="row" key={e.name}>
-                  <th role="rowheader" scope="row"><span className="block text-lg font-bold">{e.name}</span>
-                    <a className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4" href={`#/support/${e.guide}`} aria-label={`${t(S.steps, lang)}: ${e.name}`}>{t(S.steps, lang)}</a></th>
-                  {cols.map(([h, k]) => <td role="cell" key={k}><span aria-hidden="true" className="pub-label">{t(h, lang)}</span>{t(e[k], lang)}</td>)}
-                </tr>
+          <section aria-labelledby="cmp" className="ent-two">
+            <div>
+              <h2 id="cmp">{t(S.cmpH, lang)}</h2>
+              <p className="ent-sub">{t(S.cmpP, lang)}</p>
+              <p className="mt-4"><a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(S.plans, lang)}</a></p>
+            </div>
+            {/* a table on a wide screen, one block per row on a phone: the roles keep it a table for a screen reader either way */}
+            <table role="table" className="pub-table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"><span className="sr-only">{t(S.about, lang)}</span></th>{[S.online, S.own].map(h => <th role="columnheader" scope="col" key={h.en}>{t(h, lang)}</th>)}</tr></thead>
+              <tbody role="rowgroup">{COMPARE.map(([h, a, b]) => (
+                <tr role="row" key={h.en}><th role="rowheader" scope="row">{t(h, lang)}</th>
+                  {([[S.online, a], [S.own, b]] as const).map(([k, v]) => <td role="cell" key={k.en}><span aria-hidden="true" className="pub-label">{t(k, lang)}</span>{t(v, lang)}</td>)}</tr>
+              ))}</tbody>
+            </table>
+          </section>
+
+          <section aria-labelledby="ed">
+            <h2 id="ed">{t(S.edH, lang)}</h2>
+            <p className="ent-sub">{t(S.edP, lang)}</p>
+            <div className="ent-eds" role="radiogroup" aria-labelledby="ed">
+              {EDITIONS.map((e, i) => (
+                <div key={e.name} className="ent-ed" data-on={ed === i}>
+                  <label><input type="radio" name="ent-ed" checked={ed === i} onChange={() => setEd(i)} />
+                    <span className="ent-ed-name">{e.name}</span><span className="ent-ed-when">{t(e.when, lang)}</span><span aria-hidden="true" className="ent-ed-pick">{t(ed === i ? S.picked : S.pick, lang)}</span></label>
+                  <dl>{spec.map(([h, k]) => <div key={k}><dt>{t(h, lang)}</dt><dd>{t(e[k], lang)}</dd></div>)}</dl>
+                  <a className="link" href={`#/support/${e.guide}`} aria-label={`${t(S.steps, lang)}: ${e.name}`}>{t(S.steps, lang)}</a>
+                </div>
               ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section aria-labelledby="care" className="mt-14 grid gap-x-12 gap-y-5 md:mt-20 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr]">
-          <h2 id="care" className="text-balance text-2xl font-bold md:text-3xl">{t(S.careH, lang)}</h2>
-          <div className="order-1 lg:order-none lg:col-start-1">
-            <div className="grid gap-2">
-              {CARE.map((c, i) => (
-                <button key={c.pic} type="button" aria-pressed={care === i} aria-controls="care-pic" onClick={() => setCare(i)} className="pub-pick">
-                  <span className="block text-md font-semibold">{t(c.h, lang)}</span>
-                  <span className="mt-1 block text-base">{t(c.p, lang)}</span>
-                </button>
-              ))}
             </div>
-            <p className="mt-3"><a className="link inline-flex min-h-11 items-center" href="#/support/enterprise-commands">{t(S.careCmd, lang)}</a></p>
-          </div>
-          <figure id="care-pic" className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pt-2">
-            <Pic name={CARE[care].pic} alt={t(CARE[care].h, lang)} />
-            <figcaption className="mt-3 text-sm text-muted">{t(CARE[care].h, lang)}. {t(S.real, lang)}.</figcaption>
-          </figure>
-        </section>
+          </section>
 
-        <section aria-labelledby="ai" className="mt-14 grid gap-x-12 gap-y-5 border-t border-hairline pt-10 md:mt-20 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
+          <section aria-labelledby="care" className="ent-care">
+            <div>
+              <h2 id="care">{t(S.careH, lang)}</h2>
+              <div className="mt-6 grid gap-2">
+                {CARE.map((k, i) => (
+                  <button key={k.pic} type="button" aria-pressed={care === i} aria-controls="care-pic" onClick={() => setCare(i)} className="pub-pick">
+                    <span className="block text-lg font-semibold">{t(k.h, lang)}</span>
+                    <span className="mt-1 block text-md">{t(k.p, lang)}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3"><a className="link inline-flex min-h-11 items-center" href="#/support/enterprise-commands">{t(S.careCmd, lang)}</a></p>
+            </div>
+            <figure id="care-pic">
+              <Pic name={CARE[care].pic} alt={t(CARE[care].h, lang)} />
+              <figcaption>{t(CARE[care].h, lang)}{dot}{t(S.real, lang)}{dot}</figcaption>
+            </figure>
+          </section>
+
+          <section aria-labelledby="grace">
+            <h2 id="grace">{t(S.graceH, lang)}</h2>
+            <p className="ent-sub">{t(S.graceP, lang)}</p>
+            <ol className="ent-grace">
+              {GRACE.map((g, i) => (
+                <li key={g.h.en} data-tone={g.tone}>
+                  <span aria-hidden="true" className="ent-days">{i < 2 ? Array.from({ length: 7 }, (_, d) => <i key={d}>{i * 7 + d + 1}</i>) : <i>15+</i>}</span>
+                  <strong>{t(g.h, lang)}</strong><span>{t(g.p, lang)}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+
+        <section aria-labelledby="ask" className="ent-ask">
           <div>
-            <h2 id="ai" className="text-balance text-2xl font-bold">{t(S.aiH, lang)}</h2>
-            <p className="mt-3 max-w-md text-base text-muted">{t(S.aiP, lang)}</p>
+            <h2 id="ask" tabIndex={-1}>{t(S.askH, lang)}</h2>
+            <p className="ent-lead">{t(S.askP, lang)}</p>
+            <dl className="ent-req">
+              {lines.map(([k, v], i) => <div key={k}><dt>{k}</dt><dd>{v}</dd><dd><a href={i ? '#edge' : '#ed'} aria-label={`${t(S.change, lang)}: ${k}`} onClick={e => { e.preventDefault(); const at = document.querySelector<HTMLElement>(i ? `input[name="ent-${CHOICES[i - 1].id}"]:checked` : 'input[name="ent-ed"]:checked'); at?.focus({ preventScroll: true }); at?.closest('fieldset,.ent-ed')?.scrollIntoView({ block: 'center' }) }}>{t(S.change, lang)}</a></dd></div>)}
+              <div><dt><label htmlFor="ent-people">{t(S.people, lang)}</label></dt><dd><input id="ent-people" type="number" min={1} max={9999} inputMode="numeric" value={people} onChange={e => setPeople(e.target.value.replace(/\D/g, '').slice(0, 4))} /></dd></div>
+            </dl>
+            <div className="mt-7"><ContactUs subject="LARIS Enterprise" body={body} label={S.ask} className="lp-btn lp-btn-white" /></div>
           </div>
-          <dl className="grid content-start">
-            {AI.map(([a, b]) => <div key={a.en} className="gap-6 border-b border-hairline py-4 first:pt-1 last:border-0 sm:grid sm:grid-cols-[13rem_minmax(0,1fr)]"><dt className="text-md font-semibold">{t(a, lang)}</dt><dd className="text-base text-muted">{t(b, lang)}</dd></div>)}
-          </dl>
-        </section>
-
-        <section aria-labelledby="grace" className="mt-10 border-t border-hairline pt-10">
-          <h2 id="grace" className="text-balance text-2xl font-bold">{t(S.graceH, lang)}</h2>
-          <p className="mt-2 max-w-2xl text-base text-muted">{t(S.graceP, lang)}</p>
-          {/* the first two bars are 7 days wide each, the last one has no end */}
-          <ol className="mt-6 grid gap-5 md:grid-cols-[7fr_7fr_6fr] md:gap-1.5">
-            {GRACE.map(g => <li key={g.h.en}><span aria-hidden className={`block h-3 rounded-sm ${g.bar}`} /><strong className="mt-3 block text-md font-semibold">{t(g.h, lang)}</strong><span className="block max-w-xs text-base text-muted">{t(g.p, lang)}</span></li>)}
-          </ol>
-        </section>
-
-        <section className="mt-14 grid gap-10 md:mt-20 lg:grid-cols-2 lg:gap-12">
-          <div aria-labelledby="know" role="group">
-            <h2 id="know" className="text-balance text-2xl font-bold">{t(S.knowH, lang)}</h2>
-            <ul className="mt-5 grid list-disc gap-3 pl-5 text-base marker:text-muted">{KNOW.map(x => <li key={x.en}>{t(x, lang)}</li>)}</ul>
-          </div>
-          <div aria-labelledby="ask" role="group" className="card p-6 md:p-8">
-            <h2 id="ask" className="text-2xl font-bold">{t(S.askH, lang)}</h2>
-            <p className="mt-3 text-base text-muted">{t(S.askP, lang)}</p>
-            <h3 className="mt-5 text-base font-semibold">{t(S.askL, lang)}</h3>
-            <ul className="mt-2 grid list-disc gap-1.5 pl-5 text-base marker:text-muted">{ASK.map(x => <li key={x.en}>{t(x, lang)}</li>)}</ul>
-            <div className="mt-6"><ContactUs subject="LARIS Enterprise" body={body} label={S.ask} /></div>
+          <div className="ent-next">
+            <h3>{t(S.nextH, lang)}</h3>
+            <ol>{NEXT.map(k => <li key={k.en}>{t(k, lang)}</li>)}</ol>
+            <h3>{t(S.knowH, lang)}</h3>
+            <ul>{KNOW.map(k => <li key={k.en}>{t(k, lang)}</li>)}</ul>
           </div>
         </section>
       </main>

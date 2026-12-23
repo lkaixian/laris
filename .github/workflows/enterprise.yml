@@ -229,7 +229,7 @@ jobs:
       - name: The tool without a database
         run: python -m pytest -q --noconftest tests/test_enterprise_win.py
       # a change to the test alone does not build the same file again
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: exe
         with:
           path: |
@@ -260,6 +260,13 @@ jobs:
         if: steps.exe.outputs.cache-hit != 'true'
         shell: pwsh
         run: enterprise/windows/build.ps1 -Parts parts -Version 2.0.1 -Out next -Fast
+      - uses: actions/cache/save@v4  # here, not at the end: a failed test must not lose the build
+        if: steps.exe.outputs.cache-hit != 'true'
+        with:
+          path: |
+            out
+            next
+          key: ${{ steps.exe.outputs.cache-primary-key }}
       - name: Ports 80 and 443 free, as on a normal computer
         shell: pwsh
         run: Get-Service W3SVC, WAS -ErrorAction SilentlyContinue | Where-Object Status -eq Running | Stop-Service -Force

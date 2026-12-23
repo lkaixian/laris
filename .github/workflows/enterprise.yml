@@ -16,7 +16,8 @@ on:
       - "scripts/backup.sh"
       - "scripts/restore.sh"
       - "scripts/create_token.py"
-      - "tests/enterprise_*.ps1"
+      - "tests/enterprise_*"
+      - "tests/test_enterprise_ps1.py"
       - ".github/workflows/enterprise.yml"
   workflow_dispatch:
 

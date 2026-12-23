@@ -126,7 +126,6 @@ Booking page on or off	预约页面开或关
 Bookings	预约排班
 Bookmark	书签
 Bookmark this page	把此页加入书签
-Bookmark up to 5 pages: the star beside a title, or right-click in the menu	最多可收藏 5 个页面：点标题旁的星星，或在菜单里右键
 Bookmarks	书签
 Bot messages	机器人消息
 Bot token	机器人令牌
@@ -181,7 +180,6 @@ Choose branch	选择分店
 Choose picture...	选择图片...
 City	城市
 Class	类别
-Cleaner screens, reports, jobs board and quote view	更清爽的画面、报表、工作看板和报价视图
 Clear all	全部清除
 Clear log	清除日志
 Click a shortcut, then press the new keys. Escape cancels.	点一个快捷键，然后按新的按键。按 Esc 取消。
@@ -197,7 +195,6 @@ Commissioner due	须通报专员
 Compact spacing (more rows on screen)	紧凑间距（画面显示更多行）
 Company chop	公司印章
 Compare prices	比价
-Compare prices shows who is cheapest and why, in plain words	比价会用白话告诉你谁最便宜、为什么
 Confirm	确认
 Confirmed	已确认
 Connect WhatsApp.	连接 WhatsApp。
@@ -321,7 +318,6 @@ Erase	删除
 Erase personal data	删除个人资料
 Erasure requests	删除请求
 Every (months)	每隔（月）
-Every report can be saved as a spreadsheet	每份报表都能存成电子表格
 Everyone who buys from you. Click a name for their details.	所有向你购买的人。点名字查看详情。
 Everything important is working	重要的功能都正常
 Everything the AI was asked to do.	AI 被要求做过的所有事。
@@ -341,7 +337,6 @@ Fill in the boxes above, then press Show.	填好上面的栏位，然后按“�
 Filter this list	筛选此列表
 Find a screen	查找画面
 Find anything	全局搜索
-Find anything is now Ctrl+K, the same as the website	全局搜索现在是 Ctrl+K，与网站一致
 Find it in the Start menu. To remove it later: Windows Settings, Apps.	可在开始菜单里找到。以后要移除：Windows 设置，应用。
 Finish signing in in your browser	请在浏览器中完成登录
 Fix now	立即修复
@@ -392,7 +387,6 @@ Import a sent quote	导入已发送的报价
 In cost book	已在成本册
 Install	安装
 Install LARIS	安装 LARIS
-Install and uninstall from inside the app, with a Start menu shortcut	可在应用内安装和卸载，并附开始菜单快捷方式
 Install on this computer...	安装到这台电脑...
 Installed on this computer.	已安装在这台电脑。
 Invitations	邀请
@@ -417,7 +411,6 @@ Jobs due today	今日到期工单
 Jobs for each day of the week.	每周每天的工作。
 Jobs late	逾期工作
 Jobs overdue	逾期工作
-Keep me signed in (for as long as the server keeps the session)	保持登录（只要服务器保留此会话）
 Keep me signed in on this computer	在这台电脑上保持登录
 Keep my preferences (language, look, shortcuts)	保留我的偏好（语言、外观、快捷键）
 Keeping customers	留住客户
@@ -463,7 +456,6 @@ Lock the screen	锁定屏幕
 Locked	已锁定
 Logo	标志
 Logo, chop and letterhead	标志、公章与信头
-Long text is no longer cut off; rows and cards grow to fit	长文字不再被截断，行和卡片会自动变高
 Longitude (optional)	经度（选填）
 Lots	批次
 Low	低
@@ -498,7 +490,6 @@ Money owed	应收款
 Month (YYYY-MM)	月份 (YYYY-MM)
 More than this wait behind "Show more". Warnings and errors stay until you close them.	超出的消息收在“显示更多”后面。警告和错误会一直显示，直到你关闭。
 Morning briefing	早报
-Morning briefing: choose the lines and add your own note	早报：选择内容并加上你自己的备注
 Most per day	每天最多
 Move up	上移
 Movements	进出记录
@@ -551,7 +542,6 @@ On or off	开或关
 Online deposit link	在线订金链接
 Online payments (Stripe)	在线付款 (Stripe)
 Online shop	网店
-Online shop: your own address, colours, banner and page blocks	网店：自己的网址、颜色、横幅和页面区块
 Only allow sign-in from your networks.	只允许从你的网络登录。
 Open	未结
 Open LARIS	打开 LARIS
@@ -612,9 +602,7 @@ Please note	请注意
 Points	积分
 Points for returning customers.	给回头客的积分。
 Points per RM	每 RM 积分
-Pop-up messages in the corner you choose, with a close cross and a limit of 1 to 7	弹出消息显示在你选的角落，带关闭按钮，数量限制 1 至 7 条
 Pop-ups appear here now.	弹出消息现在会显示在这里。
-Pop-ups slide and fade	弹出消息会滑入并淡出
 Portal link	门户链接
 Postcode	邮编
 Preferences file	偏好文件
@@ -728,7 +716,6 @@ Reversed	已冲销
 Review requests	评价请求
 Reviewed	已审阅
 Revoke	撤销
-Revoked API keys stayed in the list	已撤销的 API 密钥仍留在列表里（已修复）
 Role	角色
 Roles	角色
 Rules	规则
@@ -856,7 +843,6 @@ Switch two-step off	关闭两步登录
 Switch two-step on	开启两步登录
 Switched on	已开启
 System status	系统状态
-System status in plain words, with what each service means	用白话说明系统状态，以及每项服务的意思
 System:	系统：
 Take card payments online.	在线收取刷卡付款。
 Tamil is on the web app only: this app's text engine cannot shape Tamil yet. Chinese covers most screens; a few texts stay in English.	泰米尔语仅在网页版提供：本应用的文字引擎暂时还不能正确排版泰米尔文。中文已覆盖大部分画面，少数文字仍为英文。
@@ -877,7 +863,6 @@ Text	文字
 Text size, colours, sign-ins and updates on this computer	这台电脑上的文字大小、颜色、登录和更新
 That file is not a JPEG or PNG picture, or it is over 15 MB.	该文件不是 JPEG 或 PNG 图片，或超过 15 MB。
 That server address is not valid.	该服务器地址无效。
-The Assistant is a chat, with a privacy agreement first	助手是一个聊天窗口，使用前须先同意隐私条款
 The banner must be smaller than 500 kB.	横幅必须小于 500 kB。
 The biggest discount each role may give.	每个角色最多可给的折扣。
 The check asks your LARIS server for the newest hosted version. It sends nothing about you.	检查时会向你的 LARIS 服务器查询最新版本，不会发送任何关于你的信息。
@@ -1064,3 +1049,13 @@ since	自
 Reference:	参考编号：
 Trying again in	下次重试：
 Nothing you saved is lost.	您保存的内容不会丢失。
+Chinese (simplified), beside English and Malay	简体中文，与英文、马来文并列
+Lock screen after 5, 15 or 30 minutes away. You stay signed in	离开 5、15 或 30 分钟后锁屏，仍保持登录
+Two-step sign-in: an authenticator app, an e-mailed code, or a tap on your paired phone	两步登录：验证器应用、邮件验证码，或在已配对的手机上点按
+Sign in with Google, for an account you linked on the website	使用 Google 登录（需先在网站上绑定账户）
+Shipping companies: checked licences, on-time record and ratings from real shipments	货运公司：已核查的执照、准时记录和真实运单的评分
+Help and guides, from the sign-in screen and Settings	帮助与指南，可从登录页和设置打开
+When the server cannot be reached, the last list stays on screen and says how old it is	无法连接服务器时，保留最后的列表并注明时间
+A clear page when LARIS is down, which tries again by itself	LARIS 停止服务时显示清楚的页面，并自动重试
+Lighter: fewer background tasks and a limit on kept pictures	更轻巧：减少后台任务，限制保留的图片
+The kept sign-in only works in this app, for your Windows or Linux user	保存的登录只能在此应用中、由您的 Windows 或 Linux 用户使用

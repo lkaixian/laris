@@ -503,32 +503,20 @@ impl App {
 /// The changes in this version, newest work first. Update it with the version number.
 fn whats_new(ui: &mut egui::Ui) {
     ui.weak(format!("{} {VERSION} (Beta)", t(("Version", "Versi"))));
-    let groups: [(i18n::L, &[i18n::L]); 3] = [
+    let groups: [(i18n::L, &[i18n::L]); 2] = [
         (("New", "Baharu"), &[
-            ("Pop-up messages in the corner you choose, with a close cross and a limit of 1 to 7", "Pemberitahuan di sudut pilihan anda, dengan pangkah tutup dan had 1 hingga 7"),
-            ("Install and uninstall from inside the app, with a Start menu shortcut", "Pasang dan nyahpasang dari dalam aplikasi, dengan pintasan menu Mula"),
-            ("Keep me signed in (for as long as the server keeps the session)", "Kekalkan log masuk (selagi pelayan mengekalkan sesi)"),
-            ("Online shop: your own address, colours, banner and page blocks", "Kedai dalam talian: alamat sendiri, warna, sepanduk dan blok halaman"),
-            ("Morning briefing: choose the lines and add your own note", "Taklimat pagi: pilih baris dan tambah nota anda sendiri"),
-            ("The Assistant is a chat, with a privacy agreement first", "Pembantu kini berbentuk sembang, dengan persetujuan privasi dahulu"),
-            ("Compare prices shows who is cheapest and why, in plain words", "Banding harga menunjukkan siapa termurah dan sebabnya, dalam bahasa mudah"),
-            ("Every report can be saved as a spreadsheet", "Setiap laporan boleh disimpan sebagai hamparan"),
-            ("Bookmark up to 5 pages: the star beside a title, or right-click in the menu", "Tanda sehingga 5 halaman: bintang di sebelah tajuk, atau klik kanan pada menu"),
-            ("A picture for each supplier (needs the updated server)", "Gambar untuk setiap pembekal (perlukan pelayan dikemas kini)"),
-            ("About and What's new pages in Settings", "Halaman Perihal dan Apa yang baharu dalam Tetapan"),
+            ("Chinese (simplified), beside English and Malay", "Bahasa Cina (ringkas), selain Inggeris dan Melayu"),
+            ("Lock screen after 5, 15 or 30 minutes away. You stay signed in", "Skrin kunci selepas 5, 15 atau 30 minit. Anda kekal log masuk"),
+            ("Two-step sign-in: an authenticator app, an e-mailed code, or a tap on your paired phone", "Log masuk dua langkah: aplikasi pengesah, kod e-mel, atau ketikan pada telefon yang dipasangkan"),
+            ("Sign in with Google, for an account you linked on the website", "Log masuk dengan Google, untuk akaun yang dipautkan di laman web"),
+            ("Shipping companies: checked licences, on-time record and ratings from real shipments", "Syarikat penghantaran: lesen yang disemak, rekod tepat masa dan penilaian daripada penghantaran sebenar"),
+            ("Help and guides, from the sign-in screen and Settings", "Bantuan dan panduan, dari skrin log masuk dan Tetapan"),
         ]),
         (("Better", "Lebih baik"), &[
-            ("Cleaner screens, reports, jobs board and quote view", "Skrin, laporan, papan kerja dan paparan sebut harga yang lebih kemas"),
-            ("System status in plain words, with what each service means", "Status sistem dalam bahasa mudah, dengan maksud setiap perkhidmatan"),
-            ("Find anything is now Ctrl+K, the same as the website", "Carian kini Ctrl+K, sama seperti laman web"),
-            ("Pop-ups slide and fade", "Pemberitahuan meluncur dan pudar"),
-        ]),
-        (("Fixed", "Dibaiki"), &[
-            ("Long text is no longer cut off; rows and cards grow to fit", "Teks panjang tidak lagi terpotong; baris dan kad membesar mengikut isi"),
-            ("A new pop-up showed only after something else changed", "Pemberitahuan baharu hanya muncul selepas sesuatu lain berubah"),
-            ("Cancelling a download showed an empty pop-up", "Membatalkan muat turun memaparkan pemberitahuan kosong"),
-            ("A huge Yes tag on the Bot messages page", "Tanda Ya yang sangat besar pada halaman Mesej bot"),
-            ("Revoked API keys stayed in the list", "Kunci API yang dibatalkan kekal dalam senarai"),
+            ("When the server cannot be reached, the last list stays on screen and says how old it is", "Apabila pelayan tidak dapat dicapai, senarai terakhir kekal di skrin dan menyatakan usianya"),
+            ("A clear page when LARIS is down, which tries again by itself", "Halaman yang jelas apabila LARIS tergendala, yang mencuba semula sendiri"),
+            ("Lighter: fewer background tasks and a limit on kept pictures", "Lebih ringan: kurang tugas latar belakang dan had gambar yang disimpan"),
+            ("The kept sign-in only works in this app, for your Windows or Linux user", "Log masuk yang disimpan hanya berfungsi dalam aplikasi ini, untuk pengguna Windows atau Linux anda"),
         ]),
     ];
     for (title, items) in groups {

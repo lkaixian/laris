@@ -838,7 +838,7 @@ def public_shop(token: str, request: Request):
     return JR({"business": t["business"], "items": items, "colors": page["colors"], "blocks": page["blocks"],
                **{k: page[k] for k in ("look", "tagline", "notice", "search")},
                "logo_url": s["logo_data_url"] if page["show_logo"] else None,
-               "banner": s["shop_banner"] if any(b["type"] == "banner" for b in page["blocks"]) else None,
+               "banner": s["shop_banner"] if page["look"]["header"] == "cover" or any(b["type"] == "banner" for b in page["blocks"]) else None,
                "enquiry_url": f"/api/public/enquire/{t['web_form_token']}" if t["web_form_token"] else None})
 
 

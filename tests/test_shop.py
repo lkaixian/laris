@@ -75,6 +75,10 @@ def test_look_and_words_are_checked_and_an_older_app_does_not_wipe_them(env):
     e.c.put("/api/settings/shop", json={"enabled": True}, headers=e.O)
     seen = e.c.get("/api/public/shop/kedai-ali").json()
     assert seen["look"] == look and seen["tagline"] == "Signs since 1998" and seen["search"] is False and seen["blocks"][0]["action"] == "whatsapp"
+    import base64
+    png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 20).decode()
+    assert put(banner=png).status_code == 200 and e.c.get("/api/public/shop/kedai-ali").json()["banner"] is None  # kept, not shown
+    assert put(look={**look, "header": "cover"}).status_code == 200 and e.c.get("/api/public/shop/kedai-ali").json()["banner"] == png
     mine = e.c.get("/api/shop", headers=e.O).json()
     assert mine["business"] and len(mine["designs"]) >= 5 and len(mine["templates"]) == 3
     assert not any(k in seen for k in ("designs", "contact", "products"))

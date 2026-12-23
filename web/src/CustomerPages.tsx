@@ -5,11 +5,10 @@ import { useToast } from './Toast'
 import { LANGS, locale, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { LinkCard } from './PortalCards'
-import { ShopBuilder } from './ShopBuilder'
 import { LoyaltyRulesCard } from './LoyaltyRules'
 import type { Reward } from './LoyaltyRules'
 export { LoyaltyRulesCard }
-import type { ShopBlock, ShopColors, ShopData } from './ShopBuilder'
+import type { ShopData } from './ShopStudio'
 
 // The customer's pages behind a secret link, outside the shell with no sign-in (src/api/customer.py), and the business's cards for them.
 const S = {
@@ -58,19 +57,18 @@ const S = {
   rewards: { en: 'Rewards', ms: 'Ganjaran', zh: '奖励', ta: 'வெகுமதிகள்' },
   expiryNote: { en: 'Points expire this many months after they are earned', ms: 'Mata luput selepas bilangan bulan ini dari tarikh diperoleh', zh: '积分自获得起多少个月后过期', ta: 'பெற்ற நாளிலிருந்து இத்தனை மாதங்களில் புள்ளிகள் காலாவதியாகும்' },
   redeemed: { en: 'Redeemed', ms: 'Ditebus', zh: '已兑换', ta: 'மீட்கப்பட்டது' }, adjusted: { en: 'Corrected', ms: 'Dibetulkan', zh: '已调整', ta: 'திருத்தப்பட்டது' },
-  shop: { en: 'Products', ms: 'Produk', zh: '产品', ta: 'பொருட்கள்' }, noItems: { en: 'Nothing is listed yet.', ms: 'Belum ada produk disenaraikan.', zh: '暂无产品。', ta: 'இன்னும் பொருட்கள் இல்லை.' },
-  ask: { en: 'Ask about this', ms: 'Tanya tentang ini', zh: '咨询此产品', ta: 'இதைப் பற்றிக் கேள்' },
   store: { en: 'Public storefront', ms: 'Kedai awam', zh: '公开店面', ta: 'பொது அங்காடிப் பக்கம்' },
   storeHint: { en: 'Off by default. Shows only the catalog products you tick, with their picture, description and sizes, never a price. Check each picture for printed prices or supplier names. The enquiry button needs the web enquiry form switched on.', ms: 'Dimatikan secara lalai. Hanya memaparkan produk katalog yang anda tandakan, dengan gambar, perihalan dan saiz, tanpa harga. Semak setiap gambar untuk harga atau nama pembekal yang tercetak. Butang pertanyaan memerlukan borang pertanyaan web dihidupkan.', zh: '默认关闭。仅显示您勾选的目录产品（图片、描述和尺寸），不显示价格。请检查图片上是否印有价格或供应商名称。咨询按钮需要先开启网页询价表单。', ta: 'இயல்பாக முடக்கம். நீங்கள் தேர்ந்த பட்டியல் பொருட்களின் படம், விளக்கம், அளவு மட்டும் காட்டும்; விலை காட்டாது. படங்களில் விலை அல்லது சப்ளையர் பெயர் உள்ளதா எனப் பாருங்கள். விசாரணைப் பொத்தானுக்கு இணைய விசாரணைப் படிவம் இயக்கத்தில் இருக்க வேண்டும்.' },
-  storeOn: { en: 'Switch storefront on', ms: 'Hidupkan kedai awam', zh: '开启店面', ta: 'அங்காடியை இயக்கு' }, storeOff: { en: 'Switch storefront off', ms: 'Matikan kedai awam', zh: '关闭店面', ta: 'அங்காடியை நிறுத்து' },
+  shopOn: { en: 'Open to the public.', ms: 'Dibuka kepada umum.', zh: '已对外开放。', ta: 'பொதுமக்களுக்குத் திறந்துள்ளது.' }, shopOff: { en: 'Closed.', ms: 'Ditutup.', zh: '已关闭。', ta: 'மூடப்பட்டுள்ளது.' },
+  design: { en: 'Design my shop page', ms: 'Reka halaman kedai saya', zh: '设计我的店面页面', ta: 'என் அங்காடிப் பக்கத்தை வடிவமை' },
   shownN: { en: 'Products shown', ms: 'Produk dipaparkan', zh: '展示产品数', ta: 'காட்டப்படும் பொருட்கள்' },
   inShop: { en: 'Show on public storefront', ms: 'Papar di kedai awam', zh: '在公开店面展示', ta: 'பொது அங்காடியில் காட்டு' },
 } satisfies Record<string, Text>
 
-const Shell = ({ title, colors, children }: { title: Text; colors?: ShopColors | null; children: React.ReactNode }) => {
+const Shell = ({ title, children }: { title: Text; children: React.ReactNode }) => {
   const [lang] = useLang()
   return (
-    <div className="min-h-dvh" style={colors ? { background: colors.background, color: colors.text } : undefined}><main className="mx-auto grid max-w-2xl gap-4 p-4">
+    <div className="min-h-dvh"><main className="mx-auto grid max-w-2xl gap-4 p-4">
       <nav className="flex justify-end gap-1">{LANGS.map(([code, name]) => <button key={code} type="button" className="btn" aria-pressed={lang === code} onClick={() => setLang(code)}>{name}</button>)}</nav>
       <h1 className="text-2xl font-semibold">{t(title)}</h1>
       {children}
@@ -286,62 +284,14 @@ export function Loyalty({ pid }: { pid: string }) {
   )
 }
 
-export function ShopPage({ token }: { token: string }) {
-  const base = `/public/shop/${encodeURIComponent(token)}`
-  const { v, state } = usePublic<{ business: string; enquiry_url: string | null; colors: ShopColors | null; blocks: ShopBlock[]; logo_url: string | null; banner: string | null
-    items: { id: string; description: string; sizes: string[]; category: string | null }[] }>(base)
-  // The business's own colours replace the app's card and muted styles, which could be unreadable on them. Text is only ever rendered as text.
-  const c = v?.colors
-  const card = c ? 'grid content-start gap-2 rounded-ui border p-3' : 'card grid content-start gap-2'
-  const muted = c ? 'text-sm' : 'text-muted text-sm'
-  const blocks: ShopBlock[] = v?.blocks.length ? v.blocks : [{ type: 'products', title: '', category: null }]
-  return (
-    <Shell title={S.shop} colors={c}>
-      {state}
-      {v && <>
-        {v.logo_url && <img src={v.logo_url} alt="" className="max-h-20 max-w-48 object-contain" />}
-        <p><b>{v.business}</b></p>
-        {blocks.map((b, i) => {
-          if (b.type === 'heading') return <h2 key={i} className="text-xl font-semibold break-words">{b.text}</h2>
-          if (b.type === 'text') return <p key={i} className="whitespace-pre-line break-words">{b.text}</p>
-          if (b.type === 'banner') return v.banner && <img key={i} src={v.banner} alt={v.business} className="w-full rounded-ui object-cover" />
-          if (b.type === 'contact') return <address key={i} className="grid gap-1 not-italic break-words">
-            {b.phone && <p><a className="underline" href={`tel:${b.phone.replace(/[^+0-9]/g, '')}`}>{b.phone}</a> · <a className="underline" href={`https://wa.me/${b.phone.replace(/\D/g, '').replace(/^0/, '60')}`} rel="noreferrer" target="_blank">WhatsApp</a></p>}
-            {b.email && <p><a className="underline" href={`mailto:${b.email}`}>{b.email}</a></p>}
-            {b.address && <p className="whitespace-pre-line">{b.address}</p>}
-            {b.hours && <p>{b.hours}</p>}
-          </address>
-          const items = v.items.filter(x => !b.category || x.category === b.category)
-          return <section key={i} className="grid gap-3" aria-label={b.title || t(S.shop)}>
-            {b.title && <h2 className="text-lg font-semibold">{b.title}</h2>}
-            {items.length === 0 && <p className={muted}>{t(S.noItems)}</p>}
-            <ul className="grid gap-3 sm:grid-cols-2">{items.map(x => <li key={x.id} className={card}>
-              <img src={`/api${base}/image/${x.id}`} alt={x.description} loading="lazy" className="max-h-48 w-full object-contain" />
-              <h3 className="font-semibold">{x.description}</h3>
-              {(x.category || x.sizes.length > 0) && <p className={muted}>{[x.category, x.sizes.join(', ')].filter(Boolean).join(' · ')}</p>}
-              {v.enquiry_url && <a className={c ? 'rounded-ui px-4 py-2 text-center font-semibold' : 'btn'} style={c ? { background: c.accent, color: c.background } : undefined}
-                href={`${v.enquiry_url}?about=${encodeURIComponent(x.description.slice(0, 200))}`}>{t(S.ask)}</a>}
-            </li>)}</ul>
-          </section>
-        })}
-      </>}
-    </Shell>
-  )
-}
-
 export function ShopCard() {
   useLang()
   const s = useFetch<ShopData>('/shop')
-  const toast = useToast()
   return (
     <section className="card mt-4 grid gap-3" aria-label={t(S.store)}>
       <h2 className="text-lg font-semibold">{t(S.store)}</h2><p className="text-muted text-sm">{t(S.storeHint)}</p>
-      <Async s={s}>{s.data && <>
-        {s.data.path && <input className="input" readOnly value={location.origin + s.data.path} aria-label={t(S.store)} onFocus={e => e.target.select()} />}
-        <p className="text-sm">{t(S.shownN)}: {s.data.items}</p>
-        <div><button type="button" className="btn" onClick={() => void api('PUT', '/settings/shop', { enabled: !s.data!.enabled }).then(s.reload).catch(x => toast.error(msg(x)))}>{t(s.data.enabled ? S.storeOff : S.storeOn)}</button></div>
-        <ShopBuilder data={s.data} onSaved={s.reload} />
-      </>}</Async>
+      <Async s={s}>{s.data && <p className="text-sm">{t(s.data.enabled ? S.shopOn : S.shopOff)} {t(S.shownN)}: {s.data.items}</p>}</Async>
+      <div><a className="btn" href="#/online-shop">{t(S.design)}</a></div>
     </section>
   )
 }

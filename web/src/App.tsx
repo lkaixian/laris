@@ -101,7 +101,8 @@ const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRule
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
 const ReviewRequestCard = lazyNamed(() => import('./CustomerPages'), 'ReviewRequestCard')
 const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
-const ShopPage = lazyNamed(() => import('./CustomerPages'), 'ShopPage')
+const ShopPage = lazyNamed(() => import('./ShopView'), 'ShopPage')
+const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudio: m.default })), 'ShopStudio')
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
 const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
@@ -578,6 +579,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   government: { render: () => <GovernmentView /> },
   opportunities: { render: () => <OpportunitiesView /> },
   shipping: { render: () => <ShippingView /> },
+  'online-shop': { render: () => <ShopStudio /> },
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },

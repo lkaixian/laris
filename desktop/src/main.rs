@@ -39,7 +39,6 @@ use view::{Click, Subs};
 const VERSION: &str = "2026.3.1.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
-const REPO: &str = "https://github.com/lkaixian/laris";
 
 fn main() -> eframe::Result {
     let name = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default();
@@ -221,10 +220,10 @@ fn newer_version(latest: &Value, server: &str, current: &str) -> Option<(String,
     (parse_version(version)? > parse_version(current)?).then(|| (named(version), format!("{server}/download")))
 }
 
-/// Carries the app version and operating system, nothing about the person or their data.
+/// The help desk on our website, not on the chosen server. Carries the app version and operating system, nothing about the person or their data.
 fn feedback_url() -> String {
-    let body = format!("App: LARIS desktop {VERSION}\nOS: {} {}\n\nWhat happened:\n", std::env::consts::OS, std::env::consts::ARCH);
-    format!("{REPO}/issues/new?title={}&body={}", api::encode("[desktop beta] "), api::encode(&body))
+    let version = format!("{VERSION}, {} {}", std::env::consts::OS, std::env::consts::ARCH);
+    format!("{}/#/report?app=desktop&v={}", api::DEFAULT_SERVER, api::encode(&version))
 }
 
 /// The Support centre on our website, not on the chosen server: it must open when that one is down, or too old to have the page.
@@ -701,7 +700,7 @@ impl Session {
         v.push((c(("View: reset zoom", "Lihat: set semula zum")), Entry::Do(Cmd::Zoom(0))));
         v.push((c(("Language: English / Bahasa Melayu", "Bahasa: English / Bahasa Melayu")), Entry::Do(Cmd::Language)));
         v.push((c(("Help and guides", "Bantuan dan panduan")), Entry::Do(Cmd::Guides)));
-        v.push((c(("Send feedback", "Hantar maklum balas")), Entry::Do(Cmd::Feedback)));
+        v.push((c(("Report a problem", "Lapor masalah")), Entry::Do(Cmd::Feedback)));
         v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
         v.push((c(("About LARIS desktop", "Perihal LARIS desktop")), Entry::Do(Cmd::About)));
         v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
@@ -2362,7 +2361,7 @@ mod tests {
         assert_eq!(from("2026.3.0-beta", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
         assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
-        assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
+        assert!(feedback_url().starts_with("https://laris.larmkx.com/#/report?app=desktop&v=2026."));
     }
 
     #[test]

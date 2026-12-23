@@ -611,7 +611,7 @@ def cmd_doctor(a) -> int:
     for find, put in ((r"[\w.%+-]+@[\w.-]+\.[A-Za-z]+", "<email>"), (r"[\w-]{32,}", "<token>"), (r"\d{1,3}(\.\d{1,3}){3}", "<ip>")):
         text = re.sub(find, put, text)
     Path(f"{out}-log.txt").write_text(text, encoding="utf-8")
-    say(f"Send these two files to support: {out}.zip and {out}-log.txt (no passwords, keys or customer data are in them).")
+    say(f"Send these two files at https://laris.larmkx.com/#/report?app=enterprise : {out}.zip and {out}-log.txt (no passwords, keys or customer data are in them).")
     return int(not good or bad)
 
 

@@ -79,7 +79,7 @@ Then:
 |---|---|
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
-| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data) |
+| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://laris.larmkx.com/#/report?app=enterprise |
 | Read the log | `logs [app\|db\|backup\|caddy]` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |

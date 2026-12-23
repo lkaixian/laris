@@ -228,7 +228,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
 {_builds(m["version"], by) if m else ""}
-<p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="https://github.com/lkaixian/laris/issues">Tell us</a>.</p>"""
+<p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
     return shell("Download LARIS", body, css=CSS, path="/download")
 
 

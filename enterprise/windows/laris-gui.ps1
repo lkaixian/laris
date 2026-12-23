@@ -371,12 +371,13 @@ $Ui.BtnStop.Add_Click({ if (Ask-YesNo 'Stop LARIS? Nobody can use it until you p
 $Ui.BtnDoctor.Add_Click({ $Ui.HealthList.Children.Clear(); Show-Log $false; Start-Job2 'Health check' @('doctor') @{} { param($j) Show-Health $j; if ($Ui.HealthList.Children.Count) { Show-If $Ui.JobPanel $false } } })
 # our website, not this LARIS: the guides are wanted most when this one does not run
 $Ui.BtnGuides.Add_Click({ Start-Process 'https://laris.larmkx.com/#/support/enterprise' })
+$Ui.BtnReport.Add_Click({ Start-Process 'https://laris.larmkx.com/#/report?app=enterprise' })
 $Ui.BtnBundle.Add_Click({
     Show-Log $false
     Start-Job2 'Making files for support' @('doctor', '--bundle') @{} {
         param($j)
         $z = Get-ChildItem $Root -Filter 'laris-diagnostics-*.zip' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($z) { $Ui.JobText.Foreground = '#1B2B25'; $Ui.JobText.Text = "Send $($z.Name) and the log file beside it. No passwords, keys or customer data are in them."; Start-Process explorer.exe "/select,`"$($z.FullName)`"" }
+        if ($z) { $Ui.JobText.Foreground = '#1B2B25'; $Ui.JobText.Text = "Press Report a problem and add $($z.Name) and the log file beside it. No passwords, keys or customer data are in them."; Start-Process explorer.exe "/select,`"$($z.FullName)`"" }
     }
 })
 $Ui.BtnLogs.Add_Click({ Start-Action 'Recent log' @('logs', 'all') @{} $true })

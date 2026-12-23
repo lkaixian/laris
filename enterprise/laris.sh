@@ -207,7 +207,7 @@ cmd_doctor() {
     dc cp app:/tmp/laris-diagnostics.zip "$out.zip" 2>/dev/null || warn "could not copy the bundle out of the container"
     # recent log lines with addresses, emails and long tokens removed
     dc logs --no-color --tail 300 app 2>&1 | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+/<email>/g; s/[A-Za-z0-9_-]{32,}/<token>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g' > "$out-log.txt"
-    ok "Send these two files to support: $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
+    ok "Send these two files at https://laris.larmkx.com/#/report?app=enterprise : $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
   else
     dc exec -T app python scripts/doctor.py || bad=1
   fi

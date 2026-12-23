@@ -51,8 +51,8 @@ def laris(*a, env=None, version=None, good=True):
     return r.stdout
 
 
-def call(path, body, token=""):
-    q = urllib.request.Request(API + path, json.dumps(body).encode(), {"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})})
+def call(path, body=None, token="", method=None):
+    q = urllib.request.Request(API + path, None if body is None else json.dumps(body).encode(), method=method, headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})})
     with urllib.request.urlopen(q, timeout=60) as r:
         return json.load(r)
 
@@ -147,6 +147,11 @@ def main():
     must("the owner can sign in", tok)
     got = call("/api/license", {"key": licence}, tok)
     must("the Enterprise key is active", got["status"] == "active" and got["plan"] == "enterprise")
+    must("the shop builder is in this build", len(call("/api/shop", token=tok)["designs"]) >= 7)
+    look = {"font": "classic", "corners": "square", "products": "list", "header": "centre"}
+    call("/api/settings/shop-page", {"slug": "ci-shop", "show_logo": False, "colors": None, "blocks": [], "look": look, "tagline": "Signs since 1998"}, tok, "PUT")
+    call("/api/settings/shop", {"enabled": True}, tok, "PUT")
+    must("the public shop page shows what the owner made", "Signs since 1998" in json.dumps(call("/api/public/shop/ci-shop")))
     must("the business name arrived in its own alphabet", sql("select coalesce(display_name, name) from tenants") == shop)
     must("letters of other alphabets change case in the database", sql("select lower('\u00c9\u0416')") == "\u00e9\u0436")
     must("times are UTC, as on Linux", sql("show timezone") == "UTC")

@@ -36,6 +36,8 @@ With "Keep me signed in" ticked, the next start goes straight in. Only the sessi
 
 Run `LARIS-Setup.exe` (or any copy of the program with "setup" in its name): it installs for the current user only, without an administrator password, into `%LOCALAPPDATA%\Programs\LARIS`, with a Start menu shortcut and, if wanted, a desktop one. Uninstall from Windows Settings, Apps, or from Settings, this computer, Advanced inside the app. `laris-desktop.exe` still runs without installing.
 
+The setup looks at this computer first. With an older LARIS installed it offers **Update** (preferences, sign-in and shortcuts stay as they are); with the same version, Open, Install again or Uninstall; with a newer one it changes nothing. While LARIS is open it waits until it is closed. The new file is copied completely before it replaces the old one, so an update that is cut off leaves the old program working. `cargo test install_round_trip -- --ignored` runs all of that in a temporary folder.
+
 ## Linux
 
 Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-release, unpack it and run `./laris-desktop`. It runs on Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36 and anything newer (glibc 2.35 and OpenSSL 3); 2026.3.BETA itself was built too new and needs Ubuntu 26.04 or Fedora 44. The open and save dialogs come from the desktop (`xdg-desktop-portal`, part of GNOME, KDE and the others). Chinese is built in. To show Tamil customer names, install a Noto Tamil font (`fonts-noto-core`).

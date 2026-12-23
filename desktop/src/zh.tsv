@@ -4,12 +4,14 @@
 < All settings	< 全部设置
 < Back	< 返回
 A heading or paragraph is still empty.	有标题或段落还是空的。
+A newer LARIS is installed	已安装更新的 LARIS
 A newer version is available:	有新版本可用：
 A page that shows buyers who you are.	向买家介绍你是谁的页面。
 A simple online shop page.	一个简单的网店页面。
 A summary sent to you each morning.	每天早上发给你的摘要。
 A supplier cost has changed since pricing.	报价后供应商成本有变动。
 A weekly or monthly PDF summary.	每周或每月的 PDF 摘要。
+After the update	更新后
 AI activity	AI 活动
 AI assistant	AI 助手
 API keys	API 密钥
@@ -166,6 +168,7 @@ Change state	更改状态
 Change status	更改状态
 Channel	渠道
 Cheapest means the lowest total to your door. Prices are those on record; confirm with the supplier before ordering.	“最便宜”指送到你手上的总价最低。价格以记录为准，下单前请向供应商确认。
+Check	检查
 Check a bank statement	核对银行对账单
 Check failed	检查失败
 Check now	立即检查
@@ -175,6 +178,7 @@ Checked and working	已检查，运作正常
 Checked, it answered	已检查，有回应
 Checking...	检查中...
 Chinese and Tamil are on the web app; this app draws text with its own engine that cannot shape them yet.	泰米尔语目前只在网页版提供；本应用自带的文字引擎还不能正确排版泰米尔文。
+Choices	选项
 Choose branch	选择分店
 Choose picture...	选择图片...
 City	城市
@@ -338,6 +342,7 @@ Find a screen	查找画面
 Find anything	全局搜索
 Find it in the Start menu. To remove it later: Windows Settings, Apps.	可在开始菜单里找到。以后要移除：Windows 设置，应用。
 Finish signing in in your browser	请在浏览器中完成登录
+Finished	完成
 Fix now	立即修复
 Fixed	固定
 Follow-ups	跟进
@@ -385,9 +390,12 @@ If you did not just try to sign in, tap a different number, or choose No, in the
 Import a sent quote	导入已发送的报价
 In cost book	已在成本册
 Install	安装
+Install again	重新安装
 Install LARIS	安装 LARIS
 Install on this computer...	安装到这台电脑...
+Installed now	当前已安装
 Installed on this computer.	已安装在这台电脑。
+Installing LARIS	正在安装 LARIS
 Invitations	邀请
 Invite by email	用电邮邀请
 Invite someone to join.	邀请他人加入。
@@ -417,8 +425,14 @@ Key	按键
 Key in by hand	手动输入
 Keyboard	键盘
 Kilogram	千克
+LARIS goes into this folder:	LARIS 将安装到此文件夹：
 LARIS has been removed.	LARIS 已移除。
+LARIS is already installed	LARIS 已经安装
+LARIS is already on this computer. This setup brings the newer version.	这台电脑已有 LARIS，此安装程序会更新到新版本。
 LARIS is installed.	LARIS 已安装。
+LARIS is not on this computer yet.	这台电脑还没有 LARIS。
+LARIS is open. Save your work and close it, then continue here.	LARIS 正在运行。请保存工作并关闭它，然后在这里继续。
+LARIS is up to date	LARIS 已是最新版本
 LARIS may get a fee	LARIS 可能收取费用
 LARIS will be installed for you only. No administrator password is needed.	LARIS 只会为你本人安装，不需要管理员密码。
 Label	标签
@@ -512,6 +526,7 @@ New messages asking for a price	新的询价消息
 New order	新订单
 New password	新密码
 New role	新角色
+Next	下一步
 Next on	下次日期
 No	否
 No contract	无合同
@@ -641,6 +656,7 @@ Quotes not finished	未完成的报价
 Quotes stay valid (days)	报价有效期（天）
 Quotes to reprice	待重新报价
 Quotes waiting for the customer	等待客户回复的报价
+Removing LARIS	正在移除 LARIS
 RM per point	每积分 RM
 Raise invoice now	立即开发票
 Rating	评分
@@ -860,6 +876,7 @@ Terms printed on quotes	印在报价单上的条款
 Test it	测试
 Text	文字
 Text size, colours, sign-ins and updates on this computer	这台电脑上的文字大小、颜色、登录和更新
+That did not work	未能完成
 That file is not a JPEG or PNG picture, or it is over 15 MB.	该文件不是 JPEG 或 PNG 图片，或超过 15 MB。
 That server address is not valid.	该服务器地址无效。
 The banner must be smaller than 500 kB.	横幅必须小于 500 kB。
@@ -871,9 +888,13 @@ Their prices	对方的价格
 Their reference	对方的参考编号
 Things you buy often without a contract.	你经常购买但没有合同的东西。
 This computer	这台电脑
+This computer already has this version. If LARIS does not start, install it again.	这台电脑已经是此版本。如果 LARIS 无法启动，请重新安装。
 This is a test message.	这是一条测试消息。
 This program	本程序
 This removes LARIS from this computer. Your business data stays on the server.	这会从这台电脑移除 LARIS。你的业务数据仍保留在服务器上。
+This setup	此安装程序
+This setup is older, so there is nothing to do. To go back to the older version, uninstall LARIS first.	此安装程序较旧，无需操作。如要回到旧版本，请先卸载 LARIS。
+This takes a few seconds.	需要几秒钟。
 Those keys already copy, paste, undo, select all or zoom.	这些按键已用于复制、粘贴、撤销、全选或缩放。
 Those keys are already used by	这些按键已被占用：
 Thu	周四
@@ -912,9 +933,11 @@ Until	直到
 Unusual items	异常项目
 Update	更新
 Update available:	有可用更新：
+Update LARIS	更新 LARIS
 Update to current prices	更新为当前价格
 Updated	更新于
 Updates	更新
+Updating LARIS	正在更新 LARIS
 Upload Word file	上传 Word 文件
 Upload a document	上传文件
 Uploaded	已上传
@@ -994,6 +1017,7 @@ Your name, address, tax numbers and bank details.	你的名称、地址、税号
 Your own address	你自己的网址
 Your password and two-step sign-in.	你的密码和两步登录。
 Your plan and seats.	你的套餐和席位。
+Your preferences and shortcuts stay as they are. Your business data is on the server and is not touched.	你的偏好设置和快捷方式保持不变。业务数据在服务器上，不受影响。
 Your privacy officer under PDPA.	你在 PDPA 下的隐私官。
 Your quotes and where each one is. Click a row to open it.	你的报价及各自的进度。点一行即可打开。
 Your session ended, please sign in again.	会话已结束，请重新登录。

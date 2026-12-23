@@ -179,7 +179,8 @@ a.sup-row.flex { display: flex; }
 .sup-art ol { padding-left: 1.75rem; }
 .sup-art ol > li { padding-left: .5rem; margin-block: 0 .75rem; }
 .sup-art ol > li::marker { font-weight: 700; }
-.sup-art .bg-tint { border-color: transparent; border-radius: 14px; padding: 14px 16px; font-size: .9375rem; line-height: 1.5rem; }
+.sup-art .bg-tint { border-color: transparent; }
+.sup-art .help-note { border-radius: 14px; padding: 14px 16px; font-size: .9375rem; line-height: 1.5rem; }
 
 /* ---- Public site chrome (SiteChrome.tsx; mirrored in src/sitepage.py) ---- */
 .sc-head { position: sticky; top: 0; z-index: 40; padding: 12px 16px 0; }

@@ -20,6 +20,7 @@ const S = {
   ask: { en: 'Was something missing? Ask the owner or press Ctrl+K.', ms: 'Ada yang tertinggal? Tanya pemilik atau tekan Ctrl+K.', zh: '有遗漏吗？请询问负责人或按 Ctrl+K。', ta: 'ஏதேனும் விடுபட்டதா? உரிமையாளரிடம் கேளுங்கள் அல்லது Ctrl+K ஐ அழுத்தவும்.' },
   inEnglish: { en: 'This guide is in English.', ms: 'Panduan ini dalam bahasa Inggeris.', zh: '本指南为英文。', ta: 'இந்த வழிகாட்டி தற்போது ஆங்கிலத்தில் மட்டுமே உள்ளது.' },
   centre: { en: 'Desktop app, Android app, Enterprise and fixing problems: Support centre', ms: 'Aplikasi desktop, aplikasi Android, Enterprise dan membaiki masalah: Pusat sokongan', zh: '桌面版、安卓应用、Enterprise 与问题解决：支持中心', ta: 'டெஸ்க்டாப், Android, Enterprise, சிக்கல் தீர்வு: ஆதரவு மையம்' },
+  warn: { en: 'Warning', ms: 'Amaran', zh: '警告', ta: 'எச்சரிக்கை' },
   note: { en: 'Note', ms: 'Nota', zh: '备注', ta: 'குறிப்பு' },
   owner: { en: 'Owner', ms: 'Pemilik', zh: '负责人', ta: 'உரிமையாளர்' }, staff: { en: 'Staff', ms: 'Staf', zh: '员工', ta: 'ஊழியர்' },
 } satisfies Record<string, Text>
@@ -80,7 +81,7 @@ export function ArticleBody({ a, lang, base = '#/help', find = findArticle }: { 
       {a.body.map((b, i) => 'steps' in b
         ? <ol key={i} className="list-decimal space-y-2 pl-5">{b.steps.map((s, j) => <li key={j}>{t(s, lang)}</li>)}</ol>
         : 'note' in b
-          ? <p key={i} className="rounded-ui border border-line bg-tint p-3 text-sm"><strong>{t(S.note, lang)}: </strong>{t(b.note, lang)}</p>
+          ? <p key={i} className={`help-note rounded-ui border p-3 text-sm ${b.warn ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-tint'}`}><strong>{t(b.warn ? S.warn : S.note, lang)}: </strong>{t(b.note, lang)}</p>
           : <p key={i}>{t(b.p, lang)}</p>)}
       {rel.length > 0 && (
         <section aria-labelledby="rel">

@@ -27,7 +27,7 @@ test('a question in plain words finds the right guide first', () => {
   const asked: Record<string, string> = {
     'how do I invite staff': 'invite-your-team', 'forgot my password': 'sign-in-problems', 'how much does it cost': 'plans-and-limits', 'cancel subscription': 'plans-and-limits',
     'restore a backup': 'enterprise-backups', 'server down': 'cannot-reach-laris', 'email not coming': 'email-code-missing', 'how to install on linux': 'enterprise-linux',
-    'import from China': 'buy-overseas', 'telefon hilang': 'lost-phone', 'macam mana nak jemput staf': 'invite-your-team', '手机丢失了怎么办': 'lost-phone',
+    'import from China': 'buy-overseas', 'telefon hilang': 'lost-phone', 'macam mana nak jemput staf': 'invite-your-team', '手机丢失了怎么办': 'lost-phone', 'invoice': 'invoices-and-myinvois', 'how to send e-invoice to LHDN': 'invoices-and-myinvois', 'invois': 'invoices-and-myinvois', '电子发票': 'invoices-and-myinvois',
   }
   for (const [q, id] of Object.entries(asked)) assert.equal(first(q), id, q)
   assert.equal(searchGuides(EVERY, 'zzqx').length, 0)

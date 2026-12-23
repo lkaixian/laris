@@ -12,6 +12,7 @@ type L3 = [en: string, ms: string, zh: string]
 const T = ([en, ms, zh]: L3): Text => ({ en, ms, zh })
 const p = (...a: L3): Block => ({ p: T(a) })
 const note = (...a: L3): Block => ({ note: T(a) })
+const warn = (...a: L3): Block => ({ note: T(a), warn: true })
 const steps = (...s: L3[]): Block => ({ steps: s.map(T) })
 const art = (id: string, title: L3, summary: L3, body: Block[], related: string[], en: string, ms = '', zh = ''): Article => ({
   id, title: T(title), summary: T(summary), who: [], path: [], body, related, navKeys: [],
@@ -106,6 +107,13 @@ export const SUPPORT: Article[] = [
         ['Next time, press Sign in with Google on the website or in the desktop app.', 'Lain kali, tekan Sign in with Google di laman web atau aplikasi desktop.', '下次在网站或桌面版点击"使用 Google 登录"。']),
       note('A grey Google button means this LARIS server has not switched it on. Use your password. Two-step sign-in, if on, is still asked for.', 'Butang Google kelabu bermaksud pelayan LARIS ini belum menghidupkannya. Guna kata laluan. Log masuk dua langkah, jika dihidupkan, masih diminta.', 'Google 按钮呈灰色表示此 LARIS 服务器未启用该功能，请使用密码。若已开启两步登录，仍需验证。'),
     ], ['two-step-sign-in', 'sign-in-problems'], 'google|gmail|oauth|sso|grey button', 'google|butang kelabu', 'google|谷歌|灰色按钮'),
+
+  // ---- invoices: one warning only. Write the steps when MyInvois is officially on (src/api/einvoice.py, needs MYINVOIS_CLIENT_ID on the server).
+  art('invoices-and-myinvois', ['Invoices and e-Invoice (LHDN MyInvois)', 'Invois dan e-Invois (MyInvois LHDN)', '发票与电子发票（LHDN MyInvois）'],
+    ['Sending e-invoices to LHDN is not officially available in LARIS yet.', 'Penghantaran e-invois ke LHDN belum tersedia secara rasmi dalam LARIS.', 'LARIS 尚未正式支持向 LHDN 发送电子发票。'], [
+      warn('LARIS does not officially support LHDN MyInvois yet. There are no steps or problem guides for it here until it does. Do not rely on LARIS to file an e-invoice with LHDN.', 'LARIS belum menyokong MyInvois LHDN secara rasmi. Langkah dan panduan masalah belum ada di sini sehingga ia disokong. Jangan bergantung pada LARIS untuk memfailkan e-invois dengan LHDN.', 'LARIS 尚未正式支持 LHDN MyInvois。在正式支持之前，这里没有相关步骤或问题指南。请勿依赖 LARIS 向 LHDN 提交电子发票。'),
+      p('An invoice you issue from an order in LARIS is an ordinary invoice for your customer. It is not an e-invoice validated by LHDN. If you must send e-invoices now, use LHDN\'s own MyInvois portal or ask your tax agent.', 'Invois yang anda keluarkan daripada pesanan dalam LARIS ialah invois biasa untuk pelanggan anda. Ia bukan e-invois yang disahkan oleh LHDN. Jika anda perlu menghantar e-invois sekarang, guna portal MyInvois LHDN atau tanya ejen cukai anda.', '您在 LARIS 中从订单开出的发票是给客户的普通发票，不是经 LHDN 验证的电子发票。如果现在必须提交电子发票，请使用 LHDN 的 MyInvois 门户或咨询您的税务代理。'),
+    ], ['jobs-board', 'report-a-problem'], 'invoice|e-invoice|einvoice|myinvois|lhdn|tax invoice|consolidated|tin', 'invois|e-invois|cukai|lhdn', '发票|电子发票|税务|lhdn'),
 
   // ---- plans
   art('plans-and-limits', ['Plans, seats and monthly limits', 'Pelan, tempat dan had bulanan', '套餐、席位与每月限额'],
@@ -377,7 +385,7 @@ export const TOPICS: Topic[] = [
     'sign-in-problems account-and-password two-step-sign-in lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
-    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board online-shop'),
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board invoices-and-myinvois online-shop'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
     'ask-suppliers-and-catalog stale-costs buy-overseas'),

@@ -6,7 +6,7 @@ import type { Text } from '../i18n'
   `path` uses the real English labels from NAV (Shell.tsx). `navKeys` puts a "?" next to that sidebar item
   (the first article listed for a key wins). No em dash characters anywhere.
 */
-export type Block = { p: Text } | { steps: Text[] } | { note: Text }
+export type Block = { p: Text } | { steps: Text[] } | { note: Text; warn?: true }
 export interface Article {
   id: string; title: Text; summary: Text; who: ('owner' | 'staff')[]; path: string[]
   body: Block[]; related: string[]; keywords: { en: string[]; ms: string[]; zh: string[]; ta: string[] }; navKeys: string[]

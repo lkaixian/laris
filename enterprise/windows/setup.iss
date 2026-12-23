@@ -104,6 +104,12 @@ begin
   end;
 end;
 
+// With every page switched off Setup still stops at one and waits for a click. The double click was the decision, so press the button for the person.
+procedure CurPageChanged(Page: Integer);
+begin
+  if (Page = wpWelcome) or (Page = wpReady) then PostMessage(WizardForm.NextButton.Handle, $BD11 { CN_COMMAND, clicked }, 0, 0);
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step = ssPostInstall then SaveStringToFile(ExpandConstant('{app}\versions\{#Version}\unpacked'), '{#Version}', False);

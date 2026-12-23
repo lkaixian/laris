@@ -123,7 +123,7 @@ def main():
     licence = lic.sign(private, "owner@ci.example.test", "enterprise", 10, 30, "CI")
 
     # ---- the one file
-    subprocess.run([EXE], timeout=600)  # as with a double click
+    subprocess.run([EXE, f"/LOG={FX / 'setup.log'}"], timeout=180)  # as with a double click
     must("a double click unpacks LARIS and opens its window", until(window, 60))
     must("the window closes", close_window())
     must("nothing runs before setup", not ready() and not (HOME / ".env").exists())
@@ -278,6 +278,10 @@ def main():
 try:
     main()
 except BaseException:
+    shot = "Add-Type -A System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('screen.png')"
+    subprocess.run(["powershell", "-NoProfile", "-Command", shot])
+    if (FX / "setup.log").exists():
+        print("======== setup.log\n" + (FX / "setup.log").read_text(encoding="utf-8", errors="replace")[-3000:])
     for f in sorted((HOME / "logs").glob("*.log")):
         print(f"======== {f.name}\n" + f.read_text(encoding="utf-8", errors="replace")[-5000:])
     raise

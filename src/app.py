@@ -359,7 +359,7 @@ def download_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")
     if not (hit(f"dl-notify:{ip}", 5, 3600) and hit("dl-notify", 200, 86400)):
         return again("Too many tries. Wait an hour, then try again.", 429)
     if hit(f"dl-notify-to:{to}", 2, 86400) and (url := download_notify.subscribe(to)):
-        tasks.add_task(app.state.svc.mail, to, *mailer.mac_confirm_mail(url), category="download")
+        tasks.add_task(request.app.state.svc.mail, to, *mailer.mac_confirm_mail(url), category="download")
     return RedirectResponse("/download?os=mac&sent=1", status_code=303)
 
 

@@ -1,0 +1,75 @@
+import { useFetch, Async, PageHeader } from './ui'
+import { Icon } from './icons'
+import { locale, t, useLang } from './i18n'
+import type { Text } from './i18n'
+
+// #/storage (owner only): is the database well, how much this business uses and what the plan includes (src/api/storage.py). Nothing stops working when it is full.
+type Part = 'files' | 'chats' | 'records' | 'history'
+interface Data { rows: number; parts: Record<Part, number>; used: number; limit: number | null; plan: string | null; measured_at: number; answer_ms: number; backup: { level: 'ok' | 'warn' | 'bad'; message: string } | null }
+const S = {
+  title: { en: 'Database and storage', ms: 'Pangkalan data dan storan', zh: '数据库与存储', ta: 'தரவுத்தளமும் சேமிப்பகமும்' },
+  desc: { en: 'Whether your database is working, and how much of your plan\'s storage you use.', ms: 'Sama ada pangkalan data anda berfungsi, dan berapa banyak storan pelan yang anda guna.', zh: '数据库是否正常，以及您已使用多少套餐存储空间。', ta: 'உங்கள் தரவுத்தளம் இயங்குகிறதா, திட்டத்தின் சேமிப்பகத்தில் எவ்வளவு பயன்படுத்துகிறீர்கள்.' },
+  used: { en: 'Storage used', ms: 'Storan digunakan', zh: '已用存储', ta: 'பயன்படுத்திய சேமிப்பகம்' },
+  of: { en: '{0} of {1}', ms: '{0} daripada {1}', zh: '{0} / {1}', ta: '{1} இல் {0}' },
+  left: { en: '{0} left', ms: 'Baki {0}', zh: '剩余 {0}', ta: '{0} மீதம்' },
+  over: { en: 'You are over what your plan includes. Everything still works. Move to a bigger plan, or delete what you do not need.', ms: 'Anda melebihi had pelan. Semuanya masih berfungsi. Tukar ke pelan lebih besar, atau padam yang tidak diperlukan.', zh: '您已超出套餐包含的空间。一切功能仍可使用。请升级套餐，或删除不需要的内容。', ta: 'திட்ட அளவை மீறிவிட்டீர்கள். அனைத்தும் தொடர்ந்து இயங்கும். பெரிய திட்டத்திற்கு மாறவும், அல்லது தேவையற்றதை நீக்கவும்.' },
+  none: { en: 'No storage limit applies to this business.', ms: 'Tiada had storan untuk perniagaan ini.', zh: '此企业没有存储限制。', ta: 'இந்த வணிகத்திற்குச் சேமிப்பக வரம்பு இல்லை.' },
+  plans: { en: 'See plans', ms: 'Lihat pelan', zh: '查看套餐', ta: 'திட்டங்களைப் பார்' },
+  what: { en: 'What takes the space', ms: 'Apa yang mengambil ruang', zh: '空间用在哪里', ta: 'இடத்தை எடுப்பது எது' },
+  files: { en: 'Photos and files', ms: 'Foto dan fail', zh: '照片和文件', ta: 'படங்களும் கோப்புகளும்' },
+  records: { en: 'Quotes, orders, customers and other records', ms: 'Sebut harga, pesanan, pelanggan dan rekod lain', zh: '报价、订单、客户和其他记录', ta: 'மேற்கோள்கள், ஆர்டர்கள், வாடிக்கையாளர்கள், பிற பதிவுகள்' },
+  chats: { en: 'Customer messages', ms: 'Mesej pelanggan', zh: '客户消息', ta: 'வாடிக்கையாளர் செய்திகள்' },
+  history: { en: 'Activity log', ms: 'Log aktiviti', zh: '活动日志', ta: 'செயல்பாட்டுப் பதிவு' },
+  health: { en: 'Database', ms: 'Pangkalan data', zh: '数据库', ta: 'தரவுத்தளம்' },
+  ok: { en: 'Working. It answered in {0} ms.', ms: 'Berfungsi. Ia menjawab dalam {0} ms.', zh: '正常，响应时间 {0} 毫秒。', ta: 'இயங்குகிறது. {0} ms இல் பதிலளித்தது.' },
+  rows: { en: '{0} records belong to your business.', ms: '{0} rekod milik perniagaan anda.', zh: '您的企业共有 {0} 条记录。', ta: '{0} பதிவுகள் உங்கள் வணிகத்தைச் சேர்ந்தவை.' },
+  backup: { en: 'Backups', ms: 'Sandaran', zh: '备份', ta: 'காப்புப்பிரதிகள்' },
+  noBackup: { en: 'This server does not report its backups here.', ms: 'Pelayan ini tidak melaporkan sandarannya di sini.', zh: '此服务器未在这里报告备份情况。', ta: 'இந்தச் சர்வர் காப்புப்பிரதிகளை இங்கே தெரிவிக்கவில்லை.' },
+  who: { en: 'Who can open your data', ms: 'Siapa boleh membuka data anda', zh: '谁可以打开您的数据', ta: 'உங்கள் தரவை யார் திறக்க முடியும்' },
+  who1: { en: 'Other businesses cannot. The database itself refuses to show one business the rows of another.', ms: 'Perniagaan lain tidak boleh. Pangkalan data sendiri menolak untuk menunjukkan rekod satu perniagaan kepada yang lain.', zh: '其他企业不能。数据库本身会拒绝向一家企业显示另一家的记录。', ta: 'பிற வணிகங்களால் முடியாது. ஒரு வணிகத்தின் பதிவுகளை மற்றொன்றுக்குக் காட்டத் தரவுத்தளமே மறுக்கும்.' },
+  who2: { en: 'The people who run the server can, because LARIS has to read your records to price quotes, answer customers and make documents.', ms: 'Orang yang mengendalikan pelayan boleh, kerana LARIS perlu membaca rekod anda untuk menetapkan harga, menjawab pelanggan dan membuat dokumen.', zh: '运行服务器的人员可以，因为 LARIS 需要读取您的记录来定价、回复客户和生成文件。', ta: 'சர்வரை இயக்குபவர்களால் முடியும், ஏனெனில் விலையிட, வாடிக்கையாளர்களுக்குப் பதிலளிக்க, ஆவணங்கள் உருவாக்க LARIS உங்கள் பதிவுகளைப் படிக்க வேண்டும்.' },
+  who3: { en: 'To be the only one who holds it, run LARIS Enterprise on your own computer.', ms: 'Untuk menjadi satu-satunya yang memegangnya, jalankan LARIS Enterprise pada komputer anda sendiri.', zh: '如果只想由您自己保管，请在自己的电脑上运行 LARIS Enterprise。', ta: 'நீங்கள் மட்டுமே வைத்திருக்க, உங்கள் சொந்தக் கணினியில் LARIS Enterprise ஐ இயக்கவும்.' },
+  ent: { en: 'How that works', ms: 'Cara ia berfungsi', zh: '了解方式', ta: 'அது எப்படி இயங்குகிறது' },
+  at: { en: 'Measured at {0}. Measured again after 5 minutes at the earliest.', ms: 'Diukur pada {0}. Diukur semula selepas 5 minit paling awal.', zh: '测量时间 {0}，最早 5 分钟后重新测量。', ta: '{0} அன்று அளவிடப்பட்டது. குறைந்தது 5 நிமிடங்களுக்குப் பிறகு மீண்டும் அளவிடப்படும்.' },
+} satisfies Record<string, Text>
+const PARTS: Part[] = ['files', 'records', 'chats', 'history']
+
+/** 1024 based, as the plans are. */
+export const size = (n: number) => { const f = (x: number, d: number) => x.toLocaleString(locale(), { maximumFractionDigits: d }); return n < 1024 ** 2 ? `${f(n / 1024, 0)} KB` : n < 1024 ** 3 ? `${f(n / 1024 ** 2, 1)} MB` : `${f(n / 1024 ** 3, 2)} GB` }
+
+export function StorageView() {
+  useLang()
+  const s = useFetch<Data>('/storage'), d = s.data
+  return (
+    <>
+      <PageHeader title={t(S.title)} description={t(S.desc)} />
+      <Async s={s} empty={false} rows={4}>
+        {d && <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <section className="card grid gap-4" aria-labelledby="sto-used">
+            <h2 id="sto-used" className="text-md font-semibold">{t(S.used)}</h2>
+            <p className="text-3xl font-bold tabular-nums">{d.limit === null ? size(d.used) : t(S.of).replace('{0}', size(d.used)).replace('{1}', size(d.limit))}</p>
+            {d.limit === null ? <p className="text-muted">{t(S.none)}</p> : <>
+              <progress className="h-3 w-full accent-(--accent)" value={Math.min(d.used, d.limit)} max={d.limit} aria-labelledby="sto-used" />
+              {d.used > d.limit ? <p role="alert" className="text-warn">{t(S.over)}</p> : <p>{t(S.left).replace('{0}', size(d.limit - d.used))}</p>}
+              <p><a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(S.plans)}</a></p></>}
+            <h3 className="font-semibold">{t(S.what)}</h3>
+            <dl>{PARTS.map(k => <div key={k} className="flex justify-between gap-6 border-t border-hairline py-2.5"><dt>{t(S[k])}</dt><dd className="shrink-0 font-semibold tabular-nums">{size(d.parts[k])}</dd></div>)}</dl>
+            <p className="text-sm text-muted">{t(S.at).replace('{0}', new Date(d.measured_at * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}</p>
+          </section>
+          <div className="grid gap-5">
+            <section className="card grid gap-3" aria-labelledby="sto-db">
+              <h2 id="sto-db" className="text-md font-semibold">{t(S.health)}</h2>
+              <p className="flex gap-2.5"><Icon name="check" className="mt-0.5 size-5 shrink-0" /><span>{t(S.ok).replace('{0}', String(d.answer_ms))} {t(S.rows).replace('{0}', d.rows.toLocaleString(locale()))}</span></p>
+              <h3 className="font-semibold">{t(S.backup)}</h3>
+              <p className="flex gap-2.5">{d.backup && <Icon name={d.backup.level === 'ok' ? 'check' : 'warn'} className="mt-0.5 size-5 shrink-0" />}<span>{d.backup?.message ?? t(S.noBackup)}</span></p>
+            </section>
+            <section className="card grid gap-3" aria-labelledby="sto-who">
+              <h2 id="sto-who" className="text-md font-semibold">{t(S.who)}</h2>
+              <p>{t(S.who1)}</p><p>{t(S.who2)}</p><p>{t(S.who3)} <a className="link" href="#/enterprise">{t(S.ent)}</a></p>
+            </section>
+          </div>
+        </div>}
+      </Async>
+    </>
+  )
+}

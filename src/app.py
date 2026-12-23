@@ -40,6 +40,7 @@ from .api import reports as reports_routes
 from .api import deposits as deposits_routes
 from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
+from .api import storage as storage_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
 from .api import insights as insights_routes
@@ -104,6 +105,7 @@ app.include_router(reports_routes.r)
 app.include_router(deposits_routes.r)
 app.include_router(receivables_routes.r)
 app.include_router(payment_qr_routes.r)
+app.include_router(storage_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(insights_routes.r)

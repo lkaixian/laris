@@ -54,6 +54,7 @@ const D = {
   'nav.online-shop': { en: 'Online shop', ms: 'Kedai dalam talian', zh: '网上店面', ta: 'இணைய அங்காடி' },
   'nav.api-access': { en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தள இணைப்பு' },
   'nav.ai-settings': { en: 'AI settings', ms: 'Tetapan AI', zh: 'AI 设置', ta: 'AI அமைப்புகள்' },
+  'nav.storage': { en: 'Database and storage', ms: 'Pangkalan data dan storan', zh: '数据库与存储', ta: 'தரவுத்தளமும் சேமிப்பகமும்' },
   'nav.status': { en: 'System status', ms: 'Status sistem', zh: '系统状态', ta: 'அமைப்பு நிலை' },
   'nav.licence': { en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' },
   'nav.issuer': { en: 'Issue licences', ms: 'Keluarkan lesen', zh: '签发许可证', ta: 'உரிமங்களை வழங்கு' },

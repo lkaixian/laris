@@ -91,6 +91,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Advanced', items: [
     { key: 'activity', label: 'Activity log', icon: 'activity' },
+    { key: 'storage', label: 'Database and storage', icon: 'inbox' },
     { key: 'status', label: 'System status', icon: 'warn' },
     { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
     { key: 'api-access', label: 'Connect to external platforms', icon: 'plug' },

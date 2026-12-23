@@ -384,6 +384,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   if (p.startsWith('/invites')) { const r = mockInvites(method, p, owner, body); if (r !== undefined) return r }
   if (/^\/(signup|password\/(forgot|reset))/.test(p)) { const r = mockPublic(method, p, body); if (r !== undefined) return r }
   if (p.startsWith('/license')) { const r = mockLicense(method, p, owner, body); if (r !== undefined) return r }
+  if (p === '/storage' && method === 'GET') { const parts = { files: 61_400_000, records: 9_800_000, chats: 2_100_000, history: 5_300_000 }; return { rows: 18_240, parts, used: 78_600_000, limit: 3 * 1024 ** 3, plan: 'standard', measured_at: Date.now() / 1000, answer_ms: 1.2, backup: { level: 'warn', message: 'Backups stay on this machine only.' } } as never }
   if (method !== 'GET' && licBlocked() && !p.startsWith('/me')) throw new ApiError(402, 'license_required', 'Your licence is missing or expired, so changes are not allowed.')
   if (method === 'GET' && p === '/system/health') {  // ?health=ok|info|warn|critical|fail (default warn)
     need()

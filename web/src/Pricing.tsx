@@ -50,25 +50,27 @@ const AI_MONTH = { starter: [800, 30], standard: [3000, 150], pro: [10000, 500] 
 const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p} 次照片识别` } }
 
 // Keep in step with PLANS['free'] in src/license.py.
+const room = (n: string): Text => ({ en: `${n} of storage for your records and photos`, ms: `${n} storan untuk rekod dan foto anda`, zh: `${n} 存储空间，用于记录和照片`, ta: `பதிவுகளுக்கும் படங்களுக்கும் ${n} சேமிப்பகம்` })  // storage_mb in src/license.py
 export const FREE_PTS: Text[] = [
   { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
   { en: '100 AI messages and 5 photo reads a month', ms: '100 mesej AI dan 5 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 5 次照片识别' },
+  room('100 MB'),
   { en: 'Quoting from chat with rules pricing', ms: 'Sebut harga dari sembang dengan harga ikut peraturan', zh: '聊天报价与规则定价' },
   { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
 ]
 
 export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
-  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'),
+  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'), room('1 GB'),
     { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
     { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
     { en: 'Quote tracker and follow-ups', ms: 'Penjejak sebut harga dan tindakan susulan', zh: '报价追踪与跟进' },
     { en: 'PDF, XLSX and CSV export', ms: 'Eksport PDF, XLSX dan CSV', zh: '导出 PDF、XLSX、CSV' }] },
-  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: [aiLine('standard'),
+  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: [aiLine('standard'), room('3 GB'),
     { en: 'Roles and permissions per staff member', ms: 'Peranan dan kebenaran bagi setiap staf', zh: '按员工设定角色与权限' },
     { en: 'Activity log with CSV and PDF download', ms: 'Log aktiviti dengan muat turun CSV dan PDF', zh: '活动记录，可下载 CSV 与 PDF' },
     { en: 'Job board from accepted quotes', ms: 'Papan kerja daripada sebut harga diterima', zh: '由已接受报价生成工作看板' },
     { en: 'Catalog photos and price list import', ms: 'Foto katalog dan import senarai harga', zh: '目录照片与价目表导入' }] },
-  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [aiLine('pro'),
+  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [aiLine('pro'), room('5 GB'),
     { en: 'Suppliers: directory, price comparison, contracts', ms: 'Pembekal: direktori, perbandingan harga, kontrak', zh: '供应商：名录、比价、合同' },
     { en: 'API access for your own systems', ms: 'Akses API untuk sistem anda sendiri', zh: '为您自己的系统开放 API' },
     { en: 'Ask LARIS assistant', ms: 'Pembantu Tanya LARIS', zh: '问 LARIS 助手' },

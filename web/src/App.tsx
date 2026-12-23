@@ -93,6 +93,7 @@ const PermitsCard = lazyNamed(() => import('./Permits'), 'PermitsCard')
 const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
 const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
+const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
 const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
 const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
@@ -588,6 +589,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
+  storage: { render: () => <StorageView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
   start: { render: () => <FindPlan onDone={() => {}} /> },
   issuer: { render: () => <IssuerView /> },

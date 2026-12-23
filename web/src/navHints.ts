@@ -35,6 +35,7 @@ export const NAV_HINTS: Record<string, Text> = {
   'api-access': h('Keys that let your other systems read your selling prices.', 'Kunci untuk sistem anda yang lain membaca harga jualan.', '让您的其他系统读取售价的密钥。', 'உங்கள் பிற அமைப்புகள் விற்பனை விலையைப் படிக்க விசைகள்.'),
   'ai-settings': h('Choose what the AI may read and see its activity.', 'Pilih apa yang AI boleh baca dan lihat aktivitinya.', '选择 AI 可读取的内容并查看其活动。', 'AI எதைப் படிக்கலாம் என்பதைத் தேர்ந்தெடுத்து செயல்பாட்டைப் பாருங்கள்.'),
   status: h('Is everything connected and working?', 'Adakah semuanya bersambung dan berfungsi?', '所有服务是否已连接并正常运行？', 'எல்லாம் இணைந்து வேலை செய்கிறதா?'),
+  storage: h('How much space you use and what your plan includes.', 'Berapa ruang anda guna dan had pelan anda.', '已用空间和套餐包含的空间。', 'பயன்படுத்திய இடமும் திட்ட அளவும்.'),
   licence: h('Your plan, seats and expiry.', 'Pelan, tempat duduk dan tarikh tamat anda.', '您的套餐、席位和到期日。', 'உங்கள் திட்டம், இருக்கைகள், காலாவதி.'),
   issuer: h('Issue licence keys (platform admin only).', 'Keluarkan kunci lesen (pentadbir platform sahaja).', '签发许可证密钥（仅平台管理员）。', 'உரிமச் சாவிகளை வழங்குங்கள் (தளநிர்வாகி மட்டும்).'),
 }

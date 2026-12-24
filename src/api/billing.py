@@ -41,8 +41,9 @@ def _owner(c, tid) -> str | None:
 
 
 def available(c, tid) -> bool:
-    conf = _conf()
-    return bool(conf and lic.configured() and (not conf["sandbox"] or _owner(c, tid) == os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()))
+    conf = _conf()  # a custom licence is arranged with the LARIS team: paying for a plan here would replace it
+    return bool(conf and lic.configured() and (not conf["sandbox"] or _owner(c, tid) == os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower())
+                and lic.status(c, tid)["plan"] != "custom")
 
 
 def _now(c) -> datetime:

@@ -41,7 +41,8 @@ def _spend(request: Request, kind: str) -> None:
     if withdrawn or p["expires_at"] <= time.time():
         raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
     throttle(f"cloud:{p['lid']}", 30, 60, "Too many requests. Slow down.")
-    cap = lic.PLANS.get(p["plan"], {}).get("ai_month" if kind == "ai" else "photos_month", 0)
+    cap = (lic.limits(p) or {}).get("ai_month" if kind == "ai" else "photos_month", 0)
+    cap = 10**9 if cap is None else cap  # a custom key without a limit
     with db.tx(tenant=db.ALL_TENANTS) as c:
         got = cap and c.execute("""insert into cloud_usage(license_id, month, kind, calls) values (%s, date_trunc('month', now())::date, %s, 1)
                                    on conflict (license_id, month, kind) do update set calls = cloud_usage.calls + 1 where cloud_usage.calls < %s

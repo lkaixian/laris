@@ -46,7 +46,7 @@ def test_everyone_but_the_admin_gets_404(env, on, admin):
 
 def test_public_key_from_the_page(env, admin, monkeypatch):
     e = env
-    assert e.c.get(f"{A}/config", headers=admin).json() == {"public_key": None, "source": None, "enforced": False}
+    assert e.c.get(f"{A}/config", headers=admin).json().items() >= {"public_key": None, "source": None, "enforced": False}.items()
     assert e.c.post(f"{A}/public-key", json={"public_key": "nope"}, headers=admin).status_code == 422
     assert e.c.post(f"{A}/public-key", json={"public_key": base64.b64encode(b"short").decode()}, headers=admin).json()["error"]["code"] == "bad_key"
     r = e.c.post(f"{A}/public-key", json={"public_key": PUB}, headers=admin)
@@ -185,6 +185,61 @@ def test_an_enterprise_key_is_sent_for_their_own_server_and_can_be_withdrawn(env
     assert e.c.post(f"{A}/issue", json={"request_id": q["id"], "token": tok}, headers=e.O).json()["emailed"]
     to, text = mails[-1]
     assert to == MAIL and PUB in text and tok in text and "your own server" in text  # their setup asks for both keys
-    assert row()["status"] == "none" and row()["sent_plan"] == "enterprise"  # not used on this website, and still in sight
+    assert status(e)["offer"] is None and row()["status"] == "none" and row()["sent_plan"] == {"name": "Enterprise", "own_server": True}  # not used on this website, and still in sight
     assert e.c.post(f"{base}/{row()['id']}/revoke", json={"reason": "refunded"}, headers=e.O).status_code == 200
     assert row()["sent_plan"] is None and activate(e, tok).status_code >= 400
+
+
+CUSTOM = {"name": "Kedai Khas", "color": "teal", "ai_month": 0, "photos_month": None, "quotes_month": 1, "storage_mb": 2048, "off": ["jobs", "stock"], "own_server": False}
+
+
+def test_a_custom_licence_has_its_own_name_limits_and_parts_and_no_end(env, on, monkeypatch):
+    e, base = env, "/api/license/admin/licences"
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", MAIL)
+    verified_owner(e)
+    mine = next(x for x in e.c.get(base, headers=e.O).json() if x["email"] == MAIL)
+    q = e.c.post(f"{base}/{mine['id']}/request", json={"plan": "custom", "seats": 40}, headers=e.O).json()
+    assert q["id"] not in [x["id"] for x in e.c.get(f"{A}/requests", headers=e.O).json()]  # half made: nothing to issue from the list of requests
+    tok = lic.sign(KEY, MAIL, "custom", 40, 0, "Shop", expires_at=lic.MAX_TS, custom=CUSTOM)
+    assert e.c.post(f"{A}/issue", json={"request_id": q["id"], "token": token(plan="pro", seats=25)}, headers=e.O).status_code == 422  # not what was opened
+    assert e.c.post(f"{A}/issue", json={"request_id": q["id"], "token": tok}, headers=e.O).status_code == 200
+    assert status(e)["offer"]["name"] == "Kedai Khas" and status(e)["offer"]["expires_at"] is None
+    assert e.c.post("/api/license/accept-offer", headers=e.O).status_code == 200
+    s = status(e)
+    assert (s["status"], s["plan"], s["seats"], s["expires_at"], s["days_left"]) == ("active", "custom", 40, None, None)
+    me = e.c.get("/api/me", headers=e.O).json()
+    assert me["plan_badge"] == {"name": "Kedai Khas", "color": "teal"} and {"jobs", "stock"} <= set(me["hidden_screens"])
+    r = e.c.post("/api/jobs", json={}, headers=e.O)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "feature_locked"
+    f = e.c.put("/api/settings/features", json={"off": []}, headers=e.O).json()  # the owner cannot switch it back on
+    assert f["locked"] == ["jobs", "stock"] and "jobs" in e.c.get("/api/me", headers=e.O).json()["hidden_screens"]
+    from src import ai_quota, db
+    with db.tx(tenant=db.ALL_TENANTS) as c:
+        u = ai_quota.usage(c, mine["id"])
+        assert u["ai"]["limit"] == 0 and u["photos"]["limit"] is None and u["plan"] == "Kedai Khas"
+        with pytest.raises(Exception, match="does not include"):
+            ai_quota.check(c, mine["id"], "ai")
+        ai_quota.check(c, mine["id"], "photos")
+        assert lic.quote_usage(c, mine["id"])["limit"] == 1
+
+
+@pytest.mark.parametrize("bad", [{"name": ""}, {"name": "x" * 41}, {"color": "#fff"}, {"ai_month": -1}, {"off": "jobs"}, {"extra": 1}, {"own_server": 1}])
+def test_a_custom_part_out_of_shape_is_refused(on, bad):
+    assert lic.inspect(lic.sign(KEY, MAIL, "custom", 1, 9, custom={**CUSTOM, **bad}))[1] == "fields"
+    assert lic.inspect(lic.sign(KEY, MAIL, "custom", 1, 9))[1] == "fields" and lic.inspect(lic.sign(KEY, MAIL, "pro", 1, 9, custom=CUSTOM))[1] == "fields"
+
+
+def test_the_plan_badge_and_its_look(env, on, admin):
+    e = env
+    badge = lambda: e.c.get("/api/me", headers=e.O).json().get("plan_badge")  # noqa: E731
+    assert badge() is None
+    for plan, want in (("starter", ("Lite", "gray")), ("standard", ("Standard", "yellow")), ("pro", ("Pro", "red")), ("enterprise", ("Enterprise", "purple"))):
+        assert activate(e, token(plan=plan)).status_code == 200 and tuple(badge().values()) == want
+    url = f"{A}/badges"
+    assert e.c.put(url, json={"pro": {"color": "blue"}}, headers=e.O).status_code == 404  # only the operator
+    assert e.c.put(url, json={"pro": {"color": "#f00"}}, headers=admin).status_code == 422 and e.c.put(url, json={"x": {"color": "red"}}, headers=admin).status_code == 422
+    assert e.c.put(url, json={"enterprise": {"color": "blue", "name": "Big"}, "pro": {"color": "none"}}, headers=admin).status_code == 200
+    assert badge() == {"name": "Big", "color": "blue"}
+    lic.invalidate()  # and it is kept
+    assert badge() == {"name": "Big", "color": "blue"} and e.c.get(f"{A}/config", headers=admin).json()["badges"]["pro"] == {"color": "none", "name": "Pro"}
+    assert activate(e, token(plan="pro")).status_code == 200 and badge() is None

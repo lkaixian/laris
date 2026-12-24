@@ -136,13 +136,16 @@ Web issuer page (docs/licensing.md "Issuing from the web page"). `/api/license/a
 
 | Endpoint | Notes |
 |---|---|
-| `GET /api/license/admin/config` | `{public_key: string\|null, source: "environment"\|"dashboard"\|null, enforced}` |
+| `GET /api/license/admin/config` | `{public_key: string\|null, source: "environment"\|"dashboard"\|null, enforced, features: [key], badges: {plan: {color, name}}}` |
+| `PUT /api/license/admin/badges` | `{plan: {color, name?}}` for `free, starter, standard, pro, enterprise`: the badge beside the account name, for everyone on this server. Colours: `COLORS` in `src/license.py`; `none` = no badge. 200 `{ok}`; 422 for an unknown plan or colour |
 | `POST /api/license/admin/public-key` | `{public_key (base64 raw Ed25519), confirm?: false}`. 200 = config. 409 `key_from_environment`; 422 `bad_key`; 409 `would_invalidate` with `error.licences: n` when stored licences would stop verifying and `confirm` is false. Audited with a 12-hex fingerprint |
 | `GET /api/license/admin/requests` | newest first: `[{id, org, email, plan, seats, note?, requested_at, status: "pending"\|"issued", offer_expires_at: iso\|null}]` |
 | `POST /api/license/admin/issue` | `{request_id, token}`. Token verified as at activation, email == the request's, seats and plan not above the request: else 422 `invalid_license` / `token_mismatch`; 404 `request_not_found`. 200 `{ok, emailed}` |
 | `POST /api/license/accept-offer` | owner. Activates the issued token through the same checks as `POST /api/license`; 404 `no_offer` |
 
-`GET /api/license` also returns `offer: {plan, seats, expires_at} \| null` (owners only; never the token).
+`GET /api/me` says `plan_badge: {name, color}` when there is one to show, and counts the parts a custom licence leaves out in `hidden_screens`; `GET /api/settings/features` lists them in `locked`, and a change there is 403 `feature_locked`.
+
+`GET /api/license` says `custom` (the block below, or null) and `expires_at: null` for a licence without an end date. It also returns `offer: {plan, name, seats, expires_at} \| null` (owners only; never the token).
 
 Enforcement (only while enforced and status is `missing`, `expired`, `invalid` or `clock_unverified`): every write through the signed-in API returns `402 {error:{code:"license_required", message}}`, outbound sends and follow-ups included. Reads and `/webhooks/*` (inbound capture) keep working. Writes that stay open: login, logout, signup, password forgot / reset / change, `/api/me/sessions*`, `/api/license*`. `POST /api/users` and reactivating a user return `409 seat_limit` once the licensed seats are all in use.
 

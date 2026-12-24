@@ -73,7 +73,7 @@ impl App {
                         ui.horizontal(|ui| {
                             for (code, name) in i18n::LANGUAGES {
                                 if ui.selectable_label(i18n::code() == code, name).clicked() && i18n::code() != code {
-                                    i18n::set_code(code);
+                                    i18n::choose(code);
                                     save = true;
                                 }
                             }

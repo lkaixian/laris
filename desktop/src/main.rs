@@ -662,6 +662,7 @@ fn save_file(action_path: &str, reply: Reply) -> String {
 
 impl Session {
     fn new(ctx: &egui::Context, client: Client, me: Value) -> Self {
+        i18n::from_account(me["language"].as_str());
         let page = Page::open(ctx, &client, screen("home"));
         Session {
             saving_photo: Load::default(),
@@ -1733,7 +1734,7 @@ impl App {
             Cmd::Theme(th) => theme::set(ctx, th),
             Cmd::Zoom(0) => ctx.set_zoom_factor(1.0),
             Cmd::Zoom(d) => ctx.set_zoom_factor((ctx.zoom_factor() + 0.1 * f32::from(d)).clamp(0.6, 2.0)),
-            Cmd::Language => i18n::set_code(i18n::next_code()),
+            Cmd::Language => i18n::choose(i18n::next_code()),
             Cmd::SignOut => {
                 self.sign_out("");
                 return;
@@ -2238,7 +2239,7 @@ impl App {
                     ui.add_space(95.0);
                     for (code, name) in i18n::LANGUAGES {
                         if ui.selectable_label(i18n::code() == code, name).clicked() {
-                            i18n::set_code(code);
+                            i18n::choose(code);
                         }
                     }
                 });
@@ -2260,6 +2261,13 @@ impl eframe::App for App {
             save_prefs(ui.ctx(), &self.server, self.sidebar);
         }
         self.poll_restore(ui.ctx());
+        if !self.sessions.is_empty() && i18n::take_chosen() {
+            for c in self.sessions.iter().map(|s| s.client.clone()) {
+                std::thread::spawn(move || {
+                    let _ = c.call("PUT", "/api/me/language", Body::Json(json!({ "language": i18n::code() }))); // an older server has no place for it
+                });
+            }
+        }
         if let Some(i) = self.sessions.iter().position(|s| s.client.expired.load(Ordering::Relaxed)) {
             let ended = t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula."));
             self.sign_out_at(i, ended);

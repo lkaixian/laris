@@ -1,6 +1,7 @@
 """Login, logout, password change and (owner) user management."""
 import secrets
 import time
+from typing import Literal
 from uuid import UUID
 
 import psycopg
@@ -98,6 +99,16 @@ def logout(request: Request):
         with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
             c.execute("delete from sessions where token_sha256 = %s", (auth.token_hash(got[7:]),))
     return {"ok": True}
+
+
+class Language(BaseModel, extra="forbid"):
+    language: Literal["en", "ms", "zh", "ta"]
+
+
+@r.put("/me/language")
+def set_language(body: Language, ctx: Ctx = Depends(write_ctx)):
+    ctx.conn.execute("update users set language=%s where id=%s", (body.language, ctx.user_id))
+    return reply(ctx, {"language": body.language})
 
 
 class NewPassword(BaseModel, extra="forbid"):

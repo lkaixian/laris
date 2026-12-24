@@ -19,7 +19,7 @@ import { StatusView, HealthBanner } from './Status'
 import { FeaturesCard } from './Features'
 import { FindPlan } from './FindPlan'
 import { AddressFields, BankFields } from './AddressBank'
-import { LANGS, setLang, useLang, t } from './i18n'
+import { LANGS, langChosen, setLang, showLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
 import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
@@ -144,7 +144,7 @@ const S = {
   thinnest: { en: 'Thinnest margin:', ms: 'Margin paling nipis:', zh: '利润率最低：', ta: 'மிகக் குறைந்த மார்ஜின்:' },
   na: { en: 'n/a', ms: 'tiada', zh: '无', ta: 'இல்லை' },
   language: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
-  langNote: { en: 'Applies to menus and the main work screens on this device. Each person picks their own.', ms: 'Terpakai pada menu dan skrin kerja utama pada peranti ini. Setiap orang memilih bahasa sendiri.', zh: '适用于此设备上的菜单和主要工作页面。每个人各自选择。', ta: 'இந்தச் சாதனத்தில் மெனுக்களுக்கும் முக்கிய வேலைத் திரைகளுக்கும் பொருந்தும். ஒவ்வொருவரும் தங்களுக்கானதைத் தேர்ந்தெடுக்கிறார்கள்.' },
+  langNote: { en: 'Yours only. It follows you to the desktop app and to LARIS on your phone.', ms: 'Untuk anda sahaja. Ia mengikut anda ke aplikasi desktop dan LARIS pada telefon anda.', zh: '仅对您生效，并会同步到桌面应用和手机上的 LARIS。', ta: 'உங்களுக்கு மட்டும். டெஸ்க்டாப் செயலியிலும் உங்கள் தொலைபேசியின் LARIS இலும் இதுவே தொடரும்.' },
   appearance: { en: 'Appearance', ms: 'Penampilan', zh: '外观', ta: 'தோற்றம்' },
   theme: { en: 'Theme', ms: 'Tema', zh: '主题', ta: 'தீம்' },
   light: { en: 'Light', ms: 'Cerah', zh: '浅色', ta: 'ஒளி' },
@@ -714,6 +714,16 @@ function AppShell() {
   const route0 = (page || 'home').split('?')[0]  // '#/invite?token=...' is route 'invite'
   const route = route0 === 'alerts' && arg === 'followups' ? 'followups' : route0 === 'help' ? 'support' : route0  // old links: #/alerts/followups, #/help/<guide>
   useEffect(() => applyBrand(me?.org), [me?.org])
+  // The language belongs to the person, not to this browser: theirs opens here, and one they press here goes to their account (the desktop app and phone read it).
+  const kept = useRef<string>(undefined)
+  useEffect(() => {
+    if (!me) { kept.current = undefined; return }
+    if (kept.current === undefined) {
+      kept.current = me.language ?? ''
+      if (me.language && !langChosen()) { showLang(me.language); return }
+    }
+    if (langChosen() && lang !== kept.current) { kept.current = lang; void api('PUT', '/me/language', { language: lang }).catch(() => undefined) }  // not saved: it still holds on this device
+  }, [me, lang])
   // Branding saved on the Settings page: re-read /me without blanking the page.
   useEffect(() => {
     const h = () => resolveMe(role).then(setMe, () => undefined)

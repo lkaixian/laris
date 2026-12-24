@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'keys.dart';
@@ -75,6 +76,10 @@ class _BoardState extends State<Board> with WidgetsBindingObserver {
       final me = await widget.api.get('/api/me', token);
       final d = await widget.api.get('/api/dashboard', token);
       if (!mounted || _token != token) return;
+      if (me['language'] is String && me['language'] != accountLanguage) {
+        accountLanguage = me['language'] as String;
+        unawaited(SharedPreferences.getInstance().then((p) => p.setString('language', accountLanguage)));
+      }
       setState(() { _who = '${me['name'] ?? ''}'; _d = d; _problem = ''; });
       widget.onBusiness('${(me['org'] as Map?)?['name'] ?? 'LARIS'}');
     } on ApiError catch (e) {

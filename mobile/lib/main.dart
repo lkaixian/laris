@@ -12,8 +12,11 @@ import 'board.dart';
 import 'keys.dart';
 import 'start.dart';
 
-/// English or Malay, by the phone's language.
-String tr(String en, String ms) => ui.PlatformDispatcher.instance.locale.languageCode == 'ms' ? ms : en;
+/// The language kept with the person's account (they pick it on the website or the desktop app); empty until they have signed in here.
+String accountLanguage = '';
+
+/// English or Malay, by the account's language, else the phone's.
+String tr(String en, String ms) => (accountLanguage.isEmpty ? ui.PlatformDispatcher.instance.locale.languageCode : accountLanguage) == 'ms' ? ms : en;
 
 const defaultServer = String.fromEnvironment('LARIS_SERVER', defaultValue: 'https://laris.larmkx.com');
 /// True when this build has the Firebase project's google-services.json.
@@ -34,6 +37,7 @@ void main() async {
     if (p.model.isNotEmpty) Api.agent = 'LARIS-Android (${p.model})';
   } on PlatformException catch (_) {} // only a label
   final prefs = await SharedPreferences.getInstance();
+  accountLanguage = prefs.getString('language') ?? '';
   runApp(LarisApp(prefs));
 }
 
@@ -120,7 +124,8 @@ class _RootState extends State<Root> {
 
   Future<void> _unpair() async {
     await PhoneKeys.reset();
-    for (final k in ['server', 'device', 'signs_in', 'pending']) { await _p.remove(k); }
+    accountLanguage = '';
+    for (final k in ['server', 'device', 'signs_in', 'pending', 'language']) { await _p.remove(k); }
     if (mounted) setState(() {});
   }
 

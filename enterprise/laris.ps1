@@ -646,7 +646,7 @@ try {
         'uninstall' { Invoke-Uninstall }
         'version' { Get-LarisVersion }
         'help' { Show-Help }
-        default { Show-Help; $script:Exit = 2 }
+        default { Write-Host "ERROR: There is no command `"$Command`". $Tool help lists them all." -ForegroundColor Red; $script:Exit = 2 }
     }
 } catch {
     $m = "$($_.Exception.Message)"

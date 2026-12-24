@@ -36,7 +36,7 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 
 **Uninstall** in Windows Settings, Apps, Installed apps. It asks whether to keep the data. Settings and backups are never deleted by it.
 
-**With commands**, for scripts: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help`. The names are those of the Linux tool below. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
+**With commands**, for scripts: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help`. The names are those of the Linux tool below; `help <command>` says more about one, and `logs app --follow` shows the log live. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
 
 ## Windows with Docker
 

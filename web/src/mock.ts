@@ -275,7 +275,7 @@ const lic = { status: flag === 'expiring' ? 'expiring' : flag === 'expired' ? 'e
 if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(-9), days_left: 9 })
 if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(3), days_left: -3 })
 const licBlocked = () => !!flag && !['active', 'expiring'].includes(lic.status)
-const PLANS = [{ key: 'starter', name: 'Starter', seats: 3, price: 'Contact us' }, { key: 'standard', name: 'Standard', seats: 10, price: 'Contact us' }, { key: 'pro', name: 'Pro', seats: 25, price: 'Contact us' }]
+const PLANS = [{ key: 'starter', name: 'Starter', seats: 3, price: 'RM 59 / month' }, { key: 'standard', name: 'Standard', seats: 10, price: 'RM 189 / month' }, { key: 'pro', name: 'Pro', seats: 25, price: 'RM 499 / month' }]
 const NEUTRAL = 'If this email can be used, we sent a 6-digit code'
 const devCode = () => (flag === 'nodev' ? {} : { dev_code: '123456' })
 function mockPublic(method: string, p: string, body: any): unknown {

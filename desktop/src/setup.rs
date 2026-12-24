@@ -1,10 +1,13 @@
 //! Install and uninstall for the current Windows user, no administrator rights: the program file, Start menu and
-//! desktop shortcuts, and the entry in Settings > Apps. A file named like `LARIS-Setup.exe` opens as the installer.
+//! desktop shortcuts, and the entry in Settings > Apps. `LARIS-Setup.exe` is this code built with the finished program packed inside
+//! (build.rs); a plain copy of the program with "setup" in its name installs itself.
 use crate::api::{ApiError, Load};
-use crate::i18n::t;
+use crate::i18n::{t, L};
 use crate::style;
 use eframe::egui;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 const EXE: &str = "laris-desktop.exe";
 
@@ -94,22 +97,91 @@ fn reg_value(key: &str, name: &str, kind: &str, data: &str) -> Result<(), String
     run(c)
 }
 
-pub fn install(p: &Places, from: &Path, desktop: bool) -> Result<(), String> {
-    std::fs::create_dir_all(&p.dir).map_err(|e| e.to_string())?;
+/// What the installer has done so far, shown while it works: each step with the place it touches.
+#[derive(Default)]
+pub struct Steps {
+    rows: Vec<(L, String)>,
+    /// how much of the program is written: (so far, all)
+    bytes: Option<(u64, u64)>,
+}
+
+/// Where install and uninstall report to; the window is redrawn after every line.
+#[derive(Clone, Default)]
+pub struct Say(Arc<Mutex<Steps>>, Option<egui::Context>);
+
+impl Say {
+    fn change(&self, f: impl FnOnce(&mut Steps)) {
+        f(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()));
+        if let Some(ctx) = &self.1 {
+            ctx.request_repaint();
+        }
+    }
+
+    fn step(&self, what: L, place: &Path) {
+        self.change(|s| {
+            s.bytes = None;
+            s.rows.push((what, place.display().to_string()));
+        });
+    }
+}
+
+/// The program to put in place: the one packed inside the setup file, or this very file, and its size.
+#[cfg(payload)]
+fn program(_: &Path) -> std::io::Result<(impl Read, u64)> {
+    const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app.gz"));
+    let size = u32::from_le_bytes(APP[APP.len() - 4..].try_into().unwrap()); // gzip ends with it
+    Ok((flate2::read::GzDecoder::new(APP), size.into())) // it also checks what comes out against the checksum inside
+}
+#[cfg(not(payload))]
+fn program(from: &Path) -> std::io::Result<(impl Read, u64)> {
+    let f = std::fs::File::open(from)?;
+    let size = f.metadata()?.len();
+    Ok((f, size))
+}
+
+fn unpack(from: &Path, to: &Path, say: &Say) -> std::io::Result<()> {
+    let (mut from, all) = program(from)?;
+    let (mut to, mut buf, mut done) = (std::fs::File::create(to)?, vec![0; 256 * 1024], 0);
+    loop {
+        let n = from.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        to.write_all(&buf[..n])?;
+        done += n as u64;
+        say.change(|s| s.bytes = Some((done, all)));
+    }
+    if done != all {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
+    to.sync_all()
+}
+
+pub fn install(p: &Places, from: &Path, desktop: bool, say: &Say) -> Result<(), String> {
+    if !p.dir.is_dir() {
+        say.step(("Making the folder", "Membuat folder"), &p.dir);
+        std::fs::create_dir_all(&p.dir).map_err(|e| e.to_string())?;
+    }
     let exe = p.exe();
     if from != exe {
         // a full copy first, then one rename: an update that is cut off leaves the old program working
         let new = p.dir.join("laris-desktop.new");
-        let put = std::fs::copy(from, &new).and_then(|_| std::fs::rename(&new, &exe));
-        if put.is_err() {
+        let undo = |why: L, e: std::io::Error| {
             let _ = std::fs::remove_file(&new);
-        }
-        put.map_err(|e| format!("{} ({e})", t(("Close LARIS if it is open, then try again.", "Tutup LARIS jika terbuka, kemudian cuba lagi."))))?;
+            format!("{} ({e})", t(why))
+        };
+        say.step(if cfg!(payload) { ("Unpacking LARIS", "Membuka fail LARIS") } else { ("Copying LARIS", "Menyalin LARIS") }, &new);
+        unpack(from, &new, say).map_err(|e| undo(("The program could not be written. Is the disk full?", "Program tidak dapat ditulis. Adakah cakera penuh?"), e))?;
+        say.step(if exe.exists() { ("Replacing the old version", "Menggantikan versi lama") } else { ("Moving it into place", "Memindahkannya ke tempatnya") }, &exe);
+        std::fs::rename(&new, &exe).map_err(|e| undo(("Close LARIS if it is open, then try again.", "Tutup LARIS jika terbuka, kemudian cuba lagi."), e))?;
     }
-    shortcut(&p.start_menu.join("LARIS.lnk"), &exe)?;
-    if desktop {
-        shortcut(&p.desktop.join("LARIS.lnk"), &exe)?;
+    let links = [(("Adding LARIS to the Start menu", "Menambah LARIS pada menu Mula"), &p.start_menu), (("Adding a shortcut to the desktop", "Menambah pintasan pada desktop"), &p.desktop)];
+    for (what, folder) in links.into_iter().take(1 + usize::from(desktop)) {
+        let link = folder.join("LARIS.lnk");
+        say.step(what, &link);
+        shortcut(&link, &exe)?;
     }
+    say.step(("Adding LARIS to the list of installed apps", "Menambah LARIS pada senarai apl yang dipasang"), Path::new(t(("Windows Settings, Apps", "Tetapan Windows, Apl"))));
     let path = exe.display().to_string();
     for (name, data) in [
         ("DisplayName", "LARIS desktop".to_string()),
@@ -126,29 +198,34 @@ pub fn install(p: &Places, from: &Path, desktop: bool) -> Result<(), String> {
 }
 
 /// Removes the shortcuts, the Apps entry, optionally the preferences, and the program file.
-pub fn uninstall(p: &Places, prefs: Option<&Path>) -> Result<(), String> {
-    for link in [p.start_menu.join("LARIS.lnk"), p.desktop.join("LARIS.lnk")] {
+pub fn uninstall(p: &Places, prefs: Option<&Path>, say: &Say) -> Result<(), String> {
+    for link in [p.start_menu.join("LARIS.lnk"), p.desktop.join("LARIS.lnk")].iter().filter(|l| l.exists()) {
+        say.step(("Deleting the shortcut", "Memadam pintasan"), link);
         let _ = std::fs::remove_file(link);
     }
+    say.step(("Taking LARIS off the list of installed apps", "Membuang LARIS daripada senarai apl yang dipasang"), Path::new(t(("Windows Settings, Apps", "Tetapan Windows, Apl"))));
     let mut c = quiet("reg");
     c.args(["delete", &p.key, "/f"]);
     let _ = run(c);
     if let Some(f) = prefs {
+        say.step(("Deleting your preferences", "Memadam keutamaan anda"), f);
         let _ = std::fs::remove_file(f);
         let _ = f.parent().map(std::fs::remove_dir);
     }
     let exe = p.exe();
     if std::fs::remove_file(&exe).is_err() && exe.exists() {
-        // a running program cannot delete itself: a hidden command does it a moment after we close.
+        // a running program cannot delete itself: a hidden command tries every second, for up to an hour, until this window is closed.
         // Only the program file and then the folder if it is empty; nothing else is touched.
+        say.step(("The program file is deleted when you close this window", "Fail program dipadam apabila anda menutup tetingkap ini"), &exe);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             let mut c = quiet("cmd");
-            c.raw_arg("/c ping -n 3 127.0.0.1 >nul & del /f /q \"%LARIS_EXE%\" & rmdir \"%LARIS_DIR%\"").env("LARIS_EXE", &exe).env("LARIS_DIR", &p.dir).current_dir(std::env::temp_dir());
+            c.raw_arg("/c for /l %i in (1,1,3600) do (del /f /q \"%LARIS_EXE%\" & if exist \"%LARIS_EXE%\" (ping -n 2 127.0.0.1 >nul) else (rmdir \"%LARIS_DIR%\" & exit))").env("LARIS_EXE", &exe).env("LARIS_DIR", &p.dir).current_dir(std::env::temp_dir());
             c.spawn().map_err(|e| e.to_string())?;
         }
     } else {
+        say.step(("Deleting the program", "Memadam program"), &exe);
         let _ = std::fs::remove_dir(&p.dir);
     }
     Ok(())
@@ -216,6 +293,7 @@ pub struct Wizard {
     open: bool,
     looked: std::time::Instant,
     work: Load<()>,
+    pub say: Say,
 }
 
 impl Wizard {
@@ -229,21 +307,23 @@ impl Wizard {
         let open = places.as_ref().is_some_and(in_use);
         // an update keeps the shortcuts as the person left them
         let desktop = found == Found::Nothing || places.as_ref().is_some_and(|p| p.desktop.join("LARIS.lnk").exists());
-        Wizard { mode, places, found, page: Page::Check, desktop, keep_prefs: true, open, looked: std::time::Instant::now(), work: Load::default() }
+        Wizard { mode, places, found, page: Page::Check, desktop, keep_prefs: true, open, looked: std::time::Instant::now(), work: Load::default(), say: Say::default() }
     }
 
     fn start(&mut self, ctx: &egui::Context) {
         let Some(p) = self.places.clone() else { return };
         let (mode, desktop, keep) = (self.mode, self.desktop, self.keep_prefs);
         self.page = Page::Work;
+        self.say = Say(Default::default(), Some(ctx.clone()));
+        let say = self.say.clone();
         self.work = Load::start(ctx, move || {
             let r = if mode == Mode::Install {
-                std::env::current_exe().map_err(|e| e.to_string()).and_then(|me| install(&p, &me, desktop))
+                std::env::current_exe().map_err(|e| e.to_string()).and_then(|me| install(&p, &me, desktop, &say))
             } else {
                 // a kept sign-in never outlives the program
                 crate::remember::clear();
                 let prefs = crate::prefs_file();
-                uninstall(&p, prefs.as_deref().filter(|_| !keep))
+                uninstall(&p, prefs.as_deref().filter(|_| !keep), &say)
             };
             r.map_err(|e| ApiError::local(&e))
         });
@@ -366,27 +446,53 @@ impl Wizard {
                 Some(Err(e)) => {
                     title(ui, t(("That did not work", "Tidak berjaya")));
                     ui.colored_label(ui.visuals().error_fg_color, &e.message);
+                    ui.add_space(12.0);
+                    self.done_so_far(ui, false);
                 }
                 _ => {
                     title(ui, if !installing { t(("Removing LARIS", "Membuang LARIS")) } else if self.updating() { t(("Updating LARIS", "Mengemas kini LARIS")) } else { t(("Installing LARIS", "Memasang LARIS")) });
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(t(("This takes a few seconds.", "Ini mengambil beberapa saat.")));
-                    });
+                    self.done_so_far(ui, false);
                 }
             },
             Page::Done => {
                 title(ui, if !installing { t(("LARIS has been removed.", "LARIS telah dibuang.")) } else if self.updating() { t(("LARIS is up to date", "LARIS telah dikemas kini")) } else { t(("LARIS is installed.", "LARIS telah dipasang.")) });
                 if installing {
-                    row(ui, t(("Installed now", "Dipasang sekarang")), crate::VERSION);
-                    ui.add_space(10.0);
                     ui.label(t(("Find it in the Start menu. To remove it later: Windows Settings, Apps.", "Cari di menu Mula. Untuk buang kemudian: Tetapan Windows, Apl.")));
                 }
+                ui.add_space(12.0);
+                self.done_so_far(ui, true);
             }
         }
         if self.waiting() {
             ui.add_space(14.0);
             ui.colored_label(style::shade(style::ORANGE), t(("LARIS is open. Save your work and close it, then continue here.", "LARIS sedang terbuka. Simpan kerja anda dan tutupnya, kemudian teruskan di sini.")));
+        }
+    }
+
+    /// Every step with the file it touched. The last one is still going, unless all is finished or it failed.
+    fn done_so_far(&self, ui: &mut egui::Ui, all: bool) {
+        let steps = self.say.0.lock().unwrap_or_else(|e| e.into_inner());
+        let failed = matches!(self.work.val, Some(Err(_)));
+        for (i, (what, place)) in steps.rows.iter().enumerate() {
+            let last = !all && i + 1 == steps.rows.len();
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::hover());
+                match (last, failed) {
+                    (true, true) => style::draw(ui.painter(), rect, style::Icon::Cross, ui.visuals().error_fg_color),
+                    (true, false) => egui::Spinner::new().size(16.0).paint_at(ui, rect),
+                    _ => style::draw(ui.painter(), rect, style::Icon::Check, style::accent()),
+                }
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.label(t(*what));
+                    if let Some((done, size)) = steps.bytes.filter(|_| last) {
+                        let mb = |n: u64| n as f64 / 1_048_576.0;
+                        ui.add(egui::ProgressBar::new((done as f64 / size.max(1) as f64) as f32).desired_height(8.0).fill(style::accent()));
+                        ui.label(egui::RichText::new(format!("{:.1} / {:.1} MB", mb(done), mb(size))).font(style::regular(12.0)).weak());
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(place).font(style::regular(12.0)).weak()).truncate());
+                });
+            });
         }
     }
 
@@ -460,6 +566,9 @@ impl Wizard {
                     if main(ui, true, t(("Try again", "Cuba lagi"))) {
                         self.start(&ctx);
                     }
+                    if ui.button(t(("Report a problem", "Lapor masalah"))).clicked() {
+                        crate::open(&ctx, crate::feedback_url());
+                    }
                     if ui.button(t(("Close", "Tutup"))).clicked() {
                         close();
                     }
@@ -486,7 +595,7 @@ impl Wizard {
 
 /// Opens the installer window instead of the app.
 pub fn open(mode: Mode) -> eframe::Result {
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([720.0, 440.0]).with_resizable(false).with_title("LARIS setup");
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([720.0, 550.0]).with_resizable(false).with_title("LARIS setup");
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icon-setup.png")) {
         viewport = viewport.with_icon(icon); // grey, so it is not taken for LARIS itself
     }
@@ -506,8 +615,43 @@ pub fn open(mode: Mode) -> eframe::Result {
 }
 
 #[cfg(test)]
+impl Wizard {
+    /// The window as it looks part-way through an update, for pictures.
+    pub fn midway(mut self, how: &str) -> Wizard {
+        let p = self.places.clone().unwrap();
+        let exe = p.exe();
+        self.say.step(("Unpacking LARIS", "Membuka fail LARIS"), &p.dir.join("laris-desktop.new"));
+        self.say.change(|s| s.bytes = Some((9_000_000, 14_389_248)));
+        self.page = Page::Work;
+        if how != "work" {
+            self.say.step(("Replacing the old version", "Menggantikan versi lama"), &exe);
+        }
+        if how == "failed" {
+            self.work = Load::done(Err(ApiError::local("Close LARIS if it is open, then try again. (Access is denied. (os error 5))")));
+        } else if how == "done" {
+            for (what, folder) in [(("Adding LARIS to the Start menu", "Menambah LARIS pada menu Mula"), &p.start_menu), (("Adding a shortcut to the desktop", "Menambah pintasan pada desktop"), &p.desktop)] {
+                self.say.step(what, &folder.join("LARIS.lnk"));
+            }
+            self.say.step(("Adding LARIS to the list of installed apps", "Menambah LARIS pada senarai apl yang dipasang"), Path::new("Windows Settings, Apps"));
+            self.page = Page::Done;
+        }
+        self
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unpacking_writes_the_whole_program_and_counts_it() {
+        let (from, to, say) = (std::env::current_exe().unwrap(), std::env::temp_dir().join(format!("laris-unpack-{}", std::process::id())), Say::default());
+        unpack(&from, &to, &say).unwrap();
+        let size = std::fs::metadata(&to).unwrap().len();
+        std::fs::remove_file(&to).unwrap();
+        assert!(size > 1_000_000 && say.0.lock().unwrap().bytes == Some((size, size)));
+        assert_eq!(size, program(&from).unwrap().1);
+    }
 
     #[test]
     fn what_a_start_is_for() {
@@ -549,7 +693,11 @@ mod tests {
         std::fs::create_dir_all(&p.desktop).unwrap();
         let from = std::env::current_exe().unwrap();
         assert_eq!(found(&p), Found::Nothing);
-        install(&p, &from, true).unwrap();
+        let say = Say::default();
+        let done = |s: &Say| s.0.lock().unwrap().rows.iter().map(|r| r.0 .0).collect::<Vec<_>>();
+        install(&p, &from, true, &say).unwrap();
+        assert_eq!(done(&say).len(), 6);
+        assert_eq!((done(&say)[0], done(&say)[2]), ("Making the folder", "Moving it into place"));
         assert_eq!(found(&p), Found::Same);
         reg_value(&p.key, "DisplayVersion", "REG_SZ", "0.2.1").unwrap();
         assert_eq!(found(&p), Found::Older("0.2.1".into()));
@@ -559,14 +707,29 @@ mod tests {
         // while the program runs it is seen as open, and the old file stays whole
         let mut running = std::process::Command::new(p.exe()).args(["--ignored", "--exact", "setup::tests::sleeps"]).spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(700));
-        assert!(in_use(&p) && install(&p, &from, true).is_err() && p.exe().is_file() && !p.dir.join("laris-desktop.new").exists());
+        assert!(in_use(&p) && install(&p, &from, true, &say).is_err() && p.exe().is_file() && !p.dir.join("laris-desktop.new").exists());
         running.wait().unwrap();
-        install(&p, &from, true).unwrap();
+        let say = Say::default();
+        install(&p, &from, true, &say).unwrap();
+        assert_eq!(done(&say)[1], "Replacing the old version");
         assert_eq!(found(&p), Found::Same);
         assert!(p.exe().is_file() && p.start_menu.join("LARIS.lnk").is_file() && p.desktop.join("LARIS.lnk").is_file());
         let has_key = || quiet("reg").args(["query", &p.key, "/v", "UninstallString"]).output().unwrap().status.success();
         assert!(has_key());
-        uninstall(&p, None).unwrap();
+        // the uninstaller runs from the installed file: it goes when that program closes, also if that takes longer than a moment
+        let mut running = std::process::Command::new(p.exe()).args(["--ignored", "--exact", "setup::tests::sleeps"]).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let say = Say::default();
+        uninstall(&p, None, &say).unwrap();
+        assert_eq!(done(&say).len(), 4);
+        assert!(p.exe().exists());
+        running.wait().unwrap();
+        for _ in 0..50 {
+            if !p.dir.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         assert!(!p.exe().exists() && !p.dir.exists() && !p.start_menu.join("LARIS.lnk").exists() && !has_key());
         let _ = std::fs::remove_dir_all(root);
     }

@@ -1322,3 +1322,18 @@ Keep up to 5 payment QR codes, from any bank or e-wallet	最多保存 5 个收�
 Upload your bank's own DuitNow QR and LARIS puts the order's amount in	上传银行提供的 DuitNow QR，LARIS 会填入订单金额
 Connect your own Billplz account to take deposits. This has not been tried with a real Billplz account yet	连接你自己的 Billplz 账户来收取订金。此功能尚未用真实的 Billplz 账户试过
 Report a problem opens our own help desk, no GitHub account needed	“报告问题”会打开我们自己的服务台，无需 GitHub 账户
+Making the folder	正在创建文件夹
+Unpacking LARIS	正在解压 LARIS
+Copying LARIS	正在复制 LARIS
+Replacing the old version	正在替换旧版本
+Moving it into place	正在移到安装位置
+Adding LARIS to the Start menu	正在将 LARIS 添加到开始菜单
+Adding a shortcut to the desktop	正在添加桌面快捷方式
+Adding LARIS to the list of installed apps	正在将 LARIS 添加到已安装应用列表
+Windows Settings, Apps	Windows 设置，应用
+Deleting the shortcut	正在删除快捷方式
+Taking LARIS off the list of installed apps	正在从已安装应用列表中移除 LARIS
+Deleting your preferences	正在删除您的偏好设置
+Deleting the program	正在删除程序
+The program file is deleted when you close this window	关闭此窗口后，程序文件将被删除
+The program could not be written. Is the disk full?	无法写入程序。磁盘空间是否已满？

@@ -1875,6 +1875,7 @@ version = "2026.3.2-beta"
 dependencies = [
  "eframe",
  "egui_kittest",
+ "flate2",
  "image",
  "rfd",
  "serde_json",

@@ -398,6 +398,11 @@ impl<T: Send + 'static> Load<T> {
         Load { rx: Some(rx), val: None }
     }
 
+    #[cfg(test)]
+    pub fn done(val: Result<T, ApiError>) -> Self {
+        Load { rx: None, val: Some(val) }
+    }
+
     /// True once, when the answer arrives.
     pub fn poll(&mut self) -> bool {
         let Some(rx) = &self.rx else { return false };

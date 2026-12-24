@@ -36,8 +36,13 @@ jobs:
           Copy-Item target/x86_64-pc-windows-msvc/release/laris-desktop.exe dist/
           Copy-Item README.md dist/
           Compress-Archive -Path dist/* -DestinationPath dist/laris-desktop-windows-x86_64.zip
-          # the same program: a file with "setup" in its name opens as the installer
-          Copy-Item dist/laris-desktop.exe dist/LARIS-Setup.exe
+      - name: The setup file, with that program packed inside (desktop/build.rs)
+        shell: pwsh
+        run: |
+          $env:LARIS_PAYLOAD = "$PWD/dist/laris-desktop.exe"
+          cargo build --locked --release --target x86_64-pc-windows-msvc
+          Copy-Item target/x86_64-pc-windows-msvc/release/laris-desktop.exe dist/LARIS-Setup.exe
+          Get-ChildItem dist | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: laris-desktop-windows-x86_64

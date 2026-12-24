@@ -45,6 +45,9 @@ fn main() -> eframe::Result {
     if let Some(mode) = setup::mode(&name, &std::env::args().skip(1).collect::<Vec<_>>()) {
         return setup::open(mode);
     }
+    if cfg!(payload) {
+        return setup::open(setup::Mode::Install); // the setup file, whatever somebody renamed it to
+    }
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 700.0]).with_min_inner_size([900.0, 560.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")) {
         viewport = viewport.with_icon(icon);
@@ -2834,15 +2837,22 @@ mod tests {
             ("installer-same", Mode::Install, Found::Same),
             ("installer-newer", Mode::Install, Found::Newer("2027.1".into())),
             ("installer-remove", Mode::Uninstall, Found::Same),
+            ("installer-work", Mode::Install, Found::Older("0.2.1".into())),
+            ("installer-failed", Mode::Install, Found::Older("0.2.1".into())),
+            ("installer-done", Mode::Install, Found::Older("0.2.1".into())),
         ] {
             let mut start = Some(found);
             let mut wizard: Option<Wizard> = None;
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(720.0, 440.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(720.0, 550.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
                 let ctx = ui.ctx().clone();
                 let w = wizard.get_or_insert_with(|| {
                     add_system_fonts(&ctx);
                     theme::set(&ctx, theme::Theme::Light);
-                    Wizard::with(mode, Places::real(), start.take().unwrap())
+                    let w = Wizard::with(mode, Places::real(), start.take().unwrap());
+                    match name.split_once('-').map(|n| n.1) {
+                        Some(how @ ("work" | "failed" | "done")) => w.midway(how),
+                        _ => w,
+                    }
                 });
                 eframe::App::ui(w, ui, &mut eframe::Frame::_new_kittest());
             });

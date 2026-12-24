@@ -3,7 +3,7 @@ import { ApiError, api } from './api'
 import { deviceLabel } from './Team'
 import { useProof } from './TwoFactor'
 import { useToast } from './Toast'
-import { PageHeader, msg } from './ui'
+import { PageHeader, msg, useFetch } from './ui'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -17,6 +17,8 @@ const S = {
   done: { en: 'Connected. Going back to the app.', ms: 'Disambungkan. Kembali ke aplikasi.', zh: '已连接，正在返回应用。', ta: 'இணைக்கப்பட்டது. செயலிக்குத் திரும்புகிறது.' },
   back: { en: 'Open the LARIS app', ms: 'Buka aplikasi LARIS', zh: '打开 LARIS 应用', ta: 'LARIS செயலியைத் திற' },
   soon: { en: 'If the app did not open, press the button. It works for two minutes.', ms: 'Jika aplikasi tidak terbuka, tekan butang ini. Ia berfungsi selama dua minit.', zh: '如果应用没有打开，请点击按钮。两分钟内有效。', ta: 'செயலி திறக்கவில்லை என்றால் பொத்தானை அழுத்தவும். இது இரண்டு நிமிடங்கள் செயல்படும்.' },
+  ask: { en: 'Your sign-ins do not ask this phone yet. To have it approve them, open Account, Approve sign-ins on your phone, and press Switch on.', ms: 'Log masuk anda belum meminta kelulusan telefon ini. Untuk itu, buka Akaun, Luluskan log masuk pada telefon anda, dan tekan Hidupkan.', zh: '您的登录目前还不会询问此手机。如需由它批准，请打开“账户”，在“在手机上批准登录”中点击“开启”。', ta: 'உங்கள் உள்நுழைவுகள் இன்னும் இந்தத் தொலைபேசியைக் கேட்பதில்லை. அதற்கு, கணக்கு பக்கத்தில் தொலைபேசி அனுமதிப் பகுதியில் இயக்கு என்பதை அழுத்தவும்.' },
+  account: { en: 'Open Account', ms: 'Buka Akaun', zh: '打开账户', ta: 'கணக்கைத் திற' },
   start: { en: 'This page is opened by the LARIS app. On your Android phone, open LARIS and press Sign in.', ms: 'Halaman ini dibuka oleh aplikasi LARIS. Pada telefon Android anda, buka LARIS dan tekan Log masuk.', zh: '此页面由 LARIS 应用打开。请在安卓手机上打开 LARIS 并点击登录。', ta: 'இந்தப் பக்கத்தை LARIS செயலி திறக்கிறது. உங்கள் Android தொலைபேசியில் LARIS ஐத் திறந்து உள்நுழை என்பதை அழுத்தவும்.' },
   get: { en: 'Get the Android app', ms: 'Dapatkan aplikasi Android', zh: '获取安卓应用', ta: 'Android செயலியைப் பெறுக' },
 } satisfies Record<string, Text>
@@ -26,12 +28,14 @@ export function Connect({ name, org }: { name: string; org: string }) {
   const toast = useToast()
   const proof = useProof(toast)
   const [link, setLink] = useState('')
+  const asked = useFetch<{ enabled: boolean }>('/me/app').data?.enabled !== false  // unknown: say nothing
   const [older, setOlder] = useState(false)  // signed in more than five minutes ago: the password is asked for
   const key = /[?&]key=([0-9a-f]{64})(&|$)/.exec(location.hash)?.[1]
   if (!key || !/Android/.test(navigator.userAgent)) return (
     <section className="card grid max-w-xl gap-3"><PageHeader title={t(S.h)} /><p>{t(S.start)}</p><p><a className="btn" href="/download/android">{t(S.get)}</a></p></section>)
   if (link) return (
-    <section className="card grid max-w-xl gap-3"><PageHeader title={t(S.h)} /><p role="status">{t(S.done)}</p><p><a className="btn btn-primary" href={link}>{t(S.back)}</a></p><p className="text-sm text-muted">{t(S.soon)}</p></section>)
+    <section className="card grid max-w-xl gap-3"><PageHeader title={t(S.h)} /><p role="status">{t(S.done)}</p><p><a className="btn btn-primary" href={link}>{t(S.back)}</a></p><p className="text-sm text-muted">{t(S.soon)}</p>
+      {!asked && <p className="text-sm">{t(S.ask)} <a className="link" href="#/account">{t(S.account)}</a></p>}</section>)
   return (
     <section className="card grid max-w-xl gap-3">
       <PageHeader title={t(S.h)} />

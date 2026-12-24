@@ -2,25 +2,35 @@
 
 Lets an AI tool search your LARIS records and work out prices with your own price rules. Read-only: it cannot save, send or approve anything.
 
-**First, in LARIS (owner):** AI settings, choose "Guide plus my data, read by the AI". Then Connect to external platforms, create a key with "This key is for an AI tool (MCP)" ticked, and choose the role it acts as. Copy the key: it is shown once.
+You need no key. The tool opens LARIS in your browser, you sign in as the owner, choose what it may use and press **Allow**.
 
-**Claude Code**
+**Claude Code**: run this once, then type `/mcp`, choose laris and Authenticate.
+
+```
+claude mcp add --transport http --scope user laris https://laris.larmkx.com/api/mcp
+```
+
+Or install this plugin, which also brings the instructions in `skills/`:
 
 ```
 /plugin marketplace add lkaixian/laris
 /plugin install laris@laris
 ```
 
-It asks for the LARIS address and the key. The key goes to Claude Code's credential store.
+**Claude** (web, desktop, phone): in the settings for connectors, add a custom connector with the address `https://laris.larmkx.com/api/mcp`.
 
-**Antigravity**: add this to `~/.gemini/config/mcp_config.json`, with your key. Keep that file private.
+**Antigravity**: add this to `~/.gemini/config/mcp_config.json`, then open MCP Servers, choose laris and Authenticate.
 
 ```json
-{ "mcpServers": { "laris": { "serverUrl": "https://laris.larmkx.com/api/mcp", "headers": { "Authorization": "Bearer lar_..." } } } }
+{ "mcpServers": { "laris": { "serverUrl": "https://laris.larmkx.com/api/mcp" } } }
 ```
 
 `agy plugin install <this folder>` adds the instructions in `skills/`.
 
-**Any other MCP client**: a Streamable HTTP server at `https://<your LARIS address>/api/mcp` with the header `Authorization: Bearer <key>`.
+**Your own Enterprise server**: use its address instead of `laris.larmkx.com`.
 
-To stop access at once, revoke the key in LARIS.
+**Several businesses**: press "Allow, then add another business" and sign in to the next one. The tool then asks which business you mean.
+
+**A tool that cannot open a browser**: in LARIS, Connect to external platforms, create a key with "This key is for an AI tool (MCP)" ticked, and send it as `Authorization: Bearer lar_...`.
+
+To change, pause or stop a tool: LARIS, Connect to external platforms, AI tools.

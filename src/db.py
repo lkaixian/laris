@@ -74,7 +74,8 @@ def tx(role="staff", actor="", tenant="", timeout=15):
     conn, born = _take(timeout)
     try:
         # the two timeouts: a statement stuck on a lock or running away gives up (503) instead of holding its connection for good
-        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true),"
+        # jit off: the row rules make small queries look expensive, and compiling one took 6 s on a Raspberry Pi for 3 ms of work
+        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true), set_config('jit', 'off', true),"
                      " set_config('lock_timeout', %s, true), set_config('statement_timeout', %s, true)",
                      (role, str(actor or ""), str(tenant), LOCK_TIMEOUT, STATEMENT_TIMEOUT))
         yield conn

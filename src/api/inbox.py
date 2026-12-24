@@ -160,8 +160,8 @@ ROWS = """select e.id, e.channel, e.status, e.created_at, e.assigned_to, u.name 
          d.id as doc_id, d.doc_no,
          least(e.responded_at,
                (select min(x.sent_at) from documents x where x.enquiry_id=e.id and x.direction='out'),
-               (select min(m.created_at) from messages m where m.direction='out'
-                  and (m.enquiry_id=e.id or m.document_id in (select id from documents where enquiry_id=e.id)))) as responded_at
+               (select min(m.created_at) from messages m where m.direction='out' and m.enquiry_id=e.id),
+               (select min(m.created_at) from documents x join messages m on m.document_id=x.id where m.direction='out' and x.enquiry_id=e.id)) as responded_at
   from enquiries e join parties p on p.id=e.party_id left join users u on u.id=e.assigned_to
   left join lateral (select id, doc_no from documents where enquiry_id=e.id and direction='out' order by created_at desc limit 1) d on true
   where e.tenant_id=%s """

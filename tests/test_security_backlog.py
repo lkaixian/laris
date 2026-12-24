@@ -183,8 +183,8 @@ def test_at_most_two_ocr_runs_at_once(monkeypatch):
 
 def test_every_transaction_has_lock_and_statement_timeouts(env):
     with db.tx(tenant=db.ALL_TENANTS) as c:
-        got = c.execute("select current_setting('lock_timeout') l, current_setting('statement_timeout') s").fetchone()
-    assert got == {"l": "10s", "s": "1min"}
+        got = c.execute("select current_setting('lock_timeout') l, current_setting('statement_timeout') s, current_setting('jit') j").fetchone()
+    assert got == {"l": "10s", "s": "1min", "j": "off"}  # jit on: 6 s for a customer list of 2 rows on a Raspberry Pi
 
 
 def test_missing_assets_are_404_and_files_carry_cache_headers(tmp_path):

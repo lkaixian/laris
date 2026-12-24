@@ -413,3 +413,15 @@ def test_the_desktop_mirror_clears_old_desktop_files_only(tmp_path, monkeypatch)
     monkeypatch.setattr(d.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b"new"))
     d.sync()
     assert (tmp_path / "new.exe").read_bytes() == b"new" and not (tmp_path / "old.exe").exists() and (tmp_path / "android" / "a.apk").is_file()
+
+
+def test_the_android_page_shows_pictures_that_exist():
+    import re
+    from src import downloadpage as dl
+    from pathlib import Path
+    root = Path(__file__).parent.parent
+    sizes = (root / "web/src/help/pictures.ts").read_text(encoding="utf-8")
+    found = re.findall(r'/help/([\w-]+)\.webp" width="(\d+)" height="(\d+)"', dl.SCREENS)
+    assert len(found) == 4
+    for name, w, h in found:
+        assert (root / f"web/public/help/{name}.webp").is_file() and f"'{name}': [{w},{h}]" in sizes

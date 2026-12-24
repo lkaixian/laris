@@ -249,7 +249,15 @@ def notice(title: str, html: str) -> str:
     return shell(title, f'<h1>{escape(title)}</h1>{html}<p><a href="/download">Back to downloads</a></p>', css=CSS, head='<meta name="robots" content="noindex">')
 
 
-ANDROID_CSS = """.two{display:grid;gap:1rem 3rem}.qr svg{width:180px;height:180px;shape-rendering:crispEdges;border-radius:12px;background:#fff}.qr p{max-width:14rem}.steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere}
+# Pictures of the guides (web/public/help, sizes in web/src/help/pictures.ts), so there is one set to keep up to date.
+SCREENS = '<div class="screens">' + "".join(
+    f'<figure><img src="/help/{name}.webp" width="{w}" height="{h}" loading="lazy" alt="{alt}"><figcaption>{text}</figcaption></figure>' for name, w, h, alt, text in (
+        ("android-work-2-0", 390, 460, "The app shows a customer's message with buttons to call, open WhatsApp and make a draft quote.", "Answer a customer"),
+        ("android-work-2-2", 390, 400, "The app lists jobs that are late and due today, each with To do, Doing and Done.", "Move jobs along"),
+        ("android-work-3-1", 390, 620, "The app shows a delivery order with a signature drawn in the box.", "Get a delivery signed"),
+        ("android-work-4-2", 390, 470, "The app shows an amount, a reference and the button Record this payment.", "Record a payment"))) + '</div><p class="meta">Pictures show sample data.</p>'
+ANDROID_CSS = """.screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1.25rem;align-items:start;margin:1.25rem 0 .5rem}.screens figure{margin:0}.screens img{display:block;width:100%;max-width:300px;height:auto;border-radius:14px;border:1px solid rgba(128,128,128,.35)}.screens figcaption{margin-top:.5rem;font-weight:600}
+.two{display:grid;gap:1rem 3rem}.qr svg{width:180px;height:180px;shape-rendering:crispEdges;border-radius:12px;background:#fff}.qr p{max-width:14rem}.steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere}
 @media(min-width:760px){.two{grid-template-columns:1fr auto}}"""
 
 
@@ -271,16 +279,16 @@ def android_page(os_: str, url: str, desk: bool) -> str:
     body = f"""<h1>LARIS for Android</h1>
 <p class="meta">A test version for the work away from your desk: customers, jobs, deliveries and payment slips, and approving sign-ins on your computer. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
 <section class="panel hero"><div class="two"><div><h2>Try the test app</h2>{get}</div>{qr}</div></section>
-<h2>What it does</h2><p>It opens with your fingerprint. See who waits for an answer and call or WhatsApp them, move jobs along, let the customer sign for a delivery on the phone, and record a payment from a photo of the slip. It works with LARIS cloud and with your company's own LARIS server.</p><p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
+<h2>What it does</h2><p>It opens with your fingerprint. See who waits for an answer and call or WhatsApp them, move jobs along, let the customer sign for a delivery on the phone, and record a payment from a photo of the slip. It works with LARIS cloud and with your company's own LARIS server.</p>{SCREENS}<p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
 <h2>Install it</h2><ol class="steps">
 <li>Press the download button on your phone and open the file. Android asks if your browser may install apps: allow it for this one.</li>
 <li>Android may warn that it does not know the app, because it is not in the Play Store. Go on only if you got the file from this page.</li>
 <li>Open the app and press Sign in. The website opens: sign in as usual and press Connect this phone.</li>
 <li>To approve sign-ins with it: on the website open Account, Two-step sign-in, press Switch on and save the recovery codes it shows. Afterwards take the browser's permission to install apps away again in the phone's settings.</li></ol>
-<p>The guide with pictures: <a href="/#/support/android-sign-in">Sign in on the Android app</a>. You need a LARIS account and a screen lock on the phone.</p>
+<p>Guides with pictures: <a href="/#/support/android-sign-in">Sign in on the Android app</a> and <a href="/#/support/android-work">Work with the Android app</a>. You need a LARIS account and a screen lock on the phone.</p>
 <h2>Good to know</h2><ul class="steps">
 <li>Keep your recovery codes somewhere other than this phone. If it is lost, each one signs you in once.</li>
-<li>Keep the app open while you sign in: this version has no notifications.</li>
+<li>The app asks if it may send notifications. They come only from a LARIS server that has them set up; without them, keep the app open while you sign in.</li>
 <li>It does not update itself. Come back to this page for a newer version and install it over the old one.</li>
 <li>English and Malay only. There is no iPhone app: on an iPhone, <a href="/#/support/laris-on-a-phone">put LARIS on the home screen</a>.</li></ul>
 <p>Something wrong, or an idea? <a href="{report}">Tell us</a>. No account needed.</p>

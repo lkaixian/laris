@@ -13,6 +13,7 @@ import { useShowTutorialButton } from './helpPrefs'
 import type { Me, Role } from './api'
 import { Brand, OrgMark, Skeleton, focusTop, useFetch } from './ui'
 import { Icon } from './icons'
+import { PlanBadge, planName } from './PlanBadge'
 import type { IconName } from './icons'
 import { useToast } from './Toast'
 import { licenceOn, issuerOn, useIssuerProbe } from './Licence'
@@ -131,7 +132,7 @@ function SeatsCard() {
   if (!lic?.seats) return null
   return (
     <a href="#/licence" className="side-foot">
-      <span><strong className="capitalize">{lic.plan}</strong><small>{lic.seats_used} / {lic.seats}</small></span>
+      <span><strong>{planName(lic.plan ?? '', lic.custom)}</strong><small>{lic.seats_used} / {lic.seats}</small></span>
       <span className="side-meter"><i style={{ width: `${Math.min(100, (lic.seats_used / lic.seats) * 100)}%` }} /></span>
     </a>
   )
@@ -234,12 +235,12 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
     <div ref={box} className="relative" onBlur={e => { if (e.relatedTarget && !box.current?.contains(e.relatedTarget as Node)) setOpen(false) }}>
       <button ref={btn} type="button" className="inline-flex min-h-(--control-h) items-center gap-2 rounded-ui px-1.5 hover:bg-surface-2" aria-expanded={open} aria-controls="user-panel" aria-label={tx('user.menu', me.name)} onClick={() => setOpen(!open)}>
         <span aria-hidden="true" className="me-avatar">{initials || <Icon name="user" className="size-4" />}</span>
-        <span aria-hidden="true" className="me-name hidden max-w-40 xl:grid"><b className="truncate">{me.name}</b><small className="truncate">{me.role_name ?? me.role}</small></span>
+        <span aria-hidden="true" className="me-name hidden max-w-60 xl:grid"><span className="flex min-w-0 items-center gap-1.5"><b className="truncate">{me.name}</b><PlanBadge look={me.plan_badge} /></span><small className="truncate">{me.role_name ?? me.role}</small></span>
         <Icon name="down" className="size-4 text-muted" />
       </button>
       {open && (
         <div id="user-panel" className="card absolute right-0 top-full z-50 mt-1 w-64 p-2 shadow-2">
-          <p className="px-2 py-1"><span className="block truncate font-semibold">{me.name}</span><span className="block text-sm text-muted">{me.role_name ?? me.role}</span></p>
+          <p className="px-2 py-1"><span className="flex items-center gap-2"><span className="truncate font-semibold">{me.name}</span><PlanBadge look={me.plan_badge} /></span><span className="block text-sm text-muted">{me.role_name ?? me.role}</span></p>
           <a className="sidelink" href="#/account"><Icon name="user" />{tx('user.account')}</a>
           <a className="sidelink" href="#/pricing"><Icon name="revenue" />{t({ en: 'Plans and pricing', ms: 'Pelan dan harga', zh: '套餐与价格' })}</a>
           <a className="sidelink" href="#/welcome"><Icon name="home" />{t({ en: 'Website', ms: 'Laman web', zh: '官网' })}</a>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { MOCK, api, getToken } from './api'
 import type { License } from './api'
 import { Icon } from './icons'
+import { planName } from './PlanBadge'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
@@ -121,7 +122,7 @@ export function Pricing({ dark, setDark }: Props) {
             </button>
           ))}
         </div>
-        {signedIn && lic && curIdx < 0 && <p role="status" className="card mt-6 text-sm">{t(S.none)}</p>}
+        {signedIn && lic && curIdx < 0 && <p role="status" className="card mt-6 text-sm">{cur && cur !== 'free' ? <>{t(S.current)}: <b>{planName(cur, lic.custom)}</b></> : t(S.none)}</p>}
         <ul className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <li className={`card relative flex flex-col ${cur === 'free' ? 'border-2 border-accent' : ''}`}>
             {cur === 'free' && <span className="badge absolute right-4 top-4">{t(S.current)}</span>}

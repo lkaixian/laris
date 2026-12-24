@@ -23,6 +23,8 @@ const S = {
   left: { en: 'Codes left: {0}. Each signs you in once without your phone or email.', ms: 'Baki kod: {0}. Setiap satu membolehkan anda log masuk sekali tanpa telefon atau e-mel.', zh: '剩余 {0} 个。每个可在没有手机或邮箱时登录一次。', ta: 'மீதமுள்ளவை: {0}. தொலைபேசி அல்லது மின்னஞ்சல் இல்லாமல் ஒவ்வொன்றும் ஒருமுறை உள்நுழைய உதவும்.' },
   none: { en: 'You have no recovery codes. Make them now: without them a lost phone or mailbox can lock you out.', ms: 'Anda tiada kod pemulihan. Buat sekarang: tanpanya, telefon atau e-mel yang hilang boleh menyebabkan anda terkunci.', zh: '您没有恢复码。请立即生成，否则丢失手机或邮箱后可能无法登录。', ta: 'உங்களிடம் மீட்புக் குறியீடுகள் இல்லை. இப்போதே உருவாக்கவும்: அவை இல்லாமல் தொலைபேசி அல்லது மின்னஞ்சலை இழந்தால் உள்நுழைய முடியாமல் போகலாம்.' },
   make: { en: 'Make new codes', ms: 'Buat kod baharu', zh: '生成新恢复码', ta: 'புதிய குறியீடுகளை உருவாக்கு' },
+  both: { en: 'Signs in and approves sign-ins.', ms: 'Log masuk dan meluluskan log masuk.', zh: '可登录，也可批准登录。', ta: 'உள்நுழையும், உள்நுழைவுகளை அனுமதிக்கும்.' },
+  approves: { en: 'Approves sign-ins.', ms: 'Meluluskan log masuk.', zh: '可批准登录。', ta: 'உள்நுழைவுகளை அனுமதிக்கும்.' },
   oneCode: { en: 'Recovery code', ms: 'Kod pemulihan', zh: '恢复码', ta: 'மீட்புக் குறியீடு' },
   last: { en: 'To change phones: pair the new one first, then remove the old one.', ms: 'Untuk menukar telefon: pasangkan yang baharu dahulu, kemudian buang yang lama.', zh: '更换手机：先配对新手机，再移除旧手机。', ta: 'தொலைபேசியை மாற்ற: முதலில் புதியதை இணைத்து, பிறகு பழையதை நீக்கவும்.' },
   mail: { en: 'Sign-in code by e-mail', ms: 'Kod log masuk melalui e-mel', zh: '邮件登录验证码', ta: 'மின்னஞ்சல் வழி உள்நுழைவுக் குறியீடு' },
@@ -50,9 +52,9 @@ type State = { enabled: boolean; recovery_left: number; email_enabled?: boolean;
 
 type Made = { recovery_codes?: string[] }
 // Taking protection away needs the password and a sign-in of the last minutes, or a recovery code: the field for one appears when the server asks.
-function useProof(toast: ReturnType<typeof useToast>) {
+export function useProof(toast: ReturnType<typeof useToast>) {
   const [password, setPassword] = useState(''), [code, setCode] = useState(''), [asked, setAsked] = useState(false)
-  const run = (path: string, then?: (r: never) => void) => api('POST', path, { password, ...(code.trim() ? { code: code.trim() } : {}) })
+  const run = (path: string, then?: (r: never) => void, more: object = {}) => api('POST', path, { ...more, password, ...(code.trim() ? { code: code.trim() } : {}) })
     .then(r => { setPassword(''); setCode(''); setAsked(false); then?.(r as never) }, e => { if (e instanceof ApiError && e.code === 'sign_in_again') setAsked(true); toast.error(msg(e)) })
   const fields = <>
     <label className="grid gap-1 text-sm"><span>{t(S.pw)}</span><input className="input" type="password" required value={password} autoComplete="current-password" onChange={e => setPassword(e.target.value)} /></label>
@@ -98,7 +100,7 @@ function EmailCode({ s, onCodes }: { s: { data?: State; reload: () => void }; on
     </div>)
 }
 
-type Phone = { enabled: boolean; devices: { id: string; name: string; model?: string | null; created_at: string; last_seen_at: string | null }[] }
+type Phone = { enabled: boolean; devices: { id: string; name: string; model?: string | null; signs_in?: boolean; created_at: string; last_seen_at: string | null }[] }
 
 // One paired phone or passkey: its name, what it is, when it was added and last used.
 function DeviceCard({ name, kind, added, used, children }: { name: string; kind?: string; added: string; used: string | null; children?: ReactNode }) {
@@ -146,7 +148,7 @@ function PhoneApp({ other, onCodes }: { other: boolean; onCodes: (c?: string[]) 
           <button type="submit" className="btn">{t(S.pair)}</button>
           {d.devices.length > 0 && <button type="button" className={d.enabled ? 'btn' : 'btn btn-primary'} disabled={!proof.ready} onClick={() => act(d.enabled ? '/me/app/disable' : '/me/app/enable', (r: Made) => { setPairing(undefined); onCodes(r.recovery_codes) })}>{t(d.enabled ? S.off : S.enable)}</button>}</div>
         {d.devices.length > 0 && <ul className="grid gap-2 text-sm">{d.devices.map(x => (
-          <DeviceCard key={x.id} name={x.name} kind={x.model || t(S.android)} added={x.created_at} used={x.last_seen_at}>
+          <DeviceCard key={x.id} name={x.name} kind={`${x.model || t(S.android)}. ${t(x.signs_in ? S.both : S.approves)}`} added={x.created_at} used={x.last_seen_at}>
             {!(d.enabled && d.devices.length === 1) && <button type="button" className="btn" disabled={!proof.ready} aria-label={`${t(S.remove)}: ${x.name}`} onClick={() => act(`/me/app/devices/${x.id}/remove`)}>{t(S.remove)}</button>}</DeviceCard>))}</ul>}
         {d.enabled && d.devices.length === 1 && <p className="text-sm text-muted">{t(S.last)}</p>}
       </form>

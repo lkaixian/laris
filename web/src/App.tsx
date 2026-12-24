@@ -42,6 +42,7 @@ const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
 const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
+const Connect = lazyNamed(() => import('./Connect'), 'Connect')
 const DeskView = lazyNamed(() => import('./Desk'), 'DeskView')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
@@ -756,6 +757,7 @@ function AppShell() {
     return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { if (route === 'login') location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   }
   const orgName = me?.org.name ?? 'LARIS'
+  if (route === 'connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><Connect name={me.name} org={orgName} /></Suspense></Frame></OrgCtx>  // opened by the Android app
   if (me && lic && blocked(lic) && !roOk) {
     // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>

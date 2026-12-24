@@ -95,9 +95,9 @@ def login_code_mail(code: str) -> tuple[str, str, str]:
                       "You got this email because someone entered your password to sign in to LARIS.")
 
 
-def phone_paired_mail(name: str) -> tuple[str, str, str]:
+def phone_paired_mail(name: str, signs_in: bool = False) -> tuple[str, str, str]:
     return _mail("A phone was paired with your LARIS account", "A phone was paired", "If this was not you, remove it now.",
-                 [("p", "Hello,"), ("p", f"A phone called {name} was just paired with your LARIS account. It can be used to approve your sign-ins."),
+                 [("p", "Hello,"), ("p", f"A phone called {name} was just paired with your LARIS account. It can be used to approve your sign-ins{' and to sign in' if signs_in else ''}."),
                   ("note", "If this was not you: change your password, then remove the phone under Account, Two-step sign-in.")],
                  "You got this email because phones that can approve sign-ins protect your account.")
 

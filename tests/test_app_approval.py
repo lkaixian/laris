@@ -1,5 +1,6 @@
 """Sign-in approved on a paired phone: pairing, the challenge, number matching, signatures, single use."""
 import base64
+import hashlib
 import re
 import time
 
@@ -294,3 +295,61 @@ def test_the_list_says_which_phone_it_is(env):
     e.svc.outbox.clear()
     assert Phone(e).pair(code(), agent="LARIS-Android (Google Pixel 10, Android 16)").status_code == 200
     assert "Aisyah's phone (Google Pixel 10, Android 16)" in e.svc.outbox[-1][2]
+
+
+def _connected(e, H, phone=None):
+    phone = phone or Phone(e)
+    der = phone.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    r = e.c.post("/api/me/app/connect", json={"password": PW, "key": hashlib.sha256(der).hexdigest()}, headers=H)
+    assert r.status_code == 200, r.text
+    return phone, r.json()["code"]
+
+
+def _signed(phone, what, ts=None, approval=True):
+    ts = ts or int(time.time())
+    return phone.e.c.post(f"/api/app/{what}", json={"device_id": phone.id, "ts": ts, "sig": phone.sign(f"{what}\n{phone.id}\n{ts}", approval=approval)})
+
+
+def test_a_connected_phone_signs_in_with_its_fingerprint_key(env):
+    H = _ready(env)
+    key = "a" * 64
+    assert env.c.post("/api/me/app/connect", json={"password": "wrong password", "key": key}, headers=H).status_code == 403
+    phone, code = _connected(env, H)
+    assert Phone(env).pair(code).status_code == 404  # caught by another app: useless without this phone's key
+    assert phone.pair(code).status_code == 200
+    assert Phone(env).pair(code).status_code == 404 and phone.pair(code).status_code == 404  # once
+    assert _signed(phone, "session", approval=False).status_code == 401  # not without the fingerprint
+    ts = int(time.time())
+    r = _signed(phone, "session", ts)
+    assert r.status_code == 200
+    B = {"Authorization": "Bearer " + r.json()["token"]}
+    assert env.c.get("/api/me", headers=B).json()["name"] and env.c.get("/api/dashboard", headers=B).status_code == 200
+    assert _signed(phone, "session", ts).status_code == 401  # the same request again
+    assert env.c.get("/api/me/app", headers=H).json()["devices"][0]["signs_in"] is True
+    env.sql("update users set active=false where id=%s", (env.owner,))
+    assert _signed(phone, "session", ts + 1).status_code == 401
+    env.sql("update users set active=true where id=%s", (env.owner,))
+    assert env.c.post(f"/api/me/app/devices/{phone.id}/remove", json={"password": PW}, headers=H).status_code == 200
+    assert env.c.get("/api/me", headers=B).status_code == 401  # removed: signed out at once
+    assert _signed(phone, "session", ts + 2).status_code == 401
+
+
+def test_a_phone_paired_by_code_cannot_sign_in_and_can_leave(env):
+    H, phone, _ = _paired_and_on(env)
+    r = _signed(phone, "session")
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "not_connected")
+    r = _signed(phone, "leave")
+    assert (r.status_code, r.json()["error"]["code"]) == (409, "last_phone")
+    second, code = _connected(env, H)
+    assert second.pair(code).status_code == 200
+    assert _signed(phone, "leave", approval=False).status_code == 401
+    assert _signed(phone, "leave").status_code == 200 and phone.waiting().status_code == 401
+    assert _signed(second, "session").status_code == 200
+
+
+def test_an_open_app_is_not_written_down_every_time(env):
+    _, phone, _ = _paired_and_on(env)
+    seen = lambda: env.sql("select last_seen_at from app_devices where id=%s", (phone.id,))
+    assert phone.waiting().status_code == 200
+    first = seen()
+    assert phone.waiting().status_code == 200 and seen() == first

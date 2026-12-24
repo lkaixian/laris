@@ -192,6 +192,22 @@ def test_one_connection_two_businesses_each_kept_apart(env):
     assert rpc(e, tok, "ping").status_code == 401
 
 
+def test_a_business_that_limits_addresses_tells_nothing_elsewhere(env):
+    e = env
+    A = sign_in(e, e.owner, "boss")
+    t2, u2 = second(e)
+    B = sign_in(e, u2, "boss2")
+    tok = connected(e, A, B, note="keep this inside")[1]["access_token"]
+    e.sql("update tenants set ip_allowlist=%s where id=%s", (["203.0.113.0/24"], t2))
+    seen = rpc(e, tok, "initialize").text + rpc(e, tok, "tools/list").text + str(tool(e, tok, "list_businesses"))
+    assert "Second Sdn Bhd" not in seen and "keep this inside" in seen
+    out, bad = tool(e, tok, "search", query="filament")
+    assert bad and "Say which business" in out["error"], "never answers from the other business without being asked"
+    e.sql("update tenants set ip_allowlist=%s", (["203.0.113.0/24"],))
+    r = rpc(e, tok, "initialize")
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "ip_blocked") and "inside" not in r.text
+
+
 def test_a_ticket_belongs_to_one_tool_and_one_request(env):
     e, H = env, sign_in(env, env.owner, "boss")
     ticket = allow(e, H, client(e)).json()["ticket"]

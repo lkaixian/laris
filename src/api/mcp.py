@@ -62,13 +62,9 @@ WHY = {"paused": "the owner has paused this connection", "expired": "this connec
 @dataclass
 class Access:
     conn: object
-    rows: list  # one per business
+    rows: list  # one per business that may be used from this address
     linked: bool
-    request: Request
-
-    @property
-    def many(self) -> bool:
-        return len(self.rows) > 1
+    many: bool  # the connection covers several, even if only one is left here: the tool still has to say which
 
     def tools(self) -> list:
         """What any of the businesses allows; with several of them each tool also asks which one."""
@@ -121,7 +117,17 @@ def access(request: Request):
             seen[row["business"]] = n = seen.get(row["business"], 0) + 1
             if n > 1:
                 row["business"] += f" ({n})"
-        a = Access(conn, rows, linked, request)
+        many, here, no = len(rows) > 1, [], None
+        for row in rows:  # before a name, a note or a kind of key is told
+            try:
+                check_ip(conn, row["tenant_id"], request)
+                here.append(row)
+            except ApiError as e:
+                no = e
+        if not here:
+            raise no
+        rows = here
+        a = Access(conn, rows, linked, many)
         if not linked:
             if rows[0]["class"] != "staff":
                 raise ApiError(403, "not_an_mcp_key", "this key is not an MCP key: create one for an AI tool in API access")
@@ -132,7 +138,6 @@ def access(request: Request):
 def use(a: Access, row) -> Ctx:
     """From here the database shows only this business."""
     a.conn.execute("select set_config('laris.tenant', %s, true)", (str(row["tenant_id"]),))
-    check_ip(a.conn, row["tenant_id"], a.request)
     if why := blocked(row):
         raise ApiError(403, why, WHY[why])
     a.conn.execute("update api_keys set last_used_at = now() where id=%s", (row["id"],))

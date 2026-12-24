@@ -171,3 +171,20 @@ def test_licence_desk_lists_gives_revokes_and_restores(env, on, monkeypatch):
     assert activate(e, tok).status_code >= 400
     assert next(x for x in e.c.get(base, headers=e.O).json() if x["id"] == mine["id"])["status"] == "revoked"
     assert e.c.post(f"{base}/{mine['id']}/restore", headers=e.O).status_code == 200 and status(e)["status"] == "active"
+
+
+def test_an_enterprise_key_is_sent_for_their_own_server_and_can_be_withdrawn(env, on, monkeypatch):
+    e, base, mails = env, "/api/license/admin/licences", []
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", MAIL)
+    verified_owner(e)
+    e.svc.mail = lambda to, subject, text, html=None, **kw: mails.append((to, text)) or True
+    row = lambda: next(x for x in e.c.get(base, headers=e.O).json() if x["email"] == MAIL)  # noqa: E731
+    assert row()["sent_plan"] is None
+    q = e.c.post(f"{base}/{row()['id']}/request", json={"plan": "enterprise", "seats": 100}, headers=e.O).json()
+    tok = token(plan="enterprise", seats=100)
+    assert e.c.post(f"{A}/issue", json={"request_id": q["id"], "token": tok}, headers=e.O).json()["emailed"]
+    to, text = mails[-1]
+    assert to == MAIL and PUB in text and tok in text and "your own server" in text  # their setup asks for both keys
+    assert row()["status"] == "none" and row()["sent_plan"] == "enterprise"  # not used on this website, and still in sight
+    assert e.c.post(f"{base}/{row()['id']}/revoke", json={"reason": "refunded"}, headers=e.O).status_code == 200
+    assert row()["sent_plan"] is None and activate(e, tok).status_code >= 400

@@ -10,14 +10,32 @@ import type { Key } from './Issuer'
 // Step 3 of the operator page: every business on this server. Change or renew signs a new key in this tab; revoke and restore need no key.
 interface Row {
   id: string; org: string; email: string | null; seats_used: number; status: 'none' | 'active' | 'expiring' | 'expired' | 'invalid' | 'revoked'
-  plan: string | null; seats: number | null; expires_at: string | null; revoke_reason: string | null
+  plan: string | null; seats: number | null; expires_at: string | null; revoke_reason: string | null; sent_plan?: string | null
 }
-const PAID = { starter: ['Starter', 3], standard: ['Standard', 10], pro: ['Pro', 25] } as const
+const PAID = { starter: ['Starter', 3], standard: ['Standard', 10], pro: ['Pro', 25], enterprise: ['Enterprise', 100] } as const
 const STATUS: Record<Row['status'], Text> = {
   none: { en: 'No licence', ms: 'Tiada lesen', zh: '无许可证' }, active: { en: 'Active', ms: 'Aktif', zh: '有效' },
   expiring: { en: 'Ending soon', ms: 'Hampir tamat', zh: '即将到期' }, expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期' },
   invalid: { en: 'Not valid', ms: 'Tidak sah', zh: '无效' }, revoked: { en: 'Revoked', ms: 'Ditarik balik', zh: '已撤销' },
 }
+// Enterprise is entered on the customer's own server: both keys, in case the email does not arrive.
+function Keys({ pub, token }: { pub: string; token: string }) {
+  const toast = useToast()
+  const copy = (s: string) => void navigator.clipboard.writeText(s).then(() => toast(t({ en: 'Copied.', ms: 'Disalin.', zh: '已复制。' })), () => toast.error(t({ en: 'Could not copy. Select the text instead.', ms: 'Tidak dapat menyalin. Pilih teksnya.', zh: '无法复制，请手动选择文本。' })))
+  const rows: [Text, string][] = [[{ en: 'Licence public key, for the setup window', ms: 'Kunci awam lesen, untuk tetingkap pemasangan', zh: '许可证公钥（用于安装窗口）' }, pub],
+    [{ en: 'Licence key, for the Licence page on their server', ms: 'Kunci lesen, untuk halaman Lesen di pelayan mereka', zh: '许可证密钥（用于其服务器的许可证页面）' }, token]]
+  return (
+    <div className="mt-3 grid gap-3 rounded-ui border border-line p-3 text-sm">
+      <p>{t({ en: 'These two go into LARIS Enterprise, not into this website. The licence key is shown only now.', ms: 'Kedua-duanya dimasukkan ke LARIS Enterprise, bukan laman web ini. Kunci lesen hanya ditunjukkan sekarang.', zh: '这两项需填入 LARIS Enterprise，而不是本网站。许可证密钥仅在此时显示。' })}</p>
+      {rows.map(([name, value]) => <div key={value}>
+        <p className="font-semibold">{t(name)}</p>
+        <code className="mt-1 block max-h-32 overflow-y-auto break-all rounded-ui bg-tint p-2">{value}</code>
+        <button type="button" className="btn mt-2" onClick={() => copy(value)} aria-label={`${t({ en: 'Copy', ms: 'Salin', zh: '复制' })}: ${t(name)}`}>{t({ en: 'Copy', ms: 'Salin', zh: '复制' })}</button>
+      </div>)}
+    </div>
+  )
+}
+
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; ready: boolean; reload: () => void }) {
@@ -29,6 +47,7 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [keys, setKeys] = useState<{ pub: string; token: string }>()
   const toast = useToast()
   const url = `/license/admin/licences/${r.id}`
 
@@ -45,6 +64,8 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
       const q = await api<{ id: string; email: string; org: string }>('POST', `${url}/request`, { plan, seats: n })
       const token = await signToken(key_.pkcs8, buildPayload({ email: q.email, org: q.org.slice(0, 200), plan, seats: n, days: d }))
       const out = await api<{ emailed: boolean }>('POST', '/license/admin/issue', { request_id: q.id, token })
+      setKeys(plan === 'enterprise' ? { pub: key_.pub, token } : undefined)
+      if (!out.emailed && plan === 'enterprise') return toast.warn(t({ en: 'Licence ready. The email did not go out: send them both keys below.', ms: 'Lesen sedia. E-mel tidak dihantar: hantar kedua-dua kunci di bawah.', zh: '许可证已生成。邮件未发出：请将下方两个密钥发给对方。' }))
       if (!out.emailed) return toast.warn(t({ en: 'Licence ready. The email did not go out; they can accept it on their Licence page.', ms: 'Lesen sedia. E-mel tidak dihantar; mereka boleh menerimanya di halaman Lesen.', zh: '许可证已生成。邮件未发出；对方可在许可证页面接受。' }))
       return t({ en: `Licence emailed to ${q.email}.`, ms: `Lesen dihantar ke ${q.email}.`, zh: `许可证已发送至 ${q.email}。` })
     })
@@ -67,10 +88,12 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
         {r.plan && <>{cap(r.plan)} · {t({ en: `${r.seats_used} of ${r.seats} seats used`, ms: `${r.seats_used} daripada ${r.seats} tempat digunakan`, zh: `已用 ${r.seats_used}/${r.seats} 席位` })}
           {r.expires_at && <> · {t({ en: 'until', ms: 'hingga', zh: '有效期至' })} {new Date(r.expires_at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</>}</>}
       </p>
+      {r.sent_plan && <p className="mt-1 text-sm">{r.sent_plan === 'enterprise' ? t({ en: 'Enterprise key sent, for their own server.', ms: 'Kunci Enterprise dihantar, untuk pelayan mereka sendiri.', zh: '已发送 Enterprise 密钥（用于其自己的服务器）。' })
+        : t({ en: `${cap(r.sent_plan)} licence sent, not accepted yet.`, ms: `Lesen ${cap(r.sent_plan)} dihantar, belum diterima.`, zh: `已发送 ${cap(r.sent_plan)} 许可证，对方尚未接受。` })}</p>}
       {r.revoke_reason && <p className="mt-1 text-sm text-warn">{t({ en: 'Revoked:', ms: 'Ditarik balik:', zh: '撤销原因：' })} {r.revoke_reason}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {r.email && <button type="button" className="btn" aria-expanded={open === 'change'} onClick={() => toggle('change')}>{r.plan ? t({ en: 'Change or renew', ms: 'Ubah atau baharui', zh: '变更或续期' }) : t({ en: 'Give a licence', ms: 'Beri lesen', zh: '发放许可证' })}</button>}
-        {r.status !== 'revoked' && r.status !== 'none' && <button type="button" className="btn" aria-expanded={open === 'revoke'} onClick={() => toggle('revoke')}>{t({ en: 'Revoke', ms: 'Tarik balik', zh: '撤销' })}</button>}
+        {((r.status !== 'revoked' && r.status !== 'none') || r.sent_plan) && <button type="button" className="btn" aria-expanded={open === 'revoke'} onClick={() => toggle('revoke')}>{t({ en: 'Revoke', ms: 'Tarik balik', zh: '撤销' })}</button>}
         {r.revoke_reason && <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && restore()}>{t({ en: 'Restore', ms: 'Pulihkan', zh: '恢复' })}</button>}
         {r.email && <a className="btn" href={`mailto:${r.email}?subject=${encodeURIComponent('Your LARIS licence')}`}>{t({ en: 'Email', ms: 'E-mel', zh: '发邮件' })}</a>}
       </div>
@@ -88,6 +111,7 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
         </label>
         <div className="sm:col-span-3"><button type="submit" className="btn btn-primary" aria-disabled={busy || !ready || undefined}>{t({ en: 'Sign and email', ms: 'Tandatangan dan e-mel', zh: '签名并发送' })}</button></div>
       </form>}
+      {keys && <Keys {...keys} />}
       {open === 'revoke' && <form className="mt-3 grid gap-2" onSubmit={e => { e.preventDefault(); if (!busy) revoke() }}>
         <p className="text-sm text-muted">{t({ en: 'The business becomes read-only on this server. Refunds are made by hand, by bank transfer.', ms: 'Perniagaan menjadi baca sahaja pada pelayan ini. Bayaran balik dibuat secara manual, melalui pindahan bank.', zh: '该企业在此服务器上将变为只读。退款需人工通过银行转账处理。' })}</p>
         <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Reason', ms: 'Sebab', zh: '原因' })}

@@ -275,6 +275,9 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
     with _all_tenants(ctx):
         rows = ctx.conn.execute(f"""select t.id, coalesce(t.display_name, t.name) org, t.license_token, {_OWNER_MAIL} email,
                                     (select count(*) from users u where u.tenant_id = t.id and u.active) seats_used,
+                                    (select q.plan from license_requests q where q.tenant_id = t.id and q.status = 'issued' and q.issued_license_id is distinct from t.license_id
+                                      and (q.plan = 'enterprise' or q.issued_at > coalesce(t.license_activated_at, '-infinity')) and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)
+                                      order by q.issued_at desc limit 1) sent,
                                     (select v.reason from license_revocations v where v.tenant_id = t.id order by v.revoked_at desc limit 1) reason,
                                     exists (select 1 from license_revocations v where v.license_id = t.license_id) revoked
                                     from tenants t order by 2""").fetchall()
@@ -286,7 +289,7 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
                  else "expiring" if left <= lic.EXPIRING_DAYS else "active")
         out.append({"id": t["id"], "org": t["org"], "email": t["email"], "seats_used": t["seats_used"], "status": state,
                     "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic._iso(p["expires_at"]) if p else None,
-                    "revoke_reason": t["reason"]})
+                    "sent_plan": t["sent"], "revoke_reason": t["reason"]})  # sent: signed and not used here, as an Enterprise key never is
     return reply(ctx, out)
 
 

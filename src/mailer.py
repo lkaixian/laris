@@ -227,6 +227,14 @@ def opp_alert_mail(category: str, location: str, needed_by, url: str) -> tuple[s
 def license_mail(plan: str, seats: int, token: str) -> tuple[str, str, str]:
     """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
     b = base_url()
+    if plan == "enterprise":  # entered on the customer's own server, which needs the public key too
+        from src import license as lic
+        return _mail("Your LARIS Enterprise licence", "Your LARIS Enterprise licence is ready", f"For your own server, {seats} seats.",
+                     [("p", f"Your LARIS Enterprise licence ({seats} seats) is ready. It is for LARIS on your own server, not for this website."),
+                      ("p", "1. While you set LARIS Enterprise up, enter this licence public key and this email address."), ("mono", lic.raw_key()),
+                      ("p", "2. When it runs, sign in there as the owner, open Licence and paste this licence key."), ("mono", token),
+                      ("note", "Keep the licence key private: it works for one organisation.")],
+                     "You got this email because a LARIS licence was issued for this address.")
     blocks = [("p", f"Your LARIS licence ({plan}, {seats} seats) is ready."),
               ("p", "Sign in as the owner with this email address, open Licence and accept it, or paste this key.")]
     if b:

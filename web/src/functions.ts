@@ -33,7 +33,7 @@ const ZT: Record<string, [string, string]> = {
   'margin-report': ['利润率报告', 'மார்ஜின் அறிக்கை'], branding: ['品牌与标志', 'பிராண்டிங் மற்றும் லோகோ'], 'set-language': ['更改语言', 'மொழியை மாற்று'],
   'business-details': ['报价用的企业资料', 'மேற்கோளுக்கான வணிக விவரங்கள்'], 'margin-floor': ['最低利润率', 'குறைந்தபட்ச மார்ஜின்'],
   password: ['更改密码', 'கடவுச்சொல்லை மாற்று'], signout: ['退出登录', 'வெளியேறு'],
-  'support-centre': ['支持', 'ஆதரவு'], 'take-tour': ['开始导览', 'சுற்றுப்பயணத்தைத் தொடங்கு'],
+  'support-centre': ['支持', 'ஆதரவு'], 'developers': ['开发者', 'உருவாக்குநர்களுக்கு'], 'take-tour': ['开始导览', 'சுற்றுப்பயணத்தைத் தொடங்கு'],
 }
 const kw = (en: string, ms: string) => ({ en: en.split('|'), ms: ms.split('|') })
 const fn = (id: string, icon: IconName, en: string, ms: string, kEn: string, kMs: string, path: string, href: string, needs?: Fn['needs'], action?: Fn['action']): Fn =>
@@ -95,6 +95,7 @@ export const FUNCTIONS: Fn[] = [
 
   // ---- Support: the page, one entry per guide of the web app, and the tour
   fn('support-centre', 'ask', 'Support', 'Sokongan', 'support|help|help center|faq|wiki|how to|guide|steps|manual|contact|desktop app|android app|enterprise|install|error|problem|troubleshoot', 'sokongan|bantuan|pusat bantuan|faq|wiki|cara|panduan|langkah|manual|hubungi|aplikasi desktop|enterprise|pasang|ralat|masalah', 'Support', '#/support'),
+  fn('developers', 'ask', 'For developers', 'Untuk pembangun', 'developer|api|webhook|events|mcp|plugin|claude code|antigravity|integration', 'pembangun|api|webhook|peristiwa|mcp|plugin|integrasi', 'Developers', '#/developers'),
   ...ARTICLES.map(a => ({ id: 'help-' + a.id, icon: 'ask' as const, label: a.title, keywords: a.keywords, path: ['Support', a.title.en], href: '#/support/' + a.id })),
   fn('take-tour', 'check', 'Take the tour', 'Ikuti lawatan', 'tour|walkthrough|guide|tutorial|onboarding|show me around', 'lawatan|panduan|tutorial|tunjuk', 'Account menu>Take the tour', '', undefined, 'tour'),
 ]

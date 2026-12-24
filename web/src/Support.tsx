@@ -15,6 +15,8 @@ import { cover } from './help/Figures'
 // Reading this as: a reference page for a busy shop owner with a problem, in the LARIS ocean and white glass look, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
 // Search is the focal point, so it alone sits in the dark band; then the problems, then an index by topic. The index stays an index: no cards.
 const S = {
+  dev: { en: 'Connecting your own program or an AI tool?', ms: 'Menyambung program anda sendiri atau alat AI?', zh: '要连接您自己的程序或 AI 工具？', ta: 'உங்கள் நிரலை அல்லது AI கருவியை இணைக்கிறீர்களா?' },
+  devGo: { en: 'See the developer page', ms: 'Lihat halaman pembangun', zh: '查看开发者页面', ta: 'உருவாக்குநர் பக்கத்தைப் பார்க்கவும்' },
   title: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' },
   h1: { en: 'What do you need help with?', ms: 'Apa yang anda perlukan bantuan?', zh: '您需要什么帮助？', ta: 'உங்களுக்கு என்ன உதவி தேவை?' },
   search: { en: 'Search all guides', ms: 'Cari semua panduan', zh: '搜索所有指南', ta: 'அனைத்து வழிகாட்டிகளையும் தேடு' },
@@ -169,6 +171,7 @@ function Index({ lang }: { lang: Lang }) {
           <TopicIndex title={S.apps} topics={TOPICS.filter(x => APPS.includes(x.id))} lang={lang} />
         </>
       )}
+      <p className="mt-10 text-base">{t(S.dev, lang)} <a className="link inline-flex min-h-11 items-center" href="#/developers">{t(S.devGo, lang)}</a></p>
       <Stuck subject="LARIS support" lang={lang} />
     </>
   )

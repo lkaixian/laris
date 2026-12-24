@@ -125,7 +125,6 @@ function Keys() {
 
 export function ApiAccessView() {
   useLang()
-  const base = location.origin + '/api/v1'
   return (
     <>
       <PageHeader title={t({ en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தளங்களுடன் இணைக்கவும்' })} description={t({ en: 'Keys that let another program, such as your own system, ask LARIS for selling prices. Same rules, never costs or margins.', ms: 'Kunci yang membenarkan program lain, seperti sistem anda sendiri, meminta harga jualan daripada LARIS. Peraturan yang sama, tidak pernah kos atau margin.', zh: '让其他程序（例如您自己的系统）向 LARIS 查询售价的密钥。规则相同，绝不含成本或利润率。', ta: 'உங்கள் சொந்த அமைப்பு போன்ற பிற நிரல் LARIS இடம் விற்பனை விலைகளைக் கேட்க உதவும் விசைகள்.' })} />
@@ -134,15 +133,8 @@ export function ApiAccessView() {
       <Keys />
       <section className="card" aria-labelledby="how" data-guide="api-how">
         <h2 id="how" className="text-lg font-semibold">{t({ en: 'How to call it', ms: 'Cara memanggilnya', zh: '如何调用', ta: 'எப்படி அழைப்பது' })}</h2>
-        <p className="mt-1 text-sm text-muted">{t({ en: 'Send your key in the X-API-Key header. Replace YOUR_API_KEY with your own key. Up to 60 requests a minute per key.', ms: 'Hantar kunci anda dalam header X-API-Key. Gantikan YOUR_API_KEY dengan kunci anda sendiri. Sehingga 60 permintaan seminit bagi setiap kunci.', zh: '请在 X-API-Key 标头中发送您的密钥，并将 YOUR_API_KEY 替换为您自己的密钥。每个密钥每分钟最多 60 次请求。', ta: 'உங்கள் விசையை X-API-Key தலைப்பில் அனுப்பவும். YOUR_API_KEY ஐ உங்கள் சொந்த விசையால் மாற்றவும். ஒரு விசைக்கு நிமிடத்திற்கு 60 கோரிக்கைகள் வரை.' })}</p>
-        <pre className="mt-2 whitespace-pre-wrap break-all rounded-ui bg-soft p-3 font-mono text-xs">{`curl -H "X-API-Key: YOUR_API_KEY" ${base}/recipes
-
-curl -X POST -H "X-API-Key: YOUR_API_KEY" -H "Content-Type: application/json" ${base}/quote-price -d '{"items":[{"recipe_key":"signboard_60x30","qty":2}]}'`}</pre>
-        <p className="mt-2 text-sm text-muted">{t({ en: 'The first call lists the items you can price. The second returns selling prices only, never costs or margins.', ms: 'Panggilan pertama menyenaraikan item yang boleh dinilai harganya. Panggilan kedua hanya mengembalikan harga jualan, tidak pernah kos atau margin.', zh: '第一个调用列出可报价的项目。第二个只返回售价，绝不返回成本或利润率。', ta: 'முதல் அழைப்பு விலை நிர்ணயிக்கக்கூடிய பொருட்களைப் பட்டியலிடும். இரண்டாவது விற்பனை விலைகளை மட்டும் தரும், செலவுகள் அல்லது இலாப விகிதங்களை ஒருபோதும் தராது.' })}</p>
-        <h3 className="mt-4 font-semibold">{t({ en: 'For an AI tool (MCP)', ms: 'Untuk alat AI (MCP)', zh: '用于 AI 工具 (MCP)', ta: 'AI கருவிக்கு (MCP)' })}</h3>
-        <p className="mt-1 text-sm text-muted">{t({ en: 'Add this address as a remote MCP server in your AI tool and send the key as a Bearer token. It has one read-only tool, search.', ms: 'Tambah alamat ini sebagai pelayan MCP jauh dalam alat AI anda dan hantar kunci sebagai token Bearer. Ia ada satu alat baca sahaja, search.', zh: '在您的 AI 工具中将此地址添加为远程 MCP 服务器，并以 Bearer 令牌发送密钥。它只有一个只读工具：search。', ta: 'இந்த முகவரியை உங்கள் AI கருவியில் தொலை MCP சேவையகமாகச் சேர்த்து, விசையை Bearer டோக்கனாக அனுப்பவும். இதில் படிக்க மட்டும் உள்ள ஒரு கருவி உள்ளது: search.' })}</p>
-        <pre className="mt-2 whitespace-pre-wrap break-all rounded-ui bg-soft p-3 font-mono text-xs">{`${location.origin}/api/mcp
-Authorization: Bearer YOUR_API_KEY`}</pre>
+        <p className="mt-1 text-sm text-muted">{t({ en: 'Calls with examples, events, connecting an AI tool, errors and limits are on one page you can send to your developer.', ms: 'Panggilan dengan contoh, peristiwa, sambungan alat AI, ralat dan had ada di satu halaman yang boleh dihantar kepada pembangun anda.', zh: '调用示例、事件、连接 AI 工具、错误和限制都在同一页面，您可以发给开发人员。', ta: 'எடுத்துக்காட்டுகள், நிகழ்வுகள், AI கருவி இணைப்பு, பிழைகள், வரம்புகள் ஒரே பக்கத்தில் உள்ளன; உங்கள் உருவாக்குநருக்கு அனுப்பலாம்.' })}</p>
+        <p className="mt-3"><a className="btn min-h-11" href="#/developers">{t({ en: 'Open the developer page', ms: 'Buka halaman pembangun', zh: '打开开发者页面', ta: 'உருவாக்குநர் பக்கத்தைத் திற' })}</a></p>
       </section>
     </>
   )

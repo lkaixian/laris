@@ -405,3 +405,17 @@ a.sup-row.flex { display: flex; }
 .lp-map-li { opacity: 0; transform: translateX(-14px); transition: opacity .6s calc(.4s + var(--n) * .15s), transform .6s calc(.4s + var(--n) * .15s) cubic-bezier(.2, .8, .2, 1); }
 .lp-map[data-on="true"] .lp-map-li { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .lp-map-li { opacity: 1; transform: none; } }
+
+/* Developers.tsx: one reading sheet; code is dark in both themes so it is found at a glance. */
+.dev-sheet { display: grid; gap: 56px; padding: 32px 20px; border-radius: 28px; background: var(--sheet, var(--panel)); color: var(--ink); }
+.dev-sheet > section { display: grid; gap: 16px; min-width: 0; } .dev-sheet > section > :is(p, ul) { max-width: 44rem; line-height: 1.625rem; }
+.dev-sheet h2 { font-size: 1.625rem; line-height: 2rem; font-weight: 700; letter-spacing: -.02em; scroll-margin-top: 110px; outline: none; } .dev-sheet h3 { margin-top: 8px; font-size: 1.125rem; font-weight: 650; }
+.dev-sheet ul { display: grid; gap: 8px; padding-left: 1.2rem; list-style: disc; } .dev-sheet .ent-seg { justify-self: start; }
+.dev-code { min-width: 0; overflow: hidden; border-radius: 14px; background: #0a1f30; color: #e8f3fb; }
+.dev-code-top { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 0 16px; font-size: .8125rem; color: #a9c4d8; }
+.dev-code-top button { min-height: 44px; padding: 0 12px; border-radius: 10px; font-weight: 600; color: #fff; } .dev-code-top button:hover { background: rgb(255 255 255 / .12); }
+.dev-code pre { overflow-x: auto; padding: 4px 16px 18px; font-family: ui-monospace, Consolas, monospace; font-size: .8125rem; line-height: 1.35rem; } .dev-code :focus-visible { outline: 3px solid #7fd8ff; outline-offset: -3px; }
+.dev-table { width: 100%; border-collapse: collapse; font-size: .9375rem; } .dev-table :is(th, td) { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
+.dev-table thead th { font-size: .875rem; font-weight: 600; color: var(--muted); } .dev-table tbody th { width: 46%; font-weight: 400; } .dev-table code { display: inline-block; font-family: ui-monospace, Consolas, monospace; font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+@media (min-width: 1024px) { .dev-sheet { padding: 44px 48px; } }
+.dev-sheet :is(h2, h3, p, li, td, th) { overflow-wrap: anywhere; } .dev-sheet h2:lang(ta) { font-size: 1.375rem; line-height: 1.9rem; letter-spacing: 0; }

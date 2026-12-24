@@ -627,7 +627,10 @@
 #main .help-table :is(th, td) { padding: .7rem 1rem .7rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 #main .help-table thead th { font-size: .875rem; color: var(--muted); }
 #main .help-table tbody th { font-size: .9375rem; font-weight: 600; color: var(--ink); text-transform: none; letter-spacing: 0; }
+#main .help-table th { overflow-wrap: normal; } .help-table th code { white-space: nowrap; }
 @media (max-width: 639px) {
+  .help-table th code { white-space: normal; }
+  .help-table td:only-of-type { grid-template-columns: 1fr; } .help-table td:only-of-type::before { content: none; }
   .help-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .help-table :is(tbody, tr, th, td) { display: block; }
   .help-table tr { padding: .75rem 0; border-bottom: 1px solid var(--line); }

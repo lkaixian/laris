@@ -21,6 +21,8 @@ OPEN = {
     ("POST", "/api/admin/shipping/companies/{cid}/status"), ("POST", "/api/admin/shipping/companies/{cid}/referral"), ("POST", "/api/admin/shipping/applications/{aid}/decide"),
     ("POST", "/api/admin/shipping/import"), ("POST", "/api/admin/shipping/demo"),  # platform admin only: 404 for everyone else, tests/test_shipping_directory.py
     ("POST", "/api/admin/shipping/reviews/{vid}/hide"), ("POST", "/api/public/shipping/reply/{token}"),  # admin only (404) / a company's own reply link: tests/test_shipping_outcomes.py
+    ("POST", "/api/tickets"), ("POST", "/api/tickets/{tid}/messages"), ("POST", "/api/tickets/{tid}/files"), ("POST", "/api/tickets/{tid}/close"), ("POST", "/api/tickets/{tid}/delete"),  # a problem report, no account: its link is the secret, throttled
+    ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
     ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
@@ -30,7 +32,7 @@ OPEN = {
     ("POST", "/api/signup"), ("POST", "/api/signup/verify"), ("POST", "/api/signup/resend"), ("POST", "/api/signup/check"),
     ("POST", "/api/password/forgot"), ("POST", "/api/password/reset"),
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
-    ("POST", "/api/me/password"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
+    ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
     ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
     ("POST", "/api/license/admin/public-key"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
@@ -41,14 +43,18 @@ OPEN = {
     ("POST", "/api/public/delivery/{token}/feedback"),  # the customer's own link, tests/test_wave2_ops.py
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),
     ("POST", "/api/me/2fa/email/send"), ("POST", "/api/me/2fa/email/enable"), ("POST", "/api/me/2fa/email/disable"),  # tests/test_email_2fa.py
-    ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("POST", "/api/app/push-token"), ("DELETE", "/api/me/app/devices/{did}"),  # tests/test_app_approval.py
+    ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/connect"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("POST", "/api/app/push-token"), ("POST", "/api/me/app/devices/{did}/remove"), ("POST", "/api/me/2fa/recovery"),
+    ("POST", "/api/me/passkeys/options"), ("POST", "/api/me/passkeys"), ("POST", "/api/me/passkeys/{pid}/remove"), ("POST", "/api/login/passkey/options"), ("POST", "/api/login/passkey"),  # own passkeys and signing in with one, tests/test_passkeys.py
+    ("POST", "/api/admin/two-step-resets"), ("POST", "/api/admin/two-step-resets/{rid}/stop"),  # platform admin only: 404 for everyone else, tests/test_two_step_reset.py
+     # tests/test_app_approval.py
     ("POST", "/api/me/google/link"), ("DELETE", "/api/me/google"), ("POST", "/api/login/google"), ("POST", "/api/login/google/device"), ("POST", "/api/login/google/device/approve"),  # a person's own Google link and sign-in: password or Google token is the credential, tests/test_google_signin.py
-    ("POST", "/api/app/pair"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
+    ("POST", "/api/app/pair"), ("POST", "/api/app/session"), ("POST", "/api/app/leave"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
     ("POST", "/api/public/book/{token}/{slot_id}"),  # the public booking page, tests/test_batch_c.py
     ("POST", "/api/public/supplier/{token}/orders/{po_id}/confirm"), ("POST", "/api/public/supplier/{token}/prices"),  # the supplier's own link, tests/test_batch_b.py
+    ("POST", "/api/oauth/register"), ("POST", "/api/oauth/finish"), ("POST", "/api/oauth/token"), ("POST", "/api/oauth/revoke"),  # an AI tool signing in: signed client id, one-time ticket and code, tests/test_ai_connect.py
     ("POST", "/api/mcp"),  # no user session: an owner-issued MCP key bound to a staff role is the credential; read-only search, tests/test_mcp.py
     ("POST", "/api/assistant"),  # answers questions with the caller's own scrubbed read access; changes nothing
     ("POST", "/api/contracts/{cid}/transition"),  # gated inside, after the contract is found (404 for an unknown id): approval limits and manage_contracts, tests/test_suppliers_api.py
@@ -107,6 +113,8 @@ REQ = {
     ("POST", "/api/jobs/{job_id}"): {"json": {"status": "doing"}},
     ("POST", "/api/followups/{fid}"): {"json": {"action": "skip"}},
     ("POST", "/api/jobs/{job_id}/proforma"): {"json": {}},
+    ("PUT", "/api/settings/billplz"): {"json": {"api_key": "k" * 20, "x_signature": "x" * 20}},
+    ("DELETE", "/api/settings/billplz"): {},
     ("PUT", "/api/settings/stripe"): {"json": {"secret_key": "sk_test_abcdefgh"}},
     ("DELETE", "/api/settings/stripe"): {},
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},
@@ -119,6 +127,8 @@ REQ = {
     ("POST", "/api/print3d/estimate"): {"files": {"file": ("a.stl", b"x" * 100)}},
     ("POST", "/api/print3d/quote"): {"files": {"file": ("a.stl", b"x" * 100)}, "data": {"customer": "x"}},
     ("PUT", "/api/settings/quote-currency"): {"json": {}},
+    ("POST", "/api/settings/quote-currency/read"): {"json": {"currency": "SGD"}},
+    ("POST", "/api/settings/quote-currency/refresh"): {},
     ("PUT", "/api/documents/{doc_id}/currency"): {"json": {}},
     ("POST", "/api/documents/{doc_id}/revise"): {"json": {"lines": [{"description": "x", "qty": 1, "uom": "u", "unit_price": 1}]}},
     ("PUT", "/api/settings/discount-limits"): {"json": {"limits": {}}},
@@ -180,7 +190,8 @@ REQ = {
     ("POST", "/api/privacy/breaches/{bid}"): {"json": {"notes": "x"}},
     ("POST", "/api/privacy/requests/{rid}"): {"json": {"action": "dismiss"}},
     ("POST", "/api/settings/api-keys"): {"json": {"name": "ERP"}},
-    ("DELETE", "/api/settings/api-keys/{kid}"): {},
+    ("DELETE", "/api/settings/api-keys/{kid}"): {}, ("PATCH", "/api/settings/api-keys/{kid}"): {"json": {"paused": True}},
+    ("POST", "/api/me/ai-connect"): {"json": {"client_id": "x", "redirect_uri": "https://x.test", "code_challenge": "x", "tools": ["search"], "sources": [], "days": 90}},
     ("POST", "/api/settings/ai"): {"json": {"mode": "off"}},
     ("POST", "/api/settings/ai/test"): {},
     ("POST", "/api/license"): {"json": {"key": "x"}},
@@ -191,6 +202,8 @@ REQ = {
     ("POST", "/api/license/profile"): {"json": {"people": 1, "quotes": 1}},
     ("PUT", "/api/license/profile"): {"json": {"chosen": "free"}},
     ("POST", "/api/license/checkout"): {"json": {"plan": "starter"}},
+    ("POST", "/api/license/checkout/stripe"): {"json": {"plan": "starter"}}, ("POST", "/api/license/quote"): {"json": {"plan": "starter"}},
+    ("POST", "/api/license/renewal"): {"json": {"on": False}}, ("POST", "/api/license/billing/check"): {},
     ("PUT", "/api/suppliers/{sid}/profile"): {"json": {}},
     ("POST", "/api/products"): {"json": {"name": "x", "base_uom": "kg"}},
     ("PUT", "/api/offers"): {"json": {"supplier_id": ID, "product_id": ID, "tiers": [[1, "1.00"]]}},

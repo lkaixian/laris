@@ -8,6 +8,7 @@ import Login from './Login'
 import { lazyNamed } from './lazyPage'
 import { LicenseProvider, LicenceGate, LicenceBanner, LicenceView, PurchaseView, Frame, blocked, setLicenceOn } from './Licence'
 import { Shell } from './Shell'
+import { PublicPage, isPublicPage } from './PublicPages'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ServerDown } from './ServerDown'
 import { ToastProvider, useToast } from './Toast'
@@ -18,7 +19,7 @@ import { StatusView, HealthBanner } from './Status'
 import { FeaturesCard } from './Features'
 import { FindPlan } from './FindPlan'
 import { AddressFields, BankFields } from './AddressBank'
-import { LANGS, setLang, useLang, t } from './i18n'
+import { LANGS, langChosen, setLang, showLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
 import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
@@ -38,13 +39,16 @@ const ReportsView = lazyNamed(() => import('./Reports'), 'ReportsView')
 const Landing = lazyNamed(() => import('./Landing').then(m => ({ Landing: m.default })), 'Landing')
 const Pricing = lazyNamed(() => import('./Pricing'), 'Pricing')
 const Enterprise = lazyNamed(() => import('./Enterprise'), 'Enterprise')
+const Developers = lazyNamed(() => import('./Developers'), 'Developers')
+const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
+const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
+const Connect = lazyNamed(() => import('./Connect'), 'Connect')
+const AiConnect = lazyNamed(() => import('./AiConnect'), 'AiConnect')
+const DeskView = lazyNamed(() => import('./Desk'), 'DeskView')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
 const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
 const AcceptInvite = lazyNamed(() => import('./Invite').then(m => ({ AcceptInvite: m.default })), 'AcceptInvite')
-const PartnerRoute = lazyNamed(() => import('./Partner').then(m => ({ PartnerRoute: m.PartnerRoute })), 'PartnerRoute')
-const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default })), 'Accept')
-const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
 const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
 const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
 const DeleteBusiness = lazyNamed(() => import('./DeleteBusiness'), 'DeleteBusiness')
@@ -94,17 +98,12 @@ const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
 const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
 const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
-const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
 const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
-const BookingPage = lazyNamed(() => import('./CustomerPages'), 'BookingPage')
-const CustomerAccount = lazyNamed(() => import('./CustomerPages'), 'CustomerAccount')
-const OrderTrack = lazyNamed(() => import('./CustomerPages'), 'OrderTrack')
 const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
 const ReviewRequestCard = lazyNamed(() => import('./CustomerPages'), 'ReviewRequestCard')
 const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
-const ShopPage = lazyNamed(() => import('./ShopView'), 'ShopPage')
 const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudio: m.default })), 'ShopStudio')
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
@@ -122,7 +121,6 @@ const JobsView = lazyNamed(() => import('./JobsBoard'), 'JobsView')
 const AskView = lazyNamed(() => import('./Ask'), 'AskView')
 const CatalogView = lazyNamed(() => import('./Listings'), 'CatalogView')
 const ActivityView = lazyNamed(() => import('./Activity'), 'ActivityView')
-const HelpView = lazyNamed(() => import('./Help'), 'HelpView')
 const PrivacyView = lazyNamed(() => import('./Privacy'), 'PrivacyView')
 const ReadinessView = lazyNamed(() => import('./Readiness'), 'ReadinessView')
 const GovernmentView = lazyNamed(() => import('./Government'), 'GovernmentView')
@@ -132,7 +130,6 @@ const ShippingView = lazyNamed(() => import('./Shipping'), 'ShippingView')
 const ShippingApply = lazyNamed(() => import('./Shipping'), 'ShippingApply')
 const ShippingQuotePage = lazyNamed(() => import('./ShippingQuotes'), 'ShippingQuotePage')
 const ShippingReplyPage = lazyNamed(() => import('./ShippingQuotes'), 'ShippingReplyPage')
-const BuyerProfile = lazyNamed(() => import('./Passport').then(m => ({ BuyerProfile: m.default })), 'BuyerProfile')
 const ApiAccessView = lazyNamed(() => import('./ApiAccess'), 'ApiAccessView')
 const AiSettingsView = lazyNamed(() => import('./AiSettings'), 'AiSettingsView')
 const TrackerView = lazyNamed(() => import('./TrackerPage'), 'TrackerView')
@@ -148,7 +145,7 @@ const S = {
   thinnest: { en: 'Thinnest margin:', ms: 'Margin paling nipis:', zh: '利润率最低：', ta: 'மிகக் குறைந்த மார்ஜின்:' },
   na: { en: 'n/a', ms: 'tiada', zh: '无', ta: 'இல்லை' },
   language: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
-  langNote: { en: 'Applies to menus and the main work screens on this device. Each person picks their own.', ms: 'Terpakai pada menu dan skrin kerja utama pada peranti ini. Setiap orang memilih bahasa sendiri.', zh: '适用于此设备上的菜单和主要工作页面。每个人各自选择。', ta: 'இந்தச் சாதனத்தில் மெனுக்களுக்கும் முக்கிய வேலைத் திரைகளுக்கும் பொருந்தும். ஒவ்வொருவரும் தங்களுக்கானதைத் தேர்ந்தெடுக்கிறார்கள்.' },
+  langNote: { en: 'Yours only. It follows you to the desktop app and to LARIS on your phone.', ms: 'Untuk anda sahaja. Ia mengikut anda ke aplikasi desktop dan LARIS pada telefon anda.', zh: '仅对您生效，并会同步到桌面应用和手机上的 LARIS。', ta: 'உங்களுக்கு மட்டும். டெஸ்க்டாப் செயலியிலும் உங்கள் தொலைபேசியின் LARIS இலும் இதுவே தொடரும்.' },
   appearance: { en: 'Appearance', ms: 'Penampilan', zh: '外观', ta: 'தோற்றம்' },
   theme: { en: 'Theme', ms: 'Tema', zh: '主题', ta: 'தீம்' },
   light: { en: 'Light', ms: 'Cerah', zh: '浅色', ta: 'ஒளி' },
@@ -551,13 +548,13 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   stock: { render: c => <StockView owner={c.owner} /> },
   capacity: { render: c => <><CapacityView owner={c.owner} />{can('manage_contacts') && <Appointments owner={c.owner} />}</> },
   alerts: { render: c => <><AlertsView /><Reprice owner={c.owner} /></> },
-  followups: { render: c => <>{c.owner && <AutoFollowups />}<Followups /></> },
+  followups: { render: c => <><Followups />{c.owner && <AutoFollowups />}</> },
   inbox: { render: () => <InboxView /> },
   stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
-  approvals: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></div> },  // what needs a person to check or approve
+  approvals: { render: () => <><TrackerView owner={can('view_costs')} arg="review" approvals={<><Approvals part="waiting" /><Workflow part="waiting" /><ReorderRequests /></>} /><Approvals part="setup" /><Workflow part="setup" /></> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
-  suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
+  suppliers: { render: c => <><SuppliersView owner={c.owner} sample={/^SAMPLE .*\(synthetic\)$/.test(c.me?.org.name ?? '')} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{can('record_payments') && <SupplierPayCard id={c.arg} owner={c.owner} />}{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
   products: { render: c => <ProductsView owner={c.owner} /> },
   product: { render: c => c.arg ? <ProductView id={c.arg} owner={c.owner} /> : <NotFound /> },
@@ -572,7 +569,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   track: { render: () => <TrackView /> },
   jobs: { render: c => <>{can('issue_delivery') && <DriverRoute />}<JobsView me={c.me} /></> },
   customers: { render: c => <CustomersView owner={c.owner} arg={c.arg} /> },
-  buying: { render: () => <BuyingView /> },
+  buying: { render: c => <BuyingView owner={c.owner} arg={c.arg} /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },
   templates: { render: c => <TemplatesView owner={c.owner} /> },
   settings: { render: c => <SettingsView owner={c.owner} /> },
@@ -593,8 +590,9 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   licence: { render: c => <LicenceView owner={c.owner} /> },
   start: { render: () => <FindPlan onDone={() => {}} /> },
   issuer: { render: () => <IssuerView /> },
+  tickets: { render: c => <DeskView arg={c.arg} /> },
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
-  help: { render: c => <HelpView arg={c.arg} /> },
+  support: { render: c => <Support inApp arg={c.arg?.split('?')[0]} dark={c.dark} setDark={c.setDark} /> },
   doc: { render: c => c.arg ? <DetailView id={c.arg} owner={c.owner} /> : <NotFound /> },
 }
 
@@ -621,6 +619,9 @@ function restoreScroll(y: number) {
   requestAnimationFrame(tick)
   return () => { stop = true; evs.forEach(e => removeEventListener(e, off)) }
 }
+
+// A page animation the browser skips (window resized, tab hidden) is not an error: the page still changes, so nobody is told "Something went wrong".
+const calm = (v: ViewTransition) => { v.ready.catch(() => {}); return v.finished.catch(() => {}) }
 
 export default function App() {
   return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense></ToastProvider>
@@ -652,13 +653,13 @@ function AppShell() {
       if (move && (a === undefined || b === undefined)) {
         const root = document.documentElement, next = location.hash
         root.dataset.pageMove = ''
-        document.startViewTransition(() => new Promise<void>(res => { settle.current = res; setTimeout(res, 1500); startTransition(() => setHash(next)) }))
-          .finished.finally(() => delete root.dataset.pageMove)
+        calm(document.startViewTransition(() => new Promise<void>(res => { settle.current = res; setTimeout(res, 1500); startTransition(() => setHash(next)) })))
+          .finally(() => delete root.dataset.pageMove)
       } else if (a !== undefined && b !== undefined && move) {
         const root = document.documentElement
         root.dataset.authDir = b >= a ? 'fwd' : 'back'
         const next = location.hash
-        document.startViewTransition(() => flushSync(() => setHash(next))).finished.finally(() => delete root.dataset.authDir)
+        calm(document.startViewTransition(() => flushSync(() => setHash(next)))).finally(() => delete root.dataset.authDir)
       } else startTransition(() => setHash(location.hash))  // the old page stays up while the next one's file loads
     }
     addEventListener('hashchange', h); return () => removeEventListener('hashchange', h)
@@ -703,7 +704,7 @@ function AppShell() {
   const shipPub = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'apply'  // a freight company applying: no sign-in
   const shipQuote = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'quote' ? hash.split('?')[0].split('/')[3] ?? '' : null  // a freight company replying through its private link
   const shipReply = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'reply' ? hash.split('?')[0].split('/')[3] ?? '' : null
-  const pub = oppPub || shipPub || shipQuote !== null || shipReply !== null || ['q', 'd', 's', 'o', 'c', 'b', 'p', 'passport', 'shop', 'partner', 'partner-invite'].includes(routeOf(hash))  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
+  const pub = oppPub || shipPub || shipQuote !== null || shipReply !== null || isPublicPage(hash)  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
   useEffect(() => {
     if (gate !== 'ready' || pub) return
     let live = true
@@ -715,8 +716,18 @@ function AppShell() {
   const owner = role === 'owner'
   const [, page, arg] = hash.split('/')
   const route0 = (page || 'home').split('?')[0]  // '#/invite?token=...' is route 'invite'
-  const route = route0 === 'alerts' && arg === 'followups' ? 'followups' : route0  // the old #/alerts/followups link opens the Follow-ups page
+  const route = route0 === 'alerts' && arg === 'followups' ? 'followups' : route0 === 'help' ? 'support' : route0  // old links: #/alerts/followups, #/help/<guide>
   useEffect(() => applyBrand(me?.org), [me?.org])
+  // The language belongs to the person, not to this browser: theirs opens here, and one they press here goes to their account (the desktop app and phone read it).
+  const kept = useRef<string>(undefined)
+  useEffect(() => {
+    if (!me) { kept.current = undefined; return }
+    if (kept.current === undefined) {
+      kept.current = me.language ?? ''
+      if (me.language && !langChosen()) { showLang(me.language); return }
+    }
+    if (langChosen() && lang !== kept.current) { kept.current = lang; void api('PUT', '/me/language', { language: lang }).catch(() => undefined) }  // not saved: it still holds on this device
+  }, [me, lang])
   // Branding saved on the Settings page: re-read /me without blanking the page.
   useEffect(() => {
     const h = () => resolveMe(role).then(setMe, () => undefined)
@@ -738,12 +749,16 @@ function AppShell() {
   if (shipPub) return <ShippingApply />
   if (shipReply !== null) return <ShippingReplyPage token={shipReply} />
   if (shipQuote !== null) return <ShippingQuotePage token={shipQuote} />
-  if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; if (routeOf(hash).startsWith('partner')) return <PartnerRoute hash={hash} />; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : routeOf(hash) === 's' ? <SupplierPortal token={tok} /> : routeOf(hash) === 'o' ? <OrderTrack token={tok} /> : routeOf(hash) === 'c' ? <CustomerAccount token={tok} /> : routeOf(hash) === 'b' ? <BookingPage token={tok} /> : (routeOf(hash) === 'p' || routeOf(hash) === 'passport') ? <BuyerProfile token={tok} /> : routeOf(hash) === 'shop' ? <ShopPage token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
+  if (pub) return <PublicPage hash={hash} />
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   // Public pages need no sign-in check, so they open at once.
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
+  if (route === 'developers') return <Developers arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
-  if (route === 'support') return <Support arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public, like pricing
+  if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
+  if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
+  // Support is one page: inside the app for a signed-in person, on the website for everyone else, and there too when the app itself cannot open.
+  if (route === 'support' && (gate === 'login' || (gate === 'checking' && !getToken()) || (down && !me) || (me && lic && blocked(lic) && !roOk))) return <Support arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />
   if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.
@@ -756,9 +771,12 @@ function AppShell() {
     return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { if (route === 'login') location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   }
   const orgName = me?.org.name ?? 'LARIS'
+  if (route === 'connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><Connect name={me.name} org={orgName} /></Suspense></Frame></OrgCtx>  // opened by the Android app
+  if (route === 'ai-connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><AiConnect key={orgName} org={orgName} owner={owner} /></Suspense></Frame></OrgCtx>  // opened by an AI tool
   if (me && lic && blocked(lic) && !roOk) {
     // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
+    if (route === 'tickets') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><DeskView arg={page === 'tickets' ? arg : undefined} /></Suspense></Frame></OrgCtx>
     if (route === 'purchase') return <LicenseProvider value={{ lic, readOnly: true, reload: () => setLicTries(t => t + 1) }}><OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx></LicenseProvider>
     if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onDone={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />

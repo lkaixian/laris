@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { getLang } from './i18n'
 
 export type DocKind = 'cpo' | 'so' | 'pf' | 'do' | 'inv' | 'rcp' | 'spo' | 'grn'
-type L = { en: string; ms: string }
+type L = { en: string; ms: string; zh?: string; ta?: string }
 export interface SectorPack {
   id: string
   name: L
@@ -19,7 +19,6 @@ export interface SectorPack {
   kpis: { id: 'open' | 'deposits' | 'approval' | 'owed'; label: L }[]
   workflow: { trigger: L; data: L; rules: L; approval: L; outcome: L }  // the five-step journey, in this sector's words
   quickActions: { to: DocKind; label: L }[]
-  sampleLines: { description: string; qty: number; uom: string; unit_price: number }[]
   questions: { id: string; text: L; enables: DocKind[] }[]
 }
 
@@ -41,7 +40,6 @@ export const PACKS: SectorPack[] = [
       outcome: { en: 'A linked document trail and an audit log entry for every step', ms: 'Jejak dokumen berpaut dan rekod log audit untuk setiap langkah' },
     },
     quickActions: [{ to: 'so', label: { en: 'New order', ms: 'Pesanan baharu' } }, { to: 'cpo', label: { en: 'Record customer PO', ms: 'Rekod PO pelanggan' } }],
-    sampleLines: [{ description: 'Item A', qty: 10, uom: 'pcs', unit_price: 12 }, { description: 'Item B', qty: 4, uom: 'pcs', unit_price: 30 }],
     questions: [{ id: 'deposit', text: { en: 'Do you ask for a deposit?', ms: 'Adakah anda minta deposit?' }, enables: ['pf'] },
       { id: 'deliver', text: { en: 'Do you deliver goods?', ms: 'Adakah anda hantar barang?' }, enables: ['do'] }],
   },
@@ -51,7 +49,7 @@ export const PACKS: SectorPack[] = [
     accent: '#a1457a',
     terms: { customer: { en: 'Customer', ms: 'Pelanggan' }, order: { en: 'Job', ms: 'Kerja' }, item: { en: 'Service', ms: 'Perkhidmatan' }, delivery: { en: 'Job done', ms: 'Kerja selesai' } },
     docs: ['so', 'pf', 'inv', 'rcp', 'spo'],
-    docNames: { so: { en: 'Job Order', ms: 'Pesanan Kerja' }, pf: { en: 'Deposit Request', ms: 'Permintaan Deposit' }, spo: { en: 'Materials PO', ms: 'PO Bahan' } },
+    docNames: { so: { en: 'Job Order', ms: 'Pesanan Kerja', zh: '工单', ta: 'வேலை ஆர்டர்' }, pf: { en: 'Deposit Request', ms: 'Permintaan Deposit', zh: '订金请求', ta: 'முன்பணக் கோரிக்கை' }, spo: { en: 'Materials order', ms: 'Pesanan bahan', zh: '材料订单', ta: 'பொருள் ஆர்டர்' } },
     defaults: { depositPct: 50, sstRate: 6, round5: true, creditDays: 0 },
     kpis: [{ id: 'open', label: { en: 'Open jobs', ms: 'Kerja terbuka' } }, { id: 'deposits', label: { en: 'Deposits pending', ms: 'Deposit belum terima' } },
       { id: 'approval', label: { en: 'Needs approval', ms: 'Perlu kelulusan' } }, { id: 'owed', label: { en: 'Unpaid bills', ms: 'Bil belum bayar' } }],
@@ -63,18 +61,19 @@ export const PACKS: SectorPack[] = [
       outcome: { en: 'Job booked, receipt on payment, follow-up reminder draft', ms: 'Kerja ditempah, resit semasa bayaran, draf peringatan susulan' },
     },
     quickActions: [{ to: 'so', label: { en: 'New job', ms: 'Kerja baharu' } }, { to: 'inv', label: { en: 'Bill a customer', ms: 'Bil pelanggan' } }],
-    sampleLines: [{ description: 'Cut and blow dry', qty: 1, uom: 'visit', unit_price: 55 }, { description: 'Hair colour (short)', qty: 1, uom: 'visit', unit_price: 180 }, { description: 'Treatment add-on', qty: 1, uom: 'visit', unit_price: 45 }],
     questions: [{ id: 'package', text: { en: 'Do you sell prepaid packages?', ms: 'Adakah anda jual pakej prabayar?' }, enables: ['pf'] },
       { id: 'retail', text: { en: 'Do you restock retail products?', ms: 'Adakah anda tambah stok produk runcit?' }, enables: ['spo'] }],
   },
 ]
 
 export const packById = (id: string | null | undefined) => PACKS.find(p => p.id === id) ?? PACKS[0]
-export const say = (l: L) => (getLang() === 'ms' ? l.ms : l.en)  // Chinese and Tamil fall back to English until translated
+export const say = (l: L) => l[getLang()] ?? l.en  // a pack text without Chinese or Tamil shows English
 
 export const DOC_NAME: Record<DocKind, L> = {
-  cpo: { en: 'Customer PO (received)', ms: 'PO Pelanggan (diterima)' }, so: { en: 'Sales Order', ms: 'Pesanan Jualan' }, pf: { en: 'Proforma Invoice', ms: 'Invois Proforma' },
-  do: { en: 'Delivery Order', ms: 'Pesanan Penghantaran' }, inv: { en: 'Invoice', ms: 'Invois' }, rcp: { en: 'Receipt', ms: 'Resit' }, spo: { en: 'Supplier PO (sent)', ms: 'PO Pembekal (dihantar)' }, grn: { en: 'Goods Received', ms: 'Barang Diterima' },
+  cpo: { en: 'Customer PO', ms: 'PO Pelanggan', zh: '客户采购订单', ta: 'வாடிக்கையாளர் PO' }, so: { en: 'Sales Order', ms: 'Pesanan Jualan', zh: '销售订单', ta: 'விற்பனை ஆர்டர்' },
+  pf: { en: 'Proforma Invoice', ms: 'Invois Proforma', zh: '形式发票', ta: 'முன் இன்வாய்ஸ்' }, do: { en: 'Delivery Order', ms: 'Pesanan Penghantaran', zh: '送货单', ta: 'டெலிவரி ஆர்டர்' },
+  inv: { en: 'Invoice', ms: 'Invois', zh: '发票', ta: 'இன்வாய்ஸ்' }, rcp: { en: 'Receipt', ms: 'Resit', zh: '收据', ta: 'ரசீது' },
+  spo: { en: 'Supplier order', ms: 'Pesanan pembekal', zh: '供应商订单', ta: 'சப்ளையர் ஆர்டர்' }, grn: { en: 'Goods Received', ms: 'Barang Diterima', zh: '收货单', ta: 'பெற்ற பொருட்கள்' },
 }
 export const docName = (p: SectorPack, k: DocKind) => say(p.docNames?.[k] ?? DOC_NAME[k])
 

@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { api } from './api'
-import { Async, PageHeader, msg, useFetch } from './ui'
+import { Async, PageHeader, msg, useFetch, EmptyState, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 // Seven days of machine and staff hours (src/api/production.py). The server refuses a booking past a day's hours.
 const S = {
+  desc: { en: 'Which machine and person is booked on which day.', ms: 'Mesin dan orang mana ditempah pada hari mana.', zh: '哪台机器和哪个人在哪天有安排。', ta: 'எந்த இயந்திரம், எந்த நபர் எந்த நாளில் பதிவு செய்யப்பட்டுள்ளனர்.' },
+  empty: { en: 'No machine or person to plan yet', ms: 'Belum ada mesin atau orang untuk dirancang', zh: '还没有可安排的机器或人员', ta: 'திட்டமிட இயந்திரம் அல்லது நபர் இன்னும் இல்லை' },
   title: { en: 'Bookings', ms: 'Tempahan', zh: '预约排班', ta: 'முன்பதிவுகள்' },
   howT: { en: 'How bookings work', ms: 'Cara tempahan berfungsi', zh: '排班怎么用' },
   how1: { en: 'Add each machine or person, with the hours they work in a day.', ms: 'Tambah setiap mesin atau orang, dengan jam bekerja sehari.', zh: '添加每台机器或每位人员及其每天工时。' },
@@ -43,12 +45,10 @@ export function CapacityView({ owner }: { owner: boolean }) {
   const label = (day: string) => new Date(day + 'T00:00:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
   return (
     <>
-      <PageHeader title={t(S.title)} />
-      <details className="card mb-4"><summary className="min-h-11 cursor-pointer font-semibold">{t(S.howT)}</summary>
-        <ol className="mt-2 grid list-decimal gap-1 pl-5 text-sm">{[S.how1, S.how2, S.how3].map(x => <li key={x.en}>{t(x)}</li>)}</ol></details>
+      <PageHeader title={t(S.title)} description={t(S.desc)} />
       <Async s={s}>{d && <>
-        <div className="mb-3 flex gap-2"><button type="button" className="btn" onClick={() => setStart(shift(d.days[0], -7))}>{t(S.earlier)}</button><button type="button" className="btn" onClick={() => setStart(shift(d.days[0], 7))}>{t(S.later)}</button></div>
-        {d.resources.length === 0 ? <p className="text-muted mb-4">{t(S.none)}</p> :
+        {d.resources.length > 0 && <div className="mb-3 flex gap-2"><button type="button" className="btn" onClick={() => setStart(shift(d.days[0], -7))}>{t(S.earlier)}</button><button type="button" className="btn" onClick={() => setStart(shift(d.days[0], 7))}>{t(S.later)}</button></div>}
+        {d.resources.length === 0 ? <EmptyState title={t(S.empty)} hint={t(S.none)} /> :
           <div className="card mb-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="pr-3">{t(S.who)}</th>{d.days.map(x => <th key={x} className="min-w-24 pr-2">{label(x)}</th>)}</tr></thead>
             <tbody>{d.resources.map(x => <tr key={x.id} className="border-t align-top">
               <th className="py-2 pr-3 text-left"><span className="block">{x.name}</span><span className="text-muted font-normal">{t(S[x.kind])}, {Number(x.hours_per_day)} h</span>
@@ -68,12 +68,13 @@ export function CapacityView({ owner }: { owner: boolean }) {
           <button type="submit" className="btn">{t(S.book)}</button>
         </form>}
       </>}</Async>
-      <form className="card flex flex-wrap items-end gap-2" aria-label={t(S.add)} onSubmit={e => { e.preventDefault(); void go(api('POST', '/capacity/resources', r).then(() => setR({ ...r, name: '' }))) }}>
+      {d && <PageSetup key={String(d.resources.length === 0)} title={t(S.add)} icon="plus" open={d.resources.length === 0}><form className="flex flex-wrap items-end gap-2" aria-label={t(S.add)} onSubmit={e => { e.preventDefault(); void go(api('POST', '/capacity/resources', r).then(() => setR({ ...r, name: '' }))) }}>
         <label className="grid gap-1 text-sm"><span>{t(S.name)}</span><input className="input" required maxLength={60} value={r.name} onChange={e => setR({ ...r, name: e.target.value })} /></label>
         <label className="grid gap-1 text-sm"><span>{t(S.kind)}</span><select className="input" value={r.kind} onChange={e => setR({ ...r, kind: e.target.value })}><option value="machine">{t(S.machine)}</option><option value="staff">{t(S.staff)}</option></select></label>
         <label className="grid gap-1 text-sm"><span>{t(S.perDay)}</span><input className="input w-24" type="number" required min={0.25} max={24} step={0.25} value={r.hours_per_day} onChange={e => setR({ ...r, hours_per_day: e.target.value })} /></label>
         <button type="submit" className="btn">{t(S.save)}</button>
-      </form>
+      </form></PageSetup>}
+      <PageSetup title={t(S.howT)} icon="info"><ol className="grid list-decimal gap-1 pl-5 text-sm">{[S.how1, S.how2, S.how3].map(x => <li key={x.en}>{t(x)}</li>)}</ol></PageSetup>
     </>
   )
 }

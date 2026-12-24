@@ -15,7 +15,8 @@ const S = {
   big: { en: 'Open the picture', ms: 'Buka gambar', zh: '打开图片', ta: 'படத்தைத் திற' },
   screens: { en: 'Pictures show sample data.', ms: 'Gambar menunjukkan data contoh, dalam bahasa Inggeris.', zh: '图片为示例数据，界面为英文。', ta: 'படங்கள் ஆங்கிலத் திரைகளையும் மாதிரித் தரவையும் காட்டுகின்றன.' },
   computer: { en: 'Your computer', ms: 'Komputer anda', zh: '您的电脑', ta: 'உங்கள் கணினி' }, phone: { en: 'The LARIS app on your phone', ms: 'Aplikasi LARIS pada telefon', zh: '手机上的 LARIS 应用', ta: 'தொலைபேசியில் LARIS செயலி' },
-  same: { en: 'Tap the same number', ms: 'Ketik nombor yang sama', zh: '点按相同的数字', ta: 'அதே எண்ணைத் தட்டவும்' },
+  approve: { en: 'Approve', ms: 'Luluskan', zh: 'Approve', ta: 'Approve' },
+  same: { en: 'Type the same number', ms: 'Taip nombor yang sama', zh: '输入相同的数字', ta: 'அதே எண்ணை உள்ளிடவும்' },
 } satisfies Record<string, Text>
 
 const SHOTS: Record<string, string> = { 'enterprise-windows-1-0': 'health', 'enterprise-address-1-2': 'address', 'enterprise-backups-0-0': 'backups', 'enterprise-updates-0-0': 'updates', 'enterprise-problems-0-0': 'health' }
@@ -49,7 +50,7 @@ const Numbers = ({ lang }: { lang: Lang }) => (
   <figure className="help-fig grid items-center gap-5 sm:grid-cols-[1fr_auto_1fr]">
     <div className="grid justify-items-center gap-2"><span className="grid h-24 w-40 place-items-center rounded-xl border-2 border-current text-4xl font-bold">47</span><span className="text-sm">{t(S.computer, lang)}</span></div>
     <span className="justify-self-center text-center text-sm font-semibold">{t(S.same, lang)}<Icon name="right" className="mx-auto mt-1 size-6 max-sm:rotate-90" /></span>
-    <div className="grid justify-items-center gap-2"><span className="grid w-28 gap-2 rounded-2xl border-2 border-current p-3 text-center text-xl font-bold"><span>12</span><span className="help-hit">47</span><span>83</span></span><span className="text-center text-sm">{t(S.phone, lang)}</span></div>
+    <div className="grid justify-items-center gap-2"><span className="grid w-28 gap-2 rounded-2xl border-2 border-current p-3 text-center text-xl font-bold"><span className="help-hit">47</span><span className="text-sm">{t(S.approve, lang)}</span></span><span className="text-center text-sm">{t(S.phone, lang)}</span></div>
   </figure>
 )
 

@@ -1,0 +1,8 @@
+{
+  "name": "laris",
+  "owner": { "name": "SPARK SURGE" },
+  "description": "Connect AI coding tools to LARIS",
+  "plugins": [
+    { "name": "laris", "source": "./plugins/laris", "description": "Search your LARIS records and work out prices with your own price rules" }
+  ]
+}

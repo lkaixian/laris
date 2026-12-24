@@ -25,7 +25,7 @@ const N = {
   clear: { en: 'All clear. Nothing needs you right now.', ms: 'Semua jelas. Tiada yang perlukan anda sekarang.', zh: '一切就绪，目前没有需要您处理的事项。', ta: 'எல்லாம் சரி. இப்போது எதுவும் தேவையில்லை.' },
 }
 // "Needs you": at most three one-tap items, worked out from the dashboard counts the page already has.
-const READY = { en: 'JS-SEZ readiness checks still open', ms: 'semakan kesediaan JS-SEZ belum selesai' }
+const READY = { en: 'JS-SEZ readiness checks still open', ms: 'semakan kesediaan JS-SEZ belum selesai', zh: '项 JS-SEZ 就绪度检查未完成', ta: 'JS-SEZ தயார்நிலை சரிபார்ப்புகள் நிலுவையில்' }
 function NeedsYou({ d }: { d: { needs_review: number; customer_replies: unknown[]; followups_pending?: number; jobs_overdue?: number | null; readiness_open?: number } }) {
   useLang()
   const items = [

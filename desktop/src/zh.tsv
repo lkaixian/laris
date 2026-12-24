@@ -13,7 +13,7 @@ A supplier cost has changed since pricing.	报价后供应商成本有变动。
 A weekly or monthly PDF summary.	每周或每月的 PDF 摘要。
 After the update	更新后
 AI activity	AI 活动
-AI assistant	AI 助手
+AI settings	AI 设置
 An update keeps your preferences, sign-in and shortcuts, and waits until LARIS is closed	更新会保留你的偏好设置、登录状态和快捷方式，并等待 LARIS 关闭后再进行
 API keys	API 密钥
 About	关于
@@ -206,7 +206,7 @@ Connect a Telegram bot.	连接 Telegram 机器人。
 Connect a bot	连接机器人
 Connections	连接
 Consolidated e-invoice	汇总电子发票
-Contacts	联系人
+Address book	通讯录
 Continue	继续
 Contract	合同
 Contract ending soon	合同即将到期
@@ -385,7 +385,7 @@ How your quotes and invoices look.	你的报价单和发票的样式。
 I agree my questions go to the AI provider	我同意把我的提问发送给 AI 服务商
 ID	编号
 ILMU (messages, voice)	ILMU（消息、语音）
-If you did not just try to sign in, tap a different number, or choose No, in the app.	如果不是您本人在登录，请在应用中点其他数字，或选择“否”。
+If you did not just try to sign in, choose No in the app.	如果不是您本人在登录，请在应用中选择“否”。
 Import a sent quote	导入已发送的报价
 In cost book	已在成本册
 Install	安装
@@ -507,7 +507,7 @@ Most per day	每天最多
 Move up	上移
 Movements	进出记录
 Must be reported	必须通报
-My account	我的账户
+Account	账户
 My business	我的生意
 Name	名称
 Names, contacts and history	名称、联系方式和历史
@@ -517,7 +517,7 @@ Needs your attention	需要你处理
 Never	从不
 New	新建
 New calendar feed link	新的日历订阅链接
-New enquiry	新询价
+New quote	新建报价
 New entries will appear here.	新的记录会显示在这里。
 New fields	新字段
 New job	新建工单
@@ -554,7 +554,7 @@ Old price	旧价格
 On hand	现有
 On or off	开或关
 Online deposit link	在线订金链接
-Online payments (Stripe)	在线付款 (Stripe)
+Online payments (Billplz)	在线付款 (Billplz)
 Online shop	网店
 Only allow sign-in from your networks.	只允许从你的网络登录。
 Open	未结
@@ -562,7 +562,7 @@ Open LARIS	打开 LARIS
 Open Settings	打开设置
 Open document	打开文件
 Open settings	打开设置
-Open the LARIS app and tap this number:	打开 LARIS 应用，点击这个数字：
+Open the LARIS app and type this number:	打开 LARIS 应用，输入这个数字：
 Open the download page	打开下载页面
 Open the list	打开列表
 Open the page again	重新打开页面
@@ -762,13 +762,15 @@ Schedule	日程
 Search	搜索
 Search for	搜索
 Search settings, for example: WhatsApp, password, tax	搜索设置，例如：WhatsApp、密码、税
-Secret key	密钥
+API secret key	API 密钥
+X Signature key	X Signature 密钥
+These are sandbox (test) keys	这是沙盒（测试）密钥
 See my quotes	查看我的报价
 Selling total	售价合计
 Send	发送
 Send again	再次发送
 Send channels	发送渠道
-Send feedback	发送反馈
+Report a problem	报告问题
 Help and guides	帮助与指南
 Send reminders	发送提醒
 Send to customer	发给客户
@@ -823,7 +825,7 @@ Stage	阶段
 Stages	阶段
 Stages (one per line)	阶段（每行一个）
 Stale	已过期
-Stale costs	过期成本
+Cost changes	成本变动
 Standing	状态
 Start	开始时间
 Start or finish	开始或完成
@@ -861,7 +863,7 @@ Switch two-step on	开启两步登录
 Switched on	已开启
 System status	系统状态
 System:	系统：
-Take card payments online.	在线收取刷卡付款。
+Take deposits online, into your own account.	在线收取订金，直接进入您自己的账户。
 Tamil is on the web app only: this app's text engine cannot shape Tamil yet. Chinese covers most screens; a few texts stay in English.	泰米尔语仅在网页版提供：本应用的文字引擎暂时还不能正确排版泰米尔文。中文已覆盖大部分画面，少数文字仍为英文。
 Tax	税款
 Tax label	税项名称
@@ -1307,3 +1309,5 @@ Add a payment QR	添加收款二维码
 How to pay them	如何付款给对方
 QR codes	二维码
 Bank	银行
+No phone? Use a recovery code	手机不在身边？使用恢复码
+New recovery codes	新的恢复码

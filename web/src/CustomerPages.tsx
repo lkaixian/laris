@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, can, getRole, publicApi } from './api'
-import { Async, msg, rm, useFetch } from './ui'
+import { Async, msg, rm, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { LANGS, locale, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -210,8 +210,7 @@ export function Appointments({ owner }: { owner: boolean }) {
   const toast = useToast()
   const go = (p: Promise<unknown>) => void p.then(s.reload).catch(e => toast.error(msg(e)))
   return (
-    <section className="card mt-6 grid gap-3" aria-label={t(S.appts)}>
-      <h2 className="text-lg font-semibold">{t(S.appts)}</h2><p className="text-muted text-sm">{t(S.apptsHint)}</p>
+    <PageSetup title={t(S.appts)} hint={t(S.apptsHint)} icon="clock">
       <Async s={s}>{s.data && <>
         {s.data.path && <input className="input" readOnly value={location.origin + s.data.path} aria-label={t(S.appts)} onFocus={e => e.target.select()} />}
         {owner && <div><button type="button" className="btn" onClick={() => go(api('PUT', '/settings/booking', { enabled: !s.data!.enabled }))}>{t(s.data.enabled ? S.turnOff : S.turnOn)}</button></div>}
@@ -227,7 +226,7 @@ export function Appointments({ owner }: { owner: boolean }) {
             : <><span className="text-muted">{t(S.free)}</span><button type="button" className="btn btn-sm" onClick={() => go(api('DELETE', `/booking/slots/${x.id}`))}>{t(S.removeT)}</button></>}
         </li>)}</ul>
       </>}</Async>
-    </section>
+    </PageSetup>
   )
 }
 

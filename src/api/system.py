@@ -1,10 +1,10 @@
 """Owner-only operational readout."""
 import os
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from .. import health, scheduler
-from .deps import Ctx, read_ctx, reply, require_owner
+from .deps import Depends, Ctx, read_ctx, reply, require_owner
 
 r = APIRouter(prefix="/api")
 

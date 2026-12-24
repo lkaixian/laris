@@ -14,7 +14,11 @@ let lang: Lang = read()
 const subs = new Set<() => void>()
 if (typeof document !== 'undefined') document.documentElement.lang = lang
 
-export const setLang = (l: Lang) => {
+// `chosen`: somebody pressed a language on this page. App.tsx keeps that with their account; showLang (the account's language) does not count.
+let chosen = false
+export const langChosen = () => chosen
+export const setLang = (l: Lang) => { chosen = true; showLang(l) }
+export const showLang = (l: Lang) => {
   lang = l
   try { localStorage.setItem(KEY, l) } catch { /* storage blocked: lasts for this visit */ }
   document.documentElement.lang = l

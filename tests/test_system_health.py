@@ -102,3 +102,13 @@ def test_a_test_may_leave_the_scheduler_state_dirty():
 
 def test_the_next_test_starts_clean_whatever_ran_before(env):
     assert scheduler.status()["ok"] is None and scheduler.status()["errors"] == 0 and "scheduler_failing" not in codes(env)
+
+
+def test_on_our_service_a_shop_owner_sees_only_what_a_shop_can_fix(env, monkeypatch):
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    server = {f.__name__ for f in health.CHECKS} - {f.__name__ for f in health.SHOP}
+    assert "secret_key_unset" in codes(env)  # a business's own server: its owner runs it
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "admin@example.test")
+    assert not codes(env) & server and "privacy_dpo_missing" in codes(env)
+    env.sql("update users set email='admin@example.test', email_verified_at=now() where role='owner'")
+    assert "secret_key_unset" in codes(env)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MOCK, api, can } from './api'
-import { ActionError, useAction } from './ui'
+import { ActionError, useAction, PageSetup } from './ui'
 import { t, useLang } from './i18n'
 import { T, fill } from './Finance'
 
@@ -43,8 +43,7 @@ export function ContactImport() {
   }
   const usable = prev?.rows.filter(r => !r.errors.length) ?? []
   return (
-    <section className="card mt-4 grid gap-3" aria-label={t(C.h)}>
-      <h2 className="text-lg font-semibold">{t(C.h)}</h2><p className="text-muted text-sm">{t(C.hint)}</p>
+    <PageSetup title={t(C.h)} hint={t(C.hint)} icon="upload">
       <label className="grid gap-1 text-sm">{t(C.file)}<input type="file" accept=".csv,.xlsx,.vcf" className="input" onChange={e => read(e.target.files?.[0])} /></label>
       {prev && <>
         <p className="text-sm">{fill(C.summary, String(prev.counts.total), String(prev.counts.errors), String(prev.counts.duplicates))} {prev.truncated && fill(C.cut, String(prev.max_rows))}</p>
@@ -63,6 +62,6 @@ export function ContactImport() {
         {b.can_undo && <button type="button" className="btn" disabled={a.busy} onClick={() => void a.run(async () => {
           const d = await api<{ removed: number; kept: number }>('POST', `/import/contacts/${b.id}/undo`); setMsg(fill(C.undone, String(d.removed), String(d.kept))); load() })}>{t(C.undo)}</button>}</li>)}</ul></div>}
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }

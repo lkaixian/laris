@@ -132,7 +132,7 @@ export function Bot({ open, onClick, onWarm, name, uid }: { open: boolean; onCli
             <button type="button" className="btn min-h-(--control-h) px-3" onClick={() => { setLine(null); setIntro(false) }}>{t(T.no)}</button></span>}
         </div>)}
       <button ref={box} type="button" aria-expanded={open} data-open={open} data-guide="ask-laris" className="bot-btn" onPointerEnter={onWarm} onFocus={onWarm} onClick={onClick}>
-        <span key={hop} className="bot-hop"><span className="bot-inner"><img src="./brand/laris-bot.png" alt="" draggable={false} width="80" height="100" /></span></span>
+        <span key={hop} className="bot-hop"><span className="bot-inner"><img src="./brand/laris-bot.webp" alt="" draggable={false} width="80" height="100" /></span></span>
         <span className="bot-shadow" aria-hidden="true" />
         <span className="sr-only">{tx('as.button')}</span>
       </button>

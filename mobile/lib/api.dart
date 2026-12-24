@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'keys.dart';
@@ -21,18 +22,18 @@ class ApiError implements Exception {
 }
 
 class Challenge {
-  Challenge(this.id, this.options, this.ip, this.agent, this.seconds);
+  Challenge(this.id, this.ip, this.agent, this.seconds);
   final String id, ip, agent;
-  final List<int> options;
   final int seconds;
 }
 
-/// https only: a sign-in approval over plain http could be read and replayed on the way.
+/// https only: a sign-in approval over plain http could be read and replayed on the way. A debug build may also use a server on this computer.
 String? cleanServer(String input) {
   var s = input.trim();
   if (s.isEmpty) return null;
   if (!s.contains('://')) s = 'https://$s';
   final u = Uri.tryParse(s);
+  if (kDebugMode && u != null && u.scheme == 'http' && u.host == 'localhost') return u.origin;
   if (u == null || u.scheme != 'https' || u.host.isEmpty || u.hasQuery || u.hasFragment || (u.path.isNotEmpty && u.path != '/')) return null;
   return 'https://${u.host}${u.hasPort ? ':${u.port}' : ''}';
 }
@@ -42,12 +43,20 @@ class Api {
   final String server;
   final String? deviceId;
 
+  /// Tells the server which phone this is, for the list under Account. A header, because older servers refuse unknown fields.
+  static String agent = 'LARIS-Android';
+
   int get _ts => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) =>
+      _send(http.post(Uri.parse('$server$path'), headers: {'Content-Type': 'application/json', 'User-Agent': agent}, body: jsonEncode(body)));
+
+  Future<Map<String, dynamic>> get(String path, String token) => _send(http.get(Uri.parse('$server$path'), headers: {'Authorization': 'Bearer $token', 'User-Agent': agent}));
+
+  Future<Map<String, dynamic>> _send(Future<http.Response> request) async {
     final http.Response r;
     try {
-      r = await http.post(Uri.parse('$server$path'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body)).timeout(const Duration(seconds: 15));
+      r = await request.timeout(const Duration(seconds: 15));
     } on TimeoutException {
       throw ApiError('timeout', 'The server took too long to answer.');
     } catch (_) {
@@ -67,6 +76,29 @@ class Api {
     // 5xx: never show server internals; a 503 with its own message (database) keeps it
     final own = e['message'] is String && (r.statusCode < 500 || (r.statusCode == 503 && code != 'error'));
     throw ApiError(code, own ? '${e['message']}' : (r.statusCode >= 500 ? 'Server error (${r.statusCode}).' : 'Request failed (${r.statusCode})'), r.statusCode);
+  }
+
+  /// Whether this server has the sign-in for this app: a server that has it answers 422 to an empty request, one of before it 404 or 405.
+  Future<bool> canConnect() async {
+    try {
+      await _post('/api/app/session', {});
+    } on ApiError catch (e) {
+      if (e.status == 422) return true;
+      if (e.status == 404 || e.status == 405) return false;
+      rethrow;
+    }
+    return false;
+  }
+
+  /// Signs in with the fingerprint key and returns the session's token. Only for a phone connected on the website.
+  Future<String> signIn({required String title, required String subtitle}) async => (await _signed('session', title, subtitle))['token'] as String;
+
+  /// Takes this phone off the account, on the server too.
+  Future<void> leave({required String title, required String subtitle}) => _signed('leave', title, subtitle);
+
+  Future<Map<String, dynamic>> _signed(String what, String title, String subtitle) async {
+    final ts = _ts;
+    return _post('/api/app/$what', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signApproval('$what\n$deviceId\n$ts', title: title, subtitle: subtitle, recent: true)});
   }
 
   /// Pairs this phone: proves both keys belong to it, and returns the device id the server made.
@@ -95,11 +127,11 @@ class Api {
     final ts = _ts;
     final data = await _post('/api/app/challenges', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signList('list\n$deviceId\n$ts')});
     return (data['challenges'] as List)
-        .map((c) => Challenge(c['id'] as String, (c['options'] as List).cast<int>(), '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt()))
+        .map((c) => Challenge(c['id'] as String, '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt()))
         .toList();
   }
 
-  /// `choice` is the number the person tapped. approve=false is the "it was not me" button.
+  /// `choice` is the number the person typed; the server never sends it here. approve=false is the "it was not me" button.
   Future<bool> answer(String challenge, int choice, bool approve, {required String title, required String subtitle}) async {
     final ts = _ts;
     final sig = await PhoneKeys.signApproval('answer\n$challenge\n$choice\n$approve\n$ts', title: title, subtitle: subtitle);

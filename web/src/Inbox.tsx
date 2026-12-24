@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { MOCK, api } from './api'
-import { Async, EmptyState, PageHeader, msg, useFetch } from './ui'
+import { MOCK, api, can, getRole } from './api'
+import { Async, EmptyState, PageHeader, PageSetup, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
@@ -9,6 +9,10 @@ import type { Text } from './i18n'
 const S = {
   title: { en: 'Enquiries', ms: 'Pertanyaan', zh: '询价', ta: 'விசாரணைகள்' },
   none: { en: 'No open enquiries.', ms: 'Tiada pertanyaan terbuka.', zh: '没有待处理的询问。', ta: 'திறந்த விசாரணைகள் இல்லை.' },
+  desc: { en: 'What customers asked for, waiting for an answer.', ms: 'Apa yang pelanggan minta, menunggu jawapan.', zh: '客户的询问，等待回复。', ta: 'வாடிக்கையாளர்கள் கேட்டவை, பதிலுக்காகக் காத்திருக்கின்றன.' },
+  newQuote: { en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' },
+  noneHint: { en: 'Messages from your WhatsApp, Telegram and web form land here by themselves. For someone who phoned or walked in, press New quote.', ms: 'Mesej daripada WhatsApp, Telegram dan borang web anda masuk ke sini dengan sendirinya. Untuk pelanggan yang menelefon atau datang sendiri, tekan New quote.', zh: '来自您的 WhatsApp、Telegram 和网页表单的消息会自动出现在这里。对于来电或到店的客户，请点击“新建报价”。', ta: 'உங்கள் WhatsApp, Telegram, இணையப் படிவச் செய்திகள் தானாகவே இங்கு வரும். தொலைபேசியில் அழைத்தவர் அல்லது நேரில் வந்தவருக்கு "புதிய மேற்கோள்" அழுத்தவும்.' },
+  connect: { en: 'Connect WhatsApp or Telegram', ms: 'Sambung WhatsApp atau Telegram', zh: '连接 WhatsApp 或 Telegram', ta: 'WhatsApp அல்லது Telegram ஐ இணை' },
   open: { en: 'Open quote', ms: 'Buka sebut harga', zh: '打开报价', ta: 'மேற்கோளைத் திற' },
   formH: { en: 'Web enquiry form and shop QR', ms: 'Borang pertanyaan web dan QR kedai', zh: '网页询价表和店铺二维码', ta: 'இணைய விசாரணைப் படிவம், கடை QR' },
   formHint: { en: 'Anyone with the address can send you an enquiry. It appears under Enquiries. Nothing is sent back automatically.', ms: 'Sesiapa yang ada alamat ini boleh menghantar pertanyaan. Ia muncul di Pertanyaan. Tiada balasan dihantar secara automatik.', zh: '任何拿到地址的人都可以向您提交询问，会显示在“询价”页面。系统不会自动回复。', ta: 'முகவரி உள்ளவர் எவரும் விசாரணை அனுப்பலாம். தானாக பதில் அனுப்பப்படாது.' },
@@ -29,6 +33,12 @@ const S = {
   draftFrom: { en: 'Draft a quote from this text', ms: 'Draf sebut harga daripada teks ini', zh: '用此文字生成报价草稿', ta: 'இந்த உரையிலிருந்து வரைவு' },
 } satisfies Record<string, Text>
 
+const CHANNEL: Record<string, Text> = {
+  upload: { en: 'Typed in here', ms: 'Ditaip di sini', zh: '在此输入', ta: 'இங்கே உள்ளிடப்பட்டது' }, web: { en: 'Web form', ms: 'Borang web', zh: '网页表单', ta: 'இணையப் படிவம்' },
+  whatsapp: { en: 'WhatsApp', ms: 'WhatsApp', zh: 'WhatsApp', ta: 'WhatsApp' }, telegram: { en: 'Telegram', ms: 'Telegram', zh: 'Telegram', ta: 'Telegram' },
+  email: { en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' }, phone: { en: 'Phone', ms: 'Telefon', zh: '电话', ta: 'தொலைபேசி' }, wechat: { en: 'WeChat', ms: 'WeChat', zh: '微信', ta: 'WeChat' },
+}
+
 interface Enquiry {
   id: string; channel: string; status: string; created_at: string; customer: string; phone: string | null; email: string | null; text: string | null
   doc_id: string | null; doc_no: string | null; assigned_to: string | null; responded_at: string | null; waiting_minutes: number; late: boolean
@@ -47,17 +57,16 @@ export function InboxView() {
   const rows = (s.data?.enquiries ?? []).filter(x => !mine || x.assigned_to === s.data?.me)
   return (
     <>
-      <PageHeader title={t(S.title)} />
-      <ReadFile />
+      <PageHeader title={t(S.title)} description={t(S.desc)} actions={can('manage_contacts') && <a className="btn btn-primary md:hidden" href="#/tracker/new">{t(S.newQuote)}</a>} />
       <Async s={s}>{s.data && <>
-        <p className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        {(s.data.enquiries.length > 0 || s.data.average_response_minutes_30d != null) && <p className="mb-3 flex flex-wrap items-center gap-3 text-sm">
           <label className="flex items-center gap-2"><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />{t(S.mine)}</label>
           {s.data.average_response_minutes_30d != null && <span className="text-muted">{say(S.avg, dur(s.data.average_response_minutes_30d))}</span>}
-        </p>
-        {rows.length === 0 ? <EmptyState title={t(S.none)} /> : <ul className="grid gap-3">{rows.map(x => (
+        </p>}
+        {rows.length === 0 ? <EmptyState title={t(S.none)} hint={t(S.noneHint)} more={getRole() === 'owner' ? { label: t(S.connect), href: '#/settings/channels' } : undefined} /> : <ul className="grid gap-3">{rows.map(x => (
           <li key={x.id} className="card grid gap-2">
-            <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="chip">{x.channel}</span>
-              <span className={x.late ? 'chip chip-warn' : 'chip'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
+            <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="badge">{CHANNEL[x.channel] ? t(CHANNEL[x.channel]) : x.channel}</span>
+              <span className={x.late ? 'chip chip-warn' : x.responded_at ? 'chip chip-accepted' : 'chip chip-draft'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
               <span className="text-sm text-muted">{new Date(x.created_at).toLocaleString(locale())}</span></p>
             {(x.phone || x.email) && <p className="text-sm">{[x.phone, x.email].filter(Boolean).join(' · ')}</p>}
             <p className="whitespace-pre-wrap break-words">{x.text}</p>
@@ -73,6 +82,7 @@ export function InboxView() {
             </div>
           </li>))}</ul>}
       </>}</Async>
+      <ReadFile />
     </>
   )
 }
@@ -92,10 +102,7 @@ function ReadFile() {
     run(() => api<{ text: string; unsure: boolean }>('POST', '/enquiries/read', f).then(r => { setText(r.text); setUnsure(r.unsure) }))
   }
   return (
-    <details className="card mb-4">
-      <summary className="cursor-pointer font-semibold">{t(S.readH)}</summary>
-      <div className="mt-3 grid gap-2">
-        <p className="text-sm text-muted">{t(S.readHint)}</p>
+    <PageSetup title={t(S.readH)} hint={t(S.readHint)} icon="camera">
         <label className="grid gap-1 text-sm"><span>{t(S.choose)}</span><input className="input py-2" type="file" accept="image/*,.pdf,.xlsx,.docx,.csv" disabled={busy} onChange={e => read(e.target.files?.[0])} /></label>
         {text !== undefined && <form className="grid gap-2" onSubmit={e => { e.preventDefault(); run(() => api<{ id: string }>('POST', '/enquiries/simulate', { channel: 'upload', text, customer }).then(d => { location.hash = `#/doc/${d.id}` })) }}>
           {unsure && <p className="chip chip-warn w-fit" role="alert">{t(S.unsure)}</p>}
@@ -103,8 +110,7 @@ function ReadFile() {
           <label className="grid gap-1 text-sm"><span>{t(S.cust)}</span><input className="input" required maxLength={120} value={customer} onChange={e => setCustomer(e.target.value)} /></label>
           <div><button type="submit" className="btn btn-primary" disabled={busy}>{t(S.draftFrom)}</button></div>
         </form>}
-      </div>
-    </details>
+    </PageSetup>
   )
 }
 

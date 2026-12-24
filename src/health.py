@@ -67,6 +67,8 @@ def licence(ctx):
     s = lic.status(ctx.conn, ctx.tenant_id)
     if s["status"] == "expired":
         return _item("critical", "licence_expiring", "Your licence has expired and changes are paused.", "Owner: open Licence, request or activate a new licence.")
+    if s["status"] == "overdue":
+        return _item("warn", "licence_expiring", "Your plan payment is overdue. Everything works until " + s["halts_at"][:10] + ", then changes pause.", "Owner: open Licence and pay the bill.")
     if s["status"] == "expiring":
         return _item("warn", "licence_expiring", f"Your licence ends in {max(s['days_left'], 0)} day(s).", "Owner: open Licence and request a renewal.")
 
@@ -169,13 +171,23 @@ CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, de
           whatsapp_not_set, telegram_not_set, telegram_helper_not_set, ocr_missing, public_url_unset, secret_key_unset, proxy_not_trusted, no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed)
 
 
+# What a shop owner can act on themselves. Everything else is about the server and is for whoever runs it.
+SHOP = {no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed, licence, telegram_not_set}
+
+
+def runs_server(ctx) -> bool:
+    """On our own service only the platform admin runs the server. On a business's own server (no LICENSE_ISSUER_EMAIL) its owner does."""
+    issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+    return not issuer or bool(ctx.conn.execute("select 1 from users where id=%s and email_verified_at is not null and lower(email)=%s", (ctx.user_id, issuer)).fetchone())
+
+
 def _svc(key, state):
     return {"key": key, "state": state}
 
 
 def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], str | None]:
-    """Every part LARIS depends on, one row each: ok = checked just now and working; set = configured but not tested live (we never call
-    Telegram, ILMU and the rest from here); warn = working with a problem; down = broken; off = not set up or switched off."""
+    """Every part LARIS depends on, one row each: ok = working when last checked; set = configured but never tested (we call
+    Telegram, ILMU and the rest only when asked to); warn = working with a problem; down = broken; off = not set up or switched off."""
     from .api.assistant import rag_on  # lazy: the api package imports this module
     out = []
 
@@ -192,7 +204,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
 
     def licence_state():
         s = lic.status(ctx.conn, ctx.tenant_id)
-        return "off" if not s["enforced"] else {"active": "ok", "expiring": "warn"}.get(s["status"], "down")
+        return "off" if not s["enforced"] else {"active": "ok", "free": "ok", "expiring": "warn", "overdue": "warn"}.get(s["status"], "down")
 
     def clock_state():
         s = lic.status(ctx.conn, ctx.tenant_id)
@@ -206,7 +218,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     rag = rag_on(ai)
 
     def mcp_state():
-        keys = ctx.conn.execute("select 1 from api_keys where tenant_id=%s and role_id is not null and revoked_at is null limit 1", (ctx.tenant_id,)).fetchone()
+        keys = ctx.conn.execute("select 1 from api_keys where tenant_id=%s and (role_id is not null or link_id is not null) and link_ready and revoked_at is null limit 1", (ctx.tenant_id,)).fetchone()
         return "off" if not keys else "set" if rag else "warn"  # keys exist but the owner has not agreed to record reading: every call is refused
 
     add("database", database)
@@ -227,15 +239,16 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
 
     add("backups", backups_state)
     add("whatsapp", lambda: "set" if _set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID") else "off")
-    if not live:
-        return out, None
-    found, at = probe.run(ctx, out, force)  # the only place this readout calls out to the network
-    return [{**v, **found.get(v["key"], {})} for v in out], at
+    found, at = probe.run(ctx, out, force) if live else probe.last(ctx.tenant_id)  # run is the only place this readout calls out to the network
+    def shown(v):  # a remembered result never hides that the service was switched off or has a problem in its settings
+        f = found.get(v["key"], {})
+        return v if v["state"] not in ("set", "warn") or (v["state"] == "warn" and f.get("state") == "ok") else {**v, **f}
+    return [shown(v) for v in out], at
 
 
 def report(ctx, live: bool = False, force: bool = False) -> dict:
     items = []
-    for chk in CHECKS:
+    for chk in CHECKS if runs_server(ctx) else [c for c in CHECKS if c in SHOP]:
         try:
             if it := chk(ctx):
                 items.append(it)

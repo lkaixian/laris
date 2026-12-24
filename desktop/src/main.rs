@@ -39,7 +39,6 @@ use view::{Click, Subs};
 const VERSION: &str = "2026.3.1.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
-const REPO: &str = "https://github.com/lkaixian/laris";
 
 fn main() -> eframe::Result {
     let name = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default();
@@ -221,10 +220,10 @@ fn newer_version(latest: &Value, server: &str, current: &str) -> Option<(String,
     (parse_version(version)? > parse_version(current)?).then(|| (named(version), format!("{server}/download")))
 }
 
-/// Carries the app version and operating system, nothing about the person or their data.
+/// The help desk on our website, not on the chosen server. Carries the app version and operating system, nothing about the person or their data.
 fn feedback_url() -> String {
-    let body = format!("App: LARIS desktop {VERSION}\nOS: {} {}\n\nWhat happened:\n", std::env::consts::OS, std::env::consts::ARCH);
-    format!("{REPO}/issues/new?title={}&body={}", api::encode("[desktop beta] "), api::encode(&body))
+    let version = format!("{VERSION}, {} {}", std::env::consts::OS, std::env::consts::ARCH);
+    format!("{}/#/report?app=desktop&v={}", api::DEFAULT_SERVER, api::encode(&version))
 }
 
 /// The Support centre on our website, not on the chosen server: it must open when that one is down, or too old to have the page.
@@ -663,6 +662,7 @@ fn save_file(action_path: &str, reply: Reply) -> String {
 
 impl Session {
     fn new(ctx: &egui::Context, client: Client, me: Value) -> Self {
+        i18n::from_account(me["language"].as_str());
         let page = Page::open(ctx, &client, screen("home"));
         Session {
             saving_photo: Load::default(),
@@ -701,7 +701,7 @@ impl Session {
         v.push((c(("View: reset zoom", "Lihat: set semula zum")), Entry::Do(Cmd::Zoom(0))));
         v.push((c(("Language: English / Bahasa Melayu", "Bahasa: English / Bahasa Melayu")), Entry::Do(Cmd::Language)));
         v.push((c(("Help and guides", "Bantuan dan panduan")), Entry::Do(Cmd::Guides)));
-        v.push((c(("Send feedback", "Hantar maklum balas")), Entry::Do(Cmd::Feedback)));
+        v.push((c(("Report a problem", "Lapor masalah")), Entry::Do(Cmd::Feedback)));
         v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
         v.push((c(("About LARIS desktop", "Perihal LARIS desktop")), Entry::Do(Cmd::About)));
         v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
@@ -1435,7 +1435,7 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
 }
 
 /// What people start most often, as (screen, its button). The first one offered is the filled button.
-const STARTS: &[(&str, &str)] = &[("inbox", "New enquiry"), ("jobs", "New job"), ("customers", "Add customer")];
+const STARTS: &[(&str, &str)] = &[("inbox", "New quote"), ("jobs", "New job"), ("customers", "Add customer")];
 
 /// What can be waiting: (name, where its number is in the answer, the screen that lists it, late or not).
 const WAITING: &[(i18n::L, &str, &str, bool)] = &[
@@ -1734,7 +1734,7 @@ impl App {
             Cmd::Theme(th) => theme::set(ctx, th),
             Cmd::Zoom(0) => ctx.set_zoom_factor(1.0),
             Cmd::Zoom(d) => ctx.set_zoom_factor((ctx.zoom_factor() + 0.1 * f32::from(d)).clamp(0.6, 2.0)),
-            Cmd::Language => i18n::set_code(i18n::next_code()),
+            Cmd::Language => i18n::choose(i18n::next_code()),
             Cmd::SignOut => {
                 self.sign_out("");
                 return;
@@ -1933,7 +1933,7 @@ impl App {
         self.adding = false;
     }
 
-    /// While the sign-in waits for the phone: ask every two seconds, show the number to tap. True when this drew the screen.
+    /// While the sign-in waits for the phone: ask every two seconds, show the number to type. True when this drew the screen.
     fn approval_screen(&mut self, ui: &mut egui::Ui) -> bool {
         let ctx = ui.ctx().clone();
         let (server, user) = (self.server.clone(), self.login.username.trim().to_string());
@@ -1960,20 +1960,27 @@ impl App {
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
         let number = ap.number;
-        let mut cancel = false;
+        let (mut cancel, mut recover) = (false, false);
         ui.vertical_centered(|ui| {
             ui.set_max_width(380.0);
             ui.add_space(110.0);
             ui.label(egui::RichText::new(t(("Approve this sign-in on your phone", "Luluskan log masuk ini pada telefon anda"))).font(style::bold(24.0)));
             ui.add_space(8.0);
-            ui.label(t(("Open the LARIS app and tap this number:", "Buka aplikasi LARIS dan ketik nombor ini:")));
+            ui.label(t(("Open the LARIS app and type this number:", "Buka aplikasi LARIS dan taip nombor ini:")));
             ui.label(egui::RichText::new(number.to_string()).font(style::bold(64.0)));
-            ui.weak(t(("If you did not just try to sign in, tap a different number, or choose No, in the app.", "Jika bukan anda yang cuba log masuk, ketik nombor lain, atau pilih Tidak, dalam aplikasi.")));
+            ui.weak(t(("If you did not just try to sign in, choose No in the app.", "Jika bukan anda yang cuba log masuk, pilih Tidak dalam aplikasi.")));
             ui.add_space(10.0);
             ui.spinner();
             ui.add_space(10.0);
+            recover = ui.button(t(("No phone? Use a recovery code", "Tiada telefon? Guna kod pemulihan"))).clicked();
+            ui.add_space(6.0);
             cancel = ui.button(t(("Cancel", "Batal"))).clicked();
         });
+        if recover {
+            self.login.approval = None;
+            self.login.code.clear();
+            (self.login.need_code, self.login.email_to) = (true, String::new());
+        }
         if cancel {
             self.login.approval = None;
             self.login.password.clear();
@@ -2232,7 +2239,7 @@ impl App {
                     ui.add_space(95.0);
                     for (code, name) in i18n::LANGUAGES {
                         if ui.selectable_label(i18n::code() == code, name).clicked() {
-                            i18n::set_code(code);
+                            i18n::choose(code);
                         }
                     }
                 });
@@ -2254,6 +2261,13 @@ impl eframe::App for App {
             save_prefs(ui.ctx(), &self.server, self.sidebar);
         }
         self.poll_restore(ui.ctx());
+        if !self.sessions.is_empty() && i18n::take_chosen() {
+            for c in self.sessions.iter().map(|s| s.client.clone()) {
+                std::thread::spawn(move || {
+                    let _ = c.call("PUT", "/api/me/language", Body::Json(json!({ "language": i18n::code() }))); // an older server has no place for it
+                });
+            }
+        }
         if let Some(i) = self.sessions.iter().position(|s| s.client.expired.load(Ordering::Relaxed)) {
             let ended = t(("Your session ended, please sign in again.", "Sesi anda telah tamat, sila log masuk semula."));
             self.sign_out_at(i, ended);
@@ -2362,7 +2376,7 @@ mod tests {
         assert_eq!(from("2026.3.0-beta", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
         assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
-        assert!(feedback_url().starts_with("https://github.com/lkaixian/laris/issues/new?title="));
+        assert!(feedback_url().starts_with("https://laris.larmkx.com/#/report?app=desktop&v=2026."));
     }
 
     #[test]

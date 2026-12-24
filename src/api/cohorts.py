@@ -7,14 +7,14 @@ from typing import Literal
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, pipeline, snapshots
 from ..errors import ApiError
 from ..invite_mail import partner_invite_mail
 from .chat_check import DISTRICTS
-from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 from .invites import _base
 from .license_routes import _all_tenants, _owner_email
 from .signup import Email

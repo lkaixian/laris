@@ -50,7 +50,7 @@ NON_ASSIGNABLE = {
     "manage_team": "Add, edit and deactivate people",
     "manage_roles": "Create and edit roles",
     "manage_settings": "Organisation settings and branding",
-    "approve_quotes": "Approve, accept, reject and send quotes (the database guard needs an owner)",
+    "approve_quotes": "Approve, accept, reject and send quotes",
     "promote_to_cost_book": "Accept a supplier document or ask-supplier reply into the cost book",
     "erase_party": "Erase a customer's personal data",
     "decide_field_proposals": "Approve or ignore proposed extra fields",

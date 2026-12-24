@@ -336,9 +336,8 @@ select option, select optgroup { color: #121417; background-color: #ffffff; }
 @media (prefers-reduced-motion: reduce) { .rm-menu { animation: none; } .rm-caret { transition: none; } }
 
 /* ======== One spacing rhythm for every page: 19px between blocks (the reference's gap), no double frame, no stray margins ======== */
-@media (min-width: 768px) {
-  .glass-stage { background: none !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
-}
+.glass-stage { background: none !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+@media screen { #main[data-shell] { padding-bottom: 6rem !important; } }  /* room for the robot in the corner, so it never sits on the last card */
 .glass-stage, .glass-stage > .page-in { display: grid; gap: 19px; align-content: start; min-width: 0; }
 .glass-stage > *, .glass-stage > .page-in > * { margin-top: 0 !important; margin-bottom: 0 !important; min-width: 0; }
 .glass-stage > .btn, .glass-stage > .page-in > .btn, .glass-stage > a, .glass-stage > .page-in > a { justify-self: start; }

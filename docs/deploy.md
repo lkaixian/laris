@@ -80,13 +80,20 @@ Issuer, once, on the issuer's own machine (not the server):
 3. Per customer: `python scripts/issue_license.py issue --email owner@shop.com --plan standard --days 365 --seats 10 --org "Shop" [--send]`. The key is printed once; `--send` emails it (needs `MAILTRAP_API_TOKEN` on the issuer machine, else it says email is off). The customer's owner activates it under Licence while signed in with that verified email.
 4. Requests: `DATABASE_URL=... python scripts/issue_license.py requests` lists pending ones; `issue --request <id>` fills email, plan and seats and marks it issued.
 
-### Pay online (Stripe Checkout; vendor deployment only)
+### Pay online (Billplz; vendor deployment only)
 
-The owner picks a plan under Get a licence and taps Pay online; after Stripe confirms payment the server signs the key, emails it and shows it as an offer on the Licence page. Prices live in Stripe, not in the app.
+Billplz has no subscriptions, so `src/api/billing.py` makes each bill, sends the reminders and signs the key when the bill is paid. The owner pays under Licence; nothing is pasted by hand.
 
-1. Stripe (test mode first): create one Price per plan; add a webhook endpoint `<APP_PUBLIC_URL>/webhooks/stripe` for `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
-2. Secrets on the vendor deployment: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (whsec_...), `STRIPE_PRICE_STARTER`, `STRIPE_PRICE_STANDARD`, `STRIPE_PRICE_PRO` (price_... ids), `LICENSE_PRIVATE_KEY` (the PEM text from keygen; this server can then mint keys, see docs/licensing.md threat model 1), `APP_PUBLIC_URL`. Missing any: the button answers "not switched on".
-3. Test card 4242 4242 4242 4242. Keys last 365 days; a Stripe retry never issues twice. No refund or renewal flow yet: refund in the Stripe dashboard and the key keeps working until it expires.
+1. Start with a Billplz sandbox account (separate from the live one). Create a collection, and turn on X Signature under Settings, Keys & Integration. LARIS sets the callback address on every bill, so there is no webhook to register.
+2. Set on the vendor deployment: `BILLPLZ_API_KEY`, `BILLPLZ_X_SIGNATURE`, `BILLPLZ_COLLECTION_ID`, `BILLPLZ_SANDBOX=1` (remove it for the live account), `LICENSE_PRIVATE_KEY` (the PEM text from keygen; this server can then mint keys, see docs/licensing.md threat model 1) and an https `APP_PUBLIC_URL`. With any missing, the plan page falls back to the request form.
+3. In sandbox mode only the owner whose email is `LICENSE_ISSUER_EMAIL` can pay, so test money never opens a real account.
+4. Plan prices are `PRICE` in `src/license.py`; a test compares them with the Pricing page. Add-ons are offered only when their monthly price is set: `ADDON_SEAT_RM` (one user), `ADDON_STORAGE_RM` (1 GB), `ADDON_AI_RM` (1,000 AI messages). A year costs ten months.
+5. `SCHEDULER=1` must be on: it makes the bills (7 days ahead for a month, 14 for a year), sends reminders 3 days before and on the last day, and marks them overdue. Changes pause 7 days after an unpaid period ends.
+6. Refunds are made by hand; Billplz has no refund call. No SST is added.
+
+Customer deposits are separate: each business connects its own Billplz account under Settings, Channels, and the money never passes through LARIS.
+
+Stripe is paused, not removed. `STRIPE_ENABLED=1` with the older `STRIPE_*` settings brings its buttons back; payments on links already made are still recorded without it.
 
 Server settings: `LICENSE_ISSUER_EMAIL` (where "request a licence" mails go) and `LICENSE_OFFLINE_GRACE_DAYS` (default 7: days the server may be unable to reach NTP before the status becomes `clock_unverified`; outbound UDP port 123 must be allowed). Set the public key on an existing deployment only after issuing its customers' keys, otherwise their writes stop (402) until they activate one.
 
@@ -374,10 +381,11 @@ Redeploy the previous version from the Deployments history. **UNVERIFIED:** Repl
 ## Privacy tables and retention (PDPA)
 
 `db/privacy.sql` (applied on every start) adds `tenant_privacy` and `breach_incidents` with forced row-level security; a trigger refuses DELETE on `breach_incidents`. The scheduler also empties `rfq_items.image` after 90 days (as for `listings.image`). Raw voice audio is never stored. Owner procedure: `docs/privacy-and-breach-runbook.md`.
+Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `ticket_messages`, `ticket_files`, system-only) are deleted 12 months after they are closed; a report we answered closes by itself after 60 quiet days. The desk is on only where `LICENSE_ISSUER_EMAIL` is set.
 
 ## Customer accept links
 
-`db/accept.sql` (applied on every start) adds `quote_accept_links` (forced row-level security; only the SHA-256 of each token is stored) and two SECURITY DEFINER functions, `accept_link_open` and `accept_link_decide`, with EXECUTE for `laris_app` only. They are the one path by which a customer (no account) moves a quote to accepted or rejected; the owner-only guard in `transitions.sql` is unchanged. Set `APP_PUBLIC_URL` or no link is made. Set `TRUST_PROXY=1` behind a proxy so the per-IP limits see real addresses. The token is in the URL path, so make sure your proxy and uvicorn access logs for `/api/public/quote/` are not kept (or mask the path). The signature is a simulation for demonstration, not a legal e-signature.
+`db/accept.sql` (applied on every start) adds `quote_accept_links` (forced row-level security; only the SHA-256 of each token is stored) and two SECURITY DEFINER functions, `accept_link_open` and `accept_link_decide`, with EXECUTE for `laris_app` only. They are the one path by which a customer (no account) moves a quote to accepted or rejected; the owner-only guard in `transitions.sql` is unchanged. Set `APP_PUBLIC_URL` or no link is made. Set `TRUST_PROXY=1` behind a proxy so the per-IP limits see real addresses. The token is in the URL path, so make sure your proxy and uvicorn access logs for `/api/public/quote/` are not kept (or mask the path). The typed name is a record of agreement, not a certified digital signature.
 
 ## AI guide
 

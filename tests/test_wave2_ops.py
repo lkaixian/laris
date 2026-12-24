@@ -378,3 +378,38 @@ def test_mac_waiting_list_needs_a_confirmed_address_and_writes_once(env, tmp_pat
 def test_the_google_window_can_answer_the_app(env):
     """A Cross-Origin-Opener-Policy that differs between the app and /google.html makes the browser cut window.opener: Google signs in, LARIS never hears of it."""
     assert env.c.get("/google.html").headers.get("cross-origin-opener-policy") == env.c.get("/").headers.get("cross-origin-opener-policy")
+
+
+def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch):
+    import json
+    from src import downloadpage as d
+    monkeypatch.setattr(d, "DIR", tmp_path)
+    get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text  # noqa: E731
+    monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
+    assert "Get it from laris.larmkx.com" in get()  # a customer's own server
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")
+    assert "The test is not open yet" in get() and 'class="get"' not in get() and "<svg" in get() and "<svg" not in get("phone")
+    box = tmp_path / "android"
+    box.mkdir()
+    (box / "LARIS-Android-2026.3.BETA.apk").write_bytes(b"PK" * 5)
+    (box / "other.apk").write_bytes(b"no")
+    (box / "latest.json").write_text(json.dumps({"version": "2026.3.BETA", "name": "LARIS-Android-2026.3.BETA.apk", "size": 10, "sha256": "ab" * 32}))
+    assert 'href="/download/android/LARIS-Android-2026.3.BETA.apk?v=abababababab"' in get("phone") and "ab" * 32 in get()
+    r = env.c.get("/download/android/LARIS-Android-2026.3.BETA.apk")
+    assert r.content == b"PK" * 5 and r.headers["content-type"] == "application/vnd.android.package-archive"
+    assert env.c.get("/download/android/other.apk").status_code == 404 and env.c.get("/download/android/latest.json").status_code == 404
+    (box / "latest.json").write_text(json.dumps({"version": "x", "name": "../secret.apk", "size": 1, "sha256": "ab"}))
+    assert "not open yet" in get()
+
+
+def test_the_desktop_mirror_clears_old_desktop_files_only(tmp_path, monkeypatch):
+    import io
+    from src import downloadpage as d
+    monkeypatch.setattr(d, "DIR", tmp_path)
+    (tmp_path / "android").mkdir()
+    (tmp_path / "android" / "a.apk").write_bytes(b"PK")
+    (tmp_path / "old.exe").write_bytes(b"old")
+    monkeypatch.setattr(d, "releases", lambda: [{"tag_name": "desktop-v9.9.9", "assets": [{"name": "new.exe", "size": 3, "browser_download_url": "https://github.com/lkaixian/laris/x/new.exe"}]}])
+    monkeypatch.setattr(d.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(b"new"))
+    d.sync()
+    assert (tmp_path / "new.exe").read_bytes() == b"new" and not (tmp_path / "old.exe").exists() and (tmp_path / "android" / "a.apk").is_file()

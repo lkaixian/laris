@@ -6,9 +6,10 @@ import os
 import secrets
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import db, pricing
@@ -16,7 +17,7 @@ from ..errors import ApiError
 from ..pipeline import MAX_ITEMS, MAX_QTY, MY
 from ..templates import load_template
 from .ai_guide import ai_row
-from .deps import JR, Ctx, audit, check_ip, guarded, read_ctx, reply, require_owner, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, check_ip, guarded, read_ctx, reply, require_owner, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 MAX_BODY = 16_384
@@ -61,8 +62,10 @@ def _sha(k: str) -> str:
 @r.get("/settings/api-keys")
 def list_keys(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
-    rows = ctx.conn.execute("""select k.id, k.name, k.key_prefix, k.created_at, k.last_used_at, k.revoked_at is not null as revoked, r.name as mcp_role
-                               from api_keys k left join roles r on r.id = k.role_id where k.tenant_id=%s order by k.created_at, k.id""", (ctx.tenant_id,)).fetchall()
+    rows = ctx.conn.execute("""select k.id, k.name, k.key_prefix, k.created_at, k.last_used_at, k.revoked_at is not null as revoked, r.name as mcp_role, k.link_id is not null as linked,
+                               k.tools, k.sources, k.note, k.paused, k.expires_at, coalesce(k.expires_at < now(), false) as expired, u.name as allowed_by
+                               from api_keys k left join roles r on r.id = k.role_id left join users u on u.id = k.created_by
+                               where k.tenant_id=%s and k.link_ready order by k.created_at, k.id""", (ctx.tenant_id,)).fetchall()
     return reply(ctx, rows)
 
 
@@ -86,6 +89,38 @@ def create_key(body: KeyIn, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, {"id": kid, "name": name, "key": key, "note": "Copy it now, it is shown once."}, 201)
 
 
+class KeyEdit(BaseModel, extra="forbid"):
+    """Only what is sent changes. tools and sources: AI tools only, and a key never sees more than its role."""
+    name: str | None = Field(None, min_length=1, max_length=60)
+    paused: bool | None = None
+    days: Literal[0, 30, 90, 365] | None = None  # from today; 0 = no end date
+    tools: list[Literal["search", "list_products", "price_items"]] | None = Field(None, min_length=1, max_length=3)
+    sources: list[Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]] | None = Field(None, max_length=5)
+    note: str | None = Field(None, max_length=500)
+
+
+@r.patch("/settings/api-keys/{kid}")
+def edit_key(kid: UUID, body: KeyEdit, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    new = body.model_dump(exclude_none=True)
+    old = ctx.conn.execute("""select name, paused, expires_at, tools, sources, note, role_id is not null or link_id is not null as ai from api_keys
+                              where id=%s and tenant_id=%s and revoked_at is null and link_ready for update""", (kid, ctx.tenant_id)).fetchone()
+    if not old:
+        raise ApiError(404, "not_found", "no such key")
+    if not old.pop("ai") and {"tools", "sources", "note"} & set(new):
+        raise ApiError(422, "not_an_mcp_key", "these limits are for AI tools; this key only reads prices")
+    if "name" in new:
+        new["name"] = new["name"].strip()
+        if not new["name"]:
+            raise ApiError(422, "bad_name", "give the key a name")
+    ctx.conn.execute("""update api_keys set name=coalesce(%(name)s, name), paused=coalesce(%(paused)s, paused), tools=coalesce(%(tools)s, tools), sources=coalesce(%(sources)s, sources),
+                          note=case when %(note)s::text is null then note else nullif(trim(%(note)s), '') end,
+                          expires_at=case when %(days)s::int is null then expires_at when %(days)s = 0 then null else now() + %(days)s * interval '1 day' end
+                        where id=%(id)s""", {"id": kid, **{f: new.get(f) for f in KeyEdit.model_fields}})
+    audit(ctx, "api_keys", kid, "api key limits changed", {f: old[f] for f in new if f in old}, new)
+    return reply(ctx, {"id": kid})
+
+
 @r.delete("/settings/api-keys/{kid}")
 def revoke_key(kid: UUID, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
@@ -98,16 +133,20 @@ def revoke_key(kid: UUID, ctx: Ctx = Depends(write_ctx)):
 
 
 # ---- public API v1 -------------------------------------------------------------------------------------------------
+def bearer(request: Request) -> str:
+    got = request.headers.get("authorization", "")
+    return request.headers.get("x-api-key") or (got[7:] if got.startswith("Bearer ") else "")
+
+
 def key_conn(request: Request):
     """X-API-Key or Bearer -> the key's tenant, nothing else. Unknown and revoked look the same. Yields (conn, tenant_id, key_id)."""
-    got = request.headers.get("authorization", "")
-    k = request.headers.get("x-api-key") or (got[7:] if got.startswith("Bearer ") else "")
+    k = bearer(request)
     bad = ApiError(401, "bad_key", "missing or invalid API key")
     if not k or len(k) > 100:
         raise bad
     h = _sha(k)
     with db.tx("staff", "", "*") as conn:  # key lookup crosses tenants on purpose; narrowed right after
-        row = conn.execute("select id, tenant_id, key_hash from api_keys where key_hash=%s and revoked_at is null", (h,)).fetchone()
+        row = conn.execute("select id, tenant_id, key_hash from api_keys where key_hash=%s and revoked_at is null and link_id is null and not paused and (expires_at is null or expires_at > now())", (h,)).fetchone()
         if not row or not hmac.compare_digest(row["key_hash"], h):
             raise bad
         throttle(f"apikey:{row['id']}", PER_MIN, 60, f"at most {PER_MIN} requests a minute per key")
@@ -125,12 +164,15 @@ def _tenant(conn, tid):
     return t, pricing.with_rules(load_template(t["trade_template"]), dict(t))
 
 
+def recipe_list(conn, tid) -> list[dict]:
+    _, tpl = _tenant(conn, tid)
+    return [{"recipe_key": key, "description": rc.get("description", key), "uom": rc["uom"], **({"fixed_rate": True} if "fixed_rate" in rc else {})}
+            for key, rc in tpl["recipes"].items()]
+
+
 @r.get("/v1/recipes")
 def recipes(k=Depends(key_conn)):
-    conn, tid, kid = k
-    _, tpl = _tenant(conn, tid)
-    return JR([{"recipe_key": key, "description": rc.get("description", key), "uom": rc["uom"], **({"fixed_rate": True} if "fixed_rate" in rc else {})}
-               for key, rc in tpl["recipes"].items()])
+    return JR(recipe_list(k[0], k[1]))
 
 
 class PriceItem(BaseModel, extra="forbid"):

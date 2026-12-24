@@ -114,7 +114,7 @@ export function healthText(i: HealthItem): { message: string; fix: string } {
   return { message: f(e[0]), fix: f(e[1]) }
 }
 
-// One tile per service. ok = checked just now; set = configured but not tested live (LARIS never calls Telegram, ILMU and the rest from here).
+// One tile per service. ok = worked when last checked; set = configured but never tested (LARIS calls Telegram, ILMU and the rest only on Check now).
 const SVC: Record<string, Text> = {
   database: { en: 'Database', ms: 'Pangkalan data', zh: '数据库', ta: 'தரவுத்தளம்' },
   licence: { en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' },
@@ -157,7 +157,7 @@ function SvcDot({ v }: { v: Service }) {
 }
 const SVC_ORDER: SvcState[] = ['down', 'warn', 'off', 'set', 'ok']
 const svcTitle = { en: 'Services', ms: 'Perkhidmatan', zh: '服务', ta: 'சேவைகள்' } satisfies Text
-const svcNote = { en: 'Point at a dot to read its state. A check mark means working and checked; a ring means the key or token is in place but not tested yet: press Check now to call each outside service (nothing about your customers is sent).', ms: 'Halakan ke titik untuk membaca keadaannya. Tanda semak bermaksud berfungsi dan telah disemak; bulatan bermaksud kunci atau token ada tetapi belum diuji: tekan Semak sekarang untuk memanggil setiap perkhidmatan luar (tiada maklumat pelanggan dihantar).', zh: '将鼠标指向圆点可查看状态。对勾表示正常且已检查；圆圈表示密钥或令牌已就位但尚未测试：点击“立即检查”会调用每个外部服务（不会发送任何客户信息）。', ta: 'நிலையைப் படிக்க புள்ளியின் மீது சுட்டவும். சரிபார்ப்புக் குறி என்றால் செயல்படுகிறது மற்றும் சரிபார்க்கப்பட்டது; வளையம் என்றால் சாவி அல்லது டோக்கன் உள்ளது ஆனால் இன்னும் சோதிக்கப்படவில்லை: ஒவ்வொரு வெளிச் சேவையையும் அழைக்க இப்போதே சரிபார் என்பதை அழுத்தவும் (வாடிக்கையாளர் தகவல் எதுவும் அனுப்பப்படாது).' } satisfies Text
+const svcNote = { en: 'Point at a dot to read its state. A check mark means it worked when last checked; a ring means the key or token is in place but has not been tested. The last result stays here until the next check. Check now calls each outside service (nothing about your customers is sent).', ms: 'Halakan ke titik untuk membaca keadaannya. Tanda semak bermaksud ia berfungsi semasa semakan terakhir; gelang bermaksud kunci atau token sudah ada tetapi belum diuji. Keputusan terakhir kekal di sini sehingga semakan seterusnya. Semak sekarang menghubungi setiap perkhidmatan luar (tiada maklumat pelanggan dihantar).', zh: '将指针移到圆点上可查看状态。对勾表示上次检查时正常；圆环表示密钥或令牌已就绪但尚未测试。上次结果会一直显示到下次检查。“立即检查”会联系每个外部服务（不会发送任何客户信息）。', ta: 'நிலையைப் படிக்க புள்ளியைச் சுட்டவும். சரி குறி கடைசியாகச் சரிபார்த்தபோது செயல்பட்டது என்பதைக் குறிக்கும்; வளையம் சாவி அல்லது டோக்கன் உள்ளது ஆனால் சோதிக்கப்படவில்லை என்பதைக் குறிக்கும். அடுத்த சரிபார்ப்பு வரை கடைசி முடிவு இங்கே இருக்கும். இப்போதே சரிபார் ஒவ்வொரு வெளிச் சேவையையும் அழைக்கும் (வாடிக்கையாளர் தகவல் எதுவும் அனுப்பப்படாது).' } satisfies Text
 const checkNow = { en: 'Check now', ms: 'Semak sekarang', zh: '立即检查', ta: 'இப்போதே சரிபார்' } satisfies Text
 const checking = { en: 'Checking…', ms: 'Menyemak…', zh: '检查中…', ta: 'சரிபார்க்கிறது…' } satisfies Text
 const lastChecked = { en: 'Last checked', ms: 'Disemak pada', zh: '上次检查', ta: 'கடைசியாகச் சரிபார்த்தது' } satisfies Text
@@ -173,7 +173,10 @@ const WHY: Record<string, Text> = {
   rag_failed: { en: 'search failed', ms: 'carian gagal', zh: '检索失败', ta: 'தேடல் தோல்வி' },
   no_consent: { en: 'record reading not agreed', ms: 'bacaan rekod belum dipersetujui', zh: '尚未同意读取记录', ta: 'பதிவு வாசிப்புக்கு ஒப்புதல் இல்லை' },
 }
-const when = (iso: string) => new Date(iso).toLocaleTimeString(getLang() === 'en' ? 'en-MY' : getLang(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const when = (iso: string) => {  // the day too, once the last check was not today
+  const d = new Date(iso), time = { hour: '2-digit', minute: '2-digit' } as const, lang = getLang() === 'en' ? 'en-MY' : getLang()
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString(lang, { ...time, second: '2-digit' }) : d.toLocaleString(lang, { day: 'numeric', month: 'short', ...time })
+}
 
 function Services({ list, at, busy, onCheck }: { list: Service[]; at?: string; busy: boolean; onCheck: () => void }) {
   useLang()
@@ -288,13 +291,15 @@ export function HealthBanner({ owner, hash }: { owner: boolean; hash: string }) 
     return () => { live = false }
   }, [owner, hash])
   if (!owner || !h || (h.level !== 'warn' && h.level !== 'critical') || !h.items.length) return null
+  const mild = h.level === 'warn'
+  if (mild && !/^(#\/?(home)?)?$/.test(hash)) return null  // a reminder belongs on Home; only a real problem follows you to every page
   const items = sorted(h.items)
   const sig = h.level + ':' + items.map(i => i.code).sort().join(',')
   if (gone === sig) return null
   const rest = items.length - 1
   return (
-    <div role="region" aria-label={t({ en: 'System status notice', ms: 'Notis status sistem', zh: '系统状态通知', ta: 'கணினி நிலை அறிவிப்பு' })} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warn-bg px-4 py-2 text-center text-sm text-warn">
-      <span className="inline-flex items-center gap-2"><Icon name="warn" className="size-4 shrink-0" /><span><strong>{t(NAME[h.level])}: </strong>{healthText(items[0]).message}{rest > 0 && t({ en: ` (and ${rest} more ${rest === 1 ? 'item' : 'items'})`, ms: ` (dan ${rest} item lagi)`, zh: `（还有 ${rest} 项）`, ta: ` (மேலும் ${rest} உருப்படிகள்)` })}</span></span>
+    <div role="region" aria-label={t({ en: 'System status notice', ms: 'Notis status sistem', zh: '系统状态通知', ta: 'கணினி நிலை அறிவிப்பு' })} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 text-sm ${mild ? 'card text-ink' : 'bg-warn-bg text-warn'}`}>
+      <span className="inline-flex items-center gap-2"><Icon name="warn" className="size-4 shrink-0" /><span><strong>{mild ? t({ en: 'To do', ms: 'Perlu dibuat', zh: '待办', ta: 'செய்ய வேண்டியது' }) : t(NAME[h.level])}: </strong>{healthText(items[0]).message}{rest > 0 && t({ en: ` (and ${rest} more ${rest === 1 ? 'item' : 'items'})`, ms: ` (dan ${rest} item lagi)`, zh: `（还有 ${rest} 项）`, ta: ` (மேலும் ${rest} உருப்படிகள்)` })}</span></span>
       <span className="flex items-center gap-3 font-semibold">
         <a className="inline-flex min-h-11 items-center underline underline-offset-2" href="#/status" onClick={e => { e.preventDefault(); jump('#/status', '[data-guide=sys-group]') }}>{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தையும் பார்' })}</a>
         <button type="button" className="inline-flex min-h-11 items-center underline underline-offset-2" onClick={() => { try { sessionStorage.setItem(KEY, sig) } catch { /* storage blocked */ } setGone(sig) }}>{t({ en: 'Dismiss', ms: 'Tolak', zh: '关闭', ta: 'நிராகரி' })}<span className="sr-only">{t({ en: ' this notice', ms: ' notis ini', zh: ' 此通知', ta: ' இந்த அறிவிப்பை' })}</span></button>

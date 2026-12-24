@@ -4,6 +4,8 @@ import { existsSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { EVERY, SUPPORT, TOPICS, findAny } from './help/support.ts'
 import { searchGuides } from './help/search.ts'
+import { ARTICLES } from './help/articles.ts'
+import { HELP_KEYS } from './guideOpen.ts'
 import { PICTURES } from './help/pictures.ts'
 
 test('every article is in exactly one topic, and no address means two things', () => {
@@ -36,7 +38,7 @@ test('every picture belongs to a step that exists, and its file is there', () =>
 test('a question in plain words finds the right guide first', () => {
   const first = (q: string) => searchGuides(EVERY, q)[0]?.id
   const asked: Record<string, string> = {
-    'how do I invite staff': 'invite-your-team', 'forgot my password': 'sign-in-problems', 'how much does it cost': 'plans-and-limits', 'cancel subscription': 'plans-and-limits',
+    'how do I invite staff': 'invite-your-team', 'forgot my password': 'sign-in-problems', 'how much does it cost': 'plans-and-limits', 'cancel subscription': 'pay-your-plan',
     'restore a backup': 'enterprise-backups', 'server down': 'cannot-reach-laris', 'email not coming': 'email-code-missing', 'how to install on linux': 'enterprise-linux',
     'import from China': 'buy-overseas', 'telefon hilang': 'lost-phone', 'macam mana nak jemput staf': 'invite-your-team', '手机丢失了怎么办': 'lost-phone', 'how do I accept alipay': 'get-paid-by-qr', 'kod qr': 'get-paid-by-qr', 'invoice': 'invoices-and-myinvois', 'how to send e-invoice to LHDN': 'invoices-and-myinvois', 'invois': 'invoices-and-myinvois', '电子发票': 'invoices-and-myinvois',
   }
@@ -44,4 +46,9 @@ test('a question in plain words finds the right guide first', () => {
   assert.equal(searchGuides(EVERY, 'zzqx').length, 0)
   assert.equal(searchGuides(EVERY, '  ').length, 0)
   assert.ok(searchGuides(EVERY, 'laris').length > 0, 'a word we normally skip still works on its own')
+})
+
+test('the list of pages with a guide matches the guides', () => {
+  const have = ARTICLES.filter(a => a.body.some(b => 'steps' in b && b.steps.length > 0)).flatMap(a => a.navKeys)
+  assert.deepEqual([...HELP_KEYS].sort(), [...new Set(have)].sort())
 })

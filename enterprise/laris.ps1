@@ -319,7 +319,7 @@ function Invoke-Doctor {
             "$_" -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+', '<email>' -replace '[A-Za-z0-9_-]{32,}', '<token>' -replace '[0-9]{1,3}(\.[0-9]{1,3}){3}', '<ip>'
         }
         [IO.File]::WriteAllText("$out-log.txt", ($log -join "`n"), $Utf8)
-        Ok "Send these two files to support: $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
+        Ok "Send these two files at https://laris.larmkx.com/#/report?app=enterprise : $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
     } else {
         Box app python scripts/doctor.py | ForEach-Object { Write-Host ($_ -creplace 'laris\.sh', $Tool) }
         if ($LASTEXITCODE) { $script:bad = $true }

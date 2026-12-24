@@ -1,9 +1,9 @@
 """What the AI did, for the AI tab. The owner sees every call in the business; anyone else sees only their own. Counts and timings only:
 the question, the answer and the hidden values are never stored (src/ai_log.py)."""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 
 from .. import ai_quota, rag
-from .deps import Ctx, read_ctx, reply
+from .deps import Depends, Ctx, read_ctx, reply
 
 r = APIRouter(prefix="/api")
 

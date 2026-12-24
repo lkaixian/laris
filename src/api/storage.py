@@ -1,12 +1,12 @@
 """How much of the database this business uses, what its plan allows, and whether the database and its backups are well. Shown only: nothing is refused when it is full."""
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from psycopg import sql
 
 from .. import backup_state, license as lic
 from .. import db
-from .deps import Ctx, read_ctx, reply, require_owner
+from .deps import Depends, Ctx, read_ctx, reply, require_owner
 
 r = APIRouter(prefix="/api")
 KEEP = 300  # seconds an answer is reused: measuring reads every row of the business
@@ -52,8 +52,10 @@ def storage(ctx: Ctx = Depends(read_ctx)):
     t = time.perf_counter()
     ctx.conn.execute("select 1")
     ms = round((time.perf_counter() - t) * 1000, 1)
-    plan = lic.status(ctx.conn, ctx.tenant_id)["plan"] if lic.configured() else None
+    s = lic.status(ctx.conn, ctx.tenant_id) if lic.configured() else {}
+    plan = s.get("plan")
     mb = (lic.PLANS.get(plan or "") or {}).get("storage_mb")
+    mb = mb and mb + s.get("addons", {}).get("storage", 0) * 1024
     b = backup_state.assess()
     return reply(ctx, {**m, "used": sum(m["parts"].values()), "limit": mb * 1024 * 1024 if mb else None, "plan": plan, "measured_at": int(at),
                        "answer_ms": ms, "backup": b and {"level": b["level"], "message": b["message"]}})

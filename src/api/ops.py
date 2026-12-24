@@ -7,13 +7,13 @@ from typing import Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import auth, briefing, db, ics, outbound, pipeline, tgbots
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")

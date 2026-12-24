@@ -296,7 +296,7 @@ pub static SCREENS: &[Screen] = &[
             post(("Mark answered", "Tanda sudah dijawab"), "/api/inbox/{id}", "action:const~replied"),
             post(("Close", "Tutup"), "/api/inbox/{id}", "action:const~close").confirm(),
         ],
-        top: &[post(("Read a file or screenshot", "Baca fail atau tangkapan skrin"), "/api/enquiries/read", "file*:file").perm("manage_contacts"), post(("New enquiry", "Pertanyaan baharu"), "/api/enquiries/simulate", "channel*=whatsapp|telegram|web|upload~whatsapp text*:long customer").perm("manage_contacts")],
+        top: &[post(("Read a file or screenshot", "Baca fail atau tangkapan skrin"), "/api/enquiries/read", "file*:file").perm("manage_contacts"), post(("New quote", "Sebut harga baharu"), "/api/enquiries/simulate", "customer* text*:long channel:const~upload").perm("manage_contacts")],
         ..SCREEN
     },
     Screen {
@@ -629,7 +629,7 @@ pub static SCREENS: &[Screen] = &[
         subs: &[Sub { title: ("Where to buy (1 unit)", "Di mana hendak beli (1 unit)"), get: "/api/products/{id}/compare?qty=1", rows: ".", ..SUB }],
         ..SCREEN
     },
-    Screen { id: "alerts", group: 1, title: ("Stale costs", "Kos lapuk"), perm: "view_costs", get: "/api/alerts/stale-costs", cols: "quote_no customer item_key old_cost current_cost margin_delta status", doc: "quote_id", ..SCREEN },
+    Screen { id: "alerts", group: 1, title: ("Cost changes", "Perubahan kos"), perm: "view_costs", get: "/api/alerts/stale-costs", cols: "quote_no customer item_key old_cost current_cost margin_delta status", doc: "quote_id", ..SCREEN },
     Screen { id: "outdated", group: 1, title: ("Quotes to reprice", "Sebut harga perlu dikira semula"), perm: "view_costs", get: "/api/quotes/outdated", cols: "doc_no customer status", doc: "quote_id", ..SCREEN },
     Screen { id: "costs", group: 1, title: ("Cost book", "Buku kos"), perm: "view_costs", get: "/api/cost-items", cols: "item_key uom unit_cost supplier source_doc_no effective_date", ..SCREEN },
     Screen {
@@ -710,7 +710,7 @@ pub static SCREENS: &[Screen] = &[
     Screen {
         id: "contacts",
         group: 1,
-        title: ("Contacts", "Kenalan"),
+        title: ("Address book", "Buku alamat"),
         get: "/api/contacts",
         cols: "name role contact phone email last_activity",
         detail: "/api/contacts/{id}",
@@ -907,7 +907,7 @@ pub static SCREENS: &[Screen] = &[
     Screen {
         id: "account",
         group: 4,
-        title: ("My account", "Akaun saya"),
+        title: ("Account", "Akaun"),
         get: "/api/me/sessions",
         cols: "user_agent created_at last_seen_at current",
         row: &[del(("Sign out that device", "Log keluar peranti itu"), "/api/me/sessions/{id}").when("current=false")],
@@ -921,10 +921,11 @@ pub static SCREENS: &[Screen] = &[
             post(("E-mail me a sign-in code", "E-melkan kod log masuk kepada saya"), "/api/me/2fa/email/send", "password*:pw"),
             post(("Switch e-mailed code on", "Hidupkan kod e-mel"), "/api/me/2fa/email/enable", "code*"),
             post(("Switch e-mailed code off", "Matikan kod e-mel"), "/api/me/2fa/email/disable", "password*:pw code*").confirm(),
+            post(("New recovery codes", "Kod pemulihan baharu"), "/api/me/2fa/recovery", "password*:pw code").confirm(),
             act(("Paired phones", "Telefon dipasangkan"), "GET", "/api/me/app", ""),
-            post(("Pair a phone", "Pasangkan telefon"), "/api/me/app/pair", "password*:pw"),
+            post(("Pair a phone", "Pasangkan telefon"), "/api/me/app/pair", "password*:pw code"),
             post(("Switch phone approval on", "Hidupkan kelulusan telefon"), "/api/me/app/enable", "password*:pw"),
-            post(("Switch phone approval off", "Matikan kelulusan telefon"), "/api/me/app/disable", "password*:pw").confirm(),
+            post(("Switch phone approval off", "Matikan kelulusan telefon"), "/api/me/app/disable", "password*:pw code").confirm(),
             post(("Link my Telegram", "Pautkan Telegram saya"), "/api/me/telegram-link", ""),
             del(("Unlink my Telegram", "Nyahpaut Telegram saya"), "/api/me/telegram-link"),
         ],
@@ -1097,15 +1098,15 @@ pub static SCREENS: &[Screen] = &[
     ], ..SCREEN },
     Screen { id: "einvoice-settings", group: 5, title: ("E-invoice setup", "Tetapan e-invois"), perm: "owner", get: "/api/settings/einvoice", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/einvoice", "tin* msic* msic_desc state* postcode* city* tax_type~01 production:bool").edit()], ..SCREEN },
     Screen {
-        id: "stripe",
+        id: "billplz",
         group: 5,
-        title: ("Online payments (Stripe)", "Bayaran dalam talian (Stripe)"),
+        title: ("Online payments (Billplz)", "Bayaran dalam talian (Billplz)"),
         perm: "owner",
-        get: "/api/settings/stripe",
+        get: "/api/settings/billplz",
         rows: ".",
         top: &[
-            put(SAVE_CHANGES, "/api/settings/stripe", "secret_key*:pw webhook_secret:pw"),
-            del(REMOVE, "/api/settings/stripe"),
+            put(SAVE_CHANGES, "/api/settings/billplz", "api_key*:pw x_signature*:pw sandbox:bool"),
+            del(REMOVE, "/api/settings/billplz"),
         ],
         ..SCREEN
     },
@@ -1230,7 +1231,7 @@ pub static SCREENS: &[Screen] = &[
     Screen {
         id: "ai-setup",
         group: 4,
-        title: ("AI assistant", "Pembantu AI"),
+        title: ("AI settings", "Tetapan AI"),
         perm: "owner",
         get: "/api/settings/ai",
         rows: ".",

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { MOCK, api, can, getRole } from './api'
-import { ActionError, rm, useAction, useFetch } from './ui'
+import { ActionError, rm, useAction, useFetch, PageSetup } from './ui'
 import { t, useLang } from './i18n'
 import { T, fill } from './Finance'
 
@@ -17,7 +17,7 @@ const A = {
 interface Setup { approver: boolean; me?: string; levels: { level: number; min_total: string; user_id: string }[]; people: { id: string; name: string }[]
   delegations: { id: string; from_user: string; to_user: string; starts_on: string; ends_on: string }[]; pending: { id: string; doc_no: string; customer: string | null; total: string; level: number }[] }
 
-export function Approvals() {
+export function Approvals({ part }: { part: 'waiting' | 'setup' }) {
   useLang()
   const s = useFetch<Setup>(MOCK ? null : '/approvals/setup')
   const a = useAction()
@@ -37,14 +37,18 @@ export function Approvals() {
     const f = new FormData(e.currentTarget)
     act(() => api('POST', '/approval-delegations', { to_user: f.get('to'), starts_on: f.get('start'), ends_on: f.get('end') }))
   }
-  return (
-    <section className="card mb-4 grid gap-3" aria-label={t(A.h)}>
-      <h2 className="text-lg font-semibold">{t(A.h)}</h2><p className="text-muted text-sm">{t(A.hint)}</p>
-      {!!d.pending.length && <><h3 className="font-semibold">{t(A.waiting)}</h3><ul className="grid gap-2">{d.pending.map(p => (
+  if (part === 'waiting') return d.pending.length ? (
+    <section className="card mb-4 grid gap-3" aria-label={t(A.waiting)}>
+      <h2 className="text-md font-semibold">{t(A.waiting)}</h2><ul className="grid gap-2">{d.pending.map(p => (
         <li key={p.id} className="flex flex-wrap items-center gap-2 text-sm">
           <a className="link" href={`#/doc/${p.id}`}>{p.doc_no}</a> {p.customer} · {rm(p.total)} · {fill(A.level, String(p.level))}
           <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => act(() => api('POST', `/documents/${p.id}/signoff`))}>{t(A.sign)}</button>
-        </li>))}</ul></>}
+        </li>))}</ul>
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  ) : null
+  return (
+    <PageSetup title={t(A.h)} hint={t(A.hint)}>
       {owner && <form onSubmit={saveLevels} className="grid gap-2" key={JSON.stringify(d.levels)}>
         {[1, 2, 3].map(n => <div key={n} className="flex flex-wrap items-end gap-3">
           <span className="text-sm">{fill(A.level, String(n))}</span>
@@ -63,7 +67,7 @@ export function Approvals() {
         <button className="btn" disabled={a.busy}>{t(A.add)}</button>
       </form>
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }
 
@@ -79,14 +83,13 @@ export function ReportSchedule() {
   const a = useAction()
   if (!s.data) return null
   return (
-    <section className="card mt-4 grid gap-2" aria-label={t(P.h)}>
-      <h2 className="text-lg font-semibold">{t(P.h)}</h2><p className="text-muted text-sm">{t(P.hint)}</p>
+    <PageSetup title={t(P.h)} hint={t(P.hint)} icon="clock">
       <label className="grid gap-1 text-sm">{t(P.every)}
         <select className="input" value={s.data.every ?? ''} disabled={a.busy} onChange={e => { const v = e.target.value || null; void a.run(async () => { await api('PUT', '/settings/pdf-report', { every: v }); s.reload() }) }}>
           <option value="">{t(P.off)}</option><option value="weekly">{t(P.weekly)}</option><option value="monthly">{t(P.monthly)}</option>
         </select></label>
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }
 
@@ -133,8 +136,7 @@ export function PriceImport() {
       {data?.rows[0].map((h, i) => <option key={i} value={i}>{h || i + 1}</option>)}
     </select></label>)
   return (
-    <section className="card mt-4 grid gap-3" aria-label={t(I.h)}>
-      <h2 className="text-lg font-semibold">{t(I.h)}</h2><p className="text-muted text-sm">{t(I.hint)}</p>
+    <PageSetup title={t(I.h)} hint={t(I.hint)} icon="upload">
       <label className="grid gap-1 text-sm">{t(I.file)}<input type="file" accept=".csv,.xlsx" className="input" onChange={e => read(e.target.files?.[0])} /></label>
       {!!data?.rows.length && <>
         <div className="flex flex-wrap items-end gap-3">
@@ -148,7 +150,7 @@ export function PriceImport() {
       </>}
       {done && <p><a className="link" href={`#/doc/${done}`}>{t(I.open)}</a></p>}
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }
 
@@ -168,7 +170,7 @@ const W = {
 const IFS = ['invoice_overdue', 'order_done', 'large_order'] as const, THENS = ['raise_priority', 'add_note', 'email_owner'] as const
 interface Rule { id: string; trigger: typeof IFS[number]; threshold: string; action: typeof THENS[number]; note: string | null; enabled: boolean }
 
-export function Workflow() {
+export function Workflow({ part }: { part: 'waiting' | 'setup' }) {
   useLang()
   const s = useFetch<{ rules: Rule[]; waiting: (Omit<Rule, 'enabled'> & { ref: string; job_id: string })[] }>(!MOCK && getRole() === 'owner' ? '/workflow' : null)
   const a = useAction()
@@ -181,13 +183,17 @@ export function Workflow() {
     const form = e.currentTarget, f = new FormData(form)
     act(async () => { await api('POST', '/workflow/rules', { trigger: f.get('trigger'), threshold: f.get('threshold') || '0', action: f.get('action'), note: f.get('note') || null }); form.reset() })
   }
-  return (
-    <section className="card mb-4 grid gap-3" aria-label={t(W.h)}>
-      <h2 className="text-lg font-semibold">{t(W.h)}</h2><p className="text-muted text-sm">{t(W.hint)}</p>
-      {!!s.data.waiting.length && <><h3 className="font-semibold">{t(W.waiting)}</h3><ul className="grid gap-2">{s.data.waiting.map(x => (
+  if (part === 'waiting') return s.data.waiting.length ? (
+    <section className="card mb-4 grid gap-3" aria-label={t(W.waiting)}>
+      <h2 className="text-md font-semibold">{t(W.waiting)}</h2><ul className="grid gap-2">{s.data.waiting.map(x => (
         <li key={x.id} className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-0 flex-1 basis-60"><a className="link" href={`#/deals/${x.job_id}`}>{x.ref}</a>: {say(x)}</span>
           <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => act(() => api('POST', `/workflow/runs/${x.id}`, { approve: true }))}>{t(W.yes)}</button>
-          <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => act(() => api('POST', `/workflow/runs/${x.id}`, { approve: false }))}>{t(W.no)}</button></li>))}</ul></>}
+          <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => act(() => api('POST', `/workflow/runs/${x.id}`, { approve: false }))}>{t(W.no)}</button></li>))}</ul>
+      <ActionError err={a.err} onRetry={() => undefined} label="" />
+    </section>
+  ) : null
+  return (
+    <PageSetup title={t(W.h)} hint={t(W.hint)}>
       <ul className="grid gap-2">{s.data.rules.map(x => (
         <li key={x.id} className="flex flex-wrap items-center gap-2 text-sm"><span className="min-w-0 flex-1 basis-60">{say(x)}</span>
           <label className="flex items-center gap-1"><input type="checkbox" checked={x.enabled} onChange={e => { const enabled = e.target.checked; act(() => api('POST', `/workflow/rules/${x.id}`, { enabled })) }} />{t(W.on)}</label>
@@ -201,7 +207,7 @@ export function Workflow() {
       </form>
       <div><button type="button" className="btn" disabled={a.busy} onClick={() => act(() => api('POST', '/workflow/check'))}>{t(W.check)}</button></div>
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }
 

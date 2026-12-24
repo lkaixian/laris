@@ -13,9 +13,9 @@ export function ContactUs({ subject = 'LARIS', body = '', label, className = 'bt
   return (
     <span className={wrap}>
       <a className={className} href={`mailto:${SALES}?subject=${encodeURIComponent(subject)}${body && `&body=${encodeURIComponent(body)}`}`}>{t(label ?? { en: 'Contact Us', ms: 'Hubungi Kami', zh: '联系我们', ta: 'தொடர்பு கொள்ள' })}</a>
-      <span className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm">
-        <a className="underline" target="_blank" rel="noreferrer" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${SALES}&su=${encodeURIComponent(subject)}${body && `&body=${encodeURIComponent(body)}`}`}>{t({ en: 'Open in Gmail', ms: 'Buka dalam Gmail', zh: '用 Gmail 打开', ta: 'Gmail இல் திற' })}</a>
-        <button type="button" className="cursor-pointer underline" onClick={copy}>{t({ en: 'Copy email', ms: 'Salin e-mel', zh: '复制邮箱', ta: 'மின்னஞ்சலை நகலெடு' })}</button>
+      <span className="flex flex-wrap justify-center gap-x-5 text-sm">
+        <a className="inline-flex min-h-11 items-center underline" target="_blank" rel="noreferrer" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${SALES}&su=${encodeURIComponent(subject)}${body && `&body=${encodeURIComponent(body)}`}`}>{t({ en: 'Open in Gmail', ms: 'Buka dalam Gmail', zh: '用 Gmail 打开', ta: 'Gmail இல் திற' })}</a>
+        <button type="button" className="min-h-11 cursor-pointer underline" onClick={copy}>{t({ en: 'Copy email', ms: 'Salin e-mel', zh: '复制邮箱', ta: 'மின்னஞ்சலை நகலெடு' })}</button>
       </span>
     </span>
   )

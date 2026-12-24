@@ -1,6 +1,6 @@
 // Offline shell only. It keeps the app's own page and its built files, never anything from the API: no business data is stored on the device.
-const CACHE = 'laris-shell-v1'
-const STATIC = /^\/(assets|fonts|brand)\//
+const CACHE = 'laris-shell-v2'
+const STATIC = /^\/(assets|brand)\//
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.add('/')).then(() => self.skipWaiting())) })
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())) })

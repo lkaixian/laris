@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
@@ -15,7 +15,7 @@ from .. import auth, db, duitnow, mailer, pipeline, push
 from ..tabular import sniff
 from ..errors import ApiError
 from .routes import MAX_UPLOAD, read_capped
-from .deps import Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 MAX_FORM = 16_384  # bytes; app.py refuses a bigger body before it is parsed

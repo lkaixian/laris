@@ -28,7 +28,7 @@ const S = {
   openPdf: { en: 'Open PDF in a new tab', ms: 'Buka PDF dalam tab baharu', zh: '在新标签页中打开 PDF', ta: 'PDF ஐ புதிய தாவலில் திற' },
   ownerOnly: { en: 'Only the owner can send quotes.', ms: 'Hanya pemilik boleh menghantar sebut harga.', zh: '只有所有者可以发送报价。', ta: 'உரிமையாளர் மட்டுமே மேற்கோள்களை அனுப்ப முடியும்.' },
   customerLink: { en: 'Customer link', ms: 'Pautan pelanggan', zh: '客户链接', ta: 'வாடிக்கையாளர் இணைப்பு' },
-  linkHelp: { en: 'Copy customer link gives you a page where your customer can read this quote and accept it by typing their name. The signature is simulated, not a legal e-signature.', ms: 'Salin pautan pelanggan memberi anda halaman di mana pelanggan boleh membaca sebut harga ini dan menerimanya dengan menaip nama mereka. Tandatangan ini adalah simulasi, bukan tandatangan elektronik yang sah di sisi undang-undang.', zh: '“复制客户链接”会生成一个页面，客户可在其中阅读此报价并输入姓名接受。该签名为模拟签名，不是具有法律效力的电子签名。', ta: '“வாடிக்கையாளர் இணைப்பை நகலெடு” என்பது, வாடிக்கையாளர் இந்த மேற்கோளைப் படித்து தங்கள் பெயரை உள்ளிட்டு ஏற்கக்கூடிய பக்கத்தை வழங்கும். இந்தக் கையொப்பம் உருவகப்படுத்தப்பட்டது, சட்டப்பூர்வ மின்னணு கையொப்பம் அல்ல.' },
+  linkHelp: { en: 'Copy customer link gives you a page where your customer can read this quote and accept it by typing their name. It is a record of agreement, not a certified digital signature.', ms: 'Salin pautan pelanggan memberi anda halaman di mana pelanggan boleh membaca sebut harga ini dan menerimanya dengan menaip nama mereka. Ia rekod persetujuan, bukan tandatangan digital yang diperakui.', zh: '“复制客户链接”会生成一个页面，客户可在其中阅读此报价并输入姓名接受。这是同意的记录，不是经认证的数字签名。', ta: '“வாடிக்கையாளர் இணைப்பை நகலெடு” என்பது, வாடிக்கையாளர் இந்த மேற்கோளைப் படித்து தங்கள் பெயரை உள்ளிட்டு ஏற்கக்கூடிய பக்கத்தை வழங்கும். இது ஒப்புதலின் பதிவு, சான்றளிக்கப்பட்ட டிஜிட்டல் கையொப்பம் அல்ல.' },
   custFiles: { en: 'Customer files', ms: 'Fail pelanggan', zh: '客户文件', ta: 'வாடிக்கையாளர் கோப்புகள்' },
   internal: { en: 'Internal (with cost and margin)', ms: 'Dalaman (dengan kos dan margin)', zh: '内部（含成本和利润）', ta: 'உள் பயன்பாடு (செலவு மற்றும் மார்ஜினுடன்)' },
   internalWarn: { en: 'Internal files show costs and margins. Do not send them to customers.', ms: 'Fail dalaman memaparkan kos dan margin. Jangan hantar kepada pelanggan.', zh: '内部文件包含成本和利润，请勿发送给客户。', ta: 'உள் கோப்புகள் செலவுகளையும் மார்ஜினையும் காட்டும். வாடிக்கையாளர்களுக்கு அனுப்ப வேண்டாம்.' },
@@ -48,6 +48,9 @@ const S = {
   noGo: { en: 'the message did not go through', ms: 'mesej tidak berjaya dihantar', zh: '消息未能送出', ta: 'செய்தி செல்லவில்லை' },
   marks: { en: 'Sending marks the quote as sent.', ms: 'Penghantaran menandakan sebut harga sebagai dihantar.', zh: '发送后，报价将标记为已发送。', ta: 'அனுப்பியதும் மேற்கோள் அனுப்பப்பட்டதாகக் குறிக்கப்படும்.' },
   sendBy: { en: 'Send by', ms: 'Hantar melalui', zh: '发送方式', ta: 'அனுப்பும் வழி' },
+  byHand: { en: 'Sending it yourself? Copy the customer link or download the PDF, send it from your own phone, then press this.', ms: 'Hantar sendiri? Salin pautan pelanggan atau muat turun PDF, hantar dari telefon anda, kemudian tekan ini.', zh: '自己发送？复制客户链接或下载 PDF，用您的手机发送，然后点击此按钮。', ta: 'நீங்களே அனுப்புகிறீர்களா? வாடிக்கையாளர் இணைப்பை நகலெடுக்கவும் அல்லது PDF ஐப் பதிவிறக்கவும், உங்கள் தொலைபேசியிலிருந்து அனுப்பி, பின் இதை அழுத்தவும்.' },
+  byHandDo: { en: 'I sent it myself', ms: 'Saya sudah hantar sendiri', zh: '我已自行发送', ta: 'நானே அனுப்பிவிட்டேன்' },
+  byHandDone: { en: 'Marked as sent. LARIS did not message the customer.', ms: 'Ditandakan sebagai dihantar. LARIS tidak menghantar mesej kepada pelanggan.', zh: '已标记为已发送。LARIS 没有给客户发消息。', ta: 'அனுப்பப்பட்டதாகக் குறிக்கப்பட்டது. LARIS வாடிக்கையாளருக்குச் செய்தி அனுப்பவில்லை.' },
   noChan: { en: 'No channel is set up for this customer.', ms: 'Tiada saluran disediakan untuk pelanggan ini.', zh: '尚未为此客户设置渠道。', ta: 'இந்த வாடிக்கையாளருக்கு எந்த சேனலும் அமைக்கப்படவில்லை.' },
   available: { en: 'Available', ms: 'Tersedia', zh: '可用', ta: 'கிடைக்கும்' },
   unavailable: { en: 'Unavailable', ms: 'Tidak tersedia', zh: '不可用', ta: 'கிடைக்காது' },
@@ -184,14 +187,13 @@ const EXPORTS: { label: string; format: string; variant: 'customer' | 'internal'
   { label: 'Excel (.xlsx)', format: 'xlsx', variant: 'internal', ext: 'xlsx' }, { label: 'CSV', format: 'csv', variant: 'internal', ext: 'csv' },
 ]
 
-export function QuotePanel({ id, status, owner, onChanged }: { id: string; status: string; owner: boolean; onChanged: () => void }) {
+export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id: string; status: string; owner: boolean; onChanged: () => void; send: boolean; setSend: (v: boolean) => void }) {
   useLang()
   const pv = useFetch<Preview>(`/documents/${id}/preview`)
   const toast = useToast()
   const [open, setOpen] = useState(status === 'draft' || status === 'approved')
   const [menu, setMenu] = useState(false)
   const [pending, setPending] = useState('')
-  const [send, setSend] = useState(false)
   const [lk, setLk] = useState<{ url: string; until: string }>()
   const [lkBusy, setLkBusy] = useState(false)
   const [lkMsg, setLkMsg] = useState('')
@@ -239,8 +241,8 @@ export function QuotePanel({ id, status, owner, onChanged }: { id: string; statu
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="qd" className="text-md font-semibold">{t(S.quoteDoc)}</h2>
         <div className="flex flex-wrap items-center gap-2" onKeyDown={keyClose}>
-          {sendable && <button ref={sendBtn} type="button" className="btn btn-primary" aria-expanded={send} aria-controls="send-box"
-            {...(owner ? { onClick: () => setSend(v => !v) } : { 'aria-disabled': true as const, title: why('decide_quotes'), 'data-locked': true as const })}>{t(S.sendQuote)}</button>}
+          {sendable && status !== 'approved' && <button ref={sendBtn} type="button" className="btn" aria-expanded={send} aria-controls="send-box"
+            {...(owner ? { onClick: () => setSend(!send) } : { 'aria-disabled': true as const, title: why('decide_quotes'), 'data-locked': true as const })}>{t(S.sendQuote)}</button>}
           {sendable && owner && <button type="button" className="btn" aria-disabled={lkBusy || undefined} onClick={copyLink}>{lkBusy ? t(S.making) : t(S.copyLink)}</button>}
           <button ref={menuBtn} type="button" className="btn" aria-expanded={menu} aria-controls="export-menu" onClick={() => setMenu(v => !v)}>{t(S.export)}<Icon name="down" className="ml-1 size-4" /></button>
           <button type="button" className="btn" aria-disabled={!!pending || undefined} onClick={openPdf}>{pending === 'open' ? t(S.opening) : t(S.openPdf)}</button>
@@ -307,6 +309,12 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
     if (e.status === 404) return t(S.gone)
     return m
   }
+  const byHand = async () => {
+    if (busy) return
+    setBusy(true); setErr('')
+    try { await api('POST', `/documents/${id}/transition`, { to: 'sent', deliver: false }); toast(t(S.byHandDone)); onSent() }
+    catch (e) { setErr(fail(e)); if (e instanceof ApiError && e.status === 409) onSent() } finally { setBusy(false) }
+  }
   const go = async () => {
     if (busy || !ch) return
     setBusy(true); setErr('')
@@ -333,15 +341,20 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
             </label>
           ))}
         </fieldset>
-        <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.msgOpt)}
+        {first && <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.msgOpt)}
           <textarea className="input min-h-20 py-2 font-normal" maxLength={500} rows={3} value={text} onChange={e => setText(e.target.value)} aria-describedby="send-count" />
-          <span id="send-count" className="text-xs font-normal text-muted">{t({ en: `${500 - text.length} characters left. Goes with the quote.`, ms: `${500 - text.length} aksara lagi. Dihantar bersama sebut harga.`, zh: `还可输入 ${500 - text.length} 个字符。将随报价一并发送。`, ta: `இன்னும் ${500 - text.length} எழுத்துகள். மேற்கோளுடன் செல்லும்.` })}</span></label>
+          <span id="send-count" className="text-xs font-normal text-muted">{t({ en: `${500 - text.length} characters left. Goes with the quote.`, ms: `${500 - text.length} aksara lagi. Dihantar bersama sebut harga.`, zh: `还可输入 ${500 - text.length} 个字符。将随报价一并发送。`, ta: `இன்னும் ${500 - text.length} எழுத்துகள். மேற்கோளுடன் செல்லும்.` })}</span></label>}
         {err && <p role="alert" className="text-sm text-warn">{err}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="btn btn-primary" aria-disabled={busy || !ch || undefined}>{busy ? t(S.sending) : t(S.send)}</button>
-          <button type="button" className="btn" onClick={onClose}>{tx('common.cancel')}</button>
+          {first && <button type="submit" className="btn btn-primary" aria-disabled={busy || !ch || undefined}>{busy ? t(S.sending) : t(S.send)}</button>}
+          {(first || status !== 'approved') && <button type="button" className="btn" onClick={onClose}>{tx('common.cancel')}</button>}
         </div>
       </form>
+      {status === 'approved' && <div className="mt-4 grid gap-2 border-t border-soft pt-3 text-sm">
+        <p>{t(S.byHand)}</p>
+        <div className="flex flex-wrap gap-2"><button type="button" className={`btn ${first ? '' : 'btn-primary'}`} aria-disabled={busy || undefined} onClick={byHand}>{t(S.byHandDo)}</button>
+          {!first && <button type="button" className="btn" onClick={onClose}>{tx('common.cancel')}</button>}</div>
+      </div>}
     </div>
   )
 }

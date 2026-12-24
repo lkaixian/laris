@@ -13,18 +13,24 @@ const S: Record<string, Text> = {
   tour: { en: 'Show me around', ms: 'Tunjukkan saya', zh: '带我逛逛', ta: 'சுற்றிக் காட்டு' }, ask: { en: 'Ask a question', ms: 'Tanya soalan', zh: '提问', ta: 'கேள்வி கேள்' },
   no: { en: 'Not now', ms: 'Bukan sekarang', zh: '以后再说', ta: 'இப்போது வேண்டாம்' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
 }
+// The first-visit question is a greeting too: once it has been on screen this one stays away.
+let quiet = false
+export const hush = () => { quiet = true; dispatchEvent(new CustomEvent(HELLO_EVENT)) }
+
 export function HelloBanner() {
   const [name, setName] = useState('')
   useEffect(() => {
-    const on = (e: Event) => setName(String((e as CustomEvent).detail ?? ''))
+    const on = (e: Event) => setName(quiet ? '' : String((e as CustomEvent).detail ?? ''))
     addEventListener(HELLO_EVENT, on); return () => removeEventListener(HELLO_EVENT, on)
   }, [])
-  useEffect(() => { if (!name) return; const id = setTimeout(() => setName(''), 20000); return () => clearTimeout(id) }, [name])
+  useEffect(() => { if (!name) return; const go = () => setName(''), id = setTimeout(go, 20000)
+    const arm = setTimeout(() => addEventListener('hashchange', go), 1500)  // the sign-in itself also changes the address
+    return () => { clearTimeout(id); clearTimeout(arm); removeEventListener('hashchange', go) } }, [name])
   if (!name) return null
   const done = () => setName('')
   return (
     <div role="status" className="hello-bar">
-      <img src="./brand/laris-bot.png" alt="" width="32" height="40" className="hello-img" />
+      <img src="./brand/laris-bot.webp" alt="" width="32" height="40" className="hello-img" />
       <p className="hello-text"><b>{t(S.hi).replace('{name}', name)}</b> <span className="text-muted">{t(S.sub)}</span></p>
       <div className="hello-acts">
         <button type="button" className="btn btn-primary" onClick={() => { done(); if (hasGuide(page())) startGuide(page()); else dispatchEvent(new Event(OPEN_ASK_EVENT)) }}>{t(S.tour)}</button>

@@ -1,0 +1,114 @@
+"""The LARIS help desk: anyone can report without an account, only the link opens a report, only the platform admin sees the desk."""
+import io
+
+import pytest
+from PIL import Image
+
+from src import logsetup, mailer, scheduler, db
+from src.api import deps
+from support.fixtures import env, pg_url  # noqa: F401
+from test_license import fresh, on, verified_owner  # noqa: F401
+from test_license_admin import admin  # noqa: F401
+
+NEW = {"app": "desktop", "version": "2026.3.1.BETA", "title": "The list is empty", "text": "I opened Quotes and saw nothing."}
+A = "/api/admin/tickets"
+
+
+@pytest.fixture(autouse=True)
+def quiet():
+    deps.HITS.clear()
+
+
+def send(e, **kw):
+    r = e.c.post("/api/tickets", json={**NEW, **kw})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_report_answer_and_write_back(env, on, admin, monkeypatch):
+    e = env
+    monkeypatch.setattr(mailer, "enabled", lambda: True)
+    t = send(e, email=" Shop@Example.com ", title="<b>Secret words</b>")
+    to_sender, to_team = e.svc.outbox[-2:]
+    assert to_sender[0] == "shop@example.com" and t["id"] in to_sender[2] and t["id"] not in to_team[2]
+    assert not [m for m in (to_sender, to_team) if "Secret words" in m[1] + m[2] + m[3]]  # nothing typed goes out by email
+    p = f"/api/tickets/{t['id']}"
+    r = e.c.get(p)
+    assert r.json()["status"] == "open" and "email" not in r.json() and r.headers["cache-control"] == "no-store"
+
+    e.c.post(f"{A}/{t['no']}/reply", json={"text": "ask Wei first", "note": True}, headers=admin)
+    assert e.c.post(f"{A}/{t['no']}/reply", json={"text": "Please update to the new version."}, headers=admin).json()["status"] == "waiting"
+    assert "there is an answer" in e.svc.outbox[-1][1] and "Please update" not in e.svc.outbox[-1][2]
+    seen = e.c.get(p).json()
+    assert [m["author"] for m in seen["messages"]] == ["sender", "team"] and "Wei" not in str(seen)
+    assert "Wei" in str(e.c.get(f"{A}/{t['no']}", headers=admin).json())
+
+    e.c.post(f"{A}/{t['no']}/status", json={"status": "closed"}, headers=admin)
+    assert e.c.post(f"{p}/messages", json={"text": "It came back."}).json()["status"] == "open"
+    assert e.c.post(f"{p}/delete", json={}).status_code == 200 and e.c.get(p).status_code == 404
+    assert e.sql("select (select count(*) from ticket_messages) + (select count(*) from tickets) n")[0]["n"] == 0
+
+
+def test_only_the_admin_sees_the_desk(env, on, admin):
+    e = env
+    t = send(e)
+    for who in (e.S, e.O):
+        for m, path, body in (("get", A, None), ("get", f"{A}/{t['no']}", None), ("post", f"{A}/{t['no']}/reply", {"text": "x"}),
+                              ("post", f"{A}/{t['no']}/status", {"status": "closed"}), ("post", f"{A}/{t['no']}/delete", {})):
+            assert getattr(e.c, m)(path, headers=who, **({} if body is None else {"json": body})).status_code == 404, (path, who)
+    d = e.c.get(A, headers=admin).json()
+    assert d["counts"]["open"] == 1 and d["rows"][0]["no"] == t["no"] and "text" not in d["rows"][0]
+    with db.tx("owner", e.owner, tenant=e.sql("select tenant_id from users where id=%s", (e.O["X-User"],))[0]["tenant_id"]) as c:
+        assert c.execute("select count(*) n from tickets").fetchone()["n"] == 0  # the database itself hides the desk from a business
+    assert e.c.post(f"{A}/{t['no']}/delete", json={}, headers=admin).status_code == 200
+
+
+def test_files(env, on, admin):
+    e = env
+    t = send(e)
+    p = f"/api/tickets/{t['id']}/files"
+    im = Image.new("RGB", (3000, 1000), "navy")
+    exif = im.getexif()
+    exif[0x010F] = "PhoneMaker"
+    raw = io.BytesIO()
+    im.save(raw, "JPEG", exif=exif)
+    f = e.c.post(p, files={"file": ("../../my screen.jpg", raw.getvalue(), "image/jpeg")}).json()["files"][0]
+    assert f["picture"] and f["name"] == "my screen.webp"
+    got = e.c.get(f"{p}/{f['id']}")
+    assert Image.open(io.BytesIO(got.content)).size == (1800, 600) and b"PhoneMaker" not in got.content
+    assert e.c.post(p, files={"file": ("x.html", b"<script>1</script>", "text/html")}).status_code == 415
+    assert e.c.post(p, files={"file": ("x.png", b"<svg/>", "image/png")}).status_code == 415
+    z = e.c.post(p, files={"file": ("laris-support.zip", b"PK..", "application/zip")}).json()["files"][1]
+    r = e.c.get(f"/api/tickets/{e.c.get(A + '/' + str(t['no']), headers=admin).json()['id']}/files/{z['id']}")
+    assert r.headers["content-type"] == "application/octet-stream" and r.headers["content-disposition"].startswith("attachment") and r.content == b"PK.."
+    other = send(e)
+    assert e.c.get(f"/api/tickets/{other['id']}/files/{z['id']}").status_code == 404  # a file opens only with its own report
+    for _ in range(4):
+        e.c.post(p, files={"file": ("a.log", b"x", "text/plain")})
+    assert e.c.post(p, files={"file": ("a.log", b"x", "text/plain")}).json()["error"]["code"] == "too_many"
+
+
+def test_refusals(env, on, admin, monkeypatch):
+    e = env
+    bad = lambda **kw: e.c.post("/api/tickets", json={**NEW, **kw})  # noqa: E731
+    assert bad(website="http://spam").status_code == 422 and bad(email="nope").json()["error"]["code"] == "bad_email" and bad(text="  ").status_code == 422
+    assert bad(app="toaster").status_code == 422
+    deps.HITS.clear()
+    assert [bad().status_code for _ in range(7)] == [201] * 6 + [429]
+    monkeypatch.delenv("LICENSE_ISSUER_EMAIL")  # a customer's own server: it has no desk and says where ours is
+    deps.HITS.clear()
+    assert bad().status_code == 404 and e.c.get("/api/ticket-desk").json()["here"] is False
+
+
+def test_old_reports_go(env, on, admin):
+    e = env
+    old, quiet_, fresh_ = send(e), send(e), send(e)
+    e.sql("update tickets set status='closed', updated_at=now() - interval '13 months' where id=%s", (old["id"],))
+    e.sql("update tickets set status='waiting', updated_at=now() - interval '61 days' where id=%s", (quiet_["id"],))
+    with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
+        scheduler.purge_stale(c)
+    assert {str(r["id"]): r["status"] for r in e.sql("select id, status from tickets")} == {quiet_["id"]: "closed", fresh_["id"]: "open"}
+
+
+def test_the_link_stays_out_of_the_log():
+    assert logsetup.mask_path("/api/tickets/0d3c/files/9") == "/api/tickets/***/files/9"

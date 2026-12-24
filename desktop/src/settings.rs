@@ -73,7 +73,7 @@ impl App {
                         ui.horizontal(|ui| {
                             for (code, name) in i18n::LANGUAGES {
                                 if ui.selectable_label(i18n::code() == code, name).clicked() && i18n::code() != code {
-                                    i18n::set_code(code);
+                                    i18n::choose(code);
                                     save = true;
                                 }
                             }
@@ -99,7 +99,7 @@ impl App {
                             if ui.button(t(("Help and guides", "Bantuan dan panduan"))).clicked() {
                                 crate::open(ui.ctx(), crate::GUIDES);
                             }
-                            if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
+                            if ui.button(t(("Report a problem", "Lapor masalah"))).clicked() {
                                 open(&ctx, feedback_url());
                             }
                             if ui.button(t(("About LARIS", "Perihal LARIS"))).clicked() {
@@ -484,14 +484,13 @@ impl App {
                         open(ui.ctx(), format!("{}{path}", api::DEFAULT_SERVER));
                     }
                 }
-                ui.hyperlink_to("GitHub", REPO);
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui.button(t(("Copy details", "Salin butiran"))).clicked() {
                     ui.ctx().copy_text(diagnostics(&server));
                 }
-                if ui.button(t(("Send feedback", "Hantar maklum balas"))).clicked() {
+                if ui.button(t(("Report a problem", "Lapor masalah"))).clicked() {
                     open(ui.ctx(), feedback_url());
                 }
             });

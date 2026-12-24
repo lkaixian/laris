@@ -47,9 +47,15 @@ Interactive docs for every route are at `/docs` (FastAPI).
 
 ## MCP server for an AI tool
 
-`POST /api/mcp` is a read-only Model Context Protocol server (JSON-RPC over HTTP; `initialize`, `ping`, `tools/list`, `tools/call`). Add `https://<your host>/api/mcp` as a remote MCP server in the AI tool you choose and send an MCP key as `Authorization: Bearer lar_...`.
+`POST /api/mcp` is a read-only Model Context Protocol server (JSON-RPC over HTTP; `initialize`, `ping`, `tools/list`, `tools/call`). Add `https://<your host>/api/mcp` as a remote MCP server in the AI tool you choose. The tool opens LARIS in the browser, the owner signs in and presses Allow, and there is no key to copy.
+
+- **Browser sign-in** (`src/api/ai_connect.py`): OAuth 2.1 as the MCP specification asks. Discovery at `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`, registration without a secret, code with PKCE S256, access tokens of one hour, refresh tokens that work once. Return addresses must be https, or http on the person's own computer. The server needs `APP_PUBLIC_URL`.
+- **Several businesses:** one connection can cover up to 10. Each is added by its own owner, signed in to that business. The tools then take a `business` argument and `list_businesses` names them. One call reads one business.
+- **Limits per business** (`PATCH /api/settings/api-keys/{id}`, owner): `tools`, `sources` (`quotes`, `contacts`, `catalog`, `costs`, `supplier_docs`), `days` (0, 30, 90, 365 from today; 0 = no end), `paused`, `note` (the owner's own instructions, given to the tool at the start), `name`. They hold for copied keys too.
+- **Without a browser** (scripts, tools that cannot sign in): send an MCP key as `Authorization: Bearer lar_...`.
 
 - **Key:** the owner creates it in API access with "This key is for an AI tool" ticked and picks a staff role. The key acts as that role: it can search only the sources the role may read (costs and supplier prices need `view_costs`). It can never act as the owner.
 - **Consent:** it works only while the owner has agreed to "Guide plus my data, read by the AI" in AI settings (disclosure version 2). Turning that mode off stops every MCP key at once (403 `ai_consent_required`).
 - **Tool:** `search(query)`: short passages from quotes, contacts and catalog, with a link path. Names from the contact book, emails, phone, ID and card numbers are replaced by placeholders that the tool cannot reverse; addresses are not hidden.
+- **Tools:** `list_products()` and `price_items(items)`: the same answers as `/api/v1/recipes` and `/api/v1/quote-price`. They save nothing; costs and margins are never in them.
 - **Not exposed:** any write, any owner-only section, other businesses' data. Each call is counted on the AI activity table (kind MCP) without its text. 60 requests a minute per key.

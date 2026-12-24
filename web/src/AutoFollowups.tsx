@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { MOCK, api } from './api'
-import { msg, useFetch } from './ui'
+import { msg, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -34,10 +34,8 @@ export function AutoFollowups() {
   const s = useFetch<Auto>('/settings/followup-auto')
   if (MOCK || !s.data) return null
   return (
-    <section className="card mb-4 grid gap-3" aria-labelledby="auto-fu-h">
-      <h2 id="auto-fu-h" className="text-lg font-semibold">{t(S.h)}</h2>
-      <p className="text-sm text-muted">{t(S.hint)}</p>
+    <PageSetup title={t(S.h)} hint={t(S.hint)} icon="clock">
       <Form init={s.data} />
-    </section>
+    </PageSetup>
   )
 }

@@ -4,7 +4,7 @@ import { ARTICLES } from './articles.ts'
 import type { Article, Block } from './articles.ts'
 
 /*
-  The public Support centre (#/support, Support.tsx): the Help Center articles plus everything outside the web app: getting an account, the desktop app,
+  The public Support centre (#/support, Support.tsx): the web app guides plus everything outside the web app: getting an account, the desktop app,
   the Android app, LARIS Enterprise and fixing problems. Same rule as articles.ts: only what LARIS really does, no em dash characters.
   English, Malay and Chinese; in Tamil these articles show in English and the page says so.
 */
@@ -44,9 +44,9 @@ export const SUPPORT: Article[] = [
     ['What each one is for. They all use the same account and data.', 'Kegunaan setiap satu. Semuanya menggunakan akaun dan data yang sama.', '各自的用途。它们使用同一个账户和数据。'], [
       p('Browser: has every feature and needs no installation, on a computer, tablet or phone. Start here.', 'Pelayar: mempunyai semua ciri dan tidak perlu dipasang, pada komputer, tablet atau telefon. Mula di sini.', '浏览器：功能最全，无需安装，电脑、平板和手机都能用。请从这里开始。'),
       p('Desktop app (beta, Windows and Linux): for people who work in LARIS all day. It opens fast, works with keyboard shortcuts and keeps the last list on screen when the internet drops. A few things still need the browser.', 'Aplikasi desktop (beta, Windows dan Linux): untuk mereka yang bekerja dalam LARIS sepanjang hari. Ia cepat dibuka, ada pintasan papan kekunci dan mengekalkan senarai terakhir apabila internet terputus. Beberapa perkara masih memerlukan pelayar.', '桌面版（测试版，Windows 和 Linux）：适合整天使用 LARIS 的人。启动快，支持快捷键，断网时保留最后的列表。少数功能仍需使用浏览器。'),
-      p('Android app (beta): does one job. It approves your sign-ins with a tap and your fingerprint. To work in LARIS on a phone, use the browser.', 'Aplikasi Android (beta): melakukan satu tugas. Ia meluluskan log masuk anda dengan satu ketikan dan cap jari. Untuk bekerja dalam LARIS di telefon, gunakan pelayar.', '安卓应用（测试版）：只做一件事，用点按和指纹批准您的登录。要在手机上使用 LARIS，请用浏览器。'),
+      p('Android app (beta): sign in with your fingerprint, see what needs you today, and approve sign-ins on your computer. Everything else opens in the browser.', 'Aplikasi Android (beta): log masuk dengan cap jari, lihat apa yang perlukan anda hari ini, dan luluskan log masuk pada komputer. Yang lain dibuka dalam pelayar.', '安卓应用（测试版）：用指纹登录，查看今天需要您处理的事项，并批准电脑上的登录。其他功能在浏览器中打开。'),
       p('LARIS Enterprise: the whole of LARIS on your own computer or server, with your own address and backups.', 'LARIS Enterprise: keseluruhan LARIS pada komputer atau pelayan anda sendiri, dengan alamat dan sandaran anda sendiri.', 'LARIS Enterprise：在您自己的电脑或服务器上运行完整的 LARIS，使用自己的网址和备份。'),
-    ], ['desktop-install', 'android-pair', 'enterprise-choose', 'laris-on-a-phone'], 'compare|versions|editions|app|difference|macos|iphone|tablet', 'banding|versi|aplikasi|beza', '比较|版本|应用|区别'),
+    ], ['desktop-install', 'android-sign-in', 'enterprise-choose', 'laris-on-a-phone'], 'compare|versions|editions|app|difference|macos|iphone|tablet', 'banding|versi|aplikasi|beza', '比较|版本|应用|区别'),
   art('laris-on-a-phone', ['Use LARIS on a phone or tablet', 'Guna LARIS pada telefon atau tablet', '在手机或平板上使用 LARIS'],
     ['Open it in the browser and put it on your home screen.', 'Buka dalam pelayar dan letakkan pada skrin utama.', '在浏览器中打开，并添加到主屏幕。'], [
       steps(
@@ -78,17 +78,28 @@ export const SUPPORT: Article[] = [
     ['A second proof after the password. Three ways, use one.', 'Bukti kedua selepas kata laluan. Tiga cara, guna satu.', '输入密码后再验证一次。三种方式任选一种。'], [
       p('Open your avatar, then Account, then Two-step sign-in. Only one way can be on at a time.', 'Buka avatar anda, kemudian Account, kemudian Two-step sign-in. Hanya satu cara boleh dihidupkan pada satu masa.', '点击头像 > 账户 > 两步登录。同一时间只能开启一种方式。'),
       steps(
-        ['Authenticator app (Google Authenticator, Microsoft Authenticator and others): scan the picture, type the 6-digit code. Save the recovery codes: each works once if you lose your phone, and they are shown only then.', 'Aplikasi pengesah (Google Authenticator, Microsoft Authenticator dan lain-lain): imbas gambar, taip kod 6 digit. Simpan kod pemulihan: setiap satu boleh diguna sekali jika telefon hilang, dan hanya dipaparkan ketika itu.', '身份验证器应用（Google、Microsoft 等）：扫描图片，输入 6 位代码。请保存恢复码：手机丢失时每个可用一次，且只显示这一次。'],
-        ['LARIS app for Android: the sign-in screen shows a number, you tap the same number on the phone and confirm with your fingerprint or screen lock.', 'Aplikasi LARIS untuk Android: skrin log masuk memaparkan nombor, anda ketik nombor yang sama pada telefon dan sahkan dengan cap jari atau kunci skrin.', 'LARIS 安卓应用：登录屏幕显示一个数字，您在手机上点击相同数字，并用指纹或屏幕锁确认。'],
+        ['Authenticator app (Google Authenticator, Microsoft Authenticator and others): scan the picture, type the 6-digit code.', 'Aplikasi pengesah (Google Authenticator, Microsoft Authenticator dan lain-lain): imbas gambar, taip kod 6 digit.', '身份验证器应用（Google、Microsoft 等）：扫描图片，输入 6 位代码。'],
+        ['LARIS app for Android: the sign-in screen shows a number, you type it on the phone and confirm with your fingerprint or screen lock.', 'Aplikasi LARIS untuk Android: skrin log masuk memaparkan nombor, anda taip nombor itu pada telefon dan sahkan dengan cap jari atau kunci skrin.', 'LARIS 安卓应用：登录屏幕显示一个数字，您在手机上输入它，并用指纹或屏幕锁确认。'],
         ['Code by e-mail: each sign-in sends a 6-digit code that works once, for 10 minutes. The other two are safer, because whoever can read your mailbox can read the code.', 'Kod melalui e-mel: setiap log masuk menghantar kod 6 digit yang sah sekali, selama 10 minit. Dua cara lain lebih selamat, kerana sesiapa yang boleh membaca e-mel anda boleh membaca kod itu.', '邮箱验证码：每次登录发送一个 6 位代码，10 分钟内可用一次。另外两种更安全，因为能看到您邮箱的人也能看到代码。']),
+      p('All three give you 8 recovery codes when you switch them on. Save them somewhere other than your phone: each signs you in once if the phone or mailbox is gone, and they are shown only then. You can make new ones on the same page.', 'Ketiga-tiga cara memberikan 8 kod pemulihan apabila dihidupkan. Simpan di tempat lain selain telefon: setiap satu membolehkan anda log masuk sekali jika telefon atau e-mel hilang, dan hanya dipaparkan ketika itu. Anda boleh membuat kod baharu di halaman yang sama.', '三种方式在开启时都会给您 8 个恢复码。请存放在手机以外的地方：手机或邮箱丢失时，每个可登录一次，且只显示这一次。可在同一页面生成新的恢复码。'),
       note('Text messages (SMS) are not offered.', 'Mesej teks (SMS) tidak ditawarkan.', '不提供短信验证码。'),
     ], ['android-pair', 'lost-phone', 'account-and-password'], '2fa|two factor|two step|authenticator|otp|code|security|recovery code', '2fa|dua langkah|pengesah|kod|keselamatan', '两步|双重验证|验证器|代码|安全'),
+  art('passkeys', ['Sign in with a passkey', 'Log masuk dengan kunci laluan', '使用通行密钥登录'],
+    ['Your fingerprint, face or screen lock instead of a password.', 'Cap jari, wajah atau kunci skrin anda, bukan kata laluan.', '用指纹、面容或屏幕锁代替密码。'], [
+      steps(
+        ['Sign in with your password on the device you want to use, then open Account and find Passkeys.', 'Log masuk dengan kata laluan pada peranti yang ingin digunakan, kemudian buka Account dan cari Kunci laluan.', '在要使用的设备上用密码登录，然后打开"账户"，找到"通行密钥"。'],
+        ['Type your password, give the passkey a name and press Add a passkey. Your device asks for your fingerprint, face or screen lock.', 'Taip kata laluan, beri nama kepada kunci laluan dan tekan Tambah kunci laluan. Peranti meminta cap jari, wajah atau kunci skrin anda.', '输入密码，为通行密钥命名，然后点击"添加通行密钥"。设备会要求您验证指纹、面容或屏幕锁。'],
+        ['Next time press Sign in with a passkey. No password and no code.', 'Kali seterusnya tekan Log masuk dengan kunci laluan. Tanpa kata laluan dan tanpa kod.', '下次点击"使用通行密钥登录"即可，无需密码和验证码。']),
+      p('It works in the browser on Android, iPhone and computers. Phones and password managers often copy a passkey to your other devices. Where it is not copied, add one on each device.', 'Ia berfungsi dalam pelayar di Android, iPhone dan komputer. Telefon dan pengurus kata laluan sering menyalin kunci laluan ke peranti anda yang lain. Jika tidak disalin, tambah satu pada setiap peranti.', '可在安卓、iPhone 和电脑的浏览器中使用。手机和密码管理器通常会把通行密钥同步到您的其他设备；若没有同步，请在每台设备上各添加一个。'),
+      p('Keep your password too. The desktop app still signs in with it.', 'Simpan juga kata laluan anda. Aplikasi desktop masih menggunakannya untuk log masuk.', '请同时保留密码，桌面版仍用密码登录。'),
+      note('Lost a device? Remove its passkey under Account, Passkeys. If you change your password while two-step sign-in is off, all passkeys are removed and you add them again.', 'Peranti hilang? Buang kunci laluannya di Account, Kunci laluan. Jika anda menukar kata laluan ketika log masuk dua langkah dimatikan, semua kunci laluan dibuang dan anda perlu menambahnya semula.', '设备丢失？请在"账户 > 通行密钥"中移除它。如果在未开启两步登录时更改密码，所有通行密钥都会被移除，需要重新添加。'),
+    ], ['two-step-sign-in', 'lost-phone'], 'passkey|fingerprint|face id|windows hello|screen lock|passwordless|webauthn', 'kunci laluan|cap jari|wajah|tanpa kata laluan', '通行密钥|指纹|面容|无密码'),
   art('lost-phone', ['I lost my phone and cannot sign in', 'Telefon saya hilang dan saya tidak dapat log masuk', '手机丢失，无法登录'],
     ['Recovery codes first, then your owner, then us.', 'Kod pemulihan dahulu, kemudian pemilik, kemudian kami.', '先用恢复码，再找负责人，最后联系我们。'], [
       steps(
-        ['With an authenticator app: type one of your recovery codes instead of the 6-digit code.', 'Dengan aplikasi pengesah: taip satu kod pemulihan sebagai ganti kod 6 digit.', '使用身份验证器：用一个恢复码代替 6 位代码。'],
+        ['Type one of your recovery codes where the sign-in asks for a code. If it waits for the LARIS app instead, press No phone? Use a recovery code.', 'Taip satu kod pemulihan di tempat log masuk meminta kod. Jika ia menunggu aplikasi LARIS, tekan No phone? Use a recovery code.', '在登录要求验证码时输入一个恢复码。如果页面在等待 LARIS 应用，请点击“手机不在身边？使用恢复码”。'],
         ['Staff without a recovery code: ask the owner. In the desktop app, under Team, the owner chooses Reset two-step sign-in for you. Then sign in with your password and set it up again.', 'Staf tanpa kod pemulihan: minta pemilik. Dalam aplikasi desktop, di bawah Team, pemilik memilih Reset two-step sign-in untuk anda. Kemudian log masuk dengan kata laluan dan sediakannya semula.', '没有恢复码的员工：请负责人在桌面版的"团队"中为您选择 Reset two-step sign-in，然后用密码登录并重新设置。'],
-        ['Owner without a recovery code: write to us from the email address of your account. We will ask questions to be sure it is you.', 'Pemilik tanpa kod pemulihan: tulis kepada kami dari alamat e-mel akaun anda. Kami akan bertanya untuk memastikan itu anda.', '没有恢复码的负责人：请用账户邮箱写信给我们，我们会提问以确认是您本人。'],
+        ['Owner without a recovery code: write to us from the email address of your account. We ask questions to be sure it is you, then start a reset. You get an email at once, and 48 hours later your password alone signs you in. The wait gives the real owner time to stop it. On your own Enterprise server, the person who runs the server uses reset-owner instead.', 'Pemilik tanpa kod pemulihan: tulis kepada kami dari alamat e-mel akaun anda. Kami bertanya untuk memastikan itu anda, kemudian memulakan tetapan semula. Anda menerima e-mel serta-merta, dan 48 jam kemudian kata laluan sahaja membolehkan anda masuk. Tempoh menunggu memberi masa kepada pemilik sebenar untuk menghentikannya. Pada pelayan Enterprise sendiri, orang yang mengurus pelayan menggunakan reset-owner.', '没有恢复码的负责人：请用账户邮箱写信给我们。我们会提问以确认身份，然后开始重置。您会立即收到邮件，48 小时后仅凭密码即可登录。等待时间让真正的负责人有机会停止。使用自己的 Enterprise 服务器时，由管理服务器的人使用 reset-owner。'],
         ['Once you are in: Account, Devices and sessions, sign out what you do not recognise, and remove the lost phone under Two-step sign-in.', 'Selepas masuk: Account, Devices and sessions, log keluar peranti yang tidak dikenali, dan buang telefon yang hilang di bawah Two-step sign-in.', '登录后：在账户 > 设备与会话中退出不认识的设备，并在两步登录中移除丢失的手机。']),
     ], ['two-step-sign-in', 'android-change-phone'], 'lost phone|locked out|stolen|recovery|cannot sign in|reset 2fa', 'telefon hilang|terkunci|dicuri|pemulihan', '手机丢失|锁定|被盗|恢复'),
   art('sign-in-problems', ['Forgot password, or sign-in does not work', 'Lupa kata laluan, atau tidak dapat log masuk', '忘记密码或无法登录'],
@@ -115,13 +126,33 @@ export const SUPPORT: Article[] = [
       p('An invoice you issue from an order in LARIS is an ordinary invoice for your customer. It is not an e-invoice validated by LHDN. If you must send e-invoices now, use LHDN\'s own MyInvois portal or ask your tax agent.', 'Invois yang anda keluarkan daripada pesanan dalam LARIS ialah invois biasa untuk pelanggan anda. Ia bukan e-invois yang disahkan oleh LHDN. Jika anda perlu menghantar e-invois sekarang, guna portal MyInvois LHDN atau tanya ejen cukai anda.', '您在 LARIS 中从订单开出的发票是给客户的普通发票，不是经 LHDN 验证的电子发票。如果现在必须提交电子发票，请使用 LHDN 的 MyInvois 门户或咨询您的税务代理。'),
     ], ['jobs-board', 'report-a-problem'], 'invoice|e-invoice|einvoice|myinvois|lhdn|tax invoice|consolidated|tin', 'invois|e-invois|cukai|lhdn', '发票|电子发票|税务|lhdn'),
 
+  art('take-deposits-billplz', ['Take deposits online with Billplz', 'Terima deposit dalam talian dengan Billplz', '用 Billplz 在线收订金'],
+    ['Your customer pays by online banking and LARIS records it.', 'Pelanggan membayar melalui perbankan dalam talian dan LARIS merekodkannya.', '客户用网上银行付款，LARIS 自动记录。'], [
+      p('You need your own Billplz account. The money goes to your account; LARIS never holds it. Billplz charges its own fee for each payment.', 'Anda memerlukan akaun Billplz sendiri. Wang masuk ke akaun anda; LARIS tidak pernah memegangnya. Billplz mengenakan yurannya sendiri bagi setiap bayaran.', '您需要自己的 Billplz 账户。款项直接进入您的账户，LARIS 不经手。Billplz 会就每笔付款收取自己的费用。'),
+      steps(
+        ['In Billplz, open Settings, Keys & Integration. Copy the API secret key and the X Signature key, and turn on X Signature Callback.', 'Di Billplz, buka Settings, Keys & Integration. Salin API secret key dan X Signature key, dan hidupkan X Signature Callback.', '在 Billplz 打开 Settings、Keys & Integration，复制 API secret key 和 X Signature key，并开启 X Signature Callback。'],
+        ['In LARIS, open Settings, Channels, Customer deposits (Billplz). Paste both keys and press Save and test.', 'Di LARIS, buka Tetapan, Saluran, Deposit pelanggan (Billplz). Tampal kedua-dua kunci dan tekan Simpan dan uji.', '在 LARIS 打开 设置、渠道、客户订金（Billplz），粘贴两个密钥，点击"保存并测试"。'],
+        ['Pay one small deposit yourself first and check that the order shows it as paid.', 'Bayar satu deposit kecil sendiri dahulu dan pastikan pesanan menunjukkannya sebagai dibayar.', '先自己付一笔小额订金，确认订单显示已付款。']),
+      note('To give a deposit back, refund it from your bank. Neither Billplz nor LARIS has a refund button.', 'Untuk memulangkan deposit, buat bayaran balik dari bank anda. Billplz dan LARIS tiada butang bayaran balik.', '如需退还订金，请从您的银行转账。Billplz 和 LARIS 都没有退款按钮。'),
+    ], ['get-paid-by-qr', 'jobs-board'], 'billplz|fpx|deposit|online banking|payment link|pay online|refund', 'billplz|fpx|deposit|perbankan|pautan bayaran|bayaran balik', 'billplz|fpx|订金|网上银行|付款链接|退款'),
+
   // ---- plans
+  art('pay-your-plan', ['Pay, change or cancel your LARIS plan', 'Bayar, tukar atau batalkan pelan LARIS anda', '支付、更改或取消您的 LARIS 套餐'],
+    ['When the bill comes and what happens if it is not paid.', 'Bila bil tiba dan apa berlaku jika tidak dibayar.', '账单何时发出，以及未付款会怎样。'], [
+      steps(
+        ['Open Licence, then Choose a plan or Change plan. The price for today shows before you pay.', 'Buka Licence, kemudian Pilih pelan atau Tukar pelan. Harga hari ini ditunjukkan sebelum anda membayar.', '打开"许可证"，点击选择套餐或更改套餐。付款前会显示今天的价格。'],
+        ['Press Pay and approve it in your bank. LARIS opens by itself; there is no key to paste.', 'Tekan Bayar dan luluskan di bank anda. LARIS dibuka sendiri; tiada kunci untuk ditampal.', '点击支付并在银行确认。LARIS 会自动开通，无需粘贴密钥。']),
+      p('The next bill comes by email 7 days before a month ends, or 14 days before a year ends. Nothing is taken automatically.', 'Bil seterusnya tiba melalui e-mel 7 hari sebelum bulan tamat, atau 14 hari sebelum tahun tamat. Tiada apa ditolak secara automatik.', '下一张账单会在月付到期前 7 天、年付到期前 14 天通过电邮发送。不会自动扣款。'),
+      p('Not paid by the last day: everything works for 7 more days. After that you can read and download everything, but not add or change. Pay, and it opens again.', 'Tidak dibayar pada hari terakhir: semuanya berfungsi 7 hari lagi. Selepas itu anda boleh membaca dan memuat turun semuanya, tetapi tidak boleh menambah atau mengubah. Bayar, dan ia dibuka semula.', '到期日仍未付款：一切功能再保留 7 天。之后仍可查看和下载所有内容，但不能新增或修改。付款后即恢复。'),
+      p('A bigger plan costs the difference for the days left. A smaller plan starts at the next bill. If you cancel, LARIS works until the end of what you paid for.', 'Pelan lebih besar dikenakan beza harga untuk hari yang tinggal. Pelan lebih kecil bermula pada bil seterusnya. Jika anda batalkan, LARIS berfungsi hingga tempoh berbayar tamat.', '升级只需付剩余天数的差价。降级从下一张账单开始。取消后可使用至已付费期限结束。'),
+      note('Your bank took the money but the bill still shows: press I have paid, check now. Do not pay twice.', 'Bank telah menolak wang tetapi bil masih ada: tekan Saya sudah bayar, semak sekarang. Jangan bayar dua kali.', '银行已扣款但账单仍显示：点击"我已付款，立即检查"。请勿重复付款。'),
+    ], ['plans-and-limits', 'licence', 'changes-not-saved'], 'pay|bill|renew|overdue|cancel plan|change plan|upgrade|downgrade|add-on|monthly|yearly|subscription|fpx', 'bayar|bil|tertunggak|batalkan|tukar pelan|naik taraf|bulanan|tahunan|langganan', '付款|账单|逾期|取消|更改套餐|升级|降级|月付|年付|续费'),
   art('plans-and-limits', ['Plans, seats and monthly limits', 'Pelan, tempat dan had bulanan', '套餐、席位与每月限额'],
     ['What a plan sets and what happens when you reach a limit.', 'Apa yang ditetapkan oleh pelan dan apa berlaku apabila anda mencapai had.', '套餐决定什么，以及达到限额时会怎样。'], [
       p('A plan sets the number of seats (people who can sign in) and how many AI requests and photo readings you can use each month. The Free plan has 1 seat and 20 quotes a month. The Pricing page shows every plan. Storage: Free 100 MB, Lite 1 GB, Standard 3 GB, Pro 5 GB. Advanced, Database and storage shows how much you use.', 'Pelan menetapkan bilangan tempat (orang yang boleh log masuk) serta bilangan permintaan AI dan bacaan gambar setiap bulan. Pelan Percuma ada 1 tempat dan 20 sebut harga sebulan. Halaman Harga menunjukkan semua pelan. Storan: Percuma 100 MB, Lite 1 GB, Standard 3 GB, Pro 5 GB. Advanced, Pangkalan data dan storan menunjukkan berapa banyak yang anda guna.', '套餐决定席位数（可登录人数）以及每月可用的 AI 请求和图片识别次数。免费套餐有 1 个席位，每月 20 份报价。价格页列出所有套餐。存储空间：免费 100 MB，Lite 1 GB，Standard 3 GB，Pro 5 GB。"高级 > 数据库与存储"显示已用空间。'),
-      p('Open Licence to see your plan, expiry and seats. To change plan, press Request a licence; we email you a key to paste there.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Request a licence; kami e-melkan kunci untuk ditampal di situ.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，请申请许可证，我们会把密钥发到邮箱，粘贴即可。'),
+      p('Open Licence to see your plan, expiry and seats. To change plan, press Change plan there. If you only see Request a licence, send the request and we email you a key to paste.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Tukar pelan di situ. Jika anda hanya nampak Request a licence, hantar permohonan dan kami e-melkan kunci untuk ditampal.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，点击其中的更改套餐。如果只看到申请许可证，请提交申请，我们会把密钥发到邮箱，粘贴即可。'),
       note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),
-    ], ['licence', 'changes-not-saved', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|quota|ai limit|storage|disk space|database size', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
+    ], ['pay-your-plan', 'licence', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|quota|ai limit|storage|disk space|database size', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
 
   // ---- desktop app
   art('desktop-install', ['Install the desktop app', 'Pasang aplikasi desktop', '安装桌面版'],
@@ -198,31 +229,41 @@ export const SUPPORT: Article[] = [
     ], ['desktop-install', 'windows-warning'], 'update|new version|uninstall|remove|delete app', 'kemas kini|versi baharu|nyahpasang', '更新|新版本|卸载'),
 
   // ---- Android app
-  art('android-pair', ['Set up the Android app', 'Sediakan aplikasi Android', '设置安卓应用'],
-    ['Pair your phone once, then approve sign-ins with a tap.', 'Pasangkan telefon sekali, kemudian luluskan log masuk dengan satu ketikan.', '手机配对一次，之后点按即可批准登录。'], [
-      p('The app is in beta and is not in the Play Store. Write to us for the installation file. It needs Android 11 or newer and a screen lock.', 'Aplikasi ini beta dan tiada di Play Store. Tulis kepada kami untuk fail pemasangan. Ia memerlukan Android 11 atau lebih baharu dan kunci skrin.', '该应用为测试版，尚未上架 Play 商店，请写信向我们索取安装文件。需要 Android 11 或更高版本并设置屏幕锁。'),
+  art('android-sign-in', ['Sign in on the Android app', 'Log masuk pada aplikasi Android', '在安卓应用中登录'],
+    ['LARIS cloud or your own server, then your fingerprint.', 'Awan LARIS atau pelayan sendiri, kemudian cap jari anda.', '选择 LARIS 云端或自有服务器，之后用指纹。'], [
+      steps(
+        ['Open the app. Choose LARIS cloud, or Our own server and type its address (it starts with https://).', 'Buka aplikasi. Pilih Awan LARIS, atau Pelayan sendiri dan taip alamatnya (bermula dengan https://).', '打开应用。选择 LARIS cloud（云端），或选择 Our own server（自有服务器）并输入以 https:// 开头的地址。'],
+        ['Press Sign in. Your browser opens the LARIS website: sign in there the way you always do.', 'Tekan Log masuk. Pelayar anda membuka laman web LARIS: log masuk di sana seperti biasa.', '点击 Sign in（登录）。浏览器会打开 LARIS 网站，请照常登录。'],
+        ['Check that it names you and your business, then press Connect this phone. The app opens again: confirm with your fingerprint or screen lock.', 'Pastikan nama anda dan perniagaan anda betul, kemudian tekan Sambungkan telefon ini. Aplikasi dibuka semula: sahkan dengan cap jari atau kunci skrin.', '确认显示的是您和您的企业，然后点击"连接此手机"。应用会重新打开：用指纹或屏幕锁确认。']),
+      p('From then on your fingerprint opens it. The app shows what needs you today; pressing a line opens that page in the browser. After five minutes away it asks for your fingerprint again.', 'Selepas itu cap jari anda membukanya. Aplikasi memaparkan apa yang perlukan anda hari ini; menekan satu baris membuka halaman itu dalam pelayar. Selepas lima minit ditinggalkan, ia meminta cap jari anda semula.', '此后用指纹即可打开。应用显示今天需要您处理的事项；点击某一行会在浏览器中打开对应页面。离开五分钟后会再次要求指纹。'),
+      p('The phone keeps no password. You see it under Account, Two-step sign-in, and removing it there signs it out at once. It can also approve sign-ins on your computer, once you switch that on under Account.', 'Telefon tidak menyimpan kata laluan. Anda melihatnya di Akaun, Log masuk dua langkah, dan membuangnya di sana melog keluar serta-merta. Ia juga boleh meluluskan log masuk pada komputer, setelah anda menghidupkannya di Akaun.', '手机不保存密码。您可以在"账户 > 两步验证"中看到它，在那里移除会立即退出登录。在账户中开启后，它还可以批准电脑上的登录。'),
+      note('If the app says that address cannot sign in this app yet, that server runs an older LARIS: use a 9-digit pairing code, or update the server.', 'Jika aplikasi berkata alamat itu belum boleh log masuk aplikasi ini, pelayan itu menggunakan LARIS yang lebih lama: guna kod pemasangan 9 digit, atau kemas kini pelayan.', '如果应用提示该地址还不能登录此应用，说明服务器上的 LARIS 版本较旧：请使用 9 位配对码，或更新服务器。'),
+    ], ['android-approve', 'android-pair', 'android-change-phone'], 'android|sign in|login|fingerprint|own server|connect this phone', 'android|log masuk|cap jari|pelayan sendiri', '安卓|登录|指纹|自有服务器|连接手机'),
+  art('android-pair', ['Pair a phone with a 9-digit code', 'Pasangkan telefon dengan kod 9 digit', '用 9 位代码配对手机'],
+    ['For a phone that only approves sign-ins. To sign in on the phone too, use Sign in in the app.', 'Untuk telefon yang hanya meluluskan log masuk. Untuk log masuk di telefon juga, guna Log masuk dalam aplikasi.', '适用于只批准登录的手机。如需在手机上登录，请使用应用中的 Sign in（登录）。'], [
+      p('The app is a test version and is not in the Play Store. The file and the steps to install it are on the website: Downloads, then Android. It needs Android 11 or newer and a screen lock.', 'Aplikasi ini versi ujian dan tiada di Play Store. Fail dan langkah pemasangan ada di laman web: Muat turun, kemudian Android. Ia memerlukan Android 11 atau lebih baharu dan kunci skrin.', '该应用为测试版，尚未上架 Play 商店。安装文件和步骤在网站的“下载”页面，选择 Android。需要 Android 11 或更高版本以及屏幕锁。'),
       steps(
         ['On the website: Account, Two-step sign-in, Approve sign-ins on your phone, Pair a phone. Type your password. A 9-digit code shows for 10 minutes.', 'Di laman web: Account, Two-step sign-in, Approve sign-ins on your phone, Pair a phone. Taip kata laluan. Kod 9 digit dipaparkan selama 10 minit.', '在网站上：账户 > 两步登录 > 在手机上批准登录 > 配对手机。输入密码后显示 9 位代码，10 分钟有效。'],
-        ['In the app type the server address, the code and a name for the phone, then confirm with your fingerprint or screen lock.', 'Dalam aplikasi taip alamat pelayan, kod dan nama telefon, kemudian sahkan dengan cap jari atau kunci skrin.', '在应用中输入服务器地址、代码和手机名称，然后用指纹或屏幕锁确认。'],
-        ['Back on the website press Switch on.', 'Kembali ke laman web tekan Switch on.', '回到网站点击"开启"。']),
+        ['In the app press I have a 9-digit pairing code. Type the server address, the code and a name for the phone, then confirm with your fingerprint or screen lock.', 'Dalam aplikasi tekan Saya ada kod pemasangan 9 digit. Taip alamat pelayan, kod dan nama telefon, kemudian sahkan dengan cap jari atau kunci skrin.', '在应用中点击 I have a 9-digit pairing code，输入服务器地址、代码和手机名称，然后用指纹或屏幕锁确认。'],
+        ['The website shows the phone by itself within a few seconds. Type your password there and press Switch on. Save the 8 recovery codes it shows, not only on this phone.', 'Laman web memaparkan telefon itu sendiri dalam beberapa saat. Taip kata laluan di sana dan tekan Switch on. Simpan 8 kod pemulihan yang dipaparkan, bukan pada telefon ini sahaja.', '几秒后网站会自动显示该手机。在网站上输入密码并点击"开启"。保存显示的 8 个恢复码，不要只存在这部手机里。']),
       note('If an authenticator app or e-mailed codes are on, switch them off first: only one way can be used.', 'Jika aplikasi pengesah atau kod e-mel dihidupkan, matikan dahulu: hanya satu cara boleh diguna.', '如果已开启身份验证器或邮箱验证码，请先关闭，因为只能使用一种方式。'),
     ], ['android-approve', 'two-step-sign-in', 'android-change-phone'], 'android|apk|pair|play store|phone app|9 digit code', 'android|pasangkan|aplikasi telefon', '安卓|配对|手机应用|9 位代码'),
   art('android-approve', ['Approve a sign-in on your phone', 'Luluskan log masuk pada telefon', '在手机上批准登录'],
-    ['Tap the number you see on the computer.', 'Ketik nombor yang anda lihat pada komputer.', '点击电脑上显示的数字。'], [
+    ['Type the number you see on the computer.', 'Taip nombor yang anda lihat pada komputer.', '输入电脑上显示的数字。'], [
       steps(
         ['Sign in on the computer. It shows a number.', 'Log masuk pada komputer. Ia memaparkan nombor.', '在电脑上登录，屏幕会显示一个数字。'],
-        ['Open the LARIS app. Of the three numbers, tap the one on the computer.', 'Buka aplikasi LARIS. Daripada tiga nombor, ketik yang sama seperti pada komputer.', '打开 LARIS 应用，在三个数字中点击与电脑相同的那个。'],
+        ['Open the LARIS app, type the number and press Approve.', 'Buka aplikasi LARIS, taip nombor itu dan tekan Luluskan.', '打开 LARIS 应用，输入该数字，然后点击 Approve（批准）。'],
         ['Confirm with your fingerprint or screen lock within 20 seconds. The computer continues by itself.', 'Sahkan dengan cap jari atau kunci skrin dalam masa 20 saat. Komputer meneruskan sendiri.', '在 20 秒内用指纹或屏幕锁确认，电脑会自动继续。']),
       note('A request you did not start means someone has your password. Tap No, it was not me, then change your password.', 'Permintaan yang bukan daripada anda bermaksud seseorang tahu kata laluan anda. Ketik No, it was not me, kemudian tukar kata laluan.', '如果出现并非您发起的请求，说明有人知道您的密码。请点击"不是我"，然后更改密码。'),
       p('Nothing appears? Keep the app open and check that the phone is online. Notifications while the app is closed only come if your LARIS server has them set up.', 'Tiada apa yang muncul? Biarkan aplikasi terbuka dan pastikan telefon dalam talian. Pemberitahuan semasa aplikasi ditutup hanya datang jika pelayan LARIS anda menyediakannya.', '没有显示？请保持应用打开并确认手机已联网。只有服务器设置了通知，应用关闭时才会收到提醒。'),
     ], ['android-pair', 'lost-phone'], 'approve|number|fingerprint|notification|nothing appears|not me', 'luluskan|nombor|cap jari|pemberitahuan', '批准|数字|指纹|通知'),
   art('android-change-phone', ['Change or remove a paired phone', 'Tukar atau buang telefon yang dipasangkan', '更换或移除已配对的手机'],
-    ['Do it on the website, not only in the app.', 'Lakukan di laman web, bukan dalam aplikasi sahaja.', '请在网站上操作，不要只在应用中操作。'], [
+    ['Add the new phone first, then remove the old one.', 'Tambah telefon baharu dahulu, kemudian buang yang lama.', '先添加新手机，再移除旧手机。'], [
       steps(
-        ['While you still have the old phone, pair the new one: Account, Two-step sign-in, Pair a phone.', 'Semasa masih ada telefon lama, pasangkan yang baharu: Account, Two-step sign-in, Pair a phone.', '趁旧手机还在，先配对新手机：账户 > 两步登录 > 配对手机。'],
-        ['Press Remove beside the old phone in the same list.', 'Tekan Remove di sebelah telefon lama dalam senarai yang sama.', '在同一列表中点击旧手机旁的"移除"。'],
-        ['In the app on the old phone choose Unpair this phone.', 'Dalam aplikasi pada telefon lama pilih Unpair this phone.', '在旧手机的应用中选择"取消配对"。']),
-      note('Unpairing only in the app can lock you out, because the website still waits for that phone. Removing the last phone on the website switches phone approval off.', 'Menyahpasang dalam aplikasi sahaja boleh menyebabkan anda terkunci, kerana laman web masih menunggu telefon itu. Membuang telefon terakhir di laman web mematikan kelulusan telefon.', '只在应用中取消配对可能让您无法登录，因为网站仍在等待该手机。在网站上移除最后一部手机会关闭手机批准。'),
+        ['While you still have the old phone, open LARIS on the new one and press Sign in.', 'Semasa masih ada telefon lama, buka LARIS pada yang baharu dan tekan Log masuk.', '趁旧手机还在，在新手机上打开 LARIS 并点击 Sign in（登录）。'],
+        ['On the old phone open the menu and choose Remove this phone. It is taken off your account at once.', 'Pada telefon lama buka menu dan pilih Keluarkan telefon ini. Ia dikeluarkan daripada akaun anda serta-merta.', '在旧手机上打开菜单，选择 Remove this phone（移除此手机），它会立即从账户中移除。'],
+        ['No longer have the old phone? On the website: Account, Two-step sign-in, type your password and press Remove beside it.', 'Tiada lagi telefon lama? Di laman web: Akaun, Log masuk dua langkah, taip kata laluan dan tekan Buang di sebelahnya.', '旧手机已不在？在网站上：账户 > 两步验证，输入密码并点击旁边的"移除"。']),
+      note('While phone approval is on, the last phone cannot be removed, because you could no longer sign in: add the new one first, or switch phone approval off.', 'Semasa kelulusan telefon dihidupkan, telefon terakhir tidak boleh dibuang, kerana anda tidak lagi dapat log masuk: tambah yang baharu dahulu, atau matikan kelulusan telefon.', '开启手机批准时，最后一部手机不能移除，否则您将无法登录：请先添加新手机，或关闭手机批准。'),
     ], ['lost-phone', 'android-pair'], 'new phone|unpair|remove phone|replace', 'telefon baharu|nyahpasang', '新手机|取消配对|移除'),
 
   // ---- Enterprise
@@ -359,11 +400,12 @@ export const SUPPORT: Article[] = [
     ['It is about the licence. Everything you saved is still there.', 'Ini tentang lesen. Semua yang anda simpan masih ada.', '与许可证有关。已保存的内容都在。'], [
       steps(
         ['Owner: open Licence and read the status.', 'Pemilik: buka Licence dan baca statusnya.', '负责人：打开"许可证"查看状态。'],
+        ['An unpaid bill: press Pay there. LARIS opens again by itself.', 'Bil belum dibayar: tekan Bayar di situ. LARIS dibuka semula sendiri.', '账单未付：在该页点击支付，LARIS 会自动恢复。'],
         ['Expired or missing: activate a waiting offer, paste a key, or press Request a licence.', 'Tamat atau tiada: aktifkan tawaran yang menunggu, tampal kunci, atau tekan Request a licence.', '已过期或缺失：激活待处理的许可证、粘贴密钥，或申请许可证。'],
         ['Enterprise, no answer from the licence service: check the server\'s internet, then press Check now.', 'Enterprise, tiada jawapan daripada perkhidmatan lesen: semak internet pelayan, kemudian tekan Check now.', 'Enterprise 未收到许可证服务回应：检查服务器网络，然后点击"立即检查"。'],
         ['The clock is wrong: set the date and time of the server to automatic.', 'Jam salah: tetapkan tarikh dan masa pelayan kepada automatik.', '时间不正确：将服务器的日期和时间设为自动。']),
       p('Staff: tell the owner. Only the owner can change the licence.', 'Staf: beritahu pemilik. Hanya pemilik boleh menukar lesen.', '员工：请告知负责人，只有负责人可以更改许可证。'),
-    ], ['licence', 'enterprise-licence-check', 'plans-and-limits'], 'read only|paused|expired|cannot save|licence|clock', 'baca sahaja|dijeda|tamat|tidak dapat simpan', '只读|暂停|过期|无法保存|许可证'),
+    ], ['pay-your-plan', 'licence', 'enterprise-licence-check'], 'read only|paused|expired|cannot save|licence|clock', 'baca sahaja|dijeda|tamat|tidak dapat simpan', '只读|暂停|过期|无法保存|许可证'),
   art('windows-warning', ['"Windows protected your PC"', '"Windows protected your PC"', '"Windows 已保护你的电脑"'],
     ['Our Windows programs are not code-signed yet. Check the file before you run it.', 'Program Windows kami belum ditandatangani kod. Semak fail sebelum menjalankannya.', '我们的 Windows 程序尚未进行代码签名。运行前请先核对文件。'], [
       steps(
@@ -375,13 +417,14 @@ export const SUPPORT: Article[] = [
     ], ['desktop-install', 'enterprise-windows'], 'smartscreen|unknown publisher|virus|sha256|run anyway|protected your pc', 'amaran windows|antivirus|penerbit tidak dikenali', '警告|杀毒|未知发布者|sha256'),
   art('report-a-problem', ['Report a problem so we can fix it fast', 'Lapor masalah supaya kami dapat membaikinya dengan cepat', '如何报告问题以便尽快解决'],
     ['What to send, and what never to send.', 'Apa yang perlu dihantar, dan apa yang tidak boleh dihantar.', '应该发送什么，绝不要发送什么。'], [
+      p('Open Report a problem at the bottom of this page. You do not need an account, and our answer appears on a private page of your own.', 'Buka Lapor masalah di bawah halaman ini. Anda tidak memerlukan akaun, dan jawapan kami dipaparkan di halaman peribadi anda.', '打开本页底部的“报告问题”。无需账户，我们的答复会显示在您的专属页面上。'),
       steps(
         ['Which one: browser, desktop app, Android app or Enterprise, and its version (Settings, or the left side of the Enterprise window).', 'Yang mana: pelayar, aplikasi desktop, aplikasi Android atau Enterprise, dan versinya (Settings, atau sebelah kiri tetingkap Enterprise).', '使用的是哪个：浏览器、桌面版、安卓应用或 Enterprise，以及版本号（在设置中，或 Enterprise 窗口左侧）。'],
         ['What you did, what you expected, what happened, and the time.', 'Apa yang anda buat, apa yang dijangka, apa yang berlaku, dan masanya.', '您做了什么、预期结果、实际结果以及时间。'],
         ['The words of the error and the request id if one is shown. A screenshot helps: cover customer names first.', 'Ayat ralat dan id permintaan jika dipaparkan. Tangkapan skrin membantu: tutup nama pelanggan dahulu.', '错误文字以及显示的请求编号。截图会有帮助，请先遮盖客户姓名。'],
         ['Enterprise: the two support files from the Health check page.', 'Enterprise: dua fail sokongan daripada halaman Health check.', 'Enterprise：Health check 页面生成的两个支持文件。']),
       note('Never send a password, a sign-in code, a recovery code, an API key or your backup key. We will never ask for them.', 'Jangan sekali-kali menghantar kata laluan, kod log masuk, kod pemulihan, kunci API atau kunci sandaran. Kami tidak akan memintanya.', '切勿发送密码、登录代码、恢复码、API 密钥或备份密钥。我们绝不会索取这些信息。'),
-    ], ['error-messages', 'enterprise-problems'], 'contact|bug|report|support|help|email', 'hubungi|lapor|sokongan|masalah', '联系|报告|支持|问题'),
+    ], ['error-messages', 'enterprise-problems'], 'contact|bug|report|ticket|support|help|email', 'hubungi|lapor|tiket|sokongan|masalah', '联系|报告|支持|问题'),
 ]
 
 export interface Topic { id: string; icon: IconName; title: Text; desc: Text; ids: string[] }
@@ -394,22 +437,22 @@ export const TOPICS: Topic[] = [
     'create-an-account first-things-to-set-up which-laris laris-on-a-phone invite-your-team language-and-look take-the-tour keyboard-shortcuts'),
   topic('sign-in', 'lock', { en: 'Signing in and security', ms: 'Log masuk dan keselamatan', zh: '登录与安全', ta: 'உள்நுழைவும் பாதுகாப்பும்' },
     { en: 'Passwords, two-step sign-in, a lost phone.', ms: 'Kata laluan, log masuk dua langkah, telefon hilang.', zh: '密码、两步登录、手机丢失。', ta: 'கடவுச்சொல், இரு படி உள்நுழைவு, தொலைந்த தொலைபேசி.' },
-    'sign-in-problems account-and-password two-step-sign-in lost-phone google-sign-in'),
+    'sign-in-problems account-and-password passkeys two-step-sign-in lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
-    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr invoices-and-myinvois online-shop'),
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois online-shop'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
     'ask-suppliers-and-catalog stale-costs buy-overseas'),
   topic('manage', 'settings', { en: 'Plan, roles, privacy and connections', ms: 'Pelan, peranan, privasi dan sambungan', zh: '套餐、角色、隐私与连接', ta: 'திட்டம், பங்குகள், தனியுரிமை, இணைப்புகள்' },
     { en: 'For the owner of the business.', ms: 'Untuk pemilik perniagaan.', zh: '适用于企业负责人。', ta: 'வணிக உரிமையாளருக்கு.' },
-    'plans-and-limits licence roles-and-hidden-costs privacy-basics ai-guide api-access'),
+    'plans-and-limits pay-your-plan licence roles-and-hidden-costs privacy-basics ai-guide api-access'),
   topic('desktop', 'home', { en: 'Desktop app', ms: 'Aplikasi desktop', zh: '桌面版', ta: 'டெஸ்க்டாப் செயலி' },
     { en: 'Windows and Linux, beta.', ms: 'Windows dan Linux, beta.', zh: 'Windows 和 Linux，测试版。', ta: 'Windows, Linux, பீட்டா.' },
     'desktop-install desktop-first-steps desktop-lock-and-offline desktop-or-browser desktop-own-server desktop-update-remove'),
   topic('android', 'key', { en: 'Android app', ms: 'Aplikasi Android', zh: '安卓应用', ta: 'Android செயலி' },
     { en: 'Approve sign-ins on your phone, beta.', ms: 'Luluskan log masuk pada telefon, beta.', zh: '在手机上批准登录，测试版。', ta: 'தொலைபேசியில் உள்நுழைவை அங்கீகரிக்க, பீட்டா.' },
-    'android-pair android-approve android-change-phone'),
+    'android-sign-in android-approve android-pair android-change-phone'),
   topic('enterprise', 'plug', { en: 'LARIS Enterprise', ms: 'LARIS Enterprise', zh: 'LARIS Enterprise', ta: 'LARIS Enterprise' },
     { en: 'LARIS on your own computer or server.', ms: 'LARIS pada komputer atau pelayan anda sendiri.', zh: '在自己的电脑或服务器上运行 LARIS。', ta: 'உங்கள் சொந்தக் கணினி அல்லது சர்வரில் LARIS.' },
     'enterprise-choose enterprise-windows enterprise-docker enterprise-linux enterprise-address enterprise-backups enterprise-updates enterprise-problems enterprise-commands enterprise-licence-check enterprise-remove'),

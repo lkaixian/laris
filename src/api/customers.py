@@ -9,13 +9,13 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import Response
 
 from .. import doc_layout, doc_template, quote_pdf
 from ..errors import ApiError
 from .chain import _job, _order_model, _spec, deal_doc_model, money
-from .deps import Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, write_ctx
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")

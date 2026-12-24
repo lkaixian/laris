@@ -126,6 +126,21 @@ def test_owner_flow_with_audit_and_send(env, monkeypatch):
     assert e.c.post(f"/api/documents/{d['id']}/transition", json={"to": "sent"}, headers=e.O).status_code == 409
 
 
+def test_sent_by_hand_does_not_message_the_customer(env, monkeypatch):
+    e = env
+    e.stock_costs()
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", TG_SECRET)
+    e.ai.payload = {"items": [PART]}
+    upd = {"update_id": 2, "message": {"message_id": 6, "date": 1700000000, "chat": {"id": 4343}, "text": "need 10 small parts"}}
+    assert e.c.post("/webhooks/telegram", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": TG_SECRET}).status_code == 200
+    d = next(x for x in e.c.get("/api/tracker", headers=e.O).json()["sent"] if x["status"] == "draft")
+    assert tr(e, d["id"], "approved").status_code == 200
+    n = len(e.svc.sent), len(e.svc.docs)
+    r = e.c.post(f"/api/documents/{d['id']}/transition", json={"to": "sent", "deliver": False}, headers=e.O)
+    assert r.status_code == 200 and r.json()["status"] == "sent" and "delivery" not in r.json()
+    assert (len(e.svc.sent), len(e.svc.docs)) == n
+
+
 def test_inbound_review_flow_and_line_rules(env):
     e = env
     e.ai.payload = {"supplier_name": "S", "doc_no": "X1", "issued_on": "2026-01-01",

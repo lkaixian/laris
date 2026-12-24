@@ -58,7 +58,8 @@ The research tool summarised these pages, so treat quotes as pointers. Full tabl
 | ILMU | Voice audio, extraction text, AI questions | Malaysia (its docs say processed and stored in Malaysia) | Nothing stored after the request; not used for training (docs.ilmu.ai) | No DPA, API terms or subprocessor list found |
 | Our own server (a Raspberry Pi we run in Malaysia; Replit is no longer used) | Whole app, Postgres and the daily backups | Malaysia | Backups kept 90 days, on that machine only until off-site storage is set up | None needed; who holds the access: [REAL DATA] |
 | Cloudflare (tunnel in front of the server) | All web traffic passes through it, IP addresses | Worldwide network; not checked by us | Not checked by us | Not checked by us |
-| Stripe (only if a business connects its own account, or for our subscriptions; test mode today) | Card details typed at Stripe, name, amount | Not checked by us | Not checked by us | Not checked by us |
+| Billplz (LARIS plans, and deposits to a business that connects its own account; not live yet) | Name, email or phone, amount, what the bill is for; bank or card details typed at Billplz or the bank | Not checked by us | Not checked by us | Not checked by us |
+| Stripe (paused; only payment links made earlier) | Card details typed at Stripe, name, amount | Not checked by us | Not checked by us | Not checked by us |
 | An AI provider the business chooses itself | The question asked, with emails, phone and ID numbers masked | Depends on the provider | Depends on the provider | Between the business and that provider |
 | RunPod | Catalog photos (vision) | "throughout the world, including the United States"; we choose data centres | Job results kept 1 to 30 minutes; terms allow aggregated, anonymised use | DPA with SCCs |
 | Mailtrap | Emails (invites, notices) | US (AWS, Google) | Email body retention not found | DPA, EU-US DPF |

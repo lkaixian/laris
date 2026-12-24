@@ -79,12 +79,12 @@ Then:
 |---|---|
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
-| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data) |
+| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://laris.larmkx.com/#/report?app=enterprise |
 | Read the log | `logs [app\|db\|backup\|caddy]` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |
-| Forgot the owner's password | `reset-owner` |
+| Forgot the owner's password, or lost the phone and the recovery codes | `reset-owner` (it also switches two-step sign-in off for that person) |
 | Back up now / put a backup back | `backup`, `restore backups/<file>.sql.gz` |
 
 Backups run every day by themselves into `./backups` (and to your bucket after `offsite`), and once a month the tool proves the newest off-site copy can be restored (docs/backups.md).

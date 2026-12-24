@@ -30,7 +30,7 @@ LARIS lets a small made-to-order business quote from the chat apps it already us
 | **Rules pricing** | Cost book, supplier price tiers and a margin floor set every price. Thin margins are flagged. Price changes are caught before you quote. |
 | **Approvals** | Quote value levels with a named approver, delegates while someone is away, and an activity log of every sensitive action. |
 | **Order chain** | Accepted quote, job board, schedule and delays, delivery with signed proof and photos, returns, and customer feedback. |
-| **Money** | Invoices, deposits, receivables and reminders, recurring bills, DuitNow and card payments (Stripe), Malaysian e-invoice fields, SST. |
+| **Money** | Invoices, deposits, receivables and reminders, recurring bills, DuitNow QR and online deposits (Billplz), Malaysian e-invoice fields, SST. |
 | **Stock and suppliers** | Stock and costs, waste, supplier directory, price comparison, contracts and purchase orders. |
 | **Your business, your rules** | Per-business home screen, public storefront page, custom loyalty rules and documents templates. No single ruleset. |
 | **Reach** | English, Bahasa Malaysia, Chinese and Tamil screens. Owner reports by email or chat. Calendar feed. API access for your other systems. |
@@ -121,7 +121,7 @@ A customer sends a text or a Manglish voice note. ILMU transcribes it and extrac
 | Email | Mailtrap API (verification, reset, invites, quotes, licences; sandbox inbox while testing) |
 | Documents | reportlab + uharfbuzz (quote and report PDFs, Tamil shaping), openpyxl (XLSX), pypdf, Pillow |
 | Licence | Ed25519-signed keys (`cryptography`), verified in the app; signing in the browser (WebCrypto) |
-| Payments | Stripe Checkout: one-time licence purchase (a signed webhook issues and emails the key) and customer deposits through each business's own Stripe account |
+| Payments | Billplz: LARIS plans (own billing engine: bills, reminders, overdue, read-only, reopened on payment) and customer deposits through each business's own Billplz account. Stripe is paused behind `STRIPE_ENABLED=1` |
 | Hosting | Docker Compose on a Raspberry Pi; Replit configuration is also kept |
 
 The full model and library list with licences is in `submission/SDC2026_SparkSurge_TechDeclaration.pdf` and `docs/tech-and-tools-declaration.md`.

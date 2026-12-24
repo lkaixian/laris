@@ -1,0 +1,5 @@
+{
+  "name": "laris",
+  "version": "0.2.0",
+  "description": "How to use LARIS from an AI tool: search records, work out prices. Add the server address in mcp_config.json (see README.md)."
+}

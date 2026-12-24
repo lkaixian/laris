@@ -11,7 +11,7 @@ from typing import Literal
 from uuid import UUID
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -19,7 +19,7 @@ from .. import auth, db, duitnow, mailer, passport, passport_pdf, pipeline
 from ..flags import all_flags, need, on
 from . import chat_check
 from ..errors import ApiError
-from .deps import JR, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
 LINK_DAYS = 180

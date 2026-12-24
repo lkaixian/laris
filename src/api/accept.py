@@ -1,4 +1,4 @@
-"""Customer accept link: a SIMULATED e-signature ("Simulated signature for demonstration; not a legal e-signature").
+"""Customer accept link: the customer types their name to accept. A record of agreement, not a certified digital signature.
 Owner: POST /api/documents/{id}/accept-link. Public (no login, no cookies): GET /api/public/quote/{token}, POST .../accept, POST .../decline.
 Every public read and write goes through the two SECURITY DEFINER functions in db/accept.sql; this file only validates input, limits
 rates and shapes the answer (selling prices only). Errors are built here, not raised, so the app's error log never prints the token path."""
@@ -7,12 +7,12 @@ import re
 import unicodedata
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, clock, db, logsetup, mailer, pipeline, push, pricing, quote_doc
 from ..errors import ApiError
-from .deps import JR, Ctx, require_owner, throttle, write_ctx
+from .deps import Depends, JR, Ctx, require_owner, throttle, write_ctx
 from .routes import _out_doc
 from . import deposits
 
@@ -21,7 +21,7 @@ r = APIRouter(prefix="/api")
 
 TOKEN = re.compile(r"[A-Za-z0-9_-]{16,64}")
 MAX_BODY = 2048
-SIM = "Simulated signature for demonstration; not a legal e-signature."
+NOTICE = "Typing your name records that you agree. It is not a certified digital signature."
 
 
 def _err(status: int, code: str, msg: str, **extra) -> JR:
@@ -87,7 +87,7 @@ def view(token: str, request: Request):
         d = link["decision"]
         options = [] if d else [{**{k: o[k] for k in ("id", "kind", "name", "details")}, "price": str(pricing._q(add / rate))}
                                 for o, add, _ in _options(c, link["quote_id"])]
-        return JR({"simulated": True, "notice": SIM,
+        return JR({"simulated": True, "notice": NOTICE,
                    "issuer": {"name": m["issuer"]["name"], "logo_url": m["issuer"]["logo_url"]},
                    "quote": {"doc_no": m["doc_no"], "valid_until": m["valid_until"], "status": link["status"], "currency": "RM" if m["currency"] == "MYR" else m["currency"], "total": m["total"],
                              "note": m["terms_text"],
@@ -167,7 +167,7 @@ def _decide(request: Request, token: str, decision: str, name: str | None, reaso
                     decided={"decision": res["decision"], "at": res["decided_at"], "name": res["signer_name"]})
     if decision == "accepted":
         push.notify_quote(res["quote_id"])
-        deposits.on_accepted(request.app.state.svc, res["quote_id"])  # the proforma, the Stripe deposit link and both on Telegram; never raises
+        deposits.on_accepted(request.app.state.svc, res["quote_id"])  # the proforma, the deposit link and both on Telegram; never raises
     return JR({"status": "accepted", "job_created": True, "simulated": True} if decision == "accepted" else {"status": "rejected", "simulated": True})
 
 

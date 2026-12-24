@@ -1,0 +1,142 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { ApiError, api } from './api'
+import { LANGS, t, useLang } from './i18n'
+import type { Text } from './i18n'
+import { ConfirmDialog } from './kit'
+import { useToast } from './Toast'
+import { ActionError, Async, EmptyState, PageHeader, msg, useAction, useFetch } from './ui'
+import { APPS, KINDS, Thread, nameOf, when } from './ticketKit'
+import type { App, Status, Ticket } from './ticketKit'
+
+// #/tickets and #/tickets/<number>: the LARIS team's side of the help desk (src/api/tickets.py). Same person as Issue licences; anyone else gets 404.
+const S = {
+  title: { en: 'Help desk', ms: 'Meja bantuan', zh: '服务台', ta: 'உதவி மேசை' },
+  desc: { en: 'What people sent us from the website, the apps and LARIS Enterprise.', ms: 'Apa yang dihantar kepada kami dari laman web, aplikasi dan LARIS Enterprise.', zh: '来自网站、应用和 LARIS Enterprise 的反馈。', ta: 'வலைத்தளம், செயலிகள், LARIS Enterprise இலிருந்து வந்தவை.' },
+  open: { en: 'To answer', ms: 'Perlu dijawab', zh: '待答复', ta: 'பதிலளிக்க வேண்டியவை' },
+  waiting: { en: 'Answered', ms: 'Sudah dijawab', zh: '已答复', ta: 'பதிலளித்தவை' },
+  closed: { en: 'Closed', ms: 'Ditutup', zh: '已关闭', ta: 'மூடியவை' },
+  about: { en: 'About', ms: 'Mengenai', zh: '关于', ta: 'எதைப் பற்றி' },
+  all: { en: 'All apps', ms: 'Semua aplikasi', zh: '所有应用', ta: 'அனைத்துச் செயலிகள்' },
+  none: { en: 'Nothing here', ms: 'Tiada apa-apa di sini', zh: '这里没有内容', ta: 'இங்கே எதுவும் இல்லை' },
+  older: { en: 'Older ones', ms: 'Yang lebih lama', zh: '更早的', ta: 'பழையவை' }, newest: { en: 'Newest', ms: 'Terbaharu', zh: '最新', ta: 'புதியவை' },
+  no404: { en: 'There is nothing at this address.', ms: 'Tiada apa-apa di alamat ini.', zh: '此地址没有内容。', ta: 'இந்த முகவரியில் எதுவும் இல்லை.' },
+  sender: { en: 'Sender', ms: 'Penghantar', zh: '发送人', ta: 'அனுப்பியவர்' }, team: { en: 'LARIS team', ms: 'Pasukan LARIS', zh: 'LARIS 团队', ta: 'LARIS குழு' },
+  note: { en: 'Private note', ms: 'Nota dalaman', zh: '内部备注', ta: 'உள் குறிப்பு' },
+  answer: { en: 'Answer', ms: 'Jawapan', zh: '答复', ta: 'பதில்' },
+  asNote: { en: 'Private note: the sender never sees it', ms: 'Nota dalaman: penghantar tidak melihatnya', zh: '内部备注：发送人看不到', ta: 'உள் குறிப்பு: அனுப்பியவர் பார்க்க முடியாது' },
+  andClose: { en: 'Close it with this answer', ms: 'Tutup bersama jawapan ini', zh: '答复后关闭', ta: 'இந்தப் பதிலுடன் மூடு' },
+  mail: { en: 'The sender gets an email that there is an answer.', ms: 'Penghantar menerima e-mel bahawa ada jawapan.', zh: '发送人会收到有新答复的邮件。', ta: 'பதில் உள்ளதென அனுப்பியவருக்கு மின்னஞ்சல் செல்லும்.' },
+  noMail: { en: 'No email address: the sender sees the answer when they open their link.', ms: 'Tiada e-mel: penghantar melihat jawapan apabila membuka pautan.', zh: '没有邮箱：发送人打开链接时才能看到答复。', ta: 'மின்னஞ்சல் இல்லை: இணைப்பைத் திறக்கும்போது பதிலைப் பார்ப்பார்.' },
+  send: { en: 'Send the answer', ms: 'Hantar jawapan', zh: '发送答复', ta: 'பதிலை அனுப்பு' }, save: { en: 'Save the note', ms: 'Simpan nota', zh: '保存备注', ta: 'குறிப்பைச் சேமி' },
+  close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' }, reopen: { en: 'Open again', ms: 'Buka semula', zh: '重新打开', ta: 'மீண்டும் திற' },
+  del: { en: 'Delete', ms: 'Padam', zh: '删除', ta: 'நீக்கு' },
+  delP: { en: 'For a report with a password or a customer\'s details in it. The words and files are deleted for the sender too, and cannot be brought back.', ms: 'Untuk laporan yang mengandungi kata laluan atau butiran pelanggan. Tulisan dan fail turut dipadam untuk penghantar dan tidak boleh dikembalikan.', zh: '用于含有密码或客户资料的报告。文字和文件对发送人也会删除，且无法恢复。', ta: 'கடவுச்சொல் அல்லது வாடிக்கையாளர் விவரங்கள் உள்ள அறிக்கைக்கு. அனுப்பியவருக்கும் நீக்கப்படும், மீட்க முடியாது.' },
+  retry: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' },
+  lost: { en: 'Locked out of two-step sign-in', ms: 'Terkunci daripada log masuk dua langkah', zh: '无法通过两步登录', ta: 'இருபடி உள்நுழைவில் சிக்கியவர்' },
+  lostP: { en: 'For an owner who lost the phone and the recovery codes. Staff ask their own owner. First make sure it is them: ask for the business name, when they signed up, and their plan or last payment to us. Never ask for a password or a code.', ms: 'Untuk pemilik yang kehilangan telefon dan kod pemulihan. Staf minta pemilik mereka sendiri. Pastikan dahulu itu benar-benar mereka: tanya nama perniagaan, bila mendaftar, dan pelan atau bayaran terakhir kepada kami. Jangan sekali-kali minta kata laluan atau kod.', zh: '适用于手机和恢复码都丢失的负责人。员工请找自己的负责人。请先确认身份：询问商家名称、注册时间、套餐或最近一次付款。切勿索要密码或验证码。', ta: 'தொலைபேசியையும் மீட்புக் குறியீடுகளையும் இழந்த உரிமையாளருக்கு. பணியாளர்கள் தங்கள் உரிமையாளரைக் கேட்க வேண்டும். முதலில் அவர்தானா என உறுதிசெய்யவும்: வணிகப் பெயர், பதிவு செய்த காலம், திட்டம் அல்லது கடைசிக் கட்டணம் ஆகியவற்றைக் கேட்கவும். கடவுச்சொல்லையோ குறியீட்டையோ ஒருபோதும் கேட்க வேண்டாம்.' },
+  lostW: { en: 'We email them at once with a link that stops it. After {0} hours their password alone signs them in, and two-step sign-in is off.', ms: 'Kami menghantar e-mel serta-merta dengan pautan untuk menghentikannya. Selepas {0} jam, kata laluan sahaja membolehkan mereka masuk, dan log masuk dua langkah dimatikan.', zh: '我们会立即发送邮件，内含停止链接。{0} 小时后，仅凭密码即可登录，两步登录随之关闭。', ta: 'நிறுத்துவதற்கான இணைப்புடன் உடனே மின்னஞ்சல் அனுப்புவோம். {0} மணி நேரத்திற்குப் பிறகு கடவுச்சொல் மட்டும் போதும்; இருபடி உள்நுழைவு அணைக்கப்படும்.' },
+  addr: { en: 'Their account email', ms: 'E-mel akaun mereka', zh: '对方的账户邮箱', ta: 'அவர்களின் கணக்கு மின்னஞ்சல்' },
+  mine: { en: 'Your own password', ms: 'Kata laluan anda sendiri', zh: '您自己的密码', ta: 'உங்கள் சொந்தக் கடவுச்சொல்' },
+  code: { en: 'Your recovery code', ms: 'Kod pemulihan anda', zh: '您的恢复码', ta: 'உங்கள் மீட்புக் குறியீடு' },
+  begin: { en: 'Start the reset', ms: 'Mulakan tetapan semula', zh: '开始重置', ta: 'மீட்டமைப்பைத் தொடங்கு' },
+  from: { en: 'Works from {0}', ms: 'Berkuat kuasa dari {0}', zh: '{0} 起生效', ta: '{0} முதல் செயல்படும்' }, until: { en: 'They can sign in now, until {0}', ms: 'Mereka boleh log masuk sekarang, hingga {0}', zh: '现在即可登录，截止 {0}', ta: 'இப்போது உள்நுழையலாம், {0} வரை' },
+  halt: { en: 'Stop', ms: 'Hentikan', zh: '停止', ta: 'நிறுத்து' },
+  done: { en: 'Saved', ms: 'Disimpan', zh: '已保存', ta: 'சேமிக்கப்பட்டது' },
+} satisfies Record<string, Text>
+const hidden = (e: unknown) => e instanceof ApiError && e.status === 404
+const Nothing = ({ back }: { back?: boolean }) => <><PageHeader title={t(S.title)} /><EmptyState title={t(S.no404)} action={back ? { label: t(S.title), href: '#/tickets' } : undefined} /></>
+
+type Reset = { id: string; email: string; ready_at: string; expires_at: string; ready: boolean }
+function LostPhone() {
+  const s = useFetch<{ rows: Reset[]; hours: number }>('/admin/two-step-resets'), a = useAction(), toast = useToast()
+  const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [asked, setAsked] = useState(false)
+  if (!s.data) return s.err ? <p role="alert" className="mt-8 text-sm text-warn">{msg(s.err)}</p> : null
+  const start = () => void a.run(async () => {
+    try { await api('POST', '/admin/two-step-resets', { email, password, ...(code.trim() ? { code: code.trim() } : {}) }) }
+    catch (e) { if (e instanceof ApiError && e.code === 'sign_in_again') setAsked(true); throw e }
+    toast(t(S.done)); setEmail(''); setPassword(''); setCode(''); setAsked(false); s.reload()
+  })
+  const field = (id: string, label: Text, type: string, value: string, set: (v: string) => void) => (
+    <label className="grid gap-1 text-sm font-semibold" htmlFor={id}>{t(label)}<input id={id} className="input min-h-11 font-normal" type={type} required maxLength={type === 'text' ? 20 : 254} autoComplete={type === 'password' ? 'current-password' : 'off'} value={value} onChange={e => set(e.target.value)} /></label>)
+  return (
+    <details className="card mt-8 max-w-3xl p-5" open={s.data.rows.length > 0 || undefined}>
+      <summary className="min-h-11 cursor-pointer content-center font-semibold">{t(S.lost)}{s.data.rows.length > 0 && <span className="tabular-nums"> ({s.data.rows.length})</span>}</summary>
+      <p className="mt-2 max-w-[70ch] text-sm">{t(S.lostP)}</p><p className="mt-2 max-w-[70ch] text-sm">{t(S.lostW).replace('{0}', String(s.data.hours))}</p>
+      {s.data.rows.length > 0 && <ul className="mt-4">{s.data.rows.map(x => (
+        <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline py-2"><span className="min-w-0 [overflow-wrap:anywhere]"><span className="block font-semibold">{x.email}</span><span className="block text-sm text-muted">{x.ready ? t(S.until).replace('{0}', when(x.expires_at)) : t(S.from).replace('{0}', when(x.ready_at))}</span></span>
+          <button type="button" className="btn min-h-11" disabled={a.busy} aria-label={`${t(S.halt)}: ${x.email}`} onClick={() => void a.run(async () => { await api('POST', `/admin/two-step-resets/${x.id}/stop`, {}); toast(t(S.done)); s.reload() })}>{t(S.halt)}</button></li>))}</ul>}
+      <form className="mt-4 grid gap-3" onSubmit={(e: FormEvent) => { e.preventDefault(); start() }}>
+        <div className="flex flex-wrap items-end gap-3">{field('r-email', S.addr, 'email', email, setEmail)}{field('r-pw', S.mine, 'password', password, setPassword)}{asked && field('r-code', S.code, 'text', code, setCode)}
+          <button className="btn min-h-11" disabled={a.busy}>{t(S.begin)}</button></div>
+        <ActionError err={a.err} onRetry={start} label={t(S.retry)} />
+      </form>
+    </details>)
+}
+
+function List() {
+  const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0)
+  const s = useFetch<{ counts: Record<Status, number>; more: boolean; rows: Omit<Ticket, 'messages' | 'files'>[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}`)
+  if (hidden(s.err)) return <Nothing />
+  return (
+    <>
+      <PageHeader title={t(S.title)} description={t(S.desc)} />
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div role="group" aria-label={t(S.title)} className="flex flex-wrap gap-2">
+          {(['open', 'waiting', 'closed'] as const).map(k => <button key={k} type="button" aria-pressed={status === k} className={`btn min-h-11 ${status === k ? 'btn-primary' : ''}`} onClick={() => { setStatus(k); setBefore(0) }}>{t(S[k])} <span className="tabular-nums">{s.data?.counts[k] ?? ''}</span></button>)}
+        </div>
+        <label className="flex items-center gap-2 text-sm font-semibold">{t(S.about)}
+          <select className="input min-h-11 font-normal" value={app} onChange={e => { setApp(e.target.value as App | ''); setBefore(0) }}><option value="">{t(S.all)}</option>{APPS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
+      </div>
+      <Async s={s} rows={4} empty={!s.data?.rows.length} emptyText={t(S.none)}>
+        <ul className="card grid p-0">
+          {s.data?.rows.map(x => (
+            <li key={x.no} className="border-t border-hairline first:border-t-0">
+              <a href={`#/tickets/${x.no}`} className="block px-4 py-3 hover:bg-tint">
+                <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}</span>
+                <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}</span></a>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 flex gap-3">{before > 0 && <button type="button" className="btn min-h-11" onClick={() => setBefore(0)}>{t(S.newest)}</button>}
+          {s.data?.more && <button type="button" className="btn min-h-11" onClick={() => setBefore(s.data!.rows.at(-1)!.no)}>{t(S.older)}</button>}</p>
+      </Async>
+      <LostPhone />
+    </>
+  )
+}
+
+function One({ no }: { no: string }) {
+  const path = `/admin/tickets/${encodeURIComponent(no)}`
+  const s = useFetch<Ticket>(path), x = s.data, a = useAction(), toast = useToast()
+  const [text, setText] = useState(''), [note, setNote] = useState(false), [shut, setShut] = useState(false), [ask, setAsk] = useState(false)
+  if (hidden(s.err)) return <Nothing back />
+  const post = (what: string, body: unknown) => a.run(async () => { await api('POST', `${path}/${what}`, body); toast(t(S.done)); setText(''); s.reload() })
+  const send = () => void post('reply', { text, note, close: shut && !note })
+  return (
+    <>
+      <PageHeader back={{ href: '#/tickets', label: t(S.title) }} title={x?.title ?? no}
+        description={x && <span className="[overflow-wrap:anywhere]">{x.no} · {t(S[x.status])} · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`}{x.reference && ` · ${x.reference}`}{x.email && ` · ${x.email}`} · {LANGS.find(l => l[0] === x.lang)?.[1]}</span>} />
+      <Async s={s} rows={4}>
+        {x && <div className="card max-w-3xl p-5">
+          <Thread x={x} id={x.id!} who={k => t(k === 'team' ? S.team : k === 'note' ? S.note : S.sender)} />
+          <form className="tk-form mt-8 grid gap-3 border-t border-hairline pt-5" onSubmit={(e: FormEvent) => { e.preventDefault(); send() }}>
+            <label htmlFor="d-text" className="font-semibold">{t(note ? S.note : S.answer)}</label>
+            <textarea id="d-text" className="input w-full py-2" rows={5} required maxLength={5000} value={text} onChange={e => setText(e.target.value)} />
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={note} onChange={e => setNote(e.target.checked)} />{t(S.asNote)}</label>
+            {!note && <><label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={shut} onChange={e => setShut(e.target.checked)} />{t(S.andClose)}</label>
+              <p className="text-sm text-muted">{t(x.answers_by_email ? S.mail : S.noMail)}</p></>}
+            <ActionError err={a.err} onRetry={send} label={t(S.retry)} />
+            <div className="flex flex-wrap gap-3"><button className="btn btn-primary min-h-11" disabled={a.busy}>{t(note ? S.save : S.send)}</button>
+              <button type="button" className="btn min-h-11" disabled={a.busy} onClick={() => void post('status', { status: x.status === 'closed' ? 'open' : 'closed' })}>{t(x.status === 'closed' ? S.reopen : S.close)}</button>
+              <button type="button" className="btn btn-danger min-h-11" disabled={a.busy} onClick={() => setAsk(true)}>{t(S.del)}</button></div>
+          </form>
+        </div>}
+      </Async>
+      <ConfirmDialog open={ask} danger title={`${t(S.del)}: ${no}`} body={t(S.delP)} confirmLabel={t(S.del)} onCancel={() => setAsk(false)}
+        onConfirm={() => { setAsk(false); void a.run(async () => { await api('POST', `${path}/delete`, {}); location.hash = '#/tickets' }) }} />
+    </>
+  )
+}
+
+export function DeskView({ arg }: { arg?: string }) { useLang(); return arg ? <One key={arg} no={arg} /> : <List /> }

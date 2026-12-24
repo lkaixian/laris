@@ -3,10 +3,14 @@ import { api, ApiError } from './api'
 import { AiActivity } from './AiActivity'
 import { Async, PageHeader, useFetch } from './ui'
 import { useToast } from './Toast'
+import { Icon } from './icons'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 /* Owner page: the optional AI guide (src/api/ai_guide.py). Off until the owner switches it on and confirms the disclosure. */
+const LOOK = { busy: 'clock', ok: 'check', warn: 'warn', error: 'close' } as const
+const TONE = { busy: 'toast-info', ok: 'toast-success', warn: 'toast-warning', error: 'toast-error' } as const
+const SLOW = 10  // seconds
 type Mode = 'off' | 'guide' | 'guide_data' | 'rag'
 interface View {
   mode: Mode; provider: 'ilmu' | 'custom'; custom: { base_url: string; model: string; has_key: boolean }
@@ -37,6 +41,10 @@ const S = {
   notice: { en: 'What is sent', ms: 'Apa yang dihantar', zh: '会发送什么', ta: 'என்ன அனுப்பப்படும்' },
   agree: { en: 'I have read this and I will tell my customers in our privacy notice', ms: 'Saya telah membaca ini dan akan memberitahu pelanggan kami dalam notis privasi kami', zh: '我已阅读此内容，并会在我们的隐私声明中告知客户', ta: 'நான் இதைப் படித்தேன்; எங்கள் தனியுரிமை அறிவிப்பில் வாடிக்கையாளர்களுக்குத் தெரிவிப்பேன்' },
   save: { en: 'Save', ms: 'Simpan', zh: '保存', ta: 'சேமி' }, saving: { en: 'Saving...', ms: 'Menyimpan...', zh: '正在保存...', ta: 'சேமிக்கிறது...' }, saved: { en: 'AI settings saved.', ms: 'Tetapan AI disimpan.', zh: 'AI 设置已保存。', ta: 'AI அமைப்புகள் சேமிக்கப்பட்டன.' },
+  testing: { en: 'Asking the AI...', ms: 'Bertanya kepada AI...', zh: '正在询问 AI...', ta: 'AI-யிடம் கேட்கிறது...' },
+  testOk: { en: 'Working. The AI answered in {0} s.', ms: 'Berfungsi. AI menjawab dalam {0} saat.', zh: '正常。AI 在 {0} 秒内作答。', ta: 'செயல்படுகிறது. AI {0} வினாடியில் பதிலளித்தது.' },
+  testSlow: { en: 'Working, but slow: the AI took {0} s to answer.', ms: 'Berfungsi, tetapi perlahan: AI mengambil {0} saat untuk menjawab.', zh: '可用，但较慢：AI 用了 {0} 秒才作答。', ta: 'செயல்படுகிறது, ஆனால் மெதுவாக: AI பதிலளிக்க {0} வினாடி எடுத்தது.' },
+  testOld: { en: 'The saved settings work. Your changes are not saved yet, so they were not tested.', ms: 'Tetapan yang disimpan berfungsi. Perubahan anda belum disimpan, jadi ia tidak diuji.', zh: '已保存的设置可用。您的更改尚未保存，因此未经测试。', ta: 'சேமித்த அமைப்புகள் செயல்படுகின்றன. உங்கள் மாற்றங்கள் இன்னும் சேமிக்கப்படவில்லை, எனவே அவை சோதிக்கப்படவில்லை.' },
   test: { en: 'Test connection', ms: 'Uji sambungan', zh: '测试连接', ta: 'இணைப்பைச் சோதி' },
   by: { en: 'Switched on by', ms: 'Dihidupkan oleh', zh: '开启者', ta: 'இயக்கியவர்' }, on: { en: 'on', ms: 'pada', zh: '于', ta: 'அன்று' },
   needAgree: { en: 'Tick the box to confirm you have read the notice.', ms: 'Tandakan kotak untuk mengesahkan anda telah membaca notis.', zh: '请勾选方框，确认您已阅读声明。', ta: 'அறிவிப்பைப் படித்ததை உறுதிப்படுத்த பெட்டியைத் தேர்வு செய்யவும்.' },
@@ -55,12 +63,16 @@ export function AiSettingsView() {
   const [mode, setMode] = useState<Mode>('off')
   const [prov, setProv] = useState<'ilmu' | 'custom'>('ilmu')
   const [url, setUrl] = useState(''); const [model, setModel] = useState(''); const [key, setKey] = useState('')
-  const [showKey, setShowKey] = useState(false); const [agree, setAgree] = useState(false)
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [status, setStatus] = useState('')
+  const [showKey, setShowKey] = useState(false); const [tick, setTick] = useState<boolean>()  // unset = as saved
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [result, setResult] = useState<{ kind: 'busy' | 'ok' | 'warn' | 'error'; text: string }>()
   const [v, setV] = useState<View>()
   const d = v ?? s.data
-  const pick = (m: Mode) => { setMode(m); setAgree(false) }  // a tick given for one notice never carries over to another
-  const load = (x: View) => { setV(x); setMode(x.mode); setProv(x.provider); setUrl(x.custom.base_url); setModel(x.custom.model); setKey(''); setAgree(false) }
+  // The saved consent counts for exactly what was saved: this option, this AI, and a notice that has not changed since.
+  const given = !!d && mode !== 'off' && mode === d.mode && prov === d.provider && (prov === 'ilmu' || url.trim() === (d.custom.base_url ?? ''))
+    && !!d.consent.at && (d.consent.version ?? 0) >= (mode === 'rag' ? d.rag_disclosure : d.disclosure).version
+  const agree = tick ?? given
+  const pick = (m: Mode) => { setMode(m); setTick(undefined) }  // a tick given for one notice never carries over to another
+  const load = (x: View) => { setV(x); setMode(x.mode); setProv(x.provider); setUrl(x.custom.base_url); setModel(x.custom.model); setKey(''); setTick(undefined) }
   useEffect(() => { if (s.data) load(s.data) }, [s.data])
 
   const fail = (e: unknown) => {
@@ -69,17 +81,22 @@ export function AiSettingsView() {
     setErr(c ? t(S[c], lang) : e instanceof ApiError && (e.code === 'ai_unavailable' || e.status === 503) ? t(S.unavailable, lang) : e instanceof Error ? e.message : t({ en: 'Something went wrong.', ms: 'Sesuatu tidak kena.', zh: '出了点问题。', ta: 'ஏதோ தவறு நடந்துவிட்டது.' }, lang))
   }
   const save = async () => {
-    setErr(''); setStatus('')
+    setErr(''); setResult(undefined)
     if (mode !== 'off' && !agree) return setErr(t(S.needAgree, lang))
     setBusy(true)
     try {
-      const x = await api<View>('POST', '/settings/ai', { mode, provider: prov, ...(prov === 'custom' ? { custom: { base_url: url.trim(), model: model.trim(), ...(key ? { api_key: key } : {}) } } : {}), accept_disclosure: agree })
+      const x = await api<View>('POST', '/settings/ai', { mode, provider: prov, ...(prov === 'custom' ? { custom: { base_url: url.trim(), model: model.trim(), ...(key ? { api_key: key } : {}) } } : {}), accept_disclosure: agree && !given })
       load(x); toast(t(S.saved, lang))
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const test = async () => {
-    setErr(''); setStatus(''); setBusy(true)
-    try { const r = await api<{ ok: boolean; message: string }>('POST', '/settings/ai/test'); setStatus(r.message) } catch (e) { fail(e) } finally { setBusy(false) }
+    setErr(''); setBusy(true); setResult({ kind: 'busy', text: t(S.testing, lang) })
+    const start = Date.now()
+    try {
+      const r = await api<{ ok: boolean; message: string }>('POST', '/settings/ai/test')
+      const s = Math.max(1, Math.round((Date.now() - start) / 1000)), changed = !!d && (mode !== d.mode || prov !== d.provider || (prov === 'custom' && (url.trim() !== d.custom.base_url || model.trim() !== d.custom.model || !!key)))
+      setResult(!r.ok ? { kind: 'error', text: r.message } : { kind: changed || s > SLOW ? 'warn' : 'ok', text: t(changed ? S.testOld : s > SLOW ? S.testSlow : S.testOk, lang).replace('{0}', String(s)) })
+    } catch (e) { setResult(undefined); fail(e) } finally { setBusy(false) }
   }
   const radio = (name: string, on: boolean, set: () => void, title: string, hint?: string, off?: boolean) => (
     <label className={`flex min-h-11 items-start gap-2 py-1 text-sm ${off ? 'opacity-60' : ''}`}>
@@ -104,8 +121,8 @@ export function AiSettingsView() {
             {mode !== 'off' && <>
               <fieldset className="grid gap-1" data-guide="ai-provider">
                 <legend className="mb-1 text-sm font-semibold">{t(S.prov, lang)}</legend>
-                {radio('ai-prov', prov === 'ilmu', () => setProv('ilmu'), t(S.ilmu, lang), d.available.ilmu ? undefined : t(S.noIlmu, lang), !d.available.ilmu)}
-                {radio('ai-prov', prov === 'custom', () => setProv('custom'), t(S.own, lang))}
+                {radio('ai-prov', prov === 'ilmu', () => { setProv('ilmu'); setTick(undefined) }, t(S.ilmu, lang), d.available.ilmu ? undefined : t(S.noIlmu, lang), !d.available.ilmu)}
+                {radio('ai-prov', prov === 'custom', () => { setProv('custom'); setTick(undefined) }, t(S.own, lang))}
                 {prov === 'custom' && (
                   <div className="grid gap-3 border-l-4 border-soft pl-3">
                     <p className="text-sm text-muted">{t(S.ownNote, lang)}</p>
@@ -128,13 +145,13 @@ export function AiSettingsView() {
                 <p className="text-sm">{(mode === 'rag' ? d.rag_disclosure : d.disclosure).text}</p>
               </section>
               <label className="flex min-h-11 items-start gap-2 text-sm font-semibold">
-                <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={agree} aria-required="true" onChange={e => setAgree(e.target.checked)} />{t(S.agree, lang)}</label>
+                <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={agree} aria-required="true" onChange={e => setTick(e.target.checked)} />{t(S.agree, lang)}</label>
             </>}
             {err && <p role="alert" className="card border-warn bg-warn-bg text-warn">{err}</p>}
             <div className="flex flex-wrap items-center gap-2" data-guide="ai-save">
               <button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t(S.saving, lang) : t(S.save, lang)}</button>
               {d.mode !== 'off' && <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && test()}>{t(S.test, lang)}</button>}
-              <span role="status" className="text-sm">{status}</span>
+              <span role="status">{result && <span data-kind={result.kind} className={`${TONE[result.kind]} inline-flex items-center gap-2 text-sm`}><span aria-hidden="true" className="toast-badge"><Icon name={LOOK[result.kind]} className="size-3.5" /></span>{result.text}</span>}</span>
             </div>
             {d.consent.at && d.mode !== 'off' && <p className="text-sm text-muted">{t(S.by, lang)} {d.consent.by} {t(S.on, lang)} {new Date(d.consent.at).toLocaleDateString(locale(lang))}</p>}
           </form>)}

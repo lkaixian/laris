@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, can } from './api'
-import { Async, msg, rm, useFetch } from './ui'
+import { Async, msg, rm, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -25,8 +25,7 @@ export function LinkCard({ path, title, hint, option }: { path: string; title: T
   const [opt, setOpt] = useState(false)
   const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   return (
-    <section className="card mt-4 grid gap-2" aria-label={t(title)}>
-      <h2 className="text-lg font-semibold">{t(title)}</h2><p className="text-muted text-sm">{t(hint)}</p>
+    <PageSetup title={t(title)} icon="key"><p className="text-muted text-sm">{t(hint)}</p>
       <Async s={s}><p className="text-sm">{s.data?.link ? `${t(S.active)} ${new Date(s.data.link.expires_at).toLocaleDateString(locale())}` : t(S.none)}</p></Async>
       {url && <input className="input" readOnly value={url} aria-label={t(title)} onFocus={e => e.target.select()} />}
       {option && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-(--accent)" checked={opt} onChange={e => setOpt(e.target.checked)} />{t(option.label)}</label>}
@@ -34,7 +33,7 @@ export function LinkCard({ path, title, hint, option }: { path: string; title: T
         <button type="button" className="btn" onClick={() => void go(api<{ path: string }>('POST', opt && option ? `${path}?${option.query}` : path).then(x => setUrl(location.origin + x.path)))}>{t(S.make)}</button>
         {s.data?.link && <button type="button" className="btn" onClick={() => void go(api('DELETE', path).then(() => setUrl('')))}>{t(S.revoke)}</button>}
       </div>
-    </section>
+    </PageSetup>
   )
 }
 

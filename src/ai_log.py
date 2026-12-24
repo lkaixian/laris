@@ -42,16 +42,21 @@ def record(conn, tenant_id, user_id, kind: str) -> Counter:
 _deferred: dict[int, list] = {}  # id(request connection) -> failed calls waiting to be written after the request has ended
 
 
-def defer_failures(conn) -> None:
-    """A request connection calls this when it opens, and flush_failures(conn) when it has closed. Until then a model call that fails is kept in memory
+def defer_failures(conn) -> list:
+    """A request connection calls this when it opens, and flush_failures with the answer when the request has ended. Until then a model call that fails is kept in memory
     instead of being written on that connection, because the route may answer 502 and roll the whole request back, row included."""
-    _deferred[id(conn)] = []
+    mine = _deferred[id(conn)] = []
+    return mine
 
 
-def flush_failures(conn) -> None:
-    """After the request's transaction has ended (committed or rolled back): write what failed, on a connection of its own. Logging never raises."""
+def flush_failures(mine: list) -> None:
+    """After the request's transaction has ended (committed or rolled back): write what failed, on a connection of its own. Logging never raises.
+    Takes the request's own list: its connection may already be serving somebody else (db.reuse)."""
     from . import db  # local: db is not needed to import this module
-    for tenant_id, user_id, kind, calls in _deferred.pop(id(conn), []):
+    for k, v in list(_deferred.items()):
+        if v is mine:
+            _deferred.pop(k, None)  # else a chat webhook that gets this connection next would leave its failures here
+    for tenant_id, user_id, kind, calls in mine:
         try:
             with db.tx("staff", "system:ai_log", tenant=tenant_id) as c2:
                 _pending.set(calls)

@@ -9,14 +9,14 @@ from typing import Literal
 from urllib.parse import urlparse
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, field_validator
 
 from .. import auth, db, mailer, opportunity, pipeline
 from ..errors import ApiError
 from ..flags import need
 from .cohorts import _admin
-from .deps import JR, Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
 from .license_routes import _all_tenants
 from .shipping_quotes import CUR, _req
 

@@ -41,7 +41,7 @@ const C = {
   needs: { en: 'need you', ms: 'perlu anda', zh: '待处理', ta: 'உங்கள் கவனம் தேவை' },
   none: { en: 'Nothing here yet', ms: 'Belum ada apa-apa', zh: '这里还没有文件', ta: 'இன்னும் எதுவும் இல்லை' },
   fromOrder: { en: 'These are made on an order, in one click. Open an order to start.', ms: 'Ini dibuat pada pesanan, dengan satu klik. Buka pesanan untuk bermula.', zh: '这些文件在订单页面一键生成。打开订单即可开始。', ta: 'இவை ஆர்டர் பக்கத்தில் ஒரே கிளிக்கில் உருவாக்கப்படும். தொடங்க ஆர்டரைத் திறக்கவும்.' },
-  orders: { en: 'Open orders', ms: 'Buka pesanan', zh: '打开订单', ta: 'ஆர்டர்களைத் திற' },
+  orders: { en: 'Open orders', ms: 'Pesanan terbuka', zh: '进行中的订单', ta: 'நடப்பு ஆர்டர்கள்' },
   add: { en: 'New', ms: 'Baru', zh: '新建', ta: 'புதியது' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
   doc: { en: 'Document', ms: 'Dokumen', zh: '文件', ta: 'ஆவணம்' }, who: { en: 'Customer', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்' },
   st: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }, total: { en: 'Total', ms: 'Jumlah', zh: '总计', ta: 'மொத்தம்' }, on: { en: 'Date', ms: 'Tarikh', zh: '日期', ta: 'தேதி' },
@@ -69,7 +69,7 @@ export function CustomersView({ owner, arg }: { owner: boolean; arg?: string }) 
   const toast = useToast()
   const [pack] = useSector()
   const flow = useFetch<{ stages: FlowStage[] }>('/customers/flow')
-  const stage: Stage = (STAGES as string[]).includes(arg ?? '') ? (arg as Stage) : 'purchase_order'
+  const stage: Stage = (STAGES as string[]).includes(arg ?? '') ? (arg as Stage) : (flow.data?.stages.find(x => x.count > 0)?.stage ?? 'purchase_order')
   const docs = useFetch<Row[]>(`/customers/docs?stage=${stage}&limit=100`)
   const orders = useFetch<{ id: string; label: string; customer: string | null; total: string | null; status: 'todo' | 'doing' | 'done' }[]>('/jobs?limit=100')
   const open = (orders.data ?? []).filter(o => o.status !== 'done')
@@ -90,16 +90,15 @@ export function CustomersView({ owner, arg }: { owner: boolean; arg?: string }) 
       {open.length > 0 && <section aria-label={t(C.orders)} className="card mb-4 grid gap-2" data-guide="customers-orders"><h2 className="text-lg font-semibold">{t(C.orders)}</h2>
         <ul className="grid gap-1 text-sm">{open.map(o => <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <a className="font-semibold" href={`#/deals/${o.id}`}>{o.label}</a><span className="text-muted">{o.customer ?? ''}</span><span className="tabular-nums">{rm(o.total)}</span>
-          <span className="chip">{t(o.status === 'doing' ? { en: 'In progress', ms: 'Sedang berjalan', zh: '进行中', ta: 'நடந்து கொண்டிருக்கிறது' } : { en: 'To do', ms: 'Untuk dibuat', zh: '待办', ta: 'செய்ய' })}</span></li>)}</ul></section>}
-      <nav aria-label={t(C.flow)} className="mb-4 overflow-x-auto" data-guide="customers-flow">
-        <ol className="flex min-w-max items-stretch gap-1">
-          {STAGES.map((s, i) => {
+          <span className={`chip ${o.status === 'doing' ? 'chip-approved' : 'chip-draft'}`}>{t(o.status === 'doing' ? { en: 'In progress', ms: 'Sedang berjalan', zh: '进行中', ta: 'நடந்து கொண்டிருக்கிறது' } : { en: 'To do', ms: 'Untuk dibuat', zh: '待办', ta: 'செய்ய' })}</span></li>)}</ul></section>}
+      <nav aria-label={t(C.flow)} className="mb-4" data-guide="customers-flow">
+        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {STAGES.map(s => {
             const f = by[s], on = s === stage
             return (
-              <li key={s} className="flex items-center gap-1">
-                {i > 0 && <span aria-hidden="true" className="text-muted">&rarr;</span>}
+              <li key={s} className="grid">
                 <a href={`#/customers/${s}`} aria-current={on ? 'step' : undefined}
-                  className={`grid min-w-28 gap-0.5 rounded-ui border px-3 py-2 text-sm no-underline ${on ? 'border-accent bg-tint' : 'border-hairline hover:border-accent'}`}>
+                  className={`card grid content-start gap-0.5 text-sm no-underline ${on ? 'outline-2 -outline-offset-2 outline-(--ink)' : ''}`}>
                   <span>{t(STAGE_NAME[s])}</span>
                   <span className="text-2xl font-semibold tabular-nums">{f ? f.count : '-'}</span>
                   {!!f?.attention && <span className="chip chip-warn text-xs">{f.attention} {t(C.needs)}</span>}

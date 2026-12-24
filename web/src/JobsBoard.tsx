@@ -37,7 +37,7 @@ function DueLegend() {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted" data-guide="jobs-legend">
       <span>{tx('jobs.legend')}</span>
-      {BANDS.map(b => <span key={b} className={`chip heat-${b}`}>{`${txOr(`jobs.band.${b}`, b)}, ${txOr(`jobs.range.${b}`, '')}`}</span>)}
+      {BANDS.map(b => <span key={b} className={`chip heat-${b}`}>{txOr(`jobs.band.${b}`, b)}{b !== 'late' && `, ${txOr(`jobs.range.${b}`, '')}`}</span>)}
     </p>
   )
 }
@@ -155,14 +155,14 @@ function JobCard({ j, people, me, compact, onChanged }: { j: Job; people: Assign
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {COLS().filter(c => c[0] !== j.status).map(([to, label]) => (
-          <button key={to} type="button" className="btn" aria-disabled={!!busy || undefined} {...(compact ? { 'aria-label': tx('jobs.move', jl(j), label) } : {})} {...needs('manage_contacts', () => move(to))}>
-            {busy === to ? tx('jobs.moving') : compact ? tx('jobs.moveTo', label) : tx('jobs.move', jl(j), label)}
+          <button key={to} type="button" className="btn btn-sm" aria-disabled={!!busy || undefined} aria-label={tx('jobs.move', jl(j), label)} {...needs('manage_contacts', () => move(to))}>
+            {busy === to ? tx('jobs.moving') : tx('jobs.moveTo', label)}
           </button>
         ))}
       </div>
       {err && <p role="alert" className="mt-2 text-sm text-warn">{err}</p>}
       <details className="mt-2">
-        <summary className="inline-flex min-h-(--control-h) cursor-pointer items-center font-semibold text-accent hover:underline">{tx('jobs.edit')}<span className="sr-only"> {jl(j)}</span></summary>
+        <summary className="btn btn-sm w-fit list-none">{tx('jobs.edit')}<span className="sr-only"> {jl(j)}</span></summary>
         <EditForm j={j} people={people} me={me} onSaved={onChanged} />
       </details>
     </li>

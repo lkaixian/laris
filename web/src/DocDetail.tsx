@@ -38,8 +38,6 @@ const S = {
   hidden: { en: 'Hidden for staff', ms: 'Disembunyikan untuk kakitangan', zh: '对员工隐藏', ta: 'ஊழியர்களுக்கு மறைக்கப்பட்டது' },
   saving: { en: 'Saving...', ms: 'Menyimpan...', zh: '保存中...', ta: 'சேமிக்கிறது...' },
   document: { en: 'Document', ms: 'Dokumen', zh: '文档', ta: 'ஆவணம்' },
-  noDelivery: { en: 'No chat contact on file, so nothing was sent.', ms: 'Tiada kenalan sembang direkodkan, jadi tiada apa dihantar.', zh: '未记录聊天联系方式，因此未发送任何内容。', ta: 'அரட்டைத் தொடர்பு பதிவில் இல்லை, எனவே எதுவும் அனுப்பப்படவில்லை.' },
-  failed: { en: 'Marked as sent, but the message to the customer did not go through. Send the quote PDF by hand.', ms: 'Ditandakan sebagai dihantar, tetapi mesej kepada pelanggan tidak berjaya. Hantar PDF sebut harga secara manual.', zh: '已标记为已发送，但发给客户的消息未能送出。请手动发送报价 PDF。', ta: 'அனுப்பப்பட்டதாகக் குறிக்கப்பட்டது, ஆனால் வாடிக்கையாளருக்கான செய்தி செல்லவில்லை. மேற்கோள் PDF ஐக் கைமுறையாக அனுப்பவும்.' },
   noDocNo: { en: 'No document number', ms: 'Tiada nombor dokumen', zh: '无文档编号', ta: 'ஆவண எண் இல்லை' },
   stale: { en: 'Cost is stale', ms: 'Kos sudah lapuk', zh: '成本已过时', ta: 'செலவு பழையது' },
   total: { en: 'Total', ms: 'Jumlah', zh: '合计', ta: 'மொத்தம்' },
@@ -62,7 +60,7 @@ const S = {
   decision: { en: 'Decision', ms: 'Keputusan', zh: '决定', ta: 'முடிவு' },
   linkWaiting: { en: 'The customer answers on the link we sent, and their answer is recorded here by itself. There is nothing to record by hand.', ms: 'Pelanggan menjawab melalui pautan yang kami hantar, dan jawapan mereka direkodkan di sini secara automatik. Tiada apa perlu direkod secara manual.', zh: '客户在我们发出的链接上作答，答复会自动记录在这里，无需手动记录。', ta: 'நாங்கள் அனுப்பிய இணைப்பில் வாடிக்கையாளர் பதிலளிக்கிறார்; அவர் பதில் இங்கே தானாகப் பதிவாகும். கையால் பதிவு செய்ய எதுவும் இல்லை.' },
   linkSent: { en: 'Link sent', ms: 'Pautan dihantar', zh: '链接已发出', ta: 'இணைப்பு அனுப்பப்பட்டது' }, linkOpened: { en: 'opened by the customer', ms: 'dibuka oleh pelanggan', zh: '客户已打开', ta: 'வாடிக்கையாளர் திறந்தார்' }, linkNotOpened: { en: 'not opened yet', ms: 'belum dibuka', zh: '尚未打开', ta: 'இன்னும் திறக்கப்படவில்லை' }, linkEnds: { en: 'Works until', ms: 'Sah sehingga', zh: '有效期至', ta: 'செல்லுபடியாகும் வரை' },
-  ownerDecides: { en: 'Only the owner can decide on this quote. Switch the simulated role to owner to try it.', ms: 'Hanya pemilik boleh membuat keputusan mengenai sebut harga ini. Tukar peranan simulasi kepada pemilik untuk mencubanya.', zh: '只有所有者可以对此报价作决定。将模拟角色切换为所有者即可试用。', ta: 'இந்த மேற்கோளில் உரிமையாளர் மட்டுமே முடிவு செய்ய முடியும். முயற்சிக்க, உருவகப்படுத்தப்பட்ட பங்கை உரிமையாளராக மாற்றவும்.' },
+  ownerDecides: { en: 'Only the owner can decide on this quote.', ms: 'Hanya pemilik boleh membuat keputusan mengenai sebut harga ini.', zh: '只有所有者可以对此报价作决定。', ta: 'இந்த மேற்கோளில் உரிமையாளர் மட்டுமே முடிவு செய்ய முடியும்.' },
   reason: { en: 'Reason (optional, saved to the activity log)', ms: 'Sebab (pilihan, disimpan dalam log audit)', zh: '原因（可选，将保存到审计日志）', ta: 'காரணம் (விருப்பம், தணிக்கைப் பதிவில் சேமிக்கப்படும்)' },
   working: { en: 'Working...', ms: 'Memproses...', zh: '处理中...', ta: 'செயல்படுகிறது...' },
   prov: { en: 'Cost provenance', ms: 'Asal usul kos', zh: '成本来源', ta: 'செலவு மூலம்' },
@@ -152,6 +150,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
   const f = useFetch<Field[]>('/fields')
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
+  const [sending, setSending] = useState(false)
   const [busy, setBusy] = useState('')  // the status being moved to, shown on that button while it runs
   const toast = useToast()
   const d = s.data
@@ -167,14 +166,13 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
   useEffect(() => { if (docNo && document.activeElement === document.getElementById('main')) focusTop() }, [docNo])
   const move = async (to: string) => {
     if (busy) return
+    if (to === 'sent') return setSending(true)  // how it goes out is a choice: the send box also takes "I sent it myself"
     setBusy(to); setErr('')
     try {
-      const r = await api<{ delivery?: string }>('POST', `/documents/${id}/transition`, { to, reason: reason.trim() || undefined })
+      await api('POST', `/documents/${id}/transition`, { to, reason: reason.trim() || undefined })
       setReason(''); s.reload(); focusTop()
       const st = stageLabel(to), moved = t({ en: `${docNo} moved to ${st}.`, ms: `${docNo} dipindahkan ke ${st}.`, zh: `${docNo} 已转为${st}。`, ta: `${docNo} ${st} நிலைக்கு மாற்றப்பட்டது.` })
-      if (r.delivery === 'not_sent') toast.warn(`${moved} ${t(S.noDelivery)}`)
-      else toast(moved)
-      if (r.delivery === 'failed') setErr(t(S.failed))
+      toast(moved)
     } catch (e) { setErr(msg(e)); if (e instanceof ApiError && e.status === 409) s.reload() } finally { setBusy('') }  // 409: the document changed under us, show its real state
   }
   const save = async (path: string, name: string) => {
@@ -182,28 +180,9 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
     try { await download(path, name); toast(t({ en: `${name} downloaded.`, ms: `${name} dimuat turun.`, zh: `已下载 ${name}。`, ta: `${name} பதிவிறக்கப்பட்டது.` })) } catch (e) { setErr(msg(e)) }
   }
   const lineOf = (lineId?: string) => d?.lines.find(l => l.id === lineId)
-  return (
-    <>
-      {!d && <PageHeader crumbs={[{ href: '#/tracker', label: tx('nav.tracker') }]} />}
-      <Async s={s} empty={false} rows={5}>
-        {d && (
-          <>
-            <PageHeader crumbs={[{ href: '#/tracker', label: tx('nav.tracker') }, { label: d.doc.doc_no ?? t(S.noDocNo) }]} title={d.doc.doc_no ?? t(S.noDocNo)} status={<Status v={d.doc.status} />}
-              meta={<>
-                <span>{d.doc.direction === 'in' ? t({ en: `Supplier quote from ${d.doc.party.name}`, ms: `Sebut harga pembekal daripada ${d.doc.party.name}`, zh: `来自 ${d.doc.party.name} 的供应商报价`, ta: `${d.doc.party.name} இடமிருந்து சப்ளையர் மேற்கோள்` }) : t({ en: `Customer quote for ${d.doc.party.name}`, ms: `Sebut harga pelanggan untuk ${d.doc.party.name}`, zh: `给 ${d.doc.party.name} 的客户报价`, ta: `${d.doc.party.name} க்கான வாடிக்கையாளர் மேற்கோள்` })}</span>
-                {costs && d.doc.flags.cost_is_stale && <span className="badge badge-warn">{t(S.stale)}</span>}
-                <span className="text-muted">{t(S.total)} {rm(d.doc.total)}</span>
-              </>}
-              actions={d.doc.direction === 'out' && !MOCK && <>
-                {can('export_documents') && costs && ['accepted', 'sent', 'read', 'job_created'].includes(d.doc.status) && <>
-                  <button type="button" className="btn" onClick={() => save(`/export/bom.xlsx?quote_id=${id}`, `bom-${d.doc.doc_no}.xlsx`)}>{t(S.bom)}</button>
-                  <button type="button" className="btn" onClick={() => save(`/export/po.csv?quote_id=${id}`, `po-${d.doc.doc_no}.csv`)}>{t(S.po)}</button>
-                </>}
-              </>} />
-
-            <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:order-1">
-            {d.doc.direction === 'out' && <QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} />}
+  const out = d?.doc.direction === 'out'
+  const main = d && (
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:col-start-1">
             {d.doc.direction === 'out' && d.doc.status === 'draft' && can('manage_contacts') && !MOCK && <DiscountPanel key={`dsc-${id}`} id={id} owner={owner} onChanged={s.reload} />}
             {d.doc.direction === 'out' && d.doc.status === 'draft' && owner && !MOCK && <PriceHints key={`ph-${id}`} id={id} onApplied={s.reload} />}
             {d.doc.direction === 'out' && !MOCK && <QuoteCurrency key={`fx-${id}`} id={id} editable={owner && d.doc.status === 'draft'} currency={d.doc.fx_currency ?? ''} rate={d.doc.fx_rate ?? ''} onSaved={s.reload} />}
@@ -230,8 +209,10 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
             )}
             <Messages list={d.messages} />
             </div>
-
-            <aside className="grid gap-6 lg:order-2">
+  )
+  // Straight after the document on a phone, so Approve is not at the end of a long page; a column of its own on a wide screen.
+  const side = d && (
+            <aside className="grid gap-6 lg:col-start-2 lg:row-start-1 lg:row-span-2">
             <section className="card" aria-labelledby="actions">
               <h2 id="actions" className="text-md font-semibold">{t(S.decision)}</h2>
               {waitingOnLink && link && <div className="mt-2 grid gap-1 text-sm"><p>{t(S.linkWaiting)}</p>
@@ -304,6 +285,29 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
             )}
             {!costs && <p className="text-sm text-muted">{t(S.noCosts)}</p>}
             </aside>
+  )
+  return (
+    <>
+      {!d && <PageHeader crumbs={[{ href: '#/tracker', label: tx('nav.tracker') }]} />}
+      <Async s={s} empty={false} rows={5}>
+        {d && (
+          <>
+            <PageHeader crumbs={[{ href: '#/tracker', label: tx('nav.tracker') }, { label: d.doc.doc_no ?? t(S.noDocNo) }]} title={d.doc.doc_no ?? t(S.noDocNo)} status={<Status v={d.doc.status} />}
+              meta={<>
+                <span>{d.doc.direction === 'in' ? t({ en: `Supplier quote from ${d.doc.party.name}`, ms: `Sebut harga pembekal daripada ${d.doc.party.name}`, zh: `来自 ${d.doc.party.name} 的供应商报价`, ta: `${d.doc.party.name} இடமிருந்து சப்ளையர் மேற்கோள்` }) : t({ en: `Customer quote for ${d.doc.party.name}`, ms: `Sebut harga pelanggan untuk ${d.doc.party.name}`, zh: `给 ${d.doc.party.name} 的客户报价`, ta: `${d.doc.party.name} க்கான வாடிக்கையாளர் மேற்கோள்` })}</span>
+                {costs && d.doc.flags.cost_is_stale && <span className="badge badge-warn">{t(S.stale)}</span>}
+                <span className="text-muted">{t(S.total)} {rm(d.doc.total)}</span>
+              </>}
+              actions={d.doc.direction === 'out' && !MOCK && <>
+                {can('export_documents') && costs && ['accepted', 'sent', 'read', 'job_created'].includes(d.doc.status) && <>
+                  <button type="button" className="btn" onClick={() => save(`/export/bom.xlsx?quote_id=${id}`, `bom-${d.doc.doc_no}.xlsx`)}>{t(S.bom)}</button>
+                  <button type="button" className="btn" onClick={() => save(`/export/po.csv?quote_id=${id}`, `po-${d.doc.doc_no}.csv`)}>{t(S.po)}</button>
+                </>}
+              </>} />
+
+            <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] lg:items-start">
+            {out && <div className="min-w-0"><QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} send={sending} setSend={setSending} /></div>}
+            {out ? <>{side}{main}</> : <>{main}{side}</>}
             </div>
           </>
         )}

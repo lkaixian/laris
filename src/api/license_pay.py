@@ -1,4 +1,5 @@
-"""Buy a licence with Stripe Checkout. The owner picks a plan, gets a Stripe pay page; when Stripe's signed webhook says it was paid,
+"""PAUSED (STRIPE_ENABLED=1 brings it back): plans are paid through Billplz, src/api/billing.py. The webhook still issues a licence for a page already opened.
+Buy a licence with Stripe Checkout. The owner picks a plan, gets a Stripe pay page; when Stripe's signed webhook says it was paid,
 the server signs the licence, stores it as the offer on the request and emails it (same path as the web issuer page: docs/licensing.md).
 Needs env STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_<PLAN> (a Stripe Price id per plan) and LICENSE_PRIVATE_KEY (PEM).
 The price lives in Stripe, never here: the plan and seats come from our own request row, not from the webhook body."""
@@ -13,14 +14,14 @@ from uuid import UUID, uuid4
 import httpx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .. import db, license as lic, mailer
 from ..errors import ApiError
-from .deps import Ctx, audit, reply, require_owner, throttle, write_ctx
+from .deps import Depends, Ctx, audit, reply, require_owner, throttle, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter()
@@ -49,11 +50,11 @@ class Checkout(BaseModel, extra="forbid"):
     plan: str = Field(pattern="^(" + "|".join(lic.PLANS) + ")$")
 
 
-@r.post("/api/license/checkout")  # under /api/license: allowed while unlicensed (lic.ALLOWED)
+@r.post("/api/license/checkout/stripe")  # paused: src/api/billing.py took over. under /api/license: allowed while unlicensed (lic.ALLOWED)
 def checkout(body: Checkout, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     price = price_id(body.plan)
-    if not enabled() or not price or not mailer.base_url():
+    if os.environ.get("STRIPE_ENABLED") != "1" or not enabled() or not price or not mailer.base_url():
         raise ApiError(409, "payment_off", "Online payment is not set up. Use Request a licence instead.")
     u = ctx.conn.execute("select lower(email) e from users where id=%s and email_verified_at is not null", (ctx.user_id,)).fetchone()
     if not u or not u["e"]:

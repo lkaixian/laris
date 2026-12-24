@@ -264,3 +264,10 @@ def test_last_seen_is_throttled_and_sessions_are_capped_and_purged(env):
     assert n == auth.MAX_SESSIONS
     assert e.c.get("/api/me", headers=bearer(a)).status_code == 401
     assert e.sql("select count(*) n from sessions where token_sha256='old'")[0]["n"] == 0
+
+
+def test_the_language_is_kept_with_the_person(env):
+    assert env.c.get("/api/me", headers=env.S).json()["language"] is None
+    assert env.c.put("/api/me/language", json={"language": "zh"}, headers=env.S).json() == {"language": "zh"}
+    assert env.c.get("/api/me", headers=env.S).json()["language"] == "zh" and env.c.get("/api/me", headers=env.O).json()["language"] is None
+    assert env.c.put("/api/me/language", json={"language": "xx"}, headers=env.S).status_code == 422

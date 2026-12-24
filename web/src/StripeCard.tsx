@@ -5,8 +5,9 @@ import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
+// Shown only when the server has STRIPE_ENABLED=1; Billplz (BillplzCard.tsx) is the normal way.
 // Settings > Channels: the business's OWN Stripe account for customer deposits (src/api/deposits.py). LARIS keeps the keys encrypted and never the money.
-interface Stripe { configured: boolean; mode?: 'test' | 'live'; webhook_path?: string; webhook_secret_set?: boolean }
+interface Stripe { configured: boolean; paused?: boolean; mode?: 'test' | 'live'; webhook_path?: string; webhook_secret_set?: boolean }
 const S = {
   h: { en: 'Customer deposits (Stripe)', ms: 'Deposit pelanggan (Stripe)', zh: '客户订金（Stripe）', ta: 'வாடிக்கையாளர் முன்பணம் (Stripe)' },
   lead: { en: 'When a customer accepts your quote, LARIS sends the proforma and a Stripe pay link for the deposit on Telegram, and records the payment when Stripe confirms it. The money goes straight to your own Stripe account; LARIS never holds it.', ms: 'Apabila pelanggan menerima sebut harga anda, LARIS menghantar proforma dan pautan bayaran Stripe untuk deposit melalui Telegram, dan merekod bayaran apabila Stripe mengesahkannya. Wang terus masuk ke akaun Stripe anda sendiri; LARIS tidak memegangnya.', zh: '客户接受报价后，LARIS 会通过 Telegram 发送形式发票和订金的 Stripe 付款链接，并在 Stripe 确认后记录付款。款项直接进入您自己的 Stripe 账户，LARIS 不经手资金。' },
@@ -35,6 +36,7 @@ export function StripeCard() {
   const d = s.data
   const save = () => a.run(async () => { await api('PUT', '/settings/stripe', { secret_key: key.trim(), ...(wh.trim() ? { webhook_secret: wh.trim() } : {}) }); setKey(''); setWh(''); s.reload(); toast(t(S.saved)) })
   const disconnect = () => a.run(async () => { await api('DELETE', '/settings/stripe'); setConfirmOff(false); s.reload(); toast(t(S.gone)) })
+  if (!d || d.paused) return null
   return (
     <section className="card mt-8 max-w-xl" aria-labelledby="stripe-h" data-guide="stripe-card">
       <h2 id="stripe-h" className="text-md font-semibold">{t(S.h)}</h2>

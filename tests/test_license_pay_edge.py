@@ -149,7 +149,7 @@ def _raise(exc):
 def test_stripe_unreachable_gives_502_and_leaves_no_orphan_request(pay, monkeypatch, exc):
     e = pay
     monkeypatch.setattr(lp.httpx, "post", _raise(exc))
-    r = e.c.post("/api/license/checkout", json={"plan": "standard"}, headers=e.O)
+    r = e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O)
     assert r.status_code == 502 and r.json()["error"]["code"] == "payment_unavailable"
     assert e.sql("select count(*) n from license_requests")[0]["n"] == 0  # the half-made request rolled back with the failed call
 
@@ -159,7 +159,7 @@ def test_stripe_unreachable_gives_502_and_leaves_no_orphan_request(pay, monkeypa
 def test_stripe_bad_answers_give_502(pay, monkeypatch, resp):
     e = pay
     monkeypatch.setattr(lp.httpx, "post", lambda url, **kw: (setattr(resp, "_request", httpx.Request("POST", url)), resp)[1])
-    r = e.c.post("/api/license/checkout", json={"plan": "standard"}, headers=e.O)
+    r = e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O)
     assert r.status_code == 502 and "bad key" not in r.text and "oops" not in r.text  # nothing Stripe said is echoed to the browser
     assert e.sql("select count(*) n from license_requests")[0]["n"] == 0
 
@@ -281,9 +281,9 @@ def test_unicode_and_long_org_names_still_sign(pay):
 def test_checkout_validates_the_plan_and_is_rate_limited(pay):
     e = pay
     for plan in ("", "gold", "STANDARD", "standard ", None, 5):
-        assert e.c.post("/api/license/checkout", json={"plan": plan}, headers=e.O).status_code == 422, plan
-    assert e.c.post("/api/license/checkout", json={"plan": "standard", "seats": 999}, headers=e.O).status_code == 422  # seats are not the client's to choose
-    codes = [e.c.post("/api/license/checkout", json={"plan": "standard"}, headers=e.O).status_code for _ in range(7)]
+        assert e.c.post("/api/license/checkout/stripe", json={"plan": plan}, headers=e.O).status_code == 422, plan
+    assert e.c.post("/api/license/checkout/stripe", json={"plan": "standard", "seats": 999}, headers=e.O).status_code == 422  # seats are not the client's to choose
+    codes = [e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O).status_code for _ in range(7)]
     assert codes[:5] == [200] * 5 and set(codes[5:]) == {429}
 
 
@@ -291,5 +291,5 @@ def test_checkout_validates_the_plan_and_is_rate_limited(pay):
 def test_checkout_is_off_when_any_setting_is_missing(pay, monkeypatch, k):
     e = pay
     monkeypatch.delenv(k)
-    r = e.c.post("/api/license/checkout", json={"plan": "standard"}, headers=e.O)
+    r = e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O)
     assert r.status_code == 409 and r.json()["error"]["code"] == "payment_off"

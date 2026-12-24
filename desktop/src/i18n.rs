@@ -51,6 +51,25 @@ pub fn set_code(c: &str) {
     set_malay(c == "ms");
 }
 
+static CHOSEN: AtomicBool = AtomicBool::new(false);
+
+/// The person picked a language here. The next look of the app sends it to their account (`take_chosen`), where the website and the phone read it.
+pub fn choose(c: &str) {
+    set_code(c);
+    CHOSEN.store(true, Ordering::Relaxed);
+}
+
+pub fn take_chosen() -> bool {
+    CHOSEN.swap(false, Ordering::Relaxed)
+}
+
+/// The language kept with the account, unless one was just picked here. Tamil is not on the desktop: the present one stays.
+pub fn from_account(c: Option<&str>) {
+    if let Some((c, _)) = LANGUAGES.iter().find(|l| Some(l.0) == c).filter(|_| !CHOSEN.load(Ordering::Relaxed)) {
+        set_code(c);
+    }
+}
+
 fn chinese(en: &'static str) -> Option<&'static str> {
     static TABLE: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> = std::sync::OnceLock::new();
     TABLE
@@ -95,7 +114,7 @@ pub fn hint(id: &str) -> Option<&'static str> {
         "price-rules" => ("Quantity, rush and customer discounts.", "Diskaun kuantiti, segera dan pelanggan."),
         "permits" => ("Licences and permits with their expiry dates.", "Lesen dan permit serta tarikh tamat."),
         "duitnow" => ("Let customers pay by QR.", "Pelanggan bayar dengan QR."),
-        "stripe" => ("Take card payments online.", "Terima bayaran kad dalam talian."),
+        "billplz" => ("Take deposits online, into your own account.", "Terima deposit dalam talian, terus ke akaun anda."),
         "reminders" => ("When unpaid bills are chased.", "Bila bil tertunggak diingatkan."),
         "einvoice-settings" => ("Set up LHDN e-invoicing.", "Sediakan e-invois LHDN."),
         "einvoices" => ("E-invoices sent and their result.", "E-invois dihantar dan keputusannya."),
@@ -350,7 +369,9 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("role", "Role", "Peranan"),
     ("role_id", "Role", "Peranan"),
     ("role_name", "Role", "Peranan"),
-    ("secret_key", "Secret key", "Kunci rahsia"),
+    ("api_key", "API secret key", "Kunci rahsia API"),
+    ("x_signature", "X Signature key", "Kunci X Signature"),
+    ("sandbox", "These are sandbox (test) keys", "Ini kunci sandbox (ujian)"),
     ("send", "Send to the customer now", "Hantar kepada pelanggan sekarang"),
     ("sizes", "Sizes", "Saiz"),
     ("sku", "SKU", "SKU"),

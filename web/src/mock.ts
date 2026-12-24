@@ -275,7 +275,7 @@ const lic = { status: flag === 'expiring' ? 'expiring' : flag === 'expired' ? 'e
 if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(-9), days_left: 9 })
 if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(3), days_left: -3 })
 const licBlocked = () => !!flag && !['active', 'expiring'].includes(lic.status)
-const PLANS = [{ key: 'starter', name: 'Starter', seats: 3, price: 'Contact us' }, { key: 'standard', name: 'Standard', seats: 10, price: 'Contact us' }, { key: 'pro', name: 'Pro', seats: 25, price: 'Contact us' }]
+const PLANS = [{ key: 'starter', name: 'Starter', seats: 3, price: 'RM 59 / month' }, { key: 'standard', name: 'Standard', seats: 10, price: 'RM 189 / month' }, { key: 'pro', name: 'Pro', seats: 25, price: 'RM 499 / month' }]
 const NEUTRAL = 'If this email can be used, we sent a 6-digit code'
 const devCode = () => (flag === 'nodev' ? {} : { dev_code: '123456' })
 function mockPublic(method: string, p: string, body: any): unknown {
@@ -296,6 +296,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
   return undefined
 }
 function mockLicense(method: string, p: string, owner: boolean, body: any): unknown {
+  if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, subscription: null, bills: [] }  // demo: no payments
   if (method === 'GET' && p === '/license/plans') return { plans: PLANS }
   if (method === 'GET' && p === '/license') {
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: licBlocked(), clock: flag ? { source: 'system', trusted_at: null, rollback: flag === 'expired' } : null }
@@ -457,11 +458,11 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     perm('manage_contacts')
     down(body.text)
     const qty = Number((String(body.text).match(/\d+/) ?? [])[0])
-    if (!qty) throw new ApiError(422, 'no_items', 'could not find any items in the enquiry')
+    if (!qty) throw new ApiError(422, 'no_items', 'LARIS could not find an item and a quantity in that text. Add them, for example: 3 acrylic signs, 60 x 30 cm.')
     const n = Object.values(docs).filter(d => d.doc.direction === 'out').length + 1
     const id = `out-${n}`
     docs[id] = {
-      doc: D(id, 'out', `SAMPLE-QT-${String(n).padStart(4, '0')}`, cust, 'draft', qty * 60, null),
+      doc: D(id, 'out', `SAMPLE-QT-${String(n).padStart(4, '0')}`, body.customer || cust, 'draft', qty * 60, null),
       lines: [L(`o${n}l1`, 1, 'SAMPLE acrylic signboard 60x30', qty, 'pcs', 60, { item_key: 'signboard_60x30', attrs: { finishing: 'gloss' } })],
       messages: [],
     }
@@ -574,7 +575,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     const stale = owner && Object.values(docs).some(d => d.doc.flags.cost_is_stale)
     return { reply: stale ? 'SAMPLE answer (mock mode): 1 sent quote is hurt by a cost rise, RM400.00 of margin.' : 'SAMPLE answer (mock mode): nothing needs attention.',
-      intent: 'attention', items: [{ label: 'Stale costs', href: '#/alerts' }], source: 'keywords', suggestions: [] }
+      intent: 'attention', items: [{ label: 'Cost changes', href: '#/alerts' }], source: 'keywords', suggestions: [] }
   }
   if (p === '/search') {
     const term = (new URLSearchParams(q).get('q') ?? '').toLowerCase()
@@ -692,7 +693,8 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     if (Q.get('helper') === 'off') throw new ApiError(409, 'helper_not_configured', 'helper bot not configured')
     return { url: 'https://t.me/laris_helper_bot?start=7Hk2mQ9xPz', code: '7Hk2mQ9xPz', expires_at: new Date(Date.now() + 15 * 60_000).toISOString() }
   }
-  if (p === '/settings/stripe') { need(); return { configured: false } }  // demo: not connected
+  if (p === '/settings/billplz') { need(); return { configured: false } }  // demo: not connected
+  if (p === '/settings/stripe') { need(); return { configured: false, paused: true } }  // demo: not connected
   if (p === '/settings/channels') {
     need()
     if (method === 'POST') {

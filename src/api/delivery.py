@@ -11,7 +11,7 @@ import struct
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, clock, db, doc_layout, duitnow, mailer, pipeline, quote_doc
@@ -19,7 +19,7 @@ from ..errors import ApiError
 from . import finance
 from .accept import TOKEN, _err, _gone, _name, _slow
 from .chain import _delivery, _issue, _job, _net, _order_model, _total, money, stage
-from .deps import JR, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .deps import Depends, JR, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .routes import MAGIC
 
 r = APIRouter(prefix="/api")

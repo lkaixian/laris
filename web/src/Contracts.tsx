@@ -52,7 +52,6 @@ const C = {
   saveDraft: { en: 'Save draft', ms: 'Simpan draf', zh: '保存草稿', ta: 'வரைவைச் சேமி' }, submit: { en: 'Save and submit for approval', ms: 'Simpan dan hantar untuk kelulusan', zh: '保存并提交审批', ta: 'சேமித்து ஒப்புதலுக்கு அனுப்பு' },
   est: { en: 'Estimated value', ms: 'Anggaran nilai', zh: '预估金额', ta: 'மதிப்பீட்டு மதிப்பு' },
   dateErr: { en: 'The end date must be after the start date.', ms: 'Tarikh tamat mesti selepas tarikh mula.', zh: '结束日期必须晚于开始日期。', ta: 'முடிவு தேதி தொடக்கத் தேதிக்குப் பிறகு இருக்க வேண்டும்.' },
-  attach: { en: 'Signed document: attach later (Roadmap)', ms: 'Dokumen bertandatangan: lampir kemudian (Pelan hala tuju)', zh: '签署文件：稍后附上（路线图）', ta: 'கையொப்பமிட்ட ஆவணம்: பின்னர் இணை (திட்டம்)' },
   submitApproval: { en: 'Submit for approval', ms: 'Hantar untuk kelulusan', zh: '提交审批', ta: 'ஒப்புதலுக்கு அனுப்பு' },
   approveC: { en: 'Approve contract', ms: 'Lulus kontrak', zh: '批准合同', ta: 'ஒப்பந்தத்தை அங்கீகரி' },
   sendBack: { en: 'Send back to draft', ms: 'Hantar semula ke draf', zh: '退回草稿', ta: 'வரைவுக்குத் திருப்பு' },
@@ -60,7 +59,7 @@ const C = {
   startRenewal: { en: 'Start renewal', ms: 'Mulakan pembaharuan', zh: '开始续约', ta: 'புதுப்பிப்பைத் தொடங்கு' },
   markRenewed: { en: 'Mark renewed', ms: 'Tandakan diperbaharui', zh: '标记已续约', ta: 'புதுப்பிக்கப்பட்டது' },
   letExpire: { en: 'Let it expire', ms: 'Biarkan tamat', zh: '任其到期', ta: 'காலாவதியாக விடு' },
-  ack: { en: 'Supplier acknowledged (simulated)', ms: 'Pembekal mengakui (simulasi)', zh: '供应商已确认（模拟）', ta: 'சப்ளையர் ஒப்புக்கொண்டார் (போலி)' },
+  ack: { en: 'Supplier agreed (noted by you)', ms: 'Pembekal bersetuju (dicatat oleh anda)', zh: '供应商已同意（由您记录）', ta: 'சப்ளையர் ஒப்புக்கொண்டார் (நீங்கள் குறித்தது)' },
   reasonNeeded: { en: 'Reason (required)', ms: 'Sebab (diperlukan)', zh: '原因（必填）', ta: 'காரணம் (அவசியம்)' },
   pack: { en: 'Renewal pack', ms: 'Pek pembaharuan', zh: '续约包', ta: 'புதுப்பிப்புத் தொகுப்பு' },
   packHint: { en: 'Current performance, live market prices and three options. Nothing renews or is sent for you.', ms: 'Prestasi semasa, harga pasaran terkini dan tiga pilihan. Tiada apa diperbaharui atau dihantar bagi pihak anda.', zh: '当前表现、实时市场价和三个选项。不会自动续约或发送。', ta: 'தற்போதைய செயல்திறன், சந்தை விலைகள், மூன்று தேர்வுகள். எதுவும் தானாக புதுப்பிக்கப்படாது அல்லது அனுப்பப்படாது.' },
@@ -288,7 +287,6 @@ export function ContractWizard({ onClose, preset }: { onClose: () => void; prese
         <div className="grid grid-cols-2 gap-3">{lbl(C.minV, inp('min', { inputMode: 'decimal' }))}{lbl(C.maxV, inp('max', { inputMode: 'decimal' }))}</div>
         <div className="grid grid-cols-2 gap-3">{lbl(C.pay, inp('pay', { inputMode: 'numeric' }))}{lbl(C.sla, inp('sla', { inputMode: 'numeric' }))}</div>
         {lbl(C.notes, <textarea className="input mt-1 w-full" rows={3} maxLength={2000} value={f.notes} onChange={e => set('notes', e.target.value)} />)}
-        <p className="mt-2 text-xs text-muted">{t(C.attach)}</p>
       </>}
       {step === 3 && <dl className="grid grid-cols-2 gap-2 text-sm">
         <div><dt className="text-muted">{t(C.name)}</dt><dd>{f.name}</dd></div><div><dt className="text-muted">{t(C.supplier)}</dt><dd>{suppliers.data?.find(s => s.id === f.supplier_id)?.name.replace(/^SAMPLE /, '')}</dd></div>

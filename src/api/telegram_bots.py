@@ -13,15 +13,15 @@ from uuid import UUID
 
 import httpx
 import psycopg
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, BeforeValidator, Field
 
-from .. import tgbots
+from .. import probe, tgbots
 from ..channels import telegram
 from ..errors import ApiError
 from . import channel_settings, webhooks
-from .deps import Ctx, audit, read_ctx, reply, require_owner, svc, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")
@@ -174,7 +174,7 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
             telegram.delete_webhook(tgbots.decrypt(old["token_enc"]), client=http)
         except Exception as e:
             log.warning("telegram deleteWebhook failed: %s", type(e).__name__)
-    _LIVE.pop(ctx.tenant_id, None)
+    _LIVE.pop(ctx.tenant_id, None); probe.forget(ctx.tenant_id, "telegram")
     audit(ctx, "tenants", ctx.tenant_id, "telegram bot connected", None, {"bot": me.get("username")})
     return me
 
@@ -195,7 +195,7 @@ def disconnect(request: Request, ctx: Ctx = Depends(write_ctx)):
             telegram.delete_webhook(tgbots.decrypt(old["token_enc"]), client=_http(request))
         except Exception as e:
             log.warning("telegram deleteWebhook failed: %s", type(e).__name__)
-        _LIVE.pop(ctx.tenant_id, None)
+        _LIVE.pop(ctx.tenant_id, None); probe.forget(ctx.tenant_id, "telegram")
         audit(ctx, "tenants", ctx.tenant_id, "telegram bot disconnected", {"bot": old["username"]}, None)
     return reply(ctx, _bot_view(ctx, request))
 

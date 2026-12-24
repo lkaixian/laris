@@ -92,7 +92,7 @@ export function AssistantChat({ compact, onNavigate }: { compact?: boolean; onNa
           <p key={i} className="ask-turn self-start rounded-ui border border-soft px-3 py-2 text-sm font-semibold"><Icon name="check" className="mr-1 inline size-4" />{t.text}</p>
         ) : (
           <div key={i} className="ask-turn self-start rounded-ui border border-soft px-3 py-2 text-sm">
-            <p className="flex items-start gap-2"><img src="./brand/laris-bot.png" alt="" className="ask-avatar" /><span><span className="sr-only">{tx('as.bot')}</span><Typed text={t.a.reply} live={i === turns.length - 1} /></span></p>
+            <p className="flex items-start gap-2"><img src="./brand/laris-bot.webp" alt="" className="ask-avatar" /><span><span className="sr-only">{tx('as.bot')}</span><Typed text={t.a.reply} live={i === turns.length - 1} /></span></p>
             {t.a.items.length > 0 && <ul className="mt-2 grid gap-1">{t.a.items.map((it, j) => <li key={j}><a className="link inline-flex min-h-11 items-center" href={it.href} onClick={onNavigate}>{it.label}</a></li>)}</ul>}
             {!!t.a.actions?.length && (
               <ul className="mt-2 grid gap-2" aria-label={tx('as.proposed')}>
@@ -166,7 +166,7 @@ export function AssistantWidget({ hidden, name, uid }: { hidden?: boolean; name?
       <section ref={panel} role="dialog" aria-modal="false" aria-labelledby="ask-w-h" data-open={open}
         className="ask-panel fixed inset-x-2 bottom-[7.5rem] z-40 flex max-h-[70vh] flex-col gap-2 glass-lite p-3 shadow-lg sm:inset-x-auto sm:right-4 sm:w-[24rem]">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="ask-w-h" className="flex items-center gap-2 text-md font-semibold"><img src="./brand/laris-bot.png" alt="" className="ask-avatar" />{tx('as.title')}</h2>
+          <h2 id="ask-w-h" className="flex items-center gap-2 text-md font-semibold"><img src="./brand/laris-bot.webp" alt="" className="ask-avatar" />{tx('as.title')}</h2>
           <button type="button" className="btn" onClick={() => { setOpen(false); btn.current?.focus() }}>{tx('as.close')}<span className="sr-only">{tx('as.theAssistant')}</span></button>
         </div>
         {warm && <AssistantChat compact onNavigate={() => setOpen(false)} />}

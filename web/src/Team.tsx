@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { TwoFactor, GoogleLink } from './TwoFactor'
+import { TwoFactor, GoogleLink, Passkeys } from './TwoFactor'
 import type { ReactNode } from 'react'
 import { api, ApiError, getAccount, MOCK } from './api'
 import { ActionError, Async, EmptyState, PageHeader, msg, useAction, useFetch } from './ui'
@@ -305,6 +305,8 @@ const MIN_PASSWORD = 10 // server rule (docs/api-contract.md, POST /api/me/passw
 // "Chrome on Windows" from a User-Agent string. No library: order matters (Edge and Opera also say Chrome).
 export function deviceLabel(ua: string | null): string {
   const u = ua ?? ''
+  if (u.startsWith('laris-desktop/')) return t({ en: 'LARIS desktop app', ms: 'Aplikasi desktop LARIS', zh: 'LARIS 桌面应用', ta: 'LARIS டெஸ்க்டாப் செயலி' })
+  if (u.startsWith('LARIS-Android')) return `LARIS (${/\(([^,)]+)/.exec(u)?.[1] ?? 'Android'})`
   const browser = /Edg(e|A|iOS)?\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /Firefox\/|FxiOS/.test(u) ? 'Firefox'
     : /Chrome\/|CriOS/.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : ''
   const os = /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad|iPod/.test(u) ? 'iOS' : /Mac OS X|Macintosh/.test(u) ? 'macOS'
@@ -419,7 +421,7 @@ export function AccountView({ name, role, linked, onChange }: { name: string; ro
         </div>
       </section>
       {(MOCK || getAccount()) && <Sessions />}
-      {getAccount() && <><GoogleLink /><TwoFactor /></>}
+      {getAccount() && <><Passkeys /><TwoFactor /><GoogleLink /></>}
     </>
   )
 }

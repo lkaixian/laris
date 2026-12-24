@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, can } from './api'
-import { Async, PageHeader, msg, rm, useFetch } from './ui'
+import { Async, PageHeader, msg, rm, useFetch, EmptyState, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { Scan } from './Scan'
 import { t, useLang } from './i18n'
@@ -9,7 +9,11 @@ import type { Text } from './i18n'
 // Stock items, reorder points and the owner's approval of a reorder (src/api/stock.py). Supplier prices only come back to people who may see costs.
 const S = {
   title: { en: 'Stock', ms: 'Stok', zh: '库存', ta: 'இருப்பு' },
-  add: { en: 'Add item', ms: 'Tambah item', zh: '添加物品', ta: 'பொருள் சேர்' }, key: { en: 'Cost-book key', ms: 'Kunci buku kos', zh: '成本簿代码', ta: 'செலவுப் புத்தகக் குறியீடு' },
+  desc: { en: 'What is on the shelf, and what to reorder.', ms: 'Apa yang ada di rak, dan apa yang perlu dipesan semula.', zh: '货架上有什么，以及需要补什么货。', ta: 'அலமாரியில் என்ன உள்ளது, எதை மீண்டும் ஆர்டர் செய்ய வேண்டும்.' },
+  noneHint: { en: 'Add the materials you keep on the shelf. LARIS then counts what each job uses and tells you when to reorder.', ms: 'Tambah bahan yang anda simpan. LARIS kemudian mengira penggunaan setiap kerja dan memberitahu bila perlu memesan semula.', zh: '添加您库存的材料。之后 LARIS 会计算每个工单的用量，并提醒您何时补货。', ta: 'நீங்கள் வைத்திருக்கும் பொருட்களைச் சேர்க்கவும். ஒவ்வொரு வேலையும் பயன்படுத்துவதை LARIS கணக்கிட்டு, எப்போது மீண்டும் ஆர்டர் செய்வது என்று சொல்லும்.' },
+  addHint: { en: 'The item key links it to your supplier prices. Pick one from the list, or type a new one like acrylic_3mm.', ms: 'Kunci item menghubungkannya dengan harga pembekal anda. Pilih daripada senarai, atau taip yang baharu seperti acrylic_3mm.', zh: '代码把它与您的供应商价格关联。从列表中选择，或输入新代码，例如 acrylic_3mm。', ta: 'இந்தக் குறியீடு அதை உங்கள் சப்ளையர் விலைகளுடன் இணைக்கிறது. பட்டியலிலிருந்து தேர்ந்தெடுக்கவும், அல்லது acrylic_3mm போன்று புதியதைத் தட்டச்சு செய்யவும்.' },
+  placeHint: { en: 'A shelf, a room or a second shop, so you know where things are.', ms: 'Rak, bilik atau kedai kedua, supaya anda tahu di mana barang berada.', zh: '货架、房间或第二家店，方便知道东西放在哪里。', ta: 'ஒரு அலமாரி, அறை அல்லது இரண்டாவது கடை; பொருட்கள் எங்கே உள்ளன என்று தெரியும்.' },
+  add: { en: 'Add item', ms: 'Tambah item', zh: '添加物品', ta: 'பொருள் சேர்' }, key: { en: 'Item key', ms: 'Kunci item', zh: '成本簿代码', ta: 'செலவுப் புத்தகக் குறியீடு' },
   name: { en: 'Name', ms: 'Nama', zh: '名称', ta: 'பெயர்' }, uom: { en: 'Unit', ms: 'Unit', zh: '单位', ta: 'அலகு' },
   point: { en: 'Reorder at', ms: 'Pesan semula pada', zh: '补货点', ta: 'மறு ஆர்டர் அளவு' }, rqty: { en: 'Order quantity', ms: 'Kuantiti pesanan', zh: '订货量', ta: 'ஆர்டர் அளவு' },
   onHand: { en: 'On hand', ms: 'Dalam simpanan', zh: '现有', ta: 'கையிருப்பு' },
@@ -62,10 +66,13 @@ export function StockView({ owner }: { owner: boolean }) {
     <label className="grid gap-1 text-sm"><span>{label}</span><input className="input w-40" value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} {...extra} /></label>)
   return (
     <>
-      <PageHeader title={t(S.title)} />
+      <PageHeader title={t(S.title)} description={t(S.desc)} />
       <Scan onCode={c => { setCode(c); if (c && !s.data?.items.some(x => x.barcode === c || x.item_key === c)) setF(v => ({ ...v, barcode: c })) }} />
       {code && s.data && shown.length === 0 && <p role="status" className="mb-4 text-sm">{t(S.unknown)}</p>}
-      <form className="card mb-4 flex flex-wrap items-end gap-2" aria-label={t(S.add)} onSubmit={e => { e.preventDefault(); void go(api('POST', '/stock/items', { ...f, reorder_point: f.reorder_point || null, reorder_qty: f.reorder_qty || null, barcode: f.barcode || null }).then(() => setF(blank))) }}>
+      <Async s={s}>{s.data && (s.data.items.length === 0 ? <EmptyState title={t(S.none)} hint={t(S.noneHint)} /> :
+        <ul className="grid gap-3">{(shown.length ? shown : s.data.items).map(x => <Row key={x.id} x={x} vendors={s.data!.vendors} places={s.data!.locations} today={s.data!.today} owner={owner} go={go} />)}</ul>)}</Async>
+      {s.data && <PageSetup key={String(s.data.items.length === 0)} title={t(S.add)} hint={t(S.addHint)} icon="plus" open={s.data.items.length === 0 || !!f.barcode}>
+      <form className="flex flex-wrap items-end gap-2" aria-label={t(S.add)} onSubmit={e => { e.preventDefault(); void go(api('POST', '/stock/items', { ...f, reorder_point: f.reorder_point || null, reorder_qty: f.reorder_qty || null, barcode: f.barcode || null }).then(() => setF(blank))) }}>
         {field('item_key', t(S.key), { required: true, list: 'stock-keys', pattern: '[a-z][a-z0-9_]*', onChange: e => {
           const k = s.data?.known_keys.find(x => x.item_key === e.target.value)
           setF({ ...f, item_key: e.target.value, ...(k ? { uom: k.uom || f.uom, name: f.name || k.item_key.replace(/_/g, ' ') } : {}) })
@@ -76,13 +83,14 @@ export function StockView({ owner }: { owner: boolean }) {
         {field('barcode', t(S.barcode), { maxLength: 100 })}
         <button type="submit" className="btn">{t(S.add)}</button>
       </form>
-      <form className="mb-4 flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); const form = e.currentTarget; void go(api('POST', '/stock/locations', { name: new FormData(form).get('name') }).then(() => form.reset())) }}>
+      </PageSetup>}
+      <PageSetup title={t(S.newPlace)} hint={t(S.placeHint)}>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); const form = e.currentTarget; void go(api('POST', '/stock/locations', { name: new FormData(form).get('name') }).then(() => form.reset())) }}>
         <label className="grid gap-1 text-sm"><span>{t(S.newPlace)}</span><input className="input w-40" name="name" required maxLength={60} /></label>
         <button type="submit" className="btn">{t(S.save)}</button>
       </form>
+      </PageSetup>
       <Forecast />
-      <Async s={s}>{s.data && (s.data.items.length === 0 ? <p className="text-muted">{t(S.none)}</p> :
-        <ul className="grid gap-3">{(shown.length ? shown : s.data.items).map(x => <Row key={x.id} x={x} vendors={s.data!.vendors} places={s.data!.locations} today={s.data!.today} owner={owner} go={go} />)}</ul>)}</Async>
     </>
   )
 }
@@ -91,7 +99,7 @@ function Forecast() {
   const [open, setOpen] = useState(false)
   const s = useFetch<{ id: string; name: string; uom: string; weekly: string[]; per_week: string; weeks_left: string; lead_days: number | null; suggested_point: string | null }[]>(open ? '/stock/forecast' : null)
   return (
-    <section className="card mb-4 grid gap-2" aria-label={t(S.forecast)}>
+    <section className="card mt-4 grid gap-2" aria-label={t(S.forecast)}>
       <div><button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{t(S.forecast)}</button></div>
       {open && <><p className="text-muted text-sm">{t(S.forecastHow)}</p>
         <Async s={s}>{s.data && (s.data.length === 0 ? <p className="text-muted">{t(S.forecastNone)}</p> : <ul className="grid gap-2 text-sm">{s.data.map(x => <li key={x.id} className="border-t pt-2">

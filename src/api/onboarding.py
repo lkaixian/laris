@@ -1,10 +1,10 @@
 """Guided-tour progress, one row per person (never another user's), so it follows them to another phone."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from .deps import Ctx, read_ctx, reply, write_ctx
+from .deps import Depends, Ctx, read_ctx, reply, write_ctx
 
 r = APIRouter(prefix="/api")
 

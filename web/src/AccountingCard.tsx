@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, download } from './api'
-import { msg, rm, useFetch } from './ui'
+import { msg, rm, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { range } from './revenuePeriods'
 import { t, useLang } from './i18n'
@@ -42,9 +42,7 @@ export function AccountingCard() {
   const showSst = () => api<Sst>('GET', `/accounting/sst?from=${p.from}&to=${p.to}`).then(setSst).catch(e => toast.error(msg(e)))
   const ready = !!p.from && !!p.to && p.from <= p.to
   return (
-    <section className="card mb-4 grid gap-3" aria-labelledby="acc-h">
-      <h2 id="acc-h" className="text-lg font-semibold">{t(S.h)}</h2>
-      <p className="text-sm text-muted">{t(S.hint)}</p>
+    <PageSetup title={t(S.h)} hint={t(S.hint)} icon="upload">
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm"><span>{t(S.from)}</span><input type="date" className="input" value={p.from} onChange={e => setP({ ...p, from: e.target.value })} /></label>
         <label className="grid gap-1 text-sm"><span>{t(S.to)}</span><input type="date" className="input" min={p.from} value={p.to} onChange={e => setP({ ...p, to: e.target.value })} /></label>
@@ -65,6 +63,6 @@ export function AccountingCard() {
         <thead><tr>{[S.month, S.taxable, S.untaxed, S.charged].map(h => <th key={h.en} scope="col" className="p-1 text-left">{t(h)}</th>)}</tr></thead>
         <tbody>{[...sst.months, { ...sst.totals, month: t(S.total) }].map(m => <tr key={m.month}><th scope="row" className="p-1 text-left">{m.month}</th><td className="p-1">{rm(m.taxable)}</td><td className="p-1">{rm(m.not_taxed)}</td><td className="p-1">{rm(m.sst)}</td></tr>)}</tbody>
       </table><p className="text-sm text-muted">{t(S.basis)}</p></div>}
-    </section>
+    </PageSetup>
   )
 }

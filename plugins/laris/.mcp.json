@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "laris": {
+      "type": "http",
+      "url": "${user_config.server}/api/mcp"
+    }
+  }
+}

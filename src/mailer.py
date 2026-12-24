@@ -95,6 +95,20 @@ def login_code_mail(code: str) -> tuple[str, str, str]:
                       "You got this email because someone entered your password to sign in to LARIS.")
 
 
+def phone_paired_mail(name: str, signs_in: bool = False) -> tuple[str, str, str]:
+    return _mail("A phone was paired with your LARIS account", "A phone was paired", "If this was not you, remove it now.",
+                 [("p", "Hello,"), ("p", f"A phone called {name} was just paired with your LARIS account. It can be used to approve your sign-ins{' and to sign in' if signs_in else ''}."),
+                  ("note", "If this was not you: change your password, then remove the phone under Account, Two-step sign-in.")],
+                 "You got this email because phones that can approve sign-ins protect your account.")
+
+
+def passkey_added_mail(name: str) -> tuple[str, str, str]:
+    return _mail("A passkey was added to your LARIS account", "A passkey was added", "If this was not you, remove it now.",
+                 [("p", "Hello,"), ("p", f"A passkey called {name} was just added to your LARIS account. It signs in without your password."),
+                  ("note", "If this was not you: change your password, then remove the passkey under Account, Passkeys.")],
+                 "You got this email because passkeys can sign in to your account.")
+
+
 def reset_mail(code: str) -> tuple[str, str, str]:
     return _code_mail("Your LARIS password reset code", "Reset your password", "password reset code", code,
                       ("to choose a new password", "If you did not ask for it, ignore this email. Your password has not changed."),
@@ -115,7 +129,7 @@ def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None) 
         blocks.append(("p", note))
     blocks.append(("facts", facts))
     if accept_url:
-        blocks += [("button", "Review and accept", accept_url), ("note", "Simulated signature for demonstration; not a legal e-signature.")]
+        blocks += [("button", "Review and accept", accept_url), ("note", "On that page you type your name to accept. It is not a certified digital signature.")]
     blocks.append(("note", "The quotation is attached as a PDF."))
     return _mail(f"Quotation {doc} from {org}", f"Quotation {doc}", f"Quotation {doc} from {org}.", blocks,
                  f"You got this email because {org} sent you a quotation from LARIS.", brand=org, via="LARIS")
@@ -132,6 +146,23 @@ def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None) -> t
         blocks.append(("button", "Open the job board", link))
     return _mail(f"Jobs to do: {n} due or overdue", f"{n} job{'s' if n != 1 else ''} due or overdue", f"{jobs[0]['doc_no']}: {when(jobs[0]['days_overdue'])}." if jobs else "Jobs to do.",
                  blocks, "You got this email because you have job reminders turned on in LARIS.")
+
+
+def plan_mail(stage: str, plan: str, sen: int, day, url: str, no: str) -> tuple[str, str, str]:
+    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid. `day`: when the paid time ends, or when changes pause."""
+    rm, d = f"RM{sen / 100:,.2f}", f"{day:%d %b %Y}"
+    title, line = {
+        "bill": (f"Your LARIS bill: {rm}", f"Your LARIS {plan} plan is paid until {d}. Pay {rm} before then to continue."),
+        "soon": (f"LARIS bill due {d}", f"Your LARIS {plan} plan is paid until {d}. The bill of {rm} is not paid yet."),
+        "last": (f"LARIS bill due {d}: last day", f"Your LARIS {plan} plan ends on {d}. The bill of {rm} is not paid yet."),
+        "overdue": ("Your LARIS bill is overdue", f"The bill of {rm} for your LARIS {plan} plan was not paid in time. Everything keeps working until {d}, then changes pause."),
+        "halted": ("Your LARIS account is paused", f"Your LARIS {plan} plan is unpaid, so nothing new can be saved or sent. You can still open and download everything, and nothing is deleted. Pay {rm} and it opens again by itself."),
+        "paid": ("Payment received, thank you", f"We received {rm} for your LARIS {plan} plan. It is paid until {d}. There is nothing else to do."),
+    }[stage]
+    note = "Receipt" if stage == "paid" else "Bill"
+    return _mail(f"{title} ({no})", title, line, [("p", line), ("button", "See the receipt" if stage == "paid" else f"Pay {rm}", url),
+                                                 ("note", f"{note} number {no}. Payment is by Billplz. You can change or cancel your plan in LARIS under Licence.")],
+                 "You got this email because you own a business that uses a paid LARIS plan.")
 
 
 def permit_mail(name: str, expires_on, days_left: int) -> tuple[str, str, str]:
@@ -218,3 +249,27 @@ def mac_ready_mail(url: str) -> tuple[str, str, str]:
                  [("p", "You asked us to tell you when LARIS for Mac is ready. It is on our download page now."), ("button", "Download LARIS for Mac", url),
                   ("note", "This is the only email about this. We have deleted your address from the list.")],
                  "You got this email because you confirmed this address on the LARIS download page.")
+
+
+def ticket_mail(no: int, url: str, why: str) -> tuple[str, str, str]:
+    """To the person who reported something: received ("new") or answered ("answer"). None of the words of the report are in it: the address is not proven."""
+    new = why == "new"
+    title = "We have your report" if new else "We answered your report"
+    return _mail(f"LARIS report {no}: " + ("we have it" if new else "there is an answer"), title, "Follow it, add to it or delete it from one link.",
+                 [("p", "Thank you for writing to us. Our answer will appear on the page below, and we will email you when it does." if new else "Our answer is on the page below. You can write back there."),
+                  ("button", "Open the report", url),
+                  ("note", "This link is private: anyone who has it can read the report. We never ask for a password or a code. If this was not you, open the link and delete the report.")],
+                 f"You got this email because this address was entered in LARIS report {no}.")
+
+
+def two_step_reset_mail(url: str, ready: str, hours: int, days: int) -> tuple[str, str, str]:
+    return _mail("Two-step sign-in on your LARIS account will be switched off", "Two-step sign-in will be switched off", f"Not you? Stop it now. Nothing changes before {ready}.",
+                 [("p", "Hello,"), ("p", "Someone told the LARIS team that you lost your phone and your recovery codes, and asked us to switch two-step sign-in off for your account."),
+                  ("p", f"Nothing changes for {hours} hours. From {ready} you can sign in with your password alone, and two-step sign-in is then off. Set it up again straight away. This works for {days} days."),
+                  ("note", "If this was not you, stop it now and change your password. We never ask for your password or a code."), ("button", "Stop this", url)],
+                 "You got this email because it protects your LARIS account.")
+
+
+def ticket_team_mail(no: int, app: str, what: str, url: str) -> tuple[str, str, str]:
+    return _mail(f"{what}: {no} ({app})", f"{what}: {no}", f"About: {app}.", [("p", f"It is about: {app}. The words are on the desk only."), ("button", "Open the help desk", url)],
+                 "You got this email because this address looks after the LARIS help desk.")

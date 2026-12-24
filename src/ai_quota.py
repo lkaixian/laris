@@ -18,7 +18,7 @@ def usage(conn, tid) -> dict:
             + q("select count(*) n from audit_log where tenant_id=%s and event='" + PAPER_READ + "' and at >= {w}")["n"]}
     resets = conn.execute(f"select (({MONTH}) + interval '1 month') t").fetchone()["t"]
     return {"plan": s["plan"], "limited": plan is not None, "resets_at": resets.isoformat(),
-            "ai": {"used": used["ai"], "limit": plan["ai_month"] if plan else None},
+            "ai": {"used": used["ai"], "limit": plan["ai_month"] + s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1] if plan else None},
             "photos": {"used": used["photos"], "limit": plan["photos_month"] if plan else None}}
 
 

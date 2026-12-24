@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, download_notify, mailer, pipeline, scheduler, statuspage, privacypage, downloadpage
+from . import auth, db, download_notify, mailer, pipeline, scheduler, statuspage, privacypage, downloadpage, two_step_reset
 from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
@@ -33,7 +33,7 @@ from .api import features as feature_routes
 from .api import push as push_routes
 from .api import contact_import as contact_import_routes
 from .api import funnel as funnel_routes
-from .api import accept, ai_activity, app_auth, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
+from .api import accept, ai_activity, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -41,6 +41,7 @@ from .api import deposits as deposits_routes
 from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
 from .api import storage as storage_routes
+from .api import tickets as ticket_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
 from .api import insights as insights_routes
@@ -75,6 +76,7 @@ async def lifespan(app):
         with db.tx("owner", "bootstrap", tenant=db.ALL_TENANTS) as c:
             if (note := db.bootstrap_owner(c)) != "off":
                 log.warning("bootstrap owner: %s", note)  # never logs the password
+        db.reuse(True)
     else:
         log.error("DATABASE_URL is not set: the API cannot serve database requests")
     if (os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT")) and os.environ.get("TRUST_PROXY") != "1":
@@ -85,6 +87,7 @@ async def lifespan(app):
     yield
     if sch:
         sch.shutdown(wait=False)
+    db.reuse(False)
 
 
 _DOCS = os.environ.get("ENABLE_DOCS") == "1"  # the API map is for developers, not the public internet
@@ -95,6 +98,7 @@ app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.environ.
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth_routes.r)
 app.include_router(app_auth.r)
+app.include_router(passkeys.r)
 app.include_router(google_auth.r)
 app.include_router(catalog.r)
 app.include_router(feature_routes.r)
@@ -106,6 +110,7 @@ app.include_router(deposits_routes.r)
 app.include_router(receivables_routes.r)
 app.include_router(payment_qr_routes.r)
 app.include_router(storage_routes.r)
+app.include_router(ticket_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(insights_routes.r)
@@ -132,9 +137,11 @@ app.include_router(opportunities.r)
 app.include_router(partner.r)
 app.include_router(license_routes.r)
 app.include_router(license_pay.r)
+app.include_router(billing.r)
 app.include_router(routes.r)
 app.include_router(audit.r)
 app.include_router(ai_activity.r)
+app.include_router(ai_connect.r)
 app.include_router(mcp.r)
 app.include_router(jobs.r)
 app.include_router(chain.r)
@@ -390,6 +397,35 @@ def download_ask_remove(token: str):
     return HTMLResponse(downloadpage.notice("Your address is removed", "<p>We deleted it and will not write to you.</p>"), headers={"Cache-Control": "no-store"})
 
 
+@app.get("/two-step/stop/{token}", response_class=HTMLResponse)
+def two_step_stop_page(token: str):  # a button, because mail programs open links by themselves
+    return HTMLResponse(downloadpage.notice("Stop the two-step reset", '<p>Two-step sign-in stays on, and nobody can use the reset. Then change your password: someone may know it.</p>'
+                                            '<form method="post"><button class="get">Stop it</button></form>'), headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@app.post("/two-step/stop/{token}", response_class=HTMLResponse)
+def two_step_stop(token: str):
+    with db.tx("owner", "two-step-stop", tenant=db.ALL_TENANTS) as c:
+        n = two_step_reset.stop(c, "stop_sha256", auth.token_hash(token), "a two-step reset was stopped from the link in the email")
+    return HTMLResponse(downloadpage.notice("Stopped", '<p>Two-step sign-in stays on. Now <a href="/#/forgot">change your password</a>.</p>') if n else
+                        downloadpage.notice("Nothing to stop", "<p>This reset was already stopped, used or has expired.</p>"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/download/android", response_class=HTMLResponse)
+def android_download(request: Request):
+    url = f"{mailer.base_url() or str(request.base_url).rstrip('/')}/download/android"
+    return HTMLResponse(downloadpage.android_page(downloadpage.os_of(request.headers.get("user-agent", "")), url, bool(os.environ.get("LICENSE_ISSUER_EMAIL", "").strip())),
+                        headers={"Cache-Control": "no-cache", "Vary": "User-Agent"})
+
+
+@app.get("/download/android/{name}")
+def android_file(name: str):
+    m = downloadpage.android()
+    if not m or m["name"] != name:
+        raise StarletteHTTPException(404, "Not Found")
+    return FileResponse(downloadpage.DIR / "android" / name, filename=name, media_type="application/vnd.android.package-archive", headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/download/latest.json")
 def download_latest():
     """Public: the newest desktop version, for the app's update notice."""
@@ -440,6 +476,8 @@ class SPA(StaticFiles):
             p, resp = "index.html", await super().get_response("index.html", scope)
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif p.startswith(("brand/", "shots/")):
+            resp.headers["Cache-Control"] = "public, max-age=86400"  # pictures without a hash in the name: asked for again after a day
         elif p in (".", "index.html", "sw.js") or p.endswith(".html"):
             resp.headers["Cache-Control"] = "no-cache"  # always revalidate, so a deploy is seen at once
         return resp

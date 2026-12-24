@@ -57,12 +57,13 @@ const D = {
   'nav.storage': { en: 'Database and storage', ms: 'Pangkalan data dan storan', zh: '数据库与存储', ta: 'தரவுத்தளமும் சேமிப்பகமும்' },
   'nav.status': { en: 'System status', ms: 'Status sistem', zh: '系统状态', ta: 'அமைப்பு நிலை' },
   'nav.licence': { en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' },
+  'nav.tickets': { en: 'Help desk', ms: 'Meja bantuan', zh: '服务台', ta: 'உதவி மேசை' },
   'nav.issuer': { en: 'Issue licences', ms: 'Keluarkan lesen', zh: '签发许可证', ta: 'உரிமங்களை வழங்கு' },
   'nav.main': { en: 'Main', ms: 'Utama', zh: '主菜单', ta: 'முதன்மை' },
   'nav.help': { en: (x: string) => `Help: ${x}`, ms: (x: string) => `Bantuan: ${x}`, zh: (x: string) => `帮助：${x}`, ta: (x: string) => `உதவி: ${x}` },
   'user.menu': { en: (x: string) => `Account menu for ${x}`, ms: (x: string) => `Menu akaun untuk ${x}`, zh: (x: string) => `${x} 的账户菜单`, ta: (x: string) => `${x} கணக்கு மெனு` },
   'user.account': { en: 'Account', ms: 'Akaun', zh: '账户', ta: 'கணக்கு' },
-  'user.help': { en: 'Help', ms: 'Bantuan', zh: '帮助', ta: 'உதவி' },
+  'user.help': { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' },
   'user.tour': { en: 'Take the tour', ms: 'Ikuti lawatan', zh: '开始导览', ta: 'சுற்றுப்பார்வையைத் தொடங்கு' },
   'user.signout': { en: 'Sign out', ms: 'Log keluar', zh: '退出登录', ta: 'வெளியேறு' },
   'user.signedout': { en: 'You have been signed out.', ms: 'Anda telah log keluar.', zh: '您已退出登录。', ta: 'நீங்கள் வெளியேறிவிட்டீர்கள்.' },
@@ -281,7 +282,7 @@ const D = {
   'tr.shown': { en: (n: number, more: boolean) => `${n} shown${more ? ', more available' : ''}`, ms: (n: number, more: boolean) => `${n} dipaparkan${more ? ', ada lagi' : ''}`, zh: (n: number, more: boolean) => `已显示 ${n} 项${more ? '，还有更多' : ''}`, ta: (n: number, more: boolean) => `${n} காட்டப்பட்டன${more ? ', மேலும் உள்ளன' : ''}` },
 
   // ---- activity log
-  'act.title': { en: 'Audit log', ms: 'Log audit', zh: '审计日志', ta: 'தணிக்கைப் பதிவு' },
+  'act.title': { en: 'Activity log', ms: 'Log aktiviti', zh: '活动日志', ta: 'செயல்பாட்டுப் பதிவு' },
   'act.lead': { en: (t: string) => `Newest first. New entries appear every 4 seconds.${t ? ` Last checked ${t}.` : ''}`, ms: (t: string) => `Terkini dahulu. Entri baharu muncul setiap 4 saat.${t ? ` Kali terakhir disemak ${t}.` : ''}`, zh: (t: string) => `最新的在前，每 4 秒显示新记录。${t ? `最后检查：${t}。` : ''}`, ta: (t: string) => `புதியவை முதலில். புதிய பதிவுகள் 4 விநாடிகளுக்கு ஒருமுறை தோன்றும்.${t ? ` கடைசியாகச் சரிபார்த்தது ${t}.` : ''}` },
   'act.newEntries': { en: (n: number) => `${plural(n, 'new entry', 'new entries')}`, ms: (n: number) => `${n} entri baharu`, zh: (n: number) => `${n} 条新记录`, ta: (n: number) => `${n} புதிய பதிவுகள்` },
   'act.filters': { en: 'Activity filters', ms: 'Penapis aktiviti', zh: '记录筛选', ta: 'செயல்பாட்டு வடிகட்டிகள்' },

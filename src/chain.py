@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from .errors import ApiError
 
-KINDS = {"cpo": ("CPO", "Customer PO (received)"), "so": ("SO", "Sales Order"), "spo": ("SPO", "Supplier PO (sent)"), "grn": ("GRN", "Goods Received")}
+KINDS = {"cpo": ("CPO", "Customer PO"), "so": ("SO", "Sales Order"), "spo": ("SPO", "Supplier order"), "grn": ("GRN", "Goods Received")}
 DEFAULT_DEPOSIT_PCT = Decimal(50)  # the proforma deposit when neither the owner nor the quote gives one
 CENT, SEN5 = Decimal("0.01"), Decimal("0.05")
 MAX_LINES, MAX_QTY, MAX_PRICE = 200, Decimal(10) ** 7, Decimal(10) ** 9

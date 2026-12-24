@@ -2,12 +2,12 @@
 yes/no checks of a pack; everything else a pack shows is worked out from records by fixed rules. Owner only. No model is called."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from .. import pipeline, sector_packs
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, require_owner, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, write_ctx
 
 r = APIRouter(prefix="/api")
 

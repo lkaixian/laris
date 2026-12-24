@@ -5,14 +5,14 @@ plus a name and district only for a business whose owner ticked "show my name"."
 import logging
 import secrets
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import auth, cohort_pdf, db, pipeline
 from ..errors import ApiError
 from .chat_check import GAPS
-from .deps import throttle
+from .deps import Depends, throttle
 from .signup import Email
 
 log = logging.getLogger("laris")

@@ -15,6 +15,9 @@ const S = {
   stale: { en: 'Cost is stale', ms: 'Kos sudah lapuk', zh: '成本已过时', ta: 'செலவு பழையது' },
   needFile: { en: 'Choose a file or paste the quote text.', ms: 'Pilih fail atau tampal teks sebut harga.', zh: '请选择文件或粘贴报价文本。', ta: 'கோப்பைத் தேர்ந்தெடுக்கவும் அல்லது மேற்கோள் உரையை ஒட்டவும்.' },
   notBoth: { en: 'Use either a file or pasted text, not both.', ms: 'Guna sama ada fail atau teks yang ditampal, bukan kedua-duanya.', zh: '请使用文件或粘贴文本，二者选其一。', ta: 'கோப்பு அல்லது ஒட்டிய உரை — இரண்டில் ஒன்றை மட்டும் பயன்படுத்தவும்.' },
+  allClear: { en: 'Nothing is waiting for you', ms: 'Tiada yang menunggu anda', zh: '没有等待您处理的事项', ta: 'உங்களுக்காக எதுவும் காத்திருக்கவில்லை' },
+  allClearHint: { en: 'Supplier quotes to check and customer quotes to approve show up here.', ms: 'Sebut harga pembekal untuk disemak dan sebut harga pelanggan untuk diluluskan muncul di sini.', zh: '需要核对的供应商报价和需要批准的客户报价会显示在这里。', ta: 'சரிபார்க்க வேண்டிய சப்ளையர் மேற்கோள்களும் ஒப்புதல் தேவைப்படும் வாடிக்கையாளர் மேற்கோள்களும் இங்கே தோன்றும்.' },
+  seeAll: { en: 'See all quotes', ms: 'Lihat semua sebut harga', zh: '查看所有报价', ta: 'அனைத்து மேற்கோள்களையும் காண்க' },
   approvalsDesc: { en: 'What a person still has to check or approve before it goes out. Change the filter to see every quote.', ms: 'Apa yang masih perlu disemak atau diluluskan oleh seseorang sebelum dihantar. Tukar penapis untuk melihat setiap sebut harga.', zh: '发出前仍需人工检查或批准的事项。更改筛选可查看全部报价。', ta: 'அனுப்பும் முன் ஒருவர் சரிபார்க்க அல்லது அங்கீகரிக்க வேண்டியவை. எல்லா மேற்கோள்களையும் காண வடிகட்டியை மாற்றவும்.' },
   uploadSup: { en: 'Upload supplier quote', ms: 'Muat naik sebut harga pembekal', zh: '上传供应商报价', ta: 'சப்ளையர் மேற்கோளைப் பதிவேற்று' },
   quoteFile: { en: 'Quote file (PDF, Excel, Word, CSV, photo or text)', ms: 'Fail sebut harga (PDF, Excel, Word, CSV, foto atau teks)', zh: '报价文件（PDF、Excel、Word、CSV、照片或文本）', ta: 'மேற்கோள் கோப்பு (PDF, Excel, Word, CSV, படம் அல்லது உரை)' },
@@ -27,13 +30,14 @@ const S = {
   openSup: { en: 'Open the supplier quote', ms: 'Buka sebut harga pembekal', zh: '打开供应商报价', ta: 'சப்ளையர் மேற்கோளைத் திற' },
   supQuote: { en: 'supplier quote', ms: 'sebut harga pembekal', zh: '供应商报价', ta: 'சப்ளையர் மேற்கோள்' },
   noneReview: { en: 'No lines need review.', ms: 'Tiada baris perlu semakan.', zh: '没有需要审核的行。', ta: 'மதிப்பாய்வு தேவைப்படும் வரிகள் இல்லை.' },
-  typeFirst: { en: 'Type the customer enquiry first.', ms: 'Taip pertanyaan pelanggan dahulu.', zh: '请先输入客户询价内容。', ta: 'முதலில் வாடிக்கையாளர் விசாரணையை உள்ளிடவும்.' },
-  simulate: { en: 'Simulate customer enquiry', ms: 'Simulasi pertanyaan pelanggan', zh: '模拟客户询价', ta: 'வாடிக்கையாளர் விசாரணையை உருவகப்படுத்து' },
-  arrived: { en: 'Channel it arrived on', ms: 'Saluran penerimaan', zh: '来源渠道', ta: 'வந்த சேனல்' },
-  enquiryText: { en: 'Enquiry text', ms: 'Teks pertanyaan', zh: '询价内容', ta: 'விசாரணை உரை' },
+  typeFirst: { en: 'Type what the customer wants first.', ms: 'Taip apa yang pelanggan mahu dahulu.', zh: '请先输入客户的需求。', ta: 'முதலில் வாடிக்கையாளருக்கு என்ன வேண்டும் என்று உள்ளிடவும்.' },
+  newQuote: { en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' },
+  forCustomer: { en: 'New quote for a customer', ms: 'Sebut harga baharu untuk pelanggan', zh: '为客户新建报价', ta: 'வாடிக்கையாளருக்குப் புதிய மேற்கோள்' },
+  forHint: { en: 'Paste their message or type what they told you, with sizes and quantities. LARIS works out the prices from your own costs. Nothing is sent until you approve it.', ms: 'Tampal mesej mereka atau taip apa yang mereka beritahu, dengan saiz dan kuantiti. LARIS mengira harga daripada kos anda sendiri. Tiada apa dihantar sehingga anda meluluskannya.', zh: '粘贴客户的消息，或输入他们说的内容，写明尺寸和数量。LARIS 按您自己的成本计算价格。您批准之前不会发出任何内容。', ta: 'அவர்களின் செய்தியை ஒட்டவும் அல்லது அளவுகளுடன் தட்டச்சு செய்யவும். உங்கள் சொந்தச் செலவுகளிலிருந்து LARIS விலையைக் கணக்கிடும். நீங்கள் ஒப்புதல் தரும் வரை எதுவும் அனுப்பப்படாது.' },
+  enquiryText: { en: 'What does the customer want?', ms: 'Apa yang pelanggan mahu?', zh: '客户需要什么？', ta: 'வாடிக்கையாளருக்கு என்ன வேண்டும்?' },
   simNeeds: { en: ' to create a draft quote from an enquiry.', ms: ' untuk mencipta draf sebut harga daripada pertanyaan.', zh: ' 才能根据询价创建报价草稿。', ta: ' விசாரணையிலிருந்து வரைவு மேற்கோளை உருவாக்க.' },
-  pricing: { en: 'Pricing the enquiry...', ms: 'Menetapkan harga pertanyaan...', zh: '正在为询价定价...', ta: 'விசாரணைக்கு விலை நிர்ணயிக்கிறது...' },
-  createDraft: { en: 'Create draft quote from enquiry', ms: 'Cipta draf sebut harga daripada pertanyaan', zh: '根据询价创建报价草稿', ta: 'விசாரணையிலிருந்து வரைவு மேற்கோளை உருவாக்கு' },
+  pricing: { en: 'Working out the price...', ms: 'Mengira harga...', zh: '正在计算价格...', ta: 'விலையைக் கணக்கிடுகிறது...' },
+  createDraft: { en: 'Work out the price', ms: 'Kira harga', zh: '计算价格', ta: 'விலையைக் கணக்கிடு' },
   retryPricing: { en: 'Retry pricing the enquiry', ms: 'Cuba tetapkan harga semula', zh: '重试为询价定价', ta: 'விலை நிர்ணயத்தை மீண்டும் முயற்சி' },
   showAll: { en: 'Show all', ms: 'Tunjuk semua', zh: '显示全部', ta: 'அனைத்தையும் காட்டு' },
   received: { en: 'Received', ms: 'Diterima', zh: '已收到', ta: 'பெறப்பட்டவை' },
@@ -51,7 +55,6 @@ const S = {
   noSupHint: { en: 'Upload a PDF, Excel, Word or CSV file, a photo or pasted text and LARIS reads the prices for you.', ms: 'Muat naik fail PDF, Excel, Word atau CSV, foto atau teks yang ditampal dan LARIS membaca harga untuk anda.', zh: '上传 PDF、Excel、Word 或 CSV 文件、照片或粘贴文本，LARIS 会为您读取价格。', ta: 'PDF, Excel, Word அல்லது CSV கோப்பு, படம் அல்லது ஒட்டிய உரையைப் பதிவேற்றினால் LARIS விலைகளை உங்களுக்காகப் படிக்கும்.' },
   noCust: { en: 'No customer quotes yet.', ms: 'Belum ada sebut harga pelanggan.', zh: '暂无客户报价。', ta: 'இன்னும் வாடிக்கையாளர் மேற்கோள்கள் இல்லை.' },
   noCustHint: { en: 'A quote appears here when a customer asks for a price.', ms: 'Sebut harga muncul di sini apabila pelanggan meminta harga.', zh: '客户询价后，报价会显示在这里。', ta: 'வாடிக்கையாளர் விலை கேட்கும்போது மேற்கோள் இங்கே தோன்றும்.' },
-  sample: { en: 'Try a sample enquiry', ms: 'Cuba contoh pertanyaan', zh: '试试示例询价', ta: 'மாதிரி விசாரணையை முயற்சிக்கவும்' },
   needSup: { en: 'Enter the supplier name.', ms: 'Masukkan nama pembekal.', zh: '请输入供应商名称。', ta: 'சப்ளையர் பெயரை உள்ளிடவும்.' },
   needLine: { en: 'Every line needs a description, a quantity above 0, a unit and a price.', ms: 'Setiap baris memerlukan perihalan, kuantiti melebihi 0, unit dan harga.', zh: '每一行都需要描述、大于 0 的数量、单位和价格。', ta: 'ஒவ்வொரு வரிக்கும் விவரம், 0 க்கு மேல் அளவு, அலகு மற்றும் விலை தேவை.' },
   keyIn: { en: 'Key in a supplier quote by hand', ms: 'Taip sebut harga pembekal secara manual', zh: '手动录入供应商报价', ta: 'சப்ளையர் மேற்கோளைக் கைமுறையாக உள்ளிடு' },
@@ -222,37 +225,39 @@ function ImportSent({ onDone }: { onDone: () => void }) {
   )
 }
 
-const CHANNELS: [string, Text][] = [['telegram', { en: 'Telegram', ms: 'Telegram' }], ['whatsapp', { en: 'WhatsApp', ms: 'WhatsApp' }], ['web', { en: 'Web', ms: 'Web', zh: '网页', ta: 'இணையம்' }], ['upload', { en: 'Upload', ms: 'Muat naik', zh: '上传', ta: 'பதிவேற்றம்' }]]
-function SimulateEnquiry({ open, onToggle }: { open: boolean; onToggle: (o: boolean) => void }) {
+function NewQuote({ open, onToggle }: { open: boolean; onToggle: (o: boolean) => void }) {
   useLang()
-  const [channel, setChannel] = useState('telegram')
+  const allowed = can('manage_contacts')
+  const known = useFetch<{ id: string; name: string }[]>(open && allowed ? '/contacts?role=customer' : null)
+  const [customer, setCustomer] = useState('')
   const [text, setText] = useState('')
   const [formErr, setFormErr] = useState('')
   const a = useAction()
   const submit = () => {
-    if (!can('manage_contacts')) return
+    if (!allowed) return
+    if (!customer.trim()) return setFormErr(t(IS.needCust))
     if (!text.trim()) return setFormErr(t(S.typeFirst))
     setFormErr('')
     a.run(async () => {
-      const doc = await api<DocSummary>('POST', '/enquiries/simulate', { channel, text: text.trim() })
+      const doc = await api<DocSummary>('POST', '/enquiries/simulate', { channel: 'upload', customer: customer.trim(), text: text.trim() })
       location.hash = `#/doc/${doc.id}`
     })
   }
   return (
     <details data-guide="tk-sim" className="card mt-3" open={open} onToggle={e => onToggle(e.currentTarget.open)}>
-      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">{t(S.simulate)}</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">{t(S.forCustomer)}</summary>
       <form className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-3" onSubmit={e => { e.preventDefault(); submit() }}>
-        <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.arrived)}
-          <select className="input w-fit font-normal" value={channel} onChange={e => setChannel(e.target.value)}>
-            {CHANNELS.map(([k, name]) => <option key={k} value={k}>{t(name)}</option>)}
-          </select>
+        <label className="flex flex-col gap-1 text-sm font-semibold">{t(IS.customer)}
+          <input id="quote-for" list="quote-for-known" autoComplete="off" className="input w-full font-normal" maxLength={120} value={customer} onChange={e => setCustomer(e.target.value)} />
         </label>
+        <datalist id="quote-for-known">{(Array.isArray(known.data) ? known.data : []).map(c => <option key={c.id} value={c.name} />)}</datalist>
         <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.enquiryText)}
-          <textarea id="enquiry-text" className="input min-h-24 w-full py-2 font-normal" maxLength={4000} value={text} onChange={e => setText(e.target.value)} />
+          <textarea id="enquiry-text" aria-describedby="quote-hint" className="input min-h-24 w-full py-2 font-normal" maxLength={4000} value={text} onChange={e => setText(e.target.value)} />
         </label>
+        <p id="quote-hint" className="text-sm text-muted">{t(S.forHint)}</p>
         {formErr && <p role="alert" className="text-sm text-warn">{formErr}</p>}
-        {!can('manage_contacts') && <p id="sim-why" className="text-sm text-muted">{why('manage_contacts')}{t(S.simNeeds)}</p>}
-        <div><button type="submit" className="btn btn-primary" aria-disabled={a.busy || undefined} {...(can('manage_contacts') ? {} : { ...needs('manage_contacts'), 'aria-describedby': 'sim-why' })}>{a.busy ? t(S.pricing) : t(S.createDraft)}</button></div>
+        {!allowed && <p id="sim-why" className="text-sm text-muted">{why('manage_contacts')}{t(S.simNeeds)}</p>}
+        <div><button type="submit" className="btn btn-primary" aria-disabled={a.busy || undefined} {...(allowed ? {} : { ...needs('manage_contacts'), 'aria-describedby': 'sim-why' })}>{a.busy ? t(S.pricing) : t(S.createDraft)}</button></div>
       </form>
       <ActionError err={a.err} onRetry={submit} label={t(S.retryPricing)} />
     </details>
@@ -262,20 +267,21 @@ function SimulateEnquiry({ open, onToggle }: { open: boolean; onToggle: (o: bool
 const OPEN_QUOTE = ['draft', 'approved', 'sent', 'read']
 let savedFilter = ''  // list state kept for this visit, so Back from a document returns to the same filtered list
 
-// arg: 'review' and 'open' pre-select a filter (Home links), 'upload' opens the upload form.
-export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: string; approvals?: boolean }) {  // approvals: the same page opened from the Approvals menu item
+// arg: 'review' and 'open' pre-select a filter (Home links), 'new' and 'upload' open their form.
+export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: string; approvals?: ReactNode }) {  // approvals: the Approvals page. Same lists, without the forms; its own waiting items go on top
   useLang()
   const gate = useWriteGate()
   const s = useFetch<Tracker>('/tracker')
   const [filter, setFilterRaw] = useState(arg === 'review' || arg === 'open' ? arg : savedFilter)
   const setFilter = (v: string) => { savedFilter = v; setFilterRaw(v) }
   useEffect(() => { if (arg === 'review' || arg === 'open') setFilter(arg) }, [arg])
-  const [up, setUp] = useState(arg === 'upload')
+  const [up, setUp] = useState(false)
   const [sim, setSim] = useState(false)
   const [tick, setTick] = useState(0)
-  const focusId = useRef(arg === 'upload' ? 'quote-file' : '')
+  const focusId = useRef('')
   // Open a form and put the cursor in it once it exists (the lanes only render after the tracker has loaded).
   const openForm = (id: string) => { (id === 'quote-file' ? setUp : setSim)(true); focusId.current = id; setTick(t => t + 1) }
+  useEffect(() => { if (arg === 'upload') openForm('quote-file'); else if (arg === 'new') openForm('quote-for') }, [arg])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!focusId.current || !s.data) return
     const id = focusId.current; focusId.current = ''
@@ -301,8 +307,12 @@ export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: s
   return (
     <>
       <PageHeader title={approvals ? tx('nav.approvals') : t(S.title)} description={approvals ? t(S.approvalsDesc) : t(S.desc)}
-        actions={can('upload_documents') && <button type="button" data-guide="tk-upload" className="btn btn-primary" {...gate(() => openForm('quote-file'))}>{t(S.uploadQuote)}</button>} />
-      <FilterBar label={t(S.filterLabel)} chips={filter ? [{ label: t({ en: `Showing: ${filterName.en}`, ms: `Dipaparkan: ${filterName.ms}`, zh: `显示：${filterName.zh}`, ta: `காட்டுவது: ${filterName.ta}` }), onRemove: () => setFilter('') }] : []} onClear={() => setFilter('')}>
+        actions={!approvals && <>
+          {can('upload_documents') && <button type="button" data-guide="tk-upload" className="btn" {...gate(() => openForm('quote-file'))}>{t(S.uploadQuote)}</button>}
+          {can('manage_contacts') && <button type="button" data-guide="tk-new" className="btn btn-primary" {...gate(() => openForm('quote-for'))}>{t(S.newQuote)}</button>}
+        </>} />
+      {approvals}
+      <FilterBar label={t(S.filterLabel)} chips={filter && !approvals ? [{ label: t({ en: `Showing: ${filterName.en}`, ms: `Dipaparkan: ${filterName.ms}`, zh: `显示：${filterName.zh}`, ta: `காட்டுவது: ${filterName.ta}` }), onRemove: () => setFilter('') }] : []} onClear={() => setFilter('')}>
         <FilterSelect label={t(S.filter)} value={filter} onChange={setFilter}>
           <option value="">{t(S.allDocs)}</option>
           <option value="review">{t(S.needsReview)}</option>
@@ -311,12 +321,12 @@ export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: s
         </FilterSelect>
       </FilterBar>
       <p role="status" className="sr-only">{s.data ? t({ en: `Showing ${shown} ${shown === 1 ? 'document' : 'documents'}`, ms: `Memaparkan ${shown} dokumen`, zh: `显示 ${shown} 份文档`, ta: `${shown} ஆவணங்கள் காட்டப்படுகின்றன` }) : ''}</p>
-      <Async s={s} rows={4}>
+      <Async s={s} rows={4} empty={!!approvals && filter === 'review' && shown === 0} emptyText={t(S.allClear)} emptyHint={t(S.allClearHint)} emptyAction={{ label: t(S.seeAll), href: '#/tracker' }}>
         <div className="grid gap-6 md:grid-cols-2">
-          {lane('Received', t(S.received), t(S.supQuotes), pick(s.data?.received ?? []), can('upload_documents') ? <><UploadQuote onDone={s.reload} open={up} onToggle={setUp} />{!MOCK && <ManualQuote onDone={s.reload} />}</> : null,
+          {lane('Received', t(S.received), t(S.supQuotes), pick(s.data?.received ?? []), can('upload_documents') && !approvals ? <><UploadQuote onDone={s.reload} open={up} onToggle={setUp} />{!MOCK && <ManualQuote onDone={s.reload} />}</> : null,
             { title: t(S.noSup), hint: t(S.noSupHint), action: can('upload_documents') ? { label: t(S.uploadSup), onClick: () => openForm('quote-file') } : undefined })}
-          {lane('Sent', t(S.sent), t(S.custQuotes), pick(s.data?.sent ?? []), <>{owner && can('upload_documents') && <ImportSent onDone={s.reload} />}<SimulateEnquiry open={sim} onToggle={setSim} /></>,
-            { title: t(S.noCust), hint: t(S.noCustHint), action: { label: t(S.sample), onClick: () => openForm('enquiry-text') } })}
+          {lane('Sent', t(S.sent), t(S.custQuotes), pick(s.data?.sent ?? []), !approvals && <><NewQuote open={sim} onToggle={setSim} />{owner && can('upload_documents') && <ImportSent onDone={s.reload} />}</>,
+            { title: t(S.noCust), hint: t(S.noCustHint), action: can('manage_contacts') ? { label: t(S.newQuote), onClick: () => openForm('quote-for') } : undefined })}
         </div>
       </Async>
     </>

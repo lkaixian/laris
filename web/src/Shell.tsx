@@ -1,7 +1,7 @@
 import { useLicense } from './Licence'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { MOCK, canOpen, getToken, logout, canUpload } from './api'
+import { MOCK, can, canOpen, getToken, logout, canUpload } from './api'
 import { Palette } from './Palette'
 import { LookPicker } from './LookPicker'
 import { RoleMenu } from './RoleMenu'
@@ -21,6 +21,8 @@ import { startTour } from './Tour'
 import { NAV_HINTS } from './navHints'
 import { groupOf, isOpen, read as readFolds, save as saveFolds } from './navGroups'
 import type { Folds } from './navGroups'
+
+const NEW_QUOTE: Text = { en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' }
 
 /*
   App shell: grouped sidebar (>= md, collapsible to icons), top bar + slide-over drawer (< md), header with org mark,
@@ -96,6 +98,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
     { key: 'ai-settings', label: 'AI settings', icon: 'ask' },
     { key: 'api-access', label: 'Connect to external platforms', icon: 'plug' },
     { key: 'issuer', label: 'Issue licences', icon: 'key', when: () => issuerOn() },
+    { key: 'tickets', label: 'Help desk', icon: 'inbox', when: () => issuerOn() },
   ] },
 ]
 
@@ -183,7 +186,7 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
                       <span aria-hidden="true">?</span>
                     </button>
                   ) : (a => a && (
-                    <a href={`#/help/${a.id}`} aria-label={tx('nav.help', txOr(`nav.${i.key}`, i.label))} onClick={() => onNavigate?.(`#/help/${a.id}`)}
+                    <a href={`#/support/${a.id}`} aria-label={tx('nav.help', txOr(`nav.${i.key}`, i.label))} onClick={() => onNavigate?.(`#/support/${a.id}`)}
                       className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-sm font-bold text-muted opacity-0 hover:bg-tint hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                       <span aria-hidden="true">?</span>
                     </a>))(articleForNav(i.key)))}
@@ -240,7 +243,8 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
           <a className="sidelink" href="#/account"><Icon name="user" />{tx('user.account')}</a>
           <a className="sidelink" href="#/pricing"><Icon name="revenue" />{t({ en: 'Plans and pricing', ms: 'Pelan dan harga', zh: '套餐与价格' })}</a>
           <a className="sidelink" href="#/welcome"><Icon name="home" />{t({ en: 'Website', ms: 'Laman web', zh: '官网' })}</a>
-          <a className="sidelink" href="#/help"><Icon name="ask" />{tx('user.help')}</a>
+          <a className="sidelink" href="#/support"><Icon name="ask" />{tx('user.help')}</a>
+          <a className="sidelink" href="#/report"><Icon name="warn" />{t({ en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' })}</a>
           <button type="button" className="sidelink w-full text-left" onClick={() => { setOpen(false); startTour() }}><Icon name="check" />{tx('user.tour')}</button>
           <LangSwitch />
           {signedIn && <button type="button" className="sidelink w-full text-left" onClick={async () => { setOpen(false); await logout(); toast(tx('user.signedout')) }}><Icon name="logout" />{tx('user.signout')}</button>}
@@ -349,7 +353,7 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>
               <div className="hidden md:ml-auto md:block">{picker}</div>
               <LookPicker />
-              {me && <><a className="tool tool-quote" href="#/ask" aria-label={txOr('nav.ask', 'Request quotes')} title={txOr('nav.ask', 'Request quotes')}><Icon name="quote" /><span className="tool-label">{txOr('nav.ask', 'Request quotes')}</span></a><Bell route={route} /></>}
+              {me && <>{can('manage_contacts') && <a className="tool tool-quote" href="#/tracker/new" aria-label={t(NEW_QUOTE, lang)} title={t(NEW_QUOTE, lang)}><Icon name="plus" /><span className="tool-label">{t(NEW_QUOTE, lang)}</span></a>}<Bell route={route} /></>}
               <UserMenu me={me} signedIn={signedIn} loc={hash} />
             </div>
           </header>

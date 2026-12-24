@@ -10,12 +10,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from functools import partial
 from uuid import UUID
 
 import httpx
 import psycopg
 from psycopg.types.json import Jsonb
-from fastapi import Request
+from fastapi import Depends as _Depends, Request
 from fastapi.responses import JSONResponse
 
 from .. import features, ai_log, db, mailer, ocr, perms
@@ -105,8 +106,7 @@ def _open(request: Request, write: bool, seen: list | None = None):
     shared_ok = bool(shared) and tok is not None and hmac.compare_digest(tok.encode(), shared.encode())
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as conn:
         if seen is not None:
-            ai_log.defer_failures(conn)
-            seen.append(conn)
+            seen.append(ai_log.defer_failures(conn))
         u = conn.execute("""select u.id, u.tenant_id, u.name, u.role, r.permissions from users u left join roles r on r.id = u.role_id
                             left join sessions s on s.user_id = u.id and s.token_sha256 = %(h)s and s.expires_at > now()
                             where u.active and (s.token_sha256 is not null
@@ -173,8 +173,8 @@ def _with_failed_ai_calls(opened):
         for ctx in opened(seen):
             yield ctx
     finally:
-        for conn in seen:
-            ai_log.flush_failures(conn)
+        for mine in seen:
+            ai_log.flush_failures(mine)
 
 
 def read_ctx(request: Request):
@@ -183,6 +183,10 @@ def read_ctx(request: Request):
 
 def write_ctx(request: Request):
     yield from _with_failed_ai_calls(lambda seen: _open(request, True, seen))
+
+
+# The database work ends before the answer leaves. FastAPI's default ends it after, so "saved" could arrive before the save was there.
+Depends = partial(_Depends, scope="function")
 
 
 GENERIC = "the change conflicts with existing data"

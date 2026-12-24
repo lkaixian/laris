@@ -1,3 +1,4 @@
+import { BillingCard, PlanPicker, useBilling } from './Billing'
 import { FREE_PTS, PLANS, PRICE } from './Pricing'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -30,10 +31,12 @@ export function useWriteGate() {
 let on = false
 export const licenceOn = () => on
 export const setLicenceOn = (v: boolean) => { on = v }
-export const blocked = (l?: License) => !!l?.enforced && l.status !== 'active' && l.status !== 'expiring'
+export const blocked = (l?: License) => !!l?.enforced && l.read_only
 const STATUS = {
   active: { en: 'Active', ms: 'Aktif', zh: '有效', ta: 'செயலில்' },
   expiring: { en: 'Expiring soon', ms: 'Akan tamat tidak lama lagi', zh: '即将到期', ta: 'விரைவில் காலாவதியாகும்' },
+  free: { en: 'Free plan', ms: 'Pelan percuma', zh: '免费套餐', ta: 'இலவசத் திட்டம்' },
+  overdue: { en: 'Payment overdue', ms: 'Bayaran tertunggak', zh: '付款逾期', ta: 'கட்டணம் நிலுவை' },
   missing: { en: 'No licence installed', ms: 'Tiada lesen dipasang', zh: '未安装许可证', ta: 'உரிமம் நிறுவப்படவில்லை' },
   expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期', ta: 'காலாவதியானது' },
   invalid: { en: 'Not valid', ms: 'Tidak sah', zh: '无效', ta: 'செல்லாதது' },
@@ -146,6 +149,8 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   // The platform operator's own workspace needs no licence to issue them: go straight to that page.
   useIssuerProbe()
   const operator = issuerOn()
+  const bill = useBilling(owner)
+  const pays = !!bill.data?.available, unpaid = pays && lic.status === 'expired'
   useEffect(() => { if (operator) location.replace('#/issuer') }, [operator])
   // A new owner with no key yet answers the plan finder first (once: the answer is remembered).
   useEffect(() => { if (owner && lic.status === 'missing' && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
@@ -153,10 +158,11 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   return (
     <Frame org={org} dark={dark} setDark={setDark}>
       {owner ? <>
-        <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">{t({ en: 'Activate your licence', ms: 'Aktifkan lesen anda', zh: '激活您的许可证', ta: 'உங்கள் உரிமத்தைச் செயல்படுத்துங்கள்' })}</h1>
-        <p className="mt-1 text-muted">{WHY[lic.status] ? t(WHY[lic.status]) : ''} {t({ en: `Paste the licence key we emailed you to unlock changes for ${org}.`, ms: `Tampal kunci lesen yang kami e-melkan kepada anda untuk membuka kunci perubahan bagi ${org}.`, zh: `请粘贴我们通过邮件发给您的许可证密钥，以解除 ${org} 的修改限制。`, ta: `${org} க்கான மாற்றங்களைத் திறக்க நாங்கள் மின்னஞ்சலில் அனுப்பிய உரிம விசையை ஒட்டவும்.` })}</p>
-        {lic.status === 'check_required' ? <LinkCheck reload={reload} /> : <div className="mt-4">{lic.offer ? <Activate lic={lic} onDone={reload} /> : <div className="card"><KeyForm onDone={reload} /></div>}</div>}
-        <p className="mt-4 text-sm">{t({ en: "Don't have a licence?", ms: 'Tiada lesen?', zh: '没有许可证？', ta: 'உரிமம் இல்லையா?' })} <a className="link" href="#/purchase">{t({ en: 'Request one', ms: 'Mohon satu', zh: '申请一个', ta: 'ஒன்றைக் கோரவும்' })}</a></p>
+        <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">{unpaid ? t({ en: 'Your LARIS plan is unpaid', ms: 'Pelan LARIS anda belum dibayar', zh: '您的 LARIS 套餐尚未付款', ta: 'உங்கள் LARIS திட்டம் செலுத்தப்படவில்லை' }) : pays ? t({ en: 'Choose your plan', ms: 'Pilih pelan anda', zh: '选择您的套餐', ta: 'உங்கள் திட்டத்தைத் தேர்ந்தெடுங்கள்' }) : t({ en: 'Activate your licence', ms: 'Aktifkan lesen anda', zh: '激活您的许可证', ta: 'உங்கள் உரிமத்தைச் செயல்படுத்துங்கள்' })}</h1>
+        <p className="mt-1 text-muted">{pays ? t(unpaid ? { en: `New work for ${org} is paused. Everything is still here to read and download. Pay, and it opens again by itself.`, ms: `Kerja baharu untuk ${org} dijeda. Semuanya masih boleh dibaca dan dimuat turun. Bayar, dan ia dibuka semula sendiri.`, zh: `${org} 的新操作已暂停。所有内容仍可查看和下载。付款后会自动恢复。`, ta: `${org} க்கான புதிய வேலைகள் இடைநிறுத்தப்பட்டுள்ளன. அனைத்தையும் படிக்கலாம், பதிவிறக்கலாம். செலுத்தியதும் தானாகத் திறக்கும்.` } : { en: `Pay for a month or a year and ${org} opens at once.`, ms: `Bayar untuk sebulan atau setahun dan ${org} terus dibuka.`, zh: `按月或按年付款后，${org} 立即开通。`, ta: `ஒரு மாதம் அல்லது ஆண்டுக்குச் செலுத்தினால் ${org} உடனே திறக்கும்.` }) : <>{WHY[lic.status] ? t(WHY[lic.status]) : ''} {t({ en: `Paste the licence key we emailed you to unlock changes for ${org}.`, ms: `Tampal kunci lesen yang kami e-melkan kepada anda untuk membuka kunci perubahan bagi ${org}.`, zh: `请粘贴我们通过邮件发给您的许可证密钥，以解除 ${org} 的修改限制。`, ta: `${org} க்கான மாற்றங்களைத் திறக்க நாங்கள் மின்னஞ்சலில் அனுப்பிய உரிம விசையை ஒட்டவும்.` })}</>}</p>
+        {lic.status !== 'check_required' && <BillingCard s={bill} halted onPaid={reload} />}
+        {lic.status === 'check_required' ? <LinkCheck reload={reload} /> : <div className="mt-4">{lic.offer || pays ? <Activate lic={lic} onDone={reload} /> : <div className="card"><KeyForm onDone={reload} /></div>}</div>}
+        {!pays && <p className="mt-4 text-sm">{t({ en: "Don't have a licence?", ms: 'Tiada lesen?', zh: '没有许可证？', ta: 'உரிமம் இல்லையா?' })} <a className="link" href="#/purchase">{t({ en: 'Request one', ms: 'Mohon satu', zh: '申请一个', ta: 'ஒன்றைக் கோரவும்' })}</a></p>}
       </> : <>
         <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">{t({ en: 'Licence needed', ms: 'Lesen diperlukan', zh: '需要许可证', ta: 'உரிமம் தேவை' })}</h1>
         <p className="mt-2">{t({ en: "Your organisation's licence has expired or is missing. Ask the owner to activate it.", ms: 'Lesen organisasi anda telah tamat tempoh atau tiada. Minta pemilik mengaktifkannya.', zh: '您所在组织的许可证已过期或缺失。请让所有者激活它。', ta: 'உங்கள் நிறுவனத்தின் உரிமம் காலாவதியாகிவிட்டது அல்லது இல்லை. அதைச் செயல்படுத்த உரிமையாளரிடம் கேளுங்கள்.' })}</p>
@@ -191,14 +197,14 @@ export function LicenceBanner({ lic, owner }: { lic?: License; owner: boolean })
   if (!lic?.enforced) return null
   const ro = lic.read_only
   const link = lic.link && lic.link.days_left <= 7 && !ro ? lic.link.days_left : null  // Enterprise: the licence service has not answered for a week or more
-  if (!ro && lic.status !== 'expiring' && link === null) return null
+  if (!ro && lic.status !== 'expiring' && lic.status !== 'overdue' && link === null) return null
   const d = lic.days_left ?? 0
   return (
     <div role="region" aria-label={t({ en: 'Licence notice', ms: 'Notis lesen', zh: '许可证通知', ta: 'உரிம அறிவிப்பு' })} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warn-bg px-4 py-2 text-center text-sm text-warn">
-      <span>{link !== null && lic.status !== 'expiring' ? t({ en: `This server has not reached the LARIS licence service for a while. Changes pause in ${link} ${link === 1 ? 'day' : 'days'} unless it does.`, ms: `Pelayan ini sudah lama tidak dapat menghubungi perkhidmatan lesen LARIS. Perubahan dijeda dalam ${link} hari melainkan ia berjaya.`, zh: `此服务器已有一段时间无法连接 LARIS 许可证服务。若不恢复，${link} 天后将暂停更改。`, ta: `இந்தச் சேவையகம் சிறிது காலமாக LARIS உரிமச் சேவையை அடையவில்லை. அது நடக்காவிட்டால் ${link} நாளில் மாற்றங்கள் இடைநிறுத்தப்படும்.` }) : ro ? t({ en: 'Read-only mode: the licence is missing or expired, so changes are blocked.', ms: 'Mod baca sahaja: lesen tiada atau telah tamat tempoh, jadi perubahan disekat.', zh: '只读模式：许可证缺失或已过期，因此无法进行修改。', ta: 'படிக்க மட்டும் பயன்முறை: உரிமம் இல்லை அல்லது காலாவதியாகிவிட்டது, எனவே மாற்றங்கள் தடுக்கப்படுகின்றன.' }) : t({ en: `Your licence ends in ${days(d)}.`, ms: `Lesen anda tamat dalam ${days(d)}.`, zh: `您的许可证将在 ${days(d)}后到期。`, ta: `உங்கள் உரிமம் ${days(d)} இல் முடிவடைகிறது.` })}</span>
+      <span>{lic.status === 'overdue' ? t({ en: `The LARIS bill is overdue. Everything works until ${fmtDate(lic.halts_at ?? null)}, then changes pause.`, ms: `Bil LARIS tertunggak. Semuanya berfungsi hingga ${fmtDate(lic.halts_at ?? null)}, kemudian perubahan dijeda.`, zh: `LARIS 账单已逾期。${fmtDate(lic.halts_at ?? null)} 前一切照常，之后将暂停修改。`, ta: `LARIS பில் நிலுவையில் உள்ளது. ${fmtDate(lic.halts_at ?? null)} வரை அனைத்தும் இயங்கும், பிறகு மாற்றங்கள் இடைநிறுத்தப்படும்.` }) : link !== null && lic.status !== 'expiring' ? t({ en: `This server has not reached the LARIS licence service for a while. Changes pause in ${link} ${link === 1 ? 'day' : 'days'} unless it does.`, ms: `Pelayan ini sudah lama tidak dapat menghubungi perkhidmatan lesen LARIS. Perubahan dijeda dalam ${link} hari melainkan ia berjaya.`, zh: `此服务器已有一段时间无法连接 LARIS 许可证服务。若不恢复，${link} 天后将暂停更改。`, ta: `இந்தச் சேவையகம் சிறிது காலமாக LARIS உரிமச் சேவையை அடையவில்லை. அது நடக்காவிட்டால் ${link} நாளில் மாற்றங்கள் இடைநிறுத்தப்படும்.` }) : ro ? t({ en: 'Read-only mode: the licence is missing or expired, so changes are blocked.', ms: 'Mod baca sahaja: lesen tiada atau telah tamat tempoh, jadi perubahan disekat.', zh: '只读模式：许可证缺失或已过期，因此无法进行修改。', ta: 'படிக்க மட்டும் பயன்முறை: உரிமம் இல்லை அல்லது காலாவதியாகிவிட்டது, எனவே மாற்றங்கள் தடுக்கப்படுகின்றன.' }) : t({ en: `Your licence ends in ${days(d)}.`, ms: `Lesen anda tamat dalam ${days(d)}.`, zh: `您的许可证将在 ${days(d)}后到期。`, ta: `உங்கள் உரிமம் ${days(d)} இல் முடிவடைகிறது.` })}</span>
       <span className="flex gap-3 font-semibold">
         <a className="underline underline-offset-2" href="#/licence">{owner ? t({ en: 'Open licence', ms: 'Buka lesen', zh: '打开许可证', ta: 'உரிமத்தைத் திற' }) : t({ en: 'See licence status', ms: 'Lihat status lesen', zh: '查看许可证状态', ta: 'உரிம நிலையைப் பார்' })}</a>
-        {owner && <a className="underline underline-offset-2" href="#/purchase">{ro ? t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' }) : t({ en: 'Request a renewal', ms: 'Mohon pembaharuan', zh: '申请续期', ta: 'புதுப்பிக்கக் கோரு' })}</a>}
+        {owner && lic.status !== 'overdue' && <a className="underline underline-offset-2" href="#/purchase">{ro ? t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' }) : t({ en: 'Request a renewal', ms: 'Mohon pembaharuan', zh: '申请续期', ta: 'புதுப்பிக்கக் கோரு' })}</a>}
       </span>
     </div>
   )
@@ -207,6 +213,7 @@ export function LicenceBanner({ lic, owner }: { lic?: License; owner: boolean })
 export function LicenceView({ owner }: { owner: boolean }) {
   const { lic, reload } = useLicense()
   useLang()
+  const bill = useBilling(owner)
   const title = t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })
   if (!lic) return <><PageHeader title={title} /><Skeleton rows={3} shape="text" /></>
   if (!lic.enforced) return <><PageHeader title={title} /><EmptyState title={t({ en: 'Licensing is not switched on here.', ms: 'Pelesenan tidak dihidupkan di sini.', zh: '此处未启用许可证。', ta: 'இங்கே உரிமம் இயக்கப்படவில்லை.' })} hint={t({ en: 'Nothing to activate. Every feature is available.', ms: 'Tiada apa yang perlu diaktifkan. Semua ciri tersedia.', zh: '无需激活。所有功能均可使用。', ta: 'செயல்படுத்த எதுவும் இல்லை. அனைத்து அம்சங்களும் கிடைக்கின்றன.' })} /></>
@@ -214,8 +221,7 @@ export function LicenceView({ owner }: { owner: boolean }) {
   const row = (k: string, v: ReactNode) => <><dt className="text-muted">{k}</dt><dd className="font-semibold">{v}</dd></>
   return (
     <>
-      <PageHeader title={title} description={owner ? t({ en: 'Your plan, seats and expiry. Activate a new key here to renew.', ms: 'Pelan, tempat dan tarikh tamat anda. Aktifkan kunci baharu di sini untuk memperbaharui.', zh: '您的套餐、席位和到期日。在此激活新密钥即可续期。', ta: 'உங்கள் திட்டம், இடங்கள் மற்றும் காலாவதி. புதுப்பிக்க இங்கே புதிய விசையைச் செயல்படுத்துங்கள்.' }) : t({ en: 'The licence status of your organisation. Only the owner can change it.', ms: 'Status lesen organisasi anda. Hanya pemilik boleh mengubahnya.', zh: '您所在组织的许可证状态。只有所有者可以更改。', ta: 'உங்கள் நிறுவனத்தின் உரிம நிலை. உரிமையாளர் மட்டுமே மாற்ற முடியும்.' })} />
-      {owner && !lic.offer && location.hash.includes('paid=1') && <p role="status" className="card mb-4 max-w-xl border-l-4 border-l-accent">{t({ en: 'Payment received. Your licence appears here in a moment; reload if it does not.', ms: 'Bayaran diterima. Lesen anda akan muncul di sini sebentar lagi; muat semula jika tidak.', zh: '已收到付款。您的许可证稍后会显示在此处；如未出现请刷新。', ta: 'கட்டணம் பெறப்பட்டது. உங்கள் உரிமம் சிறிது நேரத்தில் இங்கே தோன்றும்; தோன்றவில்லை என்றால் மீண்டும் ஏற்றவும்.' })}</p>}
+      <PageHeader title={title} description={bill.data?.available ? t({ en: 'Your plan, seats and bills.', ms: 'Pelan, tempat dan bil anda.', zh: '您的套餐、席位和账单。', ta: 'உங்கள் திட்டம், இடங்கள் மற்றும் பில்கள்.' }) : owner ? t({ en: 'Your plan, seats and expiry. Activate a new key here to renew.', ms: 'Pelan, tempat dan tarikh tamat anda. Aktifkan kunci baharu di sini untuk memperbaharui.', zh: '您的套餐、席位和到期日。在此激活新密钥即可续期。', ta: 'உங்கள் திட்டம், இடங்கள் மற்றும் காலாவதி. புதுப்பிக்க இங்கே புதிய விசையைச் செயல்படுத்துங்கள்.' }) : t({ en: 'The licence status of your organisation. Only the owner can change it.', ms: 'Status lesen organisasi anda. Hanya pemilik boleh mengubahnya.', zh: '您所在组织的许可证状态。只有所有者可以更改。', ta: 'உங்கள் நிறுவனத்தின் உரிம நிலை. உரிமையாளர் மட்டுமே மாற்ற முடியும்.' })} />
       {owner && lic.offer && <div className="max-w-xl" data-guide="lic-offer"><OfferCard offer={lic.offer} onDone={reload} /></div>}
       {lic.clock?.rollback && <p role="alert" className="card mb-4 border-warn bg-warn-bg text-warn">{t({ en: 'The computer clock appears to have been set back. Licence checks may be wrong until the date is corrected.', ms: 'Jam komputer nampaknya telah diundurkan. Semakan lesen mungkin tidak tepat sehingga tarikh dibetulkan.', zh: '电脑时钟似乎被调回过。在日期更正之前，许可证检查可能不准确。', ta: 'கணினி கடிகாரம் பின்னோக்கி அமைக்கப்பட்டதாகத் தெரிகிறது. தேதி சரிசெய்யப்படும் வரை உரிமச் சோதனைகள் தவறாக இருக்கலாம்.' })}</p>}
       <section aria-labelledby="lic-s" className="card max-w-xl" data-guide="lic-status">
@@ -229,11 +235,12 @@ export function LicenceView({ owner }: { owner: boolean }) {
         </dl>
         {lic.read_only && <p className="mt-3 text-sm text-warn">{t({ en: 'Read-only mode is on: you can look but changes are blocked.', ms: 'Mod baca sahaja dihidupkan: anda boleh melihat tetapi perubahan disekat.', zh: '只读模式已开启：您可以查看，但无法修改。', ta: 'படிக்க மட்டும் பயன்முறை இயக்கத்தில் உள்ளது: பார்க்கலாம் ஆனால் மாற்றங்கள் தடுக்கப்படும்.' })}</p>}
       </section>
+      {owner && <BillingCard s={bill} due={lic.status === 'overdue' || lic.status === 'expired'} onPaid={reload} />}
       {owner ? (
         <section aria-labelledby="lic-a" className="card mt-4 max-w-xl" data-guide="lic-activate">
-          {lic.offer ? <details><summary id="lic-a" className="cursor-pointer font-semibold">{t({ en: 'Have a key instead?', ms: 'Ada kunci sebaliknya?', zh: '改用密钥？', ta: 'அதற்குப் பதிலாக விசை உள்ளதா?' })}</summary><div className="mt-3"><KeyForm onDone={reload} /></div></details>
+          {lic.offer || bill.data?.available ? <details><summary id="lic-a" className="cursor-pointer font-semibold">{t({ en: 'Have a key instead?', ms: 'Ada kunci sebaliknya?', zh: '改用密钥？', ta: 'அதற்குப் பதிலாக விசை உள்ளதா?' })}</summary><div className="mt-3"><KeyForm onDone={reload} /></div></details>
             : <><h2 id="lic-a" className="mb-2 font-semibold">{t({ en: 'Activate or renew', ms: 'Aktifkan atau perbaharui', zh: '激活或续期', ta: 'செயல்படுத்து அல்லது புதுப்பி' })}</h2><KeyForm onDone={reload} /></>}
-          <p className="mt-3 text-sm">{t({ en: 'Need a new key?', ms: 'Perlukan kunci baharu?', zh: '需要新密钥？', ta: 'புதிய விசை தேவையா?' })} <a className="link" data-guide="lic-request" href="#/purchase">{t({ en: 'Request a licence', ms: 'Mohon lesen', zh: '申请许可证', ta: 'உரிமம் கோருங்கள்' })}</a></p>
+          {!bill.data?.available && <p className="mt-3 text-sm">{t({ en: 'Need a new key?', ms: 'Perlukan kunci baharu?', zh: '需要新密钥？', ta: 'புதிய விசை தேவையா?' })} <a className="link" data-guide="lic-request" href="#/purchase">{t({ en: 'Request a licence', ms: 'Mohon lesen', zh: '申请许可证', ta: 'உரிமம் கோருங்கள்' })}</a></p>}
         </section>
       ) : <p className="mt-4 max-w-xl text-sm text-muted">{t({ en: 'Ask the owner to activate or renew the licence.', ms: 'Minta pemilik mengaktifkan atau memperbaharui lesen.', zh: '请让所有者激活或续期许可证。', ta: 'உரிமத்தைச் செயல்படுத்த அல்லது புதுப்பிக்க உரிமையாளரிடம் கேளுங்கள்.' })}</p>}
     </>
@@ -244,6 +251,9 @@ interface Plan { key: string; name: string; seats: number; price: string }
 export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: string }) {
   useLang()
   const s = useFetch<{ plans: Plan[] }>('/license/plans')
+  const bill = useBilling(owner)
+  const pays = !!bill.data?.available
+  const [ask, setAsk] = useState(false)  // the request form instead of paying
   const [plan, setPlan] = useState('')
   const [seats, setSeats] = useState('')
   const [note, setNote] = useState('')
@@ -267,22 +277,19 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
       setErr(e instanceof ApiError && e.code === 'email_needed' ? t({ en: 'Your account needs a verified email before we can send a licence. Add a verified email to the owner account, then try again.', ms: 'Akaun anda memerlukan e-mel yang disahkan sebelum kami boleh menghantar lesen. Tambah e-mel yang disahkan pada akaun pemilik, kemudian cuba lagi.', zh: '您的账户需要已验证的邮箱，我们才能发送许可证。请为所有者账户添加已验证的邮箱，然后重试。', ta: 'நாங்கள் உரிமத்தை அனுப்பும் முன் உங்கள் கணக்கிற்கு சரிபார்க்கப்பட்ட மின்னஞ்சல் தேவை. உரிமையாளர் கணக்கில் சரிபார்க்கப்பட்ட மின்னஞ்சலைச் சேர்த்து, மீண்டும் முயற்சிக்கவும்.' }) : msg(e))
     } finally { setBusy(false) }
   }
-  const pay = async () => {
-    if (busy || !plan) return
-    setBusy(true); setErr('')
-    try { const r = await api<{ url: string }>('POST', '/license/checkout', { plan }); window.location.assign(r.url) }
-    catch (e) { setErr(e instanceof ApiError && e.code === 'payment_off' ? t({ en: 'Online payment is not switched on here. Send a request instead.', ms: 'Pembayaran dalam talian tidak dihidupkan di sini. Hantar permohonan sebaliknya.', zh: '此处未开通在线支付。请改为发送申请。', ta: 'இங்கே ஆன்லைன் கட்டணம் இயக்கப்படவில்லை. அதற்குப் பதிலாக கோரிக்கையை அனுப்பவும்.' }) : msg(e)); setBusy(false) }
-  }
   return (
     <>
-      <PageHeader back={{ href: backHref, label: t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' }) }} title={t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' })} description={t({ en: 'Pick a plan and tell us how many people will sign in. Prices are agreed with our team, there is no card payment here.', ms: 'Pilih pelan dan beritahu kami berapa orang yang akan log masuk. Harga dipersetujui dengan pasukan kami, tiada pembayaran kad di sini.', zh: '选择套餐并告诉我们有多少人会登录。价格与我们的团队商定，此处不支持刷卡付款。', ta: 'ஒரு திட்டத்தைத் தேர்ந்தெடுத்து எத்தனை பேர் உள்நுழைவார்கள் என்று சொல்லுங்கள். விலைகள் எங்கள் குழுவுடன் ஒப்புக்கொள்ளப்படும்; இங்கே அட்டைக் கட்டணம் இல்லை.' })} />
+      <PageHeader back={{ href: backHref, label: t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' }) }} title={pays ? t({ en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' }) : t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' })} description={pays ? t({ en: 'Pick a plan and pay for a month or a year. Your account opens as soon as the payment is confirmed.', ms: 'Pilih pelan dan bayar untuk sebulan atau setahun. Akaun anda dibuka sebaik sahaja bayaran disahkan.', zh: '选择套餐，按月或按年付款。付款确认后账户立即开通。', ta: 'திட்டத்தைத் தேர்ந்தெடுத்து ஒரு மாதம் அல்லது ஆண்டுக்குச் செலுத்துங்கள். கட்டணம் உறுதியானதும் உங்கள் கணக்கு திறக்கும்.' }) : t({ en: 'Pick a plan and tell us how many people will sign in. Prices are agreed with our team, there is no card payment here.', ms: 'Pilih pelan dan beritahu kami berapa orang yang akan log masuk. Harga dipersetujui dengan pasukan kami, tiada pembayaran kad di sini.', zh: '选择套餐并告诉我们有多少人会登录。价格与我们的团队商定，此处不支持刷卡付款。', ta: 'ஒரு திட்டத்தைத் தேர்ந்தெடுத்து எத்தனை பேர் உள்நுழைவார்கள் என்று சொல்லுங்கள். விலைகள் எங்கள் குழுவுடன் ஒப்புக்கொள்ளப்படும்; இங்கே அட்டைக் கட்டணம் இல்லை.' })} />
       {!owner ? <p role="alert" className="card max-w-xl text-muted">{t({ en: 'Only the owner can request a licence. Ask the owner.', ms: 'Hanya pemilik boleh memohon lesen. Minta pemilik.', zh: '只有所有者可以申请许可证。请联系所有者。', ta: 'உரிமையாளர் மட்டுமே உரிமம் கோர முடியும். உரிமையாளரிடம் கேளுங்கள்.' })}</p> : sent ? (
         <div ref={done} tabIndex={-1} role="status" className="card max-w-xl border-l-4 border-l-accent">
           <h2 className="font-semibold">{t({ en: 'Request sent', ms: 'Permohonan dihantar', zh: '申请已发送', ta: 'கோரிக்கை அனுப்பப்பட்டது' })}</h2>
           <p className="mt-1">{t({ en: `We emailed you and our team. We will send your licence key to ${email}.`, ms: `Kami telah e-mel kepada anda dan pasukan kami. Kami akan menghantar kunci lesen anda ke ${email}.`, zh: `我们已向您和我们的团队发送了邮件。我们会把您的许可证密钥发送到 ${email}。`, ta: `நாங்கள் உங்களுக்கும் எங்கள் குழுவுக்கும் மின்னஞ்சல் அனுப்பினோம். உங்கள் உரிம விசையை ${email} க்கு அனுப்புவோம்.` })}</p>
           <p className="mt-3"><a className="link" href={backHref}>{t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' })}</a></p>
         </div>
-      ) : (
+      ) : bill.loading && !bill.data ? <Skeleton rows={3} shape="cards" /> : pays && !ask ? <>
+        <PlanPicker d={bill.data!} first={picked} />
+        <p className="mt-6 text-sm text-muted">{t({ en: 'Want the Free plan, or LARIS Enterprise on your own server?', ms: 'Mahu pelan Percuma, atau LARIS Enterprise di pelayan anda sendiri?', zh: '想要免费套餐，或在自己服务器上运行 LARIS Enterprise？', ta: 'இலவசத் திட்டமா, அல்லது உங்கள் சொந்தச் சேவையகத்தில் LARIS Enterprise வேண்டுமா?' })} <button type="button" className="link" onClick={() => setAsk(true)}>{t({ en: 'Send us a request', ms: 'Hantar permohonan', zh: '向我们提交申请', ta: 'கோரிக்கை அனுப்பு' })}</button></p>
+      </> : (
         <>
           <Async2 s={s} />
           {!s.loading && !s.error && plans.length === 0 && <EmptyState title={t({ en: 'No plans are available yet.', ms: 'Belum ada pelan tersedia.', zh: '暂无可用套餐。', ta: 'திட்டங்கள் எதுவும் இன்னும் கிடைக்கவில்லை.' })} />}
@@ -311,7 +318,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
                 <textarea className="input min-h-20 py-2 font-normal" maxLength={500} value={note} onChange={e => setNote(e.target.value)} />
               </label>
               {err && <p role="alert" className="text-sm text-warn">{err}</p>}
-              <div><button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t({ en: 'Sending...', ms: 'Menghantar...', zh: '正在发送...', ta: 'அனுப்புகிறது...' }) : t({ en: 'Send request', ms: 'Hantar permohonan', zh: '发送申请', ta: 'கோரிக்கையை அனுப்பு' })}</button> <button type="button" className="btn" aria-disabled={busy || undefined} onClick={pay}>{t({ en: 'Pay online', ms: 'Bayar dalam talian', zh: '在线支付', ta: 'ஆன்லைனில் செலுத்து' })}</button></div>
+              <div><button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t({ en: 'Sending...', ms: 'Menghantar...', zh: '正在发送...', ta: 'அனுப்புகிறது...' }) : t({ en: 'Send request', ms: 'Hantar permohonan', zh: '发送申请', ta: 'கோரிக்கையை அனுப்பு' })}</button></div>
             </form>
           </>}
         </>

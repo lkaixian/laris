@@ -87,7 +87,10 @@ def client_ip(request) -> str:
 
 
 def revoke_credentials(conn, user_id, keep: str = ""):
-    """Null the user's API token and delete their sessions (except the one whose token hash is `keep`)."""
+    """Null the user's API token, delete their sessions (except the one whose token hash is `keep`) and end what was about to become one:
+    a sign-in waiting for the phone, and a pairing code nobody has typed yet."""
+    conn.execute("update app_challenges set status='denied' where user_id=%s and status in ('pending', 'approved')", (user_id,))
+    conn.execute("update app_pairings set used_at=now() where user_id=%s and used_at is null", (user_id,))
     conn.execute("update users set token_sha256=null, token_expires_at=null where id=%s", (user_id,))
     conn.execute("delete from sessions where user_id=%s and token_sha256 <> %s", (user_id, keep))
 
@@ -100,7 +103,18 @@ def session_hours() -> int:
     return int(os.environ.get("SESSION_HOURS", "12"))
 
 
+def forget_unproven(conn, user_id):
+    """With a new password: what the old password alone could have added is dropped, in case somebody else added it. That is a paired phone while
+    phone approval is off, and every passkey while no two-step method is on. The rest stays: adding it took the second step, and dropping it
+    would lock out the owner or weaken the account for whoever has just taken the mailbox."""
+    conn.execute("delete from app_devices d using users u where u.id = d.user_id and u.id=%s and not u.app_2fa", (user_id,))
+    conn.execute("""delete from passkeys p using users u where u.id = p.user_id and u.id=%s
+                    and not (u.app_2fa or u.email_2fa or u.totp_secret_enc is not null)""", (user_id,))
+
+
 def new_session(conn, user_id, agent: str = "") -> tuple[str, object]:
+    from .two_step_reset import stop  # local: it imports auth
+    stop(conn, "user_id", user_id, "a two-step reset was stopped: the person signed in")  # the second step was passed, so nobody is locked out
     tok = secrets.token_urlsafe(32)
     exp = conn.execute("insert into sessions(token_sha256, user_id, expires_at, user_agent) values (%s, %s, now() + %s * interval '1 hour', %s) returning expires_at",
                        (token_hash(tok), user_id, session_hours(), agent[:200])).fetchone()["expires_at"]

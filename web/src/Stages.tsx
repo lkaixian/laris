@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { MOCK, api, can, download } from './api'
-import { Async, msg, useFetch } from './ui'
+import { Async, msg, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -41,8 +41,7 @@ export function JobStages({ jobId }: { jobId: string }) {
   if (MOCK) return null
   const write = can('manage_contacts')
   return (
-    <section className="card mb-4 grid gap-2" aria-label={t(S.h)}>
-      <h2 className="text-lg font-semibold">{t(S.h)}</h2>
+    <PageSetup title={t(S.h)} icon="jobs" open={!!s.data?.length}>
       <Async s={s} empty={false}><ol className="grid gap-2">{s.data?.map(x => <li key={x.id} className="grid gap-1 border-t pt-2">
         <p className="flex flex-wrap gap-2"><span className="font-semibold">{x.name}</span>{x.needs_qc && <span className="badge">{t(S.check)}</span>}
           <span className="text-muted text-sm">{x.status === 'done' ? `${t(S.finished)} ${x.by ?? ''}` : x.qc_result === 'fail' ? t(S.failed) : t(S[x.status])}</span></p>
@@ -51,7 +50,7 @@ export function JobStages({ jobId }: { jobId: string }) {
         {write && x.status !== 'done' && <form className="flex flex-wrap items-end gap-2" onSubmit={e => e.preventDefault()}>
           {x.status === 'todo' && <button type="button" className="btn" onClick={e => act(x.id, e.currentTarget.form, 'start')}>{t(S.start)}</button>}
           <label className="grid gap-1 text-sm"><span>{t(S.note)}</span><input className="input" name="note" maxLength={500} /></label>
-          <label className="grid gap-1 text-sm"><span>{t(S.photo)}</span><input type="file" name="photo" accept="image/jpeg,image/png" capture="environment" /></label>
+          <label className="grid gap-1 text-sm"><span>{t(S.photo)}</span><input type="file" className="input" name="photo" accept="image/jpeg,image/png" capture="environment" /></label>
           {x.needs_qc ? <>
             <button type="button" className="btn" onClick={e => act(x.id, e.currentTarget.form, 'done', 'pass')}>{t(S.pass)}</button>
             <button type="button" className="btn" onClick={e => act(x.id, e.currentTarget.form, 'done', 'fail')}>{t(S.fail)}</button>
@@ -67,6 +66,6 @@ export function JobStages({ jobId }: { jobId: string }) {
           <button type="submit" className="btn">{t(S.add)}</button>
         </form>
       </div>}
-    </section>
+    </PageSetup>
   )
 }

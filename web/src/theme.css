@@ -1,13 +1,9 @@
 @import "tailwindcss";
 
-@font-face { font-family: Ubuntu; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ubuntu-400.ttf") format("truetype"); }
-@font-face { font-family: Ubuntu; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ubuntu-500.ttf") format("truetype"); }
-@font-face { font-family: Ubuntu; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/ubuntu-700.ttf") format("truetype"); }
-@font-face { font-family: Ubuntu; font-style: italic; font-weight: 400; font-display: swap; src: url("/fonts/ubuntu-400-italic.ttf") format("truetype"); }
 
 /*
   ALL styling decisions live here. DESIGN.md: green and white, light and dark, ENERGY 1 / RHYTHM 2 / MOTION 1.
-  Typeface: Ubuntu (owner's choice, 2026-10-30), served from /fonts (self-hosted) so every device gets the same face with no network dependency.
+  Typeface: Inter where installed, else the system face (the owner's reference design, 2026-12). Ubuntu stays for the PDFs (src/quote_pdf.py).
   Two palettes keyed on <html data-theme>. Measured WCAG contrast is listed in the hand-off report; keep pairs >= 4.5:1 (text) and >= 3:1 (borders, focus ring).
 */
 :root, :root[data-theme="light"] {
@@ -42,8 +38,8 @@
 @media (pointer: coarse), (max-width: 767px) { :root { --control-h: 44px; --control-h-sm: 44px; } }
 
 @theme inline {
-  /* Ubuntu has no Chinese or Tamil glyphs, so those scripts fall through to the system fonts. */
-  --font-sans: Ubuntu, "Noto Sans", "Noto Sans CJK SC", "Noto Sans Tamil", "Latha", sans-serif;
+  /* The device's own clean face (ocean.css, src/sitepage.py): nothing to download. Chinese and Tamil fall through to the system fonts. */
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Noto Sans", "Noto Sans CJK SC", "Noto Sans Tamil", "Latha", sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-ink: var(--ink);
@@ -124,7 +120,11 @@
   .card { padding: 1rem; }
   :root[data-theme="dark"] .card, :root[data-theme="dark"] .glass-lite { border-color: color-mix(in srgb, white 12%, transparent); background: color-mix(in srgb, var(--surface) 84%, transparent);
     box-shadow: 0 1px 0 color-mix(in srgb, white 8%, transparent) inset, 0 8px 26px -14px black; }
-  .badge { @apply inline-block rounded-xs border border-hairline px-2 py-0.5 text-xs font-medium text-ink; }
+  .badge { @apply inline-block whitespace-nowrap rounded-xs border border-hairline px-2 py-0.5 text-xs font-medium text-ink; }
+  progress { appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, currentColor 16%, transparent); }
+  progress::-webkit-progress-bar { background: transparent; }
+  progress::-webkit-progress-value { border-radius: 999px; background: var(--accent); }
+  progress::-moz-progress-bar { border-radius: 999px; background: var(--accent); }
   /* Status chips: label always present; the dot SHAPE differs per status so colour is never the only signal. */
   .chip { @apply inline-flex items-center gap-1.5 rounded-xs px-2 text-xs font-medium whitespace-nowrap; min-height: 1.25rem; background: var(--chip-bg); color: var(--chip-fg); }
   .chip::before { content: ""; box-sizing: border-box; flex: none; width: 8px; height: 8px; background: currentColor; }
@@ -515,11 +515,8 @@
   @media (prefers-reduced-motion: reduce) { .rep-bt i { transition: none; } }
 }
 @layer components {
-  .guide-q { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 9999px; font-weight: 800; font-size: 1.125rem; background: var(--accent); color: var(--on-accent); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); animation: q-ring 2.8s var(--ease-out) 1.2s 2; }
-  .guide-q:hover { transform: scale(1.1) rotate(-6deg); box-shadow: 0 6px 18px -6px var(--accent); }
-  .guide-q:active { transform: scale(.94); }
-  @keyframes q-ring { 0%,100% { box-shadow: 0 0 0 0 transparent } 50% { box-shadow: 0 0 0 .6rem color-mix(in srgb, var(--accent) 25%, transparent) } }
-  @media (prefers-reduced-motion: reduce) { .guide-q { animation: none; transition: none; } }
+  .guide-q { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 9999px; font-weight: 800; font-size: 1.125rem; background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); transition: background var(--dur-fast); }
+  .guide-q:hover { background: color-mix(in srgb, var(--ink) 26%, transparent); }
 }
 @layer components {
   .bot-bubble { padding-right: 2rem; }
@@ -646,3 +643,14 @@
 .sto-files { background: #257de0; } .sto-records { background: #f47230; } .sto-chats { background: #00b894; } .sto-history { background: #f2a600; }
 [data-theme=dark] .sto-files { background: #338ced; } [data-theme=dark] .sto-records { background: #e76624; } [data-theme=dark] .sto-chats { background: #00a888; } [data-theme=dark] .sto-history { background: #d28e05; }
 @media (forced-colors: active) { .sto-bar span, .sto-dot { forced-color-adjust: none; } }
+
+/* A closed settings card (PageSetup in ui.tsx): icon, title, one line, and an arrow that turns when it is open. */
+.page-setup > summary { list-style: none; }
+.page-setup > summary::-webkit-details-marker { display: none; }
+.page-setup-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.page-setup-mark { transition: transform .2s; }
+.page-setup[open] .page-setup-mark { transform: rotate(180deg); }
+/* The browser's own "Choose file" button, drawn as one of ours. */
+input[type="file"].input { padding: 5px 12px 5px 5px; height: auto; line-height: 34px; cursor: pointer; }
+input[type="file"].input::file-selector-button { height: 34px; margin-right: 12px; padding: 0 16px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .page-setup-mark { transition: none; } }

@@ -23,16 +23,17 @@ const ZT: Record<string, [string, string]> = {
   'nav-contacts': ['联系人', 'தொடர்புகள்'], 'nav-ask': ['索取报价', 'மேற்கோள் கோருங்கள்'], 'nav-catalog': ['目录照片', 'பட்டியல் படங்கள்'], 'nav-alerts': ['过时成本', 'பழைய செலவுகள்'],
   'nav-activity': ['活动日志', 'செயல்பாட்டுப் பதிவு'], 'nav-approvals': ['待审批', 'ஒப்புதல்கள்'], 'nav-assistant': ['询问 Laris', 'Laris இடம் கேள்'], 'nav-team': ['团队', 'குழு'], 'nav-roles': ['角色与权限', 'பங்குகளும் அனுமதிகளும்'],
   'nav-settings': ['设置', 'அமைப்புகள்'], 'nav-privacy': ['隐私与数据', 'தனியுரிமை மற்றும் தரவு'], 'nav-online-shop': ['网上店面', 'இணைய அங்காடி'], 'nav-api-access': ['连接其他系统', 'API அணுகல்'], 'nav-ai-settings': ['AI 设置', 'AI அமைப்புகள்'],
+  'nav-tickets': ['服务台', 'உதவி மேசை'], 'nav-report': ['向 LARIS 报告问题', 'LARIS க்குச் சிக்கலைத் தெரிவி'],
   'nav-storage': ['数据库与存储', 'தரவுத்தளமும் சேமிப்பகமும்'], 'nav-status': ['系统状态', 'அமைப்பு நிலை'], 'nav-licence': ['许可证', 'உரிமம்'], 'nav-issuer': ['签发许可证', 'உரிமங்களை வழங்கு'],
   invite: ['邀请团队成员', 'குழு உறுப்பினரை அழை'], 'link-telegram-person': ['为成员绑定 Telegram', 'ஒருவருக்கு Telegram ஐ இணை'], 'link-telegram-me': ['绑定我的 Telegram', 'என் Telegram ஐ இணை'],
-  'customer-bot': ['连接客户机器人', 'வாடிக்கையாளர் போட்டை இணை'], 'customise-bot': ['自定义机器人', 'போட்டைத் தனிப்பயனாக்கு'], 'upload-quote': ['上传供应商报价', 'சப்ளையர் மேற்கோளைப் பதிவேற்று'],
+  'customer-bot': ['连接客户机器人', 'வாடிக்கையாளர் போட்டை இணை'], 'customise-bot': ['自定义机器人', 'போட்டைத் தனிப்பயனாக்கு'], 'new-quote': ['为客户新建报价', 'வாடிக்கையாளருக்குப் புதிய மேற்கோள்'], 'upload-quote': ['上传供应商报价', 'சப்ளையர் மேற்கோளைப் பதிவேற்று'],
   'add-contact': ['添加联系人', 'தொடர்பைச் சேர்'], 'ask-suppliers': ['向供应商索取报价', 'சப்ளையரிடம் மேற்கோள் கோருங்கள்'], 'catalog-photo': ['发送目录照片', 'பட்டியல் படத்தை அனுப்பு'],
   'needs-review': ['打开需要审核的文档', 'மதிப்பாய்வு தேவைப்படும் ஆவணங்களைத் திற'], 'approve-send': ['批准并发送报价', 'மேற்கோளை அங்கீகரித்து அனுப்பு'],
   'export-quote': ['导出报价 (PDF, XLSX, CSV)', 'மேற்கோளை ஏற்றுமதி செய் (PDF, XLSX, CSV)'], 'activity-log': ['查看活动记录', 'செயல்பாட்டுப் பதிவைக் காண்'],
   'margin-report': ['利润率报告', 'மார்ஜின் அறிக்கை'], branding: ['品牌与标志', 'பிராண்டிங் மற்றும் லோகோ'], 'set-language': ['更改语言', 'மொழியை மாற்று'],
   'business-details': ['报价用的企业资料', 'மேற்கோளுக்கான வணிக விவரங்கள்'], 'margin-floor': ['最低利润率', 'குறைந்தபட்ச மார்ஜின்'],
   password: ['更改密码', 'கடவுச்சொல்லை மாற்று'], signout: ['退出登录', 'வெளியேறு'],
-  'help-center': ['帮助中心', 'உதவி மையம்'], 'take-tour': ['开始导览', 'சுற்றுப்பயணத்தைத் தொடங்கு'],
+  'support-centre': ['支持', 'ஆதரவு'], 'developers': ['开发者', 'உருவாக்குநர்களுக்கு'], 'take-tour': ['开始导览', 'சுற்றுப்பயணத்தைத் தொடங்கு'],
 }
 const kw = (en: string, ms: string) => ({ en: en.split('|'), ms: ms.split('|') })
 const fn = (id: string, icon: IconName, en: string, ms: string, kEn: string, kMs: string, path: string, href: string, needs?: Fn['needs'], action?: Fn['action']): Fn =>
@@ -61,11 +62,13 @@ export const FUNCTIONS: Fn[] = [
   fn('nav-readiness', 'check', 'JS-SEZ readiness', 'Kesediaan JS-SEZ', 'js-sez|jssez|sez|readiness|singapore|buyer|supplier|esg', 'kesediaan|singapura|pembeli|pembekal', 'Sales>JS-SEZ readiness', '#/readiness', page('readiness')),
   fn('nav-privacy', 'roles', 'Privacy and data', 'Privasi dan data', 'breach|data breach|incident|dpo|data protection officer|pdpa|privacy|export data|erase|delete customer|personal data|commissioner', 'pelanggaran data|insiden|dpo|pegawai perlindungan data|pdpa|privasi|eksport data|padam|padam pelanggan|data peribadi|pesuruhjaya', 'Admin>Privacy and data', '#/privacy', page('privacy')),
   fn('nav-online-shop', 'camera', 'Online shop', 'Kedai dalam talian', 'shop|storefront|website|web page|page design|theme|banner|gallery|qr code', 'kedai|laman web|halaman|reka bentuk|tema|sepanduk|galeri|kod qr', 'Sales>Online shop', '#/online-shop', page('online-shop')),
-  fn('nav-api-access', 'key', 'Connect to external platforms', 'Sambung ke platform luar', 'connect|api key|api|usage|quota|allowance|integration|developer|token|curl|price api', 'sambungan|kunci api|api|penggunaan|kuota|had percuma|integrasi|pembangun|token|api harga', 'Advanced>Connect to external platforms', '#/api-access', page('api-access')),
+  fn('nav-api-access', 'key', 'Connect to external platforms', 'Sambung ke platform luar', 'connect|ai tool|claude|antigravity|mcp|plugin|api key|api|usage|quota|allowance|integration|developer|token|curl|price api', 'sambungan|alat ai|claude|mcp|kunci api|api|penggunaan|kuota|had percuma|integrasi|pembangun|token|api harga', 'Advanced>Connect to external platforms', '#/api-access', page('api-access')),
   fn('nav-ai-settings', 'ask', 'AI settings', 'Tetapan AI', 'ai|assistant|chatbot|guide|openai|own server|privacy|ai guide', 'ai|pembantu|chatbot|panduan|openai|pelayan sendiri|privasi|panduan ai', 'Advanced>AI settings', '#/ai-settings', page('ai-settings')),
   fn('nav-storage', 'inbox', 'Database and storage', 'Pangkalan data dan storan', 'storage|space|disk|database|usage|limit|full|gb|mb', 'storan|ruang|pangkalan data|had|penuh', 'Advanced>Database and storage', '#/storage', page('storage')),
   fn('nav-status', 'warn', 'System status', 'Status sistem', 'health|problems|errors|diagnostics|backup|working', 'kesihatan|masalah|ralat|diagnostik|sandaran', 'Advanced>System status', '#/status', page('status')),
   fn('nav-licence', 'key', 'Licence', 'Lesen', 'license|subscription|plan|seats|renew|expiry|buy', 'langganan|pelan|tempat duduk|perbaharui|tamat|beli', 'Admin>Licence', '#/licence', c => canOpen('licence', c.owner) && licenceOn()),
+  fn('nav-tickets', 'inbox', 'Help desk', 'Meja bantuan', 'tickets|reports|support desk|answer', 'tiket|laporan|sokongan|jawab', 'Advanced>Help desk', '#/tickets', c => canOpen('tickets', c.owner) && issuerOn()),
+  fn('nav-report', 'warn', 'Report a problem to LARIS', 'Lapor masalah kepada LARIS', 'bug|report|broken|complain|feedback|contact|ticket', 'rosak|aduan|maklum balas|hubungi|tiket', 'Account>Report a problem', '#/report'),
   fn('nav-issuer', 'key', 'Issue licences', 'Keluarkan lesen', 'issue license|generate key|licence key|sell', 'keluarkan lesen|jana kunci|kunci lesen|jual', 'Advanced>Issue licences', '#/issuer', c => canOpen('issuer', c.owner) && issuerOn()),
 
   // ---- actions
@@ -74,6 +77,7 @@ export const FUNCTIONS: Fn[] = [
   fn('link-telegram-me', 'user', 'Link my Telegram', 'Pautkan Telegram saya', 'telegram|link telegram|connect my phone|my account|chat', 'telegram|pautkan telegram|sambung telefon saya|akaun saya', 'Account>Telegram>Link Telegram', '#/account'),
   fn('customer-bot', 'ask', 'Connect the customer bot', 'Sambung bot pelanggan', 'botfather|bot|telegram token|bot token|channel|connect telegram|customers message', 'botfather|bot|token telegram|token bot|saluran|sambung telegram|pelanggan mesej', 'Admin>Settings>Channels>Your customer bot', '#/settings/channels', isOwner),
   fn('customise-bot', 'settings', 'Customise the bot', 'Ubah suai bot', 'bot name|bot greeting|bot reply|bot settings|helper bot|channels', 'nama bot|ucapan bot|balasan bot|tetapan bot|bot pembantu|saluran', 'Admin>Settings>Channels', '#/settings/channels', isOwner),
+  fn('new-quote', 'plus', 'New quote for a customer', 'Sebut harga baharu untuk pelanggan', 'new quote|create quote|make a quote|quotation|price a job|customer quote|enquiry|draft', 'sebut harga baharu|buat sebut harga|sebut harga pelanggan|pertanyaan|draf', 'Sales>Quotes and documents>New quote', '#/tracker/new', () => can('manage_contacts')),
   fn('upload-quote', 'upload', 'Upload a supplier quote', 'Muat naik sebut harga pembekal', 'upload|supplier pdf|supplier price|add price|import|scan|attach|cost book', 'muat naik|pdf pembekal|harga pembekal|tambah harga|import|imbas|lampirkan', 'Sales>Quotes and documents>Upload quote', '#/tracker/upload', () => can('upload_documents')),
   fn('add-contact', 'contacts', 'Add a contact', 'Tambah kenalan', 'new supplier|new customer|add supplier|add customer|create contact|vendor', 'pembekal baharu|pelanggan baharu|tambah pembekal|tambah pelanggan|cipta kenalan', 'Sales>Address book>Add contact', '#/contacts/new', () => can('manage_contacts')),
   fn('ask-suppliers', 'ask', 'Request a supplier quote', 'Minta sebut harga pembekal', 'rfq|request quote|enquire|price request|photograph item|find supplier|ask suppliers for a price', 'minta sebut harga|tanya harga|permintaan harga|ambil gambar barang|cari pembekal|tanya pembekal', 'Suppliers>Request quotes', '#/ask', page('ask')),
@@ -90,10 +94,10 @@ export const FUNCTIONS: Fn[] = [
   fn('password', 'key', 'Change password', 'Tukar kata laluan', 'password|reset password|security|credentials|login', 'kata laluan|tetap semula kata laluan|keselamatan|log masuk', 'Account>Change password', '#/account', c => c.signedIn),
   fn('signout', 'logout', 'Sign out', 'Log keluar', 'log out|logout|exit|leave|switch user', 'log out|keluar|tukar pengguna', 'Account menu>Sign out', '', c => c.signedIn, 'signout'),
 
-  // ---- Help Center (help/articles.ts): the index, one entry per article, and the tour
-  fn('help-center', 'ask', 'Help Center', 'Pusat Bantuan', 'help|faq|wiki|how to|guide|steps|manual|support', 'bantuan|faq|wiki|cara|panduan|langkah|manual|sokongan', 'Help', '#/help'),
-  fn('support-centre', 'ask', 'Support centre', 'Pusat sokongan', 'support|contact|desktop app|android app|enterprise|install|error|problem|troubleshoot', 'sokongan|hubungi|aplikasi desktop|enterprise|pasang|ralat|masalah', 'Help>Support centre', '#/support'),
-  ...ARTICLES.map(a => ({ id: 'help-' + a.id, icon: 'ask' as const, label: a.title, keywords: a.keywords, path: ['Help', a.title.en], href: '#/help/' + a.id })),
+  // ---- Support: the page, one entry per guide of the web app, and the tour
+  fn('support-centre', 'ask', 'Support', 'Sokongan', 'support|help|help center|faq|wiki|how to|guide|steps|manual|contact|desktop app|android app|enterprise|install|error|problem|troubleshoot', 'sokongan|bantuan|pusat bantuan|faq|wiki|cara|panduan|langkah|manual|hubungi|aplikasi desktop|enterprise|pasang|ralat|masalah', 'Support', '#/support'),
+  fn('developers', 'ask', 'For developers', 'Untuk pembangun', 'developer|api|webhook|events|mcp|plugin|claude code|antigravity|integration', 'pembangun|api|webhook|peristiwa|mcp|plugin|integrasi', 'Developers', '#/developers'),
+  ...ARTICLES.map(a => ({ id: 'help-' + a.id, icon: 'ask' as const, label: a.title, keywords: a.keywords, path: ['Support', a.title.en], href: '#/support/' + a.id })),
   fn('take-tour', 'check', 'Take the tour', 'Ikuti lawatan', 'tour|walkthrough|guide|tutorial|onboarding|show me around', 'lawatan|panduan|tutorial|tunjuk', 'Account menu>Take the tour', '', undefined, 'tour'),
 ]
 

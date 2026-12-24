@@ -1,5 +1,6 @@
 """The order's documents go to the customer on Telegram, and the deposit is paid through the business's OWN Stripe account:
-accepted on the link -> proforma + Stripe link on Telegram -> paid -> payment and receipt recorded once -> receipt on Telegram. Stripe is faked at the HTTP layer."""
+accepted on the link -> proforma + Stripe link on Telegram -> paid -> payment and receipt recorded once -> receipt on Telegram. Stripe is faked at the HTTP layer.
+Stripe is paused by default (STRIPE_ENABLED); Billplz, which took its place, is tested in tests/test_billplz.py."""
 import hashlib
 import hmac
 import json
@@ -43,6 +44,7 @@ class Stripe:
 def stripe(monkeypatch):
     s = Stripe()
     monkeypatch.setenv("SECRET_KEY", "k" * 40)
+    monkeypatch.setenv("STRIPE_ENABLED", "1")
     monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
     monkeypatch.setattr(deposits.httpx, "request", s.request)
     return s
@@ -88,7 +90,7 @@ def test_the_proforma_goes_to_the_customer_on_telegram(env):
     assert "Proforma invoice" in e.svc.docs[0][3] and e.svc.docs[0][4][:4] == b"%PDF"
     assert e.sql("select status from deal_doc_sends where deal_doc_id=%s", (d["id"],))[0]["status"] == "sent"
     ch = e.c.get(f"/api/jobs/{j}/chain", headers=e.O).json()
-    assert ch["sent"][d["id"]]["status"] == "sent" and ch["stripe_on"] is False and ch["deposit_link"] is None
+    assert ch["sent"][d["id"]]["status"] == "sent" and ch["online_pay"] is False and ch["deposit_link"] is None
 
 
 def test_a_customer_without_telegram_is_skipped_not_failed(env):
@@ -149,7 +151,7 @@ def test_the_deposit_link_is_made_and_sent_with_the_proforma(env, stripe):
     assert create[3]["line_items[0][price_data][currency]"] == "myr" and create[3]["line_items[0][price_data][unit_amount]"] == int(li["amount"] * 100) and create[2] == SK
     assert li["url"] in e.svc.docs[0][3]                                                                    # the link is in the Telegram message
     ch = e.c.get(f"/api/jobs/{j}/chain", headers=e.O).json()
-    assert ch["stripe_on"] and ch["deposit_link"]["status"] == "open"
+    assert ch["online_pay"] and ch["deposit_link"]["status"] == "open"
     e.c.post(f"/api/jobs/{j}/deposit-link", headers=e.O)                                                    # the same open link is reused
     assert e.sql("select count(*) n from deposit_links")[0]["n"] == 1
 

@@ -63,7 +63,7 @@ export function useBuddy(busy?: boolean, oops?: boolean) {
   const robot = (
     <div className="buddy" data-m={show.mood}>
       <button type="button" className="buddy-bot" aria-label="LARIS" onClick={() => { now(says(TIPS[tip % TIPS.length])); setTip(tip + 1); setHop(hop + 1) }}>
-        <span key={`${hop}${text}`} className="bot-hop"><span className="bot-inner"><img src="./brand/laris-bot.png" alt="" draggable={false} width="64" height="80" /></span></span>
+        <span key={`${hop}${text}`} className="bot-hop"><span className="bot-inner"><img src="./brand/laris-bot.webp" alt="" draggable={false} width="64" height="80" /></span></span>
       </button>
       <p className="buddy-say" aria-live="polite">{text}</p>
     </div>

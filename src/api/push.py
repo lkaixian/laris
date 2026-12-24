@@ -4,12 +4,12 @@ import logging
 import os
 
 import psycopg
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import push, webpush
 from ..errors import ApiError
-from .deps import Ctx, audit, read_ctx, reply, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, write_ctx
 
 r = APIRouter(prefix="/api/push")
 log = logging.getLogger("laris")

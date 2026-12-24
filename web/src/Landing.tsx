@@ -130,7 +130,7 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
           <div aria-hidden className="lp-aurora" />
           <div className="mx-auto grid w-full max-w-6xl gap-12 px-4 pb-16 pt-10 md:pb-24 md:pt-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
             <div>
-              <p className="lp-eyebrow lp-rise"><i aria-hidden />{t(S.eyebrow)}</p>
+              <p className="lp-eyebrow lp-rise">{t(S.eyebrow)}</p>
               <h1 id="hero-h" className="lp-rise mt-6 text-[2.6rem] font-bold leading-[1.04] tracking-[-0.035em] md:text-[4.2rem]" style={{ '--d': 1 } as CSSProperties}>
                 {t(S.h1a)} <span className="lp-shine">{t(S.h1b)}</span> {t(S.h1c)}
               </h1>

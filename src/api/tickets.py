@@ -1,0 +1,312 @@
+"""The LARIS help desk: one place for problems, questions and ideas about the website, the desktop app, the Android app and LARIS Enterprise.
+A person needs no account, because "I cannot sign in" is a common problem. The ticket's id is a random secret in their link (#/ticket/<id>); the team works with the number.
+Tickets hold what people choose to send to us, never a business's own records. The desk exists only on the server the LARIS team runs (LICENSE_ISSUER_EMAIL is set);
+a customer's own Enterprise server says where the desk is and sends nothing by itself."""
+import io
+import os
+import re
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
+from pydantic import BaseModel, Field, field_validator
+
+from .. import auth, db, download_notify, mailer, pipeline, two_step_reset
+from ..errors import ApiError
+from .app_auth import Proof, prove
+from .deps import Depends, JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
+from .license_routes import _admin, _all_tenants
+from .routes import read_capped
+
+r = APIRouter(prefix="/api")
+HOME = "https://laris.larmkx.com"
+MAX_FILES, MAX_PICTURE, MAX_FILE, SIDE = 6, 8_000_000, 2_000_000, 1800
+MAX_MESSAGES = 200
+SLOW = "Too many messages from this connection. Try again in an hour, or write to us by email."
+App, Kind, Lang = Literal["web", "desktop", "android", "enterprise", "other"], Literal["problem", "question", "idea"], Literal["en", "ms", "zh", "ta"]
+
+
+def _team() -> str:
+    return os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+
+
+def here():
+    if not _team():
+        raise ApiError(404, "no_desk", f"This LARIS server has no help desk. Report it at {HOME}/#/report")
+
+
+def _tx():
+    return db.tx("owner", "tickets", tenant=db.ALL_TENANTS)
+
+
+def _link(tid) -> str:
+    return f"{mailer.base_url() or HOME}/#/ticket/{tid}"
+
+
+def _tell_team(tasks: BackgroundTasks, request: Request, no: int, app: str, what: str):
+    """Number and app only: the words stay on the desk."""
+    if mailer.enabled() and hit("ticket-team", 40, 86400):
+        tasks.add_task(request.app.state.svc.mail, _team(), *mailer.ticket_team_mail(no, app, what, f"{mailer.base_url() or HOME}/#/tickets/{no}"), category="ticket")
+
+
+class New(BaseModel, extra="forbid"):
+    app: App
+    kind: Kind = "problem"
+    title: str = Field(min_length=3, max_length=140)
+    text: str = Field(min_length=3, max_length=5000)
+    version: str | None = Field(None, max_length=60)
+    reference: str | None = Field(None, max_length=80)
+    email: str | None = Field(None, max_length=254)
+    lang: Lang = "en"
+    website: str = Field("", max_length=200)  # people never see this field; programs fill it in
+
+    @field_validator("title", "text", "version", "reference", "email", mode="before")
+    @classmethod
+    def tidy(cls, v):
+        return v.replace("\x00", "").strip() if isinstance(v, str) else v
+
+
+class Words(BaseModel, extra="forbid"):
+    text: str = Field(min_length=1, max_length=5000)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def tidy(cls, v):
+        return v.replace("\x00", "").strip() if isinstance(v, str) else v
+
+
+class Answer(Words):
+    note: bool = False
+    close: bool = False
+
+
+class Status(BaseModel, extra="forbid"):
+    status: Literal["open", "waiting", "closed"]
+
+
+def _view(c, t: dict, team: bool = False) -> dict:
+    m = c.execute("select id, author, body, created_at from ticket_messages where ticket_id=%s and (%s or author <> 'note') order by id", (t["id"], team)).fetchall()
+    f = c.execute("select id, name, picture, length(data) size, created_at from ticket_files where ticket_id=%s order by created_at, id", (t["id"],)).fetchall()
+    keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("id", "email", "lang") if team else ())
+    return {**{k: t[k] for k in keys}, "answers_by_email": bool(t["email"]), "messages": m, "files": f}
+
+
+def _get(c, tid, lock=False) -> dict:
+    t = c.execute("select * from tickets where id=%s" + (" for update" if lock else ""), (tid,)).fetchone()
+    if not t:
+        raise ApiError(404, "not_found", "There is no report at this link. It may have been deleted.")
+    return t
+
+
+def _say(c, t: dict, author: str, text: str, status: str | None):
+    if c.execute("select count(*) n from ticket_messages where ticket_id=%s", (t["id"],)).fetchone()["n"] >= MAX_MESSAGES:
+        raise ApiError(409, "too_many", "This report is full. Send a new one.")
+    c.execute("insert into ticket_messages(ticket_id, author, body) values (%s,%s,%s)", (t["id"], author, text))
+    c.execute("update tickets set status=coalesce(%s, status), updated_at=now() where id=%s", (status, t["id"]))
+
+
+@r.get("/ticket-desk")
+def desk():
+    """Is the desk on this server? A customer's own Enterprise server sends its people to ours."""
+    return {"here": bool(_team()), "url": f"{HOME}/#/report", "email": mailer.enabled()}
+
+
+@r.post("/tickets", status_code=201)
+def create(body: New, request: Request, tasks: BackgroundTasks):
+    here()
+    ip = auth.client_ip(request)
+    throttle(f"ticket:{ip}", 6, 3600, SLOW)
+    throttle("ticket", 300, 86400, "The help desk is very busy. Write to us by email instead.")
+    if body.website:
+        raise ApiError(422, "refused", "Leave the website field empty.")
+    email = download_notify.clean(body.email) if body.email else None
+    if body.email and not email:
+        raise ApiError(422, "bad_email", "That does not look like an email address. Check it, or leave it empty.")
+    with _tx() as c:
+        t = c.execute("insert into tickets(app, version, kind, title, email, reference, lang) values (%s,%s,%s,%s,%s,%s,%s) returning id, no",
+                      (body.app, body.version or None, body.kind, body.title, email, body.reference or None, body.lang)).fetchone()
+        c.execute("insert into ticket_messages(ticket_id, author, body) values (%s,'sender',%s)", (t["id"], body.text))
+    if email and mailer.enabled() and hit(f"ticket-to:{email}", 4, 86400):  # nothing typed is echoed: the address is not proven
+        tasks.add_task(request.app.state.svc.mail, email, *mailer.ticket_mail(t["no"], _link(t["id"]), "new"), category="ticket")
+    _tell_team(tasks, request, t["no"], body.app, "A new report")
+    return JR({"id": t["id"], "no": t["no"]}, status_code=201)
+
+
+@r.get("/tickets/{tid}")
+def read(tid: UUID, request: Request):
+    throttle(f"ticket-read:{auth.client_ip(request)}", 300, 3600, SLOW)
+    with _tx() as c:
+        return JR(_view(c, _get(c, tid)), headers={"Cache-Control": "no-store"})
+
+
+@r.post("/tickets/{tid}/messages", status_code=201)
+def add(tid: UUID, body: Words, request: Request, tasks: BackgroundTasks):
+    throttle(f"ticket-say:{auth.client_ip(request)}", 30, 3600, SLOW)
+    with _tx() as c:
+        t = _get(c, tid, lock=True)
+        _say(c, t, "sender", body.text, "open")  # also opens a closed one again
+        out = _view(c, _get(c, tid))
+    _tell_team(tasks, request, t["no"], t["app"], "The sender wrote again")
+    return JR(out, status_code=201)
+
+
+@r.post("/tickets/{tid}/files", status_code=201)
+def attach(tid: UUID, request: Request, file: UploadFile = File(...)):
+    """A picture is made smaller and written again, which drops the place and phone details inside it. The support files of LARIS Enterprise (.zip, .txt, .log) are kept as they are."""
+    throttle(f"ticket-file:{auth.client_ip(request)}", 30, 3600, SLOW)
+    name = re.sub(r"[^\w. -]", "", os.path.basename((file.filename or "").replace("\\", "/")))[-80:].strip(". ") or "file"
+    plain = name.lower().endswith((".zip", ".txt", ".log"))
+    with _tx() as c:
+        _get(c, tid)
+    data = read_capped(file, MAX_FILE if plain else MAX_PICTURE, "This file is too large: 8 MB for a picture, 2 MB for a support file.")
+    if not data:
+        raise ApiError(422, "empty_file", "This file is empty.")
+    if not plain:
+        from PIL import Image, ImageOps
+        try:
+            im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+            if im.width * im.height > 40_000_000:
+                raise OSError
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((SIDE, SIDE))
+            out = io.BytesIO()
+            im.convert("RGB").save(out, "WEBP", quality=82)
+            data, name = out.getvalue(), name.rsplit(".", 1)[0][:70] + ".webp"
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            raise ApiError(415, "unsupported_media", "Send a PNG, JPEG or WebP picture, or a .zip, .txt or .log support file.") from None
+    with _tx() as c:
+        _get(c, tid, lock=True)
+        if c.execute("select count(*) n from ticket_files where ticket_id=%s", (tid,)).fetchone()["n"] >= MAX_FILES:
+            raise ApiError(409, "too_many", f"A report holds {MAX_FILES} files at most.")
+        c.execute("insert into ticket_files(ticket_id, name, picture, data) values (%s,%s,%s,%s)", (tid, name, not plain, data))
+        c.execute("update tickets set updated_at=now() where id=%s", (tid,))
+        return JR(_view(c, _get(c, tid)), status_code=201)
+
+
+@r.get("/tickets/{tid}/files/{fid}")
+def file_(tid: UUID, fid: UUID, request: Request):
+    """Also what the team's page shows: a picture tag cannot send a session."""
+    throttle(f"ticket-read:{auth.client_ip(request)}", 300, 3600, SLOW)
+    with _tx() as c:
+        f = c.execute("select name, picture, data from ticket_files where id=%s and ticket_id=%s", (fid, tid)).fetchone()
+    if not f:
+        raise ApiError(404, "not_found", "no such file")
+    how = {"Content-Disposition": "inline" if f["picture"] else f'attachment; filename="{f["name"].encode("ascii", "ignore").decode() or "file"}"', "Cache-Control": "private, no-store"}
+    return Response(bytes(f["data"]), media_type="image/webp" if f["picture"] else "application/octet-stream", headers=how)
+
+
+@r.post("/tickets/{tid}/close")
+def close(tid: UUID):
+    with _tx() as c:
+        _get(c, tid, lock=True)
+        c.execute("update tickets set status='closed', updated_at=now() where id=%s", (tid,))
+        return JR(_view(c, _get(c, tid)))
+
+
+@r.post("/tickets/{tid}/delete")
+def delete(tid: UUID):
+    """The sender takes everything back: the words, the files and the email address."""
+    with _tx() as c:
+        _get(c, tid)
+        c.execute("delete from tickets where id=%s", (tid,))
+    return JR({"deleted": True})
+
+
+# ---- the team's side: the same platform admin as the licence desk, 404 for everybody else
+
+def _by_no(c, no: int, lock=False) -> dict:
+    t = c.execute("select * from tickets where no=%s" + (" for update" if lock else ""), (no,)).fetchone()
+    if not t:
+        raise ApiError(404, "not_found", "No ticket with this number.")
+    return t
+
+
+@r.get("/admin/tickets")
+def admin_list(status: Literal["open", "waiting", "closed"] = "open", app: App | None = None, before: int | None = Query(None, ge=1), ctx: Ctx = Depends(read_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        n = {x["status"]: x["n"] for x in ctx.conn.execute("select status, count(*) n from tickets group by status").fetchall()}
+        rows = ctx.conn.execute("""select no, app, version, kind, title, lang, status, email is not null answers_by_email, created_at, updated_at from tickets
+                                   where status=%s and (%s::text is null or app=%s) and (%s::bigint is null or no < %s) order by no desc limit 50""",
+                                (status, app, app, before, before)).fetchall()
+    return reply(ctx, {"counts": {k: n.get(k, 0) for k in ("open", "waiting", "closed")}, "rows": rows, "more": len(rows) == 50})
+
+
+@r.get("/admin/tickets/{no}")
+def admin_read(no: int, ctx: Ctx = Depends(read_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        return reply(ctx, _view(ctx.conn, _by_no(ctx.conn, no), team=True))
+
+
+@r.post("/admin/tickets/{no}/reply", status_code=201)
+def admin_reply(no: int, body: Answer, request: Request, tasks: BackgroundTasks, ctx: Ctx = Depends(write_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        t = _by_no(ctx.conn, no, lock=True)
+        _say(ctx.conn, t, "note" if body.note else "team", body.text, None if body.note else "closed" if body.close else "waiting")
+        out = _view(ctx.conn, _by_no(ctx.conn, no), team=True)
+    if not body.note and t["email"] and mailer.enabled():
+        tasks.add_task(request.app.state.svc.mail, t["email"], *mailer.ticket_mail(no, _link(t["id"]), "answer"), category="ticket")
+    return reply(ctx, out, 201)
+
+
+@r.post("/admin/tickets/{no}/status")
+def admin_status(no: int, body: Status, ctx: Ctx = Depends(write_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        _by_no(ctx.conn, no, lock=True)
+        ctx.conn.execute("update tickets set status=%s, updated_at=now() where no=%s", (body.status, no))
+        return reply(ctx, _view(ctx.conn, _by_no(ctx.conn, no), team=True))
+
+
+@r.post("/admin/tickets/{no}/delete")
+def admin_delete(no: int, ctx: Ctx = Depends(write_ctx)):
+    """For a report that holds something it should not, such as a password or a customer's details."""
+    _admin(ctx)
+    with _all_tenants(ctx):
+        _by_no(ctx.conn, no)
+        ctx.conn.execute("delete from tickets where no=%s", (no,))
+    return reply(ctx, {"deleted": True})
+
+
+# ---- an owner who lost the phone and the recovery codes (src/two_step_reset.py)
+class Lost(Proof):
+    email: str = Field(min_length=3, max_length=254)
+
+
+@r.get("/admin/two-step-resets")
+def resets(ctx: Ctx = Depends(read_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        rows = ctx.conn.execute(f"""select min(x.id::text) id, lower(u.email) email, min(x.ready_at) ready_at, min(x.expires_at) expires_at, bool_and(x.ready_at <= now()) ready
+                                    from two_step_resets x join users u on u.id = x.user_id where {two_step_reset.OPEN} and x.expires_at > now()
+                                    group by lower(u.email), x.stop_sha256 order by 3""").fetchall()
+    return reply(ctx, {"rows": rows, "hours": two_step_reset.WAIT_HOURS})
+
+
+@r.post("/admin/two-step-resets", status_code=201)
+def reset_start(body: Lost, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """Nothing starts unless the person has been told: the email goes out first, and a failure undoes the rest."""
+    _admin(ctx)
+    prove(ctx, body, request)
+    throttle(f"two-step-reset:{ctx.user_id}", 10, 86400, "Too many resets today.")
+    email = body.email.strip().lower()
+    with _all_tenants(ctx):
+        got = two_step_reset.start(ctx.conn, email)
+    if not got:
+        raise ApiError(404, "no_account", "No owner with this verified address has two-step sign-in on. Staff ask their own owner.")
+    ready = f"{got[1].astimezone(pipeline.MY):%d %b %Y, %H:%M} (Malaysia time)"
+    if not request.app.state.svc.mail(email, *mailer.two_step_reset_mail(f"{mailer.base_url() or HOME}/two-step/stop/{got[0]}", ready, two_step_reset.WAIT_HOURS, two_step_reset.VALID_DAYS), category="security"):
+        raise ApiError(409, "mail_failed", "The email to this person could not be sent, so nothing was started.")
+    return reply(ctx, {"ready_at": got[1]}, 201)
+
+
+@r.post("/admin/two-step-resets/{rid}/stop")
+def reset_stop(rid: UUID, ctx: Ctx = Depends(write_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        x = ctx.conn.execute("select stop_sha256 from two_step_resets where id=%s", (rid,)).fetchone()
+        if not x or not two_step_reset.stop(ctx.conn, "stop_sha256", x["stop_sha256"], "a two-step reset was stopped by the LARIS team"):
+            raise ApiError(404, "not_found", "This reset is not waiting any more.")
+    return reply(ctx, {"stopped": True})

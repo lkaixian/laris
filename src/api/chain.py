@@ -11,7 +11,7 @@ from statistics import mean
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Body, File, Request, UploadFile
 from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
@@ -21,7 +21,7 @@ from .. import track_rules as tr
 from ..chain import DEFAULT_DEPOSIT_PCT
 from ..errors import ApiError
 from ..parse_util import _date, _dec, contact_names
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 from .listings import IMAGES, MAX_IMAGE, open_write
 from .routes import MAGIC, read_capped
 
@@ -150,7 +150,7 @@ class ProformaIn(BaseModel, extra="forbid"):
 @r.post("/jobs/{job_id}/proforma")
 def issue_proforma(job_id: UUID, request: Request, body: ProformaIn = ProformaIn(), ctx: Ctx = Depends(write_ctx)):
     """Freeze the order's lines into a proforma. Deposit = pct of the order total, rounded half up to the cent. Owner only; one live proforma per order.
-    The proforma then goes to the customer on Telegram, with a Stripe payment link for the deposit when the business has connected Stripe."""
+    The proforma then goes to the customer on Telegram, with a payment link for the deposit when the business has connected Billplz."""
     require_owner(ctx)
     d = make_proforma(ctx, job_id, body.deposit_pct)
     from . import deposits  # local: deposits imports this module
@@ -202,6 +202,9 @@ def void_doc(doc_id: UUID, body: VoidIn, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(409, "has_credit_notes", "this invoice has credit notes against it; void them first")
     with guarded():
         c.execute("update deal_docs set status='void', void_reason=%s, voided_at=now(), voided_by=%s where id=%s", (body.reason.strip(), ctx.user_id, doc_id))
+        if d["kind"] == "proforma":
+            from . import deposits  # local: deposits imports this module
+            deposits.close_links(ctx, d["job_id"])  # its deposit link asks for money that is no longer due
         if d["kind"] == "credit_note":  # the credit is withdrawn: the customer owes that amount again
             c.execute("update jobs set order_total = order_total + (select total from deal_docs where id=%s) where id=%s", (doc_id, d["job_id"]))
     audit(ctx, "jobs", d["job_id"], f"{'SIGNED ' if d['status'] == 'signed' else ''}{d['kind']} {d['doc_no']} voided: {body.reason.strip()}", None, {"deal_doc_id": doc_id})
@@ -432,7 +435,8 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "record_payments")
     c = ctx.conn
     j = _job(ctx, job_id)
-    party = (c.execute("select name from parties where id=%s", (j["party_id"],)).fetchone() or {}).get("name")
+    q = c.execute("select deposit_pct, doc_no, party_id from documents where id=%s", (j["quote_id"],)).fetchone() if j["quote_id"] else None
+    party = (c.execute("select name from parties where id=%s", (q and q["party_id"] or j["party_id"],)).fetchone() or {}).get("name")
     total, (paid, dep_paid) = _total(ctx, j), _net(c, job_id)
     docs = c.execute("""select id, kind, doc_no, status, subtotal, tax_total, total, extra, issued_at, void_reason, payment_id
                         from deal_docs where job_id=%s order by issued_at, doc_no""", (job_id,)).fetchall()
@@ -455,7 +459,7 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {
         **extras,
         "job": {"id": j["id"], "title": j["title"], "quote_id": j["quote_id"], "status": j["status"], "customer": party,
-                "quote_deposit_pct": c.execute("select deposit_pct from documents where id=%s", (j["quote_id"],)).fetchone()["deposit_pct"] if j["quote_id"] else None},
+                "quote_no": q and q["doc_no"], "quote_deposit_pct": q and q["deposit_pct"]},
         "total": total, "paid": paid, "balance": total - paid if total is not None else None,
         "credited": sum((Decimal(d["total"]) for d in live if d["kind"] == "credit_note"), Decimal(0)),  # already taken off `total`
         "deposit": {"pct": pf["extra"]["deposit_pct"], "amount": dep_due, "paid": dep_paid} if pf else None,

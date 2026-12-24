@@ -121,11 +121,16 @@ Enforcement is ON only when `LICENSE_PUBLIC_KEY` (or `src/license_public.key`) i
 
 | Endpoint | Who | Notes |
 |---|---|---|
-| `GET /api/license/plans` | public | `{plans:[{key, name, seats, price:"Contact us"}]}`: starter 3, standard 10, pro 25 seats. No prices yet (REAL DATA needed) |
+| `GET /api/license/plans` | public | `{plans:[{key, name, seats, price}]}`: starter 3, standard 10, pro 25 seats; `price` like `RM 59 / month` |
 | `GET /api/license` | any signed-in user | `{status, plan, seats, seats_used, expires_at, days_left, enforced, read_only, clock:{source:"ntp"\|"system", trusted_at, rollback}\|null}`. Cached 60 s per tenant. Never carries the key. `plan`, `seats`, `expires_at`, `days_left` are null while `missing` / `invalid`; `days_left` is negative once expired |
 | `POST /api/license` | owner | `{key}`. 200 + the new status. 422 `invalid_license` for any bad key: message `That licence key is not valid.` plus at most one safe hint in brackets: `(not for this email)`, `(expired)`, `(your account needs a verified email)`. The key's email must equal the owner's verified `users.email`. 409 `license_in_use` (another tenant holds it), `too_many_users` (seats below active users), `clock_unverified` (the system clock is behind the licence clock's watermark; plain offline-too-long no longer blocks activation), `licensing_off` (no public key configured); 429 `slow_down` (10 per hour per tenant). Audited without the key |
 | `GET /api/system/scheduler` | owner | `{enabled: bool (env SCHEDULER=1), last_run: iso\|null, ok: bool\|null, errors: int, last_error: string\|null}`: the background job runner (follow-ups, expiry, retention, job reminders). 403 `owner_only` for everyone else |
 | `POST /api/license/request` | owner | `{plan: starter\|standard\|pro, seats: 1..1000, note?: 1000}`. 202 `{ok:true, id}`. Stores a request, emails the issuer (`LICENSE_ISSUER_EMAIL`) and a confirmation to the owner when email is on. 422 `email_needed` (owner has no email), 429 `slow_down` (3 per day per tenant). Works while unlicensed |
+| `GET /api/license/billing` | owner | `{available, sandbox, prices, addons, grace_days, subscription\|null, bills:[...]}`. `available:false` = this server takes no plan payments |
+| `POST /api/license/quote` | owner | `{plan, period: month\|year, addons:{seats?, storage?, ai?}}` -> `{kind: start\|renew\|change\|later\|same, amount_sen, credit_sen, covers_from, covers_to}` |
+| `POST /api/license/checkout` | owner | same body -> `{url}` (the Billplz page) or `{later: date}`. 409 `same_plan`, `too_many_users`, `payment_off`, `licence_withdrawn`; 422 `bad_addon`, `email_needed` |
+| `POST /api/license/renewal` | owner | `{on}`: false cancels at the end of the paid period, true takes that (or a waiting plan change) back |
+| `POST /api/license/billing/check` | owner | asks Billplz about the open bill -> `{result: none\|open\|paid\|...}` |
 
 Web issuer page (docs/licensing.md "Issuing from the web page"). `/api/license/admin/*` answers 404 to everyone except an owner whose verified email equals `LICENSE_ISSUER_EMAIL`. The browser signs; the server never sees a private key.
 
@@ -175,7 +180,7 @@ Health adds `privacy_dpo_missing` (warn) and `breach_overdue` (critical).
 
 ## Customer accept link (simulated e-signature)
 
-Every screen and message says: "Simulated signature for demonstration; not a legal e-signature." Money and quantities are strings, as elsewhere. Selling prices only.
+Every screen and message says: "Typing your name records that you agree. It is not a certified digital signature." Money and quantities are strings, as elsewhere. Selling prices only.
 
 | Call | Notes |
 |---|---|
@@ -338,6 +343,10 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET /api/system/health` may report, when `BACKUP_DIR` is set, `backup_stale` and `backup_failed` and `restore_drill_failed` (critical), and `backup_offsite_off`, `backup_offsite_old` and `restore_drill_due` (warn); its `services` list has a `backups` row (`ok`, `warn`, `down` or `off`). The public `/status` Backups card is amber for the warn states. Rules: `src/backup_state.py`, files: `docs/backups.md`.
 - `GET /status` (public HTML).
 - `POST /api/login` takes `code`; 401 `totp_required` / `bad_code`. `GET /api/me/2fa`, `POST /api/me/2fa/setup {password}`, `/enable {code}`, `/disable {password, code}`; `DELETE /api/users/{id}/2fa` (owner, not self).
+- Every two-step method answers its `enable` with 8 `recovery_codes` (shown once); one of them works as `code` in `POST /api/login` for any method. `POST /api/me/2fa/recovery {password, code?}` makes new ones.
+- Passkeys (WebAuthn; every byte string is base64url): `GET /api/me/passkeys` -> `{available, rows}`; `POST /api/me/passkeys/options {password, code?}`, then `POST /api/me/passkeys {name, id, client, data, key}` (`key` = the browser's `getPublicKey()`), `POST /api/me/passkeys/{id}/remove {password, code?}`. Signing in: `POST /api/login/passkey/options` -> `{challenge, rp_id}`, then `POST /api/login/passkey {id, client, data, sig}` -> like `/api/login`, with no second step. 401 `bad_passkey` / `unknown_passkey`; 409 `no_passkeys` when `APP_PUBLIC_URL` is an IP address or not https; 409 `too_many` (10), `already_added`.
+- Phone approval: `GET /api/me/app`, `POST /api/me/app/pair|enable|disable {password, code?}`, `POST /api/me/app/devices/{id}/remove {password, code?}` (409 `last_phone` while approval is on). With a method on, these and `/recovery` also need a sign-in of the last 10 minutes or a recovery code in `code`: 403 `sign_in_again` / `bad_code`. `POST /api/app/pair` needs both keys; a `User-Agent` of `LARIS-Android (<maker model, Android n>)` there or on `/api/app/challenges` becomes the device's `model` in `GET /api/me/app`; `POST /api/app/challenges` never returns the number.
+- `GET/POST /api/admin/two-step-resets {email, password, code?}`, `POST /api/admin/two-step-resets/{id}/stop` (LARIS team; 404 for everyone else): emails the owner, waits 48 hours, then the password alone signs in once within 7 days. `GET/POST /two-step/stop/{token}` is the person's own stop page.
 - `GET/PUT /api/settings/ip-allowlist {addresses}` (owner); signed-in requests and API / MCP key requests from elsewhere get 403 `ip_blocked`.
 - `GET/POST /api/public/enquire/{token}` (public HTML form, may be framed; fields name, phone, email, message). `GET/PUT /api/settings/web-form {enabled}` (owner). `GET /api/inbox` (manage_contacts).
 - `GET /api/inbox` also returns waiting_minutes, late, people, average_response_minutes_30d; `POST /api/inbox/{id} {assigned_to?, action?: replied|close}`, `POST /api/inbox/{id}/draft` (manage_contacts; 409 `already_quoted`).
@@ -347,7 +356,8 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET/PUT /api/settings/discount-limits {limits:{role_id: pct}}` (owner). `GET/POST /api/documents/{id}/discount {pct, reason?}` (manage_contacts, draft; 202 `needs_owner`), `POST .../discount/decide {approve}` (owner).
 - `POST /api/documents/{id}/revise {lines:[{id?, description, qty, uom, unit_price, discount_pct?}]}` (owner; 409 `not_revisable`, `already_revised`). `GET /api/documents/{id}/versions` returns versions and diff.
 - `GET /api/documents/{id}/price-suggestions` (owner).
-- `GET/PUT /api/settings/quote-currency {currency, rate}`, `PUT /api/documents/{id}/currency {currency, rate}` (owner; draft only; rate = business currency per 1 unit).
+- `GET/PUT /api/settings/quote-currency {currency, rate, source?: typed|bnm|link, link?, field?, flip?}`: `bnm` = Bank Negara Malaysia's middle rate, `link` = one number in the JSON behind the business's own https link (stored encrypted; only its host comes back). Both are read on saving (422 `rate_*` when that fails) and about hourly; a reading over 20% away from the last rate is not used (`error: jumped`). `POST /api/settings/quote-currency/read {currency, link?}` lists the numbers behind the link, `POST /api/settings/quote-currency/refresh` reads it now.
+- `PUT /api/documents/{id}/currency {currency, rate}` (owner; draft only; rate = business currency per 1 unit).
 - `GET /api/print3d/options`, `PUT /api/print3d/rates` (owner), `POST /api/print3d/estimate` multipart `file, unit, spec(JSON)`, `POST /api/print3d/quote` + `customer` (manage_contacts; 409 `sample_rates`, `does_not_fit`). `GET /api/me` also returns `trade`.
 - `POST /api/enquiries/read` multipart `file` -> `{text, confidence, unsure}` (manage_contacts; nothing stored). Customer images and documents on chat are read the same way; draft lines are flagged.
 

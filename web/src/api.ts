@@ -1,6 +1,6 @@
 import { sandboxOn } from './sandbox'
 import { getLang, t } from './i18n'
-import type { Text } from './i18n'
+import type { Lang, Text } from './i18n'
 // Typed client for docs/api-contract.md (v0). Mock mode (VITE_MOCK=1) swaps fetch for src/mock.ts.
 export type Role = 'owner' | 'staff'
 export type Direction = 'in' | 'out'
@@ -26,7 +26,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; role: Role; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null; white_label?: boolean } }
+export interface Me { id: string; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null; white_label?: boolean } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -138,7 +138,7 @@ export const PERMS: Record<string, { label: L; description?: L }> = {
   manage_team: { label: { ms: 'Tambah, edit dan nyahaktifkan orang', zh: '添加、编辑和停用成员', ta: 'நபர்களைச் சேர், திருத்து, செயலிழக்கச் செய்' } },
   manage_roles: { label: { ms: 'Cipta dan edit peranan', zh: '创建和编辑角色', ta: 'பங்குகளை உருவாக்கு, திருத்து' } },
   manage_settings: { label: { ms: 'Tetapan organisasi dan penjenamaan', zh: '组织设置和品牌', ta: 'நிறுவன அமைப்புகளும் பிராண்டிங்கும்' } },
-  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga (perlindungan pangkalan data memerlukan pemilik)', zh: '批准、接受、拒绝和发送报价（数据库保护要求店主）', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு (தரவுத்தளப் பாதுகாப்புக்கு உரிமையாளர் தேவை)' } },
+  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga', zh: '批准、接受、拒绝和发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு' } },
   decide_quotes: { label: { ms: 'Lulus, terima, tolak atau hantar sebut harga', zh: '批准、接受、拒绝或发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி அல்லது அனுப்பு' } },
   promote_to_cost_book: { label: { ms: 'Terima dokumen pembekal atau balasan tanya pembekal ke dalam buku kos', zh: '把供应商文档或询价回复收入成本册', ta: 'சப்ளையர் ஆவணம் அல்லது விசாரணைப் பதிலை செலவுப் புத்தகத்தில் ஏற்று' } },
   erase_party: { label: { ms: 'Padam data peribadi pelanggan', zh: '删除客户的个人数据', ta: 'வாடிக்கையாளரின் தனிப்பட்ட தரவை அழி' } },
@@ -176,11 +176,14 @@ const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
-const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
+const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings', 'status', 'storage', 'tickets', 'privacy', 'online-shop', 'api-access', 'ai-settings', 'templates', 'setup', 'readiness', 'government', 'opportunities', 'shipping'].includes(route) ? owner : SUPPLIER_PAGES.includes(route) ? can('view_costs') || can('manage_contracts') : route === 'revenue' ? can('view_revenue') && can('view_costs') : !NEED[route] || can(NEED[route])
 
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
 const setToken = (t: string | null) => { try { if (t) sessionStorage.setItem('token', t); else { sessionStorage.removeItem('token'); sessionStorage.removeItem('acct') } } catch { /* storage blocked */ } }
+export interface SignedIn { token: string; username?: string; user?: { name: string } }
+// Every way of signing in ends here. Without the account's name the page hides two-step sign-in and never signs an idle person out.
+export const signedIn = (d: SignedIn, typed?: string) => { setToken(d.token); try { sessionStorage.setItem('acct', typed || d.username || d.user?.name || 'Account') } catch { /* storage blocked */ } }
 // Username of the real account signed in on this tab (null for a shared access token or demo header mode).
 export const getAccount = (): string | null => { try { return sessionStorage.getItem('acct') } catch { return null } }
 // One-time notice for the sign-in screen, set when the server ended the session (not on a deliberate sign out).
@@ -209,21 +212,20 @@ export async function login(username: string, password: string, businessId?: str
       throw new ApiError(409, 'choose_business', 'This email is used by more than one business. Choose one.', [{ id: 'biz-acme', name: 'Acme Printing' }, { id: 'biz-bright', name: 'Bright Catering' }])
     return
   }
-  const data = await publicApi<{ token: string }>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
-  setToken(data.token)
-  try { sessionStorage.setItem('acct', username) } catch { /* storage blocked */ }
+  const data = await publicApi<SignedIn>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+  signedIn(data, username)
 }
 
 // Sign in with a Google ID token (see google.ts). Same answers as login(): choose_business, a second step, or approval on the phone.
 export async function loginGoogle(idToken: string, businessId?: string, code?: string): Promise<void> {
-  const data = await publicApi<{ token: string }>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
-  setToken(data.token)
+  const data = await publicApi<SignedIn>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+  signedIn(data)
 }
 
 // Has the phone answered? 'pending' until it has; approved signs in; a refusal, a timeout or a used request throws.
-export async function checkApproval(challenge: string, secret: string): Promise<'pending' | 'approved'> {
-  const data = await publicApi<{ status: 'pending' | 'approved'; token?: string }>('POST', '/login/approval', { challenge, secret })
-  if (data.status === 'approved' && data.token) { setToken(data.token); return 'approved' }
+export async function checkApproval(challenge: string, secret: string, typed?: string): Promise<'pending' | 'approved'> {
+  const data = await publicApi<{ status: 'pending' | 'approved' } & Partial<SignedIn>>('POST', '/login/approval', { challenge, secret })
+  if (data.status === 'approved' && data.token) { signedIn({ ...data, token: data.token }, typed); return 'approved' }
   return 'pending'
 }
 
@@ -252,10 +254,11 @@ export class ApiError extends Error {
 
 // ---- licence (docs/licensing.md). A 402 license_required on a write never signs out: it raises an event, the shell refreshes the licence and shows a toast with a link.
 export interface License {
-  status: 'missing' | 'active' | 'expiring' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required'; plan: string | null; seats: number | null; seats_used: number
+  status: 'missing' | 'free' | 'active' | 'expiring' | 'overdue' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required'; plan: string | null; seats: number | null; seats_used: number
   expires_at: string | null; days_left: number | null; enforced: boolean; read_only: boolean
   link?: { last_ok: string | null; days_left: number; last_error: string | null } | null  // Enterprise with the LARIS licence service on: days left of the 14 without an answer
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
+  halts_at?: string | null  // overdue: the day changes pause
   chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
   offer?: { plan: string; seats: number; expires_at: string } | null  // a licence the platform operator issued for this business, ready to activate
 }
@@ -310,7 +313,7 @@ async function once<T>(method: string, path: string, o: Req, ms: number): Promis
   if (o.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const signal = AbortSignal.any([AbortSignal.timeout(ms), ...(o.signal ? [o.signal] : [])])
   try {
-    const res = MOCK ? await mockFetch(method, path, o.role ?? role, o.body, signal)
+    const res = MOCK && !path.startsWith('/ticket') ? await mockFetch(method, path, o.role ?? role, o.body, signal)
       : await fetch('/api' + path, { method, headers, signal, body: o.body === undefined ? undefined : form ? (o.body as FormData) : JSON.stringify(o.body) })
     // A 401 to a call made before GET /me answered (demo mode: no token, no user id yet) says nothing about the session, so it must not sign out.
     if (o.auth && (sent || known || !o.user)) expired(res, sent)  // expired or revoked: back to the sign-in screen with a notice

@@ -67,7 +67,7 @@ export const S = {
   view: { en: 'View', ms: 'Lihat', zh: '查看', ta: 'பார்' },
   compare: { en: 'Compare products', ms: 'Banding produk', zh: '比较产品', ta: 'பொருட்களை ஒப்பிடு' },
   requestQuote: { en: 'Request quote', ms: 'Minta sebut harga', zh: '索取报价', ta: 'விலைப்புள்ளி கேள்' },
-  boundary: { en: 'Tracks your agreement. Not legal advice. Keep the signed copy. Demo data is synthetic; no real payments.', ms: 'Menjejak perjanjian anda. Bukan nasihat undang-undang. Simpan salinan bertandatangan. Data demo adalah rekaan; tiada bayaran sebenar.', zh: '仅用于记录您的协议，不构成法律意见。请保留已签署的副本。演示数据为虚构，不涉及真实付款。', ta: 'உங்கள் ஒப்பந்தத்தைக் கண்காணிக்கிறது. சட்ட ஆலோசனை அல்ல. கையொப்பமிட்ட நகலை வைத்திருங்கள். டெமோ தரவு போலியானது; உண்மையான கட்டணம் இல்லை.' },
+  boundary: { en: 'Tracks your agreement. Not legal advice. Keep the signed copy.', ms: 'Menjejak perjanjian anda. Bukan nasihat undang-undang. Simpan salinan bertandatangan.', zh: '仅用于记录您的协议，不构成法律意见。请保留已签署的副本。', ta: 'உங்கள் ஒப்பந்தத்தைக் கண்காணிக்கிறது. சட்ட ஆலோசனை அல்ல. கையொப்பமிட்ட நகலை வைத்திருங்கள்.' },
   reasons: {
     blocked: { en: 'Blocked supplier', ms: 'Pembekal disekat', zh: '供应商已屏蔽', ta: 'தடுக்கப்பட்ட சப்ளையர்' },
     below_moq: { en: 'Below minimum order', ms: 'Bawah pesanan minimum', zh: '低于最小起订量', ta: 'குறைந்தபட்ச ஆர்டருக்குக் கீழ்' },
@@ -104,12 +104,12 @@ export { rm }
 
 // Contract status of a supplier or product: an icon, a word and a shape, so it works without colour.
 export function StatusChip({ v }: { v: string }) {
-  const m: Record<string, [string, Text, 'check' | 'warn' | 'clock' | 'close']> = {
-    in_contract: ['chip-approved', S.in, 'check'], active: ['chip-approved', S.in, 'check'], expiring: ['chip-warn', S.expiring, 'warn'],
-    not_in_contract: ['chip-draft', S.not, 'close'], expired: ['chip-expired', S.expired, 'clock'], partial: ['chip-warn', S.partial, 'warn'],
+  const m: Record<string, [string, Text]> = {
+    in_contract: ['chip-accepted', S.in], active: ['chip-accepted', S.in], expiring: ['chip-warn', S.expiring],
+    not_in_contract: ['chip-draft', S.not], expired: ['chip-expired', S.expired], partial: ['chip-warn', S.partial],
   }
-  const [cls, text, icon] = m[v] ?? m.not_in_contract
-  return <span className={`chip ${cls}`}><Icon name={icon} className="size-3" />{t(text)}</span>
+  const [cls, text] = m[v] ?? m.not_in_contract
+  return <span className={`chip ${cls}`}>{t(text)}</span>
 }
 
 // Reliability ring: the number sits inside, the arc is only a second cue.

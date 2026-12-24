@@ -11,19 +11,19 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 from openpyxl import Workbook
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import features, license as lic
+from .. import fx, features, license as lic
 from .. import pipeline, quote_doc, quote_pdf
 from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
 from ..tabular import MAGIC, sniff  # noqa: F401  (rfq.py imports MAGIC from here)
-from .deps import Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
 log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")
@@ -98,13 +98,13 @@ def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
 @r.get("/me")
 def me(ctx: Ctx = Depends(read_ctx)):
     t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, logo_data_url, trade_template, white_label, features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
+    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg, u.language from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
     off = {"hidden_screens": features.hidden_screens(t["features_off"])} if t["features_off"] else {}  # only said when something is off
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
-                       "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
+                       "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
                        "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})
 
@@ -123,6 +123,7 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
         """select payment_terms, lead_time_days, deposit_pct, terms_text, customer_ref, tax_inclusive, tax_total,
                   sent_at, read_at, decided_at, decision_reason, approved_at, parent_id, options, fx_currency, fx_rate from documents where id=%s""",
         (doc_id,)).fetchone()
+    full["fx_rate"] = fx.plain(full["fx_rate"])
     if not ctx.costs:
         full.pop("tax_total")
     hide = hidden_attr_keys(ctx)
@@ -209,6 +210,7 @@ def document_pdf(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
 class Transition(BaseModel, extra="forbid"):
     to: STATUSES
     reason: str | None = Field(None, max_length=500)
+    deliver: bool = True  # to=sent only: false = the owner sent it themselves, so LARIS must not message the customer as well
 
 
 def move(ctx: Ctx, doc_id: UUID, d: dict, to: str, reason: str | None = None):
@@ -243,7 +245,7 @@ def transition(doc_id: UUID, body: Transition, request: Request, ctx: Ctx = Depe
         lic.check_quote_quota(c, ctx.tenant_id)  # the Free plan's quotes a month; a paid plan or an unenforced installation has no limit
     move(ctx, doc_id, d, to, body.reason)
     out = summary(ctx, get_doc(ctx, doc_id))
-    if to == "sent":
+    if to == "sent" and body.deliver:
         try:  # the customer gets the SELLING price only; a send failure must not undo the owner's decision
             with c.transaction():  # a savepoint: a database error after the message went out must not roll back the `sent` status
                 out["delivery"] = "delivered" if pipeline.send_quote(c, svc(request), doc_id, pipeline.new_link(c, doc_id, ctx.user_id)[0]) else "not_sent"
@@ -572,7 +574,7 @@ class Enquiry(BaseModel, extra="forbid"):
 def simulate(body: Enquiry, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_perm(ctx, "manage_contacts")
     throttle(f"ai:{ctx.tenant_id}", 30, 600, "Too many requests in 10 minutes. Wait a while.")  # each one costs a model call
-    cust = pipeline.party(ctx.conn, ctx.tenant_id, "customer", body.customer or "Walk-in customer (simulated)")
+    cust = pipeline.party(ctx.conn, ctx.tenant_id, "customer", body.customer or "Walk-in customer")
     res = pipeline.handle_enquiry(ctx.conn, ctx.tenant_id, cust, body.channel, body.text, actor=ctx.user_id,
                                   ilmu_client=svc(request).ilmu)
     return reply(ctx, summary(ctx, get_doc(ctx, res["doc_id"])), 201)

@@ -8,7 +8,7 @@ from datetime import date
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, field_validator
 
 from .. import auth, opportunity, pipeline, shipping_rank
@@ -16,7 +16,7 @@ from ..countries import CODES
 from ..errors import ApiError
 from ..flags import need
 from .cohorts import _admin
-from .deps import Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_perm, throttle, write_ctx
 from .inbox import EMAIL
 from .license_routes import _all_tenants
 

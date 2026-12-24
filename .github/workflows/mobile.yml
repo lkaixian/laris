@@ -1,0 +1,45 @@
+name: mobile
+
+on:
+  push:
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  schedule:
+    - cron: "20 3 * * 1" # known holes are found in packages that did not change, too
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: git clone --depth 1 -b 3.44.1 https://github.com/flutter/flutter "$HOME/flutter" && echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+        working-directory: mobile
+      - run: flutter analyze && flutter test
+        working-directory: mobile
+      # the Kotlin part (keys, fingerprint, the website's way back) is only compiled by a real build; no google-services.json here, so no push
+      - run: flutter build apk --debug --target-platform android-arm64
+        working-directory: mobile
+
+  known-holes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL -o osv https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64
+          echo "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  osv" | sha256sum -c
+          chmod +x osv && ./osv scan source -L mobile/pubspec.lock

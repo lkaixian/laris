@@ -59,7 +59,7 @@ export function DataTable<T>({ label, caption, rows, rowKey, cols, current, maxH
               {m('badge').map(c => <span key={c.key}>{c.cell(r)}</span>)}
             </div>
             {m('sub').map(c => <p key={c.key} className="text-sm">{c.cell(r)}</p>)}
-            {m('meta').length > 0 && <dl className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted">{m('meta').map(c => <div key={c.key} className="flex gap-1"><dt>{c.head}:</dt><dd className="tabular-nums">{c.cell(r)}</dd></div>)}</dl>}
+            {m('meta').length > 0 && <dl className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted">{m('meta').map(c => <div key={c.key} className="flex gap-1">{c.head && <dt>{c.head}:</dt>}<dd className="tabular-nums">{c.cell(r)}</dd></div>)}</dl>}
           </li>
         ))}
       </ul>
@@ -74,7 +74,7 @@ export function FilterBar({ label, search, children, right, chips, onClear }: {
 }) {
   return (
     <div className="mb-4">
-      <form role="search" aria-label={label} onSubmit={e => e.preventDefault()} className="flex flex-wrap items-center gap-2 glass-lite-2 p-2">
+      <form role="search" aria-label={label} onSubmit={e => e.preventDefault()} className="flex flex-wrap items-center gap-2 glass-lite-2 py-1">
         {search && <input type="search" className="input min-w-[220px] flex-1" maxLength={100} placeholder={search.label} aria-label={search.label} value={search.value} onChange={e => search.onChange(e.target.value)} />}
         {children}
         {right && <div className="ml-auto flex items-center gap-2">{right}</div>}

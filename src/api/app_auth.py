@@ -11,6 +11,7 @@ section 3.1.3), and a wrong one denies the sign-in, so a request they did not st
 
 A lost phone: every method gives recovery codes, and one of them signs in instead of the phone."""
 import base64
+import re
 import secrets
 import threading
 import time
@@ -60,7 +61,13 @@ def _fresh(ts: int):
         raise ApiError(401, "bad_time", "The phone's clock is wrong. Set it to automatic time.")
 
 
-def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool = False) -> dict:
+def _model(request: Request) -> str | None:
+    """'Samsung SM-S911B, Android 16' from the app's User-Agent. There and not in the body, because servers of before this refuse unknown fields."""
+    m = re.fullmatch(r"LARIS-Android \(([ -'*-~]{1,100})\)", request.headers.get("user-agent", ""))
+    return m and m[1].strip() or None
+
+
+def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool = False, model: str | None = None) -> dict:
     """The device row if `sig` is its signature of `message`; one 401 for every kind of failure, so a probe learns nothing.
     An answer must be signed with the approval key (the one behind the fingerprint) when the phone has one."""
     _fresh(ts)
@@ -68,7 +75,7 @@ def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool
     der = bytes(d["approval_key"] if approving and d and d["approval_key"] else d["public_key"]) if d else b""
     if not d or not _check(_public(der), message, sig):
         raise ApiError(401, "bad_device", "This phone is not recognised. Pair it again.")
-    c.execute("update app_devices set last_seen_at=now() where id=%s", (device_id,))
+    c.execute("update app_devices set last_seen_at=now(), model=coalesce(%s, model) where id=%s", (model, device_id))
     return d
 
 
@@ -90,7 +97,7 @@ def prove(ctx: Ctx, body: "Proof", request: Request):
 @r.get("/me/app")
 def state(ctx: Ctx = Depends(read_ctx)):
     on = ctx.conn.execute("select app_2fa from users where id=%s", (ctx.user_id,)).fetchone()["app_2fa"]
-    devices = ctx.conn.execute("select id, name, created_at, last_seen_at from app_devices where user_id=%s order by created_at", (ctx.user_id,)).fetchall()
+    devices = ctx.conn.execute("select id, name, model, created_at, last_seen_at from app_devices where user_id=%s order by created_at", (ctx.user_id,)).fetchall()
     return reply(ctx, {"enabled": on, "devices": devices})
 
 
@@ -163,18 +170,19 @@ def pair(body: Pair, request: Request, bg: BackgroundTasks):
     if not _check(akey, f"pair-approval\n{body.code}\n{body.ts}", body.approval_sig):
         raise ApiError(401, "bad_proof", "The phone could not prove its approval key.")
     approval = akey.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    model = _model(request)
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         p = c.execute("select id, user_id, tenant_id from app_pairings where code_hash=%s and used_at is null and expires_at > now() for update", (auth.token_hash(body.code),)).fetchone()
         if not p:
             raise ApiError(404, "bad_code", "That code is not right or has expired.")
         c.execute("update app_pairings set used_at=now() where id=%s", (p["id"],))
-        did = c.execute("insert into app_devices(tenant_id, user_id, name, public_key, approval_key) values (%s,%s,%s,%s,%s) returning id",
-                        (p["tenant_id"], p["user_id"], body.name.strip()[:60] or "Phone", key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo), approval)).fetchone()["id"]
+        did = c.execute("insert into app_devices(tenant_id, user_id, name, public_key, approval_key, model) values (%s,%s,%s,%s,%s,%s) returning id",
+                        (p["tenant_id"], p["user_id"], body.name.strip()[:60] or "Phone", key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo), approval, model)).fetchone()["id"]
         c.execute("select set_config('laris.tenant', %s, true)", (str(p["tenant_id"]),))
         c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,%s,'users',%s,'phone paired')", (p["tenant_id"], str(p["user_id"]), p["user_id"]))
         u = c.execute("select email from users where id=%s and email_verified_at is not null", (p["user_id"],)).fetchone()
     if u and u["email"]:
-        bg.add_task(svc(request).mail, u["email"], *mailer.phone_paired_mail(body.name.strip()[:60]), category="security")
+        bg.add_task(svc(request).mail, u["email"], *mailer.phone_paired_mail(body.name.strip()[:60] + (f" ({model})" if model else "")), category="security")
     return {"device_id": str(did)}
 
 
@@ -185,10 +193,10 @@ class Listing(BaseModel, extra="forbid"):
 
 
 @r.post("/app/challenges")
-def waiting(body: Listing):
+def waiting(body: Listing, request: Request):
     throttle(f"app-list:{body.device_id}", 60, 60, "Slow down.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
-        d = _device(c, body.device_id, f"list\n{body.device_id}\n{body.ts}", body.ts, body.sig)
+        d = _device(c, body.device_id, f"list\n{body.device_id}\n{body.ts}", body.ts, body.sig, model=_model(request))
         rows = c.execute("""select id, ip, agent, extract(epoch from expires_at - now())::int as seconds from app_challenges
                             where user_id=%s and status='pending' and expires_at > now() order by created_at desc limit 5""", (d["user_id"],)).fetchall()
     return {"challenges": [{"id": str(x["id"]), "ip": x["ip"], "agent": x["agent"], "seconds": x["seconds"]} for x in rows]}

@@ -16,5 +16,11 @@ class PhoneKeys {
   static Future<String> signApproval(String message, {required String title, required String subtitle}) async =>
       (await _ch.invokeMethod<String>('sign', {'message': message, 'approval': true, 'title': title, 'subtitle': subtitle}))!;
 
+  /// The name the person gave this phone in Android's settings, and what it is ("Samsung SM-S911B, Android 16").
+  static Future<({String name, String model})> phone() async {
+    final m = await _ch.invokeMapMethod<String, String>('phone');
+    return (name: m!['name']!, model: m['model']!);
+  }
+
   static Future<void> reset() => _ch.invokeMethod('reset');
 }

@@ -21,21 +21,21 @@ class Phone:
         key = self.approval if approval else self.key
         return base64.b64encode(key.sign(message.encode(), ec.ECDSA(hashes.SHA256()))).decode()
 
-    def pair(self, code, ts=None, name="Aisyah's phone"):
+    def pair(self, code, ts=None, name="Aisyah's phone", agent="Dart/3.9 (dart:io)"):
         ts = ts or int(time.time())
         der = self.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
         body = {"code": code, "name": name, "public_key": base64.b64encode(der).decode(), "ts": ts, "sig": self.sign(f"pair\n{code}\n{ts}")}
         adder = self.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
         body |= {"approval_key": base64.b64encode(adder).decode(), "approval_sig": self.sign(f"pair-approval\n{code}\n{ts}", approval=True)}
-        r = self.e.c.post("/api/app/pair", json=body)
+        r = self.e.c.post("/api/app/pair", json=body, headers={"User-Agent": agent})
         if r.status_code == 200:
             self.id = r.json()["device_id"]
         return r
 
-    def waiting(self, ts=None, sign_with=None):
+    def waiting(self, ts=None, sign_with=None, agent="Dart/3.9 (dart:io)"):
         ts = ts or int(time.time())
         sig = (sign_with or self).sign(f"list\n{self.id}\n{ts}")
-        return self.e.c.post("/api/app/challenges", json={"device_id": self.id, "ts": ts, "sig": sig})
+        return self.e.c.post("/api/app/challenges", json={"device_id": self.id, "ts": ts, "sig": sig}, headers={"User-Agent": agent})
 
     def answer(self, cid, choice, approve=True, ts=None):
         ts = ts or int(time.time())
@@ -279,3 +279,18 @@ def test_a_push_goes_to_the_registered_phone_and_a_forged_token_registration_is_
         time.sleep(0.05)
     assert [(x[0], x[3]) for x in sent] == [(TOKEN, {"kind": "signin"})]
     assert "number" not in sent[0][2].lower() and not any(ch.isdigit() for ch in sent[0][2]), "no number travels in a push"
+
+
+def test_the_list_says_which_phone_it_is(env):
+    e, H = env, _ready(env)
+    model = lambda: e.c.get("/api/me/app", headers=H).json()["devices"][0]["model"]  # noqa: E731
+    code = lambda: e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"]  # noqa: E731
+    old = Phone(e)
+    assert old.pair(code()).status_code == 200 and model() is None, "an app of before this"
+    old.waiting(agent="LARIS-Android (Samsung SM-S911B, Android 16)")
+    assert model() == "Samsung SM-S911B, Android 16", "an updated app says so without pairing again"
+    for odd in ("LARIS-Android (a) (b)", "LARIS-Android (" + "x" * 101 + ")", "LARIS-Android ()", "curl/8"):
+        assert old.waiting(agent=odd).status_code == 200 and model() == "Samsung SM-S911B, Android 16"
+    e.svc.outbox.clear()
+    assert Phone(e).pair(code(), agent="LARIS-Android (Google Pixel 10, Android 16)").status_code == 200
+    assert "Aisyah's phone (Google Pixel 10, Android 16)" in e.svc.outbox[-1][2]

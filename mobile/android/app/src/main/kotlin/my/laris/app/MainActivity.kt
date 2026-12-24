@@ -2,8 +2,10 @@ package my.laris.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.os.Build
 import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
+import android.provider.Settings
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -52,6 +54,7 @@ class MainActivity : FlutterFragmentActivity() {
                             }
                         }
                     }
+                    "phone" -> result.success(mapOf("name" to (Settings.Global.getString(contentResolver, "device_name") ?: ""), "model" to model()))
                     "reset" -> { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(list); deleteEntry(approval) }; result.success(null) }
                     else -> result.notImplemented()
                 }
@@ -59,6 +62,13 @@ class MainActivity : FlutterFragmentActivity() {
                 result.error("key", e.javaClass.simpleName, null)
             }
         }
+    }
+
+    /** "Samsung SM-S911B, Android 16", in plain ASCII because it travels in a header. */
+    private fun model(): String {
+        val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        val name = if (Build.MODEL.startsWith(maker, ignoreCase = true)) Build.MODEL else "$maker ${Build.MODEL}"
+        return "$name, Android ${Build.VERSION.RELEASE}".filter { it in ' '..'~' && it !in "()" }.take(100)
     }
 
     private fun store(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

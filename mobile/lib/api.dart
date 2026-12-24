@@ -41,12 +41,15 @@ class Api {
   final String server;
   final String? deviceId;
 
+  /// Tells the server which phone this is, for the list under Account. A header, because older servers refuse unknown fields.
+  static String agent = 'LARIS-Android';
+
   int get _ts => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
     final http.Response r;
     try {
-      r = await http.post(Uri.parse('$server$path'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body)).timeout(const Duration(seconds: 15));
+      r = await http.post(Uri.parse('$server$path'), headers: {'Content-Type': 'application/json', 'User-Agent': agent}, body: jsonEncode(body)).timeout(const Duration(seconds: 15));
     } on TimeoutException {
       throw ApiError('timeout', 'The server took too long to answer.');
     } catch (_) {

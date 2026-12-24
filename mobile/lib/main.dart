@@ -16,6 +16,7 @@ String tr(String en, String ms) => ui.PlatformDispatcher.instance.locale.languag
 const defaultServer = 'https://laris.larmkx.com';
 /// True when this build has the Firebase project's google-services.json.
 bool pushReady = false;
+String phoneName = '';
 
 const green = Color(0xFF00563F); // the LARIS logo's dark green (DESIGN.md)
 
@@ -25,6 +26,11 @@ void main() async {
     await Firebase.initializeApp(); // fails without google-services.json: then there is no push and the app looks every 3 seconds
     pushReady = true;
   } catch (_) {}
+  try {
+    final p = await PhoneKeys.phone();
+    phoneName = p.name;
+    if (p.model.isNotEmpty) Api.agent = 'LARIS-Android (${p.model})';
+  } on PlatformException catch (_) {} // only a label
   final prefs = await SharedPreferences.getInstance();
   runApp(LarisApp(prefs));
 }
@@ -89,7 +95,7 @@ class PairPage extends StatefulWidget {
 class _PairPageState extends State<PairPage> {
   final _server = TextEditingController(text: defaultServer);
   final _code = TextEditingController();
-  final _name = TextEditingController(text: tr('My phone', 'Telefon saya'));
+  final _name = TextEditingController(text: phoneName.isEmpty ? tr('My phone', 'Telefon saya') : phoneName);
   String _error = '';
   bool _busy = false;
 
@@ -134,7 +140,7 @@ class _PairPageState extends State<PairPage> {
             decoration: InputDecoration(labelText: tr('Pairing code (9 digits)', 'Kod pemasangan (9 digit)'), border: const OutlineInputBorder()),
           ),
           const SizedBox(height: 14),
-          TextField(controller: _name, decoration: InputDecoration(labelText: tr('Name for this phone', 'Nama untuk telefon ini'), border: const OutlineInputBorder())),
+          TextField(controller: _name, inputFormatters: [LengthLimitingTextInputFormatter(60)], decoration: InputDecoration(labelText: tr('Name for this phone', 'Nama untuk telefon ini'), border: const OutlineInputBorder())),
           if (_error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error, style: TextStyle(color: t.colorScheme.error), semanticsLabel: _error)),
           const SizedBox(height: 20),
           FilledButton(onPressed: _busy ? null : _pair, child: Padding(padding: const EdgeInsets.all(8), child: Text(_busy ? tr('Pairing...', 'Memasangkan...') : tr('Pair this phone', 'Pasangkan telefon ini')))),

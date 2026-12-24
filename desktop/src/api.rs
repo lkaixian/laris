@@ -432,6 +432,19 @@ pub fn get(ctx: &eframe::egui::Context, client: &Client, path: String) -> Load<V
 
 #[cfg(test)]
 mod tests {
+    /// Goes out to the internet, so by hand: cargo test bad_tls -- --ignored
+    /// The app must refuse a server that cannot prove who it is. badssl.com exists for this test; nothing about anyone is sent.
+    #[test]
+    #[ignore]
+    fn bad_tls() {
+        use super::*;
+        for bad in ["expired", "wrong.host", "self-signed", "untrusted-root", "tls-v1-0:1010", "tls-v1-1:1011", "rc4"] {
+            let (name, port) = bad.split_once(':').unwrap_or((bad, "443"));
+            let url = format!("https://{name}.badssl.com:{port}/");
+            assert!(agent().get(&url).call().is_err(), "{url} was accepted");
+        }
+        assert!(agent().get("https://sha256.badssl.com/").call().is_ok());
+    }
     #[test]
     fn service_trouble_is_told_apart_from_a_refused_request() {
         use super::*;

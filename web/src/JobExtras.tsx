@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { MOCK, api, can, download } from './api'
-import { Async, msg, useFetch } from './ui'
+import { Async, msg, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -21,14 +21,13 @@ export function JobComments({ jobId }: { jobId: string }) {
   const [body, setBody] = useState('')
   if (MOCK) return null
   return (
-    <section className="card mb-4 grid gap-2" aria-label={t(S.comments)}>
-      <h2 className="text-lg font-semibold">{t(S.comments)}</h2>
+    <PageSetup title={t(S.comments)} icon="contacts" open={!!s.data?.length}>
       <Async s={s} empty={false}><ul className="grid gap-2 text-sm">{s.data?.map(c => <li key={c.id}><span className="font-semibold">{c.by}</span> <span className="text-muted">{new Date(c.created_at).toLocaleString(locale())}</span><p className="whitespace-pre-wrap">{c.body}</p></li>)}</ul></Async>
       {can('manage_contacts') && <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void api('POST', `/jobs/${jobId}/comments`, { body }).then(() => { setBody(''); s.reload() }).catch(x => toast.error(msg(x))) }}>
         <input className="input min-w-0 flex-1" required maxLength={1000} aria-label={t(S.write)} placeholder={t(S.write)} value={body} onChange={e => setBody(e.target.value)} />
         <button type="submit" className="btn">{t(S.add)}</button>
       </form>}
-    </section>
+    </PageSetup>
   )
 }
 
@@ -93,9 +92,7 @@ export function JobReturns({ jobId }: { jobId: string }) {
   if (MOCK) return null
   const go = (p: Promise<unknown>) => p.then(s.reload).catch(x => toast.error(msg(x)))
   return (
-    <section className="card mb-4 grid gap-2" aria-label={t(R.h)}>
-      <h2 className="text-lg font-semibold">{t(R.h)}</h2>
-      <p className="text-sm text-muted">{t(R.money)}</p>
+    <PageSetup title={t(R.h)} hint={t(R.money)} icon="back" open={!!s.data?.some(x => !x.closed_at)}>
       <ul className="grid gap-1 text-sm">{s.data?.map(x => <li key={x.id} className="flex flex-wrap items-center gap-2"><span className="badge">{t(R[x.kind])}</span><span>{x.reason}</span>
         {x.closed_at ? <span className="text-muted">{x.resolution}</span> : may && <button type="button" className="btn btn-sm" onClick={() => { const resolution = window.prompt(t(R.fix))?.trim(); if (resolution) void go(api('POST', `/returns/${x.id}/close`, { resolution })) }}>{t(R.close)}</button>}</li>)}</ul>
       {may && <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/jobs/${jobId}/returns`, { kind, reason }).then(() => setReason(''))) }}>
@@ -103,7 +100,7 @@ export function JobReturns({ jobId }: { jobId: string }) {
         <input className="input min-w-0 flex-1" required maxLength={500} aria-label={t(R.why)} placeholder={t(R.why)} value={reason} onChange={e => setReason(e.target.value)} />
         <button type="submit" className="btn">{t(R.add)}</button>
       </form>}
-    </section>
+    </PageSetup>
   )
 }
 

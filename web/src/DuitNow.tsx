@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
-import { ActionError, rm, useAction, useFetch } from './ui'
+import { ActionError, rm, useAction, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { BankFields } from './AddressBank'
 import { t, useLang } from './i18n'
@@ -152,8 +152,7 @@ export function PayQrCard({ jobId, balance, owner }: { jobId: string; balance: s
   const show = () => a.run(async () => { setQr(undefined); setQr(await api<Qr>('GET', `/jobs/${jobId}/pay-qr?${new URLSearchParams({ ...(amount.trim() && { amount: amount.trim() }), ...(code && { code }) })}`)) })
   if (!s.data) return null
   return (
-    <section className="card mb-4 grid gap-3" aria-labelledby="payqr-h">
-      <h2 id="payqr-h" className="text-lg font-semibold">{t(S.h)}</h2>
+    <PageSetup title={t(S.h)} icon="camera">
       {!s.data.configured ? <p className="flex flex-wrap items-center gap-3 text-sm text-muted">{t(S.off)}{owner && <a className="btn" href="#/settings/channels">{t(S.setup)}</a>}</p> : <>
         <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void show() }}>
           <label className="grid gap-1 text-sm"><span>{t(S.amount)}</span><input className="input w-40" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setQr(undefined) }} /></label>
@@ -169,6 +168,6 @@ export function PayQrCard({ jobId, balance, owner }: { jobId: string; balance: s
         </figure>}
         <ActionError err={a.err} onRetry={show} label={t(S.again)} />
       </>}
-    </section>
+    </PageSetup>
   )
 }

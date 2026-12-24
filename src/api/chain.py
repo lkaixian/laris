@@ -432,7 +432,8 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "record_payments")
     c = ctx.conn
     j = _job(ctx, job_id)
-    party = (c.execute("select name from parties where id=%s", (j["party_id"],)).fetchone() or {}).get("name")
+    q = c.execute("select deposit_pct, doc_no, party_id from documents where id=%s", (j["quote_id"],)).fetchone() if j["quote_id"] else None
+    party = (c.execute("select name from parties where id=%s", (q and q["party_id"] or j["party_id"],)).fetchone() or {}).get("name")
     total, (paid, dep_paid) = _total(ctx, j), _net(c, job_id)
     docs = c.execute("""select id, kind, doc_no, status, subtotal, tax_total, total, extra, issued_at, void_reason, payment_id
                         from deal_docs where job_id=%s order by issued_at, doc_no""", (job_id,)).fetchall()
@@ -455,7 +456,7 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {
         **extras,
         "job": {"id": j["id"], "title": j["title"], "quote_id": j["quote_id"], "status": j["status"], "customer": party,
-                "quote_deposit_pct": c.execute("select deposit_pct from documents where id=%s", (j["quote_id"],)).fetchone()["deposit_pct"] if j["quote_id"] else None},
+                "quote_no": q and q["doc_no"], "quote_deposit_pct": q and q["deposit_pct"]},
         "total": total, "paid": paid, "balance": total - paid if total is not None else None,
         "credited": sum((Decimal(d["total"]) for d in live if d["kind"] == "credit_note"), Decimal(0)),  # already taken off `total`
         "deposit": {"pct": pf["extra"]["deposit_pct"], "amount": dep_due, "paid": dep_paid} if pf else None,

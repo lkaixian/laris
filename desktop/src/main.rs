@@ -1850,6 +1850,9 @@ impl App {
                 if signed_in {
                     self.switcher(ui);
                     if let Some(s) = self.sessions.get(self.active) {
+                        if let (Some(name), Some(color)) = (s.me["plan_badge"]["name"].as_str(), s.me["plan_badge"]["color"].as_str()) {
+                            style::plan_badge(ui, name, color);
+                        }
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
                         style::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"));
                     }

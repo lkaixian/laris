@@ -4,6 +4,10 @@
 
 Beta. Compared with 2026.3.2.BETA.
 
+### Your account
+
+- Your plan is shown beside your name, in its own colour
+
 ### Finding help
 
 - Report a problem is in the menu on every screen, and on the sign-in screen

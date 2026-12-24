@@ -501,6 +501,9 @@ impl App {
 
 /// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
 const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Your account", "Akaun anda"), &[
+        ("Your plan is shown beside your name, in its own colour", "Pelan anda ditunjukkan di sebelah nama anda, dengan warnanya sendiri"),
+    ]),
     (("Finding help", "Mencari bantuan"), &[
         ("Report a problem is in the menu on every screen, and on the sign-in screen", "Lapor masalah ada dalam menu pada setiap skrin, dan pada skrin log masuk"),
     ]),

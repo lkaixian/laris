@@ -1344,3 +1344,5 @@ The setup lists every step as it happens, with the file it touches and how much 
 If a step fails, the setup says which one, and Report a problem is beside Try again	如果某个步骤失败，安装程序会指出是哪一步，“重试”旁边就是“报告问题”
 The setup has a grey LARIS icon. The installed LARIS keeps the green one	安装程序使用灰色 LARIS 图标，安装后的 LARIS 仍为绿色图标
 Uninstalling also removes the program file when its window stays open for a while	即使卸载窗口保持打开一段时间，程序文件也会被删除
+Your account	您的账户
+Your plan is shown beside your name, in its own colour	您的套餐以专属颜色显示在您的姓名旁

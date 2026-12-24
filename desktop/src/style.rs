@@ -517,6 +517,26 @@ pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) {
     });
 }
 
+/// The plan badge beside the account name: the solid colours of web/src/PlanBadge.tsx. An unknown colour is a newer server: nothing is shown.
+pub fn plan_badge(ui: &mut egui::Ui, name: &str, color: &str) {
+    let [r, g, b] = match color {
+        "gray" => [0x5f, 0x67, 0x73],
+        "yellow" => [0xfa, 0xcc, 0x15],
+        "red" => [0xb9, 0x1c, 0x1c],
+        "purple" => [0x6d, 0x28, 0xd9],
+        "blue" => [0x1d, 0x4e, 0xd8],
+        "green" => [0x16, 0x65, 0x34],
+        "orange" => [0xb2, 0x3a, 0x0a],
+        "pink" => [0xbe, 0x18, 0x5d],
+        "teal" => [0x0f, 0x6b, 0x64],
+        _ => return,
+    };
+    let ink = if color == "yellow" { Color32::from_rgb(0x3b, 0x2a, 0) } else { Color32::WHITE };
+    egui::Frame::new().fill(Color32::from_rgb(r, g, b)).corner_radius(5).inner_margin(egui::Margin::symmetric(7, 2)).show(ui, |ui| {
+        ui.add(egui::Label::new(egui::RichText::new(name).font(bold(12.5)).color(ink)).extend());
+    });
+}
+
 /// Cards of one width side by side, moving to a new row when the window has no room.
 pub fn rows<T>(ui: &mut egui::Ui, items: &[T], width: f32, mut each: impl FnMut(&mut egui::Ui, &T)) {
     // the card's own padding and the gap to the next one

@@ -60,6 +60,7 @@ class LarisApp extends StatelessWidget {
       return ThemeData(colorScheme: c, useMaterial3: true, cardTheme: const CardThemeData(margin: EdgeInsets.only(bottom: 14)));
     }
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: 'LARIS',
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),

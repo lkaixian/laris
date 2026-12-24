@@ -148,7 +148,7 @@ class _SignPageState extends State<SignPage> {
                 onPointerMove: (d) => setState(() => _ink.last.add(p(d.localPosition))),
                 child: Container(width: _pad.width, height: _pad.height, decoration: BoxDecoration(color: Colors.white, border: Border.all(color: t.colorScheme.outline), borderRadius: BorderRadius.circular(12)), child: CustomPaint(painter: InkPainter(_ink, _ink.fold(0, (n, s) => n + s.length)))))));
             }),
-            CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: _agree, onChanged: (v) => setState(() => _agree = v ?? false), title: Text(tr('I received these goods', 'Saya telah menerima barang ini'))),
+            CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading, value: _agree, onChanged: (v) => setState(() { _agree = v ?? false; _problem = ''; }), title: Text(tr('I received these goods', 'Saya telah menerima barang ini'))),
             Text('${_d!['notice'] ?? ''}', style: t.textTheme.bodySmall),
             if (_problem.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Semantics(liveRegion: true, child: Text(_problem, style: TextStyle(color: t.colorScheme.error)))),
             const SizedBox(height: 14),

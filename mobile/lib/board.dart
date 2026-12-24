@@ -47,7 +47,7 @@ class _BoardState extends State<Board> {
     final t = Theme.of(context);
     final (desk, d) = (widget.desk, _d);
     final items = [
-      if (desk.waiting > 0) (n: desk.waiting, text: tr('customers waiting for an answer', 'pelanggan menunggu jawapan'), page: 'inbox'),
+      if (desk.waiting > 0) (n: desk.waiting, text: tr(desk.waiting == 1 ? 'customer waiting for an answer' : 'customers waiting for an answer', 'pelanggan menunggu jawapan'), page: 'inbox'),
       if (d != null) ...needsYou(d),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -103,10 +103,10 @@ class UnlockCard extends StatelessWidget {
 List<({int n, String text, String page})> needsYou(Map<String, dynamic> d) {
   int n(String k) => d[k] is List ? (d[k] as List).length : (d[k] as num?)?.toInt() ?? 0;
   return [
-    (n: n('needs_review'), text: tr('quotes to review', 'sebut harga untuk disemak'), page: 'tracker/review'),
-    (n: n('customer_replies'), text: tr('customer replies to record', 'balasan pelanggan untuk direkod'), page: 'tracker'),
-    (n: n('followups_pending'), text: tr('quotes waiting for a reply', 'sebut harga menunggu balasan'), page: 'followups'),
-    (n: n('jobs_overdue'), text: tr('jobs are overdue', 'kerja lewat tempoh'), page: 'jobs?overdue'),
-    (n: n('readiness_open'), text: tr('JS-SEZ readiness checks still open', 'semakan kesediaan JS-SEZ belum selesai'), page: 'readiness'),
+    (n: n('needs_review'), text: tr(n('needs_review') == 1 ? 'quote to review' : 'quotes to review', 'sebut harga untuk disemak'), page: 'tracker/review'),
+    (n: n('customer_replies'), text: tr(n('customer_replies') == 1 ? 'customer reply to record' : 'customer replies to record', 'balasan pelanggan untuk direkod'), page: 'tracker'),
+    (n: n('followups_pending'), text: tr(n('followups_pending') == 1 ? 'quote waiting for a reply' : 'quotes waiting for a reply', 'sebut harga menunggu balasan'), page: 'followups'),
+    (n: n('jobs_overdue'), text: tr(n('jobs_overdue') == 1 ? 'job is overdue' : 'jobs are overdue', 'kerja lewat tempoh'), page: 'jobs?overdue'),
+    (n: n('readiness_open'), text: tr(n('readiness_open') == 1 ? 'JS-SEZ readiness check still open' : 'JS-SEZ readiness checks still open', 'semakan kesediaan JS-SEZ belum selesai'), page: 'readiness'),
   ].where((i) => i.n > 0).take(3).toList();
 }

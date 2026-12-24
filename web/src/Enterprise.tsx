@@ -29,7 +29,7 @@ const S = {
   careCmd: { en: 'Prefer typing? The same jobs as commands', ms: 'Lebih suka menaip? Kerja yang sama sebagai arahan', zh: '更喜欢命令行？同样的操作也有命令', ta: 'தட்டச்சு செய்ய விருப்பமா? அதே பணிகள் கட்டளைகளாக' },
   graceH: { en: 'If our licence service cannot be reached', ms: 'Jika perkhidmatan lesen kami tidak dapat dihubungi', zh: '如果无法连接我们的许可证服务', ta: 'எங்கள் உரிமச் சேவையை அடைய முடியாவிட்டால்' },
   graceP: { en: 'Your server keeps working for 14 days without an answer. Nothing is deleted.', ms: 'Pelayan anda terus berfungsi selama 14 hari tanpa jawapan. Tiada apa-apa dipadam.', zh: '没有回应时，您的服务器仍可正常使用 14 天。不会删除任何数据。', ta: 'பதில் இல்லாமலும் உங்கள் சேவையகம் 14 நாட்கள் இயங்கும். எதுவும் நீக்கப்படாது.' },
-  ver: x('2026.0.2.ALPHA, an early version', '2026.0.2.ALPHA, versi awal', '2026.0.2.ALPHA，早期版本', '2026.0.2.ALPHA, ஆரம்பப் பதிப்பு'),
+  ver: x('2026.0.3.ALPHA, an early version', '2026.0.3.ALPHA, versi awal', '2026.0.3.ALPHA，早期版本', '2026.0.3.ALPHA, ஆரம்பப் பதிப்பு'),
   price: x('Price by agreement', 'Harga mengikut persetujuan', '价格面议', 'விலை உடன்பாட்டின்படி'),
   runs: x('Windows or Linux', 'Windows atau Linux', 'Windows 或 Linux', 'Windows அல்லது Linux'),
 

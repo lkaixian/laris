@@ -1,5 +1,10 @@
 # LARIS Enterprise: what changed
 
+## 2026.0.3.ALPHA
+
+- Custom licences: a key with its own name, seats, limits and parts of LARIS, also without an end date
+- Your plan is shown beside your name
+
 ## 2026.0.2.ALPHA
 
 - The taskbar shows the LARIS icon for the LARIS Enterprise window: grey while setting up, green afterwards. It showed the one of Windows PowerShell

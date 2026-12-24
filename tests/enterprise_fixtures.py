@@ -1,4 +1,4 @@
-"""For .github/workflows/enterprise.yml: a throwaway vendor key, a signed release 2026.0.2.BETA made from this commit, and an Enterprise licence. Prints NAME=value lines for the next steps.
+"""For .github/workflows/enterprise.yml: a throwaway vendor key, a signed release 2026.0.3.BETA made from this commit, and an Enterprise licence. Prints NAME=value lines for the next steps.
   python tests/enterprise_fixtures.py <empty folder>"""
 import base64
 import json
@@ -17,9 +17,9 @@ out.mkdir(parents=True)
 public = issue_license.keygen(out / "vendor.pem")
 private = issue_license.load_private(out / "vendor.pem")
 assert len(base64.b64decode(public)) == 32
-tar = out / "laris-2026.0.2.BETA.tar.gz"
+tar = out / "laris-2026.0.3.BETA.tar.gz"
 git = ["git", "-c", "core.autocrlf=false"]
-subprocess.run([*git, "archive", "--format=tar.gz", "--prefix=laris-2026.0.2.BETA/", "--add-virtual-file=laris-2026.0.2.BETA/VERSION:2026.0.2.BETA\n", "-o", str(tar), "HEAD", ".", ":!VERSION"], cwd=ROOT, check=True)
-Path(f"{tar}.sig").write_text(json.dumps(release.sign_file(private, tar, "2026.0.2.BETA")))
+subprocess.run([*git, "archive", "--format=tar.gz", "--prefix=laris-2026.0.3.BETA/", "--add-virtual-file=laris-2026.0.3.BETA/VERSION:2026.0.3.BETA\n", "-o", str(tar), "HEAD", ".", ":!VERSION"], cwd=ROOT, check=True)
+Path(f"{tar}.sig").write_text(json.dumps(release.sign_file(private, tar, "2026.0.3.BETA")))
 (out / "licence.txt").write_text(lic.sign(private, "owner@ci.example.test", "enterprise", 10, 30, "CI"))
 print(f"FX_RELEASE={tar}\nFX_PUBLIC_KEY={public}\nFX_LICENCE={out / 'licence.txt'}")

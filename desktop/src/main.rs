@@ -1932,7 +1932,7 @@ impl App {
         self.adding = false;
     }
 
-    /// While the sign-in waits for the phone: ask every two seconds, show the number to tap. True when this drew the screen.
+    /// While the sign-in waits for the phone: ask every two seconds, show the number to type. True when this drew the screen.
     fn approval_screen(&mut self, ui: &mut egui::Ui) -> bool {
         let ctx = ui.ctx().clone();
         let (server, user) = (self.server.clone(), self.login.username.trim().to_string());
@@ -1959,20 +1959,27 @@ impl App {
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
         let number = ap.number;
-        let mut cancel = false;
+        let (mut cancel, mut recover) = (false, false);
         ui.vertical_centered(|ui| {
             ui.set_max_width(380.0);
             ui.add_space(110.0);
             ui.label(egui::RichText::new(t(("Approve this sign-in on your phone", "Luluskan log masuk ini pada telefon anda"))).font(style::bold(24.0)));
             ui.add_space(8.0);
-            ui.label(t(("Open the LARIS app and tap this number:", "Buka aplikasi LARIS dan ketik nombor ini:")));
+            ui.label(t(("Open the LARIS app and type this number:", "Buka aplikasi LARIS dan taip nombor ini:")));
             ui.label(egui::RichText::new(number.to_string()).font(style::bold(64.0)));
-            ui.weak(t(("If you did not just try to sign in, tap a different number, or choose No, in the app.", "Jika bukan anda yang cuba log masuk, ketik nombor lain, atau pilih Tidak, dalam aplikasi.")));
+            ui.weak(t(("If you did not just try to sign in, choose No in the app.", "Jika bukan anda yang cuba log masuk, pilih Tidak dalam aplikasi.")));
             ui.add_space(10.0);
             ui.spinner();
             ui.add_space(10.0);
+            recover = ui.button(t(("No phone? Use a recovery code", "Tiada telefon? Guna kod pemulihan"))).clicked();
+            ui.add_space(6.0);
             cancel = ui.button(t(("Cancel", "Batal"))).clicked();
         });
+        if recover {
+            self.login.approval = None;
+            self.login.code.clear();
+            (self.login.need_code, self.login.email_to) = (true, String::new());
+        }
         if cancel {
             self.login.approval = None;
             self.login.password.clear();

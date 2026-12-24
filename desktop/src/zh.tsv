@@ -385,7 +385,7 @@ How your quotes and invoices look.	你的报价单和发票的样式。
 I agree my questions go to the AI provider	我同意把我的提问发送给 AI 服务商
 ID	编号
 ILMU (messages, voice)	ILMU（消息、语音）
-If you did not just try to sign in, tap a different number, or choose No, in the app.	如果不是您本人在登录，请在应用中点其他数字，或选择“否”。
+If you did not just try to sign in, choose No in the app.	如果不是您本人在登录，请在应用中选择“否”。
 Import a sent quote	导入已发送的报价
 In cost book	已在成本册
 Install	安装
@@ -562,7 +562,7 @@ Open LARIS	打开 LARIS
 Open Settings	打开设置
 Open document	打开文件
 Open settings	打开设置
-Open the LARIS app and tap this number:	打开 LARIS 应用，点击这个数字：
+Open the LARIS app and type this number:	打开 LARIS 应用，输入这个数字：
 Open the download page	打开下载页面
 Open the list	打开列表
 Open the page again	重新打开页面
@@ -1307,3 +1307,5 @@ Add a payment QR	添加收款二维码
 How to pay them	如何付款给对方
 QR codes	二维码
 Bank	银行
+No phone? Use a recovery code	手机不在身边？使用恢复码
+New recovery codes	新的恢复码

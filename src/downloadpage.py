@@ -59,6 +59,16 @@ def android() -> dict | None:
         return None
 
 
+def enterprise() -> dict | None:
+    """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app."""
+    try:
+        m = json.loads((DIR / "enterprise" / "latest.json").read_text())
+        files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith(".exe") and (DIR / "enterprise" / f["name"]).is_file()]
+        return {"version": m["version"], "files": files} if files else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def sync():
     """Scheduler job: copy the newest desktop release's files from GitHub onto this server, so downloads come from here and the
     desktop app can learn about a new version from here. Each file is checked against its size and hashed; old files are removed."""
@@ -217,9 +227,10 @@ def _builds(version: str, by: dict) -> str:
     lin = row("linux", "Archive (.tar.gz)", f"{linux} One file for all of them, 64-bit x86.")
     mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Tell me", "Tell me when the Mac version is ready")
     phone = line("<b>Test version</b><br>Customers, jobs, deliveries, payment slips and sign-ins. Android 11 or newer.", "/download/android", "Open", "Open the page of the Android test app")
+    own = line("<b>LARIS Enterprise</b><br>All of LARIS on a computer you own. Needs a licence key from us.", "/download/enterprise", "Open", "Open the page of LARIS Enterprise")
     group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
-    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{sums}</section>'
+    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{group("Your own server", own)}{sums}</section>'
 
 
 def render(rels: list | None = None, os_: str = "other", note: str = "", bad: str = "", email: str = "") -> str:
@@ -236,12 +247,45 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
     body = f"""<h1>Download LARIS</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
-<section class="panel hero">{f"<h2>LARIS for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p></section>
+<section class="panel hero">{f"<h2>LARIS for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS for Android</a>, <a href="/download/enterprise">LARIS Enterprise</a></p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
 {_builds(m["version"], by) if m else ""}
 <p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
     return shell("Download LARIS", body, css=CSS, path="/download")
+
+
+def enterprise_page(desk: bool) -> str:
+    """Facts: docs/ENTERPRISE.md. `desk` as in android_page."""
+    m = enterprise()
+    if m:
+        def row(f):
+            docker = "Docker" in f["name"]
+            what, who = ("Windows with Docker", "For a computer that already runs Docker Desktop. Larger companies need a paid Docker plan.") if docker else (
+                "Windows", "Nothing else to install, no administrator password. Pick this one if you are not sure.")
+            return (f'<div class="build"><div><b>{what}</b>, {_size(f["size"])}<br>{who}<br><span class="meta sum">SHA-256 {escape(f["sha256"])}</span></div>'
+                    f'<a class="chip" href="/download/enterprise/{escape(f["name"])}?v={escape(f["sha256"][:12])}" aria-label="Download LARIS Enterprise: {what}">Download</a></div>')
+        get = f'<p class="meta">Version {escape(m["version"])}, an early test version.</p>{"".join(map(row, sorted(m["files"], key=lambda f: "Docker" in f["name"])))}'
+    elif desk:
+        get = '<p class="note"><b>There is no file here at the moment.</b> <a href="/#/enterprise">Ask us for it</a>.</p>'
+    else:
+        get = '<p><a class="get" href="https://laris.larmkx.com/download/enterprise">Get it from laris.larmkx.com</a></p>'
+    body = f"""<h1>LARIS Enterprise</h1>
+<p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS online</a> suits you better.</p>
+<p class="note"><b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it. <a href="/#/enterprise">Ask for Enterprise</a>.</p>
+<section class="panel hero"><h2>Download the setup file</h2>{get}</section>
+<h2>Install it</h2><ol class="steps">
+<li>Use a 64-bit computer with Windows 10 (version 1809 or later) or 11, 4 GB of memory and 3 GB of free disk. It has to stay on and signed in: LARIS runs only then.</li>
+<li>Open the file. It is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>. Go on only if you got the file from this page.</li>
+<li>A window checks the computer, asks for the licence, your business and the web address, and sets LARIS up. It shows the owner's password once: write it down.</li>
+<li>Sign in, open Licence and paste the licence key.</li></ol>
+<p>Already have it? The same file updates it. It asks before it changes anything and backs up your data first.</p>
+<h2>Good to know</h2><ul class="steps">
+<li>It is an early version. Try it next to the way you work now before you move over.</li>
+<li>To check a file in PowerShell: <code>Get-FileHash</code> and the name of the file. The result must be the SHA-256 shown above.</li>
+<li>For Linux there is an edition with commands. <a href="/#/enterprise">Ask us for the file</a>.</li></ul>
+<p>Guides with pictures: <a href="/#/support/enterprise-choose">Which edition to pick</a>, <a href="/#/support/enterprise-windows">Windows</a>, <a href="/#/support/enterprise-docker">Windows with Docker</a>, <a href="/#/support/enterprise-linux">Linux</a>. Something wrong? <a href="{"" if desk or m else "https://laris.larmkx.com"}/#/report">Tell us</a>.</p>"""
+    return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}", path="/download")
 
 
 def notice(title: str, html: str) -> str:

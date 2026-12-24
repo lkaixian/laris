@@ -438,6 +438,19 @@ def android_file(name: str):
     return FileResponse(downloadpage.DIR / "android" / name, filename=name, media_type="application/vnd.android.package-archive", headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
 
+@app.get("/download/enterprise", response_class=HTMLResponse)
+def enterprise_download():
+    return HTMLResponse(downloadpage.enterprise_page(bool(os.environ.get("LICENSE_ISSUER_EMAIL", "").strip())), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/download/enterprise/{name}")
+def enterprise_file(name: str):
+    m = downloadpage.enterprise()
+    if not m or name not in [f["name"] for f in m["files"]]:
+        raise StarletteHTTPException(404, "Not Found")
+    return FileResponse(downloadpage.DIR / "enterprise" / name, filename=name, headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/download/latest.json")
 def download_latest():
     """Public: the newest desktop version, for the app's update notice."""

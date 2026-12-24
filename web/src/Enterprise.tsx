@@ -13,6 +13,7 @@ const S = {
   h1: { en: 'Run LARIS on your own server', ms: 'Jalankan LARIS pada pelayan anda sendiri', zh: '在您自己的服务器上运行 LARIS', ta: 'உங்கள் சொந்த சேவையகத்தில் LARIS ஐ இயக்குங்கள்' },
   lead: { en: 'LARIS Enterprise is the same LARIS, installed on a computer you control. Your data, your web address and your backups stay with you.', ms: 'LARIS Enterprise ialah LARIS yang sama, dipasang pada komputer di bawah kawalan anda. Data, alamat web dan sandaran kekal dengan anda.', zh: 'LARIS Enterprise 就是同一个 LARIS，安装在由您掌控的电脑上。数据、网址和备份都由您保管。', ta: 'LARIS Enterprise அதே LARIS தான், உங்கள் கட்டுப்பாட்டில் உள்ள கணினியில் நிறுவப்படுகிறது. தரவு, இணைய முகவரி, காப்புப்பிரதிகள் உங்களிடமே இருக்கும்.' },
   ask: { en: 'Ask for Enterprise', ms: 'Minta Enterprise', zh: '申请 Enterprise', ta: 'Enterprise கேளுங்கள்' },
+  get: { en: 'Download the setup file', ms: 'Muat turun fail pemasangan', zh: '下载安装文件', ta: 'நிறுவல் கோப்பைப் பதிவிறக்கு' },
   guides: { en: 'Read the set-up guides', ms: 'Baca panduan pemasangan', zh: '阅读安装指南', ta: 'நிறுவல் வழிகாட்டிகளைப் படிக்கவும்' },
   real: { en: 'The real window, with sample data', ms: 'Tetingkap sebenar, dengan data contoh', zh: '真实窗口，示例数据', ta: 'உண்மையான சாளரம், மாதிரித் தரவுடன்' },
   larger: { en: 'Open the picture larger', ms: 'Buka gambar lebih besar', zh: '打开大图', ta: 'படத்தைப் பெரிதாகத் திற' },
@@ -164,6 +165,7 @@ export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: bool
             <p className="ent-lead">{t(S.lead, lang)}</p>
             <div className="mt-8 flex flex-wrap gap-3">
               <a className="lp-btn lp-btn-white" href="#ask" onClick={e => { e.preventDefault(); document.getElementById('ask')?.focus(); document.getElementById('ask')?.scrollIntoView() }}>{t(S.ask, lang)}</a>
+              <a className="lp-btn lp-btn-ghost" href="/download/enterprise">{t(S.get, lang)}</a>
               <a className="lp-btn lp-btn-ghost" href="#/support/enterprise">{t(S.guides, lang)}</a>
             </div>
             <ul className="ent-facts">{[S.runs, S.price, S.ver].map(k => <li key={k.en}>{t(k, lang)}</li>)}</ul>

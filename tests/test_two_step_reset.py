@@ -115,3 +115,15 @@ def test_no_email_no_reset(env, on, admin):
     admin = _locked_out(e, admin)
     e.svc.mail = lambda *a, **k: False
     assert _start(e, admin).json()["error"]["code"] == "mail_failed" and e.sql("select count(*) n from two_step_resets")[0]["n"] == 0
+
+
+def test_the_server_operator_lets_a_locked_out_owner_in(env, on, admin, monkeypatch, capsys):
+    """`reset-owner` on an Enterprise server: scripts/create_token.py account."""
+    from scripts import create_token
+    e = env
+    _locked_out(e, admin)
+    monkeypatch.setenv("LARIS_NEW_PASSWORD", "another good passphrase")
+    t = e.sql("select tenant_id from users where id=%s", (e.owner,))[0]["tenant_id"]
+    create_token.main(["account", str(e.owner), "boss", "--tenant", str(t)])
+    assert "Two-step sign-in was on and is now off" in capsys.readouterr().out
+    assert e.c.post("/api/login", json={"username": "boss", "password": "another good passphrase"}).status_code == 200

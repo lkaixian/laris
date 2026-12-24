@@ -384,7 +384,7 @@ def fresh_recovery_codes(body: Proof, request: Request, ctx: Ctx = Depends(write
 def two_factor_disable(body: PasswordCode, request: Request, ctx: Ctx = Depends(write_ctx)):
     _check_password(ctx, body.password)
     second_step(ctx.conn, ctx.user_id, body.code, f"2fa:{ctx.user_id}", auth.client_ip(request))
-    ctx.conn.execute(OFF, (ctx.user_id, ctx.tenant_id))
+    ctx.conn.execute(two_step_reset.OFF, (ctx.user_id, ctx.tenant_id))
     audit(ctx, "users", ctx.user_id, "two-step sign-in switched off")
     return reply(ctx, {"enabled": False})
 

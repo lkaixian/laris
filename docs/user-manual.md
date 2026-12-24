@@ -21,8 +21,7 @@ Everything is reached from the left sidebar or the search bar at the top; the us
 | Group | Pages |
 | --- | --- |
 | Work | Home, Tracker, Schedule, Jobs, Follow-ups |
-| Suppliers | Contacts, Ask suppliers, Catalog photos |
-| Suppliers | Cost changes |
+| Suppliers | Contacts, Ask suppliers, Catalog photos, Cost changes |
 | Audit Log | Audit log |
 | Admin | Team, Roles, Settings, Privacy and data, API access, AI settings, System status, Licence |
 

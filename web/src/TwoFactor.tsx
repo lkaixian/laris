@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ApiError, MOCK, api } from './api'
 import { Async, msg, useFetch } from './ui'
 import { canPasskey, makePasskey, passkeyClosed } from './passkey'
 import type { PasskeyOptions } from './passkey'
-import { deviceLabel } from './Team'
+import { deviceLabel, relTime } from './Team'
 import { googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
@@ -33,6 +34,14 @@ const S = {
   phoneHint: { en: 'With the LARIS Android app: each sign-in shows a number, and you type it on your phone and confirm with your fingerprint or screen lock. Nothing secret leaves the phone.', ms: 'Dengan aplikasi LARIS Android: setiap log masuk memaparkan satu nombor; anda taip nombor itu pada telefon dan sahkan dengan cap jari atau kunci skrin. Tiada rahsia keluar dari telefon.', zh: '使用 LARIS 安卓应用：每次登录会显示一个数字，您在手机上输入它，并用指纹或屏幕锁确认。手机上的密钥不会外传。', ta: 'LARIS Android செயலியுடன்: ஒவ்வொரு உள்நுழைவிலும் ஒரு எண் காட்டப்படும்; அதைத் தொலைபேசியில் உள்ளிட்டு, கைரேகை அல்லது திரைப் பூட்டால் உறுதிப்படுத்தவும். இரகசியம் எதுவும் தொலைபேசியை விட்டு வெளியேறாது.' },
   pair: { en: 'Pair a phone', ms: 'Pasangkan telefon', zh: '配对手机', ta: 'தொலைபேசியை இணை' },
   pairCode: { en: 'In the app choose Pair, then type this code and this server address. It works once, for {0} minutes.', ms: 'Dalam aplikasi pilih Pasangkan, kemudian taip kod ini dan alamat pelayan ini. Ia sah sekali, selama {0} minit.', zh: '在应用中选择“配对”，然后输入此代码和本服务器地址。仅可使用一次，{0} 分钟内有效。', ta: 'செயலியில் இணை என்பதைத் தேர்ந்தெடுத்து, இந்தக் குறியீட்டையும் சேவையக முகவரியையும் உள்ளிடவும். ஒருமுறை மட்டும், {0} நிமிடங்கள்.' },
+  copy: { en: 'Copy code', ms: 'Salin kod', zh: '复制代码', ta: 'குறியீட்டை நகலெடு' }, copied: { en: 'Code copied.', ms: 'Kod disalin.', zh: '代码已复制。', ta: 'குறியீடு நகலெடுக்கப்பட்டது.' },
+  noCopy: { en: 'Your browser did not allow copying. Type the code into the app instead.', ms: 'Pelayar anda tidak membenarkan salinan. Taip kod itu dalam aplikasi.', zh: '浏览器不允许复制，请在应用中手动输入代码。', ta: 'உங்கள் உலாவி நகலெடுக்க அனுமதிக்கவில்லை. குறியீட்டைச் செயலியில் உள்ளிடவும்.' },
+  waiting: { en: 'Waiting for your phone. This page updates by itself.', ms: 'Menunggu telefon anda. Halaman ini dikemas kini sendiri.', zh: '正在等待您的手机，此页面会自动更新。', ta: 'உங்கள் தொலைபேசிக்காகக் காத்திருக்கிறது. இந்தப் பக்கம் தானாகப் புதுப்பிக்கப்படும்.' },
+  paired: { en: '{0} is paired.', ms: '{0} telah dipasangkan.', zh: '{0} 已配对。', ta: '{0} இணைக்கப்பட்டது.' },
+  next: { en: 'One more step: this is still off, so signing in only asks for your password. Type your password and press Switch on.', ms: 'Satu langkah lagi: ini masih dimatikan, jadi log masuk hanya meminta kata laluan. Taip kata laluan anda dan tekan Hidupkan.', zh: '还差一步：此功能尚未开启，登录仍只需密码。请输入密码并点击“开启”。', ta: 'இன்னும் ஒரு படி: இது இன்னும் அணைக்கப்பட்டுள்ளது, எனவே உள்நுழைய கடவுச்சொல் மட்டுமே கேட்கப்படும். உங்கள் கடவுச்சொல்லை உள்ளிட்டு இயக்கு என்பதை அழுத்தவும்.' },
+  late: { en: 'The code ran out. Press Pair a phone for a new one.', ms: 'Kod telah tamat tempoh. Tekan Pasangkan telefon untuk kod baharu.', zh: '代码已过期。请点击“配对手机”获取新代码。', ta: 'குறியீடு காலாவதியானது. புதியதற்கு தொலைபேசியை இணை என்பதை அழுத்தவும்.' },
+  android: { en: 'Android phone', ms: 'Telefon Android', zh: '安卓手机', ta: 'Android தொலைபேசி' },
+  added: { en: 'Added {0}.', ms: 'Ditambah {0}.', zh: '添加于{0}。', ta: 'சேர்த்தது: {0}.' }, used: { en: 'Last used {0}.', ms: 'Kali terakhir digunakan {0}.', zh: '上次使用：{0}。', ta: 'கடைசியாகப் பயன்படுத்தியது: {0}.' }, never: { en: 'Not used yet.', ms: 'Belum digunakan.', zh: '尚未使用。', ta: 'இன்னும் பயன்படுத்தவில்லை.' },
   remove: { en: 'Remove', ms: 'Buang', zh: '移除', ta: 'நீக்கு' },
   phoneOn: { en: 'On: every sign-in must be approved on a paired phone.', ms: 'Aktif: setiap log masuk mesti diluluskan pada telefon yang dipasangkan.', zh: '已开启：每次登录都需在已配对的手机上批准。', ta: 'இயக்கத்தில்: ஒவ்வொரு உள்நுழைவும் இணைக்கப்பட்ட தொலைபேசியில் அனுமதிக்கப்பட வேண்டும்.' },
 } satisfies Record<string, Text>
@@ -89,14 +98,38 @@ function EmailCode({ s, onCodes }: { s: { data?: State; reload: () => void }; on
     </div>)
 }
 
-type Phone = { enabled: boolean; devices: { id: string; name: string; created_at: string; last_seen_at: string | null }[] }
+type Phone = { enabled: boolean; devices: { id: string; name: string; model?: string | null; created_at: string; last_seen_at: string | null }[] }
+
+// One paired phone or passkey: its name, what it is, when it was added and last used.
+function DeviceCard({ name, kind, added, used, children }: { name: string; kind?: string; added: string; used: string | null; children?: ReactNode }) {
+  return (
+    <li className="card flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 [overflow-wrap:anywhere]"><p className="font-semibold">{name}</p>{kind && <p>{kind}</p>}
+        <p className="text-muted">{t(S.added).replace('{0}', relTime(added))} {used ? t(S.used).replace('{0}', relTime(used)) : t(S.never)}</p></div>
+      {children}
+    </li>)
+}
 
 // Approval on a paired phone (src/api/app_auth.py). Not offered while another method is on: one at a time.
 function PhoneApp({ other, onCodes }: { other: boolean; onCodes: (c?: string[]) => void }) {
   const p = useFetch<Phone>('/me/app')
-  const proof = useProof(useToast())
+  const toast = useToast()
+  const proof = useProof(toast)
   const [pairing, setPairing] = useState<{ code: string; minutes: number }>()
   const d = p.data
+  useEffect(() => {  // while a code shows, look every three seconds whether a phone has used it
+    if (!pairing) return
+    const known = new Set(d?.devices.map(x => x.id)), end = Date.now() + pairing.minutes * 60_000
+    let stop = false
+    const timer = setInterval(() => {
+      if (Date.now() > end) { setPairing(undefined); toast.error(t(S.late)); return }
+      void api<Phone>('GET', '/me/app').then(r => {
+        const made = r.devices.find(x => !known.has(x.id))
+        if (made && !stop) { setPairing(undefined); toast(t(S.paired).replace('{0}', made.name)); p.reload() }
+      }, () => undefined)  // no answer this time: ask again
+    }, 3000)
+    return () => { stop = true; clearInterval(timer) }
+  }, [pairing])  // eslint-disable-line react-hooks/exhaustive-deps
   if (!d || (other && !d.enabled && d.devices.length === 0)) return null
   const act = (path: string, then?: (r: never) => void) => void proof.run(path, (r: never) => { then?.(r); p.reload() })
   const code = pairing ? `${pairing.code.slice(0, 3)} ${pairing.code.slice(3, 6)} ${pairing.code.slice(6)}` : ''
@@ -104,14 +137,17 @@ function PhoneApp({ other, onCodes }: { other: boolean; onCodes: (c?: string[]) 
     <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-phone">
       <h3 id="tfa-phone" className="text-sm font-semibold">{t(S.phone)}</h3>
       <p className="text-sm text-muted">{t(d.enabled ? S.phoneOn : S.phoneHint)} <a className="link" href="/download/android" target="_blank" rel="noreferrer">{t({ en: 'Get the Android app', ms: 'Dapatkan aplikasi Android', zh: '获取安卓应用', ta: 'Android செயலியைப் பெறு' })}</a></p>
-      {pairing && <div className="card"><p className="text-sm">{t(S.pairCode).replace('{0}', String(pairing.minutes))}</p><p className="mt-1 font-mono text-2xl tracking-widest">{code}</p><p className="mt-1 break-all text-sm">{location.origin}</p></div>}
+      {pairing && <div className="card"><p className="text-sm">{t(S.pairCode).replace('{0}', String(pairing.minutes))}</p><div className="mt-1 flex flex-wrap items-center gap-3"><p className="font-mono text-2xl tracking-widest">{code}</p>
+        {'clipboard' in navigator && <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(pairing.code).then(() => toast(t(S.copied)), () => toast.error(t(S.noCopy)))}>{t(S.copy)}</button>}</div>
+        <p className="mt-1 break-all text-sm">{location.origin}</p><p role="status" className="mt-2 text-sm text-muted">{t(S.waiting)}</p></div>}
+      {!pairing && !d.enabled && d.devices.length > 0 && <p className="card text-sm font-semibold">{t(S.next)}</p>}
       <form className="grid gap-3" onSubmit={e => { e.preventDefault(); act('/me/app/pair', r => setPairing(r as { code: string; minutes: number })) }}>
         <div className="flex flex-wrap items-end gap-2">{proof.fields}
           <button type="submit" className="btn">{t(S.pair)}</button>
-          {d.devices.length > 0 && <button type="button" className="btn" disabled={!proof.ready} onClick={() => act(d.enabled ? '/me/app/disable' : '/me/app/enable', (r: Made) => { setPairing(undefined); onCodes(r.recovery_codes) })}>{t(d.enabled ? S.off : S.enable)}</button>}</div>
-        {d.devices.length > 0 && <ul className="grid gap-1 text-sm">{d.devices.map(x => (
-          <li key={x.id} className="flex items-center justify-between gap-2"><span className="[overflow-wrap:anywhere]">{x.name}</span>
-            {!(d.enabled && d.devices.length === 1) && <button type="button" className="btn" disabled={!proof.ready} aria-label={`${t(S.remove)}: ${x.name}`} onClick={() => act(`/me/app/devices/${x.id}/remove`)}>{t(S.remove)}</button>}</li>))}</ul>}
+          {d.devices.length > 0 && <button type="button" className={d.enabled ? 'btn' : 'btn btn-primary'} disabled={!proof.ready} onClick={() => act(d.enabled ? '/me/app/disable' : '/me/app/enable', (r: Made) => { setPairing(undefined); onCodes(r.recovery_codes) })}>{t(d.enabled ? S.off : S.enable)}</button>}</div>
+        {d.devices.length > 0 && <ul className="grid gap-2 text-sm">{d.devices.map(x => (
+          <DeviceCard key={x.id} name={x.name} kind={x.model || t(S.android)} added={x.created_at} used={x.last_seen_at}>
+            {!(d.enabled && d.devices.length === 1) && <button type="button" className="btn" disabled={!proof.ready} aria-label={`${t(S.remove)}: ${x.name}`} onClick={() => act(`/me/app/devices/${x.id}/remove`)}>{t(S.remove)}</button>}</DeviceCard>))}</ul>}
         {d.enabled && d.devices.length === 1 && <p className="text-sm text-muted">{t(S.last)}</p>}
       </form>
     </div>)
@@ -169,12 +205,11 @@ const K = {
   added: { en: 'Passkey added. You can use it the next time you sign in.', ms: 'Kunci laluan ditambah. Anda boleh menggunakannya pada log masuk seterusnya.', zh: '已添加通行密钥，下次登录即可使用。', ta: 'பாஸ்கீ சேர்க்கப்பட்டது. அடுத்த உள்நுழைவில் பயன்படுத்தலாம்.' },
   have: { en: 'This device already has a passkey for your account.', ms: 'Peranti ini sudah ada kunci laluan untuk akaun anda.', zh: '此设备已有您账户的通行密钥。', ta: 'இந்தச் சாதனத்தில் உங்கள் கணக்கிற்கான பாஸ்கீ ஏற்கனவே உள்ளது.' },
   fail: { en: 'This browser could not make a passkey. Check that the device has a screen lock, or try another browser.', ms: 'Pelayar ini tidak dapat membuat kunci laluan. Pastikan peranti mempunyai kunci skrin, atau cuba pelayar lain.', zh: '此浏览器无法创建通行密钥。请确认设备已设置屏幕锁，或换一个浏览器。', ta: 'இந்த உலாவியால் பாஸ்கீயை உருவாக்க முடியவில்லை. சாதனத்தில் திரைப் பூட்டு உள்ளதா எனப் பார்க்கவும், அல்லது வேறு உலாவியை முயலவும்.' },
-  used: { en: 'last used {0}', ms: 'kali terakhir digunakan {0}', zh: '上次使用 {0}', ta: 'கடைசியாகப் பயன்படுத்தியது {0}' }, never: { en: 'not used yet', ms: 'belum digunakan', zh: '尚未使用', ta: 'இன்னும் பயன்படுத்தவில்லை' },
 } satisfies Record<string, Text>
 type Passkey = { id: string; name: string; created_at: string; last_used_at: string | null }
 
 export function Passkeys() {
-  const [lang] = useLang()
+  useLang()
   const s = useFetch<{ available: boolean; rows: Passkey[] }>('/me/passkeys')
   const toast = useToast()
   const proof = useProof(toast)
@@ -192,9 +227,9 @@ export function Passkeys() {
       <h2 id="passkeys" className="text-base font-semibold">{t(K.h)}</h2>
       <p className="text-sm text-muted">{t(K.hint)}</p>
       <Async s={s} empty={false}>{s.data && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void proof.run('/me/passkeys/options', (o: PasskeyOptions) => void make(o)) }}>
-        {s.data.rows.length > 0 && <ul className="grid gap-1 text-sm">{s.data.rows.map(x => (
-          <li key={x.id} className="flex items-center justify-between gap-2"><span className="[overflow-wrap:anywhere]">{x.name} <span className="text-muted">({x.last_used_at ? t(K.used).replace('{0}', new Date(x.last_used_at).toLocaleDateString(lang)) : t(K.never)})</span></span>
-            <button type="button" className="btn" disabled={!proof.ready} aria-label={`${t(S.remove)}: ${x.name}`} onClick={() => void proof.run(`/me/passkeys/${x.id}/remove`, () => s.reload())}>{t(S.remove)}</button></li>))}</ul>}
+        {s.data.rows.length > 0 && <ul className="grid gap-2 text-sm">{s.data.rows.map(x => (
+          <DeviceCard key={x.id} name={x.name} added={x.created_at} used={x.last_used_at}>
+            <button type="button" className="btn" disabled={!proof.ready} aria-label={`${t(S.remove)}: ${x.name}`} onClick={() => void proof.run(`/me/passkeys/${x.id}/remove`, () => s.reload())}>{t(S.remove)}</button></DeviceCard>))}</ul>}
         {canPasskey && s.data.available
           ? <div className="flex flex-wrap items-end gap-2">{proof.fields}
             <label className="grid gap-1 text-sm"><span>{t(K.name)}</span><input className="input" required maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>

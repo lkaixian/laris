@@ -26,6 +26,8 @@ const CANCEL: Text = { en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்�
 const S = {
   allow: { en: 'Allow all', ms: 'Benarkan semua', zh: '全部允许', ta: 'அனைத்தையும் அனுமதி' },
   clear: { en: 'Clear all', ms: 'Kosongkan semua', zh: '全部清除', ta: 'அனைத்தையும் அழி' },
+  ownerBadge: { en: 'Owner only', ms: 'Pemilik sahaja', zh: '仅限店主', ta: 'உரிமையாளர் மட்டும்' },
+  ownerHow: { en: 'To let someone do these, give them the Owner role on the Team page. They will then be able to do everything you can.', ms: 'Untuk membenarkan seseorang melakukan ini, beri mereka peranan Pemilik di halaman Pasukan. Mereka akan boleh melakukan semua yang anda boleh.', zh: '若要让某人执行这些操作，请在“团队”页面授予其店主角色。对方将拥有与您相同的全部权限。', ta: 'ஒருவரை இவற்றைச் செய்ய அனுமதிக்க, குழு பக்கத்தில் அவருக்கு உரிமையாளர் பங்கைக் கொடுங்கள். உங்களால் செய்ய முடிந்த அனைத்தையும் அவராலும் செய்ய முடியும்.' },
   ownerOnly: { en: 'Only owners can do these', ms: 'Hanya pemilik boleh melakukan ini', zh: '只有店主可以执行这些操作', ta: 'உரிமையாளர்கள் மட்டுமே இவற்றைச் செய்யலாம்' },
   ownerOnlyHint: { en: 'These cannot be given to any role. Only people who hold the Owner role can do them.', ms: 'Ini tidak boleh diberikan kepada mana-mana peranan. Hanya orang yang memegang peranan Pemilik boleh melakukannya.', zh: '这些权限不能授予任何角色。只有拥有“店主”角色的人才能执行。', ta: 'இவற்றை எந்தப் பங்குக்கும் வழங்க முடியாது. உரிமையாளர் பங்கை வகிப்பவர்கள் மட்டுமே இவற்றைச் செய்ய முடியும்.' },
   changed: { en: 'Changed', ms: 'Diubah', zh: '已更改', ta: 'மாற்றப்பட்டது' },
@@ -133,7 +135,9 @@ function Editor({ role, data, onDone, focus, del }: { role: RoleRow | null; data
             <span className="block text-xs text-muted">{t(S.ownerOnlyHint)}</span></span>
         </button>
         {open.__owner && <div id="pg-owner" className="divide-y divide-hairline">
-          {data.non_assignable.map(p => <Switch key={p.key} id={`pd-${p.key}`} label={permLabel(p.key, p.label)} desc={permDesc(p.key, '')} disabled on={false} />)}
+          <ul className="divide-y divide-hairline">{data.non_assignable.map(p => (
+            <li key={p.key} className="flex items-center justify-between gap-3 p-3 text-sm"><span className="min-w-0">{permLabel(p.key, p.label)}</span><span className="badge shrink-0">{t(S.ownerBadge)}</span></li>))}</ul>
+          <p className="p-3 text-sm">{t(S.ownerHow)} <a className="link" href="#/team">{t({ en: 'Open Team', ms: 'Buka Pasukan', zh: '打开团队', ta: 'குழுவைத் திற' })}</a></p>
         </div>}
       </section>
       <div className="sticky bottom-0 z-10 grid gap-2 rounded-b-card border-t border-line bg-surface p-3 max-sm:pr-28">

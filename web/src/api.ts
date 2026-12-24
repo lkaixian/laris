@@ -138,7 +138,7 @@ export const PERMS: Record<string, { label: L; description?: L }> = {
   manage_team: { label: { ms: 'Tambah, edit dan nyahaktifkan orang', zh: '添加、编辑和停用成员', ta: 'நபர்களைச் சேர், திருத்து, செயலிழக்கச் செய்' } },
   manage_roles: { label: { ms: 'Cipta dan edit peranan', zh: '创建和编辑角色', ta: 'பங்குகளை உருவாக்கு, திருத்து' } },
   manage_settings: { label: { ms: 'Tetapan organisasi dan penjenamaan', zh: '组织设置和品牌', ta: 'நிறுவன அமைப்புகளும் பிராண்டிங்கும்' } },
-  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga (perlindungan pangkalan data memerlukan pemilik)', zh: '批准、接受、拒绝和发送报价（数据库保护要求店主）', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு (தரவுத்தளப் பாதுகாப்புக்கு உரிமையாளர் தேவை)' } },
+  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga', zh: '批准、接受、拒绝和发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு' } },
   decide_quotes: { label: { ms: 'Lulus, terima, tolak atau hantar sebut harga', zh: '批准、接受、拒绝或发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி அல்லது அனுப்பு' } },
   promote_to_cost_book: { label: { ms: 'Terima dokumen pembekal atau balasan tanya pembekal ke dalam buku kos', zh: '把供应商文档或询价回复收入成本册', ta: 'சப்ளையர் ஆவணம் அல்லது விசாரணைப் பதிலை செலவுப் புத்தகத்தில் ஏற்று' } },
   erase_party: { label: { ms: 'Padam data peribadi pelanggan', zh: '删除客户的个人数据', ta: 'வாடிக்கையாளரின் தனிப்பட்ட தரவை அழி' } },

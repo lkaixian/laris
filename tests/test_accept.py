@@ -135,7 +135,7 @@ def test_token_is_never_stored_or_logged(e, caplog):
     every = json.dumps(e.sql("select * from audit_log"), default=str) + json.dumps(e.sql("select body from messages"), default=str)
     assert tok not in every and tok not in caplog.text and NAME not in caplog.text
     mails = " ".join(m[3] for m in e.svc.outbox)
-    assert "https://shop.test/#/q/" in mails and "Review and accept" in mails and "not a legal e-signature" in mails
+    assert "https://shop.test/#/q/" in mails and "Review and accept" in mails and "not a certified digital signature" in mails
 
 
 def test_expired_by_valid_until_and_by_the_clock(e, monkeypatch):

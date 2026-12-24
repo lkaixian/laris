@@ -378,7 +378,7 @@ Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `tick
 
 ## Customer accept links
 
-`db/accept.sql` (applied on every start) adds `quote_accept_links` (forced row-level security; only the SHA-256 of each token is stored) and two SECURITY DEFINER functions, `accept_link_open` and `accept_link_decide`, with EXECUTE for `laris_app` only. They are the one path by which a customer (no account) moves a quote to accepted or rejected; the owner-only guard in `transitions.sql` is unchanged. Set `APP_PUBLIC_URL` or no link is made. Set `TRUST_PROXY=1` behind a proxy so the per-IP limits see real addresses. The token is in the URL path, so make sure your proxy and uvicorn access logs for `/api/public/quote/` are not kept (or mask the path). The signature is a simulation for demonstration, not a legal e-signature.
+`db/accept.sql` (applied on every start) adds `quote_accept_links` (forced row-level security; only the SHA-256 of each token is stored) and two SECURITY DEFINER functions, `accept_link_open` and `accept_link_decide`, with EXECUTE for `laris_app` only. They are the one path by which a customer (no account) moves a quote to accepted or rejected; the owner-only guard in `transitions.sql` is unchanged. Set `APP_PUBLIC_URL` or no link is made. Set `TRUST_PROXY=1` behind a proxy so the per-IP limits see real addresses. The token is in the URL path, so make sure your proxy and uvicorn access logs for `/api/public/quote/` are not kept (or mask the path). The typed name is a record of agreement, not a certified digital signature.
 
 ## AI guide
 

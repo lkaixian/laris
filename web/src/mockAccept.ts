@@ -8,7 +8,7 @@ let decision: { decision: 'accepted' | 'declined'; at: string; name: string | nu
   mode === 'decided' ? { decision: 'accepted', at: new Date(Date.now() - 36e5).toISOString(), name: 'SAMPLE Customer' } : null
 
 const quote = () => ({
-  simulated: true, notice: 'Simulated signature for demonstration; not a legal e-signature.',
+  simulated: true, notice: 'Typing your name records that you agree. It is not a certified digital signature.',
   issuer: { name: 'SAMPLE Signage Works (synthetic)', logo_url: null },
   quote: {
     doc_no: 'SAMPLE-QT-0001', valid_until: '2026-12-31', status: decision ? decision.decision : 'sent', currency: 'RM', total: '2400.00',

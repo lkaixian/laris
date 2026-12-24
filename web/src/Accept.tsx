@@ -6,7 +6,7 @@ import { useLang, t, locale, LANGS } from './i18n'
 
 /*
   Public customer page: #/q/<token>. Rendered by App before the shell, with no sign-in and no staff headers (publicApi sends none).
-  Contract: GET /api/public/quote/{token}, POST .../accept {name, agree}, POST .../decline {reason?}. The signature is simulated; the server says so in `notice`.
+  Contract: GET /api/public/quote/{token}, POST .../accept {name, agree}, POST .../decline {reason?}. The server says what the typed name means in `notice`.
 */
 interface Line { description: string; qty: string; uom: string; unit_price: string; line_total: string }
 interface Decided { decision: 'accepted' | 'declined'; at: string; name: string | null }
@@ -36,7 +36,7 @@ const S = {
   extras: { en: 'Optional extras', ms: 'Tambahan pilihan', zh: '可选附加项', ta: 'விருப்பக் கூடுதல்கள்' },
   total: { en: 'Total', ms: 'Jumlah', zh: '总计', ta: 'மொத்தம்' },
   terms: { en: 'Notes and terms', ms: 'Nota dan terma', zh: '备注与条款', ta: 'குறிப்புகளும் விதிமுறைகளும்' },
-  sim: { en: 'Simulated signature for demonstration; not a legal e-signature.', ms: 'Tandatangan simulasi untuk demonstrasi; bukan tandatangan elektronik yang sah di sisi undang-undang.', zh: '此为演示用的模拟签名，不具法律效力的电子签名。', ta: 'செயல்விளக்கத்திற்கான உருவகப்படுத்தப்பட்ட கையொப்பம்; சட்டப்படி செல்லுபடியாகும் மின்னணுக் கையொப்பம் அல்ல.' },
+  sim: { en: 'Typing your name records that you agree. It is not a certified digital signature.', ms: 'Menaip nama anda merekodkan persetujuan anda. Ia bukan tandatangan digital yang diperakui.', zh: '输入姓名即记录您的同意。这不是经认证的数字签名。', ta: 'உங்கள் பெயரை உள்ளிடுவது உங்கள் ஒப்புதலைப் பதிவு செய்கிறது. இது சான்றளிக்கப்பட்ட டிஜிட்டல் கையொப்பம் அல்ல.' },
   nameL: { en: 'Type your full name to accept', ms: 'Taip nama penuh anda untuk menerima', zh: '请输入您的全名以接受', ta: 'ஏற்க உங்கள் முழுப் பெயரை உள்ளிடவும்' },
   agree: { en: 'I agree to this quotation', ms: 'Saya bersetuju dengan sebut harga ini', zh: '我同意此报价单', ta: 'இந்த மேற்கோளுக்கு நான் ஒப்புக்கொள்கிறேன்' },
   accept: { en: 'Accept quotation', ms: 'Terima sebut harga', zh: '接受报价单', ta: 'மேற்கோளை ஏற்கவும்' }, working: { en: 'Working...', ms: 'Sedang diproses...', zh: '处理中...', ta: 'செயலாக்குகிறது...' },
@@ -155,15 +155,12 @@ export default function Accept({ token }: { token: string }) {
 
     <div>
       <h1 ref={h1} tabIndex={-1} className="break-words text-2xl font-semibold tracking-tight">{T('quotation')} {q.doc_no}</h1>
-      <p className="mt-1 text-sm text-muted">{T('valid')}: {q.valid_until ?? '-'}</p>
+      <p className="mt-1 text-sm text-muted">{T('valid')}: {q.valid_until ? new Date(q.valid_until + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</p>
     </div>
-
-    <p role="note" className="card border-l-4 border-l-accent font-semibold">{lang !== 'en' ? T('sim') : v.notice}</p>
 
     {done && (
       <section className="card border-l-4 border-l-accent" role="status">
         <h2 ref={doneH} tabIndex={-1} className="font-semibold">{thanks(done.accepted, done.name)}</h2>
-        <p className="mt-1 text-sm">{lang !== 'en' ? T('sim') : v.notice}</p>
       </section>
     )}
     {!done && d && (
@@ -246,6 +243,7 @@ export default function Accept({ token }: { token: string }) {
             <button type="button" className="btn" onClick={() => setAsking(true)}>{T('decline')}</button>
           </div>
         )}
+        <p className="text-sm text-muted">{lang !== 'en' ? T('sim') : v.notice}</p>
       </form>
     )}
   </>)

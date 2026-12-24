@@ -129,7 +129,7 @@ def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None) 
         blocks.append(("p", note))
     blocks.append(("facts", facts))
     if accept_url:
-        blocks += [("button", "Review and accept", accept_url), ("note", "Simulated signature for demonstration; not a legal e-signature.")]
+        blocks += [("button", "Review and accept", accept_url), ("note", "On that page you type your name to accept. It is not a certified digital signature.")]
     blocks.append(("note", "The quotation is attached as a PDF."))
     return _mail(f"Quotation {doc} from {org}", f"Quotation {doc}", f"Quotation {doc} from {org}.", blocks,
                  f"You got this email because {org} sent you a quotation from LARIS.", brand=org, via="LARIS")

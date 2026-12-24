@@ -175,7 +175,7 @@ Health adds `privacy_dpo_missing` (warn) and `breach_overdue` (critical).
 
 ## Customer accept link (simulated e-signature)
 
-Every screen and message says: "Simulated signature for demonstration; not a legal e-signature." Money and quantities are strings, as elsewhere. Selling prices only.
+Every screen and message says: "Typing your name records that you agree. It is not a certified digital signature." Money and quantities are strings, as elsewhere. Selling prices only.
 
 | Call | Notes |
 |---|---|

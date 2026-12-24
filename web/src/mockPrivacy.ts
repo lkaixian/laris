@@ -29,9 +29,12 @@ const view = (b: B) => {
     hours_left: due ? Math.round((+new Date(due) - t) / H * 10) / 10 : null, rule_note: RULE_NOTE }
 }
 
+const PLAIN = { linked: false, tools: null as string[] | null, sources: null as string[] | null, note: null as string | null, paused: false, expires_at: null as string | null, expired: false, allowed_by: 'SAMPLE Owner' }
 const keys = Q.get('api') === 'none' ? [] : [
-  { id: 'k1', name: 'Office ERP', key_prefix: 'lar_Xk3a', created_at: iso(24 * 20), last_used_at: iso(3), revoked: false },
-  { id: 'k2', name: 'Old test key', key_prefix: 'lar_9fQ2', created_at: iso(24 * 60), last_used_at: null, revoked: true },
+  { id: 'k1', name: 'Office ERP', key_prefix: 'lar_Xk3a', created_at: iso(24 * 20), last_used_at: iso(3) as string | null, revoked: false, mcp_role: null as string | null, ...PLAIN },
+  { id: 'k2', name: 'Old test key', key_prefix: 'lar_9fQ2', created_at: iso(24 * 60), last_used_at: null, revoked: true, mcp_role: null, ...PLAIN },
+  { id: 'k9', name: 'Claude Code', key_prefix: '', created_at: new Date(Date.now() - 6 * 864e5).toISOString(), last_used_at: new Date().toISOString(), revoked: false, mcp_role: null as string | null,
+    ...PLAIN, linked: true, tools: ['search', 'list_products', 'price_items'] as string[] | null, sources: ['quotes', 'contacts', 'catalog'] as string[] | null, expires_at: new Date(Date.now() + 84 * 864e5).toISOString() as string | null },
 ]
 
 const RQ = Q.get('requests')
@@ -71,8 +74,13 @@ export function mockPrivacy(method: string, p: string, owner: boolean, body: any
   }
   if (p === '/settings/api-keys' && method === 'GET') return keys
   if (p === '/settings/api-keys' && method === 'POST') {
-    const k = { id: 'k' + (keys.length + 1), name: String(body.name).trim(), key_prefix: 'lar_Zt8w', created_at: new Date().toISOString(), last_used_at: null, revoked: false, mcp_role: body.mcp_role_id ? 'Staff' : null }
+    const k = { id: 'k' + (keys.length + 1), name: String(body.name).trim(), key_prefix: 'lar_Zt8w', created_at: new Date().toISOString(), last_used_at: null, revoked: false, mcp_role: body.mcp_role_id ? 'Staff' : null, ...PLAIN }
     keys.push(k); return { id: k.id, name: k.name, key: 'lar_Zt8wSAMPLEdoNotUseThisKey0123456789', note: 'Copy it now, it is shown once.' }
+  }
+  if ((m = p.match(/^\/settings\/api-keys\/([^/]+)$/)) && method === 'PATCH') {
+    const k = keys.find(x => x.id === m![1]); if (!k) throw new ApiError(404, 'not_found', 'no such key')
+    const { days, ...rest } = body as { days?: number }
+    Object.assign(k, rest, days === undefined ? {} : { expires_at: days ? new Date(Date.now() + days * 864e5).toISOString() : null, expired: false }); return { id: k.id }
   }
   if ((m = p.match(/^\/settings\/api-keys\/([^/]+)$/)) && method === 'DELETE') {
     const k = keys.find(x => x.id === m![1]); if (!k) throw new ApiError(404, 'not_found', 'no such key')

@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react'
 import { api } from './api'
-import { Async, PageHeader, msg, useAction, ActionError, useFetch } from './ui'
+import { Async, PageHeader, useAction, ActionError, useFetch } from './ui'
 import { UsageBars } from './AiActivity'
-import { useToast } from './Toast'
-import { locale, t, useLang } from './i18n'
+import { AiTools, KeyList, isAi } from './AiTools'
+import type { Key, Keys as KeysOf } from './AiTools'
+import { t, useLang } from './i18n'
 
 interface Usage { period: string; approved_quotes: number; quotes_sent: number; api_calls: number; free_allowance: number; over_allowance: boolean; note: string }
-interface Key { id: string; name: string; key_prefix: string; created_at: string; last_used_at: string | null; revoked: boolean; mcp_role: string | null }
-
-const day = (s: string) => new Date(s).toLocaleDateString(locale())
 
 function UsageCard() {
   useLang()
@@ -35,9 +33,8 @@ function UsageCard() {
   )
 }
 
-function Keys() {
+function Keys({ s }: { s: KeysOf }) {
   useLang()
-  const s = useFetch<Key[]>('/settings/api-keys')
   const [name, setName] = useState('')
   const [ai, setAi] = useState(false)
   const [roleId, setRoleId] = useState('')
@@ -45,11 +42,8 @@ function Keys() {
   const staffRoles = (roles.data?.roles ?? []).filter(x => x.class === 'staff')
   const [made, setMade] = useState<{ name: string; key: string }>()
   const [copied, setCopied] = useState('')
-  const [ask, setAsk] = useState('')
-  const [showRevoked, setShowRevoked] = useState(false)
   const [err, setErr] = useState('')
   const add = useAction()
-  const toast = useToast()
   const box = useRef<HTMLInputElement>(null)
   const create = () => {
     if (!name.trim()) return setErr(t({ en: 'Give the key a name, for example the program that will use it.', ms: 'Beri nama kepada kunci, contohnya program yang akan menggunakannya.', zh: '请为密钥命名，例如将使用它的程序名称。', ta: 'விசைக்கு ஒரு பெயர் கொடுங்கள், எடுத்துக்காட்டாக அதைப் பயன்படுத்தும் நிரல்.' }))
@@ -60,10 +54,6 @@ function Keys() {
   const copy = async () => {
     try { await navigator.clipboard.writeText(made!.key); setCopied(t({ en: 'Copied.', ms: 'Disalin.', zh: '已复制。', ta: 'நகலெடுக்கப்பட்டது.' })) } catch { box.current?.select(); setCopied(t({ en: 'Could not copy automatically. The key is selected, press Ctrl+C.', ms: 'Tidak dapat menyalin secara automatik. Kunci telah dipilih, tekan Ctrl+C.', zh: '无法自动复制。密钥已选中，请按 Ctrl+C。', ta: 'தானாக நகலெடுக்க முடியவில்லை. விசை தேர்ந்தெடுக்கப்பட்டுள்ளது, Ctrl+C அழுத்தவும்.' })) }
   }
-  const revoke = async (k: Key) => {
-    try { await api('DELETE', `/settings/api-keys/${k.id}`); toast(t({ en: `Key ${k.name} revoked.`, ms: `Kunci ${k.name} dibatalkan.`, zh: `密钥 ${k.name} 已撤销。`, ta: `விசை ${k.name} ரத்து செய்யப்பட்டது.` })); setAsk(''); s.reload() } catch (e) { setErr(msg(e)) }
-  }
-  const list = s.data ?? []
   return (
     <section className="mb-6" aria-labelledby="keys">
       <h2 id="keys" className="text-lg font-semibold">{t({ en: 'API keys', ms: 'Kunci API', zh: 'API 密钥', ta: 'API விசைகள்' })}</h2>
@@ -98,39 +88,21 @@ function Keys() {
           </div>
         </div>
       )}
-      <Async s={s} rows={2} empty={!list.length} emptyText={t({ en: 'No API keys yet.', ms: 'Belum ada kunci API.', zh: '还没有 API 密钥。', ta: 'இன்னும் API விசைகள் இல்லை.' })} emptyHint={t({ en: 'Create a key above when another program needs to ask LARIS for prices.', ms: 'Cipta kunci di atas apabila program lain perlu meminta harga daripada LARIS.', zh: '当其他程序需要向 LARIS 询问价格时，请在上方创建密钥。', ta: 'மற்றொரு நிரல் LARIS இடம் விலை கேட்க வேண்டியபோது மேலே ஒரு விசையை உருவாக்கவும்.' })}>
-        {list.some(k => k.revoked) && (
-          <label className="mb-2 flex min-h-11 items-center gap-2"><input type="checkbox" checked={showRevoked} onChange={e => setShowRevoked(e.target.checked)} />{t({ en: 'Show revoked keys', ms: 'Tunjuk kunci yang dibatalkan', zh: '显示已撤销的密钥', ta: 'ரத்து செய்யப்பட்ட விசைகளைக் காட்டு' })} ({list.filter(k => k.revoked).length})</label>
-        )}
-        <ul className="grid gap-2" data-guide="api-list">
-          {list.filter(k => showRevoked || !k.revoked).map(k => (
-            <li key={k.id} className="card">
-              <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{k.name}</span>{k.mcp_role && <span className="badge">{t({ en: `AI tool, acts as ${k.mcp_role}`, ms: `Alat AI, bertindak sebagai ${k.mcp_role}`, zh: `AI 工具，角色：${k.mcp_role}`, ta: `AI கருவி, ${k.mcp_role} ஆகச் செயல்படும்` })}</span>}{k.revoked && <span className="badge badge-warn">{t({ en: 'Revoked', ms: 'Dibatalkan', zh: '已撤销', ta: 'ரத்து செய்யப்பட்டது' })}</span>}</p>
-              <p className="break-all font-mono text-sm">{k.key_prefix}...</p>
-              <p className="text-sm text-muted">{t({ en: `Created ${day(k.created_at)}.`, ms: `Dicipta ${day(k.created_at)}.`, zh: `创建于 ${day(k.created_at)}。`, ta: `உருவாக்கியது ${day(k.created_at)}.` })} {k.last_used_at ? t({ en: `Last used ${day(k.last_used_at)}.`, ms: `Terakhir digunakan ${day(k.last_used_at)}.`, zh: `上次使用 ${day(k.last_used_at)}。`, ta: `கடைசியாகப் பயன்படுத்தியது ${day(k.last_used_at)}.` }) : t({ en: 'Never used.', ms: 'Belum pernah digunakan.', zh: '从未使用。', ta: 'பயன்படுத்தப்படவில்லை.' })}</p>
-              {!k.revoked && (ask === k.id ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={t({ en: `Confirm revoking ${k.name}`, ms: `Sahkan pembatalan ${k.name}`, zh: `确认撤销 ${k.name}`, ta: `${k.name} ரத்து செய்வதை உறுதிப்படுத்தவும்` })}>
-                  <span className="text-sm font-semibold">{t({ en: `Revoke ${k.name}? Programs using it stop working at once.`, ms: `Batalkan ${k.name}? Program yang menggunakannya berhenti berfungsi serta-merta.`, zh: `撤销 ${k.name}？使用它的程序会立即停止工作。`, ta: `${k.name} ஐ ரத்து செய்யவா? அதைப் பயன்படுத்தும் நிரல்கள் உடனே செயல்படாது.` })}</span>
-                  <button type="button" className="btn btn-danger" autoFocus onClick={() => revoke(k)}>{t({ en: 'Yes, revoke', ms: 'Ya, batalkan', zh: '是，撤销', ta: 'ஆம், ரத்து செய்' })}<span className="sr-only"> {k.name}</span></button>
-                  <button type="button" className="btn" onClick={() => setAsk('')}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து செய்' })}</button>
-                </div>
-              ) : <div className="mt-3"><button type="button" className="btn" onClick={() => setAsk(k.id)}>{t({ en: 'Revoke', ms: 'Batalkan', zh: '撤销', ta: 'ரத்து செய்' })}<span className="sr-only"> {k.name}</span></button></div>)}
-            </li>
-          ))}
-        </ul>
-      </Async>
+      <KeyList s={s} list={(s.data ?? []).filter(k => !isAi(k))} none={t({ en: 'No API keys yet.', ms: 'Belum ada kunci API.', zh: '还没有 API 密钥。', ta: 'இன்னும் API விசைகள் இல்லை.' })} hint={t({ en: 'Create a key above when another program needs to ask LARIS for prices.', ms: 'Cipta kunci di atas apabila program lain perlu meminta harga daripada LARIS.', zh: '当其他程序需要向 LARIS 询问价格时，请在上方创建密钥。', ta: 'மற்றொரு நிரல் LARIS இடம் விலை கேட்க வேண்டியபோது மேலே ஒரு விசையை உருவாக்கவும்.' })} guide="api-list" />
     </section>
   )
 }
 
 export function ApiAccessView() {
   useLang()
+  const s = useFetch<Key[]>('/settings/api-keys')
   return (
     <>
-      <PageHeader title={t({ en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தளங்களுடன் இணைக்கவும்' })} description={t({ en: 'Keys that let another program, such as your own system, ask LARIS for selling prices. Same rules, never costs or margins.', ms: 'Kunci yang membenarkan program lain, seperti sistem anda sendiri, meminta harga jualan daripada LARIS. Peraturan yang sama, tidak pernah kos atau margin.', zh: '让其他程序（例如您自己的系统）向 LARIS 查询售价的密钥。规则相同，绝不含成本或利润率。', ta: 'உங்கள் சொந்த அமைப்பு போன்ற பிற நிரல் LARIS இடம் விற்பனை விலைகளைக் கேட்க உதவும் விசைகள்.' })} />
+      <PageHeader title={t({ en: 'Connect to external platforms', ms: 'Sambung ke platform luar', zh: '连接外部平台', ta: 'வெளி தளங்களுடன் இணைக்கவும்' })} description={t({ en: 'Let AI tools and your other programs use LARIS, within limits you set and can change at any time.', ms: 'Benarkan alat AI dan program anda yang lain menggunakan LARIS, dalam had yang anda tetapkan dan boleh ubah pada bila-bila masa.', zh: '让 AI 工具和您的其他程序使用 LARIS，范围由您设定，随时可以更改。', ta: 'AI கருவிகளும் உங்கள் பிற நிரல்களும் LARIS ஐப் பயன்படுத்த அனுமதிக்கவும்; வரம்புகளை நீங்களே அமைத்து எப்போது வேண்டுமானாலும் மாற்றலாம்.' })} />
+      <AiTools s={s} />
       <UsageCard />
       <div className="mb-6" data-guide="api-ai-usage"><UsageBars /></div>
-      <Keys />
+      <Keys s={s} />
       <section className="card" aria-labelledby="how" data-guide="api-how">
         <h2 id="how" className="text-lg font-semibold">{t({ en: 'How to call it', ms: 'Cara memanggilnya', zh: '如何调用', ta: 'எப்படி அழைப்பது' })}</h2>
         <p className="mt-1 text-sm text-muted">{t({ en: 'Calls with examples, events, connecting an AI tool, errors and limits are on one page you can send to your developer.', ms: 'Panggilan dengan contoh, peristiwa, sambungan alat AI, ralat dan had ada di satu halaman yang boleh dihantar kepada pembangun anda.', zh: '调用示例、事件、连接 AI 工具、错误和限制都在同一页面，您可以发给开发人员。', ta: 'எடுத்துக்காட்டுகள், நிகழ்வுகள், AI கருவி இணைப்பு, பிழைகள், வரம்புகள் ஒரே பக்கத்தில் உள்ளன; உங்கள் உருவாக்குநருக்கு அனுப்பலாம்.' })}</p>

@@ -197,7 +197,7 @@ def _hero(os_: str, title: str, by: dict, ask: str) -> str:
                 f"<p><b>The Mac version is not available yet. Stay tuned.</b> Until then, {BROWSER.replace('Use', 'use')}: it has every feature. This also works on an iPad.</p>{ask}")
     if os_ == "phone":
         return ('<p><a class="get" href="/#/login">Use LARIS in your browser</a></p><p>The desktop app is for computers. On a phone or tablet, LARIS runs in the browser.</p>'
-                '<p>For Android there is also a test app that signs in with your fingerprint and shows what needs you: <a href="/download/android">LARIS for Android</a>.</p>')
+                '<p>For Android there is also a test app for customers, jobs, deliveries and payment slips: <a href="/download/android">LARIS for Android</a>.</p>')
     return ('<p><a class="get" href="#builds">See all builds</a></p><p>We could not tell which computer you have, or there is no build for it. '
             f"Pick one from the list below, or {BROWSER.replace('Use', 'use')}.</p>")
 
@@ -216,7 +216,7 @@ def _builds(version: str, by: dict) -> str:
     win = row("setup", "Installer", "Recommended. Adds LARIS to the Start menu.") + row("portable", "Run without installing", "One file. Good for a quick try or a USB stick.")
     lin = row("linux", "Archive (.tar.gz)", f"{linux} One file for all of them, 64-bit x86.")
     mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Tell me", "Tell me when the Mac version is ready")
-    phone = line("<b>Test version</b><br>Sign in with your fingerprint, see what needs you, approve sign-ins. Android 11 or newer.", "/download/android", "Open", "Open the page of the Android test app")
+    phone = line("<b>Test version</b><br>Customers, jobs, deliveries, payment slips and sign-ins. Android 11 or newer.", "/download/android", "Open", "Open the page of the Android test app")
     group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
     return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{sums}</section>'
@@ -269,9 +269,9 @@ def android_page(os_: str, url: str, desk: bool) -> str:
         get = '<p><a class="get" href="https://laris.larmkx.com/download/android">Get it from laris.larmkx.com</a></p><p>The app works with this server too: choose Our own server and type its address.</p>'
     qr = "" if os_ == "phone" else f'<div class="qr">{"<svg" + duitnow.svg(url).split("<svg", 1)[1]}<p class="meta">On a computer? Point your phone\'s camera here to open this page on the phone.</p></div>'
     body = f"""<h1>LARIS for Android</h1>
-<p class="meta">A test version: sign in with your fingerprint, see what needs you today, and approve sign-ins on your computer. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
+<p class="meta">A test version for the work away from your desk: customers, jobs, deliveries and payment slips, and approving sign-ins on your computer. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
 <section class="panel hero"><div class="two"><div><h2>Try the test app</h2>{get}</div>{qr}</div></section>
-<h2>What it does</h2><p>It opens with your fingerprint and shows what needs you: quotes to review, customer replies, late jobs. A press opens that page in the browser. It works with LARIS cloud and with your company's own LARIS server.</p><p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
+<h2>What it does</h2><p>It opens with your fingerprint. See who waits for an answer and call or WhatsApp them, move jobs along, let the customer sign for a delivery on the phone, and record a payment from a photo of the slip. It works with LARIS cloud and with your company's own LARIS server.</p><p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
 <h2>Install it</h2><ol class="steps">
 <li>Press the download button on your phone and open the file. Android asks if your browser may install apps: allow it for this one.</li>
 <li>Android may warn that it does not know the app, because it is not in the Play Store. Go on only if you got the file from this page.</li>

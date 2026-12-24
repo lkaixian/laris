@@ -27,7 +27,7 @@ interface DO { id: string; doc_no: string; status: string; issued_at: string; ov
 interface DepLink { status: 'open' | 'paid' | 'expired' | 'failed'; amount: string; url: string; created_at: string; paid_at: string | null }
 interface Sent { status: 'sent' | 'failed' | 'skipped'; detail: string | null; at: string }
 interface Chain {
-  deposit_link?: DepLink | null; stripe_on?: boolean; sent?: Record<string, Sent>
+  deposit_link?: DepLink | null; online_pay?: boolean; sent?: Record<string, Sent>
   job: { id: string; title: string | null; quote_id: string | null; status: string; customer: string | null; quote_no?: string | null; quote_deposit_pct: string | null }
   total: string | null; paid: string; balance: string | null; credited?: string; deposit: { pct: string; amount: string; paid: string } | null; stage: Stage; overdue: string | null
   delivery: { lines: { no: number; ordered: string; issued: string; signed: string }[]; complete: boolean }
@@ -271,8 +271,8 @@ const D = {
   failed: { en: 'Not sent', ms: 'Tidak dihantar', zh: '未发送', ta: 'அனுப்பப்படவில்லை' },
   skipped: { en: 'Customer not on Telegram', ms: 'Pelanggan tiada Telegram', zh: '客户未使用 Telegram', ta: 'வாடிக்கையாளர் Telegram இல் இல்லை' },
   sendSign: { en: 'Send sign link on Telegram', ms: 'Hantar pautan tandatangan melalui Telegram', zh: '通过 Telegram 发送签收链接', ta: 'Telegram மூலம் கையொப்ப இணைப்பை அனுப்பு' },
-  stripeOff: { en: 'Stripe is not connected, so there is no online payment link yet.', ms: 'Stripe belum disambung, jadi belum ada pautan bayaran dalam talian.', zh: '尚未连接 Stripe，所以还没有在线付款链接。', ta: 'Stripe இணைக்கப்படவில்லை.' },
-  connect: { en: 'Connect Stripe', ms: 'Sambung Stripe', zh: '连接 Stripe', ta: 'Stripe ஐ இணை' },
+  payOff: { en: 'Billplz is not connected, so there is no online payment link yet. The customer can still pay by QR or transfer.', ms: 'Billplz belum disambung, jadi belum ada pautan bayaran dalam talian. Pelanggan masih boleh bayar dengan QR atau pindahan.', zh: '尚未连接 Billplz，所以还没有在线付款链接。客户仍可扫码或转账付款。', ta: 'Billplz இணைக்கப்படவில்லை, எனவே இணையக் கட்டண இணைப்பு இன்னும் இல்லை. வாடிக்கையாளர் QR அல்லது பரிமாற்றம் மூலம் செலுத்தலாம்.' },
+  connect: { en: 'Connect Billplz', ms: 'Sambung Billplz', zh: '连接 Billplz', ta: 'Billplz ஐ இணை' },
   done: { en: 'Done.', ms: 'Siap.', zh: '完成。', ta: 'முடிந்தது.' },
   scan: { en: 'The customer can scan this to check and sign.', ms: 'Pelanggan boleh imbas untuk semak dan tandatangan.', zh: '客户扫码即可查看并签收。', ta: 'வாடிக்கையாளர் இதை ஸ்கேன் செய்து சரிபார்த்துக் கையொப்பமிடலாம்.' },
 } satisfies Record<string, Text>
@@ -280,8 +280,8 @@ const D = {
 function DepositCard({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
   const l = c.deposit_link
   if (!c.deposit) return null
-  if (!c.stripe_on && c.stage !== 'awaiting_deposit') return null
-  if (!c.stripe_on) return <section className="card mb-4 flex flex-wrap items-center gap-3" aria-label={t(D.h)}><h2 className="text-lg font-semibold">{t(D.h)}</h2><span className="text-sm text-muted">{t(D.stripeOff)}</span><a className="btn" href="#/settings/channels">{t(D.connect)}</a></section>
+  if (!c.online_pay && c.stage !== 'awaiting_deposit') return null
+  if (!c.online_pay) return <section className="card mb-4 flex flex-wrap items-center gap-3" aria-label={t(D.h)}><h2 className="text-lg font-semibold">{t(D.h)}</h2><span className="text-sm text-muted">{t(D.payOff)}</span><a className="btn" href="#/settings/channels">{t(D.connect)}</a></section>
   const pay = () => void run(async () => { const r = await api<{ sent: Sent }>('POST', `/jobs/${c.job.id}/deposit-link`); return r.sent.status === 'sent' ? t(D.done) : (r.sent.detail ?? t(D.failed)) })
   const check = () => void run(async () => { await api('POST', `/jobs/${c.job.id}/deposit/check`); return t(D.done) })
   return (

@@ -167,7 +167,7 @@ def _decide(request: Request, token: str, decision: str, name: str | None, reaso
                     decided={"decision": res["decision"], "at": res["decided_at"], "name": res["signer_name"]})
     if decision == "accepted":
         push.notify_quote(res["quote_id"])
-        deposits.on_accepted(request.app.state.svc, res["quote_id"])  # the proforma, the Stripe deposit link and both on Telegram; never raises
+        deposits.on_accepted(request.app.state.svc, res["quote_id"])  # the proforma, the deposit link and both on Telegram; never raises
     return JR({"status": "accepted", "job_created": True, "simulated": True} if decision == "accepted" else {"status": "rejected", "simulated": True})
 
 

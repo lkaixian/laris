@@ -150,7 +150,7 @@ class ProformaIn(BaseModel, extra="forbid"):
 @r.post("/jobs/{job_id}/proforma")
 def issue_proforma(job_id: UUID, request: Request, body: ProformaIn = ProformaIn(), ctx: Ctx = Depends(write_ctx)):
     """Freeze the order's lines into a proforma. Deposit = pct of the order total, rounded half up to the cent. Owner only; one live proforma per order.
-    The proforma then goes to the customer on Telegram, with a Stripe payment link for the deposit when the business has connected Stripe."""
+    The proforma then goes to the customer on Telegram, with a payment link for the deposit when the business has connected Billplz."""
     require_owner(ctx)
     d = make_proforma(ctx, job_id, body.deposit_pct)
     from . import deposits  # local: deposits imports this module
@@ -202,6 +202,9 @@ def void_doc(doc_id: UUID, body: VoidIn, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(409, "has_credit_notes", "this invoice has credit notes against it; void them first")
     with guarded():
         c.execute("update deal_docs set status='void', void_reason=%s, voided_at=now(), voided_by=%s where id=%s", (body.reason.strip(), ctx.user_id, doc_id))
+        if d["kind"] == "proforma":
+            from . import deposits  # local: deposits imports this module
+            deposits.close_links(ctx, d["job_id"])  # its deposit link asks for money that is no longer due
         if d["kind"] == "credit_note":  # the credit is withdrawn: the customer owes that amount again
             c.execute("update jobs set order_total = order_total + (select total from deal_docs where id=%s) where id=%s", (doc_id, d["job_id"]))
     audit(ctx, "jobs", d["job_id"], f"{'SIGNED ' if d['status'] == 'signed' else ''}{d['kind']} {d['doc_no']} voided: {body.reason.strip()}", None, {"deal_doc_id": doc_id})

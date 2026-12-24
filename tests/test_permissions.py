@@ -113,6 +113,8 @@ REQ = {
     ("POST", "/api/jobs/{job_id}"): {"json": {"status": "doing"}},
     ("POST", "/api/followups/{fid}"): {"json": {"action": "skip"}},
     ("POST", "/api/jobs/{job_id}/proforma"): {"json": {}},
+    ("PUT", "/api/settings/billplz"): {"json": {"api_key": "k" * 20, "x_signature": "x" * 20}},
+    ("DELETE", "/api/settings/billplz"): {},
     ("PUT", "/api/settings/stripe"): {"json": {"secret_key": "sk_test_abcdefgh"}},
     ("DELETE", "/api/settings/stripe"): {},
     ("POST", "/api/jobs/{job_id}/deposit-link"): {},

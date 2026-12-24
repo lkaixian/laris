@@ -1,3 +1,4 @@
+import { DocTable } from './DocTable'
 import { Fragment } from 'react'
 import { t } from './i18n'
 import type { Lang, Text } from './i18n'
@@ -44,6 +45,7 @@ export function ArticleBody({ a, lang }: { a: Article; lang: Lang }) {
       {a.path.length > 0 && <p className="text-sm"><span className="font-semibold">{t(S.where, lang)}: </span>{a.path.map(x => seg(x, lang)).join(' > ')}{' '}<span className="ml-1 inline-flex gap-2 align-middle"><Who a={a} lang={lang} /></span></p>}
       {a.body.map((b, i) => 'steps' in b
         ? <ol key={i} className="help-steps">{b.steps.map((s, j) => <li key={j}><p>{t(s, lang)}</p><Figure id={`${a.id}-${i}-${j}`} lang={lang} /></li>)}</ol>
+        : 'table' in b ? <DocTable key={i} head={b.table.head.map(h => t(h, lang))} rows={b.table.rows.map(r => r.map(c => t(c, lang)))} />
         : <Fragment key={i}>{'note' in b
           ? <p className={`help-note rounded-ui border p-3 text-sm ${b.warn ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-tint'}`}><strong>{t(b.warn ? S.warn : S.note, lang)}: </strong>{t(b.note, lang)}</p>
           : <p>{t(b.p, lang)}</p>}<Figure id={`${a.id}-${i}`} lang={lang} /></Fragment>)}

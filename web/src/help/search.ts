@@ -1,5 +1,6 @@
 import type { Text } from '../i18n'
-import type { Article } from './articles'
+import { words as texts } from './articles.ts'
+import type { Article } from './articles.ts'
 
 // Finds guides for a question typed the way people ask it ("how do I invite staff"), in any of the four languages.
 // Words that say nothing are dropped; the guides that hold the most of the others come first, then the better place: title, keywords, summary, text.
@@ -22,7 +23,7 @@ const parts = (a: Article) => {
   let x = index.get(a)
   if (!x) index.set(a, x = [
     [6, plain(all(a.title))], [5, plain(Object.values(a.keywords).flat().join(' '))], [3, plain(all(a.summary))],
-    [1, plain(a.body.map(b => 'steps' in b ? b.steps.map(all).join(' ') : all('note' in b ? b.note : b.p)).join(' '))]])
+    [1, plain(a.body.flatMap(texts).map(all).join(' '))]])
   return x
 }
 

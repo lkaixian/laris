@@ -36,7 +36,7 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = "2026.3.1.BETA";
+const VERSION: &str = "2026.3.3.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 
@@ -44,6 +44,9 @@ fn main() -> eframe::Result {
     let name = std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())).unwrap_or_default();
     if let Some(mode) = setup::mode(&name, &std::env::args().skip(1).collect::<Vec<_>>()) {
         return setup::open(mode);
+    }
+    if cfg!(payload) {
+        return setup::open(setup::Mode::Install); // the setup file, whatever somebody renamed it to
     }
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 700.0]).with_min_inner_size([900.0, 560.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icon.png")) {
@@ -947,6 +950,10 @@ impl Session {
         let on_screen = !self.hub && self.doc.is_none();
         let mut hub = false;
         egui::Panel::bottom("menu-foot").frame(egui::Frame::NONE).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            if style::nav(ui, style::Icon::Chat, t(("Report a problem", "Lapor masalah")), false, None).clicked() {
+                open(ui.ctx(), feedback_url());
+            }
             hub = style::nav(ui, style::Icon::Gear, t(("Settings", "Tetapan")), self.hub || hub::listed(current.id), None).clicked();
         });
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
@@ -974,7 +981,7 @@ impl Session {
             // bookmarks, in the order they were added; an everyday screen is already in sight
             let kept: Vec<_> = pins::all().iter().filter(|id| !hub::EVERYDAY.contains(&id.as_str())).filter_map(|id| find(id)).collect();
             let heading = |ui: &mut egui::Ui, text: &str| {
-                ui.add_space(10.0);
+                ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.add_space(10.0);
                     ui.label(egui::RichText::new(text).font(style::bold(12.5)).color(ui.visuals().weak_text_color()));
@@ -1843,6 +1850,9 @@ impl App {
                 if signed_in {
                     self.switcher(ui);
                     if let Some(s) = self.sessions.get(self.active) {
+                        if let (Some(name), Some(color)) = (s.me["plan_badge"]["name"].as_str(), s.me["plan_badge"]["color"].as_str()) {
+                            style::plan_badge(ui, name, color);
+                        }
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
                         style::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"));
                     }
@@ -2181,9 +2191,15 @@ impl App {
                     egui::CollapsingHeader::new(t(("Advanced: server address", "Lanjutan: alamat pelayan"))).id_salt("server").show(ui, |ui| {
                         field(ui, t(("Server", "Pelayan")), &mut self.server, false);
                     });
-                    if ui.link(t(("Help and guides", "Bantuan dan panduan"))).clicked() {
-                        open(&ctx, GUIDES);
-                    }
+                    ui.horizontal(|ui| {
+                        if ui.link(t(("Help and guides", "Bantuan dan panduan"))).clicked() {
+                            open(&ctx, GUIDES);
+                        }
+                        ui.add_space(12.0);
+                        if ui.link(t(("Report a problem", "Lapor masalah"))).clicked() {
+                            open(&ctx, feedback_url());
+                        }
+                    });
                 });
                 let mut keep = !l.forget_me;
                 if ui.checkbox(&mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {
@@ -2374,6 +2390,7 @@ mod tests {
         let from = |old: &str, new: &str| newer_version(&json!({ "version": new }), "x", old).map(|x| x.0);
         assert_eq!(from("0.2.1", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", BUILD).as_deref(), Some(VERSION));
+        assert_eq!(from("2026.3.1-beta", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
         assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
         assert!(feedback_url().starts_with("https://laris.larmkx.com/#/report?app=desktop&v=2026."));
@@ -2823,15 +2840,22 @@ mod tests {
             ("installer-same", Mode::Install, Found::Same),
             ("installer-newer", Mode::Install, Found::Newer("2027.1".into())),
             ("installer-remove", Mode::Uninstall, Found::Same),
+            ("installer-work", Mode::Install, Found::Older("0.2.1".into())),
+            ("installer-failed", Mode::Install, Found::Older("0.2.1".into())),
+            ("installer-done", Mode::Install, Found::Older("0.2.1".into())),
         ] {
             let mut start = Some(found);
             let mut wizard: Option<Wizard> = None;
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(720.0, 440.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(720.0, 550.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
                 let ctx = ui.ctx().clone();
                 let w = wizard.get_or_insert_with(|| {
                     add_system_fonts(&ctx);
                     theme::set(&ctx, theme::Theme::Light);
-                    Wizard::with(mode, Places::real(), start.take().unwrap())
+                    let w = Wizard::with(mode, Places::real(), start.take().unwrap());
+                    match name.split_once('-').map(|n| n.1) {
+                        Some(how @ ("work" | "failed" | "done")) => w.midway(how),
+                        _ => w,
+                    }
                 });
                 eframe::App::ui(w, ui, &mut eframe::Frame::_new_kittest());
             });

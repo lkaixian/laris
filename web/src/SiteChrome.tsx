@@ -47,6 +47,7 @@ export const SITE_NAV: NavItem[] = [
   { id: 'enterprise', label: { en: 'Enterprise', ms: 'Enterprise' }, href: '#/enterprise' },
   { id: 'status', label: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }, href: '/status' },
   { id: 'download', label: { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }, href: '/download' },
+  { id: 'developers', label: { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }, href: '#/developers' },
   { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
   { id: 'privacy', label: { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }, href: '/privacy' },
 ]

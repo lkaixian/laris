@@ -104,7 +104,7 @@ def issue_paid(rid: str) -> bool:
                      select tenant_id, 'system:stripe', 'license_requests', id, 'license issued after payment', %s::jsonb from license_requests where id=%s""",
                   (json.dumps({"license_id": lid, "plan": q["plan"], "seats": q["seats"]}), rid))  # never the token
     try:
-        mailer.send(q["email"], *mailer.license_mail(q["plan"], q["seats"], token), category="license")  # best effort; the offer is on the Licence page anyway
+        mailer.send(q["email"], *mailer.license_mail(lic.plan_name(q["plan"]), q["seats"], token), category="license")  # best effort; the offer is on the Licence page anyway
     except Exception as e:  # the licence is already stored: a mail crash must not make Stripe retry
         log.warning("licence mail failed: %s", type(e).__name__)
     return True

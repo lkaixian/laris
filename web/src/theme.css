@@ -623,6 +623,21 @@
 .help-steps > li > :not(p) { grid-column: 2; }
 .help-shot { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
 .help-shot img { display: block; width: 100%; height: auto; }
+.help-table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+#main .help-table :is(th, td) { padding: .7rem 1rem .7rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+#main .help-table thead th { font-size: .875rem; color: var(--muted); }
+#main .help-table tbody th { font-size: .9375rem; font-weight: 600; color: var(--ink); text-transform: none; letter-spacing: 0; }
+#main .help-table th { overflow-wrap: normal; } .help-table th code { white-space: nowrap; }
+@media (max-width: 639px) {
+  .help-table th code { white-space: normal; }
+  .help-table td:only-of-type { grid-template-columns: 1fr; } .help-table td:only-of-type::before { content: none; }
+  .help-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .help-table :is(tbody, tr, th, td) { display: block; }
+  .help-table tr { padding: .75rem 0; border-bottom: 1px solid var(--line); }
+  #main .help-table tbody :is(th, td) { padding: .15rem 0; border: 0; }
+  .help-table td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .75rem; }
+  .help-table td::before { content: attr(data-head); color: var(--muted); }
+}
 .help-fig { border: 1px solid var(--line); border-radius: 14px; background: var(--tint); padding: 1rem 1.125rem; }
 .help-flow { counter-reset: flow; display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: .625rem; list-style: none; padding: 0; }
 .help-flow li { counter-increment: flow; display: grid; align-content: start; gap: .125rem; padding: .625rem .75rem; border: 1.5px solid currentColor; border-radius: 10px; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }

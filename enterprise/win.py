@@ -9,6 +9,8 @@ Lines that start with "== " are steps and "ERROR: " says why something failed: t
 import argparse
 import base64
 import ctypes
+import difflib
+import getpass
 import json
 import logging
 import logging.handlers
@@ -626,10 +628,26 @@ def tail(name: str, n: int) -> str:
 
 
 def cmd_logs(a) -> None:
+    """The last lines, and with --follow every new one until Ctrl+C."""
     if a.part != "all" and a.part not in PARTS:
         raise Problem("logs: choose all, " + ", ".join(PARTS))
-    for n in PARTS if a.part == "all" else [a.part]:
+    parts = list(PARTS) if a.part == "all" else [a.part]
+    size = lambda n: f.stat().st_size if (f := LOGS / f"{n}.log").exists() else 0  # noqa: E731
+    at = {n: size(n) for n in parts}
+    for n in parts:
         say(tail(n, 200))
+    while a.follow:
+        time.sleep(0.5)
+        for n in parts:
+            if size(n) < at[n]:
+                at[n] = 0  # it was full, and a new file was started
+            if size(n) > at[n]:
+                with open(LOGS / f"{n}.log", "rb") as f:
+                    f.seek(at[n])
+                    new = f.read().rpartition(b"\n")[0]  # half a line waits for its other half
+                at[n] += len(new) + 1 if new else 0
+                for x in new.decode("utf-8", "replace").splitlines():
+                    say(f"[{n}] {x}" if len(parts) > 1 else x)
 
 
 def cmd_start(a) -> None:
@@ -717,7 +735,7 @@ def cmd_ai(a) -> None:
 
 def cmd_offsite(a) -> None:
     assert_installed()
-    ep, bucket, kid, sk = (os.environ.get(f"OFFSITE_{k}", "") for k in ("ENDPOINT", "BUCKET", "KEY_ID", "SECRET"))
+    ep, bucket, kid, sk = (asked(f"OFFSITE_{k}", what) for k, what in (("ENDPOINT", "Storage endpoint (https://...)"), ("BUCKET", "Bucket name"), ("KEY_ID", "Access key id"), ("SECRET", "Secret access key")))
     if not (ep and bucket and kid and sk):
         raise Problem("OFFSITE_ENDPOINT, OFFSITE_BUCKET, OFFSITE_KEY_ID and OFFSITE_SECRET are all needed.")
     if re.search(r"[\s']", ep + bucket + kid + sk):
@@ -745,6 +763,8 @@ def cmd_reset_owner(a) -> None:
         if a.list or not who:
             script("scripts/create_token.py", "list")
             return
+        if name and (pw := asked("LARIS_NEW_PASSWORD", f"New password for {who} (10 characters or more)")):
+            os.environ["LARIS_NEW_PASSWORD"] = pw  # create_token.py reads it there
         if not name or not os.environ.get("LARIS_NEW_PASSWORD"):
             raise Problem("A sign-in name and a new password (LARIS_NEW_PASSWORD) are needed.")
         if not script("scripts/create_token.py", "account", who, name, "--reactivate")[0]:
@@ -912,6 +932,23 @@ def cmd_uninstall(a) -> None:
     say("To bring the data back later: set LARIS up again, then put laris.sql.gz back under Backups.")
 
 
+def keyboard() -> bool:
+    """A person at a command window. isatty() alone also says yes to NUL."""
+    if not (sys.stdin and sys.stdin.isatty()):
+        return False
+    if os.name != "nt":
+        return True
+    import msvcrt
+    return bool(ctypes.windll.kernel32.GetConsoleMode(ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdin.fileno())), ctypes.byref(ctypes.c_ulong())))
+
+
+def asked(name: str, what: str) -> str:
+    """From the environment (the window, scripts), or typed by a person; what is secret stays invisible."""
+    if (v := os.environ.get(name, "")) or not keyboard():
+        return v
+    return (getpass.getpass if SECRET.search(name) and name != "OFFSITE_KEY_ID" else input)(f"{what}: ").strip()
+
+
 def typed(a, word: str, what: str) -> None:
     """A destructive step needs its word: --confirm on the command line, or typed."""
     if a.confirm == word:
@@ -928,11 +965,13 @@ def typed(a, word: str, what: str) -> None:
 
 # ---------------------------------------------------------------- main
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog=TOOL, description=f"LARIS Enterprise {current()} for Windows", allow_abbrev=False)
+    p = argparse.ArgumentParser(prog=TOOL, description=f"LARIS Enterprise {current()} for Windows", allow_abbrev=False,
+                                epilog=f"{TOOL} help <command> says more about one. The LARIS Enterprise window has all of them too, under Console.")
     sub = p.add_subparsers(dest="command", metavar="command", required=True)
 
     def add(name, f, text, *args):
-        c = sub.add_parser(name, help=text, allow_abbrev=False)
+        # what LARIS runs for itself is not in the list
+        c = sub.add_parser(name, **({} if text.startswith("(") else {"help": text}), description=text, allow_abbrev=False)
         c.set_defaults(run=f)
         for x in args:
             names, kw = (x if isinstance(x, tuple) else (x, {}))
@@ -943,7 +982,7 @@ def parser() -> argparse.ArgumentParser:
     add("check", cmd_check, "is this computer good for LARIS", "--json")
     add("status", cmd_status, "is LARIS running", "--json")
     add("doctor", cmd_doctor, "what is wrong and how to fix it", "--bundle")
-    add("logs", cmd_logs, "recent log lines: all, " + ", ".join(PARTS), ("part", {"nargs": "?", "default": "app"}))
+    add("logs", cmd_logs, "recent log lines: all, " + ", ".join(PARTS), ("part", {"nargs": "?", "default": "app"}), "-f --follow")
     add("start", cmd_start, "start LARIS, now and at every sign-in")
     add("stop", cmd_stop, "stop LARIS until it is started again")
     add("restart", cmd_restart, "stop and start")
@@ -961,13 +1000,25 @@ def parser() -> argparse.ArgumentParser:
     add("uninstall", cmd_uninstall, "remove LARIS", "--keep-data", ("--confirm", opt))
     add("serve", lambda a: serve(), "(used by start) keep LARIS running")
     add("app", lambda a: run_app(), "(used by serve) LARIS itself")
+    add("version", lambda a: say(current()), "which version runs")
+    p.commands = sub.choices
     return p
 
 
 def main(argv=None) -> int:
-    a = parser().parse_args(argv)
+    argv, p = list(sys.argv[1:] if argv is None else argv), parser()
+    if not argv or argv[0] in ("help", "/?"):
+        (p.commands.get(argv[1]) if argv[1:] and argv[1] in p.commands else p).print_help()
+        return 0
+    if argv[0] not in p.commands and not argv[0].startswith("-"):
+        near = difflib.get_close_matches(argv[0], p.commands, 1)
+        say(f'ERROR: There is no command "{argv[0]}".' + (f' Did you mean "{near[0]}"?' if near else "") + f" {TOOL} help lists them all.")
+        return 2
+    a = p.parse_args(argv)
     try:
         return a.run(a) or 0
+    except KeyboardInterrupt:
+        say("Stopped.")
     except Problem as e:
         say(f"ERROR: {e}")
     except (OSError, subprocess.SubprocessError) as e:

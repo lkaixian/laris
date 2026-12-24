@@ -22,7 +22,13 @@ foreach ($n in $xaml.SelectNodes('//*[@*[local-name()="Name" and namespace-uri()
 foreach ($n in $xaml.SelectNodes('//*[local-name()="Label"]')) {  # a screen reader says the label when its box gets the focus
     if ($n.Target -match 'ElementName=(\w+)') { [Windows.Automation.AutomationProperties]::SetName($Ui[$Matches[1]], ($n.Content -replace '_', '')) }
 }
-$Window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $PSScriptRoot 'laris.ico'))
+function Set-Icon([string]$file) { $Window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $PSScriptRoot $file)) }
+Set-Icon 'laris.ico'
+
+function Set-AppId([string]$id) {  # before the window exists. Without a name of its own the taskbar takes it for PowerShell, icon included
+    if (-not ('Laris.Shell' -as [type])) { Add-Type -Namespace Laris -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);' }
+    [Laris.Shell]::SetCurrentProcessExplicitAppUserModelID($id)
+}
 
 function Show-If($el, [bool]$on) { $el.Visibility = if ($on) { 'Visible' } else { 'Collapsed' } }
 function New-Text([string]$t, [string]$color = '#1B2B25', [bool]$bold = $false) {
@@ -44,12 +50,11 @@ function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands:
 
 # ---------------------------------------------------------------- running the tool without freezing the window
 function ConvertTo-PsArgs([string[]]$a) {  # the same words for laris.ps1: --owner-user x becomes -OwnerUser x
-    foreach ($x in $a) { if ($x -eq '--confirm') { '-ConfirmWord' } elseif ($x -match '^--[a-z]') { '-' + ((($x.Substring(2) -split '-') | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join '') } else { $x } }
-    if ($a[0] -eq 'logs') { '-NoFollow' }
+    foreach ($x in $a) { if ($x -eq '--follow') { } elseif ($x -eq '--confirm') { '-ConfirmWord' } elseif ($x -match '^--[a-z]') { '-' + ((($x.Substring(2) -split '-') | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join '') } else { $x } }
+    if ($a[0] -eq 'logs' -and $a -notcontains '--follow') { '-NoFollow' }
     '-Yes'
 }
-function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
-    if ($Job) { return }
+function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts the tool with nothing to type into; what it says is read line by line
     $p = New-Object Diagnostics.Process
     $i = $p.StartInfo
     if ($Docker) { $arguments = @(ConvertTo-PsArgs $arguments) }
@@ -66,9 +71,15 @@ function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}
     foreach ($k in $vars.Keys) { $i.EnvironmentVariables[$k] = [string]$vars[$k] }  # not on the command line, where other programs could read them
     [void]$p.Start()
     $p.StandardInput.Close()
-    $script:Job = @{ Process = $p; Title = $title; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
+    $p
+}
+function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
+    if ($Job) { return }
+    $p = New-Engine $arguments $vars
+    $script:Job = @{ Process = $p; Title = $title; Args = $arguments; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
     if (-not $quiet) {
-        $Ui.LogBox.Clear()
+        $Ui.LogBox.Clear(); $Ui.WorkSteps.Children.Clear(); Show-If $Ui.JobLine $false
+        Add-Console $Ui.ConsoleBox "$(if ($Ui.ConsoleBox.Text) { "`n" })$(Get-Date -Format 'HH:mm:ss')  $Tool $($arguments -join ' ')"
         $Ui.JobText.Text = $title; $Ui.JobText.Foreground = '#1B2B25'
         $Ui.JobBar.IsIndeterminate = $true; Show-If $Ui.JobBar $true
         Show-If $Ui.JobPanel $true
@@ -76,18 +87,36 @@ function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}
     Update-Enabled
     $Timer.Start()
 }
+function Add-Console($box, [string]$t) {  # a line at the bottom; it stays in view unless somebody scrolled up to read
+    $end = $box.VerticalOffset + $box.ViewportHeight -ge $box.ExtentHeight - 30
+    $box.AppendText("$t`n")
+    if ($box.LineCount -gt 4000) { $box.Text = $box.Text.Substring([int]($box.Text.Length / 2)) }
+    if ($end) { $box.ScrollToEnd() }
+}
+function Remove-Color([string]$t) { $t -replace '\x1b\[[0-9;?]*[A-Za-z]', '' }
+function Set-StepMark([string]$t, [string]$color) {  # of the step that was going on
+    $n = $Ui.WorkSteps.Children.Count
+    if ($n) { $m = $Ui.WorkSteps.Children[$n - 1].Children[0]; $m.Text = $t; $m.Foreground = $color }
+}
+function Add-Step([string]$name) {
+    Set-StepMark 'Done' '#00563F'
+    $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,0,0,8'
+    $m = New-Text 'Now' '#7A4B00' $true; $m.Width = 70
+    [void]$row.Children.Add($m); [void]$row.Children.Add((New-Text $name))
+    [void]$Ui.WorkSteps.Children.Add($row)
+}
 function Add-JobLine([string]$raw) {
-    $t = $raw -replace '\x1b\[[0-9;?]*[A-Za-z]', ''
+    $t = Remove-Color $raw
     $Job.Lines.Add($t)
     if ($t.StartsWith('ERROR: ')) { $Job.Error = ConvertTo-WindowWords $t.Substring(7) }
     if ($Job.Quiet) { return }
     if ($t -match '^== (?:(\d+)/(\d+) )?(.+)$') {
         $Ui.JobText.Text = $Matches[3]
+        Add-Step $Matches[3]; Show-If $Ui.JobLine $false
         if ($Matches[1]) { $Ui.JobBar.IsIndeterminate = $false; $Ui.JobBar.Maximum = [int]$Matches[2]; $Ui.JobBar.Value = [int]$Matches[1] - 0.5; $Ui.JobText.Text = "Step $($Matches[1]) of $($Matches[2]): $($Matches[3])" }
     }
-    $Ui.LogBox.AppendText("$t`n")
-    if ($Ui.LogBox.LineCount -gt 4000) { $Ui.LogBox.Text = $Ui.LogBox.Text.Substring([int]($Ui.LogBox.Text.Length / 2)) }
-    $Ui.LogBox.ScrollToEnd()
+    elseif ($t.Trim() -and -not $t.StartsWith('ERROR: ')) { $Ui.JobLine.Text = $t.Trim(); Show-If $Ui.JobLine $true }  # what it is busy with right now
+    Add-Console $Ui.LogBox $t; Add-Console $Ui.ConsoleBox $t
 }
 function Step-Job {  # called by the timer: take the lines that have arrived, and finish when the program has
     if (-not $Job) { $Timer.Stop(); return }
@@ -103,7 +132,8 @@ function Step-Job {  # called by the timer: take the lines that have arrived, an
     $j = $Job; $script:Job = $null
     $j.Ok = $j.Process.ExitCode -eq 0
     if (-not $j.Quiet) {
-        Show-If $Ui.JobBar $false
+        Show-If $Ui.JobBar $false; Show-If $Ui.JobLine $false
+        if ($j.Ok) { Set-StepMark 'Done' '#00563F' } else { Set-StepMark 'Stopped' '#B3261E' }
         if ($j.Ok) { $Ui.JobText.Text = "Done: $($j.Title)" }
         else { $Ui.JobText.Text = $(if ($j.Error) { $j.Error } else { "$($j.Title): not finished. See the details." }); $Ui.JobText.Foreground = '#B3261E' }
     }
@@ -111,6 +141,75 @@ function Step-Job {  # called by the timer: take the lines that have arrived, an
     Update-Enabled
     if ($j.Done) { & $j.Done $j }
 }
+# ---------------------------------------------------------------- the console: the same commands, typed, and the server's log as it is written
+$script:Tool = if ($Docker) { 'laris.ps1' } else { 'laris.cmd' }
+$script:Typed = New-Object Collections.Generic.List[string]
+$script:TypedAt = 0
+$script:Live = $null
+function Start-Typed {
+    $line = $Ui.InCommand.Text.Trim()
+    if ($Job -or -not $line) { return }
+    $a = @([regex]::Matches($line, '"([^"]*)"|\S+') | ForEach-Object { if ($_.Value[0] -eq '"') { $_.Groups[1].Value } else { $_.Value } } | Where-Object { $_ })
+    if ($a.Count -and $a[0] -match '^(.*\\)?laris(\.(cmd|ps1|sh))?$') { $a = @($a | Select-Object -Skip 1) }
+    if (-not $a.Count) { $a = @('help') }
+    $Ui.InCommand.Clear()
+    if (@($a | Where-Object { $_ -match '"' -or $_ -match '\s.*\\$' }).Count) { Add-Console $Ui.ConsoleBox 'Put double quotes around a whole word only, and leave out a backslash at its end.'; return }
+    if ($a[0] -in 'serve', 'app') { Add-Console $Ui.ConsoleBox "$($a[0]) is what LARIS runs for itself. Use start."; return }
+    if ($a[0] -eq 'logs' -and ($a -contains '-f' -or $a -contains '--follow')) { $Ui.RbLive.IsChecked = $true; return }
+    $vars = @{}  # a value that may be secret goes through the environment, and is not written on the screen
+    if ($a[0] -eq 'config' -and $a.Count -gt 3 -and $a[1] -eq 'set') { $vars.LARIS_VALUE = $a[3..($a.Count - 1)] -join ' '; $a = $a[0..2]; $line = $a -join ' ' }
+    elseif ($a[0] -eq 'ai' -and $a.Count -gt 2 -and $a[1] -eq 'own') { $vars.LARIS_VALUE = $a[2]; $a = $a[0..1]; $line = $a -join ' ' }
+    $Typed.Add($line); $script:TypedAt = $Typed.Count
+    Show-Log $false
+    Start-Job2 $line $a $vars { param($j) Show-If $Ui.JobPanel $false; [void]$Ui.InCommand.Focus(); if ($j.Args[0] -notin 'help', 'status', 'version', 'logs') { Update-Status } }
+}
+function Step-Typed([int]$by) {  # the arrow keys walk through what was typed before
+    $script:TypedAt = [math]::Max(0, [math]::Min($Typed.Count, $TypedAt + $by))
+    $Ui.InCommand.Text = if ($TypedAt -lt $Typed.Count) { $Typed[$TypedAt] } else { '' }
+    $Ui.InCommand.CaretIndex = $Ui.InCommand.Text.Length
+}
+function Stop-Live {
+    if (-not $Live) { return }
+    $l = $Live; $script:Live = $null; $LiveTimer.Stop()
+    # with everything it started: the Docker edition has docker.exe underneath
+    try { if (-not $l.Process.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /PID $l.Process.Id /T /F 2>&1 | Out-Null } } catch { }
+    $l.Process.Dispose()
+}
+function Update-Live {  # the log is followed only while it is on the screen
+    $on = [bool]$Ui.RbLive.IsChecked
+    Show-If $Ui.LiveBox $on; Show-If $Ui.ConsoleBox (-not $on); Show-If $Ui.CommandArea (-not $on); Show-If $Ui.LivePart $on
+    Stop-Live
+    if (-not $on -or $Page -ne 'Console') { return }
+    $Ui.LiveBox.Clear(); $Ui.LiveBox.ScrollToEnd()
+    $p = New-Engine @('logs', [string]$Ui.LivePart.SelectedItem.Tag, '--follow')
+    $script:Live = @{ Process = $p; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
+    $LiveTimer.Start()
+}
+function Step-Live {
+    if (-not $Live) { return }
+    foreach ($k in 'Out', 'Err') {
+        $reader = if ($k -eq 'Out') { $Live.Process.StandardOutput } else { $Live.Process.StandardError }
+        for ($n = 0; $n -lt 300 -and $Live[$k] -and $Live[$k].IsCompleted; $n++) {
+            $line = $Live[$k].Result
+            if ($null -eq $line) { $Live[$k] = $null } else { Add-Console $Ui.LiveBox (Remove-Color $line); $Live[$k] = $reader.ReadLineAsync() }
+        }
+    }
+    if (-not $Live.Out -and -not $Live.Err) { Stop-Live; Add-Console $Ui.LiveBox 'The log has ended. Choose it again to go on.' }
+}
+$script:LiveTimer = New-Object Windows.Threading.DispatcherTimer
+$LiveTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+$LiveTimer.Add_Tick({ Step-Live })
+function Get-ShownConsole { if ($Ui.RbLive.IsChecked) { $Ui.LiveBox } else { $Ui.ConsoleBox } }
+function Open-Shell {
+    if ($Docker) {
+        $f = (Join-Path $Code 'enterprise\laris.ps1') -replace "'", "''"
+        Start-Process (Join-Path $PSHOME 'powershell.exe') -WorkingDirectory $Root -ArgumentList '-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', "`"function laris { & '$f' @args }; laris help; '  Type: laris status'`""
+    } else {
+        $path = $env:PATH; $env:PATH = "$Root;$path"  # for this window only: some computers do not look in the current folder
+        try { Start-Process $env:ComSpec -WorkingDirectory $Root -ArgumentList '/k', 'title LARIS Enterprise & laris.cmd help & echo. & echo Type: laris status' } finally { $env:PATH = $path }
+    }
+}
+
 $script:Timer = New-Object Windows.Threading.DispatcherTimer
 $Timer.Interval = [TimeSpan]::FromMilliseconds(120)
 $Timer.Add_Tick({ Step-Job })
@@ -118,8 +217,8 @@ $Timer.Add_Tick({ Step-Job })
 # ---------------------------------------------------------------- pages
 function Update-Enabled {
     $idle = -not $Job
-    $Ui.Pages.IsEnabled = $idle
-    $Ui.NavList.IsEnabled = $idle
+    $Ui.Pages.IsEnabled = $idle -or $Page -eq 'Console'  # the console can be read while something runs
+    $Ui.BtnRun.IsEnabled = $idle
     $Ui.BtnBack.IsEnabled = $idle
     $Ui.BtnNext.IsEnabled = $idle -and ($Page -ne 'Check' -or $script:ChecksPass)
     if ($Status) {
@@ -138,6 +237,7 @@ function Show-Page([string]$name) {
     $at = -1
     for ($i = 0; $i -lt $Steps.Count; $i++) { if ($Steps[$i][0] -eq $name) { $at = $i } }
     $wizard = $at -ge 0
+    Set-Icon $(if ($wizard) { 'laris-setup.ico' } else { 'laris.ico' })  # grey while it is still the setup
     Show-If $Ui.StepList $wizard; Show-If $Ui.NavList (-not $wizard); Show-If $Ui.Footer ($wizard -and $name -ne 'Work')
     if ($wizard) {
         $Ui.StepList.Children.Clear()
@@ -159,6 +259,7 @@ function Show-Page([string]$name) {
     if ($name -eq 'Backups') { Update-Dumps }
     if ($name -eq 'Review') { Update-Review }
     if ($name -eq 'News') { Update-News }
+    Update-Live
     Update-Enabled
 }
 function Update-News {  # enterprise\CHANGELOG.md, every version in it, newest first
@@ -248,6 +349,7 @@ function Start-Install {
     if ($Ui.RbOffline.IsChecked) { $a += '--offline' }
     Show-Page 'Work'
     $Ui.WorkTitle.Text = 'Installing LARIS'; Show-If $Ui.WorkText $true; Show-If $Ui.WorkError $false
+    Show-Log $true
     Start-Job2 'Installing LARIS' $a @{ LARIS_BUSINESS = $Ui.InBusiness.Text.Trim(); LARIS_OWNER_NAME = $Ui.InOwner.Text.Trim(); LARIS_OWNER_PASSWORD = $Password } {
         param($j)
         if ($j.Ok) {
@@ -258,7 +360,7 @@ function Start-Install {
         } else {
             $Ui.WorkTitle.Text = 'Setup stopped'; Show-If $Ui.WorkText $false
             $Ui.WorkError.Text = "$(if ($j.Error) { $j.Error } else { 'Something went wrong. The details below say what.' }) Go back and install again: what is already done is kept."
-            Show-If $Ui.WorkError $true; Show-Log $true
+            Show-If $Ui.WorkError $true
             Show-If $Ui.Footer $true; Show-If $Ui.BtnBack $true; $Ui.BtnNext.Content = '_Try again'
         }
     }
@@ -371,7 +473,22 @@ $Ui.BtnStop.Add_Click({ if (Ask-YesNo 'Stop LARIS? Nobody can use it until you p
 $Ui.BtnDoctor.Add_Click({ $Ui.HealthList.Children.Clear(); Show-Log $false; Start-Job2 'Health check' @('doctor') @{} { param($j) Show-Health $j; if ($Ui.HealthList.Children.Count) { Show-If $Ui.JobPanel $false } } })
 # our website, not this LARIS: the guides are wanted most when this one does not run
 $Ui.BtnGuides.Add_Click({ Start-Process 'https://laris.larmkx.com/#/support/enterprise' })
-$Ui.BtnReport.Add_Click({ Start-Process 'https://laris.larmkx.com/#/report?app=enterprise' })
+function Open-Report { Start-Process "https://laris.larmkx.com/#/report?app=enterprise&v=$([Uri]::EscapeDataString(($Ui.VersionText.Text -replace '^Build ', '')))" }
+$Ui.BtnReport.Add_Click({ Open-Report })
+$Ui.BtnRailReport.Add_Click({ Open-Report })
+$Ui.BtnRun.Add_Click({ Start-Typed })
+$Ui.InCommand.Add_PreviewKeyDown({
+    param($s, $e)
+    if ($e.Key -eq 'Return') { $e.Handled = $true; Start-Typed } elseif ($e.Key -eq 'Up') { $e.Handled = $true; Step-Typed -1 } elseif ($e.Key -eq 'Down') { $e.Handled = $true; Step-Typed 1 }
+})
+$Ui.RbLive.Add_Checked({ Update-Live }); $Ui.RbCommands.Add_Checked({ Update-Live })
+$Ui.LivePart.Add_SelectionChanged({ if ($Live) { Update-Live } })
+$Ui.BtnConsoleCopy.Add_Click({ $t = (Get-ShownConsole).Text; if ($t) { [Windows.Clipboard]::SetText($t) } })
+$Ui.BtnConsoleSave.Add_Click({
+    $d = New-Object Microsoft.Win32.SaveFileDialog; $d.Filter = 'Text|*.txt'; $d.FileName = "laris-console-$(Get-Date -Format 'yyyyMMdd-HHmm').txt"
+    if ($d.ShowDialog($Window)) { [IO.File]::WriteAllText($d.FileName, ((Get-ShownConsole).Text -replace "(?<!`r)`n", "`r`n")) }
+})
+$Ui.BtnShell.Add_Click({ Open-Shell })
 $Ui.BtnBundle.Add_Click({
     Show-Log $false
     Start-Job2 'Making files for support' @('doctor', '--bundle') @{} {
@@ -441,6 +558,7 @@ $Window.Add_Closing({
     param($s, $e)
     if ($Job -and -not $Job.Quiet -and -not (Ask-YesNo "$($Job.Title) is still going on. Closing this window stops it halfway.`n`nClose anyway?")) { $e.Cancel = $true; return }
     if ($Job) { try { $Job.Process.Kill() } catch { } }
+    Stop-Live
 })
 $Window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Say-Wrong "Something went wrong in this window: $($e.Exception.Message)" })
 
@@ -449,6 +567,10 @@ function Start-Window {
     $v = Join-Path $Code 'VERSION'
     if (Test-Path $v) { $Ui.VersionText.Text = "Build $((Get-Content $v -TotalCount 1).Trim())" }
     Show-If $Ui.SecurityBox $Docker
+    if (-not $Ui.LivePart.Items.Count) {
+        foreach ($p in @(@('app', 'LARIS'), @('db', 'Database'), @('backup', 'Backups'), @($(if ($Docker) { 'caddy' } else { 'https' }), 'HTTPS'), @('all', 'Everything'))) { $i = New-Object Windows.Controls.ComboBoxItem; $i.Tag = $p[0]; $i.Content = $p[1]; [void]$Ui.LivePart.Items.Add($i) }
+        $Ui.LivePart.SelectedIndex = 0
+    }
     if ($Docker) {
         $Ui.CheckText.Text = 'Your own server: your data, your address and your backups stay with you. This edition runs in Docker Desktop. Setup takes about 10 minutes, most of it downloading. First, a look at this computer.'
         $Ui.UpdateText.Text = 'Keep the two files we send (.tar.gz and .tar.gz.sig) in the same folder. A file that is damaged or not from us is refused.'
@@ -461,5 +583,7 @@ if ($env:LARIS_PS_SOURCE_ONLY -eq '1') { return }
 if ($env:OS -ne 'Windows_NT') { throw 'This window needs Windows.' }
 Set-Location $env:USERPROFILE  # not inside the LARIS folder: Windows does not let a program's current folder be removed
 $Window.Add_ContentRendered({ [void]$Window.Activate() })
+# the same names as in setup.iss and setup-docker.iss; .Setup has no shortcut, so the grey icon shows
+try { [void](Set-AppId "LARIS.Enterprise$(if ($Docker) { '.Docker' })$(if (-not (Test-Path (Join-Path $Root '.installed'))) { '.Setup' })") } catch { }
 Start-Window
 [void]$Window.ShowDialog()

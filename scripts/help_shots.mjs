@@ -87,8 +87,11 @@ async function work() {
 async function phone() {
   const b = await open(390, 780, 9404); await signIn(b)
   await go(b, 'jobs', 1500); await b.eval(`document.querySelector('header button').id = 'menu'; 0`); await shot(b, 'laris-on-a-phone-0-2', ['#menu', ''], { w: 390, h: 430 })
+  await b.eval(`Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 15; K) Chrome/140.0 Mobile' }); 0`)
+  await go(b, 'connect?key=' + 'a'.repeat(64)); await shot(b, 'android-sign-in-0-2', ['main button', 'Connect this phone'], { w: 390, h: 440, up: -60 })
   await b.close()
 }
+// The other android-* pictures come from the app on an emulator: scripts/help_shot_android.py, one at a time. They stay in pictures.ts as they are (PHONE below).
 // The desktop app draws its own pictures: cd desktop; LARIS_SHOTS=<folder> cargo test shots -- --ignored. DESK=<folder> crops them here.
 const DESK = { 'desktop-install-0-1': ['installer', 8, 8, 640, 424], 'desktop-install-0-3': ['login', 270, 90, 660, 550], 'desktop-first-steps-1-0': ['finder', 8, 8, 900, 540], 'desktop-first-steps-1-3': ['device', 8, 8, 900, 540],
   'desktop-lock-and-offline-0': ['lock', 270, 90, 660, 400], 'desktop-own-server-0-0': ['login', 270, 90, 660, 550], 'desktop-update-remove-0-0': ['installer-update', 8, 8, 640, 424], 'android-approve-0-0': ['approval', 270, 160, 660, 380] }
@@ -105,6 +108,8 @@ async function desktop() {
 }
 // One group per browser window, side by side.
 await Promise.all([signedOut(), settings(), work(), phone(), desktop()].map(p => p.catch(e => failed.push(e.message.split('\n')[0]))))
+const PHONE = [...readFileSync('web/src/help/pictures.ts', 'utf8').matchAll(/'(android-[^']+)': \[(\d+),(\d+)\]/g)].filter(m => !made[m[1]] && existsSync(join(OUT, m[1] + '.webp')))
+if (!only.length) for (const [, k, w, h] of PHONE) made[k] = [+w, +h]
 if (!only.length) writeFileSync(process.env.LIST || 'web/src/help/pictures.ts', `// Written by scripts/help_shots.mjs: <guide>-<block>-<step> of each picture in web/public/help, with its size.\nexport const PICTURES: Record<string, [w: number, h: number]> = {\n${Object.keys(made).sort().map(k => `  '${k}': [${made[k]}],`).join('\n')}\n}\n`)
 console.log(Object.keys(made).length, 'pictures')
 if (failed.length) { console.log('FAILED\n' + failed.join('\n')); process.exitCode = 1 }

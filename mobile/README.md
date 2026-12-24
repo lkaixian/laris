@@ -1,6 +1,6 @@
 # LARIS for Android (beta)
 
-Signs in to LARIS cloud or a company's own server with the phone's fingerprint, shows what needs you today, and approves sign-ins on other devices. Android 11 or newer. Approving is the second step of "Two-step sign-in" on the web and desktop apps.
+Signs in to LARIS cloud or a company's own server with the phone's fingerprint. Then: customers waiting for an answer (call, WhatsApp, draft quote), this week's jobs, deliveries the customer signs on the phone, a photo of a payment slip, and approving sign-ins on other devices. Android 11 or newer. Approving is the second step of "Two-step sign-in" on the web and desktop apps.
 
 ## Signing in
 
@@ -18,6 +18,12 @@ A debug build may talk to a server on this computer: `flutter run --dart-define=
 
 A wrong number, or "No, it was not me", refuses the sign-in. The key that signs the answer only works for 20 seconds after you confirm, so nothing running in the background can approve a request.
 
+## What it trusts
+
+- Only `https`, only certificates the phone itself trusts (not ones a person added), and it follows no redirect. `flutter test test/bad_tls.dart` tries it against servers with bad certificates.
+- No cookies and no saved password or session. The session is in memory and goes after five minutes away; open customer pages close with it.
+- The camera and the gallery are the phone's own apps, so LARIS asks for neither permission. A photo goes to your server and is not kept on the phone.
+
 ## Push (needs your Firebase project)
 
 When a sign-in waits for approval the server can push "A sign-in is waiting" to the phone through Firebase Cloud Messaging. It carries no number and no answer: tap it, open the app, type the number, confirm with the fingerprint. To switch it on:
@@ -26,12 +32,15 @@ When a sign-in waits for approval the server can push "A sign-in is waiting" to 
 2. Give the server a service account key: `FIREBASE_SERVICE_ACCOUNT` in `.env` (see `.env.example`).
 3. Build the app again. Without the file the app builds and works, and only looks every 3 seconds while it is open.
 
+A new enquiry, an accepted quote and a payment send a quieter alert to phones that sign in, for people whose role may see it. It names no customer and no amount.
+
 ## What it does not do yet
 
 - Without the Firebase setup above there is no push: keep the app open when signing in.
 - Only English and Malay.
 - Android only, no iPhone version.
-- Work itself (quotes, jobs, contacts) opens in the browser.
+- Editing quotes, contacts, reports and settings opens in the browser.
+- It needs the internet: nothing is kept on the phone.
 
 ## Build
 

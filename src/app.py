@@ -234,10 +234,22 @@ def google_csp() -> str:
             "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 
 
+def _https_only(request):
+    """On a server whose own address is https, a request the proxy received over plain http is sent to https, or refused when it carries
+    something to protect: answering it would teach the sender that the open road works. Direct requests (health checks) have no such header."""
+    home = mailer.base_url() or ""
+    if os.environ.get("TRUST_PROXY") != "1" or not home.startswith("https://") or request.headers.get("x-forwarded-proto", "").split(",")[-1].strip().lower() != "http":
+        return None
+    u = request.url
+    if request.method in ("GET", "HEAD") and (not u.path.startswith("/api/") or u.path.startswith("/api/public/")) and not {"authorization", "x-api-key"} & set(request.headers):
+        return RedirectResponse(home + quote(u.path, safe="/%:@!$&'()*+,;=~-._") + (f"?{u.query}" if u.query else ""), 308)
+    return _err(403, "https_required", "Use https:// for this address.")
+
+
 @app.middleware("http")  # defined last = outermost, so it also decorates the 411 / 413 above
 async def _secure_headers(request, call_next):
     try:
-        resp = await call_next(request)
+        resp = _https_only(request) or await call_next(request)
     except Exception as e:  # ServerErrorMiddleware sits outside this one, so build the 500 here to keep the headers
         s = request.state
         log.error("unhandled error: %s %s tenant=%s user=%s", request.method, logsetup.mask_path(request.url.path),

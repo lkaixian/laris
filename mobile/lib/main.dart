@@ -9,6 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'board.dart';
+import 'customers.dart';
+import 'deliveries.dart';
+import 'desk.dart';
+import 'jobs.dart';
 import 'keys.dart';
 import 'start.dart';
 
@@ -56,6 +60,7 @@ class LarisApp extends StatelessWidget {
       return ThemeData(colorScheme: c, useMaterial3: true, cardTheme: const CardThemeData(margin: EdgeInsets.only(bottom: 14)));
     }
     return MaterialApp(
+      debugShowCheckedModeBanner: false,
       title: 'LARIS',
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
@@ -227,7 +232,8 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   String _problem = '';
   bool _down = false; // the server is not answering (no network, proxy 502/504, or LARIS's own 503)
   bool _loaded = false, _busy = false, _looking = false;
-  String _business = 'LARIS';
+  late final Desk? _desk = widget.signsIn ? Desk(widget.api) : null;
+  String _tab = 'home';
   Timer? _timer;
 
   @override
@@ -235,12 +241,22 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _start();
-    if (!widget.signsIn) _push();
+    if (_desk == null) { _push(); return; }
+    _desk.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _desk.unlock());
   }
 
   StreamSubscription<RemoteMessage>? _onPush;
   StreamSubscription<RemoteMessage>? _onOpened;
   StreamSubscription<String>? _onToken;
+
+  void _changed() {
+    if (!mounted) return;
+    setState(() {});
+    // locked: a customer's page left open goes too, or it would stay readable
+    if (!_desk!.open && !_desk.busy) Navigator.of(context).popUntil((r) => r.isFirst);
+    if (_desk.open) _push();
+  }
 
   /// Asks to show notifications, tells the server this phone's push address, and looks at once when a push arrives while the app is open.
   /// With a business to unlock, only after that: Android's question about notifications would close the fingerprint prompt.
@@ -265,6 +281,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _desk?.dispose();
     _onPush?.cancel();
     _onOpened?.cancel();
     _onToken?.cancel();
@@ -280,6 +297,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.paused || s == AppLifecycleState.resumed) _desk?.away(s == AppLifecycleState.paused);
     if (s == AppLifecycleState.resumed) {
       _start();
     } else {
@@ -292,7 +310,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     _looking = true;
     try {
       final l = await widget.api.waiting();
-      if (mounted) setState(() { _list = l; _problem = ''; _down = false; _loaded = true; });
+      if (mounted) setState(() { if (l.isNotEmpty && _list.isEmpty) _tab = 'home'; _list = l; _problem = ''; _down = false; _loaded = true; });
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.code == 'bad_device') {
@@ -370,23 +388,41 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final gone = tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.');
+    final d = _desk;
+    final tabs = [
+      (id: 'home', icon: Icons.home_outlined, name: tr('Home', 'Utama')),
+      if (d != null && d.open) ...[
+        if (d.hasCustomers) (id: 'customers', icon: Icons.forum_outlined, name: tr('Customers', 'Pelanggan')),
+        if (d.hasJobs) (id: 'jobs', icon: Icons.work_outline, name: tr('Jobs', 'Kerja')),
+        if (d.hasDeliveries) (id: 'deliveries', icon: Icons.local_shipping_outlined, name: tr('Deliveries', 'Hantar')),
+      ],
+    ];
+    final tab = tabs.any((x) => x.id == _tab) ? _tab : 'home';
     return Scaffold(
       appBar: AppBar(
         leading: Padding(padding: const EdgeInsets.all(12), child: Image.asset('assets/laris-mark.png', excludeFromSemantics: true)),
-        title: Text(_business, overflow: TextOverflow.ellipsis),
+        title: Text('${(_desk?.me?['org'] as Map?)?['name'] ?? 'LARIS'}', overflow: TextOverflow.ellipsis),
         actions: [PopupMenuButton<String>(onSelected: (_) => _confirmUnpair(), itemBuilder: (_) => [PopupMenuItem(value: 'unpair', child: Text(tr('Remove this phone', 'Keluarkan telefon ini')))])],
       ),
+      bottomNavigationBar: tabs.length < 2 ? null : NavigationBar(
+        selectedIndex: tabs.indexWhere((x) => x.id == tab),
+        onDestinationSelected: (i) => setState(() => _tab = tabs[i].id),
+        destinations: [for (final x in tabs) NavigationDestination(
+          icon: Badge(isLabelVisible: x.id == 'customers' && _desk!.waiting > 0, label: Text('${_desk?.waiting}'), child: Icon(x.icon)), label: x.name)],
+      ),
       body: SafeArea(
-        child: _down && _list.isEmpty && _loaded
+        child: tab != 'home'
+            ? switch (tab) { 'customers' => CustomersTab(desk: _desk!), 'jobs' => JobsTab(desk: _desk!), _ => DeliveriesTab(desk: _desk!) }
+            : _down && _list.isEmpty && _loaded
             ? _DownView(unavailable: _problem != gone, onRetry: _look)
             : ListView(padding: const EdgeInsets.all(16), children: [
                 if (widget.message.isNotEmpty || _problem.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: Semantics(liveRegion: true, child: Text(_problem.isNotEmpty ? _problem : widget.message, style: TextStyle(color: t.colorScheme.error)))),
                 for (final c in _list) SignInCard(key: ValueKey(c.id), c: c, busy: _busy, onAnswer: (n, yes) => _answer(c, n, yes)),
-                if (widget.signsIn) Board(api: widget.api, onBusiness: (n) { setState(() => _business = n); _push(); })
+                if (_desk != null) _desk.open ? Board(desk: _desk, onTab: (t) => setState(() => _tab = t)) : UnlockCard(desk: _desk)
                 else Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Text(tr('See your business here too', 'Lihat perniagaan anda di sini juga'), style: t.textTheme.titleMedium),
                   const SizedBox(height: 4),
-                  Text(tr('This phone only approves sign-ins now. Sign in to see what needs you today.', 'Telefon ini hanya meluluskan log masuk sekarang. Log masuk untuk melihat apa yang perlukan anda hari ini.')),
+                  Text(tr('This phone only approves sign-ins now. Sign in to see your customers, jobs and deliveries.', 'Telefon ini hanya meluluskan log masuk sekarang. Log masuk untuk melihat pelanggan, kerja dan penghantaran anda.')),
                   const SizedBox(height: 12),
                   FilledButton(onPressed: _connect, child: Text(tr('Sign in', 'Log masuk'))),
                 ]))),

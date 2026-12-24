@@ -1,6 +1,6 @@
 # The whole life of a LARIS Enterprise install through enterprise/laris.ps1, against a real Docker. Used by .github/workflows/enterprise.yml only:
 # it installs into the current folder and DELETES the LARIS containers and database of that Docker at the end.
-#   <shell> -File tests/enterprise_lifecycle.ps1 -Release <laris-2026.0.0.BETA.tar.gz> -PublicKey <key> -Licence <file> [-Quick]     -Quick leaves out the second rebuild
+#   <shell> -File tests/enterprise_lifecycle.ps1 -Release <laris-2026.0.3.BETA.tar.gz> -PublicKey <key> -Licence <file> [-Quick]     -Quick leaves out the second rebuild
 param([string]$Release, [string]$PublicKey, [string]$Licence, [switch]$Quick)
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'only for a throwaway CI machine: it deletes the LARIS database' }
@@ -59,14 +59,14 @@ $bad = Join-Path (Split-Path $Release) 'bad.tar.gz'
 Copy-Item $Release $bad; Copy-Item "$Release.sig" "$bad.sig"; [IO.File]::AppendAllText($bad, 'x')
 $seen = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 update $bad -Yes
 $seen | Out-Host
-Must 'a changed file is refused because of its signature' ($LASTEXITCODE -ne 0 -and "$seen" -match 'REFUSED: the file does not match' -and (Ver) -eq '2026.0.0.ALPHA')
+Must 'a changed file is refused because of its signature' ($LASTEXITCODE -ne 0 -and "$seen" -match 'REFUSED: the file does not match' -and (Ver) -eq '2026.0.3.ALPHA')
 Good update $Release -Yes
-Must 'the update is installed' ((Ver) -eq '2026.0.0.BETA' -and (SignIn 'boss' "$Pw-new"))
+Must 'the update is installed' ((Ver) -eq '2026.0.3.BETA' -and (SignIn 'boss' "$Pw-new"))
 Refused update $Release -Yes
 [void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'after' where username = 'boss'")
 if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }
 Good rollback -Yes -WithData
-Must 'back on the old version with the old data' ((Ver) -eq '2026.0.0.ALPHA' -and (SignIn 'boss' "$Pw-new"))
+Must 'back on the old version with the old data' ((Ver) -eq '2026.0.3.ALPHA' -and (SignIn 'boss' "$Pw-new"))
 if (-not $Quick) { Good security -Yes; Must 'LARIS runs after the security update' (SignIn 'boss' "$Pw-new") }
 
 # removing

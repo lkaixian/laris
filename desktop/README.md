@@ -34,9 +34,9 @@ With "Keep me signed in" ticked, the next start goes straight in. Only the sessi
 
 ## Install and uninstall (Windows)
 
-Run `LARIS-Setup.exe` (or any copy of the program with "setup" in its name): it installs for the current user only, without an administrator password, into `%LOCALAPPDATA%\Programs\LARIS`, with a Start menu shortcut and, if wanted, a desktop one. Uninstall from Windows Settings, Apps, or from Settings, this computer, Advanced inside the app. `laris-desktop.exe` still runs without installing.
+Run `LARIS-Setup.exe` (grey icon; the program itself is packed inside): it installs for the current user only, without an administrator password, into `%LOCALAPPDATA%\Programs\LARIS`, with a Start menu shortcut and, if wanted, a desktop one. Uninstall from Windows Settings, Apps, or from Settings, this computer, Advanced inside the app. `laris-desktop.exe` still runs without installing.
 
-The setup looks at this computer first. With an older LARIS installed it offers **Update** (preferences, sign-in and shortcuts stay as they are); with the same version, Open, Install again or Uninstall; with a newer one it changes nothing. While LARIS is open it waits until it is closed. The new file is copied completely before it replaces the old one, so an update that is cut off leaves the old program working. `cargo test install_round_trip -- --ignored` runs all of that in a temporary folder.
+The setup looks at this computer first. With an older LARIS installed it offers **Update** (preferences, sign-in and shortcuts stay as they are); with the same version, Open, Install again or Uninstall; with a newer one it changes nothing. While LARIS is open it waits until it is closed. While it works it lists every step with the file it touches, and how much is unpacked. The new file is copied completely before it replaces the old one, so an update that is cut off leaves the old program working. `cargo test install_round_trip -- --ignored` runs all of that in a temporary folder.
 
 ## Linux
 
@@ -47,6 +47,12 @@ Download `laris-desktop-linux-x86_64.tar.gz` from the workflow run or the pre-re
     cd desktop
     cargo test
     cargo build --release      # target/release/laris-desktop.exe
+
+The setup file is the same code built once more with that program packed inside. In PowerShell:
+
+    Copy-Item target/release/laris-desktop.exe dist/
+    $env:LARIS_PAYLOAD = "$PWD/dist/laris-desktop.exe"; cargo build --release      # target/release/laris-desktop.exe is now the setup file
+    Copy-Item target/release/laris-desktop.exe dist/LARIS-Setup.exe; Remove-Item Env:LARIS_PAYLOAD
 
 On Windows it needs Rust and the Microsoft C++ build tools; run cargo from PowerShell, because in Git Bash Git's `link.exe` hides the MSVC one. On Linux, install `pkg-config libssl-dev libgtk-3-dev libxkbcommon-dev libwayland-dev` first.
 

@@ -26,7 +26,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null; white_label?: boolean } }
+export interface Me { id: string; plan_badge?: { name: string; color: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null; white_label?: boolean } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -254,13 +254,13 @@ export class ApiError extends Error {
 
 // ---- licence (docs/licensing.md). A 402 license_required on a write never signs out: it raises an event, the shell refreshes the licence and shows a toast with a link.
 export interface License {
-  status: 'missing' | 'free' | 'active' | 'expiring' | 'overdue' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required'; plan: string | null; seats: number | null; seats_used: number
+  status: 'missing' | 'free' | 'active' | 'expiring' | 'overdue' | 'expired' | 'invalid' | 'clock_unverified' | 'check_required'; plan: string | null; seats: number | null; custom?: { name: string } | null; seats_used: number
   expires_at: string | null; days_left: number | null; enforced: boolean; read_only: boolean
   link?: { last_ok: string | null; days_left: number; last_error: string | null } | null  // Enterprise with the LARIS licence service on: days left of the 14 without an answer
   clock: { source: 'ntp' | 'system'; trusted_at: string | null; rollback: boolean } | null
   halts_at?: string | null  // overdue: the day changes pause
   chosen_plan?: string  // owner only: picked in the plan finder; "" = skipped
-  offer?: { plan: string; seats: number; expires_at: string } | null  // a licence the platform operator issued for this business, ready to activate
+  offer?: { plan: string; name: string; seats: number; expires_at: string | null } | null  // a licence the platform operator issued for this business, ready to activate
 }
 const licence402 = (e: unknown) => { if (e instanceof ApiError && e.status === 402 && e.code === 'license_required') window.dispatchEvent(new Event('laris:license402')) }
 

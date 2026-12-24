@@ -1,5 +1,30 @@
 # LARIS Enterprise: what changed
 
+## 2026.0.3.ALPHA
+
+- Custom licences: a key with its own name, seats, limits and parts of LARIS, also without an end date
+- Your plan is shown beside your name
+
+## 2026.0.2.ALPHA
+
+- The taskbar shows the LARIS icon for the LARIS Enterprise window: grey while setting up, green afterwards. It showed the one of Windows PowerShell
+
+## 2026.0.1.ALPHA
+
+### The window
+
+- Console: every command the window ran and what it said, a box to type commands yourself, and the server log live
+- Copy or save what the console shows, or open a Windows command window that is ready for the same commands
+- Setting up lists each step as it happens, and says which one stopped
+- Report a problem is at the bottom left of every page, also while you set LARIS up
+- The setup file has a grey LARIS icon, so it is not taken for LARIS itself
+
+### Commands
+
+- help and help <command> work, and a typing mistake names the command you probably meant
+- logs --follow shows new lines as they are written
+- reset-owner and offsite ask for what they need when you type them, and hide passwords
+
 ## 2026.0.0.ALPHA
 
 The first LARIS Enterprise.

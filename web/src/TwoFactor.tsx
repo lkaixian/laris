@@ -34,6 +34,8 @@ const S = {
   sent: { en: 'We sent a code to {0}.', ms: 'Kami menghantar kod ke {0}.', zh: '已向 {0} 发送验证码。', ta: '{0} முகவரிக்குக் குறியீடு அனுப்பப்பட்டது.' },
   phone: { en: 'Approve sign-ins on your phone', ms: 'Luluskan log masuk pada telefon anda', zh: '在手机上批准登录', ta: 'உள்நுழைவுகளை தொலைபேசியில் அனுமதிக்கவும்' },
   phoneHint: { en: 'With the LARIS Android app: each sign-in shows a number, and you type it on your phone and confirm with your fingerprint or screen lock. Nothing secret leaves the phone.', ms: 'Dengan aplikasi LARIS Android: setiap log masuk memaparkan satu nombor; anda taip nombor itu pada telefon dan sahkan dengan cap jari atau kunci skrin. Tiada rahsia keluar dari telefon.', zh: '使用 LARIS 安卓应用：每次登录会显示一个数字，您在手机上输入它，并用指纹或屏幕锁确认。手机上的密钥不会外传。', ta: 'LARIS Android செயலியுடன்: ஒவ்வொரு உள்நுழைவிலும் ஒரு எண் காட்டப்படும்; அதைத் தொலைபேசியில் உள்ளிட்டு, கைரேகை அல்லது திரைப் பூட்டால் உறுதிப்படுத்தவும். இரகசியம் எதுவும் தொலைபேசியை விட்டு வெளியேறாது.' },
+  isOn: { en: 'On', ms: 'Aktif', zh: '已开启', ta: 'இயக்கத்தில்' }, isOff: { en: 'Off', ms: 'Tidak aktif', zh: '未开启', ta: 'அணைக்கப்பட்டது' },
+  another: { en: 'Pair another phone', ms: 'Pasangkan telefon lain', zh: '配对另一部手机', ta: 'வேறொரு தொலைபேசியை இணை' },
   pair: { en: 'Pair a phone', ms: 'Pasangkan telefon', zh: '配对手机', ta: 'தொலைபேசியை இணை' },
   pairCode: { en: 'In the app choose Pair, then type this code and this server address. It works once, for {0} minutes.', ms: 'Dalam aplikasi pilih Pasangkan, kemudian taip kod ini dan alamat pelayan ini. Ia sah sekali, selama {0} minit.', zh: '在应用中选择“配对”，然后输入此代码和本服务器地址。仅可使用一次，{0} 分钟内有效。', ta: 'செயலியில் இணை என்பதைத் தேர்ந்தெடுத்து, இந்தக் குறியீட்டையும் சேவையக முகவரியையும் உள்ளிடவும். ஒருமுறை மட்டும், {0} நிமிடங்கள்.' },
   copy: { en: 'Copy code', ms: 'Salin kod', zh: '复制代码', ta: 'குறியீட்டை நகலெடு' }, copied: { en: 'Code copied.', ms: 'Kod disalin.', zh: '代码已复制。', ta: 'குறியீடு நகலெடுக்கப்பட்டது.' },
@@ -134,19 +136,23 @@ function PhoneApp({ other, onCodes }: { other: boolean; onCodes: (c?: string[]) 
   }, [pairing])  // eslint-disable-line react-hooks/exhaustive-deps
   if (!d || (other && !d.enabled && d.devices.length === 0)) return null
   const act = (path: string, then?: (r: never) => void) => void proof.run(path, (r: never) => { then?.(r); p.reload() })
+  const todo = !pairing && !d.enabled && d.devices.length > 0  // a phone is connected but sign-in does not ask it yet: that is the next thing to do
+  const pair = () => act('/me/app/pair', r => setPairing(r as { code: string; minutes: number }))
+  const flip = () => act(d.enabled ? '/me/app/disable' : '/me/app/enable', (r: Made) => { setPairing(undefined); onCodes(r.recovery_codes) })
   const code = pairing ? `${pairing.code.slice(0, 3)} ${pairing.code.slice(3, 6)} ${pairing.code.slice(6)}` : ''
   return (
     <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-phone">
-      <h3 id="tfa-phone" className="text-sm font-semibold">{t(S.phone)}</h3>
+      <h3 id="tfa-phone" className="flex flex-wrap items-center gap-2 text-sm font-semibold">{t(S.phone)} <span className="badge">{t(d.enabled ? S.isOn : S.isOff)}</span></h3>
       <p className="text-sm text-muted">{t(d.enabled ? S.phoneOn : S.phoneHint)} <a className="link" href="/download/android" target="_blank" rel="noreferrer">{t({ en: 'Get the Android app', ms: 'Dapatkan aplikasi Android', zh: '获取安卓应用', ta: 'Android செயலியைப் பெறு' })}</a></p>
       {pairing && <div className="card"><p className="text-sm">{t(S.pairCode).replace('{0}', String(pairing.minutes))}</p><div className="mt-1 flex flex-wrap items-center gap-3"><p className="font-mono text-2xl tracking-widest">{code}</p>
         {'clipboard' in navigator && <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(pairing.code).then(() => toast(t(S.copied)), () => toast.error(t(S.noCopy)))}>{t(S.copy)}</button>}</div>
         <p className="mt-1 break-all text-sm">{location.origin}</p><p role="status" className="mt-2 text-sm text-muted">{t(S.waiting)}</p></div>}
-      {!pairing && !d.enabled && d.devices.length > 0 && <p className="card text-sm font-semibold">{t(S.next)}</p>}
-      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); act('/me/app/pair', r => setPairing(r as { code: string; minutes: number })) }}>
+      {todo && <p className="card text-sm font-semibold text-warn">{t(S.next)}</p>}
+      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); (todo ? flip : pair)() }}>
         <div className="flex flex-wrap items-end gap-2">{proof.fields}
-          <button type="submit" className="btn">{t(S.pair)}</button>
-          {d.devices.length > 0 && <button type="button" className={d.enabled ? 'btn' : 'btn btn-primary'} disabled={!proof.ready} onClick={() => act(d.enabled ? '/me/app/disable' : '/me/app/enable', (r: Made) => { setPairing(undefined); onCodes(r.recovery_codes) })}>{t(d.enabled ? S.off : S.enable)}</button>}</div>
+          {todo && <button type="submit" className="btn btn-primary">{t(S.enable)}</button>}
+          <button type={todo ? 'button' : 'submit'} className="btn" disabled={todo && !proof.ready} onClick={todo ? pair : undefined}>{t(d.devices.length ? S.another : S.pair)}</button>
+          {d.enabled && <button type="button" className="btn" disabled={!proof.ready} onClick={flip}>{t(S.off)}</button>}</div>
         {d.devices.length > 0 && <ul className="grid gap-2 text-sm">{d.devices.map(x => (
           <DeviceCard key={x.id} name={x.name} kind={`${x.model || t(S.android)}. ${t(x.signs_in ? S.both : S.approves)}`} added={x.created_at} used={x.last_seen_at}>
             {!(d.enabled && d.devices.length === 1) && <button type="button" className="btn" disabled={!proof.ready} aria-label={`${t(S.remove)}: ${x.name}`} onClick={() => act(`/me/app/devices/${x.id}/remove`)}>{t(S.remove)}</button>}</DeviceCard>))}</ul>}

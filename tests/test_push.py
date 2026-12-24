@@ -135,3 +135,20 @@ def test_one_business_never_reaches_another_businesss_devices(pe):
     assert pe.sql("select tenant_id, user_id from push_subscriptions where endpoint=%s", (EP + "theirs",))[0] == {"tenant_id": other, "user_id": ou}
     pe.c.post("/api/push/unsubscribe", json={"endpoint": EP + "theirs"}, headers=pe.O)
     assert len(pe.sql("select 1 from push_subscriptions where endpoint=%s", (EP + "theirs",))) == 1
+
+
+def test_phones_hear_about_work_without_names_and_only_when_allowed(pe, monkeypatch):
+    sent = []
+    monkeypatch.setattr(push.fcm, "enabled", lambda: True)
+    monkeypatch.setattr(push.fcm, "send", lambda token, title, body, data=None, work=False: sent.append((token[:5], title + body, work)) or ("gone" if token.startswith("staff") else "sent"))
+    t = pe.sql("select id from tenants")[0]["id"]
+    who = {u["role"]: u["id"] for u in pe.sql("select id, role from users where active")}
+    for role, tok, signs in (("owner", "owner", True), ("staff", "staff", True), ("owner", "guard", False)):  # the third phone only approves sign-ins
+        pe.sql("insert into app_devices (tenant_id, user_id, name, public_key, push_token, signs_in) values (%s, %s, 'P', %s, %s, %s) returning id", (t, who[role], tok.encode().ljust(91, b"k"), tok.ljust(30, "x"), signs))
+    push.notify(t, "payment")  # staff may not see takings unless the owner allows it
+    assert [x[0] for x in sent] == ["owner"]
+    push.notify(t, "enquiry", name="Aisyah Rahman")
+    assert [x[0] for x in sent[1:]] == ["owner", "staff"] and all(x[2] for x in sent)
+    assert "Aisyah" not in str(sent)
+    push.notify(t, "enquiry", name="Aisyah Rahman")  # the staff phone was gone: not asked again
+    assert [x[0] for x in sent[3:]] == ["owner"]

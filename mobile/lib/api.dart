@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'keys.dart';
+import 'main.dart' show tr;
 
 class ApiError implements Exception {
   ApiError(this.code, this.message, [this.status = 0]);
@@ -48,15 +49,38 @@ class Api {
 
   int get _ts => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) =>
-      _send(http.post(Uri.parse('$server$path'), headers: {'Content-Type': 'application/json', 'User-Agent': agent}, body: jsonEncode(body)));
+  /// Every request goes out here. An API never redirects: following one could carry a request, or bring an answer, from somewhere else.
+  Future<http.Response> _go(http.BaseRequest q, [String? token]) async {
+    q.followRedirects = false;
+    q.headers.addAll({'User-Agent': agent, if (token != null) 'Authorization': 'Bearer $token'});
+    return http.Response.fromStream(await q.send());
+  }
 
-  Future<Map<String, dynamic>> get(String path, String token) => _send(http.get(Uri.parse('$server$path'), headers: {'Authorization': 'Bearer $token', 'User-Agent': agent}));
+  http.Request _req(String method, String path, [Map<String, dynamic>? body]) {
+    final q = http.Request(method, Uri.parse('$server$path'));
+    if (body != null) { q.headers['Content-Type'] = 'application/json'; q.body = jsonEncode(body); }
+    return q;
+  }
 
-  Future<Map<String, dynamic>> _send(Future<http.Response> request) async {
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) => _send(_go(_req('POST', path, body)));
+
+  Future<Map<String, dynamic>> get(String path, String token) => _send(_go(_req('GET', path), token));
+
+  Future<Map<String, dynamic>> post(String path, String token, Map<String, dynamic> body) =>
+      _send(_go(_req('POST', path, body), token), 60); // drafting asks the AI
+
+  Future<Map<String, dynamic>> upload(String path, String token, String field, Uint8List bytes) =>
+      _send(_go(http.MultipartRequest('POST', Uri.parse('$server$path'))..files.add(http.MultipartFile.fromBytes(field, bytes, filename: 'photo.jpg')), token), 90);
+
+  /// What the customer sees and signs: the link is the permission, so no session goes along.
+  Future<Map<String, dynamic>> delivery(String link) => _send(_go(_req('GET', '/api/public/delivery/$link')));
+  Future<Map<String, dynamic>> signDelivery(String link, Map<String, dynamic> body) => _post('/api/public/delivery/$link/sign', body);
+
+  /// A list comes back as {'items': [...]}.
+  Future<Map<String, dynamic>> _send(Future<http.Response> request, [int seconds = 15]) async {
     final http.Response r;
     try {
-      r = await request.timeout(const Duration(seconds: 15));
+      r = await request.timeout(Duration(seconds: seconds));
     } on TimeoutException {
       throw ApiError('timeout', 'The server took too long to answer.');
     } catch (_) {
@@ -66,7 +90,7 @@ class Api {
     Map<String, dynamic> data;
     try {
       final j = r.body.isEmpty ? null : jsonDecode(r.body);
-      data = j is Map<String, dynamic> ? j : <String, dynamic>{};
+      data = j is Map<String, dynamic> ? j : j is List ? {'items': j} : <String, dynamic>{};
     } catch (_) {
       data = <String, dynamic>{};
     }
@@ -98,7 +122,9 @@ class Api {
 
   Future<Map<String, dynamic>> _signed(String what, String title, String subtitle) async {
     final ts = _ts;
-    return _post('/api/app/$what', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signApproval('$what\n$deviceId\n$ts', title: title, subtitle: subtitle, recent: true)});
+    final sig = await PhoneKeys.signApproval('$what\n$deviceId\n$ts', title: title, subtitle: subtitle, recent: true);
+    if (_ts - ts > 50) throw ApiError('slow', tr('That took too long. Try again.', 'Itu mengambil masa terlalu lama. Cuba lagi.')); // the server would blame the phone's clock
+    return _post('/api/app/$what', {'device_id': deviceId, 'ts': ts, 'sig': sig});
   }
 
   /// Pairs this phone: proves both keys belong to it, and returns the device id the server made.

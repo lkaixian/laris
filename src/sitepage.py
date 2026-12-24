@@ -40,7 +40,7 @@ SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filte
     f':root[data-glass="{k}"] .sc-bar,:root[data-glass="{k}"] main{{background:rgb({v}/.88)}}' for k, v in TINTS.items())
 
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
-NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Status"), ("/download", "Downloads"), ("/#/support", "Support"), ("/privacy", "Privacy"))
+NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Status"), ("/download", "Downloads"), ("/#/developers", "Developers"), ("/#/support", "Support"), ("/privacy", "Privacy"))
 FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/#/report", "Report a problem"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
 
 

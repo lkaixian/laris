@@ -15,7 +15,7 @@ export const NAME: Record<string, Text> = {
 
 export function FeaturesCard() {
   useLang()
-  const s = useFetch<{ all: string[]; off: string[] }>('/settings/features')
+  const s = useFetch<{ all: string[]; off: string[]; locked?: string[] }>('/settings/features')
   const toast = useToast()
   const set = async (off: string[]) => {
     try {
@@ -32,8 +32,8 @@ export function FeaturesCard() {
         <ul className="mt-2 grid sm:grid-cols-2">
           {s.data?.all.map(k => (
             <li key={k}><label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
-              <input type="checkbox" className="size-4" checked={!s.data!.off.includes(k)} onChange={e => void set(e.target.checked ? s.data!.off.filter(x => x !== k) : [...s.data!.off, k])} />
-              {NAME[k] ? t(NAME[k]) : k}
+              <input type="checkbox" className="size-4" disabled={s.data!.locked?.includes(k)} checked={!s.data!.off.includes(k) && !s.data!.locked?.includes(k)} onChange={e => void set(e.target.checked ? s.data!.off.filter(x => x !== k) : [...s.data!.off, k])} />
+              {NAME[k] ? t(NAME[k]) : k}{s.data!.locked?.includes(k) && <span className="font-normal text-muted">{t({ en: 'not in your licence', ms: 'tiada dalam lesen anda', zh: '许可证未包含' })}</span>}
             </label></li>
           ))}
         </ul>

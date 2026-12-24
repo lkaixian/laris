@@ -27,6 +27,9 @@ class PhoneKeys {
   /// Opens a page in the phone's browser.
   static Future<void> open(String url) => _ch.invokeMethod('open', {'url': url});
 
+  /// A photo from the camera or the gallery, made smaller, as JPEG. Null when the person went back.
+  static Future<Uint8List?> photo({required bool camera}) => _ch.invokeMethod<Uint8List>('photo', {'camera': camera});
+
   /// The one-time code the website's Connect page handed over, once. `onLink` runs when one arrives while the app is open.
   static Future<String?> takeLink() => _ch.invokeMethod<String>('takeLink');
   static void onLink(void Function() f) => _ch.setMethodCallHandler((c) async { if (c.method == 'link') f(); });

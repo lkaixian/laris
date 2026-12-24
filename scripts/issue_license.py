@@ -2,11 +2,13 @@
   python scripts/issue_license.py keygen [--out ~/.laris/license_private.pem]          # once; prints the PUBLIC key and how to configure it
   python scripts/issue_license.py issue --email you@x.com [--plan standard] [--days 365] [--seats 10] [--org "Name"] [--key path] [--send]
   python scripts/issue_license.py issue --request <id> [--days 365] [--key path] [--send]   # email / plan / seats / org come from the request
+  python scripts/issue_license.py issue --email you@x.com --custom custom.json [--forever]   # its own name, limits and parts: src/license.py CUSTOM
   python scripts/issue_license.py inspect <token>                                      # needs LICENSE_PUBLIC_KEY (or src/license_public.key)
   python scripts/issue_license.py requests                                             # pending requests (needs DATABASE_URL)
 Private key: --key or env LICENSE_PRIVATE_KEY_FILE. Nothing is ever read from the repo."""
 import argparse
 import base64
+import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -60,12 +62,12 @@ def show(p: dict) -> str:
             f"  issued  {when(p['issued_at'])}\n  expires {when(p['expires_at'])}")
 
 
-def mail_token(to: str, token: str, plan: str, seats: int) -> bool:
+def mail_token(to: str, token: str, plan: str, seats: int, custom: dict | None = None) -> bool:
     from src import mailer
     if not mailer.enabled():
         log("email is OFF (MAILTRAP_API_TOKEN not set): the key was NOT sent. Send it yourself.")
         return False
-    ok = mailer.send(to, *mailer.license_mail(plan, seats, token), category="license")
+    ok = mailer.send(to, *mailer.license_mail(lic.plan_name(plan, custom), seats, token, plan == "enterprise" or bool(custom and custom["own_server"])), category="license")
     log("emailed the key." if ok else "email FAILED: the key was NOT sent. Send it yourself.")
     return ok
 
@@ -79,7 +81,7 @@ def pending(c) -> list[dict]:
 
 def issue(a) -> str:
     """Sign and (with --request) mark the request issued. Returns the token."""
-    email, plan, seats, org, req = a.email, a.plan, a.seats, a.org or "", None
+    email, plan, seats, org, req, custom = a.email, a.plan, a.seats, a.org or "", None, None
     if a.request:
         from src import db
         with db.tx(tenant=db.ALL_TENANTS) as c:
@@ -89,16 +91,20 @@ def issue(a) -> str:
                 sys.exit("no pending request with that id")
             email, plan, seats, org = req["email"], req["plan"], req["seats"], a.org or req["org"]
             lid = str(uuid4())
-            token = lic.sign(load_private(a.key), email, plan, seats, a.days, org, lid=lid)
+            token = lic.sign(load_private(a.key), email, plan, seats, a.days, org, lid=lid, expires_at=lic.MAX_TS if a.forever else None)
             c.execute("update license_requests set status='issued', issued_at=now(), issued_license_id=%s where id=%s", (lid, req["id"]))
     else:
         if not email:
             sys.exit("--email is required (or use --request <id>)")
+        custom = json.loads(Path(a.custom).read_text(encoding="utf-8")) if a.custom else None
+        plan = "custom" if custom else plan
         seats = seats or lic.PLANS.get(plan, {}).get("seats") or sys.exit("--seats is required for a custom plan")
-        token = lic.sign(load_private(a.key), email, plan, seats, a.days, org)
-    log(f"Licence key for {email} ({plan}, {seats} seats, {a.days} days). It is shown ONCE, keep a copy:\n\n{token}\n")
+        token = lic.sign(load_private(a.key), email, plan, seats, a.days, org, custom=custom, expires_at=lic.MAX_TS if a.forever else None)
+        if not lic.valid(token):
+            sys.exit("--custom needs exactly these, with proper values: " + ", ".join(sorted(lic.CUSTOM)))
+    log(f"Licence key for {email} ({plan}, {seats} seats, {'no end date' if a.forever else str(a.days) + ' days'}). It is shown ONCE, keep a copy:\n\n{token}\n")
     if a.send:
-        mail_token(email, token, plan, seats)
+        mail_token(email, token, plan, seats, custom)
     return token
 
 
@@ -113,6 +119,8 @@ def main(argv=None):
     i.add_argument("--days", type=int, default=365)
     i.add_argument("--seats", type=int)
     i.add_argument("--org")
+    i.add_argument("--forever", action="store_true")
+    i.add_argument("--custom")
     i.add_argument("--key")
     i.add_argument("--request")
     i.add_argument("--send", action="store_true")

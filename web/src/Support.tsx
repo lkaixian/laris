@@ -17,6 +17,7 @@ import { cover } from './help/Figures'
 const S = {
   dev: { en: 'Connecting your own program or an AI tool?', ms: 'Menyambung program anda sendiri atau alat AI?', zh: '要连接您自己的程序或 AI 工具？', ta: 'உங்கள் நிரலை அல்லது AI கருவியை இணைக்கிறீர்களா?' },
   devGo: { en: 'See the developer page', ms: 'Lihat halaman pembangun', zh: '查看开发者页面', ta: 'உருவாக்குநர் பக்கத்தைப் பார்க்கவும்' },
+  devP: { en: 'Prices, events and AI tools, with code to copy.', ms: 'Harga, peristiwa dan alat AI, dengan kod untuk disalin.', zh: '价格、事件和 AI 工具，附可复制的代码。', ta: 'விலை, நிகழ்வுகள், AI கருவிகள்; நகலெடுக்கக் குறியீட்டுடன்.' },
   title: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' },
   h1: { en: 'What do you need help with?', ms: 'Apa yang anda perlukan bantuan?', zh: '您需要什么帮助？', ta: 'உங்களுக்கு என்ன உதவி தேவை?' },
   search: { en: 'Search all guides', ms: 'Cari semua panduan', zh: '搜索所有指南', ta: 'அனைத்து வழிகாட்டிகளையும் தேடு' },
@@ -48,6 +49,12 @@ const S = {
   ent: { en: 'What LARIS Enterprise is and how to ask for it', ms: 'Apa itu LARIS Enterprise dan cara memintanya', zh: '了解并申请 LARIS Enterprise', ta: 'LARIS Enterprise என்றால் என்ன, எப்படிக் கேட்பது' },
 } satisfies Record<string, Text>
 const PROBLEMS = ['cannot-reach-laris', 'sign-in-problems', 'lost-phone', 'email-code-missing', 'changes-not-saved', 'windows-warning']
+const DEV: [string, Text][] = [
+  ['/prices', { en: 'Ask for prices', ms: 'Bertanya harga', zh: '查询价格', ta: 'விலை கேட்க' }],
+  ['/events', { en: 'Hear about events', ms: 'Terima makluman peristiwa', zh: '接收事件通知', ta: 'நிகழ்வுகளை அறிய' }],
+  ['/ai', { en: 'Connect an AI tool', ms: 'Sambung alat AI', zh: '连接 AI 工具', ta: 'AI கருவியை இணைக்க' }],
+  ['', S.devGo]]
+const DEV_WORDS = /\b(api|webhook|mcp|developer|plugin|integrat|oauth|token|claude|antigravity|pembangun)|开发|接口|集成|插件|உருவாக்கு/i
 const FIRST = ['create-an-account', 'first-things-to-set-up', 'approve-send-export-quote', 'get-paid-by-qr']  // the order a new shop does them in
 const APPS = ['desktop', 'android', 'enterprise']
 const guides = (ids: string[]) => ids.map(findAny).filter((a): a is Article => !!a)
@@ -137,7 +144,8 @@ function Index({ lang }: { lang: Lang }) {
   const problems = guides(PROBLEMS)
   return (
     <>
-      <div className="pub-band p-6 md:p-12">
+      <div className="pub-band p-6 md:p-12 lg:grid lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-12">
+        <div>
         <h1 tabIndex={-1} className="text-balance text-3xl font-bold leading-tight tracking-tight !outline-none md:text-5xl">{t(S.h1, lang)}</h1>
         <form role="search" className="mt-7 max-w-3xl" onSubmit={e => { e.preventDefault(); document.querySelector<HTMLElement>('#hits a')?.focus() }}>
           <label htmlFor="sup-q" className="mb-2 block text-base font-semibold">{t(S.search, lang)}</label>
@@ -145,10 +153,16 @@ function Index({ lang }: { lang: Lang }) {
             <input id="sup-q" type="search" className="sup-search" placeholder={t(S.ph, lang)} value={q} autoComplete="off" onChange={e => type(e.target.value)} /></span>
         </form>
         <div className="mt-4"><Running lang={lang} /></div>
+        </div>
+        <section aria-labelledby="dev" className="sup-dev mt-8 lg:mt-0 lg:self-center">
+          <h2 id="dev" className="text-md font-semibold">{t(S.dev, lang)}</h2>
+          <ul className="mt-3">{DEV.map(([id, l]) => <li key={id}><a href={`#/developers${id}`}>{t(l, lang)}<Icon name="right" className="size-5 shrink-0" /></a></li>)}</ul>
+        </section>
       </div>
       <p role="status" className={hits ? 'mt-8 text-md font-semibold' : 'sr-only'}>{hits && (hits.length ? t(S.found, lang).replace('{0}', String(hits.length)) : t(S.none, lang))}</p>
       {hits ? (
         <div id="hits" className="mt-2 max-w-3xl">
+          {DEV_WORDS.test(q) && <a className="sup-row border-b border-hairline" href="#/developers"><span className="text-md font-semibold">{t(S.devGo, lang)}</span><span className="mt-0.5 block text-base text-muted">{t(S.devP, lang)}</span></a>}
           <Rows list={hits} lang={lang} level="h2" topic />
           <button type="button" className="btn mt-5 min-h-11" onClick={() => { type(''); document.getElementById('sup-q')?.focus() }}>{t(S.clear, lang)}</button>
         </div>
@@ -171,7 +185,6 @@ function Index({ lang }: { lang: Lang }) {
           <TopicIndex title={S.apps} topics={TOPICS.filter(x => APPS.includes(x.id))} lang={lang} />
         </>
       )}
-      <p className="mt-10 text-base">{t(S.dev, lang)} <a className="link inline-flex min-h-11 items-center" href="#/developers">{t(S.devGo, lang)}</a></p>
       <Stuck subject="LARIS support" lang={lang} />
     </>
   )

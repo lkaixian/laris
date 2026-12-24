@@ -1311,3 +1311,38 @@ QR codes	二维码
 Bank	银行
 No phone? Use a recovery code	手机不在身边？使用恢复码
 New recovery codes	新的恢复码
+Every day	每天使用
+New quote is one button on Home and on Enquiries: pick the customer, type what they want, get the priced draft	“新建报价”是首页和“询价”页上的一个按钮：选择客户，输入他们的需求，即可得到带价格的草稿
+Screens have the same names as on the website: Cost changes, Address book, Account, AI settings	各页面名称与网站一致：成本变动、通讯录、账户、AI 设置
+The language you pick is kept with your account and follows you to the website	你选择的语言会随账户保存，在网站上同样生效
+Signing in	登录
+Lost your phone? Sign in with a recovery code, and make new codes under Account	手机丢了？用恢复码登录，并在“账户”里生成新的恢复码
+With phone approval, you type the number into your phone	使用手机批准时，请在手机上输入该数字
+Keep up to 5 payment QR codes, from any bank or e-wallet	最多保存 5 个收款二维码，银行或电子钱包均可
+Upload your bank's own DuitNow QR and LARIS puts the order's amount in	上传银行提供的 DuitNow QR，LARIS 会填入订单金额
+Connect your own Billplz account to take deposits. This has not been tried with a real Billplz account yet	连接你自己的 Billplz 账户来收取订金。此功能尚未用真实的 Billplz 账户试过
+Report a problem opens our own help desk, no GitHub account needed	“报告问题”会打开我们自己的服务台，无需 GitHub 账户
+Making the folder	正在创建文件夹
+Unpacking LARIS	正在解压 LARIS
+Copying LARIS	正在复制 LARIS
+Replacing the old version	正在替换旧版本
+Moving it into place	正在移到安装位置
+Adding LARIS to the Start menu	正在将 LARIS 添加到开始菜单
+Adding a shortcut to the desktop	正在添加桌面快捷方式
+Adding LARIS to the list of installed apps	正在将 LARIS 添加到已安装应用列表
+Windows Settings, Apps	Windows 设置，应用
+Deleting the shortcut	正在删除快捷方式
+Taking LARIS off the list of installed apps	正在从已安装应用列表中移除 LARIS
+Deleting your preferences	正在删除您的偏好设置
+Deleting the program	正在删除程序
+The program file is deleted when you close this window	关闭此窗口后，程序文件将被删除
+The program could not be written. Is the disk full?	无法写入程序。磁盘空间是否已满？
+Finding help	寻求帮助
+Report a problem is in the menu on every screen, and on the sign-in screen	“报告问题”在每个画面的菜单中，登录画面上也有
+Installing and updating	安装与更新
+The setup lists every step as it happens, with the file it touches and how much is unpacked	安装程序会实时列出每个步骤、所处理的文件以及已解压的大小
+If a step fails, the setup says which one, and Report a problem is beside Try again	如果某个步骤失败，安装程序会指出是哪一步，“重试”旁边就是“报告问题”
+The setup has a grey LARIS icon. The installed LARIS keeps the green one	安装程序使用灰色 LARIS 图标，安装后的 LARIS 仍为绿色图标
+Uninstalling also removes the program file when its window stays open for a while	即使卸载窗口保持打开一段时间，程序文件也会被删除
+Your account	您的账户
+Your plan is shown beside your name, in its own colour	您的套餐以专属颜色显示在您的姓名旁

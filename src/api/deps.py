@@ -154,6 +154,8 @@ def _open(request: Request, write: bool, seen: list | None = None):
         if write:
             lic.gate(request.url.path, ctx)  # 402 while an enforced installation has no usable licence (reads stay open)
             off = conn.execute("select features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()["features_off"]
+            if (locked := lic.locked(ctx)) and features.blocked(request.url.path, locked):
+                raise ApiError(403, "feature_locked", "This part of LARIS is not in your licence. Ask the LARIS team to add it.")
             if off and features.blocked(request.url.path, off):
                 raise ApiError(403, "feature_off", "This part of LARIS is switched off for your business. The owner can switch it on under Settings, Advanced.")
         yield ctx

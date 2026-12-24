@@ -1,15 +1,18 @@
 // Licence signing in the browser (WebCrypto Ed25519). Same token format as scripts/issue_license.py and src/license.py:
 //   LARIS1.<b64url payload JSON>.<b64url Ed25519 signature over the payload bytes>
 // The private key is only ever held in memory by the caller. Nothing here touches the network or storage.
-export interface Payload { v: 1; lid: string; email: string; org: string; plan: string; seats: number; issued_at: number; expires_at: number }
+export interface Payload { v: 1; lid: string; email: string; org: string; plan: string; seats: number; issued_at: number; expires_at: number; custom?: Custom }
+// A licence outside the catalogue (plan "custom"): src/license.py CUSTOM. null = no limit.
+export interface Custom { name: string; color: string; ai_month: number | null; photos_month: number | null; quotes_month: number | null; storage_mb: number | null; off: string[]; own_server: boolean }
+const MAX_TS = 4_102_444_800  // src/license.py MAX_TS: how a key says "no end date"
 
 const b64 = (b: ArrayBuffer | Uint8Array) => { let s = ''; new Uint8Array(b).forEach(c => { s += String.fromCharCode(c) }); return btoa(s) }
 const b64url = (b: ArrayBuffer | Uint8Array) => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const unb64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer
 
 // ONE place for the payload field formats (src/license.py sign()): email lower case, lid a random UUID v4, times in whole seconds.
-export function buildPayload(a: { email: string; org: string; plan: string; seats: number; days: number }, now = Math.floor(Date.now() / 1000)): Payload {
-  return { v: 1, lid: crypto.randomUUID(), email: a.email.trim().toLowerCase(), org: a.org, plan: a.plan, seats: a.seats, issued_at: now, expires_at: now + a.days * 86400 }
+export function buildPayload(a: { email: string; org: string; plan: string; seats: number; days: number | null; custom?: Custom }, now = Math.floor(Date.now() / 1000)): Payload {
+  return { v: 1, lid: crypto.randomUUID(), email: a.email.trim().toLowerCase(), org: a.org, plan: a.plan, seats: a.seats, issued_at: now, expires_at: a.days === null ? MAX_TS : now + a.days * 86400, ...(a.custom && { custom: a.custom }) }
 }
 
 // Feature detection: older browsers reject the Ed25519 algorithm name.

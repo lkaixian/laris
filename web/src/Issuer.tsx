@@ -5,19 +5,20 @@ import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
 import { Licences } from './IssuerLicences'
 import { FunnelCard } from './Funnel'
+import { BadgeSettings, planName } from './PlanBadge'
+import type { PlanLook } from './PlanBadge'
 import { buildPayload, ed25519Supported, fingerprint, fromPem, generateKeys, publicKeyOf, signToken, toPem } from './licenseSign'
 
 /*
   Operator page (#/issuer): create or load the signing key, then issue licences for requests. Signing happens in this browser tab with WebCrypto;
   the private key is held in component state only (never storage, never sent). The server gets the public key and finished tokens.
 */
-interface Config { public_key: string | null; source: 'environment' | 'dashboard' | null; enforced: boolean }
+interface Config { public_key: string | null; source: 'environment' | 'dashboard' | null; enforced: boolean; features?: string[]; badges?: Record<string, PlanLook> }
 interface Request { id: string; org: string; email: string; plan: string; seats: number; note?: string; requested_at: string; status: 'pending' | 'issued'; offer_expires_at: string | null }
 interface Plan { key: string; name: string; seats: number }
 export interface Key { pkcs8: ArrayBuffer; pub: string }
 
 const date = (s: string) => new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 function useFingerprint(pub?: string | null) {
   const [fp, setFp] = useState('')
@@ -170,14 +171,14 @@ function RequestCard({ r, plans, key_, ready, onIssued }: { r: Request; plans: P
         <span className={`badge ${r.status === 'pending' ? 'badge-warn' : ''}`}>{r.status === 'pending' ? t({ en: 'Waiting', ms: 'Menunggu', zh: '等待中', ta: 'காத்திருக்கிறது' }) : t({ en: 'Issued', ms: 'Dikeluarkan', zh: '已签发', ta: 'வழங்கப்பட்டது' })}</span>
       </div>
       <p className="break-all text-sm text-muted">{r.email}</p>
-      <p className="mt-1 text-sm">{t({ en: `Asked for ${cap(r.plan)}, ${r.seats} seats, on ${date(r.requested_at)}.`, ms: `Memohon ${cap(r.plan)}, ${r.seats} tempat, pada ${date(r.requested_at)}.`, zh: `于 ${date(r.requested_at)} 申请 ${cap(r.plan)}，${r.seats} 个席位。`, ta: `${date(r.requested_at)} அன்று ${cap(r.plan)}, ${r.seats} இடங்கள் கோரப்பட்டன.` })}</p>
+      <p className="mt-1 text-sm">{t({ en: `Asked for ${planName(r.plan)}, ${r.seats} seats, on ${date(r.requested_at)}.`, ms: `Memohon ${planName(r.plan)}, ${r.seats} tempat, pada ${date(r.requested_at)}.`, zh: `于 ${date(r.requested_at)} 申请 ${planName(r.plan)}，${r.seats} 个席位。`, ta: `${date(r.requested_at)} அன்று ${planName(r.plan)}, ${r.seats} இடங்கள் கோரப்பட்டன.` })}</p>
       {r.note && <p className="mt-1 text-sm text-muted">{t({ en: 'Note:', ms: 'Nota:', zh: '备注：', ta: 'குறிப்பு:' })} {r.note}</p>}
       {r.status === 'issued' && <p className="mt-1 text-sm">{r.offer_expires_at ? t({ en: `Licence valid until ${date(r.offer_expires_at)}.`, ms: `Lesen sah sehingga ${date(r.offer_expires_at)}.`, zh: `许可证有效期至 ${date(r.offer_expires_at)}。`, ta: `உரிமம் ${date(r.offer_expires_at)} வரை செல்லுபடியாகும்.` }) : t({ en: 'Licence issued.', ms: 'Lesen dikeluarkan.', zh: '许可证已签发。', ta: 'உரிமம் வழங்கப்பட்டது.' })}</p>}
       {r.status === 'pending' && (
         <form className="mt-3 grid gap-3 sm:grid-cols-3" data-guide="iss-issue" onSubmit={e => { e.preventDefault(); if (!busy) issue() }} aria-label={t({ en: `Issue licence for ${r.org}`, ms: `Keluarkan lesen untuk ${r.org}`, zh: `为 ${r.org} 签发许可证`, ta: `${r.org} க்கு உரிமம் வழங்கு` })}>
           <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Plan', ms: 'Pelan', zh: '套餐', ta: 'திட்டம்' })}
             <select className="input font-normal" value={plan} onChange={e => setPlan(e.target.value)}>
-              {options.map(k => <option key={k} value={k}>{plans.find(p => p.key === k)?.name ?? cap(k)}</option>)}
+              {options.map(k => <option key={k} value={k}>{plans.find(p => p.key === k)?.name ?? planName(k)}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: `Seats (up to ${r.seats})`, ms: `Tempat (sehingga ${r.seats})`, zh: `席位（最多 ${r.seats}）`, ta: `இடங்கள் (அதிகபட்சம் ${r.seats})` })}
@@ -229,7 +230,8 @@ export function IssuerView() {
       {header}
       <KeyStep cfg={cfg.data} key_={key_} setKey={setKey} reload={cfg.reload} />
       <RequestsStep key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
-      <Licences key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
+      <Licences features={cfg.data.features ?? []} key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
+      {cfg.data.badges && <BadgeSettings saved={cfg.data.badges} />}
       <FunnelCard />
     </>
   )

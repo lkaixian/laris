@@ -38,6 +38,37 @@ def test_settings_are_private_and_survive_a_change(home):
             win.save({k: v})
 
 
+def test_help_typos_and_what_is_only_for_laris_itself(capsys):
+    assert win.main(["help"]) == win.main([]) == 0
+    text = capsys.readouterr().out
+    assert "is LARIS running" in text and "version" in text and "used by" not in text
+    assert win.main(["help", "logs"]) == 0 and "--follow" in capsys.readouterr().out
+    assert win.main(["sttaus"]) == 2
+    assert 'Did you mean "status"?' in capsys.readouterr().out
+
+
+def test_a_followed_log_shows_new_whole_lines_and_survives_a_new_file(home, monkeypatch, capsys):
+    win.LOGS.mkdir()
+    log = win.LOGS / "app.log"
+    log.write_bytes(b"old\n")
+    turns = [lambda: log.open("ab").write(b"one\nha"), lambda: log.open("ab").write(b"lf\n"), lambda: log.write_bytes(b"new\n")]
+
+    def sleep(_):
+        if not turns:
+            raise KeyboardInterrupt
+        turns.pop(0)()
+    monkeypatch.setattr(win.time, "sleep", sleep)
+    assert win.main(["logs", "app", "--follow"]) == 1
+    assert capsys.readouterr().out.splitlines()[1:] == ["old", "one", "half", "new", "Stopped."]
+    assert win.main(["logs"]) == 0  # and without --follow it ends by itself
+
+
+def test_nobody_is_asked_when_there_is_no_keyboard(monkeypatch):
+    with open(os.devnull) as nul:  # isatty() says yes to it on Windows
+        monkeypatch.setattr(sys, "stdin", nul)
+        assert not win.keyboard() and win.asked("LARIS_NOT_SET", "?") == ""
+
+
 def test_versions_compare_as_numbers():
     assert win.newer("2.0.10", "2.0.9") and win.newer("2.1", "2.0.9") and not win.newer("2.0", "2.0.0") and not win.newer("1.9.9", "2.0.0")
     line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA"]

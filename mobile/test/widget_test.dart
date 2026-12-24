@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laris_approve/api.dart';
 import 'package:laris_approve/board.dart';
+import 'package:laris_approve/customers.dart';
+import 'package:laris_approve/deliveries.dart';
+import 'package:laris_approve/desk.dart';
+import 'package:laris_approve/jobs.dart';
 import 'package:laris_approve/main.dart';
 
 void main() {
+  workTests();
   testWidgets('approving needs the two digits; refusing does not', (tester) async {
     final sent = <(int, bool)>[];
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SignInCard(c: Challenge('c1', '1.2.3.4', 'Chrome', 90), busy: false, onAnswer: (n, yes) => sent.add((n, yes))))));
@@ -43,4 +48,63 @@ void main() {
     expect(l.map((i) => (i.n, i.page)), [(2, 'tracker/review'), (3, 'tracker'), (4, 'jobs?overdue')]);
     expect(needsYou({'needs_review': 0, 'customer_replies': []}), isEmpty);
   });
+}
+
+void workTests() {
+  test('phone numbers become WhatsApp numbers', () {
+    expect(waNumber('012-345 6789'), '60123456789');
+    expect(waNumber('+60 12 345 6789'), '60123456789');
+    expect(waNumber('+65 8123 4567'), '6581234567');
+    expect(waNumber('ask Ali'), isNull);
+    expect(waNumber(null), isNull);
+  });
+
+  test('enquiries: the longest wait first, the answered ones last', () {
+    final l = byWait([{'id': 1, 'waiting_minutes': 5, 'responded_at': null}, {'id': 2, 'waiting_minutes': 900, 'responded_at': 'x'}, {'id': 3, 'waiting_minutes': 300, 'responded_at': null}]);
+    expect(l.map((e) => e['id']), [3, 1, 2]);
+  });
+
+  test('jobs: late, then by day, empty days left out, and one person\'s only', () {
+    final a = {'overdue': [{'id': 'a', 'assignee': {'id': 'me'}}], 'unscheduled': [], 'days': [{'date': '2026-12-25', 'jobs': []}, {'date': '2026-12-26', 'jobs': [{'id': 'b', 'assignee': null}]}]};
+    expect(jobGroups(a, null).map((g) => (g.late, g.jobs.single['id'])), [(true, 'a'), (false, 'b')]);
+    expect(jobGroups(a, 'me').single.jobs.single['id'], 'a');
+  });
+
+  test('the whole route needs two addresses, and an address cannot add its own parts', () {
+    expect(wholeRoute(['Jalan 1']), isNull);
+    expect(wholeRoute(['A & B', 'Jalan 2']), endsWith('destination=Jalan%202&waypoints=A%20%26%20B'));
+  });
+
+  testWidgets('a delivery is only signed with a name, a signature and the tick', (tester) async {
+    tester.view.physicalSize = const Size(1200, 6000);
+    addTearDown(tester.view.reset);
+    final api = FakeApi();
+    await tester.pumpWidget(MaterialApp(home: SignPage(api: api, token: 't', paper: 'DO-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Acrylic sign'), findsOneWidget);
+    Future<void> confirm() async { await tester.ensureVisible(find.byType(FilledButton)); await tester.tap(find.byType(FilledButton)); await tester.pump(); }
+    await confirm();
+    expect(find.textContaining('full name'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Siti');
+    await confirm();
+    expect(find.textContaining('Sign in the box'), findsOneWidget);
+    await tester.ensureVisible(find.bySemanticsLabel('Box to sign in with a finger'));
+    await tester.drag(find.bySemanticsLabel('Box to sign in with a finger'), const Offset(80, 20));
+    await confirm();
+    expect(find.textContaining('Tick the box'), findsOneWidget);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    await tester.runAsync(() async { await confirm(); await Future<void>.delayed(const Duration(milliseconds: 300)); });
+    expect(api.sent?['name'], 'Siti');
+    expect(api.sent?['mark'], startsWith('data:image/png;base64,iVBOR'));
+  });
+}
+
+class FakeApi extends Api {
+  FakeApi() : super('https://x.test');
+  Map<String, dynamic>? sent;
+  @override
+  Future<Map<String, dynamic>> delivery(String link) async => {'notice': 'n', 'issuer': {'name': 'Shop'}, 'delivery_order': {'lines': [{'description': 'Acrylic sign', 'qty': '2', 'uom': 'pcs'}]}};
+  @override
+  Future<Map<String, dynamic>> signDelivery(String link, Map<String, dynamic> body) async => sent = body;
 }

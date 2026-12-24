@@ -34,12 +34,18 @@ B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
 PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5, "quotes_month": 20, "storage_mb": 100},
-         "starter": {"name": "Starter", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None, "storage_mb": 1024},
+         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None, "storage_mb": 1024},
          "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None, "storage_mb": 3072},
          "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None, "storage_mb": 5120},
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
          # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 2,000 are placeholders until it is set.
          "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None, "storage_mb": None}}
+# A licence outside the catalogue: plan "custom" with its own name, badge colour, limits (None = no limit) and the parts of LARIS it leaves out
+# (src/features.py). All of it is in the signed key, so nobody but the issuer can change it.
+CUSTOM = {"name", "color", "ai_month", "photos_month", "quotes_month", "storage_mb", "off", "own_server"}
+# The badge beside the account name. The operator can change these on the Issue licences page (license_config.badges); a custom licence brings its own.
+COLORS = ("none", "gray", "yellow", "red", "purple", "blue", "green", "orange", "pink", "teal")
+BADGE = {"free": "none", "starter": "gray", "standard": "yellow", "pro": "red", "enterprise": "purple"}
 # RM per period, before SST: the owner's numbers, repeated on the Pricing page (tests/test_billing.py compares the two). A year costs ten months.
 PRICE = {"month": {"starter": 59, "standard": 189, "pro": 499}, "year": {"starter": 590, "standard": 1890, "pro": 4990}}
 # Extras a paid plan can add, sold in these units. REAL DATA needed: the owner sets each monthly price (RM) in the environment; no price = not offered.
@@ -82,7 +88,7 @@ def _unb64(s: str) -> bytes:
 
 
 # ---- the public key: env / file first, else the one row of license_config (set from the platform admin page; src/api/license_routes.py)
-_DB: dict = {"raw": "", "at": None}  # the dashboard key, cached CACHE_SECONDS; set() and invalidate() reset it
+_DB: dict = {"raw": "", "at": None, "badges": {}}  # the dashboard key, cached CACHE_SECONDS; set() and invalidate() reset it
 
 
 def _env_raw() -> str:
@@ -94,8 +100,8 @@ def refresh(conn) -> None:
     if _DB["at"] is not None and time.monotonic() - _DB["at"] < CACHE_SECONDS:
         return
     with conn.cursor(row_factory=dict_row) as cur:
-        row = cur.execute("select public_key from license_config").fetchone()
-    _DB.update(raw=(row["public_key"] or "").strip() if row else "", at=time.monotonic())
+        row = cur.execute("select public_key, badges from license_config").fetchone()
+    _DB.update(raw=(row["public_key"] or "").strip() if row else "", badges=row["badges"] if row else {}, at=time.monotonic())
 
 
 def set_key(conn, raw: str, user_id) -> None:
@@ -145,10 +151,10 @@ def public_key() -> Ed25519PublicKey | None:
 
 # ---- issue (the issuer's tool and tests; the app itself never signs)
 def sign(private: Ed25519PrivateKey, email: str, plan: str, seats: int, days: int, org: str = "", now: int | None = None, lid: str | None = None,
-         expires_at: int | None = None) -> str:
+         expires_at: int | None = None, custom: dict | None = None) -> str:
     now = int(time.time()) if now is None else now
     payload = {"v": 1, "lid": lid or str(uuid4()), "email": email.strip().lower(), "org": org, "plan": plan, "seats": seats,
-               "issued_at": now, "expires_at": expires_at or now + days * 86400}
+               "issued_at": now, "expires_at": expires_at or now + days * 86400, **({"custom": custom} if custom else {})}
     body = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
     return f"{PREFIX}.{_b64(body)}.{_b64(private.sign(body))}"
 
@@ -158,10 +164,16 @@ def _int(v, lo, hi) -> bool:
     return type(v) is int and lo <= v <= hi
 
 
+def _custom_ok(c) -> bool:
+    return (isinstance(c, dict) and c.keys() == CUSTOM and isinstance(c["name"], str) and 0 < len(c["name"].strip()) <= 40 and c["name"].isprintable()
+            and c["color"] in COLORS and type(c["own_server"]) is bool and all(c[k] is None or _int(c[k], 0, 10**8) for k in ("ai_month", "photos_month", "quotes_month", "storage_mb"))
+            and isinstance(c["off"], list) and len(c["off"]) <= 50 and all(isinstance(k, str) and re.fullmatch(r"[a-z0-9_]{1,30}", k) for k in c["off"]))
+
+
 def _valid(p) -> bool:
-    """Strict shape: exactly these fields, these types and ranges."""
+    """Strict shape: exactly these fields, these types and ranges. "custom" is there exactly when the plan is custom."""
     try:
-        return (isinstance(p, dict) and p.keys() == FIELDS and p["v"] == 1 and type(p["v"]) is int
+        return (isinstance(p, dict) and p.keys() == (FIELDS | {"custom"} if p.get("plan") == "custom" else FIELDS) and (p["plan"] != "custom" or _custom_ok(p["custom"])) and p["v"] == 1 and type(p["v"]) is int
                 and isinstance(p["lid"], str) and (u := UUID(p["lid"])).version == 4 and str(u) == p["lid"]
                 and isinstance(p["email"], str) and p["email"] == p["email"].lower() and len(p["email"]) <= 254 and "@" in p["email"]
                 and isinstance(p["org"], str) and len(p["org"]) <= 200
@@ -170,6 +182,11 @@ def _valid(p) -> bool:
                 and p["expires_at"] > p["issued_at"])
     except (ValueError, KeyError, AttributeError):
         return False
+
+
+def valid(token: str) -> bool:
+    """Is what this key says well formed? For the issuer's tool, before a key goes out; the signature is not looked at."""
+    return len(token) <= MAX_TOKEN and _valid(json.loads(_unb64(token.split(".")[1])))
 
 
 def inspect(token, key: Ed25519PublicKey | None = None) -> tuple[dict | None, str | None]:
@@ -209,6 +226,43 @@ def _iso(ts: int) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat()
 
 
+def ends(p: dict) -> str | None:
+    """When a licence ends. MAX_TS is how a key says: never."""
+    return None if p["expires_at"] >= MAX_TS else _iso(p["expires_at"])
+
+
+def limits(x: dict) -> dict | None:
+    """The limits of a status or of a key's payload: its own when custom, else the plan's. None = nothing limits it (or no such plan)."""
+    return x.get("custom") or PLANS.get(x.get("plan") or "")
+
+
+def plan_name(plan: str, custom: dict | None = None) -> str:
+    return (custom or PLANS.get(plan) or {"name": plan})["name"]
+
+
+def own_server(p: dict) -> bool:
+    """Is this key for a server the customer runs, not for this website?"""
+    return p["plan"] == "enterprise" or bool((p.get("custom") or {}).get("own_server"))
+
+
+def badge(s: dict) -> dict | None:
+    """{name, color} to show beside the account name, from a status. None = show nothing (Free, or no licence)."""
+    if not (own := limits(s)):
+        return None
+    look = {} if s.get("custom") else _DB["badges"].get(s["plan"], {})
+    color = look.get("color") or own.get("color") or BADGE[s["plan"]]
+    return None if color == "none" else {"name": look.get("name") or own["name"], "color": color}
+
+
+def badges() -> dict:
+    return _DB["badges"]
+
+
+def set_badges(conn, looks: dict, user_id) -> None:
+    conn.execute("""insert into license_config(id, badges, set_by) values (true, %s, %s) on conflict (id) do update set badges = excluded.badges""", (json.dumps(looks), user_id))
+    _DB.update(badges=looks)
+
+
 def revoked(conn, license_id) -> bool:
     return conn.execute("select 1 from license_revocations where license_id=%s", (license_id,)).fetchone() is not None
 
@@ -230,7 +284,7 @@ def status(conn, tenant_id) -> dict:
         return hit[1]
     enforced = configured()
     out = {"status": "missing", "plan": None, "seats": None, "seats_used": conn.execute("select count(*) n from users where tenant_id=%s and active", (tenant_id,)).fetchone()["n"],
-           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None, "addons": {}, "halts_at": None}
+           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None, "custom": None, "addons": {}, "halts_at": None}
     if enforced:
         clk = clock.trusted_now(conn)
         out["clock"] = {"source": clk["source"], "trusted_at": clk["trusted_at"], "rollback": clk["rollback"]}
@@ -241,7 +295,7 @@ def status(conn, tenant_id) -> dict:
                 out["status"] = "invalid"
             else:
                 left = (p["expires_at"] - clk["now"]) / 86400
-                out.update(plan=p["plan"], seats=p["seats"], expires_at=_iso(p["expires_at"]), days_left=int(left // 1))
+                out.update(plan=p["plan"], custom=p.get("custom"), seats=p["seats"], expires_at=ends(p), days_left=int(left // 1) if ends(p) else None)
                 out["status"] = ("expired" if left <= 0 else "clock_unverified" if clk["unverified"]
                                  else "expiring" if left <= EXPIRING_DAYS else "active")
                 sub = conn.execute("""select period, renew, addons, extract(epoch from paid_until)::bigint until from plan_subscriptions where tenant_id=%s""", (tenant_id,)).fetchone()
@@ -251,7 +305,7 @@ def status(conn, tenant_id) -> dict:
                         out.update(status="overdue", halts_at=_iso(p["expires_at"] + GRACE_DAYS * 86400))
                     elif out["status"] == "expiring" and left > LEAD_DAYS[sub["period"]]:
                         out["status"] = "active"
-                if p["plan"] == "enterprise" and os.environ.get("LARIS_CLOUD_URL", "").strip().startswith("https://"):
+                if p["plan"] in ("enterprise", "custom") and os.environ.get("LARIS_CLOUD_URL", "").strip().startswith("https://"):
                     out["link"] = _link(conn, tenant_id, clk["now"])
                     if out["link"]["days_left"] <= 0 and out["status"] in ("active", "expiring"):
                         out["status"] = "check_required"
@@ -260,6 +314,12 @@ def status(conn, tenant_id) -> dict:
         out["read_only"] = out["status"] in BLOCKING
     _CACHE[tenant_id] = (time.monotonic(), out)
     return out
+
+
+def locked(ctx) -> list[str]:
+    """Parts of LARIS (src/features.py) this business's licence leaves out."""
+    refresh(ctx.conn)
+    return ((status(ctx.conn, ctx.tenant_id)["custom"] or {}).get("off") or []) if configured() else []
 
 
 def gate(path: str, ctx):
@@ -280,17 +340,19 @@ def quote_usage(conn, tid) -> dict:
     """{plan, limit, used, resets_at}: quotes sent to customers this calendar month (Kuala Lumpur). limit None = unlimited (every paid plan, and any
     installation that does not enforce a licence)."""
     s = status(conn, tid) if configured() else {"plan": None}
-    limit = (PLANS.get(s["plan"] or "") or {}).get("quotes_month")
+    own = limits(s) or {}
+    limit = own.get("quotes_month")
     used = conn.execute(f"select count(*) n from documents where tenant_id=%s and direction='out' and sent_at >= {MONTH}", (tid,)).fetchone()["n"]
     resets = conn.execute(f"select (({MONTH}) + interval '1 month') t").fetchone()["t"]
-    return {"plan": s["plan"], "limit": limit, "used": used, "resets_at": resets.isoformat()}
+    return {"plan": s["plan"], "name": own.get("name"), "limit": limit, "used": used, "resets_at": resets.isoformat()}
 
 
 def check_quote_quota(conn, tid) -> None:
     """402 quote_limit when sending one more quote would pass the plan's monthly number (the Free plan's 20). Resends of an already-sent quote do not count."""
     u = quote_usage(conn, tid)
     if u["limit"] is not None and u["used"] >= u["limit"]:
-        raise ApiError(402, "quote_limit", f"The Free plan includes {u['limit']} quotes a month and you have sent {u['used']}. It resets on the 1st; a paid plan has no limit.")
+        raise ApiError(402, "quote_limit", f"The {u['name']} plan includes {u['limit']} quotes a month and you have sent {u['used']}. It resets on the 1st"
+                       + ("; a paid plan has no limit." if u["plan"] == "free" else ". Ask LARIS for a higher limit."))
 
 
 def check_seat(ctx):

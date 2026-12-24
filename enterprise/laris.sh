@@ -459,7 +459,7 @@ main() {
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;
-    *) cmd_help; exit 2 ;;
+    *) warn "There is no command \"$c\". ./enterprise/laris.sh help lists them all."; exit 2 ;;
   esac
 }
 [ "${LARIS_SH_SOURCE_ONLY:-}" = 1 ] || main "$@"

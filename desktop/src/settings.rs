@@ -501,6 +501,35 @@ impl App {
 
 /// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
 const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Your account", "Akaun anda"), &[
+        ("Your plan is shown beside your name, in its own colour", "Pelan anda ditunjukkan di sebelah nama anda, dengan warnanya sendiri"),
+    ]),
+    (("Finding help", "Mencari bantuan"), &[
+        ("Report a problem is in the menu on every screen, and on the sign-in screen", "Lapor masalah ada dalam menu pada setiap skrin, dan pada skrin log masuk"),
+    ]),
+    (("Installing and updating", "Memasang dan mengemas kini"), &[
+        ("The setup lists every step as it happens, with the file it touches and how much is unpacked", "Pemasang menyenaraikan setiap langkah semasa ia berlaku, dengan fail yang disentuh dan berapa banyak telah dibuka"),
+        ("If a step fails, the setup says which one, and Report a problem is beside Try again", "Jika satu langkah gagal, pemasang menyatakan yang mana, dan Lapor masalah ada di sebelah Cuba lagi"),
+        ("The setup has a grey LARIS icon. The installed LARIS keeps the green one", "Pemasang mempunyai ikon LARIS kelabu. LARIS yang dipasang kekal dengan ikon hijau"),
+        ("Uninstalling also removes the program file when its window stays open for a while", "Nyahpasang turut membuang fail program walaupun tetingkapnya dibiarkan terbuka seketika"),
+    ]),
+    (("Every day", "Setiap hari"), &[
+        ("New quote is one button on Home and on Enquiries: pick the customer, type what they want, get the priced draft", "Sebut harga baharu ialah satu butang di Utama dan di Pertanyaan: pilih pelanggan, taip apa yang mereka mahu, dapatkan draf berharga"),
+        ("Screens have the same names as on the website: Cost changes, Address book, Account, AI settings", "Skrin mempunyai nama yang sama seperti di laman web: Perubahan kos, Buku alamat, Akaun, Tetapan AI"),
+        ("The language you pick is kept with your account and follows you to the website", "Bahasa pilihan anda disimpan bersama akaun dan turut digunakan di laman web"),
+    ]),
+    (("Signing in", "Log masuk"), &[
+        ("Lost your phone? Sign in with a recovery code, and make new codes under Account", "Telefon hilang? Log masuk dengan kod pemulihan, dan buat kod baharu di bawah Akaun"),
+        ("With phone approval, you type the number into your phone", "Dengan kelulusan telefon, anda menaip nombor itu pada telefon anda"),
+    ]),
+    (("Payments", "Bayaran"), &[
+        ("Keep up to 5 payment QR codes, from any bank or e-wallet", "Simpan sehingga 5 kod QR pembayaran, daripada mana-mana bank atau e-dompet"),
+        ("Upload your bank's own DuitNow QR and LARIS puts the order's amount in", "Muat naik DuitNow QR daripada bank anda dan LARIS memasukkan jumlah pesanan"),
+        ("Connect your own Billplz account to take deposits. This has not been tried with a real Billplz account yet", "Sambungkan akaun Billplz anda sendiri untuk menerima deposit. Ini belum dicuba dengan akaun Billplz sebenar"),
+    ]),
+    (("Help", "Bantuan"), &[
+        ("Report a problem opens our own help desk, no GitHub account needed", "Laporkan masalah membuka meja bantuan kami sendiri, tidak perlu akaun GitHub"),
+    ]),
     (("Setup and Linux", "Pemasangan dan Linux"), &[
         ("Setup looks at this computer first: it installs LARIS, updates it, or opens the one you have", "Pemasang menyemak komputer ini dahulu: ia memasang LARIS, mengemas kininya, atau membuka yang sedia ada"),
         ("An update keeps your preferences, sign-in and shortcuts, and waits until LARIS is closed", "Kemas kini mengekalkan keutamaan, log masuk dan pintasan anda, dan menunggu sehingga LARIS ditutup"),

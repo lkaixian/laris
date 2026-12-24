@@ -32,7 +32,7 @@ Token: `LARIS1.<b64url(payload json)>.<b64url(ed25519 signature over the payload
 
 Platform admin = a signed-in owner whose verified email equals env `LICENSE_ISSUER_EMAIL` (case-insensitive). Everyone else gets 404 from `/api/license/admin/*`. The server only ever holds the PUBLIC key: from env / `src/license_public.key` (source `environment`, cannot be changed from the page) or the one row of `license_config` (source `dashboard`, set by `POST /api/license/admin/public-key`; replacing a key that would stop verifying stored licences needs `confirm:true`). Changing the key also resets the 60 s status cache. A key set from the page is read again within 60 s by other server processes.
 
-`POST /api/license/admin/issue {request_id, token}` verifies the token exactly as activation does, then requires: payload email == the request's email, seats <= requested, plan not above the requested plan (order starter < standard < pro; any other plan name is refused), else 422 `token_mismatch`. It stores the token on the request, emails it to the requester and answers `{ok, emailed}`. The customer's `GET /api/license` then carries `offer:{plan, seats, expires_at}` and `POST /api/license/accept-offer` activates it through the same code as `POST /api/license`.
+`POST /api/license/admin/issue {request_id, token}` verifies the token exactly as activation does, then requires: payload email == the request's email, seats <= requested, plan not above the requested plan (order starter < standard < pro < enterprise; custom only for a request opened as custom), else 422 `token_mismatch`. It stores the token on the request, emails it to the requester and answers `{ok, emailed}`. The customer's `GET /api/license` then carries `offer:{plan, seats, expires_at}` and `POST /api/license/accept-offer` activates it through the same code as `POST /api/license`.
 
 Payload field formats (the signer must match byte for byte; the server checks the same rules as `src/license.py` `_valid`):
 
@@ -47,7 +47,9 @@ Payload field formats (the signer must match byte for byte; the server checks th
 | `issued_at` | integer | Unix seconds (UTC), 0..4102444800 |
 | `expires_at` | integer | Unix seconds, greater than `issued_at`, at most 4102444800 (`issued_at + days*86400` in the CLI) |
 
-Exactly these 8 fields; any extra or missing field is refused. Integers must be JSON integers (not strings, not `1.0`, not booleans).
+Exactly these 8 fields; any extra or missing field is refused. `expires_at` = 4102444800 means the licence has no end date.
+
+One exception: `plan` = `custom` also carries `custom`, with exactly these: `name` (1 to 40 characters), `color` (of `COLORS` in `src/license.py`), `ai_month`, `photos_month`, `quotes_month`, `storage_mb` (integer, 0 = not included, null = no limit), `off` (keys of `src/features.py` the licence leaves out: their screens are hidden and changes there refused, reading stays open so nothing already saved is lost) and `own_server` (true: a key for the customer's own LARIS Enterprise, not offered on this website). A part added to LARIS later is included unless a new key lists it. LARIS Enterprise before 2026.0.3 does not know custom keys and refuses them. Integers must be JSON integers (not strings, not `1.0`, not booleans).
 
 Browser signing recipe:
 
@@ -92,7 +94,7 @@ Does not: stop someone who restores an old database backup (the watermark goes b
 
 ## Licence desk (step 3 of the web page)
 
-`GET /api/license/admin/licences` lists every business with status `none | active | expiring | expired | invalid | revoked`. Change or renew: `POST .../{id}/request {plan, seats}` then the normal sign-and-issue. `POST .../{id}/revoke {reason}` withdraws every licence the business holds or has waiting (table `license_revocations`); the business becomes read-only on this server. `POST .../{id}/restore` undoes it. Revocation is only known to this server: a self-hosted copy that checks keys offline stops at the key's expiry. Refunds are made by hand; LARIS has no button that moves money.
+`GET /api/license/admin/licences` lists every business with status `none | active | expiring | expired | invalid | revoked`. Change or renew: `POST .../{id}/request {plan, seats}` then the normal sign-and-issue; a custom licence is made here too, and a business that holds one is not offered the online plans, because paying for one would replace it. `POST .../{id}/revoke {reason}` withdraws every licence the business holds or has waiting (table `license_revocations`); the business becomes read-only on this server. `POST .../{id}/restore` undoes it. Revocation is only known to this server: a self-hosted copy that checks keys offline stops at the key's expiry. Refunds are made by hand; LARIS has no button that moves money.
 
 ## Plans paid online
 

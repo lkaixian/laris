@@ -102,7 +102,10 @@ def me(ctx: Ctx = Depends(read_ctx)):
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
-    off = {"hidden_screens": features.hidden_screens(t["features_off"])} if t["features_off"] else {}  # only said when something is off
+    gone = [*t["features_off"], *lic.locked(ctx)]
+    off = {"hidden_screens": features.hidden_screens(gone)} if gone else {}  # only said when something is off
+    if lic.configured() and (b := lic.badge(lic.status(ctx.conn, ctx.tenant_id))):
+        off["plan_badge"] = b  # beside the account name
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
                        "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
                        "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on

@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
-      - name: A vendor key, an installer's public key, a signed release 2026.0.0.BETA and a licence
+      - name: A vendor key, an installer's public key, a signed release 2026.0.3.BETA and a licence
         run: |
           set -euo pipefail
           git config user.email ci@example.test && git config user.name ci
@@ -49,12 +49,12 @@ jobs:
           PUB="$(python -c "import sys; sys.path.insert(0,'scripts'); import issue_license as i; print(i.keygen(__import__('pathlib').Path('$K')))")"
           echo "PUB=$PUB" >> "$GITHUB_ENV"
           echo "K=$K" >> "$GITHUB_ENV"
-          # release 2026.0.0.BETA is made from a commit one version above the one that gets installed
+          # release 2026.0.3.BETA is made from a commit one version above the one that gets installed
           cp VERSION "$RUNNER_TEMP/VERSION.keep"
-          echo 2026.0.0.BETA > VERSION && git commit -qam "ci: 2026.0.0.BETA" && python scripts/release.py make --out "$RUNNER_TEMP/rel" --key "$K"
+          echo 2026.0.3.BETA > VERSION && git commit -qam "ci: 2026.0.3.BETA" && python scripts/release.py make --out "$RUNNER_TEMP/rel" --key "$K"
           git reset -q --hard HEAD~1
           python scripts/issue_license.py issue --email owner@ci.example.test --plan enterprise --days 30 --seats 10 --org CI --key "$K" | grep '^LARIS1\.' > "$RUNNER_TEMP/licence.txt"
-          test "$(cat VERSION)" = "2026.0.0.ALPHA"
+          test "$(cat VERSION)" = "2026.0.3.ALPHA"
           ls -l "$RUNNER_TEMP/rel"
       - name: install
         run: |
@@ -95,23 +95,23 @@ jobs:
       - name: a tampered release is refused, the signed one is installed
         run: |
           set -uo pipefail
-          cp "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz" "$RUNNER_TEMP/bad.tar.gz"; cp "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz.sig" "$RUNNER_TEMP/bad.tar.gz.sig"
+          cp "$RUNNER_TEMP/rel/laris-2026.0.3.BETA.tar.gz" "$RUNNER_TEMP/bad.tar.gz"; cp "$RUNNER_TEMP/rel/laris-2026.0.3.BETA.tar.gz.sig" "$RUNNER_TEMP/bad.tar.gz.sig"
           echo "tamper" >> "$RUNNER_TEMP/bad.tar.gz"
           if ./enterprise/laris.sh update "$RUNNER_TEMP/bad.tar.gz"; then echo "a tampered release was accepted"; exit 1; fi
-          test "$(cat VERSION)" = "2026.0.0.ALPHA"
+          test "$(cat VERSION)" = "2026.0.3.ALPHA"
           set -e
-          ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz"
-          test "$(cat VERSION)" = "2026.0.0.BETA"
+          ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.3.BETA.tar.gz"
+          test "$(cat VERSION)" = "2026.0.3.BETA"
           curl -fsS http://127.0.0.1:5000/ready
           # the same version again is refused
-          if ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.0.BETA.tar.gz"; then echo "same version accepted"; exit 1; fi
+          if ./enterprise/laris.sh update "$RUNNER_TEMP/rel/laris-2026.0.3.BETA.tar.gz"; then echo "same version accepted"; exit 1; fi
       - name: the data survived the update, then roll back
         run: |
           set -euo pipefail
           pw="$(cat "$RUNNER_TEMP/pw")"
           curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
           ./enterprise/laris.sh rollback
-          test "$(cat VERSION)" = "2026.0.0.ALPHA"
+          test "$(cat VERSION)" = "2026.0.3.ALPHA"
           curl -fsS http://127.0.0.1:5000/ready
           curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
       - name: security update
@@ -259,7 +259,7 @@ jobs:
       - name: A newer one, to update to
         if: steps.exe.outputs.cache-hit != 'true'
         shell: pwsh
-        run: enterprise/windows/build.ps1 -Parts parts -Version 2026.0.0.BETA -Out next -Fast
+        run: enterprise/windows/build.ps1 -Parts parts -Version 2026.0.3.BETA -Out next -Fast
       - uses: actions/cache/save@v4  # here, not at the end: a failed test must not lose the build
         if: steps.exe.outputs.cache-hit != 'true'
         with:
@@ -272,7 +272,7 @@ jobs:
         run: Get-Service W3SVC, WAS -ErrorAction SilentlyContinue | Where-Object Status -eq Running | Stop-Service -Force
       - name: The whole life
         shell: pwsh
-        run: python tests/enterprise_win_life.py out/LARIS-Enterprise-$((Get-Content VERSION).Trim()).exe next/LARIS-Enterprise-2026.0.0.BETA.exe "$env:RUNNER_TEMP/fx"
+        run: python tests/enterprise_win_life.py out/LARIS-Enterprise-$((Get-Content VERSION).Trim()).exe next/LARIS-Enterprise-2026.0.3.BETA.exe "$env:RUNNER_TEMP/fx"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

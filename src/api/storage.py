@@ -54,7 +54,7 @@ def storage(ctx: Ctx = Depends(read_ctx)):
     ms = round((time.perf_counter() - t) * 1000, 1)
     s = lic.status(ctx.conn, ctx.tenant_id) if lic.configured() else {}
     plan = s.get("plan")
-    mb = (lic.PLANS.get(plan or "") or {}).get("storage_mb")
+    mb = (lic.limits(s) or {}).get("storage_mb")
     mb = mb and mb + s.get("addons", {}).get("storage", 0) * 1024
     b = backup_state.assess()
     return reply(ctx, {**m, "used": sum(m["parts"].values()), "limit": mb * 1024 * 1024 if mb else None, "plan": plan, "measured_at": int(at),

@@ -10,7 +10,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import clock, cloud, license as lic, mailer
+from .. import features, clock, cloud, license as lic, mailer
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 
@@ -30,7 +30,7 @@ def plans():
 @r.get("/license")
 def get_license(ctx: Ctx = Depends(read_ctx)):
     o = _offer(ctx) if ctx.owner else None  # not cached with the status: it changes the moment the issuer sends a licence
-    offer = {"plan": o[1]["plan"], "seats": o[1]["seats"], "expires_at": lic._iso(o[1]["expires_at"])} if o else None
+    offer = {"plan": o[1]["plan"], "seats": o[1]["seats"], "expires_at": lic.ends(o[1]), "name": lic.plan_name(o[1]["plan"], o[1].get("custom"))} if o else None
     prof = ctx.conn.execute("select profile from tenants where id=%s", (ctx.tenant_id,)).fetchone()["profile"] if ctx.owner else None
     picked = {} if prof is None else {"chosen_plan": prof.get("chosen") or ""}  # "" = the plan finder was skipped
     return reply(ctx, {**picked, **lic.status(ctx.conn, ctx.tenant_id), "offer": offer, "quotes": lic.quote_usage(ctx.conn, ctx.tenant_id)})  # staff see the same status; the key and its holder stay in the database
@@ -139,7 +139,7 @@ def _offer(ctx: Ctx):
                                  and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)
                                  and issued_token is distinct from (select license_token from tenants where id = q.tenant_id) order by issued_at desc""", (mine,)).fetchall():
         p, _ = lic.inspect(q["issued_token"])
-        if p and p["email"] == mine and p["expires_at"] > time.time():
+        if p and p["email"] == mine and p["expires_at"] > time.time() and not lic.own_server(p):
             return q, p
     return None
 
@@ -177,7 +177,25 @@ def _all_tenants(ctx: Ctx):
 @r.get("/license/admin/config")
 def admin_config(ctx: Ctx = Depends(read_ctx)):
     _admin(ctx)
-    return reply(ctx, {"public_key": lic.raw_key() or None, "source": lic.source(), "enforced": lic.configured()})
+    return reply(ctx, {"public_key": lic.raw_key() or None, "source": lic.source(), "enforced": lic.configured(), "features": list(features.FEATURES),
+                       "badges": {k: {"color": c, "name": lic.PLANS[k]["name"], **lic.badges().get(k, {})} for k, c in lic.BADGE.items()}})
+
+
+class Look(BaseModel, extra="forbid"):
+    color: str = Field(pattern="^(" + "|".join(lic.COLORS) + ")$")
+    name: str = Field("", max_length=20)
+
+
+@r.put("/license/admin/badges")
+def admin_badges(body: dict[str, Look], ctx: Ctx = Depends(write_ctx)):
+    """The badge of each plan beside the account name, for everyone on this server. An empty name is the plan's own."""
+    _admin(ctx)
+    if set(body) - set(lic.BADGE):
+        raise ApiError(422, "unknown_plan", "No such plan.")
+    looks = {k: {"color": v.color, **({"name": v.name.strip()} if v.name.strip() not in ("", lic.PLANS[k]["name"]) else {})} for k, v in body.items()}
+    lic.set_badges(ctx.conn, looks, ctx.user_id)
+    audit(ctx, "license_config", ctx.tenant_id, "plan badges changed", None, looks)
+    return reply(ctx, {"ok": True})
 
 
 class PublicKey(BaseModel, extra="forbid"):
@@ -208,7 +226,7 @@ def admin_requests(ctx: Ctx = Depends(read_ctx)):
     _admin(ctx)
     with _all_tenants(ctx):
         rows = ctx.conn.execute("""select q.id, coalesce(t.display_name, t.name) org, q.email, q.plan, q.seats, q.note, q.created_at, q.status, q.issued_token
-                                   from license_requests q join tenants t on t.id = q.tenant_id where q.status in ('new', 'issued')
+                                   from license_requests q join tenants t on t.id = q.tenant_id where (q.status = 'issued' or (q.status = 'new' and q.plan <> 'custom'))  -- a custom one is made and signed in one go, further down the page
                                    and not (q.status = 'new' and exists (select 1 from license_requests i where i.tenant_id = q.tenant_id and i.status = 'issued' and i.issued_at >= q.created_at))
                                    order by q.created_at desc""").fetchall()
     out = []
@@ -216,7 +234,7 @@ def admin_requests(ctx: Ctx = Depends(read_ctx)):
         p = lic.inspect(q["issued_token"])[0] if q["issued_token"] else None
         out.append({"id": q["id"], "org": q["org"], "email": q["email"], "plan": q["plan"], "seats": q["seats"], **({"note": q["note"]} if q["note"] else {}),
                     "requested_at": q["created_at"], "status": "issued" if q["status"] == "issued" else "pending",
-                    "offer_expires_at": lic._iso(p["expires_at"]) if p else None})
+                    "offer_expires_at": lic.ends(p) if p else None})
     return reply(ctx, out)
 
 
@@ -240,15 +258,16 @@ def admin_issue(body: Issue, request: Request, ctx: Ctx = Depends(write_ctx)):
     if not p:
         _bad()
     order = list(lic.PLANS)
-    if (p["email"] != q["email"].lower() or p["seats"] > q["seats"] or p["plan"] not in order or q["plan"] not in order
-            or order.index(p["plan"]) > order.index(q["plan"])):
+    same = p["plan"] == q["plan"]  # custom is only ever issued as custom
+    if (p["email"] != q["email"].lower() or p["seats"] > q["seats"]
+            or not (same or (p["plan"] in order and q["plan"] in order and order.index(p["plan"]) <= order.index(q["plan"])))):
         raise ApiError(422, "token_mismatch", "The signed licence does not match the request (email, plan or seats).")
     token = body.token.strip()
     with _all_tenants(ctx):
         ctx.conn.execute("update license_requests set status = 'issued', issued_token = %s, issued_at = now(), issued_license_id = %s where id = %s",
                          (token, p["lid"], rid))
     audit(ctx, "license_requests", rid, f"license issued: {p['plan']} x{p['seats']}", None, {"license_id": p["lid"], "email": p["email"]})  # never the token
-    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(p["plan"], p["seats"], token), category="license"))  # best effort: mail() never raises
+    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), p["seats"], token, lic.own_server(p)), category="license"))  # best effort: mail() never raises
     return reply(ctx, {"ok": True, "emailed": emailed})
 
 
@@ -275,6 +294,9 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
     with _all_tenants(ctx):
         rows = ctx.conn.execute(f"""select t.id, coalesce(t.display_name, t.name) org, t.license_token, {_OWNER_MAIL} email,
                                     (select count(*) from users u where u.tenant_id = t.id and u.active) seats_used,
+                                    (select q.issued_token from license_requests q where q.tenant_id = t.id and q.status = 'issued' and q.issued_license_id is distinct from t.license_id
+                                      and (q.plan in ('enterprise', 'custom') or q.issued_at > coalesce(t.license_activated_at, '-infinity')) and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)
+                                      order by q.issued_at desc limit 1) sent,
                                     (select v.reason from license_revocations v where v.tenant_id = t.id order by v.revoked_at desc limit 1) reason,
                                     exists (select 1 from license_revocations v where v.license_id = t.license_id) revoked
                                     from tenants t order by 2""").fetchall()
@@ -285,13 +307,13 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
         state = ("revoked" if t["revoked"] else "none" if not t["license_token"] else "invalid" if not p else "expired" if left <= 0
                  else "expiring" if left <= lic.EXPIRING_DAYS else "active")
         out.append({"id": t["id"], "org": t["org"], "email": t["email"], "seats_used": t["seats_used"], "status": state,
-                    "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic._iso(p["expires_at"]) if p else None,
-                    "revoke_reason": t["reason"]})
+                    "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic.ends(p) if p else None, "custom": p.get("custom") if p else None,
+                    "sent_plan": t["sent"] and {"name": lic.plan_name(k["plan"], k.get("custom")), "own_server": lic.own_server(k)} if (k := lic.inspect(t["sent"])[0]) else None, "revoke_reason": t["reason"]})  # sent: signed and not used here, as an Enterprise key never is
     return reply(ctx, out)
 
 
 class Grant(BaseModel, extra="forbid"):
-    plan: str = Field(pattern="^(starter|standard|pro|enterprise)$")
+    plan: str = Field(pattern="^(starter|standard|pro|enterprise|custom)$")
     seats: int = Field(ge=1, le=1000)
 
 

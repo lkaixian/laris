@@ -54,6 +54,17 @@ const S = {
     { icon: 'team', h: { en: 'Partners see groups, not prices', ms: 'Rakan melihat kumpulan, bukan harga', zh: '伙伴只看群体，不看价格' }, p: { en: 'A programme partner reads cohort figures only, from at least three businesses that chose to share.', ms: 'Rakan program hanya membaca angka kohort, daripada sekurang-kurangnya tiga perniagaan yang memilih untuk berkongsi.', zh: '项目伙伴只能看到梯队数据，且来自至少三家自愿分享的企业。' } },
     { icon: 'activity', h: { en: 'Every action is logged', ms: 'Setiap tindakan direkod', zh: '每个操作都有记录' }, p: { en: 'An activity log you can filter and download, plus PDPA export and erase.', ms: 'Log aktiviti yang boleh ditapis dan dimuat turun, serta eksport dan padam PDPA.', zh: '可筛选、可下载的活动记录，另有 PDPA 导出与删除。' } },
   ] satisfies { icon: IconName; h: Text; p: Text }[],
+  devK: { en: 'For developers', ms: 'Untuk pembangun', zh: '开发者', ta: 'உருவாக்குநர்களுக்கு' },
+  devH: { en: 'Connect the programs you already use', ms: 'Sambungkan program yang anda sudah guna', zh: '连接您已经在用的程序', ta: 'நீங்கள் ஏற்கனவே பயன்படுத்தும் நிரல்களை இணைக்கவும்' },
+  devP: { en: 'Your website, your accounts or an AI tool can work with LARIS. The owner decides what each one may see, and can stop it at any time.', ms: 'Laman web, sistem akaun atau alat AI anda boleh berfungsi dengan LARIS. Pemilik menentukan apa yang setiap satu boleh lihat, dan boleh menghentikannya pada bila-bila masa.', zh: '您的网站、账务系统或 AI 工具都可以与 LARIS 配合使用。负责人决定每个程序能看到什么，并可随时停用。', ta: 'உங்கள் இணையதளம், கணக்கு நிரல் அல்லது AI கருவி LARIS உடன் இணைந்து செயல்படலாம். ஒவ்வொன்றும் எதைப் பார்க்கலாம் என்பதை உரிமையாளர் முடிவு செய்வார்; எப்போது வேண்டுமானாலும் நிறுத்தலாம்.' },
+  dev: [
+    { to: 'prices', h: { en: 'Show LARIS prices on your website', ms: 'Paparkan harga LARIS di laman web anda', zh: '在您的网站上显示 LARIS 价格', ta: 'உங்கள் இணையதளத்தில் LARIS விலைகளைக் காட்ட' } },
+    { to: 'events', h: { en: 'Be told about new orders and payments', ms: 'Dimaklumkan tentang pesanan dan bayaran baharu', zh: '接收新订单和付款通知', ta: 'புதிய ஆர்டர்கள், கட்டணங்களை அறிய' } },
+    { to: 'ai', h: { en: 'Let Claude or another AI tool look things up', ms: 'Benarkan Claude atau alat AI lain mencari maklumat', zh: '让 Claude 或其他 AI 工具查询信息', ta: 'Claude அல்லது வேறு AI கருவி தகவல் தேட அனுமதிக்க' } },
+    { to: 'examples', h: { en: 'Copy a program that works', ms: 'Salin program yang berfungsi', zh: '复制可直接运行的示例程序', ta: 'இயங்கும் நிரலை நகலெடுக்க' } },
+  ],
+  devGo: { en: 'Open the developer pages', ms: 'Buka halaman pembangun', zh: '打开开发者页面', ta: 'உருவாக்குநர் பக்கங்களைத் திற' },
+  devCode: { en: 'Ask for a price', ms: 'Minta harga', zh: '查询价格', ta: 'விலை கேட்க' },
   plansK: { en: 'Plans', ms: 'Pelan', zh: '方案' },
   ctaH: { en: 'Find out how ready you are in two minutes.', ms: 'Ketahui tahap kesediaan anda dalam dua minit.', zh: '两分钟了解您的就绪程度。' },
   ctaP: { en: 'Open a free account and run the ten checks on your own records, or send /ready to our Telegram bot without signing up.', ms: 'Buka akaun percuma dan jalankan sepuluh semakan pada rekod anda, atau hantar /siap kepada bot Telegram kami tanpa mendaftar.', zh: '免费开户，用自己的记录跑完十项检查；或不注册，直接在 Telegram 向我们的机器人发送 /ready。' },
@@ -84,6 +95,24 @@ function Reveal({ children, className = '' }: { children: ReactNode; className?:
   const seen = useInView(ref, 0.12)
   return <div ref={ref} data-in={seen || reduced()} className={'lp-reveal ' + className}>{children}</div>
 }
+
+// What the price API takes and gives (src/api/public_api.py); the whole of it is on the developer pages.
+const DEV_SAMPLE = `POST /api/v1/quote-price
+
+{ "items": [
+    { "recipe_key": "signboard_60x30",
+      "qty": 2 } ] }
+
+
+200 OK
+
+{ "lines": [
+    { "description": "Signboard 60 x 30 cm",
+      "qty": "2",
+      "unit_price": "85.00",
+      "line_total": "170.00" } ],
+  "total": "170.00",
+  "currency": "RM" }`
 
 function Head({ k, h, p, id }: { k: Text; h: Text; p?: Text; id: string }) {
   return <div className="max-w-3xl"><p className="lp-kicker">{t(k)}</p><h2 id={id} className="lp-sec-title mt-3 text-white">{t(h)}</h2>{p && <p className="mt-4 text-[17px] leading-relaxed text-white/80">{t(p)}</p>}</div>
@@ -200,6 +229,18 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
                 </div>
               ))}
             </div>
+          </Reveal>
+        </section>
+
+        <section id="developers" className={sec} aria-labelledby="dev-h">
+          <Reveal className="grid items-center gap-10 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+            <div>
+              <Head id="dev-h" k={S.devK} h={S.devH} p={S.devP} />
+              <ul className="lp-dev mt-8">{S.dev.map(d => <li key={d.to}><a href={`#/developers/${d.to}`}>{t(d.h)}<Icon name="right" className="size-5 shrink-0" /></a></li>)}</ul>
+              <p className="mt-8"><a className="lp-btn lp-btn-white" href="#/developers">{t(S.devGo)}</a></p>
+            </div>
+            <div className="dev-code lp-dev-code"><div className="dev-code-top"><span className="py-3">{t(S.devCode)}</span></div>
+              <pre tabIndex={0} aria-label={t(S.devCode)}><code>{DEV_SAMPLE}</code></pre></div>
           </Reveal>
         </section>
 

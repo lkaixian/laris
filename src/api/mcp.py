@@ -10,14 +10,16 @@ import time
 
 from fastapi import APIRouter, Body
 from fastapi.responses import Response
+from pydantic import ValidationError
 
 from .. import ai_log, ai_quota, perms, rag
 from ..errors import ApiError
 from ..parse_util import Mask, contact_names
+from ..pipeline import MAX_ITEMS
 from .ai_guide import ai_row
 from .assistant import rag_on
 from .deps import Depends, JR, Ctx
-from .public_api import key_conn
+from .public_api import PriceIn, key_conn, price_items, recipe_list
 
 r = APIRouter(prefix="/api")
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -26,6 +28,18 @@ TOOLS = [{
     "description": "Search this business's own quotes, contacts and catalog (and costs or supplier prices only if this key's role may see them). "
                    "Returns short passages with a link path. Names, phone numbers, emails, ID and card numbers are replaced by placeholders.",
     "inputSchema": {"type": "object", "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200}}, "required": ["query"]},
+    "annotations": {"readOnlyHint": True, "openWorldHint": False},
+}, {
+    "name": "list_products",
+    "description": "List what this business can price by rule: each product's recipe_key, description and unit. Use a recipe_key with price_items.",
+    "inputSchema": {"type": "object", "properties": {}},
+    "annotations": {"readOnlyHint": True, "openWorldHint": False},
+}, {
+    "name": "price_items",
+    "description": "Work out selling prices with the business's own price rules (never by AI). Saves nothing and sends nothing: it is not a quote. "
+                   "needs_review lists products that a person must price. Never guess a price that is missing.",
+    "inputSchema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "minItems": 1, "maxItems": MAX_ITEMS, "items": {
+        "type": "object", "required": ["recipe_key", "qty"], "properties": {"recipe_key": {"type": "string"}, "qty": {"type": "number", "exclusiveMinimum": 0}}}}}},
     "annotations": {"readOnlyHint": True, "openWorldHint": False},
 }]
 
@@ -56,7 +70,23 @@ def search(ctx: Ctx, q: str) -> dict:
            "denied_sources": got["denied"], "truncated_sources": got["truncated"]}
     ai_log.note("mcp", True, started, mask)
     ai_log.record(ctx.conn, ctx.tenant_id, None, "mcp")
-    return {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "isError": False}
+    return text(out)
+
+
+def text(out, bad: bool = False) -> dict:
+    return {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False, default=str)}], "isError": bad}
+
+
+def price(ctx: Ctx, args) -> dict:
+    """The same answer as POST /api/v1/quote-price: selling figures only, whatever the key's role."""
+    try:
+        items = PriceIn(items=args.get("items")).items
+    except ValidationError:
+        return text({"error": f"items must be 1 to {MAX_ITEMS} entries of recipe_key and a qty above 0"}, True)
+    try:
+        return text(price_items(ctx.conn, ctx.tenant_id, [(i.recipe_key, i.qty) for i in items]))
+    except ApiError as e:
+        return text({"error": e.message + ". Use list_products for the right keys."}, True)
 
 
 @r.post("/mcp")
@@ -74,8 +104,13 @@ def mcp(msg: dict = Body(...), ctx: Ctx = Depends(mcp_ctx)):
         return ok(i, {"tools": TOOLS})
     if method == "tools/call":
         a = p.get("arguments") if isinstance(p, dict) else None
+        name = p.get("name") if isinstance(p, dict) else None
+        if name == "list_products":
+            return ok(i, text(recipe_list(ctx.conn, ctx.tenant_id)))
+        if name == "price_items":
+            return ok(i, price(ctx, a if isinstance(a, dict) else {}))
         q = a.get("query") if isinstance(a, dict) else None
-        if not isinstance(p, dict) or p.get("name") != "search" or not isinstance(q, str) or not 1 <= len(q.strip()) <= 200:
+        if name != "search" or not isinstance(q, str) or not 1 <= len(q.strip()) <= 200:
             return err(i, -32602, "call the search tool with a query of 1 to 200 characters")
         try:
             ai_quota.check(ctx.conn, ctx.tenant_id, "ai")

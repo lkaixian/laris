@@ -52,4 +52,5 @@ Interactive docs for every route are at `/docs` (FastAPI).
 - **Key:** the owner creates it in API access with "This key is for an AI tool" ticked and picks a staff role. The key acts as that role: it can search only the sources the role may read (costs and supplier prices need `view_costs`). It can never act as the owner.
 - **Consent:** it works only while the owner has agreed to "Guide plus my data, read by the AI" in AI settings (disclosure version 2). Turning that mode off stops every MCP key at once (403 `ai_consent_required`).
 - **Tool:** `search(query)`: short passages from quotes, contacts and catalog, with a link path. Names from the contact book, emails, phone, ID and card numbers are replaced by placeholders that the tool cannot reverse; addresses are not hidden.
+- **Tools:** `list_products()` and `price_items(items)`: the same answers as `/api/v1/recipes` and `/api/v1/quote-price`. They save nothing; costs and margins are never in them.
 - **Not exposed:** any write, any owner-only section, other businesses' data. Each call is counted on the AI activity table (kind MCP) without its text. 60 requests a minute per key.

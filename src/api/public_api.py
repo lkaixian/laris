@@ -125,12 +125,15 @@ def _tenant(conn, tid):
     return t, pricing.with_rules(load_template(t["trade_template"]), dict(t))
 
 
+def recipe_list(conn, tid) -> list[dict]:
+    _, tpl = _tenant(conn, tid)
+    return [{"recipe_key": key, "description": rc.get("description", key), "uom": rc["uom"], **({"fixed_rate": True} if "fixed_rate" in rc else {})}
+            for key, rc in tpl["recipes"].items()]
+
+
 @r.get("/v1/recipes")
 def recipes(k=Depends(key_conn)):
-    conn, tid, kid = k
-    _, tpl = _tenant(conn, tid)
-    return JR([{"recipe_key": key, "description": rc.get("description", key), "uom": rc["uom"], **({"fixed_rate": True} if "fixed_rate" in rc else {})}
-               for key, rc in tpl["recipes"].items()])
+    return JR(recipe_list(k[0], k[1]))
 
 
 class PriceItem(BaseModel, extra="forbid"):

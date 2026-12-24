@@ -51,7 +51,7 @@ def test_protocol_basics_and_a_plain_key_is_refused(env):
     assert call(e, k, "initialize", {"protocolVersion": "1999-01-01"}).json()["result"]["protocolVersion"] == "2025-06-18"
     assert call(e, k, "ping").json()["result"] == {}
     tools = call(e, k, "tools/list").json()["result"]["tools"]
-    assert [t["name"] for t in tools] == ["search"] and tools[0]["annotations"]["readOnlyHint"] is True
+    assert [t["name"] for t in tools] == ["search", "list_products", "price_items"] and all(t["annotations"]["readOnlyHint"] is True for t in tools)
     assert e.c.post("/api/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers={"Authorization": f"Bearer {k}"}).status_code == 202
     assert call(e, k, "tools/call", {"name": "drop_everything", "arguments": {}}).json()["error"]["code"] == -32602
     assert call(e, k, "tools/call", {"name": "search", "arguments": {"query": ""}}).json()["error"]["code"] == -32602
@@ -88,3 +88,23 @@ def test_output_is_masked_counted_and_follows_the_consent(env):
     e.c.post("/api/settings/ai", json={"mode": "guide_data", "accept_disclosure": True}, headers=e.O)  # consent withdrawn: every MCP key stops
     r = call(e, k, "ping")
     assert r.status_code == 403 and r.json()["error"]["code"] == "ai_consent_required"
+
+
+def test_prices_by_rule_without_saving_anything_or_showing_cost(env):
+    import json
+    e = env
+    e.stock_costs()
+    opt_in(e)
+    k = mcp_key(e, role(e, "Buyer", ["view_costs"])["id"])["key"]
+
+    def tool(name, args):
+        r = call(e, k, "tools/call", {"name": name, "arguments": args}).json()["result"]
+        return json.loads(r["content"][0]["text"]), r["isError"]
+    products, bad = tool("list_products", {})
+    assert not bad and "print_part_small" in {p["recipe_key"] for p in products}
+    n = e.sql("select count(*) as n from documents")[0]["n"]
+    out, bad = tool("price_items", {"items": [{"recipe_key": "print_part_small", "qty": 10}]})
+    same = e.c.post("/api/v1/quote-price", json={"items": [{"recipe_key": "print_part_small", "qty": 10}]}, headers={"X-API-Key": k}).json()
+    assert not bad and out["total"] == same["total"] and "cost" not in str(out) and e.sql("select count(*) as n from documents")[0]["n"] == n
+    for args in ({}, {"items": []}, {"items": [{"recipe_key": "print_part_small", "qty": 0}]}, {"items": [{"recipe_key": "nope", "qty": 1}]}, {"items": "x"}):
+        assert tool("price_items", args)[1] is True

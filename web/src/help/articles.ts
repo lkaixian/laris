@@ -1,7 +1,7 @@
 import type { Text } from '../i18n'
 
 /*
-  Help Center content. One flat wiki: every article is open to everyone, `who` is only a small tag.
+  The guides of the web app, shown on the Support page. One flat wiki: every article is open to everyone, `who` is only a small tag.
   Every article describes something LARIS really does; check the page or docs/ before adding one.
   `path` uses the real English labels from NAV (Shell.tsx). `navKeys` puts a "?" next to that sidebar item
   (the first article listed for a key wins). No em dash characters anywhere.

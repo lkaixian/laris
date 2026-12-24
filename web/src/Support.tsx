@@ -222,7 +222,7 @@ function ArticlePage({ a, lang }: { a: Article; lang: Lang }) {
         <div>
           <h1 tabIndex={-1} className="max-w-2xl text-balance text-3xl font-bold tracking-tight !outline-none md:text-4xl">{t(a.title, lang)}</h1>
           <p className="mt-3 max-w-2xl text-md text-muted md:text-lg">{t(a.summary, lang)}</p>
-          <div className="sup-art mt-8"><ArticleBody a={a} lang={lang} base="#/support" find={findAny} /></div>
+          <div className="sup-art mt-8"><ArticleBody a={a} lang={lang} /></div>
           {next && <p className="mt-8 max-w-2xl border-t border-hairline pt-3"><a className="sup-row" href={`#/support/${next.id}`}><span className="block text-sm text-muted">{t(S.next, lang)}</span><span className="text-md font-semibold">{t(next.title, lang)}</span></a></p>}
         </div>
         {x && <Aside id="more" title={S.inTopic} items={guides(x.ids)} current={a.id} lang={lang} />}
@@ -232,7 +232,7 @@ function ArticlePage({ a, lang }: { a: Article; lang: Lang }) {
   )
 }
 
-export function Support({ arg, dark, setDark }: { arg?: string; dark: boolean; setDark: (d: boolean) => void }) {
+export function Support({ arg, dark, setDark, inApp }: { arg?: string; dark: boolean; setDark: (d: boolean) => void; inApp?: boolean }) {
   const [lang] = useLang()
   const topic = TOPICS.find(x => x.id === arg), a = topic ? undefined : findAny(arg)
   const name = topic ? t(topic.title, lang) : a ? t(a.title, lang) : ''
@@ -243,17 +243,21 @@ export function Support({ arg, dark, setDark }: { arg?: string; dark: boolean; s
     scrollTo(0, 0)
     document.querySelector<HTMLElement>('#main h1')?.focus({ preventScroll: true })
   }, [arg])
-  return (
-    <div className="min-h-screen">
-      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="support" />
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-8 outline-none md:py-12">
+  const body = (
+      <>
         {topic ? <TopicPage x={topic} lang={lang} /> : a ? <ArticlePage key={a.id} a={a} lang={lang} /> : arg ? (
           <>
             <h1 tabIndex={-1} className="text-2xl font-bold outline-none">{t(S.missing, lang)}</h1>
             <p className="mt-4"><a className="btn btn-primary min-h-11" href="#/support">{t(S.back, lang)}</a></p>
           </>
         ) : <Index lang={lang} />}
-      </main>
+      </>
+  )
+  if (inApp) return body
+  return (
+    <div className="min-h-screen">
+      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="support" />
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-8 outline-none md:py-12">{body}</main>
       <SiteFooter />
     </div>
   )

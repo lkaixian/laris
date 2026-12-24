@@ -31,7 +31,7 @@ function save(p: OnbPatch) {
   api<Onb>('POST', '/me/onboarding', p).then(v => set({ view: v }), () => undefined)  // failed call: the local copy above is the fallback
 }
 
-/** Start (or restart at step 0) the tour. Called by the Help Center and the account menu. */
+/** Start (or restart at step 0) the tour. Called by the account menu. */
 export function startTour(kind?: TourKind): void {
   const k = kind ?? kindNow()
   set({ active: { kind: k, i: 0 } })

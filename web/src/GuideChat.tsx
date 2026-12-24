@@ -16,14 +16,14 @@ const S = {
   footer: { en: 'AI answers can be wrong. Nothing was changed.', ms: 'Jawapan AI boleh salah. Tiada apa yang diubah.' },
   off: { en: 'The AI guide is switched off. Ask the owner to turn it on under Admin, AI settings.', ms: 'Panduan AI dimatikan. Minta pemilik menghidupkannya di Admin, Tetapan AI.' },
   slow: { en: 'Please wait a moment.', ms: 'Sila tunggu sebentar.' },
-  down: { en: 'The AI helper is not available right now. Use the search results above or open Help.', ms: 'Pembantu AI tidak tersedia sekarang. Guna hasil carian di atas atau buka Bantuan.' },
+  down: { en: 'The AI helper is not available right now. Use the search results above or open Support.', ms: 'Pembantu AI tidak tersedia sekarang. Guna hasil carian di atas atau buka Sokongan.' },
   links: { en: 'Open', ms: 'Buka' },
 } satisfies Record<string, Text>
 
-// Top matches from the registry (menu names only), Help Center last; Help Center and Home when nothing matches. Backend allows 1 to 8.
+// Top matches from the registry (menu names only), Support last; Support and Home when nothing matches. Backend allows 1 to 8.
 export function candidates(visible: Fn[], question: string, lang: Lang): Cand[] {
   const ok = visible.filter(f => f.href.startsWith('#/'))
-  const help = ok.find(f => f.id === 'help-center')
+  const help = ok.find(f => f.id === 'support-centre')
   const top = matchFns(ok, question, lang).filter(f => f !== help).slice(0, help ? 7 : 8)
   const list = top.length ? [...top, ...(help ? [help] : [])] : [help, ok.find(f => f.id === 'nav-home')].filter((f): f is Fn => !!f)
   return list.map(f => ({ id: f.id.slice(0, 60), label: t(f.label, lang).slice(0, 80), path: f.path.join(' > ').slice(0, 120), href: f.href.slice(0, 120) }))

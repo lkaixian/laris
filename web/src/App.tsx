@@ -125,7 +125,6 @@ const JobsView = lazyNamed(() => import('./JobsBoard'), 'JobsView')
 const AskView = lazyNamed(() => import('./Ask'), 'AskView')
 const CatalogView = lazyNamed(() => import('./Listings'), 'CatalogView')
 const ActivityView = lazyNamed(() => import('./Activity'), 'ActivityView')
-const HelpView = lazyNamed(() => import('./Help'), 'HelpView')
 const PrivacyView = lazyNamed(() => import('./Privacy'), 'PrivacyView')
 const ReadinessView = lazyNamed(() => import('./Readiness'), 'ReadinessView')
 const GovernmentView = lazyNamed(() => import('./Government'), 'GovernmentView')
@@ -598,7 +597,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   issuer: { render: () => <IssuerView /> },
   tickets: { render: c => <DeskView arg={c.arg} /> },
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
-  help: { render: c => <HelpView arg={c.arg} /> },
+  support: { render: c => <Support inApp arg={c.arg?.split('?')[0]} dark={c.dark} setDark={c.setDark} /> },
   doc: { render: c => c.arg ? <DetailView id={c.arg} owner={c.owner} /> : <NotFound /> },
 }
 
@@ -719,7 +718,7 @@ function AppShell() {
   const owner = role === 'owner'
   const [, page, arg] = hash.split('/')
   const route0 = (page || 'home').split('?')[0]  // '#/invite?token=...' is route 'invite'
-  const route = route0 === 'alerts' && arg === 'followups' ? 'followups' : route0  // the old #/alerts/followups link opens the Follow-ups page
+  const route = route0 === 'alerts' && arg === 'followups' ? 'followups' : route0 === 'help' ? 'support' : route0  // old links: #/alerts/followups, #/help/<guide>
   useEffect(() => applyBrand(me?.org), [me?.org])
   // Branding saved on the Settings page: re-read /me without blanking the page.
   useEffect(() => {
@@ -749,7 +748,8 @@ function AppShell() {
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
   if (route === 'report') return <ReportPage dark={dark} setDark={setDark} />  // public: a person who cannot sign in must be able to say so
   if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
-  if (route === 'support') return <Support arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public, like pricing
+  // Support is one page: inside the app for a signed-in person, on the website for everyone else, and there too when the app itself cannot open.
+  if (route === 'support' && (gate === 'login' || (gate === 'checking' && !getToken()) || (down && !me) || (me && lic && blocked(lic) && !roOk))) return <Support arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />
   if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.

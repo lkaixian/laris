@@ -63,7 +63,7 @@ const D = {
   'nav.help': { en: (x: string) => `Help: ${x}`, ms: (x: string) => `Bantuan: ${x}`, zh: (x: string) => `帮助：${x}`, ta: (x: string) => `உதவி: ${x}` },
   'user.menu': { en: (x: string) => `Account menu for ${x}`, ms: (x: string) => `Menu akaun untuk ${x}`, zh: (x: string) => `${x} 的账户菜单`, ta: (x: string) => `${x} கணக்கு மெனு` },
   'user.account': { en: 'Account', ms: 'Akaun', zh: '账户', ta: 'கணக்கு' },
-  'user.help': { en: 'Help', ms: 'Bantuan', zh: '帮助', ta: 'உதவி' },
+  'user.help': { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' },
   'user.tour': { en: 'Take the tour', ms: 'Ikuti lawatan', zh: '开始导览', ta: 'சுற்றுப்பார்வையைத் தொடங்கு' },
   'user.signout': { en: 'Sign out', ms: 'Log keluar', zh: '退出登录', ta: 'வெளியேறு' },
   'user.signedout': { en: 'You have been signed out.', ms: 'Anda telah log keluar.', zh: '您已退出登录。', ta: 'நீங்கள் வெளியேறிவிட்டீர்கள்.' },

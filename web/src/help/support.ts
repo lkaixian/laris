@@ -4,7 +4,7 @@ import { ARTICLES } from './articles.ts'
 import type { Article, Block } from './articles.ts'
 
 /*
-  The public Support centre (#/support, Support.tsx): the Help Center articles plus everything outside the web app: getting an account, the desktop app,
+  The public Support centre (#/support, Support.tsx): the web app guides plus everything outside the web app: getting an account, the desktop app,
   the Android app, LARIS Enterprise and fixing problems. Same rule as articles.ts: only what LARIS really does, no em dash characters.
   English, Malay and Chinese; in Tamil these articles show in English and the page says so.
 */

@@ -37,9 +37,9 @@ const nav = (r: string) => `nav[aria-label="Main"] a[href="#/${r}"]`
 const help: Step = {
   id: 'help',
   title: { en: 'Need help later?', ms: 'Perlukan bantuan nanti?', zh: '以后需要帮助？', ta: 'பிறகு உதவி வேண்டுமா?' },
-  body: { en: 'Need help later? Open Help in your account menu, or press the ? next to any menu item. Press Ctrl+K (Cmd+K on a Mac) any time to find anything.',
-    ms: 'Perlukan bantuan nanti? Buka Bantuan di menu akaun anda, atau tekan ? di sebelah mana-mana item menu. Tekan Ctrl+K (Cmd+K pada Mac) bila-bila masa untuk mencari apa sahaja.', zh: '以后需要帮助时，在账户菜单打开 Help，或点菜单项旁的 ?。随时按 Ctrl+K（Mac 为 Cmd+K）搜索任何内容。', ta: 'பிறகு உதவி வேண்டுமானால் கணக்கு மெனுவில் Help ஐத் திறக்கவும், அல்லது மெனு உருப்படியின் அருகிலுள்ள ? ஐ அழுத்தவும். எதையும் தேட எப்போது வேண்டுமானாலும் Ctrl+K (Mac இல் Cmd+K) அழுத்தவும்.' },
-  link: { href: '#/help', label: { en: 'Open Help', ms: 'Buka Bantuan', zh: '打开帮助', ta: 'உதவியைத் திற' } },
+  body: { en: 'Need help later? Open Support in your account menu, or press the ? next to any menu item. Press Ctrl+K (Cmd+K on a Mac) any time to find anything.',
+    ms: 'Perlukan bantuan nanti? Buka Sokongan di menu akaun anda, atau tekan ? di sebelah mana-mana item menu. Tekan Ctrl+K (Cmd+K pada Mac) bila-bila masa untuk mencari apa sahaja.', zh: '以后需要帮助时，在账户菜单打开“支持”，或点菜单项旁的 ?。随时按 Ctrl+K（Mac 为 Cmd+K）搜索任何内容。', ta: 'பிறகு உதவி வேண்டுமானால் கணக்கு மெனுவில் ஆதரவைத் திறக்கவும், அல்லது மெனு உருப்படியின் அருகிலுள்ள ? ஐ அழுத்தவும். எதையும் தேட எப்போது வேண்டுமானாலும் Ctrl+K (Mac இல் Cmd+K) அழுத்தவும்.' },
+  link: { href: '#/support', label: { en: 'Open Support', ms: 'Buka Sokongan', zh: '打开支持', ta: 'ஆதரவைத் திற' } },
 }
 
 const OWNER: Step[] = [

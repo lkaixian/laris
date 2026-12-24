@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // Whether the Tutorial help shows: the "Tutorial" button beside page titles (ui.tsx GuideButton) and the "?" beside main-menu items (Shell.tsx NavList,
-// both the step-by-step guides and the Help Center article links). On by default; a person who does not need them turns them off in Settings
+// both the step-by-step guides and the links to Support guides). On by default; a person who does not need them turns them off in Settings
 // and back on there. Stored on this device only. The guides and articles are not removed; only the buttons that open them are hidden.
 export const TUTORIAL_KEY = 'laris.tutorialButton'
 const subs = new Set<() => void>()

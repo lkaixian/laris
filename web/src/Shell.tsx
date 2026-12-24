@@ -184,7 +184,7 @@ function NavList({ groups, route, collapsed, idp, onNavigate }: { groups: Return
                       <span aria-hidden="true">?</span>
                     </button>
                   ) : (a => a && (
-                    <a href={`#/help/${a.id}`} aria-label={tx('nav.help', txOr(`nav.${i.key}`, i.label))} onClick={() => onNavigate?.(`#/help/${a.id}`)}
+                    <a href={`#/support/${a.id}`} aria-label={tx('nav.help', txOr(`nav.${i.key}`, i.label))} onClick={() => onNavigate?.(`#/support/${a.id}`)}
                       className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-sm font-bold text-muted opacity-0 hover:bg-tint hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                       <span aria-hidden="true">?</span>
                     </a>))(articleForNav(i.key)))}
@@ -241,7 +241,7 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
           <a className="sidelink" href="#/account"><Icon name="user" />{tx('user.account')}</a>
           <a className="sidelink" href="#/pricing"><Icon name="revenue" />{t({ en: 'Plans and pricing', ms: 'Pelan dan harga', zh: '套餐与价格' })}</a>
           <a className="sidelink" href="#/welcome"><Icon name="home" />{t({ en: 'Website', ms: 'Laman web', zh: '官网' })}</a>
-          <a className="sidelink" href="#/help"><Icon name="ask" />{tx('user.help')}</a>
+          <a className="sidelink" href="#/support"><Icon name="ask" />{tx('user.help')}</a>
           <a className="sidelink" href="#/report"><Icon name="warn" />{t({ en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' })}</a>
           <button type="button" className="sidelink w-full text-left" onClick={() => { setOpen(false); startTour() }}><Icon name="check" />{tx('user.tour')}</button>
           <LangSwitch />

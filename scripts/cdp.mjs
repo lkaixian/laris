@@ -28,6 +28,7 @@ export async function launch({ width = 1100, height = 800, port = 9333, scheme =
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] })
   const b = {
     errors,
+    send,
     async goto(url) { await send('Page.navigate', { url }); await sleep(700) },
     async eval(expr) { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'eval failed'); return r.result.value },
     async waitFor(expr, ms = 5000) { const t = Date.now(); while (Date.now() - t < ms) { if (await b.eval(expr)) return true; await sleep(100) } throw new Error('timeout waiting for: ' + expr) },

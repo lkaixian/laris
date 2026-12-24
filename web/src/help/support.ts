@@ -84,6 +84,16 @@ export const SUPPORT: Article[] = [
       p('All three give you 8 recovery codes when you switch them on. Save them somewhere other than your phone: each signs you in once if the phone or mailbox is gone, and they are shown only then. You can make new ones on the same page.', 'Ketiga-tiga cara memberikan 8 kod pemulihan apabila dihidupkan. Simpan di tempat lain selain telefon: setiap satu membolehkan anda log masuk sekali jika telefon atau e-mel hilang, dan hanya dipaparkan ketika itu. Anda boleh membuat kod baharu di halaman yang sama.', '三种方式在开启时都会给您 8 个恢复码。请存放在手机以外的地方：手机或邮箱丢失时，每个可登录一次，且只显示这一次。可在同一页面生成新的恢复码。'),
       note('Text messages (SMS) are not offered.', 'Mesej teks (SMS) tidak ditawarkan.', '不提供短信验证码。'),
     ], ['android-pair', 'lost-phone', 'account-and-password'], '2fa|two factor|two step|authenticator|otp|code|security|recovery code', '2fa|dua langkah|pengesah|kod|keselamatan', '两步|双重验证|验证器|代码|安全'),
+  art('passkeys', ['Sign in with a passkey', 'Log masuk dengan kunci laluan', '使用通行密钥登录'],
+    ['Your fingerprint, face or screen lock instead of a password.', 'Cap jari, wajah atau kunci skrin anda, bukan kata laluan.', '用指纹、面容或屏幕锁代替密码。'], [
+      steps(
+        ['Sign in with your password on the device you want to use, then open Account and find Passkeys.', 'Log masuk dengan kata laluan pada peranti yang ingin digunakan, kemudian buka Account dan cari Kunci laluan.', '在要使用的设备上用密码登录，然后打开"账户"，找到"通行密钥"。'],
+        ['Type your password, give the passkey a name and press Add a passkey. Your device asks for your fingerprint, face or screen lock.', 'Taip kata laluan, beri nama kepada kunci laluan dan tekan Tambah kunci laluan. Peranti meminta cap jari, wajah atau kunci skrin anda.', '输入密码，为通行密钥命名，然后点击"添加通行密钥"。设备会要求您验证指纹、面容或屏幕锁。'],
+        ['Next time press Sign in with a passkey. No password and no code.', 'Kali seterusnya tekan Log masuk dengan kunci laluan. Tanpa kata laluan dan tanpa kod.', '下次点击"使用通行密钥登录"即可，无需密码和验证码。']),
+      p('It works in the browser on Android, iPhone and computers. Phones and password managers often copy a passkey to your other devices. Where it is not copied, add one on each device.', 'Ia berfungsi dalam pelayar di Android, iPhone dan komputer. Telefon dan pengurus kata laluan sering menyalin kunci laluan ke peranti anda yang lain. Jika tidak disalin, tambah satu pada setiap peranti.', '可在安卓、iPhone 和电脑的浏览器中使用。手机和密码管理器通常会把通行密钥同步到您的其他设备；若没有同步，请在每台设备上各添加一个。'),
+      p('Keep your password too. The desktop app still signs in with it.', 'Simpan juga kata laluan anda. Aplikasi desktop masih menggunakannya untuk log masuk.', '请同时保留密码，桌面版仍用密码登录。'),
+      note('Lost a device? Remove its passkey under Account, Passkeys. If you change your password while two-step sign-in is off, all passkeys are removed and you add them again.', 'Peranti hilang? Buang kunci laluannya di Account, Kunci laluan. Jika anda menukar kata laluan ketika log masuk dua langkah dimatikan, semua kunci laluan dibuang dan anda perlu menambahnya semula.', '设备丢失？请在"账户 > 通行密钥"中移除它。如果在未开启两步登录时更改密码，所有通行密钥都会被移除，需要重新添加。'),
+    ], ['two-step-sign-in', 'lost-phone'], 'passkey|fingerprint|face id|windows hello|screen lock|passwordless|webauthn', 'kunci laluan|cap jari|wajah|tanpa kata laluan', '通行密钥|指纹|面容|无密码'),
   art('lost-phone', ['I lost my phone and cannot sign in', 'Telefon saya hilang dan saya tidak dapat log masuk', '手机丢失，无法登录'],
     ['Recovery codes first, then your owner, then us.', 'Kod pemulihan dahulu, kemudian pemilik, kemudian kami.', '先用恢复码，再找负责人，最后联系我们。'], [
       steps(
@@ -396,7 +406,7 @@ export const TOPICS: Topic[] = [
     'create-an-account first-things-to-set-up which-laris laris-on-a-phone invite-your-team language-and-look take-the-tour keyboard-shortcuts'),
   topic('sign-in', 'lock', { en: 'Signing in and security', ms: 'Log masuk dan keselamatan', zh: '登录与安全', ta: 'உள்நுழைவும் பாதுகாப்பும்' },
     { en: 'Passwords, two-step sign-in, a lost phone.', ms: 'Kata laluan, log masuk dua langkah, telefon hilang.', zh: '密码、两步登录、手机丢失。', ta: 'கடவுச்சொல், இரு படி உள்நுழைவு, தொலைந்த தொலைபேசி.' },
-    'sign-in-problems account-and-password two-step-sign-in lost-phone google-sign-in'),
+    'sign-in-problems account-and-password passkeys two-step-sign-in lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
     'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr invoices-and-myinvois online-shop'),

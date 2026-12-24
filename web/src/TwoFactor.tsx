@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { ApiError, MOCK, api } from './api'
 import { Async, msg, useFetch } from './ui'
+import { canPasskey, makePasskey, passkeyClosed } from './passkey'
+import type { PasskeyOptions } from './passkey'
+import { deviceLabel } from './Team'
 import { googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
@@ -154,6 +157,50 @@ export function GoogleLink() {
         <label className="grid gap-1 text-sm"><span>{t(G.pw)}</span><input className="input" type="password" required value={password} autoComplete="current-password" onChange={e => setPassword(e.target.value)} /></label>
         <button type="submit" className="btn" disabled={busy}>{t(d.linked ? G.unlink : G.link)}</button>
       </form>}
+    </section>)
+}
+
+const K = {
+  h: { en: 'Passkeys', ms: 'Kunci laluan', zh: '通行密钥', ta: 'பாஸ்கீகள்' },
+  hint: { en: 'Sign in with your fingerprint, face or screen lock instead of a password. It works only on the real LARIS address, so a copied site cannot use it. It counts as both steps of two-step sign-in.', ms: 'Log masuk dengan cap jari, wajah atau kunci skrin anda, bukan kata laluan. Ia hanya berfungsi di alamat LARIS yang sebenar, jadi laman tiruan tidak boleh menggunakannya. Ia dikira sebagai kedua-dua langkah log masuk dua langkah.', zh: '用指纹、面容或屏幕锁登录，无需密码。它只在真正的 LARIS 网址上有效，仿冒网站无法使用。它等同于完成两步验证的两个步骤。', ta: 'கடவுச்சொல்லுக்குப் பதிலாக உங்கள் கைரேகை, முகம் அல்லது திரைப் பூட்டு மூலம் உள்நுழையுங்கள். இது உண்மையான LARIS முகவரியில் மட்டுமே செயல்படும்; போலித் தளம் பயன்படுத்த முடியாது. இது இருபடி உள்நுழைவின் இரண்டு படிகளாகவும் கருதப்படும்.' },
+  no: { en: 'Not possible at this address: passkeys need LARIS to have its own web address with https.', ms: 'Tidak boleh di alamat ini: kunci laluan memerlukan LARIS mempunyai alamat web sendiri dengan https.', zh: '此地址无法使用：通行密钥要求 LARIS 有自己的 https 网址。', ta: 'இந்த முகவரியில் இயலாது: பாஸ்கீக்கு LARIS தனக்கான https இணைய முகவரியைக் கொண்டிருக்க வேண்டும்.' },
+  name: { en: 'Name for this passkey', ms: 'Nama kunci laluan ini', zh: '此通行密钥的名称', ta: 'இந்தப் பாஸ்கீயின் பெயர்' },
+  add: { en: 'Add a passkey', ms: 'Tambah kunci laluan', zh: '添加通行密钥', ta: 'பாஸ்கீயைச் சேர்' },
+  added: { en: 'Passkey added. You can use it the next time you sign in.', ms: 'Kunci laluan ditambah. Anda boleh menggunakannya pada log masuk seterusnya.', zh: '已添加通行密钥，下次登录即可使用。', ta: 'பாஸ்கீ சேர்க்கப்பட்டது. அடுத்த உள்நுழைவில் பயன்படுத்தலாம்.' },
+  have: { en: 'This device already has a passkey for your account.', ms: 'Peranti ini sudah ada kunci laluan untuk akaun anda.', zh: '此设备已有您账户的通行密钥。', ta: 'இந்தச் சாதனத்தில் உங்கள் கணக்கிற்கான பாஸ்கீ ஏற்கனவே உள்ளது.' },
+  fail: { en: 'This browser could not make a passkey. Check that the device has a screen lock, or try another browser.', ms: 'Pelayar ini tidak dapat membuat kunci laluan. Pastikan peranti mempunyai kunci skrin, atau cuba pelayar lain.', zh: '此浏览器无法创建通行密钥。请确认设备已设置屏幕锁，或换一个浏览器。', ta: 'இந்த உலாவியால் பாஸ்கீயை உருவாக்க முடியவில்லை. சாதனத்தில் திரைப் பூட்டு உள்ளதா எனப் பார்க்கவும், அல்லது வேறு உலாவியை முயலவும்.' },
+  used: { en: 'last used {0}', ms: 'kali terakhir digunakan {0}', zh: '上次使用 {0}', ta: 'கடைசியாகப் பயன்படுத்தியது {0}' }, never: { en: 'not used yet', ms: 'belum digunakan', zh: '尚未使用', ta: 'இன்னும் பயன்படுத்தவில்லை' },
+} satisfies Record<string, Text>
+type Passkey = { id: string; name: string; created_at: string; last_used_at: string | null }
+
+export function Passkeys() {
+  const [lang] = useLang()
+  const s = useFetch<{ available: boolean; rows: Passkey[] }>('/me/passkeys')
+  const toast = useToast()
+  const proof = useProof(toast)
+  const [name, setName] = useState(() => deviceLabel(navigator.userAgent))
+  const [busy, setBusy] = useState(false)
+  if (MOCK) return null
+  const make = async (o: PasskeyOptions) => {
+    setBusy(true)
+    try { await api('POST', '/me/passkeys', { name: name.trim(), ...await makePasskey(o) }); toast(t(K.added)); s.reload() }
+    catch (e) { if (!passkeyClosed(e)) toast.error(e instanceof ApiError ? msg(e) : t(e instanceof DOMException && e.name === 'InvalidStateError' ? K.have : K.fail)) }
+    finally { setBusy(false) }
+  }
+  return (
+    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="passkeys">
+      <h2 id="passkeys" className="text-base font-semibold">{t(K.h)}</h2>
+      <p className="text-sm text-muted">{t(K.hint)}</p>
+      <Async s={s} empty={false}>{s.data && <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void proof.run('/me/passkeys/options', (o: PasskeyOptions) => void make(o)) }}>
+        {s.data.rows.length > 0 && <ul className="grid gap-1 text-sm">{s.data.rows.map(x => (
+          <li key={x.id} className="flex items-center justify-between gap-2"><span className="[overflow-wrap:anywhere]">{x.name} <span className="text-muted">({x.last_used_at ? t(K.used).replace('{0}', new Date(x.last_used_at).toLocaleDateString(lang)) : t(K.never)})</span></span>
+            <button type="button" className="btn" disabled={!proof.ready} aria-label={`${t(S.remove)}: ${x.name}`} onClick={() => void proof.run(`/me/passkeys/${x.id}/remove`, () => s.reload())}>{t(S.remove)}</button></li>))}</ul>}
+        {canPasskey && s.data.available
+          ? <div className="flex flex-wrap items-end gap-2">{proof.fields}
+            <label className="grid gap-1 text-sm"><span>{t(K.name)}</span><input className="input" required maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>
+            <button type="submit" className="btn" disabled={busy}>{t(K.add)}</button></div>
+          : <><p className="text-sm">{t(K.no)}</p>{s.data.rows.length > 0 && <div className="flex flex-wrap items-end gap-2">{proof.fields}</div>}</>}
+      </form>}</Async>
     </section>)
 }
 

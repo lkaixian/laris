@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { login, loginGoogle, takeNotice, takePrefill, checkApproval, ApiError } from './api'
 import { googleConfig, googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
+import { canPasskey, loginPasskey, passkeyClosed } from './passkey'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
@@ -43,6 +44,7 @@ const S = {
   help: { en: 'Help with signing in', ms: 'Bantuan log masuk', zh: '登录帮助', ta: 'உள்நுழைவு உதவி' },
   forgot: { en: 'Forgot password?', ms: 'Lupa kata laluan?', zh: '忘记密码？', ta: 'கடவுச்சொல்லை மறந்துவிட்டீர்களா?' },
   google: { en: 'Sign in with Google', ms: 'Log masuk dengan Google', zh: '使用 Google 登录', ta: 'Google மூலம் உள்நுழைக' },
+  passkey: { en: 'Sign in with a passkey', ms: 'Log masuk dengan kunci laluan', zh: '使用通行密钥登录', ta: 'பாஸ்கீ மூலம் உள்நுழைக' },
   or: { en: 'or', ms: 'atau', zh: '或', ta: 'அல்லது' },
   googleNote: { en: 'Only works for an account you linked to Google under Account.', ms: 'Hanya berfungsi untuk akaun yang anda pautkan dengan Google di bawah Akaun.', zh: '仅适用于您在“账户”中已关联 Google 的账户。', ta: 'கணக்கு பக்கத்தில் Google உடன் இணைத்த கணக்குக்கு மட்டுமே வேலை செய்யும்.' },
   create: { en: 'Create a business account', ms: 'Cipta akaun perniagaan', zh: '创建企业账户', ta: 'வணிகக் கணக்கை உருவாக்கு' },
@@ -148,11 +150,19 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
     catch (e) { if (!(e instanceof GoogleCancelled)) setErr(e instanceof ApiError ? e.message : t(S.fail)) }
   }
 
+  const passkey = async () => {
+    if (busy || cooling) return
+    setBusy(true); setErr('')
+    try { await loginPasskey(); onDone() }
+    catch (e) { if (!passkeyClosed(e)) setErr(e instanceof ApiError ? e.message : t(S.fail)) }
+    finally { setBusy(false) }
+  }
+
   useEffect(() => {  // ask every two seconds whether the phone has answered
     if (!approval) return
     let stop = false
     const timer = setInterval(async () => {
-      try { if (await checkApproval(approval.challenge, approval.secret) === 'approved' && !stop) { stop = true; onDone() } }
+      try { if (await checkApproval(approval.challenge, approval.secret, gtok ? undefined : username.trim()) === 'approved' && !stop) { stop = true; onDone() } }
       catch (e) { if (!stop) { stop = true; setApproval(undefined); setPassword(''); setErr(e instanceof ApiError ? e.message : t(S.fail)) } }
     }, 2000)
     return () => { stop = true; clearInterval(timer) }
@@ -228,6 +238,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>
         <div className="grid gap-2">
           <p className="flex items-center gap-3 text-sm text-muted" aria-hidden="true"><span className="h-px flex-1 bg-soft" />{t(S.or)}<span className="h-px flex-1 bg-soft" /></p>
+          {canPasskey && <button type="button" className="btn" aria-disabled={busy || cooling || undefined} onClick={() => void passkey()}>{t(S.passkey)}</button>}
           <button type="button" className="btn" disabled={!gOn || busy || cooling} aria-describedby="google-note" onClick={() => void google()}>{t(S.google)}</button>
           <p id="google-note" className="text-xs text-muted">{t(gOn === false ? GOOGLE_OFF : S.googleNote)}</p>
         </div>

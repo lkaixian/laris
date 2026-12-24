@@ -16,7 +16,7 @@ const S: Record<string, Text> = {
 export function HelloBanner() {
   const [name, setName] = useState('')
   useEffect(() => {
-    const on = (e: Event) => setName(String((e as CustomEvent).detail ?? ''))
+    const on = (e: Event) => setName(document.getElementById('fr-h') ? '' : String((e as CustomEvent).detail ?? ''))
     addEventListener(HELLO_EVENT, on); return () => removeEventListener(HELLO_EVENT, on)
   }, [])
   useEffect(() => { if (!name) return; const id = setTimeout(() => setName(''), 20000); return () => clearTimeout(id) }, [name])

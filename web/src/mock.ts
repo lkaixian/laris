@@ -457,11 +457,11 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     perm('manage_contacts')
     down(body.text)
     const qty = Number((String(body.text).match(/\d+/) ?? [])[0])
-    if (!qty) throw new ApiError(422, 'no_items', 'could not find any items in the enquiry')
+    if (!qty) throw new ApiError(422, 'no_items', 'LARIS could not find an item and a quantity in that text. Add them, for example: 3 acrylic signs, 60 x 30 cm.')
     const n = Object.values(docs).filter(d => d.doc.direction === 'out').length + 1
     const id = `out-${n}`
     docs[id] = {
-      doc: D(id, 'out', `SAMPLE-QT-${String(n).padStart(4, '0')}`, cust, 'draft', qty * 60, null),
+      doc: D(id, 'out', `SAMPLE-QT-${String(n).padStart(4, '0')}`, body.customer || cust, 'draft', qty * 60, null),
       lines: [L(`o${n}l1`, 1, 'SAMPLE acrylic signboard 60x30', qty, 'pcs', 60, { item_key: 'signboard_60x30', attrs: { finishing: 'gloss' } })],
       messages: [],
     }

@@ -24,7 +24,7 @@ export interface Step {
   /** Permission the person must hold, else the step is dropped. */
   need?: string
   link?: { href: string; label: Text }
-  /** Step shows the "Simulate an enquiry" button (only built when no bot is connected). */
+  /** Step shows the "Type one in" button (only built when no bot is connected). */
   sim?: boolean
   /** Closing "Set up your customer bot now?" card (only built when no bot is connected). */
   bot?: boolean
@@ -62,8 +62,8 @@ const OWNER: Step[] = [
       ms: 'Jemput kakitangan melalui e-mel. Selepas mereka menyertai, tekan Link Telegram di sebelah nama mereka supaya mereka boleh menghantar gambar dan senarai harga dari telefon.', zh: '用邮箱邀请员工。他们加入后，点姓名旁的 Link Telegram，他们就能用手机发送照片和价目表。', ta: 'ஊழியர்களை மின்னஞ்சல் மூலம் அழைக்கவும். அவர்கள் சேர்ந்ததும் பெயருக்கு அருகிலுள்ள Link Telegram ஐ அழுத்தவும்; அவர்கள் தொலைபேசியிலிருந்து படங்களையும் விலைப் பட்டியல்களையும் அனுப்பலாம்.' } },
   { id: 'tryit', route: 'tracker', sel: '#Sent', sim: true,
     title: { en: 'Try it', ms: 'Cuba sekarang', zh: '试一试', ta: 'முயன்று பாருங்கள்' },
-    body: { en: 'Send "50 kg PLA, how much?" to your bot. LARIS reads it and drafts a quote in this Sent column. No bot yet? Simulate an enquiry instead.',
-      ms: 'Hantar "50 kg PLA, berapa harga?" kepada bot anda. LARIS membacanya dan menyediakan draf sebut harga dalam lajur Sent ini. Belum ada bot? Cuba simulasi pertanyaan.', zh: '向您的机器人发送“50 kg PLA，多少钱？”。LARIS 会读懂并在 Sent 栏生成报价草稿。还没有机器人？可以模拟一条询价。', ta: 'உங்கள் பாட்டுக்கு "50 kg PLA, how much?" என அனுப்புங்கள். LARIS அதைப் படித்து இந்த Sent நெடுவரிசையில் மேற்கோள் வரைவை உருவாக்கும். பாட் இன்னும் இல்லையா? ஒரு விசாரணையைப் பாவனை செய்யுங்கள்.' } },
+    body: { en: 'Send "50 kg PLA, how much?" to your bot. LARIS reads it and drafts a quote in this Sent column. No bot yet? Type one in instead.',
+      ms: 'Hantar "50 kg PLA, berapa harga?" kepada bot anda. LARIS membacanya dan menyediakan draf sebut harga dalam lajur Sent ini. Belum ada bot? Taip sahaja di sini.', zh: '向您的机器人发送“50 kg PLA，多少钱？”。LARIS 会读懂并在 Sent 栏生成报价草稿。还没有机器人？直接在这里输入即可。', ta: 'உங்கள் பாட்டுக்கு "50 kg PLA, how much?" என அனுப்புங்கள். LARIS அதைப் படித்து இந்த Sent நெடுவரிசையில் மேற்கோள் வரைவை உருவாக்கும். பாட் இன்னும் இல்லையா? இங்கேயே தட்டச்சு செய்யுங்கள்.' } },
   { id: 'draft', sel: '#Sent ~ ul a.row || #Sent', doRoute: 'doc',
     title: { en: 'Open the draft quote', ms: 'Buka draf sebut harga', zh: '打开报价草稿', ta: 'வரைவு மேற்கோளைத் திற' },
     body: { en: 'Open a draft to see its lines, the prices taken from your cost book and the margin check.',

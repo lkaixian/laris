@@ -573,7 +573,7 @@ class Enquiry(BaseModel, extra="forbid"):
 def simulate(body: Enquiry, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_perm(ctx, "manage_contacts")
     throttle(f"ai:{ctx.tenant_id}", 30, 600, "Too many requests in 10 minutes. Wait a while.")  # each one costs a model call
-    cust = pipeline.party(ctx.conn, ctx.tenant_id, "customer", body.customer or "Walk-in customer (simulated)")
+    cust = pipeline.party(ctx.conn, ctx.tenant_id, "customer", body.customer or "Walk-in customer")
     res = pipeline.handle_enquiry(ctx.conn, ctx.tenant_id, cust, body.channel, body.text, actor=ctx.user_id,
                                   ilmu_client=svc(request).ilmu)
     return reply(ctx, summary(ctx, get_doc(ctx, res["doc_id"])), 201)

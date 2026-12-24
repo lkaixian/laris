@@ -411,7 +411,7 @@ pub fn columns(rows: &[Value], cols: &str) -> Vec<String> {
 /// What a record is most often opened for. The first of these that is offered becomes the main button, the second stays beside it.
 const LEAD: &[&str] = &[
     "Approve quote", "Record customer accepted", "Send to customer", "Create job", "Mark parsed", "Mark reviewed", "Approve supplier quote", "Add prices to cost book",
-    "New enquiry", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
+    "New quote", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
 ];
 /// Takes something away: at the end of the list, in red.
 const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];

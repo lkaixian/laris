@@ -223,7 +223,7 @@ function Tour({ kind, i }: { kind: TourKind; i: number }) {
             <button type="button" className="btn" onClick={() => end('done')}>{t({ en: 'Maybe later', ms: 'Mungkin nanti', zh: '以后再说', ta: 'பிறகு பார்க்கலாம்' })}</button>
           </> : <>
             {step.link && <a className="btn" href={step.link.href} onClick={() => end('done')}>{t(step.link.label)}</a>}
-            {step.sim && <button type="button" className="btn" onClick={simulate}>{t({ en: 'Simulate an enquiry', ms: 'Simulasi pertanyaan', zh: '模拟一条询价', ta: 'ஒரு விசாரணையைப் பாவனை செய்' })}</button>}
+            {step.sim && <button type="button" className="btn" onClick={simulate}>{t({ en: 'Type one in', ms: 'Taip satu', zh: '手动输入一条', ta: 'ஒன்றைத் தட்டச்சு செய்' })}</button>}
             {(step.doRoute || step.doClick) && el && <button type="button" className="btn" onClick={doIt}>{t({ en: 'Do it for me', ms: 'Lakukan untuk saya', zh: '帮我操作', ta: 'எனக்காகச் செய்' })}</button>}
           </>}
         </div>

@@ -296,7 +296,7 @@ pub static SCREENS: &[Screen] = &[
             post(("Mark answered", "Tanda sudah dijawab"), "/api/inbox/{id}", "action:const~replied"),
             post(("Close", "Tutup"), "/api/inbox/{id}", "action:const~close").confirm(),
         ],
-        top: &[post(("Read a file or screenshot", "Baca fail atau tangkapan skrin"), "/api/enquiries/read", "file*:file").perm("manage_contacts"), post(("New enquiry", "Pertanyaan baharu"), "/api/enquiries/simulate", "channel*=whatsapp|telegram|web|upload~whatsapp text*:long customer").perm("manage_contacts")],
+        top: &[post(("Read a file or screenshot", "Baca fail atau tangkapan skrin"), "/api/enquiries/read", "file*:file").perm("manage_contacts"), post(("New quote", "Sebut harga baharu"), "/api/enquiries/simulate", "customer* text*:long channel:const~upload").perm("manage_contacts")],
         ..SCREEN
     },
     Screen {

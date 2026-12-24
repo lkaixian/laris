@@ -1435,7 +1435,7 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
 }
 
 /// What people start most often, as (screen, its button). The first one offered is the filled button.
-const STARTS: &[(&str, &str)] = &[("inbox", "New enquiry"), ("jobs", "New job"), ("customers", "Add customer")];
+const STARTS: &[(&str, &str)] = &[("inbox", "New quote"), ("jobs", "New job"), ("customers", "Add customer")];
 
 /// What can be waiting: (name, where its number is in the answer, the screen that lists it, late or not).
 const WAITING: &[(i18n::L, &str, &str, bool)] = &[

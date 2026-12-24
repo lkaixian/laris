@@ -420,7 +420,7 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
         out = _ilmu(ilmu.extract_json, text[:4000], _items_schema(tpl), client=ilmu_client, names=contact_names(conn, tenant_id))
     items = out.get("items")
     if not isinstance(items, list) or not items or not all(isinstance(i, dict) for i in items):
-        raise ApiError(422, "no_items", "could not find any items in the enquiry")
+        raise ApiError(422, "no_items", "LARIS could not find an item and a quantity in that text. Add them, for example: 3 acrylic signs, 60 x 30 cm.")
     if gaps := missing_info(tpl, items):
         sizes = [g["name"] for g in gaps if g["needs"] == "size"]
         details = [f'{g["name"]} ({", ".join(g["details"])})' for g in gaps if g["needs"] == "detail"]
@@ -441,7 +441,7 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
     except pricing.PriceInjection as e:
         raise ApiError(422, "price_injection", str(e))
     except pricing.MissingCost as e:
-        raise ApiError(422, "missing_cost", f"no current supplier cost for {e.args[0]}; add a supplier quote first")
+        raise ApiError(422, "missing_cost", f"There is no current supplier price for {str(e.args[0]).replace('_', ' ')}. Add a supplier quote that has it, then try again.")
     except (KeyError, ValueError, TypeError, ArithmeticError) as e:
         raise ApiError(422, "bad_items", f"could not price the enquiry: {e}")
     flagged = {v["line_no"] for v in pricing.margin_guard(quote, t["min_margin_pct"]) if v["line_no"]}

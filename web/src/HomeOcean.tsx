@@ -25,8 +25,8 @@ const X = {
   morning: { en: 'Good morning', ms: 'Selamat pagi', zh: '早上好', ta: 'காலை வணக்கம்' }, afternoon: { en: 'Good afternoon', ms: 'Selamat tengah hari', zh: '下午好', ta: 'மதிய வணக்கம்' },
   evening: { en: 'Good evening', ms: 'Selamat petang', zh: '晚上好', ta: 'மாலை வணக்கம்' }, night: { en: 'Good night', ms: 'Selamat malam', zh: '晚安', ta: 'இனிய இரவு' },
   need: { en: (n: number) => `${n} ${n === 1 ? 'thing needs' : 'things need'} your attention`, ms: (n: number) => `${n} perkara perlu perhatian anda`, zh: (n: number) => `${n} 件事需要您处理`, ta: (n: number) => `${n} விஷயங்களுக்கு உங்கள் கவனம் தேவை` },
-  clear: { en: 'Nothing needs your attention', ms: 'Tiada yang perlukan perhatian anda', zh: '没有需要处理的事项', ta: 'கவனம் தேவையான எதுவும் இல்லை' },
-  activity: { en: 'Activity log', ms: 'Log aktiviti', zh: '活动记录', ta: 'செயல்பாட்டுப் பதிவு' }, upload: { en: 'Upload quote', ms: 'Muat naik sebut harga', zh: '上传报价', ta: 'மேற்கோளைப் பதிவேற்று' },
+  clear: { en: 'Nothing urgent right now', ms: 'Tiada yang mendesak sekarang', zh: '目前没有紧急事项', ta: 'இப்போது அவசரம் எதுவும் இல்லை' },
+  upload: { en: 'Upload quote', ms: 'Muat naik sebut harga', zh: '上传报价', ta: 'மேற்கோளைப் பதிவேற்று' },
   quotesN: { en: 'quotes', ms: 'sebut harga', zh: '份报价', ta: 'மேற்கோள்கள்' },
   jobsDone: { en: 'jobs done', ms: 'kerja siap', zh: '工作完成', ta: 'முடிந்த வேலைகள்' }, ofAll: { en: 'of all jobs', ms: 'daripada semua kerja', zh: '占全部工作', ta: 'அனைத்து வேலைகளில்' },
   recentQuotes: { en: 'Recent quotes', ms: 'Sebut harga terkini', zh: '最近的报价', ta: 'சமீபத்திய மேற்கோள்கள்' }, recentNote: { en: 'The latest documents and what each is worth', ms: 'Dokumen terkini dan nilainya', zh: '最新单据及其金额', ta: 'சமீபத்திய ஆவணங்களும் அவற்றின் மதிப்பும்' },
@@ -104,6 +104,7 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
   const checks = [
     { n: d.needs_review, label: t(X.review), href: '#/tracker/review' }, { n: d.followups_pending ?? 0, label: t(X.follow), href: '#/followups' },
     { n: d.jobs_overdue ?? 0, label: t(X.overdue), href: '#/jobs?overdue' },
+    ...(d.customer_replies.length ? [{ n: d.customer_replies.length, label: t(X.replies), href: '#/tracker/open' }] : []),
     ...(d.readiness_open == null ? [] : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
   ]
   return (
@@ -111,8 +112,8 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
       <div className="oc-head">
         <div><h1>{t(hello())}{first ? `, ${first}` : ''}</h1><p>{today} · {need > 0 ? pick(X.need, need) : t(X.clear)}</p></div>
         <div className="flex flex-wrap gap-2">
-          <a href="#/activity" className="oc-pill oc-pill-soft"><Icon name="clock" className="size-4" />{t(X.activity)}</a>
-          {canUpload(me) || can('upload_documents') ? <a href="#/tracker/upload" className="oc-pill oc-pill-dark"><Icon name="plus" className="size-4" />{t(X.upload)}</a> : null}
+          {canUpload(me) || can('upload_documents') ? <a href="#/tracker/upload" className="oc-pill oc-pill-soft"><Icon name="upload" className="size-4" />{t(X.upload)}</a> : null}
+          {can('manage_contacts') && <a href="#/tracker/new" className="oc-pill oc-pill-dark"><Icon name="plus" className="size-4" />{t({ en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' })}</a>}
         </div>
       </div>
 
@@ -130,7 +131,7 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
           <div className="oc-card-top"><div><h2>{t(X.recentQuotes)}</h2><p className="oc-sub">{t(X.recentNote)}</p></div>
             <div className="oc-tools">
               <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>
-              <a href="#/tracker" className="oc-pill oc-pill-dark"><Icon name="plus" className="size-3.5" />{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
+              <a href="#/tracker" className="oc-pill oc-pill-soft">{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
             </div></div>
           {docs.length === 0 ? <p className="oc-empty">{t(X.noQuotes)}</p> : (
             <div className="oc-bars" role="group" aria-label={t(X.recentQuotes)}>

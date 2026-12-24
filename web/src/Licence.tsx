@@ -235,7 +235,7 @@ export function LicenceView({ owner }: { owner: boolean }) {
         </dl>
         {lic.read_only && <p className="mt-3 text-sm text-warn">{t({ en: 'Read-only mode is on: you can look but changes are blocked.', ms: 'Mod baca sahaja dihidupkan: anda boleh melihat tetapi perubahan disekat.', zh: '只读模式已开启：您可以查看，但无法修改。', ta: 'படிக்க மட்டும் பயன்முறை இயக்கத்தில் உள்ளது: பார்க்கலாம் ஆனால் மாற்றங்கள் தடுக்கப்படும்.' })}</p>}
       </section>
-      {owner && <BillingCard s={bill} onPaid={reload} />}
+      {owner && <BillingCard s={bill} due={lic.status === 'overdue' || lic.status === 'expired'} onPaid={reload} />}
       {owner ? (
         <section aria-labelledby="lic-a" className="card mt-4 max-w-xl" data-guide="lic-activate">
           {lic.offer || bill.data?.available ? <details><summary id="lic-a" className="cursor-pointer font-semibold">{t({ en: 'Have a key instead?', ms: 'Ada kunci sebaliknya?', zh: '改用密钥？', ta: 'அதற்குப் பதிலாக விசை உள்ளதா?' })}</summary><div className="mt-3"><KeyForm onDone={reload} /></div></details>

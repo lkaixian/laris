@@ -57,7 +57,7 @@ const pay = (url: string) => window.location.assign(url)
 
 // The Licence page and the halted screen: what is paid, what is due, and the one button that matters.
 export const useBilling = (owner: boolean) => useFetch<BillingData>(owner ? '/license/billing' : null)
-export function BillingCard({ s, onPaid, halted }: { s: ReturnType<typeof useBilling>; onPaid: () => void; halted?: boolean }) {
+export function BillingCard({ s, onPaid, halted, due }: { s: ReturnType<typeof useBilling>; onPaid: () => void; halted?: boolean; due?: boolean }) {
   useLang()
   const a = useAction()
   const toast = useToast()
@@ -74,8 +74,10 @@ export function BillingCard({ s, onPaid, halted }: { s: ReturnType<typeof useBil
   useEffect(() => { if (came === '1') void check() }, [])  // once, when the bank sends the owner back
   const d = s.data
   if (!d || (!d.available && !d.subscription)) return null
-  const past = !!d.subscription && Date.parse(d.subscription.paid_until) < Date.now() || halted
+  const past = due || halted  // the server's clock decides, not this browser's
   const sub = d.subscription, open = d.bills.find(b => b.status === 'open'), old = d.bills.filter(b => b.status === 'paid')
+  const payNow = !open && past && sub ? sub.next ?? sub : null  // due, but its bill is not made yet or was closed
+  const makeBill = () => a.run(async () => { const r = await api<{ url?: string }>('POST', '/license/checkout', { plan: payNow!.plan, period: payNow!.period, addons: payNow!.addons }); if (r.url) pay(r.url) })
   const set = (on: boolean) => a.run(async () => { await api('POST', '/license/renewal', { on }); setSure(false); s.reload(); onPaid(); toast(t(on ? { en: 'Your plan will renew.', ms: 'Pelan anda akan diperbaharui.', zh: '套餐将续期。', ta: 'உங்கள் திட்டம் புதுப்பிக்கப்படும்.' } : { en: 'Plan cancelled. No more bills.', ms: 'Pelan dibatalkan. Tiada lagi bil.', zh: '套餐已取消，不再出账单。', ta: 'திட்டம் ரத்து. இனி பில்கள் இல்லை.' })) })
   return (
     <section aria-labelledby="bill-h" className="card mt-4 max-w-xl" data-guide="lic-billing">
@@ -98,9 +100,10 @@ export function BillingCard({ s, onPaid, halted }: { s: ReturnType<typeof useBil
           </div>
           <p className="mt-2 text-xs text-muted">{t(S.how)}</p>
         </div>)}
-      <ActionError err={a.err} onRetry={() => void check()} label={t(S.again)} />
+      {d.available && payNow && <div className="mt-3"><button type="button" className="btn btn-primary" aria-disabled={a.busy || undefined} onClick={() => makeBill()}>{payText(sub!.next_sen)}</button><p className="mt-2 text-xs text-muted">{t(S.how)}</p></div>}
+      <ActionError err={a.err} onRetry={() => void (payNow ? makeBill() : check())} label={t(S.again)} />
       {d.available && <div className="mt-3 flex flex-wrap items-center gap-2">
-        <a className={`btn ${open || (sub && !halted) ? '' : 'btn-primary'}`} href="#/purchase">{t(sub ? S.change : { en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' })}</a>
+        <a className={`btn ${open || sub ? '' : 'btn-primary'}`} href="#/purchase">{t(sub ? S.change : { en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' })}</a>
         {sub && !halted && (!sub.renew ? <button type="button" className="btn btn-primary" onClick={() => set(true)}>{t(S.keep)}</button>
           : sure ? <><span className="text-sm">{t({ en: `No more bills. Everything works until ${day(sub.paid_until)}, then your records stay open to read.`, ms: `Tiada lagi bil. Semuanya berfungsi hingga ${day(sub.paid_until)}, kemudian rekod anda kekal boleh dibaca.`, zh: `不再出账单。${day(sub.paid_until)} 前一切照常，之后记录仍可查看。`, ta: `இனி பில்கள் இல்லை. ${day(sub.paid_until)} வரை அனைத்தும் இயங்கும், பிறகு உங்கள் பதிவுகளைப் படிக்கலாம்.` })}</span>
               <button type="button" className="btn btn-danger" onClick={() => set(false)}>{t(S.cancel)}</button><button type="button" className="btn" onClick={() => setSure(false)}>{t(S.back)}</button></>

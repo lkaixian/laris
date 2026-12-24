@@ -1,8 +1,16 @@
 # LARIS for Android (beta)
 
-Approves LARIS sign-ins from a paired phone. Android 11 or newer. This is the first part of the phone app: it does one job, approving sign-ins, and it is the second step of "Two-step sign-in" on the web and desktop apps.
+Signs in to LARIS cloud or a company's own server with the phone's fingerprint, shows what needs you today, and approves sign-ins on other devices. Android 11 or newer. Approving is the second step of "Two-step sign-in" on the web and desktop apps.
 
-## How it works
+## Signing in
+
+1. The app opens `#/connect?key=<SHA-256 of its public key>` on the chosen server in the phone's browser. The person signs in there with everything the website offers and presses **Connect this phone**.
+2. The page hands a one-time code to the app on the same phone (`my.laris.app://connected`, by package name). Only this phone's key can use it, for two minutes.
+3. From then on each sign-in is one request signed by the key behind the fingerprint. The session stays in memory; after five minutes away the app asks for the fingerprint again. No password or long-lived token is stored.
+
+A debug build may talk to a server on this computer: `flutter run --dart-define=LARIS_SERVER=http://localhost:5177` after `adb reverse tcp:5177 tcp:5177`.
+
+## Approving sign-ins, with a 9-digit code
 
 1. On the website (Account, Two-step sign-in, Approve sign-ins on your phone) choose **Pair a phone** and type the password. A 9-digit code shows for 10 minutes.
 2. In this app type the server address, the code and a name for the phone. The phone makes two keys in the Android Keystore and sends only their public halves, with a signature from each to prove it holds them.
@@ -23,7 +31,7 @@ When a sign-in waits for approval the server can push "A sign-in is waiting" to 
 - Without the Firebase setup above there is no push: keep the app open when signing in.
 - Only English and Malay.
 - Android only, no iPhone version.
-- Unpairing in the app does not remove the phone on the server: remove it on the website too, or switch phone approval off there.
+- Work itself (quotes, jobs, contacts) opens in the browser.
 
 ## Build
 

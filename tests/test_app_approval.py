@@ -300,7 +300,7 @@ def test_the_list_says_which_phone_it_is(env):
 def _connected(e, H, phone=None):
     phone = phone or Phone(e)
     der = phone.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-    r = e.c.post("/api/me/app/connect", json={"password": PW, "key": hashlib.sha256(der).hexdigest()}, headers=H)
+    r = e.c.post("/api/me/app/connect", json={"key": hashlib.sha256(der).hexdigest()}, headers=H)  # just signed in: no password again
     assert r.status_code == 200, r.text
     return phone, r.json()["code"]
 
@@ -313,7 +313,11 @@ def _signed(phone, what, ts=None, approval=True):
 def test_a_connected_phone_signs_in_with_its_fingerprint_key(env):
     H = _ready(env)
     key = "a" * 64
-    assert env.c.post("/api/me/app/connect", json={"password": "wrong password", "key": key}, headers=H).status_code == 403
+    ask = lambda **b: env.c.post("/api/me/app/connect", json={"key": key, **b}, headers=H)
+    env.sql("update sessions set created_at = now() - interval '6 minutes'")
+    assert ask().json()["error"]["code"] == "password_needed" and ask(password="wrong password").status_code == 403
+    assert ask(password=PW).status_code == 200
+    env.sql("update sessions set created_at = now()")
     phone, code = _connected(env, H)
     assert Phone(env).pair(code).status_code == 404  # caught by another app: useless without this phone's key
     assert phone.pair(code).status_code == 200

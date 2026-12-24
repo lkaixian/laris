@@ -2,11 +2,14 @@ package my.laris.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
 import android.provider.Settings
 import android.security.keystore.KeyProperties
+import android.security.keystore.UserNotAuthenticatedException
 import android.util.Base64
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -17,6 +20,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
@@ -29,25 +33,49 @@ import java.security.spec.ECGenParameterSpec
 class MainActivity : FlutterFragmentActivity() {
     private val list = "laris_list_key"
     private val approval = "laris_approval_key"
+    private var channel: MethodChannel? = null
+    private var code: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) take(intent)
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)  // no other app may draw over an approval
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)  // no business figures in the list of recent apps
         // the channel the server's push names: loud enough to show over other apps, because a sign-in only waits two minutes
         val channel = NotificationChannel("signins", "Sign-in requests", NotificationManager.IMPORTANCE_HIGH)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (take(intent)) channel?.invokeMethod("link", null)
+    }
+
+    /** The website's Connect page came back: my.laris.app://connected?code=... */
+    private fun take(i: Intent): Boolean {
+        val u = i.data?.takeIf { it.scheme == "my.laris.app" && it.host == "connected" } ?: return false
+        code = u.getQueryParameter("code")?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }
+        return code != null
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "laris/keys").setMethodCallHandler { call, result ->
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "laris/keys")
+        channel!!.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "publicKeys" -> result.success(mapOf("list" to publicKey(list, false), "approval" to publicKey(approval, true)))
+                    "publicKeys" -> result.success(mapOf("list" to publicKey(list, false), "approval" to publicKey(approval, true),
+                        "thumb" to MessageDigest.getInstance("SHA-256").digest(store().getCertificate(list).publicKey.encoded).joinToString("") { "%02x".format(it) }))
+                    "open" -> { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url")!!)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); result.success(null) }
+                    "takeLink" -> { result.success(code); code = null }
                     "sign" -> {
                         val message = call.argument<String>("message") ?: return@setMethodCallHandler result.error("args", "no message", null)
                         if (call.argument<Boolean>("approval") != true) {
                             result.success(sign(list, message, false))
                         } else {
+                            if (call.argument<Boolean>("recent") == true) {
+                                try { return@setMethodCallHandler result.success(sign(approval, message, true)) } catch (e: UserNotAuthenticatedException) { /* ask */ }
+                            }
                             confirm(call.argument<String>("title") ?: "LARIS", call.argument<String>("subtitle") ?: "") { ok, failed ->
                                 if (!ok) result.error(failed, null, null)
                                 else try { result.success(sign(approval, message, true)) } catch (e: Exception) { result.error("key", e.javaClass.simpleName, null) }

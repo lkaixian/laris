@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { ApiError, api } from './api'
 import { deviceLabel } from './Team'
 import { useProof } from './TwoFactor'
 import { useToast } from './Toast'
-import { PageHeader } from './ui'
+import { PageHeader, msg } from './ui'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -22,8 +23,10 @@ const S = {
 
 export function Connect({ name, org }: { name: string; org: string }) {
   useLang()
-  const proof = useProof(useToast())
+  const toast = useToast()
+  const proof = useProof(toast)
   const [link, setLink] = useState('')
+  const [older, setOlder] = useState(false)  // signed in more than five minutes ago: the password is asked for
   const key = /[?&]key=([0-9a-f]{64})(&|$)/.exec(location.hash)?.[1]
   if (!key || !/Android/.test(navigator.userAgent)) return (
     <section className="card grid max-w-xl gap-3"><PageHeader title={t(S.h)} /><p>{t(S.start)}</p><p><a className="btn" href="/download/android">{t(S.get)}</a></p></section>)
@@ -35,12 +38,15 @@ export function Connect({ name, org }: { name: string; org: string }) {
       <p>{t(S.what).replace('{0}', name).replace('{1}', org)}</p>
       <p className="text-sm text-muted">{deviceLabel(navigator.userAgent)} · {location.host}</p>
       <p className="font-semibold">{t(S.only)}</p>
-      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void proof.run('/me/app/connect', (r: { code: string }) => {
+      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); const done = (r: { code: string }) => {
         const to = `intent://connected?code=${r.code}#Intent;scheme=my.laris.app;package=my.laris.app;end`
         setLink(to); location.href = to
-      }, { key }) }}>
-        {proof.fields}
-        <button type="submit" className="btn btn-primary" disabled={!proof.ready}>{t(S.go)}</button>
+      }
+        if (older) void proof.run('/me/app/connect', done, { key })
+        else api<{ code: string }>('POST', '/me/app/connect', { key }).then(done, er => { if (er instanceof ApiError && er.code === 'password_needed') setOlder(true); else toast.error(msg(er)) })
+      }}>
+        {older && proof.fields}
+        <button type="submit" className="btn btn-primary" disabled={older && !proof.ready}>{t(S.go)}</button>
       </form>
     </section>)
 }

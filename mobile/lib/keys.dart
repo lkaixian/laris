@@ -5,22 +5,31 @@ import 'package:flutter/services.dart';
 class PhoneKeys {
   static const _ch = MethodChannel('laris/keys');
 
-  static Future<({String list, String approval})> publicKeys() async {
+  /// `thumb` is the SHA-256 of the list key, which the website ties its one-time code to.
+  static Future<({String list, String approval, String thumb})> publicKeys() async {
     final m = await _ch.invokeMapMethod<String, String>('publicKeys');
-    return (list: m!['list']!, approval: m['approval']!);
+    return (list: m!['list']!, approval: m['approval']!, thumb: m['thumb']!);
   }
 
   static Future<String> signList(String message) async => (await _ch.invokeMethod<String>('sign', {'message': message, 'approval': false}))!;
 
   /// Shows the fingerprint or screen lock prompt, then signs. Throws a PlatformException with code `cancelled` if the person backs out.
-  static Future<String> signApproval(String message, {required String title, required String subtitle}) async =>
-      (await _ch.invokeMethod<String>('sign', {'message': message, 'approval': true, 'title': title, 'subtitle': subtitle}))!;
+  /// `recent`: no second prompt within the 20 seconds the last one is good for. Never used to approve a sign-in.
+  static Future<String> signApproval(String message, {required String title, required String subtitle, bool recent = false}) async =>
+      (await _ch.invokeMethod<String>('sign', {'message': message, 'approval': true, 'title': title, 'subtitle': subtitle, 'recent': recent}))!;
 
   /// The name the person gave this phone in Android's settings, and what it is ("Samsung SM-S911B, Android 16").
   static Future<({String name, String model})> phone() async {
     final m = await _ch.invokeMapMethod<String, String>('phone');
     return (name: m!['name']!, model: m['model']!);
   }
+
+  /// Opens a page in the phone's browser.
+  static Future<void> open(String url) => _ch.invokeMethod('open', {'url': url});
+
+  /// The one-time code the website's Connect page handed over, once. `onLink` runs when one arrives while the app is open.
+  static Future<String?> takeLink() => _ch.invokeMethod<String>('takeLink');
+  static void onLink(void Function() f) => _ch.setMethodCallHandler((c) async { if (c.method == 'link') f(); });
 
   static Future<void> reset() => _ch.invokeMethod('reset');
 }

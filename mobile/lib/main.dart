@@ -8,12 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'board.dart';
 import 'keys.dart';
+import 'start.dart';
 
 /// English or Malay, by the phone's language.
 String tr(String en, String ms) => ui.PlatformDispatcher.instance.locale.languageCode == 'ms' ? ms : en;
 
-const defaultServer = 'https://laris.larmkx.com';
+const defaultServer = String.fromEnvironment('LARIS_SERVER', defaultValue: 'https://laris.larmkx.com');
 /// True when this build has the Firebase project's google-services.json.
 bool pushReady = false;
 String phoneName = '';
@@ -41,7 +43,14 @@ class LarisApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme(Brightness b) => ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: green, brightness: b), useMaterial3: true);
+    // The desktop app's colours (desktop/src/theme.rs), so the same business looks the same on both.
+    ThemeData theme(Brightness b) {
+      final s = ColorScheme.fromSeed(seedColor: green, brightness: b);
+      final c = b == Brightness.light
+          ? s.copyWith(primary: const Color(0xFF0B6B4A), surface: const Color(0xFFF5F6F8), onSurface: const Color(0xFF101114), surfaceContainerLow: Colors.white)
+          : s.copyWith(primary: const Color(0xFF4FC793), onPrimary: const Color(0xFF08130E), surface: const Color(0xFF18191A), onSurface: const Color(0xFFE4E6EB), surfaceContainerLow: const Color(0xFF242526));
+      return ThemeData(colorScheme: c, useMaterial3: true, cardTheme: const CardThemeData(margin: EdgeInsets.only(bottom: 14)));
+    }
     return MaterialApp(
       title: 'LARIS',
       theme: theme(Brightness.light),
@@ -59,41 +68,83 @@ class Root extends StatefulWidget {
 }
 
 class _RootState extends State<Root> {
-  String? get _server => widget.prefs.getString('server');
-  String? get _device => widget.prefs.getString('device');
+  SharedPreferences get _p => widget.prefs;
+  String _message = '';
+  bool _joining = false;
 
-  Future<void> _paired(String server, String device) async {
-    await widget.prefs.setString('server', server);
-    await widget.prefs.setString('device', device);
-    setState(() {});
+  @override
+  void initState() {
+    super.initState();
+    PhoneKeys.onLink(_link);
+    _link();
+  }
+
+  /// The website's Connect page came back with a one-time code: only good for this phone's key, and only when this app asked.
+  Future<void> _link() async {
+    String? code;
+    try { code = await PhoneKeys.takeLink(); } on MissingPluginException catch (_) {}
+    final server = _p.getString('pending');
+    if (code == null || server == null || _joining || !mounted) return;
+    setState(() { _joining = true; _message = ''; });
+    final (title, sub) = (tr('Connect this phone', 'Sambungkan telefon ini'), tr('Confirm it is you', 'Sahkan ini anda'));
+    final (oldServer, oldDevice) = (_p.getString('server'), _p.getString('device'));
+    try {
+      final id = await Api(server).pair(code, phoneName.isEmpty ? 'Phone' : phoneName, title: title, subtitle: sub);
+      if (oldServer == server && oldDevice != null) {
+        try {
+          await Api(server, oldDevice).leave(title: title, subtitle: sub); // was paired to approve only: this replaces it
+        } on ApiError catch (e) {
+          if (e.code == 'last_phone') { // the older pairing guards another person's account: keep that one
+            await Api(server, id).leave(title: title, subtitle: sub);
+            rethrow;
+          }
+        }
+      }
+      await _p.remove('pending');
+      await _paired(server, id, signsIn: true);
+    } on PlatformException catch (e) {
+      _message = e.code == 'cancelled' ? tr('That was cancelled. Sign in again.', 'Dibatalkan. Log masuk semula.') : needsLock();
+    } on ApiError catch (e) {
+      _message = e.message;
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
+  Future<void> _paired(String server, String device, {bool signsIn = false}) async {
+    await _p.setString('server', server);
+    await _p.setString('device', device);
+    await _p.setBool('signs_in', signsIn);
+    if (mounted) setState(() => _message = '');
   }
 
   Future<void> _unpair() async {
     await PhoneKeys.reset();
-    await widget.prefs.remove('server');
-    await widget.prefs.remove('device');
-    setState(() {});
+    for (final k in ['server', 'device', 'signs_in', 'pending']) { await _p.remove(k); }
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final (s, d) = (_server, _device);
-    if (s == null || d == null) return PairPage(onPaired: _paired);
-    return WaitingPage(api: Api(s, d), onUnpair: _unpair);
+    if (_joining) return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 16), Text(tr('Connecting this phone...', 'Menyambungkan telefon ini...'))])));
+    final (s, d) = (_p.getString('server'), _p.getString('device'));
+    if (s == null || d == null) return StartPage(prefs: _p, onPaired: _paired, message: _message);
+    return WaitingPage(key: ValueKey(d), api: Api(s, d), signsIn: _p.getBool('signs_in') ?? false, message: _message, onConnect: () => startConnect(_p, s), onUnpair: _unpair);
   }
 }
 
 // ------------------------------------------------------------------ pairing
 
 class PairPage extends StatefulWidget {
-  const PairPage({super.key, required this.onPaired});
+  const PairPage({super.key, required this.onPaired, this.server = defaultServer});
+  final String server;
   final Future<void> Function(String server, String device) onPaired;
   @override
   State<PairPage> createState() => _PairPageState();
 }
 
 class _PairPageState extends State<PairPage> {
-  final _server = TextEditingController(text: defaultServer);
+  late final _server = TextEditingController(text: widget.server);
   final _code = TextEditingController();
   final _name = TextEditingController(text: phoneName.isEmpty ? tr('My phone', 'Telefon saya') : phoneName);
   String _error = '';
@@ -109,8 +160,9 @@ class _PairPageState extends State<PairPage> {
       final id = await Api(server).pair(code, _name.text.trim().isEmpty ? 'Phone' : _name.text.trim(),
           title: tr('Pair this phone', 'Pasangkan telefon ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
       await widget.onPaired(server, id);
+      if (mounted) Navigator.of(context).pop();
     } on PlatformException catch (e) {
-      setState(() => _error = e.code == 'cancelled' ? tr('Pairing was cancelled.', 'Pemasangan dibatalkan.') : tr('This phone needs a screen lock (PIN, pattern or fingerprint) before it can be paired.', 'Telefon ini perlu kunci skrin (PIN, corak atau cap jari) sebelum boleh dipasangkan.'));
+      setState(() => _error = e.code == 'cancelled' ? tr('Pairing was cancelled.', 'Pemasangan dibatalkan.') : needsLock());
     } on ApiError catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -122,13 +174,13 @@ class _PairPageState extends State<PairPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('LARIS')),
+      appBar: AppBar(title: Text(tr('Pairing code', 'Kod pemasangan'))),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(20), children: [
           Text(tr('Pair this phone', 'Pasangkan telefon ini'), style: t.textTheme.headlineSmall),
           const SizedBox(height: 8),
-          Text(tr('On the LARIS website open Account, Two-step sign-in, Approve sign-ins on your phone, and choose Pair a phone. Type the code it shows here.',
-              'Di laman web LARIS buka Akaun, Log masuk dua langkah, Luluskan log masuk pada telefon anda, dan pilih Pasangkan telefon. Taip kod yang dipaparkan di sini.')),
+          Text(tr('A paired phone approves sign-ins. To also sign in here, go back and use Sign in. On the LARIS website open Account, Two-step sign-in, Approve sign-ins on your phone, and choose Pair a phone. Type the code it shows here.',
+              'Telefon berpasangan meluluskan log masuk. Untuk log masuk di sini juga, kembali dan guna Log masuk. Di laman web LARIS buka Akaun, Log masuk dua langkah, Luluskan log masuk pada telefon anda, dan pilih Pasangkan telefon. Taip kod yang dipaparkan di sini.')),
           const SizedBox(height: 20),
           TextField(controller: _server, keyboardType: TextInputType.url, autocorrect: false, decoration: InputDecoration(labelText: tr('Server', 'Pelayan'), border: const OutlineInputBorder())),
           const SizedBox(height: 14),
@@ -155,8 +207,11 @@ class _PairPageState extends State<PairPage> {
 // ------------------------------------------------------------------ waiting sign-ins
 
 class WaitingPage extends StatefulWidget {
-  const WaitingPage({super.key, required this.api, required this.onUnpair});
+  const WaitingPage({super.key, required this.api, required this.onUnpair, required this.onConnect, this.signsIn = false, this.message = ''});
   final Api api;
+  final bool signsIn;
+  final String message;
+  final Future<String?> Function() onConnect;
   final Future<void> Function() onUnpair;
   @override
   State<WaitingPage> createState() => _WaitingPageState();
@@ -167,6 +222,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   String _problem = '';
   bool _down = false; // the server is not answering (no network, proxy 502/504, or LARIS's own 503)
   bool _loaded = false, _busy = false, _looking = false;
+  String _business = 'LARIS';
   Timer? _timer;
 
   @override
@@ -174,7 +230,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _start();
-    _push();
+    if (!widget.signsIn) _push();
   }
 
   StreamSubscription<RemoteMessage>? _onPush;
@@ -182,8 +238,9 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   StreamSubscription<String>? _onToken;
 
   /// Asks to show notifications, tells the server this phone's push address, and looks at once when a push arrives while the app is open.
+  /// With a business to unlock, only after that: Android's question about notifications would close the fingerprint prompt.
   Future<void> _push() async {
-    if (!pushReady) return;
+    if (!pushReady || _onPush != null) return;
     try {
       final m = FirebaseMessaging.instance;
       await m.requestPermission();
@@ -277,49 +334,63 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(tr('Unpair this phone?', 'Nyahpasang telefon ini?')),
-        content: Text(tr('Sign-ins will no longer be approved here. Remove it on the website too, or switch phone approval off there, or you could be locked out.',
-            'Log masuk tidak lagi diluluskan di sini. Buangnya di laman web juga, atau matikan kelulusan telefon di sana, kalau tidak anda mungkin tidak dapat masuk.')),
+        title: Text(tr('Take this phone off your account?', 'Keluarkan telefon ini daripada akaun anda?')),
+        content: Text(tr('It is signed out and can no longer approve sign-ins. You can connect it again any time.', 'Ia dilog keluar dan tidak lagi boleh meluluskan log masuk. Anda boleh menyambungnya semula bila-bila masa.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel', 'Batal'))),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Unpair', 'Nyahpasang'))),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Remove', 'Keluarkan'))),
         ],
       ),
     );
-    if (yes == true) await widget.onUnpair();
+    if (yes != true || !mounted) return;
+    final m = ScaffoldMessenger.of(context);
+    try {
+      await widget.api.leave(title: tr('Remove this phone', 'Keluarkan telefon ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
+      await widget.onUnpair();
+    } on PlatformException catch (e) {
+      if (e.code != 'cancelled') await widget.onUnpair(); // its keys are gone: nothing left here to sign with
+    } on ApiError catch (e) {
+      if (e.code == 'bad_device') return widget.onUnpair();
+      m.showSnackBar(SnackBar(content: Text(e.status == 404 && e.code != 'last_phone' ? tr('This server is older. Remove the phone on the website, under Account.', 'Pelayan ini lebih lama. Keluarkan telefon di laman web, di bawah Akaun.') : e.message)));
+    }
+  }
+
+  Future<void> _connect() async {
+    final m = ScaffoldMessenger.of(context);
+    final e = await widget.onConnect();
+    if (e != null) m.showSnackBar(SnackBar(content: Text(e)));
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
+    final gone = tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.');
     return Scaffold(
-      appBar: AppBar(title: const Text('LARIS'), actions: [
-        PopupMenuButton<String>(onSelected: (_) => _confirmUnpair(), itemBuilder: (_) => [PopupMenuItem(value: 'unpair', child: Text(tr('Unpair this phone', 'Nyahpasang telefon ini')))]),
-      ]),
+      appBar: AppBar(
+        leading: Padding(padding: const EdgeInsets.all(12), child: Image.asset('assets/laris-mark.png', excludeFromSemantics: true)),
+        title: Text(_business, overflow: TextOverflow.ellipsis),
+        actions: [PopupMenuButton<String>(onSelected: (_) => _confirmUnpair(), itemBuilder: (_) => [PopupMenuItem(value: 'unpair', child: Text(tr('Remove this phone', 'Keluarkan telefon ini')))])],
+      ),
       body: SafeArea(
-        child: Column(children: [
-          if (_problem.isNotEmpty && !(_down && _list.isEmpty)) MaterialBanner(content: Text(_problem), actions: const [SizedBox.shrink()], backgroundColor: t.colorScheme.errorContainer),
-          Expanded(
-            child: !_loaded
-                ? const Center(child: CircularProgressIndicator())
-                : _down && _list.isEmpty
-                    ? _DownView(unavailable: _problem != tr('Cannot reach the server. Check your connection.', 'Tidak dapat sambung ke pelayan. Semak sambungan anda.'), onRetry: _look)
-                    : _list.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(28),
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.verified_user_outlined, size: 56, color: t.colorScheme.primary),
-                            const SizedBox(height: 14),
-                            Text(tr('No sign-in is waiting', 'Tiada log masuk menunggu'), style: t.textTheme.titleLarge),
-                            const SizedBox(height: 6),
-                            Text(tr('When you sign in to LARIS on a computer, the request appears here. Keep this app open.', 'Apabila anda log masuk ke LARIS pada komputer, permintaan akan muncul di sini. Biarkan aplikasi ini terbuka.'), textAlign: TextAlign.center),
-                          ]),
-                        ),
-                      )
-                    : ListView(padding: const EdgeInsets.all(16), children: [for (final c in _list) SignInCard(key: ValueKey(c.id), c: c, busy: _busy, onAnswer: (n, yes) => _answer(c, n, yes))]),
-          ),
-        ]),
+        child: _down && _list.isEmpty && _loaded
+            ? _DownView(unavailable: _problem != gone, onRetry: _look)
+            : ListView(padding: const EdgeInsets.all(16), children: [
+                if (widget.message.isNotEmpty || _problem.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: Semantics(liveRegion: true, child: Text(_problem.isNotEmpty ? _problem : widget.message, style: TextStyle(color: t.colorScheme.error)))),
+                for (final c in _list) SignInCard(key: ValueKey(c.id), c: c, busy: _busy, onAnswer: (n, yes) => _answer(c, n, yes)),
+                if (widget.signsIn) Board(api: widget.api, onBusiness: (n) { setState(() => _business = n); _push(); })
+                else Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(tr('See your business here too', 'Lihat perniagaan anda di sini juga'), style: t.textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(tr('This phone only approves sign-ins now. Sign in to see what needs you today.', 'Telefon ini hanya meluluskan log masuk sekarang. Log masuk untuk melihat apa yang perlukan anda hari ini.')),
+                  const SizedBox(height: 12),
+                  FilledButton(onPressed: _connect, child: Text(tr('Sign in', 'Log masuk'))),
+                ]))),
+                if (_list.isEmpty) ListTile(
+                  leading: _loaded ? Icon(Icons.verified_user_outlined, color: t.colorScheme.primary) : const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+                  title: Text(_loaded ? tr('No sign-in is waiting', 'Tiada log masuk menunggu') : tr('Looking for sign-ins', 'Mencari log masuk')),
+                  subtitle: Text(tr('When you sign in to LARIS on a computer, the request appears here. Keep this app open.', 'Apabila anda log masuk ke LARIS pada komputer, permintaan akan muncul di sini. Biarkan aplikasi ini terbuka.')),
+                ),
+              ]),
       ),
     );
   }

@@ -119,14 +119,22 @@ def pair_code(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, {"code": code, "minutes": PAIR_MINUTES})
 
 
-class Connect(Proof):
+class Connect(BaseModel, extra="forbid"):
+    password: str | None = Field(None, max_length=200)
+    code: str | None = Field(None, max_length=20)
     key: str = Field(pattern=r"^[0-9a-f]{64}$")  # SHA-256 of the phone's public key, from the address the app opened
 
 
 @r.post("/me/app/connect")
 def connect(body: Connect, request: Request, ctx: Ctx = Depends(write_ctx)):
     """The website's Connect this phone button. The answer goes to the app on the same phone, through its own address."""
-    prove(ctx, body, request)
+    from .auth_routes import _bearer_hash
+    # the app sent them here to sign in: having done that in this browser in the last minutes is the proof; an older session needs the password
+    if not ctx.conn.execute("select 1 from sessions where token_sha256=%s and user_id=%s and device_id is null and created_at > now() - interval '5 minutes'",
+                            (_bearer_hash(request), ctx.user_id)).fetchone():
+        if not body.password:
+            raise ApiError(403, "password_needed", "Type your password to connect this phone.")
+        prove(ctx, Proof(password=body.password, code=body.code), request)
     throttle(f"app-pair:{ctx.user_id}", 5, 900, "Too many codes asked for. Wait a few minutes and try again.")
     code = secrets.token_urlsafe(32)
     ctx.conn.execute("update app_pairings set used_at=now() where user_id=%s and used_at is null", (ctx.user_id,))

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laris_approve/api.dart';
+import 'package:laris_approve/board.dart';
 import 'package:laris_approve/main.dart';
 
 void main() {
@@ -35,5 +36,11 @@ void main() {
     expect(ApiError('db_unavailable', 'x', 503).serviceUnavailable, isTrue);
     expect(ApiError('bad_device', 'x', 401).serviceDown, isFalse);
     expect(ApiError('invalid_request', 'x', 422).serviceUnavailable, isFalse);
+  });
+
+  test('needs you: the same three at most, in the website\'s order', () {
+    final l = needsYou({'needs_review': 2, 'customer_replies': [1, 2, 3], 'followups_pending': null, 'jobs_overdue': 4, 'readiness_open': 9});
+    expect(l.map((i) => (i.n, i.page)), [(2, 'tracker/review'), (3, 'tracker'), (4, 'jobs?overdue')]);
+    expect(needsYou({'needs_review': 0, 'customer_replies': []}), isEmpty);
   });
 }

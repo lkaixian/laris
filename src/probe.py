@@ -68,6 +68,18 @@ def _mailtrap(c):
     return {**r, "state": "warn"} if r["state"] == "ok" and inbox else r  # a test inbox works but delivers to nobody
 
 
+def last(tenant_id) -> tuple[dict, str | None]:
+    """The results of the last check, however old: the page shows them with their time. Forgotten when the server restarts."""
+    hit = _CACHE.get(tenant_id)
+    return (hit[1], hit[2]) if hit else ({}, None)
+
+
+def forget(tenant_id, key: str) -> None:
+    """A setting behind this service changed, so its old result no longer says anything."""
+    if hit := _CACHE.get(tenant_id):
+        hit[1].pop(key, None)
+
+
 def run(ctx, base: list[dict], force: bool = False) -> tuple[dict, str]:
     """base = the services list from health.services(); -> ({key: {state, why?, ms?}}, ISO time checked). Only services whose
     base state is set or warn (configured) are called."""

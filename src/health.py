@@ -174,8 +174,8 @@ def _svc(key, state):
 
 
 def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], str | None]:
-    """Every part LARIS depends on, one row each: ok = checked just now and working; set = configured but not tested live (we never call
-    Telegram, ILMU and the rest from here); warn = working with a problem; down = broken; off = not set up or switched off."""
+    """Every part LARIS depends on, one row each: ok = working when last checked; set = configured but never tested (we call
+    Telegram, ILMU and the rest only when asked to); warn = working with a problem; down = broken; off = not set up or switched off."""
     from .api.assistant import rag_on  # lazy: the api package imports this module
     out = []
 
@@ -227,10 +227,11 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
 
     add("backups", backups_state)
     add("whatsapp", lambda: "set" if _set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID") else "off")
-    if not live:
-        return out, None
-    found, at = probe.run(ctx, out, force)  # the only place this readout calls out to the network
-    return [{**v, **found.get(v["key"], {})} for v in out], at
+    found, at = probe.run(ctx, out, force) if live else probe.last(ctx.tenant_id)  # run is the only place this readout calls out to the network
+    def shown(v):  # a remembered result never hides that the service was switched off or has a problem in its settings
+        f = found.get(v["key"], {})
+        return v if v["state"] not in ("set", "warn") or (v["state"] == "warn" and f.get("state") == "ok") else {**v, **f}
+    return [shown(v) for v in out], at
 
 
 def report(ctx, live: bool = False, force: bool = False) -> dict:

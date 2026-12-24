@@ -121,6 +121,25 @@ def test_cache_and_force(env, calls, monkeypatch):
     assert len(calls) == 2
 
 
+def test_the_last_result_stays_until_the_next_check(env, calls, monkeypatch):
+    monkeypatch.setenv("ILMU_API_KEY", "sekret-ilmu")
+    at = live(env).json()["checked_at"]
+    n = len(calls)
+
+    def page():  # what opening the page asks for
+        r = env.c.get("/api/system/health", headers=env.O).json()
+        return {s["key"]: s for s in r["services"]}["ilmu"], r.get("checked_at")
+    s, seen = page()
+    assert s["state"] == "ok" and "ms" in s and seen == at and len(calls) == n  # still shown, nothing called again
+    t, out, _ = probe._CACHE[next(iter(probe._CACHE))]
+    probe._CACHE[next(iter(probe._CACHE))] = (t - 86400, out, at)
+    assert page()[0]["state"] == "ok"  # a day old: still the last result, with its time
+    probe.forget(next(iter(probe._CACHE)), "ilmu")
+    assert page()[0]["state"] == "set"  # its setting changed: not tested any more
+    monkeypatch.delenv("ILMU_API_KEY")
+    assert page()[0]["state"] == "off"
+
+
 def test_rag_and_mcp(env, calls):
     e = env
     sv, _ = svc(e)
@@ -131,6 +150,8 @@ def test_rag_and_mcp(env, calls):
     sv, _ = svc(e)
     assert sv["rag"]["state"] == "ok" and sv["mcp"]["state"] == "ok" and not calls  # local checks: no network
     e.c.post("/api/settings/ai", json={"mode": "off"}, headers=e.O)
+    old = {s["key"]: s["state"] for s in e.c.get("/api/system/health", headers=e.O).json()["services"]}
+    assert old["rag"] == "off" and old["mcp"] == "warn"  # the remembered tick does not outlive the consent
     probe._CACHE.clear()
     sv, _ = svc(e)
     assert sv["rag"]["state"] == "off" and (sv["mcp"]["state"], sv["mcp"]["why"]) == ("warn", "no_consent")

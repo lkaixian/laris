@@ -87,7 +87,10 @@ def client_ip(request) -> str:
 
 
 def revoke_credentials(conn, user_id, keep: str = ""):
-    """Null the user's API token and delete their sessions (except the one whose token hash is `keep`)."""
+    """Null the user's API token, delete their sessions (except the one whose token hash is `keep`) and end what was about to become one:
+    a sign-in waiting for the phone, and a pairing code nobody has typed yet."""
+    conn.execute("update app_challenges set status='denied' where user_id=%s and status in ('pending', 'approved')", (user_id,))
+    conn.execute("update app_pairings set used_at=now() where user_id=%s and used_at is null", (user_id,))
     conn.execute("update users set token_sha256=null, token_expires_at=null where id=%s", (user_id,))
     conn.execute("delete from sessions where user_id=%s and token_sha256 <> %s", (user_id, keep))
 
@@ -98,6 +101,12 @@ def token_hash(token: str) -> str:
 
 def session_hours() -> int:
     return int(os.environ.get("SESSION_HOURS", "12"))
+
+
+def forget_unused_phones(conn, user_id):
+    """With a new password: a paired phone that approves nothing is dropped, in case somebody else paired it. With phone approval on they stay,
+    because dropping them would switch the second step off for whoever has just taken the mailbox."""
+    conn.execute("delete from app_devices d using users u where u.id = d.user_id and u.id=%s and not u.app_2fa", (user_id,))
 
 
 def new_session(conn, user_id, agent: str = "") -> tuple[str, object]:

@@ -31,7 +31,8 @@ def _switch_on(e):
     H = {"Authorization": "Bearer " + _login(e).json()["token"]}
     assert e.c.post("/api/me/2fa/email/send", json={"password": PW}, headers=H).json()["to"] == "o***@example.test"
     assert e.c.post("/api/me/2fa/email/enable", json={"code": "000000"}, headers=H).status_code == 403
-    assert e.c.post("/api/me/2fa/email/enable", json={"code": _code(e)}, headers=H).json() == {"enabled": True}
+    on = e.c.post("/api/me/2fa/email/enable", json={"code": _code(e)}, headers=H).json()
+    assert on["enabled"] is True and len(on["recovery_codes"]) == 8
     return H
 
 

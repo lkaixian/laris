@@ -1,5 +1,6 @@
 """Sign-in approved on a paired phone: pairing, the challenge, number matching, signatures, single use."""
 import base64
+import re
 import time
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -12,21 +13,20 @@ PW = "correct horse battery"
 
 
 class Phone:
-    def __init__(self, e, two_keys=False):
+    def __init__(self, e):
         self.e, self.key, self.id = e, ec.generate_private_key(ec.SECP256R1()), None
-        self.approval = ec.generate_private_key(ec.SECP256R1()) if two_keys else None  # the key behind the fingerprint
+        self.approval = ec.generate_private_key(ec.SECP256R1())  # the key behind the fingerprint
 
     def sign(self, message: str, approval=False) -> str:
-        key = self.approval if approval and self.approval else self.key
+        key = self.approval if approval else self.key
         return base64.b64encode(key.sign(message.encode(), ec.ECDSA(hashes.SHA256()))).decode()
 
     def pair(self, code, ts=None, name="Aisyah's phone"):
         ts = ts or int(time.time())
         der = self.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
         body = {"code": code, "name": name, "public_key": base64.b64encode(der).decode(), "ts": ts, "sig": self.sign(f"pair\n{code}\n{ts}")}
-        if self.approval:
-            adder = self.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
-            body |= {"approval_key": base64.b64encode(adder).decode(), "approval_sig": self.sign(f"pair-approval\n{code}\n{ts}", approval=True)}
+        adder = self.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        body |= {"approval_key": base64.b64encode(adder).decode(), "approval_sig": self.sign(f"pair-approval\n{code}\n{ts}", approval=True)}
         r = self.e.c.post("/api/app/pair", json=body)
         if r.status_code == 200:
             self.id = r.json()["device_id"]
@@ -56,7 +56,9 @@ def _paired_and_on(e):
     code = e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"]
     phone = Phone(e)
     assert phone.pair(code).status_code == 200
-    assert e.c.post("/api/me/app/enable", json={"password": PW}, headers=H).json() == {"enabled": True}
+    on = e.c.post("/api/me/app/enable", json={"password": PW}, headers=H).json()
+    assert on["enabled"] is True and len(set(on["recovery_codes"])) == 8
+    phone.recovery = on["recovery_codes"]
     return H, phone, code
 
 
@@ -76,7 +78,7 @@ def test_the_phone_approves_a_sign_in_once(env):
     ask = _ask(e)
     assert _poll(e, ask).json() == {"status": "pending"}
     wait = phone.waiting().json()["challenges"]
-    assert len(wait) == 1 and ask["number"] in wait[0]["options"] and len(set(wait[0]["options"])) == 3
+    assert len(wait) == 1 and set(wait[0]) == {"id", "ip", "agent", "seconds"}, "the phone is never told the number"
     assert phone.answer(wait[0]["id"], ask["number"]).json() == {"status": "approved"}
     done = _poll(e, ask).json()
     assert done["status"] == "approved"
@@ -142,8 +144,11 @@ def test_it_cannot_be_on_without_a_phone_or_beside_another_method(env):
     assert e.c.post("/api/me/2fa/setup", json={"password": PW}, headers=H).json()["error"]["code"] == "already_on"
     assert e.c.post("/api/me/2fa/email/send", json={"password": PW}, headers=H).json()["error"]["code"] == "app_in_use"
     did = e.c.get("/api/me/app", headers=H).json()["devices"][0]["id"]
-    assert e.c.delete(f"/api/me/app/devices/{did}", headers=H).status_code == 200
-    assert e.c.get("/api/me/app", headers=H).json() == {"enabled": False, "devices": []}, "no phone left: back to the password alone"
+    gone = f"/api/me/app/devices/{did}/remove"
+    assert e.c.post(gone, json={"password": PW}, headers=H).json()["error"]["code"] == "last_phone", "removing a phone never switches the second step off"
+    assert e.c.post("/api/me/app/disable", json={"password": PW}, headers=H).json() == {"enabled": False}
+    assert e.c.post(gone, json={"password": "wrong password here"}, headers=H).status_code == 403
+    assert e.c.post(gone, json={"password": PW}, headers=H).status_code == 200
     assert e.c.post("/api/login", json={"username": "boss", "password": PW}).status_code == 200
 
 
@@ -157,7 +162,7 @@ def test_a_phone_with_two_keys_answers_only_with_the_approval_key(env):
     e = env
     H = _ready(e)
     code = e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"]
-    phone = Phone(e, two_keys=True)
+    phone = Phone(e)
     assert phone.pair(code).status_code == 200
     assert e.c.post("/api/me/app/enable", json={"password": PW}, headers=H).status_code == 200
     ask = _ask(e)
@@ -167,13 +172,88 @@ def test_a_phone_with_two_keys_answers_only_with_the_approval_key(env):
                                                        "sig": phone.sign(f"answer\n{cid}\n{ask['number']}\ntrue\n{ts}")})  # the listing key must not approve
     assert weak.status_code == 401
     assert phone.answer(cid, ask["number"]).json() == {"status": "approved"}
-    stranger = Phone(e, two_keys=True)
+    stranger = Phone(e)
     assert stranger.pair("111111111").status_code == 404
-    forged = Phone(e, two_keys=True)
+    forged = Phone(e)
     forged_body = {"code": code, "name": "x", "public_key": base64.b64encode(forged.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode(),
                    "approval_key": base64.b64encode(forged.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode(),
                    "ts": ts, "sig": forged.sign(f"pair\n{code}\n{ts}"), "approval_sig": forged.sign(f"pair-approval\n{code}\n{ts}")}  # signed with the wrong key for the second proof
     assert e.c.post("/api/app/pair", json=forged_body).status_code == 401
+
+
+def test_a_recovery_code_signs_in_once_when_the_phone_is_lost(env):
+    e = env
+    _, phone, _ = _paired_and_on(e)
+    enter = lambda code: e.c.post("/api/login", json={"username": "boss", "password": PW, "code": code})  # noqa: E731
+    assert enter("0000000000").json()["error"]["code"] == "bad_code"
+    H = {"Authorization": "Bearer " + enter(phone.recovery[0].upper()).json()["token"]}
+    assert enter(phone.recovery[0]).status_code == 401, "once"
+    assert e.c.get("/api/me/2fa", headers=H).json()["recovery_left"] == 7
+    new = e.c.post("/api/me/2fa/recovery", json={"password": PW}, headers=H).json()["recovery_codes"]
+    assert enter(phone.recovery[1]).status_code == 401 and enter(new[0]).status_code == 200, "new codes replace the old ones"
+    assert e.c.post("/api/me/app/disable", json={"password": PW}, headers=H).status_code == 200
+    assert e.c.get("/api/me/2fa", headers=H).json()["recovery_left"] == 0
+    assert e.c.post("/api/me/2fa/recovery", json={"password": PW}, headers=H).json()["error"]["code"] == "not_on"
+
+
+def test_an_old_session_and_the_password_cannot_weaken_the_second_step(env):
+    e = env
+    H, phone, _ = _paired_and_on(e)
+    did = e.c.get("/api/me/app", headers=H).json()["devices"][0]["id"]
+    e.sql("update sessions set created_at = now() - interval '11 minutes'")
+    paths = ("/api/me/app/disable", "/api/me/app/pair", f"/api/me/app/devices/{did}/remove", "/api/me/2fa/recovery")
+    for path in paths:
+        assert e.c.post(path, json={"password": PW}, headers=H).json()["error"]["code"] == "sign_in_again", path
+        assert e.c.post(path, json={"password": PW, "code": "0000000000"}, headers=H).json()["error"]["code"] == "bad_code", path
+    assert e.c.post(paths[0], json={"password": PW, "code": phone.recovery[2]}, headers=H).status_code == 200
+
+
+def test_a_new_password_ends_what_was_waiting_and_drops_a_phone_that_approves_nothing(env):
+    e = env
+    H, phone, _ = _paired_and_on(e)
+    ask = _ask(e)
+    assert phone.answer(phone.waiting().json()["challenges"][0]["id"], ask["number"]).json() == {"status": "approved"}
+    code = e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"]
+    new = "another good passphrase"
+    assert e.c.post("/api/me/password", json={"current": PW, "new": new}, headers=H).status_code == 200
+    assert _poll(e, ask).status_code == 403, "approved before the change, collected after it"
+    assert Phone(e).pair(code).status_code == 404
+    assert phone.waiting().status_code == 200, "the phone is the second step: a new password does not switch it off"
+    assert e.c.post("/api/me/app/disable", json={"password": new}, headers=H).status_code == 200
+    assert e.c.post("/api/me/password", json={"current": new, "new": PW}, headers=H).status_code == 200
+    assert phone.waiting().status_code == 401 and e.c.get("/api/me/app", headers=H).json()["devices"] == []
+
+
+def test_a_password_reset_by_mail_keeps_the_second_step(env):
+    """The connection of that route has no tenant of its own, so this also proves the clean-up reaches the rows behind row-level security."""
+    e = env
+    H, phone, _ = _paired_and_on(e)
+    ask = _ask(e)
+    phone.answer(phone.waiting().json()["challenges"][0]["id"], ask["number"])
+    e.c.post("/api/password/forgot", json={"email": "o@example.test"})
+    code = re.search(r"\b(\d{6})\b", e.svc.outbox[-1][2]).group(1)
+    new = "another good passphrase"
+    assert e.c.post("/api/password/reset", json={"email": "o@example.test", "code": code, "new_password": new}).status_code == 200
+    assert _poll(e, ask).status_code == 403 and e.c.get("/api/me", headers=H).status_code == 401
+    r = e.c.post("/api/login", json={"username": "boss", "password": new})
+    assert r.json()["error"]["code"] == "app_approval_required", "whoever reads the mailbox still needs the phone"
+
+
+def test_the_owner_resets_a_staff_member_and_the_lost_phone_goes(env):
+    e = env
+    H = _ready(e)
+    staff = e.sql("insert into users(tenant_id, name, role, active, app_2fa) values ((select tenant_id from users where id=%s), 'Siti', 'staff', true, true) returning id, tenant_id", (e.owner,))[0]
+    e.sql("insert into app_devices(tenant_id, user_id, name, public_key, approval_key) values (%s, %s, 'lost', %s, %s)", (staff["tenant_id"], staff["id"], b"k" * 91, b"k" * 91))
+    assert e.c.delete(f"/api/users/{staff['id']}/2fa", headers=H).status_code == 200
+    assert e.sql("select count(*) n from app_devices where user_id=%s", (staff["id"],))[0]["n"] == 0
+
+
+def test_the_person_is_told_when_a_phone_is_paired(env):
+    e = env
+    _paired_and_on(e)
+    m = [x for x in e.svc.outbox if x[4] == "security"]
+    assert len(m) == 1 and m[0][0] == "o@example.test" and "Aisyah's phone" in m[0][2]
+    assert e.sql("select count(*) n from audit_log where event='phone paired' and entity_id=%s", (e.owner,))[0]["n"] == 1
 
 
 def test_a_push_goes_to_the_registered_phone_and_a_forged_token_registration_is_refused(env, monkeypatch):

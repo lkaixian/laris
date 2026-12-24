@@ -163,8 +163,11 @@ def login(body: GoogleLogin, request: Request):
             raise ApiError(409, "choose_business", "Choose which business to sign in to",
                            businesses=[{"id": str(u["tenant_id"]), "name": u["business"]} for u in cands])
         u = cands[0]
-        second_step(c, u["id"], body.code, key, ip)
-        wait = app_step(c, u["id"], request) or email_step(c, u["id"], body.code, key, ip)
+        account = f"google:{u['id']}"  # wrong second-step codes lock this route too, per address and per person
+        if auth.throttled(key, ip, account):
+            raise ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
+        second_step(c, u["id"], body.code, key, ip, account)
+        wait = app_step(c, u["id"], request, body.code, key, ip, account) or email_step(c, u["id"], body.code, key, ip, account)
         if not wait:
             if ticket:
                 c.execute("update google_device_logins set status='used' where id=%s", (ticket["id"],))

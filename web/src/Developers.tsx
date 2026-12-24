@@ -129,7 +129,7 @@ export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean
     <div className="min-h-screen">
       <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="support" />
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-8 outline-none md:py-12">
-        <h1 className="text-balance text-3xl font-bold tracking-tight md:text-4xl">{t(S.title, lang)}</h1>
+        <h1 className="text-balance text-3xl font-bold tracking-tight [overflow-wrap:anywhere] md:text-4xl [&:lang(ta)]:text-2xl">{t(S.title, lang)}</h1>
         <p className="mt-3 max-w-2xl text-md text-muted md:text-lg">{t(S.lead, lang)}</p>
         <div className="mt-8 gap-10 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)]">
           <nav aria-label={t(S.contents, lang)} className="mb-6 flex flex-wrap gap-1 lg:sticky lg:top-24 lg:mb-0 lg:grid lg:self-start">

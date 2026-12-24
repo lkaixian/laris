@@ -11,7 +11,7 @@ interface D { id: string; kind: string; doc_no: string; status: string; deal_id:
 const DAY = 864e5
 const iso = (n: number) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10)
 const PFX: Record<string, string> = { cpo: 'CPO', so: 'SO', spo: 'SPO', grn: 'GRN' }
-const NAMES: Record<string, string> = { cpo: 'Customer PO (received)', so: 'Sales Order', spo: 'Supplier PO (sent)', grn: 'Goods Received' }
+const NAMES: Record<string, string> = { cpo: 'Customer PO', so: 'Sales Order', spo: 'Supplier order', grn: 'Goods Received' }
 const NEXT: Record<string, Record<string, string[]>> = {
   cpo: { received: ['confirmed', 'cancelled'], confirmed: ['cancelled'] }, so: { confirmed: ['cancelled'] },
   spo: { draft: ['pending_approval', 'cancelled'], pending_approval: ['sent', 'draft', 'cancelled'], sent: ['partially_received', 'received', 'cancelled'], partially_received: ['received', 'cancelled'] } }

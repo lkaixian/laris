@@ -569,7 +569,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   track: { render: () => <TrackView /> },
   jobs: { render: c => <>{can('issue_delivery') && <DriverRoute />}<JobsView me={c.me} /></> },
   customers: { render: c => <CustomersView owner={c.owner} arg={c.arg} /> },
-  buying: { render: () => <BuyingView /> },
+  buying: { render: c => <BuyingView owner={c.owner} arg={c.arg} /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },
   templates: { render: c => <TemplatesView owner={c.owner} /> },
   settings: { render: c => <SettingsView owner={c.owner} /> },

@@ -574,7 +574,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     }
     const stale = owner && Object.values(docs).some(d => d.doc.flags.cost_is_stale)
     return { reply: stale ? 'SAMPLE answer (mock mode): 1 sent quote is hurt by a cost rise, RM400.00 of margin.' : 'SAMPLE answer (mock mode): nothing needs attention.',
-      intent: 'attention', items: [{ label: 'Stale costs', href: '#/alerts' }], source: 'keywords', suggestions: [] }
+      intent: 'attention', items: [{ label: 'Cost changes', href: '#/alerts' }], source: 'keywords', suggestions: [] }
   }
   if (p === '/search') {
     const term = (new URLSearchParams(q).get('q') ?? '').toLowerCase()

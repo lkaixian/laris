@@ -629,7 +629,7 @@ pub static SCREENS: &[Screen] = &[
         subs: &[Sub { title: ("Where to buy (1 unit)", "Di mana hendak beli (1 unit)"), get: "/api/products/{id}/compare?qty=1", rows: ".", ..SUB }],
         ..SCREEN
     },
-    Screen { id: "alerts", group: 1, title: ("Stale costs", "Kos lapuk"), perm: "view_costs", get: "/api/alerts/stale-costs", cols: "quote_no customer item_key old_cost current_cost margin_delta status", doc: "quote_id", ..SCREEN },
+    Screen { id: "alerts", group: 1, title: ("Cost changes", "Perubahan kos"), perm: "view_costs", get: "/api/alerts/stale-costs", cols: "quote_no customer item_key old_cost current_cost margin_delta status", doc: "quote_id", ..SCREEN },
     Screen { id: "outdated", group: 1, title: ("Quotes to reprice", "Sebut harga perlu dikira semula"), perm: "view_costs", get: "/api/quotes/outdated", cols: "doc_no customer status", doc: "quote_id", ..SCREEN },
     Screen { id: "costs", group: 1, title: ("Cost book", "Buku kos"), perm: "view_costs", get: "/api/cost-items", cols: "item_key uom unit_cost supplier source_doc_no effective_date", ..SCREEN },
     Screen {
@@ -710,7 +710,7 @@ pub static SCREENS: &[Screen] = &[
     Screen {
         id: "contacts",
         group: 1,
-        title: ("Contacts", "Kenalan"),
+        title: ("Address book", "Buku alamat"),
         get: "/api/contacts",
         cols: "name role contact phone email last_activity",
         detail: "/api/contacts/{id}",
@@ -907,7 +907,7 @@ pub static SCREENS: &[Screen] = &[
     Screen {
         id: "account",
         group: 4,
-        title: ("My account", "Akaun saya"),
+        title: ("Account", "Akaun"),
         get: "/api/me/sessions",
         cols: "user_agent created_at last_seen_at current",
         row: &[del(("Sign out that device", "Log keluar peranti itu"), "/api/me/sessions/{id}").when("current=false")],
@@ -1231,7 +1231,7 @@ pub static SCREENS: &[Screen] = &[
     Screen {
         id: "ai-setup",
         group: 4,
-        title: ("AI assistant", "Pembantu AI"),
+        title: ("AI settings", "Tetapan AI"),
         perm: "owner",
         get: "/api/settings/ai",
         rows: ".",

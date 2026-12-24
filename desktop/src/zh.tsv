@@ -13,7 +13,7 @@ A supplier cost has changed since pricing.	报价后供应商成本有变动。
 A weekly or monthly PDF summary.	每周或每月的 PDF 摘要。
 After the update	更新后
 AI activity	AI 活动
-AI assistant	AI 助手
+AI settings	AI 设置
 An update keeps your preferences, sign-in and shortcuts, and waits until LARIS is closed	更新会保留你的偏好设置、登录状态和快捷方式，并等待 LARIS 关闭后再进行
 API keys	API 密钥
 About	关于
@@ -206,7 +206,7 @@ Connect a Telegram bot.	连接 Telegram 机器人。
 Connect a bot	连接机器人
 Connections	连接
 Consolidated e-invoice	汇总电子发票
-Contacts	联系人
+Address book	通讯录
 Continue	继续
 Contract	合同
 Contract ending soon	合同即将到期
@@ -507,7 +507,7 @@ Most per day	每天最多
 Move up	上移
 Movements	进出记录
 Must be reported	必须通报
-My account	我的账户
+Account	账户
 My business	我的生意
 Name	名称
 Names, contacts and history	名称、联系方式和历史
@@ -823,7 +823,7 @@ Stage	阶段
 Stages	阶段
 Stages (one per line)	阶段（每行一个）
 Stale	已过期
-Stale costs	过期成本
+Cost changes	成本变动
 Standing	状态
 Start	开始时间
 Start or finish	开始或完成

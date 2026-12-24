@@ -163,7 +163,7 @@ def run(ctx: Ctx, intent: str, query: str | None, days: int | None) -> tuple[str
                               where d.tenant_id=%s and f.state='pending' and d.direction='out'""", (ctx.tenant_id,)).fetchone()["n"]
             parts += [f"{st['n']} sent {'quote' if st['n'] == 1 else 'quotes'} hit by a cost rise" + (f" ({rm(-st['lost'])} margin)" if st["n"] else ""),
                       f"{fu} {'quote' if fu == 1 else 'quotes'} waiting for a reply"]
-            items = [link("Stale costs", "#/alerts")] + items
+            items = [link("Cost changes", "#/alerts")] + items
         return ("Right now: " + "; ".join(parts) + ".", items)
     if intent == "stale_costs":
         rows = c.execute("select quote_id, quote_no, customer, margin_delta from v_stale_alerts where tenant_id=%s order by margin_delta limit 8", (ctx.tenant_id,)).fetchall()
@@ -275,7 +275,7 @@ def assistant(body: Ask, request: Request, ctx: Ctx = Depends(write_ctx)):
         to = out.get("to") if out.get("to") in JOB_STATUS else target(body.message)
         text, items, actions = propose(ctx, intent, (query or "").strip()[:100], to)
     elif intent == "help":
-        text, items = ("I can find documents and contacts, show what needs attention, stale costs, follow-ups, jobs and the margin report, "
+        text, items = ("I can find documents and contacts, show what needs attention, cost changes, follow-ups, jobs and the margin report, "
                        "look up supplier costs, and, after you confirm, move a job or skip a follow-up. Try one of the suggestions.", [])
     elif intent == "ask" and rag_on(row):
         text, items, denied = ask_records(request, row, ctx, body.message, query, hidden)

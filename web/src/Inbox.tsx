@@ -65,8 +65,8 @@ export function InboxView() {
         </p>}
         {rows.length === 0 ? <EmptyState title={t(S.none)} hint={t(S.noneHint)} more={getRole() === 'owner' ? { label: t(S.connect), href: '#/settings/channels' } : undefined} /> : <ul className="grid gap-3">{rows.map(x => (
           <li key={x.id} className="card grid gap-2">
-            <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="chip">{CHANNEL[x.channel] ? t(CHANNEL[x.channel]) : x.channel}</span>
-              <span className={x.late ? 'chip chip-warn' : 'chip'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
+            <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="badge">{CHANNEL[x.channel] ? t(CHANNEL[x.channel]) : x.channel}</span>
+              <span className={x.late ? 'chip chip-warn' : x.responded_at ? 'chip chip-accepted' : 'chip chip-draft'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
               <span className="text-sm text-muted">{new Date(x.created_at).toLocaleString(locale())}</span></p>
             {(x.phone || x.email) && <p className="text-sm">{[x.phone, x.email].filter(Boolean).join(' · ')}</p>}
             <p className="whitespace-pre-wrap break-words">{x.text}</p>

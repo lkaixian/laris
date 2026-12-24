@@ -39,6 +39,10 @@
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
+        <!-- lets the camera app write one photo into LARIS's own cache, and nothing else -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="my.laris.app.photos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photos"/>
+        </provider>
         <!-- a sign-in alert: the symbol in the status bar, and the loud channel MainActivity makes -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_signin"/>
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/laris_green"/>

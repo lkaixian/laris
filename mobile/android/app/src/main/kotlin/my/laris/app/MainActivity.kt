@@ -3,6 +3,8 @@ package my.laris.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,10 +16,16 @@ import android.util.Base64
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
+import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -36,6 +44,31 @@ class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
     private var code: String? = null
 
+    // Photos: the phone's own camera app and picker, so LARIS needs no permission for the camera or the gallery.
+    // ponytail: a photo is lost if Android closes LARIS while the camera is open; keep it in saved state if that turns out to happen
+    private var photo: MethodChannel.Result? = null
+    private val shot by lazy { File(File(cacheDir, "photos").apply { mkdirs() }, "photo.jpg") }
+    private val camera = registerForActivityResult(TakePicture()) { ok -> done(if (ok) Uri.fromFile(shot) else null) }
+    private val gallery = registerForActivityResult(PickVisualMedia()) { done(it) }
+
+    /** At most 2000 pixels a side, as JPEG: readable, and small enough for a slow connection. Decoding also turns it upright and drops the place it was taken. */
+    private fun done(uri: Uri?) {
+        val r = photo ?: return
+        photo = null
+        if (uri == null) return r.success(null)
+        Thread {
+            val bytes = try {
+                val b = ImageDecoder.decodeBitmap(if (uri.scheme == "file") ImageDecoder.createSource(shot) else ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
+                    val k = maxOf(info.size.width, info.size.height) / 2000.0
+                    if (k > 1) d.setTargetSize((info.size.width / k).toInt(), (info.size.height / k).toInt())
+                    d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+                ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+            } catch (e: Exception) { null } finally { shot.delete() }
+            runOnUiThread { if (bytes == null) r.error("photo", "unreadable", null) else r.success(bytes) }
+        }.start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) take(intent)
         super.onCreate(savedInstanceState)
@@ -43,7 +76,8 @@ class MainActivity : FlutterFragmentActivity() {
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)  // no business figures in the list of recent apps
         // the channel the server's push names: loud enough to show over other apps, because a sign-in only waits two minutes
         val channel = NotificationChannel("signins", "Sign-in requests", NotificationManager.IMPORTANCE_HIGH)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val work = NotificationChannel("work", "Customers, quotes and payments", NotificationManager.IMPORTANCE_DEFAULT)
+        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, work))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -67,6 +101,12 @@ class MainActivity : FlutterFragmentActivity() {
                     "publicKeys" -> result.success(mapOf("list" to publicKey(list, false), "approval" to publicKey(approval, true),
                         "thumb" to MessageDigest.getInstance("SHA-256").digest(store().getCertificate(list).publicKey.encoded).joinToString("") { "%02x".format(it) }))
                     "open" -> { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url")!!)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); result.success(null) }
+                    "photo" -> {
+                        photo?.success(null)
+                        photo = result
+                        if (call.argument<Boolean>("camera") == true) camera.launch(FileProvider.getUriForFile(this, "my.laris.app.photos", shot))
+                        else gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                    }
                     "takeLink" -> { result.success(code); code = null }
                     "sign" -> {
                         val message = call.argument<String>("message") ?: return@setMethodCallHandler result.error("args", "no message", null)

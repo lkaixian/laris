@@ -155,8 +155,8 @@ function JobCard({ j, people, me, compact, onChanged }: { j: Job; people: Assign
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {COLS().filter(c => c[0] !== j.status).map(([to, label]) => (
-          <button key={to} type="button" className="btn" aria-disabled={!!busy || undefined} {...(compact ? { 'aria-label': tx('jobs.move', jl(j), label) } : {})} {...needs('manage_contacts', () => move(to))}>
-            {busy === to ? tx('jobs.moving') : compact ? tx('jobs.moveTo', label) : tx('jobs.move', jl(j), label)}
+          <button key={to} type="button" className="btn btn-sm" aria-disabled={!!busy || undefined} aria-label={tx('jobs.move', jl(j), label)} {...needs('manage_contacts', () => move(to))}>
+            {busy === to ? tx('jobs.moving') : tx('jobs.moveTo', label)}
           </button>
         ))}
       </div>

@@ -282,7 +282,7 @@ const D = {
   'tr.shown': { en: (n: number, more: boolean) => `${n} shown${more ? ', more available' : ''}`, ms: (n: number, more: boolean) => `${n} dipaparkan${more ? ', ada lagi' : ''}`, zh: (n: number, more: boolean) => `已显示 ${n} 项${more ? '，还有更多' : ''}`, ta: (n: number, more: boolean) => `${n} காட்டப்பட்டன${more ? ', மேலும் உள்ளன' : ''}` },
 
   // ---- activity log
-  'act.title': { en: 'Audit log', ms: 'Log audit', zh: '审计日志', ta: 'தணிக்கைப் பதிவு' },
+  'act.title': { en: 'Activity log', ms: 'Log aktiviti', zh: '活动日志', ta: 'செயல்பாட்டுப் பதிவு' },
   'act.lead': { en: (t: string) => `Newest first. New entries appear every 4 seconds.${t ? ` Last checked ${t}.` : ''}`, ms: (t: string) => `Terkini dahulu. Entri baharu muncul setiap 4 saat.${t ? ` Kali terakhir disemak ${t}.` : ''}`, zh: (t: string) => `最新的在前，每 4 秒显示新记录。${t ? `最后检查：${t}。` : ''}`, ta: (t: string) => `புதியவை முதலில். புதிய பதிவுகள் 4 விநாடிகளுக்கு ஒருமுறை தோன்றும்.${t ? ` கடைசியாகச் சரிபார்த்தது ${t}.` : ''}` },
   'act.newEntries': { en: (n: number) => `${plural(n, 'new entry', 'new entries')}`, ms: (n: number) => `${n} entri baharu`, zh: (n: number) => `${n} 条新记录`, ta: (n: number) => `${n} புதிய பதிவுகள்` },
   'act.filters': { en: 'Activity filters', ms: 'Penapis aktiviti', zh: '记录筛选', ta: 'செயல்பாட்டு வடிகட்டிகள்' },

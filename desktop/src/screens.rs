@@ -1098,15 +1098,15 @@ pub static SCREENS: &[Screen] = &[
     ], ..SCREEN },
     Screen { id: "einvoice-settings", group: 5, title: ("E-invoice setup", "Tetapan e-invois"), perm: "owner", get: "/api/settings/einvoice", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/einvoice", "tin* msic* msic_desc state* postcode* city* tax_type~01 production:bool").edit()], ..SCREEN },
     Screen {
-        id: "stripe",
+        id: "billplz",
         group: 5,
-        title: ("Online payments (Stripe)", "Bayaran dalam talian (Stripe)"),
+        title: ("Online payments (Billplz)", "Bayaran dalam talian (Billplz)"),
         perm: "owner",
-        get: "/api/settings/stripe",
+        get: "/api/settings/billplz",
         rows: ".",
         top: &[
-            put(SAVE_CHANGES, "/api/settings/stripe", "secret_key*:pw webhook_secret:pw"),
-            del(REMOVE, "/api/settings/stripe"),
+            put(SAVE_CHANGES, "/api/settings/billplz", "api_key*:pw x_signature*:pw sandbox:bool"),
+            del(REMOVE, "/api/settings/billplz"),
         ],
         ..SCREEN
     },

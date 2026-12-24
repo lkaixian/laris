@@ -27,7 +27,7 @@ FEATURES = {
         ("Quote from chat", G), ("Owner review", G), ("Raw-material match", A)],
     "Order chain": [("Proforma, deposit", G), ("Payments ledger", A), ("Payment slip reader (AI)", G), ("Deposit receipt", G), ("Delivery order", G),
         ("Tap-to-sign delivery", G), ("Invoice", A), ("Balance receipt, PAID", G), ("Customer PO, sales order", G), ("Supplier PO", A),
-        ("Stripe deposit link", A), ("Documents sent on Telegram", A), ("Overdue rules", A), ("Per-type PDF layouts", A), ("Document language", A), ("Layout editor", R), ("Letterhead, chop upload", R),
+        ("Billplz deposit link", A), ("Documents sent on Telegram", A), ("Overdue rules", A), ("Per-type PDF layouts", A), ("Document language", A), ("Layout editor", R), ("Letterhead, chop upload", R),
         ("Match my paper (AI)", R), ("One link for the whole deal", R), ("QR for delivery link", R), ("5-sen rounding, discount", R)],
     "Look and Home": [("Dark mode", G), ("Glass skin", G), ("Bento Home", G), ("Trade Orbit", A), ("Needs-you strip", A), ("Business report", G)],
     "3D printing": [("STL analysis", A), ("3D price engine", A), ("Wired into quotes", R)],

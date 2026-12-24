@@ -554,7 +554,7 @@ Old price	旧价格
 On hand	现有
 On or off	开或关
 Online deposit link	在线订金链接
-Online payments (Stripe)	在线付款 (Stripe)
+Online payments (Billplz)	在线付款 (Billplz)
 Online shop	网店
 Only allow sign-in from your networks.	只允许从你的网络登录。
 Open	未结
@@ -762,7 +762,9 @@ Schedule	日程
 Search	搜索
 Search for	搜索
 Search settings, for example: WhatsApp, password, tax	搜索设置，例如：WhatsApp、密码、税
-Secret key	密钥
+API secret key	API 密钥
+X Signature key	X Signature 密钥
+These are sandbox (test) keys	这是沙盒（测试）密钥
 See my quotes	查看我的报价
 Selling total	售价合计
 Send	发送
@@ -861,7 +863,7 @@ Switch two-step on	开启两步登录
 Switched on	已开启
 System status	系统状态
 System:	系统：
-Take card payments online.	在线收取刷卡付款。
+Take deposits online, into your own account.	在线收取订金，直接进入您自己的账户。
 Tamil is on the web app only: this app's text engine cannot shape Tamil yet. Chinese covers most screens; a few texts stay in English.	泰米尔语仅在网页版提供：本应用的文字引擎暂时还不能正确排版泰米尔文。中文已覆盖大部分画面，少数文字仍为英文。
 Tax	税款
 Tax label	税项名称

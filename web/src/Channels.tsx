@@ -5,6 +5,7 @@ import { ConfirmDialog } from './kit'
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import { BotSettings } from './BotSettings'
+import { BillplzCard } from './BillplzCard'
 import { StripeCard } from './StripeCard'
 import { DuitNowCard } from './DuitNow'
 import { t, useLang } from './i18n'
@@ -180,6 +181,7 @@ function TelegramCards() {
         )}
       </section>
       {b && (b.connected || b.source === 'environment') && <BotSettings />}
+      <BillplzCard />
       <StripeCard />
       <DuitNowCard />
       <section className="card mt-8 max-w-xl" aria-labelledby="tgh">

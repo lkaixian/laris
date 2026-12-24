@@ -296,6 +296,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
   return undefined
 }
 function mockLicense(method: string, p: string, owner: boolean, body: any): unknown {
+  if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, subscription: null, bills: [] }  // demo: no payments
   if (method === 'GET' && p === '/license/plans') return { plans: PLANS }
   if (method === 'GET' && p === '/license') {
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: licBlocked(), clock: flag ? { source: 'system', trusted_at: null, rollback: flag === 'expired' } : null }
@@ -692,7 +693,8 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     if (Q.get('helper') === 'off') throw new ApiError(409, 'helper_not_configured', 'helper bot not configured')
     return { url: 'https://t.me/laris_helper_bot?start=7Hk2mQ9xPz', code: '7Hk2mQ9xPz', expires_at: new Date(Date.now() + 15 * 60_000).toISOString() }
   }
-  if (p === '/settings/stripe') { need(); return { configured: false } }  // demo: not connected
+  if (p === '/settings/billplz') { need(); return { configured: false } }  // demo: not connected
+  if (p === '/settings/stripe') { need(); return { configured: false, paused: true } }  // demo: not connected
   if (p === '/settings/channels') {
     need()
     if (method === 'POST') {

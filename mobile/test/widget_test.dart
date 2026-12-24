@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laris_approve/api.dart';
@@ -75,6 +77,27 @@ void workTests() {
     expect(wholeRoute(['A & B', 'Jalan 2']), endsWith('destination=Jalan%202&waypoints=A%20%26%20B'));
   });
 
+  testWidgets('Home shows what has arrived and does not wait for the customer list', (tester) async {
+    final api = SlowInbox(2), desk = Desk(api);
+    await desk.unlock();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Board(desk: desk, onTab: (_) {}))));
+    await tester.pump();
+    expect(find.text('jobs are overdue'), findsOneWidget);
+    api.inbox.complete({'enquiries': [{'responded_at': null}]});
+    await tester.pump();
+    await tester.pump();
+    expect(desk.waiting, 1);
+    expect(desk.seen.keys, containsAll(['/api/inbox', '/api/dashboard']));
+    desk.lock();
+    expect(desk.seen, isEmpty);
+    final quiet = Desk(SlowInbox(0));
+    await quiet.unlock();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Board(key: UniqueKey(), desk: quiet, onTab: (_) {}))));
+    await tester.pump();
+    expect(find.textContaining('All clear'), findsNothing); // the customers are not counted yet
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a delivery is only signed with a name, a signature and the tick', (tester) async {
     tester.view.physicalSize = const Size(1200, 6000);
     addTearDown(tester.view.reset);
@@ -98,6 +121,20 @@ void workTests() {
     expect(api.sent?['name'], 'Siti');
     expect(api.sent?['mark'], startsWith('data:image/png;base64,iVBOR'));
   });
+}
+
+class SlowInbox extends Api {
+  SlowInbox(this.late) : super('https://x.test');
+  final int late;
+  final inbox = Completer<Map<String, dynamic>>();
+  @override
+  Future<String> signIn({required String title, required String subtitle}) async => 't';
+  @override
+  Future<Map<String, dynamic>> get(String path, String token) async => switch (path) {
+    '/api/me' => {'name': 'Aina', 'permissions': ['manage_contacts'], 'hidden_screens': []},
+    '/api/inbox' => await inbox.future,
+    _ => {'jobs_overdue': late},
+  };
 }
 
 class FakeApi extends Api {

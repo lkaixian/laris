@@ -49,11 +49,16 @@ class Api {
 
   int get _ts => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
+  /// One connection kept open for all requests: a new one each time costs a DNS look-up and a TLS handshake.
+  static http.Client _line = http.Client();
+  /// The next request opens a new one. Those under way on the old one still finish; it closes by itself once idle.
+  static void redial() => _line = http.Client();
+
   /// Every request goes out here. An API never redirects: following one could carry a request, or bring an answer, from somewhere else.
   Future<http.Response> _go(http.BaseRequest q, [String? token]) async {
     q.followRedirects = false;
     q.headers.addAll({'User-Agent': agent, if (token != null) 'Authorization': 'Bearer $token'});
-    return http.Response.fromStream(await q.send());
+    return http.Response.fromStream(await _line.send(q));
   }
 
   http.Request _req(String method, String path, [Map<String, dynamic>? body]) {
@@ -82,6 +87,7 @@ class Api {
     try {
       r = await request.timeout(Duration(seconds: seconds));
     } on TimeoutException {
+      redial(); // the network may have changed under it
       throw ApiError('timeout', 'The server took too long to answer.');
     } catch (_) {
       throw ApiError('network', 'Cannot reach the server.');

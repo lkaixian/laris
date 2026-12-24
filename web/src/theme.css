@@ -511,11 +511,8 @@
   @media (prefers-reduced-motion: reduce) { .rep-bt i { transition: none; } }
 }
 @layer components {
-  .guide-q { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 9999px; font-weight: 800; font-size: 1.125rem; background: var(--accent); color: var(--on-accent); transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); animation: q-ring 2.8s var(--ease-out) 1.2s 2; }
-  .guide-q:hover { transform: scale(1.1) rotate(-6deg); box-shadow: 0 6px 18px -6px var(--accent); }
-  .guide-q:active { transform: scale(.94); }
-  @keyframes q-ring { 0%,100% { box-shadow: 0 0 0 0 transparent } 50% { box-shadow: 0 0 0 .6rem color-mix(in srgb, var(--accent) 25%, transparent) } }
-  @media (prefers-reduced-motion: reduce) { .guide-q { animation: none; transition: none; } }
+  .guide-q { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 9999px; font-weight: 800; font-size: 1.125rem; background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); transition: background var(--dur-fast); }
+  .guide-q:hover { background: color-mix(in srgb, var(--ink) 26%, transparent); }
 }
 @layer components {
   .bot-bubble { padding-right: 2rem; }

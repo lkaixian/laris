@@ -291,13 +291,15 @@ export function HealthBanner({ owner, hash }: { owner: boolean; hash: string }) 
     return () => { live = false }
   }, [owner, hash])
   if (!owner || !h || (h.level !== 'warn' && h.level !== 'critical') || !h.items.length) return null
+  const mild = h.level === 'warn'
+  if (mild && !/^(#\/?(home)?)?$/.test(hash)) return null  // a reminder belongs on Home; only a real problem follows you to every page
   const items = sorted(h.items)
   const sig = h.level + ':' + items.map(i => i.code).sort().join(',')
   if (gone === sig) return null
   const rest = items.length - 1
   return (
-    <div role="region" aria-label={t({ en: 'System status notice', ms: 'Notis status sistem', zh: '系统状态通知', ta: 'கணினி நிலை அறிவிப்பு' })} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-warn-bg px-4 py-2 text-center text-sm text-warn">
-      <span className="inline-flex items-center gap-2"><Icon name="warn" className="size-4 shrink-0" /><span><strong>{t(NAME[h.level])}: </strong>{healthText(items[0]).message}{rest > 0 && t({ en: ` (and ${rest} more ${rest === 1 ? 'item' : 'items'})`, ms: ` (dan ${rest} item lagi)`, zh: `（还有 ${rest} 项）`, ta: ` (மேலும் ${rest} உருப்படிகள்)` })}</span></span>
+    <div role="region" aria-label={t({ en: 'System status notice', ms: 'Notis status sistem', zh: '系统状态通知', ta: 'கணினி நிலை அறிவிப்பு' })} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 text-sm ${mild ? 'card text-ink' : 'bg-warn-bg text-warn'}`}>
+      <span className="inline-flex items-center gap-2"><Icon name="warn" className="size-4 shrink-0" /><span><strong>{mild ? t({ en: 'To do', ms: 'Perlu dibuat', zh: '待办', ta: 'செய்ய வேண்டியது' }) : t(NAME[h.level])}: </strong>{healthText(items[0]).message}{rest > 0 && t({ en: ` (and ${rest} more ${rest === 1 ? 'item' : 'items'})`, ms: ` (dan ${rest} item lagi)`, zh: `（还有 ${rest} 项）`, ta: ` (மேலும் ${rest} உருப்படிகள்)` })}</span></span>
       <span className="flex items-center gap-3 font-semibold">
         <a className="inline-flex min-h-11 items-center underline underline-offset-2" href="#/status" onClick={e => { e.preventDefault(); jump('#/status', '[data-guide=sys-group]') }}>{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தையும் பார்' })}</a>
         <button type="button" className="inline-flex min-h-11 items-center underline underline-offset-2" onClick={() => { try { sessionStorage.setItem(KEY, sig) } catch { /* storage blocked */ } setGone(sig) }}>{t({ en: 'Dismiss', ms: 'Tolak', zh: '关闭', ta: 'நிராகரி' })}<span className="sr-only">{t({ en: ' this notice', ms: ' notis ini', zh: ' 此通知', ta: ' இந்த அறிவிப்பை' })}</span></button>

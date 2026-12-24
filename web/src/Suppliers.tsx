@@ -98,9 +98,14 @@ const T = {
   tabs: {
     overview: { en: 'Overview', ms: 'Gambaran', zh: '概览', ta: 'மேலோட்டம்' }, prices: { en: 'Products & prices', ms: 'Produk & harga', zh: '产品与价格', ta: 'பொருட்கள் & விலைகள்' },
     contracts: { en: 'Contracts', ms: 'Kontrak', zh: '合同', ta: 'ஒப்பந்தங்கள்' }, orders: { en: 'Orders & deliveries', ms: 'Pesanan & penghantaran', zh: '订单与交货', ta: 'ஆர்டர்கள் & விநியோகம்' },
-    docs: { en: 'Documents', ms: 'Dokumen', zh: '文件', ta: 'ஆவணங்கள்' }, activity: { en: 'Activity', ms: 'Aktiviti', zh: '活动', ta: 'செயல்பாடு' },
   },
-  roadmap: { en: 'Roadmap: not built yet. Use Address book and the Audit log for now.', ms: 'Pelan hala tuju: belum dibina. Guna Kenalan dan Log audit buat masa ini.', zh: '路线图：尚未开发。目前请使用“联系人”和“审计日志”。', ta: 'திட்டத்தில் உள்ளது: இன்னும் உருவாக்கப்படவில்லை. இப்போது தொடர்புகள், தணிக்கைப் பதிவைப் பயன்படுத்தவும்.' },
+  noPrices: { en: 'No supplier prices yet', ms: 'Belum ada harga pembekal', zh: '还没有供应商价格', ta: 'சப்ளையர் விலைகள் இன்னும் இல்லை' },
+  noPricesHint: { en: 'Upload a supplier quote (PDF, photo or Excel). LARIS reads the prices, you check them, then you can compare suppliers here.', ms: 'Muat naik sebut harga pembekal (PDF, gambar atau Excel). LARIS membaca harganya, anda menyemaknya, kemudian anda boleh membandingkan pembekal di sini.', zh: '上传供应商报价（PDF、照片或 Excel）。LARIS 读取价格，您核对后即可在此比较供应商。', ta: 'சப்ளையர் மேற்கோளைப் பதிவேற்றவும் (PDF, படம் அல்லது Excel). LARIS விலைகளைப் படிக்கும், நீங்கள் சரிபார்த்த பின் இங்கே ஒப்பிடலாம்.' },
+  upload: { en: 'Upload a supplier quote', ms: 'Muat naik sebut harga pembekal', zh: '上传供应商报价', ta: 'சப்ளையர் மேற்கோளைப் பதிவேற்று' },
+  noProduct: { en: 'No product matches.', ms: 'Tiada produk sepadan.', zh: '没有符合的产品。', ta: 'பொருந்தும் பொருள் இல்லை.' },
+  noContracts: { en: 'No contract with this supplier', ms: 'Tiada kontrak dengan pembekal ini', zh: '与该供应商没有合同', ta: 'இந்த சப்ளையருடன் ஒப்பந்தம் இல்லை' },
+  noOrders: { en: 'Nothing bought from this supplier yet', ms: 'Belum membeli apa-apa daripada pembekal ini', zh: '还没有向该供应商采购', ta: 'இந்த சப்ளையரிடம் இன்னும் எதுவும் வாங்கவில்லை' },
+  newOrder: { en: 'Order from a supplier', ms: 'Pesan daripada pembekal', zh: '向供应商订货', ta: 'சப்ளையரிடம் ஆர்டர் செய்' },
   radar: { en: 'Supplier profile', ms: 'Profil pembekal', zh: '供应商画像', ta: 'சப்ளையர் விவரம்' },
   axes: { price: { en: 'Price', ms: 'Harga', zh: '价格', ta: 'விலை' }, speed: { en: 'Speed', ms: 'Kelajuan', zh: '速度', ta: 'வேகம்' }, reliability: { en: 'Reliability', ms: 'Kebolehpercayaan', zh: '可靠度', ta: 'நம்பகத்தன்மை' }, quality: { en: 'Quality', ms: 'Kualiti', zh: '质量', ta: 'தரம்' }, flexibility: { en: 'Flexibility', ms: 'Fleksibiliti', zh: '灵活性', ta: 'நெகிழ்வு' } },
   pack: { en: 'Pack', ms: 'Pek', zh: '包装', ta: 'பொதி' },
@@ -276,7 +281,7 @@ export function SupplierDetail({ id }: { id: string }) {
       <PageHeader title={name} back={{ href: '#/suppliers', label: t(T.title) }} status={d && <StatusChip v={d.contract_status} />} />
       <Async s={s} shape="detail">
         {d && <>
-          <Tabs label={name ?? ''} value={tab} onChange={setTab} options={(['overview', 'prices', 'contracts', 'orders', 'docs', 'activity'] as const).map(k => ({ value: k, label: t(T.tabs[k]) }))} />
+          <Tabs label={name ?? ''} value={tab} onChange={setTab} options={(['overview', 'prices', 'contracts', 'orders'] as const).map(k => ({ value: k, label: t(T.tabs[k]) }))} />
           {tab === 'overview' && (
             <div className="grid gap-3 md:grid-cols-2">
               <section className="card"><h2 className="font-semibold">{t(T.radar)}</h2><Radar data={d.radar} /></section>
@@ -291,22 +296,21 @@ export function SupplierDetail({ id }: { id: string }) {
               {xb && <div className="md:col-span-2"><SupplierOverseas id={id} onSaved={s.reload} /></div>}
             </div>
           )}
-          {tab === 'prices' && (d.offers.length === 0 ? <EmptyState title={t(T.none)} /> : (
+          {tab === 'prices' && (d.offers.length === 0 ? <EmptyState title={t(T.noPrices)} hint={t(T.noPricesHint)} action={{ label: t(T.upload), href: '#/tracker/upload' }} /> : (
             <ul className="grid gap-2">{d.offers.map(o => (
               <li key={o.id} className="card p-3 text-sm"><a className="font-semibold" href={`#/product/${o.product_id}`}>{o.product_name}</a>
                 <p className="text-muted">{o.tiers.map(([m, p]) => `${m}+ ${o.pack_label}: ${rm(p)}`).join(' · ')} · {t(S.lead)} {o.lead_days} {t(S.days)}{o.moq ? ` · ${t(S.moq)} ${num(o.moq, 0)}` : ''}</p></li>
             ))}</ul>
           ))}
-          {tab === 'contracts' && (d.contracts.length === 0 ? <EmptyState title={t(T.none)} /> : (
+          {tab === 'contracts' && (d.contracts.length === 0 ? <EmptyState title={t(T.noContracts)} action={{ label: t(T.tabs.contracts), href: '#/contracts' }} /> : (
             <ul className="grid gap-2">{d.contracts.map(c => (
               <li key={c.id} className="card flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><a className="font-semibold" href={`#/contract/${c.id}`}>{c.name}</a><StatusChip v={c.state} />
                 <span className="text-muted">{fmtDate(c.start)} → {fmtDate(c.end)} · {c.days_left} {t(S.days)}</span></li>
             ))}</ul>
           ))}
-          {tab === 'orders' && (d.purchases.length === 0 ? <EmptyState title={t(T.none)} /> : (
+          {tab === 'orders' && (d.purchases.length === 0 ? <EmptyState title={t(T.noOrders)} action={{ label: t(T.newOrder), href: '#/buying' }} /> : (
             <ul className="grid gap-2">{d.purchases.map((p, i) => <li key={i} className="card p-3 text-sm">{fmtDate(p.bought_on)} · {p.product_name} · {num(p.qty, 0)} · {rm(p.amount)} · {p.status}</li>)}</ul>
           ))}
-          {(tab === 'docs' || tab === 'activity') && <p className="card text-sm">{t(T.roadmap)} <a href={tab === 'docs' ? `#/contact/${d.id}` : '#/activity'}>{t(T.tabs[tab as 'docs'])}</a></p>}
         </>}
       </Async>
     </>
@@ -323,7 +327,7 @@ export function ProductsView({ owner }: { owner: boolean }) {
     <>
       <PageHeader title={t(T.products)} description={t(T.pickProduct)} />
       <FilterBar label={t(T.search)} search={{ value: q, onChange: setQ, label: t({ en: 'Search products (any language)', ms: 'Cari produk (mana-mana bahasa)', zh: '搜索产品（任意语言）', ta: 'பொருட்களைத் தேடு (எந்த மொழியும்)' }) }} />
-      <Async s={s} empty={!s.data?.length} emptyText={t(T.none)} shape="cards">
+      <Async s={s} empty={!s.data?.length} emptyText={t(q.trim() ? T.noProduct : T.noPrices)} emptyHint={q.trim() ? undefined : t(T.noPricesHint)} emptyAction={q.trim() ? undefined : { label: t(T.upload), href: '#/tracker/upload' }} shape="cards">
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{s.data?.map(p => (
           <li key={p.id} className="card flex flex-col"><h3 className="font-semibold"><a href={`#/product/${p.id}`}>{p.name}</a></h3>
             <p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><StatusChip v={p.coverage === 'partial' ? 'partial' : p.coverage} /><span className="text-muted">{p.offers} {t({ en: 'offers', ms: 'tawaran', zh: '报价', ta: 'சலுகைகள்' })} · /{p.base_uom}</span></p>

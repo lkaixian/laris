@@ -110,6 +110,8 @@ def forget_unused_phones(conn, user_id):
 
 
 def new_session(conn, user_id, agent: str = "") -> tuple[str, object]:
+    from .two_step_reset import stop  # local: it imports auth
+    stop(conn, "user_id", user_id, "a two-step reset was stopped: the person signed in")  # the second step was passed, so nobody is locked out
     tok = secrets.token_urlsafe(32)
     exp = conn.execute("insert into sessions(token_sha256, user_id, expires_at, user_agent) values (%s, %s, now() + %s * interval '1 hour', %s) returning expires_at",
                        (token_hash(tok), user_id, session_hours(), agent[:200])).fetchone()["expires_at"]

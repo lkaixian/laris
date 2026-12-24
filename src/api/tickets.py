@@ -11,8 +11,9 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, db, download_notify, mailer
+from .. import auth, db, download_notify, mailer, pipeline, two_step_reset
 from ..errors import ApiError
+from .app_auth import Proof, prove
 from .deps import Depends, JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
 from .license_routes import _admin, _all_tenants
 from .routes import read_capped
@@ -267,3 +268,45 @@ def admin_delete(no: int, ctx: Ctx = Depends(write_ctx)):
         _by_no(ctx.conn, no)
         ctx.conn.execute("delete from tickets where no=%s", (no,))
     return reply(ctx, {"deleted": True})
+
+
+# ---- an owner who lost the phone and the recovery codes (src/two_step_reset.py)
+class Lost(Proof):
+    email: str = Field(min_length=3, max_length=254)
+
+
+@r.get("/admin/two-step-resets")
+def resets(ctx: Ctx = Depends(read_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        rows = ctx.conn.execute(f"""select min(x.id::text) id, lower(u.email) email, min(x.ready_at) ready_at, min(x.expires_at) expires_at, bool_and(x.ready_at <= now()) ready
+                                    from two_step_resets x join users u on u.id = x.user_id where {two_step_reset.OPEN} and x.expires_at > now()
+                                    group by lower(u.email), x.stop_sha256 order by 3""").fetchall()
+    return reply(ctx, {"rows": rows, "hours": two_step_reset.WAIT_HOURS})
+
+
+@r.post("/admin/two-step-resets", status_code=201)
+def reset_start(body: Lost, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """Nothing starts unless the person has been told: the email goes out first, and a failure undoes the rest."""
+    _admin(ctx)
+    prove(ctx, body, request)
+    throttle(f"two-step-reset:{ctx.user_id}", 10, 86400, "Too many resets today.")
+    email = body.email.strip().lower()
+    with _all_tenants(ctx):
+        got = two_step_reset.start(ctx.conn, email)
+    if not got:
+        raise ApiError(404, "no_account", "No owner with this verified address has two-step sign-in on. Staff ask their own owner.")
+    ready = f"{got[1].astimezone(pipeline.MY):%d %b %Y, %H:%M} (Malaysia time)"
+    if not request.app.state.svc.mail(email, *mailer.two_step_reset_mail(f"{mailer.base_url() or HOME}/two-step/stop/{got[0]}", ready, two_step_reset.WAIT_HOURS, two_step_reset.VALID_DAYS), category="security"):
+        raise ApiError(409, "mail_failed", "The email to this person could not be sent, so nothing was started.")
+    return reply(ctx, {"ready_at": got[1]}, 201)
+
+
+@r.post("/admin/two-step-resets/{rid}/stop")
+def reset_stop(rid: UUID, ctx: Ctx = Depends(write_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        x = ctx.conn.execute("select stop_sha256 from two_step_resets where id=%s", (rid,)).fetchone()
+        if not x or not two_step_reset.stop(ctx.conn, "stop_sha256", x["stop_sha256"], "a two-step reset was stopped by the LARIS team"):
+            raise ApiError(404, "not_found", "This reset is not waiting any more.")
+    return reply(ctx, {"stopped": True})

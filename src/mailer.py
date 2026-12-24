@@ -238,6 +238,14 @@ def ticket_mail(no: int, url: str, why: str) -> tuple[str, str, str]:
                  f"You got this email because this address was entered in LARIS report {no}.")
 
 
+def two_step_reset_mail(url: str, ready: str, hours: int, days: int) -> tuple[str, str, str]:
+    return _mail("Two-step sign-in on your LARIS account will be switched off", "Two-step sign-in will be switched off", f"Not you? Stop it now. Nothing changes before {ready}.",
+                 [("p", "Hello,"), ("p", "Someone told the LARIS team that you lost your phone and your recovery codes, and asked us to switch two-step sign-in off for your account."),
+                  ("p", f"Nothing changes for {hours} hours. From {ready} you can sign in with your password alone, and two-step sign-in is then off. Set it up again straight away. This works for {days} days."),
+                  ("note", "If this was not you, stop it now and change your password. We never ask for your password or a code."), ("button", "Stop this", url)],
+                 "You got this email because it protects your LARIS account.")
+
+
 def ticket_team_mail(no: int, app: str, what: str, url: str) -> tuple[str, str, str]:
     return _mail(f"{what}: {no} ({app})", f"{what}: {no}", f"About: {app}.", [("p", f"It is about: {app}. The words are on the desk only."), ("button", "Open the help desk", url)],
                  "You got this email because this address looks after the LARIS help desk.")

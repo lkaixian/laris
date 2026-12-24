@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, download_notify, mailer, pipeline, scheduler, statuspage, privacypage, downloadpage
+from . import auth, db, download_notify, mailer, pipeline, scheduler, statuspage, privacypage, downloadpage, two_step_reset
 from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
@@ -390,6 +390,20 @@ def download_ask_confirm(token: str):
 def download_ask_remove(token: str):
     download_notify.remove(token)
     return HTMLResponse(downloadpage.notice("Your address is removed", "<p>We deleted it and will not write to you.</p>"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/two-step/stop/{token}", response_class=HTMLResponse)
+def two_step_stop_page(token: str):  # a button, because mail programs open links by themselves
+    return HTMLResponse(downloadpage.notice("Stop the two-step reset", '<p>Two-step sign-in stays on, and nobody can use the reset. Then change your password: someone may know it.</p>'
+                                            '<form method="post"><button class="get">Stop it</button></form>'), headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@app.post("/two-step/stop/{token}", response_class=HTMLResponse)
+def two_step_stop(token: str):
+    with db.tx("owner", "two-step-stop", tenant=db.ALL_TENANTS) as c:
+        n = two_step_reset.stop(c, "stop_sha256", auth.token_hash(token), "a two-step reset was stopped from the link in the email")
+    return HTMLResponse(downloadpage.notice("Stopped", '<p>Two-step sign-in stays on. Now <a href="/#/forgot">change your password</a>.</p>') if n else
+                        downloadpage.notice("Nothing to stop", "<p>This reset was already stopped, used or has expired.</p>"), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/download/android", response_class=HTMLResponse)

@@ -7,7 +7,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, tgbots, totp
+from .. import auth, db, duitnow, mailer, tgbots, totp, two_step_reset
 from .. import license as lic
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
@@ -75,6 +75,7 @@ def login(body: Login, request: Request):
             raise ApiError(409, "choose_business", "Choose which business to sign in to",
                            businesses=[{"id": str(u["tenant_id"]), "name": u["business"]} for u in good])
         u = good[0]
+        two_step_reset.due(c, u["id"])
         second_step(c, u["id"], body.code, key, ip, name)
         wait = app_step(c, u["id"], request, body.code, key, ip, name) or email_step(c, u["id"], body.code, key, ip, name)  # recorded (code issued, wrong tries counted) before the error below is raised
         if not wait:
@@ -377,7 +378,6 @@ def fresh_recovery_codes(body: Proof, request: Request, ctx: Ctx = Depends(write
     return reply(ctx, {"recovery_codes": new_recovery(ctx.conn, ctx.user_id)})
 
 
-OFF = "update users set app_2fa=false, email_2fa=false, totp_secret_enc=null, totp_pending_enc=null, totp_last_step=null, totp_recovery=null where id=%s and tenant_id=%s returning id"
 
 
 @r.post("/me/2fa/disable")
@@ -436,7 +436,7 @@ def two_factor_reset(uid: UUID, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     if uid == ctx.user_id:
         raise ApiError(409, "use_own", "Switch your own off from the Account page, with your password and a code.")
-    if not ctx.conn.execute(OFF, (uid, ctx.tenant_id)).fetchone():
+    if not ctx.conn.execute(two_step_reset.OFF, (uid, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "user not found")
     auth.forget_unused_phones(ctx.conn, uid)  # approval is off now, so this drops the lost phone
     auth.revoke_credentials(ctx.conn, uid)

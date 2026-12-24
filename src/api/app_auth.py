@@ -81,7 +81,7 @@ class Proof(Password):
     code: str | None = Field(None, max_length=20)  # a recovery code, when the sign-in is older than a few minutes (prove_again)
 
 
-def _prove(ctx: Ctx, body: "Proof", request: Request):
+def prove(ctx: Ctx, body: "Proof", request: Request):
     from .auth_routes import _check_password, prove_again
     _check_password(ctx, body.password)
     prove_again(ctx, request, body.code)
@@ -96,7 +96,7 @@ def state(ctx: Ctx = Depends(read_ctx)):
 
 @r.post("/me/app/pair")
 def pair_code(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
-    _prove(ctx, body, request)
+    prove(ctx, body, request)
     throttle(f"app-pair:{ctx.user_id}", 5, 900, "Too many codes asked for. Wait a few minutes and try again.")
     code = f"{secrets.randbelow(10 ** 9):09d}"
     ctx.conn.execute("update app_pairings set used_at=now() where user_id=%s and used_at is null", (ctx.user_id,))  # one live code per person
@@ -107,7 +107,7 @@ def pair_code(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
 
 @r.post("/me/app/devices/{did}/remove")
 def remove_device(did: UUID, body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
-    _prove(ctx, body, request)
+    prove(ctx, body, request)
     mine = [x["id"] for x in ctx.conn.execute("select id from app_devices where user_id=%s for update", (ctx.user_id,)).fetchall()]
     if did not in mine:
         raise ApiError(404, "not_found", "phone not found")
@@ -134,7 +134,7 @@ def enable(body: Password, request: Request, ctx: Ctx = Depends(write_ctx)):
 
 @r.post("/me/app/disable")
 def disable(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
-    _prove(ctx, body, request)
+    prove(ctx, body, request)
     ctx.conn.execute("update users set app_2fa=false, totp_recovery=null where id=%s", (ctx.user_id,))
     audit(ctx, "users", ctx.user_id, "two-step sign-in by phone app switched off")
     return reply(ctx, {"enabled": False})

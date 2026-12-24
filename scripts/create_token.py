@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src import db  # noqa: E402
 from src import auth  # noqa: E402
 from src.auth import token_hash  # noqa: E402
+from src.two_step_reset import OFF  # noqa: E402
 
 
 def find(c, who):
@@ -63,8 +64,11 @@ def main(a):
             if why := auth.weak_password(pw, a[2]):
                 sys.exit(why)
             c.execute("update users set username=%s, password_hash=%s, active=true where id=%s", (a[2], auth.hash_password(pw), u["id"]))
+            off = c.execute("select app_2fa or email_2fa or totp_secret_enc is not null as x from users where id=%s", (u["id"],)).fetchone()["x"]
+            c.execute(OFF, (u["id"], u["tenant_id"]))  # whoever needs this command is locked out, often because the phone is gone
+            auth.forget_unused_phones(c, u["id"])
             auth.revoke_credentials(c, u["id"])  # a new password signs everything else out
-            print(f"{u['role']} {u['name']} can now sign in as {a[2]}")
+            print(f"{u['role']} {u['name']} can now sign in as {a[2]}" + (". Two-step sign-in was on and is now off: set it up again under Account." if off else ""))
         elif len(a) == 2 and a[0] == "revoke":
             auth.revoke_credentials(c, find(c, a[1])["id"])
             print("revoked (API token and sessions)")

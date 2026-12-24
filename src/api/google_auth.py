@@ -9,7 +9,7 @@ import secrets
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, model_validator
 
-from .. import auth, db, firebase_id, mailer
+from .. import auth, db, firebase_id, mailer, two_step_reset
 from ..errors import ApiError
 from .app_auth import Password, app_step
 from .auth_routes import email_step, second_step
@@ -166,6 +166,7 @@ def login(body: GoogleLogin, request: Request):
         account = f"google:{u['id']}"  # wrong second-step codes lock this route too, per address and per person
         if auth.throttled(key, ip, account):
             raise ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
+        two_step_reset.due(c, u["id"])
         second_step(c, u["id"], body.code, key, ip, account)
         wait = app_step(c, u["id"], request, body.code, key, ip, account) or email_step(c, u["id"], body.code, key, ip, account)
         if not wait:

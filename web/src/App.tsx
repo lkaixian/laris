@@ -43,6 +43,7 @@ const Developers = lazyNamed(() => import('./Developers'), 'Developers')
 const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
 const Connect = lazyNamed(() => import('./Connect'), 'Connect')
+const AiConnect = lazyNamed(() => import('./AiConnect'), 'AiConnect')
 const DeskView = lazyNamed(() => import('./Desk'), 'DeskView')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
@@ -768,6 +769,7 @@ function AppShell() {
   }
   const orgName = me?.org.name ?? 'LARIS'
   if (route === 'connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><Connect name={me.name} org={orgName} /></Suspense></Frame></OrgCtx>  // opened by the Android app
+  if (route === 'ai-connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><AiConnect key={orgName} org={orgName} owner={owner} /></Suspense></Frame></OrgCtx>  // opened by an AI tool
   if (me && lic && blocked(lic) && !roOk) {
     // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>

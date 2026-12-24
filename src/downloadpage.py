@@ -271,15 +271,15 @@ def android_page(os_: str, url: str, desk: bool) -> str:
     body = f"""<h1>LARIS for Android</h1>
 <p class="meta">A test version with one job: approving sign-ins from your phone. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
 <section class="panel hero"><div class="two"><div><h2>Try the test app</h2>{get}</div>{qr}</div></section>
-<h2>What it does</h2><p>After your password, the computer shows a number. The app shows three: tap the same one and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
+<h2>What it does</h2><p>After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
 <h2>Install it</h2><ol class="steps">
 <li>Press the download button on your phone and open the file. Android asks if your browser may install apps: allow it for this one.</li>
 <li>Android may warn that it does not know the app, because it is not in the Play Store. Go on only if you got the file from this page.</li>
 <li>On the website open Account, Two-step sign-in, Approve sign-ins on your phone, and choose Pair a phone. Type the 9 digits into the app.</li>
-<li>Back on the website press Switch on. Afterwards take the browser's permission to install apps away again in the phone's settings.</li></ol>
+<li>Back on the website press Switch on and save the recovery codes it shows. Afterwards take the browser's permission to install apps away again in the phone's settings.</li></ol>
 <p>The guide with pictures: <a href="/#/support/android-pair">Set up the Android app</a>. You need a LARIS account and a screen lock on the phone.</p>
 <h2>Good to know</h2><ul class="steps">
-<li>Save your recovery codes before you rely on the app. If the phone is lost, they are how you get in.</li>
+<li>Keep your recovery codes somewhere other than this phone. If it is lost, each one signs you in once.</li>
 <li>Keep the app open while you sign in: this version has no notifications.</li>
 <li>It does not update itself. Come back to this page for a newer version and install it over the old one.</li>
 <li>English and Malay only. There is no iPhone app: on an iPhone, <a href="/#/support/laris-on-a-phone">put LARIS on the home screen</a>.</li></ul>

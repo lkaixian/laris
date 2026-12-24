@@ -162,10 +162,13 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
     <AuthPage dark={dark} setDark={setDark} busy={false} oops={false}>
       <div className="card grid gap-4" role="status" aria-live="polite">
         <h1 className="text-lg font-semibold">{t({ en: 'Approve this sign-in on your phone', ms: 'Luluskan log masuk ini pada telefon anda', zh: '请在手机上批准此次登录', ta: 'இந்த உள்நுழைவை உங்கள் தொலைபேசியில் அனுமதிக்கவும்' })}</h1>
-        <p className="text-sm">{t({ en: 'Open the LARIS app and tap this number:', ms: 'Buka aplikasi LARIS dan ketik nombor ini:', zh: '打开 LARIS 应用，点击这个数字：', ta: 'LARIS செயலியைத் திறந்து இந்த எண்ணைத் தட்டவும்:' })}</p>
+        <p className="text-sm">{t({ en: 'Open the LARIS app and type this number:', ms: 'Buka aplikasi LARIS dan taip nombor ini:', zh: '打开 LARIS 应用，输入这个数字：', ta: 'LARIS செயலியைத் திறந்து இந்த எண்ணை உள்ளிடவும்:' })}</p>
         <p className="text-5xl font-semibold tabular-nums" aria-label={String(approval.number)}>{approval.number}</p>
-        <p className="text-sm text-muted">{t({ en: 'If you did not just try to sign in, tap a different number, or choose No, in the app.', ms: 'Jika bukan anda yang cuba log masuk, ketik nombor lain, atau pilih Tidak, dalam aplikasi.', zh: '如果不是您本人在登录，请在应用中点其他数字，或选择“否”。', ta: 'நீங்கள் உள்நுழைய முயலவில்லை என்றால், செயலியில் வேறு எண்ணைத் தட்டவும் அல்லது இல்லை என்பதைத் தேர்ந்தெடுக்கவும்.' })}</p>
-        <button type="button" className="btn w-fit" onClick={() => { setApproval(undefined); setPassword('') }}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' })}</button>
+        <p className="text-sm text-muted">{t({ en: 'If you did not just try to sign in, choose No in the app.', ms: 'Jika bukan anda yang cuba log masuk, pilih Tidak dalam aplikasi.', zh: '如果不是您本人在登录，请在应用中选择“否”。', ta: 'நீங்கள் உள்நுழைய முயலவில்லை எனில், செயலியில் இல்லை என்பதைத் தேர்ந்தெடுக்கவும்.' })}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn" onClick={() => { setApproval(undefined); setByEmail(false); setCode(''); setNeedCode(true) }}>{t({ en: 'No phone? Use a recovery code', ms: 'Tiada telefon? Guna kod pemulihan', zh: '手机不在身边？使用恢复码', ta: 'தொலைபேசி இல்லையா? மீட்புக் குறியீட்டைப் பயன்படுத்தவும்' })}</button>
+          <button type="button" className="btn" onClick={() => { setApproval(undefined); setPassword(''); setGtok('') }}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' })}</button>
+        </div>
       </div>
     </AuthPage>)
 
@@ -216,9 +219,9 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
           </span>
         </label>
         {needCode && <label className="flex flex-col gap-1 text-sm font-semibold">{byEmail
-          ? t({ en: 'The 6-digit code we e-mailed you', ms: 'Kod 6 digit yang kami e-melkan kepada anda', zh: '我们发到您邮箱的 6 位验证码', ta: 'நாங்கள் மின்னஞ்சலில் அனுப்பிய 6 இலக்கக் குறியீடு' })
+          ? t({ en: 'The 6-digit code we e-mailed you, or a recovery code', ms: 'Kod 6 digit yang kami e-melkan kepada anda, atau kod pemulihan', zh: '我们发到您邮箱的 6 位验证码，或恢复码', ta: 'நாங்கள் மின்னஞ்சலில் அனுப்பிய 6 இலக்கக் குறியீடு அல்லது மீட்புக் குறியீடு' })
           : t({ en: 'Code from your authenticator app, or a recovery code', ms: 'Kod daripada aplikasi pengesah, atau kod pemulihan', zh: '验证器应用中的验证码，或恢复码', ta: 'Authenticator செயலிக் குறியீடு அல்லது மீட்புக் குறியீடு' })}
-          <input autoFocus className="input font-normal" autoComplete="one-time-code" inputMode={byEmail ? 'numeric' : undefined} maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
+          <input autoFocus className="input font-normal" autoComplete="one-time-code" maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
         {needCode && byEmail && <button type="button" className="btn w-fit text-sm" disabled={busy || cooling} onClick={() => void submit(biz || undefined, true)}>{t({ en: 'E-mail me a new code', ms: 'E-melkan kod baharu kepada saya', zh: '重新发送验证码', ta: 'புதிய குறியீட்டை மின்னஞ்சலில் அனுப்பு' })}</button>}
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}

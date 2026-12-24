@@ -5,7 +5,7 @@ import { LANGS, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { ConfirmDialog } from './kit'
 import { useToast } from './Toast'
-import { ActionError, Async, EmptyState, PageHeader, useAction, useFetch } from './ui'
+import { ActionError, Async, EmptyState, PageHeader, msg, useAction, useFetch } from './ui'
 import { APPS, KINDS, Thread, nameOf, when } from './ticketKit'
 import type { App, Status, Ticket } from './ticketKit'
 
@@ -33,10 +33,46 @@ const S = {
   del: { en: 'Delete', ms: 'Padam', zh: '删除', ta: 'நீக்கு' },
   delP: { en: 'For a report with a password or a customer\'s details in it. The words and files are deleted for the sender too, and cannot be brought back.', ms: 'Untuk laporan yang mengandungi kata laluan atau butiran pelanggan. Tulisan dan fail turut dipadam untuk penghantar dan tidak boleh dikembalikan.', zh: '用于含有密码或客户资料的报告。文字和文件对发送人也会删除，且无法恢复。', ta: 'கடவுச்சொல் அல்லது வாடிக்கையாளர் விவரங்கள் உள்ள அறிக்கைக்கு. அனுப்பியவருக்கும் நீக்கப்படும், மீட்க முடியாது.' },
   retry: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' },
+  lost: { en: 'Locked out of two-step sign-in', ms: 'Terkunci daripada log masuk dua langkah', zh: '无法通过两步登录', ta: 'இருபடி உள்நுழைவில் சிக்கியவர்' },
+  lostP: { en: 'For an owner who lost the phone and the recovery codes. Staff ask their own owner. First make sure it is them: ask for the business name, when they signed up, and their plan or last payment to us. Never ask for a password or a code.', ms: 'Untuk pemilik yang kehilangan telefon dan kod pemulihan. Staf minta pemilik mereka sendiri. Pastikan dahulu itu benar-benar mereka: tanya nama perniagaan, bila mendaftar, dan pelan atau bayaran terakhir kepada kami. Jangan sekali-kali minta kata laluan atau kod.', zh: '适用于手机和恢复码都丢失的负责人。员工请找自己的负责人。请先确认身份：询问商家名称、注册时间、套餐或最近一次付款。切勿索要密码或验证码。', ta: 'தொலைபேசியையும் மீட்புக் குறியீடுகளையும் இழந்த உரிமையாளருக்கு. பணியாளர்கள் தங்கள் உரிமையாளரைக் கேட்க வேண்டும். முதலில் அவர்தானா என உறுதிசெய்யவும்: வணிகப் பெயர், பதிவு செய்த காலம், திட்டம் அல்லது கடைசிக் கட்டணம் ஆகியவற்றைக் கேட்கவும். கடவுச்சொல்லையோ குறியீட்டையோ ஒருபோதும் கேட்க வேண்டாம்.' },
+  lostW: { en: 'We email them at once with a link that stops it. After {0} hours their password alone signs them in, and two-step sign-in is off.', ms: 'Kami menghantar e-mel serta-merta dengan pautan untuk menghentikannya. Selepas {0} jam, kata laluan sahaja membolehkan mereka masuk, dan log masuk dua langkah dimatikan.', zh: '我们会立即发送邮件，内含停止链接。{0} 小时后，仅凭密码即可登录，两步登录随之关闭。', ta: 'நிறுத்துவதற்கான இணைப்புடன் உடனே மின்னஞ்சல் அனுப்புவோம். {0} மணி நேரத்திற்குப் பிறகு கடவுச்சொல் மட்டும் போதும்; இருபடி உள்நுழைவு அணைக்கப்படும்.' },
+  addr: { en: 'Their account email', ms: 'E-mel akaun mereka', zh: '对方的账户邮箱', ta: 'அவர்களின் கணக்கு மின்னஞ்சல்' },
+  mine: { en: 'Your own password', ms: 'Kata laluan anda sendiri', zh: '您自己的密码', ta: 'உங்கள் சொந்தக் கடவுச்சொல்' },
+  code: { en: 'Your recovery code', ms: 'Kod pemulihan anda', zh: '您的恢复码', ta: 'உங்கள் மீட்புக் குறியீடு' },
+  begin: { en: 'Start the reset', ms: 'Mulakan tetapan semula', zh: '开始重置', ta: 'மீட்டமைப்பைத் தொடங்கு' },
+  from: { en: 'Works from {0}', ms: 'Berkuat kuasa dari {0}', zh: '{0} 起生效', ta: '{0} முதல் செயல்படும்' }, until: { en: 'They can sign in now, until {0}', ms: 'Mereka boleh log masuk sekarang, hingga {0}', zh: '现在即可登录，截止 {0}', ta: 'இப்போது உள்நுழையலாம், {0} வரை' },
+  halt: { en: 'Stop', ms: 'Hentikan', zh: '停止', ta: 'நிறுத்து' },
   done: { en: 'Saved', ms: 'Disimpan', zh: '已保存', ta: 'சேமிக்கப்பட்டது' },
 } satisfies Record<string, Text>
 const hidden = (e: unknown) => e instanceof ApiError && e.status === 404
 const Nothing = ({ back }: { back?: boolean }) => <><PageHeader title={t(S.title)} /><EmptyState title={t(S.no404)} action={back ? { label: t(S.title), href: '#/tickets' } : undefined} /></>
+
+type Reset = { id: string; email: string; ready_at: string; expires_at: string; ready: boolean }
+function LostPhone() {
+  const s = useFetch<{ rows: Reset[]; hours: number }>('/admin/two-step-resets'), a = useAction(), toast = useToast()
+  const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [asked, setAsked] = useState(false)
+  if (!s.data) return s.err ? <p role="alert" className="mt-8 text-sm text-warn">{msg(s.err)}</p> : null
+  const start = () => void a.run(async () => {
+    try { await api('POST', '/admin/two-step-resets', { email, password, ...(code.trim() ? { code: code.trim() } : {}) }) }
+    catch (e) { if (e instanceof ApiError && e.code === 'sign_in_again') setAsked(true); throw e }
+    toast(t(S.done)); setEmail(''); setPassword(''); setCode(''); setAsked(false); s.reload()
+  })
+  const field = (id: string, label: Text, type: string, value: string, set: (v: string) => void) => (
+    <label className="grid gap-1 text-sm font-semibold" htmlFor={id}>{t(label)}<input id={id} className="input min-h-11 font-normal" type={type} required maxLength={type === 'text' ? 20 : 254} autoComplete={type === 'password' ? 'current-password' : 'off'} value={value} onChange={e => set(e.target.value)} /></label>)
+  return (
+    <details className="card mt-8 max-w-3xl p-5" open={s.data.rows.length > 0 || undefined}>
+      <summary className="min-h-11 cursor-pointer content-center font-semibold">{t(S.lost)}{s.data.rows.length > 0 && <span className="tabular-nums"> ({s.data.rows.length})</span>}</summary>
+      <p className="mt-2 max-w-[70ch] text-sm">{t(S.lostP)}</p><p className="mt-2 max-w-[70ch] text-sm">{t(S.lostW).replace('{0}', String(s.data.hours))}</p>
+      {s.data.rows.length > 0 && <ul className="mt-4">{s.data.rows.map(x => (
+        <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline py-2"><span className="min-w-0 [overflow-wrap:anywhere]"><span className="block font-semibold">{x.email}</span><span className="block text-sm text-muted">{x.ready ? t(S.until).replace('{0}', when(x.expires_at)) : t(S.from).replace('{0}', when(x.ready_at))}</span></span>
+          <button type="button" className="btn min-h-11" disabled={a.busy} aria-label={`${t(S.halt)}: ${x.email}`} onClick={() => void a.run(async () => { await api('POST', `/admin/two-step-resets/${x.id}/stop`, {}); toast(t(S.done)); s.reload() })}>{t(S.halt)}</button></li>))}</ul>}
+      <form className="mt-4 grid gap-3" onSubmit={(e: FormEvent) => { e.preventDefault(); start() }}>
+        <div className="flex flex-wrap items-end gap-3">{field('r-email', S.addr, 'email', email, setEmail)}{field('r-pw', S.mine, 'password', password, setPassword)}{asked && field('r-code', S.code, 'text', code, setCode)}
+          <button className="btn min-h-11" disabled={a.busy}>{t(S.begin)}</button></div>
+        <ActionError err={a.err} onRetry={start} label={t(S.retry)} />
+      </form>
+    </details>)
+}
 
 function List() {
   const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0)
@@ -65,6 +101,7 @@ function List() {
         <p className="mt-4 flex gap-3">{before > 0 && <button type="button" className="btn min-h-11" onClick={() => setBefore(0)}>{t(S.newest)}</button>}
           {s.data?.more && <button type="button" className="btn min-h-11" onClick={() => setBefore(s.data!.rows.at(-1)!.no)}>{t(S.older)}</button>}</p>
       </Async>
+      <LostPhone />
     </>
   )
 }

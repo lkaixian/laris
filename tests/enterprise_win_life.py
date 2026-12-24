@@ -246,13 +246,13 @@ def main():
     laris("update", EXE2)
     must("the update is installed, with the data", ver() == "2026.0.1.BETA" and sign_in("boss", PW + "-new") and "2026.0.1.BETA" in autostart())
     laris("update", EXE2, good=False)
-    broken = HOME / "versions" / "2026.0.0"
+    broken = HOME / "versions" / "2026.0.1"
     shutil.copytree(HOME / "versions" / "2026.0.1.BETA", broken)
-    (broken / "VERSION").write_text("2026.0.0\n")
+    (broken / "VERSION").write_text("2026.0.1\n")
     (broken / "src" / "app.py").write_text("raise RuntimeError('broken on purpose')\n")
     w = (broken / "enterprise" / "win.py").read_text(encoding="utf-8")
     (broken / "enterprise" / "win.py").write_text(w.replace("start(420)", "start(25)"), encoding="utf-8")
-    must("an update that does not start undoes itself", "runs version 2026.0.1.BETA as before" in laris("switch", version="2026.0.0", good=False) and ver() == "2026.0.1.BETA" and sign_in("boss", PW + "-new"))
+    must("an update that does not start undoes itself", "runs version 2026.0.1.BETA as before" in laris("switch", version="2026.0.1", good=False) and ver() == "2026.0.1.BETA" and sign_in("boss", PW + "-new"))
     shutil.rmtree(broken)
     sql("update users set username = 'after' where username = 'boss'")
     laris("rollback", "--with-data")

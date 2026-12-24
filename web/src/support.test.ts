@@ -4,6 +4,8 @@ import { existsSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { EVERY, SUPPORT, TOPICS, findAny } from './help/support.ts'
 import { searchGuides } from './help/search.ts'
+import { ARTICLES } from './help/articles.ts'
+import { HELP_KEYS } from './guideOpen.ts'
 import { PICTURES } from './help/pictures.ts'
 
 test('every article is in exactly one topic, and no address means two things', () => {
@@ -44,4 +46,9 @@ test('a question in plain words finds the right guide first', () => {
   assert.equal(searchGuides(EVERY, 'zzqx').length, 0)
   assert.equal(searchGuides(EVERY, '  ').length, 0)
   assert.ok(searchGuides(EVERY, 'laris').length > 0, 'a word we normally skip still works on its own')
+})
+
+test('the list of pages with a guide matches the guides', () => {
+  const have = ARTICLES.filter(a => a.body.some(b => 'steps' in b && b.steps.length > 0)).flatMap(a => a.navKeys)
+  assert.deepEqual([...HELP_KEYS].sort(), [...new Set(have)].sort())
 })

@@ -12,7 +12,7 @@ test('the service worker answers only for the shell and built files, never the A
     on.fetch({ request: { url: new URL(path, 'https://x.test').href, method: o.method ?? 'GET', mode: o.mode ?? 'cors', headers: { has: () => !!o.auth } }, respondWith: () => { yes = true } })
     return yes
   }
-  assert.ok(handled('/', { mode: 'navigate' }) && handled('/assets/index-abc.js') && handled('/fonts/a.ttf'))
+  assert.ok(handled('/', { mode: 'navigate' }) && handled('/assets/index-abc.js') && handled('/brand/laris-mark.png'))
   for (const p of ['/api/me', '/api/documents/1/pdf', '/webhooks/telegram', '/status', '/health']) assert.ok(!handled(p) && !handled(p, { mode: 'navigate' }), p)
   assert.ok(!handled('/assets/a.js', { auth: true }) && !handled('/assets/a.js', { method: 'POST' }) && !handled('https://other.test/assets/a.js'))
 })

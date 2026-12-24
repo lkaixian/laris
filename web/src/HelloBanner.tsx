@@ -24,7 +24,7 @@ export function HelloBanner() {
   const done = () => setName('')
   return (
     <div role="status" className="hello-bar">
-      <img src="./brand/laris-bot.png" alt="" width="32" height="40" className="hello-img" />
+      <img src="./brand/laris-bot.webp" alt="" width="32" height="40" className="hello-img" />
       <p className="hello-text"><b>{t(S.hi).replace('{name}', name)}</b> <span className="text-muted">{t(S.sub)}</span></p>
       <div className="hello-acts">
         <button type="button" className="btn btn-primary" onClick={() => { done(); if (hasGuide(page())) startGuide(page()); else dispatchEvent(new Event(OPEN_ASK_EVENT)) }}>{t(S.tour)}</button>

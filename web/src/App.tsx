@@ -8,6 +8,7 @@ import Login from './Login'
 import { lazyNamed } from './lazyPage'
 import { LicenseProvider, LicenceGate, LicenceBanner, LicenceView, PurchaseView, Frame, blocked, setLicenceOn } from './Licence'
 import { Shell } from './Shell'
+import { PublicPage, isPublicPage } from './PublicPages'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ServerDown } from './ServerDown'
 import { ToastProvider, useToast } from './Toast'
@@ -46,9 +47,6 @@ const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
 const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
 const AcceptInvite = lazyNamed(() => import('./Invite').then(m => ({ AcceptInvite: m.default })), 'AcceptInvite')
-const PartnerRoute = lazyNamed(() => import('./Partner').then(m => ({ PartnerRoute: m.PartnerRoute })), 'PartnerRoute')
-const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default })), 'Accept')
-const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
 const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
 const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
 const DeleteBusiness = lazyNamed(() => import('./DeleteBusiness'), 'DeleteBusiness')
@@ -98,17 +96,12 @@ const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
 const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
 const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
-const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
 const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
-const BookingPage = lazyNamed(() => import('./CustomerPages'), 'BookingPage')
-const CustomerAccount = lazyNamed(() => import('./CustomerPages'), 'CustomerAccount')
-const OrderTrack = lazyNamed(() => import('./CustomerPages'), 'OrderTrack')
 const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
 const ReviewRequestCard = lazyNamed(() => import('./CustomerPages'), 'ReviewRequestCard')
 const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
-const ShopPage = lazyNamed(() => import('./ShopView'), 'ShopPage')
 const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudio: m.default })), 'ShopStudio')
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
@@ -135,7 +128,6 @@ const ShippingView = lazyNamed(() => import('./Shipping'), 'ShippingView')
 const ShippingApply = lazyNamed(() => import('./Shipping'), 'ShippingApply')
 const ShippingQuotePage = lazyNamed(() => import('./ShippingQuotes'), 'ShippingQuotePage')
 const ShippingReplyPage = lazyNamed(() => import('./ShippingQuotes'), 'ShippingReplyPage')
-const BuyerProfile = lazyNamed(() => import('./Passport').then(m => ({ BuyerProfile: m.default })), 'BuyerProfile')
 const ApiAccessView = lazyNamed(() => import('./ApiAccess'), 'ApiAccessView')
 const AiSettingsView = lazyNamed(() => import('./AiSettings'), 'AiSettingsView')
 const TrackerView = lazyNamed(() => import('./TrackerPage'), 'TrackerView')
@@ -707,7 +699,7 @@ function AppShell() {
   const shipPub = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'apply'  // a freight company applying: no sign-in
   const shipQuote = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'quote' ? hash.split('?')[0].split('/')[3] ?? '' : null  // a freight company replying through its private link
   const shipReply = routeOf(hash) === 'shipping' && hash.split('?')[0].split('/')[2] === 'reply' ? hash.split('?')[0].split('/')[3] ?? '' : null
-  const pub = oppPub || shipPub || shipQuote !== null || shipReply !== null || ['q', 'd', 's', 'o', 'c', 'b', 'p', 'passport', 'shop', 'partner', 'partner-invite'].includes(routeOf(hash))  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
+  const pub = oppPub || shipPub || shipQuote !== null || shipReply !== null || isPublicPage(hash)  // the public pages (quote, delivery, supplier): no staff request of any kind is made for them
   useEffect(() => {
     if (gate !== 'ready' || pub) return
     let live = true
@@ -742,7 +734,7 @@ function AppShell() {
   if (shipPub) return <ShippingApply />
   if (shipReply !== null) return <ShippingReplyPage token={shipReply} />
   if (shipQuote !== null) return <ShippingQuotePage token={shipQuote} />
-  if (pub) { const tok = hash.split('/')[2]?.split('?')[0] ?? ''; if (routeOf(hash).startsWith('partner')) return <PartnerRoute hash={hash} />; return routeOf(hash) === 'd' ? <DeliverySign token={tok} /> : routeOf(hash) === 's' ? <SupplierPortal token={tok} /> : routeOf(hash) === 'o' ? <OrderTrack token={tok} /> : routeOf(hash) === 'c' ? <CustomerAccount token={tok} /> : routeOf(hash) === 'b' ? <BookingPage token={tok} /> : (routeOf(hash) === 'p' || routeOf(hash) === 'passport') ? <BuyerProfile token={tok} /> : routeOf(hash) === 'shop' ? <ShopPage token={tok} /> : <Accept token={tok} /> }  // customer link: outside the shell, no sign-in
+  if (pub) return <PublicPage hash={hash} />
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   // Public pages need no sign-in check, so they open at once.
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)

@@ -41,7 +41,7 @@ const T = {
   loadJohor: { en: 'Load Johor demo', ms: 'Muat demo Johor', zh: '加载柔佛演示', ta: 'ஜொகூர் டெமோவை ஏற்று' },
   loadDemo: { en: 'Load demo suppliers', ms: 'Muat pembekal demo', zh: '加载演示供应商', ta: 'டெமோ சப்ளையர்களை ஏற்று' },
   none: { en: 'No suppliers match.', ms: 'Tiada pembekal sepadan.', zh: '没有符合的供应商。', ta: 'பொருந்தும் சப்ளையர் இல்லை.' },
-  noneHint: { en: 'Clear a filter, or add suppliers under Address book. The demo button adds invented ones.', ms: 'Kosongkan penapis, atau tambah pembekal di Kenalan. Butang demo menambah yang rekaan.', zh: '清除筛选，或在“联系人”中添加供应商。演示按钮会添加虚构的供应商。', ta: 'வடிகட்டியை நீக்கு, அல்லது தொடர்புகளில் சப்ளையர்களைச் சேர். டெமோ பொத்தான் போலி சப்ளையர்களைச் சேர்க்கும்.' },
+  noneHint: { en: 'Clear a filter, or add suppliers under Address book.', ms: 'Kosongkan penapis, atau tambah pembekal di Kenalan.', zh: '清除筛选，或在“联系人”中添加供应商。', ta: 'வடிகட்டியை நீக்கு, அல்லது தொடர்புகளில் சப்ளையர்களைச் சேர்.' },
   reliability: { en: 'Reliability', ms: 'Kebolehpercayaan', zh: '可靠度', ta: 'நம்பகத்தன்மை' },
   terms: { en: 'Payment', ms: 'Pembayaran', zh: '付款', ta: 'கட்டணம்' },
   lastOrder: { en: 'Last order', ms: 'Pesanan terakhir', zh: '最近订单', ta: 'கடைசி ஆர்டர்' },
@@ -128,7 +128,8 @@ function useUrlFilters(defaults: Record<string, string>) {
 }
 
 // ---------- supplier directory ----------
-export function SuppliersView({ owner }: { owner: boolean }) {
+// `sample`: a made-up business, the only kind the demo loader accepts (db/johor_demo.sql), so a real shop never sees the demo buttons.
+export function SuppliersView({ owner, sample }: { owner: boolean; sample: boolean }) {
   useLang()
   const toast = useToast()
   const [f, put, reset] = useUrlFilters({ q: '', state: '', cert: '', standing: '', rel: '', lead: '', mode: 'all' })
@@ -155,7 +156,7 @@ export function SuppliersView({ owner }: { owner: boolean }) {
   const d = sum.data
   return (
     <>
-      <PageHeader title={t(T.title)} description={t(S.boundary)} actions={<>
+      <PageHeader title={t(T.title)} description={t({ en: 'Who you buy from, on what terms, and how reliable they are.', ms: 'Daripada siapa anda membeli, terma mereka, dan sejauh mana mereka boleh diharap.', zh: '您的供应商、合作条件以及可靠程度。', ta: 'நீங்கள் யாரிடம் வாங்குகிறீர்கள், எந்த நிபந்தனைகளில், எவ்வளவு நம்பகமானவர்கள்.' })} actions={<>
         <ModeSwitch value={mode} onChange={m => put({ mode: m })} />
         <a className="btn" href="#/ask">{t(T.askQuotes)}</a>
         <a className="btn btn-primary" href="#/contacts">＋ {t({ en: 'Add supplier', ms: 'Tambah pembekal', zh: '添加供应商', ta: 'சப்ளையரைச் சேர்' })}</a>
@@ -179,7 +180,7 @@ export function SuppliersView({ owner }: { owner: boolean }) {
       )}
       <div className="mt-4">
         <FilterBar label={t(T.search)} search={{ value: f.q, onChange: v => put({ q: v }), label: t(T.search) }} chips={chips} onClear={reset}
-          right={owner && prods.data?.length === 0 ? <span className="flex flex-wrap gap-2"><button type="button" className="btn" onClick={() => demo()}>{t(T.loadDemo)}</button><button type="button" className="btn" onClick={() => demo('johor')}>{t(T.loadJohor)}</button></span> : undefined}>
+          right={owner && sample && prods.data?.length === 0 ? <span className="flex flex-wrap gap-2"><button type="button" className="btn" onClick={() => demo()}>{t(T.loadDemo)}</button><button type="button" className="btn" onClick={() => demo('johor')}>{t(T.loadJohor)}</button></span> : undefined}>
           <FilterSelect label={t(T.state)} value={f.state} onChange={v => put({ state: v })}><option value="">{t(T.anyState)}</option>{states.map(x => <option key={x}>{x}</option>)}</FilterSelect>
           <ToggleChip pressed={certs.includes('halal')} onClick={() => toggleCert('halal')}>{t(T.halal)}</ToggleChip>
           <ToggleChip pressed={certs.includes('sst')} onClick={() => toggleCert('sst')}>{t(T.sst)}</ToggleChip>
@@ -209,21 +210,21 @@ function SupplierCard({ c }: { c: Card }) {
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-tint font-semibold">{name.slice(0, 2).toUpperCase()}</span>
         <div className="min-w-0 flex-1">
           <h3 className="break-words font-semibold"><a href={`#/supplier/${c.id}`}>{name}</a></h3>
-          <p className="text-sm text-muted">{c.state ?? '-'}{c.categories.length > 0 && ` · ${c.categories.join(', ')}`}</p>
+          <p className="text-sm text-muted">{[c.state, c.categories.join(', ')].filter(Boolean).join(' · ')}</p>
         </div>
-        <Ring value={c.reliability} label={t(T.reliability)} />
+        {c.reliability != null && <Ring value={c.reliability} label={t(T.reliability)} />}
       </div>
       <p className="mt-2 flex flex-wrap items-center gap-1.5">
         <StatusChip v={c.contract_status} />
         {c.standing === 'preferred' && <span className="badge">★ {t(T.preferred)}</span>}
-        {c.standing === 'blocked' && <span className="chip chip-rejected"><Icon name="close" className="size-3" />{t(T.blocked)}</span>}
+        {c.standing === 'blocked' && <span className="chip chip-rejected">{t(T.blocked)}</span>}
         {c.certs.map(x => <span key={x} className="badge">{x}</span>)}
       </p>
       <dl className="mt-2 grid grid-cols-2 gap-x-3 text-sm">
-        <div><dt className="text-muted">{t(S.lead)}</dt><dd className="tabular-nums">{c.avg_lead_days ? `${num(c.avg_lead_days, 1)} ${t(S.days)}` : '-'}</dd></div>
-        <div><dt className="text-muted">{t(T.terms)}</dt><dd className="tabular-nums">{c.payment_days ? `${c.payment_days} ${t(S.days)}` : 'COD'}</dd></div>
-        <div><dt className="text-muted">{t(T.lastOrder)}</dt><dd>{fmtDate(c.last_order_on) || '-'}</dd></div>
-        <div><dt className="text-muted">{t(T.priceTrend)}</dt><dd><Spark values={c.sparkline} label={t(T.priceTrend)} /></dd></div>
+        {c.avg_lead_days != null && <div><dt className="text-muted">{t(S.lead)}</dt><dd className="tabular-nums">{num(c.avg_lead_days, 1)} {t(S.days)}</dd></div>}
+        {c.payment_days != null && <div><dt className="text-muted">{t(T.terms)}</dt><dd className="tabular-nums">{c.payment_days ? `${c.payment_days} ${t(S.days)}` : 'COD'}</dd></div>}
+        {c.last_order_on && <div><dt className="text-muted">{t(T.lastOrder)}</dt><dd>{fmtDate(c.last_order_on)}</dd></div>}
+        {c.sparkline.length > 1 && <div><dt className="text-muted">{t(T.priceTrend)}</dt><dd><Spark values={c.sparkline} label={t(T.priceTrend)} /></dd></div>}
       </dl>
       <p className="mt-3 flex flex-wrap gap-2">
         <a className="btn btn-sm" href={`#/supplier/${c.id}`}>{t(S.view)}</a>
@@ -288,7 +289,7 @@ export function SupplierDetail({ id }: { id: string }) {
               <section className="card"><dl className="grid grid-cols-2 gap-2 text-sm">
                 <div><dt className="text-muted">{t(T.state)}</dt><dd>{d.state ?? '-'}</dd></div>
                 <div><dt className="text-muted">{t(T.reliability)}</dt><dd><Ring value={d.reliability} label={t(T.reliability)} /></dd></div>
-                <div><dt className="text-muted">{t(T.terms)}</dt><dd>{d.payment_days ? `${d.payment_days} ${t(S.days)}` : 'COD'}</dd></div>
+                <div><dt className="text-muted">{t(T.terms)}</dt><dd>{d.payment_days == null ? '-' : d.payment_days ? `${d.payment_days} ${t(S.days)}` : 'COD'}</dd></div>
                 <div><dt className="text-muted">{t({ en: 'On time', ms: 'Tepat masa', zh: '准时率', ta: 'சரியான நேரம்' })}</dt><dd className="tabular-nums">{d.on_time_pct ? `${num(d.on_time_pct, 0)}%` : '-'}</dd></div>
                 <div className="col-span-2"><dt className="text-muted">{t({ en: 'Contact', ms: 'Hubungan', zh: '联系方式', ta: 'தொடர்பு' })}</dt><dd>{d.contact ?? '-'} <a className="ml-2" href={`#/contact/${d.id}`}>{t({ en: 'Edit in Address book', ms: 'Edit di Kenalan', zh: '在联系人中编辑', ta: 'தொடர்புகளில் திருத்து' })}</a></dd></div>
                 <div className="col-span-2 flex flex-wrap gap-1">{d.certs.map(x => <span key={x} className="badge">{x}</span>)}</div>

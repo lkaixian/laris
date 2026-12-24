@@ -121,6 +121,10 @@
   :root[data-theme="dark"] .card, :root[data-theme="dark"] .glass-lite { border-color: color-mix(in srgb, white 12%, transparent); background: color-mix(in srgb, var(--surface) 84%, transparent);
     box-shadow: 0 1px 0 color-mix(in srgb, white 8%, transparent) inset, 0 8px 26px -14px black; }
   .badge { @apply inline-block whitespace-nowrap rounded-xs border border-hairline px-2 py-0.5 text-xs font-medium text-ink; }
+  progress { appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, currentColor 16%, transparent); }
+  progress::-webkit-progress-bar { background: transparent; }
+  progress::-webkit-progress-value { border-radius: 999px; background: var(--accent); }
+  progress::-moz-progress-bar { border-radius: 999px; background: var(--accent); }
   /* Status chips: label always present; the dot SHAPE differs per status so colour is never the only signal. */
   .chip { @apply inline-flex items-center gap-1.5 rounded-xs px-2 text-xs font-medium whitespace-nowrap; min-height: 1.25rem; background: var(--chip-bg); color: var(--chip-fg); }
   .chip::before { content: ""; box-sizing: border-box; flex: none; width: 8px; height: 8px; background: currentColor; }

@@ -119,7 +119,7 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
 
       <section className="oc-card mb-4" aria-label={t(X.needsT)} data-guide="needs-you">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><div><h2>{t(X.needsT)}</h2><p className="oc-sub">{t(X.needsN)}</p></div><b className="tabular-nums">{checks.filter(c => !c.n).length}/{checks.length} {t({ en: 'complete', ms: 'selesai', zh: '已完成', ta: 'முடிந்தது' })}</b></div>
-        <progress className="h-2 w-full accent-(--accent)" max={checks.length} value={checks.filter(c => !c.n).length} aria-label={t(X.needsT)} />
+        <progress className="h-2 w-full" max={checks.length} value={checks.filter(c => !c.n).length} aria-label={t(X.needsT)} />
         <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {checks.map(c => <li key={c.href}><a href={c.href} className="flex min-h-11 items-center gap-2 rounded-ui border border-hairline px-3 py-2 text-sm no-underline">
             <Icon name={c.n ? 'warn' : 'check'} className={`size-4 shrink-0 ${c.n ? 'text-warn' : 'text-accent'}`} /><span className="flex-1">{c.label}</span><b className="tabular-nums">{c.n || ''}</b><span className="sr-only">{c.n ? t({ en: 'not complete', ms: 'belum selesai', zh: '未完成' }) : t({ en: 'complete', ms: 'selesai', zh: '已完成' })}</span></a></li>)}

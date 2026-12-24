@@ -66,7 +66,7 @@ export function DeliveryProof({ jobId, orders }: { jobId: string; orders: { id: 
     <section className="card mb-4 grid gap-2" aria-label={t(P.h)}>
       <h2 className="text-lg font-semibold">{t(P.h)}</h2>
       {orders.map(o => <label key={o.id} className="grid gap-1 text-sm"><span>{t(P.photo).replace('{0}', o.doc_no)}</span>
-        <input type="file" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(o.id, f).catch(x => toast.error(msg(x))) }} /></label>)}
+        <input type="file" className="input" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(o.id, f).catch(x => toast.error(msg(x))) }} /></label>)}
       <ul className="grid gap-1 text-sm">{s.data?.map(p => <li key={p.id} className="flex flex-wrap items-center gap-2"><span>{p.doc_no} · {new Date(p.created_at).toLocaleString(locale())}</span>
         <button type="button" className="btn btn-sm" onClick={() => void download(`/delivery-proofs/${p.id}/photo`, `${p.doc_no}.jpg`).catch(x => toast.error(msg(x)))}>{t(P.view)}</button>
         {p.lat && <a className="link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`}>{t(P.map)}</a>}</li>)}</ul>

@@ -365,7 +365,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
               { key: 'tg', head: TT('sendH'), mobile: 'meta', cell: d => d.kind === 'credit_note' ? null : <SendCell d={d} sent={c.sent?.[d.id]} run={run} busy={busy} /> }]} />
           </section>}
           {c.payments.length > 0 && <section aria-label={TT('pays')} className="card mb-4"><h2 className="mb-2 text-lg font-semibold">{TT('pays')}</h2>
-            <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[p.paid_on, `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, p.method, p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}
+            <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, TT(p.method as 'cash'), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}
           <CreditHold jobId={c.job.id} stamp={c.job.status} />
           <JobMaterials jobId={c.job.id} stamp={c.job.status} />
           {Number(c.balance) > 0 && (owner || can('record_payments')) && <PayQrCard jobId={c.job.id} balance={c.balance!} owner={owner} />}

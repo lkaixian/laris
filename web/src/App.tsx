@@ -554,7 +554,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
   approvals: { render: () => <><TrackerView owner={can('view_costs')} arg="review" approvals={<><Approvals part="waiting" /><Workflow part="waiting" /><ReorderRequests /></>} /><Approvals part="setup" /><Workflow part="setup" /></> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
-  suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
+  suppliers: { render: c => <><SuppliersView owner={c.owner} sample={/^SAMPLE .*\(synthetic\)$/.test(c.me?.org.name ?? '')} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{can('record_payments') && <SupplierPayCard id={c.arg} owner={c.owner} />}{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },
   products: { render: c => <ProductsView owner={c.owner} /> },
   product: { render: c => c.arg ? <ProductView id={c.arg} owner={c.owner} /> : <NotFound /> },

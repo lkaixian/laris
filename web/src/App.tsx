@@ -654,7 +654,7 @@ function AppShell() {
         const root = document.documentElement, next = location.hash
         root.dataset.pageMove = ''
         calm(document.startViewTransition(() => new Promise<void>(res => { settle.current = res; setTimeout(res, 1500); startTransition(() => setHash(next)) })))
-          .finished.finally(() => delete root.dataset.pageMove)
+          .finally(() => delete root.dataset.pageMove)
       } else if (a !== undefined && b !== undefined && move) {
         const root = document.documentElement
         root.dataset.authDir = b >= a ? 'fwd' : 'back'

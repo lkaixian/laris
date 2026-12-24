@@ -329,13 +329,16 @@ def test_a_connected_phone_signs_in_with_its_fingerprint_key(env):
     B = {"Authorization": "Bearer " + r.json()["token"]}
     assert env.c.get("/api/me", headers=B).json()["name"] and env.c.get("/api/dashboard", headers=B).status_code == 200
     assert _signed(phone, "session", ts).status_code == 401  # the same request again
+    assert env.c.get("/api/me", headers=B).status_code == 200  # and refusing it ended nothing
+    old, B = B, {"Authorization": "Bearer " + _signed(phone, "session", ts + 1).json()["token"]}  # unlocked again: one session per phone
+    assert [env.c.get("/api/me", headers=x).status_code for x in (old, B, H)] == [401, 200, 200]
     assert env.c.get("/api/me/app", headers=H).json()["devices"][0]["signs_in"] is True
     env.sql("update users set active=false where id=%s", (env.owner,))
-    assert _signed(phone, "session", ts + 1).status_code == 401
+    assert _signed(phone, "session", ts + 2).status_code == 401
     env.sql("update users set active=true where id=%s", (env.owner,))
     assert env.c.post(f"/api/me/app/devices/{phone.id}/remove", json={"password": PW}, headers=H).status_code == 200
     assert env.c.get("/api/me", headers=B).status_code == 401  # removed: signed out at once
-    assert _signed(phone, "session", ts + 2).status_code == 401
+    assert _signed(phone, "session", ts + 3).status_code == 401
 
 
 def test_a_phone_paired_by_code_cannot_sign_in_and_can_leave(env):

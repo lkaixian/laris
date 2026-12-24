@@ -7,6 +7,7 @@ import time
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from src.api import deps
 from src import auth
 from support.fixtures import env, pg_url  # noqa: F401
 
@@ -22,13 +23,13 @@ class Phone:
         key = self.approval if approval else self.key
         return base64.b64encode(key.sign(message.encode(), ec.ECDSA(hashes.SHA256()))).decode()
 
-    def pair(self, code, ts=None, name="Aisyah's phone", agent="Dart/3.9 (dart:io)"):
+    def pair(self, code, ts=None, name="Aisyah's phone", agent="Dart/3.9 (dart:io)", phone=""):
         ts = ts or int(time.time())
         der = self.key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
         body = {"code": code, "name": name, "public_key": base64.b64encode(der).decode(), "ts": ts, "sig": self.sign(f"pair\n{code}\n{ts}")}
         adder = self.approval.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
         body |= {"approval_key": base64.b64encode(adder).decode(), "approval_sig": self.sign(f"pair-approval\n{code}\n{ts}", approval=True)}
-        r = self.e.c.post("/api/app/pair", json=body, headers={"User-Agent": agent})
+        r = self.e.c.post("/api/app/pair", json=body, headers={"User-Agent": agent, "X-Laris-Phone": phone})
         if r.status_code == 200:
             self.id = r.json()["device_id"]
         return r
@@ -352,6 +353,28 @@ def test_a_phone_paired_by_code_cannot_sign_in_and_can_leave(env):
     assert _signed(phone, "leave", approval=False).status_code == 401
     assert _signed(phone, "leave").status_code == 200 and phone.waiting().status_code == 401
     assert _signed(second, "session").status_code == 200
+
+
+def test_installing_the_app_again_replaces_the_earlier_copy_on_that_phone_only(env):
+    H, first, _ = _paired_and_on(env)  # an older app, which does not say which phone it is on
+    ids = lambda: {x["id"] for x in env.c.get("/api/me/app", headers=H).json()["devices"]}
+    def connect(phone_id):
+        deps.HITS.clear()  # more codes than a person may ask for in 15 minutes
+        p, code = _connected(env, H)
+        assert p.pair(code, phone=phone_id).status_code == 200
+        return p
+    a = connect("a" * 64)
+    twin = connect("b" * 64)  # another phone of the same make
+    again = connect("a" * 64)
+    assert ids() == {first.id, twin.id, again.id}
+    assert a.waiting().status_code == 401 and again.waiting().status_code == 200
+    odd = connect("A' or 1=1")
+    connect("")
+    assert {first.id, twin.id, again.id, odd.id} < ids()  # a phone that does not say replaces nothing
+    other = env.sql("insert into users(tenant_id, name, role) select tenant_id, 'Other', 'staff' from users where id=%s returning id", (env.owner,))[0]["id"]
+    env.sql("update app_devices set user_id=%s where id=%s", (other, twin.id))
+    connect("b" * 64)
+    assert twin.waiting().status_code == 200  # another person's pairing on that phone stays
 
 
 def test_an_open_app_is_not_written_down_every_time(env):

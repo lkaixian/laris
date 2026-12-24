@@ -47,6 +47,9 @@ class Api {
   /// Tells the server which phone this is, for the list under Account. A header, because older servers refuse unknown fields.
   static String agent = 'LARIS-Android';
 
+  /// The same after the app is installed again, so the server replaces the old entry. Only sent with the phone's own signed requests.
+  static String phone = '';
+
   int get _ts => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   /// One connection kept open for all requests: a new one each time costs a DNS look-up and a TLS handshake.
@@ -63,6 +66,7 @@ class Api {
 
   http.Request _req(String method, String path, [Map<String, dynamic>? body]) {
     final q = http.Request(method, Uri.parse('$server$path'));
+    if (phone.isNotEmpty && path.startsWith('/api/app/')) q.headers['X-Laris-Phone'] = phone;
     if (body != null) { q.headers['Content-Type'] = 'application/json'; q.body = jsonEncode(body); }
     return q;
   }

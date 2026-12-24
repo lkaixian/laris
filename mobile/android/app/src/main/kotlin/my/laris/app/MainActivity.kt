@@ -122,7 +122,7 @@ class MainActivity : FlutterFragmentActivity() {
                             }
                         }
                     }
-                    "phone" -> result.success(mapOf("name" to (Settings.Global.getString(contentResolver, "device_name") ?: ""), "model" to model()))
+                    "phone" -> result.success(mapOf("name" to (Settings.Global.getString(contentResolver, "device_name") ?: ""), "model" to model(), "id" to phoneId()))
                     "reset" -> { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(list); deleteEntry(approval) }; result.success(null) }
                     else -> result.notImplemented()
                 }
@@ -137,6 +137,13 @@ class MainActivity : FlutterFragmentActivity() {
         val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
         val name = if (Build.MODEL.startsWith(maker, ignoreCase = true)) Build.MODEL else "$maker ${Build.MODEL}"
         return "$name, Android ${Build.VERSION.RELEASE}".filter { it in ' '..'~' && it !in "()" }.take(100)
+    }
+
+    /** Android's ID for this app on this phone: other apps see another one, and it outlives uninstalling. Hashed, so the ID itself never leaves. */
+    @android.annotation.SuppressLint("HardwareIds")
+    private fun phoneId(): String {
+        val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: return ""
+        return MessageDigest.getInstance("SHA-256").digest("my.laris.app\n$id".toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     private fun store(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

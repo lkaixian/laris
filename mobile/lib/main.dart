@@ -38,6 +38,7 @@ void main() async {
   try {
     final p = await PhoneKeys.phone();
     phoneName = p.name;
+    Api.phone = p.id;
     if (p.model.isNotEmpty) Api.agent = 'LARIS-Android (${p.model})';
   } on PlatformException catch (_) {} // only a label
   final prefs = await SharedPreferences.getInstance();

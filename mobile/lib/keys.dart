@@ -18,10 +18,11 @@ class PhoneKeys {
   static Future<String> signApproval(String message, {required String title, required String subtitle, bool recent = false}) async =>
       (await _ch.invokeMethod<String>('sign', {'message': message, 'approval': true, 'title': title, 'subtitle': subtitle, 'recent': recent}))!;
 
-  /// The name the person gave this phone in Android's settings, and what it is ("Samsung SM-S911B, Android 16").
-  static Future<({String name, String model})> phone() async {
+  /// The name the person gave this phone in Android's settings, what it is ("Samsung SM-S911B, Android 16"), and a hash that stays the same
+  /// when the app is installed again.
+  static Future<({String name, String model, String id})> phone() async {
     final m = await _ch.invokeMapMethod<String, String>('phone');
-    return (name: m!['name']!, model: m['model']!);
+    return (name: m!['name']!, model: m['model']!, id: m['id'] ?? '');
   }
 
   /// Opens a page in the phone's browser.

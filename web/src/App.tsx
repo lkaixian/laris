@@ -739,6 +739,7 @@ function AppShell() {
   useEffect(() => {
     if (firstNav.current) { firstNav.current = false; return }
     const to = routeOf(hash), from = routeOf(prev.current.from)
+    if (to === 'developers' && hash.split('/')[2]) return  // that page goes to the part itself
     const y = (from === 'doc' || from === 'contact') && to !== from ? seen.current.get(to) : undefined
     if (!y && to !== from) scrollTo(0, 0)
     focusTop(!!y || to !== from)

@@ -1337,3 +1337,10 @@ Deleting your preferences	正在删除您的偏好设置
 Deleting the program	正在删除程序
 The program file is deleted when you close this window	关闭此窗口后，程序文件将被删除
 The program could not be written. Is the disk full?	无法写入程序。磁盘空间是否已满？
+Finding help	寻求帮助
+Report a problem is in the menu on every screen, and on the sign-in screen	“报告问题”在每个画面的菜单中，登录画面上也有
+Installing and updating	安装与更新
+The setup lists every step as it happens, with the file it touches and how much is unpacked	安装程序会实时列出每个步骤、所处理的文件以及已解压的大小
+If a step fails, the setup says which one, and Report a problem is beside Try again	如果某个步骤失败，安装程序会指出是哪一步，“重试”旁边就是“报告问题”
+The setup has a grey LARIS icon. The installed LARIS keeps the green one	安装程序使用灰色 LARIS 图标，安装后的 LARIS 仍为绿色图标
+Uninstalling also removes the program file when its window stays open for a while	即使卸载窗口保持打开一段时间，程序文件也会被删除

@@ -36,7 +36,7 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = "2026.3.2.BETA";
+const VERSION: &str = "2026.3.3.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 

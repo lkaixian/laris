@@ -1,5 +1,20 @@
 # LARIS desktop: what changed
 
+## 2026.3.3.BETA
+
+Beta. Compared with 2026.3.2.BETA.
+
+### Finding help
+
+- Report a problem is in the menu on every screen, and on the sign-in screen
+
+### Installing and updating
+
+- The setup lists every step as it happens, with the file it touches and how much is unpacked
+- If a step fails, the setup says which one, and Report a problem is beside Try again
+- The setup has a grey LARIS icon. The installed LARIS keeps the green one
+- Uninstalling also removes the program file when its window stays open for a while
+
 ## 2026.3.2.BETA
 
 Beta. Compared with 2026.3.1.BETA. Some of these need a LARIS server that is up to date too.

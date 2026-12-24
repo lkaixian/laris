@@ -1,7 +1,7 @@
 [package]
 name = "laris-desktop"
-# people see 2026.3.2.BETA (VERSION in src/main.rs)
-version = "2026.3.2-beta"
+# people see 2026.3.3.BETA (VERSION in src/main.rs)
+version = "2026.3.3-beta"
 edition = "2021"
 publish = false
 

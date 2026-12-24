@@ -180,6 +180,12 @@ def remind_imports(c, tid) -> int:
     return sent
 
 
+def plan_bills(c, tid) -> int:
+    """LARIS's own bill for the business's plan (src/api/billing.py): runs while read-only too, that is when it matters."""
+    from .api.billing import run_renewals
+    return run_renewals(c, tid)
+
+
 def remind_sst(c, tid) -> int:
     """Email the owners 7 days before the SST return deadline of the taxable period they chose (src/sst_return.py), once per deadline. Returns the emails sent."""
     from . import sst_return
@@ -340,7 +346,7 @@ def _run() -> dict:
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
                           ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("rate", lambda c: fx.refresh(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
-                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, remind_imports, remind_sst, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
+                          *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, remind_imports, remind_sst, plan_bills, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
                     n = step(c)

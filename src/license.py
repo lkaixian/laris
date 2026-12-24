@@ -9,7 +9,7 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -28,7 +28,7 @@ FIELDS = {"v", "lid", "email", "org", "plan", "seats", "issued_at", "expires_at"
 MAX_TOKEN, MAX_TS, MAX_SEATS, EXPIRING_DAYS, CACHE_SECONDS = 4096, 4102444800, 10_000, 14, 60  # MAX_TS = year 2100
 LINK_GRACE_DAYS = 14  # Enterprise with the licence service switched on (LARIS_CLOUD_URL): days a copy may go without an answer from it
 B64 = re.compile(r"^[A-Za-z0-9_-]+$")
-# ponytail: static catalog in code. REAL DATA needed: prices (shown as "contact us" until the owner of the product sets them).
+# ponytail: static catalog in code.
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
 # Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 30 / 150 / 500. The Pricing page (web/src/Pricing.tsx) repeats them.
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
@@ -40,10 +40,37 @@ PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
          # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 2,000 are placeholders until it is set.
          "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None, "storage_mb": None}}
+# RM per period, before SST: the owner's numbers, repeated on the Pricing page (tests/test_billing.py compares the two). A year costs ten months.
+PRICE = {"month": {"starter": 59, "standard": 189, "pro": 499}, "year": {"starter": 590, "standard": 1890, "pro": 4990}}
+# Extras a paid plan can add, sold in these units. REAL DATA needed: the owner sets each monthly price (RM) in the environment; no price = not offered.
+ADDONS = {"seats": ("ADDON_SEAT_RM", 1), "storage": ("ADDON_STORAGE_RM", 1), "ai": ("ADDON_AI_RM", 1000)}  # one user; 1 GB; 1,000 AI messages a month
+ADDON_MAX = 100
+GRACE_DAYS = 7                       # a renewal bill may be overdue this long before changes pause (src/api/billing.py)
+LEAD_DAYS = {"month": 7, "year": 14}  # days before the end the next bill is made
+MY = timezone(timedelta(hours=8))
 BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required")  # statuses that put an enforced installation into read-only mode
 ALLOWED = ("/api/license", "/api/admin/tickets", "/api/admin/two-step-resets", "/api/me/sessions", "/api/me/password", "/api/me/2fa", "/api/me/app", "/api/me/passkeys",
            "/api/me/business/deletion")  # writes that stay open: licensing itself, and keeping one's own account safe
 _CACHE: dict = {}
+
+
+def addon_prices() -> dict:
+    """{key: {unit, month, year}} in sen, only the add-ons the owner has priced."""
+    out = {}
+    for k, (env, unit) in ADDONS.items():
+        try:
+            sen = round(float(os.environ.get(env, "").strip() or 0) * 100)
+        except ValueError:
+            log.error("%s is not a number: that add-on is not offered", env)
+            continue
+        if sen > 0:
+            out[k] = {"unit": unit, "month": sen, "year": sen * 10}
+    return out
+
+
+def price_sen(plan: str, period: str, addons: dict) -> int:
+    p = addon_prices()
+    return PRICE[period][plan] * 100 + sum(p[k][period] * n for k, n in addons.items() if k in p)
 
 
 def _b64(b: bytes) -> str:
@@ -117,10 +144,11 @@ def public_key() -> Ed25519PublicKey | None:
 
 
 # ---- issue (the issuer's tool and tests; the app itself never signs)
-def sign(private: Ed25519PrivateKey, email: str, plan: str, seats: int, days: int, org: str = "", now: int | None = None, lid: str | None = None) -> str:
+def sign(private: Ed25519PrivateKey, email: str, plan: str, seats: int, days: int, org: str = "", now: int | None = None, lid: str | None = None,
+         expires_at: int | None = None) -> str:
     now = int(time.time()) if now is None else now
     payload = {"v": 1, "lid": lid or str(uuid4()), "email": email.strip().lower(), "org": org, "plan": plan, "seats": seats,
-               "issued_at": now, "expires_at": now + days * 86400}
+               "issued_at": now, "expires_at": expires_at or now + days * 86400}
     body = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
     return f"{PREFIX}.{_b64(body)}.{_b64(private.sign(body))}"
 
@@ -194,7 +222,7 @@ def _link(conn, tenant_id, now) -> dict:
 
 
 def status(conn, tenant_id) -> dict:
-    """missing | active | expiring (<=14 days) | expired | invalid | clock_unverified, with plan, seats, seats_used, expires_at, days_left,
+    """missing | active | expiring (<=14 days; a plan paid through LARIS: when its next bill is out) | overdue (unpaid, GRACE_DAYS more) | expired | invalid | clock_unverified, with plan, seats, seats_used, expires_at, days_left,
     enforced and the clock. Cached 60 s per tenant; activation invalidates it. conn must see the tenant (RLS)."""
     refresh(conn)
     hit = _CACHE.get(tenant_id)
@@ -202,7 +230,7 @@ def status(conn, tenant_id) -> dict:
         return hit[1]
     enforced = configured()
     out = {"status": "missing", "plan": None, "seats": None, "seats_used": conn.execute("select count(*) n from users where tenant_id=%s and active", (tenant_id,)).fetchone()["n"],
-           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None}
+           "expires_at": None, "days_left": None, "enforced": enforced, "clock": None, "read_only": False, "link": None, "addons": {}, "halts_at": None}
     if enforced:
         clk = clock.trusted_now(conn)
         out["clock"] = {"source": clk["source"], "trusted_at": clk["trusted_at"], "rollback": clk["rollback"]}
@@ -216,6 +244,13 @@ def status(conn, tenant_id) -> dict:
                 out.update(plan=p["plan"], seats=p["seats"], expires_at=_iso(p["expires_at"]), days_left=int(left // 1))
                 out["status"] = ("expired" if left <= 0 else "clock_unverified" if clk["unverified"]
                                  else "expiring" if left <= EXPIRING_DAYS else "active")
+                sub = conn.execute("""select period, renew, addons, extract(epoch from paid_until)::bigint until from plan_subscriptions where tenant_id=%s""", (tenant_id,)).fetchone()
+                if sub and abs(sub["until"] - p["expires_at"]) < 86400:  # this licence is the one the subscription paid for
+                    out["addons"] = sub["addons"]
+                    if out["status"] == "expired" and sub["renew"] and left > -GRACE_DAYS:
+                        out.update(status="overdue", halts_at=_iso(p["expires_at"] + GRACE_DAYS * 86400))
+                    elif out["status"] == "expiring" and left > LEAD_DAYS[sub["period"]]:
+                        out["status"] = "active"
                 if p["plan"] == "enterprise" and os.environ.get("LARIS_CLOUD_URL", "").strip().startswith("https://"):
                     out["link"] = _link(conn, tenant_id, clk["now"])
                     if out["link"]["days_left"] <= 0 and out["status"] in ("active", "expiring"):

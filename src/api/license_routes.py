@@ -24,7 +24,7 @@ def _bad(hint: str = ""):
 
 @r.get("/license/plans")  # public: the sign-in / signup pages show it too
 def plans():
-    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"], "price": "Free" if k == "free" else "Contact us"} for k, v in lic.PLANS.items()]}  # REAL DATA needed: prices
+    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"], "price": "Free" if k == "free" else f"RM {lic.PRICE['month'][k]} / month" if k in lic.PRICE["month"] else "Contact us"} for k, v in lic.PLANS.items()]}
 
 
 @r.get("/license")

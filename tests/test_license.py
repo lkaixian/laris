@@ -428,10 +428,10 @@ def test_request_stored_mailed_isolated_and_throttled(env, on, monkeypatch):
     assert e.c.post("/api/license/request", json=body, headers=e.O).status_code == 429  # 3 a day
 
 
-def test_plans_public_without_prices(env):
+def test_plans_are_public_with_their_prices(env):
     r = env.c.get("/api/license/plans")
     assert [(p["key"], p["seats"]) for p in r.json()["plans"]] == [("free", 1), ("starter", 3), ("standard", 10), ("pro", 25), ("enterprise", 100)]
-    assert all(p["price"] == "Contact us" for p in r.json()["plans"] if p["key"] != "free")  # the free plan says so
+    assert [p["price"] for p in r.json()["plans"]] == ["Free", "RM 59 / month", "RM 189 / month", "RM 499 / month", "Contact us"]
 
 
 def test_apply_schema_twice(env):

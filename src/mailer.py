@@ -148,6 +148,23 @@ def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None) -> t
                  blocks, "You got this email because you have job reminders turned on in LARIS.")
 
 
+def plan_mail(stage: str, plan: str, sen: int, day, url: str, no: str) -> tuple[str, str, str]:
+    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid. `day`: when the paid time ends, or when changes pause."""
+    rm, d = f"RM{sen / 100:,.2f}", f"{day:%d %b %Y}"
+    title, line = {
+        "bill": (f"Your LARIS bill: {rm}", f"Your LARIS {plan} plan is paid until {d}. Pay {rm} before then to continue."),
+        "soon": (f"LARIS bill due {d}", f"Your LARIS {plan} plan is paid until {d}. The bill of {rm} is not paid yet."),
+        "last": (f"LARIS bill due {d}: last day", f"Your LARIS {plan} plan ends on {d}. The bill of {rm} is not paid yet."),
+        "overdue": ("Your LARIS bill is overdue", f"The bill of {rm} for your LARIS {plan} plan was not paid in time. Everything keeps working until {d}, then changes pause."),
+        "halted": ("Your LARIS account is paused", f"Your LARIS {plan} plan is unpaid, so nothing new can be saved or sent. You can still open and download everything, and nothing is deleted. Pay {rm} and it opens again by itself."),
+        "paid": ("Payment received, thank you", f"We received {rm} for your LARIS {plan} plan. It is paid until {d}. There is nothing else to do."),
+    }[stage]
+    note = "Receipt" if stage == "paid" else "Bill"
+    return _mail(f"{title} ({no})", title, line, [("p", line), ("button", "See the receipt" if stage == "paid" else f"Pay {rm}", url),
+                                                 ("note", f"{note} number {no}. Payment is by Billplz. You can change or cancel your plan in LARIS under Licence.")],
+                 "You got this email because you own a business that uses a paid LARIS plan.")
+
+
 def permit_mail(name: str, expires_on, days_left: int) -> tuple[str, str, str]:
     """(subject, text, html) telling the owner a licence or permit is close to expiry or past it."""
     when = "has expired" if days_left < 0 else "expires today" if days_left == 0 else f"expires in {days_left} day{'s' if days_left != 1 else ''}"

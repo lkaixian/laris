@@ -18,7 +18,7 @@ SECRET = "whsec_test"
 @pytest.fixture
 def pay(env, on, monkeypatch):
     pem = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
-    for k, v in {"STRIPE_SECRET_KEY": "sk_test", "STRIPE_WEBHOOK_SECRET": SECRET, "STRIPE_PRICE_STANDARD": "price_1", "LICENSE_PRIVATE_KEY": pem,
+    for k, v in {"STRIPE_ENABLED": "1", "STRIPE_SECRET_KEY": "sk_test", "STRIPE_WEBHOOK_SECRET": SECRET, "STRIPE_PRICE_STANDARD": "price_1", "LICENSE_PRIVATE_KEY": pem,
                  "APP_PUBLIC_URL": "https://laris.test"}.items():
         monkeypatch.setenv(k, v)
     sent = []
@@ -36,7 +36,7 @@ def hook(e, rid, paid="paid", ts=None, secret=SECRET, typ="checkout.session.comp
 
 
 def start(e):
-    r = e.c.post("/api/license/checkout", json={"plan": "standard"}, headers=e.O)
+    r = e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O)
     assert r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.test")
     rid = e.sent[-1]["client_reference_id"]
     assert e.sent[-1]["line_items[0][price]"] == "price_1" and e.sent[-1]["customer_email"] == MAIL
@@ -80,7 +80,7 @@ def test_webhook_refuses_forged_stale_and_unknown(pay):
 
 def test_checkout_needs_setup_owner_and_verified_email(pay, monkeypatch):
     e = pay
-    assert e.c.post("/api/license/checkout", json={"plan": "standard"}, headers=e.S).status_code == 403
-    assert e.c.post("/api/license/checkout", json={"plan": "pro"}, headers=e.O).status_code == 409  # no STRIPE_PRICE_PRO
+    assert e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.S).status_code == 403
+    assert e.c.post("/api/license/checkout/stripe", json={"plan": "pro"}, headers=e.O).status_code == 409  # no STRIPE_PRICE_PRO
     e.sql("update users set email_verified_at=null where id=%s", (e.owner,))
-    assert e.c.post("/api/license/checkout", json={"plan": "standard"}, headers=e.O).status_code == 422
+    assert e.c.post("/api/license/checkout/stripe", json={"plan": "standard"}, headers=e.O).status_code == 422

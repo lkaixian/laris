@@ -67,6 +67,8 @@ def licence(ctx):
     s = lic.status(ctx.conn, ctx.tenant_id)
     if s["status"] == "expired":
         return _item("critical", "licence_expiring", "Your licence has expired and changes are paused.", "Owner: open Licence, request or activate a new licence.")
+    if s["status"] == "overdue":
+        return _item("warn", "licence_expiring", "Your plan payment is overdue. Everything works until " + s["halts_at"][:10] + ", then changes pause.", "Owner: open Licence and pay the bill.")
     if s["status"] == "expiring":
         return _item("warn", "licence_expiring", f"Your licence ends in {max(s['days_left'], 0)} day(s).", "Owner: open Licence and request a renewal.")
 
@@ -202,7 +204,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
 
     def licence_state():
         s = lic.status(ctx.conn, ctx.tenant_id)
-        return "off" if not s["enforced"] else {"active": "ok", "expiring": "warn"}.get(s["status"], "down")
+        return "off" if not s["enforced"] else {"active": "ok", "free": "ok", "expiring": "warn", "overdue": "warn"}.get(s["status"], "down")
 
     def clock_state():
         s = lic.status(ctx.conn, ctx.tenant_id)

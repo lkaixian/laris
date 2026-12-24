@@ -620,6 +620,9 @@ function restoreScroll(y: number) {
   return () => { stop = true; evs.forEach(e => removeEventListener(e, off)) }
 }
 
+// A page animation the browser skips (window resized, tab hidden) is not an error: the page still changes, so nobody is told "Something went wrong".
+const calm = (v: ViewTransition) => { v.ready.catch(() => {}); return v.finished.catch(() => {}) }
+
 export default function App() {
   return <ToastProvider><Suspense fallback={<div className="p-6"><Skeleton rows={3} /></div>}><AppShell /></Suspense></ToastProvider>
 }
@@ -650,13 +653,13 @@ function AppShell() {
       if (move && (a === undefined || b === undefined)) {
         const root = document.documentElement, next = location.hash
         root.dataset.pageMove = ''
-        document.startViewTransition(() => new Promise<void>(res => { settle.current = res; setTimeout(res, 1500); startTransition(() => setHash(next)) }))
+        calm(document.startViewTransition(() => new Promise<void>(res => { settle.current = res; setTimeout(res, 1500); startTransition(() => setHash(next)) })))
           .finished.finally(() => delete root.dataset.pageMove)
       } else if (a !== undefined && b !== undefined && move) {
         const root = document.documentElement
         root.dataset.authDir = b >= a ? 'fwd' : 'back'
         const next = location.hash
-        document.startViewTransition(() => flushSync(() => setHash(next))).finished.finally(() => delete root.dataset.authDir)
+        calm(document.startViewTransition(() => flushSync(() => setHash(next)))).finally(() => delete root.dataset.authDir)
       } else startTransition(() => setHash(location.hash))  // the old page stays up while the next one's file loads
     }
     addEventListener('hashchange', h); return () => removeEventListener('hashchange', h)

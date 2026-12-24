@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { t, useLang } from './i18n'
-import { HELLO_EVENT } from './HelloBanner'
+import { hush } from './HelloBanner'
 
 // The first-run question (or "Continue the tour"). A small card pinned bottom right, not a modal: the page stays usable behind it.
 export function FirstRun({ name, resume, onYes, onNo, onLater, onHide }: {
@@ -9,7 +9,7 @@ export function FirstRun({ name, resume, onYes, onNo, onLater, onHide }: {
   onYes: () => void; onNo: () => void; onLater: () => void; onHide: () => void
 }) {
   useLang()
-  useEffect(() => { dispatchEvent(new CustomEvent(HELLO_EVENT)) }, [])  // one greeting at a time: this question replaces the robot's banner
+  useEffect(hush, [])  // one greeting at a time
   // Esc dismisses (to "later", or hides the resume offer), unless something else such as a dialog already handled it.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {

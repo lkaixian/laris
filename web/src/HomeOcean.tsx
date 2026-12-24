@@ -113,7 +113,7 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
         <div><h1>{t(hello())}{first ? `, ${first}` : ''}</h1><p>{today} · {need > 0 ? pick(X.need, need) : t(X.clear)}</p></div>
         <div className="flex flex-wrap gap-2">
           {canUpload(me) || can('upload_documents') ? <a href="#/tracker/upload" className="oc-pill oc-pill-soft"><Icon name="upload" className="size-4" />{t(X.upload)}</a> : null}
-          {can('manage_contacts') && <a href="#/tracker/new" className="oc-pill oc-pill-dark"><Icon name="plus" className="size-4" />{t({ en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' })}</a>}
+          {can('manage_contacts') && <a href="#/tracker/new" className="oc-pill oc-pill-dark md:hidden"><Icon name="plus" className="size-4" />{t({ en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' })}</a>}
         </div>
       </div>
 
@@ -170,7 +170,7 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
         <Quick href="#/jobs" icon="jobs" title={t(X.qJobs)} sub={`${d.jobs.todo + d.jobs.doing} ${t(X.items)}`} />
         <Quick href="#/contacts" icon="contacts" title={t(X.qCust)} sub={`${d.contacts.customers}`} />
         <Quick href="#/followups" icon="alerts" title={t(X.qFollow)} sub={`${d.followups_pending ?? 0} ${t(X.followH)}`} />
-        <Quick href="#/ask" icon="ask" title={t(X.qAsk)} sub={t({ en: 'Questions in plain words', ms: 'Soalan dalam bahasa biasa', zh: '用日常语言提问', ta: 'எளிய சொற்களில் கேள்விகள்' })} />
+        <Quick href="#/assistant" icon="ask" title={t(X.qAsk)} sub={t({ en: 'Questions in plain words', ms: 'Soalan dalam bahasa biasa', zh: '用日常语言提问', ta: 'எளிய சொற்களில் கேள்விகள்' })} />
       </div>
 
       <div className="oc-row-2">

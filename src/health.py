@@ -169,6 +169,16 @@ CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, de
           whatsapp_not_set, telegram_not_set, telegram_helper_not_set, ocr_missing, public_url_unset, secret_key_unset, proxy_not_trusted, no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed)
 
 
+# What a shop owner can act on themselves. Everything else is about the server and is for whoever runs it.
+SHOP = {no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed, licence, telegram_not_set}
+
+
+def runs_server(ctx) -> bool:
+    """On our own service only the platform admin runs the server. On a business's own server (no LICENSE_ISSUER_EMAIL) its owner does."""
+    issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+    return not issuer or bool(ctx.conn.execute("select 1 from users where id=%s and email_verified_at is not null and lower(email)=%s", (ctx.user_id, issuer)).fetchone())
+
+
 def _svc(key, state):
     return {"key": key, "state": state}
 
@@ -236,7 +246,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
 
 def report(ctx, live: bool = False, force: bool = False) -> dict:
     items = []
-    for chk in CHECKS:
+    for chk in CHECKS if runs_server(ctx) else [c for c in CHECKS if c in SHOP]:
         try:
             if it := chk(ctx):
                 items.append(it)

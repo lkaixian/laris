@@ -1,7 +1,7 @@
 import { useLicense } from './Licence'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { MOCK, canOpen, getToken, logout, canUpload } from './api'
+import { MOCK, can, canOpen, getToken, logout, canUpload } from './api'
 import { Palette } from './Palette'
 import { LookPicker } from './LookPicker'
 import { RoleMenu } from './RoleMenu'
@@ -21,6 +21,8 @@ import { startTour } from './Tour'
 import { NAV_HINTS } from './navHints'
 import { groupOf, isOpen, read as readFolds, save as saveFolds } from './navGroups'
 import type { Folds } from './navGroups'
+
+const NEW_QUOTE: Text = { en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' }
 
 /*
   App shell: grouped sidebar (>= md, collapsible to icons), top bar + slide-over drawer (< md), header with org mark,
@@ -351,7 +353,7 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
               <button type="button" className="btn ml-auto size-11 px-0 md:hidden" aria-label={t({ en: 'Search', ms: 'Carian', zh: '搜索', ta: 'தேடல்' }, lang)} aria-keyshortcuts="/" onClick={() => setPal(true)}><Icon name="search" /></button>
               <div className="hidden md:ml-auto md:block">{picker}</div>
               <LookPicker />
-              {me && <><a className="tool tool-quote" href="#/ask" aria-label={txOr('nav.ask', 'Request quotes')} title={txOr('nav.ask', 'Request quotes')}><Icon name="quote" /><span className="tool-label">{txOr('nav.ask', 'Request quotes')}</span></a><Bell route={route} /></>}
+              {me && <>{can('manage_contacts') && <a className="tool tool-quote" href="#/tracker/new" aria-label={t(NEW_QUOTE, lang)} title={t(NEW_QUOTE, lang)}><Icon name="plus" /><span className="tool-label">{t(NEW_QUOTE, lang)}</span></a>}<Bell route={route} /></>}
               <UserMenu me={me} signedIn={signedIn} loc={hash} />
             </div>
           </header>

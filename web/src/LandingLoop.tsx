@@ -72,7 +72,7 @@ export function ReadinessCard() {
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{t(R.title)}</p>
             <p className="mt-1 text-sm font-medium">{t(R.biz)}</p>
           </div>
-          <span className="lp-live"><span />LIVE</span>
+          <span className="lp-live">{t({ en: 'Example', ms: 'Contoh', zh: '示例', ta: 'மாதிரி' })}</span>
         </div>
         <div className="mt-5 grid items-center gap-5 sm:grid-cols-[auto_1fr]">
           <div className="relative mx-auto size-36" role="img" aria-label={`${score} ${t(R.of)}`}>

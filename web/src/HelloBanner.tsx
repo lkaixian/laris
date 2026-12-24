@@ -13,10 +13,14 @@ const S: Record<string, Text> = {
   tour: { en: 'Show me around', ms: 'Tunjukkan saya', zh: '带我逛逛', ta: 'சுற்றிக் காட்டு' }, ask: { en: 'Ask a question', ms: 'Tanya soalan', zh: '提问', ta: 'கேள்வி கேள்' },
   no: { en: 'Not now', ms: 'Bukan sekarang', zh: '以后再说', ta: 'இப்போது வேண்டாம்' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
 }
+// The first-visit question is a greeting too: once it has been on screen this one stays away.
+let quiet = false
+export const hush = () => { quiet = true; dispatchEvent(new CustomEvent(HELLO_EVENT)) }
+
 export function HelloBanner() {
   const [name, setName] = useState('')
   useEffect(() => {
-    const on = (e: Event) => setName(document.getElementById('fr-h') ? '' : String((e as CustomEvent).detail ?? ''))
+    const on = (e: Event) => setName(quiet ? '' : String((e as CustomEvent).detail ?? ''))
     addEventListener(HELLO_EVENT, on); return () => removeEventListener(HELLO_EVENT, on)
   }, [])
   useEffect(() => { if (!name) return; const id = setTimeout(() => setName(''), 20000); return () => clearTimeout(id) }, [name])

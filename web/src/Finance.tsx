@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { MOCK, api, can, getRole } from './api'
-import { ActionError, rm, useAction, useFetch } from './ui'
+import { ActionError, rm, useAction, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -86,8 +86,7 @@ export function Recurring() {
     void a.run(async () => { await api('POST', '/recurring', { party_id: f.get('party'), title: f.get('title'), amount: f.get('amount'), every_months: Number(f.get('months')), next_on: f.get('next') }); form.reset(); s.reload() })
   }
   return (
-    <section className="card mt-4 grid gap-3" aria-label={t(R.h)}>
-      <h2 className="text-lg font-semibold">{t(R.h)}</h2><p className="text-muted text-sm">{t(R.hint)}</p>
+    <PageSetup title={t(R.h)} hint={t(R.hint)} icon="clock">
       <ul className="grid gap-2">{s.data.map(x => (
         <li key={x.id} className="flex flex-wrap items-center gap-2 text-sm">
           <span className="min-w-0 flex-1 basis-60"><b>{x.title}</b> · {x.customer} · {rm(x.amount)} · {x.every_months} × · {x.next_on}</span>
@@ -106,7 +105,7 @@ export function Recurring() {
         <button className="btn" disabled={a.busy}>{t(R.add)}</button>
       </form>}
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }
 
@@ -132,8 +131,7 @@ export function BankMatch() {
     setRows(r => r?.map(y => (y.key === x.key ? { ...y, recorded: true } : y)))
   })
   return (
-    <section className="card mt-4 grid gap-3" aria-label={t(B.h)}>
-      <h2 className="text-lg font-semibold">{t(B.h)}</h2><p className="text-muted text-sm">{t(B.hint)}</p>
+    <PageSetup title={t(B.h)} hint={t(B.hint)} icon="upload">
       <label className="grid gap-1 text-sm">{t(B.file)}<input type="file" accept=".csv,text/csv" className="input" onChange={e => upload(e.target.files?.[0])} /></label>
       {rows && !rows.length && <p>{t(B.empty)}</p>}
       <ul className="grid gap-3">{rows?.map(x => (
@@ -143,7 +141,7 @@ export function BankMatch() {
             : x.matches.map(m => <button key={m.job_id} type="button" className="btn btn-sm" disabled={a.busy} onClick={() => record(x, m)}>{fill(B.confirm, `${m.customer} (${m.ref}, ${rm(m.balance)})`)}</button>)}
         </li>))}</ul>
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }
 
@@ -225,8 +223,7 @@ export function ReceiptCapture() {
     void a.run(async () => { await api('POST', '/expenses', { spent_on: f.get('date'), category: f.get('kind'), amount: f.get('amount'), note: f.get('note') || null, job_id: f.get('job') || null }); setP(undefined); toast(t(S.saved)) })
   }
   return (
-    <section className="card mt-4 grid gap-3" aria-label={t(E.h)}>
-      <h2 className="text-lg font-semibold">{t(E.h)}</h2><p className="text-muted text-sm">{t(E.hint)}</p>
+    <PageSetup title={t(E.h)} hint={t(E.hint)} icon="camera">
       <label className="grid gap-1 text-sm">{t(E.photo)}<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="input" onChange={e => read(e.target.files?.[0])} /></label>
       {p && <form onSubmit={save} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">{t(E.date)}<input name="date" type="date" className="input" required defaultValue={p.spent_on ?? ''} /></label>
@@ -237,6 +234,6 @@ export function ReceiptCapture() {
         <button className="btn" disabled={a.busy}>{t(S.save)}</button>
       </form>}
       <ActionError err={a.err} onRetry={() => undefined} label="" />
-    </section>
+    </PageSetup>
   )
 }

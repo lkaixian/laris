@@ -548,11 +548,11 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   stock: { render: c => <StockView owner={c.owner} /> },
   capacity: { render: c => <><CapacityView owner={c.owner} />{can('manage_contacts') && <Appointments owner={c.owner} />}</> },
   alerts: { render: c => <><AlertsView /><Reprice owner={c.owner} /></> },
-  followups: { render: c => <>{c.owner && <AutoFollowups />}<Followups /></> },
+  followups: { render: c => <><Followups />{c.owner && <AutoFollowups />}</> },
   inbox: { render: () => <InboxView /> },
   stl: { render: c => <StlView owner={c.owner} /> },
   tracker: { render: c => <TrackerView owner={can('view_costs')} arg={c.arg} /> },
-  approvals: { render: () => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Approvals /><Workflow /><ReorderRequests /><TrackerView owner={can('view_costs')} arg="review" approvals /></div> },  // what needs a person to check or approve
+  approvals: { render: () => <><TrackerView owner={can('view_costs')} arg="review" approvals={<><Approvals part="waiting" /><Workflow part="waiting" /><ReorderRequests /></>} /><Approvals part="setup" /><Workflow part="setup" /></> },  // what needs a person to check or approve
   setup: { render: () => <><SetupWizard /><SandboxEntry /></> },
   suppliers: { render: c => <><SuppliersView owner={c.owner} /><PriceImport /></> },
   supplier: { render: c => c.arg ? <><SupplierDetail id={c.arg} />{can('record_payments') && <SupplierPayCard id={c.arg} owner={c.owner} />}{c.owner && <PortalLink sid={c.arg} />}</> : <NotFound /> },

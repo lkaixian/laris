@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, download } from './api'
 import { AccountingCard } from './AccountingCard'
-import { ActionError, Async, PageHeader, msg, rm, useAction, useFetch } from './ui'
+import { ActionError, Async, PageHeader, msg, rm, useAction, useFetch, PageSetup } from './ui'
 import { DataTable, StatStrip, StatTile } from './kit'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
@@ -47,9 +47,7 @@ function Reminders() {
   const send = (dry_run: boolean) => a.run(async () => setRun(await api('POST', '/receivables/reminders/run', { dry_run })))
   const toggle = (enabled: boolean) => a.run(async () => { await api('PUT', '/settings/payment-reminders', { enabled }); auto.reload() })
   return (
-    <section className="card mb-4 grid gap-3" aria-labelledby="rem-h">
-      <h2 id="rem-h" className="text-lg font-semibold">{t(S.rem)}</h2>
-      <p className="text-sm text-muted">{t(S.remHint)}</p>
+    <PageSetup title={t(S.rem)} hint={t(S.remHint)} icon="bell">
       {auto.error ? <p role="alert" className="text-sm text-warn">{auto.error}</p> : <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
         <input type="checkbox" className="size-5 accent-(--accent)" checked={!!auto.data?.enabled} disabled={!auto.data || a.busy} onChange={e => { void toggle(e.target.checked).catch(x => toast.error(msg(x))) }} />{t(S.auto)}</label>}
       <div className="flex flex-wrap gap-2">
@@ -59,7 +57,7 @@ function Reminders() {
       {run && (run.reminders.length === 0 ? <p role="status" className="text-sm">{t(S.nothingDue)}</p> : <ul role="status" className="grid gap-1 text-sm">{run.reminders.map(r => (
         <li key={r.invoice_no + r.level} className="tabular-nums">{r.invoice_no} · {r.customer} · {rm(r.balance)} · <span className={r.status === 'failed' || r.status === 'skipped' ? 'text-warn' : ''}>{t(S[r.status])}{r.detail ? `: ${r.detail}` : ''}</span></li>))}</ul>)}
       <ActionError err={a.err} onRetry={() => void send(true)} label={t(S.again)} />
-    </section>
+    </PageSetup>
   )
 }
 
@@ -72,7 +70,6 @@ export function ReceivablesView({ owner }: { owner: boolean }) {
     <>
       <PageHeader title={t(S.title)} description={t(S.desc)}
         actions={<button type="button" className="btn" onClick={() => void download('/receivables/aging.csv', 'aging-report.csv').catch(e => toast.error(msg(e)))}>{t(S.csv)}</button>} />
-      {owner && <Reminders />}
       <Async s={s} shape="table">
         {d && <>
           <div className="mb-4"><StatStrip label={t(S.owed)}>
@@ -97,6 +94,7 @@ export function ReceivablesView({ owner }: { owner: boolean }) {
           </>}
         </>}
       </Async>
+      {owner && <Reminders />}
       <AccountingCard />
     </>
   )

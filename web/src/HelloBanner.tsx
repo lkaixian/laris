@@ -23,7 +23,9 @@ export function HelloBanner() {
     const on = (e: Event) => setName(quiet ? '' : String((e as CustomEvent).detail ?? ''))
     addEventListener(HELLO_EVENT, on); return () => removeEventListener(HELLO_EVENT, on)
   }, [])
-  useEffect(() => { if (!name) return; const id = setTimeout(() => setName(''), 20000); return () => clearTimeout(id) }, [name])
+  useEffect(() => { if (!name) return; const go = () => setName(''), id = setTimeout(go, 20000)
+    const arm = setTimeout(() => addEventListener('hashchange', go), 1500)  // the sign-in itself also changes the address
+    return () => { clearTimeout(id); clearTimeout(arm); removeEventListener('hashchange', go) } }, [name])
   if (!name) return null
   const done = () => setName('')
   return (

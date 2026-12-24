@@ -15,6 +15,9 @@ const S = {
   stale: { en: 'Cost is stale', ms: 'Kos sudah lapuk', zh: '成本已过时', ta: 'செலவு பழையது' },
   needFile: { en: 'Choose a file or paste the quote text.', ms: 'Pilih fail atau tampal teks sebut harga.', zh: '请选择文件或粘贴报价文本。', ta: 'கோப்பைத் தேர்ந்தெடுக்கவும் அல்லது மேற்கோள் உரையை ஒட்டவும்.' },
   notBoth: { en: 'Use either a file or pasted text, not both.', ms: 'Guna sama ada fail atau teks yang ditampal, bukan kedua-duanya.', zh: '请使用文件或粘贴文本，二者选其一。', ta: 'கோப்பு அல்லது ஒட்டிய உரை — இரண்டில் ஒன்றை மட்டும் பயன்படுத்தவும்.' },
+  allClear: { en: 'Nothing is waiting for you', ms: 'Tiada yang menunggu anda', zh: '没有等待您处理的事项', ta: 'உங்களுக்காக எதுவும் காத்திருக்கவில்லை' },
+  allClearHint: { en: 'Supplier quotes to check and customer quotes to approve show up here.', ms: 'Sebut harga pembekal untuk disemak dan sebut harga pelanggan untuk diluluskan muncul di sini.', zh: '需要核对的供应商报价和需要批准的客户报价会显示在这里。', ta: 'சரிபார்க்க வேண்டிய சப்ளையர் மேற்கோள்களும் ஒப்புதல் தேவைப்படும் வாடிக்கையாளர் மேற்கோள்களும் இங்கே தோன்றும்.' },
+  seeAll: { en: 'See all quotes', ms: 'Lihat semua sebut harga', zh: '查看所有报价', ta: 'அனைத்து மேற்கோள்களையும் காண்க' },
   approvalsDesc: { en: 'What a person still has to check or approve before it goes out. Change the filter to see every quote.', ms: 'Apa yang masih perlu disemak atau diluluskan oleh seseorang sebelum dihantar. Tukar penapis untuk melihat setiap sebut harga.', zh: '发出前仍需人工检查或批准的事项。更改筛选可查看全部报价。', ta: 'அனுப்பும் முன் ஒருவர் சரிபார்க்க அல்லது அங்கீகரிக்க வேண்டியவை. எல்லா மேற்கோள்களையும் காண வடிகட்டியை மாற்றவும்.' },
   uploadSup: { en: 'Upload supplier quote', ms: 'Muat naik sebut harga pembekal', zh: '上传供应商报价', ta: 'சப்ளையர் மேற்கோளைப் பதிவேற்று' },
   quoteFile: { en: 'Quote file (PDF, Excel, Word, CSV, photo or text)', ms: 'Fail sebut harga (PDF, Excel, Word, CSV, foto atau teks)', zh: '报价文件（PDF、Excel、Word、CSV、照片或文本）', ta: 'மேற்கோள் கோப்பு (PDF, Excel, Word, CSV, படம் அல்லது உரை)' },
@@ -265,7 +268,7 @@ const OPEN_QUOTE = ['draft', 'approved', 'sent', 'read']
 let savedFilter = ''  // list state kept for this visit, so Back from a document returns to the same filtered list
 
 // arg: 'review' and 'open' pre-select a filter (Home links), 'new' and 'upload' open their form.
-export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: string; approvals?: boolean }) {  // approvals: the same page opened from the Approvals menu item
+export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: string; approvals?: ReactNode }) {  // approvals: the Approvals page. Same lists, without the forms; its own waiting items go on top
   useLang()
   const gate = useWriteGate()
   const s = useFetch<Tracker>('/tracker')
@@ -304,11 +307,12 @@ export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: s
   return (
     <>
       <PageHeader title={approvals ? tx('nav.approvals') : t(S.title)} description={approvals ? t(S.approvalsDesc) : t(S.desc)}
-        actions={<>
+        actions={!approvals && <>
           {can('upload_documents') && <button type="button" data-guide="tk-upload" className="btn" {...gate(() => openForm('quote-file'))}>{t(S.uploadQuote)}</button>}
           {can('manage_contacts') && <button type="button" data-guide="tk-new" className="btn btn-primary" {...gate(() => openForm('quote-for'))}>{t(S.newQuote)}</button>}
         </>} />
-      <FilterBar label={t(S.filterLabel)} chips={filter ? [{ label: t({ en: `Showing: ${filterName.en}`, ms: `Dipaparkan: ${filterName.ms}`, zh: `显示：${filterName.zh}`, ta: `காட்டுவது: ${filterName.ta}` }), onRemove: () => setFilter('') }] : []} onClear={() => setFilter('')}>
+      {approvals}
+      <FilterBar label={t(S.filterLabel)} chips={filter && !approvals ? [{ label: t({ en: `Showing: ${filterName.en}`, ms: `Dipaparkan: ${filterName.ms}`, zh: `显示：${filterName.zh}`, ta: `காட்டுவது: ${filterName.ta}` }), onRemove: () => setFilter('') }] : []} onClear={() => setFilter('')}>
         <FilterSelect label={t(S.filter)} value={filter} onChange={setFilter}>
           <option value="">{t(S.allDocs)}</option>
           <option value="review">{t(S.needsReview)}</option>
@@ -317,11 +321,11 @@ export function TrackerView({ owner, arg, approvals }: { owner: boolean; arg?: s
         </FilterSelect>
       </FilterBar>
       <p role="status" className="sr-only">{s.data ? t({ en: `Showing ${shown} ${shown === 1 ? 'document' : 'documents'}`, ms: `Memaparkan ${shown} dokumen`, zh: `显示 ${shown} 份文档`, ta: `${shown} ஆவணங்கள் காட்டப்படுகின்றன` }) : ''}</p>
-      <Async s={s} rows={4}>
+      <Async s={s} rows={4} empty={!!approvals && filter === 'review' && shown === 0} emptyText={t(S.allClear)} emptyHint={t(S.allClearHint)} emptyAction={{ label: t(S.seeAll), href: '#/tracker' }}>
         <div className="grid gap-6 md:grid-cols-2">
-          {lane('Received', t(S.received), t(S.supQuotes), pick(s.data?.received ?? []), can('upload_documents') ? <><UploadQuote onDone={s.reload} open={up} onToggle={setUp} />{!MOCK && <ManualQuote onDone={s.reload} />}</> : null,
+          {lane('Received', t(S.received), t(S.supQuotes), pick(s.data?.received ?? []), can('upload_documents') && !approvals ? <><UploadQuote onDone={s.reload} open={up} onToggle={setUp} />{!MOCK && <ManualQuote onDone={s.reload} />}</> : null,
             { title: t(S.noSup), hint: t(S.noSupHint), action: can('upload_documents') ? { label: t(S.uploadSup), onClick: () => openForm('quote-file') } : undefined })}
-          {lane('Sent', t(S.sent), t(S.custQuotes), pick(s.data?.sent ?? []), <><NewQuote open={sim} onToggle={setSim} />{owner && can('upload_documents') && <ImportSent onDone={s.reload} />}</>,
+          {lane('Sent', t(S.sent), t(S.custQuotes), pick(s.data?.sent ?? []), !approvals && <><NewQuote open={sim} onToggle={setSim} />{owner && can('upload_documents') && <ImportSent onDone={s.reload} />}</>,
             { title: t(S.noCust), hint: t(S.noCustHint), action: can('manage_contacts') ? { label: t(S.newQuote), onClick: () => openForm('quote-for') } : undefined })}
         </div>
       </Async>

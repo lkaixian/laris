@@ -74,7 +74,7 @@ export function FilterBar({ label, search, children, right, chips, onClear }: {
 }) {
   return (
     <div className="mb-4">
-      <form role="search" aria-label={label} onSubmit={e => e.preventDefault()} className="flex flex-wrap items-center gap-2 glass-lite-2 p-2">
+      <form role="search" aria-label={label} onSubmit={e => e.preventDefault()} className="flex flex-wrap items-center gap-2 glass-lite-2 py-1">
         {search && <input type="search" className="input min-w-[220px] flex-1" maxLength={100} placeholder={search.label} aria-label={search.label} value={search.value} onChange={e => search.onChange(e.target.value)} />}
         {children}
         {right && <div className="ml-auto flex items-center gap-2">{right}</div>}

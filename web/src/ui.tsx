@@ -129,7 +129,7 @@ export function Skeleton({ rows = 3, shape = 'list' }: { rows?: number; shape?: 
 
 export interface EmptyAction { label: string; href?: string; onClick?: () => void }
 // An empty list with a clear next step. One primary action at most.
-export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: EmptyAction }) {
+export function EmptyState({ title, hint, action, more }: { title: string; hint?: string; action?: EmptyAction; more?: { label: string; href: string } }) {
   return (
     <div className="card px-4 py-6">
       <p className="text-md font-semibold">{title}</p>
@@ -137,7 +137,22 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
       {action && (action.href
         ? <a className="btn btn-primary mt-3" href={action.href}>{action.label}</a>
         : <button type="button" className="btn btn-primary mt-3" onClick={action.onClick}>{action.label}</button>)}
+      {more && <a className={`btn mt-3 ${action ? 'ml-2' : ''}`} href={more.href}>{more.label}</a>}
     </div>
+  )
+}
+
+/** A form or setting that belongs to a page but is not its work: closed, after the work, the same card everywhere. */
+export function PageSetup({ title, hint, icon = 'settings', open, children }: { title: string; hint?: ReactNode; icon?: IconName; open?: boolean; children: ReactNode }) {
+  return (
+    <details className="card page-setup mt-4" open={open}>
+      <summary className="flex min-h-11 cursor-pointer items-center gap-3">
+        <span className="page-setup-icon"><Icon name={icon} className="size-4" /></span>
+        <span className="min-w-0 flex-1"><h2 className="text-md font-semibold">{title}</h2>{hint && <span className="mt-0.5 block text-sm font-normal text-muted">{hint}</span>}</span>
+        <Icon name="down" className="page-setup-mark size-4 shrink-0" />
+      </summary>
+      <div className="mt-4 grid gap-3">{children}</div>
+    </details>
   )
 }
 

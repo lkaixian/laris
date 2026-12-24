@@ -1,5 +1,9 @@
 # LARIS Enterprise: what changed
 
+## 2026.0.2.ALPHA
+
+- The taskbar shows the LARIS icon for the LARIS Enterprise window: grey while setting up, green afterwards. It showed the one of Windows PowerShell
+
 ## 2026.0.1.ALPHA
 
 ### The window

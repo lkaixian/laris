@@ -63,7 +63,7 @@ Source: "{#Stage}\enterprise\windows\laris.cmd"; DestDir: "{app}"; Flags: ignore
 Source: "{#Stage}\VERSION"; DestDir: "{app}"; DestName: "current"; Flags: onlyifdoesntexist
 
 [Icons]
-Name: "{autoprograms}\LARIS Enterprise"; Filename: "{#Host}"; Parameters: "{#Open}"; WorkingDir: "{userdocs}"; IconFilename: "{app}\laris.ico"; Comment: "Set up and look after your own LARIS server"
+Name: "{autoprograms}\LARIS Enterprise"; Filename: "{#Host}"; Parameters: "{#Open}"; WorkingDir: "{userdocs}"; IconFilename: "{app}\laris.ico"; AppUserModelID: "LARIS.Enterprise"; Comment: "Set up and look after your own LARIS server"
 
 [Run]
 Filename: "{#Host}"; Parameters: "{#Open} -Version {#Version}"; WorkingDir: "{userdocs}"; Flags: nowait skipifsilent

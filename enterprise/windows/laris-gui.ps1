@@ -25,6 +25,11 @@ foreach ($n in $xaml.SelectNodes('//*[local-name()="Label"]')) {  # a screen rea
 function Set-Icon([string]$file) { $Window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $PSScriptRoot $file)) }
 Set-Icon 'laris.ico'
 
+function Set-AppId([string]$id) {  # before the window exists. Without a name of its own the taskbar takes it for PowerShell, icon included
+    if (-not ('Laris.Shell' -as [type])) { Add-Type -Namespace Laris -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);' }
+    [Laris.Shell]::SetCurrentProcessExplicitAppUserModelID($id)
+}
+
 function Show-If($el, [bool]$on) { $el.Visibility = if ($on) { 'Visible' } else { 'Collapsed' } }
 function New-Text([string]$t, [string]$color = '#1B2B25', [bool]$bold = $false) {
     $b = New-Object Windows.Controls.TextBlock
@@ -578,5 +583,7 @@ if ($env:LARIS_PS_SOURCE_ONLY -eq '1') { return }
 if ($env:OS -ne 'Windows_NT') { throw 'This window needs Windows.' }
 Set-Location $env:USERPROFILE  # not inside the LARIS folder: Windows does not let a program's current folder be removed
 $Window.Add_ContentRendered({ [void]$Window.Activate() })
+# the same names as in setup.iss and setup-docker.iss; .Setup has no shortcut, so the grey icon shows
+try { [void](Set-AppId "LARIS.Enterprise$(if ($Docker) { '.Docker' })$(if (-not (Test-Path (Join-Path $Root '.installed'))) { '.Setup' })") } catch { }
 Start-Window
 [void]$Window.ShowDialog()

@@ -1,6 +1,6 @@
 """The whole life of LARIS-Enterprise.exe on a real Windows, with nothing installed beforehand. Used by .github/workflows/enterprise.yml only: it installs for the
 current user, uses ports 80, 443, 5000 and 9000, and DELETES the LARIS it installed.
-  python tests/enterprise_win_life.py <LARIS-Enterprise-2026.0.1.ALPHA.exe> <LARIS-Enterprise-2026.0.1.BETA.exe> <folder for the test key>"""
+  python tests/enterprise_win_life.py <LARIS-Enterprise-2026.0.2.ALPHA.exe> <LARIS-Enterprise-2026.0.2.BETA.exe> <folder for the test key>"""
 import ctypes
 import gzip
 import json
@@ -233,30 +233,30 @@ def main():
     must("and is off again", not subprocess.run(["tasklist", "/fi", "imagename eq caddy.exe", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.count("caddy.exe"))
 
     # ---- updates
-    bad = FX / "LARIS-Enterprise-2026.0.1.BETA.exe"
+    bad = FX / "LARIS-Enterprise-2026.0.2.BETA.exe"
     shutil.copy(EXE2, bad)
     laris("update", bad, good=False)  # no signature
-    sig = json.dumps(release.sign_file(private, EXE2, "2026.0.1.BETA"))
+    sig = json.dumps(release.sign_file(private, EXE2, "2026.0.2.BETA"))
     Path(f"{bad}.sig").write_text(sig)
     with open(bad, "ab") as f:
         f.write(b"x")
-    must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.1.ALPHA")
+    must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.2.ALPHA")
     r = subprocess.run([sys.executable, ROOT / "scripts/release.py", "sign", EXE2, "--key", FX / "vendor.pem"], capture_output=True, text=True)
     must("the vendor can sign the program", r.returncode == 0, r.stderr)
     laris("update", EXE2)
-    must("the update is installed, with the data", ver() == "2026.0.1.BETA" and sign_in("boss", PW + "-new") and "2026.0.1.BETA" in autostart())
+    must("the update is installed, with the data", ver() == "2026.0.2.BETA" and sign_in("boss", PW + "-new") and "2026.0.2.BETA" in autostart())
     laris("update", EXE2, good=False)
-    broken = HOME / "versions" / "2026.0.1"
-    shutil.copytree(HOME / "versions" / "2026.0.1.BETA", broken)
-    (broken / "VERSION").write_text("2026.0.1\n")
+    broken = HOME / "versions" / "2026.0.2"
+    shutil.copytree(HOME / "versions" / "2026.0.2.BETA", broken)
+    (broken / "VERSION").write_text("2026.0.2\n")
     (broken / "src" / "app.py").write_text("raise RuntimeError('broken on purpose')\n")
     w = (broken / "enterprise" / "win.py").read_text(encoding="utf-8")
     (broken / "enterprise" / "win.py").write_text(w.replace("start(420)", "start(25)"), encoding="utf-8")
-    must("an update that does not start undoes itself", "runs version 2026.0.1.BETA as before" in laris("switch", version="2026.0.1", good=False) and ver() == "2026.0.1.BETA" and sign_in("boss", PW + "-new"))
+    must("an update that does not start undoes itself", "runs version 2026.0.2.BETA as before" in laris("switch", version="2026.0.2", good=False) and ver() == "2026.0.2.BETA" and sign_in("boss", PW + "-new"))
     shutil.rmtree(broken)
     sql("update users set username = 'after' where username = 'boss'")
     laris("rollback", "--with-data")
-    must("back on the old version with the old data", ver() == "2026.0.1.ALPHA" and sign_in("boss", PW + "-new"))
+    must("back on the old version with the old data", ver() == "2026.0.2.ALPHA" and sign_in("boss", PW + "-new"))
     laris("rollback", good=False)
 
     # ---- removing

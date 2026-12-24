@@ -49,7 +49,7 @@ Source: "{#Stage}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 ; through conhost: with Windows Terminal as the default terminal, a hidden PowerShell would leave an empty window in the taskbar
-Name: "{autoprograms}\LARIS Enterprise (Docker)"; Filename: "{sys}\conhost.exe"; Parameters: "{#Shell} -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\enterprise\windows\laris-gui.ps1"""; WorkingDir: "{userdocs}"; IconFilename: "{app}\enterprise\windows\laris.ico"; Comment: "Set up and look after your own LARIS server"
+Name: "{autoprograms}\LARIS Enterprise (Docker)"; Filename: "{sys}\conhost.exe"; Parameters: "{#Shell} -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\enterprise\windows\laris-gui.ps1"""; WorkingDir: "{userdocs}"; IconFilename: "{app}\enterprise\windows\laris.ico"; AppUserModelID: "LARIS.Enterprise.Docker"; Comment: "Set up and look after your own LARIS server"
 
 [Run]
 Filename: "{sys}\conhost.exe"; Parameters: "{#Shell} -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\enterprise\windows\laris-gui.ps1"""; WorkingDir: "{userdocs}"; Description: "Set up LARIS now"; Flags: postinstall nowait skipifsilent

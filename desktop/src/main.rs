@@ -947,6 +947,10 @@ impl Session {
         let on_screen = !self.hub && self.doc.is_none();
         let mut hub = false;
         egui::Panel::bottom("menu-foot").frame(egui::Frame::NONE).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            if style::nav(ui, style::Icon::Chat, t(("Report a problem", "Lapor masalah")), false, None).clicked() {
+                open(ui.ctx(), feedback_url());
+            }
             hub = style::nav(ui, style::Icon::Gear, t(("Settings", "Tetapan")), self.hub || hub::listed(current.id), None).clicked();
         });
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
@@ -974,7 +978,7 @@ impl Session {
             // bookmarks, in the order they were added; an everyday screen is already in sight
             let kept: Vec<_> = pins::all().iter().filter(|id| !hub::EVERYDAY.contains(&id.as_str())).filter_map(|id| find(id)).collect();
             let heading = |ui: &mut egui::Ui, text: &str| {
-                ui.add_space(10.0);
+                ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.add_space(10.0);
                     ui.label(egui::RichText::new(text).font(style::bold(12.5)).color(ui.visuals().weak_text_color()));
@@ -2181,9 +2185,15 @@ impl App {
                     egui::CollapsingHeader::new(t(("Advanced: server address", "Lanjutan: alamat pelayan"))).id_salt("server").show(ui, |ui| {
                         field(ui, t(("Server", "Pelayan")), &mut self.server, false);
                     });
-                    if ui.link(t(("Help and guides", "Bantuan dan panduan"))).clicked() {
-                        open(&ctx, GUIDES);
-                    }
+                    ui.horizontal(|ui| {
+                        if ui.link(t(("Help and guides", "Bantuan dan panduan"))).clicked() {
+                            open(&ctx, GUIDES);
+                        }
+                        ui.add_space(12.0);
+                        if ui.link(t(("Report a problem", "Lapor masalah"))).clicked() {
+                            open(&ctx, feedback_url());
+                        }
+                    });
                 });
                 let mut keep = !l.forget_me;
                 if ui.checkbox(&mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {

@@ -2,6 +2,8 @@
 import logging
 import os
 import secrets
+import time
+from collections import deque
 from urllib.parse import quote, urlsplit, urlunsplit
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,17 +24,70 @@ ALL_TENANTS = "*"
 LOCK_TIMEOUT, STATEMENT_TIMEOUT = "10s", "60s"  # per transaction; schema setup and backups use their own connections
 
 
+REUSE = False  # keep connections between requests: on while the app runs (app.py), off in tests and scripts
+IDLE_MAX, IDLE_SECONDS, LIFE_SECONDS = 8, 60, 1800
+_idle: deque = deque()  # (address, connection, opened at, idle since), newest last
+
+
+def reuse(on: bool) -> None:
+    global REUSE
+    REUSE = on
+    while not on and _idle:
+        _idle.pop()[1].close()
+
+
+def _take(timeout: int) -> tuple[psycopg.Connection, float]:
+    """A kept connection, else a new one (a new one costs the server a process start and a password check, most of a small request's time).
+    DISCARD ALL wipes everything the last request could have left (role, tenant, settings, plans, temporary tables) and proves the connection still
+    works; one that fails is dropped."""
+    now = time.monotonic()
+    while _idle:
+        try:
+            addr, conn, born, since = _idle.pop()
+        except IndexError:
+            break
+        if addr == url() and now - since < IDLE_SECONDS and now - born < LIFE_SECONDS:
+            try:
+                conn.autocommit = True  # DISCARD ALL refuses to run inside a transaction
+                conn.execute("discard all")
+                conn.autocommit = False
+                return conn, born
+            except psycopg.Error:
+                pass
+        conn.close()
+    # tcp_user_timeout (ms, Linux): a database that vanished without a goodbye is noticed in seconds, not minutes
+    return psycopg.connect(url(), row_factory=dict_row, prepare_threshold=None, connect_timeout=timeout, tcp_user_timeout=15000), now
+
+
+def _give(conn: psycopg.Connection, born: float) -> None:
+    if REUSE and not conn.closed and conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE and len(_idle) < IDLE_MAX:
+        _idle.append((url(), conn, born, time.monotonic()))
+    else:
+        conn.close()
+
+
 @contextmanager
 def tx(role="staff", actor="", tenant="", timeout=15):
     """Commit on clean exit, roll back on exception. prepare_threshold=None keeps PGlite/pgbouncer happy.
     A call that names no tenant sees no tenant rows (db/rls.sql); work that crosses tenants on purpose passes ALL_TENANTS,
     and request code narrows it once the user is known."""
-    with psycopg.connect(url(), row_factory=dict_row, prepare_threshold=None, connect_timeout=timeout) as conn:
+    conn, born = _take(timeout)
+    try:
         # the two timeouts: a statement stuck on a lock or running away gives up (503) instead of holding its connection for good
         conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true),"
                      " set_config('lock_timeout', %s, true), set_config('statement_timeout', %s, true)",
                      (role, str(actor or ""), str(tenant), LOCK_TIMEOUT, STATEMENT_TIMEOUT))
         yield conn
+        if not conn.closed:
+            conn.commit()
+    except BaseException:
+        try:
+            conn.rollback()
+        except psycopg.Error:
+            pass  # the connection is gone, and the change with it
+        raise
+    finally:
+        _give(conn, born)
 
 
 def app_role_url(owner_url: str, password: str) -> str:

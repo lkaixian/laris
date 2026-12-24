@@ -76,6 +76,7 @@ async def lifespan(app):
         with db.tx("owner", "bootstrap", tenant=db.ALL_TENANTS) as c:
             if (note := db.bootstrap_owner(c)) != "off":
                 log.warning("bootstrap owner: %s", note)  # never logs the password
+        db.reuse(True)
     else:
         log.error("DATABASE_URL is not set: the API cannot serve database requests")
     if (os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT")) and os.environ.get("TRUST_PROXY") != "1":
@@ -86,6 +87,7 @@ async def lifespan(app):
     yield
     if sch:
         sch.shutdown(wait=False)
+    db.reuse(False)
 
 
 _DOCS = os.environ.get("ENABLE_DOCS") == "1"  # the API map is for developers, not the public internet

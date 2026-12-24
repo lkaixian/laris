@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta
 
 from psycopg.types.json import Jsonb
 
-from . import cloud, db, mailer, pipeline, snapshots
+from . import cloud, db, fx, mailer, pipeline, snapshots
 from . import license as lic
 from .templates import load_template
 
@@ -339,7 +339,7 @@ def _run() -> dict:
         log.warning("scheduler: business deletion failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("rate", lambda c: fx.refresh(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
                           *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, remind_imports, remind_sst, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant

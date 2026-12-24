@@ -17,7 +17,7 @@ from openpyxl import Workbook
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import features, license as lic
+from .. import fx, features, license as lic
 from .. import pipeline, quote_doc, quote_pdf
 from .. import track_rules as tr
 from ..errors import ApiError
@@ -123,6 +123,7 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
         """select payment_terms, lead_time_days, deposit_pct, terms_text, customer_ref, tax_inclusive, tax_total,
                   sent_at, read_at, decided_at, decision_reason, approved_at, parent_id, options, fx_currency, fx_rate from documents where id=%s""",
         (doc_id,)).fetchone()
+    full["fx_rate"] = fx.plain(full["fx_rate"])
     if not ctx.costs:
         full.pop("tax_total")
     hide = hidden_attr_keys(ctx)

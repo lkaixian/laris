@@ -124,6 +124,8 @@ REQ = {
     ("POST", "/api/print3d/estimate"): {"files": {"file": ("a.stl", b"x" * 100)}},
     ("POST", "/api/print3d/quote"): {"files": {"file": ("a.stl", b"x" * 100)}, "data": {"customer": "x"}},
     ("PUT", "/api/settings/quote-currency"): {"json": {}},
+    ("POST", "/api/settings/quote-currency/read"): {"json": {"currency": "SGD"}},
+    ("POST", "/api/settings/quote-currency/refresh"): {},
     ("PUT", "/api/documents/{doc_id}/currency"): {"json": {}},
     ("POST", "/api/documents/{doc_id}/revise"): {"json": {"lines": [{"description": "x", "qty": 1, "uom": "u", "unit_price": 1}]}},
     ("PUT", "/api/settings/discount-limits"): {"json": {"limits": {}}},

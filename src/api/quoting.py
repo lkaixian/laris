@@ -1,21 +1,23 @@
 """Quoting settings and tools (owner): the pricing rules the engine in src/pricing.py reads, and a price calculator."""
 import json
+import os
 import re
 import secrets
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from statistics import median
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from .. import pipeline, pricing
+from .. import fx, pipeline, pricing, tgbots
 from ..errors import ApiError
 from ..templates import load_template
-from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, write_ctx
+from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .public_api import current_costs
 from .routes import get_doc
 
@@ -435,7 +437,7 @@ def price_suggestions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {"lines": out, "min_decided": MIN_DECIDED})
 
 
-# ---- showing quotes in another currency at the business's own rate. The books stay in the business currency.
+# ---- showing quotes in another currency at the business's own rate, typed or read by src/fx.py. The books stay in the business currency.
 Code = Literal["SGD", "USD", "EUR", "GBP", "AUD", "NZD", "CNY", "JPY", "KRW", "TWD", "HKD", "THB", "IDR", "BND", "VND", "PHP", "INR", "AED", "SAR", "CHF", "CAD"]
 
 
@@ -449,19 +451,104 @@ class Currency(BaseModel, extra="forbid"):
         return (self.currency, self.rate) if self.currency else (None, None)
 
 
+FX_WORDS = {"bad_address": "The link must start with https:// and lead to a public address.", "unreachable": "The link did not answer in time.",
+            "refused": "The link answered with an error. Check the address and any key in it.", "too_big": "The answer is too long. Use a link that returns only exchange rates.",
+            "not_json": "The link does not answer with data LARIS can read. It must return JSON, not a web page.",
+            "number_missing": "The number you chose is not in the answer. Read the link again and choose it.",
+            "not_quoted": "Bank Negara Malaysia does not publish this rate.", "link_unreadable": "The saved link cannot be read any more. Paste it again."}
+
+
+def _fx_error(e: fx.FxError):
+    return ApiError(422, f"rate_{e}", FX_WORDS.get(str(e), "The rate could not be read."))
+
+
+class DefaultCurrency(Currency):
+    source: Literal["typed", "bnm", "link"] = "typed"
+    link: str | None = Field(None, min_length=9, max_length=500)  # left out: keep the saved one
+    field: str | None = Field(None, min_length=1, max_length=200)
+    flip: bool = False  # the link says how much foreign money one unit of ours buys
+
+
+class Link(BaseModel, extra="forbid"):
+    currency: Code
+    link: str | None = Field(None, min_length=9, max_length=500)
+
+
+def _fx_link(ctx, link):
+    """The link to use: the one just pasted, else the saved one."""
+    if not os.environ.get("SECRET_KEY", "").strip():
+        raise ApiError(422, "secret_key_unset", "The server has no SECRET_KEY, so your link cannot be stored safely. Ask whoever runs this server to set it.")
+    enc = ctx.conn.execute("select fx_link_enc from tenants where id=%s", (ctx.tenant_id,)).fetchone()["fx_link_enc"]
+    if not link and not enc:
+        raise ApiError(422, "link_needed", "Paste the link first.")
+    try:
+        return link.strip() if link else tgbots.decrypt(enc)
+    except RuntimeError:
+        raise _fx_error(fx.FxError("link_unreadable")) from None
+
+
 @r.get("/settings/quote-currency")
 def get_currency(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
-    t = ctx.conn.execute("select currency, fx_currency, fx_rate from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    return reply(ctx, {"business": t["currency"], "currency": t["fx_currency"], "rate": t["fx_rate"]})
+    t = ctx.conn.execute("select currency, fx_currency, fx_rate, fx_source, fx_link_enc, fx_field, fx_flip, fx_on, fx_checked_at, fx_error from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    host = None
+    if t["fx_link_enc"]:
+        try:
+            host = urlsplit(tgbots.decrypt(t["fx_link_enc"])).hostname  # the name only: the rest can hold the business's key
+        except (RuntimeError, ApiError):
+            pass
+    return reply(ctx, {"business": t["currency"], "currency": t["fx_currency"], "rate": fx.plain(t["fx_rate"]), "source": t["fx_source"], "link_host": host, "field": t["fx_field"],
+                       "flip": t["fx_flip"], "on": t["fx_on"], "checked_at": t["fx_checked_at"], "error": t["fx_error"], "bnm": t["currency"] == "MYR"})
+
+
+@r.post("/settings/quote-currency/read")
+def read_link(body: Link, ctx: Ctx = Depends(write_ctx)):
+    """The numbers behind the link, for the owner to choose the rate from. Nothing is saved."""
+    require_owner(ctx)
+    throttle(f"fx:{ctx.tenant_id}", 20, 600, "Too many tries. Wait a few minutes.")
+    business = ctx.conn.execute("select currency from tenants where id=%s", (ctx.tenant_id,)).fetchone()["currency"]
+    try:
+        out = fx.offer(fx.fetch(_fx_link(ctx, body.link)), body.currency, business)
+    except fx.FxError as e:
+        raise _fx_error(e) from None
+    if not out["numbers"]:
+        raise ApiError(422, "rate_no_numbers", "There is no number in the answer.")
+    return reply(ctx, out)
+
+
+@r.post("/settings/quote-currency/refresh")
+def refresh_rate(ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    throttle(f"fx:{ctx.tenant_id}", 20, 600, "Too many tries. Wait a few minutes.")
+    fx.refresh(ctx.conn, ctx.tenant_id, force=True)
+    return get_currency(ctx)
 
 
 @r.put("/settings/quote-currency")
-def put_currency(body: Currency, ctx: Ctx = Depends(write_ctx)):
-    """The default for NEW draft quotes; quotes already made keep theirs."""
+def put_currency(body: DefaultCurrency, ctx: Ctx = Depends(write_ctx)):
+    """The default for NEW draft quotes; quotes already made keep theirs. An automatic source is read now, so a broken one is never saved."""
     require_owner(ctx)
-    ctx.conn.execute("update tenants set fx_currency=%s, fx_rate=%s, fx_on=(now() at time zone 'Asia/Kuala_Lumpur')::date where id=%s", (*body.pair(), ctx.tenant_id))
-    audit(ctx, "tenants", ctx.tenant_id, f"quote currency set to {body.currency or 'business currency'}")
+    source, today = body.source if body.currency else "typed", datetime.now(pipeline.MY).date()
+    if source == "typed":
+        (cur, rate), on, enc = body.pair(), today, None
+    else:
+        throttle(f"fx:{ctx.tenant_id}", 20, 600, "Too many tries. Wait a few minutes.")
+        cur, enc = body.currency, None
+        try:
+            if source == "bnm":
+                rate, on = fx.from_bnm(cur, ctx.conn.execute("select currency from tenants where id=%s", (ctx.tenant_id,)).fetchone()["currency"])
+            else:
+                if not body.field:
+                    raise ApiError(422, "field_needed", "Read the link and choose the number to use.")
+                link = _fx_link(ctx, body.link)
+                enc = tgbots.encrypt(link)
+                rate, on = fx.from_link(link, body.field, body.flip)
+        except fx.FxError as e:
+            raise _fx_error(e) from None
+    ctx.conn.execute("""update tenants set fx_currency=%s, fx_rate=%s, fx_on=%s, fx_source=%s, fx_link_enc=%s, fx_field=%s, fx_flip=%s, fx_error=null,
+                          fx_checked_at=case when %s then now() end where id=%s""",
+                     (cur, rate, on, source, enc, body.field if enc else None, bool(enc) and body.flip, source != "typed", ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, f"quote currency set to {body.currency or 'business currency'}", None, {"source": source})
     return get_currency(ctx)
 
 
@@ -471,7 +558,7 @@ def put_quote_currency(doc_id: UUID, body: Currency, ctx: Ctx = Depends(write_ct
     draft_quote(ctx, doc_id)
     ctx.conn.execute("update documents set fx_currency=%s, fx_rate=%s, fx_on=(now() at time zone 'Asia/Kuala_Lumpur')::date where id=%s", (*body.pair(), doc_id))
     audit(ctx, "documents", doc_id, f"quote currency set to {body.currency or 'business currency'}")
-    return reply(ctx, {"currency": body.currency, "rate": body.rate})
+    return reply(ctx, {"currency": body.currency, "rate": fx.plain(body.rate)})
 
 
 # ---- re-pricing after a supplier price change. Arithmetic only: a new DRAFT version through revise(); nothing is approved or sent.

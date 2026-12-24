@@ -25,7 +25,7 @@ def main():
             if k.startswith(("ILMU", "RUNPOD", "TELEGRAM", "WHATSAPP", "STRIPE", "MAIL", "SMTP", "FIREBASE", "MYINVOIS", "VAPID", "GOOGLE", "R2", "S3")):
                 del os.environ[k]
         os.environ.update(DATABASE_URL=f"postgresql://postgres:postgres@127.0.0.1:{dbport}/postgres?sslmode=disable", SEED="1", APP_PUBLIC_URL=f"http://localhost:{PORT}",
-                          JSSEZ_OPPORTUNITIES="1", MAIL_FROM="demo@example.test")
+                          JSSEZ_OPPORTUNITIES="1", MAIL_FROM="demo@example.test", SECRET_KEY=os.urandom(32).hex())
         from src import mailer
         mailer.send_retry = lambda *a, **k: True
         import uvicorn

@@ -1,18 +1,21 @@
 import { useState } from 'react'
-import { api } from './api'
+import { api, getAccount } from './api'
 import { Async, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
 import { buildPayload, signToken } from './licenseSign'
+import type { Custom } from './licenseSign'
 import type { Key } from './Issuer'
+import { planName } from './PlanBadge'
+import { CustomFields, customOf, formOf } from './CustomLicence'
 
 // Step 3 of the operator page: every business on this server. Change or renew signs a new key in this tab; revoke and restore need no key.
 interface Row {
   id: string; org: string; email: string | null; seats_used: number; status: 'none' | 'active' | 'expiring' | 'expired' | 'invalid' | 'revoked'
-  plan: string | null; seats: number | null; expires_at: string | null; revoke_reason: string | null; sent_plan?: string | null
+  plan: string | null; seats: number | null; expires_at: string | null; revoke_reason: string | null; custom?: Custom | null; sent_plan?: { name: string; own_server: boolean } | null
 }
-const PAID = { starter: ['Starter', 3], standard: ['Standard', 10], pro: ['Pro', 25], enterprise: ['Enterprise', 100] } as const
+const PAID = { starter: ['Lite', 3], standard: ['Standard', 10], pro: ['Pro', 25], enterprise: ['Enterprise', 100], custom: ['Custom', 10] } as const
 const STATUS: Record<Row['status'], Text> = {
   none: { en: 'No licence', ms: 'Tiada lesen', zh: '无许可证' }, active: { en: 'Active', ms: 'Aktif', zh: '有效' },
   expiring: { en: 'Ending soon', ms: 'Hampir tamat', zh: '即将到期' }, expired: { en: 'Expired', ms: 'Tamat tempoh', zh: '已过期' },
@@ -36,14 +39,14 @@ function Keys({ pub, token }: { pub: string; token: string }) {
   )
 }
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
-
-function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; ready: boolean; reload: () => void }) {
+function LicenceRow({ r, features, key_, ready, reload }: { r: Row; features: string[]; key_: Key | null; ready: boolean; reload: () => void }) {
   useLang()
   const [open, setOpen] = useState<'change' | 'revoke'>()
   const [plan, setPlan] = useState<keyof typeof PAID>(r.plan && r.plan in PAID ? r.plan as keyof typeof PAID : 'starter')
   const [seats, setSeats] = useState(String(r.seats ?? PAID[plan][1]))
   const [days, setDays] = useState('365')
+  const [forever, setForever] = useState(!!r.plan && !r.expires_at)
+  const [form, setForm] = useState(() => formOf(r.custom))
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -59,13 +62,17 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
     const n = Number(seats), d = Number(days)
     if (!key_ || !ready) return setErr(t({ en: 'Load the signing key that matches the server key in step 1 first.', ms: 'Muatkan kunci tandatangan yang sepadan dalam langkah 1 dahulu.', zh: '请先在第 1 步加载匹配的签名密钥。' }))
     if (!Number.isInteger(n) || n < Math.max(1, r.seats_used) || n > 1000) return setErr(t({ en: `Seats must be from ${Math.max(1, r.seats_used)} (accounts in use) to 1000.`, ms: `Tempat mesti dari ${Math.max(1, r.seats_used)} (akaun digunakan) hingga 1000.`, zh: `席位须在 ${Math.max(1, r.seats_used)}（在用账户数）到 1000 之间。` }))
-    if (!Number.isInteger(d) || d < 1 || d > 1100) return setErr(t({ en: 'Days valid must be from 1 to 1100.', ms: 'Hari sah laku mesti dari 1 hingga 1100.', zh: '有效天数须在 1 到 1100 之间。' }))
+    const custom = plan === 'custom' ? customOf(form) : undefined
+    const own = plan === 'enterprise' || !!custom?.own_server
+    if (custom === null) return setErr(t({ en: 'Give the licence a name, and use numbers of 0 or more for the limits.', ms: 'Berikan nama lesen, dan gunakan nombor 0 atau lebih untuk had.', zh: '请填写许可证名称，限额须为 0 或以上的数字。' }))
+    if (!forever && (!Number.isInteger(d) || d < 1 || d > 1100)) return setErr(t({ en: 'Days valid must be from 1 to 1100.', ms: 'Hari sah laku mesti dari 1 hingga 1100.', zh: '有效天数须在 1 到 1100 之间。' }))
     void run(async () => {
       const q = await api<{ id: string; email: string; org: string }>('POST', `${url}/request`, { plan, seats: n })
-      const token = await signToken(key_.pkcs8, buildPayload({ email: q.email, org: q.org.slice(0, 200), plan, seats: n, days: d }))
+      const token = await signToken(key_.pkcs8, buildPayload({ email: q.email, org: q.org.slice(0, 200), plan, seats: n, days: forever ? null : d, custom }))
       const out = await api<{ emailed: boolean }>('POST', '/license/admin/issue', { request_id: q.id, token })
-      setKeys(plan === 'enterprise' ? { pub: key_.pub, token } : undefined)
-      if (!out.emailed && plan === 'enterprise') return toast.warn(t({ en: 'Licence ready. The email did not go out: send them both keys below.', ms: 'Lesen sedia. E-mel tidak dihantar: hantar kedua-dua kunci di bawah.', zh: '许可证已生成。邮件未发出：请将下方两个密钥发给对方。' }))
+      dispatchEvent(new Event('laris:license402'))  // it may be for the operator's own business: read the licence again
+      setKeys(own ? { pub: key_.pub, token } : undefined)
+      if (!out.emailed && own) return toast.warn(t({ en: 'Licence ready. The email did not go out: send them both keys below.', ms: 'Lesen sedia. E-mel tidak dihantar: hantar kedua-dua kunci di bawah.', zh: '许可证已生成。邮件未发出：请将下方两个密钥发给对方。' }))
       if (!out.emailed) return toast.warn(t({ en: 'Licence ready. The email did not go out; they can accept it on their Licence page.', ms: 'Lesen sedia. E-mel tidak dihantar; mereka boleh menerimanya di halaman Lesen.', zh: '许可证已生成。邮件未发出；对方可在许可证页面接受。' }))
       return t({ en: `Licence emailed to ${q.email}.`, ms: `Lesen dihantar ke ${q.email}.`, zh: `许可证已发送至 ${q.email}。` })
     })
@@ -85,15 +92,17 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
       </div>
       <p className="break-all text-sm text-muted">{r.email ?? t({ en: 'No verified email', ms: 'Tiada e-mel disahkan', zh: '无已验证邮箱' })}</p>
       <p className="mt-1 text-sm">
-        {r.plan && <>{cap(r.plan)} · {t({ en: `${r.seats_used} of ${r.seats} seats used`, ms: `${r.seats_used} daripada ${r.seats} tempat digunakan`, zh: `已用 ${r.seats_used}/${r.seats} 席位` })}
+        {r.plan && <>{planName(r.plan, r.custom)} · {t({ en: `${r.seats_used} of ${r.seats} seats used`, ms: `${r.seats_used} daripada ${r.seats} tempat digunakan`, zh: `已用 ${r.seats_used}/${r.seats} 席位` })}
+          {!r.expires_at && <> · {t({ en: 'no end date', ms: 'tiada tarikh tamat', zh: '永久有效' })}</>}
           {r.expires_at && <> · {t({ en: 'until', ms: 'hingga', zh: '有效期至' })} {new Date(r.expires_at).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}</>}</>}
       </p>
-      {r.sent_plan && <p className="mt-1 text-sm">{r.sent_plan === 'enterprise' ? t({ en: 'Enterprise key sent, for their own server.', ms: 'Kunci Enterprise dihantar, untuk pelayan mereka sendiri.', zh: '已发送 Enterprise 密钥（用于其自己的服务器）。' })
-        : t({ en: `${cap(r.sent_plan)} licence sent, not accepted yet.`, ms: `Lesen ${cap(r.sent_plan)} dihantar, belum diterima.`, zh: `已发送 ${cap(r.sent_plan)} 许可证，对方尚未接受。` })}</p>}
+      {r.sent_plan && <p className="mt-1 text-sm">{r.sent_plan.own_server ? t({ en: `${r.sent_plan.name} key sent, for their own server.`, ms: `Kunci ${r.sent_plan.name} dihantar, untuk pelayan mereka sendiri.`, zh: `已发送 ${r.sent_plan.name} 密钥（用于其自己的服务器）。` })
+        : t({ en: `${r.sent_plan.name} licence sent, not accepted yet.`, ms: `Lesen ${r.sent_plan.name} dihantar, belum diterima.`, zh: `已发送 ${r.sent_plan.name} 许可证，对方尚未接受。` })}</p>}
       {r.revoke_reason && <p className="mt-1 text-sm text-warn">{t({ en: 'Revoked:', ms: 'Ditarik balik:', zh: '撤销原因：' })} {r.revoke_reason}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {r.email && <button type="button" className="btn" aria-expanded={open === 'change'} onClick={() => toggle('change')}>{r.plan ? t({ en: 'Change or renew', ms: 'Ubah atau baharui', zh: '变更或续期' }) : t({ en: 'Give a licence', ms: 'Beri lesen', zh: '发放许可证' })}</button>}
         {((r.status !== 'revoked' && r.status !== 'none') || r.sent_plan) && <button type="button" className="btn" aria-expanded={open === 'revoke'} onClick={() => toggle('revoke')}>{t({ en: 'Revoke', ms: 'Tarik balik', zh: '撤销' })}</button>}
+        {r.sent_plan && !r.sent_plan.own_server && r.email === getAccount() && <a className="btn" href="#/licence">{t({ en: 'Accept it, this is your business', ms: 'Terima, ini perniagaan anda', zh: '接受（这是您的企业）' })}</a>}
         {r.revoke_reason && <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && restore()}>{t({ en: 'Restore', ms: 'Pulihkan', zh: '恢复' })}</button>}
         {r.email && <a className="btn" href={`mailto:${r.email}?subject=${encodeURIComponent('Your LARIS licence')}`}>{t({ en: 'Email', ms: 'E-mel', zh: '发邮件' })}</a>}
       </div>
@@ -107,8 +116,10 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
           <input className="input font-normal" type="number" inputMode="numeric" min={1} max={1000} value={seats} onChange={e => setSeats(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Days valid', ms: 'Hari sah laku', zh: '有效天数' })}
-          <input className="input font-normal" type="number" inputMode="numeric" min={1} max={1100} value={days} onChange={e => setDays(e.target.value)} />
+          <input className="input font-normal" type="number" inputMode="numeric" min={1} max={1100} disabled={forever} value={forever ? '' : days} onChange={e => setDays(e.target.value)} />
         </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" className="size-4 shrink-0" checked={forever} onChange={e => setForever(e.target.checked)} />{t({ en: 'No end date (permanent)', ms: 'Tiada tarikh tamat (kekal)', zh: '永久有效（无到期日）' })}</label>
+        {plan === 'custom' && <CustomFields f={form} set={setForm} features={features} />}
         <div className="sm:col-span-3"><button type="submit" className="btn btn-primary" aria-disabled={busy || !ready || undefined}>{t({ en: 'Sign and email', ms: 'Tandatangan dan e-mel', zh: '签名并发送' })}</button></div>
       </form>}
       {keys && <Keys {...keys} />}
@@ -124,7 +135,7 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
   )
 }
 
-export function Licences({ key_, ready }: { key_: Key | null; ready: boolean }) {
+export function Licences({ key_, ready, features }: { features: string[]; key_: Key | null; ready: boolean }) {
   useLang()
   const s = useFetch<Row[]>('/license/admin/licences')
   const [q, setQ] = useState('')
@@ -142,7 +153,7 @@ export function Licences({ key_, ready }: { key_: Key | null; ready: boolean }) 
         </select>
       </div>
       <Async s={s} empty={rows.length === 0} emptyText={t({ en: 'Nothing matches.', ms: 'Tiada padanan.', zh: '没有匹配项。' })}>
-        <ul className="grid gap-3">{rows.map(r => <LicenceRow key={r.id} r={r} key_={key_} ready={ready} reload={s.reload} />)}</ul>
+        <ul className="grid gap-3">{rows.map(r => <LicenceRow key={r.id} r={r} features={features} key_={key_} ready={ready} reload={s.reload} />)}</ul>
       </Async>
     </section>
   )

@@ -8,6 +8,7 @@ import { ActionError, Brand, EmptyState, PageHeader, Skeleton, ThemeToggle, focu
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
+import { planName } from './PlanBadge'
 import type { Text } from './i18n'
 
 /*
@@ -120,7 +121,7 @@ function OfferCard({ offer, onDone }: { offer: NonNullable<License['offer']>; on
   return (
     <section aria-labelledby="lic-o" className="card mb-4 border-l-4 border-l-accent">
       <h2 id="lic-o" className="font-semibold">{t({ en: 'A licence is ready for your business', ms: 'Lesen sedia untuk perniagaan anda', zh: '您的企业有一个许可证已就绪', ta: 'உங்கள் வணிகத்திற்கான உரிமம் தயாராக உள்ளது' })}</h2>
-      <p className="mt-1">{t({ en: `${offer.plan[0].toUpperCase() + offer.plan.slice(1)}, ${offer.seats} seats, valid until ${fmtDate(offer.expires_at)}.`, ms: `${offer.plan[0].toUpperCase() + offer.plan.slice(1)}, ${offer.seats} tempat, sah sehingga ${fmtDate(offer.expires_at)}.`, zh: `${offer.plan[0].toUpperCase() + offer.plan.slice(1)}，${offer.seats} 个席位，有效期至 ${fmtDate(offer.expires_at)}。`, ta: `${offer.plan[0].toUpperCase() + offer.plan.slice(1)}, ${offer.seats} இடங்கள், ${fmtDate(offer.expires_at)} வரை செல்லுபடியாகும்.` })}</p>
+      <p className="mt-1">{t({ en: `${offer.name}, ${offer.seats} seats${offer.expires_at ? `, valid until ${fmtDate(offer.expires_at)}` : ', with no end date'}.`, ms: `${offer.name}, ${offer.seats} tempat${offer.expires_at ? `, sah sehingga ${fmtDate(offer.expires_at)}` : ', tanpa tarikh tamat'}.`, zh: `${offer.name}，${offer.seats} 个席位${offer.expires_at ? `，有效期至 ${fmtDate(offer.expires_at)}` : '，永久有效'}。`, ta: `${offer.name}, ${offer.seats} இடங்கள், ${offer.expires_at ? `${fmtDate(offer.expires_at)} வரை செல்லுபடியாகும்` : 'முடிவு தேதி இல்லை'}.` })}</p>
       {err && <p role="alert" className="mt-2 text-sm text-warn">{err}</p>}
       <button type="button" className="btn btn-primary mt-3" aria-disabled={busy || undefined} onClick={go}>{busy ? t({ en: 'Activating...', ms: 'Mengaktifkan...', zh: '正在激活...', ta: 'செயல்படுத்துகிறது...' }) : t({ en: 'Activate licence', ms: 'Aktifkan lesen', zh: '激活许可证', ta: 'உரிமத்தைச் செயல்படுத்து' })}</button>
     </section>
@@ -151,7 +152,7 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   const operator = issuerOn()
   const bill = useBilling(owner)
   const pays = !!bill.data?.available, unpaid = pays && lic.status === 'expired'
-  useEffect(() => { if (operator) location.replace('#/issuer') }, [operator])
+  useEffect(() => { if (operator && !lic.offer) location.replace('#/issuer') }, [operator, lic.offer])  // unless a licence is waiting here for them too
   // A new owner with no key yet answers the plan finder first (once: the answer is remembered).
   useEffect(() => { if (owner && lic.status === 'missing' && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
   useEffect(() => { document.title = `${t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })} · ${org}`; focusTop() }, [org])
@@ -228,9 +229,9 @@ export function LicenceView({ owner }: { owner: boolean }) {
         <h2 id="lic-s" className="sr-only">{t({ en: 'Licence status', ms: 'Status lesen', zh: '许可证状态', ta: 'உரிம நிலை' })}</h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
           {row(t({ en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }), <span className={`badge ${lic.read_only ? 'badge-warn' : ''}`}>{t(STATUS[lic.status])}</span>)}
-          {row(t({ en: 'Plan', ms: 'Pelan', zh: '套餐', ta: 'திட்டம்' }), lic.plan ? lic.plan[0].toUpperCase() + lic.plan.slice(1) : t({ en: 'None', ms: 'Tiada', zh: '无', ta: 'இல்லை' }))}
+          {row(t({ en: 'Plan', ms: 'Pelan', zh: '套餐', ta: 'திட்டம்' }), lic.plan ? planName(lic.plan, lic.custom) : t({ en: 'None', ms: 'Tiada', zh: '无', ta: 'இல்லை' }))}
           {row(t({ en: 'Seats', ms: 'Tempat', zh: '席位', ta: 'இடங்கள்' }), lic.seats === null ? t({ en: `${lic.seats_used} in use`, ms: `${lic.seats_used} digunakan`, zh: `已使用 ${lic.seats_used}`, ta: `${lic.seats_used} பயன்பாட்டில்` }) : t({ en: `${lic.seats_used} of ${lic.seats} in use`, ms: `${lic.seats_used} daripada ${lic.seats} digunakan`, zh: `已使用 ${lic.seats_used} / ${lic.seats}`, ta: `${lic.seats} இல் ${lic.seats_used} பயன்பாட்டில்` }))}
-          {row(t({ en: 'Expires', ms: 'Tamat tempoh', zh: '到期', ta: 'காலாவதி' }), lic.expires_at ? `${fmtDate(lic.expires_at)}${dl === null ? '' : dl < 0 ? ' ' + t({ en: `(${days(-dl)} ago)`, ms: `(${days(-dl)} lalu)`, zh: `（${days(-dl)}前）`, ta: `(${days(-dl)} முன்பு)` }) : ' ' + t({ en: `(${days(dl)} left)`, ms: `(${days(dl)} lagi)`, zh: `（还剩 ${days(dl)}）`, ta: `(${days(dl)} மீதம்)` })}` : unset())}
+          {row(t({ en: 'Expires', ms: 'Tamat tempoh', zh: '到期', ta: 'காலாவதி' }), lic.expires_at ? `${fmtDate(lic.expires_at)}${dl === null ? '' : dl < 0 ? ' ' + t({ en: `(${days(-dl)} ago)`, ms: `(${days(-dl)} lalu)`, zh: `（${days(-dl)}前）`, ta: `(${days(-dl)} முன்பு)` }) : ' ' + t({ en: `(${days(dl)} left)`, ms: `(${days(dl)} lagi)`, zh: `（还剩 ${days(dl)}）`, ta: `(${days(dl)} மீதம்)` })}` : lic.plan && lic.plan !== 'free' ? t({ en: 'No end date', ms: 'Tiada tarikh tamat', zh: '永久有效', ta: 'முடிவு தேதி இல்லை' }) : unset())}
           {row(t({ en: 'Date checked by', ms: 'Tarikh disemak melalui', zh: '日期检查方式', ta: 'தேதி சரிபார்க்கப்பட்ட முறை' }), !lic.clock ? t({ en: 'Not checked', ms: 'Belum disemak', zh: '未检查', ta: 'சரிபார்க்கப்படவில்லை' }) : lic.clock.source === 'ntp' ? t({ en: 'Verified by internet time', ms: 'Disahkan melalui masa internet', zh: '通过网络时间验证', ta: 'இணைய நேரத்தால் சரிபார்க்கப்பட்டது' }) : t({ en: "This computer's clock", ms: 'Jam komputer ini', zh: '此电脑的时钟', ta: 'இந்தக் கணினியின் கடிகாரம்' }))}
         </dl>
         {lic.read_only && <p className="mt-3 text-sm text-warn">{t({ en: 'Read-only mode is on: you can look but changes are blocked.', ms: 'Mod baca sahaja dihidupkan: anda boleh melihat tetapi perubahan disekat.', zh: '只读模式已开启：您可以查看，但无法修改。', ta: 'படிக்க மட்டும் பயன்முறை இயக்கத்தில் உள்ளது: பார்க்கலாம் ஆனால் மாற்றங்கள் தடுக்கப்படும்.' })}</p>}

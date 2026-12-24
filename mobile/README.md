@@ -14,7 +14,7 @@ A wrong number, or "No, it was not me", refuses the sign-in. The key that signs 
 
 When a sign-in waits for approval the server can push "A sign-in is waiting" to the phone through Firebase Cloud Messaging. It carries no number and no answer: tap it, open the app, type the number, confirm with the fingerprint. To switch it on:
 
-1. In the Firebase console add an Android app with the package `my.laris.app`, download `google-services.json` and put it in `mobile/android/app/` (it is git-ignored).
+1. Put `google-services.json` in `mobile/android/app/` (it is git-ignored): `docs/FIREBASE_SETUP.md` section 3 has the command.
 2. Give the server a service account key: `FIREBASE_SERVICE_ACCOUNT` in `.env` (see `.env.example`).
 3. Build the app again. Without the file the app builds and works, and only looks every 3 seconds while it is open.
 

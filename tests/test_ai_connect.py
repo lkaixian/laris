@@ -1,0 +1,250 @@
+"""An AI tool connected in the browser: sign in, Allow, tokens; several businesses, each allowed by its own owner; limits that hold."""
+import base64
+import hashlib
+import json
+from urllib.parse import parse_qs, urlsplit
+
+from support.fixtures import env, pg_url  # noqa: F401
+from src import auth
+
+PW = "correct horse battery"
+VERIFIER = "v" * 50
+CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+BACK = "http://localhost:51234/callback"
+
+
+def sign_in(e, uid, name, agree=True):
+    e.sql("update users set password_hash=%s, username=%s, email='o@example.test', email_verified_at=now() where id=%s", (auth.hash_password(PW), name, uid))
+    auth._ACCT.clear(), auth._IPS.clear()
+    H = {"Authorization": "Bearer " + e.c.post("/api/login", json={"username": name, "password": PW}).json()["token"]}
+    if agree:
+        assert e.c.post("/api/settings/ai", json={"mode": "rag", "accept_disclosure": True}, headers=H).status_code == 200
+    return H
+
+
+def second(e):
+    """The same person's other business, with one customer of its own."""
+    t = e.sql("insert into tenants(name, trade_template, min_margin_pct) select 'Second Sdn Bhd', trade_template, min_margin_pct from tenants limit 1 returning id")[0]["id"]
+    role = e.sql("select id from roles where tenant_id=%s and key='owner'", (t,))[0]["id"]
+    u = e.sql("insert into users(tenant_id, name, role, role_id) values (%s,'Boss','owner',%s) returning id", (t, role))[0]["id"]
+    e.sql("insert into parties(tenant_id, role, name, address) values (%s,'customer','Hidden Name','Jalan Secondonly')", (t,))
+    return t, u
+
+
+def client(e, uris=("http://localhost/callback",), name="Claude Code"):
+    r = e.c.post("/api/oauth/register", json={"redirect_uris": list(uris), "client_name": name, "grant_types": ["authorization_code"], "scope": "x"})
+    assert r.status_code == 201, r.text
+    return r.json()["client_id"]
+
+
+def allow(e, H, cid, **kw):
+    return e.c.post("/api/me/ai-connect", headers=H, json={"client_id": cid, "redirect_uri": BACK, "code_challenge": CHALLENGE, "tools": ["search", "list_products", "price_items"],
+                                                             "sources": ["quotes", "contacts", "catalog"], "days": 90, **kw})
+
+
+def finish(e, ticket):
+    return e.c.post("/api/oauth/finish", json={"ticket": ticket, "state": "s1"})
+
+
+def token(e, cid, **kw):
+    return e.c.post("/api/oauth/token", data={"client_id": cid, **kw})
+
+
+def code_of(e, ticket):
+    to = finish(e, ticket).json()["to"]
+    q = parse_qs(urlsplit(to).query)
+    assert to.startswith(BACK + "?") and q["state"] == ["s1"] and q["iss"]
+    return q["code"][0]
+
+
+def swap(e, cid, code, **kw):
+    return token(e, cid, grant_type="authorization_code", code=code, redirect_uri=BACK, code_verifier=VERIFIER, **kw)
+
+
+def connected(e, *people, **kw):
+    cid, ticket = client(e), None
+    for H in people:
+        r = allow(e, H, cid, **({"ticket": ticket} if ticket else {}), **kw)
+        assert r.status_code == 200, r.text
+        ticket = r.json()["ticket"]
+    t = swap(e, cid, code_of(e, ticket))
+    assert t.status_code == 200, t.text
+    return cid, t.json()
+
+
+def rpc(e, tok, method, **params):
+    return e.c.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, headers={"Authorization": f"Bearer {tok}"})
+
+
+def tool(e, tok, name, **args):
+    r = rpc(e, tok, "tools/call", name=name, arguments=args)
+    assert r.status_code == 200, r.text
+    x = r.json()["result"]
+    return json.loads(x["content"][0]["text"]), x["isError"]
+
+
+def test_a_tool_finds_the_sign_in_page_by_itself(env):
+    r = env.c.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
+    assert r.status_code == 401
+    where = r.headers["www-authenticate"].split('"')[1]
+    meta = env.c.get(urlsplit(where).path).json()
+    assert meta["resource"].endswith("/api/mcp")
+    srv = env.c.get("/.well-known/oauth-authorization-server").json()
+    assert srv["issuer"] == meta["authorization_servers"][0] and srv["code_challenge_methods_supported"] == ["S256"]
+    cid = client(env)
+    go = lambda **kw: env.c.get("/api/oauth/authorize", follow_redirects=False, params={"client_id": cid, "redirect_uri": BACK, "response_type": "code",  # noqa: E731
+                                "code_challenge": CHALLENGE, "code_challenge_method": "S256", "state": "s1", "resource": meta["resource"], **kw}).headers["location"]
+    assert "/#/ai-connect?name=Claude+Code&" in go()
+    assert go(code_challenge_method="plain").startswith(BACK + "?error=invalid_request")
+    assert go(resource="https://other.test/mcp").startswith(BACK + "?error=invalid_target")
+    for bad in ({"redirect_uri": "https://evil.test/callback"}, {"client_id": cid[:-1] + ("0" if cid[-1] != "0" else "1")}, {"client_id": "x"}, {"redirect_uri": "http://localhost/other"}):
+        assert "/#/ai-connect?error=unknown" in go(**bad), "an address nobody registered is never opened"
+
+
+def test_only_safe_return_addresses_are_accepted(env):
+    for u in ("http://evil.test/cb", "javascript:alert(1)", "https://a@evil.test/cb", "https://x.test/cb#frag", "https://x.test/\ncb", "ftp://localhost/", "https://x.test:99999/", "//x.test"):
+        assert env.c.post("/api/oauth/register", json={"redirect_uris": [u]}).json() == {"error": "invalid_redirect_uri", "error_description": "use https, or http on localhost"}, u
+
+
+def test_allow_needs_the_owner_the_consent_and_a_fresh_sign_in(env):
+    e, cid = env, client(env)
+    assert allow(e, e.S, cid).json()["error"]["code"] == "owner_only"
+    H = sign_in(e, e.owner, "boss", agree=False)
+    assert allow(e, H, cid).json()["error"]["code"] == "ai_consent_required"
+    e.c.post("/api/settings/ai", json={"mode": "rag", "accept_disclosure": True}, headers=H)
+    assert allow(e, H, "x." + "0" * 64).json()["error"]["code"] == "bad_client"
+    e.sql("update sessions set created_at = now() - interval '6 minutes'")
+    assert allow(e, H, cid).json()["error"]["code"] == "password_needed"
+    assert allow(e, H, cid, password=PW).status_code == 200
+    assert e.c.get("/api/settings/api-keys", headers=H).json() == [], "nothing is listed before the tool has collected its tokens"
+
+
+def test_the_code_works_once_and_only_for_this_tool(env):
+    e, H = env, sign_in(env, env.owner, "boss")
+    for wrong in ({"code_verifier": "w" * 50}, {"redirect_uri": "http://localhost:1/callback"}, {"client_id": client(e, name="Other")}):
+        cid = client(e)
+        code = code_of(e, allow(e, H, cid).json()["ticket"])
+        args = {"grant_type": "authorization_code", "code": code, "redirect_uri": BACK, "code_verifier": VERIFIER, "client_id": cid}
+        assert e.c.post("/api/oauth/token", data={**args, **wrong}).json() == {"error": "invalid_grant"}
+        assert e.c.post("/api/oauth/token", data=args).json() == {"error": "invalid_grant"}, "a failed try burns the code"
+    cid = client(e)
+    ticket = allow(e, H, cid).json()["ticket"]
+    code = code_of(e, ticket)
+    assert finish(e, ticket).status_code == 409
+    t = swap(e, cid, code).json()
+    assert rpc(e, t["access_token"], "ping").status_code == 200
+    assert swap(e, cid, code).json() == {"error": "invalid_grant"}
+    assert rpc(e, t["access_token"], "ping").status_code == 401, "a code used twice ends the connection"
+    late = allow(e, H, cid).json()["ticket"]
+    code = code_of(e, late)
+    e.sql("update mcp_links set expires_at = now() - interval '1 second'")
+    assert swap(e, cid, code).json() == {"error": "invalid_grant"}
+
+
+def test_refresh_rotates_and_a_stolen_token_ends_the_connection(env):
+    e, H = env, sign_in(env, env.owner, "boss")
+    cid, t = connected(e, H)
+    again = lambda f, c=cid: token(e, c, grant_type="refresh_token", refresh_token=f)  # noqa: E731
+    assert again(t["refresh_token"], client(e, name="Other")).status_code == 400
+    n = again(t["refresh_token"]).json()
+    assert n["refresh_token"] != t["refresh_token"] and rpc(e, n["access_token"], "ping").status_code == 200
+    assert again(t["refresh_token"]).status_code == 200, "two windows of one tool may refresh at the same moment"
+    assert rpc(e, n["refresh_token"], "ping").status_code == 401, "a refresh token opens nothing itself"
+    e.sql("update mcp_tokens set used_at = now() - interval '2 minutes' where used_at is not null")
+    assert again(t["refresh_token"]).json() == {"error": "invalid_grant"}
+    assert rpc(e, n["access_token"], "ping").status_code == 401 and again(n["refresh_token"]).status_code == 400
+    cid, t = connected(e, H)
+    e.sql("update mcp_tokens set expires_at = now() - interval '1 second' where kind='access'")
+    assert rpc(e, t["access_token"], "ping").status_code == 401
+    assert e.c.post("/api/oauth/revoke", data={"token": t["refresh_token"]}).status_code == 200
+    assert again(t["refresh_token"], cid).status_code == 400
+
+
+def test_one_connection_two_businesses_each_kept_apart(env):
+    e = env
+    e.stock_costs()
+    A = sign_in(e, e.owner, "boss")
+    t2, u2 = second(e)
+    B = sign_in(e, u2, "boss2")
+    first = e.sql("select coalesce(display_name, name) n from tenants where id <> %s", (t2,))[0]["n"]
+    _, t = connected(e, A, B)
+    tok = t["access_token"]
+    tools = {x["name"]: x for x in rpc(e, tok, "tools/list").json()["result"]["tools"]}
+    assert set(tools) == {"list_businesses", "search", "list_products", "price_items"} and "business" in tools["search"]["inputSchema"]["required"]
+    assert {b["business"] for b in tool(e, tok, "list_businesses")[0]} == {first, "Second Sdn Bhd"}
+    out, bad = tool(e, tok, "search", query="filament OR secondonly OR supplier OR customer")
+    assert bad and "Say which business" in out["error"]
+    q = "secondonly"
+    assert tool(e, tok, "search", business=first, query=q)[0]["passages"] == []
+    hit = tool(e, tok, "search", business="Second Sdn Bhd", query=q)[0]["passages"]
+    assert len(hit) == 1 and "Hidden Name" not in str(hit)
+    # B's owner sees and ends B's part only
+    kb = e.c.get("/api/settings/api-keys", headers=B).json()
+    assert len(kb) == 1 and kb[0]["linked"] and kb[0]["name"] == "Claude Code" and kb[0]["allowed_by"] == "Boss"
+    ka = e.c.get("/api/settings/api-keys", headers=A).json()[0]["id"]
+    assert e.c.delete(f"/api/settings/api-keys/{ka}", headers=B).status_code == 404 and e.c.patch(f"/api/settings/api-keys/{ka}", json={"paused": True}, headers=B).status_code == 404
+    e.c.patch(f"/api/settings/api-keys/{kb[0]['id']}", json={"paused": True}, headers=B)
+    out, bad = tool(e, tok, "search", business="Second Sdn Bhd", query=q)
+    assert bad and out["code"] == "paused" and not tool(e, tok, "search", business=first, query="filament")[1]
+    assert e.c.delete(f"/api/settings/api-keys/{kb[0]['id']}", headers=B).status_code == 200
+    assert not tool(e, tok, "search", query="filament")[1], "one business left: no need to say which"
+    assert e.c.delete(f"/api/settings/api-keys/{ka}", headers=A).status_code == 200
+    assert rpc(e, tok, "ping").status_code == 401
+
+
+def test_a_ticket_belongs_to_one_tool_and_one_request(env):
+    e, H = env, sign_in(env, env.owner, "boss")
+    ticket = allow(e, H, client(e)).json()["ticket"]
+    assert allow(e, H, client(e, name="Other"), ticket=ticket).json()["error"]["code"] == "start_again"
+    assert allow(e, H, client(e), ticket="nope").json()["error"]["code"] == "start_again"
+    assert finish(e, "nope").status_code == 409
+
+
+def test_the_owners_limits_hold_and_can_be_changed_later(env):
+    e = env
+    e.stock_costs()
+    H = sign_in(e, e.owner, "boss")
+    _, t = connected(e, H, tools=["search"], sources=["contacts"], note="Answer in Malay.")
+    tok = t["access_token"]
+    assert [x["name"] for x in rpc(e, tok, "tools/list").json()["result"]["tools"]] == ["search"]
+    assert "Answer in Malay." in rpc(e, tok, "initialize").json()["result"]["instructions"]
+    assert tool(e, tok, "price_items", items=[{"recipe_key": "print_part_small", "qty": 1}])[1] is True
+    a = tool(e, tok, "search", query="filament")[0]
+    assert {p["source"] for p in a["passages"]} == {"contacts"} and set(a["denied_sources"]) == {"quotes", "catalog", "costs", "supplier_docs"}
+    kid = e.c.get("/api/settings/api-keys", headers=H).json()[0]["id"]
+    edit = lambda **b: e.c.patch(f"/api/settings/api-keys/{kid}", json=b, headers=H).status_code  # noqa: E731
+    assert edit(sources=["costs"], tools=["search", "price_items"], note="", name="My tool", days=0) == 200
+    b = tool(e, tok, "search", query="filament")[0]
+    assert {p["source"] for p in b["passages"]} == {"costs"} and "contacts" in b["denied_sources"]
+    assert "Malay" not in rpc(e, tok, "initialize").json()["result"]["instructions"]
+    k = e.c.get("/api/settings/api-keys", headers=H).json()[0]
+    assert (k["name"], k["note"], k["expires_at"], k["paused"]) == ("My tool", None, None, False)
+    assert edit(sources=["passwords"]) == 422 and edit(days=7) == 422 and edit(name="  ") == 422 and edit(tools=[]) == 422
+    e.sql("update api_keys set expires_at = now() - interval '1 second'")
+    assert tool(e, tok, "search", query="filament")[0]["code"] == "expired"
+    assert edit(days=30) == 200 and not tool(e, tok, "search", query="filament")[1]
+    e.sql("update users set active=false where id=%s", (e.owner,))
+    assert tool(e, tok, "search", query="filament")[0]["code"] == "owner_gone"
+
+
+def test_withdrawing_the_consent_stops_it(env):
+    e, H = env, sign_in(env, env.owner, "boss")
+    _, t = connected(e, H)
+    e.c.post("/api/settings/ai", json={"mode": "off"}, headers=H)
+    assert tool(e, t["access_token"], "list_products")[0]["code"] == "ai_consent_required"
+
+
+def test_a_copied_key_takes_the_same_limits(env):
+    e, H = env, sign_in(env, env.owner, "boss")
+    role = e.sql("select id from roles where key='staff'")[0]["id"]
+    ai = e.c.post("/api/settings/api-keys", json={"name": "Script", "mcp_role_id": str(role)}, headers=H).json()
+    plain = e.c.post("/api/settings/api-keys", json={"name": "ERP"}, headers=H).json()
+    edit = lambda k, **b: e.c.patch(f"/api/settings/api-keys/{k['id']}", json=b, headers=H)  # noqa: E731
+    assert edit(ai, sources=["contacts", "costs"]).status_code == 200
+    assert "costs" in tool(e, ai["key"], "search", query="filament")[0]["denied_sources"], "never more than its role"
+    assert edit(plain, tools=["search"]).json()["error"]["code"] == "not_an_mcp_key"
+    price = lambda: e.c.get("/api/v1/recipes", headers={"X-API-Key": plain["key"]}).status_code  # noqa: E731
+    assert price() == 200 and edit(plain, paused=True).status_code == 200 and price() == 401
+    assert edit(plain, paused=False).status_code == 200 and price() == 200
+    e.sql("update api_keys set expires_at = now() - interval '1 second'")
+    assert price() == 401 and rpc(e, ai["key"], "ping").json()["error"]["code"] == "expired"

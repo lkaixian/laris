@@ -206,7 +206,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     rag = rag_on(ai)
 
     def mcp_state():
-        keys = ctx.conn.execute("select 1 from api_keys where tenant_id=%s and role_id is not null and revoked_at is null limit 1", (ctx.tenant_id,)).fetchone()
+        keys = ctx.conn.execute("select 1 from api_keys where tenant_id=%s and (role_id is not null or link_id is not null) and link_ready and revoked_at is null limit 1", (ctx.tenant_id,)).fetchone()
         return "off" if not keys else "set" if rag else "warn"  # keys exist but the owner has not agreed to record reading: every call is refused
 
     add("database", database)

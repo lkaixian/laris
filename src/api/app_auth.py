@@ -101,6 +101,17 @@ def prove(ctx: Ctx, body: "Proof", request: Request):
     prove_again(ctx, request, body.code)
 
 
+def recently_proved(ctx: Ctx, request: Request, password: str | None, code: str | None):
+    """For pages another program sent the person to, to sign in: having done that in this browser in the last minutes is the proof; an older
+    session needs the password."""
+    from .auth_routes import _bearer_hash
+    if not ctx.conn.execute("select 1 from sessions where token_sha256=%s and user_id=%s and device_id is null and created_at > now() - interval '5 minutes'",
+                            (_bearer_hash(request), ctx.user_id)).fetchone():
+        if not password:
+            raise ApiError(403, "password_needed", "Type your password to continue.")
+        prove(ctx, Proof(password=password, code=code), request)
+
+
 @r.get("/me/app")
 def state(ctx: Ctx = Depends(read_ctx)):
     on = ctx.conn.execute("select app_2fa from users where id=%s", (ctx.user_id,)).fetchone()["app_2fa"]
@@ -128,13 +139,7 @@ class Connect(BaseModel, extra="forbid"):
 @r.post("/me/app/connect")
 def connect(body: Connect, request: Request, ctx: Ctx = Depends(write_ctx)):
     """The website's Connect this phone button. The answer goes to the app on the same phone, through its own address."""
-    from .auth_routes import _bearer_hash
-    # the app sent them here to sign in: having done that in this browser in the last minutes is the proof; an older session needs the password
-    if not ctx.conn.execute("select 1 from sessions where token_sha256=%s and user_id=%s and device_id is null and created_at > now() - interval '5 minutes'",
-                            (_bearer_hash(request), ctx.user_id)).fetchone():
-        if not body.password:
-            raise ApiError(403, "password_needed", "Type your password to connect this phone.")
-        prove(ctx, Proof(password=body.password, code=body.code), request)
+    recently_proved(ctx, request, body.password, body.code)
     throttle(f"app-pair:{ctx.user_id}", 5, 900, "Too many codes asked for. Wait a few minutes and try again.")
     code = secrets.token_urlsafe(32)
     ctx.conn.execute("update app_pairings set used_at=now() where user_id=%s and used_at is null", (ctx.user_id,))

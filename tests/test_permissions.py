@@ -54,6 +54,7 @@ OPEN = {
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
     ("POST", "/api/public/book/{token}/{slot_id}"),  # the public booking page, tests/test_batch_c.py
     ("POST", "/api/public/supplier/{token}/orders/{po_id}/confirm"), ("POST", "/api/public/supplier/{token}/prices"),  # the supplier's own link, tests/test_batch_b.py
+    ("POST", "/api/oauth/register"), ("POST", "/api/oauth/finish"), ("POST", "/api/oauth/token"), ("POST", "/api/oauth/revoke"),  # an AI tool signing in: signed client id, one-time ticket and code, tests/test_ai_connect.py
     ("POST", "/api/mcp"),  # no user session: an owner-issued MCP key bound to a staff role is the credential; read-only search, tests/test_mcp.py
     ("POST", "/api/assistant"),  # answers questions with the caller's own scrubbed read access; changes nothing
     ("POST", "/api/contracts/{cid}/transition"),  # gated inside, after the contract is found (404 for an unknown id): approval limits and manage_contracts, tests/test_suppliers_api.py
@@ -187,7 +188,8 @@ REQ = {
     ("POST", "/api/privacy/breaches/{bid}"): {"json": {"notes": "x"}},
     ("POST", "/api/privacy/requests/{rid}"): {"json": {"action": "dismiss"}},
     ("POST", "/api/settings/api-keys"): {"json": {"name": "ERP"}},
-    ("DELETE", "/api/settings/api-keys/{kid}"): {},
+    ("DELETE", "/api/settings/api-keys/{kid}"): {}, ("PATCH", "/api/settings/api-keys/{kid}"): {"json": {"paused": True}},
+    ("POST", "/api/me/ai-connect"): {"json": {"client_id": "x", "redirect_uri": "https://x.test", "code_challenge": "x", "tools": ["search"], "sources": [], "days": 90}},
     ("POST", "/api/settings/ai"): {"json": {"mode": "off"}},
     ("POST", "/api/settings/ai/test"): {},
     ("POST", "/api/license"): {"json": {"key": "x"}},

@@ -30,12 +30,13 @@ SOURCES = {
 }
 
 
-def retrieve(ctx: Ctx, q: str, k: int = 6) -> dict:
+def retrieve(ctx: Ctx, q: str, k: int = 6, only=None) -> dict:
     """-> {"passages": [{source, id, title, text, href}], "denied": [source names the caller may not search],
-           "truncated": [source names with more than SCAN rows, so only the newest SCAN were searched]}"""
+           "truncated": [source names with more than SCAN rows, so only the newest SCAN were searched]}
+    `only`: the sources the owner left on for an AI tool (None = all); the others count as denied."""
     out, denied, truncated = [], [], []
     for name, (perm, inner) in SOURCES.items():
-        if perm and perm not in ctx.perms:
+        if (perm and perm not in ctx.perms) or (only is not None and name not in only):
             denied.append(name)
             continue
         rows = ctx.conn.execute(f"""select id, title, body, href, ts_rank(v, query) rank

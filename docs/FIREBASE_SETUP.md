@@ -28,7 +28,7 @@ Try it: sign in with the password, link Google under Account, sign out, then **S
 
 ## 3. Push to the phone app
 
-1. **Project settings > Service accounts > Generate new private key**. Put the JSON (or the path to the file) in `FIREBASE_SERVICE_ACCOUNT` in `.env`. It is a secret: never commit it.
+1. **Project settings > Service accounts > Generate new private key**. Then run `python scripts/set_push_key.py pi@<server>` on the same computer: it tries the key with Google, saves it as `FIREBASE_SERVICE_ACCOUNT` in the server's `.env` and restarts LARIS. It is a secret: never commit it, and delete the downloaded file afterwards.
 2. The app needs `mobile/android/app/google-services.json` (git-ignored). In the LARIS team's project the Android app `my.laris.app` is registered: `firebase apps:sdkconfig ANDROID --project laris-malaysia --out mobile/android/app/google-services.json`. With a project of your own, add an **Android app** with that package first.
 3. Add the fingerprints (SHA-1 and SHA-256) of the key that signs the app: `keytool -list -v -keystore <key file>`, then `firebase apps:android:sha:create <app id> <fingerprint>` for each. In the LARIS team's project the test key is registered; add the official key's after `mobile/make-key.ps1`, and Google Play's own if the app goes there.
 4. Build the phone app again (`flutter build apk --release` in `mobile/`) and pair the phone again if it was already paired (the app registers its push address after it is open).

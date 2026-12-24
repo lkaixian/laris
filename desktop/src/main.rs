@@ -36,7 +36,7 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = "2026.3.1.BETA";
+const VERSION: &str = "2026.3.2.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 
@@ -2374,6 +2374,7 @@ mod tests {
         let from = |old: &str, new: &str| newer_version(&json!({ "version": new }), "x", old).map(|x| x.0);
         assert_eq!(from("0.2.1", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", BUILD).as_deref(), Some(VERSION));
+        assert_eq!(from("2026.3.1-beta", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
         assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
         assert!(feedback_url().starts_with("https://laris.larmkx.com/#/report?app=desktop&v=2026."));

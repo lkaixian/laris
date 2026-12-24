@@ -1,5 +1,30 @@
 # LARIS desktop: what changed
 
+## 2026.3.2.BETA
+
+Beta. Compared with 2026.3.1.BETA. Some of these need a LARIS server that is up to date too.
+
+### Every day
+
+- New quote is one button on Home and on Enquiries: pick the customer, type what they want, get the priced draft
+- Screens have the same names as on the website: Cost changes, Address book, Account, AI settings
+- The language you pick is kept with your account and follows you to the website
+
+### Signing in
+
+- Lost your phone? Sign in with a recovery code, and make new codes under Account
+- With phone approval, you type the number into your phone
+
+### Payments
+
+- Keep up to 5 payment QR codes, from any bank or e-wallet
+- Upload your bank's own DuitNow QR and LARIS puts the order's amount in
+- Connect your own Billplz account to take deposits. This has not been tried with a real Billplz account yet
+
+### Help
+
+- Report a problem opens our own help desk, no GitHub account needed
+
 ## 2026.3.1.BETA
 
 Beta. A small update to 2026.3.BETA.

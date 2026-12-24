@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "laris": {
+      "type": "http",
+      "url": "${user_config.server}/api/mcp",
+      "headers": { "Authorization": "Bearer ${user_config.key}" }
+    }
+  }
+}

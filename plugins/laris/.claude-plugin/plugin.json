@@ -1,0 +1,24 @@
+{
+  "name": "laris",
+  "version": "0.1.0",
+  "description": "Search your LARIS records and work out prices with your own price rules. Read-only.",
+  "author": { "name": "SPARK SURGE" },
+  "homepage": "https://laris.larmkx.com/#/developers",
+  "privacyPolicyUrl": "https://laris.larmkx.com/privacy",
+  "userConfig": {
+    "server": {
+      "type": "string",
+      "title": "LARIS address",
+      "description": "Leave as it is for LARIS cloud. For your own Enterprise server type its https address, without a slash at the end.",
+      "default": "https://laris.larmkx.com",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "title": "AI tool key",
+      "description": "The owner makes it in LARIS: Connect to external platforms, tick 'This key is for an AI tool (MCP)', choose a role. It starts with lar_.",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

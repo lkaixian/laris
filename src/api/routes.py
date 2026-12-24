@@ -210,6 +210,7 @@ def document_pdf(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
 class Transition(BaseModel, extra="forbid"):
     to: STATUSES
     reason: str | None = Field(None, max_length=500)
+    deliver: bool = True  # to=sent only: false = the owner sent it themselves, so LARIS must not message the customer as well
 
 
 def move(ctx: Ctx, doc_id: UUID, d: dict, to: str, reason: str | None = None):
@@ -244,7 +245,7 @@ def transition(doc_id: UUID, body: Transition, request: Request, ctx: Ctx = Depe
         lic.check_quote_quota(c, ctx.tenant_id)  # the Free plan's quotes a month; a paid plan or an unenforced installation has no limit
     move(ctx, doc_id, d, to, body.reason)
     out = summary(ctx, get_doc(ctx, doc_id))
-    if to == "sent":
+    if to == "sent" and body.deliver:
         try:  # the customer gets the SELLING price only; a send failure must not undo the owner's decision
             with c.transaction():  # a savepoint: a database error after the message went out must not roll back the `sent` status
                 out["delivery"] = "delivered" if pipeline.send_quote(c, svc(request), doc_id, pipeline.new_link(c, doc_id, ctx.user_id)[0]) else "not_sent"

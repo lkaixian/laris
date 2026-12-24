@@ -44,6 +44,7 @@ OPEN = {
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),
     ("POST", "/api/me/2fa/email/send"), ("POST", "/api/me/2fa/email/enable"), ("POST", "/api/me/2fa/email/disable"),  # tests/test_email_2fa.py
     ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("POST", "/api/app/push-token"), ("POST", "/api/me/app/devices/{did}/remove"), ("POST", "/api/me/2fa/recovery"),
+    ("POST", "/api/me/passkeys/options"), ("POST", "/api/me/passkeys"), ("POST", "/api/me/passkeys/{pid}/remove"), ("POST", "/api/login/passkey/options"), ("POST", "/api/login/passkey"),  # own passkeys and signing in with one, tests/test_passkeys.py
     ("POST", "/api/admin/two-step-resets"), ("POST", "/api/admin/two-step-resets/{rid}/stop"),  # platform admin only: 404 for everyone else, tests/test_two_step_reset.py
      # tests/test_app_approval.py
     ("POST", "/api/me/google/link"), ("DELETE", "/api/me/google"), ("POST", "/api/login/google"), ("POST", "/api/login/google/device"), ("POST", "/api/login/google/device/approve"),  # a person's own Google link and sign-in: password or Google token is the credential, tests/test_google_signin.py

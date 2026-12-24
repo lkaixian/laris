@@ -102,6 +102,13 @@ def phone_paired_mail(name: str) -> tuple[str, str, str]:
                  "You got this email because phones that can approve sign-ins protect your account.")
 
 
+def passkey_added_mail(name: str) -> tuple[str, str, str]:
+    return _mail("A passkey was added to your LARIS account", "A passkey was added", "If this was not you, remove it now.",
+                 [("p", "Hello,"), ("p", f"A passkey called {name} was just added to your LARIS account. It signs in without your password."),
+                  ("note", "If this was not you: change your password, then remove the passkey under Account, Passkeys.")],
+                 "You got this email because passkeys can sign in to your account.")
+
+
 def reset_mail(code: str) -> tuple[str, str, str]:
     return _code_mail("Your LARIS password reset code", "Reset your password", "password reset code", code,
                       ("to choose a new password", "If you did not ask for it, ignore this email. Your password has not changed."),

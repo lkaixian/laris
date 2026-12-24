@@ -50,6 +50,6 @@ def due(c, user_id) -> None:
                   (user_id,)).fetchone()
     if x:
         c.execute(OFF, (user_id, x["tenant_id"]))
-        auth.forget_unused_phones(c, user_id)
+        auth.forget_unproven(c, user_id)
         auth.revoke_credentials(c, user_id)
         _audit(c, x, "two-step sign-in switched off by the reset the LARIS team started")

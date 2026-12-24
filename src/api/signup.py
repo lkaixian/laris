@@ -223,7 +223,7 @@ def reset(body: Reset, request: Request):
             pw = auth.hash_password(body.new_password)
             for u in us:
                 c.execute("update users set password_hash=%s where id=%s", (pw, u["id"]))
-                auth.forget_unused_phones(c, u["id"])
+                auth.forget_unproven(c, u["id"])
                 auth.revoke_credentials(c, u["id"])  # API token and every session
     if not ok:
         raise ApiError(400, *BAD_CODE)

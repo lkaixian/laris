@@ -118,7 +118,7 @@ def change_password(body: NewPassword, request: Request, ctx: Ctx = Depends(writ
     if why := auth.weak_password(body.new, row["username"]):
         raise ApiError(422, "weak_password", why)
     ctx.conn.execute("update users set password_hash=%s where id=%s", (auth.hash_password(body.new), ctx.user_id))
-    auth.forget_unused_phones(ctx.conn, ctx.user_id)
+    auth.forget_unproven(ctx.conn, ctx.user_id)
     auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))  # API token dies, other devices sign in again
     audit(ctx, "users", ctx.user_id, "password changed")
     return reply(ctx, {"ok": True})
@@ -218,7 +218,7 @@ def edit_user(uid: UUID, body: EditUser, ctx: Ctx = Depends(write_ctx)):
         sets["password_hash"] = auth.hash_password(sets.pop("password"))
     c.execute("update users set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(id)s", {**sets, "id": uid})
     if "password_hash" in sets:
-        auth.forget_unused_phones(c, uid)
+        auth.forget_unproven(c, uid)
     if sets.keys() & {"password_hash", "active", "role_id"}:
         auth.revoke_credentials(c, uid)  # API token and every session: force a fresh sign-in
     audit(ctx, "users", uid, "user changed: " + ",".join(sorted(k for k in sets if k != "password_hash")) + (", password" if "password_hash" in sets else ""))
@@ -438,7 +438,7 @@ def two_factor_reset(uid: UUID, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(409, "use_own", "Switch your own off from the Account page, with your password and a code.")
     if not ctx.conn.execute(two_step_reset.OFF, (uid, ctx.tenant_id)).fetchone():
         raise ApiError(404, "not_found", "user not found")
-    auth.forget_unused_phones(ctx.conn, uid)  # approval is off now, so this drops the lost phone
+    auth.forget_unproven(ctx.conn, uid)  # approval is off now, so this drops the lost phone
     auth.revoke_credentials(ctx.conn, uid)
     audit(ctx, "users", uid, "two-step sign-in reset by the owner")
     return reply(ctx, {"enabled": False})

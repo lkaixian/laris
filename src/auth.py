@@ -103,10 +103,13 @@ def session_hours() -> int:
     return int(os.environ.get("SESSION_HOURS", "12"))
 
 
-def forget_unused_phones(conn, user_id):
-    """With a new password: a paired phone that approves nothing is dropped, in case somebody else paired it. With phone approval on they stay,
-    because dropping them would switch the second step off for whoever has just taken the mailbox."""
+def forget_unproven(conn, user_id):
+    """With a new password: what the old password alone could have added is dropped, in case somebody else added it. That is a paired phone while
+    phone approval is off, and every passkey while no two-step method is on. The rest stays: adding it took the second step, and dropping it
+    would lock out the owner or weaken the account for whoever has just taken the mailbox."""
     conn.execute("delete from app_devices d using users u where u.id = d.user_id and u.id=%s and not u.app_2fa", (user_id,))
+    conn.execute("""delete from passkeys p using users u where u.id = p.user_id and u.id=%s
+                    and not (u.app_2fa or u.email_2fa or u.totp_secret_enc is not null)""", (user_id,))
 
 
 def new_session(conn, user_id, agent: str = "") -> tuple[str, object]:

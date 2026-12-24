@@ -26,7 +26,7 @@ function UsageCard() {
             {u.over_allowance ? t({ en: `You are over the free allowance by ${u.approved_quotes - u.free_allowance} ${u.approved_quotes - u.free_allowance === 1 ? 'quote' : 'quotes'} this month.`, ms: `Anda melebihi had percuma sebanyak ${u.approved_quotes - u.free_allowance} sebut harga bulan ini.`, zh: `本月您已超出免费额度 ${u.approved_quotes - u.free_allowance} 份报价。`, ta: `இந்த மாதம் இலவச அளவை ${u.approved_quotes - u.free_allowance} மேற்கோள்கள் மீறியுள்ளீர்கள்.` })
               : t({ en: `You have ${u.free_allowance - u.approved_quotes} free ${u.free_allowance - u.approved_quotes === 1 ? 'quote' : 'quotes'} left this month.`, ms: `Anda ada ${u.free_allowance - u.approved_quotes} sebut harga percuma lagi bulan ini.`, zh: `本月您还剩 ${u.free_allowance - u.approved_quotes} 份免费报价。`, ta: `இந்த மாதம் உங்களுக்கு ${u.free_allowance - u.approved_quotes} இலவச மேற்கோள்கள் மீதமுள்ளன.` })}
           </p>
-          <p className="text-sm text-muted">{u.note}</p>
+          <p className="text-sm text-muted">{t({ en: 'Shown for planning. LARIS does not bill anything yet.', ms: 'Untuk perancangan sahaja. LARIS belum mengenakan sebarang bayaran.', zh: '仅供规划参考。LARIS 目前不收取任何费用。', ta: 'திட்டமிடலுக்காக மட்டும். LARIS இன்னும் எதற்கும் கட்டணம் வசூலிப்பதில்லை.' })}</p>
         </>}
       </Async>
     </section>

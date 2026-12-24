@@ -8,6 +8,49 @@ import { useToast } from './Toast'
 import { STAGES, STAGE_NAME } from './Customers'
 import type { Stage } from './Customers'
 
+// What each Word field prints, in ms, zh and ta. The English comes from the server (FIELDS in src/doc_template.py), and shows for any field not listed.
+const HELP: Record<string, [string, string, string]> = {
+  'doc_no': ['Nombor dokumen', '单据编号', 'ஆவண எண்'],
+  'doc_type': ['Tajuk dokumen, cth. Invois', '单据名称，例如发票', 'ஆவணத் தலைப்பு, எ.கா. விலைப்பட்டியல்'],
+  'date': ['Tarikh dikeluarkan (hh/bb/tttt)', '开具日期（日/月/年）', 'வெளியிட்ட தேதி (நாள்/மாதம்/ஆண்டு)'],
+  'due_date': ['Tarikh akhir bayaran (invois)', '付款截止日期（发票）', 'கட்டணக் கடைசி நாள் (விலைப்பட்டியல்)'],
+  'reference': ['Nombor PO pelanggan sendiri, jika ada', '客户自己的采购单号（如有）', 'வாடிக்கையாளரின் சொந்த PO எண், இருந்தால்'],
+  'status': ['Status dokumen', '单据状态', 'ஆவண நிலை'],
+  'customer_name': ['Nama pelanggan', '客户名称', 'வாடிக்கையாளர் பெயர்'],
+  'customer_attention': ['Orang untuk dihubungi', '客户联系人', 'வாடிக்கையாளர் தொடர்பு நபர்'],
+  'customer_address': ['Alamat pelanggan', '客户地址', 'வாடிக்கையாளர் முகவரி'],
+  'customer_email': ['E-mel pelanggan', '客户电邮', 'வாடிக்கையாளர் மின்னஞ்சல்'],
+  'company_name': ['Nama perniagaan anda', '您的企业名称', 'உங்கள் வணிகப் பெயர்'],
+  'company_address': ['Alamat anda', '您的地址', 'உங்கள் முகவரி'],
+  'company_ssm': ['Nombor SSM anda', '您的 SSM 号码', 'உங்கள் SSM எண்'],
+  'company_sst': ['Nombor SST anda', '您的 SST 号码', 'உங்கள் SST எண்'],
+  'company_email': ['E-mel anda', '您的电邮', 'உங்கள் மின்னஞ்சல்'],
+  'company_phone': ['Telefon anda', '您的电话', 'உங்கள் தொலைபேசி'],
+  'bank_details': ['Butiran bank anda', '您的银行资料', 'உங்கள் வங்கி விவரங்கள்'],
+  'currency': ['Mata wang, cth. RM', '货币，例如 RM', 'நாணயம், எ.கா. RM'],
+  'subtotal': ['Jumlah sebelum cukai', '税前总额', 'வரிக்கு முந்தைய மொத்தம்'],
+  'tax': ['Amaun SST', 'SST 金额', 'SST தொகை'],
+  'total': ['Jumlah perlu dibayar', '应付总额', 'செலுத்த வேண்டிய மொத்தம்'],
+  'payment_terms': ['Terma bayaran', '付款条款', 'கட்டண நிபந்தனைகள்'],
+  'terms': ['Terma dan syarat', '条款与条件', 'விதிமுறைகள்'],
+  'deposit_percent': ['% deposit (proforma)', '订金百分比（形式发票）', 'முன்பணம் % (proforma)'],
+  'deposit_amount': ['Amaun deposit (proforma)', '订金金额（形式发票）', 'முன்பணத் தொகை (proforma)'],
+  'deposit_paid': ['Deposit telah dibayar (invois)', '已付订金（发票）', 'செலுத்திய முன்பணம் (விலைப்பட்டியல்)'],
+  'balance_due': ['Baki perlu dibayar', '待付余额', 'செலுத்த வேண்டிய மீதி'],
+  'amount_paid': ['Amaun diterima (resit)', '已收金额（收据）', 'பெற்ற தொகை (ரசீது)'],
+  'payment_method': ['Cara bayaran (resit)', '付款方式（收据）', 'கட்டண முறை (ரசீது)'],
+  'payment_reference': ['Rujukan bayaran (resit)', '付款参考号（收据）', 'கட்டணக் குறிப்பு (ரசீது)'],
+  'signed_by': ['Nama orang yang menandatangani penerimaan (pesanan penghantaran)', '签收人姓名（送货单）', 'பொருளைப் பெற்றுக் கையொப்பமிட்டவர் பெயர் (டெலிவரி ஆணை)'],
+  'signed_at': ['Masa ditandatangani (pesanan penghantaran)', '签收时间（送货单）', 'கையொப்பமிட்ட நேரம் (டெலிவரி ஆணை)'],
+  'line.no': ['Setiap item: nombor', '每项：序号', 'ஒவ்வொரு பொருள்: எண்'],
+  'line.description': ['Setiap item: keterangan', '每项：说明', 'ஒவ்வொரு பொருள்: விவரம்'],
+  'line.qty': ['Setiap item: kuantiti', '每项：数量', 'ஒவ்வொரு பொருள்: அளவு'],
+  'line.uom': ['Setiap item: unit', '每项：单位', 'ஒவ்வொரு பொருள்: அலகு'],
+  'line.unit_price': ['Setiap item: harga seunit', '每项：单价', 'ஒவ்வொரு பொருள்: அலகு விலை'],
+  'line.amount': ['Setiap item: amaun', '每项：金额', 'ஒவ்வொரு பொருள்: தொகை'],
+}
+const help = (f: { name: string; help: string }) => { const h = HELP[f.name]; return h ? t({ en: f.help, ms: h[0], zh: h[1], ta: h[2] }) : f.help }
+
 // Admin > Document templates: the owner uploads a Word (.docx) file for any customer document, with {{placeholders}} where LARIS should fill in the
 // figures. Customers > any document then returns that file filled in; without a template LARIS uses its standard layout.
 // GET /api/settings/doc-templates, PUT/DELETE .../{stage}, GET .../{stage}/starter (src/api/customers.py). Owner only.
@@ -92,7 +135,7 @@ export function TemplatesView({ owner }: { owner: boolean }) {
           <p className="text-sm">{t(T.how1)}</p><p className="text-sm">{t(T.how2)}</p>
           <details><summary className="cursor-pointer text-sm font-semibold">{t(T.fields)}</summary>
             <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
-              {(s.data?.fields ?? []).map(f => <div key={f.name} className="contents"><dt><code>{`{{${f.name}}}`}</code></dt><dd className="text-muted">{f.help}</dd></div>)}
+              {(s.data?.fields ?? []).map(f => <div key={f.name} className="contents"><dt><code>{`{{${f.name}}}`}</code></dt><dd className="text-muted">{help(f)}</dd></div>)}
             </dl></details>
         </section>
       </Async>

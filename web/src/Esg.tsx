@@ -7,16 +7,16 @@ import type { Text } from './i18n'
 
 // ESG starter report (src/api/jssez.py): recorded waste plus typed electricity and material use. The carbon figure uses the owner's own factor.
 const S = {
-  h: { en: 'ESG starter report', ms: 'Laporan permulaan ESG' },
-  hint: { en: 'Last 12 months. Carbon figures are estimates: your quantity times the emission factor you type. LARIS supplies no factors.', ms: '12 bulan lepas. Angka karbon ialah anggaran: kuantiti anda darab faktor pelepasan yang anda taip. LARIS tidak membekalkan faktor.' },
-  month: { en: 'Month', ms: 'Bulan' }, kind: { en: 'Type', ms: 'Jenis' }, electricity: { en: 'Electricity', ms: 'Elektrik' }, material: { en: 'Material', ms: 'Bahan' },
-  label: { en: 'What', ms: 'Perkara' }, qty: { en: 'Quantity', ms: 'Kuantiti' }, unit: { en: 'Unit', ms: 'Unit' },
-  factor: { en: 'kg CO2e per unit (optional)', ms: 'kg CO2e seunit (pilihan)' }, add: { en: 'Add', ms: 'Tambah' }, remove: { en: 'Remove', ms: 'Buang' },
-  estimate: { en: 'estimate', ms: 'anggaran' }, total: { en: 'Carbon estimate', ms: 'Anggaran karbon' }, noFactor: { en: 'rows have no factor', ms: 'baris tiada faktor' },
-  useOfficial: { en: 'Use this factor', ms: 'Guna faktor ini' }, offered: { en: 'Offered, not applied until you tick it', ms: 'Ditawarkan, tidak digunakan sehingga anda tanda' },
-  sedg: { en: 'SEDG Basic items (codes TO VERIFY)', ms: 'Item SEDG Asas (kod PERLU DISEMAK)' }, answered: { en: 'answered', ms: 'dijawab' }, empty: { en: 'empty', ms: 'kosong' },
-  official: { en: 'official factor', ms: 'faktor rasmi' },
-  waste: { en: 'Waste logged', ms: 'Sisa direkodkan' }, none: { en: 'Nothing typed yet.', ms: 'Belum ada catatan.' },
+  h: { en: 'ESG starter report', ms: 'Laporan permulaan ESG', zh: 'ESG 入门报告', ta: 'ESG தொடக்க அறிக்கை' },
+  hint: { en: 'Last 12 months. Carbon figures are estimates: your quantity times the emission factor you type. LARIS supplies no factors.', ms: '12 bulan lepas. Angka karbon ialah anggaran: kuantiti anda darab faktor pelepasan yang anda taip. LARIS tidak membekalkan faktor.', zh: '最近 12 个月。碳排放为估算值：您的数量乘以您输入的排放系数。LARIS 不提供系数。', ta: 'கடந்த 12 மாதங்கள். கார்பன் எண்கள் மதிப்பீடுகள்: உங்கள் அளவு x நீங்கள் உள்ளிடும் உமிழ்வுக் காரணி. LARIS காரணிகளை வழங்காது.' },
+  month: { en: 'Month', ms: 'Bulan', zh: '月份', ta: 'மாதம்' }, kind: { en: 'Type', ms: 'Jenis', zh: '类型', ta: 'வகை' }, electricity: { en: 'Electricity', ms: 'Elektrik', zh: '电力', ta: 'மின்சாரம்' }, material: { en: 'Material', ms: 'Bahan', zh: '材料', ta: 'பொருள்' },
+  label: { en: 'What', ms: 'Perkara', zh: '内容', ta: 'எது' }, qty: { en: 'Quantity', ms: 'Kuantiti', zh: '数量', ta: 'அளவு' }, unit: { en: 'Unit', ms: 'Unit', zh: '单位', ta: 'அலகு' },
+  factor: { en: 'kg CO2e per unit (optional)', ms: 'kg CO2e seunit (pilihan)', zh: '每单位 kg CO2e（可选）', ta: 'ஓர் அலகுக்கு kg CO2e (விருப்பம்)' }, add: { en: 'Add', ms: 'Tambah', zh: '添加', ta: 'சேர்' }, remove: { en: 'Remove', ms: 'Buang', zh: '移除', ta: 'நீக்கு' },
+  estimate: { en: 'estimate', ms: 'anggaran', zh: '估算', ta: 'மதிப்பீடு' }, total: { en: 'Carbon estimate', ms: 'Anggaran karbon', zh: '碳排放估算', ta: 'கார்பன் மதிப்பீடு' }, noFactor: { en: 'rows have no factor', ms: 'baris tiada faktor', zh: '行没有系数', ta: 'வரிசைகளுக்குக் காரணி இல்லை' },
+  useOfficial: { en: 'Use this factor', ms: 'Guna faktor ini', zh: '使用此系数', ta: 'இந்தக் காரணியைப் பயன்படுத்து' }, offered: { en: 'Offered, not applied until you tick it', ms: 'Ditawarkan, tidak digunakan sehingga anda tanda', zh: '仅供参考，勾选后才会使用', ta: 'பரிந்துரை மட்டுமே, நீங்கள் தேர்வு செய்யும் வரை பயன்படுத்தப்படாது' },
+  sedg: { en: 'SEDG Basic items (codes TO VERIFY)', ms: 'Item SEDG Asas (kod PERLU DISEMAK)', zh: 'SEDG 基本项目（编号待核实）', ta: 'SEDG அடிப்படை உருப்படிகள் (குறியீடுகள் சரிபார்க்கப்பட வேண்டும்)' }, answered: { en: 'answered', ms: 'dijawab', zh: '已回答', ta: 'பதிலளிக்கப்பட்டது' }, empty: { en: 'empty', ms: 'kosong', zh: '空白', ta: 'காலி' },
+  official: { en: 'official factor', ms: 'faktor rasmi', zh: '官方系数', ta: 'அதிகாரப்பூர்வ காரணி' },
+  waste: { en: 'Waste logged', ms: 'Sisa direkodkan', zh: '已记录的废料', ta: 'பதிவான கழிவு' }, none: { en: 'Nothing typed yet.', ms: 'Belum ada catatan.', zh: '尚未输入任何内容。', ta: 'இன்னும் எதுவும் உள்ளிடவில்லை.' },
 } satisfies Record<string, Text>
 
 interface Report {

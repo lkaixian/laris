@@ -40,7 +40,8 @@ MinVersion=10.0.17763
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=no
-SetupIconFile={#Stage}\enterprise\windows\laris.ico
+; grey, so the file you download is not taken for the program it installs
+SetupIconFile={#Stage}\enterprise\windows\laris-setup.ico
 WizardStyle=modern
 Compression={#Pack}
 LZMAUseSeparateProcess=yes
@@ -51,7 +52,7 @@ OutputBaseFilename=LARIS-Enterprise-{#Version}
 SetupAppTitle=LARIS Enterprise
 SetupWindowTitle=LARIS Enterprise
 WizardInstalling=Unpacking LARIS
-InstallingLabel=This takes a minute. The LARIS window opens by itself afterwards.
+InstallingLabel=This takes a minute. The file being unpacked is shown below. The LARIS window opens by itself afterwards.
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}\versions\{#Version}"; Flags: recursesubdirs createallsubdirs ignoreversion

@@ -243,3 +243,14 @@ def test_the_plan_badge_and_its_look(env, on, admin):
     lic.invalidate()  # and it is kept
     assert badge() == {"name": "Big", "color": "blue"} and e.c.get(f"{A}/config", headers=admin).json()["badges"]["pro"] == {"color": "none", "name": "Pro"}
     assert activate(e, token(plan="pro")).status_code == 200 and badge() is None
+
+
+def test_the_plan_table_in_the_guide_is_the_real_one():
+    from pathlib import Path
+    text = (Path(__file__).parent.parent / "web/src/help/support.ts").read_text(encoding="utf-8")
+    for p in ("free", "starter", "standard", "pro"):
+        x = lic.PLANS[p]
+        mb = x["storage_mb"]
+        quotes = f"'{x['quotes_month']}'" if x["quotes_month"] else "['No limit', 'Tiada had', '不限']"
+        row = f"['{x['name']}', '{x['seats']}', {quotes}, '{x['ai_month']:,}', '{x['photos_month']}', '{f'{mb // 1024} GB' if mb >= 1024 else f'{mb} MB'}']"
+        assert row in text, row

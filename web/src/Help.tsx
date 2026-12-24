@@ -34,6 +34,14 @@ const seg = (x: string, l: Lang) => {
 
 const Who = ({ a, lang }: { a: Article; lang: Lang }) => <>{a.who.map(w => <span key={w} className="badge">{t(S[w], lang)}</span>)}</>
 
+// On a phone each row becomes a small card with the column names in it; the roles keep it a table for a screen reader.
+const HelpTable = ({ head, rows, lang }: { head: Text[]; rows: Text[][]; lang: Lang }) => (
+  <table role="table" className="help-table">
+    <thead role="rowgroup"><tr role="row">{head.map((h, i) => <th key={i} role="columnheader" scope="col">{t(h, lang)}</th>)}</tr></thead>
+    <tbody role="rowgroup">{rows.map((r, i) => <tr key={i} role="row">{r.map((c, j) => j ? <td key={j} role="cell" data-head={t(head[j], lang)}>{t(c, lang)}</td> : <th key={j} role="rowheader" scope="row">{t(c, lang)}</th>)}</tr>)}</tbody>
+  </table>
+)
+
 /** The text of one Support guide (Support.tsx). */
 export function ArticleBody({ a, lang }: { a: Article; lang: Lang }) {
   const rel = a.related.map(findAny).filter((x): x is Article => !!x)
@@ -44,6 +52,7 @@ export function ArticleBody({ a, lang }: { a: Article; lang: Lang }) {
       {a.path.length > 0 && <p className="text-sm"><span className="font-semibold">{t(S.where, lang)}: </span>{a.path.map(x => seg(x, lang)).join(' > ')}{' '}<span className="ml-1 inline-flex gap-2 align-middle"><Who a={a} lang={lang} /></span></p>}
       {a.body.map((b, i) => 'steps' in b
         ? <ol key={i} className="help-steps">{b.steps.map((s, j) => <li key={j}><p>{t(s, lang)}</p><Figure id={`${a.id}-${i}-${j}`} lang={lang} /></li>)}</ol>
+        : 'table' in b ? <HelpTable key={i} {...b.table} lang={lang} />
         : <Fragment key={i}>{'note' in b
           ? <p className={`help-note rounded-ui border p-3 text-sm ${b.warn ? 'border-warn bg-warn-bg text-warn' : 'border-line bg-tint'}`}><strong>{t(b.warn ? S.warn : S.note, lang)}: </strong>{t(b.note, lang)}</p>
           : <p>{t(b.p, lang)}</p>}<Figure id={`${a.id}-${i}`} lang={lang} /></Fragment>)}

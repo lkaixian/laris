@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { EVERY, SUPPORT, TOPICS, findAny } from './help/support.ts'
 import { searchGuides } from './help/search.ts'
-import { ARTICLES } from './help/articles.ts'
+import { ARTICLES, words } from './help/articles.ts'
 import { HELP_KEYS } from './guideOpen.ts'
 import { PICTURES } from './help/pictures.ts'
 
@@ -20,9 +20,10 @@ test('related articles exist and are not the article itself', () => {
 
 test('support articles are complete in three languages and hold no em dash', () => {
   for (const a of SUPPORT) {
-    const texts = [a.title, a.summary, ...a.body.flatMap(b => 'steps' in b ? b.steps : ['note' in b ? b.note : b.p])]
+    const texts = [a.title, a.summary, ...a.body.flatMap(words)]
     for (const x of texts) assert.ok(x.en && x.ms && x.zh && !/\u2014/.test(x.en + x.ms + x.zh), `${a.id}: ${x.en}`)
     assert.ok(a.keywords.en.length > 2, a.id)
+    for (const b of a.body) if ('table' in b) for (const r of b.table.rows) assert.equal(r.length, b.table.head.length, a.id)
   }
 })
 

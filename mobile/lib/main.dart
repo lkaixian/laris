@@ -160,7 +160,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   List<Challenge> _list = [];
   String _problem = '';
   bool _down = false; // the server is not answering (no network, proxy 502/504, or LARIS's own 503)
-  bool _loaded = false, _busy = false;
+  bool _loaded = false, _busy = false, _looking = false;
   Timer? _timer;
 
   @override
@@ -172,6 +172,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   }
 
   StreamSubscription<RemoteMessage>? _onPush;
+  StreamSubscription<RemoteMessage>? _onOpened;
   StreamSubscription<String>? _onToken;
 
   /// Asks to show notifications, tells the server this phone's push address, and looks at once when a push arrives while the app is open.
@@ -188,7 +189,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
       // ignore: deprecated_member_use
       _onToken = m.onTokenRefresh.listen((t) => widget.api.registerPush(t).catchError((_) {}));
       _onPush = FirebaseMessaging.onMessage.listen((_) => _look());
-      FirebaseMessaging.onMessageOpenedApp.listen((_) => _start());
+      _onOpened = FirebaseMessaging.onMessageOpenedApp.listen((_) => _start());
     } catch (_) {} // push is a convenience: the 3 second look keeps working
   }
 
@@ -197,6 +198,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _onPush?.cancel();
+    _onOpened?.cancel();
     _onToken?.cancel();
     super.dispose();
   }
@@ -218,7 +220,8 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
   }
 
   Future<void> _look() async {
-    if (_busy) return;
+    if (_busy || _looking) return;
+    _looking = true;
     try {
       final l = await widget.api.waiting();
       if (mounted) setState(() { _list = l; _problem = ''; _down = false; _loaded = true; });
@@ -242,6 +245,8 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
           _loaded = true;
         });
       }
+    } finally {
+      _looking = false;
     }
   }
 
@@ -306,45 +311,66 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
                           ]),
                         ),
                       )
-                    : ListView(padding: const EdgeInsets.all(16), children: [for (final c in _list) _card(t, c)]),
+                    : ListView(padding: const EdgeInsets.all(16), children: [for (final c in _list) SignInCard(key: ValueKey(c.id), c: c, busy: _busy, onAnswer: (n, yes) => _answer(c, n, yes))]),
           ),
         ]),
       ),
     );
   }
+}
 
-  Widget _card(ThemeData t, Challenge c) => Card(
-        margin: const EdgeInsets.only(bottom: 14),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Someone is signing in', 'Seseorang sedang log masuk'), style: t.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(tr('From ${c.ip}', 'Dari ${c.ip}')),
-            if (c.agent.isNotEmpty) Text(c.agent, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
-            const SizedBox(height: 14),
-            Text(tr('Tap the number shown on the sign-in screen:', 'Ketik nombor yang dipaparkan pada skrin log masuk:')),
-            const SizedBox(height: 10),
-            Row(children: [
-              for (final n in c.options)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: FilledButton.tonal(
-                      onPressed: _busy ? null : () => _answer(c, n, true),
-                      child: Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Text('$n', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w600))),
-                    ),
-                  ),
-                ),
-            ]),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(onPressed: _busy ? null : () => _answer(c, 0, false), child: Text(tr('No, it was not me', 'Tidak, bukan saya'))),
-            ),
-          ]),
-        ),
-      );
+/// One waiting sign-in. The person types the number from the computer: with buttons to choose from, one tap in three is a lucky guess.
+class SignInCard extends StatefulWidget {
+  const SignInCard({super.key, required this.c, required this.busy, required this.onAnswer});
+  final Challenge c;
+  final bool busy;
+  final void Function(int number, bool approve) onAnswer;
+  @override
+  State<SignInCard> createState() => _SignInCardState();
+}
+
+class _SignInCardState extends State<SignInCard> {
+  final _number = TextEditingController();
+
+  @override
+  void dispose() {
+    _number.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final (c, n) = (widget.c, int.tryParse(_number.text));
+    final ready = !widget.busy && n != null && _number.text.length == 2;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr('Someone is signing in', 'Seseorang sedang log masuk'), style: t.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(tr('From ${c.ip}', 'Dari ${c.ip}')),
+          if (c.agent.isNotEmpty) Text(c.agent, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _number,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w600, letterSpacing: 6),
+            decoration: InputDecoration(labelText: tr('The number on the sign-in screen', 'Nombor pada skrin log masuk'), border: const OutlineInputBorder()),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) { if (ready) widget.onAnswer(n, true); },
+          ),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: ready ? () => widget.onAnswer(n, true) : null, child: Padding(padding: const EdgeInsets.all(8), child: Text(tr('Approve', 'Luluskan')))),
+          const SizedBox(height: 6),
+          TextButton(onPressed: widget.busy ? null : () => widget.onAnswer(0, false), child: Text(tr('No, it was not me', 'Tidak, bukan saya'))),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Full page when the list cannot be read and there is nothing else to show. The app looks again every 3 seconds by itself.

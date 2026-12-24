@@ -46,8 +46,8 @@ class MainActivity : FlutterFragmentActivity() {
                         if (call.argument<Boolean>("approval") != true) {
                             result.success(sign(list, message, false))
                         } else {
-                            confirm(call.argument<String>("title") ?: "LARIS", call.argument<String>("subtitle") ?: "") { ok, why ->
-                                if (!ok) result.error("cancelled", why, null)
+                            confirm(call.argument<String>("title") ?: "LARIS", call.argument<String>("subtitle") ?: "") { ok, failed ->
+                                if (!ok) result.error(failed, null, null)
                                 else try { result.success(sign(approval, message, true)) } catch (e: Exception) { result.error("key", e.javaClass.simpleName, null) }
                             }
                         }
@@ -92,7 +92,8 @@ class MainActivity : FlutterFragmentActivity() {
     private fun confirm(title: String, subtitle: String, done: (Boolean, String) -> Unit) {
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) = done(true, "")
-            override fun onAuthenticationError(code: Int, message: CharSequence) = done(false, message.toString())
+            override fun onAuthenticationError(code: Int, message: CharSequence) =
+                done(false, if (code == BiometricPrompt.ERROR_USER_CANCELED || code == BiometricPrompt.ERROR_CANCELED || code == BiometricPrompt.ERROR_NEGATIVE_BUTTON) "cancelled" else "unavailable")
         })
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle(subtitle)

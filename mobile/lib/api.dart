@@ -21,9 +21,8 @@ class ApiError implements Exception {
 }
 
 class Challenge {
-  Challenge(this.id, this.options, this.ip, this.agent, this.seconds);
+  Challenge(this.id, this.ip, this.agent, this.seconds);
   final String id, ip, agent;
-  final List<int> options;
   final int seconds;
 }
 
@@ -95,11 +94,11 @@ class Api {
     final ts = _ts;
     final data = await _post('/api/app/challenges', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signList('list\n$deviceId\n$ts')});
     return (data['challenges'] as List)
-        .map((c) => Challenge(c['id'] as String, (c['options'] as List).cast<int>(), '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt()))
+        .map((c) => Challenge(c['id'] as String, '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt()))
         .toList();
   }
 
-  /// `choice` is the number the person tapped. approve=false is the "it was not me" button.
+  /// `choice` is the number the person typed; the server never sends it here. approve=false is the "it was not me" button.
   Future<bool> answer(String challenge, int choice, bool approve, {required String title, required String subtitle}) async {
     final ts = _ts;
     final sig = await PhoneKeys.signApproval('answer\n$challenge\n$choice\n$approve\n$ts', title: title, subtitle: subtitle);

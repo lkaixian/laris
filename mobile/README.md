@@ -6,13 +6,13 @@ Approves LARIS sign-ins from a paired phone. Android 11 or newer. This is the fi
 
 1. On the website (Account, Two-step sign-in, Approve sign-ins on your phone) choose **Pair a phone** and type the password. A 9-digit code shows for 10 minutes.
 2. In this app type the server address, the code and a name for the phone. The phone makes two keys in the Android Keystore and sends only their public halves, with a signature from each to prove it holds them.
-3. On the website choose **Switch on**. From then on, after the password, the sign-in screen shows a number. The app shows three numbers; tap the one on the screen, then confirm with your fingerprint or screen lock.
+3. On the website choose **Switch on**. From then on, after the password, the sign-in screen shows a number. Type it into the app, then confirm with your fingerprint or screen lock.
 
 A wrong number, or "No, it was not me", refuses the sign-in. The key that signs the answer only works for 20 seconds after you confirm, so nothing running in the background can approve a request.
 
 ## Push (needs your Firebase project)
 
-When a sign-in waits for approval the server can push "A sign-in is waiting" to the phone through Firebase Cloud Messaging. It carries no number and no answer: tap it, open the app, tap the number, confirm with the fingerprint. To switch it on:
+When a sign-in waits for approval the server can push "A sign-in is waiting" to the phone through Firebase Cloud Messaging. It carries no number and no answer: tap it, open the app, type the number, confirm with the fingerprint. To switch it on:
 
 1. In the Firebase console add an Android app with the package `my.laris.app`, download `google-services.json` and put it in `mobile/android/app/` (it is git-ignored).
 2. Give the server a service account key: `FIREBASE_SERVICE_ACCOUNT` in `.env` (see `.env.example`).

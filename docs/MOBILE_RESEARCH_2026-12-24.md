@@ -98,7 +98,7 @@ Apple rules that shape the design [8]:
 
 Android: Google Play allows 100 internal testers. A personal account opened after 13 November 2023 must first run 12 testers for 14 days [17]. The direct download stays possible; from 2027 it needs a registered developer (`mobile/README.md`).
 
-Android is ahead in Malaysia but iPhone is large: between 34% and 46% of phones in StatCounter's 2026 monthly figures [18]. Android first, iPhone straight after, one code base.
+Android is ahead in Malaysia but iPhone is large: between 34% and 46% of phones in StatCounter's 2026 monthly figures [18]. Android first; the iPhone app waits for a Mac, an iPhone and the company (section 8). One code base either way.
 
 ## 7. Order of work
 
@@ -108,7 +108,7 @@ Each step is useful on its own.
 2. **Passkeys on the website**, Android, iPhone and computers. No app needed.
 3. **Android app 2:** choose cloud or company server, sign in through the browser sheet, several accounts, approvals by typed number, scan to pair.
 4. **Alerts:** LARIS cloud first, then the relay for company servers.
-5. **iPhone app** with the same functions, on TestFlight. **This is the minimum you asked for.**
+5. **iPhone app** with the same functions, on TestFlight. **On hold** (section 8). Steps 1 to 3 are the minimum asked for, on Android.
 6. **Needs you:** customer inbox with alerts, approve a draft, Reply in WhatsApp.
 7. **Camera:** payment slip, delivery photo and signature, kept on the phone until there is a connection.
 
@@ -116,12 +116,12 @@ Left out until owners ask: general staff chat, reports, settings, editing quotes
 
 **Structure:** keep Flutter and the present code. Add `flutter_web_auth_2` (browser sheet, MIT, Android and iPhone) and `flutter_secure_storage`; later a camera package. No state library.
 
-## 8. Decisions for the owner
+## 8. Decided by the owner (2026-12-24)
 
-1. Is there a registered company for the Apple and Google accounts? It takes the longest and also settles Google's 2027 rule.
-2. Does anybody on the team have an iPhone and a Mac for testing?
-3. The final app id. `my.laris.laris_approve` cannot be changed after the first publication and says "approve"; `my.laris.app` would suit the larger app.
-4. Do Enterprise customers accept a relay run by LARIS for alerts?
+1. No registered company yet; it is under way. The name stays **Spark Surge**. Until then: a personal or limited account, or the direct download.
+2. No iPhone or Mac on the team, so **Android only for now**. Step 5 waits. The sign-in and passkey work on the server and website serves iPhones in the browser anyway.
+3. The app id is **`my.laris.app`** (changed the same day, before anything was published).
+4. Open: do Enterprise customers accept a relay run by LARIS for alerts?
 
 ## Sources
 

@@ -10,7 +10,7 @@ plugins {
 val key = Properties().apply { rootProject.file("key.properties").let { if (it.exists()) it.inputStream().use(::load) } }
 
 android {
-    namespace = "my.laris.laris_approve"
+    namespace = "my.laris.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -20,8 +20,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "my.laris.laris_approve"
+        applicationId = "my.laris.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 30  // the fingerprint-or-screen-lock prompt that unlocks a key for a short time needs Android 11
@@ -52,7 +51,7 @@ kotlin {
     }
 }
 
-// Push needs the project's own google-services.json (Firebase console > Project settings > Your apps > Android, package my.laris.laris_approve).
+// Push needs the project's own google-services.json (Firebase console > Project settings > Your apps > Android, package my.laris.app).
 // It is not in the repository. Without it the app still builds and works; it just has no push and looks every 3 seconds while open.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")

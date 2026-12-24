@@ -1,4 +1,4 @@
-package my.laris.laris_approve
+package my.laris.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

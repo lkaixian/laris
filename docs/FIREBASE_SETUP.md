@@ -29,7 +29,7 @@ Try it: sign in with the password, link Google under Account, sign out, then **S
 ## 3. Push to the phone app
 
 1. **Project settings > Service accounts > Generate new private key**. Put the JSON (or the path to the file) in `FIREBASE_SERVICE_ACCOUNT` in `.env`. It is a secret: never commit it.
-2. In **Your apps** add an **Android app** with the package `my.laris.laris_approve`, download `google-services.json` and put it in `mobile/android/app/` (git-ignored).
+2. In **Your apps** add an **Android app** with the package `my.laris.app`, download `google-services.json` and put it in `mobile/android/app/` (git-ignored).
 3. Build the phone app again (`flutter build apk --release` in `mobile/`) and pair the phone again if it was already paired (the app registers its push address after it is open).
 
 A push only says a sign-in is waiting. The number and the answer never travel in it.

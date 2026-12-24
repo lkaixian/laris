@@ -486,10 +486,11 @@ impl Wizard {
 
 /// Opens the installer window instead of the app.
 pub fn open(mode: Mode) -> eframe::Result {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([720.0, 440.0]).with_resizable(false).with_title("LARIS setup"),
-        ..Default::default()
-    };
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([720.0, 440.0]).with_resizable(false).with_title("LARIS setup");
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../icon-setup.png")) {
+        viewport = viewport.with_icon(icon); // grey, so it is not taken for LARIS itself
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
         "LARIS setup",
         options,

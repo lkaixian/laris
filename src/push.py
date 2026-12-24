@@ -4,7 +4,7 @@ import logging
 import threading
 from datetime import datetime, timezone
 
-from . import db, perms, webpush
+from . import db, fcm, perms, webpush
 
 log = logging.getLogger("laris")
 SEND_FOR = {"enquiry": "manage_contacts", "quote_accepted": "manage_contacts", "payment": "view_revenue"}  # who may be told: an alert is data too
@@ -22,12 +22,23 @@ def _label(ua: str) -> str:
     return f"{br} on {os_}"
 
 
+PHONE = {"enquiry": "A customer is waiting for an answer.", "quote_accepted": "A customer accepted a quote.", "payment": "A payment was recorded."}  # no names, no amounts
+
+
 def recipients(c, tenant_id, event: str) -> list[dict]:
-    need = SEND_FOR[event]
-    rows = c.execute("""select s.id, s.endpoint, s.p256dh, s.auth, u.role, r.permissions
+    return _allowed(event, c.execute("""select s.id, s.endpoint, s.p256dh, s.auth, u.role, r.permissions
                         from push_subscriptions s join users u on u.id = s.user_id and u.active
-                        left join roles r on r.id = u.role_id where s.tenant_id = %s""", (tenant_id,)).fetchall()
-    out = []
+                        left join roles r on r.id = u.role_id where s.tenant_id = %s""", (tenant_id,)).fetchall())
+
+
+def phones(c, tenant_id, event: str) -> list[dict]:
+    """Phones that sign in to this business (not those that only approve sign-ins) of people who may know."""
+    return _allowed(event, c.execute("""select d.id, d.push_token, u.role, r.permissions from app_devices d join users u on u.id = d.user_id and u.active
+                                        left join roles r on r.id = u.role_id where d.tenant_id = %s and d.signs_in and d.push_token is not null""", (tenant_id,)).fetchall())
+
+
+def _allowed(event: str, rows: list[dict]) -> list[dict]:
+    need, out = SEND_FOR[event], []
     for x in rows:
         got = perms.ALL if x["role"] == "owner" else perms.grant(x["permissions"]) if x["role"] == "staff" else perms.DEFAULT_STAFF
         if need in got:
@@ -64,8 +75,26 @@ def notify_quote(quote_id) -> None:
         log.warning("push notify failed: %s", type(e).__name__)
 
 
+def _to_phones(tenant_id, event: str, rows) -> None:
+    gone = [x["id"] for x in rows if fcm.send(x["push_token"], "LARIS", PHONE[event], {"kind": event}, work=True) == "gone"]
+    if gone:
+        try:
+            with db.tx("owner", "system:push", tenant=tenant_id) as c:
+                c.execute("update app_devices set push_token = null where id = any(%s)", (gone,))
+        except Exception as e:
+            log.warning("push bookkeeping failed: %s", type(e).__name__)
+
+
 def notify(tenant_id, event: str, **info) -> None:
     """event: enquiry (name), quote_accepted (quote_id), payment. Safe to call anywhere, before or after the commit."""
+    if fcm.enabled():
+        try:
+            with db.tx("owner", "system:push", tenant=tenant_id) as c:
+                rows = phones(c, tenant_id, event)
+            if rows:
+                threading.Thread(target=_to_phones, args=(tenant_id, event, rows), daemon=True).start()
+        except Exception as e:
+            log.warning("push notify failed: %s", type(e).__name__)
     if not webpush.configured():
         return
     try:

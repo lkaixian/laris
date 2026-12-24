@@ -113,7 +113,8 @@ def route(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "issue_delivery")
     return reply(ctx, ctx.conn.execute(
         """select j.id as job_id, coalesce(q.doc_no, j.title) as label, p.name as customer, coalesce(p.phone, p.contact) as phone, p.address,
-             string_agg(d.doc_no, ', ' order by d.issued_at) as delivery_orders
+             string_agg(d.doc_no, ', ' order by d.issued_at) as delivery_orders,
+             json_agg(json_build_object('id', d.id, 'doc_no', d.doc_no) order by d.issued_at) as docs
            from jobs j join deal_docs d on d.job_id=j.id and d.kind='delivery_order' and d.status='issued'
            left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
            where j.tenant_id=%s group by j.id, q.doc_no, p.id order by j.route_pos nulls last, min(d.issued_at) limit 100""", (ctx.tenant_id,)).fetchall())

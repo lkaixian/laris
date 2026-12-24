@@ -1,6 +1,7 @@
 """Firebase Cloud Messaging (HTTP v1) with `cryptography` and `httpx` only: a service account signs a short-lived JWT, Google swaps it for an
 access token, and a message goes to the phone. Needs FIREBASE_SERVICE_ACCOUNT (the JSON of a service account key, or a path to it); without it
-nothing is sent and the phone just looks every few seconds while its app is open. A push carries no number and no answer, only "a sign-in is waiting"."""
+nothing is sent and the phone just looks every few seconds while its app is open. A push carries no number and no answer, only "a sign-in is waiting"; one about the business says what
+kind of thing happened and never a name, an amount or a word a customer wrote, because Google carries it."""
 import base64
 import json
 import logging
@@ -54,15 +55,15 @@ def _bearer(acct: dict, now: float) -> str:
         return _access["token"]
 
 
-def send(token: str, title: str, body: str, data: dict[str, str] | None = None) -> str:
-    """-> "sent", "gone" (the phone no longer has the app: forget its token) or "failed". Never raises."""
+def send(token: str, title: str, body: str, data: dict[str, str] | None = None, work: bool = False) -> str:
+    """-> work: about the business, not a sign-in: quieter, and kept a day for a phone that is off. -> "sent", "gone" (the phone no longer has the app: forget its token) or "failed". Never raises."""
     acct = _account()
     if not acct:
         return "failed"
     try:
         r = httpx.post(SEND_URL.format(acct["project_id"]), timeout=8, headers={"Authorization": f"Bearer {_bearer(acct, time.time())}"},
                        json={"message": {"token": token, "notification": {"title": title, "body": body}, "data": data or {},
-                                         "android": {"priority": "HIGH", "ttl": "120s", "notification": {"channel_id": "signins"}}}})
+                                         "android": {"priority": "HIGH", "ttl": "86400s" if work else "120s", "notification": {"channel_id": "work" if work else "signins"}}}})
         if r.status_code == 200:
             return "sent"
         gone = r.status_code in (404, 410) or (r.status_code == 400 and "INVALID_ARGUMENT" in r.text and "token" in r.text.lower())

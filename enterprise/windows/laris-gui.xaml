@@ -43,8 +43,23 @@
     <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="BorderBrush" Value="{StaticResource Bad}"/>
     </Style>
+    <Style x:Key="Rail" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#8FBBAA"/><Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#0C6B50"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#F2B134"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style TargetType="TextBox">
       <Setter Property="Padding" Value="8,6"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="Margin" Value="0,4,0,14"/><Setter Property="MaxLength" Value="400"/>
+    </Style>
+    <Style x:Key="Terminal" TargetType="TextBox">
+      <Setter Property="IsReadOnly" Value="True"/><Setter Property="Height" Value="300"/><Setter Property="Margin" Value="0,2,0,14"/><Setter Property="Padding" Value="10,8"/><Setter Property="MaxLength" Value="0"/>
+      <Setter Property="Background" Value="#0F1E18"/><Setter Property="Foreground" Value="#DDEBE4"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="SelectionBrush" Value="#6FBF9F"/>
+      <Setter Property="FontFamily" Value="Consolas"/><Setter Property="FontSize" Value="12.5"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="IsReadOnlyCaretVisible" Value="True"/>
     </Style>
     <Style TargetType="PasswordBox">
       <Setter Property="Padding" Value="8,6"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/><Setter Property="Margin" Value="0,4,0,14"/>
@@ -80,6 +95,9 @@
         <TextBlock Text="Enterprise" Foreground="#FFFFFF" FontSize="15"/>
         <TextBlock x:Name="VersionText" Foreground="#D5E7DF" FontSize="12" Margin="0,4,0,0"/>
       </StackPanel>
+      <StackPanel DockPanel.Dock="Bottom" Margin="14,12,14,10">
+        <Button x:Name="BtnRailReport" Style="{StaticResource Rail}" Content="Report a problem" Margin="0" ToolTip="Our report page, in your browser. Nothing is sent until you send it there."/>
+      </StackPanel>
       <StackPanel x:Name="StepList" Margin="24,0,12,0" Visibility="Collapsed"/>
       <ListBox x:Name="NavList" AutomationProperties.Name="Sections" Background="Transparent" BorderThickness="0" Margin="10,0" Visibility="Collapsed" ItemContainerStyle="{StaticResource Nav}">
         <ListBoxItem Tag="Home" Content="Overview"/>
@@ -87,6 +105,7 @@
         <ListBoxItem Tag="Updates" Content="Updates"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
         <ListBoxItem Tag="Settings" Content="Settings"/>
+        <ListBoxItem Tag="Console" Content="Console"/>
         <ListBoxItem Tag="News" Content="What's new"/>
         <ListBoxItem Tag="Remove" Content="Remove LARIS"/>
       </ListBox>
@@ -163,6 +182,7 @@
           <StackPanel x:Name="PageWork" Visibility="Collapsed">
             <TextBlock x:Name="WorkTitle" Style="{StaticResource H1}" Text="Installing LARIS"/>
             <TextBlock x:Name="WorkText" Style="{StaticResource P}" Text="Keep this window open. This takes a few minutes."/>
+            <StackPanel x:Name="WorkSteps" Margin="0,4,0,10"/>
             <TextBlock x:Name="WorkError" Style="{StaticResource Err}" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
           </StackPanel>
 
@@ -262,6 +282,30 @@
             <WrapPanel><Button x:Name="BtnSet" Content="Sa_ve setting"/><Button x:Name="BtnUnset" Content="_Remove setting"/><Button x:Name="BtnListSettings" Content="Show _all settings"/></WrapPanel>
           </StackPanel>
 
+          <StackPanel x:Name="PageConsole" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Console"/>
+            <WrapPanel>
+              <RadioButton x:Name="RbCommands" GroupName="con" IsChecked="True" Content="_Commands and what they said" Margin="0,0,24,10"/>
+              <RadioButton x:Name="RbLive" GroupName="con" Content="Server _log, live" Margin="0,0,12,10"/>
+              <ComboBox x:Name="LivePart" AutomationProperties.Name="Which log" MinWidth="150" Height="30" Margin="0,-6,0,10" VerticalContentAlignment="Center"/>
+            </WrapPanel>
+            <TextBox x:Name="ConsoleBox" AutomationProperties.Name="Commands and what they said" Style="{StaticResource Terminal}"/>
+            <TextBox x:Name="LiveBox" AutomationProperties.Name="Server log" Style="{StaticResource Terminal}" Visibility="Collapsed"/>
+            <StackPanel x:Name="CommandArea">
+              <Label Target="{Binding ElementName=InCommand}" Content="Co_mmand"/>
+              <DockPanel Margin="0,4,0,8">
+                <Button x:Name="BtnRun" DockPanel.Dock="Right" Style="{StaticResource Main}" Content="_Run" Margin="10,0,0,0"/>
+                <TextBox x:Name="InCommand" FontFamily="Consolas" Margin="0" MaxLength="2000" VerticalContentAlignment="Center"/>
+              </DockPanel>
+              <TextBlock x:Name="CommandHint" Style="{StaticResource Hint}" Margin="0,0,0,12" Text="For example status, doctor or config list. help lists them all. The up arrow brings back the last one."/>
+            </StackPanel>
+            <WrapPanel>
+              <Button x:Name="BtnConsoleCopy" Content="Cop_y all"/>
+              <Button x:Name="BtnConsoleSave" Content="_Save to a file..."/>
+              <Button x:Name="BtnShell" Content="Open a command _window" ToolTip="A Windows command window in the LARIS folder, ready for the same commands"/>
+            </WrapPanel>
+          </StackPanel>
+
           <StackPanel x:Name="PageNews" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="What's new"/>
             <StackPanel x:Name="NewsList"/>
@@ -286,6 +330,7 @@
             <Button x:Name="BtnDetails" DockPanel.Dock="Right" Content="Show _details" Margin="12,0,0,0" Padding="12,5" MinHeight="30"/>
             <TextBlock x:Name="JobText" TextWrapping="Wrap" VerticalAlignment="Center" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
           </DockPanel>
+          <TextBlock x:Name="JobLine" Foreground="{StaticResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" Visibility="Collapsed"/>
           <ProgressBar x:Name="JobBar" Height="6" Margin="0,10,0,0" Foreground="{StaticResource Green}" Background="#DDE4E0" BorderThickness="0" AutomationProperties.Name="Progress"/>
           <TextBox x:Name="LogBox" AutomationProperties.Name="Details" Visibility="Collapsed" IsReadOnly="True" Height="190" Margin="0,10,0,0" MaxLength="0" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
         </StackPanel>

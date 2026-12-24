@@ -113,3 +113,20 @@ def test_constraint_violation_does_not_leak_names(env):
     assert r.status_code == 409, r.text
     msg = r.json()["error"]["message"]
     assert "constraint" not in msg and "parties" not in msg and "key" not in msg
+
+
+def test_plain_http_is_sent_to_https_or_refused(env, monkeypatch):
+    """What the proxy received over http is never answered on a server whose own address is https."""
+    c, http = env.c, {"X-Forwarded-Proto": "http"}
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    r = c.get("/x?a=1&b=%20", headers={**http, "Host": "evil.test"}, follow_redirects=False)
+    assert r.status_code == 308 and r.headers["location"] == "https://shop.test/x?a=1&b=%20"
+    assert c.get("//evil.test/x", headers=http, follow_redirects=False).headers["location"].startswith("https://shop.test/")
+    assert c.get("/api/me", headers={**env.O, **http}).json()["error"]["code"] == "https_required"
+    assert c.post("/api/login", json={"username": "a", "password": "b"}, headers=http).status_code == 403
+    assert c.get("/api/public/x", headers={**http, "X-API-Key": "k"}, follow_redirects=False).status_code == 403
+    assert c.get("/api/me", headers={**env.O, "X-Forwarded-Proto": "https"}).status_code == 200
+    assert c.get("/api/me", headers=env.O).status_code == 200  # straight to the app, as the health check does
+    monkeypatch.setenv("APP_PUBLIC_URL", "http://127.0.0.1:5000")  # a company server without a domain yet
+    assert c.get("/api/me", headers={**env.O, **http}).status_code == 200

@@ -181,6 +181,9 @@ const allowed = (route: string, owner: boolean) => ['team', 'roles', 'settings',
 // ---- sign-in. The session token lives in sessionStorage (this tab only); only its hash is stored on the server.
 export const getToken = (): string | null => { try { return sessionStorage.getItem('token') } catch { return null } }
 const setToken = (t: string | null) => { try { if (t) sessionStorage.setItem('token', t); else { sessionStorage.removeItem('token'); sessionStorage.removeItem('acct') } } catch { /* storage blocked */ } }
+export interface SignedIn { token: string; username?: string; user?: { name: string } }
+// Every way of signing in ends here. Without the account's name the page hides two-step sign-in and never signs an idle person out.
+export const signedIn = (d: SignedIn, typed?: string) => { setToken(d.token); try { sessionStorage.setItem('acct', typed || d.username || d.user?.name || 'Account') } catch { /* storage blocked */ } }
 // Username of the real account signed in on this tab (null for a shared access token or demo header mode).
 export const getAccount = (): string | null => { try { return sessionStorage.getItem('acct') } catch { return null } }
 // One-time notice for the sign-in screen, set when the server ended the session (not on a deliberate sign out).
@@ -209,21 +212,20 @@ export async function login(username: string, password: string, businessId?: str
       throw new ApiError(409, 'choose_business', 'This email is used by more than one business. Choose one.', [{ id: 'biz-acme', name: 'Acme Printing' }, { id: 'biz-bright', name: 'Bright Catering' }])
     return
   }
-  const data = await publicApi<{ token: string }>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
-  setToken(data.token)
-  try { sessionStorage.setItem('acct', username) } catch { /* storage blocked */ }
+  const data = await publicApi<SignedIn>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+  signedIn(data, username)
 }
 
 // Sign in with a Google ID token (see google.ts). Same answers as login(): choose_business, a second step, or approval on the phone.
 export async function loginGoogle(idToken: string, businessId?: string, code?: string): Promise<void> {
-  const data = await publicApi<{ token: string }>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
-  setToken(data.token)
+  const data = await publicApi<SignedIn>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+  signedIn(data)
 }
 
 // Has the phone answered? 'pending' until it has; approved signs in; a refusal, a timeout or a used request throws.
-export async function checkApproval(challenge: string, secret: string): Promise<'pending' | 'approved'> {
-  const data = await publicApi<{ status: 'pending' | 'approved'; token?: string }>('POST', '/login/approval', { challenge, secret })
-  if (data.status === 'approved' && data.token) { setToken(data.token); return 'approved' }
+export async function checkApproval(challenge: string, secret: string, typed?: string): Promise<'pending' | 'approved'> {
+  const data = await publicApi<{ status: 'pending' | 'approved' } & Partial<SignedIn>>('POST', '/login/approval', { challenge, secret })
+  if (data.status === 'approved' && data.token) { signedIn({ ...data, token: data.token }, typed); return 'approved' }
   return 'pending'
 }
 

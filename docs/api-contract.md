@@ -121,11 +121,16 @@ Enforcement is ON only when `LICENSE_PUBLIC_KEY` (or `src/license_public.key`) i
 
 | Endpoint | Who | Notes |
 |---|---|---|
-| `GET /api/license/plans` | public | `{plans:[{key, name, seats, price:"Contact us"}]}`: starter 3, standard 10, pro 25 seats. No prices yet (REAL DATA needed) |
+| `GET /api/license/plans` | public | `{plans:[{key, name, seats, price}]}`: starter 3, standard 10, pro 25 seats; `price` like `RM 59 / month` |
 | `GET /api/license` | any signed-in user | `{status, plan, seats, seats_used, expires_at, days_left, enforced, read_only, clock:{source:"ntp"\|"system", trusted_at, rollback}\|null}`. Cached 60 s per tenant. Never carries the key. `plan`, `seats`, `expires_at`, `days_left` are null while `missing` / `invalid`; `days_left` is negative once expired |
 | `POST /api/license` | owner | `{key}`. 200 + the new status. 422 `invalid_license` for any bad key: message `That licence key is not valid.` plus at most one safe hint in brackets: `(not for this email)`, `(expired)`, `(your account needs a verified email)`. The key's email must equal the owner's verified `users.email`. 409 `license_in_use` (another tenant holds it), `too_many_users` (seats below active users), `clock_unverified` (the system clock is behind the licence clock's watermark; plain offline-too-long no longer blocks activation), `licensing_off` (no public key configured); 429 `slow_down` (10 per hour per tenant). Audited without the key |
 | `GET /api/system/scheduler` | owner | `{enabled: bool (env SCHEDULER=1), last_run: iso\|null, ok: bool\|null, errors: int, last_error: string\|null}`: the background job runner (follow-ups, expiry, retention, job reminders). 403 `owner_only` for everyone else |
 | `POST /api/license/request` | owner | `{plan: starter\|standard\|pro, seats: 1..1000, note?: 1000}`. 202 `{ok:true, id}`. Stores a request, emails the issuer (`LICENSE_ISSUER_EMAIL`) and a confirmation to the owner when email is on. 422 `email_needed` (owner has no email), 429 `slow_down` (3 per day per tenant). Works while unlicensed |
+| `GET /api/license/billing` | owner | `{available, sandbox, prices, addons, grace_days, subscription\|null, bills:[...]}`. `available:false` = this server takes no plan payments |
+| `POST /api/license/quote` | owner | `{plan, period: month\|year, addons:{seats?, storage?, ai?}}` -> `{kind: start\|renew\|change\|later\|same, amount_sen, credit_sen, covers_from, covers_to}` |
+| `POST /api/license/checkout` | owner | same body -> `{url}` (the Billplz page) or `{later: date}`. 409 `same_plan`, `too_many_users`, `payment_off`, `licence_withdrawn`; 422 `bad_addon`, `email_needed` |
+| `POST /api/license/renewal` | owner | `{on}`: false cancels at the end of the paid period, true takes that (or a waiting plan change) back |
+| `POST /api/license/billing/check` | owner | asks Billplz about the open bill -> `{result: none\|open\|paid\|...}` |
 
 Web issuer page (docs/licensing.md "Issuing from the web page"). `/api/license/admin/*` answers 404 to everyone except an owner whose verified email equals `LICENSE_ISSUER_EMAIL`. The browser signs; the server never sees a private key.
 

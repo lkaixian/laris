@@ -89,7 +89,7 @@ function LicenceRow({ r, key_, ready, reload }: { r: Row; key_: Key | null; read
         <div className="sm:col-span-3"><button type="submit" className="btn btn-primary" aria-disabled={busy || !ready || undefined}>{t({ en: 'Sign and email', ms: 'Tandatangan dan e-mel', zh: '签名并发送' })}</button></div>
       </form>}
       {open === 'revoke' && <form className="mt-3 grid gap-2" onSubmit={e => { e.preventDefault(); if (!busy) revoke() }}>
-        <p className="text-sm text-muted">{t({ en: 'The business becomes read-only on this server. Refunds are made by hand, by bank transfer.', ms: 'Perniagaan menjadi baca sahaja pada pelayan ini. Bayaran balik dibuat secara manual, melalui pindahan bank.', zh: '该企业在此服务器上将变为只读。退款请在 Stripe 中处理。' })}</p>
+        <p className="text-sm text-muted">{t({ en: 'The business becomes read-only on this server. Refunds are made by hand, by bank transfer.', ms: 'Perniagaan menjadi baca sahaja pada pelayan ini. Bayaran balik dibuat secara manual, melalui pindahan bank.', zh: '该企业在此服务器上将变为只读。退款需人工通过银行转账处理。' })}</p>
         <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Reason', ms: 'Sebab', zh: '原因' })}
           <input className="input font-normal" maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
         </label>

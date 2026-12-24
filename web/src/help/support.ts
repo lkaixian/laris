@@ -126,13 +126,33 @@ export const SUPPORT: Article[] = [
       p('An invoice you issue from an order in LARIS is an ordinary invoice for your customer. It is not an e-invoice validated by LHDN. If you must send e-invoices now, use LHDN\'s own MyInvois portal or ask your tax agent.', 'Invois yang anda keluarkan daripada pesanan dalam LARIS ialah invois biasa untuk pelanggan anda. Ia bukan e-invois yang disahkan oleh LHDN. Jika anda perlu menghantar e-invois sekarang, guna portal MyInvois LHDN atau tanya ejen cukai anda.', '您在 LARIS 中从订单开出的发票是给客户的普通发票，不是经 LHDN 验证的电子发票。如果现在必须提交电子发票，请使用 LHDN 的 MyInvois 门户或咨询您的税务代理。'),
     ], ['jobs-board', 'report-a-problem'], 'invoice|e-invoice|einvoice|myinvois|lhdn|tax invoice|consolidated|tin', 'invois|e-invois|cukai|lhdn', '发票|电子发票|税务|lhdn'),
 
+  art('take-deposits-billplz', ['Take deposits online with Billplz', 'Terima deposit dalam talian dengan Billplz', '用 Billplz 在线收订金'],
+    ['Your customer pays by online banking and LARIS records it.', 'Pelanggan membayar melalui perbankan dalam talian dan LARIS merekodkannya.', '客户用网上银行付款，LARIS 自动记录。'], [
+      p('You need your own Billplz account. The money goes to your account; LARIS never holds it. Billplz charges its own fee for each payment.', 'Anda memerlukan akaun Billplz sendiri. Wang masuk ke akaun anda; LARIS tidak pernah memegangnya. Billplz mengenakan yurannya sendiri bagi setiap bayaran.', '您需要自己的 Billplz 账户。款项直接进入您的账户，LARIS 不经手。Billplz 会就每笔付款收取自己的费用。'),
+      steps(
+        ['In Billplz, open Settings, Keys & Integration. Copy the API secret key and the X Signature key, and turn on X Signature Callback.', 'Di Billplz, buka Settings, Keys & Integration. Salin API secret key dan X Signature key, dan hidupkan X Signature Callback.', '在 Billplz 打开 Settings、Keys & Integration，复制 API secret key 和 X Signature key，并开启 X Signature Callback。'],
+        ['In LARIS, open Settings, Channels, Customer deposits (Billplz). Paste both keys and press Save and test.', 'Di LARIS, buka Tetapan, Saluran, Deposit pelanggan (Billplz). Tampal kedua-dua kunci dan tekan Simpan dan uji.', '在 LARIS 打开 设置、渠道、客户订金（Billplz），粘贴两个密钥，点击"保存并测试"。'],
+        ['Pay one small deposit yourself first and check that the order shows it as paid.', 'Bayar satu deposit kecil sendiri dahulu dan pastikan pesanan menunjukkannya sebagai dibayar.', '先自己付一笔小额订金，确认订单显示已付款。']),
+      note('To give a deposit back, refund it from your bank. Neither Billplz nor LARIS has a refund button.', 'Untuk memulangkan deposit, buat bayaran balik dari bank anda. Billplz dan LARIS tiada butang bayaran balik.', '如需退还订金，请从您的银行转账。Billplz 和 LARIS 都没有退款按钮。'),
+    ], ['get-paid-by-qr', 'jobs-board'], 'billplz|fpx|deposit|online banking|payment link|pay online|refund', 'billplz|fpx|deposit|perbankan|pautan bayaran|bayaran balik', 'billplz|fpx|订金|网上银行|付款链接|退款'),
+
   // ---- plans
+  art('pay-your-plan', ['Pay, change or cancel your LARIS plan', 'Bayar, tukar atau batalkan pelan LARIS anda', '支付、更改或取消您的 LARIS 套餐'],
+    ['When the bill comes and what happens if it is not paid.', 'Bila bil tiba dan apa berlaku jika tidak dibayar.', '账单何时发出，以及未付款会怎样。'], [
+      steps(
+        ['Open Licence, then Choose a plan or Change plan. The price for today shows before you pay.', 'Buka Licence, kemudian Pilih pelan atau Tukar pelan. Harga hari ini ditunjukkan sebelum anda membayar.', '打开"许可证"，点击选择套餐或更改套餐。付款前会显示今天的价格。'],
+        ['Press Pay and approve it in your bank. LARIS opens by itself; there is no key to paste.', 'Tekan Bayar dan luluskan di bank anda. LARIS dibuka sendiri; tiada kunci untuk ditampal.', '点击支付并在银行确认。LARIS 会自动开通，无需粘贴密钥。']),
+      p('The next bill comes by email 7 days before a month ends, or 14 days before a year ends. Nothing is taken automatically.', 'Bil seterusnya tiba melalui e-mel 7 hari sebelum bulan tamat, atau 14 hari sebelum tahun tamat. Tiada apa ditolak secara automatik.', '下一张账单会在月付到期前 7 天、年付到期前 14 天通过电邮发送。不会自动扣款。'),
+      p('Not paid by the last day: everything works for 7 more days. After that you can read and download everything, but not add or change. Pay, and it opens again.', 'Tidak dibayar pada hari terakhir: semuanya berfungsi 7 hari lagi. Selepas itu anda boleh membaca dan memuat turun semuanya, tetapi tidak boleh menambah atau mengubah. Bayar, dan ia dibuka semula.', '到期日仍未付款：一切功能再保留 7 天。之后仍可查看和下载所有内容，但不能新增或修改。付款后即恢复。'),
+      p('A bigger plan costs the difference for the days left. A smaller plan starts at the next bill. If you cancel, LARIS works until the end of what you paid for.', 'Pelan lebih besar dikenakan beza harga untuk hari yang tinggal. Pelan lebih kecil bermula pada bil seterusnya. Jika anda batalkan, LARIS berfungsi hingga tempoh berbayar tamat.', '升级只需付剩余天数的差价。降级从下一张账单开始。取消后可使用至已付费期限结束。'),
+      note('Your bank took the money but the bill still shows: press I have paid, check now. Do not pay twice.', 'Bank telah menolak wang tetapi bil masih ada: tekan Saya sudah bayar, semak sekarang. Jangan bayar dua kali.', '银行已扣款但账单仍显示：点击"我已付款，立即检查"。请勿重复付款。'),
+    ], ['plans-and-limits', 'licence', 'changes-not-saved'], 'pay|bill|renew|overdue|cancel plan|change plan|upgrade|downgrade|add-on|monthly|yearly|subscription|fpx', 'bayar|bil|tertunggak|batalkan|tukar pelan|naik taraf|bulanan|tahunan|langganan', '付款|账单|逾期|取消|更改套餐|升级|降级|月付|年付|续费'),
   art('plans-and-limits', ['Plans, seats and monthly limits', 'Pelan, tempat dan had bulanan', '套餐、席位与每月限额'],
     ['What a plan sets and what happens when you reach a limit.', 'Apa yang ditetapkan oleh pelan dan apa berlaku apabila anda mencapai had.', '套餐决定什么，以及达到限额时会怎样。'], [
       p('A plan sets the number of seats (people who can sign in) and how many AI requests and photo readings you can use each month. The Free plan has 1 seat and 20 quotes a month. The Pricing page shows every plan. Storage: Free 100 MB, Lite 1 GB, Standard 3 GB, Pro 5 GB. Advanced, Database and storage shows how much you use.', 'Pelan menetapkan bilangan tempat (orang yang boleh log masuk) serta bilangan permintaan AI dan bacaan gambar setiap bulan. Pelan Percuma ada 1 tempat dan 20 sebut harga sebulan. Halaman Harga menunjukkan semua pelan. Storan: Percuma 100 MB, Lite 1 GB, Standard 3 GB, Pro 5 GB. Advanced, Pangkalan data dan storan menunjukkan berapa banyak yang anda guna.', '套餐决定席位数（可登录人数）以及每月可用的 AI 请求和图片识别次数。免费套餐有 1 个席位，每月 20 份报价。价格页列出所有套餐。存储空间：免费 100 MB，Lite 1 GB，Standard 3 GB，Pro 5 GB。"高级 > 数据库与存储"显示已用空间。'),
-      p('Open Licence to see your plan, expiry and seats. To change plan, press Request a licence; we email you a key to paste there.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Request a licence; kami e-melkan kunci untuk ditampal di situ.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，请申请许可证，我们会把密钥发到邮箱，粘贴即可。'),
+      p('Open Licence to see your plan, expiry and seats. To change plan, press Change plan there. If you only see Request a licence, send the request and we email you a key to paste.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Tukar pelan di situ. Jika anda hanya nampak Request a licence, hantar permohonan dan kami e-melkan kunci untuk ditampal.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，点击其中的更改套餐。如果只看到申请许可证，请提交申请，我们会把密钥发到邮箱，粘贴即可。'),
       note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),
-    ], ['licence', 'changes-not-saved', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|quota|ai limit|storage|disk space|database size', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
+    ], ['pay-your-plan', 'licence', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|quota|ai limit|storage|disk space|database size', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
 
   // ---- desktop app
   art('desktop-install', ['Install the desktop app', 'Pasang aplikasi desktop', '安装桌面版'],
@@ -380,11 +400,12 @@ export const SUPPORT: Article[] = [
     ['It is about the licence. Everything you saved is still there.', 'Ini tentang lesen. Semua yang anda simpan masih ada.', '与许可证有关。已保存的内容都在。'], [
       steps(
         ['Owner: open Licence and read the status.', 'Pemilik: buka Licence dan baca statusnya.', '负责人：打开"许可证"查看状态。'],
+        ['An unpaid bill: press Pay there. LARIS opens again by itself.', 'Bil belum dibayar: tekan Bayar di situ. LARIS dibuka semula sendiri.', '账单未付：在该页点击支付，LARIS 会自动恢复。'],
         ['Expired or missing: activate a waiting offer, paste a key, or press Request a licence.', 'Tamat atau tiada: aktifkan tawaran yang menunggu, tampal kunci, atau tekan Request a licence.', '已过期或缺失：激活待处理的许可证、粘贴密钥，或申请许可证。'],
         ['Enterprise, no answer from the licence service: check the server\'s internet, then press Check now.', 'Enterprise, tiada jawapan daripada perkhidmatan lesen: semak internet pelayan, kemudian tekan Check now.', 'Enterprise 未收到许可证服务回应：检查服务器网络，然后点击"立即检查"。'],
         ['The clock is wrong: set the date and time of the server to automatic.', 'Jam salah: tetapkan tarikh dan masa pelayan kepada automatik.', '时间不正确：将服务器的日期和时间设为自动。']),
       p('Staff: tell the owner. Only the owner can change the licence.', 'Staf: beritahu pemilik. Hanya pemilik boleh menukar lesen.', '员工：请告知负责人，只有负责人可以更改许可证。'),
-    ], ['licence', 'enterprise-licence-check', 'plans-and-limits'], 'read only|paused|expired|cannot save|licence|clock', 'baca sahaja|dijeda|tamat|tidak dapat simpan', '只读|暂停|过期|无法保存|许可证'),
+    ], ['pay-your-plan', 'licence', 'enterprise-licence-check'], 'read only|paused|expired|cannot save|licence|clock', 'baca sahaja|dijeda|tamat|tidak dapat simpan', '只读|暂停|过期|无法保存|许可证'),
   art('windows-warning', ['"Windows protected your PC"', '"Windows protected your PC"', '"Windows 已保护你的电脑"'],
     ['Our Windows programs are not code-signed yet. Check the file before you run it.', 'Program Windows kami belum ditandatangani kod. Semak fail sebelum menjalankannya.', '我们的 Windows 程序尚未进行代码签名。运行前请先核对文件。'], [
       steps(
@@ -419,13 +440,13 @@ export const TOPICS: Topic[] = [
     'sign-in-problems account-and-password passkeys two-step-sign-in lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
-    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr invoices-and-myinvois online-shop'),
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois online-shop'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
     'ask-suppliers-and-catalog stale-costs buy-overseas'),
   topic('manage', 'settings', { en: 'Plan, roles, privacy and connections', ms: 'Pelan, peranan, privasi dan sambungan', zh: '套餐、角色、隐私与连接', ta: 'திட்டம், பங்குகள், தனியுரிமை, இணைப்புகள்' },
     { en: 'For the owner of the business.', ms: 'Untuk pemilik perniagaan.', zh: '适用于企业负责人。', ta: 'வணிக உரிமையாளருக்கு.' },
-    'plans-and-limits licence roles-and-hidden-costs privacy-basics ai-guide api-access'),
+    'plans-and-limits pay-your-plan licence roles-and-hidden-costs privacy-basics ai-guide api-access'),
   topic('desktop', 'home', { en: 'Desktop app', ms: 'Aplikasi desktop', zh: '桌面版', ta: 'டெஸ்க்டாப் செயலி' },
     { en: 'Windows and Linux, beta.', ms: 'Windows dan Linux, beta.', zh: 'Windows 和 Linux，测试版。', ta: 'Windows, Linux, பீட்டா.' },
     'desktop-install desktop-first-steps desktop-lock-and-offline desktop-or-browser desktop-own-server desktop-update-remove'),

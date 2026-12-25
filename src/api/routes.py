@@ -97,7 +97,7 @@ def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
 
 @r.get("/me")
 def me(ctx: Ctx = Depends(read_ctx)):
-    t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, logo_data_url, trade_template, white_label, features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, app_backdrop, app_glass, logo_data_url, trade_template, white_label, features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()
     ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg, u.language from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
@@ -109,6 +109,7 @@ def me(ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
                        "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
                        "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
+                               **{k: t[k] for k in ("app_backdrop", "app_glass") if t[k]},
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})
 
 
@@ -392,7 +393,7 @@ def cost_items(ctx: Ctx = Depends(read_ctx)):
         (ctx.tenant_id,)).fetchall())
 
 
-SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "display_name", "brand_color", "logo_data_url",
+SETTINGS = ("min_margin_pct", "ssm_no", "address", "bank_details", "sst_registered", "sst_no", "display_name", "brand_color", "app_backdrop", "app_glass", "logo_data_url",
             "quote_validity_days", "quote_payment_terms", "quote_terms_text", "quote_prefix", "issuer_email", "issuer_phone",
             "doc_language", "proforma_prefix", "delivery_order_prefix", "invoice_prefix", "receipt_prefix", "white_label",
             "chop_data_url", "letterhead_data_url")
@@ -433,6 +434,8 @@ class SettingsEdit(BaseModel, extra="forbid"):
     sst_no: str | None = Field(None, max_length=40)
     display_name: str | None = Field(None, min_length=1, max_length=120)  # shown name; the legal/key name is not editable
     brand_color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+    app_backdrop: Literal["ocean", "aurora", "graphite", "sand", "sunset", "brand"] | None = None  # what everybody starts with; null = the standard look
+    app_glass: Literal["clear", "white", "grey", "smoke", "champagne", "ice", "rose"] | None = None
     logo_data_url: str | None = None
     chop_data_url: str | None = None
     letterhead_data_url: str | None = None

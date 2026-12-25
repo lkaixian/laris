@@ -24,11 +24,13 @@ import { LANGS, langChosen, setLang, showLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
 import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
-import { BACKDROPS, GLASSES, backdrop, glass, liteVisuals, reduceTransparency, setBackdrop, setGlass, setLiteVisuals, setReduceTransparency } from './skin'
+import type { Backdrop, Glass } from './skin'
+import { applyBrand, liteVisuals, reduceTransparency, setLiteVisuals, setReduceTransparency } from './skin'
+import { BusinessLook, LookChoice } from './LookPicker'
 const txOrReason = (r: string) => txOr(`why.${r}`, r)
 import { TourHost } from './Tour'
 import { FilterBar, Tabs, ToggleChip } from './kit'
-import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, Hint, OrgCtx, Status, applyBrand, OfflineBanner, HEAT_BANDS, HeatChip, HeatLegend, heatName } from './ui'
+import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, Hint, OrgCtx, Status, OfflineBanner, HEAT_BANDS, HeatChip, HeatLegend, heatName } from './ui'
 import type { Heat } from './ui'
 import { useFlags } from './flags'
 import type { Role, Me, Alert, Followup, MarginReport, Settings, Proposal } from './api'
@@ -154,8 +156,6 @@ const S = {
   light: { en: 'Light', ms: 'Cerah', zh: '浅色', ta: 'ஒளி' },
   system: { en: 'Match my device', ms: 'Ikut peranti saya', zh: '跟随设备', ta: 'என் சாதனத்தைப் பின்பற்று' },
   dark: { en: 'Dark', ms: 'Gelap', zh: '深色', ta: 'இருண்டது' },
-  backdrop: { en: 'Background', ms: 'Latar belakang', zh: '背景', ta: 'பின்னணி' },
-  glassTint: { en: 'Glass tint', ms: 'Warna kaca', zh: '玻璃色调', ta: 'கண்ணாடி நிறம்' },
   reduceTransparency: { en: 'Reduce transparency', ms: 'Kurangkan kelutsinaran', zh: '减少透明效果', ta: 'ஒளிஊடுருவலைக் குறைக்கவும்' },
   reduceTransparencyHint: { en: 'Solid panels instead of frosted glass. Also on when your device asks for less transparency.', ms: 'Panel pepejal, bukan kaca berfros. Turut aktif jika peranti anda meminta kurang kelutsinaran.', zh: '用实色面板代替磨砂玻璃。当设备要求减少透明效果时也会自动启用。', ta: 'பனிக்கண்ணாடிக்குப் பதிலாக திடமான பலகைகள். உங்கள் சாதனம் குறைந்த ஒளிஊடுருவலைக் கேட்டாலும் இது இயங்கும்.' },
   help: { en: 'Help', ms: 'Bantuan', zh: '帮助', ta: 'உதவி' },
@@ -264,8 +264,6 @@ function GeneralTab() {
   const [lang] = useLang()
   const [calm, setCalm] = useState(reduceTransparency)
   const [lite, setLite] = useState(liteVisuals)
-  const [bg, setBg] = useState(backdrop)
-  const [gl, setGl] = useState(glass)
   const showTut = useShowTutorialButton()
   return (
     <div className="grid max-w-3xl gap-4">
@@ -278,10 +276,7 @@ function GeneralTab() {
       </fieldset>
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3">
         <legend className="px-1 text-sm font-semibold">{t(S.appearance)}</legend>
-        <div role="group" aria-label={t(S.backdrop)}><span className="text-sm font-semibold">{t(S.backdrop)}</span>
-          <div className="oc-pick">{BACKDROPS.map(b => <button key={b} type="button" aria-pressed={bg === b} onClick={() => { setBg(b); setBackdrop(b) }}><span className="sw" style={{ background: `var(--sw-${b})` }} />{b[0].toUpperCase() + b.slice(1)}</button>)}</div></div>
-        <div role="group" aria-label={t(S.glassTint)}><span className="text-sm font-semibold">{t(S.glassTint)}</span>
-          <div className="oc-pick">{GLASSES.map(g => <button key={g} type="button" aria-pressed={gl === g} onClick={() => { setGl(g); setGlass(g) }}><span className="sw" style={{ background: `var(--sg-${g})` }} />{g[0].toUpperCase() + g.slice(1)}</button>)}</div></div>
+        <LookChoice />
         <label className="mt-1 flex items-start gap-3 py-1 text-sm">
           <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-(--accent)" checked={calm} onChange={e => { setCalm(e.target.checked); setReduceTransparency(e.target.checked) }} />
           <span><span className="block font-semibold">{t(S.reduceTransparency)}</span><span className="block text-muted">{t(S.reduceTransparencyHint)}</span></span>
@@ -339,7 +334,8 @@ function SettingsView({ owner }: { owner: boolean }) {
     setBusy(true)
     try {
       const out = await api<Settings>('POST', '/settings', {
-        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
+        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, app_glass: f.app_glass ?? null,
+        app_backdrop: f.app_backdrop === 'brand' && !colour ? null : f.app_backdrop ?? null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
         min_margin_pct: f.min_margin_pct, ssm_no: f.ssm_no ?? '', address: f.address ?? '', bank_details: f.bank_details ?? '',
         sst_registered: f.sst_registered, sst_no: f.sst_no ?? '' })
       setF(out); toast(t(S.saved))
@@ -372,7 +368,8 @@ function SettingsView({ owner }: { owner: boolean }) {
                 <span aria-hidden="true" className="size-11 rounded-ui border border-line" style={{ backgroundColor: colourOk && colour ? colour : 'var(--accent)' }} />
                 <button type="button" className="btn" onClick={() => setF({ ...f, brand_color: null })}>{t(S.resetColour)}</button>
               </div>
-              <p id="bc-help" className="text-sm text-muted">{colour ? (colourOk ? t({ en: `Colour ${colour.toLowerCase()} is used for main buttons and the active tab.`, ms: `Warna ${colour.toLowerCase()} digunakan untuk butang utama dan tab aktif.`, zh: `颜色 ${colour.toLowerCase()} 用于主要按钮和当前标签页。`, ta: `நிறம் ${colour.toLowerCase()} முக்கியப் பொத்தான்களுக்கும் செயலில் உள்ள தாவலுக்கும் பயன்படுத்தப்படுகிறது.` }) : t(S.colourNotValid)) : t(S.colourNone)}</p>
+              <p id="bc-help" className="text-sm text-muted">{colour ? (colourOk ? t({ en: `Colour ${colour.toLowerCase()} colours the menu, main buttons, charts and your quotes.`, ms: `Warna ${colour.toLowerCase()} mewarnai menu, butang utama, carta dan sebut harga anda.`, zh: `颜色 ${colour.toLowerCase()} 用于菜单、主要按钮、图表和您的报价单。`, ta: `நிறம் ${colour.toLowerCase()} பட்டி, முக்கியப் பொத்தான்கள், விளக்கப்படங்கள், உங்கள் மேற்கோள்களுக்குப் பயன்படுத்தப்படுகிறது.` }) : t(S.colourNotValid)) : t(S.colourNone)}</p>
+              <BusinessLook color={colourOk && colour ? colour.toLowerCase() : null} bg={f.app_backdrop as Backdrop ?? null} gl={f.app_glass as Glass ?? null} set={v => setF({ ...f, ...v })} />
               <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={!!f.white_label} onChange={e => setF({ ...f, white_label: e.target.checked })} />
                 {t({ en: 'White label: show our name and logo in place of LARIS', ms: 'Label putih: papar nama dan logo kami menggantikan LARIS', zh: '白标：以我们的名称和标志代替 LARIS', ta: 'வெள்ளை லேபிள்: LARIS-க்குப் பதிலாக எங்கள் பெயரும் லோகோவும்' })}</label>
               <div className="grid gap-2">
@@ -721,7 +718,7 @@ function AppShell() {
   const [, page, arg] = hash.split('/')
   const route0 = (page || 'home').split('?')[0]  // '#/invite?token=...' is route 'invite'
   const route = route0 === 'alerts' && arg === 'followups' ? 'followups' : route0 === 'help' ? 'support' : route0  // old links: #/alerts/followups, #/help/<guide>
-  useEffect(() => applyBrand(me?.org), [me?.org])
+  useEffect(() => { if (me || !getToken()) applyBrand(me?.org) }, [me])
   // The language belongs to the person, not to this browser: theirs opens here, and one they press here goes to their account (the desktop app and phone read it).
   const kept = useRef<string>(undefined)
   useEffect(() => {

@@ -153,3 +153,17 @@ def test_workflow_and_report_mail_carries_the_business_name_only_when_white_labe
     assert e.c.post("/api/settings", json={"white_label": True, "display_name": "Kedai Ali"}, headers=e.O).status_code == 200
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         assert mail_brand(c, tid) == "Kedai Ali"
+
+
+def test_the_owner_sets_the_look_everybody_starts_with(env):
+    e = env
+    org = lambda h: e.c.get("/api/me", headers=h).json()["org"]
+    assert "app_backdrop" not in org(e.S)
+    assert e.c.post("/api/settings", json={"app_backdrop": "brand"}, headers=e.S).status_code == 403
+    out = e.c.post("/api/settings", json={"brand_color": "#E4002B", "app_backdrop": "brand", "app_glass": "ice"}, headers=e.O)
+    assert out.status_code == 200 and out.json()["app_backdrop"] == "brand"
+    assert (org(e.S)["brand_color"], org(e.S)["app_backdrop"], org(e.S)["app_glass"]) == ("#e4002b", "brand", "ice")
+    for bad in ({"app_backdrop": "url(//x)"}, {"app_glass": "mud"}):
+        assert e.c.post("/api/settings", json=bad, headers=e.O).status_code == 422
+    assert e.c.post("/api/settings", json={"brand_color": None, "app_backdrop": None, "app_glass": None}, headers=e.O).status_code == 200
+    assert "app_backdrop" not in org(e.S) and "app_glass" not in org(e.S)

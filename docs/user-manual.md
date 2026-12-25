@@ -64,6 +64,8 @@ Everything is reached from the left sidebar or the search bar at the top; the us
 
 **Edit layout**, at the top right, lets you move, resize and hide any card, or bring in more of them (work, suppliers, latest documents, overdue jobs and others). It is saved to your account, so you see the same Home on every computer. The owner can also set the starting layout for a role; when they do, everybody in that role sees it first and can change theirs again.
 
+Under **Settings > Business**, the owner's brand colour colours the menu, the main buttons and the charts for the whole business, and the owner can choose the background and glass everybody starts with, one of them made from that colour. Anybody can still choose their own background under **Settings > General**, and go back to the business's look there.
+
 ### 1.6 Help, tour, language and theme
 
 1. Select your avatar at the top right to open the user menu.

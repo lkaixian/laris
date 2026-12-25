@@ -40,6 +40,7 @@ ENV, DONE, CURRENT, PREVIOUS = HOME / ".env", HOME / ".installed", HOME / "curre
 DATA, BACKUPS, CONFIG, LOGS, RUN = HOME / "pgdata", HOME / "backups", HOME / "backup-config", HOME / "logs", HOME / "run"
 TOOL, LOCAL, PORT = "laris.cmd", "http://127.0.0.1:5000", 5000
 HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 SECRET = re.compile("KEY|PASSWORD|TOKEN|SECRET")
 VERSION = re.compile(r"\d+(\.\d+){1,2}(\.(ALPHA|BETA|RC))?")
 AUTOSTART = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -478,7 +479,7 @@ def start(seconds: int = 300) -> None:
         n = subprocess.DEVNULL
         env = {k: v for k, v in os.environ.items() if not re.match("LARIS_(OWNER_|NEW_|VALUE|USER|SIGNIN|BUSINESS)|OFFSITE_", k)}  # secrets of this one action
         subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "serve", windowless=True), cwd=HOME, env=env, stdin=n, stdout=n, stderr=n,
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+                         creationflags=subprocess.DETACHED_PROCESS | GROUP)
     autostart(True)
     say("Waiting for LARIS to answer...")
     end = time.monotonic() + seconds
@@ -1003,7 +1004,7 @@ def look_for_update() -> None:
     if s.get("AUTO_UPDATE") == "1" and 2 <= datetime.now().hour < 5 and newer(v, current()) and n.get("tried") != v:
         (RUN / "update.json").write_text(json.dumps(n | {"tried": v}), encoding="utf-8")
         with open(LOGS / "update.log", "ab") as out:
-            subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "update"), cwd=HOME, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | HIDE)
+            subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "update"), cwd=HOME, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=GROUP | HIDE)
 
 
 def genuine(file: str, signature: str) -> tuple[Path, str]:

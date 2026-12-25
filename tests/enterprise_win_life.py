@@ -25,7 +25,8 @@ if os.environ.get("GITHUB_ACTIONS") != "true":
     sys.exit("only for a throwaway CI machine: it deletes a LARIS installation")
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 EXE, EXE2, FX = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
-HOME = Path(os.environ["LOCALAPPDATA"]) / "LARIS Enterprise"
+USUAL = Path(os.environ["LOCALAPPDATA"]) / "LARIS Enterprise"
+HOME = Path(os.environ["SystemDrive"] + "\\") / "Shop data" / "LARIS Enterprise"  # the whole life runs in a folder the person chose
 API, PW = "http://127.0.0.1:5000", "a-Long-unusual-passphrase-42"
 QUIET = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
 T0 = time.time()
@@ -109,6 +110,32 @@ def close_window():
     return until(lambda: not window(), 20)
 
 
+def press_install(shot):
+    """The one page of Setup: which folder. Finds its Install button and presses it."""
+    u = ctypes.windll.user32
+    form = until(lambda: (w := u.FindWindowW("TWizardForm", None)) and u.IsWindowVisible(w) and w, 60)
+    must("Setup asks where LARIS goes", form)
+    time.sleep(2)
+    picture(shot)
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def look(w, _):
+        t = ctypes.create_unicode_buffer(100)
+        u.GetWindowTextW(ctypes.c_void_p(w), t, 100)
+        if u.IsWindowVisible(ctypes.c_void_p(w)) and t.value.replace("&", "").strip(" >") in ("Install", "Next"):
+            found.append(w)
+        return True
+    u.EnumChildWindows(ctypes.c_void_p(form), look, None)
+    must("it has one button to go on", len(found) == 1, found)
+    u.PostMessageW(ctypes.c_void_p(found[0]), 0xBD11, 0, 0)
+
+
+def picture(name):
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -A System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; "
+                    f"[Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('{name}')"])
+
+
 def autostart():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
@@ -124,7 +151,15 @@ def main():
     licence = lic.sign(private, "owner@ci.example.test", "enterprise", 10, 30, "CI")
 
     # ---- the one file
-    subprocess.run([EXE, f"/LOG={FX / 'setup.log'}"], timeout=180)  # as with a double click
+    full = FX / "full"
+    full.mkdir()
+    (full / "photo.jpg").write_text("not ours")
+    for wrong, why in (full, "a folder with other files"), (Path(os.environ["USERPROFILE"]) / "OneDrive" / "LARIS", "a folder that is synced"):
+        r = subprocess.run([EXE, *QUIET, f"/DIR={wrong}"], timeout=120)
+        must(f"{why} is refused", r.returncode and not (wrong / "current").exists())
+    p = subprocess.Popen([EXE, f"/DIR={HOME}", f"/LOG={FX / 'setup.log'}"])  # as with a double click and the folder typed in
+    press_install("setup-folder.png")
+    p.wait(180)
     must("a double click unpacks LARIS and opens its window", until(window, 60))
     must("the window closes", close_window())
     must("nothing runs before setup", not ready() and not (HOME / ".env").exists())
@@ -165,7 +200,7 @@ def main():
     for port in "5000", setting("LARIS_DB_PORT"):
         at = set(re.findall(rf"TCP\s+(\S+):{port}\s+\S+\s+LISTENING", net))
         must(f"port {port} answers this computer only", at == {"127.0.0.1"}, at)
-    for p in ".env", "backups", "backup-config", "pgdata", "logs":
+    for p in ".", "versions", ".env", "backups", "backup-config", "pgdata", "logs":
         who = subprocess.run(["icacls", HOME / p], capture_output=True, text=True).stdout
         must(f"{p} is private", not re.search(r"BUILTIN\\Users|Everyone|Authenticated Users", who), who)
 
@@ -310,14 +345,17 @@ def main():
     laris("start")
     must("installing it again brings LARIS back", sign_in("boss", PW + "-new"))
     laris("uninstall", "--confirm", "uninstall")
+    subprocess.run([HOME / "unins000.exe", *QUIET], timeout=300)
+    must("Windows removes the program again", until(lambda: not (HOME / "versions").exists(), 180))
+    subprocess.run([EXE, *QUIET], timeout=600, check=True)
+    must("with nothing chosen, and nothing left from before, LARIS goes into your user folder", (USUAL / "versions" / "2026.0.3.ALPHA" / "unpacked").exists() and not (HOME / "versions").exists())
     print("ALL GOOD")
 
 
 try:
     main()
 except BaseException:
-    shot = "Add-Type -A System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('screen.png')"
-    subprocess.run(["powershell", "-NoProfile", "-Command", shot])
+    picture("screen.png")
     if (FX / "setup.log").exists():
         print("======== setup.log\n" + (FX / "setup.log").read_text(encoding="utf-8", errors="replace")[-3000:])
     for f in sorted((HOME / "logs").glob("*.log")):

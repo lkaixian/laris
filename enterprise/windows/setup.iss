@@ -1,5 +1,5 @@
 ; LARIS-Enterprise-<version>.exe: the one file a customer gets. Everything is inside: LARIS, Python, PostgreSQL, Tesseract, Caddy, rclone.
-;   first time      unpacks to %LOCALAPPDATA%\LARIS Enterprise\versions\<version> and opens the setup window (laris-gui.ps1)
+;   first time      asks for the folder (%LOCALAPPDATA%\LARIS Enterprise unless you choose another), unpacks to versions\<version> in it and opens the setup window (laris-gui.ps1)
 ;   again           opens the control panel at once
 ;   a newer one     unpacks beside the running version; the window then backs up and changes over (enterprise/win.py switch)
 ;   /unpack=1      only unpacks, for `laris repair`: no Start menu entry, nothing for Windows to uninstall
@@ -30,9 +30,12 @@ VersionInfoTextVersion={#Version}
 VersionInfoProductTextVersion={#Version}
 UninstallDisplayName=LARIS Enterprise
 UninstallDisplayIcon={app}\laris.ico
-DefaultDirName={localappdata}\LARIS Enterprise
+; where it was before: Setup knows that itself while LARIS is installed, and from this value when it was uninstalled with the data kept
+DefaultDirName={reg:HKCU\Software\LARIS Enterprise,Folder|{localappdata}\LARIS Enterprise}
+AllowNetworkDrive=no
+AllowUNCPath=no
 DisableWelcomePage=yes
-DisableDirPage=yes
+DisableDirPage=auto
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
@@ -55,6 +58,8 @@ SetupAppTitle=LARIS Enterprise
 SetupWindowTitle=LARIS Enterprise
 WizardInstalling=Unpacking LARIS
 InstallingLabel=This takes a minute. The file being unpacked is shown below. The LARIS window opens by itself afterwards.
+
+#include "folder.iss"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}\versions\{#Version}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -90,7 +95,7 @@ end;
 
 function Here(Name: String): String;
 begin
-  Result := ExpandConstant('{localappdata}\LARIS Enterprise\') + Name;
+  Result := ExpandConstant('{reg:HKCU\Software\LARIS Enterprise,Folder|{localappdata}\LARIS Enterprise}\') + Name;
 end;
 
 function RunsNow(): String;
@@ -126,15 +131,28 @@ begin
   end;
 end;
 
-// With every page switched off Setup still stops at one and waits for a click. The double click was the decision, so press the button for the person.
+// Once the folder is known, every page is switched off, but Setup still stops at one and waits for a click. The decision is made, so press the button for the person.
 procedure CurPageChanged(Page: Integer);
 begin
   if (Page = wpWelcome) or (Page = wpReady) then PostMessage(WizardForm.NextButton.Handle, $BD11 { CN_COMMAND, clicked }, 0, 0);
 end;
 
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not OnlyUnpack() then Result := PrepareFolder(ExpandConstant('{app}'));
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 begin
-  if Step = ssPostInstall then SaveStringToFile(ExpandConstant('{app}\versions\{#Version}\unpacked'), '{#Version}', False);
+  if Step <> ssPostInstall then exit;
+  SaveStringToFile(ExpandConstant('{app}\versions\{#Version}\unpacked'), '{#Version}', False);
+  if not OnlyUnpack() then RegWriteStringValue(HKCU, 'Software\LARIS Enterprise', 'Folder', ExpandConstant('{app}'));
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if (Step = usPostUninstall) and not FileExists(ExpandConstant('{app}\.env')) then RegDeleteKeyIncludingSubkeys(HKCU, 'Software\LARIS Enterprise');
 end;
 
 procedure OffPath();

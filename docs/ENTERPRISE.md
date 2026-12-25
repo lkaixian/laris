@@ -14,9 +14,13 @@ There are three ways to run it. All hold the same LARIS, and a backup made in on
 
 **What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; 4 GB of memory and 3 GB of free disk; your licence public key and licence key. No administrator rights, and nothing to install first.
 
-**Install.** Get the file from https://laris.larmkx.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
+**Install.** Get the file from https://laris.larmkx.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
 
 The program is not code-signed yet, so Windows may say "Windows protected your PC". Compare the file's SHA-256 with the one we sent (`Get-FileHash LARIS-Enterprise-<version>.exe` in PowerShell) before choosing **More info**, **Run anyway**.
+
+**The folder.** Setup fills in `%LOCALAPPDATA%\LARIS Enterprise`. Choose another one if another drive in the computer has more room, for example `D:\LARIS Enterprise`. The program, the database and the backups are kept together there. It must be an empty or new folder on an NTFS drive inside the computer, not on a network drive or USB stick and not in OneDrive or the like; Setup checks this, and closes the folder to other people who use the computer. *Program Files* is not possible: it needs an administrator for every update, and Windows does not let a program keep its data there. Updates and a later installation find the folder by themselves.
+
+To move a LARIS that is set up already: uninstall it without keeping the data (it saves a last backup in your user folder first), set it up again in the new folder, and put `laris.sql.gz` back under **Backups**.
 
 **Afterwards** double-click the same file, or open **LARIS Enterprise** from the Start menu:
 
@@ -40,7 +44,7 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 
 **Console** in the window shows what every button did, takes the commands below typed, and follows the server log live. **Open a command window** there opens a Windows one that is ready for them.
 
-**With commands.** Setup asks whether to add the `laris` command to your PATH (also under Settings, or `laris.cmd path on`). Then `laris status`, `laris backup` and the rest work in every new command window, and `laris help` says what each one does. Without it: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help`. The names are those of the Linux tool below; `help <command>` says more about one, and `logs app --follow` shows the log live. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
+**With commands.** Setup asks whether to add the `laris` command to your PATH (also under Settings, or `laris.cmd path on`). Then `laris status`, `laris backup` and the rest work in every new command window, and `laris help` says what each one does. Without it: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help` (or the folder you chose). The names are those of the Linux tool below; `help <command>` says more about one, and `logs app --follow` shows the log live. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
 
 ## Windows with Docker
 

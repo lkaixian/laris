@@ -274,10 +274,12 @@ jobs:
         shell: pwsh
         run: python tests/enterprise_win_life.py out/LARIS-Enterprise-$((Get-Content VERSION).Trim()).exe next/LARIS-Enterprise-2026.0.3.BETA.exe "$env:RUNNER_TEMP/fx"
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: windows-exe-screen
-          path: screen.png
+          path: |
+            screen.png
+            setup-folder.png
           if-no-files-found: ignore
 
   # the same life on Windows itself: installed by Setup.exe, Windows PowerShell 5.1, with Docker in WSL2 as Docker Desktop has it

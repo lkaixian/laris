@@ -158,3 +158,11 @@ def test_setup_knows_the_laris_that_is_here(box):
 make "$T/file" 2026.0.4; make "$T/here" 2026.0.4; echo A=1 > "$T/here/.env"; FOLDER="$T/here"; put_version() { echo "put $(cat "$1/VERSION") over $(version)"; }
 use_root "$T/file"; cmd_setup; use_root "$T/file"; echo 2026.0.5 > VERSION; cmd_setup; use_root "$T/file"; echo 2026.0.3 > VERSION; ( cmd_setup ) || echo refused""")
     assert "same version" in p.stdout and "put 2026.0.5 over 2026.0.4" in p.stdout and "refused" in p.stdout and "newer than this file" in p.stderr
+
+
+def test_an_update_takes_both_kinds_of_file(box):
+    sh(box, FAKE + """
+make "$T/run" 2026.0.4; make "$T/laris-2026.0.5" 2026.0.5; use_root "$T/run"; env_set A 1; put_version() { echo "$(cat "$1/VERSION")" >> "$T/put"; }
+tar -czf "$T/a.tar.gz" -C "$T" laris-2026.0.5; echo {} > "$T/a.tar.gz.sig"
+printf '#!/bin/bash\\nSKIP=4\\nexit\\n' > "$T/b.run"; cat "$T/a.tar.gz" >> "$T/b.run"; echo {} > "$T/b.run.sig"; echo nothing > "$T/c.run"; echo {} > "$T/c.run.sig"
+( cmd_update "$T/a.tar.gz" ); ( cmd_update "$T/b.run" ); if ( cmd_update "$T/c.run" ); then exit 9; fi; [ "$(tr '\\n' ' ' < "$T/put")" = "2026.0.5 2026.0.5 " ]""")

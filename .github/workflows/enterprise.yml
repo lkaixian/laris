@@ -156,6 +156,41 @@ jobs:
           docker compose --profile tls ps -a || true
           docker compose logs --tail 120 app db backup || true
 
+  # LARIS-Enterprise-<version>-linux.run: one file, on the systems people have
+  linux-file:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: The file, a newer signed one and a licence
+        run: |
+          python tests/enterprise_fixtures.py "$RUNNER_TEMP/fx" >> "$GITHUB_ENV"
+          python scripts/release.py linux --out "$RUNNER_TEMP/out" --public-key "$(grep -o 'FX_PUBLIC_KEY=.*' "$GITHUB_ENV" | cut -d= -f2-)"
+          ls -l "$RUNNER_TEMP/out"
+      - name: The whole life
+        run: bash tests/enterprise_linux_life.sh "$RUNNER_TEMP"/out/*.run "$FX_RUN" "$FX_LICENCE"
+      - name: logs when something failed
+        if: failure()
+        run: sudo docker compose -p laris logs --tail 120 app db backup || true
+      # the file for the download page: only with the real public key in it (repository variable)
+      - name: Build the file to publish
+        if: matrix.os == 'ubuntu-24.04' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        run: python scripts/release.py linux --out publish --public-key "${{ vars.LARIS_LICENSE_PUBLIC_KEY }}" && sha256sum publish/*
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-24.04' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        with:
+          name: LARIS-Enterprise-linux
+          path: publish/*.run
+          compression-level: 0
+
   # the same life through the Windows tool (enterprise/laris.ps1), in PowerShell 7 against the runner's Docker
   windows-tool:
     runs-on: ubuntu-latest

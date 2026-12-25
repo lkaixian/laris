@@ -11,6 +11,7 @@
 
 ### Linux
 
+- One setup file. It checks itself for damage, asks a few questions and does the rest; the same file also updates
 - Move LARIS to another folder with one command. It backs up first and goes back by itself if it does not start there
 - Setting up never writes over other files, and goes on where it stopped
 

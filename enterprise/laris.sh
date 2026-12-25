@@ -505,19 +505,20 @@ cmd_update() {
     --sig) sig="$2"; shift 2 ;; --force) force=1; shift ;; --yes) YES=1; shift ;;
     *) tar="$1"; shift ;;
   esac; done
-  [ -f "$tar" ] || die "usage: update <laris-X.Y.Z.tar.gz> [--sig <file>]   (the .sig file next to it is found by itself)"
+  [ -f "$tar" ] || die "usage: update <the setup file or laris-X.Y.Z.tar.gz> [--sig <file>]   (the .sig file next to it is found by itself)"
   tar="$(cd "$(dirname "$tar")" && pwd)/$(basename "$tar")"
   [ -n "$sig" ] || sig="$tar.sig"
   [ -f "$sig" ] || die "The signature file $sig is missing. A release without its signature is never installed."
   preflight
   say "Checking the signature..."
   dc run --rm --no-deps -T -v "$tar:/rel/release.tar.gz:ro" -v "$sig:/rel/release.sig:ro" app python scripts/release.py verify /rel/release.tar.gz /rel/release.sig || die "Not installed: this file is not a genuine LARIS release."
-  local new old top; top="$(tar -tzf "$tar" 2>/dev/null | head -1 | cut -d/ -f1 || true)"; old="$(version)"
-  new="$(tar -xzOf "$tar" "$top/VERSION" 2>/dev/null | head -1 | tr -d '\r\n' || true)"
+  local new old skip; old="$(version)"
+  skip="$(head -c 6000 "$tar" | LC_ALL=C sed -n 's/^SKIP=\([0-9][0-9]*\)$/\1/p' | head -1)"  # the one setup file: a script with the program packed behind it
+  UNPACKED="$(mktemp -d)"; trap 'rm -rf "$UNPACKED"' EXIT
+  tail -n +"${skip:-1}" "$tar" | tar -xz -C "$UNPACKED" --strip-components=1 --no-same-owner 2>/dev/null || die "The release could not be unpacked, so nothing was changed."
+  new="$(head -1 "$UNPACKED/VERSION" 2>/dev/null | tr -d '\r\n' || true)"
   [[ "$new" =~ ^[0-9]+(\.[0-9]+){1,2}(\.(ALPHA|BETA|RC))?$ ]] || die "The release has no readable version."
   if [ "$force" = 0 ] && { [ "$old" = "$new" ] || [ "$(newer "$old" "$new")" != "$new" ]; }; then die "This is version $new and you run $old: not newer. Use --force to install it anyway."; fi
-  UNPACKED="$(mktemp -d)"; trap 'rm -rf "$UNPACKED"' EXIT
-  tar -xzf "$tar" -C "$UNPACKED" --strip-components=1
   put_version "$UNPACKED"
 }
 
@@ -647,7 +648,7 @@ ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
    restore FILE  replace all data with a backup (the data of now is saved first)
    offsite       send an encrypted copy of every backup to storage you own
  Versions
-   update FILE   install a signed laris-<version>.tar.gz; backs up first, undoes itself if it does not start
+   update FILE   install a newer signed version; backs up first, undoes itself if it does not start
    security      refresh the system parts under LARIS; do it about once a month
    rollback      roll back to the version from before the last update; --with-data puts the data back too
  Mend or remove

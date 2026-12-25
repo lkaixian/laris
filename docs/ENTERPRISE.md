@@ -61,27 +61,34 @@ The same window, for a computer that already runs [Docker Desktop](https://www.d
 ### What you need
 
 - A Linux (or macOS) machine with **Docker Engine and the Docker Compose plugin**, 2 GB of memory or more and 5 GB of free disk.
-- Your **licence public key** (text, 44 characters) and a **licence key** bound to the owner's email: both come from us.
+- A **licence key** bound to the owner's email. It comes from us.
 - For HTTPS on your own address: a name (for example `laris.yourcompany.com`) that points at the machine, and ports 80 and 443 open to it. Without a name LARIS answers on `http://127.0.0.1:5000` only, which suits a trial or your own reverse proxy.
 
 ### Install (about 10 minutes, most of it the first build)
 
 ```sh
-tar xzf laris-<version>.tar.gz && cd laris-<version>
-./enterprise/laris.sh install --domain laris.yourcompany.com \
-  --public-key <the public key> --business "Your Business" --owner-name "Your Name" --owner-email you@yourcompany.com
+sudo bash LARIS-Enterprise-<version>-linux.run
 ```
 
-Leave an option out and it asks. The tool checks Docker, disk and memory first and says what is missing. It makes every secret itself (the database password, the app's restricted database login, the security key), saves them in `.env` readable by you only, **closes public sign-up** (people join by invitation from the owner), builds and starts everything, creates the first owner and prints the address and a one-time password.
+One file, about 10 MB. It checks itself for damage, asks for the folder (`/opt/laris`), the web address, the business and the owner, and does the rest. The same file updates a LARIS that is already there. To answer everything at once:
+
+```sh
+sudo bash LARIS-Enterprise-<version>-linux.run --domain laris.yourcompany.com \
+  --business "Your Business" --owner-name "Your Name" --owner-email you@yourcompany.com
+```
+
+`--help` lists the choices, `--check` only checks the file, `--unpack <folder>` only unpacks it, to look inside before you run it. Our public licence key is built in: it can check a licence and an update, never make one.
+
+Leave an option out and it asks. The tool checks Docker, disk and memory first and says what is missing. It makes every secret itself (the database password, the app's restricted database login, the security key), saves them in `.env` readable by the administrator only, **closes public sign-up** (people join by invitation from the owner), builds and starts everything, creates the first owner and prints the address and a one-time password.
 
 Then:
 
 1. Sign in, open **Licence**, and activate the key we sent (it only works for the email you gave).
-2. `./enterprise/laris.sh ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `./enterprise/laris.sh ai own <key>` to use your own AI key.
-3. `./enterprise/laris.sh offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
-4. `./enterprise/laris.sh doctor`.
+2. `laris ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `laris ai own <key>` to use your own AI key.
+3. `laris offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
+4. `laris doctor`.
 
-**Move it.** `laris move /the/new/folder` (or `./enterprise/laris.sh move ...`) backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
+**Move it.** `laris move /the/new/folder` backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
 
 ## Looking after it
 
@@ -105,25 +112,25 @@ Backups run every day by themselves into `./backups` (and to your bucket after `
 
 What each version brings is in [enterprise/CHANGELOG.md](../enterprise/CHANGELOG.md), and in the window under **What's new**.
 
-**Codebase update.** We send a release: `laris-<version>.tar.gz` and `laris-<version>.tar.gz.sig`.
+**Codebase update.** Download the newer file and its `.sig` from the same place, side by side, then:
 
 ```sh
-./enterprise/laris.sh update laris-2026.0.1.tar.gz
+laris update LARIS-Enterprise-<version>-linux.run
 ```
 
 It checks the signature against the key your server already trusts (a damaged, changed or foreign file is refused and nothing is touched), takes a backup, keeps the old version, replaces the code, rebuilds, and **goes back by itself if the new version does not start**. It will not install the same or an older version unless you add `--force`. Your data, settings and backups are never replaced.
 
-**Security update.** `./enterprise/laris.sh security` rebuilds with fresh base images (operating-system layers of LARIS, the database and HTTPS), same code, with the same backup-first and automatic go-back. `doctor` warns when the image is over 90 days old. Updating the host's own operating system (apt, dnf) stays your job.
+**Security update.** `laris security` rebuilds with fresh base images (operating-system layers of LARIS, the database and HTTPS), same code, with the same backup-first and automatic go-back. `doctor` warns when the image is over 90 days old. Updating the host's own operating system (apt, dnf) stays your job.
 
-**Rollback to Previous Version.** `./enterprise/laris.sh rollback` puts back the version from before the last update. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
+**Rollback to Previous Version.** `laris rollback` puts back the version from before the last update. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
 
-**Repair.** `./enterprise/laris.sh repair` builds LARIS again from scratch, makes its containers new and refreshes the database's indexes. Your data and settings are kept.
+**Repair.** `laris repair` builds LARIS again from scratch, makes its containers new and refreshes the database's indexes. Your data and settings are kept.
 
 ## Removing it
 
-`./enterprise/laris.sh uninstall` stops LARIS, removes its images and its database, after saving a last backup in a new folder in your home folder (`laris-final-backup-<date>`: the database dump, the settings and the backup key). It holds secrets, keep it private. The database is started for this if it was stopped, and if the backup cannot be made nothing is removed. You must type the word `uninstall`.
+`laris uninstall` stops LARIS, removes its images and its database, after saving a last backup in a new folder in your home folder (`laris-final-backup-<date>`: the database dump, the settings and the backup key). It holds secrets, keep it private. The database is started for this if it was stopped, and if the backup cannot be made nothing is removed. You must type the word `uninstall`.
 
-- `--keep-data` leaves the database, backups and settings; `./enterprise/laris.sh start` brings LARIS back.
+- `--keep-data` leaves the database, backups and settings; `laris start` brings LARIS back.
 - `--purge` also deletes the install folder.
 
 ## Reach it from anywhere
@@ -179,7 +186,7 @@ LARIS listens on `127.0.0.1:5000` and trusts the forwarded address header only b
 
 ## When something is wrong
 
-Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, certificate, image age) and LARIS itself (settings, database, business separation, every licence and its link, time, backups, email) and prints a fix for each problem. Common ones:
+Run `laris doctor`. It checks the host (Docker, services, disk, certificate, image age) and LARIS itself (settings, database, business separation, every licence and its link, time, backups, email) and prints a fix for each problem. Common ones:
 
 - **"Cannot reach the licence service"**: the server's internet or DNS is down; fix it and press Check now in the app.
 - **HTTPS does not come up**: the address does not point here, or 80 and 443 are blocked: `logs caddy`.

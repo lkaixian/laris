@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# The life of LARIS Enterprise on a Linux server as a customer has it: only the one file, sudo, and the word `laris` (.github/workflows/enterprise.yml).
+#   tests/enterprise_linux_life.sh <setup.run> <newer signed.run> <licence.txt>
+set -euo pipefail
+RUN="$(realpath "$1")" NEW="$(realpath "$2")" KEY="$(realpath "$3")" T="$(mktemp -d)" URL=http://127.0.0.1:5000 DIR=/opt/laris
+export LARIS_YES=1
+cd /  # nothing here may depend on the folder it is started from
+part() { printf '\n== %s\n' "$*"; }
+must() { local what="$1"; shift; if "$@"; then echo "ok  $what"; else echo "WRONG: $what"; exit 1; fi; }
+refused() { local what="$1"; shift; if "$@" > "$T/out" 2>&1; then cat "$T/out"; echo "WRONG: $what was accepted"; exit 1; fi; echo "ok  $what is refused: $(tail -1 "$T/out")"; }
+version() { sudo cat "$DIR/VERSION"; }
+is() { [ "$(version)" = "$1" ]; }
+signin() { curl -fsS "$URL/api/login" -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$(cat "$T/pw")\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])'; }
+OLD="$(bash "$RUN" --check | sed 's/.*Enterprise \(.*\)\.$/\1/')" NEWER="$(bash "$NEW" --check | sed 's/.*Enterprise \(.*\)\.$/\1/')"
+
+part "the file"
+head -c -100 "$RUN" > "$T/cut.run"; refused "half a download" sudo bash "$T/cut.run"
+must "nothing was written" test ! -e "$DIR"
+
+part "setup"
+sudo bash "$RUN" --yes --no-tls --offline --business "CI Shop" --owner-name Owner --owner-user ciowner --owner-email owner@ci.example.test > "$T/setup" || { sed -E 's/(password )[^ ]+/\1<hidden>/' "$T/setup"; exit 1; }
+sed -n 's/.*password \([^ ]*\).*/\1/p' "$T/setup" | head -1 > "$T/pw"; sed -E 's/(password )[^ ]+/\1<hidden>/' "$T/setup" | tail -14
+must "settings are for the administrator only" test "$(sudo stat -c '%a %U' $DIR/.env)" = "600 root"
+must "no sign of a half setup" sudo test ! -e $DIR/.setup
+must "the laris command, for everybody with sudo" test -x /usr/local/bin/laris
+laris status
+TOK="$(signin)"; echo "::add-mask::$TOK"
+curl -fsS "$URL/api/license" -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' -d "{\"key\":\"$(cat "$KEY")\"}" | python3 -c 'import sys,json; assert json.load(sys.stdin)["status"] == "active"'
+echo "ok  the key built into the file accepts a licence"
+laris doctor
+
+part "after a power cut"
+sudo systemctl restart docker
+for _ in $(seq 60); do if curl -fsS -o /dev/null "$URL/ready" 2>/dev/null; then break; fi; sleep 2; done
+must "LARIS came back by itself" curl -fsS -o /dev/null "$URL/ready"
+
+part "update"
+cp "$NEW" "$T/bad.run"; cp "$NEW.sig" "$T/bad.run.sig"; echo x >> "$T/bad.run"
+refused "a changed update" laris update "$T/bad.run"
+must "still $OLD" is "$OLD"
+laris update "$NEW"
+must "now $NEWER" is "$NEWER"
+refused "the older file" sudo bash "$RUN"
+must "the people are still there" test -n "$(signin)"
+laris rollback
+must "back on $OLD" is "$OLD"
+sudo bash "$NEW" --yes  # the way without commands: open the newer file
+must "$NEWER again, by opening the file" is "$NEWER"
+
+part "repair and move"
+laris repair
+laris move /srv/laris
+DIR=/srv/laris
+must "the people came along" test -n "$(signin)"
+must "the word laris follows" grep -q /srv/laris/ /usr/local/bin/laris
+
+part "uninstall"
+laris uninstall --confirm uninstall
+must "no database is left" test -z "$(docker volume ls -q | grep laris_db)"
+must "a last backup is" sudo sh -c 'test -s /root/laris-final-backup-*/laris.sql.gz'
+must "and no laris command" test ! -e /usr/local/bin/laris
+echo; echo "ALL GOOD"

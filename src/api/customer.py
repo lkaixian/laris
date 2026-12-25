@@ -466,9 +466,9 @@ def ask_reviews(c, tid, svc=None) -> int:
     for j in jobs:
         tgt, channel, ok = _target(c, j["id"]), None, False
         try:
-            if tgt:
+            if tgt["telegram"]:
                 channel = "telegram"
-                svc.send("telegram", tgt["to"], text, tgbots.via(c, tid, "telegram", tgt["pn"]))
+                svc.send("telegram", tgt["telegram"], text, tgbots.via(c, tid, "telegram", tgt["pn"]))
                 ok = True
             elif j["email"]:
                 channel = "email"

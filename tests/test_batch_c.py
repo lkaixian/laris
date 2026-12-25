@@ -114,6 +114,11 @@ def test_review_request_goes_once_and_only_when_switched_on(env, monkeypatch):
     deliver()
     before = len(e.svc.sent)
     assert run() == 1 and run() == 0 and len(e.svc.sent) == before + 1 and body["url"] in e.svc.sent[-1][2]
+    e.sql("update parties set contact=null, email='rev@example.test' where id=%s", (cust,))  # no Telegram: by email
+    deliver()
+    mails = []
+    monkeypatch.setattr(scheduler, "send_mail", lambda *a, **k: mails.append(a) or True)
+    assert run() == 1 and mails[0][0] == "rev@example.test" and body["url"] in mails[0][2] and len(e.svc.sent) == before + 1
 
 
 def test_points_are_earned_on_payment_reversed_and_never_overspent(env):

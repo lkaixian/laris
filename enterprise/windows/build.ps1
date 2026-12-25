@@ -68,7 +68,9 @@ rclone (MIT, https://rclone.org/licence), Microsoft Visual C++ runtime (redistri
 "@)
 # what `laris repair` compares with: must stay the last file that is made
 $sha = [Security.Cryptography.SHA256]::Create()
-$list = foreach ($f in Get-ChildItem $S -Recurse -File) { "$([BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($f.FullName))).Replace('-', '').ToLower())  $($f.FullName.Substring($S.Length + 1).Replace('\', '/'))" }
+$at = @(Get-ChildItem $S -File)[0].DirectoryName.Length + 1  # not $S.Length: $env:TEMP may be a short name (RUNNER~1), which Get-ChildItem writes in full
+$list = foreach ($f in Get-ChildItem $S -Recurse -File) { "$([BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($f.FullName))).Replace('-', '').ToLower())  $($f.FullName.Substring($at).Replace('\', '/'))" }
+if (-not ($list -match '^[0-9a-f]{64}  VERSION$')) { throw 'files.sha256 has the wrong paths' }
 [IO.File]::WriteAllText("$S\files.sha256", ($list -join "`n") + "`n")
 "unpacked: $([math]::Round((Get-ChildItem $S -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

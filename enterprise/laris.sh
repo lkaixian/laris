@@ -309,7 +309,7 @@ cmd_move() {  # the whole installation to another folder; the database is in Doc
   case "$from/" in "$to/"*) die "Choose a folder that does not hold $from." ;; esac
   good_folder "$to"
   if [ -d "$to" ] && [ -n "$(ls -A "$to")" ]; then die "$to already holds other files. Choose an empty folder or a new one."; fi
-  writable "$to" || with_root "$from/enterprise/laris.sh" move "$to"
+  if ! writable "$to" || [ -n "$(find "$from" ! -readable -print -quit 2>/dev/null)" ]; then with_root "$from/enterprise/laris.sh" move "$to"; fi  # the backups belong to the administrator
   preflight
   mkdir -p "$to"
   need="$(du -sk "$from" | cut -f1)"; free="$(df -Pk "$to" | awk 'NR==2{print $4}')"
@@ -320,7 +320,9 @@ cmd_move() {  # the whole installation to another folder; the database is in Doc
   dc stop
   if cp -a "$from/." "$to/" && use_root "$to" && dc up -d && wait_ready 240; then
     mv "$from/.env" "$from/.env.moved"; echo "$to" > "$from/.moved"  # the old folder must never start a second LARIS on the same database
-    if grep -qsF "$from/enterprise/laris.sh" "$(path_file)"; then cmd_path on >/dev/null; fi
+    local f; for f in /usr/local/bin/laris "$HOME/.local/bin/laris" "$(getent passwd "${SUDO_USER:-root}" 2>/dev/null | cut -d: -f6)/.local/bin/laris"; do
+      if grep -qsF "$from/enterprise/laris.sh" "$f"; then write_command "$f"; fi
+    done
     ok "LARIS now lives in $to."
     say "The old folder $from is not used any more. It still holds your settings and older backups: delete it once you have seen that all is well."
   else
@@ -540,7 +542,7 @@ cmd_backup() {
   dc exec -T backup bash /backup.sh /backups
   ok "Backup done: $(ls -t backups/*.sql.gz 2>/dev/null | head -1)"
 }
-cmd_restore() { need_installed; [ -n "${1:-}" ] || die "usage: restore backups/<dump>.sql.gz   (or --list)"; bash scripts/restore.sh "$@"; }
+cmd_restore() { need_installed; [ -n "${1:-}" ] || die "usage: restore backups/<dump>.sql.gz   (or --list)"; if [ -f "$1" ] && [ ! -r "$1" ]; then with_root "$ROOT/enterprise/laris.sh" restore "$1"; fi; bash scripts/restore.sh "$@"; }
 
 # ---------------------------------------------------------------- update, security, rollback
 code_files=(Dockerfile docker-compose.yml .dockerignore VERSION requirements.txt run.sh)
@@ -635,11 +637,12 @@ cmd_security() {
 
 # ---------------------------------------------------------------- the word `laris` in every terminal
 PATH_TEXT="With it you can type laris status (or any other command) in every new terminal. Without it you would have to give the whole folder each time. It changes nothing else, only your account sees it, and laris path off takes it away."
+write_command() { printf '#!/bin/sh\n# LARIS Enterprise\nexec %q "$@"\n' "$ROOT/enterprise/laris.sh" > "$1"; chmod 755 "$1"; }
 cmd_path() {
   local f; f="$(path_file)"
   if [ -e "$f" ] && ! grep -qs 'LARIS Enterprise' "$f"; then die "$f is another program, so it was left alone."; fi
   case "${1:-}" in
-    on) mkdir -p "$(dirname "$f")"; printf '#!/bin/sh\n# LARIS Enterprise\nexec %q "$@"\n' "$ROOT/enterprise/laris.sh" > "$f"; chmod 755 "$f"
+    on) mkdir -p "$(dirname "$f")"; write_command "$f"
       case ":$PATH:" in *":$(dirname "$f"):"*) ok "Done. Type: laris status" ;; *) ok "Done: $f"; say "Your PATH does not have that folder yet. Sign in again, or add this line to ~/.profile:  export PATH=\"\$HOME/.local/bin:\$PATH\"" ;; esac ;;
     off) rm -f "$f"; ok "The laris command is gone. LARIS itself runs on." ;;
     "") if [ -e "$f" ]; then say "The laris command is on: $f"; else say "The laris command is off."; fi; say "$PATH_TEXT" ;;

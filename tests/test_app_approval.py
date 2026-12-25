@@ -383,3 +383,18 @@ def test_an_open_app_is_not_written_down_every_time(env):
     assert phone.waiting().status_code == 200
     first = seen()
     assert phone.waiting().status_code == 200 and seen() == first
+
+
+def test_two_people_on_one_phone_are_told_apart_and_stay_both(env):
+    e, tag = env, "c" * 64
+    first, second = Phone(e), Phone(e)
+    second.key, second.approval = first.key, first.approval  # the same phone and server: the same keys
+    H = _ready(e)
+    a = first.pair(e.c.post("/api/me/app/pair", json={"password": PW}, headers=H).json()["code"], phone=tag).json()
+    assert a["name"] and a["business"]
+    e.c.post("/api/users", headers=H, json={"name": "Second Person", "username": "second-person", "password": "second-pass-11", "role": "staff"})
+    tok = e.c.post("/api/login", json={"username": "second-person", "password": "second-pass-11"}).json()["token"]
+    code = e.c.post("/api/me/app/pair", headers={"Authorization": f"Bearer {tok}"}, json={"password": "second-pass-11"}).json()["code"]
+    b = second.pair(code, phone=tag).json()
+    assert (b["name"], b["business"]) == ("Second Person", a["business"])
+    assert first.waiting().status_code == 200 and second.waiting().status_code == 200

@@ -152,3 +152,6 @@ def test_phones_hear_about_work_without_names_and_only_when_allowed(pe, monkeypa
     assert "Aisyah" not in str(sent)
     push.notify(t, "enquiry", name="Aisyah Rahman")  # the staff phone was gone: not asked again
     assert [x[0] for x in sent[3:]] == ["owner"]
+    pe.sql("update app_devices set push_token = %s where push_token is null returning id", ("owner".ljust(30, "x"),))  # both people use one phone: it rings once
+    push.notify(t, "enquiry", name="Aisyah Rahman")
+    assert [x[0] for x in sent[4:]] == ["owner"]

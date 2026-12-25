@@ -32,8 +32,9 @@ def recipients(c, tenant_id, event: str) -> list[dict]:
 
 def phones(c, tenant_id, event: str) -> list[dict]:
     """Phones that sign in to this business (not those that only approve sign-ins) of people who may know."""
-    return _allowed(event, c.execute("""select d.id, d.push_token, u.role, r.permissions from app_devices d join users u on u.id = d.user_id and u.active
+    rows = _allowed(event, c.execute("""select d.id, d.push_token, u.role, r.permissions from app_devices d join users u on u.id = d.user_id and u.active
                                         left join roles r on r.id = u.role_id where d.tenant_id = %s and d.signs_in and d.push_token is not null""", (tenant_id,)).fetchall())
+    return list({x["push_token"]: x for x in rows}.values())  # two people of this business on one phone: it rings once
 
 
 def _allowed(event: str, rows: list[dict]) -> list[dict]:

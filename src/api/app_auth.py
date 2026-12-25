@@ -226,10 +226,10 @@ def pair(body: Pair, request: Request, bg: BackgroundTasks):
         c.execute("select set_config('laris.tenant', %s, true)", (str(p["tenant_id"]),))
         c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,%s,'users',%s,%s)",
                   (p["tenant_id"], str(p["user_id"]), p["user_id"], ("phone connected for sign-in" if p["key_sha256"] else "phone paired") + (", replacing its earlier copy" if gone else "")))
-        u = c.execute("select email from users where id=%s and email_verified_at is not null", (p["user_id"],)).fetchone()
-    if u and u["email"]:
+        u = c.execute("select u.name, u.email, u.email_verified_at, t.name business from users u join tenants t on t.id=u.tenant_id where u.id=%s", (p["user_id"],)).fetchone()
+    if u["email"] and u["email_verified_at"]:
         bg.add_task(svc(request).mail, u["email"], *mailer.phone_paired_mail(body.name.strip()[:60] + (f" ({model})" if model else ""), bool(p["key_sha256"])), category="security")
-    return {"device_id": str(did)}
+    return {"device_id": str(did), "name": u["name"], "business": u["business"]}  # so a phone with several accounts can tell them apart
 
 
 class Signed(BaseModel, extra="forbid"):

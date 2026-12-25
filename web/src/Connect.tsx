@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ApiError, api } from './api'
+import { ApiError, api, logout } from './api'
 import { deviceLabel } from './Team'
 import { useProof } from './TwoFactor'
 import { useToast } from './Toast'
@@ -18,6 +18,7 @@ const S = {
   back: { en: 'Open the LARIS app', ms: 'Buka aplikasi LARIS', zh: '打开 LARIS 应用', ta: 'LARIS செயலியைத் திற' },
   soon: { en: 'If the app did not open, press the button. It works for two minutes.', ms: 'Jika aplikasi tidak terbuka, tekan butang ini. Ia berfungsi selama dua minit.', zh: '如果应用没有打开，请点击按钮。两分钟内有效。', ta: 'செயலி திறக்கவில்லை என்றால் பொத்தானை அழுத்தவும். இது இரண்டு நிமிடங்கள் செயல்படும்.' },
   ask: { en: 'Your sign-ins do not ask this phone yet. To have it approve them, open Account, Approve sign-ins on your phone, and press Switch on.', ms: 'Log masuk anda belum meminta kelulusan telefon ini. Untuk itu, buka Akaun, Luluskan log masuk pada telefon anda, dan tekan Hidupkan.', zh: '您的登录目前还不会询问此手机。如需由它批准，请打开“账户”，在“在手机上批准登录”中点击“开启”。', ta: 'உங்கள் உள்நுழைவுகள் இன்னும் இந்தத் தொலைபேசியைக் கேட்பதில்லை. அதற்கு, கணக்கு பக்கத்தில் தொலைபேசி அனுமதிப் பகுதியில் இயக்கு என்பதை அழுத்தவும்.' },
+  other: { en: 'Use another account', ms: 'Guna akaun lain', zh: '使用其他账户', ta: 'வேறு கணக்கைப் பயன்படுத்து' },
   account: { en: 'Open Account', ms: 'Buka Akaun', zh: '打开账户', ta: 'கணக்கைத் திற' },
   start: { en: 'This page is opened by the LARIS app. On your Android phone, open LARIS and press Sign in.', ms: 'Halaman ini dibuka oleh aplikasi LARIS. Pada telefon Android anda, buka LARIS dan tekan Log masuk.', zh: '此页面由 LARIS 应用打开。请在安卓手机上打开 LARIS 并点击登录。', ta: 'இந்தப் பக்கத்தை LARIS செயலி திறக்கிறது. உங்கள் Android தொலைபேசியில் LARIS ஐத் திறந்து உள்நுழை என்பதை அழுத்தவும்.' },
   get: { en: 'Get the Android app', ms: 'Dapatkan aplikasi Android', zh: '获取安卓应用', ta: 'Android செயலியைப் பெறுக' },
@@ -51,6 +52,7 @@ export function Connect({ name, org }: { name: string; org: string }) {
       }}>
         {older && proof.fields}
         <button type="submit" className="btn btn-primary" disabled={older && !proof.ready}>{t(S.go)}</button>
+        <button type="button" className="btn" onClick={() => void logout()}>{t(S.other)}</button>
       </form>
     </section>)
 }

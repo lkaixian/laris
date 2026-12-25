@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'accounts.dart';
 import 'api.dart';
 import 'keys.dart';
 import 'main.dart';
@@ -16,7 +17,7 @@ Future<String?> startConnect(SharedPreferences prefs, String server) async {
       return tr('That address has no LARIS that can sign in this app yet. Update that server, or use a 9-digit pairing code from it.',
           'Alamat itu tiada LARIS yang boleh log masuk aplikasi ini lagi. Kemas kini pelayan itu, atau guna kod pemasangan 9 digit daripadanya.');
     }
-    final keys = await PhoneKeys.publicKeys();
+    final keys = await PhoneKeys.publicKeys(server);
     await prefs.setString('pending', server);
     await PhoneKeys.open('$server/#/connect?key=${keys.thumb}');
     return null;
@@ -31,9 +32,10 @@ String needsLock() => tr('This phone needs a screen lock (PIN, pattern or finger
 
 /// The first screen: which LARIS, then sign in on its website.
 class StartPage extends StatefulWidget {
-  const StartPage({super.key, required this.prefs, required this.onPaired, this.message = ''});
+  const StartPage({super.key, required this.prefs, required this.onPaired, this.message = '', this.adding = false});
   final SharedPreferences prefs;
-  final Future<void> Function(String server, String device) onPaired;
+  final Future<void> Function(Account) onPaired;
+  final bool adding;
   final String message;
   @override
   State<StartPage> createState() => _StartPageState();
@@ -63,6 +65,7 @@ class _StartPageState extends State<StartPage> {
     final t = Theme.of(context);
     final error = _error.isNotEmpty ? _error : widget.message;
     return Scaffold(
+      appBar: widget.adding ? AppBar(title: Text(tr('Add another account', 'Tambah akaun lain'))) : null,
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 36, 20, 20), children: [
           Align(alignment: Alignment.centerLeft, child: Image.asset('assets/laris-mark.png', height: 56, semanticLabel: 'LARIS')),
@@ -70,6 +73,7 @@ class _StartPageState extends State<StartPage> {
           Text(tr('Sign in to LARIS', 'Log masuk ke LARIS'), style: t.textTheme.headlineMedium),
           const SizedBox(height: 8),
           Text(tr('Your browser opens. Sign in there the way you always do, then press Connect this phone.', 'Pelayar anda dibuka. Log masuk di sana seperti biasa, kemudian tekan Sambungkan telefon ini.')),
+          if (widget.adding) Padding(padding: const EdgeInsets.only(top: 8), child: Text(tr('If the browser is still signed in as someone else, press Use another account there.', 'Jika pelayar masih dilog masuk sebagai orang lain, tekan Guna akaun lain di sana.'))),
           const SizedBox(height: 20),
           SegmentedButton<bool>(
             segments: [

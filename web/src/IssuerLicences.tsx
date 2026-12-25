@@ -70,7 +70,7 @@ function LicenceRow({ r, features, key_, ready, reload }: { r: Row; features: st
       const q = await api<{ id: string; email: string; org: string }>('POST', `${url}/request`, { plan, seats: n })
       const token = await signToken(key_.pkcs8, buildPayload({ email: q.email, org: q.org.slice(0, 200), plan, seats: n, days: forever ? null : d, custom }))
       const out = await api<{ emailed: boolean }>('POST', '/license/admin/issue', { request_id: q.id, token })
-      dispatchEvent(new Event('laris:license402'))  // it may be for the operator's own business: read the licence again
+      dispatchEvent(new Event('laris:perms'))  // it may be for the operator's own business: read the licence again
       setKeys(own ? { pub: key_.pub, token } : undefined)
       if (!out.emailed && own) return toast.warn(t({ en: 'Licence ready. The email did not go out: send them both keys below.', ms: 'Lesen sedia. E-mel tidak dihantar: hantar kedua-dua kunci di bawah.', zh: '许可证已生成。邮件未发出：请将下方两个密钥发给对方。' }))
       if (!out.emailed) return toast.warn(t({ en: 'Licence ready. The email did not go out; they can accept it on their Licence page.', ms: 'Lesen sedia. E-mel tidak dihantar; mereka boleh menerimanya di halaman Lesen.', zh: '许可证已生成。邮件未发出；对方可在许可证页面接受。' }))

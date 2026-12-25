@@ -691,6 +691,7 @@ function AppShell() {
   useEffect(() => {
     if (gate !== 'ready' || !me) return
     let live = true
+    if (licTries) void resolveMe(role).then(m => { if (live) setMe(m) }, () => undefined)  // the badge and the hidden parts come from the licence
     // Failed read (the wrapper already retried once): keep what was known, log, try once more later. Never turns enforcement off by itself.
     api<License>('GET', '/license').then(l => { if (live) { licRetried.current = false; setLicenceOn(l.enforced); setLic(l) } }, e => {
       if (!live) return
@@ -728,11 +729,15 @@ function AppShell() {
     }
     if (langChosen() && lang !== kept.current) { kept.current = lang; void api('PUT', '/me/language', { language: lang }).catch(() => undefined) }  // not saved: it still holds on this device
   }, [me, lang])
-  // Branding saved on the Settings page: re-read /me without blanking the page.
+  // Re-read /me without blanking the page: branding saved, a new licence (its badge and parts), a 403 that may mean the role changed,
+  // and coming back to this tab after a minute (something may have changed on another device or by the operator).
   useEffect(() => {
-    const h = () => resolveMe(role).then(setMe, () => undefined)
-    addEventListener('laris:branding', h); addEventListener('laris:perms', h)  // a 403 may mean the role changed: re-read /me (permissions)
-    return () => { removeEventListener('laris:branding', h); removeEventListener('laris:perms', h) }
+    let at = Date.now()
+    const h = () => { at = Date.now(); void resolveMe(role).then(setMe, () => undefined) }
+    const both = () => setLicTries(n => n + 1)
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - at > 60_000) { at = Date.now(); both() } }
+    addEventListener('laris:branding', h); addEventListener('laris:perms', both); document.addEventListener('visibilitychange', back)
+    return () => { removeEventListener('laris:branding', h); removeEventListener('laris:perms', both); document.removeEventListener('visibilitychange', back) }
   }, [role])
   // On navigation: back to a list from a document restores its scroll position, any other route change starts at the top; focus goes to the page heading.
   const firstNav = useRef(true)

@@ -547,6 +547,9 @@ struct Session {
     shop: shop::Editor,
     palette: Option<Palette>,
     saving_photo: Load<Value>,
+    /// A fresh answer to who this is, and when it was last asked.
+    me_new: Load<Value>,
+    me_at: std::time::Instant,
 }
 
 /// The quick-open box (Ctrl+P). `commands` starts it in command mode (Ctrl+Shift+P).
@@ -669,6 +672,8 @@ impl Session {
         let page = Page::open(ctx, &client, screen("home"));
         Session {
             saving_photo: Load::default(),
+            me_new: Load::default(),
+            me_at: std::time::Instant::now(),
             client,
             me,
             page,
@@ -810,7 +815,14 @@ impl Session {
         }
     }
 
+    /// Asks again who this is: the plan badge, the permissions and the hidden screens may have changed since the sign-in.
+    fn ask_me(&mut self, ctx: &egui::Context) {
+        self.me_new = api::get(ctx, &self.client, "/api/me".to_string());
+        self.me_at = std::time::Instant::now();
+    }
+
     fn reload(&mut self, ctx: &egui::Context) {
+        self.ask_me(ctx);
         self.page.reload(ctx, &self.client);
         if let Some(d) = &self.doc {
             self.doc = Some(Doc::open(ctx, &self.client, &self.me, d.id.clone()));
@@ -837,6 +849,13 @@ impl Session {
         }
         if refresh || api::take_retry() {
             self.reload(&ctx);
+        }
+        if self.me_new.poll() {
+            if let Some(Ok(me)) = self.me_new.val.take() {
+                self.me = me;
+            }
+        } else if self.me_at.elapsed().as_secs() >= 60 && !self.me_new.busy() && ctx.input(|i| i.focused) {
+            self.ask_me(&ctx);
         }
         self.photo_saved(&ctx);
         self.page.poll(&ctx, &self.client, &self.me);

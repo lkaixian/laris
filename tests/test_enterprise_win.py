@@ -106,10 +106,10 @@ def test_the_overview_counts_what_went_wrong_since_the_start(home, monkeypatch, 
     win.LOGS.mkdir()
     win.RUN.mkdir()
     (home / ".env").write_text("A='1'\n")
-    (home / "current").write_text("2026.0.3.ALPHA")
+    (home / "current").write_text("2026.0.4.ALPHA")
     (win.RUN / "started").write_text("2026-12-20T09:00:00")
     (win.RUN / "update.json").write_text('{"version": "2026.0.9", "at": "2026-12-25T10:00"}')
-    (win.LOGS / "app.log").write_text("ERROR:    from before\n2026-12-20T09:00:00 LARIS 2026.0.3.ALPHA starts\n" + SAMPLE)
+    (win.LOGS / "app.log").write_text("ERROR:    from before\n2026-12-20T09:00:00 LARIS 2026.0.4.ALPHA starts\n" + SAMPLE)
     monkeypatch.setattr(win, "answers", lambda *a: True)
     monkeypatch.setattr(win, "script", lambda *a, **k: (True, 'noise\n[{"level": "ok", "name": "Licence", "text": "Enterprise", "go": ""}]'))
     assert win.main(["overview", "--json"]) == 0
@@ -161,7 +161,7 @@ def shop(home, monkeypatch):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     win.RUN.mkdir()
-    (home / "current").write_text("2026.0.3.ALPHA")
+    (home / "current").write_text("2026.0.4.ALPHA")
     monkeypatch.setattr(win, "settings", lambda: {"LARIS_CLOUD_URL": f"http://127.0.0.1:{srv.server_port}", **s.get("set", {})})
     s["exe"] = exe
     yield s

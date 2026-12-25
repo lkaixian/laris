@@ -5,6 +5,7 @@ use super::*;
 pub enum Tab {
     General,
     Appearance,
+    Arrange,
     Keyboard,
     Notifications,
     Accounts,
@@ -14,9 +15,10 @@ pub enum Tab {
     About,
 }
 
-const TABS: [(Tab, (&str, &str)); 9] = [
+const TABS: [(Tab, (&str, &str)); 10] = [
     (Tab::General, ("General", "Umum")),
     (Tab::Appearance, ("Appearance", "Penampilan")),
+    (Tab::Arrange, ("Menu and Home", "Menu dan Utama")),
     (Tab::Keyboard, ("Keyboard", "Papan kekunci")),
     (Tab::Notifications, ("Notifications", "Pemberitahuan")),
     (Tab::Accounts, ("Accounts", "Akaun")),
@@ -25,6 +27,81 @@ const TABS: [(Tab, (&str, &str)); 9] = [
     (Tab::WhatsNew, ("What's new", "Apa yang baharu")),
     (Tab::About, ("About", "Perihal")),
 ];
+
+enum Step {
+    Move(usize, usize),
+    /// Show or hide, or take out.
+    Flip(usize),
+}
+
+/// A list to put in order. With Some(shown) a line has a tick box, else a Remove button.
+fn rows(ui: &mut egui::Ui, salt: &str, list: &[(String, Option<bool>)]) -> Option<Step> {
+    let mut step = None;
+    style::card(ui, |ui| {
+        if list.is_empty() {
+            ui.weak(t(("Nothing here yet.", "Belum ada apa-apa.")));
+        }
+        egui::Grid::new(("arrange", salt)).num_columns(4).spacing([10.0, 8.0]).show(ui, |ui| {
+            for (i, (name, shown)) in list.iter().enumerate() {
+                ui.vertical(|ui| {
+                    ui.set_width(300.0);
+                    ui.add_space(4.0);
+                    match shown {
+                        Some(on) => {
+                            let mut on = *on;
+                            if style::check(ui, &mut on, name.as_str()).changed() {
+                                step = Some(Step::Flip(i));
+                            }
+                        }
+                        None => {
+                            ui.label(name);
+                        }
+                    }
+                });
+                for (text, to) in [(("Move up", "Alih ke atas"), i.wrapping_sub(1)), (("Move down", "Alih ke bawah"), i + 1)] {
+                    if ui.add_enabled(to < list.len(), egui::Button::new(t(text))).clicked() {
+                        step = Some(Step::Move(i, to));
+                    }
+                }
+                if shown.is_none() && ui.button(t(("Remove", "Buang"))).clicked() {
+                    step = Some(Step::Flip(i));
+                }
+                ui.end_row();
+            }
+        });
+    });
+    step
+}
+
+/// A search box over the pages this person may open and the buttons that start something, as named in keys.rs. The one that was picked.
+fn pick(ui: &mut egui::Ui, q: &mut String, me: Option<&Value>, wanted: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut all: Vec<(String, String)> = Vec::new();
+    for s in screens::SCREENS.iter().filter(|s| me.is_none_or(|me| view::allowed(me, s.perm) && view::switched_on(me, s.id))) {
+        let page = format!("go/{}", s.id);
+        all.push((keys::name(&page).unwrap_or_default(), page));
+        for a in s.top.iter().filter(|a| a.method == "POST" && !a.edit && me.is_none_or(|me| view::allowed(me, a.perm))) {
+            let id = format!("do/{}/{}", s.id, a.label.0);
+            all.push((keys::name(&id).unwrap_or_default(), id));
+        }
+    }
+    let mut hits: Vec<(usize, &(String, String))> = all.iter().filter(|x| wanted(&x.1)).filter_map(|x| fuzzy(q, &x.0).map(|n| (n, x))).collect();
+    hits.sort_by_key(|h| h.0);
+    ui.scope(|ui| {
+        style::outlined(ui);
+        ui.add(egui::TextEdit::singleline(q).align(egui::Align2::LEFT_CENTER).hint_text(t(("Type a page or button, for example: stock, new job", "Taip halaman atau butang, contohnya: stok, kerja baharu"))).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)).request_focus();
+    });
+    let mut picked = None;
+    for (_, (name, id)) in hits.iter().take(7) {
+        let icon = if id.starts_with("do/") { style::Icon::Plus } else { style::icon_for(id.trim_start_matches("go/")) };
+        if style::nav(ui, icon, name, false, None).clicked() {
+            picked = Some(id.clone());
+        }
+    }
+    if hits.is_empty() {
+        ui.weak(t(("Nothing matches", "Tiada padanan")));
+    }
+    picked
+}
 
 /// Colour, corners, spacing and movement. Every choice shows at once on the page itself. True when something was chosen.
 fn look_page(ui: &mut egui::Ui) -> bool {
@@ -181,6 +258,7 @@ impl App {
                         ui.label(&self.server);
                         ui.weak(t(("Change it on the sign-in screen. https is required except for localhost.", "Tukar di skrin log masuk. https diperlukan kecuali localhost.")));
                     }
+                    Tab::Arrange => self.arrange_page(ui),
                     Tab::Keyboard => {
                         save |= self.keyboard_page(ui);
                     }
@@ -559,6 +637,68 @@ impl App {
         save
     }
 
+    /// The menu, the parts of Home and the buttons above it. Every change shows at once and is kept.
+    fn arrange_page(&mut self, ui: &mut egui::Ui) {
+        let mine = pins::get();
+        ui.add_space(8.0);
+        ui.weak(t(("You can also drag pages in the menu itself, or right-click one.", "Anda juga boleh seret halaman dalam menu, atau klik kanan.")));
+        let page = |id: &String| keys::name(&format!("go/{id}")).unwrap_or_default();
+        section(ui, t(("Pages in your menu", "Halaman dalam menu anda")));
+        match rows(ui, "menu", &mine.menu.iter().map(|id| (page(id), None)).collect::<Vec<_>>()) {
+            Some(Step::Move(a, b)) => pins::change(|m| pins::shift(&mut m.menu, a, b)),
+            Some(Step::Flip(i)) => pins::change(|m| drop(m.menu.remove(i))),
+            None => {}
+        }
+        self.add_mine(ui, false, mine.menu.len() < pins::MAX);
+        section(ui, t(("What Home shows", "Apa yang Utama tunjukkan")));
+        let part = |id: &str| pins::PARTS.iter().find(|p| p.0 == id).map_or(String::new(), |p| t(p.1).to_string());
+        match rows(ui, "home", &mine.home.iter().map(|(id, on)| (part(id), Some(*on))).collect::<Vec<_>>()) {
+            Some(Step::Move(a, b)) => pins::change(|m| pins::shift(&mut m.home, a, b)),
+            Some(Step::Flip(i)) => pins::change(|m| m.home[i].1 ^= true),
+            None => {}
+        }
+        ui.weak(t(("A part with nothing in it stays away until there is something.", "Bahagian yang kosong tidak dipaparkan sehingga ada isinya.")));
+        section(ui, t(("Buttons at the top of Home", "Butang di atas Utama")));
+        match rows(ui, "buttons", &mine.buttons.iter().map(|id| (keys::name(id).unwrap_or_default(), None)).collect::<Vec<_>>()) {
+            Some(Step::Move(a, b)) => pins::change(|m| pins::shift(&mut m.buttons, a, b)),
+            Some(Step::Flip(i)) => pins::change(|m| drop(m.buttons.remove(i))),
+            None => {}
+        }
+        self.add_mine(ui, true, mine.buttons.len() < pins::MAX_BUTTONS);
+        ui.add_space(12.0);
+        if ui.add_enabled(!pins::is_plain(), egui::Button::new(t(("Back to the LARIS arrangement", "Kembali ke susunan LARIS")))).clicked() {
+            pins::load("");
+            pins::set(pins::get());
+        }
+    }
+
+    /// Adds a page to the menu, or a button to Home.
+    fn add_mine(&mut self, ui: &mut egui::Ui, buttons: bool, room: bool) {
+        if !self.mine_find.as_ref().is_some_and(|f| f.0 == buttons) {
+            let text = if buttons { t(("Add a button", "Tambah butang")) } else { t(("Add a page", "Tambah halaman")) };
+            if ui.add_enabled(room, egui::Button::new(text)).clicked() {
+                self.mine_find = Some((buttons, String::new()));
+            }
+            return;
+        }
+        let me = self.sessions.get(self.active).map(|s| &s.me);
+        let Some((_, q)) = &mut self.mine_find else { return };
+        let mine = pins::get();
+        let picked = pick(ui, q, me, &|id| match id.strip_prefix("go/") {
+            Some(page) => !buttons && !mine.menu.iter().any(|x| x == page),
+            None => buttons && !mine.buttons.iter().any(|x| x == id),
+        });
+        if ui.button(t(("Cancel", "Batal"))).clicked() || picked.is_some() {
+            self.mine_find = None;
+        }
+        if let Some(id) = picked {
+            pins::change(|m| match id.strip_prefix("go/") {
+                Some(page) => m.menu.push(page.to_string()),
+                None => m.buttons.push(id),
+            });
+        }
+    }
+
     /// The button that adds one, and the finder behind it.
     fn add_key(&mut self, ui: &mut egui::Ui) {
             match &mut self.key_find {
@@ -569,31 +709,7 @@ impl App {
                 }
                 Some(q) => {
                     let me = self.sessions.get(self.active).map(|s| &s.me);
-                    let mut all: Vec<(String, String)> = Vec::new();
-                    for s in screens::SCREENS.iter().filter(|s| me.is_none_or(|me| view::allowed(me, s.perm) && view::switched_on(me, s.id))) {
-                        let page = format!("go/{}", s.id);
-                        all.push((keys::name(&page).unwrap_or_default(), page));
-                        for a in s.top.iter().filter(|a| a.method == "POST" && !a.edit && me.is_none_or(|me| view::allowed(me, a.perm))) {
-                            let id = format!("do/{}/{}", s.id, a.label.0);
-                            all.push((keys::name(&id).unwrap_or_default(), id));
-                        }
-                    }
-                    let mut hits: Vec<(usize, &(String, String))> = all.iter().filter(|x| keys::get(&x.1).is_none()).filter_map(|x| fuzzy(q, &x.0).map(|n| (n, x))).collect();
-                    hits.sort_by_key(|h| h.0);
-                    ui.scope(|ui| {
-                        style::outlined(ui);
-                        ui.add(egui::TextEdit::singleline(q).align(egui::Align2::LEFT_CENTER).hint_text(t(("Type a page or button, for example: stock, new job", "Taip halaman atau butang, contohnya: stok, kerja baharu"))).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)).request_focus();
-                    });
-                    let mut picked = None;
-                    for (_, (name, id)) in hits.iter().take(7) {
-                        let icon = if id.starts_with("do/") { style::Icon::Plus } else { style::icon_for(id.trim_start_matches("go/")) };
-                        if style::nav(ui, icon, name, false, None).clicked() {
-                            picked = Some(id.clone());
-                        }
-                    }
-                    if hits.is_empty() {
-                        ui.weak(t(("Nothing matches", "Tiada padanan")));
-                    }
+                    let picked = pick(ui, q, me, &|id| keys::get(id).is_none());
                     if ui.button(t(("Cancel", "Batal"))).clicked() || picked.is_some() {
                         self.key_find = None;
                         self.key_note.clear();

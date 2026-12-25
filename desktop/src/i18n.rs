@@ -240,6 +240,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("before", "Before", "Sebelum"),
     ("body", "Message", "Mesej"),
     ("bought_on", "Bought on", "Dibeli pada"),
+    ("last_activity", "Last message", "Mesej terakhir"),
     ("brand_color", "Brand colour (#rrggbb)", "Warna jenama (#rrggbb)"),
     ("bucket", "Age band", "Kumpulan usia"),
     ("buckets", "Age bands", "Kumpulan usia"),

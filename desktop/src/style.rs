@@ -389,9 +389,7 @@ pub fn header(ui: &mut egui::Ui, title: &str, count: Option<usize>, about: Optio
                 if let Some(n) = count {
                     ui.label(egui::RichText::new(n.to_string()).font(regular(18.0)).color(ui.visuals().weak_text_color()));
                 }
-                if !crate::hub::EVERYDAY.contains(&id) {
-                    crate::pins::star(ui, id, title);
-                }
+                crate::pins::star(ui, id, title);
             });
             if let Some(a) = about {
                 ui.add(egui::Label::new(egui::RichText::new(a).color(ui.visuals().weak_text_color())).wrap());

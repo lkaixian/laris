@@ -126,9 +126,6 @@ Book time	排工
 Booked	已预约
 Booking page on or off	预约页面开或关
 Bookings	预约排班
-Bookmark	书签
-Bookmark this page	把此页加入书签
-Bookmarks	书签
 Bot messages	机器人消息
 Bot token	机器人令牌
 Bottom left	左下
@@ -699,7 +696,6 @@ Remind quiet customers automatically.	自动提醒久未联系的客户。
 Reminders sent	已发送的提醒
 Remove	删除
 Remove account link	移除账户链接
-Remove bookmark	移除书签
 Remove calendar feed	移除日历订阅
 Remove picture	删除图片
 Remove portal link	移除门户链接
@@ -1011,7 +1007,6 @@ Working, with a problem	运作中，但有问题
 Worth a contract	值得签合同
 Yes	是
 Yes, reset	是，重置
-You already have 5 bookmarks. Remove one first.	你已有 5 个书签。请先移除一个。
 You have the newest version.	你用的已是最新版本。
 You signed out.	你已退出登录。
 Your browser should have opened. Check that it shows this code, then continue with Google.	浏览器应该已经打开。请确认它显示的是这个代码，然后继续使用 Google。
@@ -1030,8 +1025,6 @@ Your shop is open to the public.	你的网店已对外开放。
 Your shops or workshops.	你的店铺或工场。
 Zoom stays on Ctrl with + and -, and Ctrl+0.	缩放仍用 Ctrl 加 + 和 -，以及 Ctrl+0。
 address not found	找不到地址
-bookmark removed	书签已移除
-bookmarked	已加入书签
 cannot be reached	无法连接
 cheaper than the average supplier	比一般供应商便宜
 cheaper than your last purchase	比你上次采购便宜
@@ -1622,3 +1615,24 @@ Spacing	间距
 Compact shows more rows. Roomy is easier to hit on a touch screen.	紧凑可显示更多行。宽松在触摸屏上更容易点按。
 No animations	关闭动画
 Back to the LARIS look	恢复 LARIS 外观
+Take out of the menu	从菜单移除
+Keep in the menu	保留在菜单中
+taken out of the menu	已从菜单移除
+now in the menu	已加入菜单
+Your menu is full. Take a page out first.	菜单已满。请先移除一个页面。
+Waiting for details from customers	等待客户提供资料
+People you talked to	联系过的人
+Arrange menu and Home	调整菜单和首页
+Other pages	其他页面
+Arrange this page	调整此页面
+Menu and Home	菜单和首页
+You can also drag pages in the menu itself, or right-click one.	也可以直接在菜单中拖动页面，或右键点击。
+Pages in your menu	菜单中的页面
+What Home shows	首页显示的内容
+A part with nothing in it stays away until there is something.	没有内容的部分会先隐藏，有内容时才显示。
+Buttons at the top of Home	首页顶部的按钮
+Back to the LARIS arrangement	恢复 LARIS 排列
+Add a button	添加按钮
+Add a page	添加页面
+Nothing here yet.	这里还没有内容。
+Last message	最近消息

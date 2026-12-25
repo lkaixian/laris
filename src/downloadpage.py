@@ -64,7 +64,7 @@ def enterprise() -> dict | None:
     """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app."""
     try:
         m = json.loads((DIR / "enterprise" / "latest.json").read_text())
-        files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith(".exe") and (DIR / "enterprise" / f["name"]).is_file()]
+        files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith((".exe", ".run")) and (DIR / "enterprise" / f["name"]).is_file()]
         return {"version": m["version"], "files": files} if files else None
     except (OSError, ValueError, KeyError, TypeError):
         return None

@@ -4,6 +4,8 @@
   python scripts/release.py linux [--out dist] [--public-key <text>]                  builds the one file for Linux, LARIS-Enterprise-<version>-linux.run, not signed yet. The licence public key goes in:
                                                                                       it can only check licences, never make one
   python scripts/release.py sign <LARIS-Enterprise-2026.0.0.ALPHA.exe or -linux.run> [--key ...]  run by the vendor on a setup file CI built: writes <file>.sig
+  python scripts/release.py newest <address of our site> <ending>                      run inside the app container by `laris update`: version, name, size, SHA-256 and signature of the newest
+                                                                                      file, a line each, empty without a signature
   python scripts/release.py verify <file> <file.sig>                                  run inside the app container; exit 0 only for a genuine file
 The signature covers the version and the SHA-256 of the whole file."""
 import base64
@@ -19,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 HEAD = b"LARIS-RELEASE\n"
+VERSION = r"\d+(?:\.\d+){1,2}(?:\.(?:ALPHA|BETA|RC))?"
 # what a server needs; the same names as code_dirs and code_files in enterprise/laris.sh
 PARTS = "src db scripts web config docs knowledge enterprise Dockerfile docker-compose.yml .dockerignore VERSION requirements.txt run.sh LICENSE".split()
 
@@ -98,7 +101,28 @@ def wrap(out: Path, version: str, packed: bytes) -> Path:
     return run
 
 
+def newest(site: str, ending: str) -> list[str]:
+    """Only names, numbers and one line of JSON of the right form get through: the caller is a shell script. Whether the file is ours is checked later, with `verify`."""
+    from urllib.request import Request, urlopen
+    with urlopen(Request(site.rstrip("/") + "/download/enterprise/latest.json", headers={"User-Agent": "laris-enterprise"}), timeout=30) as r:
+        m = json.loads(r.read(100_000))
+    if not re.fullmatch(VERSION, str(m["version"])):
+        raise ValueError("version")
+    f = next(f for f in m["files"] if f["name"] == f"LARIS-Enterprise-{m['version']}{ending}")
+    if not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]):
+        raise ValueError("sha256")
+    sig = f.get("sig")
+    return [m["version"], f["name"], str(int(f["size"])), f["sha256"], json.dumps({k: str(sig[k]) for k in ("version", "sha256", "sig")}) if sig else ""]
+
+
 def main(a) -> int:
+    if a[:1] == ["newest"] and len(a) == 3:
+        try:
+            print("\n".join(newest(a[1], a[2])))
+        except (OSError, ValueError, KeyError, TypeError, StopIteration, AttributeError) as e:
+            print(f"no version could be read from {a[1]} ({type(e).__name__})", file=sys.stderr)
+            return 1
+        return 0
     if a[:1] == ["make"]:
         out = Path(a[a.index("--out") + 1]) if "--out" in a else ROOT / "dist"
         key = Path(a[a.index("--key") + 1]) if "--key" in a else None
@@ -113,7 +137,7 @@ def main(a) -> int:
         sys.path.insert(0, str(ROOT / "scripts"))
         from issue_license import DEFAULT_KEY, load_private
         exe = Path(a[1])
-        m = re.fullmatch(r"LARIS-Enterprise-(\d+(?:\.\d+){1,2}(?:\.(?:ALPHA|BETA|RC))?)(?:\.exe|-linux\.run)", exe.name)
+        m = re.fullmatch(rf"LARIS-Enterprise-({VERSION})(?:\.exe|-linux\.run)", exe.name)
         if not m:
             sys.exit("the version is read from the file name: LARIS-Enterprise-<version>.exe or LARIS-Enterprise-<version>-linux.run")
         sig = exe.with_name(exe.name + ".sig")

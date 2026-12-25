@@ -200,3 +200,32 @@ def test_the_menu_names_only_commands_that_exist(box):
     menu = [x.split("|")[2] for x in sh(box, "printf '%s\\n' \"${MENU[@]}\"").stdout.splitlines()]
     assert len(menu) == len(set(menu)) and set(menu) <= known
     assert "status" in subprocess.run([BASH, str(box / "enterprise" / "laris.sh")], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout  # without a terminal: the help, never a question
+
+
+ONLINE = r"""echo 2026.0.4.ALPHA > VERSION; env_set LARIS_CLOUD_URL https://site.example; printf 'the new version' > file; SUM=$(sha256sum file | cut -d' ' -f1); SIG='{"sig": "s"}'
+dc() { printf '%s\n' 2026.0.5.ALPHA LARIS-Enterprise-2026.0.5.ALPHA-linux.run 15 "$SUM" "$SIG"; }
+curl() { echo "$*" >> asked; while [ $# -gt 0 ]; do [ "$1" = -o ] && cp file "$2"; shift; done; }
+date() { if [ "$1" = +%H ]; then echo "${HOUR:-03}"; else command date "$@"; fi; }
+eval "real_$(declare -f cmd_update)"; cmd_update() { if [ -n "${1:-}" ] && [ -f "$1" ]; then echo "INSTALL $1"; cat "$1.sig"; else real_cmd_update "$@"; fi; }; YES=1
+"""
+
+
+def test_an_update_over_the_internet(box):
+    p = sh(box, ONLINE + "cmd_update --check; [ ! -e asked ]; tell_newer; cmd_update")
+    assert "2026.0.5.ALPHA is out" in p.stdout + p.stderr and "INSTALL updates/LARIS-Enterprise-2026.0.5.ALPHA-linux.run" in p.stdout and '{"sig": "s"}' in p.stdout
+    assert (box / "asked").read_text().strip().endswith("https://site.example/download/enterprise/LARIS-Enterprise-2026.0.5.ALPHA-linux.run")
+
+
+@pytest.mark.parametrize("change", ["SUM=0000", "SIG="])
+def test_a_damaged_or_unsigned_download_is_not_installed(box, change):
+    p = sh(box, ONLINE + change + "; cmd_update", check=False)
+    assert p.returncode != 0 and "INSTALL" not in p.stdout and not list(box.glob("updates/*"))
+
+
+def test_the_nightly_look_installs_only_when_the_owner_wants_it(box):
+    out = lambda more: sh(box, ONLINE + more).stdout  # noqa: E731
+    assert "INSTALL" not in out("cmd_update --night")
+    assert "INSTALL" not in out("env_set AUTO_UPDATE 1; HOUR=14; cmd_update --night")
+    assert "INSTALL" in out("env_set AUTO_UPDATE 1; cmd_update --night")
+    assert "INSTALL" not in out("env_set AUTO_UPDATE 1; cmd_update --night")  # tried once
+    assert out("env_unset LARIS_CLOUD_URL; dc() { echo ASKED; }; cmd_update --night").strip() == ""  # offline: nobody is contacted

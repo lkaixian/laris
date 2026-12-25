@@ -114,7 +114,11 @@ Backups run every day by themselves into `./backups` (and to your bucket after `
 
 What each version brings is in [enterprise/CHANGELOG.md](../enterprise/CHANGELOG.md), and in the window under **What's new**.
 
-**Codebase update.** Download the newer file and its `.sig` from the same place, side by side, then:
+**Codebase update.** `laris update` looks for a newer version on our site, asks, and installs it. `laris update --check` only looks.
+
+A server that is not set up as offline looks once a night and tells the owner in `laris status` and in the menu. It installs nothing by itself unless you say `laris update --auto on`; then it does so between 2 and 5 at night, and a version that failed is not tried again. An offline server contacts nobody by itself.
+
+With a file you have, and its `.sig` beside it:
 
 ```sh
 laris update LARIS-Enterprise-<version>-linux.run

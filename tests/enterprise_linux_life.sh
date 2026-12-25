@@ -59,8 +59,24 @@ part "update"
 cp "$NEW" "$T/bad.run"; cp "$NEW.sig" "$T/bad.run.sig"; echo x >> "$T/bad.run"
 refused "a changed update" laris update "$T/bad.run"
 must "still $OLD" is "$OLD"
-laris update "$NEW"
-must "now $NEWER" is "$NEWER"
+mkdir -p "$T/web/download/enterprise"; cp "$NEW" "$T/web/download/enterprise/"  # a stand-in for our download page, reached from inside Docker too
+python3 - "$NEW" "$NEWER" > "$T/web/download/enterprise/latest.json" <<'PY'
+import hashlib, json, os, sys
+data = open(sys.argv[1], "rb").read()
+print(json.dumps({"version": sys.argv[2], "files": [{"name": os.path.basename(sys.argv[1]), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "sig": json.load(open(sys.argv[1] + ".sig"))}]}))
+PY
+GATE="$(sudo docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
+python3 -m http.server 8099 --bind "$GATE" --directory "$T/web" > "$T/web.log" 2>&1 & WEB=$!
+must "an offline server has no timer" test ! -e /etc/systemd/system/laris-update.timer
+refused "installing by itself on an offline server" laris update --auto on
+laris config set LARIS_CLOUD_URL "http://$GATE:8099"
+laris update --auto on; must "the nightly timer is on" systemctl is-enabled --quiet laris-update.timer; laris update --auto off
+sudo systemctl start laris-update.service || { sudo journalctl -u laris-update --no-pager | tail -20; exit 1; }
+must "the nightly look installed nothing" is "$OLD"
+laris status | tee "$T/status"; must "but the owner hears about it" grep -q "Version $NEWER is out" "$T/status"
+laris update
+must "now $NEWER, over the internet" is "$NEWER"
+kill "$WEB"; laris config unset LARIS_CLOUD_URL
 refused "the older file" sudo bash "$RUN"
 must "the people are still there" test -n "$(signin)"
 laris rollback

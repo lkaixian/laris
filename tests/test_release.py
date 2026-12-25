@@ -81,3 +81,30 @@ def test_the_parts_are_those_of_the_tool():
     sh = (release.ROOT / "enterprise" / "laris.sh").read_text(encoding="utf-8")
     names = re.search(r"^code_files=\((.*?)\)", sh, re.M)[1].split() + re.search(r"^code_dirs=\((.*?)\)", sh, re.M)[1].split()
     assert set(names) <= set(release.PARTS) and all((release.ROOT / p).exists() for p in release.PARTS)
+
+
+def test_newest_lets_only_well_formed_facts_through(tmp_path):
+    import http.server
+    import threading
+    from functools import partial
+    folder = tmp_path / "download" / "enterprise"
+    folder.mkdir(parents=True)
+    quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None})
+    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(quiet, directory=str(tmp_path)))
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    good = {"name": "LARIS-Enterprise-2026.0.5.ALPHA-linux.run", "size": 12, "sha256": "a" * 64, "sig": {"version": "2026.0.5.ALPHA", "sha256": "a" * 64, "sig": "x\ny", "more": 1}}
+
+    def look(version="2026.0.5.ALPHA", **change):
+        (folder / "latest.json").write_text(json.dumps({"version": version, "files": [{"name": "LARIS-Enterprise-2026.0.5.ALPHA-Setup.exe"}, good | change]}))
+        return release.newest(f"http://127.0.0.1:{web.server_port}/", "-linux.run")
+    try:
+        got = look()
+        assert got[:4] == ["2026.0.5.ALPHA", good["name"], "12", "a" * 64] and len(got) == 5
+        assert "\n" not in got[4] and json.loads(got[4]) == {k: good["sig"][k] for k in ("version", "sha256", "sig")}
+        assert look(sig=None)[4] == ""
+        for bad in ({"version": "1.0;reboot"}, {"name": "../x-linux.run"}, {"sha256": "$(reboot)"}, {"size": "1;reboot"}):
+            with pytest.raises((ValueError, StopIteration)):
+                look(**bad)
+    finally:
+        web.shutdown()
+        web.server_close()

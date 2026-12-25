@@ -234,7 +234,7 @@ cmd_install() {
 
   dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: $ME logs backup"
 
-  rm -f "$ROOT/.setup"
+  rm -f "$ROOT/.setup"; write_timer
   if [ ! -e "$(path_file)" ]; then
     say ""; say "Add the laris command to your terminal? $PATH_TEXT"
     if confirm "Add it?"; then cmd_path on; ME=laris; fi
@@ -323,7 +323,7 @@ cmd_move() {  # the whole installation to another folder; the database is in Doc
     local f; for f in /usr/local/bin/laris "$HOME/.local/bin/laris" "$(getent passwd "${SUDO_USER:-root}" 2>/dev/null | cut -d: -f6)/.local/bin/laris"; do
       if grep -qsF "$from/enterprise/laris.sh" "$f"; then write_command "$f"; fi
     done
-    ok "LARIS now lives in $to."
+    write_timer; ok "LARIS now lives in $to."
     say "The old folder $from is not used any more. It still holds your settings and older backups: delete it once you have seen that all is well."
   else
     warn "LARIS did not start in $to, so it goes back to $from."
@@ -338,6 +338,7 @@ cmd_status() {
   say "${B}LARIS Enterprise $(version)${N}  at  $(public_url)"
   dc ps --format 'table {{.Service}}\t{{.Status}}' || true
   if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; else warn "The app does not answer on /ready: $ME doctor"; fi
+  tell_newer
 }
 
 cmd_doctor() {
@@ -582,12 +583,13 @@ copy_code() {  # copy_code from to: the program only. Moved away first, so files
 
 put_version() {  # put_version folder: the unpacked, trusted release takes the place of the version that runs
   local old new dump; old="$(version)"; new="$(cat "$1/VERSION")"
+  if command -v flock >/dev/null; then exec 9> "$ROOT/.lock"; flock -n 9 || die "Another command is updating LARIS at this moment. Wait until it is done."; fi
   say "Updating $old to $new. The data is backed up first and the old version is kept for rollback."
   dump="$(fresh_dump)"; ok "Backed up to $dump"
   keep_previous "$old" "$dump"
   copy_code "$1" "$ROOT"
   if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
-    ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
+    write_timer; ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
   else
     warn "The new version did not start. Going back to $old automatically."
     rollback_code; wait_ready 240 && ok "Back on $old. Your data was not changed." || warn "Still not ready: $ME doctor"
@@ -595,14 +597,65 @@ put_version() {  # put_version folder: the unpacked, trusted release takes the p
   fi
 }
 
+SITE=https://larisniaga.com UNIT=/etc/systemd/system/laris-update
+write_timer() {  # looks for a new version once a day; an offline installation never contacts anybody by itself
+  { has_systemd && [ "$(id -u)" = 0 ]; } || return 0
+  if [ -z "$(env_get LARIS_CLOUD_URL)" ]; then no_timer; return; fi
+  printf '[Unit]\nDescription=LARIS Enterprise: look for a new version\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nEnvironment=HOME=/root LARIS_YES=1\nExecStart=/bin/bash "%s/enterprise/laris.sh" update --night\n' "$ROOT" > "$UNIT.service"
+  printf '[Unit]\nDescription=LARIS Enterprise: look for a new version once a day\n\n[Timer]\nOnCalendar=*-*-* 02:00\nRandomizedDelaySec=2h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
+  systemctl daemon-reload && systemctl enable --now laris-update.timer >/dev/null 2>&1 || warn "The daily look for a new version could not be switched on."
+}
+no_timer() { if [ -f "$UNIT.timer" ] && [ "$(id -u)" = 0 ]; then systemctl disable --now laris-update.timer >/dev/null 2>&1 || true; rm -f "$UNIT.timer" "$UNIT.service"; systemctl daemon-reload || true; fi; }
+newer_noted() { local v; v="$(cut -d' ' -f1 "$ROOT/.update" 2>/dev/null)" || true; if [ -n "$v" ] && [ "$v" != "$(version)" ] && [ "$(newer "$(version)" "$v")" = "$v" ]; then echo "$v"; fi; }  # a newer version the last look found
+tell_newer() { local v; v="$(newer_noted)"; if [ -n "$v" ]; then warn "Version $v is out. Get it with: $ME update"; fi; }
+
+update_online() {  # update_online check|ask|night
+  local base f got file; local -a o
+  base="$(env_get LARIS_CLOUD_URL)"
+  if [ "$1" = night ] && [ -z "$base" ]; then return 0; fi
+  base="${base:-$SITE}"
+  f="$(dc run --rm --no-deps -T app python scripts/release.py newest "$base" -linux.run 2>/dev/null)" || die "No newer version could be looked up at $base. Is this computer online?"
+  mapfile -t o <<<"$(tr -d '\r' <<<"$f")"  # version, name, size, SHA-256, signature
+  printf '%s %s\n' "${o[0]}" "$(date +%F)" > "$ROOT/.update"
+  if [ -z "$(newer_noted)" ]; then say "You run $(version), the newest version."; return 0; fi
+  say "Version ${o[0]} is out ($((o[2] / 1000000)) MB). You run $(version)."
+  case "$1" in
+    check) return 0 ;;
+    night) if [ "$(env_get AUTO_UPDATE)" != 1 ] || [ "$(cat "$ROOT/.update-tried" 2>/dev/null)" = "${o[0]}" ]; then return 0; fi
+      case "$(date +%H)" in 02 | 03 | 04) ;; *) return 0 ;; esac  # a look made up for in the daytime installs nothing
+      echo "${o[0]}" > "$ROOT/.update-tried" ;;  # a version that failed is not tried again by itself
+  esac
+  [ -n "${o[4]:-}" ] || die "It is not signed for updates over the internet yet. Get the file from $base/download/enterprise and run it."
+  confirm "Download and install it? Your data is backed up first." || die "Cancelled, nothing changed."
+  mkdir -p updates; file="updates/${o[1]}"
+  for f in updates/*; do case "$f" in "$file" | "$file.part") ;; *) rm -f "$f" ;; esac; done
+  if [ ! -f "$file" ]; then
+    [ "$(stat -c %s "$file.part" 2>/dev/null)" = "${o[2]}" ] || curl -fL --progress-bar --retry 3 -C - --max-filesize "${o[2]}" -o "$file.part" "$base/download/enterprise/${o[1]}" || die "The download stopped before the end. Run this again: it goes on from there."
+    got="$(sha256sum "$file.part" | cut -d' ' -f1)"
+    if [ "$got" != "${o[3]}" ]; then rm -f "$file.part"; die "The download was damaged, so it was not used. Try again."; fi
+    mv "$file.part" "$file"
+  fi
+  printf '%s\n' "${o[4]}" > "$file.sig"
+  cmd_update "$file"
+}
+
 cmd_update() {
   need_installed
-  local tar="" sig="" force=0
+  local tar="" sig="" force=0 how=ask
   while [ $# -gt 0 ]; do case "$1" in
     --sig) sig="$2"; shift 2 ;; --force) force=1; shift ;; --yes) YES=1; shift ;;
+    --check) how=check; shift ;; --night) how=night; shift ;;
+    --auto)
+      case "${2:-}" in
+        on) [ -f "$UNIT.timer" ] || write_timer; [ -f "$UNIT.timer" ] || die "This works on a server with systemd that is not set up as offline. Run it with sudo."
+          env_set AUTO_UPDATE 1; ok "New versions are installed by themselves at night, between 2 and 5. Your data is backed up first, and LARIS goes back if a version does not start." ;;
+        off) env_unset AUTO_UPDATE; ok "New versions are installed only when you say so." ;;
+        *) die "usage: update --auto on | off" ;;
+      esac; return ;;
     *) tar="$1"; shift ;;
   esac; done
-  [ -f "$tar" ] || die "usage: update <the setup file or laris-X.Y.Z.tar.gz> [--sig <file>]   (the .sig file next to it is found by itself)"
+  if [ -z "$tar" ]; then update_online "$how"; return; fi
+  [ -f "$tar" ] || die "There is no file $tar. Without a file, laris update gets the newest version itself."
   tar="$(cd "$(dirname "$tar")" && pwd)/$(basename "$tar")"
   [ -n "$sig" ] || sig="$tar.sig"
   [ -f "$sig" ] || die "The signature file $sig is missing. A release without its signature is never installed."
@@ -704,6 +757,7 @@ cmd_uninstall() {
     if [ -d site ]; then cp -r site "$final/"; fi
     ok "Final backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
   fi
+  no_timer
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
   if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: $ME start"; return 0; fi
@@ -755,7 +809,11 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
       case "$a" in Warn*) printf '%s\n' --level WARNING,ERROR ;; Only*) printf '%s\n' --level ERROR ;; esac ;;
     restore) mapfile -t all < <(ls -t backups/*.sql.gz 2>/dev/null | head -9); [ "${#all[@]}" -gt 0 ] || { warn "There is no backup in $ROOT/backups yet."; return 1; }
       pick "Which backup?" "${all[@]}" || return 1 ;;
-    update) read -r -e -p "The file you downloaded, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
+    update) a="$(pick "Update LARIS" "Look for a newer version and install it" "Use a file I downloaded" "Install new versions by themselves, at night" "Install only when I say so")" || return 1
+      case "$a" in
+        Look*) ;; *night) printf -- '--auto\non\n' ;; *so) printf -- '--auto\noff\n' ;;
+        *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
+      esac ;;
     domain) read -r -p "Web address, for example laris.yourcompany.com, or none for this computer only (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#none/--none}" ;;
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
@@ -774,6 +832,7 @@ cmd_menu() {
     clear 2>/dev/null || true
     say "${B}LARIS Enterprise $(version)${N}"
     if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:5000/ready 2>/dev/null; then ok "Running at $(public_url)"; else warn "LARIS does not answer. Start with the health check."; fi
+    tell_newer
     i=0
     for row in "${MENU[@]}"; do i=$((i + 1)); IFS='|' read -r group text cmd <<<"$row"; printf '%s%-10s%s %2d  %s\n' "$B" "$group" "$N" "$i" "$text"; done
     a=""; read -r -p "Number (empty to leave): " a </dev/tty || true
@@ -814,7 +873,8 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    restore FILE  replace all data with a backup (the data of now is saved first)
    offsite       send an encrypted copy of every backup to storage you own
  Versions
-   update FILE   install a newer signed version; backs up first, undoes itself if it does not start
+   update        get the newest version over the internet and install it: checks our signature, backs up first, undoes itself if it does not start
+                 --check only looks; --auto on installs new versions at night, --auto off does not (that is how it starts); update FILE takes a file you have
    security      refresh the system parts under LARIS; do it about once a month
    rollback      roll back to the version from before the last update; --with-data puts the data back too
  Mend or remove

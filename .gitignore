@@ -37,3 +37,7 @@ laris-diagnostics-*
 # LARIS Enterprise on Linux: marks left by setup and by a move
 .setup
 .moved
+.update
+.update-tried
+.lock
+updates/

@@ -366,7 +366,8 @@ def main():
     forgotten = lambda: subprocess.run(["reg", "query", r"HKCU\Software\LARIS Enterprise"], capture_output=True).returncode != 0  # noqa: E731  the last thing its uninstaller does
     must("Windows removes the program again", until(lambda: not (HOME / "versions").exists() and forgotten(), 180))
     must("the backups and the home page are left", list(HOME.glob("backups/*.sql.gz")) and (HOME / "site" / "index.html").exists())
-    subprocess.run([EXE, *QUIET, f"/DIR={HOME}"], timeout=600, check=True)
+    print("    left:", sorted(p.name for p in HOME.iterdir()))
+    subprocess.run([EXE, *QUIET, f"/DIR={HOME}", f"/LOG={FX / 'setup.log'}"], timeout=600, check=True)
     must("and LARIS can go into that folder again", (HOME / "versions" / "2026.0.4.ALPHA" / "unpacked").exists())
     subprocess.run([HOME / "unins000.exe", *QUIET], timeout=300)
     must("Windows removes the program once more", until(lambda: not (HOME / "versions").exists() and forgotten(), 180))

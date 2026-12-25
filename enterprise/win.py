@@ -1377,6 +1377,7 @@ def cmd_uninstall(a) -> None:
     put_on_path(False)
     stop()
     shutil.rmtree(DATA, ignore_errors=False) if DATA.exists() else None
+    shutil.rmtree(HOME / "caddy", ignore_errors=True)  # the private keys of the web address: a new installation asks for new ones
     for f in ENV, DONE, PREVIOUS:
         f.unlink(missing_ok=True)
     say("LARIS is removed. The daily backups in its folder" + (" and your home page" if (HOME / "site").exists() else "") + " are left; delete them when you no longer need them.")

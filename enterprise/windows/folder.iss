@@ -16,16 +16,16 @@ begin
 end;
 
 // Anything but what LARIS itself leaves behind when it is removed for good: the backups and the business's own home page
-function HasFiles(Folder: String): Boolean;
+function OtherFile(Folder: String): String;
 var
   F: TFindRec;
 begin
-  Result := False;
+  Result := '';
   if FindFirst(Folder + '\*', F) then
     try
       repeat
-        if Pos('|' + Lowercase(F.Name) + '|', '|.|..|backups|backup-config|site|downloads|') = 0 then Result := True;
-      until Result or not FindNext(F);
+        if Pos('|' + Lowercase(F.Name) + '|', '|.|..|backups|backup-config|site|downloads|caddy|unins000.exe|unins000.dat|unins000.msg|') = 0 then Result := F.Name;
+      until (Result <> '') or not FindNext(F);
     finally
       FindClose(F);
     end;
@@ -56,8 +56,8 @@ begin
     Result := 'This folder is copied to the internet all the time, which damages a database that is in use. Choose a folder outside OneDrive, Dropbox and the like. LARIS has its own backups.'
   else if Length(Folder) > 100 then
     Result := 'This folder name is too long for Windows. Choose a shorter one, like D:\LARIS Enterprise.'
-  else if HasFiles(Folder) then
-    Result := 'There are other files in this folder. Choose an empty or a new one: removing LARIS later must not touch anything else.'
+  else if OtherFile(Folder) <> '' then
+    Result := 'There are other files in this folder, for example ' + OtherFile(Folder) + '. Choose an empty or a new one: removing LARIS later must not touch anything else.'
   else begin
     New := not DirExists(Folder);
     if not (ForceDirectories(Folder) and SaveStringToFile(Folder + '\.try', 'x', False) and DeleteFile(Folder + '\.try')) then

@@ -9,7 +9,7 @@ export type Status = 'open' | 'waiting' | 'closed'
 export interface Ticket {
   id?: string; no: number; app: App; version: string | null; kind: Kind; title: string; reference: string | null; status: Status; created_at: string; updated_at: string
   email?: string | null; lang?: string; answers_by_email: boolean
-  messages: { id: number; author: 'sender' | 'team' | 'note'; body: string; created_at: string }[]
+  messages: { id: number; author: 'sender' | 'team' | 'note'; body: string; by_mail?: boolean; created_at: string }[]
   files: { id: string; name: string; picture: boolean; size: number; created_at: string }[]
 }
 export type Kind = 'problem' | 'question' | 'idea'
@@ -37,7 +37,7 @@ export function Thread({ x, id, who }: { x: Ticket; id: string; who: (a: 'sender
       <ol className="grid gap-4">
         {x.messages.map(m => (
           <li key={m.id} className={`tk-msg tk-${m.author}`}>
-            <p className="flex flex-wrap items-baseline gap-x-3 text-sm"><strong>{who(m.author)}</strong><time className="text-muted" dateTime={m.created_at}>{when(m.created_at)}</time></p>
+            <p className="flex flex-wrap items-baseline gap-x-3 text-sm"><strong>{who(m.author)}</strong>{m.by_mail && <span className="text-muted">{t({ en: 'by email', ms: 'melalui e-mel', zh: '通过电子邮件', ta: 'மின்னஞ்சல் மூலம்' })}</span>}<time className="text-muted" dateTime={m.created_at}>{when(m.created_at)}</time></p>
             <p className="mt-1.5 whitespace-pre-wrap text-base [overflow-wrap:anywhere]">{m.body}</p>
           </li>
         ))}

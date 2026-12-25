@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api } from './api'
 import { LANGS, t, useLang } from './i18n'
@@ -26,7 +26,13 @@ const S = {
   answer: { en: 'Answer', ms: 'Jawapan', zh: '答复', ta: 'பதில்' },
   asNote: { en: 'Private note: the sender never sees it', ms: 'Nota dalaman: penghantar tidak melihatnya', zh: '内部备注：发送人看不到', ta: 'உள் குறிப்பு: அனுப்பியவர் பார்க்க முடியாது' },
   andClose: { en: 'Close it with this answer', ms: 'Tutup bersama jawapan ini', zh: '答复后关闭', ta: 'இந்தப் பதிலுடன் மூடு' },
-  mail: { en: 'The sender gets an email that there is an answer.', ms: 'Penghantar menerima e-mel bahawa ada jawapan.', zh: '发送人会收到有新答复的邮件。', ta: 'பதில் உள்ளதென அனுப்பியவருக்கு மின்னஞ்சல் செல்லும்.' },
+  mail: { en: 'The sender gets this answer by email, in the language of their report.', ms: 'Penghantar menerima jawapan ini melalui e-mel, dalam bahasa laporan mereka.', zh: '发送人会收到包含此答复的邮件，邮件其余文字使用反馈的语言。', ta: 'அனுப்பியவர் இந்தப் பதிலை மின்னஞ்சலில், அவர்களின் அறிக்கையின் மொழியில் பெறுவார்.' },
+  find: { en: 'Find by number, title or email', ms: 'Cari nombor, tajuk atau e-mel', zh: '按编号、标题或邮箱查找', ta: 'எண், தலைப்பு அல்லது மின்னஞ்சல் மூலம் தேடு' },
+  ready: { en: 'Ready answers', ms: 'Jawapan sedia', zh: '常用答复', ta: 'தயார் பதில்கள்' },
+  readyP: { en: 'Press one to put it in the box, then change it for this person.', ms: 'Tekan satu untuk memasukkannya ke dalam kotak, kemudian ubah untuk orang ini.', zh: '点按一条放入文本框，再按此人的情况修改。', ta: 'ஒன்றை அழுத்தி பெட்டியில் இடவும், பின் இந்த நபருக்கு ஏற்ப மாற்றவும்.' },
+  readyNone: { en: 'None yet. Write an answer in the box, name it below and keep it.', ms: 'Belum ada. Tulis jawapan dalam kotak, namakan di bawah dan simpan.', zh: '暂无。在文本框写好答复，在下方命名并保存。', ta: 'இன்னும் இல்லை. பெட்டியில் பதிலை எழுதி, கீழே பெயரிட்டுச் சேமிக்கவும்.' },
+  readyName: { en: 'Name for the text in the box', ms: 'Nama untuk teks dalam kotak', zh: '为文本框内容命名', ta: 'பெட்டியில் உள்ள உரைக்குப் பெயர்' },
+  keep: { en: 'Keep it', ms: 'Simpan', zh: '保存', ta: 'சேமி' },
   noMail: { en: 'No email address: the sender sees the answer when they open their link.', ms: 'Tiada e-mel: penghantar melihat jawapan apabila membuka pautan.', zh: '没有邮箱：发送人打开链接时才能看到答复。', ta: 'மின்னஞ்சல் இல்லை: இணைப்பைத் திறக்கும்போது பதிலைப் பார்ப்பார்.' },
   send: { en: 'Send the answer', ms: 'Hantar jawapan', zh: '发送答复', ta: 'பதிலை அனுப்பு' }, save: { en: 'Save the note', ms: 'Simpan nota', zh: '保存备注', ta: 'குறிப்பைச் சேமி' },
   close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' }, reopen: { en: 'Open again', ms: 'Buka semula', zh: '重新打开', ta: 'மீண்டும் திற' },
@@ -75,26 +81,28 @@ function LostPhone() {
 }
 
 function List() {
-  const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0)
-  const s = useFetch<{ counts: Record<Status, number>; more: boolean; rows: Omit<Ticket, 'messages' | 'files'>[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}`)
+  const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0), [q, setQ] = useState(''), [find, setFind] = useState('')
+  useEffect(() => { const i = setTimeout(() => setFind(q.trim()), 300); return () => clearTimeout(i) }, [q])
+  const s = useFetch<{ counts: Record<Status, number>; more: boolean; rows: Omit<Ticket, 'messages' | 'files'>[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}${find && `&q=${encodeURIComponent(find)}`}`)
   if (hidden(s.err)) return <Nothing />
   return (
     <>
       <PageHeader title={t(S.title)} description={t(S.desc)} />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div role="group" aria-label={t(S.title)} className="flex flex-wrap gap-2">
-          {(['open', 'waiting', 'closed'] as const).map(k => <button key={k} type="button" aria-pressed={status === k} className={`btn min-h-11 ${status === k ? 'btn-primary' : ''}`} onClick={() => { setStatus(k); setBefore(0) }}>{t(S[k])} <span className="tabular-nums">{s.data?.counts[k] ?? ''}</span></button>)}
+          {(['open', 'waiting', 'closed'] as const).map(k => <button key={k} type="button" aria-pressed={status === k} className={`btn min-h-11 ${status === k ? 'btn-primary' : ''}`} onClick={() => { setStatus(k); setBefore(0) }}>{t(S[k])} <span className="ml-1.5 tabular-nums">{s.data?.counts[k] ?? ''}</span></button>)}
         </div>
         <label className="flex items-center gap-2 text-sm font-semibold">{t(S.about)}
           <select className="input min-h-11 font-normal" value={app} onChange={e => { setApp(e.target.value as App | ''); setBefore(0) }}><option value="">{t(S.all)}</option>{APPS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
       </div>
+      <label className="mb-4 grid max-w-md gap-1 text-sm font-semibold">{t(S.find)}<input type="search" className="input min-h-11 font-normal" maxLength={140} value={q} onChange={e => { setQ(e.target.value); setBefore(0) }} /></label>
       <Async s={s} rows={4} empty={!s.data?.rows.length} emptyText={t(S.none)}>
         <ul className="card grid p-0">
           {s.data?.rows.map(x => (
             <li key={x.no} className="border-t border-hairline first:border-t-0">
               <a href={`#/tickets/${x.no}`} className="block px-4 py-3 hover:bg-tint">
                 <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}</span>
-                <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}</span></a>
+                <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}{find && ` · ${t(S[x.status])}`}</span></a>
             </li>
           ))}
         </ul>
@@ -104,6 +112,23 @@ function List() {
       <LostPhone />
     </>
   )
+}
+
+type Ready = { id: number; name: string; body: string }
+function ReadyAnswers({ text, use }: { text: string; use: (s: string) => void }) {
+  const s = useFetch<{ rows: Ready[] }>('/admin/ticket-answers'), a = useAction(), toast = useToast(), [name, setName] = useState('')
+  const keep = () => void a.run(async () => { await api('PUT', '/admin/ticket-answers', { name, body: text }); toast(t(S.done)); setName(''); s.reload() })
+  return (
+    <details><summary className="min-h-11 cursor-pointer content-center font-semibold">{t(S.ready)}{!!s.data?.rows.length && <span className="tabular-nums"> ({s.data.rows.length})</span>}</summary>
+      <div className="grid gap-3 pb-2">
+        <p className="text-sm text-muted">{t(s.data?.rows.length ? S.readyP : S.readyNone)}</p>
+        {!!s.data?.rows.length && <ul className="grid gap-2">{s.data.rows.map(x => <li key={x.id} className="flex items-center gap-2">
+          <button type="button" className="btn min-h-11 min-w-0 flex-1 justify-start text-left" onClick={() => use(x.body)}><span className="truncate">{x.name}</span></button>
+          <button type="button" className="btn min-h-11" disabled={a.busy} aria-label={`${t(S.del)}: ${x.name}`} onClick={() => void a.run(async () => { await api('DELETE', `/admin/ticket-answers/${x.id}`); s.reload() })}>{t(S.del)}</button></li>)}</ul>}
+        <div className="flex flex-wrap items-end gap-2"><label className="grid min-w-0 flex-1 gap-1 text-sm font-semibold">{t(S.readyName)}<input className="input min-h-11 font-normal" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
+          <button type="button" className="btn min-h-11" disabled={a.busy || !name.trim() || !text.trim()} onClick={keep}>{t(S.keep)}</button></div>
+        <ActionError err={a.err} onRetry={keep} label={t(S.retry)} />
+      </div></details>)
 }
 
 function One({ no }: { no: string }) {
@@ -121,6 +146,7 @@ function One({ no }: { no: string }) {
         {x && <div className="card max-w-3xl p-5">
           <Thread x={x} id={x.id!} who={k => t(k === 'team' ? S.team : k === 'note' ? S.note : S.sender)} />
           <form className="tk-form mt-8 grid gap-3 border-t border-hairline pt-5" onSubmit={(e: FormEvent) => { e.preventDefault(); send() }}>
+            {!note && <ReadyAnswers text={text} use={b => setText(v => (v.trim() ? v.trimEnd() + '\n\n' : '') + b)} />}
             <label htmlFor="d-text" className="font-semibold">{t(note ? S.note : S.answer)}</label>
             <textarea id="d-text" className="input w-full py-2" rows={5} required maxLength={5000} value={text} onChange={e => setText(e.target.value)} />
             <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={note} onChange={e => setNote(e.target.checked)} />{t(S.asNote)}</label>

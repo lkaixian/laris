@@ -64,6 +64,7 @@ def purge_stale(c) -> int:
     n += c.execute("update opportunity_posts set status='expired', ended_at=now(), contact_email=null where status='live' and needed_by < (now() at time zone 'Asia/Kuala_Lumpur')::date").rowcount
     n += c.execute("update opportunity_posts set contact_email=null where contact_email is not null and status in ('closed','filled','expired','removed')").rowcount
     n += c.execute("delete from tickets where status = 'closed' and updated_at < now() - interval '12 months'").rowcount
+    n += c.execute("delete from mail_in where seen_at < now() - interval '60 days'").rowcount
     n += c.execute("update tickets set status = 'closed' where status = 'waiting' and updated_at < now() - interval '60 days'").rowcount  # we answered, nobody wrote back
     n += c.execute("update payment_claims set slip = null, mime = null where slip is not null and status = 'refused' and decided_at < now() - interval '90 days'").rowcount  # not a record of any money
     n += c.execute("delete from ai_calls where at < now() - interval '90 days'").rowcount
@@ -390,9 +391,10 @@ def start():
     s = BackgroundScheduler()
     s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
     from . import statuspage  # local: statuspage imports this module
-    from . import download_notify, downloadpage
+    from . import download_notify, downloadpage, ticket_mail
     s.add_job(downloadpage.safe_sync, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(seconds=30))
     s.add_job(download_notify.safe_run, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(minutes=5))
+    s.add_job(ticket_mail.safe_collect, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=45))
     s.add_job(statuspage.sample, "interval", minutes=1, max_instances=1, next_run_time=started_at)
     s.start()
     return s

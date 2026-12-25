@@ -9,7 +9,12 @@ from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src import doc_mail, invite_mail, mailer  # noqa: E402
+from src import doc_mail, invite_mail, mailer, ticket_mail  # noqa: E402
+
+TICKET = {"no": 1042, "mail_key": "0a1b2c3d4e5f"}
+ANSWER = {"en": "Please update to the newest version.\nIf the list stays empty, send us a picture of the page.", "ms": "Sila kemas kini kepada versi terbaharu.",
+          "zh": "请更新到最新版本。", "ta": "புதிய பதிப்புக்குப் புதுப்பிக்கவும்."}
+os.environ.setdefault("MAILTRAP_INBOUND_ADDRESS", "desk@example.com"), os.environ.setdefault("MAILTRAP_INBOUND_ID", "1")
 
 WEB, DAY = "https://example.com", date(2026, 12, 31)
 
@@ -56,7 +61,8 @@ def samples() -> dict:
         "ship-ask": m.shipping_request_mail(WEB, "Johor", "Singapore"), "ship-review": m.shipping_review_mail(WEB),
         "board-verify": m.opp_verify_mail(WEB), "board-live": m.opp_manage_mail(WEB), "board-new": m.opp_alert_mail("Printing", "Johor", DAY, WEB),
         "mac-confirm": m.mac_confirm_mail(WEB), "mac-ready": m.mac_ready_mail(WEB),
-        "ticket-new": m.ticket_mail(1042, WEB, "new"), "ticket-answer": m.ticket_mail(1042, WEB, "answer"), "ticket-team": m.ticket_team_mail(1042, "web", "A new report", WEB),
+        **{f"ticket-new-{x}": ticket_mail.mail({**TICKET, "lang": x}, WEB) for x in ("en", "ta")},
+        **{f"ticket-answer-{x}": ticket_mail.mail({**TICKET, "lang": x}, WEB, ANSWER[x], x == "ms") for x in ANSWER}, "ticket-team": m.ticket_team_mail(1042, "web", "A new report", WEB),
     }
 
 

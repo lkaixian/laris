@@ -327,17 +327,6 @@ def mac_ready_mail(url: str) -> tuple[str, str, str]:
                  "You got this email because you confirmed this address on the LARIS download page.")
 
 
-def ticket_mail(no: int, url: str, why: str) -> tuple[str, str, str]:
-    """To the person who reported something: received ("new") or answered ("answer"). None of the words of the report are in it: the address is not proven."""
-    new = why == "new"
-    title = "We have your report" if new else "We answered your report"
-    return _mail(f"LARIS report {no}: " + ("we have it" if new else "there is an answer"), title, "Follow it, add to it or delete it from one link.",
-                 [("p", "Thank you for writing to us. Our answer will appear on the page below, and we will email you when it does." if new else "Our answer is on the page below. You can write back there."),
-                  ("button", "Open the report", url),
-                  ("note", "This link is private: anyone who has it can read the report. We never ask for a password or a code. If this was not you, open the link and delete the report.")],
-                 f"You got this email because this address was entered in LARIS report {no}.")
-
-
 def two_step_reset_mail(url: str, ready: str, hours: int, days: int) -> tuple[str, str, str]:
     return _mail("Two-step sign-in on your LARIS account will be switched off", "Two-step sign-in will be switched off", f"Not you? Stop it now. Nothing changes before {ready}.",
                  [("p", "Hello,"), ("p", "Someone told the LARIS team that you lost your phone and your recovery codes, and asked us to switch two-step sign-in off for your account."),

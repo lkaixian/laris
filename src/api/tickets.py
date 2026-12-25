@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, db, download_notify, mailer, pipeline, two_step_reset
+from .. import auth, db, download_notify, mailer, pipeline, ticket_mail, two_step_reset
 from ..errors import ApiError
 from .app_auth import Proof, prove
 from .deps import Depends, JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
@@ -85,7 +85,7 @@ class Status(BaseModel, extra="forbid"):
 
 
 def _view(c, t: dict, team: bool = False) -> dict:
-    m = c.execute("select id, author, body, created_at from ticket_messages where ticket_id=%s and (%s or author <> 'note') order by id", (t["id"], team)).fetchall()
+    m = c.execute("select id, author, body, by_mail, created_at from ticket_messages where ticket_id=%s and (%s or author <> 'note') order by id", (t["id"], team)).fetchall()
     f = c.execute("select id, name, picture, length(data) size, created_at from ticket_files where ticket_id=%s order by created_at, id", (t["id"],)).fetchall()
     keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("id", "email", "lang") if team else ())
     return {**{k: t[k] for k in keys}, "answers_by_email": bool(t["email"]), "messages": m, "files": f}
@@ -98,10 +98,10 @@ def _get(c, tid, lock=False) -> dict:
     return t
 
 
-def _say(c, t: dict, author: str, text: str, status: str | None):
+def _say(c, t: dict, author: str, text: str, status: str | None, by_mail: bool = False):
     if c.execute("select count(*) n from ticket_messages where ticket_id=%s", (t["id"],)).fetchone()["n"] >= MAX_MESSAGES:
         raise ApiError(409, "too_many", "This report is full. Send a new one.")
-    c.execute("insert into ticket_messages(ticket_id, author, body) values (%s,%s,%s)", (t["id"], author, text))
+    c.execute("insert into ticket_messages(ticket_id, author, body, by_mail) values (%s,%s,%s,%s)", (t["id"], author, text, by_mail))
     c.execute("update tickets set status=coalesce(%s, status), updated_at=now() where id=%s", (status, t["id"]))
 
 
@@ -123,11 +123,11 @@ def create(body: New, request: Request, tasks: BackgroundTasks):
     if body.email and not email:
         raise ApiError(422, "bad_email", "That does not look like an email address. Check it, or leave it empty.")
     with _tx() as c:
-        t = c.execute("insert into tickets(app, version, kind, title, email, reference, lang) values (%s,%s,%s,%s,%s,%s,%s) returning id, no",
+        t = c.execute("insert into tickets(app, version, kind, title, email, reference, lang) values (%s,%s,%s,%s,%s,%s,%s) returning id, no, lang, mail_key",
                       (body.app, body.version or None, body.kind, body.title, email, body.reference or None, body.lang)).fetchone()
         c.execute("insert into ticket_messages(ticket_id, author, body) values (%s,'sender',%s)", (t["id"], body.text))
     if email and mailer.enabled() and hit(f"ticket-to:{email}", 4, 86400):  # nothing typed is echoed: the address is not proven
-        tasks.add_task(request.app.state.svc.mail, email, *mailer.ticket_mail(t["no"], _link(t["id"]), "new"), category="ticket")
+        tasks.add_task(request.app.state.svc.mail, email, *ticket_mail.mail(t, _link(t["id"])), category="ticket", reply_to=ticket_mail.address())
     _tell_team(tasks, request, t["no"], body.app, "A new report")
     return JR({"id": t["id"], "no": t["no"]}, status_code=201)
 
@@ -222,13 +222,18 @@ def _by_no(c, no: int, lock=False) -> dict:
 
 
 @r.get("/admin/tickets")
-def admin_list(status: Literal["open", "waiting", "closed"] = "open", app: App | None = None, before: int | None = Query(None, ge=1), ctx: Ctx = Depends(read_ctx)):
+def admin_list(status: Literal["open", "waiting", "closed"] = "open", app: App | None = None, before: int | None = Query(None, ge=1),
+               q: str | None = Query(None, max_length=140), ctx: Ctx = Depends(read_ctx)):
+    """q looks in the number, the title and the email address, in every status."""
     _admin(ctx)
+    q = (q or "").replace("\x00", "").strip()
+    like = "%" + re.sub(r"([%_\\])", r"\\\1", q) + "%"
     with _all_tenants(ctx):
         n = {x["status"]: x["n"] for x in ctx.conn.execute("select status, count(*) n from tickets group by status").fetchall()}
         rows = ctx.conn.execute("""select no, app, version, kind, title, lang, status, email is not null answers_by_email, created_at, updated_at from tickets
-                                   where status=%s and (%s::text is null or app=%s) and (%s::bigint is null or no < %s) order by no desc limit 50""",
-                                (status, app, app, before, before)).fetchall()
+                                   where (status=%s or %s <> '') and (%s::text is null or app=%s) and (%s::bigint is null or no < %s)
+                                     and (%s = '' or no::text = %s or title ilike %s or email ilike %s) order by no desc limit 50""",
+                                (status, q, app, app, before, before, q, q, like, like)).fetchall()
     return reply(ctx, {"counts": {k: n.get(k, 0) for k in ("open", "waiting", "closed")}, "rows": rows, "more": len(rows) == 50})
 
 
@@ -247,7 +252,7 @@ def admin_reply(no: int, body: Answer, request: Request, tasks: BackgroundTasks,
         _say(ctx.conn, t, "note" if body.note else "team", body.text, None if body.note else "closed" if body.close else "waiting")
         out = _view(ctx.conn, _by_no(ctx.conn, no), team=True)
     if not body.note and t["email"] and mailer.enabled():
-        tasks.add_task(request.app.state.svc.mail, t["email"], *mailer.ticket_mail(no, _link(t["id"]), "answer"), category="ticket")
+        tasks.add_task(request.app.state.svc.mail, t["email"], *ticket_mail.mail(t, _link(t["id"]), body.text, body.close), category="ticket", reply_to=ticket_mail.address())
     return reply(ctx, out, 201)
 
 
@@ -268,6 +273,44 @@ def admin_delete(no: int, ctx: Ctx = Depends(write_ctx)):
         _by_no(ctx.conn, no)
         ctx.conn.execute("delete from tickets where no=%s", (no,))
     return reply(ctx, {"deleted": True})
+
+
+# ---- answers the team uses often
+class Ready(BaseModel, extra="forbid"):
+    name: str = Field(min_length=1, max_length=80)
+    body: str = Field(min_length=1, max_length=5000)
+
+    @field_validator("name", "body", mode="before")
+    @classmethod
+    def tidy(cls, v):
+        return v.replace("\x00", "").strip() if isinstance(v, str) else v
+
+
+@r.get("/admin/ticket-answers")
+def answers(ctx: Ctx = Depends(read_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        return reply(ctx, {"rows": ctx.conn.execute("select id, name, body from ticket_answers order by lower(name)").fetchall()})
+
+
+@r.put("/admin/ticket-answers")
+def answer_save(body: Ready, ctx: Ctx = Depends(write_ctx)):
+    """Saving under a name that exists replaces it."""
+    _admin(ctx)
+    with _all_tenants(ctx):
+        if ctx.conn.execute("select count(*) n from ticket_answers where name <> %s", (body.name,)).fetchone()["n"] >= 100:
+            raise ApiError(409, "too_many", "100 ready answers at most. Delete one first.")
+        ctx.conn.execute("""insert into ticket_answers(name, body) values (%s,%s)
+                            on conflict (name) do update set body=excluded.body, updated_at=now()""", (body.name, body.body))
+    return answers(ctx)
+
+
+@r.delete("/admin/ticket-answers/{aid}")
+def answer_delete(aid: int, ctx: Ctx = Depends(write_ctx)):
+    _admin(ctx)
+    with _all_tenants(ctx):
+        ctx.conn.execute("delete from ticket_answers where id=%s", (aid,))
+    return answers(ctx)
 
 
 # ---- an owner who lost the phone and the recovery codes (src/two_step_reset.py)

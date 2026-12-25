@@ -4,7 +4,7 @@ import io
 import pytest
 from PIL import Image
 
-from src import logsetup, mailer, scheduler, db
+from src import logsetup, mailer, scheduler, db, ticket_mail
 from src.api import deps
 from support.fixtures import env, pg_url  # noqa: F401
 from test_license import fresh, on, verified_owner  # noqa: F401
@@ -38,7 +38,8 @@ def test_report_answer_and_write_back(env, on, admin, monkeypatch):
 
     e.c.post(f"{A}/{t['no']}/reply", json={"text": "ask Wei first", "note": True}, headers=admin)
     assert e.c.post(f"{A}/{t['no']}/reply", json={"text": "Please update to the new version."}, headers=admin).json()["status"] == "waiting"
-    assert "there is an answer" in e.svc.outbox[-1][1] and "Please update" not in e.svc.outbox[-1][2]
+    sub, body = e.svc.outbox[-1][1:3]
+    assert "We answered your report" in sub and "Please update to the new version." in body and "Secret words" not in sub + body and "are not read" in " ".join(body.split())
     seen = e.c.get(p).json()
     assert [m["author"] for m in seen["messages"]] == ["sender", "team"] and "Wei" not in str(seen)
     assert "Wei" in str(e.c.get(f"{A}/{t['no']}", headers=admin).json())
@@ -108,6 +109,58 @@ def test_old_reports_go(env, on, admin):
     with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
         scheduler.purge_stale(c)
     assert {str(r["id"]): r["status"] for r in e.sql("select id, status from tickets")} == {quiet_["id"]: "closed", fresh_["id"]: "open"}
+
+
+def test_answering_by_email(env, on, admin, monkeypatch):
+    e, sent = env, []
+    monkeypatch.setattr(mailer, "enabled", lambda: True)
+    monkeypatch.setattr(mailer, "send", lambda *a, **kw: sent.append((a, kw)) or True)
+    monkeypatch.setenv("MAILTRAP_INBOUND_ADDRESS", "desk@in.example")
+    monkeypatch.setenv("MAILTRAP_INBOUND_ID", "7")
+    t = send(e, email="ali@example.com", lang="ms")
+    e.c.post(f"{A}/{t['no']}/reply", json={"text": "Sila kemas kini.\nKemudian cuba lagi.", "close": True}, headers=admin)
+    to, subject, text = e.svc.outbox[-1][:3]
+    assert e.svc.mailed[-1]["reply_to"] == "desk@in.example" and "menutup laporan" in subject and "Kemudian cuba lagi." in text
+    box = {
+        "3": {"subject": "Re: " + subject, "from": "Ali <ali@example.com>", "text_body": f"Masih sama.\n\nPada Jum, 25 Dis 2026, LARIS\n<desk@in.example> menulis:\n\n> {ticket_mail.CUT} x\n> {t['id']}", "attachments": [{"filename": "a.png"}]},
+        "2": {"subject": "Automatic reply: " + subject, "from": "Ali <ali@example.com>", "text_body": "I am away"},
+        "1": {"subject": "Harga?", "from": "New Person <New@Example.com>", "html_body": "<style>p{}</style><p>Berapa &amp; bila?</p><p>Terima kasih</p>"},
+        "0": {"subject": f"Re: x [{t['no']}-000000000000]", "from": "bad@example.com", "text_body": "guessing the key"},
+    }
+    asked = []
+    monkeypatch.setattr(ticket_mail, "_get", lambda path, **kw: asked.append(path) or (box[path[1:]] if path else {"data": [{"id": i} for i in box], "last_id": None}))
+    assert ticket_mail.collect() == 3 and ticket_mail.collect() == 0  # nothing is taken twice
+    d = e.c.get(f"{A}/{t['no']}", headers=admin).json()
+    assert d["status"] == "open" and [(m["author"], m["body"], m["by_mail"]) for m in d["messages"]][2] == ("sender", "Masih sama.", True)
+    assert d["messages"][3]["author"] == "note" and "guessing" not in str(d) and "away" not in str(d)
+    rows = e.c.get(f"{A}?q=new@example", headers=admin).json()["rows"]
+    n = e.c.get(f"{A}/{rows[0]['no']}", headers=admin).json()
+    assert len(rows) == 1 and n["title"] == "Harga?" and n["email"] == "new@example.com" and n["messages"][0]["body"] == "Berapa & bila?\nTerima kasih"
+    assert [a[0] for a, _ in sent] == [ticket_mail.os.environ["LICENSE_ISSUER_EMAIL"].lower()] * 3 and "Masih" not in str(sent)  # the team hears of it, without the words
+    assert e.c.get(f"{A}?q=%25", headers=admin).json()["rows"] == []
+
+
+def test_only_the_new_words_of_a_reply_are_kept(monkeypatch):
+    monkeypatch.setenv("MAILTRAP_INBOUND_ADDRESS", "desk@in.example")
+    monkeypatch.setenv("MAILTRAP_INBOUND_ID", "7")
+    for lang in ticket_mail.W:
+        subject, text, html = ticket_mail.mail({"no": 1001, "mail_key": "abcdef012345", "lang": lang}, "https://x.example/#/ticket/1", "Please update.", True)
+        assert ticket_mail.KEY.search(subject).groups() == ("1001", "abcdef012345")
+        said, wrote = "It works.\n\nThank you", "On Fri, 25 Dec 2026, LARIS <desk@in.example> wrote:"
+        for m in ({"text_body": f"{said}\n\n{wrote}\n\n" + "\n".join("> " + x for x in text.splitlines())}, {"text_body": f"{said}\n\n{wrote}\n{text}"},
+                  {"text_body": f"{said}\n\nFrom: LARIS\nSent: Friday\nTo: Ali\nSubject: {subject}\n\n{text}"},
+                  {"html_body": f"<div>It works.<br><br>Thank you</div><br><div>{wrote.replace('<', '&lt;').replace('>', '&gt;')}<br></div><blockquote>{html}</blockquote>"}):
+            assert ticket_mail.words(m) == said, (lang, m)
+    assert ticket_mail.words({"text_body": "Steps in 2026:\n1. open\n\nit says:"}) == "Steps in 2026:\n1. open\n\nit says:"
+
+
+def test_ready_answers(env, on, admin):
+    e, p = env, "/api/admin/ticket-answers"
+    assert e.c.get(p, headers=e.O).status_code == 404 and e.c.put(p, json={"name": "a", "body": "b"}, headers=e.O).status_code == 404
+    e.c.put(p, json={"name": "Update", "body": "Old"}, headers=admin)
+    rows = e.c.put(p, json={"name": "Update", "body": "Please update."}, headers=admin).json()["rows"]
+    assert [(x["name"], x["body"]) for x in rows] == [("Update", "Please update.")]
+    assert e.c.delete(f"{p}/{rows[0]['id']}", headers=admin).json()["rows"] == []
 
 
 def test_the_link_stays_out_of_the_log():

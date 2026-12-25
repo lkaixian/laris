@@ -58,6 +58,13 @@ def line(kind: str, m: dict, lang: str, url: str | None = None, sign: bool = Fal
     return f"{org}: {say(kind)}. {say(k)}" + (f"\n{url}" if url else "")
 
 
+def quote_line(m: dict, lang: str, url: str | None = None) -> str:
+    """The same for a quotation: its number, the total, and the page to accept it on."""
+    q = mailer.Q.get(lang) or mailer.Q["en"]
+    return (q["subject"].format(no=m["doc_no"], org=" ".join(m["issuer"]["name"].split())) + (f"\n{q['total']}: {_money(m, m['total'])}" if m.get("total") is not None else "")
+            + (f"\n{q['go']}: {url}" if url else ""))
+
+
 def mail(kind: str, m: dict, lang: str, url: str | None = None, sign: bool = False, logo: dict | None = None, white_label: bool = False) -> tuple[str, str, str]:
     """(subject, text, html) of a paper sent by email. sign: the delivery page to confirm on, with no PDF attached."""
     w, org, say, k = _say(kind, m, lang, sign)

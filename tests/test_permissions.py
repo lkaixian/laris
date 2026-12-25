@@ -70,7 +70,7 @@ REQ = {
     ("DELETE", "/api/me/business/deletion"): {},  # owner only, src/api/closing.py
     ("POST", "/api/documents/{doc_id}/transition"): {"json": SEND},
     ("POST", "/api/documents/{doc_id}/send"): {"json": {"channel": "email"}},
-    ("POST", "/api/documents/{doc_id}/accept-link"): {},
+    ("POST", "/api/documents/{doc_id}/accept-link"): {}, ("POST", "/api/documents/{doc_id}/whatsapp"): {},
     ("POST", "/api/documents/import-sent"): {"data": {"customer": "x"}},
     ("POST", "/api/documents/{doc_id}/lines/{line_id}"): {"json": {"qty": 1}},
     ("POST", "/api/settings"): {"json": {"brand_color": "#112233"}},

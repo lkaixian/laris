@@ -33,7 +33,7 @@ export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string
 export interface DocDetail {
   doc: DocSummary & { accept_link?: AcceptLink | null; options?: QuoteOption[] | null; fx_currency?: string | null; fx_rate?: string | null }
   lines: Line[]
-  provenance?: Provenance[]
+  job_id?: string | null; provenance?: Provenance[]
   messages: { direction: string; channel: string; body: string; at: string }[]
 }
 export interface Tracker { received: DocSummary[]; sent: DocSummary[] }

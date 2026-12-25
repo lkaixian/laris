@@ -489,3 +489,24 @@ def test_channel_enum_gains_email_once_and_reapplying_is_harmless(env, pg_url):
         env.sql("update tenants set quote_validity_days=0")
     with pytest.raises(psycopg.errors.CheckViolation):
         env.sql("update tenants set quote_prefix='lower'")
+
+
+def test_a_quote_goes_out_from_the_shops_own_whatsapp(env, monkeypatch):
+    e = env
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    q = seed_quote(e)
+    party = "(select party_id from documents where id=%s)"
+    e.sql("update enquiries set channel='web' where id=(select enquiry_id from documents where id=%s)", (q,))
+    e.sql(f"update parties set contact='012-345 6789' where id={party}", (q,))
+    p = e.c.get(f"/api/documents/{q}/preview", headers=e.O).json()
+    assert p["own_whatsapp"] is True and "012-345" not in json.dumps(p["channels"])
+    before = len(e.svc.sent) + len(e.svc.docs)
+    r = e.c.post(f"/api/documents/{q}/whatsapp", headers=e.O)
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert m["phone"] == "012-345 6789" and "SAMPLE-QT-0001" in m["text"] and "RM 2,400.00" in m["text"] and "cost" not in m["text"].lower()
+    assert e.c.get("/api/public/quote/" + m["text"].rsplit("/", 1)[1]).status_code == 200  # the link in the message works
+    assert len(e.svc.sent) + len(e.svc.docs) == before and e.sql("select status from documents where id=%s", (q,))[0]["status"] in ("sent", "read")
+    e.sql(f"update parties set contact='tg:5550242' where id={party}", (q,))
+    assert e.c.get(f"/api/documents/{q}/preview", headers=e.O).json()["own_whatsapp"] is False
+    assert e.c.post(f"/api/documents/{q}/whatsapp", headers=e.O).status_code == 422

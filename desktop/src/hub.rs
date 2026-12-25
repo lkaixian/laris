@@ -47,7 +47,7 @@ pub fn listed(id: &str) -> bool {
 pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'static str>, Option<Cmd>) {
     let (mut go, mut cmd) = (None, None);
     ui.heading(t(("Settings", "Tetapan")));
-    ui.add(egui::TextEdit::singleline(search).hint_text(t(("Search settings, for example: WhatsApp, password, tax", "Cari tetapan, contohnya: WhatsApp, kata laluan, cukai"))).desired_width(420.0));
+    ui.add(egui::TextEdit::singleline(search).align(egui::Align2::LEFT_CENTER).hint_text(t(("Search settings, for example: WhatsApp, password, tax", "Cari tetapan, contohnya: WhatsApp, kata laluan, cukai"))).desired_width(420.0));
     let q = search.trim().to_lowercase();
     let hit = |title: &str, about: &str| q.is_empty() || title.to_lowercase().contains(&q) || about.to_lowercase().contains(&q);
     egui::ScrollArea::vertical().id_salt("hub").auto_shrink(false).show(ui, |ui| {

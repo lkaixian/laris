@@ -177,7 +177,7 @@ impl Review {
                     let r = ui.label(RichText::new(t(("Supplier name", "Nama pembekal"))).font(style::bold(14.0)));
                     ui.scope(|ui| {
                         style::outlined(ui);
-                        ui.add(egui::TextEdit::singleline(supplier).char_limit(120).desired_width(320.0)).labelled_by(r.id);
+                        ui.add(egui::TextEdit::singleline(supplier).align(egui::Align2::LEFT_CENTER).char_limit(120).desired_width(320.0)).labelled_by(r.id);
                     });
                     ui.horizontal_wrapped(|ui| {
                         const NAMES: [i18n::L; 4] = [("Item column", "Lajur barang"), ("Price column", "Lajur harga"), ("Unit column", "Lajur unit"), ("Quantity column", "Lajur kuantiti")];

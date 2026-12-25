@@ -150,7 +150,7 @@ impl Editor {
             for (i, b) in shown.iter().cloned().chain(hidden).enumerate() {
                 let (mut on, name) = (i < shown.len(), word(&BLOCKS, &b));
                 ui.horizontal(|ui| {
-                    if ui.checkbox(&mut on, RichText::new(&name).font(style::bold(14.5))).changed() {
+                    if style::check(ui, &mut on, RichText::new(&name).font(style::bold(14.5))).changed() {
                         self.now["blocks"] = flip(&self.now["blocks"], &b, None);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -176,13 +176,13 @@ impl Editor {
                 let now = names(&self.now["columns"]);
                 for (c, name) in COLS {
                     let mut on = now.iter().any(|x| x == c);
-                    if ui.checkbox(&mut on, t(name)).changed() {
+                    if style::check(ui, &mut on, t(name)).changed() {
                         self.now["columns"] = flip(&self.now["columns"], c, Some(&COLS));
                     }
                 }
             });
             let mut prices = self.now["show_prices"] == true;
-            if ui.checkbox(&mut prices, t(("Show prices", "Papar harga"))).changed() {
+            if style::check(ui, &mut prices, t(("Show prices", "Papar harga"))).changed() {
                 self.now["show_prices"] = json!(prices);
             }
             style::section(ui, t(("Look", "Gaya")));

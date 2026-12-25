@@ -241,7 +241,7 @@ fn card(ui: &mut egui::Ui, id: u64, kind: Kind, text: &str) -> (bool, bool) {
     let r = egui::Frame::new()
         .fill(ui.visuals().window_fill)
         .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(14)
+        .corner_radius(crate::theme::r(14.0))
         .shadow(shadow)
         .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {

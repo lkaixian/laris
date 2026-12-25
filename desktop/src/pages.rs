@@ -152,7 +152,7 @@ pub fn features(ui: &mut egui::Ui, s: &Screen, v: &Value) -> Option<Click> {
             let missing = locked.contains(&k);
             let mut on = !off.contains(&k) && !missing;
             ui.horizontal(|ui| {
-                if ui.add_enabled(!missing, egui::Checkbox::new(&mut on, egui::RichText::new(name).font(style::bold(15.0)))).changed() {
+                if ui.add_enabled_ui(!missing, |ui| style::check(ui, &mut on, egui::RichText::new(name).font(style::bold(15.0)))).inner.changed() {
                     let mut now: Vec<&str> = off.iter().copied().filter(|x| *x != k).collect();
                     if !on {
                         now.push(k);

@@ -26,6 +26,77 @@ const TABS: [(Tab, (&str, &str)); 9] = [
     (Tab::About, ("About", "Perihal")),
 ];
 
+/// Colour, corners, spacing and movement. Every choice shows at once on the page itself. True when something was chosen.
+fn look_page(ui: &mut egui::Ui) -> bool {
+    let ctx = ui.ctx().clone();
+    let was = theme::look();
+    let mut l = was;
+    style::check(ui, &mut l.auto, t(("Light or dark as Windows is", "Cerah atau gelap mengikut Windows")));
+    section(ui, t(("Your colour", "Warna anda")));
+    if theme::current() == theme::Theme::Contrast {
+        ui.weak(t(("The high contrast theme keeps its own colours.", "Tema kontras tinggi kekal dengan warnanya sendiri.")));
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (name, c) in theme::COLOURS {
+            let on = l.colour == c;
+            let r = ui.add(egui::Button::selectable(on, format!("      {}", t(name))).frame_when_inactive(true));
+            ui.painter().circle_filled(r.rect.left_center() + egui::vec2(20.0, 0.0), 7.0, c.unwrap_or(egui::Color32::from_rgb(0x0b, 0x6b, 0x4a)));
+            if r.clicked() {
+                l.colour = c;
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        let label = ui.label(t(("Or your own, for example your shop's colour:", "Atau warna sendiri, contohnya warna kedai anda:")));
+        let id = egui::Id::unique("own-colour");
+        let mut typed = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| l.colour.map(theme::hex).unwrap_or_default());
+        ui.scope(|ui| {
+            style::outlined(ui);
+            let r = ui.add(egui::TextEdit::singleline(&mut typed).align(egui::Align2::LEFT_CENTER).hint_text("#1f5fbf").char_limit(7).margin(egui::Margin::symmetric(12, 8)).desired_width(90.0)).labelled_by(label.id);
+            if r.changed() {
+                l.colour = theme::from_hex(&typed).or(l.colour);
+                ui.data_mut(|d| d.insert_temp(id, typed.clone()));
+            } else if !r.has_focus() {
+                ui.data_mut(|d| d.remove_temp::<String>(id));
+            }
+        });
+        let c = l.colour.unwrap_or(egui::Color32::from_rgb(0x0b, 0x6b, 0x4a));
+        let mut rgb = [c.r(), c.g(), c.b()];
+        if ui.color_edit_button_srgb(&mut rgb).on_hover_text(t(("Pick a colour", "Pilih warna"))).changed() {
+            l.colour = Some(egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+        }
+    });
+    ui.weak(t(("A colour that would be hard to read is made darker or lighter.", "Warna yang sukar dibaca akan digelapkan atau dicerahkan.")));
+    section(ui, t(("Corners", "Bucu")));
+    ui.horizontal(|ui| {
+        for (i, (name, _)) in theme::CORNERS.iter().enumerate() {
+            if ui.add(egui::Button::selectable(l.corners == i, t(*name)).frame_when_inactive(true)).clicked() {
+                l.corners = i;
+            }
+        }
+    });
+    section(ui, t(("Spacing", "Jarak")));
+    ui.horizontal(|ui| {
+        for (i, name) in theme::SPACING.iter().enumerate() {
+            if ui.add(egui::Button::selectable(l.spacing == i, t(*name)).frame_when_inactive(true)).clicked() {
+                l.spacing = i;
+            }
+        }
+    });
+    ui.weak(t(("Compact shows more rows. Roomy is easier to hit on a touch screen.", "Padat menunjukkan lebih banyak baris. Lapang lebih mudah ditekan pada skrin sentuh.")));
+    ui.add_space(6.0);
+    style::check(ui, &mut l.still, t(("No animations", "Tanpa animasi")));
+    ui.add_space(8.0);
+    if ui.add_enabled(l != theme::read_look(""), egui::Button::new(t(("Back to the LARIS look", "Kembali ke rupa LARIS")))).clicked() {
+        l = theme::read_look("");
+    }
+    if l == was {
+        return false;
+    }
+    theme::set_look(&ctx, l);
+    true
+}
+
 /// What the support person needs and nothing private: version, system, server address.
 pub fn diagnostics(server: &str) -> String {
     format!("LARIS desktop {VERSION}\nOS: {} {}\nServer: {server}\nTheme: {}\nLanguage: {}\n", std::env::consts::OS, std::env::consts::ARCH, theme::current().key(), i18n::code())
@@ -80,7 +151,7 @@ impl App {
                         });
                         ui.weak(t(("Tamil is on the web app only: this app's text engine cannot shape Tamil yet. Chinese covers most screens; a few texts stay in English.", "Tamil hanya ada di aplikasi web: enjin teks aplikasi ini belum boleh memaparkannya. Cina meliputi kebanyakan skrin; beberapa teks kekal dalam bahasa Inggeris.")));
                         section(ui, t(("Layout", "Susun atur")));
-                        if ui.checkbox(&mut self.sidebar, keys::tip(t(("Show the menu", "Tunjuk menu")), "menu")).changed() {
+                        if style::check(ui, &mut self.sidebar, keys::tip(t(("Show the menu", "Tunjuk menu")), "menu")).changed() {
                             save = true;
                         }
                         section(ui, t(("Lock the screen", "Kunci skrin")));
@@ -152,19 +223,21 @@ impl App {
                                 let frame = egui::Frame::new().fill(page).stroke(egui::Stroke::new(if on { 2.0 } else { 1.0 }, if on { accent } else { side })).corner_radius(6).inner_margin(egui::Margin::same(8));
                                 let r = frame
                                     .show(ui, |ui| {
-                                        ui.set_width(120.0);
-                                        ui.label(egui::RichText::new(t(opt.name())).color(text).strong());
-                                        ui.horizontal(|ui| {
-                                            for c in [side, accent, text] {
-                                                let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 12.0), egui::Sense::hover());
-                                                ui.painter().rect_filled(rect, 2.0, c);
-                                            }
+                                        ui.vertical(|ui| {
+                                            ui.set_width(120.0);
+                                            ui.label(egui::RichText::new(t(opt.name())).color(text).strong());
+                                            ui.horizontal(|ui| {
+                                                for c in [side, accent, text] {
+                                                    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 12.0), egui::Sense::hover());
+                                                    ui.painter().rect_filled(rect, 2.0, c);
+                                                }
+                                            });
                                         });
                                     })
                                     .response
                                     .interact(egui::Sense::click());
                                 if r.clicked() {
-                                    theme::set(&ctx, opt);
+                                    theme::choose(&ctx, opt);
                                     save = true;
                                 }
                             }
@@ -181,11 +254,7 @@ impl App {
                                 save = true;
                             }
                         });
-                        let mut compact = theme::compact();
-                        if ui.checkbox(&mut compact, t(("Compact spacing (more rows on screen)", "Jarak padat (lebih banyak baris)"))).changed() {
-                            theme::set_compact(&ctx, compact);
-                            save = true;
-                        }
+                        save |= look_page(ui);
                     }
                     Tab::Accounts => {
                         section(ui, t(("Signed in on this computer", "Log masuk pada komputer ini")));
@@ -288,7 +357,7 @@ impl App {
                                     let p = Prefs::parse("");
                                     i18n::set_code(p.lang);
                                     theme::set(&ctx, p.theme);
-                                    theme::set_compact(&ctx, false);
+                                    theme::set_look(&ctx, theme::read_look(""));
                                     theme::set_dev(false);
                                     ctx.set_zoom_factor(p.zoom);
                                     self.sidebar = true;
@@ -307,7 +376,7 @@ impl App {
 
                         section(ui, t(("Developer options", "Pilihan pembangun")));
                         let mut dev = theme::dev();
-                        if ui.checkbox(&mut dev, t(("Developer mode", "Mod pembangun"))).changed() {
+                        if style::check(ui, &mut dev, t(("Developer mode", "Mod pembangun"))).changed() {
                             theme::set_dev(dev);
                             save = true;
                         }
@@ -513,7 +582,7 @@ impl App {
                     hits.sort_by_key(|h| h.0);
                     ui.scope(|ui| {
                         style::outlined(ui);
-                        ui.add(egui::TextEdit::singleline(q).hint_text(t(("Type a page or button, for example: stock, new job", "Taip halaman atau butang, contohnya: stok, kerja baharu"))).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)).request_focus();
+                        ui.add(egui::TextEdit::singleline(q).align(egui::Align2::LEFT_CENTER).hint_text(t(("Type a page or button, for example: stock, new job", "Taip halaman atau butang, contohnya: stok, kerja baharu"))).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)).request_focus();
                     });
                     let mut picked = None;
                     for (_, (name, id)) in hits.iter().take(7) {

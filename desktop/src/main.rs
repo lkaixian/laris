@@ -134,7 +134,8 @@ struct Prefs {
     zoom: f32,
     sidebar: bool,
     dev: bool,
-    compact: bool,
+    /// Own colour, corners, spacing and the like, as theme::save_look writes them.
+    look: String,
     /// Changed keyboard shortcuts, as keys::save writes them.
     keys: String,
     /// Corner and limit of the pop-ups, as toast::save writes them.
@@ -159,7 +160,8 @@ impl Prefs {
             zoom: get("zoom=").and_then(|z| z.parse::<f32>().ok()).filter(|z| (0.5..=3.0).contains(z)).unwrap_or(1.0),
             sidebar: get("sidebar=") != Some("off"),
             dev: get("dev=") == Some("on"),
-            compact: get("compact=") == Some("on"),
+            // before 2026.3.4 there was only compact or not
+            look: get("look=").or_else(|| (get("compact=") == Some("on")).then_some("spacing:0")).unwrap_or("").to_string(),
             keys: get("keys=").unwrap_or("").to_string(),
             toasts: get("toasts=").unwrap_or("").to_string(),
             pins: get("pins=").unwrap_or("").to_string(),
@@ -170,13 +172,13 @@ impl Prefs {
     fn text(&self) -> String {
         let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
         format!(
-            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\ntoasts={}\npins={}\nlock={}\n",
+            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\nlook={}\nkeys={}\ntoasts={}\npins={}\nlock={}\n",
             self.lang,
             self.theme.key(),
             self.zoom,
             if self.sidebar { "on" } else { "off" },
             if self.dev { "on" } else { "off" },
-            if self.compact { "on" } else { "off" },
+            self.look,
             self.keys,
             self.toasts,
             self.pins,
@@ -191,7 +193,7 @@ fn load_prefs() -> Prefs {
 
 fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let p = Prefs { server: server.into(), lang: i18n::code(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save(), toasts: toast::save(), pins: pins::save(), lock: lock::save() };
+    let p = Prefs { server: server.into(), lang: i18n::code(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), look: theme::save_look(), keys: keys::save(), toasts: toast::save(), pins: pins::save(), lock: lock::save() };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(path, p.text());
@@ -955,7 +957,7 @@ impl Session {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(560.0);
                 let hint = if p.commands { t(("Type a command", "Taip arahan")) } else { t(("Open a screen, start something new or search your records", "Buka skrin, mula sesuatu atau cari rekod anda")) };
-                let r = ui.add(egui::TextEdit::singleline(&mut p.query).hint_text(hint).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut p.query).align(egui::Align2::LEFT_CENTER).hint_text(hint).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
                 r.request_focus();
                 for (n, i) in want.iter().enumerate() {
                     let (label, entry) = &all[*i];
@@ -1331,7 +1333,7 @@ impl Session {
                     let hint = t(("Filter this list", "Tapis senarai ini"));
                     ui.scope(|ui| {
                         style::outlined(ui);
-                        let r = ui.add(egui::TextEdit::singleline(&mut self.page.search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.page.search).align(egui::Align2::LEFT_CENTER).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
                         if std::mem::take(&mut self.focus_filter) {
                             r.request_focus();
                         }
@@ -1362,7 +1364,7 @@ impl Session {
                 for (f, v) in self.page.filters.iter().zip(&mut self.page.values) {
                     ui.label(i18n::label(f.key));
                     if f.options.is_empty() {
-                        let r = ui.add(egui::TextEdit::singleline(v).desired_width(120.0));
+                        let r = ui.add(egui::TextEdit::singleline(v).align(egui::Align2::LEFT_CENTER).desired_width(120.0));
                         reload |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     } else {
                         let shown = |o: &str| i18n::status(o).map_or_else(|| o.replace('_', " "), str::to_string);
@@ -1459,7 +1461,7 @@ impl Session {
                     let gone = all.iter().filter(|r| r["revoked"] == true).count();
                     let key = egui::Id::unique(("show-revoked", s.id));
                     let mut show_gone = ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(false));
-                    if gone > 0 && ui.checkbox(&mut show_gone, format!("{} ({gone})", t(("Show revoked", "Tunjuk yang dibatalkan")))).changed() {
+                    if gone > 0 && style::check(ui, &mut show_gone, format!("{} ({gone})", t(("Show revoked", "Tunjuk yang dibatalkan")))).changed() {
                         ui.data_mut(|d| d.insert_temp(key, show_gone));
                     }
                     hide_gone = !show_gone;
@@ -1731,7 +1733,7 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                 let inner = egui::Frame::new()
                     .fill(col.visuals().window_fill)
                     .stroke(col.visuals().widgets.noninteractive.bg_stroke)
-                    .corner_radius(12)
+                    .corner_radius(theme::r(12.0))
                     .inner_margin(egui::Margin::same(12))
                     .show(col, |ui| {
                         ui.set_width(ui.available_width());
@@ -1759,7 +1761,7 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                 let card = inner.response.interact(egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 card.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 if card.hovered() {
-                    col.painter().rect_stroke(card.rect, 12.0, egui::Stroke::new(1.5, hue), egui::StrokeKind::Inside);
+                    col.painter().rect_stroke(card.rect, theme::r(12.0), egui::Stroke::new(1.5, hue), egui::StrokeKind::Inside);
                 }
                 if card.clicked() {
                     picked = Some(i);
@@ -1915,7 +1917,7 @@ impl App {
         let prefs = load_prefs();
         i18n::set_code(prefs.lang);
         theme::set_dev(prefs.dev);
-        theme::set_compact_quiet(prefs.compact);
+        theme::set_look_quiet(theme::read_look(&prefs.look));
         keys::load(&prefs.keys);
         toast::load(&prefs.toasts);
         pins::load(&prefs.pins);
@@ -2082,7 +2084,7 @@ impl App {
     fn run(&mut self, ctx: &egui::Context, c: Cmd) {
         match c {
             Cmd::ToggleSidebar => self.sidebar = !self.sidebar,
-            Cmd::Theme(th) => theme::set(ctx, th),
+            Cmd::Theme(th) => theme::choose(ctx, th),
             Cmd::Zoom(0) => ctx.set_zoom_factor(1.0),
             Cmd::Zoom(d) => ctx.set_zoom_factor((ctx.zoom_factor() + 0.1 * f32::from(d)).clamp(0.6, 2.0)),
             Cmd::Language => i18n::choose(i18n::next_code()),
@@ -2253,7 +2255,7 @@ impl App {
                 let mut enter = false;
                 ui.add_enabled_ui(!busy, |ui| {
                     let id = ui.label(t(("Password", "Kata laluan"))).id;
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.unlock_pw).password(true).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.unlock_pw).align(egui::Align2::LEFT_CENTER).password(true).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
                     r.request_focus();
                     enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 });
@@ -2427,7 +2429,7 @@ impl App {
                     format!("{} {}", t(("Code we e-mailed to", "Kod yang kami e-melkan kepada")), g.email_to)
                 };
                 ui.label(label);
-                let r = ui.add(egui::TextEdit::singleline(&mut g.code).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut g.code).align(egui::Align2::LEFT_CENTER).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
                 go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) | ui.add_enabled(!g.code.trim().is_empty(), style::primary(t(("Continue", "Teruskan"))).min_size(egui::vec2(380.0, 46.0))).clicked();
             } else {
                 ui.spinner();
@@ -2519,7 +2521,7 @@ impl App {
                         let r = ui
                             .scope(|ui| {
                                 style::outlined(ui);
-                                ui.add(egui::TextEdit::singleline(value).password(secret).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY))
+                                ui.add(egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER).password(secret).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY))
                             })
                             .inner
                             .labelled_by(id);
@@ -2570,7 +2572,7 @@ impl App {
                 });
                 let mut keep = !l.forget_me;
                 ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    if ui.checkbox(&mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {
+                    if style::check(ui, &mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {
                         l.forget_me = !keep;
                     }
                 });
@@ -2636,6 +2638,7 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.update.poll(); // a failed check shows nothing
+        theme::follow(ui.ctx());
         let asked = |at: std::time::Instant| at.elapsed().as_secs() < 30;
         if ui.input(|i| i.viewport().close_requested()) && !self.close_asked.is_some_and(asked) && self.sessions.iter().any(|s| s.shop.unsaved()) {
             self.close_asked = Some(std::time::Instant::now());
@@ -2769,9 +2772,9 @@ mod tests {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://larisniaga.com".into(), lang: "zh", theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
+        let p = Prefs { server: "https://larisniaga.com".into(), lang: "zh", theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, look: "corners:2;spacing:0".into(), keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), lang: "en", theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), lang: "en", theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, look: String::new(), keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
     }
 
     #[test]
@@ -3075,7 +3078,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -3089,7 +3092,7 @@ mod tests {
                     add_system_fonts(&ctx);
                     let mut a = App::new(&ctx);
                     i18n::set_code(&std::env::var("LARIS_SHOT_LANG").unwrap_or_else(|_| "en".into()));
-                    theme::set_compact(&ctx, false);
+                    theme::set_look_quiet(theme::read_look(&std::env::var("LARIS_SHOT_LOOK").unwrap_or_default()));
                     theme::set(&ctx, theme::Theme::from_key(&std::env::var("LARIS_SHOT_THEME").unwrap_or_default()));
                     ctx.set_zoom_factor(1.0);
                     if name == "approval" {
@@ -3307,6 +3310,9 @@ mod tests {
                     if name == "keyboard-add" {
                         keys::set("go/shop", egui::KeyboardShortcut::new(egui::Modifiers::ALT, egui::Key::Num9)).unwrap();
                         a.key_find = Some("job".into());
+                    }
+                    if name == "appearance" {
+                        a.settings = Some(settings::Tab::Appearance);
                     }
                     if name == "device" || name.starts_with("keyboard") {
                         a.settings = Some(if name == "device" { settings::Tab::General } else { settings::Tab::Keyboard });

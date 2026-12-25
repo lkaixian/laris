@@ -506,7 +506,7 @@ impl Form {
             v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, v.text_color());
             if f.kind == "bool" {
                 let mut on = self.values[i] == "true";
-                if ui.checkbox(&mut on, name).changed() {
+                if style::check(ui, &mut on, name).changed() {
                     self.values[i] = on.to_string();
                 }
                 return;
@@ -535,7 +535,7 @@ impl Form {
             } else if f.kind == "date" {
                 Some(self.date(ui, i))
             } else {
-                Some(ui.add(egui::TextEdit::singleline(&mut self.values[i]).password(f.kind == "pw").margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)))
+                Some(ui.add(egui::TextEdit::singleline(&mut self.values[i]).align(egui::Align2::LEFT_CENTER).password(f.kind == "pw").margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)))
             };
             if let Some(r) = r {
                 if self.focus.as_deref() == Some(f.key) {
@@ -573,7 +573,7 @@ impl Form {
         egui::ScrollArea::vertical().id_salt(f.key).max_height(220.0).show(ui, |ui| {
             for (v, text) in &choices {
                 let mut on = chosen.contains(v);
-                if ui.checkbox(&mut on, text).changed() {
+                if style::check(ui, &mut on, text).changed() {
                     if on {
                         chosen.push(v.clone());
                     } else {
@@ -600,7 +600,7 @@ impl Form {
         let open = combo.show_ui(ui, |ui| {
             let mut find: String = ui.data_mut(|d| d.get_temp(key).unwrap_or_default());
             if long {
-                let r = ui.add(egui::TextEdit::singleline(&mut find).hint_text(t(("Type to find", "Taip untuk cari"))).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut find).align(egui::Align2::LEFT_CENTER).hint_text(t(("Type to find", "Taip untuk cari"))).desired_width(f32::INFINITY));
                 r.request_focus();
                 ui.data_mut(|d| d.insert_temp(key, find.clone()));
             }
@@ -658,7 +658,7 @@ impl Form {
         let r = ui
             .horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let r = ui.add(egui::TextEdit::singleline(value).hint_text("2026-12-31").margin(egui::Margin::symmetric(12, 8)).desired_width(ui.available_width() - 44.0));
+                let r = ui.add(egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER).hint_text("2026-12-31").margin(egui::Margin::symmetric(12, 8)).desired_width(ui.available_width() - 44.0));
                 let b = style::icon_button(ui, style::Icon::Calendar, t(("Pick a day", "Pilih hari")));
                 if b.clicked() {
                     let (y, m, _) = day(value).or_else(|| day(&today())).unwrap_or((2026, 1, 1));
@@ -778,7 +778,7 @@ fn grid(ui: &mut egui::Ui, names: &[&str], value: &mut String) {
                         })
                     });
                 }
-                let edit = egui::TextEdit::singleline(&mut row[c]).id(id).margin(egui::Margin::symmetric(10, 8));
+                let edit = egui::TextEdit::singleline(&mut row[c]).align(egui::Align2::LEFT_CENTER).id(id).margin(egui::Margin::symmetric(10, 8));
                 let at = ui.add_sized(egui::vec2(unit * wide(n), 36.0), edit);
                 at.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, format!("{} {}", label(n), r + 1)));
             }

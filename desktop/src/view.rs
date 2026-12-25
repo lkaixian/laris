@@ -526,7 +526,7 @@ pub fn facts(ui: &mut egui::Ui, v: &Value, first: &[&str], editable: &[&str], sk
             if known(k) {
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {said}", t(("Edit", "Edit")))));
                 if r.hovered() || r.has_focus() {
-                    ui.painter().rect_filled(rect.expand2(egui::vec2(6.0, 0.0)), 8.0, ui.visuals().faint_bg_color);
+                    ui.painter().rect_filled(rect.expand2(egui::vec2(6.0, 0.0)), crate::theme::r(8.0).min(8.0), ui.visuals().faint_bg_color);
                     ui.painter().text(rect.right_center(), egui::Align2::RIGHT_CENTER, t(("Edit", "Edit")), crate::style::bold(13.0), crate::style::accent());
                 }
             } else {
@@ -669,7 +669,7 @@ pub fn table(
                         (lay(ui, show(c, &row[c.as_str()]), font, color, room), avatar, pill, color)
                     })
                     .collect();
-                let height = cells.iter().map(|x| x.0.size().y + 24.0).fold(if actions.is_empty() { 52.0 } else { 60.0 }, f32::max);
+                let height = cells.iter().map(|x| x.0.size().y + 24.0).fold(if actions.is_empty() { 52.0 } else { 60.0 }, f32::max) + 2.0 * crate::theme::air();
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(total, height), egui::Sense::click());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, show(&cols[0], &row[cols[0].as_str()])));
                 if !ui.is_rect_visible(rect) {
@@ -677,9 +677,9 @@ pub fn table(
                 }
                 if selected.is_some_and(|s| same(s, row)) {
                     let accent = crate::theme::accent(crate::theme::current());
-                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(accent));
+                    ui.painter().rect_filled(rect, crate::theme::r(10.0).min(10.0), crate::style::tint(accent));
                 } else if r.hovered() {
-                    ui.painter().rect_filled(rect, 10.0, ui.visuals().faint_bg_color);
+                    ui.painter().rect_filled(rect, crate::theme::r(10.0).min(10.0), ui.visuals().faint_bg_color);
                 } else {
                     ui.painter().hline(rect.x_range(), rect.top(), ui.visuals().widgets.noninteractive.bg_stroke);
                 }
@@ -694,7 +694,7 @@ pub fn table(
                     let top = y - g.size().y / 2.0;
                     if pill {
                         let back = egui::Rect::from_min_size(egui::pos2(at, top - 4.0), g.size() + egui::vec2(18.0, 8.0));
-                        ui.painter().rect_filled(back, 11.0, crate::style::tint(color));
+                        ui.painter().rect_filled(back, crate::theme::r(11.0).min(11.0), crate::style::tint(color));
                         at += 9.0;
                     }
                     ui.painter().galley(egui::pos2(at, top), g, color);

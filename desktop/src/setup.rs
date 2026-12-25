@@ -513,11 +513,11 @@ impl Wizard {
         let installing = self.mode == Mode::Install;
         match self.page {
             Page::Choices => {
-                ui.checkbox(&mut self.desktop, t(("Put a shortcut on the desktop", "Letak pintasan pada desktop")));
+                style::check(ui, &mut self.desktop, t(("Put a shortcut on the desktop", "Letak pintasan pada desktop")));
                 ui.add_space(14.0);
             }
             Page::Check if !installing => {
-                ui.checkbox(&mut self.keep_prefs, t(("Keep my preferences (language, look, shortcuts)", "Simpan keutamaan (bahasa, rupa, pintasan)")));
+                style::check(ui, &mut self.keep_prefs, t(("Keep my preferences (language, look, shortcuts)", "Simpan keutamaan (bahasa, rupa, pintasan)")));
                 ui.add_space(14.0);
             }
             _ => {}

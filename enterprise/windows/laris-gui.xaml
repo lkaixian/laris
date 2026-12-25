@@ -289,6 +289,13 @@
             <Label Target="{Binding ElementName=SetDomain}" Content="_Address, without https://"/><TextBox x:Name="SetDomain"/>
             <TextBlock Style="{StaticResource Hint}" Text="Leave it empty to serve LARIS on this computer only. The address must point here, with ports 80 and 443 open."/>
             <Button x:Name="BtnDomain" Content="_Change address"/>
+            <TextBlock Style="{StaticResource H2}" Text="Reach it from anywhere"/>
+            <TextBlock Style="{StaticResource P}" x:Name="AnywhereText" Text="Get an address of ours that leads to this computer. No domain, no router settings. LARIS and its data stay here, and it works while this computer is on."/>
+            <StackPanel x:Name="AnywhereForm">
+              <Label Target="{Binding ElementName=InAnywhere}" Content="Name for the address, for e_xample kedai-ali"/><TextBox x:Name="InAnywhere" MaxLength="40"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Activate your licence key in LARIS first. People come in through Cloudflare, not through our servers. Everyone who knows the address sees your sign-in page, so use strong passwords."/>
+            </StackPanel>
+            <WrapPanel><Button x:Name="BtnAnywhere" Content="_Turn on"/><Button x:Name="BtnAnywhereOff" Content="Turn o_ff" Visibility="Collapsed"/></WrapPanel>
             <TextBlock Style="{StaticResource H2}" Text="AI features"/>
             <TextBlock Style="{StaticResource P}" Text="Through the LARIS cloud, AI counts against your plan's monthly numbers. Activate your licence key in LARIS first."/>
             <Button x:Name="BtnAiCloud" Content="Use the _LARIS cloud"/>

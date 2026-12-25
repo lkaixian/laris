@@ -132,7 +132,7 @@ function Get-Rank([string]$v) {  # 2026.0.0.ALPHA, then .BETA, then .RC, then 20
     [version]"$n.$s"
 }
 function Get-LarisVersion { $f = Join-Path $Root 'VERSION'; if (Test-Path $f) { (Get-Content $f -TotalCount 1).Trim() } else { 'unknown' } }
-function Get-PublicUrl { $d = Get-Setting 'DOMAIN'; if ($d) { "https://$d" } else { $Local } }
+function Get-PublicUrl { $d = Get-Setting 'DOMAIN'; if (-not $d) { $d = Get-Setting 'ANYWHERE' }; if ($d) { "https://$d" } else { $Local } }
 function Get-FreeGB { [math]::Round((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))).AvailableFreeSpace / 1GB, 1) }
 function New-Check([string]$level, [string]$name, [string]$message, [string]$fix = '', [string]$action = '') {
     [pscustomobject]@{ level = $level; name = $name; message = $message; fix = $fix; action = $action }
@@ -270,7 +270,7 @@ function Invoke-Status {
         $daemon = [bool](DockerText info --format '{{.OSType}}')
         [pscustomobject]@{
             version = Get-LarisVersion; installed = $in; finished = (Test-Path $DoneFile); docker = $daemon; url = $(if ($in) { Get-PublicUrl } else { '' })
-            services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready")); path = (Test-OnPath)
+            services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready")); path = (Test-OnPath); anywhere = "$(Get-Setting 'ANYWHERE')"
             running = ($in -and $daemon -and @(Get-Running).Count -gt 0); update = ''; previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
         } | ConvertTo-Json -Compress
         return
@@ -364,11 +364,40 @@ function Invoke-Config {
 function Invoke-Domain {
     Assert-Installed
     if (-not $A1) { Die 'usage: domain your.address.example   (or: domain none, to serve on this computer only)' }
+    if (Get-Setting 'ANYWHERE') { Die "People reach this server at $(Get-PublicUrl) now. Turn that off first: $Tool anywhere off" }
     Step 'Changing the web address'
     if ($A1 -eq 'none') { Set-Address ''; [void](DcQuiet --profile tls stop caddy) } else { Assert-Domain $A1; Set-Address $A1 }
     Invoke-Apply
     Ok "Now served at $(Get-PublicUrl)."
     if ($A1 -ne 'none') { Say 'HTTPS needs the address to point at this computer and ports 80 and 443 to be open (router and Windows Firewall).' }
+}
+function Invoke-Anywhere {  # an address of ours that leads here through a tunnel this computer opens itself
+    Assert-Installed
+    if (-not $A1) { Die 'usage: anywhere NAME   (people then open https://NAME.<our address>), or: anywhere off' }
+    if ($A1 -eq 'off') {
+        if (Get-Setting 'ANYWHERE') {
+            [void](DcQuiet --profile anywhere rm -sf anywhere)  # first: a tunnel that is in use cannot be removed
+            Remove-Setting 'ANYWHERE'; Remove-Setting 'TUNNEL_TOKEN'; Set-Address ''
+            Invoke-Apply
+        }
+        $got = @(Box app python scripts/anywhere.py back)
+        if ($got[-1] -ne 'ok') { Die "Nobody can come in from outside any more, but the address is still kept for you. To give it back, do this again later. ($("$($got[-1])" -replace '^ERROR: ', ''))" }
+        Ok "Off. LARIS is at $Local again, on this computer only."
+        return
+    }
+    if (Get-Setting 'DOMAIN') { Die "This server has its own address already, $(Get-PublicUrl). To use one of ours instead, first: $Tool domain none" }
+    if ($A1 -notmatch '^[A-Za-z0-9-]+$') { Die 'Use 3 to 40 small letters, digits and dashes for the address.' }
+    $got = @(Box app python scripts/anywhere.py take $A1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    if ($got.Count -lt 2 -or $got[-1] -like 'ERROR: *') { Die ("$(if ($got) { $got[-1] } else { 'nothing came back' })" -replace '^ERROR: ', '') }
+    Assert-Domain $got[-2]; Set-Address ''
+    Set-Setting 'ANYWHERE' $got[-2]; Set-Setting 'TUNNEL_TOKEN' $got[-1]; Set-Setting 'COMPOSE_PROFILES' 'anywhere'; Set-Setting 'APP_PUBLIC_URL' "https://$($got[-2])"
+    Invoke-Apply
+    Step "Trying https://$($got[-2])"
+    foreach ($i in 1..20) {
+        if (Test-Url "https://$($got[-2])/ready") { Ok "People can now open LARIS from anywhere at https://$($got[-2]). It works while this computer is on and online."; return }
+        Start-Sleep 3
+    }
+    Warn "The address is yours: https://$($got[-2]). It does not answer yet; a new address can need a few minutes. If it stays like this: $Tool logs anywhere"
 }
 function Invoke-Ai {
     Assert-Installed
@@ -662,7 +691,7 @@ function Show-Help {
     Say '   status        say whether LARIS is running, which version and at which address'
     Say '   overview      say everything about this server on one page: licence, version, disk, backups'
     Say '   doctor        check everything, name what is wrong and how to fix it; -Bundle makes two files for support'
-    Say '   logs [part]   follow the log of app, db, backup, caddy or all; -NoFollow shows the last lines only'
+    Say '   logs [part]   follow the log of app, db, backup, caddy, anywhere or all; -NoFollow shows the last lines only'
     Say ' Run'
     Say '   start         start LARIS'
     Say '   stop          stop LARIS until you start it again; your data stays'
@@ -670,6 +699,7 @@ function Show-Help {
     Say ' Change'
     Say '   config        show or change a setting: list, get NAME, set NAME value, unset NAME'
     Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
+    Say '   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it'
     Say '   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)'
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
     Say ' Data'
@@ -706,6 +736,7 @@ try {
         'restart' { Restart-Laris }
         'config' { Invoke-Config }
         'domain' { Invoke-Domain }
+        'anywhere' { Invoke-Anywhere }
         'ai' { Invoke-Ai }
         'offsite' { Invoke-Offsite }
         'reset-owner' { Reset-Owner }

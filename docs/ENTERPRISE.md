@@ -84,10 +84,11 @@ Then:
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
 | Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://laris.larmkx.com/#/report?app=enterprise |
-| Read the log | `logs [app\|db\|backup\|caddy]` |
+| Read the log | `logs [app\|db\|backup\|caddy\|anywhere]` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |
+| Let people reach it from anywhere, without a domain or router settings | `anywhere kedai-ali` (or `anywhere off`) |
 | Forgot the owner's password, or lost the phone and the recovery codes | `reset-owner` (it also switches two-step sign-in off for that person) |
 | Back up now / put a backup back | `backup`, `restore backups/<file>.sql.gz` |
 
@@ -118,6 +119,17 @@ It checks the signature against the key your server already trusts (a damaged, c
 - `--keep-data` leaves the database, backups and settings; `./enterprise/laris.sh start` brings LARIS back.
 - `--purge` also deletes the install folder.
 
+## Reach it from anywhere
+
+`anywhere kedai-ali` (in the window: Settings, Reach it from anywhere) gives this server an address of ours. LARIS and its data stay on your computer; only the way in is new.
+
+- You need: an activated licence key, the licence service switched on, and the computer on and online. No domain, no certificate, no open ports: the server opens the connection itself, with Cloudflare's program `cloudflared`.
+- People's traffic goes from their device through Cloudflare to your computer. It does not pass through our servers. Cloudflare handles the HTTPS, so it could technically see the traffic. If you do not want that, use your own address (`domain`).
+- If the internet is down, LARIS still works at `http://127.0.0.1:5000` on the server itself.
+- One licence has one address. A new computer with the same licence takes the same name again: do the same command there, and turn the old one off.
+- `anywhere off` closes the way in and gives the address back. Somebody else can then take it. The address also ends when the licence is withdrawn.
+- Your own domain and an address of ours cannot be used at the same time.
+
 ## The licence and the 14 days
 
 An Enterprise key is checked offline against the public key; seats and expiry come from the key.
@@ -128,6 +140,7 @@ With the licence service on (the default; `--offline` at install turns it off), 
 
 - The licence check (if on): the key's id, every 15 minutes, to `LARIS_CLOUD_URL`. Nothing else.
 - With `ai cloud`: the text, audio or photo of a request that uses AI, to the LARIS cloud (customer text is masked first). With `ai own`: the same to the AI provider you chose. With neither: nothing, and the AI features are off.
+- With `anywhere`: what people do in LARIS from outside, through Cloudflare. Without it: nothing.
 - Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock.
 - Email, WhatsApp and Telegram only if you set them up.
 - Docker image downloads when you install or update.
@@ -152,6 +165,6 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 - Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it). Use the key whose public half is `LICENSE_PUBLIC_KEY` on laris.larmkx.com: a release or licence signed with any other key (an older `~/.laris/license_private.pem`, say) is refused by the customer's copy.
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.
 - The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. To put them on the website, copy both `.exe` files, the `.exe.sig` (without it, servers cannot update over the internet) and then a `latest.json` (`{"version", "files": [{"name", "size", "sha256"}]}`) to `downloads/enterprise/` on the server; `/download/enterprise` shows them at once. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
-- The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.
-- The licence service is this same server run with `LARIS_CLOUD=1` and the licence private key held only there (`src/api/cloud.py`).
+- The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract, cloudflared and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.
+- The licence service is this same server run with `LARIS_CLOUD=1` and the licence private key held only there (`src/api/cloud.py`). It hands out addresses once `STORE_DOMAIN` and the three `CLOUDFLARE_` settings are there (docs/STORES.md); until then `anywhere` says so.
 - `.github/workflows/enterprise.yml` tests all three ways on every change to this kit: install, activation, health check, backup and restore, update, a refused update, going back and removal. The standalone program is also tested with a crash, an update that does not start, HTTPS and off-site copies to a test storage server.

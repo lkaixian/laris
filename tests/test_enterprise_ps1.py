@@ -147,3 +147,18 @@ def test_the_laris_command_is_put_on_the_path_and_taken_off(run):
         assert seen()[0] == mine and not (run.root / "bin").exists()
     finally:
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
+def test_reach_it_from_anywhere(run):
+    run("Set-Setting APP_PUBLIC_URL http://127.0.0.1:5000")
+    fake = ("function Invoke-Apply { \"applied $(Get-Setting 'COMPOSE_PROFILES')\" }; function Test-Url($u) { \"tried $u\" | Out-Host; $true }; function DcQuiet { \"dc $args\" | Out-Host; $true }; "
+            "function Box { if ($args -contains 'take') { 'kedai-ali.laris.test'; 'tunnel-token' } else { 'ok' } }; ")
+    out = run(fake + "$A1 = 'kedai-ali'; Invoke-Anywhere").stdout
+    assert "https://kedai-ali.laris.test" in out and "applied anywhere" in out and "tunnel-token" not in out
+    env = (run.root / ".env").read_text()
+    assert "ANYWHERE='kedai-ali.laris.test'" in env and "TUNNEL_TOKEN='tunnel-token'" in env and "APP_PUBLIC_URL='https://kedai-ali.laris.test'" in env
+    assert "Turn that off first" in run(fake + "$A1 = 'shop.example.com'; try { Invoke-Domain } catch { $_.Exception.Message }").stdout
+    assert "Off." in run(fake + "$A1 = 'off'; Invoke-Anywhere").stdout
+    assert (run.root / ".env").read_text() == "APP_PUBLIC_URL='http://127.0.0.1:5000'\n"
+    assert "taken" in run(fake + "function Box { 'ERROR: That address is taken.' }; $A1 = 'taken'; try { Invoke-Anywhere } catch { $_.Exception.Message }").stdout
+    assert "ANYWHERE" not in (run.root / ".env").read_text()

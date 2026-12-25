@@ -44,7 +44,7 @@ GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 SECRET = re.compile("KEY|PASSWORD|TOKEN|SECRET")
 VERSION = re.compile(r"\d+(\.\d+){1,2}(\.(ALPHA|BETA|RC))?")
 AUTOSTART = r"Software\Microsoft\Windows\CurrentVersion\Run"
-PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS", "update": "updates"}  # log files
+PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS", "anywhere": "the way in from outside", "update": "updates"}  # log files
 
 
 def say(t: str = "") -> None:
@@ -308,7 +308,7 @@ def assert_installed() -> None:
 
 
 def public_url() -> str:
-    d = settings().get("DOMAIN")
+    d = settings().get("DOMAIN") or settings().get("ANYWHERE")
     return f"https://{d}" if d else LOCAL
 
 
@@ -399,6 +399,9 @@ def serve() -> int:
     if settings().get("DOMAIN"):
         parts.append(Part("https", lambda: [str(live() / "caddy.exe"), "run", "--config", "enterprise/Caddyfile", "--adapter", "caddyfile"],
                           lambda: app_env({"UPSTREAM": f"127.0.0.1:{PORT}", "XDG_DATA_HOME": str(HOME / "caddy"), "XDG_CONFIG_HOME": str(HOME / "caddy")})))
+    if settings().get("TUNNEL_TOKEN"):  # it gets its token in the environment, none of LARIS's secrets, and a home of its own: a cloudflared the business set up itself keeps its settings there
+        parts.append(Part("anywhere", lambda: [str(live() / "cloudflared.exe"), "tunnel", "--no-autoupdate", "run", "--url", LOCAL],
+                          lambda: dict(os.environ) | {"TUNNEL_TOKEN": settings().get("TUNNEL_TOKEN", ""), "HOME": str(RUN), "USERPROFILE": str(RUN)}))
 
     def daily():
         while True:
@@ -587,7 +590,7 @@ def cmd_status(a) -> None:
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
     n = noted()
-    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path()}
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "anywhere": settings().get("ANYWHERE", "")}
     if a.json:
         say(json.dumps(s))
         return
@@ -670,6 +673,11 @@ def cmd_doctor(a) -> int:
             line("PASS", f"web address: https://{d} answers with a valid certificate")
         else:
             line("WARN", f"web address: https://{d} did not answer from this computer", f"Check that the address points here and that ports 80 and 443 are open, then {TOOL} logs https")
+    if d := settings().get("ANYWHERE"):
+        if answers(f"https://{d}/ready", 10):
+            line("PASS", f"from anywhere: https://{d} answers")
+        else:
+            line("WARN", f"from anywhere: https://{d} did not answer", f"Is this computer online? Then {TOOL} logs anywhere")
     say("\nInside LARIS")
     if not a.bundle:
         return int(not script("scripts/doctor.py")[0] or bad)
@@ -694,8 +702,8 @@ def tail(name: str, n: int) -> str:
 
 
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
-_LEVEL = re.compile(r'\b(DEBUG\d?|INFO|LOG|NOTICE|WARNING|WARN|ERROR|FATAL|PANIC|CRITICAL)\b(?=:|\s)|"level":"(\w+)"')
-_AS = {"LOG": "INFO", "NOTICE": "INFO", "WARN": "WARNING", "FATAL": "ERROR", "PANIC": "ERROR", "CRITICAL": "ERROR"}
+_LEVEL = re.compile(r'\b(DEBUG\d?|INFO|INF|LOG|NOTICE|WARNING|WARN|WRN|ERROR|ERR|FATAL|FTL|PANIC|CRITICAL)\b(?=:|\s)|"level":"(\w+)"')
+_AS = {"INF": "INFO", "WRN": "WARNING", "ERR": "ERROR", "FTL": "ERROR", "LOG": "INFO", "NOTICE": "INFO", "WARN": "WARNING", "FATAL": "ERROR", "PANIC": "ERROR", "CRITICAL": "ERROR"}
 
 
 def level_of(line: str, before: str = "INFO") -> str:
@@ -795,6 +803,8 @@ def cmd_config(a) -> None:
 def cmd_domain(a) -> None:
     assert_installed()
     d = "" if a.name == "none" else a.name
+    if settings().get("ANYWHERE"):
+        raise Problem(f"People reach this server at {public_url()} now. Turn that off first: {TOOL} anywhere off")
     if d:
         assert_domain(d)
         if d != settings().get("DOMAIN"):
@@ -804,6 +814,41 @@ def cmd_domain(a) -> None:
     save(address(d))
     cmd_restart()
     say(f"Now served at {public_url()}.")
+
+
+def cmd_anywhere(a) -> None:
+    """An address of ours that leads here through a tunnel this computer opens itself: no router, no certificate, no domain of your own."""
+    assert_installed()
+    if a.name == "off":
+        if settings().get("ANYWHERE"):
+            save({"ANYWHERE": None, "TUNNEL_TOKEN": None} | address(""))
+            cmd_restart()  # first: a tunnel that is in use cannot be removed
+        with database():
+            good, text = script("scripts/anywhere.py", "back", quiet=True)
+        if not good:
+            raise Problem(f"Nobody can come in from outside any more, but the address is still kept for you. To give it back, do this again later. ({text.splitlines()[-1].removeprefix('ERROR: ')})")
+        say(f"Off. LARIS is at {LOCAL} again, on this computer only.")
+        return
+    if d := settings().get("DOMAIN"):
+        raise Problem(f"This server has its own address already, https://{d}. To use one of ours instead, first: {TOOL} domain none")
+    if not (live() / "cloudflared.exe").exists():
+        raise Problem("This version cannot do that yet. Update LARIS first.")
+    with database():
+        good, text = script("scripts/anywhere.py", "take", a.name, quiet=True)
+    got = text.splitlines()
+    if not good or len(got) < 2:
+        raise Problem((got or ["nothing came back"])[-1].removeprefix("ERROR: "))
+    host, token = got[-2:]
+    assert_domain(host)
+    save(address("") | {"ANYWHERE": host, "TUNNEL_TOKEN": token, "APP_PUBLIC_URL": f"https://{host}"})
+    cmd_restart()
+    step(f"Trying https://{host}")
+    for _ in range(20):
+        if answers(f"https://{host}/ready", 5):
+            say(f"People can now open LARIS from anywhere at https://{host}. It works while this computer is on and online.")
+            return
+        time.sleep(3)
+    say(f"The address is yours: https://{host}. It does not answer yet; a new address can need a few minutes. If it stays like this: {TOOL} logs anywhere")
 
 
 def cmd_ai(a) -> None:
@@ -1342,13 +1387,14 @@ def parser() -> argparse.ArgumentParser:
     add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")
     add("overview", cmd_overview, "say everything about this server on one page: licence, version, disk, backups, warnings", "--json")
     add("doctor", cmd_doctor, "check everything, name what is wrong and how to fix it; --bundle makes two files for support", "--bundle")
-    add("logs", cmd_logs, "show the last log lines of one part: app (LARIS), db, backup, https, update, or all; -f goes on live", ("part", {"nargs": "?", "default": "app"}), "-f --follow",
+    add("logs", cmd_logs, "show the last log lines of one part: app (LARIS), db, backup, https, anywhere, update, or all; -f goes on live", ("part", {"nargs": "?", "default": "app"}), "-f --follow",
         ("--level", {"default": "", "metavar": "LEVELS", "help": "only these, for example warning,error. Without it: everything"}))
     add("start", cmd_start, "start LARIS now, and by itself every time you sign in to Windows")
     add("stop", cmd_stop, "stop LARIS, and keep it off until you start it again; your data stays")
     add("restart", cmd_restart, "stop and start again: people cannot use LARIS for about a minute")
     add("config", cmd_config, "show or change a setting: list, get NAME, set NAME value, unset NAME; LARIS restarts after a change", ("what", {"nargs": "?", "default": "list"}), ("name", maybe), ("value", maybe))
     add("domain", cmd_domain, "set the web address people use, with HTTPS; none serves this computer only", "name")
+    add("anywhere", cmd_anywhere, "let people reach this server from anywhere at an address of ours: anywhere NAME, or anywhere off", "name")
     add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys")
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
@@ -1370,7 +1416,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "config domain ai reset-owner", "Data": "backup restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "config domain anywhere ai reset-owner", "Data": "backup restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

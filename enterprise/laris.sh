@@ -86,7 +86,7 @@ rank() {  # 2026.0.0.ALPHA is 2026.0.0.0, then .BETA, then .RC, then 2026.0.0 it
 }
 newer() { printf '%s %s\n%s %s\n' "$(rank "$1")" "$1" "$(rank "$2")" "$2" | sort -V | tail -1 | cut -d' ' -f2; }  # the higher of two versions
 version() { [ -f "$ROOT/VERSION" ] && cat "$ROOT/VERSION" || echo unknown; }
-public_url() { local d; d="$(env_get DOMAIN)"; if [ -n "$d" ]; then echo "https://$d"; else echo "http://127.0.0.1:5000"; fi; }
+public_url() { local d; d="$(env_get DOMAIN)"; [ -n "$d" ] || d="$(env_get ANYWHERE)"; if [ -n "$d" ]; then echo "https://$d"; else echo "http://127.0.0.1:5000"; fi; }
 
 # ---------------------------------------------------------------- install
 cmd_install() {
@@ -198,6 +198,10 @@ cmd_doctor() {
   if [ -n "$d" ]; then
     if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] https://$d answers with a valid certificate"; else warn "[WARN] https://$d did not answer from this machine. Check that the address points here, ports 80 and 443 are open, and: ./enterprise/laris.sh logs caddy"; fi
   fi
+  d="$(env_get ANYWHERE)"
+  if [ -n "$d" ]; then
+    if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] from anywhere: https://$d answers"; else warn "[WARN] from anywhere: https://$d did not answer. Is this machine online? Then: ./enterprise/laris.sh logs anywhere"; fi
+  fi
   local age; age="$(docker image inspect laris-app:current --format '{{.Created}}' 2>/dev/null | cut -c1-10 || true)"
   if [ -n "$age" ]; then
     local days=$(( ( $(date +%s) - $(date -d "$age" +%s 2>/dev/null || echo "$(date +%s)") ) / 86400 ))
@@ -239,6 +243,7 @@ cmd_config() {
 cmd_domain() {
   need_installed
   [ -n "${1:-}" ] || die "usage: domain your.address.example   (or: domain --none to serve on this machine only)"
+  [ -z "$(env_get ANYWHERE)" ] || die "People reach this server at $(public_url) now. Turn that off first: ./enterprise/laris.sh anywhere off"
   if [ "$1" = "--none" ]; then
     env_unset DOMAIN; env_unset COMPOSE_PROFILES; env_set APP_PUBLIC_URL "http://127.0.0.1:5000"
     dc --profile tls stop caddy >/dev/null 2>&1 || true
@@ -248,6 +253,35 @@ cmd_domain() {
   fi
   dc up -d
   ok "Now served at $(public_url). For HTTPS the address must point at this machine and ports 80 and 443 must be open."
+}
+
+cmd_anywhere() {  # an address of ours that leads here through a tunnel this server opens itself
+  need_installed
+  local out
+  case "${1:-}" in
+    "") die "usage: anywhere NAME   (people then open https://NAME.<our address>), or: anywhere off" ;;
+    off)
+      if [ -n "$(env_get ANYWHERE)" ]; then
+        dc --profile anywhere rm -sf anywhere >/dev/null 2>&1 || true  # first: a tunnel that is in use cannot be removed
+        env_unset ANYWHERE; env_unset TUNNEL_TOKEN; env_unset COMPOSE_PROFILES; env_set APP_PUBLIC_URL "http://127.0.0.1:5000"
+        apply
+      fi
+      out="$(dc exec -T app python scripts/anywhere.py back)" || die "Nobody can come in from outside any more, but the address is still kept for you. To give it back, do this again later. (${out#ERROR: })"
+      ok "Off. LARIS is at http://127.0.0.1:5000 again, on this machine only." ;;
+    *)
+      [ -z "$(env_get DOMAIN)" ] || die "This server has its own address already, $(public_url). To use one of ours instead, first: ./enterprise/laris.sh domain --none"
+      out="$(dc exec -T app python scripts/anywhere.py take "$1" | tr -d '\r')" || true
+      local host token; host="$(printf '%s\n' "$out" | tail -2 | head -1)"; token="$(printf '%s\n' "$out" | tail -1)"
+      [[ "$out" != *ERROR:* && "$host" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])$ && -n "$token" ]] || die "${out#*ERROR: }"
+      env_set ANYWHERE "$host"; env_set TUNNEL_TOKEN "$token"; env_set COMPOSE_PROFILES anywhere; env_set APP_PUBLIC_URL "https://$host"
+      apply
+      local i
+      for i in $(seq 20); do
+        if curl -fsS -o /dev/null --max-time 5 "https://$host/ready" 2>/dev/null; then ok "People can now open LARIS from anywhere at https://$host. It works while this server is on and online."; return; fi
+        sleep 3
+      done
+      warn "The address is yours: https://$host. It does not answer yet; a new address can need a few minutes. If it stays like this: ./enterprise/laris.sh logs anywhere" ;;
+  esac
 }
 
 cmd_ai() {
@@ -476,7 +510,7 @@ ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
  Look
    status        say whether LARIS is running, which version and at which address
    doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
-   logs [part]   follow the log of app, db, backup, caddy or all
+   logs [part]   follow the log of app, db, backup, caddy, anywhere or all
  Run
    start         start LARIS
    stop          stop LARIS until you start it again; your data stays
@@ -484,6 +518,7 @@ ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
  Change
    config        show or change a setting: list, get NAME, set NAME value, unset NAME
    domain NAME   set the web address people use, with HTTPS; --none serves this computer only
+   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it
    ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)
    reset-owner   give someone a new password when they cannot sign in
  Data
@@ -506,7 +541,7 @@ main() {
   case "$c" in
     install) cmd_install "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
-    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
+    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

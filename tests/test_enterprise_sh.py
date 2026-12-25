@@ -81,3 +81,22 @@ def test_the_laris_command_and_never_over_another_program(box):
     assert not f.exists()
     f.write_text("mine")
     assert sh(box, me + "cmd_path on", check=False).returncode == 1 and f.read_text() == "mine"
+
+
+def test_reach_it_from_anywhere(box):
+    sh(box, "env_set APP_PUBLIC_URL http://127.0.0.1:5000")
+    fake = """
+apply() { echo "applied $(env_get COMPOSE_PROFILES)"; }; curl() { echo "curl $*" >&2; }; sleep() { :; }
+dc() { echo "dc $*" >> calls; case "$*" in *" take "*) printf 'kedai-ali.laris.test\\r\\ntunnel-token\\r\\n' ;; *back) echo ok ;; esac; }
+"""
+    p = sh(box, fake + "cmd_anywhere kedai-ali")
+    assert "https://kedai-ali.laris.test" in p.stdout and "applied anywhere" in p.stdout and "tunnel-token" not in p.stdout
+    env = (box / ".env").read_text()
+    assert "ANYWHERE='kedai-ali.laris.test'" in env and "TUNNEL_TOKEN='tunnel-token'" in env and "APP_PUBLIC_URL='https://kedai-ali.laris.test'" in env
+    assert sh(box, fake + "cmd_domain shop.example.com", check=False).returncode != 0
+    sh(box, fake + "cmd_anywhere off")
+    calls = (box / "calls").read_text()
+    assert calls.index("rm -sf anywhere") < calls.index("anywhere.py back")
+    assert (box / ".env").read_text() == "APP_PUBLIC_URL='http://127.0.0.1:5000'\n"
+    p = sh(box, fake + "dc() { echo 'ERROR: That address is taken.'; return 1; }; cmd_anywhere taken", check=False)
+    assert p.returncode != 0 and "That address is taken." in p.stdout + p.stderr and "ANYWHERE" not in (box / ".env").read_text()

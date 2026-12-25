@@ -401,3 +401,37 @@ def test_a_failed_backup_is_written_down_for_the_health_check(tmp_path, monkeypa
     assert backup_state.assess(str(tmp_path))["code"] == "backup_offsite_off" and not b.due()
 
 
+def test_reach_it_from_anywhere(home, monkeypatch, capsys):
+    (home / ".env").write_text("APP_PUBLIC_URL='http://127.0.0.1:5000'\n", encoding="utf-8")
+    (home / "cloudflared.exe").write_text("")
+    calls, reply = [], [(True, "kedai-ali.laris.test\ntunnel-token")]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "live", lambda: home)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append(("restart", win.settings().get("ANYWHERE"))))
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append(a[1:]) or reply[-1])
+    monkeypatch.setattr(win, "answers", lambda url, s=5: calls.append(url) or True)
+    assert win.main(["anywhere", "kedai-ali"]) == 0
+    assert calls == [("take", "kedai-ali"), ("restart", "kedai-ali.laris.test"), "https://kedai-ali.laris.test/ready"]
+    out = capsys.readouterr().out
+    assert "https://kedai-ali.laris.test" in out and "tunnel-token" not in out
+    assert win.settings() == {"APP_PUBLIC_URL": "https://kedai-ali.laris.test", "ANYWHERE": "kedai-ali.laris.test", "TUNNEL_TOKEN": "tunnel-token"}
+    assert win.public_url() == "https://kedai-ali.laris.test"
+    assert win.main(["config", "list"]) == 0 and "tunnel-token" not in capsys.readouterr().out
+    assert win.main(["domain", "shop.example.com"]) == 1 and "Turn that off first" in capsys.readouterr().out
+    # closing: the tunnel stops before the address is given back, and a service that does not answer can be asked again
+    calls.clear()
+    reply.append((False, "ERROR: the LARIS licence service did not answer."))
+    assert win.main(["anywhere", "off"]) == 1 and "still kept for you" in capsys.readouterr().out
+    assert calls == [("restart", None), ("back",)] and win.settings() == {"APP_PUBLIC_URL": win.LOCAL}
+    reply.append((True, "ok"))
+    assert win.main(["anywhere", "off"]) == 0 and calls[2:] == [("back",)]
+    # a refusal changes nothing
+    reply.append((False, "ERROR: That address is taken."))
+    capsys.readouterr()
+    assert win.main(["anywhere", "taken"]) == 1 and capsys.readouterr().out == "ERROR: That address is taken.\n"
+    assert win.settings() == {"APP_PUBLIC_URL": win.LOCAL}
+
+
+def test_the_levels_of_the_tunnel_log():
+    assert [win.level_of(f"2026-12-25T10:00:00Z {x} something") for x in ("INF", "WRN", "ERR")] == ["INFO", "WARNING", "ERROR"]

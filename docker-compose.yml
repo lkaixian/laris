@@ -125,6 +125,19 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
+  # LARIS Enterprise: an address of ours that leads here, through a tunnel this server opens itself. COMPOSE_PROFILES=anywhere and TUNNEL_TOKEN in .env (enterprise/laris.sh anywhere NAME).
+  anywhere:
+    <<: *hardening
+    mem_limit: ${TUNNEL_MEM:-128m}
+    logging: *logging
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.0}
+    profiles: [anywhere]
+    restart: unless-stopped
+    depends_on: [app]
+    command: tunnel --no-autoupdate run --url http://app:5000
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
 volumes:
   caddy_data:
   caddy_config:

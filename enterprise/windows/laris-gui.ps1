@@ -41,7 +41,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
-            @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
+            @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
             @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
@@ -424,7 +424,10 @@ function Show-Status($j) {
     elseif ($Docker -and -not $s.docker) { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Docker Desktop is not running. Start it from the Windows Start menu, wait until it says it is running, then press Start.' }
     elseif ($s.running) { $Ui.HomeTitle.Text = 'LARIS is not answering'; $Ui.HomeText.Text = 'It is on, but it does not answer yet. Wait a minute and press Refresh, or run the health check.' }
     else { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Your data is safe. Press Start to bring LARIS back.' }
-    $Ui.SetDomain.Text = if ($s.url -like 'https://*') { $s.url.Substring(8) } else { '' }
+    $any = "$($s.anywhere)"
+    $Ui.SetDomain.Text = if (-not $any -and $s.url -like 'https://*') { $s.url.Substring(8) } else { '' }
+    $Ui.AnywhereText.Text = if ($any) { "On: people open this server from anywhere at https://$any, while this computer is on and online. Turning it off gives the address back." } else { 'Get an address of ours that leads to this computer. No domain, no router settings. LARIS and its data stay here, and it works while this computer is on.' }
+    Show-If $Ui.AnywhereForm (-not $any); Show-If $Ui.BtnAnywhere (-not $any); Show-If $Ui.BtnAnywhereOff ([bool]$any)
     $Ui.CkAuto.IsChecked = [bool]$s.auto; $Ui.CkPathNow.IsChecked = [bool]$s.path
     Show-If $Ui.BtnNetInstall ([bool]$s.newest)
     if ($s.newest) { $Ui.NetText.Text = "Version $($s.newest) is out. You run $($s.version)."; $Ui.BtnNetInstall.Content = "_Download and install $($s.newest)" }
@@ -595,6 +598,12 @@ $Ui.BtnDomain.Add_Click({
     if ($d -and $d -notmatch '^[A-Za-z0-9]([A-Za-z0-9-]*\.)+[A-Za-z0-9-]*[A-Za-z0-9]$') { Say-Wrong 'Enter the web address like laris.yourcompany.com, with no https:// and no slash.'; return }
     Start-Action 'Changing the web address' @('domain', $(if ($d) { $d } else { 'none' }))
 })
+$Ui.BtnAnywhere.Add_Click({
+    $n = $Ui.InAnywhere.Text.Trim().ToLower()
+    if ($n -notmatch '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$') { Say-Wrong 'Use 3 to 40 letters, digits and dashes for the name, like kedai-ali.'; return }
+    if (Ask-YesNo "Let people open this server from anywhere at the address $($n)?`n`nLARIS restarts, and people cannot use it for about a minute.") { Start-Action 'Opening the way in from anywhere' @('anywhere', $n) }
+})
+$Ui.BtnAnywhereOff.Add_Click({ if (Ask-YesNo "Close https://$($Status.anywhere)?`n`nNobody can reach LARIS from outside any more, and links you sent to customers stop working. The address becomes free for others.") { Start-Action 'Closing the way in from anywhere' @('anywhere', 'off') } })
 $Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through the LARIS cloud' @('ai', 'cloud') })
 $Ui.BtnAiOwn.Add_Click({ $k = $Ui.InAiKey.Password.Trim(); if (-not $k) { Say-Wrong 'Enter your ILMU key first.'; return }; $Ui.InAiKey.Clear(); Start-Action 'Saving your AI key' @('ai', 'own') @{ LARIS_VALUE = $k } })
 $Ui.BtnPeople.Add_Click({ Start-Action 'Names in LARIS' @('reset-owner', '--list') @{} $true })
@@ -646,7 +655,7 @@ function Start-Window {
     if ($Docker) { $Ui.RepairText.Text = "For when LARIS does not start or behaves oddly. The LARIS images are built again from scratch and their containers are made new, the database's indexes are refreshed, and LARIS starts again. This takes about 10 minutes. Your data and settings are kept, and backed up on the way." }
     # the Docker edition updates from a file
     if (-not $Ui.LivePart.Items.Count) {
-        foreach ($p in @(@('app', 'LARIS'), @('db', 'Database'), @('backup', 'Backups'), @($(if ($Docker) { 'caddy' } else { 'https' }), 'HTTPS'), $(if (-not $Docker) { , @('update', 'Updates') }), @('all', 'Everything') | Where-Object { $_ })) { $i = New-Object Windows.Controls.ComboBoxItem; $i.Tag = $p[0]; $i.Content = $p[1]; [void]$Ui.LivePart.Items.Add($i) }
+        foreach ($p in @(@('app', 'LARIS'), @('db', 'Database'), @('backup', 'Backups'), @($(if ($Docker) { 'caddy' } else { 'https' }), 'HTTPS'), @('anywhere', 'From anywhere'), $(if (-not $Docker) { , @('update', 'Updates') }), @('all', 'Everything') | Where-Object { $_ })) { $i = New-Object Windows.Controls.ComboBoxItem; $i.Tag = $p[0]; $i.Content = $p[1]; [void]$Ui.LivePart.Items.Add($i) }
         $Ui.LivePart.SelectedIndex = 0
         if (Test-Path $LevelFile) { $kept = [IO.File]::ReadAllText($LevelFile).Trim() -split ','; if ($kept -notcontains 'ALL') { $Ui.CkAll.IsChecked = $false; foreach ($k in 'Info', 'Warning', 'Error') { $Ui["Ck$k"].IsChecked = $kept -contains $k } } }
         elseif (-not $Ui.CkError.IsChecked) { $Ui.CkWarning.IsChecked = $true; $Ui.CkError.IsChecked = $true }  # what most people look for, once Everything is off

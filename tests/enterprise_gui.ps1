@@ -136,6 +136,10 @@ try {
     Check 'a setting LARIS cannot live without is not removed' (((Last 'config').args -join ' ') -notlike 'config unset SECRET_KEY*')
     $Ui.SetDomain.Text = ''; Press $Ui.BtnDomain
     Check 'an empty address means this computer only' (((Last 'domain').args -join ' ') -like 'domain none*')
+    $Ui.InAnywhere.Text = 'Kedai Ali'; Press $Ui.BtnAnywhere
+    Check 'a name with a space is no address' (-not (Last 'anywhere') -and $Ui.JobText.Text -like 'Use 3 to 40*')
+    $Ui.InAnywhere.Text = 'Kedai-Ali'; Press $Ui.BtnAnywhere
+    Check 'opening the way in asks first' ($Said[-1] -like 'Let people open this server from anywhere*' -and ((Last 'anywhere').args -join ' ') -like 'anywhere kedai-ali*')
     if (-not $TestDocker) {
         $Ui.NavList.SelectedIndex = 2
         Check 'no newer version: nothing to install' (-not (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'You run 2026*no newer version.')

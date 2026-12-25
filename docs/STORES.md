@@ -67,6 +67,17 @@ New sign-ups get a store as soon as their email is confirmed. Businesses that we
 
 PostgreSQL needs room for the connections: one LARIS keeps a few idle ones and opens more under load, whichever store they are for. The default of 100 is enough for one LARIS.
 
+## Own servers behind the same front door
+
+A business with its own server can have an address here too: `<name>.laris.example` then leads to its computer through a Cloudflare Tunnel, and the front door page sends its people there. Its data, keys and traffic never come to this server; we hold only the name, the licence number and the tunnel's number (`stores` with `place = 'away'`, `src/tunnels.py`).
+
+| Name | Meaning |
+|---|---|
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` | the Cloudflare account and the zone of `STORE_DOMAIN` |
+| `CLOUDFLARE_API_TOKEN` | a token with only Account: Cloudflare Tunnel: Edit, and Zone: DNS: Edit for that one zone |
+
+All three and `STORE_DOMAIN` are needed; otherwise no address is given out. Each own server uses one DNS record and one tunnel. Cloudflare allows 200 DNS records in a new free zone and 1,000 tunnels in an account.
+
 ## Backups
 
 `scripts/backup.sh` writes the main database and one file per store, and sends each one off the machine encrypted when that is set up. The main database's file holds the sealed keys: a store's file is of little use for a running LARIS without it.

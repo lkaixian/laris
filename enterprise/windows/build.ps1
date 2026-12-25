@@ -11,6 +11,7 @@ $Need = @{
     'pgsql.zip'    = 'https://get.enterprisedb.com/postgresql/postgresql-16.16-1-windows-x64-binaries.zip', '5c0d06f3d26a929ecb36dd931409f1e51a4181355794a259b90aae8bffc57a9f'
     'tesseract.exe' = 'https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe', 'c885fff6998e0608ba4bb8ab51436e1c6775c2bafc2559a19b423e18678b60c9'
     'caddy.zip'    = 'https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip', 'ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472'
+    'cloudflared.exe' = 'https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe', '6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264'
     'rclone.zip'   = 'https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-windows-amd64.zip', 'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8'
 }
 function Run([string]$what) { if ($LASTEXITCODE) { throw "$what failed" } }
@@ -61,9 +62,11 @@ Get-ChildItem "$S\tesseract" -Filter '*.exe' | Where-Object Name -ne 'tesseract.
 if (-not (Test-Path "$S\tesseract\tessdata\eng.traineddata")) { throw 'Tesseract has no English data' }
 Expand-Archive "$Parts\caddy.zip" "$S\c"; Move-Item "$S\c\caddy.exe" $S; Move-Item "$S\c\LICENSE" "$S\caddy-LICENSE.txt"; Remove-Item "$S\c" -Recurse
 Expand-Archive "$Parts\rclone.zip" "$S\r"; Move-Item "$S\r\*\rclone.exe" $S; Remove-Item "$S\r" -Recurse
+Copy-Item "$Parts\cloudflared.exe" $S
 [IO.File]::WriteAllText("$S\THIRD-PARTY.txt", @"
 LARIS Enterprise for Windows brings these programs along, unchanged, each under its own licence:
 Python (runtime\LICENSE.txt), PostgreSQL (PostgreSQL Licence, pgsql), Tesseract OCR (Apache-2.0, tesseract), Caddy (Apache-2.0, caddy-LICENSE.txt),
+cloudflared (Apache-2.0, https://github.com/cloudflare/cloudflared/blob/master/LICENSE),
 rclone (MIT, https://rclone.org/licence), Microsoft Visual C++ runtime (redistributable files), and the Python packages in runtime\Lib\site-packages (each with its licence in its .dist-info folder).
 "@)
 # what `laris repair` compares with: must stay the last file that is made

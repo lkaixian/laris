@@ -396,7 +396,7 @@ def deposit_link(job_id: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     _job(ctx, job_id)
     pf = _live_pf(ctx, job_id)
     if not gateway_of(ctx.conn, ctx.tenant_id):
-        raise ApiError(409, "online_pay_off", "Billplz is not connected. The owner can connect it under Settings, Channels.")
+        raise ApiError(409, "online_pay_off", "Billplz is not connected. The owner can connect it under Settings, Getting paid.")
     throttle(f"depositlink:{ctx.tenant_id}", 30, 3600, "Too many links in an hour. Wait a while.")
     link = ensure_link(ctx, job_id, pf)
     if not link:

@@ -59,6 +59,7 @@ const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
 const DeleteBusiness = lazyNamed(() => import('./DeleteBusiness'), 'DeleteBusiness')
 const RolesView = lazyNamed(() => import('./Roles'), 'RolesView')
 const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
+const GettingPaid = lazyNamed(() => import('./DuitNow'), 'GettingPaid')
 const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
 const QuoteSettingsCard = lazyNamed(() => import('./QuoteSettings'), 'QuoteSettingsCard')
 const ContactDetail = lazyNamed(() => import('./Contacts'), 'ContactDetail')
@@ -182,6 +183,7 @@ const S = {
   tGeneral: { en: 'General', ms: 'Umum', zh: '常规', ta: 'பொது' },
   tBusiness: { en: 'Business', ms: 'Perniagaan', zh: '企业', ta: 'வணிகம்' },
   tQuotes: { en: 'Quotes', ms: 'Sebut harga', zh: '报价', ta: 'மேற்கோள்கள்' },
+  tPayments: { en: 'Getting paid', ms: 'Terima bayaran', zh: '收款', ta: 'பணம் பெறுதல்' },
   tChannels: { en: 'Channels', ms: 'Saluran', zh: '渠道', ta: 'சேனல்கள்' },
   tPricing: { en: 'Pricing', ms: 'Harga', zh: '定价', ta: 'விலை நிர்ணயம்' },
   tCustomers: { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
@@ -254,7 +256,7 @@ function Report() {
 
 
 
-const SETTINGS_TABS = ['general', 'business', 'quotes', 'pricing', 'channels', 'customers', 'advanced'] as const
+const SETTINGS_TABS = ['general', 'business', 'quotes', 'pricing', 'payments', 'channels', 'customers', 'advanced'] as const
 type SettingsTab = typeof SETTINGS_TABS[number]
 // #/settings/<tab> opens that tab (the search palette links there); read from the live hash so a language change, which remounts the page, keeps the tab.
 const tabFromHash = (): SettingsTab => SETTINGS_TABS.find(t => location.hash.split('?')[0].split('/')[2] === t) ?? 'general'
@@ -349,7 +351,7 @@ function SettingsView({ owner }: { owner: boolean }) {
     <>
       <PageHeader title={t(S.settings)} description={t(S.settingsLead)} />
       <div data-guide="st-tabs"><Tabs label={t(S.tabsLabel)} value={tab} onChange={v => { setTab(v as SettingsTab); history.replaceState(null, '', `#/settings/${v}`) }}
-        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'pricing', label: t(S.tPricing) }, { value: 'channels', label: t(S.tChannels) }, { value: 'customers', label: t(S.tCustomers) }, { value: 'advanced', label: t(S.tAdvanced) }]} /></div>
+        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'pricing', label: t(S.tPricing) }, { value: 'payments', label: t(S.tPayments) }, { value: 'channels', label: t(S.tChannels) }, { value: 'customers', label: t(S.tCustomers) }, { value: 'advanced', label: t(S.tAdvanced) }]} /></div>
       {tab === 'general' && <GeneralTab />}
       {(tab === 'business' || tab === 'quotes') && <Async s={s} empty={false} rows={4}>
         {f && (
@@ -403,6 +405,7 @@ function SettingsView({ owner }: { owner: boolean }) {
           {tab === 'business' && <><PaperImages /><EinvoiceSettings /><SectorsCard /><PermitsCard />{flags.cohort && <CohortCard />}</>}
           {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
+          {tab === 'payments' && <GettingPaid />}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><PushCard /><BriefingCard /></>}
           {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
           {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}

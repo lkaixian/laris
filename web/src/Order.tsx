@@ -323,7 +323,7 @@ const D = {
 /** The online payment link, under "Record the deposit". Without Billplz one quiet line, for the owner only. */
 function DepositLink({ c, owner, run, busy }: { c: Chain; owner: boolean; run: Run; busy: boolean }) {
   const l = c.deposit_link
-  if (!c.online_pay) return owner ? <p className="text-sm text-muted">{t(D.payOff)} <a className="underline" href="#/settings/channels">{t(D.connect)}</a></p> : null
+  if (!c.online_pay) return owner ? <p className="text-sm text-muted">{t(D.payOff)} <a className="underline" href="#/settings/payments">{t(D.connect)}</a></p> : null
   return (
     <div className="flex flex-wrap items-center gap-3 border-t border-hairline pt-3">
       <h3 className="font-semibold">{t(D.h)}</h3>

@@ -40,7 +40,7 @@ export function mockMoney(method: string, p: string, _q: string, owner: boolean,
   if (/^\/jobs\/[^/]+\/pay-qr$/.test(p)) {
     pay()
     const q = new URLSearchParams(_q), code = payCodes.find(c => c.id === q.get('code')) ?? payCodes[0]
-    if (!code) throw new ApiError(409, 'duitnow_off', 'No payment QR is saved. The owner can add one under Settings, Channels.')
+    if (!code) throw new ApiError(409, 'duitnow_off', 'No payment QR is saved. The owner can add one under Settings, Getting paid.')
     return { payload: 'SAMPLE', svg: SAMPLE_SVG, amount: q.get('amount') ?? '1200.00', balance: '1200.00', reference: 'INV-2026-0003', merchant: 'SAMPLE Kedai Maju', bank: 'Maybank', amount_in_qr: !code.as_is }
   }
   if (p === '/accounting/formats') {

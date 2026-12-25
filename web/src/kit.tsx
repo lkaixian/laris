@@ -104,8 +104,13 @@ export function ToggleChip({ pressed, onClick, children, warn }: { pressed: bool
 }
 // Tab strip with an underline for the selected tab (and bold text: never colour alone). Counts are optional.
 export function Tabs({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string; count?: number }[]; onChange: (v: string) => void }) {
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {  // on a phone the bar scrolls sideways: keep the chosen one in sight, without moving the page
+    const b = bar.current, on = b?.querySelector<HTMLElement>('[aria-pressed=true]')
+    if (b && on) b.scrollLeft = on.offsetLeft - (b.clientWidth - on.offsetWidth) / 2
+  }, [value])
   return (
-    <div role="group" aria-label={label} className="glass-lite mb-4 inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-1">
+    <div ref={bar} role="group" aria-label={label} className="glass-lite relative mb-4 inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-1">
       {options.map(o => (
         <button key={o.value} data-tab={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
           className={`inline-flex min-h-(--control-h-sm) shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm ${value === o.value ? 'bg-accent font-semibold text-on-accent' : 'text-ink-2 hover:bg-tint hover:text-ink'}`}>

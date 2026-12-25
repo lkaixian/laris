@@ -16,7 +16,7 @@ from .listings import MAX_IMAGE
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")
-OFF = "No payment QR is saved. The owner can add one under Settings, Channels."
+OFF = "No payment QR is saved. The owner can add one under Settings, Getting paid."
 MAX = 5
 
 

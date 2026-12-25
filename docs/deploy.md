@@ -91,7 +91,7 @@ Billplz has no subscriptions, so `src/api/billing.py` makes each bill, sends the
 5. `SCHEDULER=1` must be on: it makes the bills (7 days ahead for a month, 14 for a year), sends reminders 3 days before and on the last day, and marks them overdue. Changes pause 7 days after an unpaid period ends.
 6. Refunds are made by hand; Billplz has no refund call. No SST is added.
 
-Customer deposits are separate: each business connects its own Billplz account under Settings, Channels, and the money never passes through LARIS.
+Customer deposits are separate: each business connects its own Billplz account under Settings, Getting paid, and the money never passes through LARIS.
 
 Stripe is paused, not removed. `STRIPE_ENABLED=1` with the older `STRIPE_*` settings brings its buttons back; payments on links already made are still recorded without it.
 

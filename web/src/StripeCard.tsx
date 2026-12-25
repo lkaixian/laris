@@ -6,11 +6,11 @@ import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 // Shown only when the server has STRIPE_ENABLED=1; Billplz (BillplzCard.tsx) is the normal way.
-// Settings > Channels: the business's OWN Stripe account for customer deposits (src/api/deposits.py). LARIS keeps the keys encrypted and never the money.
+// Settings > Getting paid: the business's OWN Stripe account for customer deposits (src/api/deposits.py). LARIS keeps the keys encrypted and never the money.
 interface Stripe { configured: boolean; paused?: boolean; mode?: 'test' | 'live'; webhook_path?: string; webhook_secret_set?: boolean }
 const S = {
   h: { en: 'Customer deposits (Stripe)', ms: 'Deposit pelanggan (Stripe)', zh: '客户订金（Stripe）', ta: 'வாடிக்கையாளர் முன்பணம் (Stripe)' },
-  lead: { en: 'When a customer accepts your quote, LARIS sends the proforma and a Stripe pay link for the deposit on Telegram, and records the payment when Stripe confirms it. The money goes straight to your own Stripe account; LARIS never holds it.', ms: 'Apabila pelanggan menerima sebut harga anda, LARIS menghantar proforma dan pautan bayaran Stripe untuk deposit melalui Telegram, dan merekod bayaran apabila Stripe mengesahkannya. Wang terus masuk ke akaun Stripe anda sendiri; LARIS tidak memegangnya.', zh: '客户接受报价后，LARIS 会通过 Telegram 发送形式发票和订金的 Stripe 付款链接，并在 Stripe 确认后记录付款。款项直接进入您自己的 Stripe 账户，LARIS 不经手资金。' },
+  lead: { en: 'When a customer accepts your quote, LARIS sends the proforma and a Stripe pay link for the deposit by email or Telegram, and records the payment when Stripe confirms it. The money goes straight to your own Stripe account; LARIS never holds it.', ms: 'Apabila pelanggan menerima sebut harga anda, LARIS menghantar proforma dan pautan bayaran Stripe untuk deposit melalui e-mel atau Telegram, dan merekod bayaran apabila Stripe mengesahkannya. Wang terus masuk ke akaun Stripe anda sendiri; LARIS tidak memegangnya.', zh: '客户接受报价后，LARIS 会通过电子邮件或 Telegram 发送形式发票和订金的 Stripe 付款链接，并在 Stripe 确认后记录付款。款项直接进入您自己的 Stripe 账户，LARIS 不经手资金。' },
   key: { en: 'Stripe secret key', ms: 'Kunci rahsia Stripe', zh: 'Stripe 密钥', ta: 'Stripe ரகசிய விசை' },
   keyHint: { en: 'Starts with sk_test_ or sk_live_ (or rk_ for a restricted key). It is tested with Stripe, then kept encrypted. Use a test key first.', ms: 'Bermula dengan sk_test_ atau sk_live_ (atau rk_ untuk kunci terhad). Ia diuji dengan Stripe, kemudian disimpan secara disulitkan. Guna kunci ujian dahulu.', zh: '以 sk_test_ 或 sk_live_ 开头（受限密钥为 rk_）。会先向 Stripe 验证，再加密保存。请先使用测试密钥。' },
   wh: { en: 'Webhook signing secret (optional)', ms: 'Rahsia tandatangan webhook (pilihan)', zh: 'Webhook 签名密钥（可选）', ta: 'Webhook கையொப்ப ரகசியம் (விருப்பம்)' },

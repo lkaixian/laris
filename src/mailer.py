@@ -1,8 +1,11 @@
 """Mailtrap HTTP API sender (httpx). send() never raises: a failed or disabled email is a False, never an error for the caller.
-MAILTRAP_API_TOKEN (unset = email is off), MAILTRAP_INBOX_ID (set = sandbox inbox, nothing is delivered), MAILTRAP_SENDER_EMAIL, MAILTRAP_SENDER_NAME."""
+MAILTRAP_API_TOKEN (unset = email is off), MAILTRAP_INBOX_ID (set = sandbox inbox, nothing is delivered), MAILTRAP_SENDER_EMAIL, MAILTRAP_SENDER_NAME.
+An answer goes to reply_to; without one to PRIVACY_EMAIL, so nobody writes to an address that no person reads."""
 import base64
+import io
 import logging
 import os
+import re
 import time
 
 import httpx
@@ -22,8 +25,9 @@ def enabled() -> bool:
 
 
 def send(to: str, subject: str, text: str, html: str | None = None, category: str | None = None,
-         attachments: list[dict] | None = None) -> bool:
-    """True only on a 2xx from Mailtrap. attachments = [{filename, content (bytes), mime}], at most MAX_ATTACH in all (else False).
+         attachments: list[dict] | None = None, reply_to: str | None = None, from_name: str | None = None) -> bool:
+    """True only on a 2xx from Mailtrap. attachments = [{filename, content (bytes), mime, cid?}], at most MAX_ATTACH in all (else False);
+    one with a cid is a picture shown inside the email.
     Logs neither the token nor the recipient nor the body."""
     global _warned
     token = os.environ.get("MAILTRAP_API_TOKEN")
@@ -33,18 +37,20 @@ def send(to: str, subject: str, text: str, html: str | None = None, category: st
             _warned = True
         return False
     inbox = (os.environ.get("MAILTRAP_INBOX_ID") or "").strip()
-    body = {"from": {"email": os.environ.get("MAILTRAP_SENDER_EMAIL") or "noreply@example.com", "name": os.environ.get("MAILTRAP_SENDER_NAME") or "LARIS"},
+    body = {"from": {"email": os.environ.get("MAILTRAP_SENDER_EMAIL") or "noreply@example.com", "name": from_name or os.environ.get("MAILTRAP_SENDER_NAME") or "LARIS"},
             "to": [{"email": to}], "subject": subject, "text": text}
     if html:
         body["html"] = html
+    if reply_to := (reply_to or os.environ.get("PRIVACY_EMAIL") or "").strip():
+        body["reply_to"] = {"email": reply_to}
     if category:
         body["category"] = category
     if attachments:
         if sum(len(a["content"]) for a in attachments) > MAX_ATTACH:
             log.warning("email not sent: attachments over %s bytes", MAX_ATTACH)
             return False
-        body["attachments"] = [{"filename": a["filename"], "type": a["mime"], "disposition": "attachment",
-                                "content": base64.b64encode(a["content"]).decode()} for a in attachments]
+        body["attachments"] = [{"filename": a["filename"], "type": a["mime"], "content": base64.b64encode(a["content"]).decode(),
+                                **({"disposition": "inline", "content_id": a["cid"]} if a.get("cid") else {"disposition": "attachment"})} for a in attachments]
     try:
         r = httpx.post(f"{SANDBOX}/{inbox}" if inbox else LIVE, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=10)
         if r.is_success:
@@ -74,8 +80,8 @@ def base_url() -> str | None:
     return (os.environ.get("APP_PUBLIC_URL") or "").strip().rstrip("/") or None
 
 
-def _mail(subject: str, title: str, preheader: str, blocks: list, footer: str, brand: str = "LARIS", via: str | None = None) -> tuple[str, str, str]:
-    text, html = render(title=title, preheader=preheader, blocks=blocks, brand=brand, via=via, footer=footer, base_url=base_url())
+def _mail(subject: str, title: str, preheader: str, blocks: list, footer: str, brand: str = "LARIS", via: str | None = None, **look) -> tuple[str, str, str]:
+    text, html = render(title=title, preheader=preheader, blocks=blocks, brand=brand, via=via, footer=footer, base_url=base_url(), **look)
     return subject, text, html
 
 
@@ -118,24 +124,78 @@ def reset_mail(code: str) -> tuple[str, str, str]:
                       "You got this email because a password reset was requested for this address.")
 
 
-def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None) -> tuple[str, str, str]:
-    """(subject, text, html) for a quotation sent as a PDF attachment. Built from the customer model: no cost data.
+Q = {  # the quotation email, in the language of the business's documents
+    "en": dict(quote="Quotation {no}", subject="Quotation {no} from {org}", dear="Dear {who},", intro="Thank you for asking us. Here is our quotation.", item="Item", qty="Qty", amount="Amount",
+               more="and {n} more in the PDF", no="Quotation", until="Valid until", total="Total", go="See it and accept",
+               sign="On that page you type your name to accept. It is not a certified digital signature.", pdf="The full quotation is attached as a PDF.",
+               ask="Questions, or something to change? Reply to this email and {org} gets it.", call="Questions, or something to change? Contact {org} at {phone}. Replies to this email do not reach them.",
+               deaf="Replies to this email do not reach {org}. Use the contact you already have for them.", foot="{org} sent you this quotation with LARIS.", own="{org} sent you this quotation."),
+    "ms": dict(quote="Sebut harga {no}", subject="Sebut harga {no} daripada {org}", dear="{who},", intro="Terima kasih kerana bertanya. Berikut ialah sebut harga kami.", item="Butiran", qty="Kuantiti", amount="Jumlah",
+               more="dan {n} lagi dalam PDF", no="Sebut harga", until="Sah sehingga", total="Jumlah keseluruhan", go="Lihat dan terima",
+               sign="Di halaman itu anda menaip nama untuk menerima. Ia bukan tandatangan digital yang diperakui.", pdf="Sebut harga penuh dilampirkan sebagai PDF.",
+               ask="Ada soalan atau perubahan? Balas e-mel ini dan {org} akan menerimanya.", call="Ada soalan atau perubahan? Hubungi {org} di {phone}. Balasan kepada e-mel ini tidak sampai kepada mereka.",
+               deaf="Balasan kepada e-mel ini tidak sampai kepada {org}. Gunakan hubungan mereka yang anda sedia ada.", foot="{org} menghantar sebut harga ini kepada anda dengan LARIS.", own="{org} menghantar sebut harga ini kepada anda."),
+    "zh": dict(quote="报价单 {no}", subject="{org} 的报价单 {no}", dear="{who}，您好：", intro="感谢您的询价。以下是我们的报价单。", item="项目", qty="数量", amount="金额",
+               more="其余 {n} 项见 PDF", no="报价单", until="有效期至", total="总计", go="查看并接受",
+               sign="在该页面输入您的姓名即表示接受。这不是经认证的数字签名。", pdf="完整报价单见附件 PDF。",
+               ask="有疑问或需要修改？直接回复此邮件，{org} 就会收到。", call="有疑问或需要修改？请致电 {phone} 联系 {org}。回复此邮件对方不会收到。",
+               deaf="回复此邮件，{org} 不会收到。请使用您已有的联系方式。", foot="{org} 通过 LARIS 向您发送此报价单。", own="{org} 向您发送此报价单。"),
+    "ta": dict(quote="விலைப்புள்ளி {no}", subject="{org} வழங்கும் விலைப்புள்ளி {no}", dear="{who},", intro="கேட்டதற்கு நன்றி. எங்கள் விலைப்புள்ளி இதோ.", item="பொருள்", qty="அளவு", amount="தொகை",
+               more="மேலும் {n} PDF இல் உள்ளன", no="விலைப்புள்ளி", until="செல்லுபடியாகும் வரை", total="மொத்தம்", go="பார்த்து ஏற்கவும்",
+               sign="அந்தப் பக்கத்தில் ஏற்க உங்கள் பெயரைத் தட்டச்சு செய்யவும். இது சான்றளிக்கப்பட்ட டிஜிட்டல் கையொப்பம் அல்ல.", pdf="முழு விலைப்புள்ளி PDF ஆக இணைக்கப்பட்டுள்ளது.",
+               ask="கேள்வி அல்லது மாற்றம் உள்ளதா? இந்த மின்னஞ்சலுக்குப் பதிலளித்தால் {org} பெறும்.", call="கேள்வி அல்லது மாற்றம் உள்ளதா? {org} ஐ {phone} இல் தொடர்பு கொள்ளவும். இந்த மின்னஞ்சலுக்கான பதில் அவர்களைச் சேராது.",
+               deaf="இந்த மின்னஞ்சலுக்கான பதில் {org} ஐச் சேராது. உங்களிடம் உள்ள தொடர்பைப் பயன்படுத்தவும்.", foot="{org} இந்த விலைப்புள்ளியை LARIS மூலம் அனுப்பியது.", own="{org} இந்த விலைப்புள்ளியை அனுப்பியது."),
+}
+SHOWN = 8  # lines of a quotation shown in the email itself; the PDF has them all
+
+
+def shop_logo(url: str | None) -> dict | None:
+    """The business's logo as a picture inside the email (many mail programs block pictures from the web, and Outlook shows no WebP). None = no usable logo."""
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(base64.b64decode((url or "").split(",", 1)[1])), formats=("PNG", "JPEG", "WEBP"))
+        if im.width * im.height > 40_000_000:
+            return None
+        im.thumbnail((320, 96))  # twice the shown size, for sharp screens
+        out = io.BytesIO()
+        im.convert("RGBA").save(out, "PNG")
+    except (IndexError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None
+    return {"filename": "logo.png", "content": out.getvalue(), "mime": "image/png", "cid": "logo", "size": (max(1, im.width // 2), max(1, im.height // 2))}
+
+
+def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None, lang: str = "en", logo: dict | None = None, white_label: bool = False) -> tuple[str, str, str]:
+    """(subject, text, html) for a quotation sent as a PDF attachment, in the business's own look. Built from the customer model: no cost data.
     accept_url: the customer's simulated-signature link, shown as a button."""
-    org, doc = m["issuer"]["name"], m["doc_no"]
-    facts = [("Quotation", doc)]
-    if m["valid_until"]:
-        facts.append(("Valid until", str(m["valid_until"])))
+    w, i, cur = Q.get(lang) or Q["en"], m["issuer"], m["currency"]
+    org, doc, until = " ".join(i["name"].split()), m["doc_no"], m["valid_until"]
+    say = lambda k, **kw: w[k].format(no=doc, org=org, **kw)
+    facts = [(w["no"], doc)]
+    if until:
+        facts.append((w["until"], f"{until.day} {until:%b %Y}" if lang == "en" else f"{until.year}年{until.month}月{until.day}日" if lang == "zh" else f"{until:%d/%m/%Y}"))
     if m.get("total") is not None:
-        facts.append(("Total", f"{m['currency']} {m['total']:.2f}"))
-    blocks = [("p", f"Dear {m['customer']['attention'] or m['customer']['name']},"), ("p", f"Please find our quotation {doc} from {org}.")]
+        facts.append((w["total"], f"{cur} {m['total']:,.2f}"))
+    blocks = [("p", say("dear", who=m["customer"]["attention"] or m["customer"]["name"])), ("p", say("intro"))]
     if note:
         blocks.append(("p", note))
+    lines = [x for x in m.get("lines") or [] if not x["is_header"]]
+    if lines:
+        rows = [[x["description"], f"{x['qty']:f} {x['uom'] or ''}".strip() if x["qty"] is not None else "", f"{x['amount']:,.2f}" if x["amount"] is not None else ""] for x in lines[:SHOWN]]
+        if len(lines) > SHOWN:
+            rows.append([say("more", n=len(lines) - SHOWN), "", ""])
+        blocks.append(("table", [w["item"], w["qty"], f"{w['amount']} ({cur})"], rows, "num"))
     blocks.append(("facts", facts))
     if accept_url:
-        blocks += [("button", "Review and accept", accept_url), ("note", "On that page you type your name to accept. It is not a certified digital signature.")]
-    blocks.append(("note", "The quotation is attached as a PDF."))
-    return _mail(f"Quotation {doc} from {org}", f"Quotation {doc}", f"Quotation {doc} from {org}.", blocks,
-                 f"You got this email because {org} sent you a quotation from LARIS.", brand=org, via="LARIS")
+        blocks += [("button", w["go"], accept_url), ("note", w["sign"])]
+    blocks += [("note", w["pdf"]), ("p", say("ask") if i.get("email") else say("call", phone=i["phone"]) if i.get("phone") else say("deaf"))]
+    return _mail(say("subject"), say("quote"), say("intro"), blocks, say("own" if white_label else "foot"), brand=org, lang=lang,
+                 color=i.get("brand_color") or "#0f5c47", logo=("logo", *logo["size"]) if logo else None)
+
+
+def from_shop(name: str, white_label: bool) -> str:
+    """The sender's name a customer sees. No line breaks or angle brackets: it goes into the From line."""
+    name = " ".join(re.sub(r"[\x00-\x1f\x7f<>\"]", " ", name).split())[:70]
+    return name if white_label else f"{name} (LARIS)"
 
 
 def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None) -> tuple[str, str, str]:

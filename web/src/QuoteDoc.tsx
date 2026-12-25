@@ -47,6 +47,9 @@ const S = {
   gone: { en: 'This quote no longer exists.', ms: 'Sebut harga ini tidak lagi wujud.', zh: '此报价已不存在。', ta: 'இந்த மேற்கோள் இனி இல்லை.' },
   noGo: { en: 'the message did not go through', ms: 'mesej tidak berjaya dihantar', zh: '消息未能送出', ta: 'செய்தி செல்லவில்லை' },
   marks: { en: 'Sending marks the quote as sent.', ms: 'Penghantaran menandakan sebut harga sebagai dihantar.', zh: '发送后，报价将标记为已发送。', ta: 'அனுப்பியதும் மேற்கோள் அனுப்பப்பட்டதாகக் குறிக்கப்படும்.' },
+  replies: { en: 'Replies go to {0}.', ms: 'Balasan dihantar ke {0}.', zh: '回复将发送至 {0}。', ta: 'பதில்கள் {0} க்குச் செல்லும்.' },
+  noReplies: { en: 'A reply will not reach you: your business has no email address for quotations.', ms: 'Balasan tidak akan sampai kepada anda: perniagaan anda tiada alamat e-mel untuk sebut harga.', zh: '您收不到回复：您的商家尚未设置报价邮箱。', ta: 'பதில் உங்களை அடையாது: உங்கள் வணிகத்துக்கு விலைப்பட்டியல் மின்னஞ்சல் இல்லை.' },
+  addEmail: { en: 'Add one', ms: 'Tambah', zh: '去设置', ta: 'சேர்க்கவும்' },
   sendBy: { en: 'Send by', ms: 'Hantar melalui', zh: '发送方式', ta: 'அனுப்பும் வழி' },
   byHand: { en: 'Sending it yourself? Copy the customer link or download the PDF, send it from your own phone, then press this.', ms: 'Hantar sendiri? Salin pautan pelanggan atau muat turun PDF, hantar dari telefon anda, kemudian tekan ini.', zh: '自己发送？复制客户链接或下载 PDF，用您的手机发送，然后点击此按钮。', ta: 'நீங்களே அனுப்புகிறீர்களா? வாடிக்கையாளர் இணைப்பை நகலெடுக்கவும் அல்லது PDF ஐப் பதிவிறக்கவும், உங்கள் தொலைபேசியிலிருந்து அனுப்பி, பின் இதை அழுத்தவும்.' },
   byHandDo: { en: 'I sent it myself', ms: 'Saya sudah hantar sendiri', zh: '我已自行发送', ta: 'நானே அனுப்பிவிட்டேன்' },
@@ -337,7 +340,8 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
             <label key={c.channel} className={`flex min-h-11 items-start gap-2 rounded-ui border border-line p-2 text-sm ${c.available ? '' : 'text-muted'}`}>
               <input type="radio" name="chan" className="mt-1" value={c.channel} disabled={!c.available} checked={ch === c.channel} onChange={() => setCh(c.channel)} aria-describedby={`chan-${c.channel}`} />
               <span><span className="flex flex-wrap items-center gap-2"><span className="font-semibold">{chanLabel(c.channel)}</span><span className={`chip ${c.available ? 'chip-approved' : 'chip-expired'}`}>{c.available ? t(S.available) : t(S.unavailable)}</span></span>
-                <span id={`chan-${c.channel}`} className="block">{c.available ? (c.to_hint ? t({ en: `To ${c.to_hint}`, ms: `Kepada ${c.to_hint}`, zh: `发送至 ${c.to_hint}`, ta: `பெறுநர்: ${c.to_hint}` }) : t(S.available)) : t(REASON[c.reason ?? ''] ?? S.notAvailable)}</span></span>
+                <span id={`chan-${c.channel}`} className="block">{c.available ? (c.to_hint ? t({ en: `To ${c.to_hint}`, ms: `Kepada ${c.to_hint}`, zh: `发送至 ${c.to_hint}`, ta: `பெறுநர்: ${c.to_hint}` }) : t(S.available)) : t(REASON[c.reason ?? ''] ?? S.notAvailable)}</span>
+                  {c.channel === 'email' && c.available && <span className="mt-1 block">{p.issuer.email ? t(S.replies).replace('{0}', p.issuer.email) : <>{t(S.noReplies)} <a className="link inline-block py-1" href="#/settings/quotes">{t(S.addEmail)}</a></>}</span>}</span>
             </label>
           ))}
         </fieldset>

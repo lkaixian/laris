@@ -34,9 +34,10 @@ class FakeSvc(Services):
         self.sent, self.media = [], {}
         self.outbox = []  # emails: (to, subject, text, html, category)
         self.attached = []  # the attachments of each email, parallel to outbox ([] when none)
+        self.mailed = []  # the rest of each email (reply_to, from_name), parallel to outbox
         self.docs = []  # PDFs sent on a chat channel: (channel, to, filename, caption, bytes, phone_id)
-        self.mail = lambda to, subject, text, html=None, category=None, attachments=None: (
-            self.outbox.append((to, subject, text, html, category)), self.attached.append(attachments or []), True)[-1]
+        self.mail = lambda to, subject, text, html=None, category=None, attachments=None, **kw: (
+            self.outbox.append((to, subject, text, html, category)), self.mailed.append(kw), self.attached.append(attachments or []), True)[-1]
 
         def handler(req: httpx.Request):
             ai.calls += 1

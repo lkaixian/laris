@@ -88,7 +88,11 @@ def deliver_quote(conn, svc, doc_id, channel: str, to: str, note: str | None = N
     m = quote_doc.load(conn, doc_id, convert=True)
     pdf, name = quote_pdf.render_model(m), re.sub(r"[^A-Za-z0-9_-]", "_", m["doc_no"] or "quote") + ".pdf"
     if channel == "email":
-        if not svc.mail(to, *mailer.quote_mail(m, note, accept_url), "quote", attachments=[{"filename": name, "content": pdf, "mime": "application/pdf"}]):
+        t = conn.execute("select doc_language, white_label from tenants where id=(select tenant_id from documents where id=%s)", (doc_id,)).fetchone()
+        logo = mailer.shop_logo(m["issuer"]["logo_url"])
+        if not svc.mail(to, *mailer.quote_mail(m, note, accept_url, t["doc_language"], logo, t["white_label"]), "quote",
+                        attachments=[{"filename": name, "content": pdf, "mime": "application/pdf"}] + ([logo] if logo else []),
+                        reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"])):
             raise RuntimeError("the email was not accepted (email is off, the provider refused it, or the PDF is over 8 MB)")
         wid = None
     else:

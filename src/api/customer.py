@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import auth, db, duitnow, mailer, pipeline, quote_doc, quote_pdf, shop_design
+from ..email_layout import contrast
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
@@ -742,15 +743,6 @@ class ShopPageIn(BaseModel, extra="forbid"):
 def _pictures(blocks: list) -> set[str]:
     """The ids of the uploaded pictures a page uses (blocks as saved)."""
     return {str(x) for b in blocks for x in (b.get("pictures") or [b.get("picture")]) if x}
-
-
-def contrast(a: str, b: str) -> float:
-    """WCAG 2 contrast ratio of two #rrggbb colours."""
-    def lum(h: str) -> float:
-        rgb = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
-        return sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), rgb))
-    lo, hi = sorted((lum(a), lum(b)))
-    return (hi + 0.05) / (lo + 0.05)
 
 
 @r.put("/settings/shop-page")

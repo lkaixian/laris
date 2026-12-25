@@ -292,8 +292,10 @@ def test_exports_neutralise_formulas_in_every_text_cell(env):
 # ---------------------------------------------------------------- 5. sending
 def test_email_send_attaches_the_pdf_moves_approved_to_sent_and_resends(env):
     e = env
+    e.sql("update tenants set issuer_email='me@shop.test'")
     d = approved(e, email="buyer@cafe.test")
     r = send(e, d, "email", message="Thanks <b>again</b>")
+    assert e.svc.mailed[-1]["reply_to"] == "me@shop.test" and e.svc.mailed[-1]["from_name"].endswith("(LARIS)")
     assert r.status_code == 200 and r.json() == {"delivery": {"channel": "email", "status": "delivered"}, "status": "sent"}
     to, subject, text, html, cat = e.svc.outbox[-1]
     att = e.svc.attached[-1]

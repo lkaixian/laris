@@ -1,58 +1,67 @@
-"""python scripts/preview_emails.py OUTDIR : writes sample emails (.html and .txt) plus index.html, with fake data."""
+"""python scripts/preview_emails.py OUTDIR : every email LARIS sends, as .html and .txt plus an index.html, built by the real code with made-up names."""
+import base64
+import io
+import os
 import sys
+from datetime import date
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.email_layout import render  # noqa: E402
+from src import invite_mail, mailer  # noqa: E402
 
-CODE = ("code", "482913", "Expires in 10 minutes")
-SAMPLES = {
-    "verification": dict(title="Your verification code", preheader="Your LARIS verification code is 482913.",
-                         blocks=[("p", "Hello,"), ("p", "Enter this code to verify your email address."), CODE,
-                                 ("note", "If you did not sign up, ignore this email.")],
-                         footer="You got this email because someone signed up to LARIS with this address."),
-    "reset": dict(title="Reset your password", preheader="Your LARIS password reset code is 482913.",
-                  blocks=[("p", "Hello,"), ("p", "Enter this code to choose a new password."), CODE,
-                          ("note", "If you did not ask for it, ignore this email. Your password has not changed.")],
-                  footer="You got this email because a password reset was requested for this address."),
-    "quotation": dict(title="Quotation Q-2026-0001", preheader="Quotation Q-2026-0001 from SAMPLE Sdn Bhd.", brand="SAMPLE Sdn Bhd", via="via LARIS",
-                      blocks=[("p", "Dear Sample Customer,"), ("p", "Please find our quotation below. Thank you for the chance to quote."),
-                              ("facts", [("Quotation", "Q-2026-0001"), ("Valid until", "30 Nov 2026"), ("Total", "RM 1,250.00")]),
-                              ("note", "The quotation is attached as a PDF.")],
-                      footer="You got this email because SAMPLE Sdn Bhd sent you a quotation from LARIS."),
-    "job_reminder": dict(title="3 jobs due or overdue", preheader="Q-2026-0001 is 2 days overdue.",
-                         blocks=[("p", "Hello Sample,"), ("p", "These jobs are due today or overdue."),
-                                 ("table", ["Quote", "Customer", "Status"],
-                                  [["Q-2026-0001", "Sample Customer", "2 days overdue"], ["Q-2026-0002", "Example Trading", "due today"],
-                                   ["Q-2026-0003", "A very long customer name that keeps going on and on", "due today"]]),
-                                 ("button", "Open the job board", "https://example.com/jobs")],
-                         footer="You got this email because you have job reminders turned on in LARIS."),
-    "licence": dict(title="Your LARIS licence is ready", preheader="Download your licence file.",
-                    blocks=[("p", "Hello,"), ("p", "Your licence has been issued. Use the button to open it."),
-                            ("button", "Get your licence", "https://example.com/licence/abc123"),
-                            ("note", "The link works for 7 days.")],
-                    footer="You got this email because a LARIS licence was issued for this address."),
-    "invite": dict(title="You are invited to SAMPLE Sdn Bhd", preheader="Sample Owner invited you to join SAMPLE Sdn Bhd on LARIS.",
-                   blocks=[("p", "Sample Owner invited you to join SAMPLE Sdn Bhd on LARIS as staff."),
-                           ("button", "Accept the invitation", "https://example.com/invite/xyz789"),
-                           ("note", "This invitation expires in 7 days. If you did not expect it, ignore this email.")],
-                   footer="You got this email because someone invited this address to LARIS."),
-}
+WEB, DAY = "https://example.com", date(2026, 12, 31)
+
+
+def _logo() -> str:
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (300, 120), "#ffffff")
+    ImageDraw.Draw(im).rounded_rectangle((20, 20, 280, 100), 40, fill="#c8102e")
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+def _quote(lang: str, color: str | None = None, logo: bool = False, email: str | None = "sales@example.com", n: int = 3, white: bool = False):
+    names = ["Name card, 300 gsm, both sides", "Bunting 2 x 5 ft with stand", "Sticker sheet A4, waterproof"]
+    lines = [{"description": names[i % 3], "qty": Decimal(2 + i), "uom": "pcs", "amount": Decimal(1450 + i * 35), "is_header": False} for i in range(n)]
+    m = {"doc_no": "QT-2026-0042", "customer": {"name": "Sample Customer", "attention": None}, "valid_until": DAY, "currency": "MYR", "total": Decimal("4455"), "lines": lines,
+         "issuer": {"name": "Sample Print Shop", "email": email, "phone": "03-0000 0000", "brand_color": color, "logo_url": _logo() if logo else None}}
+    pic = mailer.shop_logo(m["issuer"]["logo_url"])
+    s, t, h = mailer.quote_mail(m, "Delivery to Batu Pahat is included.", f"{WEB}/#/q/sample", lang, pic, white)
+    return s, t, h.replace("cid:logo", _logo()) if pic else h
+
+
+def samples() -> dict:
+    m = mailer
+    return {
+        "quote": _quote("en", "#c8102e", True), "quote-yellow-ms": _quote("ms", "#ffd400", n=12, white=True), "quote-zh": _quote("zh", "#1f6f4a", email=None), "quote-ta": _quote("ta", "#1d4ed8"),
+        "verify": m.verification_mail("482913"), "sign-in": m.login_code_mail("482913"), "reset": m.reset_mail("482913"),
+        "phone": m.phone_paired_mail("Sample phone", True), "passkey": m.passkey_added_mail("Sample laptop"), "two-step": m.two_step_reset_mail(WEB, "31 Dec 2026, 09:00 (Malaysia time)", 72, 7),
+        "invite": invite_mail.invite_mail("Sample Print Shop", "staff", "Sample Owner", WEB), "partner": invite_mail.partner_invite_mail("Sample Partner", "Group A", WEB),
+        "jobs": m.job_reminder_mail("Sample", [{"doc_no": f"QT-2026-00{i}", "customer": "Sample Customer", "days_overdue": i} for i in range(3)], WEB),
+        **{f"plan-{k}": m.plan_mail(k, "Standard", 9900, DAY, WEB, "B-1") for k in ("bill", "soon", "last", "overdue", "halted", "paid")},
+        "permit": m.permit_mail("Business licence", DAY, 12), "import": m.import_mail("Form K1 is due", "In 3 days."), "sst": m.sst_mail(DAY, DAY, DAY, 7),
+        "licence": m.license_mail("Standard", 5, "SAMPLE." + "x" * 200),
+        "ship-ask": m.shipping_request_mail(WEB, "Johor", "Singapore"), "ship-review": m.shipping_review_mail(WEB),
+        "board-verify": m.opp_verify_mail(WEB), "board-live": m.opp_manage_mail(WEB), "board-new": m.opp_alert_mail("Printing", "Johor", DAY, WEB),
+        "mac-confirm": m.mac_confirm_mail(WEB), "mac-ready": m.mac_ready_mail(WEB),
+        "ticket-new": m.ticket_mail(1042, WEB, "new"), "ticket-answer": m.ticket_mail(1042, WEB, "answer"), "ticket-team": m.ticket_team_mail(1042, "web", "A new report", WEB),
+    }
 
 
 def main(out: str) -> None:
     d = Path(out)
     d.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("APP_PUBLIC_URL", WEB)
     links = []
-    for name, kw in SAMPLES.items():
-        text, html = render(base_url=None, **kw)
+    for name, (subject, text, html) in samples().items():
         (d / f"{name}.html").write_text(html, encoding="utf-8")
         (d / f"{name}.txt").write_text(text, encoding="utf-8")
-        links.append(f'<li><a href="{name}.html">{escape(name)}</a> (<a href="{name}.txt">text</a>)</li>')
-        print(d / f"{name}.html", d / f"{name}.txt")
+        links.append(f'<li><a href="{name}.html">{escape(subject)}</a> (<a href="{name}.txt">{name}</a>)</li>')
     (d / "index.html").write_text(f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Email previews</title><ul>{"".join(links)}</ul></html>', encoding="utf-8")
-    print(d / "index.html")
+    print(f"{len(links)} emails in {d / 'index.html'}")
 
 
 if __name__ == "__main__":

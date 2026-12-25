@@ -107,7 +107,7 @@
         <ListBoxItem Tag="Settings" Content="Settings"/>
         <ListBoxItem Tag="Console" Content="Console"/>
         <ListBoxItem Tag="News" Content="What's new"/>
-        <ListBoxItem Tag="Remove" Content="Remove LARIS"/>
+        <ListBoxItem Tag="Remove" Content="Repair and Uninstall"/>
       </ListBox>
     </DockPanel>
 
@@ -329,13 +329,17 @@
           </StackPanel>
 
           <StackPanel x:Name="PageRemove" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Remove LARIS"/>
+            <TextBlock Style="{StaticResource H1}" Text="Repair and Uninstall"/>
+            <TextBlock Style="{StaticResource H2}" Text="Repair LARIS"/>
+            <TextBlock x:Name="RepairText" Style="{StaticResource P}" Text="For when LARIS does not start or behaves oddly. Every program file is checked and a damaged or missing one is replaced with a fresh copy from us. Folders, permissions, the Start menu entry and the database's indexes are put right, and LARIS starts again. Your data and settings are kept, and backed up on the way."/>
+            <WrapPanel><Button x:Name="BtnRepair" Style="{StaticResource Main}" Content="_Repair LARIS"/><Button x:Name="BtnRepairFile" Content="Repair _from a file..." ToolTip="The LARIS-Enterprise file of the version you run, with its .sig beside it: for a computer that is not online"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Uninstall LARIS"/>
             <RadioButton x:Name="RbKeep" GroupName="rm" IsChecked="True" Content="_Keep my data"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,14" Text="Stops LARIS and no longer starts it with Windows. The database, backups and settings stay, and Start brings LARIS back."/>
             <RadioButton x:Name="RbWipe" GroupName="rm" Content="Remove the _data too"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,14" Text="Deletes the database for good. A last backup is saved in your user folder first; if that fails, nothing is removed."/>
             <Label Target="{Binding ElementName=InWord}" Content="_Type uninstall to go on"/><TextBox x:Name="InWord" MaxLength="20"/>
-            <Button x:Name="BtnRemove" Style="{StaticResource Danger}" Content="_Remove LARIS" IsEnabled="False"/>
+            <Button x:Name="BtnRemove" Style="{StaticResource Danger}" Content="_Uninstall LARIS" IsEnabled="False"/>
             <TextBlock Style="{StaticResource P}" Foreground="{StaticResource Muted}" Margin="0,8,0,0" Text="This program itself is then removed in Windows Settings, Apps, Installed apps."/>
           </StackPanel>
         </Grid>

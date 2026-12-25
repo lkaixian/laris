@@ -2,6 +2,7 @@
 ;   first time      unpacks to %LOCALAPPDATA%\LARIS Enterprise\versions\<version> and opens the setup window (laris-gui.ps1)
 ;   again           opens the control panel at once
 ;   a newer one     unpacks beside the running version; the window then backs up and changes over (enterprise/win.py switch)
+;   /unpack=1      only unpacks, for `laris repair`: no Start menu entry, nothing for Windows to uninstall
 ; No administrator rights are needed. Built by enterprise/windows/build.ps1:  iscc /DStage=<folder> /DVersion=2026.0.0.ALPHA setup.iss
 #ifndef Stage
   #error Pass /DStage=<folder made by build.ps1>
@@ -40,6 +41,7 @@ MinVersion=10.0.17763
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=no
+Uninstallable=not OnlyUnpack
 ; grey, so the file you download is not taken for the program it installs
 SetupIconFile={#Stage}\enterprise\windows\laris-setup.ico
 WizardStyle=modern
@@ -63,7 +65,7 @@ Source: "{#Stage}\enterprise\windows\laris.cmd"; DestDir: "{app}"; Flags: ignore
 Source: "{#Stage}\VERSION"; DestDir: "{app}"; DestName: "current"; Flags: onlyifdoesntexist
 
 [Icons]
-Name: "{autoprograms}\LARIS Enterprise"; Filename: "{#Host}"; Parameters: "{#Open}"; WorkingDir: "{userdocs}"; IconFilename: "{app}\laris.ico"; AppUserModelID: "LARIS.Enterprise"; Comment: "Set up and look after your own LARIS server"
+Name: "{autoprograms}\LARIS Enterprise"; Filename: "{#Host}"; Parameters: "{#Open}"; WorkingDir: "{userdocs}"; IconFilename: "{app}\laris.ico"; AppUserModelID: "LARIS.Enterprise"; Comment: "Set up and look after your own LARIS server"; Check: not OnlyUnpack
 
 [Run]
 Filename: "{#Host}"; Parameters: "{#Open} -Version {#Version}"; WorkingDir: "{userdocs}"; Flags: nowait skipifsilent
@@ -73,11 +75,18 @@ Filename: "{#Host}"; Parameters: "{#Open} -Version {#Version}"; WorkingDir: "{us
 Type: filesandordirs; Name: "{app}\versions"
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\run"
+Type: filesandordirs; Name: "{app}\updates"
+Type: filesandordirs; Name: "{app}\repair"
 Type: files; Name: "{app}\laris-diagnostics-*"
 Type: dirifempty; Name: "{app}\downloads"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+function OnlyUnpack(): Boolean;
+begin
+  Result := ExpandConstant('{param:unpack|0}') = '1';
+end;
+
 function Here(Name: String): String;
 begin
   Result := ExpandConstant('{localappdata}\LARIS Enterprise\') + Name;
@@ -106,8 +115,8 @@ var
 begin
   Result := True;
   if WizardSilent() then exit;
-  // unpacked before, or older than the version that runs: there is nothing to unpack, so just open the window
-  Ready := FileExists(Here('versions\{#Version}\unpacked'));
+  // unpacked before (and its heart is still there: otherwise it is unpacked again), or older than the version that runs: there is nothing to unpack, so just open the window
+  Ready := FileExists(Here('versions\{#Version}\unpacked')) and FileExists(Here('versions\{#Version}\runtime\python.exe')) and FileExists(Here('versions\{#Version}\enterprise\win.py'));
   if (not Ready) and FileExists(Here('.installed')) and Rank('{#Version}', Mine) and Rank(RunsNow(), Theirs) then
     Ready := ComparePackedVersion(Mine, Theirs) < 0;
   if Ready and FileExists(Here('open.ps1')) then begin

@@ -66,6 +66,10 @@ LARIS Enterprise for Windows brings these programs along, unchanged, each under 
 Python (runtime\LICENSE.txt), PostgreSQL (PostgreSQL Licence, pgsql), Tesseract OCR (Apache-2.0, tesseract), Caddy (Apache-2.0, caddy-LICENSE.txt),
 rclone (MIT, https://rclone.org/licence), Microsoft Visual C++ runtime (redistributable files), and the Python packages in runtime\Lib\site-packages (each with its licence in its .dist-info folder).
 "@)
+# what `laris repair` compares with: must stay the last file that is made
+$sha = [Security.Cryptography.SHA256]::Create()
+$list = foreach ($f in Get-ChildItem $S -Recurse -File) { "$([BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($f.FullName))).Replace('-', '').ToLower())  $($f.FullName.Substring($S.Length + 1).Replace('\', '/'))" }
+[IO.File]::WriteAllText("$S\files.sha256", ($list -join "`n") + "`n")
 "unpacked: $([math]::Round((Get-ChildItem $S -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB"
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null; Run 'installing Inno Setup' }

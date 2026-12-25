@@ -949,6 +949,23 @@ def look_for_update() -> None:
             subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "update"), cwd=HOME, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | HIDE)
 
 
+def genuine(file: str, signature: str) -> tuple[Path, str]:
+    """The setup file and its version, once our signature on it is good."""
+    exe = Path(file).resolve()
+    sig = Path(signature) if signature else exe.with_name(exe.name + ".sig")
+    if not exe.is_file():
+        raise Problem(f"no such file: {exe}")
+    if not sig.is_file():
+        raise Problem(f"The signature file {sig.name} is missing. A LARIS file without its signature is never used.")
+    good, text = script("scripts/release.py", "verify", str(exe), str(sig))
+    if not good:
+        raise Problem("Not used: this file is not a genuine LARIS release." if "REFUSED" in text else "The signature could not be checked, so nothing was changed.")
+    new = str(json.loads(sig.read_text(encoding="utf-8"))["version"])
+    if not VERSION.fullmatch(new):
+        raise Problem("The signature names no version, so nothing was changed.")
+    return exe, new
+
+
 def cmd_update(a) -> None:
     """Without a file: the newest version from our site. With one: a signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without the signature check: Windows has already run it then."""
     assert_installed()
@@ -971,18 +988,9 @@ def cmd_update(a) -> None:
         if a.check:
             return
         a.file, a.sig = str(fetch(f)), ""
-    exe = Path(a.file).resolve()
-    sig = Path(a.sig) if a.sig else exe.with_name(exe.name + ".sig")
-    if not exe.is_file():
-        raise Problem(f"no such file: {exe}")
-    if not sig.is_file():
-        raise Problem(f"The signature file {sig.name} is missing. An update without its signature is never installed.")
     step("1/4 Checking the signature")
-    good, text = script("scripts/release.py", "verify", str(exe), str(sig))
-    if not good:
-        raise Problem("Not installed: this file is not a genuine LARIS release." if "REFUSED" in text else "The signature could not be checked, so nothing was installed.")
-    new = str(json.loads(sig.read_text(encoding="utf-8"))["version"])
-    if not VERSION.fullmatch(new) or not newer(new, current()):
+    exe, new = genuine(a.file, a.sig)
+    if not newer(new, current()):
         raise Problem(f"This is version {new} and you run {current()}: not newer.")
     step(f"2/4 Unpacking version {new}")
     r = subprocess.run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={HOME}"])
@@ -1048,6 +1056,99 @@ def cmd_rollback(a) -> None:
     PREVIOUS.unlink(missing_ok=True)
     start()
     say(f"LARIS is running version {current()}." + ("" if a.with_data else " The data was kept as it is now."))
+
+
+# ---------------------------------------------------------------- repair
+def damaged(code: Path) -> list[str] | None:
+    """Program files that are missing or not as we made them (files.sha256, written by build.ps1). None: this version came without that list."""
+    try:
+        rows = [x.split("  ", 1) for x in (code / "files.sha256").read_text(encoding="utf-8").splitlines() if x]
+    except OSError:
+        return None
+
+    def same(name, sha):
+        try:
+            with open(code / name, "rb") as f:
+                return hashlib.file_digest(f, "sha256").hexdigest() == sha
+        except OSError:
+            return False
+    return [name for sha, name in rows if not same(name, sha)]
+
+
+def shortcut() -> Path:
+    return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/LARIS Enterprise.lnk"
+
+
+def make_shortcut() -> None:
+    """The same as in setup.iss."""
+    system, q = Path(os.environ["SystemRoot"]) / "System32", lambda x: str(x).replace("'", "''")
+    shell = system / "WindowsPowerShell/v1.0/powershell.exe"
+    text = (f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{q(shortcut())}'); $s.TargetPath = '{q(system / 'conhost.exe')}'; $s.IconLocation = '{q(HOME / 'laris.ico')}'; "
+            f"$s.Arguments = '{q(shell)} -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File \"{q(HOME / 'open.ps1')}\"'; $s.WorkingDirectory = [Environment]::GetFolderPath('MyDocuments'); $s.Save()")
+    subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", text], stdin=subprocess.DEVNULL, capture_output=True, creationflags=HIDE)
+
+
+def cmd_repair(a) -> None:
+    """Checks every program file and replaces the damaged ones from the same version's setup file (downloaded, or the one given), then puts folders, permissions,
+    shortcut, start with Windows and the database's indexes right and starts LARIS. Your data and settings are kept, and backed up on the way."""
+    assert_installed()
+    v, code = current(), live()
+    step("1/4 Checking the program files")
+    bad = damaged(code)
+    if bad is None:
+        say(f"Version {v} came without a list of its files, so they cannot be compared one by one. An update replaces them all.")
+    elif not bad:
+        say("Every program file is as it should be.")
+    else:
+        say(f"{len(bad)} damaged or missing: " + ", ".join(bad[:8]) + (" and more" if len(bad) > 8 else ""))
+    if a.check:
+        return
+    fresh = HOME / "repair"
+    if bad:
+        if not a.file:
+            f = offered()
+            if f["version"] != v:
+                raise Problem(f"Nothing was changed: our site has version {f['version']} and you run {v}. Install that one under Updates, which replaces every program file, or repair with the file LARIS-Enterprise-{v}.exe if you still have it.")
+            a.file, a.sig = str(fetch(f)), ""
+        exe, of = genuine(a.file, a.sig)
+        if of != v:
+            raise Problem(f"That file is version {of} and you run {v}, so nothing was changed. Choose LARIS-Enterprise-{v}.exe.")
+        shutil.rmtree(fresh, ignore_errors=True)
+        subprocess.run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/unpack=1", f"/DIR={fresh}"])
+        if damaged(fresh / "versions" / v) != []:
+            raise Problem("Fresh copies could not be unpacked, so nothing was changed. Is the disk full?")
+    step("2/4 Replacing what is damaged" if bad else "2/4 Folders, permissions and shortcuts")
+    stop()
+    for name in bad or []:
+        (code / name).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copy2(fresh / "versions" / v / name, code / name)
+        except PermissionError:
+            raise Problem(f"{name} is in use. Restart the computer, then repair again.") from None
+    if bad:
+        say(f"Replaced {len(bad)}.")
+    for d in "src", "scripts", "enterprise":
+        for c in (code / d).rglob("__pycache__"):
+            shutil.rmtree(c, ignore_errors=True)
+    shutil.rmtree(fresh, ignore_errors=True)
+    shutil.rmtree(HOME / "updates", ignore_errors=True)
+    for d in RUN, BACKUPS, CONFIG, LOGS, HOME / "downloads":
+        d.mkdir(exist_ok=True)
+    for d in RUN, BACKUPS, CONFIG, LOGS, DATA, ENV:
+        protect(d)
+    for n in "laris.cmd", "open.ps1", "laris.ico":
+        shutil.copy2(code / "enterprise" / "windows" / n, HOME / n)
+    if not shortcut().exists():
+        make_shortcut()
+        say("The Start menu entry is back.")
+    step("3/4 Backing up and refreshing the database")
+    with database() as pg:
+        say(f"Backed up to {backups(pg).run()}")  # a copy that works has read every row
+        pg.sql("reindex database laris")
+        pg.sql("analyze")
+    step("4/4 Starting LARIS")
+    start()
+    say("LARIS is repaired and running.")
 
 
 # ---------------------------------------------------------------- uninstall
@@ -1145,6 +1246,8 @@ def parser() -> argparse.ArgumentParser:
         ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), "--json", ("--auto", {"default": "", "metavar": "on|off", "help": "install new versions by itself at night"}))
     add("switch", cmd_switch, "change to the version this program belongs to")
     add("rollback", cmd_rollback, "roll back to the previous version", ("--with-data", {"action": "store_true", "help": "also put the data back as it was before the update"}))
+    add("repair", cmd_repair, "check every program file, replace damaged ones, put folders, shortcuts and the database right", ("file", maybe), ("--sig", opt),
+        ("--check", {"action": "store_true", "help": "only say what is damaged"}))
     add("uninstall", cmd_uninstall, "remove LARIS", "--keep-data", ("--confirm", opt))
     add("serve", lambda a: serve(), "(used by start) keep LARIS running")
     add("app", lambda a: run_app(), "(used by serve) LARIS itself")

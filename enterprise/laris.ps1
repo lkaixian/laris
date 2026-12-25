@@ -557,6 +557,18 @@ function Invoke-Security {
     Ok "Updated. LARIS is the same version ($(Get-LarisVersion)); the system layers underneath are current."
     Say 'Windows Update and Docker Desktop updates are yours to apply as usual.'
 }
+function Invoke-Repair {  # everything that can be made again is made again; the data is in its own volume and folders
+    Assert-Installed
+    Step '1/3 Building LARIS again from scratch'
+    Assert-Host
+    if (-not (DcOk build --no-cache app backup)) { Die 'LARIS could not be built, so nothing was changed. Check the internet connection.' }
+    Step '2/3 New containers, a backup and fresh database indexes'
+    if (-not ((DcOk up -d --force-recreate) -and (Wait-Ready 420))) { Die "LARIS does not answer after the repair. Look at: $Tool logs app" }
+    Ok "Backed up to $(New-Dump)"
+    if (-not (BoxQuiet db psql -U laris -d laris -c 'reindex database laris')) { Die "The database could not be refreshed. Look at: $Tool logs db" }
+    Step '3/3 Checking'
+    Show-Ready 'LARIS is repaired and running.'
+}
 function Invoke-Rollback {
     Assert-Installed
     if (-not (Test-Path "$Prev/source.tar.gz")) { Die 'There is no previous version to roll back to.' }
@@ -612,6 +624,7 @@ function Show-Help {
     Say ' Change     config list|get|set|unset | domain <name|none> | ai cloud|own <key> | offsite | reset-owner [-List]'
     Say ' Update     update <laris-X.Y.Z.tar.gz> | security | rollback [-WithData]'
     Say ' Data       backup | restore <dump.sql.gz> | restore -List'
+    Say ' Repair     repair'
     Say ' Remove     uninstall [-KeepData] [-Purge]'
     Say ''
     Say ' The same things with a window: enterprise\LARIS-Enterprise.cmd'
@@ -643,6 +656,7 @@ try {
         'update' { Invoke-Update }
         'security' { Invoke-Security }
         'rollback' { Invoke-Rollback }
+        'repair' { Invoke-Repair }
         'uninstall' { Invoke-Uninstall }
         'version' { Get-LarisVersion }
         'help' { Show-Help }

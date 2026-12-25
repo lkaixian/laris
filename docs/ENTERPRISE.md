@@ -28,13 +28,15 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 | Backups | Backs up now, puts a backup back, turns on encrypted copies in storage you own |
 | Settings | Web address, AI, a forgotten password, any other setting |
 | What's new | What each version brought |
-| Remove LARIS | Removes it, keeping the data or not |
+| Repair and Uninstall | Repairs a damaged installation; or uninstalls, keeping the data or not |
 
 **Keep the computer on and signed in.** LARIS runs in the background, also when the window is closed. It starts when you sign in to Windows, not before, so after a restart someone has to sign in. Stop the computer from going to sleep (Windows Settings, System, Power). For a server nobody signs in to, use Linux.
 
 **Update.** Three ways, all under **Updates** unless said otherwise. *Over the internet*: LARIS looks once a day whether there is a newer version (not in an offline installation), and **Download and install** fetches it; a download that breaks off goes on where it stopped. Tick the box to have new versions installed by themselves at night, between 2 and 5. *From a file*: choose the `.exe` we sent, with its `.exe.sig` beside it. Or double-click the new file, which asks before it changes anything. The first two check our signature and refuse anything else. Your data is backed up first, and if the new version does not start, the old one comes back by itself. Security fixes for the parts LARIS brings along (PostgreSQL, Python, Caddy, Tesseract, rclone) come as a new version.
 
-**Uninstall** in Windows Settings, Apps, Installed apps. It asks whether to keep the data. Settings and backups are never deleted by it.
+**Repair** when LARIS does not start or behaves oddly. It checks every program file, replaces the damaged ones with fresh copies (downloaded, or from the setup file of the same version), puts folders, permissions, the Start menu entry and the database's indexes right, and starts LARIS. Your data and settings stay, and are backed up on the way. If the window itself no longer opens, open `LARIS-Enterprise-<version>.exe` again: missing main files are unpacked anew.
+
+**Uninstall** under **Repair and Uninstall**, or in Windows Settings, Apps, Installed apps. It asks whether to keep the data. Settings and backups are never deleted by it.
 
 **Console** in the window shows what every button did, takes the commands below typed, and follows the server log live. **Open a command window** there opens a Windows one that is ready for them.
 
@@ -106,6 +108,8 @@ It checks the signature against the key your server already trusts (a damaged, c
 **Security update.** `./enterprise/laris.sh security` rebuilds with fresh base images (operating-system layers of LARIS, the database and HTTPS), same code, with the same backup-first and automatic go-back. `doctor` warns when the image is over 90 days old. Updating the host's own operating system (apt, dnf) stays your job.
 
 **Rollback to Previous Version.** `./enterprise/laris.sh rollback` puts back the version from before the last update. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
+
+**Repair.** `./enterprise/laris.sh repair` builds LARIS again from scratch, makes its containers new and refreshes the database's indexes. Your data and settings are kept.
 
 ## Removing it
 

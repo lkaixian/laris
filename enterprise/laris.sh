@@ -380,6 +380,17 @@ cmd_security() {
   fi
 }
 
+cmd_repair() {  # everything that can be made again is made again; the data is in its own volume and folders
+  need_installed
+  preflight
+  say "Repair: LARIS is built again from scratch and its containers are made new. Your data and settings are kept."
+  dc build --no-cache app backup 2>&1 | tail -n 3 || die "LARIS could not be built, so nothing was changed. Check the internet connection."
+  { dc up -d --force-recreate && wait_ready 420; } || die "LARIS does not answer after the repair: ./enterprise/laris.sh logs app"
+  local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"
+  dc exec -T db psql -q -U laris -d laris -c 'reindex database laris' || die "The database could not be refreshed: ./enterprise/laris.sh logs db"
+  ok "LARIS is repaired and running."
+}
+
 cmd_rollback() {
   need_installed
   [ -f "$PREV/source.tar.gz" ] || die "There is no previous version to roll back to."
@@ -445,6 +456,7 @@ ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
  Change     config list|get|set|unset | domain <name|--none> | ai cloud|own <key> | offsite | reset-owner
  Update     update <laris-X.Y.Z.tar.gz> | security | rollback [--with-data]
  Data       backup | restore <dump.sql.gz>
+ Repair     repair
  Remove     uninstall [--keep-data] [--purge]
 EOF
 }
@@ -456,7 +468,7 @@ main() {
     install) cmd_install "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
     config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
-    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;;
+    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;
     *) warn "There is no command \"$c\". ./enterprise/laris.sh help lists them all."; exit 2 ;;

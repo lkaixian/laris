@@ -1,4 +1,5 @@
 """LARIS Enterprise for Windows (enterprise/win.py, win_backup.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
+import contextlib
 import gzip
 import hashlib
 import json
@@ -194,6 +195,60 @@ def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monk
     (win.RUN / "update.json").unlink()
     win.look_for_update()
     assert not win.noted()  # offline: nobody is contacted
+
+
+def test_repair_replaces_only_what_is_damaged(home, shop, monkeypatch, capsys):
+    v, code = "2026.0.9", home / "versions" / "2026.0.9"
+    files = {"src/app.py": b"app", "web/dist/index.html": b"page", "enterprise/windows/laris.cmd": b"c", "enterprise/windows/open.ps1": b"o", "enterprise/windows/laris.ico": b"i"}
+
+    def unpack(to):
+        for n, b in files.items():
+            (to / n).parent.mkdir(parents=True, exist_ok=True)
+            (to / n).write_bytes(b)
+        (to / "files.sha256").write_text("".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in files.items()))
+    unpack(code)
+    (home / "current").write_text(v)
+    (home / ".env").write_text("SECRET_KEY='kept'\n")
+    did, real = [], subprocess.run
+
+    def run(a, *k, **kw):
+        if "/unpack=1" not in a:
+            return real(a, *k, **kw)
+        unpack(Path(a[-1][5:]) / "versions" / v)
+    monkeypatch.setattr(win.subprocess, "run", run)
+    monkeypatch.setattr(win, "genuine", lambda f, s: (Path(f), v))
+    for n in "stop", "start", "protect", "make_shortcut":
+        monkeypatch.setattr(win, n, lambda *a, n=n: did.append(n))
+    monkeypatch.setattr(win, "shortcut", lambda: home / "no.lnk")
+
+    class Pg:
+        def sql(self, q):
+            did.append(q)
+    monkeypatch.setattr(win, "database", lambda: contextlib.nullcontext(Pg()))
+    monkeypatch.setattr(win, "backups", lambda pg: type("B", (), {"run": lambda s: "dump"})())
+    assert win.damaged(code) == []
+    (code / "src/app.py").write_bytes(b"xxx")
+    (code / "web/dist/index.html").unlink()
+    assert win.main(["repair", "--check"]) == 0 and "2 damaged or missing: src/app.py, web/dist/index.html" in capsys.readouterr().out and not did
+    assert win.main(["repair"]) == 0
+    assert win.damaged(code) == [] and shop["asked"] == [0] and (home / "laris.cmd").read_bytes() == b"c"
+    assert did[0] == "stop" and did[-1] == "start" and "make_shortcut" in did and "reindex database laris" in did
+    assert "kept" in (home / ".env").read_text() and not (home / "repair").exists()
+    (home / "current").write_text("2026.0.8")  # our site has another version: say so and touch nothing
+    unpack(home / "versions" / "2026.0.8")
+    (home / "versions/2026.0.8/src/app.py").unlink()
+    did.clear()
+    assert win.main(["repair"]) == 1 and not did and "Updates" in capsys.readouterr().out
+
+
+@windows
+def test_the_start_menu_entry_can_be_made_again(home, monkeypatch, tmp_path):
+    (home / "it's").mkdir()
+    lnk = home / "it's" / "L.lnk"
+    monkeypatch.setattr(win, "shortcut", lambda: lnk)
+    win.make_shortcut()
+    seen = subprocess.run(["powershell", "-NoProfile", "-Command", f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{str(lnk).replace(chr(39), chr(39) * 2)}'); $s.TargetPath; $s.Arguments"], capture_output=True, text=True).stdout
+    assert "conhost.exe" in seen and f'-File "{home / "open.ps1"}"' in seen
 
 
 def test_only_a_version_that_is_still_there_can_be_gone_back_to(home):

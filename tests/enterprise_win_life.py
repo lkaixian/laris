@@ -243,6 +243,19 @@ def main():
     must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.3.ALPHA")
     r = subprocess.run([sys.executable, ROOT / "scripts/release.py", "sign", EXE2, "--key", FX / "vendor.pem"], capture_output=True, text=True)
     must("the vendor can sign the program", r.returncode == 0, r.stderr)
+    # damage, and a repair from the file of the same version
+    code = HOME / "versions" / ver()
+    must("nothing is damaged", "as it should be" in laris("repair", "--check"))
+    (code / "tesseract" / "tesseract.exe").unlink()
+    (code / "src" / "app.py").write_text("broken")
+    lnk = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/LARIS Enterprise.lnk"
+    lnk.unlink()
+    must("it finds the damage", "2 damaged" in laris("repair", "--check"))
+    (FX / "one.sig").write_text(json.dumps(release.sign_file(private, EXE, "2026.0.3.ALPHA")))
+    laris("repair", EXE, "--sig", FX / "one.sig")
+    must("it is repaired, runs, and the data is there", ready() and "as it should be" in laris("repair", "--check") and lnk.exists() and sql("select count(*) from users") != "0")
+    must("Windows still knows one LARIS to uninstall", (HOME / "unins000.exe").exists() and not (HOME / "repair").exists())
+
     # over the internet: our site is this folder
     site = FX / "site" / "download" / "enterprise"
     site.mkdir(parents=True)

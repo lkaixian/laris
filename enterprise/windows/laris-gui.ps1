@@ -42,7 +42,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
             @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
-            @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('rollback', 'Updates, Rollback to Previous Version'))) {
+            @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
     $t
@@ -581,12 +581,18 @@ $Ui.BtnUnset.Add_Click({
     if (Ask-YesNo "Remove the setting $n?") { Start-Action "Removing $n" @('config', 'unset', $n) }
 })
 $Ui.BtnListSettings.Add_Click({ Start-Action 'All settings' @('config', 'list') @{} $true })
+$Ui.BtnRepair.Add_Click({ if (Ask-YesNo 'Repair LARIS now? People cannot use it for a few minutes.') { Start-Action 'Repairing LARIS' @('repair') @{} $true } })
+$Ui.BtnRepairFile.Add_Click({
+    $d = New-Object Microsoft.Win32.OpenFileDialog
+    $d.Title = "Choose LARIS-Enterprise-$($Status.version).exe"; $d.Filter = 'LARIS Enterprise|LARIS-Enterprise-*.exe'
+    if ($d.ShowDialog($Window)) { Start-Action 'Repairing LARIS' @('repair', $d.FileName) @{} $true }
+})
 $Ui.InWord.Add_TextChanged({ $Ui.BtnRemove.IsEnabled = $Ui.InWord.Text.Trim() -eq 'uninstall' })
 $Ui.BtnRemove.Add_Click({
     $a = @('uninstall', '--confirm', 'uninstall'); if ($Ui.RbKeep.IsChecked) { $a += '--keep-data' }
     if ($Ui.RbWipe.IsChecked -and -not (Ask-YesNo 'Delete the LARIS database on this computer for good?')) { return }
     $Ui.InWord.Clear()
-    Start-Action 'Removing LARIS' $a @{} $true
+    Start-Action 'Uninstalling LARIS' $a @{} $true
 })
 $Window.Add_Closing({
     param($s, $e)
@@ -600,7 +606,9 @@ $Window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Sa
 function Start-Window {
     $v = Join-Path $Code 'VERSION'
     if (Test-Path $v) { $Ui.VersionText.Text = "Build $((Get-Content $v -TotalCount 1).Trim())" }
-    Show-If $Ui.SecurityBox $Docker; Show-If $Ui.NetBox (-not $Docker)  # the Docker edition updates from a file
+    Show-If $Ui.SecurityBox $Docker; Show-If $Ui.NetBox (-not $Docker); Show-If $Ui.BtnRepairFile (-not $Docker)
+    if ($Docker) { $Ui.RepairText.Text = "For when LARIS does not start or behaves oddly. The LARIS images are built again from scratch and their containers are made new, the database's indexes are refreshed, and LARIS starts again. This takes about 10 minutes. Your data and settings are kept, and backed up on the way." }
+    # the Docker edition updates from a file
     if (-not $Ui.LivePart.Items.Count) {
         foreach ($p in @(@('app', 'LARIS'), @('db', 'Database'), @('backup', 'Backups'), @($(if ($Docker) { 'caddy' } else { 'https' }), 'HTTPS'), $(if (-not $Docker) { , @('update', 'Updates') }), @('all', 'Everything') | Where-Object { $_ })) { $i = New-Object Windows.Controls.ComboBoxItem; $i.Tag = $p[0]; $i.Content = $p[1]; [void]$Ui.LivePart.Items.Add($i) }
         $Ui.LivePart.SelectedIndex = 0

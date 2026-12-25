@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from .. import auth, clock, db, logsetup, mailer, pipeline, push, pricing, quote_doc
+from ..error_words import say
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, require_owner, throttle, write_ctx
 from .routes import _out_doc
@@ -25,7 +26,7 @@ NOTICE = "Typing your name records that you agree. It is not a certified digital
 
 
 def _err(status: int, code: str, msg: str, **extra) -> JR:
-    return JR({"error": {"code": code, "message": msg, "request_id": logsetup.request_id.get(), **extra}}, status_code=status)
+    return JR({"error": {"code": code, "message": say(msg, mailer.LANG.get()), "request_id": logsetup.request_id.get(), **extra}}, status_code=status)
 
 
 def _gone() -> JR:

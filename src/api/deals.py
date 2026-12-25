@@ -194,7 +194,7 @@ def convert(doc_id: UUID, body: Convert, ctx: Ctx = Depends(write_ctx)):
     if body.to not in chain.CONVERT.get(p["kind"], set()):
         raise ApiError(409, "illegal_conversion", f"a {chain.KINDS[p['kind']][1]} cannot be turned into that document")
     if p["status"] not in chain.PARENT_OK_STATUS.get(p["kind"], set()):
-        raise ApiError(409, "parent_not_ready", f"the {chain.KINDS[p['kind']][1]} is {p['status']}")
+        raise ApiError(409, "parent_not_ready", f"the {chain.KINDS[p['kind']][1]} it is made from is {p['status']}")
     doc = make(ctx, "so", deal_id=p["deal_id"], parent=p["id"], job_id=p["job_id"], party_id=p["party_id"], discount_pct=p["discount_pct"], sst_rate=p["sst_rate"],
                round5=p["round5"], ref=p["ref"], lines=p["lines"], note=p["note"])
     if p["status"] == "received":

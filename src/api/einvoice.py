@@ -15,7 +15,8 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import myinvois as mi
-from .. import pipeline
+from .. import mailer, pipeline
+from ..error_words import say
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
@@ -180,7 +181,7 @@ def preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = _doc(ctx.conn, ctx.tenant_id, doc_id)
     doc, issues = _assemble(ctx, d)
     last = ctx.conn.execute("select * from einvoice_submissions where deal_doc_id=%s order by created_at desc limit 1", (doc_id,)).fetchone()
-    return reply(ctx, {"ready": doc is not None and not issues, "problems": issues, "warnings": _buyer_warnings(ctx, d), "document": doc, "totals": mi.totals(doc) if doc else None, "submission": _out(last),
+    return reply(ctx, {"ready": doc is not None and not issues, "problems": [say(x, mailer.LANG.get()) for x in issues], "warnings": _buyer_warnings(ctx, d), "document": doc, "totals": mi.totals(doc) if doc else None, "submission": _out(last),
                        "environment": "production" if _settings(ctx.conn, ctx.tenant_id)["production"] else "sandbox"})
 
 
@@ -322,7 +323,7 @@ def consolidated(body: ConsolidatedIn, request: Request, ctx: Ctx = Depends(writ
         issues.insert(0, "Set up your e-invoice details first (TIN, MSIC code, state, postcode, city).")
     doc_no = f"CONS-{body.month}"
     doc = mi.build(kind="invoice", doc_no=doc_no, supplier=supplier, buyer=None, lines=lines, tax_total=tax, tax_type=cfg["tax_type"], consolidated=True, now=datetime.now(timezone.utc))
-    summary = {"doc_no": doc_no, "invoices": [{"doc_no": i["doc_no"], "net": i["net"], "tax": i["tax"]} for i in items], "totals": mi.totals(doc), "problems": issues}
+    summary = {"doc_no": doc_no, "invoices": [{"doc_no": i["doc_no"], "net": i["net"], "tax": i["tax"]} for i in items], "totals": mi.totals(doc), "problems": [say(x, mailer.LANG.get()) for x in issues]}
     if body.dry_run:
         return reply(ctx, {"dry_run": True, **summary, "ready": not issues})
     if issues:

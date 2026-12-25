@@ -61,6 +61,7 @@ from .api import finance as finance_routes
 from .api import extras as extras_routes
 from . import license as lic
 from .api.deps import JR, Services, throttle, hit
+from .error_words import say
 from .errors import ApiError
 
 
@@ -190,6 +191,7 @@ RETRY_AFTER = {429: 60, 502: 10, 503: 10, 504: 10}  # seconds a client (curl scr
 def _err(status, code, msg, headers=None, **extra):
     """The one error envelope. `retryable` says whether asking again unchanged can work; Retry-After (header and `retry_after`) says when."""
     wait = RETRY_AFTER.get(status)
+    msg = say(msg, mailer.LANG.get())
     body = {"code": code, "message": msg, "request_id": logsetup.request_id.get(), "retryable": wait is not None, **({"retry_after": wait} if wait else {}), **extra}
     if wait and not any(k.lower() == "retry-after" for k in (headers or {})):
         headers = {**(headers or {}), "Retry-After": str(wait)}
@@ -342,7 +344,7 @@ async def _validation(_, e):
     for x in e.errors():
         loc = [str(p) for p in x["loc"]]
         fields.append({"field": ".".join(loc[1:] if loc[0] in ("body", "query", "path", "header", "cookie") else loc),
-                       "message": _JARGON.sub("", x["msg"])})
+                       "message": say(_JARGON.sub("", x["msg"]), mailer.LANG.get())})
     f = fields[0]
     return _err(422, "invalid_request", f"{f['field']}: {f['message']}" if f["field"] else f["message"], fields=fields)
 

@@ -61,7 +61,7 @@ class Api {
   /// Every request goes out here. An API never redirects: following one could carry a request, or bring an answer, from somewhere else.
   Future<http.Response> _go(http.BaseRequest q, [String? token]) async {
     q.followRedirects = false;
-    q.headers.addAll({'User-Agent': agent, if (token != null) 'Authorization': 'Bearer $token'});
+    q.headers.addAll({'User-Agent': agent, 'Accept-Language': tr('en', 'ms'), if (token != null) 'Authorization': 'Bearer $token'});
     return http.Response.fromStream(await _line.send(q));
   }
 

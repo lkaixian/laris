@@ -15,8 +15,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import crossborder_rules as rules
-from .. import incoterms, landed_cost, pipeline
+from .. import incoterms, landed_cost, mailer, pipeline
 from .. import myinvois as mi
+from ..error_words import say
 from ..errors import ApiError
 from ..flags import need
 from . import einvoice as ei
@@ -228,7 +229,7 @@ def self_billed_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     """What would be sent to LHDN and what is missing. Sends nothing. Owner only: it is an e-invoice in the business's name."""
     require_owner(ctx)
     doc, issues, x = _assemble(ctx, doc_id, datetime.now(timezone.utc))
-    return reply(ctx, {"ready": doc is not None and not issues, "problems": issues, "document": doc, "totals": mi.totals(doc) if doc else None, "due_on": x.get("due_on"),
+    return reply(ctx, {"ready": doc is not None and not issues, "problems": [say(x, mailer.LANG.get()) for x in issues], "document": doc, "totals": mi.totals(doc) if doc else None, "due_on": x.get("due_on"),
                        "cards": _cards("my_self_billed", "my_self_billed_due")})
 
 

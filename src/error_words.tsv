@@ -1,0 +1,782 @@
+en	ms	zh
+'to' must not be before 'from'	'hingga' tidak boleh sebelum 'dari'	"到"不能早于"从"
+'to' must not be before 'from', and the range is at most {} days	'hingga' tidak boleh sebelum 'dari', dan tempoh paling lama {} hari	"到"不能早于"从"，且范围最多 {} 天
+100 ready answers at most. Delete one first.	Paling banyak 100 jawapan sedia. Padam satu dahulu.	预设回复最多 100 条。请先删除一条。
+20 rules at most	paling banyak 20 peraturan	最多 20 条规则
+A LARIS licence key is needed.	Kunci lesen LARIS diperlukan.	需要 LARIS 许可证密钥。
+A code was just sent to this email. Enter it, or try again in {} minutes.	Kod baru sahaja dihantar ke e-mel ini. Masukkan kod itu, atau cuba lagi dalam {} minit.	验证码刚发送到这个邮箱。请输入验证码，或 {} 分钟后再试。
+A quote was already sent on this link. Contact the business directly to change it.	Sebut harga sudah dihantar melalui pautan ini. Hubungi perniagaan itu terus untuk mengubahnya.	此链接已发出报价。如需更改，请直接联系商家。
+A report holds {} files at most.	Satu laporan boleh mengandungi paling banyak {} fail.	一份报告最多可附 {} 个文件。
+A reset for this address is already waiting.	Tetapan semula untuk alamat ini sudah menunggu.	此地址已有一个重置正在等待。
+A role with that name already exists.	Peranan dengan nama itu sudah ada.	已有同名角色。
+A taxable period starts on {}, not {}.	Tempoh bercukai bermula pada {}, bukan {}.	应税期从 {} 开始，不是 {}。
+A {} cannot go from {} to {}	{} tidak boleh bertukar daripada {} kepada {}	{} 不能从 {} 变为 {}
+AI extraction failed ({}); key the lines in manually	AI tidak dapat membaca dokumen ({}); isi barisnya sendiri	AI 读取失败（{}）；请手动输入明细
+Add and verify an e-mail address first.	Tambah dan sahkan alamat e-mel dahulu.	请先添加并验证邮箱。
+Agree to AI reading your records first.	Bersetuju dahulu supaya AI boleh membaca rekod anda.	请先同意让 AI 读取您的记录。
+Another two-step method is on. Switch it off first.	Kaedah dua langkah yang lain sedang aktif. Matikannya dahulu.	另一种两步验证方式已开启。请先关闭它。
+At most {} devices per person. Turn one off first.	Paling banyak {} peranti seorang. Matikan satu dahulu.	每人最多 {} 台设备。请先关闭一台。
+Billplz asks us to wait. Try again in five minutes.	Billplz meminta kita menunggu. Cuba lagi dalam lima minit.	Billplz 要求稍候。请五分钟后再试。
+Billplz could not be reached. Try again in a minute.	Billplz tidak dapat dihubungi. Cuba lagi sebentar lagi.	无法连接 Billplz。请一分钟后再试。
+Billplz could not do that. Try again in a minute.	Billplz tidak dapat melakukannya. Cuba lagi sebentar lagi.	Billplz 无法完成此操作。请一分钟后再试。
+Billplz is not connected. The owner can connect it under Settings, Getting paid.	Billplz belum disambung. Pemilik boleh menyambungkannya di Tetapan, Terima bayaran.	尚未连接 Billplz。负责人可在"设置"的"收款"中连接。
+Billplz needs an email or phone number for the payer. Add one to the customer, or a verified email to your own account.	Billplz memerlukan e-mel atau nombor telefon pembayar. Tambahkannya pada pelanggan, atau tambah e-mel yang disahkan pada akaun anda.	Billplz 需要付款人的邮箱或电话。请为客户添加，或为您的账户添加已验证的邮箱。
+Billplz only sends payment notices to an https address, and this server has none yet.	Billplz hanya menghantar notis bayaran ke alamat https, dan pelayan ini belum mempunyainya.	Billplz 只向 https 地址发送付款通知，而此服务器还没有。
+Billplz refused the API key. Check the key, and whether it is a sandbox or a live key.	Billplz menolak kunci API. Semak kunci itu, dan sama ada ia kunci sandbox atau kunci sebenar.	Billplz 拒绝了 API 密钥。请检查密钥，以及它是测试还是正式密钥。
+Choose a needed-by date from today to 60 days ahead.	Pilih tarikh diperlukan antara hari ini dan 60 hari akan datang.	请选择今天起 60 天内的需要日期。
+Choose add-ons from the list, up to {} of each.	Pilih tambahan daripada senarai, paling banyak {} setiap satu.	请从列表中选择附加项，每项最多 {} 个。
+Choose at least one category.	Pilih sekurang-kurangnya satu kategori.	请至少选择一个类别。
+Choose which business to sign in to	Pilih perniagaan untuk log masuk	请选择要登录的商户
+Choose your SST taxable period first (January-February or February-March cycle).	Pilih tempoh bercukai SST anda dahulu (kitaran Januari-Februari atau Februari-Mac).	请先选择您的 SST 应税期（一月至二月或二月至三月周期）。
+Compare between 2 and 4 supplier quotes	Banding antara 2 dan 4 sebut harga pembekal	请比较 2 到 4 份供应商报价
+Copy both keys from Billplz: Settings, Keys & Integration. The API key and the X Signature key are different.	Salin kedua-dua kunci daripada Billplz: Settings, Keys & Integration. Kunci API dan kunci X Signature adalah berbeza.	请从 Billplz 的 Settings, Keys & Integration 复制两个密钥。API 密钥和 X Signature 密钥是不同的。
+Current password is wrong.	Kata laluan semasa salah.	当前密码错误。
+Enter the code from your authenticator app.	Masukkan kod daripada aplikasi pengesah anda.	请输入验证器应用中的验证码。
+Every quote needs a supplier name	Setiap sebut harga memerlukan nama pembekal	每份报价都需要供应商名称
+Give a phone number or an email address we can reach you on.	Beri nombor telefon atau e-mel supaya kami boleh menghubungi anda.	请留下我们可以联系到您的电话或邮箱。
+Google did not accept that sign-in. Try again.	Google tidak menerima log masuk itu. Cuba lagi.	Google 未接受该登录。请再试。
+Google sign-in is not switched on for this server.	Log masuk Google tidak dihidupkan pada pelayan ini.	此服务器未开启 Google 登录。
+LARIS could not find an item and a quantity in that text. Add them, for example: 3 acrylic signs, 60 x 30 cm.	LARIS tidak menemui item dan kuantiti dalam teks itu. Tambahkannya, contohnya: 3 papan tanda akrilik, 60 x 30 cm.	LARIS 在文字中找不到物品和数量。请补充，例如：3 个亚克力招牌，60 x 30 cm。
+LARIS does not hand out addresses yet.	LARIS belum menawarkan alamat.	LARIS 目前还不提供地址。
+LARIS does not know this passkey. It may have been removed. Sign in with your password.	LARIS tidak mengenali kunci laluan ini. Mungkin ia sudah dibuang. Log masuk dengan kata laluan anda.	LARIS 不认识此通行密钥，可能已被移除。请用密码登录。
+LARIS was restarted and this business's records are still locked. They open by themselves as soon as someone from the business signs in.	LARIS baru dimulakan semula dan rekod perniagaan ini masih berkunci. Ia terbuka sendiri sebaik sahaja seseorang daripada perniagaan ini log masuk.	LARIS 刚重启，此商户的记录仍然锁定。只要该商户有人登录，就会自动打开。
+LARIS withdrew this licence. Contact us before paying.	LARIS menarik balik lesen ini. Hubungi kami sebelum membayar.	LARIS 已撤回此许可证。付款前请联系我们。
+Leave the website field empty.	Biarkan medan laman web kosong.	请将网站一栏留空。
+Licence {}: changes are paused and the app is read-only. The owner can activate or request a licence under Licence.	Lesen {}: perubahan dihentikan dan aplikasi hanya boleh dibaca. Pemilik boleh mengaktifkan atau memohon lesen di Lesen.	许可证 {}：已暂停更改，应用只能查看。负责人可在"许可证"中激活或申请。
+No business uses this address. Check the spelling, or look in your invitation email.	Tiada perniagaan menggunakan alamat ini. Semak ejaan, atau lihat e-mel jemputan anda.	没有商户使用此地址。请检查拼写，或查看您的邀请邮件。
+No owner with this verified address has two-step sign-in on. Staff ask their own owner.	Tiada pemilik dengan alamat disahkan ini yang menghidupkan log masuk dua langkah. Kakitangan perlu meminta pemilik mereka.	没有使用此已验证邮箱且开启两步登录的负责人。员工请联系自己的负责人。
+No such business.	Tiada perniagaan sedemikian.	没有这个商户。
+No such feature.	Tiada ciri sedemikian.	没有这个功能。
+No such licence request.	Tiada permohonan lesen sedemikian.	没有这个许可证申请。
+No such plan.	Tiada pelan sedemikian.	没有这个方案。
+No ticket with this number.	Tiada tiket dengan nombor ini.	没有此编号的工单。
+Not found.	Tidak ditemui.	未找到。
+Nothing is due on this order now.	Tiada bayaran yang perlu dibuat untuk pesanan ini sekarang.	此订单目前没有应付款项。
+One connection covers at most {} businesses.	Satu sambungan meliputi paling banyak {} perniagaan.	一个连接最多涵盖 {} 个商户。
+Online payment is not set up. Use Request a licence instead.	Bayaran dalam talian belum disediakan. Gunakan Mohon lesen.	尚未设置在线付款。请改用"申请许可证"。
+Only PDF, PNG or JPEG files can be kept.	Hanya fail PDF, PNG atau JPEG boleh disimpan.	只能保存 PDF、PNG 或 JPEG 文件。
+Only a pending invitation can be revoked.	Hanya jemputan yang belum dijawab boleh dibatalkan.	只能撤销尚未接受的邀请。
+Only a pending or expired invitation can be sent again.	Hanya jemputan yang belum dijawab atau tamat tempoh boleh dihantar semula.	只能重新发送尚未接受或已过期的邀请。
+Open the LARIS app on your phone and type {}.	Buka aplikasi LARIS pada telefon anda dan taip {}.	请打开手机上的 LARIS 应用并输入 {}。
+PDF has no text layer; send it as a photo/image instead	PDF ini tiada teks; hantar sebagai gambar	此 PDF 没有文字内容；请改发照片或图片
+Pair a phone first.	Pasangkan telefon dahulu.	请先配对手机。
+Passkeys need LARIS to have its own web address with https.	Kunci laluan memerlukan LARIS mempunyai alamat web sendiri dengan https.	通行密钥要求 LARIS 有自己的 https 网址。
+Password is wrong.	Kata laluan salah.	密码错误。
+Paste the link first.	Tampal pautan dahulu.	请先粘贴链接。
+People still hold this role. Move them to another role first.	Masih ada orang dengan peranan ini. Pindahkan mereka ke peranan lain dahulu.	仍有人使用此角色。请先将他们改为其他角色。
+Phone alerts are not set up on this server.	Amaran telefon belum disediakan pada pelayan ini.	此服务器未设置手机提醒。
+Pick each sector once, from the list.	Pilih setiap sektor sekali sahaja daripada senarai.	请从列表中选择行业，每个只选一次。
+QR not found	QR tidak ditemui	未找到二维码
+Read the AI notice and tick the box to accept it before turning the AI on.	Baca notis AI dan tandakan kotak untuk menerimanya sebelum menghidupkan AI.	开启 AI 前，请阅读 AI 说明并勾选接受。
+Read the link and choose the number to use.	Baca pautan dan pilih nombor yang hendak digunakan.	请读取链接并选择要使用的数字。
+Save the customer's TIN and SSM number first.	Simpan TIN dan nombor SSM pelanggan dahulu.	请先保存客户的 TIN 和 SSM 号码。
+Save your TIN (e-invoice settings) and your SSM number (business details) first.	Simpan TIN anda (tetapan e-invois) dan nombor SSM (butiran perniagaan) dahulu.	请先保存您的 TIN（电子发票设置）和 SSM 号码（商户资料）。
+Save your own e-invoice details (your TIN) first: LHDN is asked on behalf of your business.	Simpan butiran e-invois anda (TIN) dahulu: LHDN ditanya bagi pihak perniagaan anda.	请先保存您的电子发票资料（TIN）：我们将代表您的商户向 LHDN 查询。
+Say why, so the customer knows what to do.	Nyatakan sebabnya supaya pelanggan tahu apa yang perlu dibuat.	请说明原因，让客户知道该怎么做。
+Send a PNG, JPEG or WebP picture, or a .zip, .txt or .log support file.	Hantar gambar PNG, JPEG atau WebP, atau fail sokongan .zip, .txt atau .log.	请发送 PNG、JPEG 或 WebP 图片，或 .zip、.txt、.log 支持文件。
+Sending to LHDN is not switched on for this LARIS yet. Your invoices work as usual.	Penghantaran ke LHDN belum dihidupkan untuk LARIS ini. Invois anda berfungsi seperti biasa.	此 LARIS 尚未开启发送至 LHDN。您的发票照常使用。
+Sign-up is closed on this server.	Pendaftaran ditutup pada pelayan ini.	此服务器已关闭注册。
+Start again from your AI tool.	Mula semula daripada alat AI anda.	请从您的 AI 工具重新开始。
+Start the set-up first.	Mulakan persediaan dahulu.	请先开始设置。
+Stores cannot be made or removed right now. Try again in a moment.	Kedai tidak boleh dibuat atau dibuang sekarang. Cuba lagi sebentar lagi.	目前无法创建或移除店铺。请稍后再试。
+Stripe could not be reached. Try again in a minute.	Stripe tidak dapat dihubungi. Cuba lagi sebentar lagi.	无法连接 Stripe。请一分钟后再试。
+Stripe could not do that. Try again in a minute.	Stripe tidak dapat melakukannya. Cuba lagi sebentar lagi.	Stripe 无法完成此操作。请一分钟后再试。
+Stripe is paused in LARIS. Connect Billplz instead.	Stripe dihentikan sementara dalam LARIS. Sambungkan Billplz.	LARIS 已暂停 Stripe。请改为连接 Billplz。
+Stripe refused the key. Check it in Settings.	Stripe menolak kunci itu. Semak di Tetapan.	Stripe 拒绝了密钥。请在"设置"中检查。
+Switch off the other two-step method first.	Matikan kaedah dua langkah yang lain dahulu.	请先关闭另一种两步验证方式。
+Switch on two-step sign-in first.	Hidupkan log masuk dua langkah dahulu.	请先开启两步登录。
+Switch your own off from the Account page, with your password and a code.	Matikan milik anda di halaman Akaun, dengan kata laluan dan kod.	请在"账户"页面用密码和验证码关闭您自己的。
+System roles cannot be deleted.	Peranan sistem tidak boleh dipadam.	系统角色不能删除。
+Telegram could not be reached. Try again in a minute.	Telegram tidak dapat dihubungi. Cuba lagi sebentar lagi.	无法连接 Telegram。请一分钟后再试。
+Telegram did not accept the webhook address. Check the server's public address and try again.	Telegram tidak menerima alamat webhook. Semak alamat awam pelayan dan cuba lagi.	Telegram 未接受 webhook 地址。请检查服务器的公开地址后再试。
+Telegram does not accept that token. Check it in BotFather and try again.	Telegram tidak menerima token itu. Semak di BotFather dan cuba lagi.	Telegram 不接受该令牌。请在 BotFather 检查后再试。
+That Google account is already linked to another person in this business.	Akaun Google itu sudah dipautkan kepada orang lain dalam perniagaan ini.	该 Google 账户已关联到此商户的另一人。
+That WhatsApp number is already connected to a business.	Nombor WhatsApp itu sudah disambung kepada sebuah perniagaan.	该 WhatsApp 号码已连接到一个商户。
+That address is already taken. Choose another.	Alamat itu sudah diambil. Pilih yang lain.	该地址已被使用。请另选一个。
+That address is taken.	Alamat itu sudah diambil.	该地址已被使用。
+That bot is already connected to a business. Make a new bot in BotFather for this one.	Bot itu sudah disambung kepada sebuah perniagaan. Buat bot baharu di BotFather untuk yang ini.	该机器人已连接到一个商户。请在 BotFather 为此商户新建一个。
+That code is not right or has expired.	Kod itu tidak betul atau sudah tamat tempoh.	验证码不正确或已过期。
+That code is not right.	Kod itu tidak betul.	验证码不正确。
+That code is not right. Check the time on your phone.	Kod itu tidak betul. Semak masa pada telefon anda.	验证码不正确。请检查手机上的时间。
+That code is wrong or has run out. Start again in the app.	Kod itu salah atau sudah tamat. Mula semula dalam aplikasi.	验证码错误或已失效。请在应用中重新开始。
+That does not look like a bot token. Copy the whole token from BotFather.	Itu tidak kelihatan seperti token bot. Salin keseluruhan token daripada BotFather.	这不像是机器人令牌。请从 BotFather 复制完整令牌。
+That does not look like an email address. Check it, or leave it empty.	Itu tidak kelihatan seperti alamat e-mel. Semak, atau biarkan kosong.	这不像是邮箱地址。请检查，或留空。
+That email already has a partner account.	E-mel itu sudah mempunyai akaun rakan kongsi.	该邮箱已有合作伙伴账户。
+That email already has an account in this business.	E-mel itu sudah mempunyai akaun dalam perniagaan ini.	该邮箱在此商户已有账户。
+That is not a Stripe secret key. It starts with sk_test_ or sk_live_ (or rk_ for a restricted key).	Itu bukan kunci rahsia Stripe. Ia bermula dengan sk_test_ atau sk_live_ (atau rk_ untuk kunci terhad).	这不是 Stripe 密钥。它以 sk_test_ 或 sk_live_ 开头（受限密钥为 rk_）。
+That is not this business's recovery code.	Itu bukan kod pemulihan perniagaan ini.	这不是此商户的恢复码。
+That licence is already used by another organisation.	Lesen itu sudah digunakan oleh organisasi lain.	该许可证已被其他机构使用。
+That month has not started yet.	Bulan itu belum bermula.	该月份还没开始。
+That partner already has a cohort with this name.	Rakan kongsi itu sudah mempunyai kohort dengan nama ini.	该合作伙伴已有同名组别。
+That person already has a partner account.	Orang itu sudah mempunyai akaun rakan kongsi.	此人已有合作伙伴账户。
+That person already has an account in this business.	Orang itu sudah mempunyai akaun dalam perniagaan ini.	此人在此商户已有账户。
+That plan covers {} users but {} accounts are active. Deactivate some, add seats or choose a larger plan.	Pelan itu meliputi {} pengguna tetapi {} akaun aktif. Nyahaktifkan beberapa, tambah tempat atau pilih pelan lebih besar.	该方案可用 {} 人，但有 {} 个活跃账户。请停用一些、增加名额或选择更大的方案。
+That recovery code is not right.	Kod pemulihan itu tidak betul.	恢复码不正确。
+That sign-in is no longer waiting.	Log masuk itu tidak lagi menunggu.	该登录已不在等待中。
+That sign-in request is gone. Sign in again.	Permintaan log masuk itu sudah tiada. Log masuk semula.	该登录请求已失效。请重新登录。
+That sign-in request is gone. Start again.	Permintaan log masuk itu sudah tiada. Mula semula.	该登录请求已失效。请重新开始。
+That time has just been taken. Pick another.	Masa itu baru sahaja diambil. Pilih yang lain.	该时间刚被预约。请另选一个。
+That username is already taken.	Nama pengguna itu sudah diambil.	该用户名已被使用。
+The AI guide is not available right now. Use the menu or the search box.	Panduan AI tidak tersedia sekarang. Gunakan menu atau kotak carian.	AI 向导目前不可用。请使用菜单或搜索框。
+The AI guide is switched off. The owner can turn it on in AI settings.	Panduan AI dimatikan. Pemilik boleh menghidupkannya di tetapan AI.	AI 向导已关闭。负责人可在 AI 设置中开启。
+The AI service did not answer. Try again in a minute.	Perkhidmatan AI tidak menjawab. Cuba lagi sebentar lagi.	AI 服务没有回应。请一分钟后再试。
+The AI service refused the request.	Perkhidmatan AI menolak permintaan itu.	AI 服务拒绝了该请求。
+The Assistant is switched off in AI settings.	Pembantu dimatikan di tetapan AI.	助手已在 AI 设置中关闭。
+The LARIS helper bot is not set up on this server yet, so Telegram accounts cannot be linked.	Bot pembantu LARIS belum disediakan pada pelayan ini, jadi akaun Telegram tidak boleh dipautkan.	此服务器尚未设置 LARIS 助手机器人，无法关联 Telegram 账户。
+The address could not be set up just now. Try again in a few minutes.	Alamat itu tidak dapat disediakan sekarang. Cuba lagi beberapa minit lagi.	目前无法设置该地址。请几分钟后再试。
+The browser sent something that is not a passkey answer.	Pelayar menghantar sesuatu yang bukan jawapan kunci laluan.	浏览器发送的内容不是通行密钥的回应。
+The code is right, but no owner here has that email or user name.	Kod itu betul, tetapi tiada pemilik di sini dengan e-mel atau nama pengguna itu.	恢复码正确，但这里没有使用该邮箱或用户名的负责人。
+The date cannot be in the future.	Tarikh tidak boleh pada masa hadapan.	日期不能是将来。
+The email to this person could not be sent, so nothing was started.	E-mel kepada orang ini tidak dapat dihantar, jadi tiada apa-apa dimulakan.	无法向此人发送邮件，因此没有开始任何操作。
+The official factor is {}: it fits electricity entered in kWh only.	Faktor rasmi ialah {}: ia hanya sesuai untuk elektrik dalam kWh.	官方系数为 {}：仅适用于以 kWh 输入的用电量。
+The owner role cannot be changed, and system roles cannot be renamed.	Peranan pemilik tidak boleh diubah, dan peranan sistem tidak boleh dinamakan semula.	负责人角色不能更改，系统角色不能改名。
+The payment page could not be opened. Try again in a minute.	Halaman bayaran tidak dapat dibuka. Cuba lagi sebentar lagi.	无法打开付款页面。请一分钟后再试。
+The phone could not prove its approval key.	Telefon tidak dapat membuktikan kunci kelulusannya.	手机无法证明其批准密钥。
+The phone could not prove its key.	Telefon tidak dapat membuktikan kuncinya.	手机无法证明其密钥。
+The phone's clock is wrong. Set it to automatic time.	Jam telefon itu salah. Tetapkan kepada masa automatik.	手机时间不正确。请设为自动时间。
+The picture must be a JPEG or PNG.	Gambar mesti JPEG atau PNG.	图片必须是 JPEG 或 PNG。
+The program that makes the databases is not running (docker-compose.stores.yml).	Program yang membuat pangkalan data tidak berjalan (docker-compose.stores.yml).	创建数据库的程序没有运行（docker-compose.stores.yml）。
+The request ran out of time. Sign in again.	Masa permintaan sudah tamat. Log masuk semula.	请求已超时。请重新登录。
+The server cannot confirm today's date. Connect it to the internet and try again.	Pelayan tidak dapat mengesahkan tarikh hari ini. Sambungkannya ke internet dan cuba lagi.	服务器无法确认今天的日期。请连接互联网后再试。
+The server has no SECRET_KEY, so a bot token cannot be stored safely. Ask whoever runs this server to set it.	Pelayan ini tiada SECRET_KEY, jadi token bot tidak boleh disimpan dengan selamat. Minta pengurus pelayan menetapkannya.	服务器没有 SECRET_KEY，无法安全保存机器人令牌。请让服务器管理员设置。
+The server has no SECRET_KEY, so the key for your own AI server cannot be stored safely. Ask whoever runs this server to set it.	Pelayan ini tiada SECRET_KEY, jadi kunci pelayan AI anda tidak boleh disimpan dengan selamat. Minta pengurus pelayan menetapkannya.	服务器没有 SECRET_KEY，无法安全保存您的 AI 服务器密钥。请让服务器管理员设置。
+The server has no SECRET_KEY, so your link cannot be stored safely. Ask whoever runs this server to set it.	Pelayan ini tiada SECRET_KEY, jadi pautan anda tidak boleh disimpan dengan selamat. Minta pengurus pelayan menetapkannya.	服务器没有 SECRET_KEY，无法安全保存您的链接。请让服务器管理员设置。
+The server has no public address configured (APP_PUBLIC_URL), so it cannot build the invitation link.	Pelayan ini tiada alamat awam (APP_PUBLIC_URL), jadi pautan jemputan tidak boleh dibuat.	服务器没有设置公开地址（APP_PUBLIC_URL），无法生成邀请链接。
+The server has no public address configured (APP_PUBLIC_URL), so it cannot build the link.	Pelayan ini tiada alamat awam (APP_PUBLIC_URL), jadi pautan tidak boleh dibuat.	服务器没有设置公开地址（APP_PUBLIC_URL），无法生成链接。
+The sign-in was refused on the phone.	Log masuk itu ditolak pada telefon.	该登录已在手机上被拒绝。
+The wording changed. Read it again and confirm.	Perkataannya sudah berubah. Baca semula dan sahkan.	文字已更改。请重新阅读并确认。
+The {} plan includes {} quotes a month and you have sent {}. It resets on the 1st{}	Pelan {} merangkumi {} sebut harga sebulan dan anda sudah menghantar {}. Ia bermula semula pada 1 hari bulan{}	{} 方案每月包含 {} 份报价，您已发送 {} 份。每月 1 日重置{}
+There is no current supplier price for {}. Add a supplier quote that has it, then try again.	Tiada harga pembekal semasa untuk {}. Tambah sebut harga pembekal yang mempunyainya, kemudian cuba lagi.	{} 没有当前的供应商价格。请添加包含它的供应商报价后再试。
+There is no licence waiting for you.	Tiada lesen yang menunggu anda.	没有等待您的许可证。
+There is no number in the answer.	Tiada nombor dalam jawapan itu.	回复中没有数字。
+There is no paid plan to change.	Tiada pelan berbayar untuk diubah.	没有可更改的付费方案。
+There is no report at this link. It may have been deleted.	Tiada laporan pada pautan ini. Mungkin ia sudah dipadam.	此链接没有报告，可能已被删除。
+There must be at least one active owner.	Mesti ada sekurang-kurangnya seorang pemilik yang aktif.	必须至少有一位活跃的负责人。
+This Google account is linked to more than one business. Sign in to the app with your password instead.	Akaun Google ini dipautkan kepada lebih daripada satu perniagaan. Log masuk ke aplikasi dengan kata laluan.	此 Google 账户关联了多个商户。请用密码登录应用。
+This Google account is not linked to a LARIS user. Sign in with your password, then link it under Account.	Akaun Google ini tidak dipautkan kepada pengguna LARIS. Log masuk dengan kata laluan, kemudian pautkannya di Akaun.	此 Google 账户未关联 LARIS 用户。请用密码登录，然后在"账户"中关联。
+This LARIS has no room for another business.	LARIS ini tiada ruang untuk perniagaan lain.	此 LARIS 已无法再容纳更多商户。
+This LARIS server has no help desk. Report it at {}/#/report	Pelayan LARIS ini tiada meja bantuan. Laporkan di {}/#/report	此 LARIS 服务器没有客服台。请在 {}/#/report 报告
+This business does not have a database of its own.	Perniagaan ini tiada pangkalan data sendiri.	此商户没有自己的数据库。
+This business has no licence to revoke.	Perniagaan ini tiada lesen untuk dibatalkan.	此商户没有可撤销的许可证。
+This business has no owner with a verified email.	Perniagaan ini tiada pemilik dengan e-mel yang disahkan.	此商户没有邮箱已验证的负责人。
+This business is already in that cohort.	Perniagaan ini sudah berada dalam kohort itu.	此商户已在该组别中。
+This business only allows sign-in from approved network addresses.	Perniagaan ini hanya membenarkan log masuk daripada alamat rangkaian yang diluluskan.	此商户只允许从已批准的网络地址登录。
+This check is worked out from your records. It cannot be answered by hand.	Semakan ini dikira daripada rekod anda. Ia tidak boleh dijawab sendiri.	此项由您的记录自动得出，不能手动回答。
+This code is not valid.	Kod ini tidak sah.	此代码无效。
+This file is empty.	Fail ini kosong.	此文件是空的。
+This installation does not enforce licences.	Pemasangan ini tidak menguatkuasakan lesen.	此安装不检查许可证。
+This is the only phone that can approve your sign-ins. Switch phone approval off first.	Ini satu-satunya telefon yang boleh meluluskan log masuk anda. Matikan kelulusan telefon dahulu.	这是唯一可批准您登录的手机。请先关闭手机批准。
+This is the only phone that can approve your sign-ins. Switch phone approval off on the website first.	Ini satu-satunya telefon yang boleh meluluskan log masuk anda. Matikan kelulusan telefon di laman web dahulu.	这是唯一可批准您登录的手机。请先在网站关闭手机批准。
+This kind of AI is not switched on.	Jenis AI ini tidak dihidupkan.	未开启这类 AI。
+This kind of passkey is not supported.	Jenis kunci laluan ini tidak disokong.	不支持这类通行密钥。
+This licence already has the address {}. Give that one back first.	Lesen ini sudah mempunyai alamat {}. Pulangkan yang itu dahulu.	此许可证已有地址 {}。请先归还它。
+This licence covers {} users but {} accounts are active. Deactivate some or get a larger licence.	Lesen ini meliputi {} pengguna tetapi {} akaun aktif. Nyahaktifkan beberapa atau dapatkan lesen lebih besar.	此许可证可用 {} 人，但有 {} 个活跃账户。请停用一些或获取更大的许可证。
+This licence has expired or was withdrawn.	Lesen ini sudah tamat tempoh atau ditarik balik.	此许可证已过期或被撤回。
+This licence is not for an own server.	Lesen ini bukan untuk pelayan sendiri.	此许可证不适用于自有服务器。
+This licence key is genuine, but it was made for a newer version of LARIS than this server runs. Update LARIS on this server, then enter the key again.	Kunci lesen ini tulen, tetapi dibuat untuk versi LARIS yang lebih baharu daripada pelayan ini. Kemas kini LARIS pada pelayan ini, kemudian masukkan kunci semula.	此许可证密钥是真的，但它适用于比此服务器更新的 LARIS 版本。请先更新此服务器上的 LARIS，再重新输入密钥。
+This link is not valid or has expired.	Pautan ini tidak sah atau sudah tamat tempoh.	此链接无效或已过期。
+This link is not valid.	Pautan ini tidak sah.	此链接无效。
+This month's cloud AI allowance for the licence is used up.	Peruntukan AI awan bulan ini untuk lesen ini sudah habis.	此许可证本月的云端 AI 额度已用完。
+This month's {} allowance on your plan ({}) is used up. It resets on the 1st; a higher plan has more.	Peruntukan {} bulan ini dalam pelan anda ({}) sudah habis. Ia bermula semula pada 1 hari bulan; pelan lebih tinggi mempunyai lebih banyak.	您的方案本月的 {} 额度（{}）已用完。每月 1 日重置；更高的方案额度更多。
+This need is no longer open.	Keperluan ini tidak lagi dibuka.	此需求已关闭。
+This one was already answered.	Yang ini sudah dijawab.	这个已经回复过了。
+This one was already answered. Open the order again.	Yang ini sudah dijawab. Buka pesanan itu semula.	这个已经回复过了。请重新打开订单。
+This page belongs to a business's own address.	Halaman ini milik alamat sesebuah perniagaan.	此页面属于商户自己的地址。
+This page is not available.	Halaman ini tidak tersedia.	此页面不可用。
+This part of LARIS is not in your licence. Ask the LARIS team to add it.	Bahagian LARIS ini tiada dalam lesen anda. Minta pasukan LARIS menambahnya.	您的许可证不包含 LARIS 的这个部分。请联系 LARIS 团队添加。
+This part of LARIS is switched off for your business. The owner can switch it on under Settings, Advanced.	Bahagian LARIS ini dimatikan untuk perniagaan anda. Pemilik boleh menghidupkannya di Tetapan, Lanjutan.	您的商户已关闭 LARIS 的这个部分。负责人可在"设置"的"高级"中开启。
+This passkey is already in use.	Kunci laluan ini sudah digunakan.	此通行密钥已在使用中。
+This phone can approve sign-ins but not sign in. Connect it from the app first.	Telefon ini boleh meluluskan log masuk tetapi tidak boleh log masuk. Sambungkannya daripada aplikasi dahulu.	此手机可以批准登录，但不能登录。请先从应用连接。
+This phone is not recognised. Pair it again.	Telefon ini tidak dikenali. Pasangkan semula.	无法识别此手机。请重新配对。
+This report is full. Send a new one.	Laporan ini penuh. Hantar yang baharu.	此报告已满。请发送新的报告。
+This request is closed.	Permintaan ini sudah ditutup.	此请求已关闭。
+This reset is not waiting any more.	Tetapan semula ini tidak lagi menunggu.	此重置已不在等待中。
+This review already has a reply.	Ulasan ini sudah dibalas.	此评价已有回复。
+This server does not know its public web address yet, so Telegram cannot be told where to send messages. Ask whoever runs this server to set APP_PUBLIC_URL.	Pelayan ini belum mengetahui alamat web awamnya, jadi Telegram tidak tahu ke mana hendak menghantar mesej. Minta pengurus pelayan menetapkan APP_PUBLIC_URL.	此服务器还不知道自己的公开网址，Telegram 无从得知消息发往哪里。请让服务器管理员设置 APP_PUBLIC_URL。
+This took too long. Start again from your AI tool.	Ini mengambil masa terlalu lama. Mula semula daripada alat AI anda.	用时过长。请从您的 AI 工具重新开始。
+To change this, type a recovery code, or sign out, sign in again and do it within {} minutes.	Untuk mengubahnya, taip kod pemulihan, atau log keluar, log masuk semula dan lakukannya dalam {} minit.	要更改此项，请输入恢复码，或退出后重新登录，并在 {} 分钟内完成。
+Too many failed sign-ins. Wait a few minutes and try again.	Terlalu banyak log masuk yang gagal. Tunggu beberapa minit dan cuba lagi.	登录失败次数过多。请等几分钟后再试。
+Too many wrong codes. Wait a few minutes and try again.	Terlalu banyak kod salah. Tunggu beberapa minit dan cuba lagi.	验证码错误次数过多。请等几分钟后再试。
+Too many wrong passwords. Wait a few minutes and try again.	Terlalu banyak kata laluan salah. Tunggu beberapa minit dan cuba lagi.	密码错误次数过多。请等几分钟后再试。
+Turn on 'Guide plus my data, read by the AI' in AI settings first: an AI tool reading your records needs that agreement.	Hidupkan 'Panduan dan data saya, dibaca oleh AI' di tetapan AI dahulu: alat AI yang membaca rekod anda memerlukan persetujuan itu.	请先在 AI 设置中开启"向导加我的数据，由 AI 读取"：AI 工具读取您的记录需要该同意。
+Two-step sign-in is already on. Switch it off first.	Log masuk dua langkah sudah dihidupkan. Matikannya dahulu.	两步登录已开启。请先关闭。
+Type your name.	Taip nama anda.	请输入您的姓名。
+Type your password to continue.	Taip kata laluan anda untuk meneruskan.	请输入密码以继续。
+Use 3 to 40 small letters, digits and dashes for the address.	Gunakan 3 hingga 40 huruf kecil, angka dan sengkang untuk alamat itu.	地址请使用 3 到 40 个小写字母、数字和连字符。
+We could not e-mail a code. Switch on two-step sign-in and use your authenticator app instead.	Kami tidak dapat menghantar kod melalui e-mel. Hidupkan log masuk dua langkah dan gunakan aplikasi pengesah anda.	我们无法用邮件发送验证码。请开启两步登录并使用验证器应用。
+We e-mailed a code to {}. Enter it to sign in.	Kami menghantar kod ke {}. Masukkannya untuk log masuk.	验证码已发送到 {}。请输入以登录。
+Wrong email or password.	E-mel atau kata laluan salah.	邮箱或密码错误。
+Wrong user name or password, or this account has not signed in at this address before. LARIS was restarted, so the first sign-in has to be by someone who has. The owner's recovery code works too.	Nama pengguna atau kata laluan salah, atau akaun ini belum pernah log masuk di alamat ini. LARIS baru dimulakan semula, jadi log masuk pertama mesti oleh seseorang yang pernah. Kod pemulihan pemilik juga boleh digunakan.	用户名或密码错误，或此账户从未在此地址登录过。LARIS 刚重启，首次登录须由曾登录过的人进行。也可以使用负责人的恢复码。
+Wrong username or password.	Nama pengguna atau kata laluan salah.	用户名或密码错误。
+You already have bookings coming up. Contact the business to change them.	Anda sudah mempunyai tempahan akan datang. Hubungi perniagaan itu untuk mengubahnya.	您已有即将到来的预约。如需更改，请联系商家。
+You already told the shop. It is checking the payment.	Anda sudah memberitahu kedai. Mereka sedang menyemak bayaran.	您已通知店家，他们正在核对付款。
+You are already on this plan.	Anda sudah menggunakan pelan ini.	您已在使用此方案。
+Your account needs a verified email: the licence is bound to it.	Akaun anda memerlukan e-mel yang disahkan: lesen terikat kepadanya.	您的账户需要已验证的邮箱：许可证与其绑定。
+Your account needs an email address so we can reply.	Akaun anda memerlukan alamat e-mel supaya kami boleh membalas.	您的账户需要邮箱，我们才能回复。
+Your licence covers {} users and all of them are in use.	Lesen anda meliputi {} pengguna dan semuanya sedang digunakan.	您的许可证可用 {} 人，名额已全部用完。
+Your own AI server needs an address, a model name and a key.	Pelayan AI anda memerlukan alamat, nama model dan kunci.	您自己的 AI 服务器需要地址、模型名称和密钥。
+Your plan does not include {}.	Pelan anda tidak termasuk {}.	您的方案不包含 {}。
+a WhatsApp button needs a phone number: add contact details with a phone first	butang WhatsApp memerlukan nombor telefon: tambah butiran hubungan dengan telefon dahulu	WhatsApp 按钮需要电话号码：请先添加联系电话
+a category needs a name	kategori memerlukan nama	类别需要名称
+a chosen company is not in the directory	syarikat yang dipilih tiada dalam direktori	所选公司不在名录中
+a company is already chosen for this request	syarikat sudah dipilih untuk permintaan ini	此请求已选定公司
+a consolidated e-invoice is made after the month has ended	e-invois disatukan dibuat selepas bulan itu berakhir	合并电子发票须在该月结束后开立
+a contact needs a name	kenalan memerlukan nama	联系人需要姓名
+a credit note is made against an invoice; issue the invoice first	nota kredit dibuat terhadap invois; keluarkan invois dahulu	贷项通知单须针对发票；请先开发票
+a line does not belong to this quote	satu baris bukan milik sebut harga ini	有一行不属于此报价
+a material price must be above 0 and a machine rate 0 or more	harga bahan mesti melebihi 0 dan kadar mesin 0 atau lebih	材料价格必须大于 0，机器费率须为 0 或以上
+a picture on the page is no longer there: add it again	satu gambar pada halaman sudah tiada: tambahkannya semula	页面上有图片已不存在：请重新添加
+a receipt is voided by reversing its payment	resit dibatalkan dengan membalikkan bayarannya	作废收据须冲销其付款
+a role needs a name	peranan memerlukan nama	角色需要名称
+a started stage cannot be removed	peringkat yang sudah bermula tidak boleh dibuang	已开始的阶段不能移除
+a supplier PO can serve an open customer order or sales order	PO pembekal boleh digunakan untuk pesanan pelanggan atau pesanan jualan yang masih dibuka	供应商采购单可对应未完成的客户订单或销售订单
+a {} cannot be turned into that document	{} tidak boleh ditukar kepada dokumen itu	{} 不能转为该单据
+a {} cannot go from {} to {}	{} tidak boleh bertukar daripada {} kepada {}	{} 不能从 {} 变为 {}
+add a banner picture first, and place it only once	tambah gambar sepanduk dahulu, dan letakkannya sekali sahaja	请先添加横幅图片，且只能放置一次
+add this loyalty tier under Settings, Quotes first	tambah tahap kesetiaan ini di Tetapan, Sebut harga dahulu	请先在"设置"的"报价"中添加此会员等级
+an SST-registered business must give its SST number	perniagaan berdaftar SST mesti memberi nombor SST	已注册 SST 的商户必须提供 SST 号码
+an exchange rate needs its date and where it came from	kadar tukaran memerlukan tarikh dan sumbernya	汇率需要日期和来源
+an import can be undone for 24 hours only	import hanya boleh dibatalkan dalam 24 jam	导入只能在 24 小时内撤销
+an overseas purchase order needs an Incoterm: pick one, or set the supplier's usual one	pesanan belian luar negara memerlukan Incoterm: pilih satu, atau tetapkan yang biasa bagi pembekal	海外采购单需要贸易术语：请选择一个，或设置供应商常用的
+at most {} items per enquiry	paling banyak {} item setiap pertanyaan	每次询价最多 {} 项
+at most {} pictures: save the page to clear the ones you no longer use, or try again tomorrow	paling banyak {} gambar: simpan halaman untuk membuang yang tidak digunakan, atau cuba lagi esok	最多 {} 张图片：保存页面以清除不用的，或明天再试
+at most {} stages on one order	paling banyak {} peringkat pada satu pesanan	一个订单最多 {} 个阶段
+at most {} suppliers per request	paling banyak {} pembekal setiap permintaan	每次请求最多 {} 个供应商
+buying from overseas is switched off for this installation	pembelian luar negara dimatikan untuk pemasangan ini	此安装已关闭海外采购
+cannot read {}; send text, PDF, an image, XLSX, DOCX or CSV	tidak dapat membaca {}; hantar teks, PDF, gambar, XLSX, DOCX atau CSV	无法读取 {}；请发送文字、PDF、图片、XLSX、DOCX 或 CSV
+catalog photo not found	foto katalog tidak ditemui	未找到目录照片
+choose a company first	pilih syarikat dahulu	请先选择公司
+choose a different place to move it to	pilih tempat lain untuk dipindahkan	请选择另一个位置
+choose an active person of this business	pilih orang yang aktif dalam perniagaan ini	请选择此商户的活跃成员
+choose at most {} entries	pilih paling banyak {} rekod	最多选择 {} 条
+choose one of your staff roles; an AI tool can never act as the owner	pilih satu peranan kakitangan; alat AI tidak boleh bertindak sebagai pemilik	请选择一个员工角色；AI 工具不能以负责人身份操作
+cohort not found	kohort tidak ditemui	未找到组别
+contact not found	kenalan tidak ditemui	未找到联系人
+contract not found	kontrak tidak ditemui	未找到合同
+could not price the enquiry: {}	pertanyaan itu tidak dapat diberi harga: {}	无法为此询价定价：{}
+could not reach the customer; follow-up stays pending	pelanggan tidak dapat dihubungi; susulan masih menunggu	无法联系客户；跟进保持待办
+could not read that file	fail itu tidak dapat dibaca	无法读取该文件
+could not read the document ({}); key the lines in manually	dokumen tidak dapat dibaca ({}); isi barisnya sendiri	无法读取单据（{}）；请手动输入明细
+could not read the receipt ({}); enter the cost by hand	resit tidak dapat dibaca ({}); masukkan kos sendiri	无法读取收据（{}）；请手动输入成本
+could not read the slip ({}); enter the payment by hand	slip tidak dapat dibaca ({}); masukkan bayaran sendiri	无法读取转账单（{}）；请手动输入付款
+currency and Incoterm are for a supplier purchase order	mata wang dan Incoterm adalah untuk pesanan belian pembekal	货币和贸易术语用于供应商采购单
+currency not supported	mata wang tidak disokong	不支持该货币
+customer not found	pelanggan tidak ditemui	未找到客户
+customer_id is not one of your customers	itu bukan pelanggan anda	这不是您的客户
+dates must run: after the request, shipped, delivered, and not in the future	tarikh mesti mengikut turutan: selepas permintaan, dihantar, diterima, dan bukan masa hadapan	日期须按顺序：请求之后、发货、送达，且不能是将来
+delivery order not found	pesanan penghantaran tidak ditemui	未找到送货单
+describe the item	terangkan item itu	请描述该物品
+document is already {}	dokumen itu sudah {}	单据已是 {}
+document is {}; lines can only be edited while received/parsed	dokumen itu {}; baris hanya boleh disunting semasa diterima atau dibaca	单据状态为 {}；只有在已收到或已读取时才能编辑明细
+document not found	dokumen tidak ditemui	未找到单据
+document {} already recorded for this supplier	dokumen {} sudah direkod untuk pembekal ini	此供应商已记录单据 {}
+due_on cannot be in the past	tarikh siap tidak boleh pada masa lalu	截止日期不能是过去
+each approver must be an active person in your business	setiap pelulus mesti orang yang aktif dalam perniagaan anda	每位审批人必须是您商户的活跃成员
+each card can be listed once	setiap kad boleh disenaraikan sekali sahaja	每张卡片只能列出一次
+each line must be an IP address or a range such as 203.0.113.0/24	setiap baris mesti alamat IP atau julat seperti 203.0.113.0/24	每行必须是 IP 地址或范围，例如 203.0.113.0/24
+each order line may be listed once	setiap baris pesanan boleh disenaraikan sekali sahaja	每个订单行只能列出一次
+enquiries: send text or a voice note	pertanyaan: hantar teks atau nota suara	询价：请发送文字或语音
+enquiry not found	pertanyaan tidak ditemui	未找到询价
+everything ordered is already on a delivery order	semua yang dipesan sudah berada dalam pesanan penghantaran	订购的全部物品都已在送货单上
+give a delivery date from today to a year ahead	beri tarikh hantar antara hari ini dan setahun akan datang	请提供今天起一年内的送货日期
+give a reason	beri sebab	请说明原因
+give between 1 and {} lines	beri antara 1 dan {} baris	请提供 1 到 {} 行
+give either the points or a reward	beri sama ada mata atau ganjaran	请提供积分或奖励其中一项
+give the address of your review page first	beri alamat halaman ulasan anda dahulu	请先提供您的评价页面地址
+give the key a name	beri nama pada kunci itu	请为密钥命名
+give the place as plain words	beri nama tempat dengan perkataan biasa	请用普通文字填写地点
+goods are received against a supplier PO	barang diterima berdasarkan PO pembekal	收货须对应供应商采购单
+import not found	import tidak ditemui	未找到导入记录
+incident not found	insiden tidak ditemui	未找到事件
+invitation not found	jemputan tidak ditemui	未找到邀请
+it is paused, or its next date has not come yet	ia dijeda, atau tarikh seterusnya belum tiba	已暂停，或下一个日期尚未到
+job not found	kerja tidak ditemui	未找到工单
+job_id is not one of your orders	itu bukan pesanan anda	这不是您的订单
+line not found	baris tidak ditemui	未找到该行
+line {} is listed twice	baris {} disenaraikan dua kali	第 {} 行重复列出
+line {} is not on this order	baris {} tiada dalam pesanan ini	第 {} 行不在此订单中
+line {}: a description of 1 to 300 characters is needed	baris {}: keterangan 1 hingga 300 aksara diperlukan	第 {} 行：需要 1 到 300 个字符的描述
+line {}: only {} still to come, not {}	baris {}: hanya {} lagi yang belum tiba, bukan {}	第 {} 行：只剩 {} 未到，不是 {}
+line {}: qty and unit_price must be numbers	baris {}: kuantiti dan harga seunit mesti nombor	第 {} 行：数量和单价必须是数字
+line {}: qty must be above 0 and price must not be negative	baris {}: kuantiti mesti melebihi 0 dan harga tidak boleh negatif	第 {} 行：数量必须大于 0，价格不能为负
+line {}: the quantity received must be above zero	baris {}: kuantiti diterima mesti melebihi sifar	第 {} 行：收到的数量必须大于零
+loyalty points are switched off	mata kesetiaan dimatikan	会员积分已关闭
+minimum volume is above the maximum	jumlah minimum melebihi maksimum	最小数量大于最大数量
+missing or invalid key: sign in again from your AI tool	kunci tiada atau tidak sah: log masuk semula daripada alat AI anda	密钥缺失或无效：请从您的 AI 工具重新登录
+money has been received on this order; reverse the payment first	wang sudah diterima untuk pesanan ini; balikkan bayaran dahulu	此订单已收款；请先冲销付款
+money has been recorded on this order; reverse the payments first	wang sudah direkod untuk pesanan ini; balikkan bayaran dahulu	此订单已记录收款；请先冲销付款
+name cannot be blank	nama tidak boleh kosong	名称不能为空
+no chat contact on file for this customer; skip it or call them	tiada kenalan sembang untuk pelanggan ini; langkau atau telefon mereka	此客户没有聊天联系方式；请跳过或致电
+no confirmed product with that id	tiada produk disahkan dengan id itu	没有此编号的已确认产品
+no cost under this quote has changed (or there is already a newer version)	tiada kos dalam sebut harga ini yang berubah (atau sudah ada versi lebih baharu)	此报价的成本没有变化（或已有更新的版本）
+no current supplier cost for {}	tiada kos pembekal semasa untuk {}	{} 没有当前的供应商成本
+no delivery order is signed yet; wait for it or give override_reason	belum ada pesanan penghantaran yang ditandatangani; tunggu atau beri sebab untuk mengatasinya	还没有签收的送货单；请等待或提供越权原因
+no deposit link has been made for this order	belum ada pautan deposit untuk pesanan ini	此订单尚未生成订金链接
+no discount is waiting	tiada diskaun yang menunggu	没有待批的折扣
+no entries match; choose some entries or widen the filters	tiada rekod yang sepadan; pilih beberapa rekod atau luaskan tapisan	没有符合的记录；请选择记录或放宽筛选
+no header row with a date column and a credit or amount column was found	tiada baris tajuk dengan lajur tarikh dan lajur kredit atau jumlah	找不到含日期列以及贷方或金额列的标题行
+no line items found in that file	tiada baris item ditemui dalam fail itu	该文件中找不到明细行
+no line items found; key the lines in manually	tiada baris item ditemui; isi barisnya sendiri	找不到明细行；请手动输入
+no open order with that number	tiada pesanan dibuka dengan nombor itu	没有此编号的未完成订单
+no open return with that id	tiada pulangan dibuka dengan id itu	没有此编号的未完成退货
+no pending follow-up with that id	tiada susulan menunggu dengan id itu	没有此编号的待办跟进
+no pending order with that id	tiada pesanan menunggu dengan id itu	没有此编号的待处理订单
+no pending price update with that id	tiada kemas kini harga menunggu dengan id itu	没有此编号的待处理价格更新
+no picture	tiada gambar	没有图片
+no picture was sent	tiada gambar dihantar	没有发送图片
+no price was read from this reply	tiada harga dapat dibaca daripada balasan ini	未能从此回复读取价格
+no price was read from this reply; key it in under Documents instead	tiada harga dapat dibaca daripada balasan ini; masukkannya sendiri di Dokumen	未能从此回复读取价格；请在"单据"中手动输入
+no rows found in the file	tiada baris ditemui dalam fail	文件中没有数据行
+no such branch	tiada cawangan sedemikian	没有这个分店
+no such calendar	tiada kalendar sedemikian	没有这个日历
+no such customer	tiada pelanggan sedemikian	没有这个客户
+no such delegation	tiada pewakilan sedemikian	没有这个委托
+no such e-invoice submission	tiada penghantaran e-invois sedemikian	没有这个电子发票提交
+no such entry	tiada rekod sedemikian	没有这条记录
+no such file	tiada fail sedemikian	没有这个文件
+no such key	tiada kunci sedemikian	没有这个密钥
+no such location	tiada lokasi sedemikian	没有这个位置
+no such machine or person	tiada mesin atau orang sedemikian	没有这台机器或这个人
+no such order	tiada pesanan sedemikian	没有这个订单
+no such price on your list	tiada harga sedemikian dalam senarai anda	您的列表中没有这个价格
+no such recurring invoice	tiada invois berulang sedemikian	没有这个定期发票
+no such role	tiada peranan sedemikian	没有这个角色
+no such rule	tiada peraturan sedemikian	没有这条规则
+no such running cost	tiada kos berjalan sedemikian	没有这项运营成本
+no such stage	tiada peringkat sedemikian	没有这个阶段
+no template is uploaded for this document type	tiada templat dimuat naik untuk jenis dokumen ini	此单据类型没有上传模板
+no text found in the image	tiada teks ditemui dalam gambar	图片中找不到文字
+no text found on the receipt; enter the cost by hand	tiada teks ditemui pada resit; masukkan kos sendiri	收据上找不到文字；请手动输入成本
+no text found on the slip; enter the payment by hand	tiada teks ditemui pada slip; masukkan bayaran sendiri	转账单上找不到文字；请手动输入付款
+no unsent invoices to customers without a TIN in that month	tiada invois belum dihantar kepada pelanggan tanpa TIN pada bulan itu	该月没有给无 TIN 客户的未发送发票
+not a customer quote	itu bukan sebut harga pelanggan	这不是客户报价
+not found	tidak ditemui	未找到
+nothing to change	tiada apa-apa untuk diubah	没有可更改的内容
+nothing to import	tiada apa-apa untuk diimport	没有可导入的内容
+nothing waiting under that id	tiada yang menunggu dengan id itu	该编号没有待处理事项
+offer not found	tawaran tidak ditemui	未找到优惠
+on_time_pct must be 0 to 100	peratus tepat masa mesti 0 hingga 100	准时率必须为 0 到 100
+only RM{} is still owed on this order	hanya RM{} yang masih terhutang untuk pesanan ini	此订单只剩 RM{} 未付
+only a contract waiting for approval or active can be acknowledged	hanya kontrak yang menunggu kelulusan atau aktif boleh diakui	只有待批准或生效中的合同才能确认
+only a document LHDN has accepted can be cancelled	hanya dokumen yang diterima LHDN boleh dibatalkan	只有 LHDN 已接受的单据才能取消
+only a supplier PO can serve a customer order	hanya PO pembekal boleh digunakan untuk pesanan pelanggan	只有供应商采购单才能对应客户订单
+only an accepted quote can be converted (this one is {}); re-approve it first	hanya sebut harga yang diterima boleh ditukar (yang ini {}); luluskannya semula dahulu	只有已接受的报价才能转换（此份为 {}）；请先重新批准
+only an approver can hand their approval to someone	hanya pelulus boleh menyerahkan kelulusannya kepada orang lain	只有审批人才能把审批交给他人
+only an erase request can be erased	hanya permintaan padam boleh dipadam	只有删除请求才能执行删除
+only an invoice or a credit note is an e-invoice	hanya invois atau nota kredit ialah e-invois	只有发票或贷项通知单才是电子发票
+only customer quotes have a PDF	hanya sebut harga pelanggan mempunyai PDF	只有客户报价有 PDF
+only customer records can be erased here	hanya rekod pelanggan boleh dipadam di sini	这里只能删除客户记录
+only the owner can do this	hanya pemilik boleh melakukan ini	只有负责人可以这样做
+only the owner can move a {} to {}	hanya pemilik boleh memindahkan {} kepada {}	只有负责人可以将 {} 改为 {}
+only {} hour(s) are free that day	hanya {} jam yang masih kosong pada hari itu	当天只剩 {} 小时
+order not found	pesanan tidak ditemui	未找到订单
+out lines are rules-engine output; only the owner may set the final price or clear needs_review	baris ini dikira oleh LARIS; hanya pemilik boleh menetapkan harga akhir atau mengosongkan tanda semak	此行由 LARIS 计算；只有负责人可以设定最终价格或清除待核对标记
+owner role required	peranan pemilik diperlukan	需要负责人角色
+paid_on cannot be in the future	tarikh bayar tidak boleh pada masa hadapan	付款日期不能是将来
+party not found	pihak tidak ditemui	未找到往来方
+party_id is not one of your customers	itu bukan pelanggan anda	这不是您的客户
+passkey not found	kunci laluan tidak ditemui	未找到通行密钥
+payload too large	kandungan terlalu besar	内容过大
+payment not found	bayaran tidak ditemui	未找到付款
+phone not found	telefon tidak ditemui	未找到手机
+photo not found	foto tidak ditemui	未找到照片
+photo over 8 MB	foto melebihi 8 MB	照片超过 8 MB
+photo reading is not set up: set {}	bacaan foto belum disediakan: tetapkan {}	尚未设置照片读取：请设置 {}
+photo removed after the retention period	foto dibuang selepas tempoh simpanan	照片已在保存期后移除
+pick a time within the next year	pilih masa dalam setahun akan datang	请选择一年内的时间
+pick another active person and an end date after the start	pilih orang aktif yang lain dan tarikh tamat selepas tarikh mula	请选择另一位活跃成员，且结束日期须在开始之后
+product not found	produk tidak ditemui	未找到产品
+proposal already {}	cadangan itu sudah {}	该建议已是 {}
+proposal not found	cadangan tidak ditemui	未找到建议
+quantity must be between 0 and {}	kuantiti mesti antara 0 dan {}	数量必须在 0 到 {} 之间
+quotation {} already recorded for this customer	sebut harga {} sudah direkod untuk pelanggan ini	此客户已记录报价 {}
+quote is {}; a link works while it is approved, sent or read	sebut harga itu {}; pautan berfungsi semasa ia diluluskan, dihantar atau dibaca	报价状态为 {}；链接只在已批准、已发送或已读时有效
+quote is {}; an accepted or replaced quote cannot be revised	sebut harga itu {}; yang sudah diterima atau diganti tidak boleh disemak semula	报价状态为 {}；已接受或已替换的报价不能修订
+quote is {}; approve it first	sebut harga itu {}; luluskannya dahulu	报价状态为 {}；请先批准
+quote is {}; export needs a sent or accepted quote	sebut harga itu {}; eksport memerlukan sebut harga yang dihantar atau diterima	报价状态为 {}；导出需要已发送或已接受的报价
+quote is {}; the price can only be set while it is a draft	sebut harga itu {}; harga hanya boleh ditetapkan semasa ia draf	报价状态为 {}；只有草稿时才能设定价格
+quote is {}; this can only be changed while it is a draft	sebut harga itu {}; ini hanya boleh diubah semasa ia draf	报价状态为 {}；只有草稿时才能更改
+quote not found	sebut harga tidak ditemui	未找到报价
+record pass or fail for this quality check	rekod lulus atau gagal untuk semakan kualiti ini	请记录此质量检查通过或不通过
+redeem at least {} points	tebus sekurang-kurangnya {} mata	至少兑换 {} 积分
+remove the prices for {} before removing that size	buang harga untuk {} sebelum membuang saiz itu	移除该尺寸前，请先移除 {} 的价格
+reply not found	balasan tidak ditemui	未找到回复
+request body too large	permintaan terlalu besar	请求内容过大
+request not found	permintaan tidak ditemui	未找到请求
+review not found	ulasan tidak ditemui	未找到评价
+role not found	peranan tidak ditemui	未找到角色
+say what arrived	nyatakan apa yang tiba	请说明收到了什么
+say what the points were redeemed for	nyatakan mata itu ditebus untuk apa	请说明积分兑换了什么
+send a CSV or Excel (.xlsx) price list	hantar senarai harga CSV atau Excel (.xlsx)	请发送 CSV 或 Excel（.xlsx）价格表
+send a JPEG or PNG photo	hantar foto JPEG atau PNG	请发送 JPEG 或 PNG 照片
+send a JPEG, PNG or WebP photo	hantar foto JPEG, PNG atau WebP	请发送 JPEG、PNG 或 WebP 照片
+send a JPEG, PNG or WebP photo of the receipt	hantar foto resit dalam JPEG, PNG atau WebP	请发送收据的 JPEG、PNG 或 WebP 照片
+send a JPEG, PNG or WebP photo of the slip	hantar foto slip dalam JPEG, PNG atau WebP	请发送转账单的 JPEG、PNG 或 WebP 照片
+send a PNG with a transparent background, at most {} px on a side	hantar PNG berlatar lut sinar, paling besar {} px setiap sisi	请发送透明背景的 PNG，每边最多 {} 像素
+send a PNG, JPEG or WebP picture	hantar gambar PNG, JPEG atau WebP	请发送 PNG、JPEG 或 WebP 图片
+send a file or text	hantar fail atau teks	请发送文件或文字
+session not found	sesi tidak ditemui	未找到会话
+set a cost-book key on this product first	tetapkan kunci buku kos pada produk ini dahulu	请先为此产品设置成本簿键
+show at least one card	tunjukkan sekurang-kurangnya satu kad	请至少显示一张卡片
+size {} is not one of this product's sizes; add it to sizes first	saiz {} bukan saiz produk ini; tambahkannya dahulu	尺寸 {} 不是此产品的尺寸；请先添加
+someone else must approve a contract you drafted	orang lain mesti meluluskan kontrak yang anda draf	您起草的合同须由他人批准
+spent_on cannot be in the future	tarikh belanja tidak boleh pada masa hadapan	支出日期不能是将来
+stock item not found	item stok tidak ditemui	未找到库存物品
+supplier documents: send a PDF, photo or text	dokumen pembekal: hantar PDF, foto atau teks	供应商单据：请发送 PDF、照片或文字
+supplier not found	pembekal tidak ditemui	未找到供应商
+supplier_id is not a supplier of yours	itu bukan pembekal anda	这不是您的供应商
+that currency is not supported	mata wang itu tidak disokong	不支持该货币
+that delegation is not yours	pewakilan itu bukan milik anda	该委托不是您的
+that field cannot be cleared	medan itu tidak boleh dikosongkan	该栏位不能清空
+that import was already undone	import itu sudah dibatalkan	该导入已撤销
+that is not one of your branches	itu bukan cawangan anda	这不是您的分店
+that price step is no longer on the offer	tahap harga itu sudah tiada dalam tawaran	该价格档已不在优惠中
+that reward is not on the list	ganjaran itu tiada dalam senarai	该奖励不在列表中
+the 8 digit export code is for Singapore suppliers	kod eksport 8 digit adalah untuk pembekal Singapura	8 位出口编码用于新加坡供应商
+the assignee must be an active person in your business	orang yang ditugaskan mesti aktif dalam perniagaan anda	负责人员必须是您商户的活跃成员
+the choices could not be read	pilihan itu tidak dapat dibaca	无法读取选项
+the comment is empty	komen itu kosong	评论是空的
+the cost book counts {} in {}: use the same unit	buku kos mengira {} dalam {}: gunakan unit yang sama	成本簿中 {} 以 {} 计：请使用相同单位
+the customer does not have that many points	pelanggan tidak mempunyai mata sebanyak itu	客户没有那么多积分
+the damaged quantity cannot be more than what arrived	kuantiti rosak tidak boleh melebihi yang tiba	损坏数量不能多于到货数量
+the date you sent it cannot be in the future	tarikh hantar tidak boleh pada masa hadapan	发送日期不能是将来
+the deposit has not been recorded yet; the owner can override with a reason	deposit belum direkod; pemilik boleh mengatasinya dengan sebab	订金尚未记录；负责人可说明原因后放行
+the deposit is already paid	deposit sudah dibayar	订金已付
+the email could not be sent; add your email address or try again	e-mel tidak dapat dihantar; tambah alamat e-mel anda atau cuba lagi	无法发送邮件；请添加您的邮箱或再试
+the end date must be after the start date	tarikh tamat mesti selepas tarikh mula	结束日期必须在开始日期之后
+the enquiry leaves out {}	pertanyaan itu tidak menyatakan {}	询价缺少 {}
+the first line must be the column names, including name and country	baris pertama mesti nama lajur, termasuk name dan country	第一行必须是列名，包括 name 和 country
+the internal export is XLSX or CSV; the PDF is the customer copy	eksport dalaman ialah XLSX atau CSV; PDF ialah salinan pelanggan	内部导出为 XLSX 或 CSV；PDF 是客户版本
+the order is {}; to cancel all of it, void the invoice instead	pesanan itu {}; untuk membatalkan semuanya, batalkan invois	订单状态为 {}；要全部取消，请作废发票
+the order was agreed at {} but its lines now total {}	pesanan dipersetujui pada {} tetapi jumlah barisnya kini {}	订单约定为 {}，但明细合计现为 {}
+the outcome of this shipment is already recorded and cannot be changed	hasil penghantaran ini sudah direkod dan tidak boleh diubah	此货运结果已记录，不能更改
+the owner must save the business's own 3D printing rates before quoting a customer	pemilik mesti menyimpan kadar cetakan 3D perniagaan sebelum memberi harga kepada pelanggan	为客户报价前，负责人须先保存本商户的 3D 打印费率
+the photo must be a JPEG or PNG image	foto mesti gambar JPEG atau PNG	照片必须是 JPEG 或 PNG 图片
+the quality check '{}' has not passed yet	semakan kualiti '{}' belum lulus	质量检查"{}"尚未通过
+the quantity must be above zero	kuantiti mesti melebihi sifar	数量必须大于零
+the quote has no priced lines	sebut harga itu tiada baris berharga	报价没有带价格的明细
+the quote itself is Good; add at most Better and Best	sebut harga itu sendiri ialah Baik; tambah paling banyak Lebih baik dan Terbaik	报价本身为"好"；最多再加"更好"和"最好"
+the quote must be valid from today, for at most 120 days	sebut harga mesti sah dari hari ini, paling lama 120 hari	报价有效期须从今天起，最多 120 天
+the supplier PO has no line {}	PO pembekal itu tiada baris {}	供应商采购单没有第 {} 行
+the text and button colours must each stand out from the background (contrast at least 4.5 to 1)	warna teks dan butang mesti jelas berbeza daripada latar (kontras sekurang-kurangnya 4.5 kepada 1)	文字和按钮颜色须与背景有明显区别（对比度至少 4.5 比 1）
+the unit cannot be empty (for example kg, 100g or pcs)	unit tidak boleh kosong (contohnya kg, 100g atau pcs)	单位不能为空（例如 kg、100g 或 pcs）
+there is already a newer version; revise that one	sudah ada versi lebih baharu; semak semula yang itu	已有更新的版本；请修订该版本
+these limits are for AI tools; this key only reads prices	had ini untuk alat AI; kunci ini hanya membaca harga	这些限制用于 AI 工具；此密钥只读取价格
+this QR is saved already	QR ini sudah disimpan	此二维码已保存
+this contract needs the owner	kontrak ini memerlukan pemilik	此合同需要负责人处理
+this customer has no phone number on file	pelanggan ini tiada nombor telefon	此客户没有电话号码
+this customer has no {} address on file	pelanggan ini tiada alamat {}	此客户没有 {} 地址
+this customer's PO number is already recorded	nombor PO pelanggan ini sudah direkod	此客户的采购单号已记录
+this document has already been sent to LHDN	dokumen ini sudah dihantar ke LHDN	此单据已发送至 LHDN
+this document has no order yet	dokumen ini belum ada pesanan	此单据还没有订单
+this document is void	dokumen ini sudah dibatalkan	此单据已作废
+this enquiry already has a quote or is closed	pertanyaan ini sudah ada sebut harga atau sudah ditutup	此询价已有报价或已关闭
+this enquiry has no text to read	pertanyaan ini tiada teks untuk dibaca	此询价没有可读的文字
+this exact document was already received	dokumen yang sama ini sudah diterima	完全相同的单据已收到过
+this exact quotation was already added	sebut harga yang sama ini sudah ditambah	完全相同的报价已添加过
+this invoice has credit notes against it; void them first	invois ini mempunyai nota kredit; batalkan nota kredit itu dahulu	此发票有贷项通知单；请先作废它们
+this is not an overseas purchase order	ini bukan pesanan belian luar negara	这不是海外采购单
+this job has no amount yet; set one before issuing documents	kerja ini belum ada jumlah; tetapkan sebelum mengeluarkan dokumen	此工单还没有金额；请先设定再开单据
+this job has no amount yet; set one before taking payments	kerja ini belum ada jumlah; tetapkan sebelum menerima bayaran	此工单还没有金额；请先设定再收款
+this key is not an MCP key: create one for an AI tool in API access	kunci ini bukan kunci MCP: buat satu untuk alat AI di akses API	此密钥不是 MCP 密钥：请在 API 访问中为 AI 工具创建一个
+this model does not fit any of the printers	model ini tidak muat dalam mana-mana pencetak	此模型不适合任何打印机
+this order already has a proforma; void it first to issue another	pesanan ini sudah ada proforma; batalkannya dahulu untuk mengeluarkan yang lain	此订单已有形式发票；请先作废再开新的
+this order already has an invoice; void it first to issue another	pesanan ini sudah ada invois; batalkannya dahulu untuk mengeluarkan yang lain	此订单已有发票；请先作废再开新的
+this order has no amount yet	pesanan ini belum ada jumlah	此订单还没有金额
+this order has no proforma yet	pesanan ini belum ada proforma	此订单还没有形式发票
+this order is already paid	pesanan ini sudah dibayar	此订单已付清
+this order is on credit hold: the customer is over their limit or has an overdue invoice; the owner can release it	pesanan ini ditahan kredit: pelanggan melebihi had atau ada invois tertunggak; pemilik boleh melepaskannya	此订单被信用冻结：客户超出额度或有逾期发票；负责人可以放行
+this payment is a reversal or has already been reversed	bayaran ini ialah pembalikan atau sudah dibalikkan	此付款是冲销记录或已被冲销
+this picture has too much detail to keep: try a smaller one	gambar ini terlalu terperinci untuk disimpan: cuba yang lebih kecil	此图片细节过多，无法保存：请用较小的
+this product has no cut-out	produk ini tiada potongan bentuk	此产品没有刀模形状
+this product is under contract with another supplier: give a reason	produk ini terikat kontrak dengan pembekal lain: beri sebab	此产品与另一供应商有合同：请说明原因
+this quote already has one	sebut harga ini sudah mempunyainya	此报价已有一个
+this quote has no order yet; it is made when the customer accepts	sebut harga ini belum ada pesanan; ia dibuat apabila pelanggan menerima	此报价还没有订单；客户接受后才会生成
+this quote is not waiting for your sign-off	sebut harga ini tidak menunggu kelulusan anda	此报价并不等待您的签核
+this quote is past its validity date: ask the company for a new one	sebut harga ini sudah tamat tempoh: minta yang baharu daripada syarikat	此报价已过有效期：请向商家索取新的
+this reply was already accepted	balasan ini sudah diterima	此回复已被接受
+this request was already decided	permintaan ini sudah diputuskan	此请求已有决定
+this running cost is already voided	kos berjalan ini sudah dibatalkan	此运营成本已作废
+this stage is finished	peringkat ini sudah selesai	此阶段已完成
+this supplier PO is {}; goods can be received once it has been sent	PO pembekal ini {}; barang boleh diterima selepas ia dihantar	此供应商采购单为 {}；发送后才能收货
+this user is not an owner	pengguna ini bukan pemilik	此用户不是负责人
+tiers need distinct min_packs of 1 or more and prices of 0 or more	tahap memerlukan kuantiti minimum yang berbeza, 1 atau lebih, dan harga 0 atau lebih	各档的最小数量须不同且不小于 1，价格须为 0 或以上
+title cannot be blank	tajuk tidak boleh kosong	标题不能为空
+two prices for the same size and minimum quantity	dua harga untuk saiz dan kuantiti minimum yang sama	同一尺寸和最小数量有两个价格
+type a unit price: this supplier has no offer on file for this item	taip harga seunit: pembekal ini tiada tawaran untuk item ini	请输入单价：此供应商没有此物品的报价记录
+type the exchange rate you want to use	taip kadar tukaran yang anda mahu gunakan	请输入要使用的汇率
+type the points to add or take away	taip mata untuk ditambah atau ditolak	请输入要增加或扣除的积分
+unknown Incoterm	Incoterm tidak dikenali	未知的贸易术语
+unknown product: {}	produk tidak dikenali: {}	未知产品：{}
+unknown trade template	templat bidang tidak dikenali	未知的行业模板
+unknown unit '{}'	unit tidak dikenali '{}'	未知单位"{}"
+unknown user	pengguna tidak dikenali	未知用户
+upload a PDF, photo (JPEG, PNG, WebP), XLSX, DOCX or CSV	muat naik PDF, foto (JPEG, PNG, WebP), XLSX, DOCX atau CSV	请上传 PDF、照片（JPEG、PNG、WebP）、XLSX、DOCX 或 CSV
+upload a PDF, photo (JPEG, PNG, WebP), XLSX, DOCX or CSV; old .xls/.doc are not supported	muat naik PDF, foto (JPEG, PNG, WebP), XLSX, DOCX atau CSV; .xls/.doc lama tidak disokong	请上传 PDF、照片（JPEG、PNG、WebP）、XLSX、DOCX 或 CSV；不支持旧的 .xls/.doc
+upload a Word file ending in .docx	muat naik fail Word yang berakhir dengan .docx	请上传以 .docx 结尾的 Word 文件
+user not found	pengguna tidak ditemui	未找到用户
+verification failed	pengesahan gagal	验证失败
+weights cannot all be zero	semua pemberat tidak boleh sifar	权重不能全部为零
+you already have a {} called {}	anda sudah mempunyai {} bernama {}	您已有名为 {1} 的 {0}
+you are not an approver at any level	anda bukan pelulus pada mana-mana peringkat	您不是任何级别的审批人
+you cannot approve contracts	anda tidak boleh meluluskan kontrak	您不能批准合同
+you cannot approve off-contract orders	anda tidak boleh meluluskan pesanan di luar kontrak	您不能批准合同外订单
+your own address ({}) is not on the list	alamat anda sendiri ({}) tiada dalam senarai	您自己的地址（{}）不在列表中
+your role cannot see supplier prices	peranan anda tidak boleh melihat harga pembekal	您的角色不能查看供应商价格
+your role lacks the '{}' permission	peranan anda tiada kebenaran '{}'	您的角色没有"{}"权限
+your role may not change a supplier's name or number	peranan anda tidak boleh mengubah nama atau nombor pembekal	您的角色不能更改供应商的名称或号码
+{} QR codes are saved already. Remove one first	{} kod QR sudah disimpan. Buang satu dahulu	已保存 {} 个二维码。请先移除一个
+{} does not list this service	{} tidak menyenaraikan perkhidmatan ini	{} 没有列出此服务
+{} has been paid, so at most {} can be credited; any refund is made outside LARIS	{} sudah dibayar, jadi paling banyak {} boleh dikreditkan; bayaran balik dibuat di luar LARIS	已付 {}，因此最多可贷记 {}；退款须在 LARIS 之外进行
+{} has no email address on file, so LARIS cannot send it a request	{} tiada alamat e-mel, jadi LARIS tidak boleh menghantar permintaan	{} 没有邮箱，LARIS 无法发送请求
+{} is already open for this item	{} sudah dibuka untuk item ini	此物品的 {} 已打开
+{} is already void	{} sudah dibatalkan	{} 已作废
+{} is counted in {}, not {}	{} dikira dalam {}, bukan {}	{} 以 {} 计，不是 {}
+{} is not a supplier of yours with a phone number or a tg:<chat id> contact	{} bukan pembekal anda dengan nombor telefon atau Telegram	{} 不是您有电话或 Telegram 联系方式的供应商
+{} is {}; a link works while it is issued and unsigned	{} itu {}; pautan berfungsi semasa ia dikeluarkan dan belum ditandatangani	{} 状态为 {}；链接只在已开出且未签收时有效
+{} must be a PNG, JPEG or WebP image	{} mesti gambar PNG, JPEG atau WebP	{} 必须是 PNG、JPEG 或 WebP 图片
+{} must be a number	{} mesti nombor	{} 必须是数字
+{} must be between 0 and 1,000,000,000	{} mesti antara 0 dan 1,000,000,000	{} 必须在 0 到 1,000,000,000 之间
+{} needs a named place, for example the port or city	{} memerlukan nama tempat, contohnya pelabuhan atau bandar	{} 需要指定地点，例如港口或城市
+{} over {} KB	{} melebihi {} KB	{} 超过 {} KB
+{} passkeys is the most. Remove one first.	{} kunci laluan ialah paling banyak. Buang satu dahulu.	最多 {} 个通行密钥。请先移除一个。
+{}: the same row is listed twice	{}: baris yang sama disenaraikan dua kali	{}：同一行重复列出
+{}; try again, or key the products in by hand	{}; cuba lagi, atau masukkan produk sendiri	{}；请再试，或手动输入产品
+That conflicts with something that already exists.	Ia bercanggah dengan sesuatu yang sudah ada.	与已有内容冲突。
+the change conflicts with existing data	perubahan itu bercanggah dengan data sedia ada	更改与现有数据冲突
+The database is not reachable. Try again in a moment.	Pangkalan data tidak dapat dihubungi. Cuba lagi sebentar lagi.	无法连接数据库。请稍后再试。
+Too many {}. Try again tomorrow.	Terlalu banyak kali. Cuba lagi esok.	次数过多。请明天再试。
+Too many {}. Try again later.	Terlalu banyak kali. Cuba lagi kemudian.	次数过多。请稍后再试。
+Too many {}. Try again in a minute.	Terlalu banyak kali. Cuba lagi sebentar lagi.	次数过多。请一分钟后再试。
+Too many {}. Try again in an hour.	Terlalu banyak kali. Cuba lagi dalam sejam.	次数过多。请一小时后再试。
+Too many {}. Try again in a few minutes.	Terlalu banyak kali. Cuba lagi dalam beberapa minit.	次数过多。请几分钟后再试。
+Too many {}. Wait a few minutes and try again.	Terlalu banyak kali. Tunggu beberapa minit dan cuba lagi.	次数过多。请等几分钟后再试。
+Too many {}. Wait a few minutes.	Terlalu banyak kali. Tunggu beberapa minit.	次数过多。请等几分钟。
+Too many {}. Wait an hour and try again.	Terlalu banyak kali. Tunggu sejam dan cuba lagi.	次数过多。请等一小时后再试。
+Too many {}. Wait and ask for a new code.	Terlalu banyak cubaan. Tunggu dan minta kod baharu.	尝试次数过多。请稍候并获取新的验证码。
+Too many {}. Wait a {}.	Terlalu banyak kali. Tunggu sebentar.	次数过多。请稍候。
+Too many {}. Slow down.	Terlalu banyak permintaan. Perlahan sedikit.	请求过多。请慢一点。
+Too many {} today.	Terlalu banyak kali hari ini. Cuba lagi esok.	今天次数过多。请明天再试。
+Too many checks.	Terlalu banyak semakan. Tunggu sebentar.	检查次数过多。请稍候。
+Applications are busy. Try again later.	Permohonan sedang sibuk. Cuba lagi kemudian.	申请繁忙。请稍后再试。
+Booking is busy today. Please contact the business directly.	Tempahan sibuk hari ini. Sila hubungi perniagaan itu terus.	今天预约繁忙。请直接联系商家。
+The board is busy. Try again later.	Papan ini sedang sibuk. Cuba lagi kemudian.	信息板繁忙。请稍后再试。
+The help desk is very busy. Write to us by email instead.	Meja bantuan sangat sibuk. Tulis kepada kami melalui e-mel.	客服台非常繁忙。请改用邮件联系我们。
+This invitation was sent again too often. Try again later.	Jemputan ini sudah terlalu kerap dihantar semula. Cuba lagi kemudian.	此邀请重发过于频繁。请稍后再试。
+You can check 6 times an hour. The server also checks by itself every 15 minutes.	Anda boleh menyemak 6 kali sejam. Pelayan juga menyemak sendiri setiap 15 minit.	每小时可检查 6 次。服务器也会每 15 分钟自动检查。
+You can send 3 licence requests a day. We have your earlier ones.	Anda boleh menghantar 3 permohonan lesen sehari. Kami sudah menerima yang terdahulu.	每天可发送 3 次许可证申请。我们已收到您之前的申请。
+The link must start with https:// and lead to a public address.	Pautan mesti bermula dengan https:// dan menuju ke alamat awam.	链接必须以 https:// 开头并指向公开地址。
+The link did not answer in time.	Pautan itu tidak menjawab dalam masa yang ditetapkan.	链接未及时回应。
+The link answered with an error. Check the address and any key in it.	Pautan itu menjawab dengan ralat. Semak alamat dan kunci di dalamnya.	链接返回错误。请检查地址及其中的密钥。
+The answer is too long. Use a link that returns only exchange rates.	Jawapannya terlalu panjang. Gunakan pautan yang memberi kadar tukaran sahaja.	回复过长。请使用只返回汇率的链接。
+The link does not answer with data LARIS can read. It must return JSON, not a web page.	Pautan itu tidak memberi data yang boleh dibaca LARIS. Ia mesti memberi JSON, bukan laman web.	链接返回的数据 LARIS 无法读取。它必须返回 JSON，而不是网页。
+The number you chose is not in the answer. Read the link again and choose it.	Nombor yang anda pilih tiada dalam jawapan. Baca pautan semula dan pilih.	回复中没有您选择的数字。请重新读取链接并选择。
+Bank Negara Malaysia does not publish this rate.	Bank Negara Malaysia tidak menerbitkan kadar ini.	马来西亚国家银行没有公布此汇率。
+The saved link cannot be read any more. Paste it again.	Pautan yang disimpan tidak boleh dibaca lagi. Tampal semula.	已保存的链接无法再读取。请重新粘贴。
+The rate could not be read.	Kadar itu tidak dapat dibaca.	无法读取该汇率。
+the file has no rows	fail itu tiada baris	文件没有数据行
+no contacts found in that file	tiada kenalan ditemui dalam fail itu	该文件中没有联系人
+no Name column found: put a header row first with {}	tiada lajur Nama: letakkan baris tajuk dahulu dengan {}	找不到姓名列：请先放一行标题，包含 {}
+send a CSV, Excel (.xlsx) or vCard (.vcf) file	hantar fail CSV, Excel (.xlsx) atau vCard (.vcf)	请发送 CSV、Excel（.xlsx）或 vCard（.vcf）文件
+could not read that Excel file	fail Excel itu tidak dapat dibaca	无法读取该 Excel 文件
+could not read that CSV file	fail CSV itu tidak dapat dibaca	无法读取该 CSV 文件
+file expands to more than 50 MB	fail itu melebihi 50 MB apabila dibuka	文件解压后超过 50 MB
+not a Word document	bukan dokumen Word	不是 Word 文档
+the file must be a Word (.docx) file under {} MB	fail mesti Word (.docx) di bawah {} MB	文件必须是小于 {} MB 的 Word（.docx）文件
+this is not a Word (.docx) file; save the template as .docx and try again	ini bukan fail Word (.docx); simpan templat sebagai .docx dan cuba lagi	这不是 Word（.docx）文件；请将模板另存为 .docx 后再试
+the file is too large or has too many parts to be a document template	fail itu terlalu besar atau terlalu rumit untuk menjadi templat	文件过大或过于复杂，不能作为模板
+the template has macros; save a plain .docx (not .docm)	templat itu mempunyai makro; simpan .docx biasa (bukan .docm)	模板含有宏；请另存为普通 .docx（不是 .docm）
+the template has macros or embedded objects; save a plain .docx (not .docm) without them	templat itu mempunyai makro atau objek terbenam; simpan .docx biasa tanpanya	模板含有宏或嵌入对象；请去掉后另存为普通 .docx
+the template points at another file or an embedded object; save a plain .docx	templat itu merujuk fail lain atau objek terbenam; simpan .docx biasa	模板引用了其他文件或嵌入对象；请另存为普通 .docx
+not a payment QR	bukan QR bayaran	不是付款二维码
+this is not a DuitNow QR from a bank	ini bukan QR DuitNow daripada bank	这不是银行的 DuitNow 二维码
+this is a JomPAY QR. Use the DuitNow QR your bank gave you for receiving money	ini QR JomPAY. Gunakan QR DuitNow yang diberi bank untuk menerima wang	这是 JomPAY 二维码。请使用银行给您收款用的 DuitNow 二维码
+this QR is not for a business in Malaysia paid in ringgit	QR ini bukan untuk perniagaan di Malaysia yang dibayar dalam ringgit	此二维码不适用于以令吉收款的马来西亚商户
+this QR is for one payment only. Use the one your bank gave you to print and keep	QR ini untuk satu bayaran sahaja. Gunakan yang diberi bank untuk dicetak dan disimpan	此二维码只能用于一次付款。请使用银行给您打印保存的那个
+the bank sealed this QR, so an amount cannot be added	bank telah mengunci QR ini, jadi jumlah tidak boleh ditambah	银行已锁定此二维码，无法加入金额
+no QR was found in the picture. Take it straight on, in good light, with the whole QR showing	tiada QR ditemui dalam gambar. Ambil dari depan, dengan cahaya yang baik, dan pastikan seluruh QR kelihatan	图片中找不到二维码。请正面拍摄，光线充足，并完整显示二维码
+the picture is too large. Send a smaller one or a screenshot	gambar itu terlalu besar. Hantar yang lebih kecil atau tangkapan skrin	图片过大。请发送较小的图片或截图
+the picture could not be opened. Send a JPEG, PNG or WebP	gambar itu tidak dapat dibuka. Hantar JPEG, PNG atau WebP	无法打开图片。请发送 JPEG、PNG 或 WebP
+the vision service is busy, try again in a minute	perkhidmatan bacaan foto sibuk, cuba lagi sebentar lagi	照片读取服务繁忙，请一分钟后再试
+the photo cannot be read as an image	foto itu tidak dapat dibaca sebagai gambar	无法将照片识别为图片
+the paper could not be read; try a flat, well-lit photo of the whole page	kertas itu tidak dapat dibaca; cuba foto rata dan terang bagi seluruh halaman	无法读取纸张；请平放并在充足光线下拍摄整页
+The AI server sent an answer that could not be read.	Pelayan AI memberi jawapan yang tidak dapat dibaca.	AI 服务器的回复无法读取。
+That address could not be found.	Alamat itu tidak ditemui.	找不到该地址。
+The question is too long for the AI server.	Soalan itu terlalu panjang untuk pelayan AI.	问题对 AI 服务器来说过长。
+The AI server did not answer in the expected form.	Pelayan AI tidak menjawab dalam bentuk yang dijangka.	AI 服务器的回复格式不符。
+The AI server could not be reached.	Pelayan AI tidak dapat dihubungi.	无法连接 AI 服务器。
+The saved key cannot be read. Enter it again in AI settings.	Kunci yang disimpan tidak dapat dibaca. Masukkannya semula di tetapan AI.	无法读取已保存的密钥。请在 AI 设置中重新输入。
+The AI server did not accept the request.	Pelayan AI tidak menerima permintaan itu.	AI 服务器未接受请求。
+The AI server answered too slowly or with too much data.	Pelayan AI menjawab terlalu lambat atau dengan terlalu banyak data.	AI 服务器回应过慢或数据过多。
+a reason is needed to move to {}	sebab diperlukan untuk beralih kepada {}	改为 {} 需要说明原因
+{} -> {} is not allowed	{} kepada {} tidak dibenarkan	不允许从 {} 变为 {}
+check the email address	semak alamat e-mel	请检查邮箱地址
+not a valid email address	bukan alamat e-mel yang sah	不是有效的邮箱地址
+not an email address	bukan alamat e-mel	不是邮箱地址
+role {} may not {}	peranan {} tidak boleh {}	角色 {} 不能 {}
+{} line(s) need review	{} baris perlu disemak	{} 行需要核对
+draft	draf	草稿
+sent	dihantar	已发送
+approved	diluluskan	已批准
+accepted	diterima	已接受
+rejected	ditolak	已拒绝
+superseded	diganti	已替换
+void	batal	已作废
+cancelled	dibatalkan	已取消
+received	diterima	已收到
+parsed	dibaca	已读取
+reviewed	disemak	已核对
+issued	dikeluarkan	已开出
+paid	dibayar	已付款
+expired	tamat tempoh	已过期
+job_created	kerja dibuat	已建工单
+open	dibuka	未完成
+closed	ditutup	已关闭
+done	siap	已完成
+quote	sebut harga	报价
+quotation	sebut harga	报价
+invoice	invois	发票
+proforma	proforma	形式发票
+receipt	resit	收据
+delivery order	pesanan penghantaran	送货单
+credit note	nota kredit	贷项通知单
+customer	pelanggan	客户
+supplier	pembekal	供应商
+order	pesanan	订单
+job	kerja	工单
+email	e-mel	邮箱
+the {} it is made from is {}	{} asalnya masih {}	来源{}的状态为 {}
+Request body too large	Permintaan terlalu besar	请求内容过大
+Something went wrong on our side. Quote this reference if you contact support.	Ada masalah di pihak kami. Beri rujukan ini jika anda menghubungi sokongan.	我们这边出了问题。联系支持时请提供此参考号。
+Use https:// for this address.	Gunakan https:// untuk alamat ini.	此地址请使用 https://。
+Not Found	Tidak ditemui	未找到
+Method Not Allowed	Tindakan ini tidak dibenarkan di sini	此处不允许该操作
+Too many requests. Try again later.	Terlalu banyak permintaan. Cuba lagi kemudian.	请求过多。请稍后再试。
+That choice is not available. Reload the page and choose again.	Pilihan itu tidak tersedia. Muat semula halaman dan pilih lagi.	该选项不可用。请刷新页面后重新选择。
+This quotation has already been decided.	Sebut harga ini sudah diputuskan.	此报价已有决定。
+Type your full name (2 to 80 characters).	Taip nama penuh anda (2 hingga 80 aksara).	请输入您的全名（2 到 80 个字符）。
+Tick the box to confirm you accept this quotation.	Tandakan kotak untuk mengesahkan anda menerima sebut harga ini.	请勾选以确认您接受此报价。
+Tick the box to confirm you received these goods.	Tandakan kotak untuk mengesahkan anda menerima barang ini.	请勾选以确认您已收到这些货物。
+This delivery order has already been signed.	Pesanan penghantaran ini sudah ditandatangani.	此送货单已签收。
+Sign for the delivery first.	Tandatangani penghantaran dahulu.	请先签收送货。
+the mark could not be read as a PNG image	tandatangan itu tidak dapat dibaca sebagai gambar PNG	无法将签名识别为 PNG 图片
+the mark is over 100 KB	tandatangan itu melebihi 100 KB	签名超过 100 KB
+the mark must be a PNG image	tandatangan mesti gambar PNG	签名必须是 PNG 图片
+the mark must be at most {} x {} pixels	tandatangan mesti paling besar {} x {} piksel	签名最大为 {} x {} 像素
+Set up your e-invoice details first (TIN, MSIC code, state, postcode, city).	Sediakan butiran e-invois anda dahulu (TIN, kod MSIC, negeri, poskod, bandar).	请先设置您的电子发票资料（TIN、MSIC 代码、州属、邮编、城市）。
+This credit note is against an invoice LHDN has not accepted yet. Submit the invoice first.	Nota kredit ini terhadap invois yang belum diterima LHDN. Hantar invois itu dahulu.	此贷项通知单对应的发票尚未被 LHDN 接受。请先提交该发票。
+The e-invoice adds up to RM{} but the invoice says RM{}. Do not send it; ask for help.	Jumlah e-invois ialah RM{} tetapi invois menyatakan RM{}. Jangan hantar; minta bantuan.	电子发票合计为 RM{}，但发票为 RM{}。请勿发送；请寻求协助。
+{}: {} is missing	{}: {} belum diisi	{}：缺少{}
+Your business	Perniagaan anda	您的商户
+The customer	Pelanggan	客户
+registered name	nama berdaftar	注册名称
+Tax Identification Number (TIN)	Nombor Pengenalan Cukai (TIN)	税务识别号（TIN）
+business registration number (SSM)	nombor pendaftaran perniagaan (SSM)	商业注册号（SSM）
+MSIC business activity code	kod aktiviti perniagaan MSIC	MSIC 业务活动代码
+address	alamat	地址
+postcode	poskod	邮编
+city	bandar	城市
+phone number	nombor telefon	电话号码
+name	nama	名称
+state	negeri	州属
+Your business: the MSIC code is five digits, like 47911	Perniagaan anda: kod MSIC ialah lima digit, seperti 47911	您的商户：MSIC 代码为五位数字，例如 47911
+Your business: the state code is not one LHDN knows (01 to 17)	Perniagaan anda: kod negeri tidak dikenali LHDN (01 hingga 17)	您的商户：LHDN 不认识该州属代码（01 到 17）
+Your business: the TIN should be letters and digits only, like C1234567890	Perniagaan anda: TIN mesti huruf dan digit sahaja, seperti C1234567890	您的商户：TIN 只能含字母和数字，例如 C1234567890
+Your business: choose the state your business is in. LHDN no longer takes "Not Applicable" here	Perniagaan anda: pilih negeri perniagaan anda. LHDN tidak lagi menerima "Not Applicable" di sini	您的商户：请选择商户所在州属。LHDN 不再接受此处填"Not Applicable"
+{}: a company's TIN ends with 0. Check it against the LHDN letter	{}: TIN syarikat berakhir dengan 0. Semak dengan surat LHDN	{}：公司的 TIN 以 0 结尾。请对照 LHDN 信件核对
+The customer: TIN is missing (ask them for it, or issue a consolidated e-invoice at month end if they are a walk-in)	Pelanggan: TIN belum diisi (minta daripada mereka, atau keluarkan e-invois disatukan pada hujung bulan jika mereka pelanggan biasa)	客户：缺少 TIN（请向客户索取；若为散客，可在月底开立合并电子发票）
+The customer: the TIN should be letters and digits only	Pelanggan: TIN mesti huruf dan digit sahaja	客户：TIN 只能含字母和数字
+The customer: state is missing or not a valid code (01 to 17)	Pelanggan: negeri belum diisi atau kodnya tidak sah (01 hingga 17)	客户：缺少州属或代码无效（01 到 17）
+The customer: choose their state. LHDN no longer takes "Not Applicable" for a customer in Malaysia	Pelanggan: pilih negeri mereka. LHDN tidak lagi menerima "Not Applicable" untuk pelanggan di Malaysia	客户：请选择其州属。LHDN 不再接受马来西亚客户填"Not Applicable"
+Record the customs clearance date first: the e-invoice is due the month after it.	Rekod tarikh pelepasan kastam dahulu: e-invois perlu dibuat pada bulan selepasnya.	请先记录清关日期：电子发票须在次月开立。
+Record the exchange rate (with its date and source) first.	Rekod kadar tukaran (dengan tarikh dan sumbernya) dahulu.	请先记录汇率（含日期和来源）。
+The supplier's country ({}) is not set up for self-billed e-invoices yet.	Negara pembekal ({}) belum disediakan untuk e-invois bil sendiri.	供应商所在国家（{}）尚未支持自开电子发票。
+The supplier's name and address are needed (Address book).	Nama dan alamat pembekal diperlukan (Buku alamat).	需要供应商的名称和地址（通讯录）。
+The supplier's tax ID has characters LHDN's TIN field does not accept (letters and digits only, 6 to 20). Fix it in the supplier's overseas details, or clear it to use the generic foreign-supplier TIN.	ID cukai pembekal mempunyai aksara yang tidak diterima LHDN (huruf dan digit sahaja, 6 hingga 20). Betulkannya di butiran luar negara pembekal, atau kosongkan untuk menggunakan TIN umum pembekal asing.	供应商税号含有 LHDN 不接受的字符（只限 6 到 20 个字母和数字）。请在供应商的海外资料中更正，或清空以使用通用外国供应商 TIN。
+The e-invoice does not add up to the purchase order (rounding of lines). Do not send it; ask for help.	Jumlah e-invois tidak sama dengan pesanan belian (pembundaran baris). Jangan hantar; minta bantuan.	电子发票合计与采购单不符（行四舍五入）。请勿发送；请寻求协助。
+Field required	perlu diisi	必填
+String should have at least {} character	sekurang-kurangnya {} aksara	至少 {} 个字符
+String should have at least {} characters	sekurang-kurangnya {} aksara	至少 {} 个字符
+String should have at most {} character	paling banyak {} aksara	最多 {} 个字符
+String should have at most {} characters	paling banyak {} aksara	最多 {} 个字符
+List should have at least {} item after validation, not {}	sekurang-kurangnya {} item, bukan {}	至少 {} 项，不是 {}
+List should have at most {} items after validation, not {}	paling banyak {} item, bukan {}	最多 {} 项，不是 {}
+Input should be greater than {}	mesti lebih daripada {}	必须大于 {}
+Input should be greater than or equal to {}	mesti {} atau lebih	必须为 {} 或以上
+Input should be less than {}	mesti kurang daripada {}	必须小于 {}
+Input should be less than or equal to {}	mesti {} atau kurang	必须为 {} 或以下
+Input should be a valid integer, unable to parse string as an integer	mesti nombor bulat	必须是整数
+Input should be a valid integer	mesti nombor bulat	必须是整数
+Input should be a valid number, unable to parse string as a number	mesti nombor	必须是数字
+Input should be a valid number	mesti nombor	必须是数字
+Input should be a valid decimal	mesti nombor	必须是数字
+Input should be a valid string	mesti teks	必须是文字
+Input should be a valid boolean	mesti ya atau tidak	必须是"是"或"否"
+Input should be a valid date or datetime, {}	mesti tarikh yang sah	必须是有效日期
+Input should be a valid datetime or date, {}	mesti tarikh dan masa yang sah	必须是有效的日期和时间
+Input should be {}	mesti {}	必须是 {}
+String should match pattern {}	bentuknya tidak betul	格式不正确
+Decimal input should have no more than {}	terlalu banyak angka	数字位数过多
+Extra inputs are not permitted	tidak diterima di sini	此处不接受
+Slow down.	Perlahan sedikit. Cuba lagi sebentar lagi.	请慢一点，稍后再试。
+at most {} requests a minute per key	paling banyak {} permintaan seminit bagi setiap kunci	每个密钥每分钟最多 {} 次请求
+That password is too common. Choose another.	Kata laluan itu terlalu biasa. Pilih yang lain.	该密码太常见。请另选一个。
+The password cannot be the same as the username.	Kata laluan tidak boleh sama dengan nama pengguna.	密码不能与用户名相同。
+No payment QR is saved. The owner can add one under Settings, Getting paid.	Tiada QR bayaran disimpan. Pemilik boleh menambahnya di Tetapan, Terima bayaran.	没有保存收款二维码。负责人可在"设置"的"收款"中添加。
+the owner has paused this connection	pemilik telah menjeda sambungan ini	负责人已暂停此连接
+this connection has reached its end date	sambungan ini sudah sampai tarikh tamat	此连接已到期
+the person who allowed this is no longer an owner there	orang yang membenarkannya bukan lagi pemilik di sana	授权此连接的人已不再是该商户的负责人
+the owner has not agreed to AI reading of records in AI settings	pemilik belum bersetuju AI membaca rekod di tetapan AI	负责人尚未在 AI 设置中同意让 AI 读取记录
+unknown document type	jenis dokumen tidak dikenali	未知的单据类型
+the file has an unsafe part name	fail itu mempunyai nama bahagian yang tidak selamat	文件中有不安全的部件名称
+a part of the file is not valid text	sebahagian fail itu bukan teks yang sah	文件中有一部分不是有效文字
+the file's {} is damaged or uses something LARIS does not allow	{} dalam fail itu rosak atau menggunakan sesuatu yang tidak dibenarkan LARIS	文件的 {} 已损坏或使用了 LARIS 不允许的内容
+the checksum does not match	QR itu rosak: nombor semakannya tidak sepadan	二维码已损坏：校验码不符
+the amount must be between RM0.01 and RM9,999,999,999.99	jumlah mesti antara RM0.01 dan RM9,999,999,999.99	金额必须在 RM0.01 到 RM9,999,999,999.99 之间
+a field is cut short	QR itu tidak lengkap	二维码内容不完整
+this QR cannot be used for payments	QR ini tidak boleh digunakan untuk bayaran	此二维码不能用于付款
+a credit note needs the LHDN reference of the invoice it is against (submit that invoice first)	nota kredit memerlukan rujukan LHDN bagi invoisnya (hantar invois itu dahulu)	贷项通知单需要对应发票的 LHDN 参考号（请先提交该发票）
+the document has no lines	dokumen itu tiada baris	单据没有明细
+the document is larger than LHDN accepts (300 KB); split it	dokumen itu lebih besar daripada yang diterima LHDN (300 KB); pecahkannya	单据超过 LHDN 的上限（300 KB）；请拆分
+LHDN could not check the number just now (HTTP {}). Try again later.	LHDN tidak dapat menyemak nombor itu sekarang (HTTP {}). Cuba lagi kemudian.	LHDN 目前无法核对该号码（HTTP {}）。请稍后再试。
+LHDN could not take the submission (HTTP {}). Try again later.	LHDN tidak dapat menerima penghantaran itu (HTTP {}). Cuba lagi kemudian.	LHDN 目前无法接收提交（HTTP {}）。请稍后再试。
+LHDN did not cancel it: {}	LHDN tidak membatalkannya: {}	LHDN 没有取消：{}
+LHDN could not cancel it (HTTP {}).	LHDN tidak dapat membatalkannya (HTTP {}).	LHDN 无法取消（HTTP {}）。
+LHDN refused the login. Check the MyInvois client id and secret, and that the business has authorised the intermediary.	LHDN menolak log masuk. Semak client id dan secret MyInvois, dan pastikan perniagaan telah membenarkan pengantara.	LHDN 拒绝登录。请检查 MyInvois 的 client id 和 secret，并确认商户已授权中介。
+LHDN login failed (HTTP {}). Try again later.	Log masuk LHDN gagal (HTTP {}). Cuba lagi kemudian.	LHDN 登录失败（HTTP {}）。请稍后再试。
+LHDN allows only so many checks a minute. Try again in a minute.	LHDN mengehadkan bilangan semakan seminit. Cuba lagi sebentar lagi.	LHDN 限制每分钟的查询次数。请一分钟后再试。
+LHDN asked us to slow down. Try again in a minute.	LHDN meminta kita perlahan sedikit. Cuba lagi sebentar lagi.	LHDN 要求放慢速度。请一分钟后再试。
+LHDN did not let LARIS send for this business. In the MyInvois portal, add LARIS as an intermediary with permission to submit documents.	LHDN tidak membenarkan LARIS menghantar bagi perniagaan ini. Di portal MyInvois, tambah LARIS sebagai pengantara dengan kebenaran menghantar dokumen.	LHDN 不允许 LARIS 代此商户提交。请在 MyInvois 门户中将 LARIS 添加为有提交权限的中介。
+LHDN already received exactly this document in the last 10 minutes. Wait a few minutes before sending it again.	LHDN sudah menerima dokumen yang sama dalam 10 minit lepas. Tunggu beberapa minit sebelum menghantarnya semula.	LHDN 在过去 10 分钟内已收到完全相同的单据。请等几分钟再重新发送。
+LHDN rejected the submission: {}	LHDN menolak penghantaran itu: {}	LHDN 拒绝了提交：{}
+LHDN has no such document.	LHDN tiada dokumen sedemikian.	LHDN 没有这份单据。
+LHDN status check failed (HTTP {}). Try again later.	Semakan status LHDN gagal (HTTP {}). Cuba lagi kemudian.	LHDN 状态查询失败（HTTP {}）。请稍后再试。
+LHDN takes a cancellation only within {} hours after it marked the document valid. Issue a credit note instead.	LHDN hanya menerima pembatalan dalam {} jam selepas dokumen disahkan. Keluarkan nota kredit.	LHDN 只在单据确认有效后 {} 小时内接受取消。请改开贷项通知单。
+Another e-invoice, such as a credit note, refers to this one. Cancel that one first.	E-invois lain, seperti nota kredit, merujuk yang ini. Batalkan yang itu dahulu.	另一份电子发票（例如贷项通知单）引用了此份。请先取消那一份。
+LHDN MyInvois could not be reached. Try again in a few minutes.	LHDN MyInvois tidak dapat dihubungi. Cuba lagi beberapa minit lagi.	无法连接 LHDN MyInvois。请几分钟后再试。
+The period needs a start and an end date.	Tempoh memerlukan tarikh mula dan tarikh tamat.	期间需要开始和结束日期。
+The end date is before the start date.	Tarikh tamat sebelum tarikh mula.	结束日期早于开始日期。
+The period is {} days; the most is {}.	Tempoh itu {} hari; paling lama {} hari.	期间为 {} 天；最长 {} 天。
+This does not look like an STL file (binary or text).	Ini tidak kelihatan seperti fail STL.	这不像是 STL 文件。
+The file is empty or too short to be an STL.	Fail itu kosong atau terlalu pendek untuk STL.	文件为空或太短，不是 STL。
+The file is larger than {} MB.	Fail itu melebihi {} MB.	文件超过 {} MB。
+Unit must be one of {}.	Unit mesti salah satu daripada {}.	单位必须是 {} 之一。
+The file has no triangles.	Fail itu tiada bentuk.	文件中没有任何形状。
+The text STL is damaged: vertices do not come in threes.	Fail STL itu rosak.	该 STL 文件已损坏。
+The model has more than {} triangles. Simplify it first.	Model itu mempunyai lebih daripada {} segi tiga. Ringkaskannya dahulu.	模型超过 {} 个三角面。请先简化。
+The model has {} triangles; the limit is {}. Simplify it first.	Model itu mempunyai {} segi tiga; hadnya {}. Ringkaskannya dahulu.	模型有 {} 个三角面；上限为 {}。请先简化。
+The file has a vertex that is not a number.	Fail itu mempunyai titik yang bukan nombor.	文件中有不是数字的顶点。
+We do not print in {}.	Kami tidak mencetak dalam {}.	我们不使用 {} 打印。
+{} prints at {} mm.	{} dicetak pada {} mm.	{} 的打印层高为 {} 毫米。
+{} comes in {}.	{} ada dalam {}.	{} 可选 {}。
+Infill must be from 5 to 100 percent.	Isian mesti 5 hingga 100 peratus.	填充率必须为 5% 到 100%。
+Quantity must be a whole number from 1 to 10,000.	Kuantiti mesti nombor bulat 1 hingga 10,000.	数量必须是 1 到 10,000 的整数。
+Finishing must be a list without repeats, from {}.	Pilih kemasan tanpa ulangan daripada {}.	请从 {} 中选择表面处理，不要重复。
+Rush must be one of {}.	Kecemasan mesti salah satu daripada {}.	加急选项必须是 {} 之一。
+Delivery must be one of {}.	Penghantaran mesti salah satu daripada {}.	送货方式必须是 {} 之一。
+Design hours must be from 0 to 200.	Jam reka bentuk mesti 0 hingga 200.	设计工时必须为 0 到 200。
+A discount must be from 0 to {} percent.	Diskaun mesti 0 hingga {} peratus.	折扣必须为 0% 到 {}%。
+{} cannot print {}.	{} tidak boleh mencetak {}.	{} 不能打印 {}。
+No printer in the shop can run {}.	Tiada pencetak di kedai yang boleh mencetak {}.	店里没有打印机能打印 {}。
+The model has no volume to print.	Model itu tiada isi padu untuk dicetak.	模型没有可打印的体积。
+Print hours must be more than 0 and at most 5000.	Jam cetakan mesti melebihi 0 dan paling banyak 5000.	打印工时必须大于 0 且不超过 5000。

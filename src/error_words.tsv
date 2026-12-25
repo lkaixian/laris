@@ -527,7 +527,8 @@ your role lacks the '{}' permission	peranan anda tiada kebenaran '{}'	您的角�
 your role may not change a supplier's name or number	peranan anda tidak boleh mengubah nama atau nombor pembekal	您的角色不能更改供应商的名称或号码
 {} QR codes are saved already. Remove one first	{} kod QR sudah disimpan. Buang satu dahulu	已保存 {} 个二维码。请先移除一个
 {} does not list this service	{} tidak menyenaraikan perkhidmatan ini	{} 没有列出此服务
-{} has been paid, so at most {} can be credited; any refund is made outside LARIS	{} sudah dibayar, jadi paling banyak {} boleh dikreditkan; bayaran balik dibuat di luar LARIS	已付 {}，因此最多可贷记 {}；退款须在 LARIS 之外进行
+{} has been paid, so {} goes back to the customer. Pay it back, then say how you did	{} sudah dibayar, jadi {} perlu dipulangkan kepada pelanggan. Bayar balik dahulu, kemudian nyatakan caranya	已付 {}，因此须退还客户 {}。请先退款，再注明退款方式
+the customer has not paid more than they owe, so no money goes back; leave out how it was paid back	pelanggan tidak membayar lebih daripada yang terhutang, jadi tiada wang dipulangkan; kosongkan cara bayaran balik	客户没有多付，因此无需退款；请不要填写退款方式
 {} has no email address on file, so LARIS cannot send it a request	{} tiada alamat e-mel, jadi LARIS tidak boleh menghantar permintaan	{} 没有邮箱，LARIS 无法发送请求
 {} is already open for this item	{} sudah dibuka untuk item ini	此物品的 {} 已打开
 {} is already void	{} sudah dibatalkan	{} 已作废

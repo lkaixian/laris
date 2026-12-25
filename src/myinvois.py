@@ -34,7 +34,7 @@ GENERAL_PUBLIC_TIN = "EI00000000010"   # a consolidated e-invoice for buyers who
 FOREIGN_BUYER_TIN = "EI00000000020"
 CENT = Decimal("0.01")
 MAX_DOC_BYTES = 300_000
-TYPE_CODES = {"invoice": "01", "credit_note": "02", "self_billed": "11"}  # 11 = self-billed invoice (to verify with LHDN, config/crossborder_rules.yaml)
+TYPE_CODES = {"invoice": "01", "credit_note": "02", "refund_note": "04", "self_billed": "11"}  # 11 = self-billed invoice (to verify with LHDN, config/crossborder_rules.yaml)
 STATES = {"01": "Johor", "02": "Kedah", "03": "Kelantan", "04": "Melaka", "05": "Negeri Sembilan", "06": "Pahang", "07": "Pulau Pinang", "08": "Perak", "09": "Perlis",
           "10": "Selangor", "11": "Terengganu", "12": "Sabah", "13": "Sarawak", "14": "Kuala Lumpur", "15": "Labuan", "16": "Putrajaya", "17": "Not Applicable"}
 UNITS = {"pcs": "C62", "pc": "C62", "unit": "C62", "lot": "C62", "kg": "KGM", "g": "GRM", "m": "MTR", "cm": "CMT", "sqft": "FTK", "sqm": "MTK", "sheet": "SHT", "set": "SET",
@@ -186,7 +186,7 @@ def build(*, kind: str, doc_no: str, supplier: dict, buyer: dict | None, lines: 
     tax_total: the SST of the whole document (None or 0 = none). original: {uuid, no} of the invoice a credit note is against. now: the issue time (UTC)."""
     if kind not in TYPE_CODES:
         raise ValueError(f"unknown document kind {kind!r}")
-    if kind == "credit_note" and not (original and original.get("uuid") and original.get("no")):
+    if kind in ("credit_note", "refund_note") and not (original and original.get("uuid") and original.get("no")):
         raise EInvoiceError("no_original", "a credit note needs the LHDN reference of the invoice it is against (submit that invoice first)")
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     real = [l for l in lines if not l.get("is_header")]
@@ -229,7 +229,7 @@ def build(*, kind: str, doc_no: str, supplier: dict, buyer: dict | None, lines: 
            "InvoiceTypeCode": [_v(TYPE_CODES[kind], listVersionID="1.0")], "DocumentCurrencyCode": _one(cur), "TaxCurrencyCode": _one(cur)}
     if fx_rate and cur != "MYR":  # an amount in a foreign currency carries the rate to ringgit (MYR per 1 unit)
         inv["TaxExchangeRate"] = [{"CalculationRate": _one(float(Decimal(str(fx_rate)))), "SourceCurrencyCode": _one(cur), "TargetCurrencyCode": _one("MYR")}]
-    if kind == "credit_note":
+    if kind in ("credit_note", "refund_note"):
         inv["BillingReference"] = [{"InvoiceDocumentReference": [{"UUID": _one(original["uuid"]), "ID": _one(original["no"])}]}]
     if note:
         inv["Note"] = _one(note[:300])

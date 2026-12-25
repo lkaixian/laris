@@ -8,8 +8,8 @@ from test_chain_api import chain_of, err, hand_job, pay, pdf_of, proforma, quote
 from test_revenue_api import WIN, report
 
 
-def credit(e, job, amount="100.00", reason="Failed reprint of the bracket", who=None):
-    return e.c.post(f"/api/jobs/{job}/credit-notes", json={"amount": amount, "reason": reason}, headers=who or e.O)
+def credit(e, job, amount="100.00", reason="Failed reprint of the bracket", who=None, **more):
+    return e.c.post(f"/api/jobs/{job}/credit-notes", json={"amount": amount, "reason": reason, **more}, headers=who or e.O)
 
 
 def invoiced(e, amount="1000.00"):
@@ -57,6 +57,39 @@ def test_credit_note_rules(env):
     err(credit(e, j, "400.00"), 409, "already_paid")  # would leave the customer overpaid
     err(credit(e, j, "100.00", who=e.S), 403, "owner_only")
     assert credit(e, j, "300.00").status_code == 201  # exactly what is still owed
+
+
+def test_money_given_back_after_full_payment(env):
+    e = env
+    j = invoiced(e)
+    assert pay(e, j, "400.00", purpose="balance").status_code == 201 and pay(e, j, "600.00", purpose="balance").status_code == 201
+    r = credit(e, j, "100.00")
+    err(r, 409, "already_paid")
+    assert "RM100.00" in r.text
+    cn = credit(e, j, "700.00", refund_method="transfer", refund_reference="IBG 1")  # more than the last payment: it reaches into the one before
+    assert cn.status_code == 201, cn.text
+    c = chain_of(e, j)
+    assert (Decimal(c["total"]), Decimal(c["paid"]), Decimal(c["balance"]), c["stage"]) == (300, 300, 0, "paid")
+    assert [(p["amount"], p["is_refund"], p["reversed"], p["reference"]) for p in sorted(c["payments"], key=lambda p: -float(p["amount"])) if p["reverses_payment_id"]] == [("600.00", True, False, "IBG 1"), ("100.00", True, False, "IBG 1")]
+    assert all(d["status"] != "void" for d in c["documents"] if d["kind"] == "receipt")  # the money was received: its receipts stand
+    assert "paid back" in pdf_of(e, cn.json()["id"])
+    first = next(p for p in c["payments"] if p["amount"] == "400.00")
+    err(e.c.post(f"/api/payments/{first['id']}/reverse", json={"reason": "typed twice"}, headers=e.O), 409, "not_reversible")
+    err(credit(e, j, "300.01", refund_method="cash"), 409, "too_big")
+    assert credit(e, j, "300.00", refund_method="cash").status_code == 201  # everything back
+    c = chain_of(e, j)
+    assert (Decimal(c["total"]), Decimal(c["paid"]), c["stage"]) == (0, 0, "paid")
+
+
+def test_no_refund_where_nothing_was_overpaid(env):
+    e = env
+    j = invoiced(e)
+    assert pay(e, j, "300.00", purpose="balance").status_code == 201
+    err(credit(e, j, "100.00", refund_method="cash"), 409, "no_refund")
+    assert credit(e, j, "800.00", refund_method="cash", refunded_on="2099-01-01").status_code == 422
+    assert credit(e, j, "800.00", refund_method="cash").status_code == 201  # owes 200, paid 300: 100 back
+    c = chain_of(e, j)
+    assert (Decimal(c["total"]), Decimal(c["paid"]), Decimal(c["balance"])) == (200, 200, 0)
 
 
 def test_voiding_a_credit_note_puts_the_amount_back(env):

@@ -142,8 +142,9 @@ def _assemble(ctx: Ctx, d: dict, now: datetime | None = None) -> tuple[dict | No
             original = {"uuid": sub["doc_uuid"], "no": (d["extra"] or {}).get("invoice_no") or sub["doc_no"]}
     if not cfg["configured"]:
         issues.insert(0, "Set up your e-invoice details first (TIN, MSIC code, state, postcode, city).")
+    back = Decimal(((d["extra"] or {}).get("refund") or {}).get("amount") or 0)  # LHDN's refund note is a credit whose whole amount was given back in money
     try:
-        doc = mi.build(kind=d["kind"], doc_no=d["doc_no"], supplier=supplier, buyer=buyer, lines=d["lines"], tax_total=d["tax_total"], tax_type=cfg["tax_type"], now=now,
+        doc = mi.build(kind="refund_note" if back and back == d["total"] else d["kind"], doc_no=d["doc_no"], supplier=supplier, buyer=buyer, lines=d["lines"], tax_total=d["tax_total"], tax_type=cfg["tax_type"], now=now,
                        original=original, note=(d["extra"] or {}).get("reason"))
     except mi.EInvoiceError as e:
         return None, [*issues, str(e)]

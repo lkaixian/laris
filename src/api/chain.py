@@ -56,7 +56,7 @@ def next_doc_no(c, tenant_id, kind: str) -> str:
 
 def stage(total, paid, dep_due, dep_paid, invoice: bool, delivered: bool) -> str:
     """Where the order stands, from its documents and payments (the plan's five stages)."""
-    if total and paid >= total:
+    if total is not None and paid >= total and (total or invoice):  # an order given back in full is worth nothing any more, and settled
         return "paid"
     if invoice:
         return "awaiting_payment"
@@ -254,16 +254,23 @@ def issue_invoice(job_id: UUID, body: InvoiceIn = InvoiceIn(), ctx: Ctx = Depend
 
 
 # ---------------------------------------------------------------- credit note
+METHOD = Literal["cash", "transfer", "duitnow", "ewallet", "cheque", "card", "other"]
+
+
 class CreditIn(BaseModel, extra="forbid"):
     amount: Decimal = Field(gt=0, lt=Decimal(10) ** 12, decimal_places=2)  # the whole amount credited, SST included
     reason: str = Field(min_length=3, max_length=200)                       # e.g. "Failed reprint of the bracket"
+    refund_method: METHOD | None = None  # how the customer got money back; needed when they have paid more than the order is now worth
+    refund_reference: str | None = Field(None, max_length=100)
+    refunded_on: date | None = None  # null = today
 
 
 @r.post("/jobs/{job_id}/credit-notes")
 def issue_credit_note(job_id: UUID, body: CreditIn, ctx: Ctx = Depends(write_ctx)):
     """A credit note against the order's invoice, for a failed reprint or any other agreed reduction (owner). It lowers what the customer owes by
-    the amount, so the balance, the stage and the receivables all follow. It cannot take the order below what has already been paid (a refund is
-    made outside LARIS, which never moves money) and cannot cancel the whole order (void it instead). Void the credit note to withdraw it."""
+    the amount, so the balance, the stage and the receivables all follow. Where that leaves the customer having paid too much, the difference is
+    money given back: say how (refund_method) and it is recorded against their newest payments. LARIS never moves money itself. An unpaid order
+    is cancelled by voiding its invoice, not credited to nothing. Void the credit note to withdraw it; a refund already made stays on record."""
     require_owner(ctx)
     c = ctx.conn
     j = _job(ctx, job_id, lock=True)
@@ -271,21 +278,38 @@ def issue_credit_note(job_id: UUID, body: CreditIn, ctx: Ctx = Depends(write_ctx
     if not inv:
         raise ApiError(409, "no_invoice", "a credit note is made against an invoice; issue the invoice first")
     total, paid = _freeze_total(ctx, j), _net(c, job_id)[0]
-    if body.amount >= total:
+    if body.amount > total or body.amount == total and not paid:
         raise ApiError(409, "too_big", f"the order is {_rm(total)}; to cancel all of it, void the invoice instead")
-    if total - body.amount < paid:
-        raise ApiError(409, "already_paid", f"{_rm(paid)} has been paid, so at most {_rm(total - paid)} can be credited; any refund is made outside LARIS")
+    back = max(paid - (total - body.amount), Decimal(0))
+    if back and not body.refund_method:
+        raise ApiError(409, "already_paid", f"{_rm(paid)} has been paid, so {_rm(back)} goes back to the customer. Pay it back, then say how you did")
+    if body.refund_method and not back:
+        raise ApiError(409, "no_refund", "the customer has not paid more than they owe, so no money goes back; leave out how it was paid back")
+    today = pipeline.today_my()
+    on = body.refunded_on or today
+    if on > today:
+        raise ApiError(422, "future_date", "paid_on cannot be in the future")
     reason = body.reason.strip()
+    refund = {"amount": str(back), "method": body.refund_method, "reference": (body.refund_reference or "").strip() or None, "paid_on": on.isoformat()} if back else None
     om = _order_model(ctx, j)  # the credit carries the same SST share as the order it reduces (none when the order has no SST line)
     tax = (body.amount * om["tax_total"] / om["total"]).quantize(Decimal("0.01"), ROUND_HALF_UP) if om["tax_total"] and om["total"] else None
     net = body.amount - (tax or Decimal(0))
-    line = {"no": 1, "description": f"Credit: {reason}", "qty": "1", "uom": "lot", "unit_price": str(net), "discount_pct": None, "tax_rate": None,
+    line = {"no": 1, "description": f"Credit: {reason}" + (f". {_rm(back)} paid back on {on.day} {on:%b %Y}" if back else ""), "qty": "1", "uom": "lot", "unit_price": str(net), "discount_pct": None, "tax_rate": None,
             "is_header": False, "amount": str(net)}
     m = {"lines": [line], "subtotal": net, "tax_total": tax, "total": body.amount}
     with guarded():
-        d = _issue(ctx, job_id, "credit_note", m, {"invoice_id": str(inv["id"]), "invoice_no": inv["doc_no"], "reason": reason, "total_before": total, "total_after": total - body.amount})
+        d = _issue(ctx, job_id, "credit_note", m, {"invoice_id": str(inv["id"]), "invoice_no": inv["doc_no"], "reason": reason, "total_before": total, "total_after": total - body.amount, **({"refund": refund} if back else {})})
         c.execute("update jobs set order_total = order_total - %s where id=%s", (body.amount, job_id))
-    audit(ctx, "jobs", job_id, f"credit note {d['doc_no']} of {_rm(body.amount)} against {inv['doc_no']}: {reason}; the order is now {_rm(total - body.amount)}", None, {"deal_doc_id": d["id"]})
+        left = back
+        for p in c.execute("""select p.id, p.purpose, p.amount - coalesce((select sum(x.amount) from payments x where x.reverses_payment_id = p.id), 0) as open
+                              from payments p where p.job_id=%s and p.reverses_payment_id is null order by p.created_at desc, p.id""", (job_id,)).fetchall():
+            part = min(left, p["open"])
+            if part > 0:
+                c.execute("""insert into payments(tenant_id, job_id, amount, method, reference, paid_on, purpose, recorded_by, idempotency_key, reverses_payment_id, reversal_reason, is_refund)
+                             values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true)""",
+                          (ctx.tenant_id, job_id, part, body.refund_method, refund["reference"], on, p["purpose"], ctx.user_id, f"refund:{d['id']}:{p['id']}", p["id"], reason))
+                left -= part
+    audit(ctx, "jobs", job_id, f"credit note {d['doc_no']} of {_rm(body.amount)} against {inv['doc_no']}: {reason}; the order is now {_rm(total - body.amount)}" + (f"; {_rm(back)} given back ({body.refund_method})" if back else ""), None, {"deal_doc_id": d["id"]})
     return reply(ctx, d, 201)
 
 
@@ -301,7 +325,7 @@ class Slip(BaseModel, extra="forbid"):
 
 class PaymentIn(BaseModel, extra="forbid"):
     amount: Decimal = Field(gt=0, lt=Decimal(10) ** 12, decimal_places=2)
-    method: Literal["cash", "transfer", "duitnow", "ewallet", "cheque", "card", "other"]
+    method: METHOD
     reference: str | None = Field(None, max_length=100)
     paid_on: date
     purpose: Literal["deposit", "balance"]
@@ -310,7 +334,7 @@ class PaymentIn(BaseModel, extra="forbid"):
     claim_id: UUID | None = None  # the customer said they paid this (payment_claims.py); recording it answers them
 
 
-PAY_COLS = "id, job_id, amount, method, reference, paid_on, purpose, recorded_by, reverses_payment_id, reversal_reason, created_at"
+PAY_COLS = "id, job_id, amount, method, reference, paid_on, purpose, recorded_by, reverses_payment_id, reversal_reason, is_refund, created_at"
 
 
 def _pay_out(c, p: dict) -> dict:
@@ -376,7 +400,7 @@ def reverse_payment(pid: UUID, body: ReverseIn, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(404, "not_found", "payment not found")
     _job(ctx, p["job_id"], lock=True)
     if p["reverses_payment_id"] or c.execute("select 1 from payments where reverses_payment_id=%s", (pid,)).fetchone():
-        raise ApiError(409, "not_reversible", "this payment is a reversal or has already been reversed")
+        raise ApiError(409, "not_reversible", "this payment is a reversal or has already been reversed")  # or a part of it was given back
     reason = body.reason.strip()
     with guarded():
         rev = c.execute(f"""insert into payments(tenant_id, job_id, amount, method, reference, paid_on, purpose, recorded_by, idempotency_key,
@@ -447,7 +471,7 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
     docs = c.execute("""select id, kind, doc_no, status, subtotal, tax_total, total, extra, issued_at, void_reason, payment_id
                         from deal_docs where job_id=%s order by issued_at, doc_no""", (job_id,)).fetchall()
     pays = c.execute(f"select {PAY_COLS} from payments where job_id=%s order by created_at, id", (job_id,)).fetchall()
-    reversed_ = {p["reverses_payment_id"] for p in pays}
+    reversed_ = {p["reverses_payment_id"] for p in pays if not p["is_refund"]}
     live = [d for d in docs if d["status"] != "void"]
     pf = next((d for d in live if d["kind"] == "proforma"), None)
     dep_due = pf["extra"]["deposit_amount"] if pf else None

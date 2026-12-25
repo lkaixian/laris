@@ -42,22 +42,32 @@ CREATE TABLE IF NOT EXISTS payments (
   FOREIGN KEY (tenant_id, reverses_payment_id) REFERENCES payments (tenant_id, id),
   CONSTRAINT reversal_has_reason CHECK (reverses_payment_id IS NULL OR reversal_reason IS NOT NULL)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS payments_one_reversal ON payments (reverses_payment_id) WHERE reverses_payment_id IS NOT NULL;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS is_refund boolean NOT NULL DEFAULT false;  -- the row gives back a part or all of that payment; the payment and its receipt stand
+DROP INDEX IF EXISTS payments_one_reversal;   -- it knew no refunds
+CREATE UNIQUE INDEX IF NOT EXISTS payments_one_undo ON payments (reverses_payment_id) WHERE reverses_payment_id IS NOT NULL AND NOT is_refund;
 CREATE INDEX IF NOT EXISTS payments_job_idx ON payments (job_id);
 
 -- The row lock on the job serialises every payment of one order, so two racing payments cannot both pass the check.
 CREATE OR REPLACE FUNCTION payments_guard() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE j jobs; o payments; paid numeric;
+DECLARE j jobs; o payments; paid numeric; back numeric;
 BEGIN
   SELECT * INTO j FROM jobs WHERE id = NEW.job_id AND tenant_id = NEW.tenant_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'payment: job not found'; END IF;
   IF NEW.reverses_payment_id IS NOT NULL THEN
     SELECT * INTO o FROM payments WHERE id = NEW.reverses_payment_id AND tenant_id = NEW.tenant_id;
-    IF NOT FOUND OR o.reverses_payment_id IS NOT NULL OR o.job_id <> NEW.job_id OR o.amount <> NEW.amount THEN
+    SELECT coalesce(sum(amount), 0) INTO back FROM payments WHERE reverses_payment_id = NEW.reverses_payment_id;
+    IF NEW.is_refund THEN
+      IF o.id IS NULL OR o.reverses_payment_id IS NOT NULL OR o.job_id <> NEW.job_id OR back + NEW.amount > o.amount THEN
+        RAISE EXCEPTION 'payment: a refund cannot give back more than was paid on the same order';
+      END IF;
+      RETURN NEW;
+    END IF;
+    IF o.id IS NULL OR o.reverses_payment_id IS NOT NULL OR o.job_id <> NEW.job_id OR o.amount <> NEW.amount OR back > 0 THEN
       RAISE EXCEPTION 'payment: a reversal must undo one whole earlier payment of the same order';
     END IF;
     RETURN NEW;
   END IF;
+  IF NEW.is_refund THEN RAISE EXCEPTION 'payment: a refund names the payment it gives back'; END IF;
   IF j.order_total IS NULL THEN RAISE EXCEPTION 'payment: the order has no total yet'; END IF;
   SELECT coalesce(sum(CASE WHEN reverses_payment_id IS NULL THEN amount ELSE -amount END), 0) INTO paid FROM payments WHERE job_id = NEW.job_id;
   IF paid + NEW.amount > j.order_total THEN

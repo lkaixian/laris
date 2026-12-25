@@ -172,6 +172,19 @@ def test_a_credit_note_needs_the_invoice_accepted_first(env):
     assert e.c.post(f"/api/deal-docs/{cn}/einvoice/submit", headers=e.O).status_code == 201
 
 
+def test_money_given_back_is_a_refund_note_at_lhdn(env):
+    e = env
+    j, inv, _ = ready(e, amount="1000.00")
+    e.c.post(f"/api/deal-docs/{inv}/einvoice/submit", headers=e.O)
+    owed = e.c.get(f"/api/jobs/{j}/chain", headers=e.O).json()["balance"]
+    assert e.c.post(f"/api/jobs/{j}/payments", json={"amount": owed, "method": "cash", "paid_on": "2026-01-02", "purpose": "balance", "idempotency_key": "all-of-it"}, headers=e.O).status_code == 201
+    cn = e.c.post(f"/api/jobs/{j}/credit-notes", json={"amount": "100.00", "reason": "Returned", "refund_method": "transfer"}, headers=e.O)
+    assert cn.status_code == 201, cn.text
+    p = e.c.get(f"/api/deal-docs/{cn.json()['id']}/einvoice", headers=e.O).json()
+    assert p["problems"] == [] and p["document"]["Invoice"][0]["InvoiceTypeCode"][0]["_"] == "04"
+    assert p["document"]["Invoice"][0]["BillingReference"][0]["InvoiceDocumentReference"][0]["UUID"][0]["_"] == "U1"
+
+
 def test_only_invoices_and_credit_notes_are_e_invoices(env):
     e = env
     j, inv, _ = ready(e)

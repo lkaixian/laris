@@ -495,8 +495,8 @@ def _expire(c, tid, pid) -> None:
     ponytail: after the owner changes the expiry period this can only err in the customer's favour; per-lot tracking of every spend if that matters."""
     lots = """select m.id, m.points + coalesce(rv.points, 0) as net, exists(select 1 from loyalty_moves x where x.lot_id = m.id) as done
               from loyalty_moves m
-              left join payments p on p.reverses_payment_id = m.payment_id and p.tenant_id = m.tenant_id
-              left join loyalty_moves rv on rv.payment_id = p.id
+              cross join lateral (select sum(x.points) as points from payments p join loyalty_moves x on x.payment_id = p.id
+                                  where p.reverses_payment_id = m.payment_id and p.tenant_id = m.tenant_id) rv  -- undone, or given back in parts
               where m.tenant_id=%s and m.party_id=%s and m.kind='earn' and m.expires_at <= now() order by m.expires_at, m.created_at, m.id"""
     if all(x["done"] for x in c.execute(lots, (tid, pid)).fetchall()):
         return

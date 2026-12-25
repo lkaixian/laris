@@ -32,14 +32,25 @@ ALTER TABLE loyalty_moves ADD CONSTRAINT loyalty_moves_kind_check CHECK (kind IN
 -- What the customer has earned all along (reversed payments left out): decides the level.
 CREATE OR REPLACE FUNCTION loyalty_lifetime(tid uuid, pid uuid) RETURNS bigint LANGUAGE sql STABLE AS $$
   SELECT coalesce(sum(m.points), 0)::bigint FROM loyalty_moves m
-   WHERE m.tenant_id = tid AND m.party_id = pid AND m.kind = 'earn'
-     AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.reverses_payment_id = m.payment_id AND p.tenant_id = tid)
+   WHERE m.tenant_id = tid AND m.party_id = pid
+     AND (m.kind = 'earn' AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.reverses_payment_id = m.payment_id AND p.tenant_id = tid AND NOT p.is_refund)
+          OR m.kind = 'reverse' AND EXISTS (SELECT 1 FROM payments p WHERE p.id = m.payment_id AND p.tenant_id = tid AND p.is_refund))
 $$;
 
 -- Replaces the batch C version (batch_c.sql creates the trigger).
 CREATE OR REPLACE FUNCTION loyalty_on_payment() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE who uuid; quote uuid; t tenants%ROWTYPE; once int := 0; mult numeric := 1; pts bigint;
 BEGIN
+  IF NEW.is_refund THEN   -- takes back the refunded share of what that payment earned, never more than is left of it
+    INSERT INTO loyalty_moves(tenant_id, party_id, points, kind, payment_id, job_id, expires_at)
+    SELECT m.tenant_id, m.party_id, -x.n, 'reverse', NEW.id, m.job_id, m.expires_at
+      FROM loyalty_moves m JOIN payments o ON o.id = m.payment_id
+      CROSS JOIN LATERAL (SELECT least(ceil(m.points * NEW.amount / o.amount)::bigint, m.points
+               + coalesce((SELECT sum(e.points) FROM loyalty_moves e WHERE e.lot_id = m.id), 0)
+               + coalesce((SELECT sum(r.points) FROM loyalty_moves r JOIN payments p ON p.id = r.payment_id WHERE p.reverses_payment_id = o.id), 0)) AS n) x
+     WHERE m.payment_id = NEW.reverses_payment_id AND m.tenant_id = NEW.tenant_id AND x.n > 0;
+    RETURN NULL;
+  END IF;
   IF NEW.reverses_payment_id IS NOT NULL THEN   -- takes back what that payment earned and has not already expired
     INSERT INTO loyalty_moves(tenant_id, party_id, points, kind, payment_id, job_id, once_points, expires_at)
     SELECT m.tenant_id, m.party_id, -(m.points + x.gone), 'reverse', NEW.id, m.job_id, -m.once_points, m.expires_at

@@ -23,7 +23,7 @@ import type { Text } from './i18n'
 // buttons only offer what the stage allows. LARIS records payments, it never takes money. Demo / synthetic data only in mock mode.
 type Stage = 'awaiting_deposit' | 'in_production' | 'delivered' | 'awaiting_payment' | 'paid'
 interface Doc { id: string; kind: 'proforma' | 'delivery_order' | 'invoice' | 'receipt' | 'credit_note'; doc_no: string; status: string; total: string; extra: Record<string, unknown>; issued_at: string; payment_id: string | null }
-interface Pay { id: string; amount: string; method: string; reference: string | null; paid_on: string; purpose: string; reverses_payment_id: string | null; reversed: boolean }
+interface Pay { id: string; amount: string; method: string; reference: string | null; paid_on: string; purpose: string; reverses_payment_id: string | null; is_refund?: boolean; reversed: boolean }
 interface Sig { name: string; at: string; problems: string | null; has_mark: boolean }
 interface DO { id: string; doc_no: string; status: string; issued_at: string; override_reason: string | null; signature: Sig | null }
 interface DepLink { status: 'open' | 'paid' | 'expired' | 'failed'; amount: string; url: string; created_at: string; paid_at: string | null }
@@ -55,7 +55,10 @@ const O = {
   items: { en: 'What was ordered', ms: 'Apa yang dipesan', zh: '订购内容', ta: 'என்ன ஆர்டர் செய்யப்பட்டது' },
   outOf: { en: '{0} of {1} delivered', ms: '{0} daripada {1} dihantar', zh: '已送 {0}，共 {1}', ta: '{1} இல் {0} டெலிவரி ஆனது' },
   paidOf: { en: '{0} of {1} paid', ms: '{0} daripada {1} dibayar', zh: '已付 {0}，共 {1}', ta: '{1} இல் {0} செலுத்தப்பட்டது' },
-  crHint: { en: 'A credit note lowers what the customer owes. LARIS does not refund money: any refund is made outside it.', ms: 'Nota kredit mengurangkan jumlah yang pelanggan berhutang. LARIS tidak membuat bayaran balik: sebarang bayaran balik dibuat di luar.', zh: '贷项通知单会减少客户应付的金额。LARIS 不处理退款，退款需在系统外办理。', ta: 'கிரெடிட் நோட் வாடிக்கையாளர் செலுத்த வேண்டியதைக் குறைக்கும். LARIS பணத்தைத் திருப்பித் தராது; அது வெளியே செய்யப்படும்.' },
+  crHint: { en: 'A credit note lowers what the order is worth. If the customer has already paid more than that, the difference goes back to them: you pay it, LARIS records it.', ms: 'Nota kredit mengurangkan nilai pesanan. Jika pelanggan sudah membayar lebih daripada itu, bezanya dipulangkan kepada mereka: anda yang membayar, LARIS merekodkannya.', zh: '贷项通知单会减少订单金额。如果客户已付的款超过该金额，差额须退还客户：由您付款，LARIS 负责记录。', ta: 'கிரெடிட் நோட் ஆர்டரின் மதிப்பைக் குறைக்கும். வாடிக்கையாளர் அதைவிட அதிகம் செலுத்தியிருந்தால், வித்தியாசம் அவருக்குத் திரும்பும்: நீங்கள் செலுத்துங்கள், LARIS பதிவு செய்யும்.' },
+  crBack: { en: '{0} goes back to the customer. How did you pay it?', ms: '{0} dipulangkan kepada pelanggan. Bagaimana anda membayarnya?', zh: '须退还客户 {0}。您用什么方式退款？', ta: '{0} வாடிக்கையாளருக்குத் திரும்பும். எப்படிச் செலுத்தினீர்கள்?' },
+  crOn: { en: 'Paid back on', ms: 'Dipulangkan pada', zh: '退款日期', ta: 'திருப்பிச் செலுத்திய நாள்' },
+  refund: { en: 'refund', ms: 'bayaran balik', zh: '退款', ta: 'திருப்பிச் செலுத்தியது' },
   crAmount: { en: 'Credit amount (RM)', ms: 'Jumlah kredit (RM)', zh: '抵减金额（RM）', ta: 'கிரெடிட் தொகை (RM)' },
   crWhy: { en: 'What went wrong? (printed on the note)', ms: 'Apa yang tidak kena? (dicetak pada nota)', zh: '出了什么问题？（印在单据上）', ta: 'என்ன தவறு? (நோட்டில் அச்சிடப்படும்)' },
   crMake: { en: 'Issue credit note', ms: 'Keluarkan nota kredit', zh: '开具贷项通知单', ta: 'கிரெடிட் நோட் வழங்கு' },
@@ -208,17 +211,26 @@ function PayPart({ c, purpose, run }: { c: Chain; purpose: 'deposit' | 'balance'
 function CreditForm({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
   const [amount, setAmount] = useState('')
   const [why, setWhy] = useState('')
-  const max = Number(c.balance ?? 0)
-  const n = Number(amount)
+  const [method, setMethod] = useState<Method>('transfer')
+  const [ref, setRef] = useState('')
+  const [on, setOn] = useState(today())
+  const n = Number(amount), total = Number(c.total ?? 0), paid = Number(c.paid)
+  const back = n > 0 && n <= total ? Math.max(0, Math.round((paid - (total - n)) * 100) / 100) : 0  // they have paid this much more than the order is then worth
   return (
     <PageSetup title={TT('crH')} icon="back">
-      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/credit-notes`, { amount: amount.trim(), reason: why.trim() }); setAmount(''); setWhy(''); return `${TT('crDone')} ${r.doc_no}` }) }}>
+      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/credit-notes`, { amount: amount.trim(), reason: why.trim(), ...(back > 0 && { refund_method: method, refund_reference: ref.trim() || undefined, refunded_on: on }) }); setAmount(''); setWhy(''); return `${TT('crDone')} ${r.doc_no}` }) }}>
         <p className="text-sm text-muted">{TT('crHint')}</p>
         <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
           <label className="grid gap-1 text-sm"><span>{TT('crAmount')}</span><input className="input" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
           <label className="grid gap-1 text-sm"><span>{TT('crWhy')}</span><input className="input" maxLength={200} value={why} onChange={e => setWhy(e.target.value)} /></label>
         </div>
-        <div><button className="btn btn-primary" disabled={busy || !(n > 0 && n < Number(c.total ?? 0) && n <= max) || why.trim().length < 3}>{TT('crMake')}</button></div>
+        {back > 0 && <>
+          <MethodPick label={TT('crBack').replace('{0}', rm(back.toFixed(2)))} name="refund-method" value={method} set={setMethod} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm"><span>{TT('ref')}</span><input className="input" maxLength={100} value={ref} onChange={e => setRef(e.target.value)} /></label>
+            <label className="grid gap-1 text-sm"><span>{TT('crOn')}</span><input className="input" type="date" max={today()} value={on} onChange={e => setOn(e.target.value)} /></label>
+          </div></>}
+        <div><button className="btn btn-primary" disabled={busy || !(n > 0 && (n < total || n === total && paid > 0)) || !on || why.trim().length < 3}>{TT('crMake')}</button></div>
       </form>
     </PageSetup>
   )
@@ -422,7 +434,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
                   </li>))}</ul>
               </section>}
               {c.payments.length > 0 && <section aria-label={TT('pays')} className="card"><h2 className="mb-2 text-lg font-semibold">{TT('pays')}</h2>
-                <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, methodName(p.method), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}
+                <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, methodName(p.method), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : p.is_refund ? ` (${TT('refund')})` : ''}</li>)}</ul></section>}
             </div>
             <aside className="grid min-w-0 gap-4">
               <section className="card grid gap-3" aria-label={TT('total')}>
@@ -449,7 +461,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
             <JobStages jobId={c.job.id} />
             <JobComments jobId={c.job.id} />
             {owner && <EinvoiceOrderCard docs={c.documents.filter(d => (d.kind === 'invoice' || d.kind === 'credit_note') && d.status !== 'void')} />}
-            {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}
+            {owner && c.invoice && Number(c.total) > 0 && <CreditForm c={c} run={run} busy={busy} />}
             <JobReturns jobId={c.job.id} />
             {(linked.length > 0 || c.job.quote_id) && <PageSetup title={TT('linked')} open={linked.length > 0}>
               <ul className="grid gap-1">{linked.map(d => <li key={d.id} className="flex flex-wrap items-center gap-2"><a href={`#/deals/d:${d.id}`}>{d.doc_no}</a><Status v={d.status} /><span className="tabular-nums text-muted">{rm(d.total)}</span></li>)}</ul>

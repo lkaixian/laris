@@ -6,7 +6,6 @@ import { api, blobUrl, can, download } from './api'
 import { MethodPick, methodName, todayMY as today } from './PayMethod'
 import type { Method } from './PayMethod'
 import { Async, PageHeader, Status, msg, rm, useFetch, PageSetup } from './ui'
-import { DataTable } from './kit'
 import { useToast } from './Toast'
 import { BuyLane } from './BuyLane'
 import { PayQrCard } from './DuitNow'
@@ -35,7 +34,7 @@ interface Chain {
   deposit_link?: DepLink | null; online_pay?: boolean; sent?: Record<string, Sent>; reach?: { email: boolean; telegram: boolean; phone: boolean }
   job: { id: string; title: string | null; quote_id: string | null; status: string; customer: string | null; customer_id?: string | null; quote_no?: string | null; quote_deposit_pct: string | null }
   total: string | null; paid: string; balance: string | null; credited?: string; deposit: { pct: string; amount: string; paid: string } | null; stage: Stage; overdue: string | null
-  delivery: { lines: { no: number; ordered: string; issued: string; signed: string }[]; complete: boolean }
+  delivery: { lines: { no: number; ordered: string; issued: string; signed: string; description?: string | null; uom?: string | null }[]; complete: boolean }
   delivery_orders: DO[]; problems: { doc_no: string; note: string; at: string }[]
   invoice: { id: string; doc_no: string; due_on: string | null } | null; documents: Doc[]; payments: Pay[]
 }
@@ -51,7 +50,11 @@ const O = {
   invoice: { en: 'Invoice', ms: 'Invois', zh: '发票', ta: 'இன்வாய்ஸ்' }, receipt: { en: 'Receipt', ms: 'Resit', zh: '收据', ta: 'ரசீது' },
   credit_note: { en: 'Credit note', ms: 'Nota kredit', zh: '贷项通知单', ta: 'கிரெடிட் நோட்' },
   credited: { en: 'Credited', ms: 'Dikreditkan', zh: '已抵减', ta: 'குறைக்கப்பட்டது' },
-  crH: { en: 'Failed reprint? Give a credit', ms: 'Cetakan semula gagal? Beri kredit', zh: '重印失败？开具贷项通知单', ta: 'மறுஅச்சு தோல்வியா? கிரெடிட் கொடு' },
+  crH: { en: 'Give a credit (wrong, damaged or returned goods)', ms: 'Beri kredit (barang salah, rosak atau dipulangkan)', zh: '开具贷项通知单（错货、损坏或退货）', ta: 'கிரெடிட் கொடு (தவறான, சேதமான அல்லது திரும்பிய பொருள்)' },
+  more: { en: 'More for this order', ms: 'Lagi untuk pesanan ini', zh: '此订单的更多操作', ta: 'இந்த ஆர்டருக்கு மேலும்' },
+  items: { en: 'What was ordered', ms: 'Apa yang dipesan', zh: '订购内容', ta: 'என்ன ஆர்டர் செய்யப்பட்டது' },
+  outOf: { en: '{0} of {1} delivered', ms: '{0} daripada {1} dihantar', zh: '已送 {0}，共 {1}', ta: '{1} இல் {0} டெலிவரி ஆனது' },
+  paidOf: { en: '{0} of {1} paid', ms: '{0} daripada {1} dibayar', zh: '已付 {0}，共 {1}', ta: '{1} இல் {0} செலுத்தப்பட்டது' },
   crHint: { en: 'A credit note lowers what the customer owes. LARIS does not refund money: any refund is made outside it.', ms: 'Nota kredit mengurangkan jumlah yang pelanggan berhutang. LARIS tidak membuat bayaran balik: sebarang bayaran balik dibuat di luar.', zh: '贷项通知单会减少客户应付的金额。LARIS 不处理退款，退款需在系统外办理。', ta: 'கிரெடிட் நோட் வாடிக்கையாளர் செலுத்த வேண்டியதைக் குறைக்கும். LARIS பணத்தைத் திருப்பித் தராது; அது வெளியே செய்யப்படும்.' },
   crAmount: { en: 'Credit amount (RM)', ms: 'Jumlah kredit (RM)', zh: '抵减金额（RM）', ta: 'கிரெடிட் தொகை (RM)' },
   crWhy: { en: 'What went wrong? (printed on the note)', ms: 'Apa yang tidak kena? (dicetak pada nota)', zh: '出了什么问题？（印在单据上）', ta: 'என்ன தவறு? (நோட்டில் அச்சிடப்படும்)' },
@@ -114,7 +117,6 @@ const O = {
   docs: { en: 'Documents', ms: 'Dokumen', zh: '单据', ta: 'ஆவணங்கள்' }, pdf: { en: 'Download PDF', ms: 'Muat turun PDF', zh: '下载 PDF', ta: 'PDF பதிவிறக்கு' },
   docNo: { en: 'Number', ms: 'Nombor', zh: '编号', ta: 'எண்' }, type: { en: 'Type', ms: 'Jenis', zh: '类型', ta: 'வகை' }, st: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' },
   pays: { en: 'Payments', ms: 'Bayaran', zh: '付款', ta: 'கட்டணங்கள்' }, reversed: { en: 'reversed', ms: 'dibatalkan', zh: '已冲销', ta: 'திரும்பப்பெற்றது' },
-  sendH: { en: 'Send', ms: 'Hantar', zh: '发送', ta: 'அனுப்பு' },
   linked: { en: 'Customer PO and sales order', ms: 'PO pelanggan dan pesanan jualan', zh: '客户采购单与销售订单', ta: 'வாடிக்கையாளர் PO மற்றும் விற்பனை ஆணை' },
   mkSo: { en: 'Make a sales order from the quote', ms: 'Buat pesanan jualan daripada sebut harga', zh: '由报价生成销售订单', ta: 'மேற்கோளிலிருந்து விற்பனை ஆணையை உருவாக்கு' },
   soMade: { en: 'Sales order made', ms: 'Pesanan jualan dibuat', zh: '已生成销售订单', ta: 'விற்பனை ஆணை உருவாக்கப்பட்டது' },
@@ -213,8 +215,8 @@ function CreditForm({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
   const max = Number(c.balance ?? 0)
   const n = Number(amount)
   return (
-    <details className="card mb-4"><summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">{TT('crH')}</summary>
-      <form className="mt-2 grid gap-3" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/credit-notes`, { amount: amount.trim(), reason: why.trim() }); setAmount(''); setWhy(''); return `${TT('crDone')} ${r.doc_no}` }) }}>
+    <PageSetup title={TT('crH')} icon="back">
+      <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/credit-notes`, { amount: amount.trim(), reason: why.trim() }); setAmount(''); setWhy(''); return `${TT('crDone')} ${r.doc_no}` }) }}>
         <p className="text-sm text-muted">{TT('crHint')}</p>
         <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
           <label className="grid gap-1 text-sm"><span>{TT('crAmount')}</span><input className="input" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
@@ -222,7 +224,7 @@ function CreditForm({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
         </div>
         <div><button className="btn btn-primary" disabled={busy || !(n > 0 && n < Number(c.total ?? 0) && n <= max) || why.trim().length < 3}>{TT('crMake')}</button></div>
       </form>
-    </details>
+    </PageSetup>
   )
 }
 
@@ -252,6 +254,7 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
     </form>)
   else if (st === 'awaiting_deposit' || st === 'awaiting_payment') body = !ok('record_payments') ? <p>{TT('noPerm')}</p> : <>
     <PayPart c={c} purpose={st === 'awaiting_deposit' ? 'deposit' : 'balance'} run={run} />
+    {st === 'awaiting_deposit' && <DepositLink c={c} owner={owner} run={run} busy={busy} />}
     {st === 'awaiting_deposit' && owner && left && (
       <details className="mt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{TT('skipDep')}</summary>
         <form className="mt-2 grid gap-2" onSubmit={e => { e.preventDefault(); void mkDo(why.trim()) }}>
@@ -271,7 +274,7 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
 function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; run: Run; links: Record<string, Link>; onLink: (id: string, link: Link) => void }) {
   const toast = useToast()
   const ok = owner || can('issue_delivery')
-  if (!c.delivery_orders.length) return null
+  if (!c.delivery_orders.some(d => d.status !== 'void' && (!d.signature || d.signature.problems))) return null  // all signed and nothing wrong: the papers list says who signed
   const get = (id: string) => run(async () => { onLink(id, await api<Link>('POST', `/deal-docs/${id}/delivery-link`)); return TT('link') })
   return (
     <section aria-label={TT('dels')} className="card mb-4 grid gap-3"><h2 className="text-lg font-semibold">{TT('dels')}</h2>
@@ -285,7 +288,7 @@ function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; 
             {!d.signature && ok && <button className="btn" onClick={() => void get(d.id)}>{TT('link')}</button>}
             <button className="btn" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button>
           </div>
-          {!d.signature && ok && <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">{t(D.signBy)}</span>
+          {!d.signature && ok && c.reach && Object.values(c.reach).some(Boolean) && <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">{t(D.signBy)}</span>
             <SendBy c={c} what={d.doc_no} run={run} send={async ch => { const r = await api<Link & { sent: Sent }>('POST', `/deal-docs/${d.id}/delivery-link?send=1&channel=${ch}`); onLink(d.id, r); return r.sent }} /></div>}
           {links[d.id] && <div className="grid gap-1"><label className="grid gap-1 text-sm"><span>{TT('linkL')}</span>
             <input className="input" readOnly value={links[d.id].url} onFocus={e => e.currentTarget.select()} /></label>
@@ -308,12 +311,12 @@ const D = {
   again: { en: 'Send again', ms: 'Hantar semula', zh: '再次发送', ta: 'மீண்டும் அனுப்பு' },
   sent: { en: 'Sent', ms: 'Dihantar', zh: '已发送', ta: 'அனுப்பப்பட்டது' },
   failed: { en: 'Not sent', ms: 'Tidak dihantar', zh: '未发送', ta: 'அனுப்பப்படவில்லை' },
-  skipped: { en: 'Not sent: no address', ms: 'Tidak dihantar: tiada alamat', zh: '未发送：没有联系方式', ta: 'அனுப்பவில்லை: முகவரி இல்லை' },
   sendBy: { en: 'Send {0} by {1}', ms: 'Hantar {0} melalui {1}', zh: '通过{1}发送 {0}', ta: '{0} ஐ {1} மூலம் அனுப்பு' },
   email: { en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' },
   waReady: { en: 'WhatsApp is open with the message ready. Press send there.', ms: 'WhatsApp dibuka dengan mesej yang sedia. Tekan hantar di sana.', zh: 'WhatsApp 已打开，信息已写好，请在那里按发送。', ta: 'WhatsApp திறந்துள்ளது, செய்தி தயார். அங்கே அனுப்பு என்பதை அழுத்தவும்.' },
   waBlocked: { en: 'The browser blocked the WhatsApp window. Allow pop-ups for this page, then try again.', ms: 'Pelayar menyekat tetingkap WhatsApp. Benarkan pop timbul untuk halaman ini, kemudian cuba lagi.', zh: '浏览器拦截了 WhatsApp 窗口。请允许此页面弹出窗口后重试。', ta: 'உலாவி WhatsApp சாளரத்தைத் தடுத்தது. இந்தப் பக்கத்திற்கு பாப்-அப்களை அனுமதித்து மீண்டும் முயலவும்.' },
-  noReach: { en: 'Add an email or phone number', ms: 'Tambah e-mel atau nombor telefon', zh: '添加电子邮件或电话号码', ta: 'மின்னஞ்சல் அல்லது தொலைபேசி எண்ணைச் சேர்' },
+  nowhere: { en: 'No email, phone or Telegram is saved for this customer, so papers cannot be sent from here.', ms: 'Tiada e-mel, telefon atau Telegram disimpan untuk pelanggan ini, jadi dokumen tidak boleh dihantar dari sini.', zh: '此客户没有保存电子邮件、电话或 Telegram，因此无法从这里发送单据。', ta: 'இந்த வாடிக்கையாளருக்கு மின்னஞ்சல், தொலைபேசி அல்லது Telegram சேமிக்கப்படவில்லை, எனவே இங்கிருந்து ஆவணங்களை அனுப்ப முடியாது.' },
+  noReach: { en: 'Add one', ms: 'Tambah', zh: '添加', ta: 'சேர்' },
   signBy: { en: 'Send the sign link', ms: 'Hantar pautan tandatangan', zh: '发送签收链接', ta: 'கையொப்ப இணைப்பை அனுப்பு' },
   payOff: { en: 'Billplz is not connected, so there is no online payment link yet. The customer can still pay by QR or transfer.', ms: 'Billplz belum disambung, jadi belum ada pautan bayaran dalam talian. Pelanggan masih boleh bayar dengan QR atau pindahan.', zh: '尚未连接 Billplz，所以还没有在线付款链接。客户仍可扫码或转账付款。', ta: 'Billplz இணைக்கப்படவில்லை, எனவே இணையக் கட்டண இணைப்பு இன்னும் இல்லை. வாடிக்கையாளர் QR அல்லது பரிமாற்றம் மூலம் செலுத்தலாம்.' },
   connect: { en: 'Connect Billplz', ms: 'Sambung Billplz', zh: '连接 Billplz', ta: 'Billplz ஐ இணை' },
@@ -321,22 +324,17 @@ const D = {
   scan: { en: 'The customer can scan this to check and sign.', ms: 'Pelanggan boleh imbas untuk semak dan tandatangan.', zh: '客户扫码即可查看并签收。', ta: 'வாடிக்கையாளர் இதை ஸ்கேன் செய்து சரிபார்த்துக் கையொப்பமிடலாம்.' },
 } satisfies Record<string, Text>
 
-function DepositCard({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
+/** The online payment link, under "Record the deposit". Without Billplz one quiet line, for the owner only. */
+function DepositLink({ c, owner, run, busy }: { c: Chain; owner: boolean; run: Run; busy: boolean }) {
   const l = c.deposit_link
-  if (!c.deposit) return null
-  if (!c.online_pay && c.stage !== 'awaiting_deposit') return null
-  if (!c.online_pay) return <section className="card mb-4 flex flex-wrap items-center gap-3" aria-label={t(D.h)}><h2 className="text-lg font-semibold">{t(D.h)}</h2><span className="text-sm text-muted">{t(D.payOff)}</span><a className="btn" href="#/settings/channels">{t(D.connect)}</a></section>
-  const pay = () => void run(async () => { const r = await api<{ sent: Sent }>('POST', `/jobs/${c.job.id}/deposit-link`); return r.sent.status === 'sent' ? t(D.done) : (r.sent.detail ?? t(D.failed)) })
-  const check = () => void run(async () => { await api('POST', `/jobs/${c.job.id}/deposit/check`); return t(D.done) })
+  if (!c.online_pay) return owner ? <p className="text-sm text-muted">{t(D.payOff)} <a className="underline" href="#/settings/channels">{t(D.connect)}</a></p> : null
   return (
-    <section className="card mb-4 flex flex-wrap items-center gap-3" aria-label={t(D.h)}>
-      <h2 className="text-lg font-semibold">{t(D.h)}</h2>
-      <span className={`chip ${l?.status === 'paid' ? 'chip-accepted' : 'chip-approved'}`}>{t(l ? D[l.status === 'failed' ? 'expired' : l.status] : D.expired)}</span>
-      {l?.status !== 'paid' && <>
-        <button className="btn" disabled={busy} onClick={pay}>{t(D.send)}</button>
-        {l && <button className="btn" disabled={busy} onClick={check}>{t(D.check)}</button>}
-      </>}
-    </section>
+    <div className="flex flex-wrap items-center gap-3 border-t border-hairline pt-3">
+      <h3 className="font-semibold">{t(D.h)}</h3>
+      <span className="chip chip-approved">{t(l ? D[l.status === 'failed' ? 'expired' : l.status] : D.expired)}</span>
+      <button className="btn" disabled={busy} onClick={() => void run(async () => { const r = await api<{ sent: Sent }>('POST', `/jobs/${c.job.id}/deposit-link`); return r.sent.status === 'sent' ? t(D.done) : (r.sent.detail ?? t(D.failed)) })}>{t(D.send)}</button>
+      {l && <button className="btn" disabled={busy} onClick={() => void run(async () => { await api('POST', `/jobs/${c.job.id}/deposit/check`); return t(D.done) })}>{t(D.check)}</button>}
+    </div>
   )
 }
 
@@ -346,7 +344,7 @@ const WAYS: [Channel, 'email' | 'phone' | 'telegram', Text][] = [['email', 'emai
 /** One button for each way this customer can be reached. WhatsApp opens the shop's own WhatsApp with the message written; the person there presses send. */
 function SendBy({ c, what, send, run, busy }: { c: Chain; what: string; send: (ch: Channel) => Promise<Sent & { phone?: string; text?: string }>; run: Run; busy?: boolean }) {
   const ways = WAYS.filter(([, k]) => c.reach?.[k])
-  if (!ways.length) return c.job.customer_id ? <a href={`#/contact/${c.job.customer_id}`}>{t(D.noReach)}</a> : null
+  if (!ways.length) return null
   const go = (ch: Channel) => {
     const win = ch === 'whatsapp' ? window.open('', '_blank') : null  // opened inside the click, or the browser blocks it
     if (ch === 'whatsapp' && !win) return void run(async () => { throw new Error(t(D.waBlocked)) })
@@ -367,7 +365,7 @@ function SendCell({ d, c, run, busy }: { d: Doc; c: Chain; run: Run; busy: boole
   if (d.status === 'void') return null
   return (
     <span className="flex flex-wrap items-center gap-2 text-sm">
-      {sent && !(sent.status === 'skipped' && c.reach && Object.values(c.reach).some(Boolean)) && <span className={sent.status === 'sent' ? 'text-muted' : 'text-warn'} title={sent.detail ?? undefined}>{t(D[sent.status === 'open' ? 'sent' : sent.status])}</span>}
+      {(sent?.status === 'sent' || sent?.status === 'failed') && <span className={sent.status === 'sent' ? 'text-muted' : 'text-warn'} title={sent.detail ?? undefined}>{t(D[sent.status])}</span>}
       <SendBy c={c} what={d.doc_no} run={run} busy={busy} send={ch => api('POST', `/deal-docs/${d.id}/send`, { channel: ch })} />
     </span>
   )
@@ -396,6 +394,9 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
     [TT('invoice'), 'invoice', live('invoice') ? 'done' : c.stage === 'delivered' ? 'now' : 'todo'],
     [TT('receipt'), 'receipt', c.stage === 'paid' ? 'done' : live('receipt') ? 'now' : 'todo'],
   ]
+  const reachable = !!c?.reach && Object.values(c.reach).some(Boolean)
+  const mayPay = owner || can('record_payments')
+  const payNow = !!c && (workStage(c) === 'awaiting_payment' || (workStage(c) === 'awaiting_deposit' && !!live('proforma')))  // the next step is the payment form
   const so = linked.find(d => d.kind === 'so' || d.kind === 'cpo')
   return (
     <>
@@ -405,50 +406,61 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
           <nav aria-label={TT('trail')} className="mb-4" data-guide="deals-pipeline">
             <ol className="flex flex-wrap items-center gap-1">{steps.map(([label, k, state, href, hint], i) => <Step key={k} n={i + 1} label={label} state={state} href={href} hint={hint} />)}</ol>
           </nav>
-          <section className="card mb-4 grid gap-1">
-            <p className="flex flex-wrap items-center gap-2"><span className={`chip ${c.stage === 'paid' ? 'chip-accepted' : 'chip-approved'}`}>{TT(c.stage)}</span>
-              {c.overdue && <span className="text-sm text-warn">{TT('late')}</span>}</p>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 tabular-nums">
-              <dt className="text-muted">{TT('total')}</dt><dd className="text-right text-lg font-semibold">{rm(c.total)}</dd>
-              {c.deposit && <><dt className="text-muted">{TT('deposit')} ({Number(c.deposit.pct)}%)</dt><dd className="text-right">{rm(c.deposit.paid)} / {rm(c.deposit.amount)}</dd></>}
-              {Number(c.credited) > 0 && <><dt className="text-muted">{TT('credited')}</dt><dd className="text-right">-{rm(c.credited)}</dd></>}
-              <dt className="text-muted">{TT('paidL')}</dt><dd className="text-right">{rm(c.paid)}</dd>
-              <dt className="text-muted">{TT('balance')}</dt><dd className="text-right font-semibold">{rm(c.balance)}</dd>
-            </dl>
+          <div className="order-cols grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
+            <div className="grid min-w-0 gap-4">
+              <CreditHold jobId={c.job.id} stamp={c.job.status} />
+              <NextStep c={c} owner={owner} run={run} busy={busy} onLink={onLink} />
+              {!payNow && c.claim && mayPay && <section className="card grid gap-3" aria-label={TT('payAny')}><PayPart c={c} purpose={c.invoice ? 'balance' : 'deposit'} run={run} /></section>}
+              {payNow && mayPay && <PayQrCard jobId={c.job.id} balance={c.balance!} owner={owner} />}
+              <Delivery c={c} owner={owner} run={run} links={links} onLink={onLink} />
+              <DeliveryProof jobId={c.job.id} orders={c.documents.filter(d => d.kind === 'delivery_order' && d.status !== 'void')} />
+              {c.documents.length > 0 && <section aria-label={TT('docs')} className="card" data-guide="deals-docs"><h2 className="text-lg font-semibold">{TT('docs')}</h2>
+                {!reachable && c.job.customer_id && <p className="mt-1 text-sm text-muted">{t(D.nowhere)} <a className="underline" href={`#/contact/${c.job.customer_id}`}>{t(D.noReach)}</a></p>}
+                <ul className="divide-y divide-hairline">{c.documents.map(d => (
+                  <li key={d.id} className="grid gap-2 py-3 last:pb-0">
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1"><b>{TT(d.kind)}</b><span className="text-sm text-muted">{d.doc_no}</span><Status v={d.status} /><span className="ml-auto tabular-nums">{rm(d.total)}</span></p>
+                    {(() => { const g = c.delivery_orders.find(x => x.id === d.id)?.signature; return g && <p className="text-sm text-muted">{TT('signed')} {g.name}, {new Date(g.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })}</p> })()}
+                    <div className="flex flex-wrap items-center gap-2"><button className="btn btn-sm" aria-label={`${TT('pdf')} ${d.doc_no}`} onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button>
+                      {d.kind !== 'credit_note' && <SendCell d={d} c={c} run={run} busy={busy} />}</div>
+                  </li>))}</ul>
+              </section>}
+              {c.payments.length > 0 && <section aria-label={TT('pays')} className="card"><h2 className="mb-2 text-lg font-semibold">{TT('pays')}</h2>
+                <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, methodName(p.method), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}
+            </div>
+            <aside className="grid min-w-0 gap-4">
+              <section className="card grid gap-3" aria-label={TT('total')}>
+                <p className="flex flex-wrap items-center gap-2"><span className={`chip ${c.stage === 'paid' ? 'chip-accepted' : 'chip-approved'}`}>{TT(c.stage)}</span>
+                  {c.overdue && <span className="text-sm text-warn">{TT('late')}</span>}</p>
+                <div><p className="text-sm text-muted">{TT('balance')}</p><p className="text-2xl font-semibold tabular-nums">{rm(c.balance)}</p></div>
+                {Number(c.total) > 0 && <div className="grid gap-1"><progress className="h-2 w-full" max={Number(c.total)} value={Math.max(0, Number(c.paid))} aria-label={TT('paidL')} />
+                  <p className="text-sm text-muted tabular-nums">{fill(O.paidOf, rm(c.paid), rm(c.total))}</p></div>}
+                <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm tabular-nums">
+                  {c.deposit && <><dt className="text-muted">{TT('deposit')} ({Number(c.deposit.pct)}%)</dt><dd className="text-right">{rm(c.deposit.paid)} / {rm(c.deposit.amount)}</dd></>}
+                  {Number(c.credited) > 0 && <><dt className="text-muted">{TT('credited')}</dt><dd className="text-right">-{rm(c.credited)}</dd></>}
+                </dl>
+              </section>
+              {c.delivery.lines.some(l => l.description) && <section className="card" aria-label={TT('items')}><h2 className="mb-2 text-md font-semibold">{TT('items')}</h2>
+                <ul className="grid gap-3 text-sm">{c.delivery.lines.map(l => <li key={l.no} className="min-w-0"><p className="break-words font-semibold">{l.description}</p>
+                  <p className="text-muted tabular-nums">{Number(l.signed) > 0 ? fill(O.outOf, `${Number(l.signed)}`, `${Number(l.ordered)} ${l.uom ?? ''}`.trim()) : `${Number(l.ordered)} ${l.uom ?? ''}`}</p></li>)}</ul></section>}
+              <JobMaterials jobId={c.job.id} stamp={c.job.status} />
+            </aside>
+          </div>
+          <section className="card fold-list mt-4" aria-labelledby="order-more"><h2 id="order-more" className="mb-2 text-lg font-semibold">{TT('more')}</h2>
+            {!payNow && !c.claim && Number(c.balance) > 0 && mayPay && <PageSetup title={TT('payAny')} icon="check"><PayPart c={c} purpose={c.invoice ? 'balance' : 'deposit'} run={run} /></PageSetup>}
+            {!payNow && Number(c.balance) > 0 && mayPay && <PayQrCard jobId={c.job.id} balance={c.balance!} owner={owner} />}
+            {can('manage_contacts') && <TrackLink jobId={c.job.id} />}
+            <JobStages jobId={c.job.id} />
+            <JobComments jobId={c.job.id} />
+            {owner && <EinvoiceOrderCard docs={c.documents.filter(d => (d.kind === 'invoice' || d.kind === 'credit_note') && d.status !== 'void')} />}
+            {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}
+            <JobReturns jobId={c.job.id} />
+            {(linked.length > 0 || c.job.quote_id) && <PageSetup title={TT('linked')} open={linked.length > 0}>
+              <ul className="grid gap-1">{linked.map(d => <li key={d.id} className="flex flex-wrap items-center gap-2"><a href={`#/deals/d:${d.id}`}>{d.doc_no}</a><Status v={d.status} /><span className="tabular-nums text-muted">{rm(d.total)}</span></li>)}</ul>
+              {c.job.quote_id && !so && (owner || can('manage_contacts')) && <div><button className="btn" disabled={busy} onClick={() => void run(async () => { await api('POST', `/chain/from-quote/${c.job.quote_id}`, { to: 'so' }); return TT('soMade') })}>{TT('mkSo')}</button></div>}
+            </PageSetup>}
           </section>
-          <NextStep c={c} owner={owner} run={run} busy={busy} onLink={onLink} />
-          {Number(c.balance) > 0 && (owner || can('record_payments')) && !(workStage(c) === 'awaiting_payment' || (workStage(c) === 'awaiting_deposit' && live('proforma'))) && (
-            <details className="card mb-4" open={!!c.claim}><summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">{TT('payAny')}</summary>
-              <div className="mt-2"><PayPart c={c} purpose={c.invoice ? 'balance' : 'deposit'} run={run} /></div></details>)}
-          <DepositCard c={c} run={run} busy={busy} />
-          <Delivery c={c} owner={owner} run={run} links={links} onLink={onLink} />
-          {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}
-          {owner && <EinvoiceOrderCard docs={c.documents.filter(d => (d.kind === 'invoice' || d.kind === 'credit_note') && d.status !== 'void')} />}
-          <DeliveryProof jobId={c.job.id} orders={c.documents.filter(d => d.kind === 'delivery_order' && d.status !== 'void')} />
-          {c.documents.length > 0 && <section aria-label={TT('docs')} className="mb-4" data-guide="deals-docs"><h2 className="mb-2 text-lg font-semibold">{TT('docs')}</h2>
-            <DataTable label={TT('docs')} caption={TT('docs')} rows={c.documents} rowKey={d => d.id} cols={[
-              { key: 'no', head: TT('docNo'), mobile: 'title', cell: d => d.doc_no },
-              { key: 'k', head: TT('type'), mobile: 'sub', cell: d => TT(d.kind) },
-              { key: 'st', head: TT('st'), mobile: 'badge', cell: d => <Status v={d.status} /> },
-              { key: 'tot', head: TT('total'), num: true, mobile: 'meta', cell: d => rm(d.total) },
-              { key: 'pdf', head: '', mobile: 'meta', cell: d => <button className="btn btn-sm" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button> },
-              { key: 'tg', head: TT('sendH'), mobile: 'meta', cell: d => d.kind === 'credit_note' ? null : <SendCell d={d} c={c} run={run} busy={busy} /> }]} />
-          </section>}
-          {c.payments.length > 0 && <section aria-label={TT('pays')} className="card mb-4"><h2 className="mb-2 text-lg font-semibold">{TT('pays')}</h2>
-            <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, methodName(p.method), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}
-          <CreditHold jobId={c.job.id} stamp={c.job.status} />
-          <JobMaterials jobId={c.job.id} stamp={c.job.status} />
-          {Number(c.balance) > 0 && (owner || can('record_payments')) && <PayQrCard jobId={c.job.id} balance={c.balance!} owner={owner} />}
-          <JobStages jobId={c.job.id} />
-          {can('manage_contacts') && <TrackLink jobId={c.job.id} />}
-          <JobReturns jobId={c.job.id} />
-          <JobComments jobId={c.job.id} />
-          {(linked.length > 0 || c.job.quote_id) && <PageSetup title={TT('linked')} open={linked.length > 0}>
-            <ul className="grid gap-1">{linked.map(d => <li key={d.id} className="flex flex-wrap items-center gap-2"><a href={`#/deals/d:${d.id}`}>{d.doc_no}</a><Status v={d.status} /><span className="tabular-nums text-muted">{rm(d.total)}</span></li>)}</ul>
-            {c.job.quote_id && !so && (owner || can('manage_contacts')) && <div><button className="btn" disabled={busy} onClick={() => void run(async () => { await api('POST', `/chain/from-quote/${c.job.quote_id}`, { to: 'so' }); return TT('soMade') })}>{TT('mkSo')}</button></div>}
-          </PageSetup>}
           {so && <BuyLane trail={linked} owner={owner} onChanged={() => { s.reload(); list.reload() }} />}
-          <p className="text-sm text-muted">{TT('prep')}</p>
+          <p className="mt-4 text-sm text-muted">{TT('prep')}</p>
         </>}
       </Async>
     </>

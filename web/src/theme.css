@@ -665,6 +665,12 @@
 .page-setup-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .page-setup-mark { transition: transform .2s; }
 .page-setup[open] .page-setup-mark { transform: rotate(180deg); }
+/* Rarely used parts of a page as the rows of one panel. */
+:root[data-theme] #main .fold-list.card > .card.page-setup { margin: 0; padding: .75rem 0; border: 0; border-top: 1px solid var(--hairline); border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-theme] #main .fold-list.card > .card.page-setup:hover { background: none; }
+:root[data-theme] #main .fold-list.card > .card.page-setup:last-child { padding-bottom: 0; }
+.fold-list .page-setup-icon { width: 2rem; height: 2rem; }
+.order-cols .card { margin: 0; }
 /* The browser's own "Choose file" button, drawn as one of ours. */
 input[type="file"].input { padding: 5px 12px 5px 5px; height: auto; line-height: 34px; cursor: pointer; }
 input[type="file"].input::file-selector-button { height: 34px; margin-right: 12px; padding: 0 16px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }

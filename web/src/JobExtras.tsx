@@ -87,7 +87,8 @@ export function JobReturns({ jobId }: { jobId: string }) {
   return (
     <PageSetup title={t(R.h)} hint={t(R.money)} icon="back" open={!!s.data?.some(x => !x.closed_at)}>
       <ul className="grid gap-1 text-sm">{s.data?.map(x => <li key={x.id} className="flex flex-wrap items-center gap-2"><span className="badge">{t(R[x.kind])}</span><span>{x.reason}</span>
-        {x.closed_at ? <span className="text-muted">{x.resolution}</span> : may && <button type="button" className="btn btn-sm" onClick={() => { const resolution = window.prompt(t(R.fix))?.trim(); if (resolution) void go(api('POST', `/returns/${x.id}/close`, { resolution })) }}>{t(R.close)}</button>}</li>)}</ul>
+        {x.closed_at ? <span className="text-muted">{x.resolution}</span> : may && <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/returns/${x.id}/close`, { resolution: String(new FormData(e.currentTarget).get('fix')) })) }}>
+          <input name="fix" className="input min-w-0 flex-1" required minLength={3} maxLength={500} aria-label={`${t(R.fix)} (${x.reason})`} placeholder={t(R.fix)} /><button type="submit" className="btn">{t(R.close)}</button></form>}</li>)}</ul>
       {may && <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/jobs/${jobId}/returns`, { kind, reason }).then(() => setReason(''))) }}>
         <select className="input" aria-label={t(R.h)} value={kind} onChange={e => setKind(e.target.value as 'return' | 'rework')}><option value="return">{t(R.return)}</option><option value="rework">{t(R.rework)}</option></select>
         <input className="input min-w-0 flex-1" required maxLength={500} aria-label={t(R.why)} placeholder={t(R.why)} value={reason} onChange={e => setReason(e.target.value)} />

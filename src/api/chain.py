@@ -452,7 +452,8 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
     pf = next((d for d in live if d["kind"] == "proforma"), None)
     dep_due = pf["extra"]["deposit_amount"] if pf else None
     dep_due = Decimal(dep_due) if dep_due is not None else None
-    dl = _delivery(c, job_id)
+    names = {x["line_no"]: x for x in c.execute("select line_no, description, uom from document_lines where document_id=%s", (j["quote_id"],))}
+    dl = [{**x, "description": names.get(x["no"], {}).get("description") or j["title"], "uom": names.get(x["no"], {}).get("uom")} for x in _delivery(c, job_id)]
     sigs = {s["deal_doc_id"]: s for s in c.execute(
         """select s.deal_doc_id, s.signer_name as name, s.signed_at as at, s.problems_note as problems, s.mark is not null as has_mark
            from delivery_signatures s join deal_docs d on d.id = s.deal_doc_id where d.job_id=%s""", (job_id,))}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, api } from './api'
-import { ActionError, msg, rm, useAction, useFetch } from './ui'
+import { ActionError, PageSetup, msg, rm, useAction, useFetch } from './ui'
 import { useToast } from './Toast'
 import { GOV, locale, t, useLang } from './i18n'
 import { TinVerify } from './TinVerify'
@@ -16,7 +16,7 @@ interface Preview { ready: boolean; problems: string[]; warnings: string[]; subm
 
 const S = {
   h: { en: 'e-Invoice (LHDN MyInvois)', ms: 'e-Invois (MyInvois LHDN)', zh: '电子发票（LHDN MyInvois）', ta: 'e-இன்வாய்ஸ் (LHDN MyInvois)' },
-  off: { en: 'MyInvois is not connected: this LARIS installation has no LHDN client ID and secret, so nothing can be sent. The administrator sets MYINVOIS_CLIENT_ID and MYINVOIS_CLIENT_SECRET.', ms: 'MyInvois belum disambung: pemasangan LARIS ini tiada ID dan rahsia klien LHDN, jadi tiada apa boleh dihantar. Pentadbir perlu menetapkan MYINVOIS_CLIENT_ID dan MYINVOIS_CLIENT_SECRET.', zh: 'MyInvois 未连接：此 LARIS 系统没有 LHDN 的客户端 ID 和密钥，因此无法发送任何内容。请管理员设置 MYINVOIS_CLIENT_ID 和 MYINVOIS_CLIENT_SECRET。', ta: 'MyInvois இணைக்கப்படவில்லை: LHDN client ID/secret இல்லாததால் எதையும் அனுப்ப முடியாது. நிர்வாகி MYINVOIS_CLIENT_ID, MYINVOIS_CLIENT_SECRET அமைக்க வேண்டும்.' },
+  off: { en: 'Sending to LHDN is not switched on for this LARIS yet. Your invoices work as usual, and you can send them to LHDN later.', ms: 'Penghantaran kepada LHDN belum dihidupkan untuk LARIS ini. Invois anda berfungsi seperti biasa, dan anda boleh menghantarnya kepada LHDN kemudian.', zh: '此 LARIS 尚未开通向 LHDN 发送。您的发票照常使用，以后仍可发送给 LHDN。', ta: 'இந்த LARIS இல் LHDN க்கு அனுப்புவது இன்னும் இயக்கப்படவில்லை. உங்கள் விலைப்பட்டியல்கள் வழக்கம்போல் செயல்படும், பின்னர் LHDN க்கு அனுப்பலாம்.' },
   tin: { en: 'Tax identification number (TIN)', ms: 'Nombor pengenalan cukai (TIN)', zh: '税务识别号（TIN）', ta: 'வரி அடையாள எண் (TIN)' },
   msic: { en: 'MSIC code (5 digits)', ms: 'Kod MSIC (5 digit)', zh: 'MSIC 代码（5 位）', ta: 'MSIC குறியீடு (5 இலக்கம்)' },
   msicDesc: { en: 'Business activity (optional)', ms: 'Aktiviti perniagaan (pilihan)', zh: '经营活动（可选）', ta: 'வணிகச் செயல்பாடு (விருப்பம்)' },
@@ -126,7 +126,7 @@ export function EinvoiceSettings() {
     <section className="card mt-8 grid max-w-xl gap-3" aria-labelledby="einv-h">
       <h2 id="einv-h" className="text-md font-semibold">{t(S.h)}</h2>
       {s.error ? <p role="alert" className="text-sm text-warn">{s.error}</p> : s.data && <>
-        {!s.data.connected && <p role="status" className="card border-warn bg-warn-bg text-sm text-warn">{t(S.off)}</p>}
+        {!s.data.connected && <p role="status" className="card text-sm">{t(S.off)}</p>}
         <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void save() }}>
           {field('tin', S.tin, 20)}<TinVerify path="/einvoice/verify/self" reloadKey={verifyKey} />{field('msic', S.msic, 5)}{field('msic_desc', S.msicDesc, 150)}
           <label className="grid gap-1 text-sm font-semibold">{t(S.state)}
@@ -174,12 +174,12 @@ export function EinvoiceOrderCard({ docs }: { docs: { id: string; doc_no: string
   const s = useFetch<Settings>('/settings/einvoice')
   if (!s.data || !docs.length) return null
   return (
-    <section className="card mb-4 grid gap-3" aria-labelledby="einvo-h">
-      <h2 id="einvo-h" className="text-lg font-semibold">{t(S.h)}</h2>
-      {!s.data.connected && <p role="status" className="text-sm text-warn">{t(S.off)}</p>}
-      {!s.data.configured && <p><a className="btn" href="#/settings/business">{t(S.setup)}</a></p>}
-      <ul className="grid gap-3">{docs.map(d => <OrderDoc key={d.id} doc={d} connected={s.data!.connected} />)}</ul>
-    </section>
+    <PageSetup title={t(S.h)} icon="key" open={s.data.connected}>
+      {!s.data.connected ? <p className="text-sm text-muted">{t(S.off)}</p> : <>
+        {!s.data.configured && <p><a className="btn" href="#/settings/business">{t(S.setup)}</a></p>}
+        <ul className="grid gap-3">{docs.map(d => <OrderDoc key={d.id} doc={d} connected />)}</ul>
+      </>}
+    </PageSetup>
   )
 }
 

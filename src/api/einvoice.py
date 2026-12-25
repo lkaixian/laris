@@ -37,7 +37,7 @@ def _client(request: Request, production: bool) -> mi.Client:
         return s.myinvois
     cid, secret = os.environ.get("MYINVOIS_CLIENT_ID"), os.environ.get("MYINVOIS_CLIENT_SECRET")
     if not cid or not secret:
-        raise ApiError(409, "einvoice_off", "MyInvois is not connected on this LARIS installation. The administrator sets MYINVOIS_CLIENT_ID and MYINVOIS_CLIENT_SECRET.")
+        raise ApiError(409, "einvoice_off", "Sending to LHDN is not switched on for this LARIS yet. Your invoices work as usual.")
     return _ENV_CLIENTS.setdefault((cid, secret, production), mi.Client(cid, secret, production=production))
 
 

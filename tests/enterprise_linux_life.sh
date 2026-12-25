@@ -45,11 +45,11 @@ echo "ok  the key built into the file accepts a licence"
 laris doctor
 
 part "the menu and the log"
-printf '1\n\n\n' | script -qec laris "$T/menu" > /dev/null || true  # in a real terminal: Status, Enter for the menu, Enter to leave
+printf '1\n\n\n' | timeout 60 script -qec laris "$T/menu" > /dev/null || true  # in a real terminal: Status, Enter for the menu, Enter to leave
 sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$T/menu"  # for the pictures of the guide
 must "the menu opens and shows the status" sh -c "grep -q 'Health check: what is wrong' '$T/menu' && grep -q 'The app answers' '$T/menu'"
-timeout 8 laris logs --level INFO > "$T/log" || true
-timeout 8 laris logs all --level ERROR > "$T/errors" || true
+sudo timeout 8 laris logs --level INFO > "$T/log" || true
+sudo timeout 8 laris logs all --level ERROR > "$T/errors" || true
 must "the log shows the lines asked for" test "$(wc -l < "$T/log")" -gt 2
 if grep ' INFO' "$T/errors"; then echo "WRONG: asked for errors, got more"; exit 1; fi
 

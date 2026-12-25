@@ -509,6 +509,7 @@ cmd_uninstall() {
     ( umask 077; dc exec -T db pg_dump -U laris --no-owner --no-privileges laris | gzip > "$final/laris.sql.gz" ) || die "The final backup failed, so nothing was removed."
     [ -s "$final/laris.sql.gz" ] || die "The final backup is empty, so nothing was removed."
     ( umask 077; cp .env "$final/env"; [ -d backup-config ] && cp -r backup-config "$final/" ) || true
+    if [ -d site ]; then cp -r site "$final/"; fi
     ok "Final backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
   fi
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi

@@ -694,6 +694,7 @@ function Invoke-Uninstall {
         if (-not (Save-Database "$final/laris.sql.gz")) { Die 'The last backup failed, so nothing was removed.' }
         Copy-Item $EnvFile "$final/env"
         if (Test-Path (Join-Path $Root 'backup-config')) { Copy-Item (Join-Path $Root 'backup-config') $final -Recurse }
+        if (Test-Path (Join-Path $Root 'site')) { Copy-Item (Join-Path $Root 'site') $final -Recurse }
         Ok "Last backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
     }
     Step 'Removing LARIS'

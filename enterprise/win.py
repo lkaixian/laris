@@ -1379,7 +1379,7 @@ def cmd_uninstall(a) -> None:
     shutil.rmtree(DATA, ignore_errors=False) if DATA.exists() else None
     for f in ENV, DONE, PREVIOUS:
         f.unlink(missing_ok=True)
-    say("LARIS is removed. The daily backups in its folder are left; delete them when you no longer need them.")
+    say("LARIS is removed. The daily backups in its folder" + (" and your home page" if (HOME / "site").exists() else "") + " are left; delete them when you no longer need them.")
     say("To bring the data back later: set LARIS up again, then put laris.sql.gz back under Backups.")
 
 

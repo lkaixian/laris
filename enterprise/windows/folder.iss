@@ -15,6 +15,7 @@ begin
   Result := FileExists(Folder + '\current') or FileExists(Folder + '\VERSION') or FileExists(Folder + '\.env') or FileExists(Folder + '\pgdata\PG_VERSION');
 end;
 
+// Anything but what LARIS itself leaves behind when it is removed for good: the backups and the business's own home page
 function HasFiles(Folder: String): Boolean;
 var
   F: TFindRec;
@@ -23,7 +24,7 @@ begin
   if FindFirst(Folder + '\*', F) then
     try
       repeat
-        if (F.Name <> '.') and (F.Name <> '..') then Result := True;
+        if Pos('|' + Lowercase(F.Name) + '|', '|.|..|backups|backup-config|site|downloads|') = 0 then Result := True;
       until Result or not FindNext(F);
     finally
       FindClose(F);

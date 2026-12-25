@@ -311,7 +311,7 @@ impl Client {
             }
         };
         let mut req = ureq::http::Request::builder().method(method).uri(format!("{}{path}", self.base));
-        // refusals and the emails this causes come back in the language of the app
+        // emails to someone the server does not know yet (a sign-in code) follow the language of the app
         req = req.header("Accept-Language", crate::i18n::code());
         if let Some(t) = &self.token {
             req = req.header("Authorization", format!("Bearer {t}"));

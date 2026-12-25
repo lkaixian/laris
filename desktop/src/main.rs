@@ -2690,7 +2690,7 @@ mod tests {
         assert!(seen[0].starts_with("POST /api/login ") && seen[0].contains(r#""code":"123456""#));
         assert!(!seen[0].to_ascii_lowercase().contains("authorization"));
         assert!(seen[1].to_ascii_lowercase().contains("authorization: bearer tok-1"));
-        assert!(seen.iter().all(|r| r.to_ascii_lowercase().contains("accept-language: ")), "answers come in the app's language");
+        assert!(seen.iter().all(|r| r.to_ascii_lowercase().contains("accept-language: ")), "the server is told the app's language");
         assert!(seen[2].contains("name=\"text\"") && seen[2].contains("hello"));
     }
 

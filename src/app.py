@@ -9,7 +9,7 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 import psycopg
@@ -250,14 +250,31 @@ def _https_only(request):
         return None
     u = request.url
     if request.method in ("GET", "HEAD") and (not u.path.startswith("/api/") or u.path.startswith("/api/public/")) and not {"authorization", "x-api-key"} & set(request.headers):
-        return RedirectResponse(home + quote(u.path, safe="/%:@!$&'()*+,;=~-._") + (f"?{u.query}" if u.query else ""), 308)
+        return RedirectResponse(_there(home, u), 308)
     return _err(403, "https_required", "Use https:// for this address.")
+
+
+def _there(home: str, u) -> str:
+    return home + quote(u.path, safe="/%:@!$&'()*+,;=~-._") + (f"?{u.query}" if u.query else "")
+
+
+def _moved(request):
+    """OLD_ADDRESSES: names this server had before APP_PUBLIC_URL. A person's browser that opens a page there is sent to the new one; the browser keeps
+    what follows the #. Apps, tools and webhooks never follow a redirect, so everything else is answered at the old name as always."""
+    old, home = os.environ.get("OLD_ADDRESSES", "").lower().replace(",", " ").split(), mailer.base_url() or ""
+    host = request.headers.get("host", "").lower()
+    if host not in old or not home or urlsplit(home).netloc.lower() == host:
+        return None
+    p = request.url.path
+    if request.method not in ("GET", "HEAD") or "text/html" not in request.headers.get("accept", "") or (p.startswith(("/api/", "/webhooks/")) and not p.startswith("/api/public/")):
+        return None
+    return RedirectResponse(_there(home, request.url), 302, headers={"Cache-Control": "no-store"})  # not for good: a move must be possible to undo
 
 
 @app.middleware("http")  # defined last = outermost, so it also decorates the 411 / 413 above
 async def _secure_headers(request, call_next):
     try:
-        resp = _https_only(request) or await call_next(request)
+        resp = _https_only(request) or _moved(request) or await call_next(request)
     except Exception as e:  # ServerErrorMiddleware sits outside this one, so build the 500 here to keep the headers
         s = request.state
         log.error("unhandled error: %s %s tenant=%s user=%s", request.method, logsetup.mask_path(request.url.path),

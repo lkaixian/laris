@@ -26,12 +26,19 @@ pub fn switched_on(me: &Value, id: &str) -> bool {
     !me["hidden_screens"].as_array().is_some_and(|h| h.iter().any(|x| x == id))
 }
 
+/// The same words in English and Malay, as the server keeps them.
+pub fn two(o: &Map<String, Value>) -> bool {
+    o.len() == 2 && o.contains_key("en") && o.contains_key("ms")
+}
+
 /// A value as the text used in conditions, paths and form fields.
 pub fn plain(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
         Value::Array(a) => a.iter().map(plain).collect::<Vec<_>>().join(", "),
+        // written in two languages by the server
+        Value::Object(o) if two(o) => plain(&o[if i18n::malay() { "ms" } else { "en" }]),
         Value::Object(o) => o.get("id").map(plain).unwrap_or_default(),
         v => v.to_string(),
     }
@@ -234,7 +241,7 @@ pub fn build(
                 json.insert(f.key.into(), Value::Array(Vec::new())); // everything unticked: null would mean "leave it as it is"
             } else if a.method == "PUT" && f.default.starts_with('{') {
                 // it was there when the form opened and has been emptied on purpose
-                json.insert(f.key.into(), if f.kind.starts_with("rows(") { Value::Array(Vec::new()) } else { "".into() });
+                json.insert(f.key.into(), if f.kind.starts_with("rows(") || matches!(f.kind, "list" | "multi") { Value::Array(Vec::new()) } else { "".into() });
             } else if a.edit && !original[i].is_empty() {
                 json.insert(f.key.into(), Value::Null);
             }
@@ -358,10 +365,11 @@ fn is_money(key: &str) -> bool {
 }
 
 pub fn show(key: &str, v: &Value) -> String {
-    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom", "method", "purpose", "what", "channel", "sending", "doc_type"];
+    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom", "method", "purpose", "what", "channel", "sending", "doc_type", "plan", "period", "source"];
     match v {
         Value::Null => "-".into(),
         Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),
+        Value::Number(n) if key.ends_with("_sen") => grouped(&format!("{:.2}", n.as_f64().unwrap_or(0.0) / 100.0)).map_or_else(|| n.to_string(), |s| format!("RM {s}")),
         Value::Number(n) => n.to_string(),
         Value::String(s) if s.is_empty() => "-".into(),
         Value::String(s) if is_money(key) => grouped(s).unwrap_or_else(|| local_time(s)),
@@ -385,6 +393,7 @@ pub fn show(key: &str, v: &Value) -> String {
             }
         }
         Value::Array(a) => format!("{} {}", a.len(), t(("entries", "entri"))),
+        Value::Object(o) if two(o) => plain(v),
         Value::Object(o) => match o.get("name") {
             Some(n) => show("name", n),
             None => o
@@ -507,7 +516,7 @@ pub fn facts(ui: &mut egui::Ui, v: &Value, first: &[&str], editable: &[&str], sk
     if keys.is_empty() {
         return None;
     }
-    let mut hit = None;
+    let (mut hit, address) = (None, o.contains_key("postcode"));
     crate::style::card(ui, |ui| {
         ui.set_width(ui.available_width().min(760.0));
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -517,12 +526,12 @@ pub fn facts(ui: &mut egui::Ui, v: &Value, first: &[&str], editable: &[&str], sk
             let empty = show(k, v) == "-";
             let text = if empty { t(("Add", "Tambah")).to_string() } else { show(k, v) };
             let color = if empty { crate::style::accent() } else { ink };
-            let name = ui.painter().layout(label(k), crate::style::regular(14.0), weak, name_width - 12.0);
+            let name = ui.painter().layout(i18n::label_near(k, address), crate::style::regular(14.0), weak, name_width - 12.0);
             let body = ui.painter().layout(text, crate::style::regular(14.5), color, (ui.available_width() - name_width - 60.0).max(60.0));
             let height = name.size().y.max(body.size().y) + 14.0;
             let sense = if known(k) { egui::Sense::click() } else { egui::Sense::hover() };
             let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), sense);
-            let said = format!("{}: {}", label(k), show(k, v));
+            let said = format!("{}: {}", i18n::label_near(k, address), show(k, v));
             if known(k) {
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {said}", t(("Edit", "Edit")))));
                 if r.hovered() || r.has_focus() {
@@ -883,7 +892,7 @@ pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
 
 fn nested(v: &Value) -> bool {
     match v {
-        Value::Object(o) => !o.is_empty() && !o.contains_key("name"),
+        Value::Object(o) => !o.is_empty() && !o.contains_key("name") && !two(o),
         Value::Array(a) => a.iter().any(|x| x.is_object() || x.is_array()),
         _ => false,
     }

@@ -1147,13 +1147,16 @@ impl Session {
                         toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
                         self.reload(&ctx);
                         self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id.to_string()));
+                    } else if let (true, Some(url)) = (action.path.ends_with("/license/checkout"), reply.json()["url"].as_str()) {
+                        open(&ctx, url);
+                        toast::push(toast::Kind::Info, t(("The payment page is open in your browser. Your plan changes once it is paid.", "Halaman bayaran dibuka dalam pelayar anda. Pelan bertukar selepas dibayar.")));
                     } else {
                         let mut v = reply.json();
                         if let Some(o) = v.as_object_mut().filter(|o| o.contains_key("ready")) {
                             o.remove("document"); // the e-invoice as LHDN reads it: what is missing and the totals say enough
                         }
                         // these only ask: the answer is the whole point
-                        let asked = ["/preview", "/margin", "/compare", "/estimate", "/propose-from-slip"].iter().any(|p| action.path.ends_with(p));
+                        let asked = ["/preview", "/margin", "/compare", "/license/quote", "/quote-currency/read", "/estimate", "/propose-from-slip"].iter().any(|p| action.path.ends_with(p));
                         if asked || action.method == "GET" || worth_showing(&v) {
                             self.result = Some(if v.is_array() { json!({ "rows": v }) } else { v });
                         }
@@ -1597,8 +1600,9 @@ impl Session {
         let s = self.page.screen;
         let merged = r.merged();
         let mut close = false;
-        let title = ["name", "label", "doc_no", "title", "customer", "email", "product_name"].into_iter().find(|k| merged[*k].is_string());
-        let name = title.and_then(|k| merged[k].as_str()).unwrap_or(t(s.title));
+        let title = ["name", "label", "doc_no", "title", "customer", "email", "product_name"].into_iter().find(|k| merged[*k].is_string() || merged[*k].as_object().is_some_and(view::two));
+        let name = title.map_or_else(|| t(s.title).to_string(), |k| view::plain(&merged[k]));
+        let name = name.as_str();
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
             photo::avatar(ui.painter(), rect.center(), 20.0, name, merged["photo"].as_str());
@@ -3286,7 +3290,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "arrange", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "quotes-compared", "catalog-products", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "arrange", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "quotes-compared", "catalog-products", "sectors", "target-sectors", "plans", "bills", "currency", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -3416,6 +3420,30 @@ mod tests {
                                 s.go(&ctx, "catalog-products");
                                 s.page.list = ready(json!([{"id": "1", "listing_id": "9", "description": "Acrylic sheet 3 mm", "category": null, "category_suggestion": "Sheets", "price": "88.00", "currency": "MYR", "sku": "AC-3", "stock_qty": 12, "status": "draft"},
                                     {"id": "2", "listing_id": "9", "description": "Vinyl roll, white", "category": "Vinyl", "category_suggestion": null, "price": "120.50", "currency": "MYR", "sku": "VN-W", "stock_qty": 4, "status": "confirmed"}]));
+                            }
+                            "sectors" => {
+                                s.go(&ctx, "sectors");
+                                let pack = json!({"id": "semi", "name": {"en": "Electronics and semiconductor", "ms": "Elektronik dan semikonduktor"}, "sector": {"en": "Data-centre builders in the JS-SEZ", "ms": "Pembina pusat data di JS-SEZ"}, "done": 1, "total": 3, "checks": [
+                                    {"key": "sgd", "label": {"en": "Quotes in SGD", "ms": "Sebut harga dalam SGD"}, "state": "ok", "kind": "readiness", "why": {"en": "A Singapore buyer compares prices in SGD.", "ms": "Pembeli Singapura membandingkan harga dalam SGD."}},
+                                    {"key": "sst", "label": {"en": "SST details correct", "ms": "Butiran SST betul"}, "state": "todo", "kind": "declared", "why": {"en": "The buyer expects correct SST documents.", "ms": "Pembeli mahu dokumen SST yang betul."}}]});
+                                s.page.list = ready(json!([pack]));
+                                s.page.select(&ctx, &client, &ctx_me, pack);
+                            }
+                            "target-sectors" => {
+                                s.go(&ctx, "target-sectors");
+                                s.page.list = ready(json!({"targets": ["semi"], "max": 3, "packs": [{"id": "semi", "name": {"en": "Electronics and semiconductor", "ms": "Elektronik dan semikonduktor"}, "sector": "semi", "checks": 6}, {"id": "food", "name": {"en": "Food processing", "ms": "Pemprosesan makanan"}, "sector": "food", "checks": 7}]}));
+                            }
+                            "plans" => {
+                                s.go(&ctx, "plans");
+                                s.page.list = ready(json!({"plans": [{"key": "free", "name": "Free", "seats": 1, "quotes_month": 20, "price": "Free"}, {"key": "starter", "name": "Lite", "seats": 3, "quotes_month": null, "price": "RM 29 / month"}]}));
+                            }
+                            "bills" => {
+                                s.go(&ctx, "bills");
+                                s.page.list = ready(json!({"bills": [{"no": "LP-0002", "status": "open", "plan": "starter", "period": "month", "amount_sen": 2900, "due_at": "2027-01-10T00:00:00Z", "paid_at": null}]}));
+                            }
+                            "currency" => {
+                                s.go(&ctx, "currency");
+                                s.page.list = ready(json!({"business": "MYR", "currency": "SGD", "rate": "3.4125", "source": "bnm", "link_host": null, "field": null, "flip": false, "on": "2026-12-24", "checked_at": "2026-12-24T01:00:00Z", "error": null, "bnm": true}));
                             }
                             "hub" => s.open_hub(),
                             "report" => {

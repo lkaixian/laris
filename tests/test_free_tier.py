@@ -18,6 +18,7 @@ def free(on, monkeypatch):
 
 def test_plans_list_the_free_plan_with_its_limit(env):
     plans = {p["key"]: p for p in env.c.get("/api/license/plans").json()["plans"]}
+    assert [p["price"] for p in env.c.get("/api/license/plans", headers={"Accept-Language": "ms"}).json()["plans"]][0] == "Percuma"
     assert plans["free"] == {"key": "free", "name": "Free", "seats": 1, "quotes_month": 20, "price": "Free"}
     assert plans["pro"]["quotes_month"] is None and plans["pro"]["price"] == "RM 499 / month"
 

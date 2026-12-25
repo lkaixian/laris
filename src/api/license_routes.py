@@ -12,6 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, Field
 
 from .. import db, features, clock, cloud, license as lic, mailer
+from ..error_words import say
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 
@@ -25,7 +26,8 @@ def _bad(hint: str = ""):
 
 @r.get("/license/plans")  # public: the sign-in / signup pages show it too
 def plans():
-    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"], "price": "Free" if k == "free" else f"RM {lic.PRICE['month'][k]} / month" if k in lic.PRICE["month"] else "Contact us"} for k, v in lic.PLANS.items()]}
+    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"],
+                       "price": say("Free" if k == "free" else f"RM {lic.PRICE['month'][k]} / month" if k in lic.PRICE["month"] else "Contact us", mailer.LANG.get())} for k, v in lic.PLANS.items()]}
 
 
 @r.get("/license")

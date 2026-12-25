@@ -5,13 +5,13 @@ const CARD: egui::Vec2 = egui::vec2(300.0, 88.0);
 
 /// (heading, screens) in the order shown. A test keeps every settings screen listed exactly once, here or in the menu.
 pub const SECTIONS: &[(i18n::L, &[&str])] = &[
-    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "layout", "quote-rules", "mail-words", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits"]),
+    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "layout", "quote-rules", "mail-words", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits", "target-sectors"]),
     (("Getting paid and tax", "Terima bayaran dan cukai"), &["duitnow", "billplz", "reminders", "einvoice-settings", "einvoices"]),
     (("How customers reach you", "Cara pelanggan menghubungi anda"), &["channels", "telegram", "bot"]),
     (("Sent by itself", "Dihantar secara automatik"), &["auto-followups", "briefing"]),
     (("People and sign-in", "Orang dan log masuk"), &["account", "team", "invites", "roles", "branches", "ip-allowlist"]),
     (("Records and privacy", "Rekod dan privasi"), &["storage", "imports", "activity", "ai-activity", "privacy", "breaches", "erasure", "closing"]),
-    (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "features", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
+    (("Plan and connections", "Pelan dan sambungan"), &["licence", "plans", "bills", "usage", "features", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
 ];
 
 /// Always in the menu: what most people open every day.
@@ -26,7 +26,7 @@ pub const GROUPS: &[(i18n::L, style::Icon, &[&str])] = &[
     (("Costs and catalogue", "Kos dan katalog"), style::Icon::Box, &["costs", "alerts", "outdated", "forecast", "catalog", "catalog-products", "categories"]),
     (("Money reports", "Laporan wang"), style::Icon::Money, &["revenue", "cashflow", "profit", "margin", "supplier-summary", "accounting", "sst", "sst-return"]),
     (("Customer reports", "Laporan pelanggan"), style::Icon::People, &["leads", "repeat", "quiet", "outcomes", "feedback"]),
-    (("Business reports", "Laporan perniagaan"), style::Icon::Chart, &["health", "reports", "targets", "staff", "anomalies", "waste", "esg", "value", "readiness"]),
+    (("Business reports", "Laporan perniagaan"), style::Icon::Chart, &["health", "reports", "targets", "staff", "anomalies", "waste", "esg", "value", "readiness", "sectors"]),
 ];
 
 /// The folded group a screen is in.

@@ -863,6 +863,7 @@ pub static SCREENS: &[Screen] = &[
         filters: "q actor module from:date to:date",
         detail: "/api/audit/{id}",
         top: &[
+            act(("Count by day", "Kira ikut hari"), "GET", "/api/audit/days", ""),
             file(("Export CSV", "Eksport CSV"), "/api/audit/export", "format:const~csv").perm("export_audit"),
             file(("Export PDF", "Eksport PDF"), "/api/audit/export", "format:const~pdf").perm("export_audit"),
         ],
@@ -968,6 +969,7 @@ pub static SCREENS: &[Screen] = &[
         get: "/api/ai/activity",
         rows: "recent",
         filters: "days~30",
+        top: &[act(("This month's use", "Penggunaan bulan ini"), "GET", "/api/ai/usage", "")],
         ..SCREEN
     },
     // ---------------------------------------------------------------- Platform
@@ -1030,6 +1032,34 @@ pub static SCREENS: &[Screen] = &[
             post(("Enter licence key", "Masukkan kunci lesen"), "/api/license", "key*:long").perm("owner"),
             post(("Ask for a licence", "Minta lesen"), "/api/license/request", "plan*=starter|standard|pro seats*~3 note:long").perm("owner"),
             post(("Use the offered licence", "Guna lesen yang ditawarkan"), "/api/license/accept-offer", "").perm("owner").confirm(),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "plans",
+        group: 4,
+        title: ("Plans and prices", "Pelan dan harga"),
+        get: "/api/license/plans",
+        rows: "plans",
+        cols: "name price seats quotes_month",
+        row: &[
+            post(("See what it costs today", "Lihat kos hari ini"), "/api/license/quote", "plan:const~{key} period*=month|year~month").perm("owner").when("key=starter|standard|pro"),
+            post(("Choose this plan", "Pilih pelan ini"), "/api/license/checkout", "plan:const~{key} period*=month|year~month").perm("owner").when("key=starter|standard|pro").confirm(),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "bills",
+        group: 4,
+        title: ("Plan bills", "Bil pelan"),
+        perm: "owner",
+        get: "/api/license/billing",
+        rows: "bills",
+        cols: "no status plan period amount_sen due_at paid_at",
+        top: &[
+            post(("Check for a payment", "Semak bayaran"), "/api/license/billing/check", ""),
+            post(("Keep the plan going", "Teruskan pelan"), "/api/license/renewal", "on:const~true"),
+            post(("Stop the next bills", "Hentikan bil seterusnya"), "/api/license/renewal", "on:const~false").confirm(),
         ],
         ..SCREEN
     },
@@ -1192,7 +1222,7 @@ pub static SCREENS: &[Screen] = &[
         top: &[post(SAVE_CHANGES, "/api/settings/telegram/bot-settings", "welcome:long help:long language=auto|en|ms quick_replies:list reactions:bool").edit()],
         ..SCREEN
     },
-    Screen { id: "currency", group: 5, title: ("Quote currency", "Mata wang sebut harga"), perm: "owner", get: "/api/settings/quote-currency", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/quote-currency", "currency rate").edit()], ..SCREEN },
+    Screen { id: "currency", group: 5, title: ("Quote currency", "Mata wang sebut harga"), perm: "owner", get: "/api/settings/quote-currency", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/quote-currency", "currency source=typed|bnm|link rate link field flip:bool").edit(), post(("Get today's rate now", "Dapatkan kadar hari ini"), "/api/settings/quote-currency/refresh", "").when("source=bnm|link"), post(("Try a rate link", "Cuba pautan kadar"), "/api/settings/quote-currency/read", "currency*~{currency} link")], ..SCREEN },
     Screen { id: "price-rules", group: 5, title: ("Price rules", "Peraturan harga"), perm: "owner", get: "/api/settings/price-rules", rows: ".", ..SCREEN },
     Screen { id: "auto-followups", group: 5, title: ("Automatic follow-ups", "Susulan automatik"), perm: "owner", get: "/api/settings/followup-auto", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/followup-auto", "enabled:bool daily_max max_value").edit()], ..SCREEN },
     Screen { id: "reminders", group: 5, title: ("Payment reminders", "Peringatan bayaran"), perm: "owner", get: "/api/settings/payment-reminders", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/payment-reminders", "enabled:bool").edit()], ..SCREEN },
@@ -1294,7 +1324,37 @@ pub static SCREENS: &[Screen] = &[
     Screen { id: "supplier-summary", group: 1, title: ("Spending and contracts", "Perbelanjaan dan kontrak"), get: "/api/suppliers/summary", rows: ".", ..SCREEN },
     Screen { id: "nudges", group: 1, title: ("Worth a contract", "Berbaloi dikontrak"), get: "/api/purchases/nudges", ..SCREEN },
     Screen { id: "value", group: 2, title: ("What LARIS saved you", "Apa yang LARIS jimatkan"), perm: "view_business_report", get: "/api/insights/value", rows: ".", ..SCREEN },
-    Screen { id: "readiness", group: 2, title: ("Set-up checklist", "Senarai semak persediaan"), perm: "owner", get: "/api/insights/readiness", rows: ".", ..SCREEN },
+    Screen {
+        id: "readiness",
+        group: 2,
+        title: ("Set-up checklist", "Senarai semak persediaan"),
+        perm: "owner",
+        get: "/api/insights/readiness",
+        rows: ".",
+        top: &[post(("Keep today's result", "Simpan keputusan hari ini"), "/api/insights/readiness/snapshot", "")],
+        subs: &[Sub { title: ("Week by week", "Minggu demi minggu"), get: "/api/insights/readiness/history", cols: "week_of score done total median_quote_minutes on_time_pct chain_pct", ..SUB }],
+        ..SCREEN
+    },
+    Screen {
+        id: "sectors",
+        group: 2,
+        title: ("Ready for each sector", "Kesediaan setiap sektor"),
+        perm: "owner",
+        get: "/api/readiness/packs",
+        cols: "name done total",
+        subs: &[Sub {
+            title: ("What these buyers ask for", "Apa yang pembeli ini minta"),
+            rows: "checks",
+            cols: "label state why",
+            actions: &[
+                put(("Yes, we do this", "Ya, kami buat"), "/api/readiness/packs/{p.id}/{key}", "answer:const~true").when("kind=declared"),
+                put(("Not yet", "Belum lagi"), "/api/readiness/packs/{p.id}/{key}", "answer:const~false").when("kind=declared&state=ok"),
+            ],
+            ..SUB
+        }],
+        ..SCREEN
+    },
+    Screen { id: "target-sectors", group: 5, title: ("Sectors you sell to", "Sektor sasaran anda"), perm: "owner", get: "/api/sectors", rows: ".", top: &[put(("Choose sectors", "Pilih sektor"), "/api/settings/target-sectors", "sectors:multi~{targets}>/api/sectors#packs@id,name")], subs: &[Sub { title: ("Sectors to choose from", "Sektor untuk dipilih"), rows: "packs", cols: "name sector", ..SUB }], ..SCREEN },
     Screen {
         id: "esg",
         group: 2,

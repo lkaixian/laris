@@ -484,7 +484,8 @@ impl Form {
             ui.add_space(8.0);
         }
         if !later.is_empty() {
-            let names: Vec<String> = later.iter().map(|&i| label(self.fields[i].key)).collect();
+            let address = self.fields.iter().any(|x| x.key == "postcode");
+            let names: Vec<String> = later.iter().map(|&i| i18n::label_near(self.fields[i].key, address)).collect();
             if ui.button(format!("{} ({})", t(("More details", "Butiran lanjut")), later.len())).on_hover_text(names.join(", ")).clicked() {
                 self.more = true;
                 self.focus = Some(self.fields[later[0]].key.into());
@@ -498,7 +499,7 @@ impl Form {
         let before = self.values[i].clone();
         let wrong = self.bad.iter().find(|b| b.0 == i).map(|b| b.1.clone());
         let line = style::shade(if wrong.is_some() { style::RED } else { style::LINE });
-        let name = format!("{}{}", label(f.key), if f.required { " *" } else { "" });
+        let name = format!("{}{}", i18n::label_near(f.key, self.fields.iter().any(|x| x.key == "postcode")), if f.required { " *" } else { "" });
         ui.push_id(f.key, |ui| {
             let v = ui.visuals_mut();
             v.extreme_bg_color = v.window_fill;

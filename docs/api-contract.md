@@ -461,7 +461,7 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 
 ## Job profitability
 
-`GET /api/profitability` (view_revenue and view_costs). `POST /api/expenses` also takes `job_id`.
+`GET /api/profitability` (view_revenue and view_costs). `materials` is what left stock for the job or, when nothing did, the supplier bills for orders that serve it. `materials_missing` is true while the quote had a goods cost and none is recorded; `actual_profit` is then null. `POST /api/expenses` also takes `job_id`.
 
 ## Receipt capture
 

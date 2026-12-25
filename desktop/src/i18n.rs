@@ -381,6 +381,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("margin", "Margin", "Margin"),
     ("margin_delta", "Margin change", "Perubahan margin"),
     ("margin_pct", "Margin (%)", "Margin (%)"),
+    ("materials_missing", "Materials not recorded yet", "Bahan belum direkodkan"),
     ("max_value", "Largest value (RM)", "Nilai tertinggi (RM)"),
     ("daily_max", "Most per day", "Paling banyak sehari"),
     ("method", "Method", "Kaedah"),

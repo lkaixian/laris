@@ -92,7 +92,14 @@ def test_profitability_sets_quoted_cost_against_what_was_spent(env):
     assert e.c.get("/api/profitability", headers=e.S).status_code == 403
     x, = [r for r in e.c.get("/api/profitability", headers=e.O).json() if r["job_id"] == str(job)]
     assert D(x["actual_cost"]) == D("12.50") and D(x["quoted_cost"]) > 0
-    assert D(x["actual_profit"]) == D(x["sales"]) - D("12.50") and D(x["quoted_profit"]) == D(x["sales"]) - D(x["quoted_cost"])
+    assert x["actual_profit"] is None and x["materials_missing"]  # only the transport is in: no profit is claimed
+    v = e.c.post("/api/contacts", json={"role": "supplier", "name": "SAMPLE Vendor"}, headers=e.O).json()["id"]
+    po = e.c.post("/api/chain", json={"kind": "spo", "customer_id": v, "lines": [{"description": "PLA", "qty": 1, "uom": "kg", "unit_price": "30.00"}]}, headers=e.O).json()["id"]
+    e.sql("update chain_docs set job_id=%s, status='sent' where id=%s", (job, po))
+    assert e.c.post("/api/bills", json={"po_id": po, "bill_no": "B1", "amount": "30.00", "billed_on": str(date.today())}, headers=e.O).status_code == 201
+    x, = [r for r in e.c.get("/api/profitability", headers=e.O).json() if r["job_id"] == str(job)]
+    assert D(x["actual_cost"]) == D("42.50") and not x["materials_missing"]
+    assert D(x["actual_profit"]) == D(x["sales"]) - D("42.50") and D(x["quoted_profit"]) == D(x["sales"]) - D(x["quoted_cost"])
 
 
 def test_receipt_photo_proposes_a_cost_and_records_nothing(env):

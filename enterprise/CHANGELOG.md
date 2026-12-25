@@ -1,5 +1,26 @@
 # LARIS Enterprise: what changed
 
+## 2026.0.4.ALPHA
+
+### Yours, not our website
+
+- An own server opens with its sign-in page and your business's name and logo. Our prices and plans are gone from it
+- Your own home page in front of it: start from a simple one, or use your own files in HTML, CSS, JavaScript, XML or PHP
+- Reach it from anywhere: an address of ours that leads straight to your computer, with no domain and no router settings. It works once we have switched the addresses on
+- No licence yet? Setting up now shows how to reach us
+
+### The window
+
+- Overview shows your licence, people, version, disk space, backups, and the last warnings and errors
+- Repair and Uninstall are apart. Repair finds damaged program files and replaces only those
+- Updates come over the internet: with one button, or by themselves at night if you want. Rollback to Previous Version undoes one
+- The server log shows everything, or only the levels you choose
+
+### Setting up
+
+- Choose the folder LARIS goes into, for example on a bigger drive
+- laris can be a command in every command window, and laris help says what each one does
+
 ## 2026.0.3.ALPHA
 
 - Custom licences: a key with its own name, seats, limits and parts of LARIS, also without an end date

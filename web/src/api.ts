@@ -26,7 +26,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; plan_badge?: { name: string; color: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; logo_url: string | null; white_label?: boolean } }
+export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -60,7 +60,7 @@ export interface Job {
   due_on?: string | null; assignee?: Assignee | null; priority?: 'low' | 'normal' | 'high'; notes?: string | null; started_at?: string | null; done_at?: string | null
   overdue?: boolean; days_to_due?: number | null  // days_to_due: negative = late
 }
-export interface Settings { chop_data_url?: string | null; letterhead_data_url?: string | null; display_name?: string | null; brand_color?: string | null; logo_data_url?: string | null; min_margin_pct: string; ssm_no: string | null; address: string | null; bank_details: string | null; sst_registered: boolean; sst_no: string | null
+export interface Settings { app_backdrop?: string | null; app_glass?: string | null; chop_data_url?: string | null; letterhead_data_url?: string | null; display_name?: string | null; brand_color?: string | null; logo_data_url?: string | null; min_margin_pct: string; ssm_no: string | null; address: string | null; bank_details: string | null; sst_registered: boolean; sst_no: string | null
   quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean }
 export interface Proposal { id: string; key: string; sample_values: unknown[]; status: string }
 export interface AuditEvent { id: number; at: string; actor: string; entity: string; entity_id: string; event: string }
@@ -199,9 +199,17 @@ export const signedOut = (ended = false) => { if (ended) notice = 'Your session 
 // A 401 with no token at all (for example /me after the auth config failed) goes to sign-in too, without the 'session ended' notice.
 const expired = (res: Response, sent: string | null) => { if (res.status === 401 && getToken() === sent) signedOut(!!sent) }
 
+// The one business of an own server, for its sign-in page (src/own.py); null anywhere else.
+let host: { name: string; logo_url: string | null } | null = null
+export const hostBusiness = () => host
+// stores: this address is a front door, businesses have addresses of their own. frontDoor: from one of them, the way back. locked: nobody has signed in since a restart.
+export const door: { stores?: boolean; frontDoor?: string; locked?: boolean } = {}
 export async function authConfig(): Promise<{ login_required: boolean }> {
   if (MOCK) return { login_required: false }
-  return publicApi('GET', '/auth/config')
+  const c = await publicApi<{ login_required: boolean; business?: typeof host; stores?: boolean; front_door?: string; locked?: boolean }>('GET', '/auth/config')
+  host = c.business ?? null
+  Object.assign(door, { stores: c.stores, frontDoor: c.front_door, locked: c.locked })
+  return c
 }
 
 export interface Business { id: string; name: string }
@@ -357,7 +365,7 @@ export const publicApi = <T,>(method: 'GET' | 'POST', path: string, body?: unkno
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 const call = <T,>(method: Method, path: string, r: Role, body: unknown, withUser: boolean, opts?: ReqOpts): Promise<T> =>
-  request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r }).catch(e => { licence402(e); denied403(e); throw e })
+  request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r }).catch(e => { licence402(e); denied403(e); if (e instanceof ApiError && e.code === 'store_locked') signedOut(true); throw e })
 
 // File download (PDF, xlsx, csv): same identity headers as api(), result saved through a temporary link.
 export async function download(path: string, filename: string, opts?: ReqOpts): Promise<void> {

@@ -402,6 +402,33 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     assert "not open yet" in get()
 
 
+def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypatch):
+    import json
+    from src import downloadpage as d
+    monkeypatch.setattr(d, "DIR", tmp_path)
+    get = lambda: env.c.get("/download/enterprise").text  # noqa: E731
+    monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
+    assert "Get it from laris.larmkx.com" in get()  # a customer's own server
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")
+    assert "There is no file here" in get()
+    box, names = tmp_path / "enterprise", ["LARIS-Enterprise-Docker-2026.0.4.ALPHA.exe", "LARIS-Enterprise-2026.0.4.ALPHA.exe"]
+    box.mkdir()
+    for n in [*names, "other.exe"]:
+        (box / n).write_bytes(b"MZ" * 4)
+    one = lambda n: {"name": n, "size": 8, "sha256": "ab" * 32}  # noqa: E731
+    (box / "latest.json").write_text(json.dumps({"version": "2026.0.4.ALPHA", "files": [one(n) for n in [*names, "../secret.exe", "gone.exe"]]}))
+    html = get()
+    assert html.index(names[1]) < html.index(names[0]) and "ab" * 32 in html and "secret" not in html and "gone.exe" not in html
+    assert env.c.get(f"/download/enterprise/{names[1]}").content == b"MZ" * 4
+    assert all(env.c.get(f"/download/enterprise/{n}").status_code == 404 for n in ("other.exe", "gone.exe"))
+    (box / f"{names[1]}.sig").write_text(json.dumps({"version": "2026.0.4.ALPHA", "sha256": "ab" * 32, "sig": "c2ln"}))
+    latest = env.c.get("/download/enterprise/latest.json").json()  # what `laris update` on a customer's server reads
+    assert latest["version"] == "2026.0.4.ALPHA" and [(f["name"], bool(f["sig"])) for f in latest["files"]] == [(names[0], False), (names[1], True)]
+    (tmp_path / "secret.exe").write_bytes(b"no")
+    assert env.c.get("/download/enterprise/..%2Fsecret.exe").content != b"no"
+    assert 'href="/download/enterprise"' in d.render([]) and 'href="/download/android"' in d.render([])
+
+
 def test_the_desktop_mirror_clears_old_desktop_files_only(tmp_path, monkeypatch):
     import io
     from src import downloadpage as d

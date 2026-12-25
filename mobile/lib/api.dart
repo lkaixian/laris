@@ -47,17 +47,27 @@ class Api {
   /// Tells the server which phone this is, for the list under Account. A header, because older servers refuse unknown fields.
   static String agent = 'LARIS-Android';
 
+  /// The same after the app is installed again, so the server replaces the old entry. Only sent with the phone's own signed requests.
+  static String phone = '';
+
   int get _ts => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  /// One connection kept open for all requests: a new one each time costs a DNS look-up and a TLS handshake.
+  static http.Client Function() connect = http.Client.new; // tests put their own here
+  static http.Client _line = connect();
+  /// The next request opens a new one. Those under way on the old one still finish; it closes by itself once idle.
+  static void redial() => _line = connect();
 
   /// Every request goes out here. An API never redirects: following one could carry a request, or bring an answer, from somewhere else.
   Future<http.Response> _go(http.BaseRequest q, [String? token]) async {
     q.followRedirects = false;
     q.headers.addAll({'User-Agent': agent, if (token != null) 'Authorization': 'Bearer $token'});
-    return http.Response.fromStream(await q.send());
+    return http.Response.fromStream(await _line.send(q));
   }
 
   http.Request _req(String method, String path, [Map<String, dynamic>? body]) {
     final q = http.Request(method, Uri.parse('$server$path'));
+    if (phone.isNotEmpty && path.startsWith('/api/app/')) q.headers['X-Laris-Phone'] = phone;
     if (body != null) { q.headers['Content-Type'] = 'application/json'; q.body = jsonEncode(body); }
     return q;
   }
@@ -82,6 +92,7 @@ class Api {
     try {
       r = await request.timeout(Duration(seconds: seconds));
     } on TimeoutException {
+      redial(); // the network may have changed under it
       throw ApiError('timeout', 'The server took too long to answer.');
     } catch (_) {
       throw ApiError('network', 'Cannot reach the server.');
@@ -122,14 +133,14 @@ class Api {
 
   Future<Map<String, dynamic>> _signed(String what, String title, String subtitle) async {
     final ts = _ts;
-    final sig = await PhoneKeys.signApproval('$what\n$deviceId\n$ts', title: title, subtitle: subtitle, recent: true);
+    final sig = await PhoneKeys.signApproval(server, '$what\n$deviceId\n$ts', title: title, subtitle: subtitle, recent: true);
     if (_ts - ts > 50) throw ApiError('slow', tr('That took too long. Try again.', 'Itu mengambil masa terlalu lama. Cuba lagi.')); // the server would blame the phone's clock
     return _post('/api/app/$what', {'device_id': deviceId, 'ts': ts, 'sig': sig});
   }
 
-  /// Pairs this phone: proves both keys belong to it, and returns the device id the server made.
-  Future<String> pair(String code, String name, {required String title, required String subtitle}) async {
-    final keys = await PhoneKeys.publicKeys();
+  /// Pairs this phone: proves both keys belong to it, and returns the device id the server made, with who it is for (empty from an older server).
+  Future<({String device, String name, String org})> pair(String code, String name, {required String title, required String subtitle}) async {
+    final keys = await PhoneKeys.publicKeys(server);
     final ts = _ts;
     final data = await _post('/api/app/pair', {
       'code': code,
@@ -137,21 +148,21 @@ class Api {
       'public_key': keys.list,
       'approval_key': keys.approval,
       'ts': ts,
-      'sig': await PhoneKeys.signList('pair\n$code\n$ts'),
-      'approval_sig': await PhoneKeys.signApproval('pair-approval\n$code\n$ts', title: title, subtitle: subtitle),
+      'sig': await PhoneKeys.signList(server, 'pair\n$code\n$ts'),
+      'approval_sig': await PhoneKeys.signApproval(server, 'pair-approval\n$code\n$ts', title: title, subtitle: subtitle),
     });
-    return data['device_id'] as String;
+    return (device: data['device_id'] as String, name: '${data['name'] ?? ''}', org: '${data['business'] ?? ''}');
   }
 
   /// Tells the server where to push ("a sign-in is waiting"). Signed with the listing key over the token itself.
   Future<void> registerPush(String token) async {
     final ts = _ts;
-    await _post('/api/app/push-token', {'device_id': deviceId, 'token': token, 'ts': ts, 'sig': await PhoneKeys.signList('push\n$deviceId\n$token\n$ts')});
+    await _post('/api/app/push-token', {'device_id': deviceId, 'token': token, 'ts': ts, 'sig': await PhoneKeys.signList(server, 'push\n$deviceId\n$token\n$ts')});
   }
 
   Future<List<Challenge>> waiting() async {
     final ts = _ts;
-    final data = await _post('/api/app/challenges', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signList('list\n$deviceId\n$ts')});
+    final data = await _post('/api/app/challenges', {'device_id': deviceId, 'ts': ts, 'sig': await PhoneKeys.signList(server, 'list\n$deviceId\n$ts')});
     return (data['challenges'] as List)
         .map((c) => Challenge(c['id'] as String, '${c['ip'] ?? ''}', '${c['agent'] ?? ''}', (c['seconds'] as num).toInt()))
         .toList();
@@ -160,7 +171,7 @@ class Api {
   /// `choice` is the number the person typed; the server never sends it here. approve=false is the "it was not me" button.
   Future<bool> answer(String challenge, int choice, bool approve, {required String title, required String subtitle}) async {
     final ts = _ts;
-    final sig = await PhoneKeys.signApproval('answer\n$challenge\n$choice\n$approve\n$ts', title: title, subtitle: subtitle);
+    final sig = await PhoneKeys.signApproval(server, 'answer\n$challenge\n$choice\n$approve\n$ts', title: title, subtitle: subtitle);
     final data = await _post('/api/app/challenges/answer', {'device_id': deviceId, 'challenge_id': challenge, 'choice': choice, 'approve': approve, 'ts': ts, 'sig': sig});
     return data['status'] == 'approved';
   }

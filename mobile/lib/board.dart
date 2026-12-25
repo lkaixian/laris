@@ -17,7 +17,7 @@ class Board extends StatefulWidget {
 }
 
 class _BoardState extends State<Board> {
-  Map<String, dynamic>? _d;
+  late Map<String, dynamic>? _d = widget.desk.seen['/api/dashboard'];
   String _problem = '';
   Timer? _timer;
 
@@ -34,9 +34,10 @@ class _BoardState extends State<Board> {
   Future<void> _load() async {
     if (!widget.desk.open || widget.desk.isAway) return;
     try {
-      final d = await widget.desk.call('/api/dashboard');
-      await widget.desk.countWaiting();
-      if (mounted) setState(() { _d = d; _problem = ''; });
+      await Future.wait([
+        widget.desk.countWaiting(), // its number shows by itself
+        widget.desk.call('/api/dashboard').then((d) { if (mounted) setState(() { _d = d; _problem = ''; }); }),
+      ]);
     } on ApiError catch (e) {
       if (mounted) setState(() => _problem = say(e));
     }
@@ -54,7 +55,7 @@ class _BoardState extends State<Board> {
       Card(child: Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Text(tr('Needs you', 'Perlukan anda'), style: t.textTheme.titleMedium)),
         if (_problem.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 6, 18, 0), child: Text(_problem, style: TextStyle(color: t.colorScheme.error)))
-        else if (d == null) const Padding(padding: EdgeInsets.all(18), child: LinearProgressIndicator())
+        else if (d == null || (items.isEmpty && desk.hasCustomers && !desk.seen.containsKey('/api/inbox'))) const Padding(padding: EdgeInsets.all(18), child: LinearProgressIndicator())
         else if (items.isEmpty) Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 4), child: Text(tr('All clear. Nothing needs you right now.', 'Semua jelas. Tiada yang perlukan anda sekarang.'))),
         for (final i in items)
           ListTile(

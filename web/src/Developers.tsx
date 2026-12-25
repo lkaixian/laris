@@ -9,6 +9,7 @@ import { Icon } from './icons'
 import type { IconName } from './icons'
 import { S } from './developers/text'
 import { ANSWER, ASK, FIRST, FOUND, JS, LANGUAGES, MESSAGE, PRICE_SERVER, PY, RECEIVER, RECIPES, SEARCH } from './developers/code'
+import { OWN } from './own'
 import type { Language } from './developers/code'
 
 // Public pages for people who connect their own programs: #/developers and #/developers/<page>. Words in developers/text.ts, samples in developers/code.ts.
@@ -198,7 +199,7 @@ const PAGES: Page[] = [
   </>) },
   { id: 'rely', name: S.rest, lead: S.restP, body: () => (<>
     <Part id="same" h={S.meant}><p>{t(S.rest1)}</p><List of={[S.v1, S.v2, S.v3]} /><p><a className="btn min-h-11" href="#/report">{t(S.ask)}</a></p></Part>
-    <Part id="own" h={S.own}><p>{t(S.own1)}</p><p><a className="link" href="#/enterprise">LARIS Enterprise</a></p></Part>
+    {!OWN && <Part id="own" h={S.own}><p>{t(S.own1)}</p><p><a className="link" href="#/enterprise">LARIS Enterprise</a></p></Part>}
     <Part id="weak" h={S.weak}><p>{t(S.weak1)}</p></Part>
   </>) },
 ]

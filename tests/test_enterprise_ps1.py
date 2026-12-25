@@ -127,3 +127,49 @@ def test_alpha_beta_rc_and_final_come_in_that_order(run):
     assert run(f"$l = {line}; 1..5 | ForEach-Object {{ (Get-Rank $l[$_]) -gt (Get-Rank $l[$_ - 1]) }}").stdout.split() == ["True"] * 5
     same = [(ENT / f).read_text(encoding="utf-8").replace("\r", "").partition("function Get-Rank")[2].partition("\n}\n")[0] for f in ("laris.ps1", "windows/open.ps1")]
     assert same[0] and same[0] == same[1]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_the_laris_command_is_put_on_the_path_and_taken_off(run):
+    import winreg
+    key, mine = r"Software\LARIS-test-path-ps", r"%USERPROFILE%\bin;C:\Tools"
+
+    def seen():
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, "Path")
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+            winreg.SetValueEx(k, "Path", 0, winreg.REG_EXPAND_SZ, mine)
+        assert "True" in run(f"$EnvKey = '{key}'; Set-OnPath $true; Set-OnPath $true; Test-OnPath").stdout
+        assert seen() == (rf"{mine};{run.root}\bin", winreg.REG_EXPAND_SZ)
+        assert subprocess.run([str(run.root / "bin" / "laris.cmd"), "version"], capture_output=True, text=True).stdout.strip() == "2.0.0"
+        run(f"$EnvKey = '{key}'; Set-OnPath $false")
+        assert seen()[0] == mine and not (run.root / "bin").exists()
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
+def test_reach_it_from_anywhere(run):
+    run("Set-Setting APP_PUBLIC_URL http://127.0.0.1:5000")
+    fake = ("function Invoke-Apply { \"applied $(Get-Setting 'COMPOSE_PROFILES')\" }; function Test-Url($u) { \"tried $u\" | Out-Host; $true }; function DcQuiet { \"dc $args\" | Out-Host; $true }; "
+            "function Box { if ($args -contains 'take') { 'kedai-ali.laris.test'; 'tunnel-token' } else { 'ok' } }; ")
+    out = run(fake + "$A1 = 'kedai-ali'; Invoke-Anywhere").stdout
+    assert "https://kedai-ali.laris.test" in out and "applied anywhere" in out and "tunnel-token" not in out
+    env = (run.root / ".env").read_text()
+    assert "ANYWHERE='kedai-ali.laris.test'" in env and "TUNNEL_TOKEN='tunnel-token'" in env and "APP_PUBLIC_URL='https://kedai-ali.laris.test'" in env
+    assert "Turn that off first" in run(fake + "$A1 = 'shop.example.com'; try { Invoke-Domain } catch { $_.Exception.Message }").stdout
+    assert "Off." in run(fake + "$A1 = 'off'; Invoke-Anywhere").stdout
+    assert (run.root / ".env").read_text() == "APP_PUBLIC_URL='http://127.0.0.1:5000'\n"
+    assert "taken" in run(fake + "function Box { 'ERROR: That address is taken.' }; $A1 = 'taken'; try { Invoke-Anywhere } catch { $_.Exception.Message }").stdout
+    assert "ANYWHERE" not in (run.root / ".env").read_text()
+
+
+def test_a_home_page_of_your_own(run):
+    shutil.copytree(ENT / "site", run.root / "enterprise" / "site")
+    run("Set-Setting A 1")
+    fake = "function Invoke-Apply { }; function DcOk { $true }; function Box { '<info><name>Kedai</name>'; '</info>' }; "
+    run(fake + "$A1 = 'on'; $A2 = ''; Invoke-Site")
+    env = (run.root / ".env").read_text()
+    assert "SITE_DIR='/site'" in env and "SITE_FOLDER='./site'" in env and "Kedai" in (run.root / "site" / "info.xml").read_text() and (run.root / "site" / "index.html").exists()
+    run(fake + "$A1 = 'php'; $A2 = 'on'; Invoke-Site; $A1 = 'off'; $A2 = ''; Invoke-Site")
+    assert (run.root / ".env").read_text() == "A='1'\nSITE_PHP='php-cgi'\n"

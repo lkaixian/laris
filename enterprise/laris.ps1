@@ -11,7 +11,7 @@ param(
     [string]$CloudUrl = 'https://laris.larmkx.com', [switch]$Offline,
     [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
-    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge
+    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -132,7 +132,7 @@ function Get-Rank([string]$v) {  # 2026.0.0.ALPHA, then .BETA, then .RC, then 20
     [version]"$n.$s"
 }
 function Get-LarisVersion { $f = Join-Path $Root 'VERSION'; if (Test-Path $f) { (Get-Content $f -TotalCount 1).Trim() } else { 'unknown' } }
-function Get-PublicUrl { $d = Get-Setting 'DOMAIN'; if ($d) { "https://$d" } else { $Local } }
+function Get-PublicUrl { $d = Get-Setting 'DOMAIN'; if (-not $d) { $d = Get-Setting 'ANYWHERE' }; if ($d) { "https://$d" } else { $Local } }
 function Get-FreeGB { [math]::Round((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))).AvailableFreeSpace / 1GB, 1) }
 function New-Check([string]$level, [string]$name, [string]$message, [string]$fix = '', [string]$action = '') {
     [pscustomobject]@{ level = $level; name = $name; message = $message; fix = $fix; action = $action }
@@ -197,7 +197,7 @@ function Invoke-Install {
     if (-not $PublicKey -and (Test-Path $shipped)) { $PublicKey = [IO.File]::ReadAllText($shipped) }
     if (-not $PublicKey) { $PublicKey = Ask 'Licence public key (the text we sent with your licence)' }
     $PublicKey = $PublicKey -replace '\s', ''
-    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>.' }
+    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com' }
 
     if (-not $NoTls -and -not $Domain) { $Domain = Ask 'Web address for LARIS, for example laris.yourcompany.com (empty = this computer only, no HTTPS)' }
     if ($NoTls) { $Domain = '' }
@@ -250,9 +250,14 @@ function Invoke-Install {
     Say ''
     Say 'Next:'
     Say "  1. Sign in, open Licence, and activate your licence key (it is bound to $OwnerEmail)."
-    Say "  2. $Tool ai cloud     (AI features through the LARIS cloud, after the key is activated)  or  $Tool ai own <key>"
+    Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $Tool ai own <key>"
     Say "  3. $Tool offsite      (encrypted backups to a bucket you own: strongly recommended)"
     Say "  4. $Tool doctor       (checks everything and says how to fix what is wrong)"
+    if (-not $AddPath -and -not $Yes -and $OnWindows -and -not [Console]::IsInputRedirected -and -not (Test-OnPath)) {
+        Say ''; Say 'Add the laris command to your PATH?'; Say $PathText
+        $script:AddPath = (Read-Host 'Add it? (Y/n)') -match '^([Yy].*)?$'
+    }
+    if ($AddPath) { Set-OnPath $true; Ok 'The laris command is ready: open a new command window and type  laris help' }
     if ($Domain) { Say "  HTTPS needs $Domain to point at this computer and ports 80 and 443 to reach it (router and Windows Firewall)." }
 }
 
@@ -265,7 +270,8 @@ function Invoke-Status {
         $daemon = [bool](DockerText info --format '{{.OSType}}')
         [pscustomobject]@{
             version = Get-LarisVersion; installed = $in; finished = (Test-Path $DoneFile); docker = $daemon; url = $(if ($in) { Get-PublicUrl } else { '' })
-            services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready"))
+            services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready")); path = (Test-OnPath); anywhere = "$(Get-Setting 'ANYWHERE')"
+            site = $(if (Get-Setting 'SITE_DIR') { "$(Join-Path $Root 'site')" } else { '' }); php = "$(Get-Setting 'SITE_PHP')"
             running = ($in -and $daemon -and @(Get-Running).Count -gt 0); update = ''; previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
         } | ConvertTo-Json -Compress
         return
@@ -278,6 +284,15 @@ function Invoke-Status {
 function Test-DockerAutoStart {
     $f = Join-Path $env:APPDATA 'Docker\settings-store.json'
     try { [bool]((Get-Content $f -Raw | ConvertFrom-Json).AutoStart) } catch { $false }
+}
+function Invoke-Overview {
+    Assert-Installed
+    $rows = @()
+    if (Test-Url "$Local/ready") { try { $rows += @((Box app python scripts/overview.py --json) -join '' | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $rows += [pscustomobject]@{ level = 'warn'; name = 'Licence'; text = 'Could not be read. The health check says why.'; go = 'Health' } } }
+    $rows += [pscustomobject]@{ level = 'ok'; name = 'Version'; text = "$(Get-LarisVersion)."; go = '' }
+    $free = [math]::Round((Get-PSDrive -Name (Split-Path -Qualifier $Root).TrimEnd(':')).Free / 1GB)
+    $rows += [pscustomobject]@{ level = $(if ($free -lt 5) { 'warn' } else { 'ok' }); name = 'Disk'; text = "$free GB free on this disk."; go = '' }
+    if ($Json) { ConvertTo-Json -Compress -Depth 4 -InputObject @{ rows = $rows; log = @() } } else { $rows | ForEach-Object { '  {0,-14} {1}' -f $_.name, $_.text } }
 }
 function Invoke-Doctor {
     Assert-Installed
@@ -350,22 +365,78 @@ function Invoke-Config {
 function Invoke-Domain {
     Assert-Installed
     if (-not $A1) { Die 'usage: domain your.address.example   (or: domain none, to serve on this computer only)' }
+    if (Get-Setting 'ANYWHERE') { Die "People reach this server at $(Get-PublicUrl) now. Turn that off first: $Tool anywhere off" }
     Step 'Changing the web address'
     if ($A1 -eq 'none') { Set-Address ''; [void](DcQuiet --profile tls stop caddy) } else { Assert-Domain $A1; Set-Address $A1 }
     Invoke-Apply
     Ok "Now served at $(Get-PublicUrl)."
     if ($A1 -ne 'none') { Say 'HTTPS needs the address to point at this computer and ports 80 and 443 to be open (router and Windows Firewall).' }
 }
+function Invoke-Anywhere {  # an address of ours that leads here through a tunnel this computer opens itself
+    Assert-Installed
+    if (-not $A1) { Die 'usage: anywhere NAME   (people then open https://NAME.<our address>), or: anywhere off' }
+    if ($A1 -eq 'off') {
+        if (Get-Setting 'ANYWHERE') {
+            [void](DcQuiet --profile anywhere rm -sf anywhere)  # first: a tunnel that is in use cannot be removed
+            Remove-Setting 'ANYWHERE'; Remove-Setting 'TUNNEL_TOKEN'; Set-Address ''
+            Invoke-Apply
+        }
+        $got = @(Box app python scripts/anywhere.py back)
+        if ($got[-1] -ne 'ok') { Die "Nobody can come in from outside any more, but the address is still kept for you. To give it back, do this again later. ($("$($got[-1])" -replace '^ERROR: ', ''))" }
+        Ok "Off. LARIS is at $Local again, on this computer only."
+        return
+    }
+    if (Get-Setting 'DOMAIN') { Die "This server has its own address already, $(Get-PublicUrl). To use one of ours instead, first: $Tool domain none" }
+    if ($A1 -notmatch '^[A-Za-z0-9-]+$') { Die 'Use 3 to 40 small letters, digits and dashes for the address.' }
+    $got = @(Box app python scripts/anywhere.py take $A1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    if ($got.Count -lt 2 -or $got[-1] -like 'ERROR: *') { Die ("$(if ($got) { $got[-1] } else { 'nothing came back' })" -replace '^ERROR: ', '') }
+    Assert-Domain $got[-2]; Set-Address ''
+    Set-Setting 'ANYWHERE' $got[-2]; Set-Setting 'TUNNEL_TOKEN' $got[-1]; Set-Setting 'COMPOSE_PROFILES' 'anywhere'; Set-Setting 'APP_PUBLIC_URL' "https://$($got[-2])"
+    Invoke-Apply
+    Step "Trying https://$($got[-2])"
+    foreach ($i in 1..20) {
+        if (Test-Url "https://$($got[-2])/ready") { Ok "People can now open LARIS from anywhere at https://$($got[-2]). It works while this computer is on and online."; return }
+        Start-Sleep 3
+    }
+    Warn "The address is yours: https://$($got[-2]). It does not answer yet; a new address can need a few minutes. If it stays like this: $Tool logs anywhere"
+}
+function Invoke-Site {  # the business's own home page, served at /site/ (src/homepage.py)
+    Assert-Installed
+    $dir = Join-Path $Root 'site'
+    switch ("$A1 $A2".Trim()) {
+        'on' {
+            [void](New-Item -ItemType Directory -Force $dir)
+            if (-not (Get-ChildItem $dir -Force)) {
+                Copy-Item (Join-Path $Root 'enterprise/site/*') $dir
+                $info = @(Box app python scripts/site.py) -join "`n"
+                if ($info -like '*</info>*') { [IO.File]::WriteAllText((Join-Path $dir 'info.xml'), "$info`n", $Utf8) }
+            }
+            if (-not (@('index.html', 'index.htm', 'index.php') | Where-Object { Test-Path (Join-Path $dir $_) })) { Die "There is no index.html or index.php in $dir, so there is no page to show." }
+            Set-Setting 'SITE_FOLDER' './site'; Set-Setting 'SITE_DIR' '/site'; Invoke-Apply
+            Ok "$(Get-PublicUrl) now opens with your own home page. Its files are in $($dir): a change shows as soon as you save it. Everything in that folder can be opened by anyone."
+        }
+        'off' { Remove-Setting 'SITE_DIR'; Remove-Setting 'SITE_FOLDER'; Invoke-Apply; Ok "LARIS opens with its sign-in page again. Your files are still in $dir." }
+        'php on' {
+            Step 'Building LARIS with PHP. This takes a few minutes'
+            Set-Setting 'SITE_PHP' 'php-cgi'
+            if (-not (DcOk build app)) { Remove-Setting 'SITE_PHP'; Die 'LARIS could not be built with PHP, so nothing was changed. Check the internet connection.' }
+            Invoke-Apply; Ok 'Pages that end in .php now run.'
+        }
+        'php off' { Remove-Setting 'SITE_PHP'; Invoke-Apply; Ok 'Pages that end in .php are not shown any more.' }
+        '' { if (Get-Setting 'SITE_DIR') { Say "On: $dir, at $(Get-PublicUrl)/site/, $(if (Get-Setting 'SITE_PHP') { 'with' } else { 'without' }) PHP" } else { Say 'Off: LARIS opens with its sign-in page.' } }
+        default { Die 'usage: site on | site off | site php on | site php off' }
+    }
+}
 function Invoke-Ai {
     Assert-Installed
     if ($A1 -eq 'cloud') {
         $base = Get-Setting 'LARIS_CLOUD_URL'
-        if (-not $base) { Die "AI through the LARIS cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://laris.larmkx.com" }
+        if (-not $base) { Die "AI through LARIS Cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://laris.larmkx.com" }
         $tok = (Box db psql -U laris -d laris -Atc 'select license_token from tenants where license_token is not null order by name limit 1' | Out-String).Trim()
         if (-not $tok) { Die 'Activate your licence key in the app first (Licence page), then do this again.' }
         Set-Setting 'ILMU_BASE_URL' "$base/api/cloud/v1"; Set-Setting 'ILMU_API_KEY' $tok
         Set-Setting 'RUNPOD_VISION_URL' "$base/api/cloud/v1"; Set-Setting 'RUNPOD_API_KEY' $tok
-        Invoke-Apply; Ok "AI messages, voice and photo reading now go through the LARIS cloud, counted against your plan's monthly numbers."
+        Invoke-Apply; Ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers."
     } elseif ($A1 -eq 'own') {
         $key = if ($A2) { $A2 } else { $env:LARIS_VALUE }
         if (-not $key) { Die 'usage: ai own <your ILMU API key>' }
@@ -557,14 +628,47 @@ function Invoke-Security {
     Ok "Updated. LARIS is the same version ($(Get-LarisVersion)); the system layers underneath are current."
     Say 'Windows Update and Docker Desktop updates are yours to apply as usual.'
 }
+$Bin = Join-Path $Root 'bin'  # its own folder on the PATH, with nothing else in it
+$EnvKey = 'Environment'
+$PathText = 'With it you can type laris status (or any other command) in every new command window. Without it you would have to give the whole folder each time. It changes nothing else, only this Windows account sees it, and laris path off takes it away.'
+function Get-UserPath { $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($EnvKey); try { [string]$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames') } finally { $k.Close() } }
+function Test-OnPath { $OnWindows -and @((Get-UserPath) -split ';' | ForEach-Object { $_.Trim().TrimEnd('\') }) -contains $Bin }
+function Set-OnPath([bool]$on) {
+    if ($on) { New-Item -ItemType Directory -Force $Bin | Out-Null; [IO.File]::WriteAllText("$Bin\laris.cmd", "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0..\enterprise\laris.ps1`" %*`r`n") }
+    if ($on -ne (Test-OnPath)) {
+        $new = @((Get-UserPath) -split ';' | Where-Object { $_ -and $_.Trim().TrimEnd('\') -ne $Bin }) + @(if ($on) { $Bin })
+        $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($EnvKey)
+        try { $kind = if ($k.GetValueNames() -contains 'Path') { $k.GetValueKind('Path') } else { 'ExpandString' }; $k.SetValue('Path', ($new -join ';'), $kind) } finally { $k.Close() }
+        [Environment]::SetEnvironmentVariable('LARIS_NOTHING', $null, 'User')  # tells Windows that the environment changed: new windows see it without signing in again
+    }
+    if (-not $on -and (Test-Path $Bin)) { Remove-Item $Bin -Recurse -Force }
+}
+function Invoke-Path {
+    if ($A1 -eq 'on') { Set-OnPath $true; Ok 'Done. Open a new command window and type: laris status' }
+    elseif ($A1 -eq 'off') { Set-OnPath $false; Ok 'The laris command is taken off your PATH. LARIS itself runs on.' }
+    elseif ($A1) { Die 'usage: path on | path off' }
+    else { Say "The laris command is $(if (Test-OnPath) { 'on' } else { 'not on' }) your PATH."; Say $PathText }
+}
+function Invoke-Repair {  # everything that can be made again is made again; the data is in its own volume and folders
+    Assert-Installed
+    Step '1/3 Building LARIS again from scratch'
+    Assert-Host
+    if (-not (DcOk build --no-cache app backup)) { Die 'LARIS could not be built, so nothing was changed. Check the internet connection.' }
+    Step '2/3 New containers, a backup and fresh database indexes'
+    if (-not ((DcOk up -d --force-recreate) -and (Wait-Ready 420))) { Die "LARIS does not answer after the repair. Look at: $Tool logs app" }
+    Ok "Backed up to $(New-Dump)"
+    if (-not (BoxQuiet db psql -U laris -d laris -c 'reindex database laris')) { Die "The database could not be refreshed. Look at: $Tool logs db" }
+    Step '3/3 Checking'
+    Show-Ready 'LARIS is repaired and running.'
+}
 function Invoke-Rollback {
     Assert-Installed
-    if (-not (Test-Path "$Prev/source.tar.gz")) { Die 'There is no previous version to go back to.' }
-    Say "This goes back from $(Get-LarisVersion) to $(Get-Content "$Prev/version")."
-    if (-not (Confirm-Yes 'Go back?')) { Die 'Cancelled, nothing changed.' }
+    if (-not (Test-Path "$Prev/source.tar.gz")) { Die 'There is no previous version to roll back to.' }
+    Say "This rolls LARIS back from $(Get-LarisVersion) to $(Get-Content "$Prev/version")."
+    if (-not (Confirm-Yes 'Roll back?')) { Die 'Cancelled, nothing changed.' }
     $dump = [IO.File]::ReadAllText("$Prev/dump")
     if ($WithData -and -not (Test-Path $dump)) { Die "The backup taken before the update ($dump) is missing, so nothing was changed." }
-    Step 'Going back one version'
+    Step 'Rolling back to the previous version'
     Restore-Previous
     if ($WithData) { Say 'Putting the data back as it was before the update'; Restore-Dump $dump }
     else { Say "The data was kept as it is now. If the older version cannot read it: $Tool rollback -WithData" }
@@ -590,10 +694,12 @@ function Invoke-Uninstall {
         if (-not (Save-Database "$final/laris.sql.gz")) { Die 'The last backup failed, so nothing was removed.' }
         Copy-Item $EnvFile "$final/env"
         if (Test-Path (Join-Path $Root 'backup-config')) { Copy-Item (Join-Path $Root 'backup-config') $final -Recurse }
+        if (Test-Path (Join-Path $Root 'site')) { Copy-Item (Join-Path $Root 'site') $final -Recurse }
         Ok "Last backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
     }
     Step 'Removing LARIS'
     $gone = if ($KeepData) { DcOk --profile tls down --remove-orphans } else { DcOk --profile tls down --remove-orphans -v }
+    if (-not $KeepData -and $OnWindows) { Set-OnPath $false }
     if (-not $gone) { Die 'Docker could not remove everything: the lines above say why.' }
     [void](DockerQuiet image rm laris-app:current laris-app:previous laris-backup:local)
     if ($KeepData) { Ok "LARIS is removed and your data is kept. To use it again: $Tool start"; return }
@@ -606,13 +712,37 @@ function Invoke-Uninstall {
 function Show-Help {
     Say "LARIS Enterprise $(Get-LarisVersion) for Windows   powershell -ExecutionPolicy Bypass -File enterprise\laris.ps1 <command>"
     Say ''
-    Say ' Install    install [-Domain D | -NoTls] [-PublicKey K | -PublicKeyFile F] [-Offline | -CloudUrl U] [-Business N -OwnerName N -OwnerUser U -OwnerEmail E] [-Yes]'
-    Say ' Check      check | status | doctor [-Bundle] | logs [service|all] [-NoFollow]'
-    Say ' Run        start | stop | restart'
-    Say ' Change     config list|get|set|unset | domain <name|none> | ai cloud|own <key> | offsite | reset-owner [-List]'
-    Say ' Update     update <laris-X.Y.Z.tar.gz> | security | rollback [-WithData]'
-    Say ' Data       backup | restore <dump.sql.gz> | restore -List'
-    Say ' Remove     uninstall [-KeepData] [-Purge]'
+    Say ' Set up'
+    Say '   check         look whether this computer is good enough for LARIS; changes nothing'
+    Say '   install       set LARIS up: [-Domain D] [-PublicKey K | -PublicKeyFile F] [-Offline] [-Business N -OwnerName N -OwnerUser U -OwnerEmail E] [-AddPath] [-Yes]'
+    Say '   path on|off   make laris a command in every command window'
+    Say ' Look'
+    Say '   status        say whether LARIS is running, which version and at which address'
+    Say '   overview      say everything about this server on one page: licence, version, disk, backups'
+    Say '   doctor        check everything, name what is wrong and how to fix it; -Bundle makes two files for support'
+    Say '   logs [part]   follow the log of app, db, backup, caddy, anywhere or all; -NoFollow shows the last lines only'
+    Say ' Run'
+    Say '   start         start LARIS'
+    Say '   stop          stop LARIS until you start it again; your data stays'
+    Say '   restart       stop and start again'
+    Say ' Change'
+    Say '   config        show or change a setting: list, get NAME, set NAME value, unset NAME'
+    Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
+    Say '   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it'
+    Say '   site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP'
+    Say '   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)'
+    Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
+    Say ' Data'
+    Say '   backup        save a copy of the database now, on top of the daily one'
+    Say '   restore FILE  replace all data with a backup (the data of now is saved first); -List shows them'
+    Say '   offsite       send an encrypted copy of every backup to storage you own'
+    Say ' Versions'
+    Say '   update FILE   install a signed laris-<version>.tar.gz; backs up first, undoes itself if it does not start'
+    Say '   security      refresh the system parts under LARIS; do it about once a month'
+    Say '   rollback      roll back to the version from before the last update; -WithData puts the data back too'
+    Say ' Mend or remove'
+    Say '   repair        build LARIS again and make its containers new; your data stays'
+    Say '   uninstall     remove LARIS and its database, after a last backup; -KeepData keeps the data, -Purge deletes the folder too'
     Say ''
     Say ' The same things with a window: enterprise\LARIS-Enterprise.cmd'
 }
@@ -629,12 +759,15 @@ try {
         'check' { $c = @(Get-HostChecks); if ($Json) { ConvertTo-Json -Compress -InputObject $c } else { $c | ForEach-Object { "[$($_.level)] $($_.name): $($_.message) $($_.fix)" } } }
         'status' { Invoke-Status }
         'doctor' { Invoke-Doctor }
+        'overview' { Invoke-Overview }
         'logs' { Invoke-Logs }
         'start' { Start-Laris }
         'stop' { Stop-Laris }
         'restart' { Restart-Laris }
         'config' { Invoke-Config }
         'domain' { Invoke-Domain }
+        'anywhere' { Invoke-Anywhere }
+        'site' { Invoke-Site }
         'ai' { Invoke-Ai }
         'offsite' { Invoke-Offsite }
         'reset-owner' { Reset-Owner }
@@ -643,6 +776,8 @@ try {
         'update' { Invoke-Update }
         'security' { Invoke-Security }
         'rollback' { Invoke-Rollback }
+        'repair' { Invoke-Repair }
+        'path' { Invoke-Path }
         'uninstall' { Invoke-Uninstall }
         'version' { Get-LarisVersion }
         'help' { Show-Help }

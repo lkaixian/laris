@@ -10,7 +10,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, pipeline, snapshots
+from .. import auth, db, pipeline, snapshots
 from ..errors import ApiError
 from ..invite_mail import partner_invite_mail
 from .chat_check import DISTRICTS
@@ -111,7 +111,7 @@ def leave(ctx: Ctx = Depends(write_ctx)):
 def _admin(ctx: Ctx):
     import os
     issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
-    if not (ctx.owner and issuer and _owner_email(ctx) == issuer):
+    if not (not db.STORE.get() and ctx.owner and issuer and _owner_email(ctx) == issuer):
         raise ApiError(404, "not_found", "Not found.")  # the page does not advertise itself
 
 

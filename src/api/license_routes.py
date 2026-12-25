@@ -4,13 +4,14 @@ import os
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import Annotated
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
-from .. import features, clock, cloud, license as lic, mailer
+from .. import db, features, clock, cloud, license as lic, mailer
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 
@@ -67,7 +68,9 @@ def _activate(ctx: Ctx, key: str):
     lic.refresh(ctx.conn)
     if not lic.configured():
         raise ApiError(409, "licensing_off", "This installation does not enforce licences.")
-    p, _ = lic.inspect(key)
+    p, why = lic.inspect(key)
+    if why == "fields":  # signed by us, with something this version has never heard of (a custom licence on an older Enterprise copy)
+        raise ApiError(422, "update_needed", "This licence key is genuine, but it was made for a newer version of LARIS than this server runs. Update LARIS on this server, then enter the key again.")
     if not p:
         _bad()  # signature / format: nothing about which check failed
     mine = _owner_email(ctx)
@@ -159,7 +162,7 @@ def accept_offer(ctx: Ctx = Depends(write_ctx)):
 def _admin(ctx: Ctx):
     """Platform admin = a signed-in owner whose verified email is LICENSE_ISSUER_EMAIL. Anyone else gets 404 so the page does not advertise itself."""
     issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
-    if not (ctx.owner and issuer and _owner_email(ctx) == issuer):
+    if not (not db.STORE.get() and ctx.owner and issuer and _owner_email(ctx) == issuer):
         raise ApiError(404, "not_found", "Not found.")
     lic.refresh(ctx.conn)
 
@@ -174,25 +177,43 @@ def _all_tenants(ctx: Ctx):
         ctx.conn.execute("select set_config('laris.tenant', %s, true)", (str(ctx.tenant_id),))
 
 
+def _customs(ctx: Ctx) -> dict:
+    """The badges of the custom licences in use or waiting on this website, as signed: {"custom:<name>": {color, name}}."""
+    with _all_tenants(ctx):
+        held = ctx.conn.execute("""select license_token k from tenants where license_plan = 'custom' and license_token is not null
+                                   union select issued_token from license_requests q where plan = 'custom' and status = 'issued' and issued_token is not null
+                                     and not exists (select 1 from license_revocations v where v.license_id = q.issued_license_id)""").fetchall()
+    own = [p["custom"] for t in held if (p := lic.inspect(t["k"])[0]) and p.get("custom") and not lic.own_server(p)]
+    return {lic.look_key("custom", c): {"color": c["color"], "name": c["name"]} for c in sorted(own, key=lambda c: c["name"].lower())}
+
+
 @r.get("/license/admin/config")
 def admin_config(ctx: Ctx = Depends(read_ctx)):
     _admin(ctx)
+    looks = {k: {"color": c, "name": lic.PLANS[k]["name"]} for k, c in lic.BADGE.items()} | _customs(ctx)
     return reply(ctx, {"public_key": lic.raw_key() or None, "source": lic.source(), "enforced": lic.configured(), "features": list(features.FEATURES),
-                       "badges": {k: {"color": c, "name": lic.PLANS[k]["name"], **lic.badges().get(k, {})} for k, c in lic.BADGE.items()}})
+                       "badges": {k: {**v, **lic.badges().get(k, {})} for k, v in looks.items()}})
+
+
+def _color(c: str) -> str:
+    if not lic.color_ok(c):
+        raise ValueError("not a badge colour")
+    return c
 
 
 class Look(BaseModel, extra="forbid"):
-    color: str = Field(pattern="^(" + "|".join(lic.COLORS) + ")$")
-    name: str = Field("", max_length=20)
+    color: Annotated[str, AfterValidator(_color)] = Field(max_length=20)
+    name: str = Field("", max_length=40)
 
 
 @r.put("/license/admin/badges")
 def admin_badges(body: dict[str, Look], ctx: Ctx = Depends(write_ctx)):
-    """The badge of each plan beside the account name, for everyone on this server. An empty name is the plan's own."""
+    """The badge of each plan and each custom licence beside the account name, for everyone on this server. An empty name is its own."""
     _admin(ctx)
-    if set(body) - set(lic.BADGE):
+    own = {k: lic.PLANS[k]["name"] for k in lic.BADGE} | {k: v["name"] for k, v in _customs(ctx).items()}
+    if set(body) - set(own):
         raise ApiError(422, "unknown_plan", "No such plan.")
-    looks = {k: {"color": v.color, **({"name": v.name.strip()} if v.name.strip() not in ("", lic.PLANS[k]["name"]) else {})} for k, v in body.items()}
+    looks = {k: {"color": v.color, **({"name": v.name.strip()} if v.name.strip() not in ("", own[k]) else {})} for k, v in body.items()}
     lic.set_badges(ctx.conn, looks, ctx.user_id)
     audit(ctx, "license_config", ctx.tenant_id, "plan badges changed", None, looks)
     return reply(ctx, {"ok": True})
@@ -266,8 +287,10 @@ def admin_issue(body: Issue, request: Request, ctx: Ctx = Depends(write_ctx)):
     with _all_tenants(ctx):
         ctx.conn.execute("update license_requests set status = 'issued', issued_token = %s, issued_at = now(), issued_license_id = %s where id = %s",
                          (token, p["lid"], rid))
+    if (c := p.get("custom")) and (k := lic.look_key("custom", c)) in lic.badges():
+        lic.set_badges(ctx.conn, {**lic.badges(), k: {**lic.badges()[k], "color": c["color"]}}, ctx.user_id)  # the colour just chosen wins over the saved one
     audit(ctx, "license_requests", rid, f"license issued: {p['plan']} x{p['seats']}", None, {"license_id": p["lid"], "email": p["email"]})  # never the token
-    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), p["seats"], token, lic.own_server(p)), category="license"))  # best effort: mail() never raises
+    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), p["seats"], token, lic.own_server(p), "custom" in p), category="license"))  # best effort: mail() never raises
     return reply(ctx, {"ok": True, "emailed": emailed})
 
 
@@ -304,10 +327,11 @@ def admin_licences(ctx: Ctx = Depends(read_ctx)):
     for t in rows:
         p = lic.inspect(t["license_token"])[0] if t["license_token"] else None
         left = (p["expires_at"] - now) / 86400 if p else 0
+        c = p.get("custom") if p else None
         state = ("revoked" if t["revoked"] else "none" if not t["license_token"] else "invalid" if not p else "expired" if left <= 0
                  else "expiring" if left <= lic.EXPIRING_DAYS else "active")
         out.append({"id": t["id"], "org": t["org"], "email": t["email"], "seats_used": t["seats_used"], "status": state,
-                    "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic.ends(p) if p else None, "custom": p.get("custom") if p else None,
+                    "plan": p["plan"] if p else None, "seats": p["seats"] if p else None, "expires_at": lic.ends(p) if p else None, "custom": c and {**c, "color": lic.badges().get(lic.look_key("custom", c), c)["color"]},
                     "sent_plan": t["sent"] and {"name": lic.plan_name(k["plan"], k.get("custom")), "own_server": lic.own_server(k)} if (k := lic.inspect(t["sent"])[0]) else None, "revoke_reason": t["reason"]})  # sent: signed and not used here, as an Enterprise key never is
     return reply(ctx, out)
 

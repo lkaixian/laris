@@ -2,16 +2,19 @@
   GET  /api/cloud/license              is this key still good (or withdrawn)?
   POST /api/cloud/v1/chat/completions  AI, forwarded to our providers with our keys, counted against the plan's monthly numbers
   POST /api/cloud/v1/audio/transcriptions, GET /api/cloud/v1/models
+  GET, PUT, DELETE /api/cloud/address  an address of ours that leads to that own server from anywhere (src/tunnels.py)
 The self-hosted copy needs no special code for AI: it sets ILMU_BASE_URL / RUNPOD_VISION_URL to .../api/cloud/v1 and uses the licence key as the API key.
 Text it sends is already masked by its own src/ilmu.py. Nothing sent here is stored or logged; only a count."""
+import json
 import os
 import time
 
 import httpx
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Request, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
-from .. import db, ilmu, license as lic
+from .. import db, ilmu, license as lic, stores, tunnels
 from ..errors import ApiError
 from .deps import throttle
 
@@ -62,10 +65,46 @@ def _forward(url: str, key: str, **kw) -> Response:
 
 
 @r.get("/license")
-def license_check(request: Request):
+def license_check(request: Request, bg: BackgroundTasks):
     p, withdrawn = _licence(request)
     throttle(f"cloudlic:{p['lid']}", 30, 3600, "Too many checks.")
+    if withdrawn and tunnels.on() and tunnels.mine(p["lid"]):
+        bg.add_task(tunnels.take_back, p["lid"])
     return {"revoked": withdrawn, "expires_at": p["expires_at"]}
+
+
+def _own_server(request: Request) -> dict:
+    p, withdrawn = _licence(request)
+    if not tunnels.on():
+        raise ApiError(409, "addresses_off", "LARIS does not hand out addresses yet.")
+    if withdrawn or p["expires_at"] <= time.time():
+        raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
+    if not lic.own_server(p):
+        raise ApiError(403, "not_own_server", "This licence is not for an own server.")
+    throttle(f"cloudaddr:{p['lid']}", 10, 3600, "Too many tries. Wait an hour and try again.")
+    return p
+
+
+class Address(BaseModel, extra="forbid"):
+    name: str = Field(min_length=3, max_length=40)
+
+
+@r.get("/address")
+def address(request: Request):
+    row = tunnels.mine(_own_server(request)["lid"])
+    return {"address": f"{row['slug']}.{stores.domain()}" if row else None}
+
+
+@r.put("/address")
+def address_take(body: Address, request: Request):
+    p = _own_server(request)
+    return Response(json.dumps(tunnels.give(p["lid"], body.name.strip().lower(), p["org"])), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+@r.delete("/address")
+def address_back(request: Request):
+    p, _ = _licence(request)  # giving it back works with an expired licence too
+    return {"ok": tunnels.on() and tunnels.take_back(p["lid"])}
 
 
 @r.get("/v1/models")

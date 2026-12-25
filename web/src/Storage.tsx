@@ -1,6 +1,8 @@
 import { useFetch, Async, PageHeader } from './ui'
 import { Icon } from './icons'
 import { locale, t, useLang } from './i18n'
+import { OWN } from './own'
+import { OwnDatabase } from './Door'
 import type { Text } from './i18n'
 
 // #/storage (owner only): is the database well, how much this business uses and what the plan includes (src/api/storage.py). Nothing stops working when it is full.
@@ -26,6 +28,7 @@ const S = {
   backup: { en: 'Backups', ms: 'Sandaran', zh: '备份', ta: 'காப்புப்பிரதிகள்' },
   noBackup: { en: 'This server does not report its backups here.', ms: 'Pelayan ini tidak melaporkan sandarannya di sini.', zh: '此服务器未在这里报告备份情况。', ta: 'இந்தச் சர்வர் காப்புப்பிரதிகளை இங்கே தெரிவிக்கவில்லை.' },
   who: { en: 'Who can open your data', ms: 'Siapa boleh membuka data anda', zh: '谁可以打开您的数据', ta: 'உங்கள் தரவை யார் திறக்க முடியும்' },
+  whoOwn: { en: 'This is your own server: your records are on it and the LARIS team cannot reach them. Whoever can sign in to that computer could open the database, so keep its accounts to people you trust.', ms: 'Ini pelayan anda sendiri: rekod anda ada di situ dan pasukan LARIS tidak dapat mencapainya. Sesiapa yang boleh log masuk ke komputer itu boleh membuka pangkalan data, jadi hadkan akaunnya kepada orang yang anda percayai.', zh: '这是您自己的服务器：记录保存在这里，LARIS 团队无法接触。能登录这台电脑的人都可能打开数据库，所以请只把账户给您信任的人。', ta: 'இது உங்கள் சொந்த சேவையகம்: உங்கள் பதிவுகள் இதில் உள்ளன, LARIS குழுவால் அவற்றை அணுக முடியாது. அந்தக் கணினியில் உள்நுழையக்கூடிய எவரும் தரவுத்தளத்தைத் திறக்க முடியும், எனவே நம்பகமானவர்களுக்கு மட்டும் கணக்கு கொடுங்கள்.' },
   who1: { en: 'Other businesses cannot. The database itself refuses to show one business the rows of another.', ms: 'Perniagaan lain tidak boleh. Pangkalan data sendiri menolak untuk menunjukkan rekod satu perniagaan kepada yang lain.', zh: '其他企业不能。数据库本身会拒绝向一家企业显示另一家的记录。', ta: 'பிற வணிகங்களால் முடியாது. ஒரு வணிகத்தின் பதிவுகளை மற்றொன்றுக்குக் காட்டத் தரவுத்தளமே மறுக்கும்.' },
   who2: { en: 'The LARIS team has no permission to read your content. The software reads it to make quotes, replies and documents. A person may open it only if you ask in writing or the law requires it.', ms: 'Pasukan LARIS tiada kebenaran untuk membaca kandungan anda. Perisian membacanya untuk membuat sebut harga, balasan dan dokumen. Seseorang hanya boleh membukanya jika anda meminta secara bertulis atau undang-undang menghendakinya.', zh: 'LARIS 团队无权阅读您的内容。软件会读取它来制作报价、回复和文件。只有在您书面要求或法律规定时，工作人员才可以打开。', ta: 'உங்கள் உள்ளடக்கத்தைப் படிக்க LARIS குழுவுக்கு அனுமதி இல்லை. விலைப்பட்டியல், பதில்கள், ஆவணங்கள் உருவாக்க மென்பொருள் அதைப் படிக்கிறது. நீங்கள் எழுத்து மூலம் கேட்டால் அல்லது சட்டம் கோரினால் மட்டுமே ஒருவர் அதைத் திறக்கலாம்.' },
   who3: { en: 'This is a rule, not a lock: whoever holds the server could still open the database. To rule that out, run LARIS Enterprise on your own computer.', ms: 'Ini peraturan, bukan kunci: sesiapa yang memegang pelayan masih boleh membuka pangkalan data. Untuk mengelakkannya, jalankan LARIS Enterprise pada komputer anda sendiri.', zh: '这是规定，不是技术上的锁：掌握服务器的人仍然可以打开数据库。要彻底避免，请在自己的电脑上运行 LARIS Enterprise。', ta: 'இது ஒரு விதி, பூட்டு அல்ல: சர்வரை வைத்திருப்பவர் தரவுத்தளத்தைத் திறக்க இன்னும் முடியும். அதைத் தவிர்க்க, உங்கள் சொந்தக் கணினியில் LARIS Enterprise ஐ இயக்கவும்.' },
@@ -63,12 +66,13 @@ export function StorageView() {
             <Bar d={d} />
             {d.limit === null ? <p className="text-muted">{t(S.none)}</p> : <>
               {d.used > d.limit ? <p role="alert" className="text-warn">{t(S.over)}</p> : <p>{t(S.left).replace('{0}', size(d.limit - d.used))}</p>}
-              <p><a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(S.plans)}</a></p></>}
+              {!OWN && <p><a className="link inline-flex min-h-11 items-center" href="#/pricing">{t(S.plans)}</a></p>}</>}
             <h3 className="font-semibold">{t(S.what)}</h3>
             <dl>{PARTS.map(k => <div key={k} className="flex justify-between gap-6 border-t border-hairline py-2.5"><dt className="flex gap-2.5"><i aria-hidden className={`sto-dot sto-${k}`} />{t(S[k])}</dt><dd className="shrink-0 font-semibold tabular-nums">{size(d.parts[k])}</dd></div>)}</dl>
             <p className="text-sm text-muted">{t(S.at).replace('{0}', new Date(d.measured_at * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}</p>
           </section>
           <div className="grid gap-5">
+            <OwnDatabase />
             <section className="card grid gap-3" aria-labelledby="sto-db">
               <h2 id="sto-db" className="text-md font-semibold">{t(S.health)}</h2>
               <p className="flex gap-2.5"><Icon name="check" className="mt-0.5 size-5 shrink-0" /><span>{t(S.ok).replace('{0}', String(d.answer_ms))} {t(S.rows).replace('{0}', d.rows.toLocaleString(locale()))}</span></p>
@@ -77,7 +81,7 @@ export function StorageView() {
             </section>
             <section className="card grid gap-3" aria-labelledby="sto-who">
               <h2 id="sto-who" className="text-md font-semibold">{t(S.who)}</h2>
-              <p>{t(S.who1)}</p><p>{t(S.who2)}</p><p>{t(S.who3)} <a className="link" href="#/enterprise">{t(S.ent)}</a></p>
+              {OWN ? <p>{t(S.whoOwn)}</p> : <><p>{t(S.who1)}</p><p>{t(S.who2)}</p><p>{t(S.who3)} <a className="link" href="#/enterprise">{t(S.ent)}</a></p></>}
             </section>
           </div>
         </div>}

@@ -86,7 +86,7 @@ rank() {  # 2026.0.0.ALPHA is 2026.0.0.0, then .BETA, then .RC, then 2026.0.0 it
 }
 newer() { printf '%s %s\n%s %s\n' "$(rank "$1")" "$1" "$(rank "$2")" "$2" | sort -V | tail -1 | cut -d' ' -f2; }  # the higher of two versions
 version() { [ -f "$ROOT/VERSION" ] && cat "$ROOT/VERSION" || echo unknown; }
-public_url() { local d; d="$(env_get DOMAIN)"; if [ -n "$d" ]; then echo "https://$d"; else echo "http://127.0.0.1:5000"; fi; }
+public_url() { local d; d="$(env_get DOMAIN)"; [ -n "$d" ] || d="$(env_get ANYWHERE)"; if [ -n "$d" ]; then echo "https://$d"; else echo "http://127.0.0.1:5000"; fi; }
 
 # ---------------------------------------------------------------- install
 cmd_install() {
@@ -112,7 +112,7 @@ cmd_install() {
 
   [ -n "$pubkey" ] || { [ -f "$ROOT/enterprise/license_public.key" ] && pubkey="$(tr -d ' \r\n' < "$ROOT/enterprise/license_public.key")"; } || true
   [ -n "$pubkey" ] || pubkey="$(ask "Licence public key (the text we sent with your licence)" "")"
-  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>."
+  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
   [[ "$pubkey" =~ ^[A-Za-z0-9+/=]{40,48}$ ]] || die "That does not look like a licence public key (it is 44 letters and digits ending in =)."
 
   if [ "$tls" = 1 ] && [ -z "$domain" ]; then
@@ -164,10 +164,14 @@ cmd_install() {
   say ""
   say "Next:"
   say "  1. Sign in, open Licence, and activate your licence key (it is bound to $owner_email)."
-  say "  2. ./enterprise/laris.sh ai cloud     (AI features through the LARIS cloud, after the key is activated)  or  ./enterprise/laris.sh ai own <key>"
+  say "  2. ./enterprise/laris.sh ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  ./enterprise/laris.sh ai own <key>"
   say "  3. ./enterprise/laris.sh offsite      (encrypted backups to a bucket you own: strongly recommended)"
   say "  4. ./enterprise/laris.sh doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
+  if [ ! -e "$(path_file)" ]; then
+    say ""; say "Add the laris command to your terminal? $PATH_TEXT"
+    if confirm "Add it?"; then cmd_path on; fi
+  fi
 }
 
 # ---------------------------------------------------------------- everyday
@@ -175,7 +179,7 @@ cmd_status() {
   need_installed
   say "${B}LARIS Enterprise $(version)${N}  at  $(public_url)"
   dc ps --format 'table {{.Service}}\t{{.Status}}' || true
-  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; else warn "The app does not answer on /ready: ./enterprise/laris.sh doctor"; fi
+  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; else warn "The app does not answer on /ready: ./enterprise/laris.sh doctor"; fi
 }
 
 cmd_doctor() {
@@ -193,6 +197,10 @@ cmd_doctor() {
   local d; d="$(env_get DOMAIN)"
   if [ -n "$d" ]; then
     if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] https://$d answers with a valid certificate"; else warn "[WARN] https://$d did not answer from this machine. Check that the address points here, ports 80 and 443 are open, and: ./enterprise/laris.sh logs caddy"; fi
+  fi
+  d="$(env_get ANYWHERE)"
+  if [ -n "$d" ]; then
+    if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] from anywhere: https://$d answers"; else warn "[WARN] from anywhere: https://$d did not answer. Is this machine online? Then: ./enterprise/laris.sh logs anywhere"; fi
   fi
   local age; age="$(docker image inspect laris-app:current --format '{{.Created}}' 2>/dev/null | cut -c1-10 || true)"
   if [ -n "$age" ]; then
@@ -235,6 +243,7 @@ cmd_config() {
 cmd_domain() {
   need_installed
   [ -n "${1:-}" ] || die "usage: domain your.address.example   (or: domain --none to serve on this machine only)"
+  [ -z "$(env_get ANYWHERE)" ] || die "People reach this server at $(public_url) now. Turn that off first: ./enterprise/laris.sh anywhere off"
   if [ "$1" = "--none" ]; then
     env_unset DOMAIN; env_unset COMPOSE_PROFILES; env_set APP_PUBLIC_URL "http://127.0.0.1:5000"
     dc --profile tls stop caddy >/dev/null 2>&1 || true
@@ -246,17 +255,71 @@ cmd_domain() {
   ok "Now served at $(public_url). For HTTPS the address must point at this machine and ports 80 and 443 must be open."
 }
 
+cmd_anywhere() {  # an address of ours that leads here through a tunnel this server opens itself
+  need_installed
+  local out
+  case "${1:-}" in
+    "") die "usage: anywhere NAME   (people then open https://NAME.<our address>), or: anywhere off" ;;
+    off)
+      if [ -n "$(env_get ANYWHERE)" ]; then
+        dc --profile anywhere rm -sf anywhere >/dev/null 2>&1 || true  # first: a tunnel that is in use cannot be removed
+        env_unset ANYWHERE; env_unset TUNNEL_TOKEN; env_unset COMPOSE_PROFILES; env_set APP_PUBLIC_URL "http://127.0.0.1:5000"
+        apply
+      fi
+      out="$(dc exec -T app python scripts/anywhere.py back)" || die "Nobody can come in from outside any more, but the address is still kept for you. To give it back, do this again later. (${out#ERROR: })"
+      ok "Off. LARIS is at http://127.0.0.1:5000 again, on this machine only." ;;
+    *)
+      [ -z "$(env_get DOMAIN)" ] || die "This server has its own address already, $(public_url). To use one of ours instead, first: ./enterprise/laris.sh domain --none"
+      out="$(dc exec -T app python scripts/anywhere.py take "$1" | tr -d '\r')" || true
+      local host token; host="$(printf '%s\n' "$out" | tail -2 | head -1)"; token="$(printf '%s\n' "$out" | tail -1)"
+      [[ "$out" != *ERROR:* && "$host" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])$ && -n "$token" ]] || die "${out#*ERROR: }"
+      env_set ANYWHERE "$host"; env_set TUNNEL_TOKEN "$token"; env_set COMPOSE_PROFILES anywhere; env_set APP_PUBLIC_URL "https://$host"
+      apply
+      local i
+      for i in $(seq 20); do
+        if curl -fsS -o /dev/null --max-time 5 "https://$host/ready" 2>/dev/null; then ok "People can now open LARIS from anywhere at https://$host. It works while this server is on and online."; return; fi
+        sleep 3
+      done
+      warn "The address is yours: https://$host. It does not answer yet; a new address can need a few minutes. If it stays like this: ./enterprise/laris.sh logs anywhere" ;;
+  esac
+}
+
+cmd_site() {  # the business's own home page, served at /site/ (src/homepage.py)
+  need_installed
+  case "${1:-} ${2:-}" in
+    "on ")
+      mkdir -p site
+      if [ -z "$(ls -A site)" ]; then
+        cp enterprise/site/* site/
+        dc exec -T app python scripts/site.py > site/info.xml.new && mv site/info.xml.new site/info.xml || rm -f site/info.xml.new
+      fi
+      [ -f site/index.html ] || [ -f site/index.htm ] || [ -f site/index.php ] || die "There is no index.html or index.php in $ROOT/site, so there is no page to show."
+      chmod -R a+rX site
+      env_set SITE_FOLDER ./site; env_set SITE_DIR /site; apply
+      ok "$(public_url) now opens with your own home page. Its files are in $ROOT/site: a change shows as soon as you save it. Everything in that folder can be opened by anyone." ;;
+    "off ") env_unset SITE_DIR; env_unset SITE_FOLDER; apply; ok "LARIS opens with its sign-in page again. Your files are still in $ROOT/site." ;;
+    "php on")
+      say "Building LARIS with PHP. This takes a few minutes."
+      env_set SITE_PHP php-cgi
+      dc build app 2>&1 | tail -n 3 || { env_unset SITE_PHP; die "LARIS could not be built with PHP, so nothing was changed. Check the internet connection."; }
+      apply; ok "Pages that end in .php now run." ;;
+    "php off") env_unset SITE_PHP; apply; ok "Pages that end in .php are not shown any more." ;;
+    " ") if [ -n "$(env_get SITE_DIR)" ]; then say "On: $ROOT/site, at $(public_url)/site/, $([ -n "$(env_get SITE_PHP)" ] && echo with || echo without) PHP"; else say "Off: LARIS opens with its sign-in page."; fi ;;
+    *) die "usage: site on | site off | site php on | site php off" ;;
+  esac
+}
+
 cmd_ai() {
   need_installed
   case "${1:-}" in
     cloud)
       local base tok; base="$(env_get LARIS_CLOUD_URL)"
-      [ -n "$base" ] || die "AI through the LARIS cloud needs the licence service: ./enterprise/laris.sh config set LARIS_CLOUD_URL https://laris.larmkx.com"
+      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: ./enterprise/laris.sh config set LARIS_CLOUD_URL https://laris.larmkx.com"
       tok="$(dc exec -T db psql -U laris -d laris -Atc "select license_token from tenants where license_token is not null order by name limit 1" | tr -d '\r\n')"
       [ -n "$tok" ] || die "Activate your licence key in the app first (Licence page), then run this again."
       env_set ILMU_BASE_URL "$base/api/cloud/v1"; env_set ILMU_API_KEY "$tok"
       env_set RUNPOD_VISION_URL "$base/api/cloud/v1"; env_set RUNPOD_API_KEY "$tok"
-      dc up -d >/dev/null; ok "AI messages, voice and photo reading now go through the LARIS cloud, counted against your plan's monthly numbers." ;;
+      dc up -d >/dev/null; ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers." ;;
     own)
       [ -n "${2:-}" ] || die "usage: ai own <your ILMU API key>"
       env_unset ILMU_BASE_URL; env_unset RUNPOD_VISION_URL; env_unset RUNPOD_API_KEY; env_set ILMU_API_KEY "$2"
@@ -380,12 +443,38 @@ cmd_security() {
   fi
 }
 
+# ---------------------------------------------------------------- the word `laris` in every terminal
+PATH_TEXT="With it you can type laris status (or any other command) in every new terminal. Without it you would have to give the whole folder each time. It changes nothing else, only your account sees it, and laris path off takes it away."
+path_file() { if [ "$(id -u)" = 0 ]; then echo /usr/local/bin/laris; else echo "$HOME/.local/bin/laris"; fi; }
+cmd_path() {
+  local f; f="$(path_file)"
+  if [ -e "$f" ] && ! grep -qs 'LARIS Enterprise' "$f"; then die "$f is another program, so it was left alone."; fi
+  case "${1:-}" in
+    on) mkdir -p "$(dirname "$f")"; printf '#!/bin/sh\n# LARIS Enterprise\nexec %q "$@"\n' "$ROOT/enterprise/laris.sh" > "$f"; chmod 755 "$f"
+      case ":$PATH:" in *":$(dirname "$f"):"*) ok "Done. Type: laris status" ;; *) ok "Done: $f"; say "Your PATH does not have that folder yet. Sign in again, or add this line to ~/.profile:  export PATH=\"\$HOME/.local/bin:\$PATH\"" ;; esac ;;
+    off) rm -f "$f"; ok "The laris command is gone. LARIS itself runs on." ;;
+    "") if [ -e "$f" ]; then say "The laris command is on: $f"; else say "The laris command is off."; fi; say "$PATH_TEXT" ;;
+    *) die "usage: path on | path off" ;;
+  esac
+}
+
+cmd_repair() {  # everything that can be made again is made again; the data is in its own volume and folders
+  need_installed
+  preflight
+  say "Repair: LARIS is built again from scratch and its containers are made new. Your data and settings are kept."
+  dc build --no-cache app backup 2>&1 | tail -n 3 || die "LARIS could not be built, so nothing was changed. Check the internet connection."
+  { dc up -d --force-recreate && wait_ready 420; } || die "LARIS does not answer after the repair: ./enterprise/laris.sh logs app"
+  local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"
+  dc exec -T db psql -q -U laris -d laris -c 'reindex database laris' || die "The database could not be refreshed: ./enterprise/laris.sh logs db"
+  ok "LARIS is repaired and running."
+}
+
 cmd_rollback() {
   need_installed
-  [ -f "$PREV/source.tar.gz" ] || die "There is no previous version to go back to."
+  [ -f "$PREV/source.tar.gz" ] || die "There is no previous version to roll back to."
   local with_data=0; [ "${1:-}" = "--with-data" ] && with_data=1
-  say "This goes back from $(version) to $(cat "$PREV/version")."
-  confirm "Go back?" || die "Cancelled, nothing changed."
+  say "This rolls LARIS back from $(version) to $(cat "$PREV/version")."
+  confirm "Roll back?" || die "Cancelled, nothing changed."
   rollback_code
   if [ "$with_data" = 1 ]; then
     local dump; dump="$(cat "$PREV/dump")"
@@ -420,12 +509,14 @@ cmd_uninstall() {
     ( umask 077; dc exec -T db pg_dump -U laris --no-owner --no-privileges laris | gzip > "$final/laris.sql.gz" ) || die "The final backup failed, so nothing was removed."
     [ -s "$final/laris.sql.gz" ] || die "The final backup is empty, so nothing was removed."
     ( umask 077; cp .env "$final/env"; [ -d backup-config ] && cp -r backup-config "$final/" ) || true
+    if [ -d site ]; then cp -r site "$final/"; fi
     ok "Final backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
   fi
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
   if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: ./enterprise/laris.sh start"; return 0; fi
   rm -f "$ENVF"  # a later install starts clean; the last backup holds a copy
+  if grep -qs "$ROOT/enterprise/laris.sh" "$(path_file)"; then rm -f "$(path_file)"; fi
   if [ "$purge" = 1 ]; then
     cd "$HOME"; rm -rf "${ROOT:?}"
     ok "LARIS and this folder are removed."
@@ -439,13 +530,35 @@ cmd_help() {
   cat <<EOF
 ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
 
- Install    install [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline | --cloud-url U] [--business N --owner-name N --owner-user U --owner-email E] [--yes]
- Check      status | doctor [--bundle] | logs [service]
- Run        start | stop | restart
- Change     config list|get|set|unset | domain <name|--none> | ai cloud|own <key> | offsite | reset-owner
- Update     update <laris-X.Y.Z.tar.gz> | security | rollback [--with-data]
- Data       backup | restore <dump.sql.gz>
- Remove     uninstall [--keep-data] [--purge]
+ Set up
+   install       set LARIS up: [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline] [--business N --owner-name N --owner-user U --owner-email E] [--yes]
+   path on|off   make laris a command in every terminal
+ Look
+   status        say whether LARIS is running, which version and at which address
+   doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
+   logs [part]   follow the log of app, db, backup, caddy, anywhere or all
+ Run
+   start         start LARIS
+   stop          stop LARIS until you start it again; your data stays
+   restart       stop and start again
+ Change
+   config        show or change a setting: list, get NAME, set NAME value, unset NAME
+   domain NAME   set the web address people use, with HTTPS; --none serves this computer only
+   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it
+   site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP
+   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)
+   reset-owner   give someone a new password when they cannot sign in
+ Data
+   backup        save a copy of the database now, on top of the daily one
+   restore FILE  replace all data with a backup (the data of now is saved first)
+   offsite       send an encrypted copy of every backup to storage you own
+ Versions
+   update FILE   install a signed laris-<version>.tar.gz; backs up first, undoes itself if it does not start
+   security      refresh the system parts under LARIS; do it about once a month
+   rollback      roll back to the version from before the last update; --with-data puts the data back too
+ Mend or remove
+   repair        build LARIS again and make its containers new; your data stays
+   uninstall     remove LARIS and its database, after a last backup; --keep-data keeps the data, --purge deletes the folder too
 EOF
 }
 
@@ -455,8 +568,8 @@ main() {
   case "$c" in
     install) cmd_install "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
-    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
-    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;;
+    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
+    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;
     *) warn "There is no command \"$c\". ./enterprise/laris.sh help lists them all."; exit 2 ;;

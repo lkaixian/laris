@@ -122,7 +122,7 @@ function KeyStep({ cfg, key_, setKey, reload }: { cfg: Config; key_: Key | null;
         <button type="button" className="btn" onClick={create}>{t({ en: 'Create new keys', ms: 'Cipta kunci baharu', zh: '创建新密钥', ta: 'புதிய விசைகளை உருவாக்கு' })}</button>
         {key_ && <button type="button" className="btn" onClick={() => { setKey(null); setFresh(null) }}>{t({ en: 'Remove key from this tab', ms: 'Buang kunci daripada tab ini', zh: '从此标签页移除密钥', ta: 'இந்த தாவலிலிருந்து விசையை நீக்கு' })}</button>}
       </div>
-      <div className="mt-4 grid gap-2" data-guide="iss-load">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-2" data-guide="iss-load">
         <p className="text-sm font-semibold">{t({ en: 'Or load my private key', ms: 'Atau muatkan kunci peribadi saya', zh: '或加载我的私钥', ta: 'அல்லது என் தனிப்பட்ட விசையை ஏற்று' })}</p>
         <label className="flex flex-col gap-1 text-sm">{t({ en: 'Choose private.pem', ms: 'Pilih private.pem', zh: '选择 private.pem', ta: 'private.pem ஐத் தேர்ந்தெடு' })}
           <input type="file" accept=".pem,text/plain" className="input py-2" onChange={async e => { const f = e.target.files?.[0]; if (f) await load(await f.text()); e.target.value = '' }} />
@@ -230,8 +230,8 @@ export function IssuerView() {
       {header}
       <KeyStep cfg={cfg.data} key_={key_} setKey={setKey} reload={cfg.reload} />
       <RequestsStep key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
-      <Licences features={cfg.data.features ?? []} key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
-      {cfg.data.badges && <BadgeSettings saved={cfg.data.badges} />}
+      <Licences changed={cfg.reload} features={cfg.data.features ?? []} key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
+      {cfg.data.badges && <BadgeSettings key={Object.keys(cfg.data.badges).join()} saved={cfg.data.badges} />}
       <FunnelCard />
     </>
   )

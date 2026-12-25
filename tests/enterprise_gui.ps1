@@ -4,11 +4,11 @@ param([string]$Shots = '', [switch]$Docker)
 $TestDocker = [bool]$Docker
 $ErrorActionPreference = 'Stop'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "laris gui $([guid]::NewGuid().ToString('N').Substring(0,8))"  # with a space, as in a real install
-New-Item -ItemType Directory "$tmp\versions\2026.0.3.ALPHA\enterprise", "$tmp\backups" | Out-Null
-Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2026.0.3.ALPHA\enterprise" -Recurse
-Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2026.0.3.ALPHA\enterprise"
-[IO.File]::WriteAllText("$tmp\versions\2026.0.3.ALPHA\VERSION", '2026.0.3.ALPHA')
-if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.3.ALPHA\runtime\python.exe" | Out-Null }  # what tells the editions apart
+New-Item -ItemType Directory "$tmp\versions\2026.0.4.ALPHA\enterprise", "$tmp\backups" | Out-Null
+Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2026.0.4.ALPHA\enterprise" -Recurse
+Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2026.0.4.ALPHA\enterprise"
+[IO.File]::WriteAllText("$tmp\versions\2026.0.4.ALPHA\VERSION", '2026.0.4.ALPHA')
+if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.4.ALPHA\runtime\python.exe" | Out-Null }  # what tells the editions apart
 # the stand-in records its arguments and the environment it was given, then answers like the real tool
 [IO.File]::WriteAllText("$tmp\fake.ps1", @'
 $e = [ordered]@{ args = $args }
@@ -18,17 +18,19 @@ foreach ($k in 'LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
 switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
-  'status' { $u = if ($mode -eq 'newer') { '2026.0.3.BETA' } else { '' }; "{`"version`": `"2026.0.3.ALPHA`", `"installed`": true, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
-  'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.3.ALPHA') }
-  'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'GET /ready 200'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
+  'status' { $u = if ($mode -eq 'newer') { '2026.0.4.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.9' } else { '' }; "{`"version`": `"2026.0.4.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
+  'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.4.ALPHA. Version 2026.0.9 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
+  'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.4.ALPHA') }
+  'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'INFO:     GET /ready 200'; 'ERROR:    it broke'; '  File "x.py"'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
 }
 exit 0
 '@)
 $env:LARIS_PS_SOURCE_ONLY = '1'; $env:LARIS_ENGINE = "$tmp\fake.ps1"; $env:LARIS_HOME = $tmp
-. "$tmp\versions\2026.0.3.ALPHA\enterprise\windows\laris-gui.ps1"
+. "$tmp\versions\2026.0.4.ALPHA\enterprise\windows\laris-gui.ps1"
 $script:Said = @()
 function Ask-YesNo([string]$t) { $script:Said += $t; $true }  # no message boxes in a test
+function Open-Site([string]$url) { $script:Opened = $url }
 function Open-Laris([string]$url) { $script:Opened = $url }
 $bad = 0
 function Check([string]$what, [bool]$good) { if ($good) { "ok    $what" } else { $script:bad++; "WRONG $what" } }
@@ -66,6 +68,10 @@ try {
     Press $Ui.BtnRecheck; Shot 'check-ok'
     Check 'a warning does not block' ($Ui.BtnNext.IsEnabled -and -not (Shown $Ui.BtnGetDocker))
     Press $Ui.BtnNext; Press $Ui.BtnNext; Shot 'licence-error'
+    Press $Ui.BtnAskLicence
+    Check 'without a licence there is a way to ask for one' ($script:Opened -like 'https://*#/enterprise/ask')
+    Press $Ui.BtnMailLicence
+    Check 'also by email' ($script:Opened -like "mailto:$($Ui.OutMail.Text)*subject=LARIS%20Enterprise%20licence*" -and $script:Opened -notmatch '\s')
     Check 'an empty key is refused' ($Page -eq 'Licence' -and (Shown $Ui.FormError))
     $Ui.InKey.Text = " MEBZAE5Ws5WJi1u/W2KsMIZ0kGPxMJjP3fFhFDnbQwY= "; $Ui.InEmail.Text = 'nobody'
     Press $Ui.BtnNext
@@ -100,14 +106,18 @@ try {
     Press $Ui.BtnNext
     Check 'Open LARIS opens the address and moves on' ($script:Opened -eq 'https://laris.example.com' -and $Page -eq 'Home' -and -not $Ui.OutPassword.Text)
     Shot 'home'
+    Check 'the overview lists licence, disk, backups and what needs a look' ($Ui.FactList.Children.Count -eq 7 -and (Shown $Ui.FactsBox) -and (Shown $Ui.TroubleBox) -and (Texts $Ui.FactList) -contains 'Look at this')
+    $Ui.FactList.Children[2].Children[1].RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    Check 'and takes you to the page for it' ($Page -eq 'Backups')
+    $Ui.NavList.SelectedIndex = 0; Wait-Idle
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
     foreach ($p in 'Home', 'Health', 'Updates', 'Backups', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
-    Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.3.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
+    Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.4.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
     Press $Ui.BtnRefresh
-    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update LARIS from 2026.0.3.ALPHA to 2026.0.3.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
+    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update LARIS from 2026.0.4.ALPHA to 2026.0.4.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
     '' | Set-Content "$tmp\mode.txt"
     $Ui.NavList.SelectedIndex = 1; Press $Ui.BtnDoctor; Shot 'health'
     Check 'problems are listed with their fix' ((Texts $Ui.HealthList) -contains 'Health check, Show recent log' -and (Texts $Ui.HealthList) -contains 'Fix')
@@ -126,6 +136,25 @@ try {
     Check 'a setting LARIS cannot live without is not removed' (((Last 'config').args -join ' ') -notlike 'config unset SECRET_KEY*')
     $Ui.SetDomain.Text = ''; Press $Ui.BtnDomain
     Check 'an empty address means this computer only' (((Last 'domain').args -join ' ') -like 'domain none*')
+    $Ui.InAnywhere.Text = 'Kedai Ali'; Press $Ui.BtnAnywhere
+    Check 'a name with a space is no address' (-not (Last 'anywhere') -and $Ui.JobText.Text -like 'Use 3 to 40*')
+    $Ui.InAnywhere.Text = 'Kedai-Ali'; Press $Ui.BtnAnywhere
+    Check 'opening the way in asks first' ($Said[-1] -like 'Let people open this server from anywhere*' -and ((Last 'anywhere').args -join ' ') -like 'anywhere kedai-ali*')
+    Check 'without a home page there is nothing to open or turn off' ((Shown $Ui.BtnSiteOn) -and -not (Shown $Ui.BtnSiteOff) -and -not (Shown $Ui.BtnSitePhp))
+    $Ui.NavList.SelectedIndex = 4; $Ui.BtnAiCloud.BringIntoView(); Shot 'home-page'
+    Press $Ui.BtnSiteOn
+    Check 'turning on a home page asks first' ($Said[-1] -like 'Open LARIS with a home page*' -and ((Last 'site').args -join ' ') -like 'site on*')
+    if (-not $TestDocker) {
+        $Ui.NavList.SelectedIndex = 2
+        Check 'no newer version: nothing to install' (-not (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'You run 2026*no newer version.')
+        'online' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnNetCheck; Shot 'update-online'
+        Check 'a newer version on our site is offered' (((Last 'update').args -join ' ') -eq 'update --check' -and (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'Version 2026.0.9 is out*')
+        Press $Ui.BtnNetInstall
+        Check 'installing it asks first' ($Said[-1] -like 'Download and install version 2026.0.9?*' -and ((Last 'update').args -join ' ') -eq 'update')
+        $Ui.CkAuto.IsChecked = $true; Press $Ui.CkAuto
+        Check 'installing by itself can be turned on' (((Last 'update').args -join ' ') -eq 'update --auto on')
+        '' | Set-Content "$tmp\mode.txt"
+    } else { Check 'the Docker edition updates from a file' (-not (Shown $Ui.NetBox)) }
     Press $Ui.BtnRollback; if ($TestDocker) { Press $Ui.BtnSecurity }; Press $Ui.BtnStop; Press $Ui.BtnRestart; Press $Ui.BtnBackup; Press $Ui.BtnAiCloud; Press $Ui.BtnLogs; Press $Ui.BtnPeople
     Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'ai', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
     # the console
@@ -143,6 +172,13 @@ try {
     $end = (Get-Date).AddSeconds(20); while ($Ui.LiveBox.Text -notlike '*one more, pid*' -and (Get-Date) -lt $end) { Step-Live; Start-Sleep -Milliseconds 50 }
     Shot 'console-live'
     Check 'the server log runs live' ((Shown $Ui.LiveBox) -and -not (Shown $Ui.ConsoleBox) -and $Ui.LiveBox.Text -match 'one more, pid (\d+)')
+    $all = $Ui.LiveBox.Text
+    $Ui.CkAll.IsChecked = $false; Update-Levels; Shot 'console-errors'
+    Check 'only warnings and errors, with the lines that belong to them' ($Ui.LiveBox.Text -like '*it broke*x.py*' -and $Ui.LiveBox.Text -notlike '*GET /ready*' -and $Ui.LevelText.Text -match '^\d+ of \d+ lines$')
+    $Ui.CkError.IsChecked = $false; $Ui.CkInfo.IsChecked = $true; Update-Levels
+    Check 'several levels can be chosen' ($Ui.LiveBox.Text -like '*GET /ready*' -and $Ui.LiveBox.Text -notlike '*it broke*')
+    $Ui.CkAll.IsChecked = $true; Update-Levels
+    Check 'Everything brings the full log back' ($Ui.LiveBox.Text -eq $all)
     $logger = [int]($Ui.LiveBox.Text -replace '(?s).*pid (\d+).*', '$1')
     $Ui.NavList.SelectedIndex = 7; Start-Sleep -Milliseconds 300
     Check 'and stops when you leave the page' (-not $Live -and -not (Get-Process -Id $logger -ErrorAction SilentlyContinue))
@@ -152,9 +188,13 @@ try {
     Press $Ui.BtnRemove
     Check 'removing keeps the data by default' ((Last 'uninstall').args -contains $(if ($TestDocker) { '-KeepData' } else { '--keep-data' }) -and (Last 'uninstall').args -contains $(if ($TestDocker) { '-ConfirmWord' } else { '--confirm' }))
     # every box has a name a screen reader can say, and every button does something
+    $Ui.CkPathNow.IsChecked = $true; Press $Ui.CkPathNow
+    Check 'the laris command can be turned on' (((Last 'path').args -join ' ') -like 'path on*' -and (Last 'install').args -contains $(if ($TestDocker) { '-AddPath' } else { '--add-path' }))
+    Press $Ui.BtnRepair
+    Check 'repairing asks first, then runs' ($Said[-1] -like 'Repair LARIS now?*' -and (Last 'repair') -and (Shown $Ui.BtnRepairFile) -eq (-not $TestDocker))
     $noLabel = $Ui.Keys | Where-Object { ($Ui[$_] -is [Windows.Controls.TextBox] -or $Ui[$_] -is [Windows.Controls.PasswordBox]) -and -not [Windows.Automation.AutomationProperties]::GetName($Ui[$_]) }
     Check "every box has a label $noLabel" (-not $noLabel)
-    $src = [IO.File]::ReadAllText("$tmp\versions\2026.0.3.ALPHA\enterprise\windows\laris-gui.ps1")
+    $src = [IO.File]::ReadAllText("$tmp\versions\2026.0.4.ALPHA\enterprise\windows\laris-gui.ps1")
     $dead = $Ui.Keys | Where-Object { $Ui[$_] -is [Windows.Controls.Button] -and $src -notlike "*`$Ui.$_.Add_Click(*" }
     Check "every button does something $dead" (-not $dead)
 } finally {

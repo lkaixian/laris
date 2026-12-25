@@ -1,5 +1,7 @@
 """LARIS Enterprise for Windows (enterprise/win.py, win_backup.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
+import contextlib
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -41,7 +43,7 @@ def test_settings_are_private_and_survive_a_change(home):
 def test_help_typos_and_what_is_only_for_laris_itself(capsys):
     assert win.main(["help"]) == win.main([]) == 0
     text = capsys.readouterr().out
-    assert "is LARIS running" in text and "version" in text and "used by" not in text
+    assert "whether LARIS is running" in text and "version" in text and "used by" not in text
     assert win.main(["help", "logs"]) == 0 and "--follow" in capsys.readouterr().out
     assert win.main(["sttaus"]) == 2
     assert 'Did you mean "status"?' in capsys.readouterr().out
@@ -63,6 +65,62 @@ def test_a_followed_log_shows_new_whole_lines_and_survives_a_new_file(home, monk
     assert win.main(["logs"]) == 0  # and without --follow it ends by itself
 
 
+SAMPLE = """2026-12-25 10:00:01,120 INFO laris: started
+INFO:     127.0.0.1:50123 - "GET /ready HTTP/1.1" 200 OK
+WARNING:  slow answer
+2026-12-25 10:00:02.001 UTC [4120] LOG:  checkpoint starting: time
+2026-12-25 10:00:03.001 UTC [4120] FATAL:  the database system is shutting down
+{"level":"warn","ts":1,"msg":"certificate"}
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "app.py", line 1
+2026-12-25T10:00:04 backup failed: no space
+LARIS ended with code 1; starting it again in 2 s"""
+LEVEL = ["INFO", "INFO", "WARNING", "INFO", "ERROR", "WARNING", "ERROR", "ERROR", "ERROR", "ERROR", "WARNING"]
+
+
+def test_the_log_can_show_only_some_levels(home, capsys):
+    got, was = [], "INFO"
+    for x in SAMPLE.splitlines():
+        got.append(was := win.level_of(x, was))
+    assert got == LEVEL
+    win.LOGS.mkdir()
+    (win.LOGS / "app.log").write_text(SAMPLE, encoding="utf-8")
+    assert win.main(["logs", "app", "--level", "warning,error"]) == 0
+    said = capsys.readouterr().out
+    assert "slow answer" in said and 'line 1' in said and "GET /ready" not in said
+    assert win.main(["logs", "app"]) == 0 and "GET /ready" in capsys.readouterr().out
+    assert win.main(["logs", "app", "--level", "loud"]) == 1
+
+
+@windows
+def test_the_window_sorts_the_log_the_same_way(tmp_path):
+    src = (ENT / "windows" / "laris-gui.ps1").read_text()
+    fn = src[src.index("function Get-LogLevel"):src.index("function Get-ShownLevels")]
+    (tmp_path / "s.txt").write_text(SAMPLE)
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", fn + f"\n$w = 'INFO'; foreach ($l in Get-Content '{tmp_path / 's.txt'}') {{ $w = Get-LogLevel $l $w; $w }}"], capture_output=True, text=True)
+    assert r.stdout.split() == LEVEL, r.stderr
+
+
+def test_the_overview_counts_what_went_wrong_since_the_start(home, monkeypatch, capsys):
+    win.LOGS.mkdir()
+    win.RUN.mkdir()
+    (home / ".env").write_text("A='1'\n")
+    (home / "current").write_text("2026.0.4.ALPHA")
+    (win.RUN / "started").write_text("2026-12-20T09:00:00")
+    (win.RUN / "update.json").write_text('{"version": "2026.0.9", "at": "2026-12-25T10:00"}')
+    (win.LOGS / "app.log").write_text("ERROR:    from before\n2026-12-20T09:00:00 LARIS 2026.0.4.ALPHA starts\n" + SAMPLE)
+    monkeypatch.setattr(win, "answers", lambda *a: True)
+    monkeypatch.setattr(win, "script", lambda *a, **k: (True, 'noise\n[{"level": "ok", "name": "Licence", "text": "Enterprise", "go": ""}]'))
+    assert win.main(["overview", "--json"]) == 0
+    o = json.loads(capsys.readouterr().out)
+    rows = {r["name"]: r for r in o["rows"]}
+    assert rows["Licence"]["text"] == "Enterprise" and rows["Version"]["go"] == "Updates" and "since 20 Dec" not in rows["Running since"]["text"]
+    assert rows["Log"]["text"].startswith("2 errors and 3 warnings") and len(o["log"]) == 3 and "from before" not in str(o)
+    monkeypatch.setattr(win, "script", lambda *a, **k: (False, "Traceback"))
+    assert win.main(["overview"]) == 0 and "health check" in capsys.readouterr().out
+
+
 def test_nobody_is_asked_when_there_is_no_keyboard(monkeypatch):
     with open(os.devnull) as nul:  # isatty() says yes to it on Windows
         monkeypatch.setattr(sys, "stdin", nul)
@@ -74,6 +132,173 @@ def test_versions_compare_as_numbers():
     line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA"]
     assert all(win.newer(b, a) and not win.newer(a, b) and not win.newer(a, a) and win.VERSION.fullmatch(b) for a, b in zip(line, line[1:]))
     assert not any(win.VERSION.fullmatch(v) for v in ("2026.0.0.alpha", "2026.0.0.ALPHA/..", "2026.0.0.X", "ALPHA", "2026"))
+
+
+@pytest.fixture
+def shop(home, monkeypatch):
+    """Our download page: what it offers, and which bytes were asked for."""
+    import http.server
+    import threading
+    exe = bytes(range(256)) * 9000
+    s = {"sha256": hashlib.sha256(exe).hexdigest(), "sig": {"version": "2026.0.9", "sha256": "x", "sig": "y"}, "cut": 0, "asked": []}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            at = int((self.headers.get("Range") or "bytes=0-")[6:-1])
+            if self.path.endswith("latest.json"):
+                f = {"name": "LARIS-Enterprise-2026.0.9.exe", "size": len(exe), "sha256": s["sha256"], "sig": s["sig"]}
+                body, at = json.dumps({"version": "2026.0.9", "files": [{"name": "LARIS-Enterprise-Docker-2026.0.9.exe"}, f]}).encode(), 0
+            else:
+                body = exe[at:]
+                s["asked"].append(at)
+            self.send_response(206 if at else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body[:s["cut"] or None])
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    win.RUN.mkdir()
+    (home / "current").write_text("2026.0.4.ALPHA")
+    monkeypatch.setattr(win, "settings", lambda: {"LARIS_CLOUD_URL": f"http://127.0.0.1:{srv.server_port}", **s.get("set", {})})
+    s["exe"] = exe
+    yield s
+    srv.shutdown()
+
+
+def test_a_broken_download_goes_on_where_it_stopped(home, shop):
+    f = win.offered()
+    assert f["version"] == "2026.0.9" and win.noted()["version"] == "2026.0.9"
+    shop["cut"] = 1_500_000
+    with pytest.raises(wb.Problem, match="goes on from there"):
+        win.fetch(f)
+    shop["cut"] = 0
+    exe = win.fetch(f)
+    assert exe.read_bytes() == shop["exe"] and shop["asked"] == [0, 1_500_000]
+    assert json.loads(exe.with_name(exe.name + ".sig").read_text()) == shop["sig"]
+    assert win.fetch(f) == exe and len(shop["asked"]) == 2  # it is here already
+
+
+def test_a_damaged_or_unsigned_download_is_not_used(home, shop):
+    shop["sha256"] = "0" * 64
+    with pytest.raises(wb.Problem, match="damaged"):
+        win.fetch(win.offered())
+    assert not list((home / "updates").iterdir())
+    shop["sig"] = None
+    with pytest.raises(wb.Problem, match="not signed"):
+        win.fetch(win.offered())
+
+
+def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monkeypatch):
+    ran, hour = [], [3]
+
+    class Now(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 25, hour[0])
+    win.LOGS.mkdir()
+    monkeypatch.setattr(win, "datetime", Now)
+    monkeypatch.setattr(win.subprocess, "Popen", lambda a, **k: ran.append(a[-1]))
+    win.look_for_update()
+    assert not ran and win.noted()["version"] == "2026.0.9"
+    shop["set"], hour[0] = {"AUTO_UPDATE": "1"}, 12
+    win.look_for_update()
+    assert not ran  # in the middle of the day
+    hour[0] = 4
+    win.look_for_update()
+    win.look_for_update()
+    assert ran == ["update"]
+    shop["set"] = {"AUTO_UPDATE": "1", "LARIS_CLOUD_URL": ""}
+    (win.RUN / "update.json").unlink()
+    win.look_for_update()
+    assert not win.noted()  # offline: nobody is contacted
+
+
+@windows
+def test_the_laris_command_is_put_on_the_path_and_taken_off(home, monkeypatch, capsys):
+    import winreg
+    key = r"Software\LARIS-test-path"
+    monkeypatch.setattr(win, "USER_ENV", key)
+    monkeypatch.setattr(win, "BIN", home / "bin")
+    mine = r"%USERPROFILE%\bin;C:\Tools"
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+            winreg.SetValueEx(k, "Path", 0, winreg.REG_EXPAND_SZ, mine)
+        assert win.main(["path"]) == 0 and "not on your PATH" in capsys.readouterr().out
+        win.main(["path", "on"])
+        win.main(["path", "on"])
+        assert win._paths() == (f"{mine};{home / 'bin'}", winreg.REG_EXPAND_SZ)  # once, and what was there is as it was
+        (home / "laris.cmd").write_text("@echo said %*\n")
+        assert subprocess.run([str(home / "bin" / "laris.cmd"), "status", "a b"], capture_output=True, text=True).stdout.strip() == 'said status "a b"'
+        win.main(["path", "off"])
+        assert win._paths()[0] == mine and not (home / "bin").exists()
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
+def test_every_command_says_what_it_does(capsys):
+    commands = win.parser().commands
+    listed = " ".join(win.GROUPS.values()).split()
+    assert set(listed) == {n for n, c in commands.items() if not c.description.startswith("(")} and len(listed) == len(set(listed))
+    assert win.main(["help"]) == 0
+    out = capsys.readouterr().out
+    assert all(commands[n].description in out and len(commands[n].description) > 20 for n in listed)
+
+
+def test_repair_replaces_only_what_is_damaged(home, shop, monkeypatch, capsys):
+    v, code = "2026.0.9", home / "versions" / "2026.0.9"
+    files = {"src/app.py": b"app", "web/dist/index.html": b"page", "enterprise/windows/laris.cmd": b"c", "enterprise/windows/open.ps1": b"o", "enterprise/windows/laris.ico": b"i"}
+
+    def unpack(to):
+        for n, b in files.items():
+            (to / n).parent.mkdir(parents=True, exist_ok=True)
+            (to / n).write_bytes(b)
+        (to / "files.sha256").write_text("".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in files.items()))
+    unpack(code)
+    (home / "current").write_text(v)
+    (home / ".env").write_text("SECRET_KEY='kept'\n")
+    did, real = [], subprocess.run
+
+    def run(a, *k, **kw):
+        if "/unpack=1" not in a:
+            return real(a, *k, **kw)
+        unpack(Path(a[-1][5:]) / "versions" / v)
+    monkeypatch.setattr(win.subprocess, "run", run)
+    monkeypatch.setattr(win, "genuine", lambda f, s: (Path(f), v))
+    for n in "stop", "start", "protect", "make_shortcut":
+        monkeypatch.setattr(win, n, lambda *a, n=n: did.append(n))
+    monkeypatch.setattr(win, "shortcut", lambda: home / "no.lnk")
+
+    class Pg:
+        def sql(self, q):
+            did.append(q)
+    monkeypatch.setattr(win, "database", lambda: contextlib.nullcontext(Pg()))
+    monkeypatch.setattr(win, "backups", lambda pg: type("B", (), {"run": lambda s: "dump"})())
+    assert win.damaged(code) == []
+    (code / "src/app.py").write_bytes(b"xxx")
+    (code / "web/dist/index.html").unlink()
+    assert win.main(["repair", "--check"]) == 0 and "2 damaged or missing: src/app.py, web/dist/index.html" in capsys.readouterr().out and not did
+    assert win.main(["repair"]) == 0
+    assert win.damaged(code) == [] and shop["asked"] == [0] and (home / "laris.cmd").read_bytes() == b"c"
+    assert did[0] == "stop" and did[-1] == "start" and "make_shortcut" in did and "reindex database laris" in did
+    assert "kept" in (home / ".env").read_text() and not (home / "repair").exists()
+    (home / "current").write_text("2026.0.8")  # our site has another version: say so and touch nothing
+    unpack(home / "versions" / "2026.0.8")
+    (home / "versions/2026.0.8/src/app.py").unlink()
+    did.clear()
+    assert win.main(["repair"]) == 1 and not did and "Updates" in capsys.readouterr().out
+
+
+@windows
+def test_the_start_menu_entry_can_be_made_again(home, monkeypatch, tmp_path):
+    (home / "it's").mkdir()
+    lnk = home / "it's" / "L.lnk"
+    monkeypatch.setattr(win, "shortcut", lambda: lnk)
+    win.make_shortcut()
+    seen = subprocess.run(["powershell", "-NoProfile", "-Command", f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{str(lnk).replace(chr(39), chr(39) * 2)}'); $s.TargetPath; $s.Arguments"], capture_output=True, text=True).stdout
+    assert "conhost.exe" in seen and f'-File "{home / "open.ps1"}"' in seen
 
 
 def test_only_a_version_that_is_still_there_can_be_gone_back_to(home):
@@ -176,3 +401,60 @@ def test_a_failed_backup_is_written_down_for_the_health_check(tmp_path, monkeypa
     assert backup_state.assess(str(tmp_path))["code"] == "backup_offsite_off" and not b.due()
 
 
+def test_reach_it_from_anywhere(home, monkeypatch, capsys):
+    (home / ".env").write_text("APP_PUBLIC_URL='http://127.0.0.1:5000'\n", encoding="utf-8")
+    (home / "cloudflared.exe").write_text("")
+    calls, reply = [], [(True, "kedai-ali.laris.test\ntunnel-token")]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "live", lambda: home)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append(("restart", win.settings().get("ANYWHERE"))))
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append(a[1:]) or reply[-1])
+    monkeypatch.setattr(win, "answers", lambda url, s=5: calls.append(url) or True)
+    assert win.main(["anywhere", "kedai-ali"]) == 0
+    assert calls == [("take", "kedai-ali"), ("restart", "kedai-ali.laris.test"), "https://kedai-ali.laris.test/ready"]
+    out = capsys.readouterr().out
+    assert "https://kedai-ali.laris.test" in out and "tunnel-token" not in out
+    assert win.settings() == {"APP_PUBLIC_URL": "https://kedai-ali.laris.test", "ANYWHERE": "kedai-ali.laris.test", "TUNNEL_TOKEN": "tunnel-token"}
+    assert win.public_url() == "https://kedai-ali.laris.test"
+    assert win.main(["config", "list"]) == 0 and "tunnel-token" not in capsys.readouterr().out
+    assert win.main(["domain", "shop.example.com"]) == 1 and "Turn that off first" in capsys.readouterr().out
+    # closing: the tunnel stops before the address is given back, and a service that does not answer can be asked again
+    calls.clear()
+    reply.append((False, "ERROR: the LARIS licence service did not answer."))
+    assert win.main(["anywhere", "off"]) == 1 and "still kept for you" in capsys.readouterr().out
+    assert calls == [("restart", None), ("back",)] and win.settings() == {"APP_PUBLIC_URL": win.LOCAL}
+    reply.append((True, "ok"))
+    assert win.main(["anywhere", "off"]) == 0 and calls[2:] == [("back",)]
+    # a refusal changes nothing
+    reply.append((False, "ERROR: That address is taken."))
+    capsys.readouterr()
+    assert win.main(["anywhere", "taken"]) == 1 and capsys.readouterr().out == "ERROR: That address is taken.\n"
+    assert win.settings() == {"APP_PUBLIC_URL": win.LOCAL}
+
+
+def test_the_levels_of_the_tunnel_log():
+    assert [win.level_of(f"2026-12-25T10:00:00Z {x} something") for x in ("INF", "WRN", "ERR")] == ["INFO", "WARNING", "ERROR"]
+
+
+def test_a_home_page_of_your_own(home, monkeypatch, capsys):
+    (home / ".env").write_text("A='1'\n", encoding="utf-8")
+    code = home / "versions" / "x"
+    shutil.copytree(ENT / "site", code / "enterprise" / "site")
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "live", lambda: code)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: None)
+    monkeypatch.setattr(win, "script", lambda *a, **k: (True, "<info><name>Kedai \u660e</name></info>"))
+    assert win.main(["site"]) == 0 and capsys.readouterr().out.startswith("Off")
+    assert win.main(["site", "on"]) == 0
+    assert {p.name for p in (home / "site").iterdir()} == {"index.html", "style.css", "page.js", "info.xml"}
+    assert "\u660e" in (home / "site" / "info.xml").read_text(encoding="utf-8") and win.settings()["SITE_DIR"] == str(home / "site")
+    (home / "site" / "index.html").write_text("mine")
+    assert win.main(["site", "off"]) == 0 and "SITE_DIR" not in win.settings()
+    assert win.main(["site", "on"]) == 0 and (home / "site" / "index.html").read_text() == "mine"  # never written over
+    for bad in home, home / "backups", home.parent:
+        assert win.main(["site", "on", str(bad)]) == 1
+    assert win.settings()["SITE_DIR"] == str(home / "site")
+    capsys.readouterr()
+    assert win.main(["site", "php", str(home / "php-cgi.exe")]) == 1 and "windows.php.net" in capsys.readouterr().out

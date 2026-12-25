@@ -10,6 +10,7 @@ import argparse
 import base64
 import ctypes
 import difflib
+import hashlib
 import getpass
 import json
 import logging
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from datetime import datetime
@@ -38,10 +40,11 @@ ENV, DONE, CURRENT, PREVIOUS = HOME / ".env", HOME / ".installed", HOME / "curre
 DATA, BACKUPS, CONFIG, LOGS, RUN = HOME / "pgdata", HOME / "backups", HOME / "backup-config", HOME / "logs", HOME / "run"
 TOOL, LOCAL, PORT = "laris.cmd", "http://127.0.0.1:5000", 5000
 HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 SECRET = re.compile("KEY|PASSWORD|TOKEN|SECRET")
 VERSION = re.compile(r"\d+(\.\d+){1,2}(\.(ALPHA|BETA|RC))?")
 AUTOSTART = r"Software\Microsoft\Windows\CurrentVersion\Run"
-PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS"}  # log files
+PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS", "anywhere": "the way in from outside", "update": "updates"}  # log files
 
 
 def say(t: str = "") -> None:
@@ -305,7 +308,7 @@ def assert_installed() -> None:
 
 
 def public_url() -> str:
-    d = settings().get("DOMAIN")
+    d = settings().get("DOMAIN") or settings().get("ANYWHERE")
     return f"https://{d}" if d else LOCAL
 
 
@@ -388,6 +391,7 @@ def serve() -> int:
         time.sleep(0.5)
     else:
         return 0  # it runs already
+    (RUN / "started").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     log, blog, stop = _logger("app"), _logger("backup"), RUN / "stop"
     log.info("%s LARIS %s starts", datetime.now().isoformat(timespec="seconds"), current())
     pg = Pg()
@@ -395,6 +399,9 @@ def serve() -> int:
     if settings().get("DOMAIN"):
         parts.append(Part("https", lambda: [str(live() / "caddy.exe"), "run", "--config", "enterprise/Caddyfile", "--adapter", "caddyfile"],
                           lambda: app_env({"UPSTREAM": f"127.0.0.1:{PORT}", "XDG_DATA_HOME": str(HOME / "caddy"), "XDG_CONFIG_HOME": str(HOME / "caddy")})))
+    if settings().get("TUNNEL_TOKEN"):  # it gets its token in the environment, none of LARIS's secrets, and a home of its own: a cloudflared the business set up itself keeps its settings there
+        parts.append(Part("anywhere", lambda: [str(live() / "cloudflared.exe"), "tunnel", "--no-autoupdate", "run", "--url", LOCAL],
+                          lambda: dict(os.environ) | {"TUNNEL_TOKEN": settings().get("TUNNEL_TOKEN", ""), "HOME": str(RUN), "USERPROFILE": str(RUN)}))
 
     def daily():
         while True:
@@ -408,6 +415,10 @@ def serve() -> int:
                         blog.info("%s %s: %s", datetime.now().isoformat(timespec="seconds"), name, work())
                     except Exception as e:  # tried again later; the health check shows it
                         blog.info("%s %s failed: %s", datetime.now().isoformat(timespec="seconds"), name, e)
+            try:
+                look_for_update()
+            except Exception as e:
+                _logger("update").info("%s looking for an update failed: %s", datetime.now().isoformat(timespec="seconds"), e)
     threading.Thread(target=daily, daemon=True).start()
     try:
         n = 0
@@ -471,7 +482,7 @@ def start(seconds: int = 300) -> None:
         n = subprocess.DEVNULL
         env = {k: v for k, v in os.environ.items() if not re.match("LARIS_(OWNER_|NEW_|VALUE|USER|SIGNIN|BUSINESS)|OFFSITE_", k)}  # secrets of this one action
         subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "serve", windowless=True), cwd=HOME, env=env, stdin=n, stdout=n, stderr=n,
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+                         creationflags=subprocess.DETACHED_PROCESS | GROUP)
     autostart(True)
     say("Waiting for LARIS to answer...")
     end = time.monotonic() + seconds
@@ -505,7 +516,7 @@ def cmd_install(a) -> None:
     key = a.public_key or (Path(a.public_key_file).read_text() if a.public_key_file else "") or (shipped.read_text() if shipped.exists() else "")
     key = "".join(key.split())
     if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
-        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>.")
+        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com")
     base64.b64decode(key, validate=True)
     if a.domain:
         assert_domain(a.domain)
@@ -556,6 +567,7 @@ def cmd_install(a) -> None:
     if not given:
         say(f"Sign in:   user name {a.owner_user}   password {pw}   (shown once: change it under Account, and keep it safe)")
     say(f"Next: sign in, open Licence, and activate your licence key (it is bound to {a.owner_email}).")
+    offer_path(a)
 
 
 def assert_domain(d: str) -> None:
@@ -577,11 +589,68 @@ def cmd_status(a) -> None:
     s = {"version": current(), "installed": ENV.exists(), "finished": DONE.exists(), "url": public_url(), "running": running(), "ready": answers(f"{LOCAL}/ready"), "previous": previous().get("version", "")}
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
+    n = noted()
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", "")}
     if a.json:
         say(json.dumps(s))
         return
     assert_installed()
     say(f"LARIS Enterprise {s['version']} at {s['url']}: " + ("running" if s["ready"] else "starting, or not answering" if s["running"] else "off"))
+
+
+def weight(p: Path) -> int:
+    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
+
+
+def troubles() -> list[tuple[str, str]]:
+    """(level, line) of the warnings and errors in LARIS's log since it last started; of an error with many lines only the first."""
+    f, out, level = LOGS / "app.log", [], "INFO"
+    if f.exists():
+        with open(f, "rb") as r:
+            r.seek(max(0, f.stat().st_size - 2_000_000))
+            for x in r.read().decode("utf-8", "replace").splitlines():
+                if re.fullmatch(r"\S+T\S+ LARIS \S+ starts", x):
+                    out, level = [], "INFO"
+                    continue
+                level = level_of(x, level)
+                if level in ("WARNING", "ERROR") and (_LEVEL.search(x[:90]) or " ended with code " in x):
+                    out.append((level, x))
+    return out
+
+
+def cmd_overview(a) -> None:
+    assert_installed()
+    out = []
+
+    def row(level, name, text, go=""):
+        out.append({"level": level, "name": name, "text": text, "go": go})
+    up, v, n = answers(f"{LOCAL}/ready"), current(), noted()
+    if up:
+        good, text = script("scripts/overview.py", "--json", quiet=True)
+        try:
+            out = json.loads(text.splitlines()[-1])
+        except (ValueError, IndexError):
+            row("warn", "Licence", "Could not be read. The health check says why.", "Health")
+    if newer(n.get("version") or "0.0", v):
+        row("warn", "Version", f"{v}. Version {n['version']} is out.", "Updates")
+    else:
+        row("ok", "Version", v + (f", the newest when we looked on {datetime.fromisoformat(n['at']):%d %b %Y}" if n.get("at") and n.get("version") else "") + ".")
+    free, used = shutil.disk_usage(HOME).free, {"program": weight(HOME / "versions"), "database": weight(DATA), "backups": weight(BACKUPS)}
+    mb = lambda b: f"{b / 1e9:.1f} GB" if b >= 1e9 else f"{b / 1e6:.0f} MB"  # noqa: E731
+    row("bad" if free < 2e9 else "warn" if free < 5e9 else "ok", "Disk", f"LARIS uses {mb(sum(used.values()))} (" + ", ".join(f"{k} {mb(b)}" for k, b in used.items()) + f"). {mb(free)} free on this disk.")
+    if up and (RUN / "started").exists():
+        t = datetime.fromisoformat((RUN / "started").read_text(encoding="utf-8"))
+        h = int((datetime.now() - t).total_seconds() // 3600)
+        row("ok", "Running since", f"{t.day} {t:%b %Y, %H:%M}" + (f" ({h // 24} days)" if h >= 48 else f" ({h} hours)" if h >= 2 else "") + ". It starts again when you sign in to Windows.")
+    bad = troubles()
+    e = sum(x[0] == "ERROR" for x in bad)
+    row("warn" if e else "ok", "Log", f"{e} error{'s' * (e != 1)} and {len(bad) - e} warning{'s' * (len(bad) - e != 1)} since LARIS started." if bad else "No warnings or errors since LARIS started.", "Console" if bad else "")
+    if a.json:
+        say(json.dumps({"rows": out, "log": [x for _, x in bad[-3:]]}))
+        return
+    say(f"LARIS Enterprise at {public_url()}: " + ("running" if up else "not running"))
+    for r in out:
+        say(f"  {r['name']:<14} {r['text']}")
 
 
 def cmd_doctor(a) -> int:
@@ -604,6 +673,11 @@ def cmd_doctor(a) -> int:
             line("PASS", f"web address: https://{d} answers with a valid certificate")
         else:
             line("WARN", f"web address: https://{d} did not answer from this computer", f"Check that the address points here and that ports 80 and 443 are open, then {TOOL} logs https")
+    if d := settings().get("ANYWHERE"):
+        if answers(f"https://{d}/ready", 10):
+            line("PASS", f"from anywhere: https://{d} answers")
+        else:
+            line("WARN", f"from anywhere: https://{d} did not answer", f"Is this computer online? Then {TOOL} logs anywhere")
     say("\nInside LARIS")
     if not a.bundle:
         return int(not script("scripts/doctor.py")[0] or bad)
@@ -627,15 +701,42 @@ def tail(name: str, n: int) -> str:
     return f"---- {PARTS[name]}\n" + "\n".join(got or ["(nothing yet)"])
 
 
+LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+_LEVEL = re.compile(r'\b(DEBUG\d?|INFO|INF|LOG|NOTICE|WARNING|WARN|WRN|ERROR|ERR|FATAL|FTL|PANIC|CRITICAL)\b(?=:|\s)|"level":"(\w+)"')
+_AS = {"INF": "INFO", "WRN": "WARNING", "ERR": "ERROR", "FTL": "ERROR", "LOG": "INFO", "NOTICE": "INFO", "WARN": "WARNING", "FATAL": "ERROR", "PANIC": "ERROR", "CRITICAL": "ERROR"}
+
+
+def level_of(line: str, before: str = "INFO") -> str:
+    """LARIS, PostgreSQL and Caddy each write the level their own way. A line without one (a traceback) belongs to the line before it."""
+    if m := _LEVEL.search(line[:90]):
+        w = (m[1] or m[2]).upper()
+        return "DEBUG" if w.startswith("DEBUG") else _AS.get(w, w)
+    if re.match(r"Traceback |\S+T\S+ .* failed: ", line):
+        return "ERROR"
+    return "WARNING" if " ended with code " in line else before
+
+
 def cmd_logs(a) -> None:
     """The last lines, and with --follow every new one until Ctrl+C."""
+    want = {x for x in a.level.upper().replace(" ", ",").split(",") if x} or set(LEVELS)
+    if want - set(LEVELS):
+        raise Problem("logs: --level takes one or more of " + ", ".join(LEVELS) + ", with commas between them")
+    seen = {}
+
+    def show(n: str, x: str, text: str) -> None:
+        seen[n] = level_of(x, seen.get(n, "INFO"))
+        if seen[n] in want:
+            say(text)
     if a.part != "all" and a.part not in PARTS:
         raise Problem("logs: choose all, " + ", ".join(PARTS))
     parts = list(PARTS) if a.part == "all" else [a.part]
     size = lambda n: f.stat().st_size if (f := LOGS / f"{n}.log").exists() else 0  # noqa: E731
     at = {n: size(n) for n in parts}
     for n in parts:
-        say(tail(n, 200))
+        head, *old = tail(n, 200).splitlines()
+        say(head)
+        for x in old:
+            show(n, x, x)
     while a.follow:
         time.sleep(0.5)
         for n in parts:
@@ -647,7 +748,7 @@ def cmd_logs(a) -> None:
                     new = f.read().rpartition(b"\n")[0]  # half a line waits for its other half
                 at[n] += len(new) + 1 if new else 0
                 for x in new.decode("utf-8", "replace").splitlines():
-                    say(f"[{n}] {x}" if len(parts) > 1 else x)
+                    show(n, x, f"[{n}] {x}" if len(parts) > 1 else x)
 
 
 def cmd_start(a) -> None:
@@ -702,6 +803,8 @@ def cmd_config(a) -> None:
 def cmd_domain(a) -> None:
     assert_installed()
     d = "" if a.name == "none" else a.name
+    if settings().get("ANYWHERE"):
+        raise Problem(f"People reach this server at {public_url()} now. Turn that off first: {TOOL} anywhere off")
     if d:
         assert_domain(d)
         if d != settings().get("DOMAIN"):
@@ -713,12 +816,94 @@ def cmd_domain(a) -> None:
     say(f"Now served at {public_url()}.")
 
 
+def cmd_anywhere(a) -> None:
+    """An address of ours that leads here through a tunnel this computer opens itself: no router, no certificate, no domain of your own."""
+    assert_installed()
+    if a.name == "off":
+        if settings().get("ANYWHERE"):
+            save({"ANYWHERE": None, "TUNNEL_TOKEN": None} | address(""))
+            cmd_restart()  # first: a tunnel that is in use cannot be removed
+        with database():
+            good, text = script("scripts/anywhere.py", "back", quiet=True)
+        if not good:
+            raise Problem(f"Nobody can come in from outside any more, but the address is still kept for you. To give it back, do this again later. ({text.splitlines()[-1].removeprefix('ERROR: ')})")
+        say(f"Off. LARIS is at {LOCAL} again, on this computer only.")
+        return
+    if d := settings().get("DOMAIN"):
+        raise Problem(f"This server has its own address already, https://{d}. To use one of ours instead, first: {TOOL} domain none")
+    if not (live() / "cloudflared.exe").exists():
+        raise Problem("This version cannot do that yet. Update LARIS first.")
+    with database():
+        good, text = script("scripts/anywhere.py", "take", a.name, quiet=True)
+    got = text.splitlines()
+    if not good or len(got) < 2:
+        raise Problem((got or ["nothing came back"])[-1].removeprefix("ERROR: "))
+    host, token = got[-2:]
+    assert_domain(host)
+    save(address("") | {"ANYWHERE": host, "TUNNEL_TOKEN": token, "APP_PUBLIC_URL": f"https://{host}"})
+    cmd_restart()
+    step(f"Trying https://{host}")
+    for _ in range(20):
+        if answers(f"https://{host}/ready", 5):
+            say(f"People can now open LARIS from anywhere at https://{host}. It works while this computer is on and online.")
+            return
+        time.sleep(3)
+    say(f"The address is yours: https://{host}. It does not answer yet; a new address can need a few minutes. If it stays like this: {TOOL} logs anywhere")
+
+
+def cmd_site(a) -> None:
+    """The business's own home page: a folder of files, which LARIS serves at /site/ (src/homepage.py)."""
+    assert_installed()
+    s = settings()
+    if a.how == "on":
+        d = Path(a.what).expanduser().resolve() if a.what else Path(s.get("SITE_DIR") or HOME / "site")
+        if d != HOME / "site" and (d.is_relative_to(HOME) or HOME.is_relative_to(d)):
+            raise Problem("Choose a folder outside LARIS's own folder: everything in it can be opened by anyone.")
+        d.mkdir(parents=True, exist_ok=True)
+        if not any(d.iterdir()):
+            step(f"Putting a page to start from in {d}")
+            shutil.copytree(live() / "enterprise" / "site", d, dirs_exist_ok=True)
+            with database():
+                good, text = script("scripts/site.py", quiet=True)
+            if good:
+                (d / "info.xml").write_text(text + "\n", encoding="utf-8")
+        elif not any((d / f"index.{x}").is_file() for x in ("html", "htm", "php")):
+            raise Problem(f"There is no index.html or index.php in {d}, so there is no page to show.")
+        save({"SITE_DIR": str(d)})
+        cmd_restart()
+        say(f"{public_url()} now opens with your own home page. Its files are in {d}: a change shows as soon as you save it. Everything in that folder can be opened by anyone.")
+    elif a.how == "off":
+        save({"SITE_DIR": None})
+        cmd_restart()
+        say("LARIS opens with its sign-in page again. Your files are still there.")
+    elif a.how == "php" and a.what == "off":
+        save({"SITE_PHP": None})
+        cmd_restart()
+        say("Pages that end in .php are not shown any more.")
+    elif a.how == "php" and a.what:
+        exe = Path(a.what).resolve()
+        exe = exe / "php-cgi.exe" if exe.is_dir() else exe
+        try:
+            text = subprocess.run([str(exe), "-v"], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20, creationflags=HIDE).stdout if exe.name.lower() == "php-cgi.exe" else ""
+        except (OSError, subprocess.TimeoutExpired):
+            text = ""
+        if "cgi" not in text:
+            raise Problem("That is not PHP for websites. Get PHP for Windows from https://windows.php.net/download (any x64 zip), unpack it, and give the php-cgi.exe in it.")
+        save({"SITE_PHP": str(exe)})
+        cmd_restart()
+        say(f"Pages that end in .php now run with {text.split(' (')[0]}. Keep PHP up to date yourself: LARIS does not.")
+    elif not a.how:
+        say(f"On: {s['SITE_DIR']}, at {public_url()}/site/" + (f", with PHP from {s['SITE_PHP']}" if s.get("SITE_PHP") else ", without PHP") if s.get("SITE_DIR") else "Off: LARIS opens with its sign-in page.")
+    else:
+        raise Problem("usage: site on [FOLDER] | site off | site php FOLDER_OF_PHP | site php off")
+
+
 def cmd_ai(a) -> None:
     assert_installed()
     if a.how == "cloud":
         base = settings().get("LARIS_CLOUD_URL")
         if not base:
-            raise Problem(f"AI through the LARIS cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://laris.larmkx.com")
+            raise Problem(f"AI through LARIS Cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://laris.larmkx.com")
         with database() as pg:
             key = pg.sql("select license_token from tenants where license_token is not null order by name limit 1")
         if not key:
@@ -730,7 +915,7 @@ def cmd_ai(a) -> None:
             raise Problem("usage: ai own <your ILMU API key>")
         save({"ILMU_API_KEY": key, "ILMU_BASE_URL": None, "RUNPOD_VISION_URL": None, "RUNPOD_API_KEY": None})
     cmd_restart()
-    say("AI now goes through the LARIS cloud, counted against your plan's monthly numbers." if a.how == "cloud" else "AI now uses your own key.")
+    say("AI now goes through LARIS Cloud, counted against your plan's monthly numbers." if a.how == "cloud" else "AI now uses your own key.")
 
 
 def cmd_offsite(a) -> None:
@@ -822,28 +1007,147 @@ def cmd_restore(a) -> None:
     say("LARIS is running.")
 
 
-# ---------------------------------------------------------------- versions: update and go back
-def cmd_update(a) -> None:
-    """A signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without this check: Windows has already run it then."""
-    assert_installed()
-    exe = Path(a.file).resolve()
-    sig = Path(a.sig) if a.sig else exe.with_name(exe.name + ".sig")
+# ---------------------------------------------------------------- versions: update over the internet or from a file, and roll back
+SITE = "https://laris.larmkx.com"
+
+
+def site(path: str, have: int = 0):
+    """Our download page, or the licence service this server was set up with. Whatever it answers, nothing is installed without our signature."""
+    q = urllib.request.Request((settings().get("LARIS_CLOUD_URL") or SITE).rstrip("/") + "/download/enterprise/" + path, headers={"User-Agent": "laris-enterprise"} | ({"Range": f"bytes={have}-"} if have else {}))
+    try:
+        return urllib.request.urlopen(q, timeout=60)
+    except urllib.error.HTTPError as e:
+        raise Problem(f"The LARIS download service answered with error {e.code}. Try again later.") from None
+    except OSError:
+        raise Problem("The LARIS download service could not be reached. Is this computer online?") from None
+
+
+def offered() -> dict:
+    """The newest Windows setup file: {version, name, size, sha256, sig}."""
+    with site("latest.json") as r:
+        try:
+            m = json.loads(r.read(100_000))
+            f = next(f for f in m["files"] if f["name"] == f"LARIS-Enterprise-{m['version']}.exe")
+            if VERSION.fullmatch(m["version"]) and re.fullmatch(r"[0-9a-f]{64}", f["sha256"].lower()):
+                (RUN / "update.json").write_text(json.dumps(noted() | {"version": m["version"], "at": datetime.now().isoformat(timespec="minutes")}), encoding="utf-8")
+                return {"version": m["version"], "name": f["name"], "size": int(f["size"]), "sha256": f["sha256"].lower(), "sig": f.get("sig")}
+        except (ValueError, KeyError, TypeError, AttributeError, StopIteration):
+            pass
+    raise Problem("The LARIS download service has no version for this computer at the moment.")
+
+
+def noted() -> dict:
+    try:
+        return json.loads((RUN / "update.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def fetch(f: dict) -> Path:
+    """Goes on where a broken download stopped. The signature is saved beside the file and checked by genuine()."""
+    if not f["sig"]:
+        raise Problem(f"Version {f['version']} is not signed for updates over the internet yet. Get the file from {SITE}/download/enterprise and open it.")
+    to = HOME / "updates"
+    to.mkdir(exist_ok=True)
+    exe, part = to / f["name"], to / (f["name"] + ".part")
+    for p in to.iterdir():
+        if p not in (exe, part):
+            p.unlink()
+    if shutil.disk_usage(HOME).free < 2 * 2**30 + f["size"]:
+        raise Problem("An update needs 2 GB of free disk. Free some space, then try again.")
+    if not exe.exists():
+        step(f"Downloading version {f['version']}")
+        got = part.stat().st_size if part.exists() and part.stat().st_size < f["size"] else 0
+        with site(f["name"], got) as r, open(part, "ab" if r.status == 206 else "wb") as o:
+            got, told = got if r.status == 206 else 0, 0
+            try:
+                while chunk := r.read(1 << 20):
+                    o.write(chunk)
+                    got += len(chunk)
+                    if got > f["size"]:
+                        break
+                    if got - told >= f["size"] / 50:
+                        told = got
+                        say(f"{got / 1e6:.0f} of {f['size'] / 1e6:.0f} MB")
+            except OSError:
+                pass
+        if got < f["size"]:
+            raise Problem("The download stopped before the end. Try again: it goes on from there.")
+        with open(part, "rb") as p:
+            good = hashlib.file_digest(p, "sha256").hexdigest() == f["sha256"]
+        if not good:
+            part.unlink()
+            raise Problem("The download was damaged, so it was not used. Try again.")
+        part.replace(exe)
+    exe.with_name(exe.name + ".sig").write_text(json.dumps(f["sig"]), encoding="utf-8")
+    return exe
+
+
+def look_for_update() -> None:
+    """Once a day, by `serve`: is there a newer version? With AUTO_UPDATE=1 it is installed the same night, between 2 and 5, once: a version that failed is not tried again."""
+    s, n = settings(), noted()
+    if not s.get("LARIS_CLOUD_URL"):
+        return  # an offline installation contacts nobody by itself
+    if n.get("at", "")[:10] != f"{datetime.now():%Y-%m-%d}":
+        (RUN / "update.json").write_text(json.dumps(n | {"at": datetime.now().isoformat(timespec="minutes")}), encoding="utf-8")  # also when it fails: once a day is enough
+        offered()
+        n = noted()
+    v = n.get("version") or "0.0"
+    if s.get("AUTO_UPDATE") == "1" and 2 <= datetime.now().hour < 5 and newer(v, current()) and n.get("tried") != v:
+        (RUN / "update.json").write_text(json.dumps(n | {"tried": v}), encoding="utf-8")
+        with open(LOGS / "update.log", "ab") as out:
+            subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "update"), cwd=HOME, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=GROUP | HIDE)
+
+
+def genuine(file: str, signature: str) -> tuple[Path, str]:
+    """The setup file and its version, once our signature on it is good."""
+    exe = Path(file).resolve()
+    sig = Path(signature) if signature else exe.with_name(exe.name + ".sig")
     if not exe.is_file():
         raise Problem(f"no such file: {exe}")
     if not sig.is_file():
-        raise Problem(f"The signature file {sig.name} is missing. An update without its signature is never installed.")
-    step("1/4 Checking the signature")
+        raise Problem(f"The signature file {sig.name} is missing. A LARIS file without its signature is never used.")
     good, text = script("scripts/release.py", "verify", str(exe), str(sig))
     if not good:
-        raise Problem("Not installed: this file is not a genuine LARIS release." if "REFUSED" in text else "The signature could not be checked, so nothing was installed.")
+        raise Problem("Not used: this file is not a genuine LARIS release." if "REFUSED" in text else "The signature could not be checked, so nothing was changed.")
     new = str(json.loads(sig.read_text(encoding="utf-8"))["version"])
-    if not VERSION.fullmatch(new) or not newer(new, current()):
+    if not VERSION.fullmatch(new):
+        raise Problem("The signature names no version, so nothing was changed.")
+    return exe, new
+
+
+def cmd_update(a) -> None:
+    """Without a file: the newest version from our site. With one: a signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without the signature check: Windows has already run it then."""
+    assert_installed()
+    if a.auto:
+        if a.auto not in ("on", "off"):
+            raise Problem("update --auto takes on or off")
+        save({"AUTO_UPDATE": "1" if a.auto == "on" else None})
+        say("New versions are installed by themselves at night, between 2 and 5, when this computer is on. Your data is backed up first." if a.auto == "on" else "New versions are installed only when you say so.")
+        return
+    if not a.file:
+        f = offered()
+        new = newer(f["version"], current())
+        if a.json:
+            say(json.dumps({"version": f["version"], "newer": new, "mb": round(f["size"] / 1e6), "signed": bool(f["sig"])}))
+            return
+        if not new:
+            say(f"You run {current()}, the newest version.")
+            return
+        say(f"Version {f['version']} is out ({f['size'] / 1e6:.0f} MB). You run {current()}.")
+        if a.check:
+            return
+        a.file, a.sig = str(fetch(f)), ""
+    step("1/4 Checking the signature")
+    exe, new = genuine(a.file, a.sig)
+    if not newer(new, current()):
         raise Problem(f"This is version {new} and you run {current()}: not newer.")
     step(f"2/4 Unpacking version {new}")
     r = subprocess.run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={HOME}"])
     if r.returncode or version_of(folder(new)) != new:
         raise Problem("The new version could not be unpacked, so nothing was changed. Is the disk full?")
     switch(new, 2)
+    shutil.rmtree(HOME / "updates", ignore_errors=True)
 
 
 def cmd_switch(a) -> None:
@@ -883,11 +1187,11 @@ def cmd_rollback(a) -> None:
     assert_installed()
     p = previous()
     if not p:
-        raise Problem("There is no previous version to go back to.")
+        raise Problem("There is no previous version to roll back to: no update has been installed since LARIS was set up.")
     dump = Path(p["dump"])
     if a.with_data and not dump.is_file():
         raise Problem(f"The backup taken before the update ({dump}) is missing, so nothing was changed.")
-    step(f"Going back from {current()} to {p['version']}")
+    step(f"Rolling back from {current()} to {p['version']}")
     if a.with_data:
         win_backup.check_dump(dump)
     now = current()
@@ -902,6 +1206,152 @@ def cmd_rollback(a) -> None:
     PREVIOUS.unlink(missing_ok=True)
     start()
     say(f"LARIS is running version {current()}." + ("" if a.with_data else " The data was kept as it is now."))
+
+
+# ---------------------------------------------------------------- the word `laris` in every command window
+BIN, USER_ENV = HOME / "bin", "Environment"  # its own folder: HOME on the PATH would also make `open` a command
+PATH_TEXT = """With it you can type  laris status  (or any other command) in every new command window. Without it you would have to give the whole folder each time. It changes nothing else, only this Windows account sees it, and  laris path off  takes it away."""
+
+
+def _paths() -> tuple[str, int]:
+    """This account's own PATH as it is written (with its %NAMES%), and its kind."""
+    if os.name != "nt":
+        return "", 2
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, USER_ENV) as k:
+            return winreg.QueryValueEx(k, "Path")
+    except FileNotFoundError:
+        return "", winreg.REG_EXPAND_SZ
+
+
+def on_path() -> bool:
+    return str(BIN).lower() in [x.strip().rstrip("\\").lower() for x in _paths()[0].split(";")]
+
+
+def put_on_path(on: bool) -> None:
+    if on:
+        BIN.mkdir(exist_ok=True)
+        (BIN / "laris.cmd").write_text('@"%~dp0..\\laris.cmd" %*\n', encoding="ascii")
+    old, kind = _paths()
+    if on != on_path():
+        import winreg
+        rest = [x for x in old.split(";") if x and x.strip().rstrip("\\").lower() != str(BIN).lower()]
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, USER_ENV) as k:
+            winreg.SetValueEx(k, "Path", 0, kind, ";".join(rest + [str(BIN)] * on))
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 2000, None)  # new windows see it without signing in again
+    if not on:
+        shutil.rmtree(BIN, ignore_errors=True)
+
+
+def cmd_path(a) -> None:
+    if a.how:
+        put_on_path(a.how == "on")
+        say("Done. Open a new command window and type: laris status" if a.how == "on" else "The laris command is taken off your PATH. LARIS itself runs on.")
+        return
+    say(f"The laris command is {'on' if on_path() else 'not on'} your PATH.\n{PATH_TEXT}")
+
+
+def offer_path(a) -> None:
+    if not a.add_path and keyboard() and not on_path():
+        say(f"\nAdd the laris command to your PATH?\n{PATH_TEXT}")
+        a.add_path = input("Add it? (Y/n): ").strip().lower() in ("", "y", "yes")
+    if a.add_path:
+        put_on_path(True)
+        say("The laris command is ready: open a new command window and type  laris help")
+
+
+# ---------------------------------------------------------------- repair
+def damaged(code: Path) -> list[str] | None:
+    """Program files that are missing or not as we made them (files.sha256, written by build.ps1). None: this version came without that list."""
+    try:
+        rows = [x.split("  ", 1) for x in (code / "files.sha256").read_text(encoding="utf-8").splitlines() if x]
+    except OSError:
+        return None
+
+    def same(name, sha):
+        try:
+            with open(code / name, "rb") as f:
+                return hashlib.file_digest(f, "sha256").hexdigest() == sha
+        except OSError:
+            return False
+    return [name for sha, name in rows if not same(name, sha)]
+
+
+def shortcut() -> Path:
+    return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/LARIS Enterprise.lnk"
+
+
+def make_shortcut() -> None:
+    """The same as in setup.iss."""
+    system, q = Path(os.environ["SystemRoot"]) / "System32", lambda x: str(x).replace("'", "''")
+    shell = system / "WindowsPowerShell/v1.0/powershell.exe"
+    text = (f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{q(shortcut())}'); $s.TargetPath = '{q(system / 'conhost.exe')}'; $s.IconLocation = '{q(HOME / 'laris.ico')}'; "
+            f"$s.Arguments = '{q(shell)} -NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File \"{q(HOME / 'open.ps1')}\"'; $s.WorkingDirectory = [Environment]::GetFolderPath('MyDocuments'); $s.Save()")
+    subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", text], stdin=subprocess.DEVNULL, capture_output=True, creationflags=HIDE)
+
+
+def cmd_repair(a) -> None:
+    """Checks every program file and replaces the damaged ones from the same version's setup file (downloaded, or the one given), then puts folders, permissions,
+    shortcut, start with Windows and the database's indexes right and starts LARIS. Your data and settings are kept, and backed up on the way."""
+    assert_installed()
+    v, code = current(), live()
+    step("1/4 Checking the program files")
+    bad = damaged(code)
+    if bad is None:
+        say(f"Version {v} came without a list of its files, so they cannot be compared one by one. An update replaces them all.")
+    elif not bad:
+        say("Every program file is as it should be.")
+    else:
+        say(f"{len(bad)} damaged or missing: " + ", ".join(bad[:8]) + (" and more" if len(bad) > 8 else ""))
+    if a.check:
+        return
+    fresh = HOME / "repair"
+    if bad:
+        if not a.file:
+            f = offered()
+            if f["version"] != v:
+                raise Problem(f"Nothing was changed: our site has version {f['version']} and you run {v}. Install that one under Updates, which replaces every program file, or repair with the file LARIS-Enterprise-{v}.exe if you still have it.")
+            a.file, a.sig = str(fetch(f)), ""
+        exe, of = genuine(a.file, a.sig)
+        if of != v:
+            raise Problem(f"That file is version {of} and you run {v}, so nothing was changed. Choose LARIS-Enterprise-{v}.exe.")
+        shutil.rmtree(fresh, ignore_errors=True)
+        subprocess.run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/unpack=1", f"/DIR={fresh}"])
+        if damaged(fresh / "versions" / v) != []:
+            raise Problem("Fresh copies could not be unpacked, so nothing was changed. Is the disk full?")
+    step("2/4 Replacing what is damaged" if bad else "2/4 Folders, permissions and shortcuts")
+    stop()
+    for name in bad or []:
+        (code / name).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copy2(fresh / "versions" / v / name, code / name)
+        except PermissionError:
+            raise Problem(f"{name} is in use. Restart the computer, then repair again.") from None
+    if bad:
+        say(f"Replaced {len(bad)}.")
+    for d in "src", "scripts", "enterprise":
+        for c in (code / d).rglob("__pycache__"):
+            shutil.rmtree(c, ignore_errors=True)
+    shutil.rmtree(fresh, ignore_errors=True)
+    shutil.rmtree(HOME / "updates", ignore_errors=True)
+    for d in RUN, BACKUPS, CONFIG, LOGS, HOME / "downloads":
+        d.mkdir(exist_ok=True)
+    for d in RUN, BACKUPS, CONFIG, LOGS, DATA, ENV:
+        protect(d)
+    for n in "laris.cmd", "open.ps1", "laris.ico":
+        shutil.copy2(code / "enterprise" / "windows" / n, HOME / n)
+    if not shortcut().exists():
+        make_shortcut()
+        say("The Start menu entry is back.")
+    step("3/4 Backing up and refreshing the database")
+    with database() as pg:
+        say(f"Backed up to {backups(pg).run()}")  # a copy that works has read every row
+        pg.sql("reindex database laris")
+        pg.sql("analyze")
+    step("4/4 Starting LARIS")
+    start()
+    say("LARIS is repaired and running.")
 
 
 # ---------------------------------------------------------------- uninstall
@@ -924,11 +1374,13 @@ def cmd_uninstall(a) -> None:
     say(f"Last backup (database, settings and backup key): {final}  (it holds secrets: keep it private)")
     step("Removing LARIS")
     autostart(False)
+    put_on_path(False)
     stop()
     shutil.rmtree(DATA, ignore_errors=False) if DATA.exists() else None
+    shutil.rmtree(HOME / "caddy", ignore_errors=True)  # the private keys of the web address: a new installation asks for new ones
     for f in ENV, DONE, PREVIOUS:
         f.unlink(missing_ok=True)
-    say("LARIS is removed. The daily backups in its folder are left; delete them when you no longer need them.")
+    say("LARIS is removed. The daily backups in its folder" + (" and your home page" if (HOME / "site").exists() else "") + " are left; delete them when you no longer need them.")
     say("To bring the data back later: set LARIS up again, then put laris.sql.gz back under Backups.")
 
 
@@ -978,37 +1430,59 @@ def parser() -> argparse.ArgumentParser:
             c.add_argument(*names.split(), **(kw or ({"action": "store_true"} if names.startswith("-") else {})))
     opt, maybe = {"default": ""}, {"nargs": "?", "default": ""}
     add("install", cmd_install, "set LARIS up on this computer", ("--public-key", opt), ("--public-key-file", opt), ("--domain", opt), "--offline", ("--cloud-url", {"default": "https://laris.larmkx.com"}),
-        ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force")
-    add("check", cmd_check, "is this computer good for LARIS", "--json")
-    add("status", cmd_status, "is LARIS running", "--json")
-    add("doctor", cmd_doctor, "what is wrong and how to fix it", "--bundle")
-    add("logs", cmd_logs, "recent log lines: all, " + ", ".join(PARTS), ("part", {"nargs": "?", "default": "app"}), "-f --follow")
-    add("start", cmd_start, "start LARIS, now and at every sign-in")
-    add("stop", cmd_stop, "stop LARIS until it is started again")
-    add("restart", cmd_restart, "stop and start")
-    add("config", cmd_config, "list | get NAME | set NAME value | unset NAME", ("what", {"nargs": "?", "default": "list"}), ("name", maybe), ("value", maybe))
-    add("domain", cmd_domain, "your web address with HTTPS, or none", "name")
-    add("ai", cmd_ai, "cloud | own KEY", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
-    add("offsite", cmd_offsite, "encrypted copies to storage you own (OFFSITE_... in the environment)")
-    add("reset-owner", cmd_reset_owner, "a new password for someone", ("user", maybe), ("signin", maybe), "--list")
-    add("backup", cmd_backup, "back up now")
-    add("restore", cmd_restore, "put a backup back", ("file", maybe), "--list", ("--confirm", opt))
-    add("drill", cmd_drill, "test that the off-site copy restores")
-    add("update", cmd_update, "install a signed LARIS-Enterprise-<version>.exe", "file", ("--sig", opt))
-    add("switch", cmd_switch, "change to the version this program belongs to")
-    add("rollback", cmd_rollback, "go back one version", "--with-data")
-    add("uninstall", cmd_uninstall, "remove LARIS", "--keep-data", ("--confirm", opt))
+        ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force", ("--add-path", {"action": "store_true", "help": "also make laris a command in every command window"}))
+    add("check", cmd_check, "look whether this computer is good enough for LARIS; changes nothing", "--json")
+    add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")
+    add("overview", cmd_overview, "say everything about this server on one page: licence, version, disk, backups, warnings", "--json")
+    add("doctor", cmd_doctor, "check everything, name what is wrong and how to fix it; --bundle makes two files for support", "--bundle")
+    add("logs", cmd_logs, "show the last log lines of one part: app (LARIS), db, backup, https, anywhere, update, or all; -f goes on live", ("part", {"nargs": "?", "default": "app"}), "-f --follow",
+        ("--level", {"default": "", "metavar": "LEVELS", "help": "only these, for example warning,error. Without it: everything"}))
+    add("start", cmd_start, "start LARIS now, and by itself every time you sign in to Windows")
+    add("stop", cmd_stop, "stop LARIS, and keep it off until you start it again; your data stays")
+    add("restart", cmd_restart, "stop and start again: people cannot use LARIS for about a minute")
+    add("config", cmd_config, "show or change a setting: list, get NAME, set NAME value, unset NAME; LARIS restarts after a change", ("what", {"nargs": "?", "default": "list"}), ("name", maybe), ("value", maybe))
+    add("domain", cmd_domain, "set the web address people use, with HTTPS; none serves this computer only", "name")
+    add("anywhere", cmd_anywhere, "let people reach this server from anywhere at an address of ours: anywhere NAME, or anywhere off", "name")
+    add("site", cmd_site, "open LARIS with a home page of your own: on [FOLDER], off, php FOLDER_OF_PHP, php off", ("how", {"nargs": "?", "default": "", "choices": ["", "on", "off", "php"]}), ("what", maybe))
+    add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
+    add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys")
+    add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
+    add("backup", cmd_backup, "save a copy of the database now, on top of the daily one")
+    add("restore", cmd_restore, "replace all data with a backup (the data of now is saved first); --list shows them", ("file", maybe), "--list", ("--confirm", opt))
+    add("drill", cmd_drill, "prove that the newest encrypted copy can be put back, without touching your data")
+    add("update", cmd_update, "install the newest version from our site, or from a file; backs up first, undoes itself if it does not start", ("file", maybe), ("--sig", opt),
+        ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), "--json", ("--auto", {"default": "", "metavar": "on|off", "help": "install new versions by itself at night"}))
+    add("switch", cmd_switch, "(used by the window) change to the version this program belongs to")
+    add("rollback", cmd_rollback, "roll back to the version from before the last update", ("--with-data", {"action": "store_true", "help": "also put the data back as it was before the update"}))
+    add("repair", cmd_repair, "replace damaged program files and put folders, shortcuts and the database right; your data stays", ("file", maybe), ("--sig", opt),
+        ("--check", {"action": "store_true", "help": "only say what is damaged"}))
+    add("uninstall", cmd_uninstall, "remove LARIS and its database, after a last backup; --keep-data only stops it", "--keep-data", ("--confirm", opt))
+    add("path", cmd_path, "make laris a command in every command window: on or off", ("how", {"nargs": "?", "choices": ["on", "off"]}))
     add("serve", lambda a: serve(), "(used by start) keep LARIS running")
     add("app", lambda a: run_app(), "(used by serve) LARIS itself")
-    add("version", lambda a: say(current()), "which version runs")
+    add("version", lambda a: say(current()), "say which version runs")
     p.commands = sub.choices
     return p
+
+
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "config domain anywhere site ai reset-owner", "Data": "backup restore offsite drill",
+          "Versions": "update rollback", "Mend or remove": "repair uninstall"}
+
+
+def overview(commands) -> str:
+    out = [f"LARIS Enterprise {current()} for Windows. Type  {TOOL} <command>  (or  laris <command>  once it is on your PATH)."]
+    for g, names in GROUPS.items():
+        out += ["", g] + [f"  {n:<12} {commands[n].description}" for n in names.split()]
+    return "\n".join(out + ["", f"{TOOL} help <command> lists its options. The LARIS Enterprise window has all of them too, under Console."])
 
 
 def main(argv=None) -> int:
     argv, p = list(sys.argv[1:] if argv is None else argv), parser()
     if not argv or argv[0] in ("help", "/?"):
-        (p.commands.get(argv[1]) if argv[1:] and argv[1] in p.commands else p).print_help()
+        if argv[1:] and argv[1] in p.commands:
+            p.commands[argv[1]].print_help()
+        else:
+            say(overview(p.commands))
         return 0
     if argv[0] not in p.commands and not argv[0].startswith("-"):
         near = difflib.get_close_matches(argv[0], p.commands, 1)

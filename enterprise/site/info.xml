@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Change the words between the tags and save. Empty ones are left out of the page. & is written &amp; -->
+<info>
+  <name>Your business</name>
+  <line>Welcome</line>
+  <about></about>
+  <address></address>
+  <phone></phone>
+  <hours>
+    <!-- <day name="Monday to Friday">9:00 to 18:00</day> -->
+  </hours>
+</info>

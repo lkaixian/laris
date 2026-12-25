@@ -23,6 +23,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -34,13 +35,19 @@ import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 
 /**
- * The phone's two signing keys, made and kept in the Android Keystore. The private halves cannot be read out, by this app or any other.
+ * The phone's two signing keys for each server, made and kept in the Android Keystore. The private halves cannot be read out, by this app or any other.
  * LIST asks what is waiting and needs no prompt. APPROVAL signs answers, and its key only works for 20 seconds after the person has
  * confirmed with a fingerprint or the screen lock, so nothing in the background can approve a sign-in.
  */
 class MainActivity : FlutterFragmentActivity() {
     private val list = "laris_list_key"
     private val approval = "laris_approval_key"
+
+    /** Every server gets keys of its own: with shared ones, a dishonest server could have the person sign something meant for another. Empty: the keys of before that. */
+    private fun MethodCall.key(kind: String): String {
+        val server = argument<String>("server") ?: ""
+        return if (server.isEmpty()) kind else kind + "_" + MessageDigest.getInstance("SHA-256").digest(server.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
     private var channel: MethodChannel? = null
     private var code: String? = null
 
@@ -98,8 +105,8 @@ class MainActivity : FlutterFragmentActivity() {
         channel!!.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "publicKeys" -> result.success(mapOf("list" to publicKey(list, false), "approval" to publicKey(approval, true),
-                        "thumb" to MessageDigest.getInstance("SHA-256").digest(store().getCertificate(list).publicKey.encoded).joinToString("") { "%02x".format(it) }))
+                    "publicKeys" -> result.success(mapOf("list" to publicKey(call.key(list), false), "approval" to publicKey(call.key(approval), true),
+                        "thumb" to MessageDigest.getInstance("SHA-256").digest(store().getCertificate(call.key(list)).publicKey.encoded).joinToString("") { "%02x".format(it) }))
                     "open" -> { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url")!!)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); result.success(null) }
                     "photo" -> {
                         photo?.success(null)
@@ -111,19 +118,19 @@ class MainActivity : FlutterFragmentActivity() {
                     "sign" -> {
                         val message = call.argument<String>("message") ?: return@setMethodCallHandler result.error("args", "no message", null)
                         if (call.argument<Boolean>("approval") != true) {
-                            result.success(sign(list, message, false))
+                            result.success(sign(call.key(list), message, false))
                         } else {
                             if (call.argument<Boolean>("recent") == true) {
-                                try { return@setMethodCallHandler result.success(sign(approval, message, true)) } catch (e: UserNotAuthenticatedException) { /* ask */ }
+                                try { return@setMethodCallHandler result.success(sign(call.key(approval), message, true)) } catch (e: UserNotAuthenticatedException) { /* ask */ }
                             }
                             confirm(call.argument<String>("title") ?: "LARIS", call.argument<String>("subtitle") ?: "") { ok, failed ->
                                 if (!ok) result.error(failed, null, null)
-                                else try { result.success(sign(approval, message, true)) } catch (e: Exception) { result.error("key", e.javaClass.simpleName, null) }
+                                else try { result.success(sign(call.key(approval), message, true)) } catch (e: Exception) { result.error("key", e.javaClass.simpleName, null) }
                             }
                         }
                     }
-                    "phone" -> result.success(mapOf("name" to (Settings.Global.getString(contentResolver, "device_name") ?: ""), "model" to model()))
-                    "reset" -> { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(list); deleteEntry(approval) }; result.success(null) }
+                    "phone" -> result.success(mapOf("name" to (Settings.Global.getString(contentResolver, "device_name") ?: ""), "model" to model(), "id" to phoneId()))
+                    "reset" -> { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(call.key(list)); deleteEntry(call.key(approval)) }; result.success(null) }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -137,6 +144,13 @@ class MainActivity : FlutterFragmentActivity() {
         val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
         val name = if (Build.MODEL.startsWith(maker, ignoreCase = true)) Build.MODEL else "$maker ${Build.MODEL}"
         return "$name, Android ${Build.VERSION.RELEASE}".filter { it in ' '..'~' && it !in "()" }.take(100)
+    }
+
+    /** Android's ID for this app on this phone: other apps see another one, and it outlives uninstalling. Hashed, so the ID itself never leaves. */
+    @android.annotation.SuppressLint("HardwareIds")
+    private fun phoneId(): String {
+        val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: return ""
+        return MessageDigest.getInstance("SHA-256").digest("my.laris.app\n$id".toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     private fun store(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

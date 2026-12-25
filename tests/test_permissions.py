@@ -32,10 +32,11 @@ OPEN = {
     ("POST", "/api/signup"), ("POST", "/api/signup/verify"), ("POST", "/api/signup/resend"), ("POST", "/api/signup/check"),
     ("POST", "/api/password/forgot"), ("POST", "/api/password/reset"),
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
-    ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
+    ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("PUT", "/api/me/home-layout"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
-    ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
+    ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"), ("PUT", "/api/cloud/address"), ("DELETE", "/api/cloud/address"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
     ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
+    ("POST", "/api/store/recover"),  # nobody can sign in: the recovery code is the credential, throttled, tests/test_stores.py
     ("POST", "/api/me/onboarding"),  # a person's own tour progress, tests/test_onboarding.py
     ("POST", "/api/v1/quote-price"),  # no user session at all: an owner-issued API key (X-API-Key) is the credential; read-only pricing, tests/test_public_api.py
     ("POST", "/api/public/quote/{token}/accept"), ("POST", "/api/public/quote/{token}/decline"),  # the customer's own link, tests/test_accept.py
@@ -63,6 +64,7 @@ ID = str(uuid4())
 SEND = {"to": "parsed"}
 # Minimal VALID request per gated route, so the 403 can only come from the gate and not from a 404 / 422 on the way.
 REQ = {
+    ("POST", "/api/store/recovery-code"): {"json": {"password": "x"}}, ("PUT", "/api/store/keep-open"): {"json": {"on": True}},  # owner only, src/api/store_routes.py
     ("POST", "/api/me/business/deletion/code"): {"json": {"password": "x"}}, ("POST", "/api/me/business/deletion"): {"json": {"password": "x", "code": "000000"}},
     ("DELETE", "/api/me/business/deletion"): {},  # owner only, src/api/closing.py
     ("POST", "/api/documents/{doc_id}/transition"): {"json": SEND},

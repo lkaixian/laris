@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Async, useFetch } from './ui'
 import { locale, t, useLang } from './i18n'
+import { OWN } from './own'
 import type { Text } from './i18n'
 
 /* What the AI did (src/api/ai_activity.py). The owner sees every call in the business, anyone else only their own.
@@ -65,7 +66,7 @@ export function UsageBars() {
           <div className="flex justify-between text-sm"><span>{t(label, lang)}</span><span className="tabular-nums">{m.used.toLocaleString()} / {m.limit.toLocaleString()}</span></div>
           <progress className="mt-1 h-2 w-full" value={Math.min(m.used, m.limit)} max={m.limit} aria-label={t(label, lang)} />
         </div>))}
-      <p className="text-sm text-muted">{full ? <>{t(U.full, lang)} <a className="link" href="#/pricing">{t(U.more, lang)}</a>. </> : null}{t(U.resets, lang)} {new Date(d.resets_at).toLocaleDateString(locale(lang), { day: 'numeric', month: 'long' })}.</p>
+      <p className="text-sm text-muted">{full ? <>{t(U.full, lang)} <a className="link" href={OWN ? '#/licence' : '#/pricing'}>{t(U.more, lang)}</a>. </> : null}{t(U.resets, lang)} {new Date(d.resets_at).toLocaleDateString(locale(lang), { day: 'numeric', month: 'long' })}.</p>
     </section>
   )
 }

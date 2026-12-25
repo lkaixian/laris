@@ -1,6 +1,6 @@
 """The whole life of LARIS-Enterprise.exe on a real Windows, with nothing installed beforehand. Used by .github/workflows/enterprise.yml only: it installs for the
 current user, uses ports 80, 443, 5000 and 9000, and DELETES the LARIS it installed.
-  python tests/enterprise_win_life.py <LARIS-Enterprise-2026.0.3.ALPHA.exe> <LARIS-Enterprise-2026.0.3.BETA.exe> <folder for the test key>"""
+  python tests/enterprise_win_life.py <LARIS-Enterprise-2026.0.4.ALPHA.exe> <LARIS-Enterprise-2026.0.4.BETA.exe> <folder for the test key>"""
 import ctypes
 import gzip
 import json
@@ -25,7 +25,8 @@ if os.environ.get("GITHUB_ACTIONS") != "true":
     sys.exit("only for a throwaway CI machine: it deletes a LARIS installation")
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 EXE, EXE2, FX = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
-HOME = Path(os.environ["LOCALAPPDATA"]) / "LARIS Enterprise"
+USUAL = Path(os.environ["LOCALAPPDATA"]) / "LARIS Enterprise"
+HOME = Path(os.environ["SystemDrive"] + "\\") / "Shop data" / "LARIS Enterprise"  # the whole life runs in a folder the person chose
 API, PW = "http://127.0.0.1:5000", "a-Long-unusual-passphrase-42"
 QUIET = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
 T0 = time.time()
@@ -109,6 +110,32 @@ def close_window():
     return until(lambda: not window(), 20)
 
 
+def press_install(shot):
+    """The one page of Setup: which folder. Finds its Install button and presses it."""
+    u = ctypes.windll.user32
+    form = until(lambda: (w := u.FindWindowW("TWizardForm", None)) and u.IsWindowVisible(w) and w, 60)
+    must("Setup asks where LARIS goes", form)
+    time.sleep(2)
+    picture(shot)
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def look(w, _):
+        t = ctypes.create_unicode_buffer(100)
+        u.GetWindowTextW(ctypes.c_void_p(w), t, 100)
+        if u.IsWindowVisible(ctypes.c_void_p(w)) and t.value.replace("&", "").strip(" >") in ("Install", "Next"):
+            found.append(w)
+        return True
+    u.EnumChildWindows(ctypes.c_void_p(form), look, None)
+    must("it has one button to go on", len(found) == 1, found)
+    u.PostMessageW(ctypes.c_void_p(found[0]), 0xBD11, 0, 0)
+
+
+def picture(name):
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -A System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; "
+                    f"[Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('{name}')"])
+
+
 def autostart():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
@@ -124,7 +151,15 @@ def main():
     licence = lic.sign(private, "owner@ci.example.test", "enterprise", 10, 30, "CI")
 
     # ---- the one file
-    subprocess.run([EXE, f"/LOG={FX / 'setup.log'}"], timeout=180)  # as with a double click
+    full = FX / "full"
+    full.mkdir()
+    (full / "photo.jpg").write_text("not ours")
+    for wrong, why in (full, "a folder with other files"), (Path(os.environ["USERPROFILE"]) / "OneDrive" / "LARIS", "a folder that is synced"):
+        r = subprocess.run([EXE, *QUIET, f"/DIR={wrong}"], timeout=120)
+        must(f"{why} is refused", r.returncode and not (wrong / "current").exists())
+    p = subprocess.Popen([EXE, f"/DIR={HOME}", f"/LOG={FX / 'setup.log'}"])  # as with a double click and the folder typed in
+    press_install("setup-folder.png")
+    p.wait(180)
     must("a double click unpacks LARIS and opens its window", until(window, 60))
     must("the window closes", close_window())
     must("nothing runs before setup", not ready() and not (HOME / ".env").exists())
@@ -165,7 +200,7 @@ def main():
     for port in "5000", setting("LARIS_DB_PORT"):
         at = set(re.findall(rf"TCP\s+(\S+):{port}\s+\S+\s+LISTENING", net))
         must(f"port {port} answers this computer only", at == {"127.0.0.1"}, at)
-    for p in ".env", "backups", "backup-config", "pgdata", "logs":
+    for p in ".", "versions", ".env", "backups", "backup-config", "pgdata", "logs":
         who = subprocess.run(["icacls", HOME / p], capture_output=True, text=True).stdout
         must(f"{p} is private", not re.search(r"BUILTIN\\Users|Everyone|Authenticated Users", who), who)
 
@@ -232,31 +267,80 @@ def main():
     laris("domain", "none")
     must("and is off again", not subprocess.run(["tasklist", "/fi", "imagename eq caddy.exe", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.count("caddy.exe"))
 
+    # ---- a home page of the business's own
+    laris("site", "on")
+    page = lambda x="": urllib.request.urlopen(f"{API}/site/{x}", timeout=20)  # noqa: E731
+    must("the starter page is served, sealed off, with the business's name", "Staff sign-in" in page().read().decode() and page().headers["Content-Security-Policy"].startswith("sandbox") and "Kedai \u660e &amp; Sons" in page("info.xml").read().decode())
+    must("and the bare address leads there", "data-home" in urllib.request.urlopen(API + "/", timeout=20).read().decode())
+    php = shutil.which("php-cgi") or r"C:\tools\php\php-cgi.exe"
+    laris("site", "php", ROOT, good=False)
+    if Path(php).exists():
+        laris("site", "php", php)
+        (HOME / "site" / "try.php").write_text(f"<?php echo PHP_SAPI, '|', @file_get_contents('{(HOME / '.env').as_posix()}') === false ? 'shut' : 'OPEN', '|', getenv('SECRET_KEY') ? 'LEAK' : 'clean', '|', function_exists('exec') ? 'RUNS' : 'none';")
+        got = page("try.php?a=1").read().decode()
+        must("a PHP page runs, and reaches neither LARIS's passwords nor other programs", got == "cgi-fcgi|shut|clean|none", got)
+        laris("site", "php", "off")
+    else:
+        print("??  no PHP on this computer: PHP pages were not tried")
+    laris("site", "off")
+
     # ---- updates
-    bad = FX / "LARIS-Enterprise-2026.0.3.BETA.exe"
+    bad = FX / "LARIS-Enterprise-2026.0.4.BETA.exe"
     shutil.copy(EXE2, bad)
     laris("update", bad, good=False)  # no signature
-    sig = json.dumps(release.sign_file(private, EXE2, "2026.0.3.BETA"))
+    sig = json.dumps(release.sign_file(private, EXE2, "2026.0.4.BETA"))
     Path(f"{bad}.sig").write_text(sig)
     with open(bad, "ab") as f:
         f.write(b"x")
-    must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.3.ALPHA")
+    must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.4.ALPHA")
     r = subprocess.run([sys.executable, ROOT / "scripts/release.py", "sign", EXE2, "--key", FX / "vendor.pem"], capture_output=True, text=True)
     must("the vendor can sign the program", r.returncode == 0, r.stderr)
-    laris("update", EXE2)
-    must("the update is installed, with the data", ver() == "2026.0.3.BETA" and sign_in("boss", PW + "-new") and "2026.0.3.BETA" in autostart())
+    # the laris command
+    laris("path", "on")
+    new = subprocess.run(["powershell", "-NoProfile", "-Command", "$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path; Set-Location C:\\; laris status"], capture_output=True, text=True).stdout
+    must("laris works in any command window", "running" in new, new)
+
+    # damage, and a repair from the file of the same version
+    code = HOME / "versions" / ver()
+    must("nothing is damaged", "as it should be" in laris("repair", "--check"))
+    (code / "tesseract" / "tesseract.exe").unlink()
+    (code / "src" / "app.py").write_text("broken")
+    lnk = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/LARIS Enterprise.lnk"
+    lnk.unlink()
+    must("it finds the damage", "2 damaged" in laris("repair", "--check"))
+    (FX / "one.sig").write_text(json.dumps(release.sign_file(private, EXE, "2026.0.4.ALPHA")))
+    laris("repair", EXE, "--sig", FX / "one.sig")
+    must("it is repaired, runs, and the data is there", ready() and "as it should be" in laris("repair", "--check") and lnk.exists() and sql("select count(*) from users") != "0")
+    must("Windows still knows one LARIS to uninstall", (HOME / "unins000.exe").exists() and not (HOME / "repair").exists())
+
+    # over the internet: our site is this folder
+    site = FX / "site" / "download" / "enterprise"
+    site.mkdir(parents=True)
+    shutil.copy(EXE2, site / EXE2.name)
+    (site / "latest.json").write_text(json.dumps({"version": "2026.0.4.BETA", "files": [{"name": EXE2.name, "size": EXE2.stat().st_size, "sha256": release.digest(EXE2), "sig": json.loads(sig)}]}))
+    web = subprocess.Popen([sys.executable, "-m", "http.server", "9100", "--bind", "127.0.0.1", "--directory", FX / "site"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    laris("config", "set", "LARIS_CLOUD_URL", "http://127.0.0.1:9100")
+    must("it says that there is a newer version", "2026.0.4.BETA is out" in laris("update", "--check") and status()["newest"] == "2026.0.4.BETA" and ver() == "2026.0.4.ALPHA")
+    laris("update", "--auto", "on")
+    must("it can be told to update by itself", status()["auto"])
+    laris("update", "--auto", "off")
+    laris("update")
+    web.terminate()
+    laris("config", "unset", "LARIS_CLOUD_URL")
+    must("the download is tidied away", not (HOME / "updates").exists())
+    must("the update is installed, with the data", ver() == "2026.0.4.BETA" and sign_in("boss", PW + "-new") and "2026.0.4.BETA" in autostart())
     laris("update", EXE2, good=False)
-    broken = HOME / "versions" / "2026.0.3"
-    shutil.copytree(HOME / "versions" / "2026.0.3.BETA", broken)
-    (broken / "VERSION").write_text("2026.0.3\n")
+    broken = HOME / "versions" / "2026.0.4"
+    shutil.copytree(HOME / "versions" / "2026.0.4.BETA", broken)
+    (broken / "VERSION").write_text("2026.0.4\n")
     (broken / "src" / "app.py").write_text("raise RuntimeError('broken on purpose')\n")
     w = (broken / "enterprise" / "win.py").read_text(encoding="utf-8")
     (broken / "enterprise" / "win.py").write_text(w.replace("start(420)", "start(25)"), encoding="utf-8")
-    must("an update that does not start undoes itself", "runs version 2026.0.3.BETA as before" in laris("switch", version="2026.0.3", good=False) and ver() == "2026.0.3.BETA" and sign_in("boss", PW + "-new"))
+    must("an update that does not start undoes itself", "runs version 2026.0.4.BETA as before" in laris("switch", version="2026.0.4", good=False) and ver() == "2026.0.4.BETA" and sign_in("boss", PW + "-new"))
     shutil.rmtree(broken)
     sql("update users set username = 'after' where username = 'boss'")
     laris("rollback", "--with-data")
-    must("back on the old version with the old data", ver() == "2026.0.3.ALPHA" and sign_in("boss", PW + "-new"))
+    must("back on the old version with the old data", ver() == "2026.0.4.ALPHA" and sign_in("boss", PW + "-new"))
     laris("rollback", good=False)
 
     # ---- removing
@@ -278,14 +362,24 @@ def main():
     laris("start")
     must("installing it again brings LARIS back", sign_in("boss", PW + "-new"))
     laris("uninstall", "--confirm", "uninstall")
+    subprocess.run([HOME / "unins000.exe", *QUIET], timeout=300)
+    forgotten = lambda: subprocess.run(["reg", "query", r"HKCU\Software\LARIS Enterprise"], capture_output=True).returncode != 0  # noqa: E731  the last thing its uninstaller does
+    must("Windows removes the program again", until(lambda: not (HOME / "versions").exists() and forgotten(), 180))
+    must("the backups and the home page are left", list(HOME.glob("backups/*.sql.gz")) and (HOME / "site" / "index.html").exists())
+    print("    left:", sorted(p.name for p in HOME.iterdir()))
+    subprocess.run([EXE, *QUIET, f"/DIR={HOME}", f"/LOG={FX / 'setup.log'}"], timeout=600, check=True)
+    must("and LARIS can go into that folder again", (HOME / "versions" / "2026.0.4.ALPHA" / "unpacked").exists())
+    subprocess.run([HOME / "unins000.exe", *QUIET], timeout=300)
+    must("Windows removes the program once more", until(lambda: not (HOME / "versions").exists() and forgotten(), 180))
+    subprocess.run([EXE, *QUIET], timeout=600, check=True)
+    must("with nothing chosen, and nothing left from before, LARIS goes into your user folder", (USUAL / "versions" / "2026.0.4.ALPHA" / "unpacked").exists() and not (HOME / "versions").exists())
     print("ALL GOOD")
 
 
 try:
     main()
 except BaseException:
-    shot = "Add-Type -A System.Windows.Forms, System.Drawing; $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('screen.png')"
-    subprocess.run(["powershell", "-NoProfile", "-Command", shot])
+    picture("screen.png")
     if (FX / "setup.log").exists():
         print("======== setup.log\n" + (FX / "setup.log").read_text(encoding="utf-8", errors="replace")[-3000:])
     for f in sorted((HOME / "logs").glob("*.log")):

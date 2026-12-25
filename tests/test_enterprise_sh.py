@@ -70,3 +70,45 @@ def test_the_changelog_has_a_part_for_this_version():
     version = (root / "VERSION").read_text(encoding="utf-8").split()[0]
     part = (root / "enterprise" / "CHANGELOG.md").read_text(encoding="utf-8").partition(f"\n## {version}\n")[2].partition("\n## ")[0]
     assert part.count("\n- ") and "\u2014" not in part
+
+
+def test_the_laris_command_and_never_over_another_program(box):
+    f = box / ".local" / "bin" / "laris"
+    me = f'HOME="{box.as_posix()}"; path_file() {{ echo "{f.as_posix()}"; }}; '
+    sh(box, me + "cmd_path on")
+    assert "enterprise/laris.sh" in f.read_text() and f.read_text().startswith("#!/bin/sh\n")
+    sh(box, me + "cmd_path off")
+    assert not f.exists()
+    f.write_text("mine")
+    assert sh(box, me + "cmd_path on", check=False).returncode == 1 and f.read_text() == "mine"
+
+
+def test_reach_it_from_anywhere(box):
+    sh(box, "env_set APP_PUBLIC_URL http://127.0.0.1:5000")
+    fake = """
+apply() { echo "applied $(env_get COMPOSE_PROFILES)"; }; curl() { echo "curl $*" >&2; }; sleep() { :; }
+dc() { echo "dc $*" >> calls; case "$*" in *" take "*) printf 'kedai-ali.laris.test\\r\\ntunnel-token\\r\\n' ;; *back) echo ok ;; esac; }
+"""
+    p = sh(box, fake + "cmd_anywhere kedai-ali")
+    assert "https://kedai-ali.laris.test" in p.stdout and "applied anywhere" in p.stdout and "tunnel-token" not in p.stdout
+    env = (box / ".env").read_text()
+    assert "ANYWHERE='kedai-ali.laris.test'" in env and "TUNNEL_TOKEN='tunnel-token'" in env and "APP_PUBLIC_URL='https://kedai-ali.laris.test'" in env
+    assert sh(box, fake + "cmd_domain shop.example.com", check=False).returncode != 0
+    sh(box, fake + "cmd_anywhere off")
+    calls = (box / "calls").read_text()
+    assert calls.index("rm -sf anywhere") < calls.index("anywhere.py back")
+    assert (box / ".env").read_text() == "APP_PUBLIC_URL='http://127.0.0.1:5000'\n"
+    p = sh(box, fake + "dc() { echo 'ERROR: That address is taken.'; return 1; }; cmd_anywhere taken", check=False)
+    assert p.returncode != 0 and "That address is taken." in p.stdout + p.stderr and "ANYWHERE" not in (box / ".env").read_text()
+
+
+def test_a_home_page_of_your_own(box):
+    shutil.copytree(SRC.parent / "site", box / "enterprise" / "site")
+    sh(box, "env_set A 1")
+    fake = "apply() { :; }; dc() { echo '<info><name>Kedai</name></info>'; }; "
+    sh(box, fake + "cd " + f"'{box.as_posix()}'; cmd_site on")
+    env = (box / ".env").read_text()
+    assert "SITE_DIR='/site'" in env and "SITE_FOLDER='./site'" in env and "Kedai" in (box / "site" / "info.xml").read_text() and (box / "site" / "index.html").exists()
+    sh(box, fake + f"cd '{box.as_posix()}'; cmd_site php on; cmd_site off")
+    assert (box / ".env").read_text() == "A='1'\nSITE_PHP='php-cgi'\n"
+    assert sh(box, fake + "cmd_site nonsense", check=False).returncode != 0

@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, download_notify, mailer, pipeline, scheduler, statuspage, privacypage, downloadpage, two_step_reset
+from . import auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
 from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
@@ -42,6 +42,7 @@ from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
 from .api import storage as storage_routes
 from .api import tickets as ticket_routes
+from .api import store_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
 from .api import insights as insights_routes
@@ -57,6 +58,7 @@ from .api import production as production_routes
 from .api import quoting as quoting_routes
 from .api import finance as finance_routes
 from .api import extras as extras_routes
+from . import license as lic
 from .api.deps import JR, Services, throttle, hit
 from .errors import ApiError
 
@@ -70,13 +72,18 @@ async def lifespan(app):
     if (os.environ.get("WEB_CONCURRENCY") or "1").strip() not in ("", "1"):
         log.warning("WEB_CONCURRENCY is above 1: sign-in lockout and rate limits are kept per process, so each worker counts on its own")
     if os.environ.get("DATABASE_URL"):
-        db.apply_schema()  # idempotent; SEED=1 loads the synthetic made-to-order demo
+        if stores.check_apart():  # the maker holds the master login and has brought the database up to date already
+            with db.tx("owner", "start", tenant=db.ALL_TENANTS) as c:
+                lic.refresh(c)
+        else:
+            db.apply_schema()  # idempotent; SEED=1 loads the synthetic made-to-order demo
         with db.tx(tenant=db.ALL_TENANTS) as c:
             db.check_rls(c)
         with db.tx("owner", "bootstrap", tenant=db.ALL_TENANTS) as c:
             if (note := db.bootstrap_owner(c)) != "off":
                 log.warning("bootstrap owner: %s", note)  # never logs the password
         db.reuse(True)
+        stores.open_kept()
     else:
         log.error("DATABASE_URL is not set: the API cannot serve database requests")
     if (os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT")) and os.environ.get("TRUST_PROXY") != "1":
@@ -97,6 +104,7 @@ app.state.svc = Services()
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()],
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth_routes.r)
+app.include_router(store_routes.r)
 app.include_router(app_auth.r)
 app.include_router(passkeys.r)
 app.include_router(google_auth.r)
@@ -264,6 +272,8 @@ async def _secure_headers(request, call_next):
     if request.url.path == "/google.html":
         h["Content-Security-Policy"] = google_csp()
         # no Cross-Origin-Opener-Policy here: with one that differs from the app's page the browser cuts window.opener, and the result cannot reach the app
+    if request.url.path.startswith("/site/"):  # a business's own home page on its own server
+        homepage.dress(request.url.path, h)
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]
@@ -340,7 +350,7 @@ def ready():
     reason = "db_url_missing" if not os.environ.get("DATABASE_URL") else None
     if not reason:
         try:
-            with db.tx("staff", "", timeout=3, tenant=db.ALL_TENANTS) as c:
+            with db.tx("staff", "", timeout=3, tenant=db.ALL_TENANTS, main=True) as c:
                 c.execute("set local statement_timeout = '3s'")
                 if c.execute("select to_regclass('public.tenants') t").fetchone()["t"] is None:
                     reason = "schema_missing"
@@ -438,6 +448,25 @@ def android_file(name: str):
     return FileResponse(downloadpage.DIR / "android" / name, filename=name, media_type="application/vnd.android.package-archive", headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
 
 
+@app.get("/download/enterprise", response_class=HTMLResponse)
+def enterprise_download():
+    return HTMLResponse(downloadpage.enterprise_page(bool(os.environ.get("LICENSE_ISSUER_EMAIL", "").strip())), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/download/enterprise/latest.json")
+def enterprise_latest():
+    """Public: the newest LARIS Enterprise, for servers that ask whether there is an update."""
+    return JR(downloadpage.enterprise_latest(), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/download/enterprise/{name}")
+def enterprise_file(name: str):
+    m = downloadpage.enterprise()
+    if not m or name not in [f["name"] for f in m["files"]]:
+        raise StarletteHTTPException(404, "Not Found")
+    return FileResponse(downloadpage.DIR / "enterprise" / name, filename=name, headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"})
+
+
 @app.get("/download/latest.json")
 def download_latest():
     """Public: the newest desktop version, for the app's update notice."""
@@ -454,17 +483,26 @@ def download_file(name: str):
 
 @app.get("/privacy", response_class=HTMLResponse)
 def public_privacy(request: Request, lang: str = "en"):
+    if own.own():
+        return HTMLResponse(sitepage.shell("Privacy", own.privacy(lang), path="/privacy"), headers={"Cache-Control": "no-cache"})
     return HTMLResponse(privacypage.privacy(request.url.hostname or "", lang), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/terms", response_class=HTMLResponse)
 def public_terms(request: Request, lang: str = "en"):
+    if own.own():  # our terms and our deletion steps are for our own service
+        return RedirectResponse("/privacy")
     return HTMLResponse(privacypage.terms(request.url.hostname or "", lang), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/data-deletion", response_class=HTMLResponse)
 def public_data_deletion(lang: str = "en"):
+    if own.own():
+        return RedirectResponse("/privacy")
     return HTMLResponse(privacypage.deletion(lang), headers={"Cache-Control": "no-cache"})
+
+
+app.include_router(homepage.r)
 
 
 class SPA(StaticFiles):
@@ -486,6 +524,9 @@ class SPA(StaticFiles):
             if e.status_code != 404 or p.startswith(("api/", "webhooks/", "assets/", "docs", "redoc", "openapi.json")):
                 raise
             p, resp = "index.html", await super().get_response("index.html", scope)
+        mark = ("data-own data-home" if homepage.folder() else "data-own") if own.own() else "data-store" if stores.here() else ""
+        if mark and p in (".", "index.html") and resp.status_code == 200:
+            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1))  # web/src/own.ts
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif p.startswith(("brand/", "shots/")):
@@ -494,6 +535,8 @@ class SPA(StaticFiles):
             resp.headers["Cache-Control"] = "no-cache"  # always revalidate, so a deploy is seen at once
         return resp
 
+
+app.add_middleware(stores.Door)  # the last one added sees a request first: it decides which database all of the above talks to
 
 if (DIST / "index.html").is_file():  # after every router so it never shadows /api, /webhooks, /health
     app.mount("/", SPA(directory=DIST, html=True), name="web")

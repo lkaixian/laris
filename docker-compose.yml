@@ -31,7 +31,10 @@ services:
     <<: *hardening
     mem_limit: ${APP_MEM:-1g}
     logging: *logging
-    build: .
+    build:
+      context: .
+      args:
+        SITE_PHP: ${SITE_PHP:-}
     image: laris-app:current  # `enterprise/laris.sh update` keeps the one before as laris-app:previous, so a bad update can be undone
     restart: unless-stopped
     depends_on:
@@ -48,6 +51,7 @@ services:
     volumes:
       - ./backups:/backups:ro
       - ./downloads:/downloads  # must be writable by uid 65534 (chmod 777 downloads)
+      - ${SITE_FOLDER:-./enterprise/site}:/site:ro  # the business's own home page, used only when SITE_DIR is set (enterprise/laris.sh site on)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/ready', timeout=5)"]
       interval: 30s
@@ -73,6 +77,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+      STORE_DOMAIN: ${STORE_DOMAIN:-}  # set: one dump per business as well
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
@@ -123,6 +128,19 @@ services:
       - ./enterprise/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+
+  # LARIS Enterprise: an address of ours that leads here, through a tunnel this server opens itself. COMPOSE_PROFILES=anywhere and TUNNEL_TOKEN in .env (enterprise/laris.sh anywhere NAME).
+  anywhere:
+    <<: *hardening
+    mem_limit: ${TUNNEL_MEM:-128m}
+    logging: *logging
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.12.0}
+    profiles: [anywhere]
+    restart: unless-stopped
+    depends_on: [app]
+    command: tunnel --no-autoupdate run --url http://app:5000
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
 
 volumes:
   caddy_data:

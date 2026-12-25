@@ -8,7 +8,7 @@ import type { Layout, Preset, Size } from './bentoLayout'
 
 // A reorderable grid of tiles (Home). Normal mode is just the tiles. "Edit layout" turns each tile into something you can move (drag, arrow
 // keys, or the earlier/later buttons: dragging fails on small phones and for keyboard users), resize, or hide; presets rebuild the whole grid
-// for a kind of person. The layout is saved per person on this device. Rules live in bentoLayout.ts; every move is also announced to screen readers.
+// for a kind of person. The layout is saved to the person's account. Rules live in bentoLayout.ts; every move is also announced to screen readers.
 const S = {
   edit: { en: 'Edit layout', ms: 'Ubah susun atur', zh: '编辑布局', ta: 'அமைப்பைத் திருத்து' },
   done: { en: 'Done', ms: 'Selesai', zh: '完成', ta: 'முடிந்தது' },
@@ -24,7 +24,7 @@ const S = {
   hiddenTitle: { en: 'Hidden tiles', ms: 'Jubin tersembunyi', zh: '已隐藏的卡片', ta: 'மறைக்கப்பட்ட ஓடுகள்' },
   forRole: { en: 'Use this layout for a role', ms: 'Guna susun atur ini untuk peranan', zh: '将此布局用于某个角色', ta: 'இந்த அமைப்பை ஒரு பங்குக்குப் பயன்படுத்து' },
   noneHidden: { en: 'No tiles are hidden.', ms: 'Tiada jubin disembunyikan.', zh: '没有隐藏的卡片。', ta: 'மறைக்கப்பட்ட ஓடுகள் எதுவும் இல்லை.' },
-  editing: { en: 'Editing the layout. Your changes are saved on this device.', ms: 'Mengubah susun atur. Perubahan anda disimpan pada peranti ini.', zh: '正在编辑布局。更改会保存在此设备上。', ta: 'அமைப்பைத் திருத்துகிறீர்கள். மாற்றங்கள் இந்தச் சாதனத்தில் சேமிக்கப்படும்.' },
+  editing: { en: 'Editing the layout. Your changes are saved to your account.', ms: 'Mengubah susun atur. Perubahan anda disimpan pada akaun anda.', zh: '正在编辑布局。更改会保存到您的账户。', ta: 'அமைப்பைத் திருத்துகிறீர்கள். மாற்றங்கள் உங்கள் கணக்கில் சேமிக்கப்படும்.' },
 } satisfies Record<string, Text>
 const SIZE_NAME: Record<Size, Text> = {
   S: { en: 'Small', ms: 'Kecil', zh: '小', ta: 'சிறியது' }, M: { en: 'Medium', ms: 'Sederhana', zh: '中', ta: 'நடுத்தரம்' },
@@ -34,17 +34,12 @@ const SIZE_NAME: Record<Size, Text> = {
 export interface BentoTile { id: string; size: Size; title: string; node: ReactNode }
 export interface BentoPreset extends Preset { label: Text }
 
-// `base` is the business's layout the personal one was made from: when the owner changes it, the personal copy gives way.
-const read = (key: string, base: string): unknown => { try { const v = JSON.parse(localStorage.getItem(key) ?? 'null'); return v?.v === 1 && (v.base ?? 'null') === base ? v.layout : null } catch { return null } }
-const write = (key: string, layout: Layout, base: string) => { try { localStorage.setItem(key, JSON.stringify({ v: 1, layout, base })) } catch { /* storage blocked: the layout lasts for this visit */ } }
-
-export function BentoGrid({ tiles, storageKey, presets, defaultPreset, business, publish }: { tiles: BentoTile[]; storageKey: string; presets: BentoPreset[]; defaultPreset: string; business?: unknown; publish?: (layout: Layout) => ReactNode }) {
+export function BentoGrid({ head, tiles, presets, mine, business, save, publish }: { head: ReactNode; tiles: BentoTile[]; presets: BentoPreset[]; mine?: unknown; business?: unknown
+  save: (layout: Layout | null) => void; publish?: (layout: Layout) => ReactNode }) {
   useLang()
   const defs = tiles.map(({ id, size }) => ({ id, size }))
-  const preset = (id: string) => presets.find(p => p.id === id) ?? presets[0]
-  const base = JSON.stringify(business ?? null)
-  const start = () => normalise(business, defs) ?? fromPreset(preset(defaultPreset), defs)
-  const [saved, setSaved] = useState<Layout>(() => normalise(read(storageKey, base), defs) ?? start())
+  const start = () => normalise(business, defs) ?? fromPreset(presets[0], defs)
+  const [saved, setSaved] = useState<Layout>(() => normalise(mine, defs) ?? start())
   // Tiles come and go with the data (a customer reply, an owner-only tile): repair on every render instead of trusting the saved list.
   const layout = normalise(saved, defs) ?? start()
   const cur = useRef(layout); cur.current = layout
@@ -54,9 +49,11 @@ export function BentoGrid({ tiles, storageKey, presets, defaultPreset, business,
   const lastOver = useRef<string | null>(null)
   const byId = new Map(tiles.map(x => [x.id, x]))
 
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const send = (l: Layout | null) => { clearTimeout(timer.current); timer.current = setTimeout(() => save(l), 500) }  // one request for a whole drag
   const commit = (next: Layout, id?: string) => {
     if (next === cur.current) return
-    cur.current = next; setSaved(next); write(storageKey, next, base)
+    cur.current = next; setSaved(next); send(next)
     if (id) { const p = position(next, id); setNote(t({ en: `${byId.get(id)?.title} is now ${p.at} of ${p.of}.`, ms: `${byId.get(id)?.title} kini ke-${p.at} daripada ${p.of}.`, zh: `${byId.get(id)?.title} 现在是第 ${p.at} 个，共 ${p.of} 个。`, ta: `${byId.get(id)?.title} இப்போது ${p.of} இல் ${p.at}வது.` })) }
   }
   const apply = (p: Preset) => commit(fromPreset(p, defs))
@@ -86,6 +83,7 @@ export function BentoGrid({ tiles, storageKey, presets, defaultPreset, business,
   return (
     <div className="mb-6" data-guide="home-tiles">
       <div className="bento-bar">
+        <div className="min-w-0 flex-1 basis-72">{head}</div>
         {editing ? <>
           <label className="flex items-center gap-2 text-sm font-semibold">{t(S.preset)}
             <select className="input" value={current?.id ?? ''} onChange={e => { const p = presets.find(x => x.id === e.target.value); if (p) apply(p) }}>
@@ -93,9 +91,9 @@ export function BentoGrid({ tiles, storageKey, presets, defaultPreset, business,
               {presets.map(p => <option key={p.id} value={p.id}>{t(p.label)}</option>)}
             </select>
           </label>
-          <button type="button" className="btn btn-sm" onClick={() => commit(start())}>{t(S.reset)}</button>
+          <button type="button" className="btn btn-sm" onClick={() => { const next = start(); cur.current = next; setSaved(next); send(null) }}>{t(S.reset)}</button>
           <button type="button" className="btn btn-sm btn-primary" onClick={() => { setEditing(false); setNote('') }}>{t(S.done)}</button>
-        </> : <button type="button" className="btn btn-sm gap-2" onClick={() => { setEditing(true); setNote(t(S.editing)) }}><Icon name="settings" className="size-4" />{t(S.edit)}</button>}
+        </> : <button type="button" className="oc-pill oc-pill-soft" onClick={() => { setEditing(true); setNote(t(S.editing)) }}><Icon name="settings" className="size-4" />{t(S.edit)}</button>}
       </div>
       {editing && publish && <fieldset className="mb-2 flex flex-wrap items-end gap-2"><legend className="text-sm font-semibold">{t(S.forRole)}</legend>{publish(layout)}</fieldset>}
       <p role="status" className="sr-only">{note}</p>

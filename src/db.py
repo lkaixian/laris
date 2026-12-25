@@ -6,6 +6,7 @@ import time
 from collections import deque
 from urllib.parse import quote, urlsplit, urlunsplit
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 import psycopg
@@ -16,8 +17,22 @@ DB_DIR = Path(__file__).resolve().parent.parent / "db"
 MIGRATIONS_DIR = DB_DIR / "migrations"  # NNNN_name.sql, each applied once and recorded in schema_migrations; for changes the idempotent files cannot make
 
 
+STORE: ContextVar = ContextVar("laris_store", default=None)  # the business whose own database this request uses (src/stores.py); None: DATABASE_URL
+
+
 def url() -> str:
-    return os.environ["DATABASE_URL"]
+    s = STORE.get()
+    return s.address() if s else os.environ["DATABASE_URL"]
+
+
+@contextmanager
+def within(store):
+    """Work on this store's database (None: the front door's) until the end of the block."""
+    mark = STORE.set(store)
+    try:
+        yield
+    finally:
+        STORE.reset(mark)
 
 
 ALL_TENANTS = "*"
@@ -40,13 +55,17 @@ def _take(timeout: int) -> tuple[psycopg.Connection, float]:
     """A kept connection, else a new one (a new one costs the server a process start and a password check, most of a small request's time).
     DISCARD ALL wipes everything the last request could have left (role, tenant, settings, plans, temporary tables) and proves the connection still
     works; one that fails is dropped."""
-    now = time.monotonic()
-    while _idle:
+    now, here = time.monotonic(), url()
+    for kept in reversed(list(_idle)):
+        addr, conn, born, since = kept
+        fresh = now - since < IDLE_SECONDS and now - born < LIFE_SECONDS
+        if fresh and addr != here:
+            continue  # another store's
         try:
-            addr, conn, born, since = _idle.pop()
-        except IndexError:
-            break
-        if addr == url() and now - since < IDLE_SECONDS and now - born < LIFE_SECONDS:
+            _idle.remove(kept)
+        except ValueError:
+            continue  # another thread was quicker
+        if fresh:
             try:
                 conn.autocommit = True  # DISCARD ALL refuses to run inside a transaction
                 conn.execute("discard all")
@@ -56,25 +75,36 @@ def _take(timeout: int) -> tuple[psycopg.Connection, float]:
                 pass
         conn.close()
     # tcp_user_timeout (ms, Linux): a database that vanished without a goodbye is noticed in seconds, not minutes
-    return psycopg.connect(url(), row_factory=dict_row, prepare_threshold=None, connect_timeout=timeout, tcp_user_timeout=15000), now
+    return psycopg.connect(here, row_factory=dict_row, prepare_threshold=None, connect_timeout=timeout, tcp_user_timeout=15000), now
 
 
-def _give(conn: psycopg.Connection, born: float) -> None:
-    if REUSE and not conn.closed and conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE and len(_idle) < IDLE_MAX:
-        _idle.append((url(), conn, born, time.monotonic()))
+def _give(conn: psycopg.Connection, born: float, addr: str) -> None:
+    if REUSE and not conn.closed and conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE:
+        if len(_idle) >= IDLE_MAX:  # the one longest unused makes room, whichever store it was
+            try:
+                _idle.popleft()[1].close()
+            except IndexError:
+                pass
+        _idle.append((addr, conn, born, time.monotonic()))
     else:
         conn.close()
 
 
 @contextmanager
-def tx(role="staff", actor="", tenant="", timeout=15):
+def tx(role="staff", actor="", tenant="", timeout=15, main=False):
     """Commit on clean exit, roll back on exception. prepare_threshold=None keeps PGlite/pgbouncer happy.
     A call that names no tenant sees no tenant rows (db/rls.sql); work that crosses tenants on purpose passes ALL_TENANTS,
-    and request code narrows it once the user is known."""
+    and request code narrows it once the user is known. main: the front door's own database, whichever store the request is for."""
+    if main and STORE.get():
+        with within(None), tx(role, actor, tenant, timeout) as c:
+            yield c
+        return
     conn, born = _take(timeout)
+    addr = url()
     try:
         # the two timeouts: a statement stuck on a lock or running away gives up (503) instead of holding its connection for good
-        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true),"
+        # jit off: the row rules make small queries look expensive, and compiling one took 6 s on a Raspberry Pi for 3 ms of work
+        conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true), set_config('jit', 'off', true),"
                      " set_config('lock_timeout', %s, true), set_config('statement_timeout', %s, true)",
                      (role, str(actor or ""), str(tenant), LOCK_TIMEOUT, STATEMENT_TIMEOUT))
         yield conn
@@ -87,7 +117,7 @@ def tx(role="staff", actor="", tenant="", timeout=15):
             pass  # the connection is gone, and the change with it
         raise
     finally:
-        _give(conn, born)
+        _give(conn, born, addr)
 
 
 def app_role_url(owner_url: str, password: str) -> str:
@@ -103,14 +133,17 @@ def app_role_url(owner_url: str, password: str) -> str:
 SCHEMA_LOCK = 7412340001  # pg_advisory_lock key: two instances starting together apply the schema one after the other
 
 
-def apply_schema(seed: bool | None = None) -> None:
-    """Idempotent: schema/transitions/functions only on an empty DB (one transaction: all or nothing), tiers/views/rls/rfq/rbac always (CREATE OR REPLACE)."""
+def apply_schema(seed: bool | None = None, at: str | None = None, role: str = "laris_app") -> None:
+    """Idempotent: schema/transitions/functions only on an empty DB (one transaction: all or nothing), tiers/views/rls/rfq/rbac always (CREATE OR REPLACE).
+    at, role: the same for a store's own database, reached as its owner, with `role` as the login the app uses there."""
     # DATABASE_URL_OWNER (the schema owner) is only for this; the running app uses the least-privilege DATABASE_URL
     owner = os.environ.get("DATABASE_URL_OWNER")
     # One URL and LARIS_APP_PASSWORD set (the Replit case): that URL is the owner for this start, laris_app is created from it
     # and the app switches to it below. Any failure keeps the owner URL, as before (the health page then shows rls_bypass).
     app_pw = os.environ.get("LARIS_APP_PASSWORD")
-    auto = bool(app_pw) and not owner
+    auto = bool(app_pw) and not owner and not at
+    if at:
+        owner = at
     if auto:
         owner = url()
     with psycopg.connect(owner or url(), autocommit=True, prepare_threshold=None, connect_timeout=15) as c:
@@ -120,7 +153,7 @@ def apply_schema(seed: bool | None = None) -> None:
         def run(*files):
             for f in files:
                 try:
-                    c.execute((DB_DIR / f).read_text(encoding="utf-8"))
+                    c.execute((DB_DIR / f).read_text(encoding="utf-8").replace("laris_app", role))
                 except psycopg.Error as e:
                     raise RuntimeError(f"applying {f} failed: {e.diag.message_primary or e}") from e
 
@@ -156,6 +189,8 @@ def apply_schema(seed: bool | None = None) -> None:
         # trade-template fields become the tenant's starting registry (owner can still add via proposals)
         for t in c.execute("select id, trade_template from tenants").fetchall():
             seed_tenant_fields(c, t[0], t[1])
+        if at:
+            return
         from . import license as lic  # local: license imports clock, which imports db
         lic.refresh(c)  # a key set from the admin page enforces from the first webhook after a restart, not only after the first signed-in request
     if switched:

@@ -19,7 +19,6 @@ import base64
 import hashlib
 import re
 import secrets
-import threading
 import time
 from uuid import UUID
 
@@ -29,7 +28,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, fcm, mailer
+from .. import auth, db, fcm, mailer, stores
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, svc, throttle, write_ctx
 
@@ -73,7 +72,13 @@ def _model(request: Request) -> str | None:
     return m and m[1].strip() or None
 
 
-def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool = False, model: str | None = None) -> dict:
+def _phone(request: Request) -> str | None:
+    """Which phone the app is on (0053): the same after it is installed again. A header for the same reason as the model."""
+    m = re.fullmatch(r"[0-9a-f]{64}", request.headers.get("x-laris-phone", ""))
+    return m and m[0]
+
+
+def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool = False, model: str | None = None, phone: str | None = None) -> dict:
     """The device row if `sig` is its signature of `message`; one 401 for every kind of failure, so a probe learns nothing.
     An answer must be signed with the approval key (the one behind the fingerprint) when the phone has one."""
     _fresh(ts)
@@ -81,8 +86,9 @@ def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool
     der = bytes(d["approval_key"] if approving and d and d["approval_key"] else d["public_key"]) if d else b""
     if not d or not _check(_public(der), message, sig):
         raise ApiError(401, "bad_device", "This phone is not recognised. Pair it again.")
-    c.execute("""update app_devices set last_seen_at=now(), model=coalesce(%(m)s, model) where id=%(d)s  -- an open app asks every few seconds: written once a minute
-                 and (last_seen_at is null or last_seen_at < now() - interval '1 minute' or model is distinct from coalesce(%(m)s, model))""", {"m": model, "d": device_id})
+    c.execute("""update app_devices set last_seen_at=now(), model=coalesce(%(m)s, model), phone_sha256=coalesce(%(p)s, phone_sha256) where id=%(d)s  -- an open app asks every few seconds: written once a minute
+                 and (last_seen_at is null or last_seen_at < now() - interval '1 minute' or model is distinct from coalesce(%(m)s, model)
+                      or phone_sha256 is distinct from coalesce(%(p)s, phone_sha256))""", {"m": model, "p": phone, "d": device_id})
     return d
 
 
@@ -213,15 +219,17 @@ def pair(body: Pair, request: Request, bg: BackgroundTasks):
         if not p or (p["key_sha256"] and not secrets.compare_digest(p["key_sha256"], hashlib.sha256(der).hexdigest())):  # connected for another key
             raise ApiError(404, "bad_code", "That code is not right or has expired.")
         c.execute("update app_pairings set used_at=now() where id=%s", (p["id"],))
-        did = c.execute("insert into app_devices(tenant_id, user_id, name, public_key, approval_key, model, signs_in) values (%s,%s,%s,%s,%s,%s,%s) returning id",
-                        (p["tenant_id"], p["user_id"], body.name.strip()[:60] or "Phone", der, approval, model, bool(p["key_sha256"]))).fetchone()["id"]
+        did = c.execute("insert into app_devices(tenant_id, user_id, name, public_key, approval_key, model, signs_in, phone_sha256) values (%s,%s,%s,%s,%s,%s,%s,%s) returning id",
+                        (p["tenant_id"], p["user_id"], body.name.strip()[:60] or "Phone", der, approval, model, bool(p["key_sha256"]), _phone(request))).fetchone()["id"]
+        # the app was installed again: the earlier copy's keys went with it. The new pairing exists by now, so the person is never without a phone.
+        gone = c.execute("delete from app_devices where user_id=%s and phone_sha256=%s and id<>%s", (p["user_id"], _phone(request), did)).rowcount
         c.execute("select set_config('laris.tenant', %s, true)", (str(p["tenant_id"]),))
         c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,%s,'users',%s,%s)",
-                  (p["tenant_id"], str(p["user_id"]), p["user_id"], "phone connected for sign-in" if p["key_sha256"] else "phone paired"))
-        u = c.execute("select email from users where id=%s and email_verified_at is not null", (p["user_id"],)).fetchone()
-    if u and u["email"]:
+                  (p["tenant_id"], str(p["user_id"]), p["user_id"], ("phone connected for sign-in" if p["key_sha256"] else "phone paired") + (", replacing its earlier copy" if gone else "")))
+        u = c.execute("select u.name, u.email, u.email_verified_at, t.name business from users u join tenants t on t.id=u.tenant_id where u.id=%s", (p["user_id"],)).fetchone()
+    if u["email"] and u["email_verified_at"]:
         bg.add_task(svc(request).mail, u["email"], *mailer.phone_paired_mail(body.name.strip()[:60] + (f" ({model})" if model else ""), bool(p["key_sha256"])), category="security")
-    return {"device_id": str(did)}
+    return {"device_id": str(did), "name": u["name"], "business": u["business"]}  # so a phone with several accounts can tell them apart
 
 
 class Signed(BaseModel, extra="forbid"):
@@ -235,12 +243,13 @@ def phone_session(body: Signed, request: Request):
     """The app signs in: a session like any other, listed under Account and ended with the phone."""
     throttle(f"app-session:{body.device_id}", 20, 600, "Too many sign-ins. Wait a few minutes and try again.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
-        d = _device(c, body.device_id, f"session\n{body.device_id}\n{body.ts}", body.ts, body.sig, approving=True, model=_model(request))
+        d = _device(c, body.device_id, f"session\n{body.device_id}\n{body.ts}", body.ts, body.sig, approving=True, model=_model(request), phone=_phone(request))
         if not d["signs_in"]:
             raise ApiError(403, "not_connected", "This phone can approve sign-ins but not sign in. Connect it from the app first.")
         u = c.execute("select id, name, role from users where id=%s and active", (d["user_id"],)).fetchone()
         if not u or not c.execute("update app_devices set last_sign_in_ts=%s where id=%s and coalesce(last_sign_in_ts, 0) < %s returning id", (body.ts, d["id"], body.ts)).fetchone():
             raise ApiError(401, "bad_device", "This phone is not recognised. Pair it again.")
+        c.execute("delete from sessions where device_id=%s", (d["id"],))  # one per phone: every unlock comes here, and past MAX_SESSIONS it would sign the person's computer out
         tok, exp = auth.new_session(c, u["id"], request.headers.get("user-agent", ""))
         c.execute("update sessions set device_id=%s where token_sha256=%s", (d["id"], auth.token_hash(tok)))
     return {"token": tok, "expires_at": exp.isoformat(), "user": {"id": str(u["id"]), "name": u["name"], "role": u["role"]}}
@@ -271,7 +280,7 @@ class Listing(BaseModel, extra="forbid"):
 def waiting(body: Listing, request: Request):
     throttle(f"app-list:{body.device_id}", 60, 60, "Slow down.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
-        d = _device(c, body.device_id, f"list\n{body.device_id}\n{body.ts}", body.ts, body.sig, model=_model(request))
+        d = _device(c, body.device_id, f"list\n{body.device_id}\n{body.ts}", body.ts, body.sig, model=_model(request), phone=_phone(request))
         rows = c.execute("""select id, ip, agent, extract(epoch from expires_at - now())::int as seconds from app_challenges
                             where user_id=%s and status='pending' and expires_at > now() order by created_at desc limit 5""", (d["user_id"],)).fetchall()
     return {"challenges": [{"id": str(x["id"]), "ip": x["ip"], "agent": x["agent"], "seconds": x["seconds"]} for x in rows]}
@@ -347,7 +356,7 @@ def app_step(c, user_id, request: Request, code: str | None, key: str, ip: str, 
                     (u["tenant_id"], user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
     tokens = [x["push_token"] for x in c.execute("select push_token from app_devices where user_id=%s and push_token is not null", (user_id,)).fetchall()]
     if tokens and fcm.enabled():
-        threading.Thread(target=_push, args=(tokens,), daemon=True).start()  # after this answer, never holding up the sign-in
+        stores.thread(_push, tokens)  # after this answer, never holding up the sign-in
     return {"error": ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
                               challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS)}
 

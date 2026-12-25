@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
 import type { Me } from './api'
 import { can, canUpload } from './api'
 import { Icon } from './icons'
@@ -7,9 +6,9 @@ import type { IconName } from './icons'
 import { locale, t } from './i18n'
 import type { Text } from './i18n'
 import { rm } from './ui'
+import type { BentoTile } from './Bento'
 
-// The Home dashboard in the ocean glass look: a greeting, two chart cards, stat tiles, quick actions and three lower cards. Every number comes from
-// /dashboard (the same data the old tiles used) and links to the list it counts.
+// Home's own cards in the ocean glass look, laid out by Bento.tsx. Every number comes from /dashboard and links to the list it counts.
 export interface OceanData {
   contacts: { customers: number; suppliers: number; contractors: number }
   needs_review: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
@@ -22,6 +21,7 @@ export interface OceanData {
 }
 
 const X = {
+  numbers: { en: 'Your numbers', ms: 'Nombor anda', zh: '您的数据', ta: 'உங்கள் எண்கள்' }, shortcuts: { en: 'Shortcuts', ms: 'Pintasan', zh: '快捷方式', ta: 'குறுக்குவழிகள்' },
   morning: { en: 'Good morning', ms: 'Selamat pagi', zh: '早上好', ta: 'காலை வணக்கம்' }, afternoon: { en: 'Good afternoon', ms: 'Selamat tengah hari', zh: '下午好', ta: 'மதிய வணக்கம்' },
   evening: { en: 'Good evening', ms: 'Selamat petang', zh: '晚上好', ta: 'மாலை வணக்கம்' }, night: { en: 'Good night', ms: 'Selamat malam', zh: '晚安', ta: 'இனிய இரவு' },
   need: { en: (n: number) => `${n} ${n === 1 ? 'thing needs' : 'things need'} your attention`, ms: (n: number) => `${n} perkara perlu perhatian anda`, zh: (n: number) => `${n} 件事需要您处理`, ta: (n: number) => `${n} விஷயங்களுக்கு உங்கள் கவனம் தேவை` },
@@ -87,15 +87,49 @@ function Quick({ href, icon, title, sub }: { href: string; icon: IconName; title
   return <a href={href} className="oc-q"><span className="oc-chip" aria-hidden="true"><Icon name={icon} className="size-4" /></span><span><strong>{title}</strong><small>{sub}</small></span></a>
 }
 
-export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?: ReactNode }) {
-  const l = locale()
-  const [range, setRange] = useState(6)
+export function Greeting({ d, me }: { d: OceanData; me: Me }) {
   const need = d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0)
   const first = (me.name || '').split(' ')[0]
-  const today = new Date().toLocaleDateString(l, { weekday: 'long', month: 'long', day: 'numeric' })
+  const today = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })
+  return (
+    <div className="oc-head">
+      <div><h1>{t(hello())}{first ? `, ${first}` : ''}</h1><p>{today} · {need > 0 ? pick(X.need, need) : t(X.clear)}</p></div>
+      <div className="flex flex-wrap gap-2">
+        {canUpload(me) || can('upload_documents') ? <a href="#/tracker/upload" className="oc-pill oc-pill-soft"><Icon name="upload" className="size-4" />{t(X.upload)}</a> : null}
+        {can('manage_contacts') && <a href="#/tracker/new" className="oc-pill oc-pill-dark md:hidden!"><Icon name="plus" className="size-4" />{t({ en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' })}</a>}
+      </div>
+    </div>
+  )
+}
+
+function Recent({ d }: { d: OceanData }) {
+  const [range, setRange] = useState(6)
   const docs = d.recent_documents.slice(0, range).reverse().map(x => ({ id: x.id, label: x.doc_no ?? x.party.name, v: Number(x.total ?? 0) || 0 }))
   const top = Math.max(1, ...docs.map(x => x.v))
   const nice = (v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}K` : String(Math.round(v)))
+  return (
+    <section className="oc-card" aria-label={t(X.recentQuotes)}>
+      <div className="oc-card-top"><div><h2>{t(X.recentQuotes)}</h2><p className="oc-sub">{t(X.recentNote)}</p></div>
+        <div className="oc-tools">
+          <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>
+          <a href="#/tracker" className="oc-pill oc-pill-soft">{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
+        </div></div>
+      {docs.length === 0 ? <p className="oc-empty">{t(X.noQuotes)}</p> : (
+        <div className="oc-bars" role="group" aria-label={t(X.recentQuotes)}>
+          <div className="oc-yaxis" aria-hidden="true"><span>{nice(top)}</span><span>{nice(top / 2)}</span><span>0</span></div>
+          {docs.map(x => (
+            <a key={x.id} href={`#/doc/${x.id}`} className="oc-bar" aria-label={`${x.label} ${rm(String(x.v))}`}>
+              <b>{nice(x.v)}</b><i style={{ height: `${Math.max(4, (x.v / top) * 100 * 0.78)}%` }} /><span>{x.label}</span>
+            </a>))}
+        </div>)}
+    </section>
+  )
+}
+
+// What everybody sees until they or the owner arrange Home differently, in this order.
+export const STANDARD = ['today', 'recent', 'people', 'numbers', 'shortcuts', 'stages', 'waiting']
+
+export function oceanTiles(d: OceanData): BentoTile[] {
   const jobsAll = d.jobs.todo + d.jobs.doing + d.jobs.done
   const asked = d.waiting_for_info ?? []
   const speed = d.quote_speed?.median_minutes
@@ -107,52 +141,30 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
     ...(d.customer_replies.length ? [{ n: d.customer_replies.length, label: t(X.replies), href: '#/tracker/open' }] : []),
     ...(d.readiness_open == null ? [] : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
   ]
-  return (
-    <div className="oc">
-      <div className="oc-head">
-        <div><h1>{t(hello())}{first ? `, ${first}` : ''}</h1><p>{today} · {need > 0 ? pick(X.need, need) : t(X.clear)}</p></div>
-        <div className="flex flex-wrap gap-2">
-          {canUpload(me) || can('upload_documents') ? <a href="#/tracker/upload" className="oc-pill oc-pill-soft"><Icon name="upload" className="size-4" />{t(X.upload)}</a> : null}
-          {can('manage_contacts') && <a href="#/tracker/new" className="oc-pill oc-pill-dark md:hidden"><Icon name="plus" className="size-4" />{t({ en: 'New quote', ms: 'Sebut harga baharu', zh: '新建报价', ta: 'புதிய மேற்கோள்' })}</a>}
-        </div>
-      </div>
-
-      <section className="oc-card mb-4" aria-label={t(X.needsT)} data-guide="needs-you">
+  return [
+    { id: 'today', size: 'XL', title: t(X.needsT), node: (
+      <section className="oc-card" aria-label={t(X.needsT)} data-guide="needs-you">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><div><h2>{t(X.needsT)}</h2><p className="oc-sub">{t(X.needsN)}</p></div><b className="tabular-nums">{checks.filter(c => !c.n).length}/{checks.length} {t({ en: 'complete', ms: 'selesai', zh: '已完成', ta: 'முடிந்தது' })}</b></div>
         <progress className="h-2 w-full" max={checks.length} value={checks.filter(c => !c.n).length} aria-label={t(X.needsT)} />
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="oc-today mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {checks.map(c => <li key={c.href}><a href={c.href} className="flex min-h-11 items-center gap-2 rounded-ui border border-hairline px-3 py-2 text-sm no-underline">
             <Icon name={c.n ? 'warn' : 'check'} className={`size-4 shrink-0 ${c.n ? 'text-warn' : 'text-accent'}`} /><span className="flex-1">{c.label}</span><b className="tabular-nums">{c.n || ''}</b><span className="sr-only">{c.n ? t({ en: 'not complete', ms: 'belum selesai', zh: '未完成' }) : t({ en: 'complete', ms: 'selesai', zh: '已完成' })}</span></a></li>)}
         </ul>
       </section>
-
-      <div className="oc-row-2">
-        <section className="oc-card" aria-label={t(X.recentQuotes)}>
-          <div className="oc-card-top"><div><h2>{t(X.recentQuotes)}</h2><p className="oc-sub">{t(X.recentNote)}</p></div>
-            <div className="oc-tools">
-              <div className="oc-seg" role="group" aria-label={t(X.recentQuotes)}>{[3, 6, 8].map(n => <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}>{n} {t(X.quotesN)}</button>)}</div>
-              <a href="#/tracker" className="oc-pill oc-pill-soft">{t({ en: 'See all', ms: 'Lihat semua', zh: '查看全部', ta: 'அனைத்தும்' })}</a>
-            </div></div>
-          {docs.length === 0 ? <p className="oc-empty">{t(X.noQuotes)}</p> : (
-            <div className="oc-bars" role="group" aria-label={t(X.recentQuotes)}>
-              <div className="oc-yaxis" aria-hidden="true"><span>{nice(top)}</span><span>{nice(top / 2)}</span><span>0</span></div>
-              {docs.map(x => (
-                <a key={x.id} href={`#/doc/${x.id}`} className="oc-bar" aria-label={`${x.label} ${rm(String(x.v))}`}>
-                  <b>{nice(x.v)}</b><i style={{ height: `${Math.max(4, (x.v / top) * 100 * 0.78)}%` }} /><span>{x.label}</span>
-                </a>))}
-            </div>)}
-        </section>
-        <section className="oc-card" aria-label={t(X.contactsT)}>
-          <h2>{t(X.contactsT)}</h2><p className="oc-sub">{t(X.contactsNote)}</p>
-          <Donut parts={[{ v: d.contacts.customers, c: BLUE }, { v: d.contacts.suppliers, c: ORANGE }, { v: d.contacts.contractors, c: GREEN }]} center={String(contactsTotal)} sub={t(X.total)} />
-          <div className="oc-legend">
-            <span style={{ ['--c' as string]: BLUE }}>{t(X.customers)}<b>{d.contacts.customers}</b></span>
-            <span style={{ ['--c' as string]: ORANGE }}>{t(X.suppliers)}<b>{d.contacts.suppliers}</b></span>
-            <span style={{ ['--c' as string]: GREEN }}>{t(X.contractors)}<b>{d.contacts.contractors}</b></span>
-          </div>
-        </section>
-      </div>
-
+    ) },
+    { id: 'recent', size: 'M', title: t(X.recentQuotes), node: <Recent d={d} /> },
+    { id: 'people', size: 'M', title: t(X.contactsT), node: (
+      <section className="oc-card" aria-label={t(X.contactsT)}>
+        <h2>{t(X.contactsT)}</h2><p className="oc-sub">{t(X.contactsNote)}</p>
+        <Donut parts={[{ v: d.contacts.customers, c: BLUE }, { v: d.contacts.suppliers, c: ORANGE }, { v: d.contacts.contractors, c: GREEN }]} center={String(contactsTotal)} sub={t(X.total)} />
+        <div className="oc-legend">
+          <span style={{ ['--c' as string]: BLUE }}>{t(X.customers)}<b>{d.contacts.customers}</b></span>
+          <span style={{ ['--c' as string]: ORANGE }}>{t(X.suppliers)}<b>{d.contacts.suppliers}</b></span>
+          <span style={{ ['--c' as string]: GREEN }}>{t(X.contractors)}<b>{d.contacts.contractors}</b></span>
+        </div>
+      </section>
+    ) },
+    { id: 'numbers', size: 'XL', title: t(X.numbers), node: (
       <div className="oc-stats">
         <Stat href="#/contacts" icon="contacts" value={d.contacts.customers} label={t(X.customers)} hint={`${d.contacts.suppliers} ${t(X.suppliers).toLowerCase()}`} />
         <Stat href="#/tracker/review" icon="check" value={d.needs_review} label={t(X.review)} hint={t(X.reviewH)} />
@@ -163,7 +175,8 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
         <Stat href="#/followups" icon="inbox" value={d.followups_pending ?? 0} label={t(X.follow)} hint={t(X.followH)} />
         <Stat href="#/tracker" icon="clock" value={speedText} label={t(X.speed)} hint={t(X.speedH)} />
       </div>
-
+    ) },
+    { id: 'shortcuts', size: 'XL', title: t(X.shortcuts), node: (
       <div className="oc-quick">
         <Quick href="#/approvals" icon="check" title={t(X.qApprove)} sub={`${d.needs_review} ${t(X.reviewH)}`} />
         <Quick href="#/inbox" icon="inbox" title={t(X.qEnq)} sub={`${asked.length} ${t(X.askedT).toLowerCase()}`} />
@@ -172,24 +185,24 @@ export function HomeOcean({ d, me, children }: { d: OceanData; me: Me; children?
         <Quick href="#/followups" icon="alerts" title={t(X.qFollow)} sub={`${d.followups_pending ?? 0} ${t(X.followH)}`} />
         <Quick href="#/assistant" icon="ask" title={t(X.qAsk)} sub={t({ en: 'Questions in plain words', ms: 'Soalan dalam bahasa biasa', zh: '用日常语言提问', ta: 'எளிய சொற்களில் கேள்விகள்' })} />
       </div>
-
-      <div className="oc-row-2">
-        <section className="oc-card" aria-label={t(X.pipeline)}>
-          <h2>{t(X.pipeline)}</h2><p className="oc-sub">{t(X.pipelineN)}</p>
-          <div style={{ marginTop: 6 }}>
-            {([[t(X.todo), d.jobs.todo, VIOLET], [t(X.doing), d.jobs.doing, GOLD], [t(X.done), d.jobs.done, GREEN]] as const).map(([n, v, c]) => (
-              <a key={n} href="#/jobs" className="oc-prog" style={{ ['--c' as string]: c, ['--w' as string]: `${jobsAll ? Math.max(4, (v / jobsAll) * 100) : 0}%` }}><i /><span>{n}</span><em /><b>{v}</b></a>))}
-          </div>
-        </section>
-        <section className="oc-card" aria-label={t(X.askedT)}>
-          <h2>{t(X.askedT)}</h2><p className="oc-sub">{t(X.askedN)}</p>
-          {asked.length === 0 ? <p className="oc-empty">{t(X.none)}</p>
-            : <ul className="oc-list">{asked.slice(0, 4).map(a => <li key={a.party_id}><a href={`#/contacts/${a.party_id}`}><strong>{a.customer}</strong><span className="truncate" style={{ maxWidth: '55%' }}>{a.text}</span></a></li>)}</ul>}
-          <h2 style={{ marginTop: 14 }}>{t(X.recentC)}</h2>
-          <ul className="oc-list">{d.recent_contacts.slice(0, 3).map(c => <li key={c.id}><a href={`#/contacts/${c.id}`}><strong>{c.name}</strong><span>{c.role}</span></a></li>)}</ul>
-        </section>
-      </div>
-      {children}
-    </div>
-  )
+    ) },
+    { id: 'stages', size: 'M', title: t(X.pipeline), node: (
+      <section className="oc-card" aria-label={t(X.pipeline)}>
+        <h2>{t(X.pipeline)}</h2><p className="oc-sub">{t(X.pipelineN)}</p>
+        <div style={{ marginTop: 6 }}>
+          {([[t(X.todo), d.jobs.todo, VIOLET], [t(X.doing), d.jobs.doing, GOLD], [t(X.done), d.jobs.done, GREEN]] as const).map(([n, v, c]) => (
+            <a key={n} href="#/jobs" className="oc-prog" style={{ ['--c' as string]: c, ['--w' as string]: `${jobsAll ? Math.max(4, (v / jobsAll) * 100) : 0}%` }}><i /><span>{n}</span><em /><b>{v}</b></a>))}
+        </div>
+      </section>
+    ) },
+    { id: 'waiting', size: 'M', title: t(X.askedT), node: (
+      <section className="oc-card" aria-label={t(X.askedT)}>
+        <h2>{t(X.askedT)}</h2><p className="oc-sub">{t(X.askedN)}</p>
+        {asked.length === 0 ? <p className="oc-empty">{t(X.none)}</p>
+          : <ul className="oc-list">{asked.slice(0, 4).map(a => <li key={a.party_id}><a href={`#/contacts/${a.party_id}`}><strong>{a.customer}</strong><span className="truncate" style={{ maxWidth: '55%' }}>{a.text}</span></a></li>)}</ul>}
+        <h2 style={{ marginTop: 14 }}>{t(X.recentC)}</h2>
+        <ul className="oc-list">{d.recent_contacts.slice(0, 3).map(c => <li key={c.id}><a href={`#/contacts/${c.id}`}><strong>{c.name}</strong><span>{c.role}</span></a></li>)}</ul>
+      </section>
+    ) },
+  ]
 }

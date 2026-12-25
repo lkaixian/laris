@@ -2,6 +2,8 @@
 One same-origin script (/skin.js) applies the saved background, so the Content-Security-Policy stays strict."""
 from html import escape
 
+from .own import own
+
 CSS = """:root{color-scheme:light;--ink:#121417;--muted:#3c434b;--line:#dbe2e8;--accent:#121417;--bg:#eef4f8;--card:#fff;--tint:#e2f2fa}
 *{box-sizing:border-box}body{margin:0;font:15px/1.65 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(160deg,#021626,#063d62) fixed}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(518px circle at 18% 13%,rgb(0 180 216/.8),transparent),radial-gradient(518px circle at 93% 42%,rgb(4 102 168/.8),transparent),radial-gradient(518px circle at 44% 97%,rgb(77 210 234/.8),transparent),linear-gradient(160deg,#021626,#063d62)}
@@ -43,12 +45,15 @@ SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filte
 NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Status"), ("/download", "Downloads"), ("/#/developers", "Developers"), ("/#/support", "Support"), ("/privacy", "Privacy"))
 FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/#/report", "Report a problem"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
 
+SOLD = ("/#/welcome", "/#/pricing", "/#/enterprise", "/#/developers", "/terms", "/data-deletion")  # not on a business's own server (src/own.py)
+
 
 def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "") -> str:
     cur = lambda h: ' aria-current="page"' if h == path else ""  # noqa: E731
-    nav = "".join(f'<a href="{h}"{cur(h)}>{l}</a>' for h, l in NAV)
-    rows = "".join(f'<a class="sc-row" href="{h}"{cur(h)}>{l}</a>' for h, l in NAV)
-    foot = "".join(f'<a href="{h}">{l}</a>' for h, l in FOOT)
+    kept = lambda links: [x for x in links if not (own() and x[0] in SOLD)]  # noqa: E731
+    nav = "".join(f'<a href="{h}"{cur(h)}>{l}</a>' for h, l in kept(NAV))
+    rows = "".join(f'<a class="sc-row" href="{h}"{cur(h)}>{l}</a>' for h, l in kept(NAV))
+    foot = "".join(f'<a href="{h}">{l}</a>' for h, l in kept(FOOT))
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="/brand/laris-mark.png">{head}'
             f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><script src="/skin.js"></script>'
             f'<header><div class="sc-bar"><a class="brand" href="/#/welcome" aria-label="LARIS home"><img src="/brand/laris-logo.png" alt="LARIS" width="131" height="28"></a>'

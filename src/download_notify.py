@@ -21,7 +21,7 @@ def clean(email: str) -> str | None:
 
 
 def _tx():
-    return db.tx("owner", "download-notify", tenant=db.ALL_TENANTS)
+    return db.tx("owner", "download-notify", tenant=db.ALL_TENANTS, main=True)
 
 
 def link(row_id) -> str:

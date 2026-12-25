@@ -547,6 +547,9 @@ struct Session {
     shop: shop::Editor,
     palette: Option<Palette>,
     saving_photo: Load<Value>,
+    /// A fresh answer to who this is, and when it was last asked.
+    me_new: Load<Value>,
+    me_at: std::time::Instant,
 }
 
 /// The quick-open box (Ctrl+P). `commands` starts it in command mode (Ctrl+Shift+P).
@@ -669,6 +672,8 @@ impl Session {
         let page = Page::open(ctx, &client, screen("home"));
         Session {
             saving_photo: Load::default(),
+            me_new: Load::default(),
+            me_at: std::time::Instant::now(),
             client,
             me,
             page,
@@ -706,7 +711,7 @@ impl Session {
         v.push((c(("Help and guides", "Bantuan dan panduan")), Entry::Do(Cmd::Guides)));
         v.push((c(("Report a problem", "Lapor masalah")), Entry::Do(Cmd::Feedback)));
         v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
-        v.push((c(("About LARIS desktop", "Perihal LARIS desktop")), Entry::Do(Cmd::About)));
+        v.push((c(("About LARIS Desktop", "Perihal LARIS Desktop")), Entry::Do(Cmd::About)));
         v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
         v
     }
@@ -810,7 +815,14 @@ impl Session {
         }
     }
 
+    /// Asks again who this is: the plan badge, the permissions and the hidden screens may have changed since the sign-in.
+    fn ask_me(&mut self, ctx: &egui::Context) {
+        self.me_new = api::get(ctx, &self.client, "/api/me".to_string());
+        self.me_at = std::time::Instant::now();
+    }
+
     fn reload(&mut self, ctx: &egui::Context) {
+        self.ask_me(ctx);
         self.page.reload(ctx, &self.client);
         if let Some(d) = &self.doc {
             self.doc = Some(Doc::open(ctx, &self.client, &self.me, d.id.clone()));
@@ -837,6 +849,13 @@ impl Session {
         }
         if refresh || api::take_retry() {
             self.reload(&ctx);
+        }
+        if self.me_new.poll() {
+            if let Some(Ok(me)) = self.me_new.val.take() {
+                self.me = me;
+            }
+        } else if self.me_at.elapsed().as_secs() >= 60 && !self.me_new.busy() && ctx.input(|i| i.focused) {
+            self.ask_me(&ctx);
         }
         self.photo_saved(&ctx);
         self.page.poll(&ctx, &self.client, &self.me);
@@ -1851,7 +1870,7 @@ impl App {
                     self.switcher(ui);
                     if let Some(s) = self.sessions.get(self.active) {
                         if let (Some(name), Some(color)) = (s.me["plan_badge"]["name"].as_str(), s.me["plan_badge"]["color"].as_str()) {
-                            style::plan_badge(ui, name, color);
+                            style::plan_badge(ui, name, color, s.me["plan_badge"]["to"].as_str());
                         }
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
                         style::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"));
@@ -2635,7 +2654,7 @@ mod tests {
         let mut client = Client::new(std::env::var("LARIS_SHOT_SERVER").unwrap_or_else(|_| "http://127.0.0.1:9".into()));
         client.set_token("test");
         let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).chain(["record_payments", "issue_delivery", "export_documents"]).collect();
-        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}});
+        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}, "plan_badge": {"name": "SPARK SURGE", "color": "purple", "to": "pink"}});
         let docs = json!([{"id": "1", "doc_no": "QT-2026-0041", "party": "Syarikat Bina Jaya", "status": "approved", "total": "1250.00", "updated_at": "2026-12-11T09:00:00+08:00"},
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},

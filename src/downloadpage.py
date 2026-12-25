@@ -11,6 +11,7 @@ import urllib.request
 from html import escape
 from pathlib import Path
 
+from .own import own as own_server
 from .sitepage import shell
 
 log = logging.getLogger("laris")
@@ -57,6 +58,29 @@ def android() -> dict | None:
         return m if SAFE.match(m["name"]) and m["name"].endswith(".apk") and (DIR / "android" / m["name"]).is_file() else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def enterprise() -> dict | None:
+    """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app."""
+    try:
+        m = json.loads((DIR / "enterprise" / "latest.json").read_text())
+        files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith(".exe") and (DIR / "enterprise" / f["name"]).is_file()]
+        return {"version": m["version"], "files": files} if files else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def enterprise_latest() -> dict:
+    """For `laris update` on a customer's server: the same, with each file's signature (<file>.sig, from scripts/release.py sign) when it is there."""
+    m = enterprise() or {"version": None, "files": []}
+
+    def signed(f):
+        try:
+            sig = json.loads((DIR / "enterprise" / (f["name"] + ".sig")).read_text())
+        except (OSError, ValueError):
+            sig = None
+        return {k: f[k] for k in ("name", "size", "sha256")} | {"sig": sig}
+    return {"version": m["version"], "files": [signed(f) for f in m["files"]]}
 
 
 def sync():
@@ -197,7 +221,7 @@ def _hero(os_: str, title: str, by: dict, ask: str) -> str:
                 f"<p><b>The Mac version is not available yet. Stay tuned.</b> Until then, {BROWSER.replace('Use', 'use')}: it has every feature. This also works on an iPad.</p>{ask}")
     if os_ == "phone":
         return ('<p><a class="get" href="/#/login">Use LARIS in your browser</a></p><p>The desktop app is for computers. On a phone or tablet, LARIS runs in the browser.</p>'
-                '<p>For Android there is also a test app for customers, jobs, deliveries and payment slips: <a href="/download/android">LARIS for Android</a>.</p>')
+                '<p>For Android there is also a test app for customers, jobs, deliveries and payment slips: <a href="/download/android">LARIS Mobile for Android</a>.</p>')
     return ('<p><a class="get" href="#builds">See all builds</a></p><p>We could not tell which computer you have, or there is no build for it. '
             f"Pick one from the list below, or {BROWSER.replace('Use', 'use')}.</p>")
 
@@ -217,9 +241,10 @@ def _builds(version: str, by: dict) -> str:
     lin = row("linux", "Archive (.tar.gz)", f"{linux} One file for all of them, 64-bit x86.")
     mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Tell me", "Tell me when the Mac version is ready")
     phone = line("<b>Test version</b><br>Customers, jobs, deliveries, payment slips and sign-ins. Android 11 or newer.", "/download/android", "Open", "Open the page of the Android test app")
+    own = line("<b>LARIS Enterprise</b><br>All of LARIS on a computer you own. Needs a licence key from us.", "/download/enterprise", "Open", "Open the page of LARIS Enterprise")
     group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
-    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{sums}</section>'
+    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{"" if own_server() else group("Your own server", own)}{sums}</section>'
 
 
 def render(rels: list | None = None, os_: str = "other", note: str = "", bad: str = "", email: str = "") -> str:
@@ -234,14 +259,47 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     else:
         hero = f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
-    body = f"""<h1>Download LARIS</h1>
+    body = f"""<h1>Download LARIS Desktop</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
-<section class="panel hero">{f"<h2>LARIS for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p></section>
+<section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
 {_builds(m["version"], by) if m else ""}
 <p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
-    return shell("Download LARIS", body, css=CSS, path="/download")
+    return shell("Download LARIS Desktop", body, css=CSS, path="/download")
+
+
+def enterprise_page(desk: bool) -> str:
+    """Facts: docs/ENTERPRISE.md. `desk` as in android_page."""
+    m = enterprise()
+    if m:
+        def row(f):
+            docker = "Docker" in f["name"]
+            what, who = ("Windows with Docker", "For a computer that already runs Docker Desktop. Larger companies need a paid Docker plan.") if docker else (
+                "Windows", "Nothing else to install, no administrator password. Pick this one if you are not sure.")
+            return (f'<div class="build"><div><b>{what}</b>, {_size(f["size"])}<br>{who}<br><span class="meta sum">SHA-256 {escape(f["sha256"])}</span></div>'
+                    f'<a class="chip" href="/download/enterprise/{escape(f["name"])}?v={escape(f["sha256"][:12])}" aria-label="Download LARIS Enterprise: {what}">Download</a></div>')
+        get = f'<p class="meta">Version {escape(m["version"])}, an early test version.</p>{"".join(map(row, sorted(m["files"], key=lambda f: "Docker" in f["name"])))}'
+    elif desk:
+        get = '<p class="note"><b>There is no file here at the moment.</b> <a href="/#/enterprise">Ask us for it</a>.</p>'
+    else:
+        get = '<p><a class="get" href="https://laris.larmkx.com/download/enterprise">Get it from laris.larmkx.com</a></p>'
+    body = f"""<h1>LARIS Enterprise</h1>
+<p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
+<p class="note"><b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it. <a href="/#/enterprise">Ask for Enterprise</a>.</p>
+<section class="panel hero"><h2>Download the setup file</h2>{get}</section>
+<h2>Install it</h2><ol class="steps">
+<li>Use a 64-bit computer with Windows 10 (version 1809 or later) or 11, 4 GB of memory and 3 GB of free disk. It has to stay on and signed in: LARIS runs only then.</li>
+<li>Open the file. It is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>. Go on only if you got the file from this page.</li>
+<li>A window checks the computer, asks for the licence, your business and the web address, and sets LARIS up. It shows the owner's password once: write it down.</li>
+<li>Sign in, open Licence and paste the licence key.</li></ol>
+<p>Already have it? The same file updates it. It asks before it changes anything and backs up your data first.</p>
+<h2>Good to know</h2><ul class="steps">
+<li>It is an early version. Try it next to the way you work now before you move over.</li>
+<li>To check a file in PowerShell: <code>Get-FileHash</code> and the name of the file. The result must be the SHA-256 shown above.</li>
+<li>For Linux there is an edition with commands. <a href="/#/enterprise">Ask us for the file</a>.</li></ul>
+<p>Guides with pictures: <a href="/#/support/enterprise-choose">Which edition to pick</a>, <a href="/#/support/enterprise-windows">Windows</a>, <a href="/#/support/enterprise-docker">Windows with Docker</a>, <a href="/#/support/enterprise-linux">Linux</a>. Something wrong? <a href="{"" if desk or m else "https://laris.larmkx.com"}/#/report">Tell us</a>.</p>"""
+    return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}", path="/download")
 
 
 def notice(title: str, html: str) -> str:
@@ -276,10 +334,10 @@ def android_page(os_: str, url: str, desk: bool) -> str:
         report = "https://laris.larmkx.com/#/report?app=android"
         get = '<p><a class="get" href="https://laris.larmkx.com/download/android">Get it from laris.larmkx.com</a></p><p>The app works with this server too: choose Our own server and type its address.</p>'
     qr = "" if os_ == "phone" else f'<div class="qr">{"<svg" + duitnow.svg(url).split("<svg", 1)[1]}<p class="meta">On a computer? Point your phone\'s camera here to open this page on the phone.</p></div>'
-    body = f"""<h1>LARIS for Android</h1>
+    body = f"""<h1>LARIS Mobile for Android</h1>
 <p class="meta">A test version for the work away from your desk: customers, jobs, deliveries and payment slips, and approving sign-ins on your computer. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
 <section class="panel hero"><div class="two"><div><h2>Try the test app</h2>{get}</div>{qr}</div></section>
-<h2>What it does</h2><p>It opens with your fingerprint. See who waits for an answer and call or WhatsApp them, move jobs along, let the customer sign for a delivery on the phone, and record a payment from a photo of the slip. It works with LARIS cloud and with your company's own LARIS server.</p>{SCREENS}<p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
+<h2>What it does</h2><p>It opens with your fingerprint. See who waits for an answer and call or WhatsApp them, move jobs along, let the customer sign for a delivery on the phone, and record a payment from a photo of the slip. It works with LARIS Cloud and with your company's own LARIS server.</p>{SCREENS}<p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>
 <h2>Install it</h2><ol class="steps">
 <li>Press the download button on your phone and open the file. Android asks if your browser may install apps: allow it for this one.</li>
 <li>Android may warn that it does not know the app, because it is not in the Play Store. Go on only if you got the file from this page.</li>
@@ -293,4 +351,4 @@ def android_page(os_: str, url: str, desk: bool) -> str:
 <li>English and Malay only. There is no iPhone app: on an iPhone, <a href="/#/support/laris-on-a-phone">put LARIS on the home screen</a>.</li></ul>
 <p>Something wrong, or an idea? <a href="{report}">Tell us</a>. No account needed.</p>
 {f'<p class="meta sum">To check the file: SHA-256 {escape(m["sha256"])}</p>' if m else ""}"""
-    return shell("LARIS for Android", body, css=CSS + ANDROID_CSS, path="/download")
+    return shell("LARIS Mobile for Android", body, css=CSS + ANDROID_CSS, path="/download")

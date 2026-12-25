@@ -1,0 +1,38 @@
+# A database of its own for every business (docs/STORES.md). Put this line in .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.stores.yml
+# The maker alone holds PostgreSQL's master login. The app gets its small login only, so it cannot enter a store that nobody has opened.
+services:
+  maker:
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: ${MAKER_MEM:-192m}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    image: laris-app:current
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "src.maker"]
+    environment:
+      DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+      LARIS_APP_PASSWORD: ${LARIS_APP_PASSWORD:?set in .env}
+      STORES_HELPER_KEY: ${STORES_HELPER_KEY:?set in .env, 32 letters and digits or more}
+      STORES_MAX: ${STORES_MAX:-32}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5400/ready', timeout=5)"]
+      interval: 10s
+      retries: 6
+      start_period: 120s
+
+  app:
+    depends_on:
+      maker:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://laris_app:${LARIS_APP_PASSWORD:?set in .env}@db:5432/laris
+      POSTGRES_PASSWORD: ""  # .env is handed to the app whole: take the master login out of it
+      DATABASE_URL_OWNER: ""
+      STORES_HELPER: http://maker:5400
+      STORES_HELPER_KEY: ${STORES_HELPER_KEY:?set in .env, 32 letters and digits or more}

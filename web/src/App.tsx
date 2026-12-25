@@ -18,16 +18,19 @@ import { SandboxBanner } from './SandboxBanner'
 import { StatusView, HealthBanner } from './Status'
 import { FeaturesCard } from './Features'
 import { FindPlan } from './FindPlan'
+import { HOUSE, SALES } from './own'
 import { AddressFields, BankFields } from './AddressBank'
 import { LANGS, langChosen, setLang, showLang, useLang, t } from './i18n'
 import type { Text } from './i18n'
 import { tx, txOr } from './strings'
 import { setShowTutorialButton, useShowTutorialButton } from './helpPrefs'
-import { BACKDROPS, GLASSES, backdrop, glass, liteVisuals, reduceTransparency, setBackdrop, setGlass, setLiteVisuals, setReduceTransparency } from './skin'
+import type { Backdrop, Glass } from './skin'
+import { applyBrand, liteVisuals, reduceTransparency, setLiteVisuals, setReduceTransparency } from './skin'
+import { BusinessLook, LookChoice } from './LookPicker'
 const txOrReason = (r: string) => txOr(`why.${r}`, r)
 import { TourHost } from './Tour'
 import { FilterBar, Tabs, ToggleChip } from './kit'
-import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, Hint, OrgCtx, Status, applyBrand, OfflineBanner, HEAT_BANDS, HeatChip, HeatLegend, heatName } from './ui'
+import { rm, msg, focusTop, useFetch, Async, Skeleton, EmptyState, PageHeader, Hint, OrgCtx, Status, OfflineBanner, HEAT_BANDS, HeatChip, HeatLegend, heatName } from './ui'
 import type { Heat } from './ui'
 import { useFlags } from './flags'
 import type { Role, Me, Alert, Followup, MarginReport, Settings, Proposal } from './api'
@@ -48,6 +51,8 @@ const DeskView = lazyNamed(() => import('./Desk'), 'DeskView')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
 const Forgot = lazyNamed(() => import('./Signup'), 'Forgot')
+const OpenPlace = lazyNamed(() => import('./Door'), 'OpenPlace')
+const Recover = lazyNamed(() => import('./Door'), 'Recover')
 const AcceptInvite = lazyNamed(() => import('./Invite').then(m => ({ AcceptInvite: m.default })), 'AcceptInvite')
 const AccountView = lazyNamed(() => import('./Team'), 'AccountView')
 const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
@@ -151,8 +156,6 @@ const S = {
   light: { en: 'Light', ms: 'Cerah', zh: '浅色', ta: 'ஒளி' },
   system: { en: 'Match my device', ms: 'Ikut peranti saya', zh: '跟随设备', ta: 'என் சாதனத்தைப் பின்பற்று' },
   dark: { en: 'Dark', ms: 'Gelap', zh: '深色', ta: 'இருண்டது' },
-  backdrop: { en: 'Background', ms: 'Latar belakang', zh: '背景', ta: 'பின்னணி' },
-  glassTint: { en: 'Glass tint', ms: 'Warna kaca', zh: '玻璃色调', ta: 'கண்ணாடி நிறம்' },
   reduceTransparency: { en: 'Reduce transparency', ms: 'Kurangkan kelutsinaran', zh: '减少透明效果', ta: 'ஒளிஊடுருவலைக் குறைக்கவும்' },
   reduceTransparencyHint: { en: 'Solid panels instead of frosted glass. Also on when your device asks for less transparency.', ms: 'Panel pepejal, bukan kaca berfros. Turut aktif jika peranti anda meminta kurang kelutsinaran.', zh: '用实色面板代替磨砂玻璃。当设备要求减少透明效果时也会自动启用。', ta: 'பனிக்கண்ணாடிக்குப் பதிலாக திடமான பலகைகள். உங்கள் சாதனம் குறைந்த ஒளிஊடுருவலைக் கேட்டாலும் இது இயங்கும்.' },
   help: { en: 'Help', ms: 'Bantuan', zh: '帮助', ta: 'உதவி' },
@@ -261,8 +264,6 @@ function GeneralTab() {
   const [lang] = useLang()
   const [calm, setCalm] = useState(reduceTransparency)
   const [lite, setLite] = useState(liteVisuals)
-  const [bg, setBg] = useState(backdrop)
-  const [gl, setGl] = useState(glass)
   const showTut = useShowTutorialButton()
   return (
     <div className="grid max-w-3xl gap-4">
@@ -275,10 +276,7 @@ function GeneralTab() {
       </fieldset>
       <fieldset className="grid gap-2 rounded-ui border border-soft p-3">
         <legend className="px-1 text-sm font-semibold">{t(S.appearance)}</legend>
-        <div role="group" aria-label={t(S.backdrop)}><span className="text-sm font-semibold">{t(S.backdrop)}</span>
-          <div className="oc-pick">{BACKDROPS.map(b => <button key={b} type="button" aria-pressed={bg === b} onClick={() => { setBg(b); setBackdrop(b) }}><span className="sw" style={{ background: `var(--sw-${b})` }} />{b[0].toUpperCase() + b.slice(1)}</button>)}</div></div>
-        <div role="group" aria-label={t(S.glassTint)}><span className="text-sm font-semibold">{t(S.glassTint)}</span>
-          <div className="oc-pick">{GLASSES.map(g => <button key={g} type="button" aria-pressed={gl === g} onClick={() => { setGl(g); setGlass(g) }}><span className="sw" style={{ background: `var(--sg-${g})` }} />{g[0].toUpperCase() + g.slice(1)}</button>)}</div></div>
+        <LookChoice />
         <label className="mt-1 flex items-start gap-3 py-1 text-sm">
           <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-(--accent)" checked={calm} onChange={e => { setCalm(e.target.checked); setReduceTransparency(e.target.checked) }} />
           <span><span className="block font-semibold">{t(S.reduceTransparency)}</span><span className="block text-muted">{t(S.reduceTransparencyHint)}</span></span>
@@ -336,7 +334,8 @@ function SettingsView({ owner }: { owner: boolean }) {
     setBusy(true)
     try {
       const out = await api<Settings>('POST', '/settings', {
-        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
+        display_name: f.display_name?.trim() || null, brand_color: colour ? colour.toLowerCase() : null, app_glass: f.app_glass ?? null,
+        app_backdrop: f.app_backdrop === 'brand' && !colour ? null : f.app_backdrop ?? null, logo_data_url: f.logo_data_url || null, white_label: !!f.white_label,
         min_margin_pct: f.min_margin_pct, ssm_no: f.ssm_no ?? '', address: f.address ?? '', bank_details: f.bank_details ?? '',
         sst_registered: f.sst_registered, sst_no: f.sst_no ?? '' })
       setF(out); toast(t(S.saved))
@@ -369,7 +368,8 @@ function SettingsView({ owner }: { owner: boolean }) {
                 <span aria-hidden="true" className="size-11 rounded-ui border border-line" style={{ backgroundColor: colourOk && colour ? colour : 'var(--accent)' }} />
                 <button type="button" className="btn" onClick={() => setF({ ...f, brand_color: null })}>{t(S.resetColour)}</button>
               </div>
-              <p id="bc-help" className="text-sm text-muted">{colour ? (colourOk ? t({ en: `Colour ${colour.toLowerCase()} is used for main buttons and the active tab.`, ms: `Warna ${colour.toLowerCase()} digunakan untuk butang utama dan tab aktif.`, zh: `颜色 ${colour.toLowerCase()} 用于主要按钮和当前标签页。`, ta: `நிறம் ${colour.toLowerCase()} முக்கியப் பொத்தான்களுக்கும் செயலில் உள்ள தாவலுக்கும் பயன்படுத்தப்படுகிறது.` }) : t(S.colourNotValid)) : t(S.colourNone)}</p>
+              <p id="bc-help" className="text-sm text-muted">{colour ? (colourOk ? t({ en: `Colour ${colour.toLowerCase()} colours the menu, main buttons, charts and your quotes.`, ms: `Warna ${colour.toLowerCase()} mewarnai menu, butang utama, carta dan sebut harga anda.`, zh: `颜色 ${colour.toLowerCase()} 用于菜单、主要按钮、图表和您的报价单。`, ta: `நிறம் ${colour.toLowerCase()} பட்டி, முக்கியப் பொத்தான்கள், விளக்கப்படங்கள், உங்கள் மேற்கோள்களுக்குப் பயன்படுத்தப்படுகிறது.` }) : t(S.colourNotValid)) : t(S.colourNone)}</p>
+              <BusinessLook color={colourOk && colour ? colour.toLowerCase() : null} bg={f.app_backdrop as Backdrop ?? null} gl={f.app_glass as Glass ?? null} set={v => setF({ ...f, ...v })} />
               <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={!!f.white_label} onChange={e => setF({ ...f, white_label: e.target.checked })} />
                 {t({ en: 'White label: show our name and logo in place of LARIS', ms: 'Label putih: papar nama dan logo kami menggantikan LARIS', zh: '白标：以我们的名称和标志代替 LARIS', ta: 'வெள்ளை லேபிள்: LARIS-க்குப் பதிலாக எங்கள் பெயரும் லோகோவும்' })}</label>
               <div className="grid gap-2">
@@ -588,7 +588,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   status: { render: () => <StatusView /> },
   storage: { render: () => <StorageView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
-  start: { render: () => <FindPlan onDone={() => {}} /> },
+  start: { render: () => <FindPlan /> },
   issuer: { render: () => <IssuerView /> },
   tickets: { render: c => <DeskView arg={c.arg} /> },
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
@@ -691,6 +691,7 @@ function AppShell() {
   useEffect(() => {
     if (gate !== 'ready' || !me) return
     let live = true
+    if (licTries) void resolveMe(role).then(m => { if (live) setMe(m) }, () => undefined)  // the badge and the hidden parts come from the licence
     // Failed read (the wrapper already retried once): keep what was known, log, try once more later. Never turns enforcement off by itself.
     api<License>('GET', '/license').then(l => { if (live) { licRetried.current = false; setLicenceOn(l.enforced); setLic(l) } }, e => {
       if (!live) return
@@ -717,7 +718,7 @@ function AppShell() {
   const [, page, arg] = hash.split('/')
   const route0 = (page || 'home').split('?')[0]  // '#/invite?token=...' is route 'invite'
   const route = route0 === 'alerts' && arg === 'followups' ? 'followups' : route0 === 'help' ? 'support' : route0  // old links: #/alerts/followups, #/help/<guide>
-  useEffect(() => applyBrand(me?.org), [me?.org])
+  useEffect(() => { if (me || !getToken()) applyBrand(me?.org) }, [me])
   // The language belongs to the person, not to this browser: theirs opens here, and one they press here goes to their account (the desktop app and phone read it).
   const kept = useRef<string>(undefined)
   useEffect(() => {
@@ -728,11 +729,15 @@ function AppShell() {
     }
     if (langChosen() && lang !== kept.current) { kept.current = lang; void api('PUT', '/me/language', { language: lang }).catch(() => undefined) }  // not saved: it still holds on this device
   }, [me, lang])
-  // Branding saved on the Settings page: re-read /me without blanking the page.
+  // Re-read /me without blanking the page: branding saved, a new licence (its badge and parts), a 403 that may mean the role changed,
+  // and coming back to this tab after a minute (something may have changed on another device or by the operator).
   useEffect(() => {
-    const h = () => resolveMe(role).then(setMe, () => undefined)
-    addEventListener('laris:branding', h); addEventListener('laris:perms', h)  // a 403 may mean the role changed: re-read /me (permissions)
-    return () => { removeEventListener('laris:branding', h); removeEventListener('laris:perms', h) }
+    let at = Date.now()
+    const h = () => { at = Date.now(); void resolveMe(role).then(setMe, () => undefined) }
+    const both = () => setLicTries(n => n + 1)
+    const back = () => { if (document.visibilityState === 'visible' && Date.now() - at > 60_000) { at = Date.now(); both() } }
+    addEventListener('laris:branding', h); addEventListener('laris:perms', both); document.addEventListener('visibilitychange', back)
+    return () => { removeEventListener('laris:branding', h); removeEventListener('laris:perms', both); document.removeEventListener('visibilitychange', back) }
   }, [role])
   // On navigation: back to a list from a document restores its scroll position, any other route change starts at the top; focus goes to the page heading.
   const firstNav = useRef(true)
@@ -752,6 +757,7 @@ function AppShell() {
   if (pub) return <PublicPage hash={hash} />
   if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   // Public pages need no sign-in check, so they open at once.
+  if (HOUSE && SALES.includes(route)) { location.replace('#/home'); return null }
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)
   if (route === 'developers') return <Developers arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // public
   if (route === 'enterprise') return <Enterprise dark={dark} setDark={setDark} />  // public, like pricing
@@ -759,15 +765,17 @@ function AppShell() {
   if (route === 'ticket') return <TicketPage key={arg} id={arg?.split('?')[0]} dark={dark} setDark={setDark} />  // the id in the link is the key
   // Support is one page: inside the app for a signed-in person, on the website for everyone else, and there too when the app itself cannot open.
   if (route === 'support' && (gate === 'login' || (gate === 'checking' && !getToken()) || (down && !me) || (me && lic && blocked(lic) && !roOk))) return <Support arg={arg?.split('?')[0]} dark={dark} setDark={setDark} />
-  if (route === 'welcome' || (gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
+  if (route === 'welcome' || (!HOUSE && gate === 'login' && ['', '#', '#/'].includes(hash))) return <Landing dark={dark} setDark={setDark} />
   if (gate === 'checking') return <div className="p-6"><Skeleton rows={3} /></div>
   // Signed-out screens (full width, no sidebar): sign in is the default, register and forgot are public routes.
   // Public homepage: #/welcome, and the bare address for a visitor who is not signed in.
   if (route === 'service-status') { location.replace('/status'); return null }  // old bookmarks
   if (route === 'invite') return <AcceptInvite dark={dark} setDark={setDark} />
-  if (gate === 'login' || (['login', 'register', 'forgot'].includes(route) && (MOCK || !getToken()))) {
+  if (gate === 'login' || (['login', 'register', 'forgot', 'open', 'recover'].includes(route) && (MOCK || !getToken()))) {
     if (route === 'register') return <Register dark={dark} setDark={setDark} />
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
+    if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />
+    if (route === 'recover') return <Recover dark={dark} setDark={setDark} />
     return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { if (route === 'login') location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   }
   const orgName = me?.org.name ?? 'LARIS'
@@ -778,7 +786,7 @@ function AppShell() {
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
     if (route === 'tickets') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><DeskView arg={page === 'tickets' ? arg : undefined} /></Suspense></Frame></OrgCtx>
     if (route === 'purchase') return <LicenseProvider value={{ lic, readOnly: true, reload: () => setLicTries(t => t + 1) }}><OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx></LicenseProvider>
-    if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onDone={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
+    if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
   const entry = PAGES[route]

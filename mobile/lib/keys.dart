@@ -1,27 +1,32 @@
 import 'package:flutter/services.dart';
 
 /// The two keys of this phone live in the Android Keystore (android/.../MainActivity.kt); the private halves never reach this code.
-/// The list key signs without a prompt. The approval key needs a fingerprint or the screen lock each time it signs.
+/// Each server has a pair of its own, so what is signed for one is worth nothing at another. The list key signs without a prompt. The approval key needs a fingerprint or the screen lock each time it signs.
 class PhoneKeys {
   static const _ch = MethodChannel('laris/keys');
 
+  /// The server whose keys were made before keys had a server in their name (lib/accounts.dart).
+  static String firstServer = '';
+  static String _tag(String server) => server == firstServer ? '' : server;
+
   /// `thumb` is the SHA-256 of the list key, which the website ties its one-time code to.
-  static Future<({String list, String approval, String thumb})> publicKeys() async {
-    final m = await _ch.invokeMapMethod<String, String>('publicKeys');
+  static Future<({String list, String approval, String thumb})> publicKeys(String server) async {
+    final m = await _ch.invokeMapMethod<String, String>('publicKeys', {'server': _tag(server)});
     return (list: m!['list']!, approval: m['approval']!, thumb: m['thumb']!);
   }
 
-  static Future<String> signList(String message) async => (await _ch.invokeMethod<String>('sign', {'message': message, 'approval': false}))!;
+  static Future<String> signList(String server, String message) async => (await _ch.invokeMethod<String>('sign', {'server': _tag(server), 'message': message, 'approval': false}))!;
 
   /// Shows the fingerprint or screen lock prompt, then signs. Throws a PlatformException with code `cancelled` if the person backs out.
   /// `recent`: no second prompt within the 20 seconds the last one is good for. Never used to approve a sign-in.
-  static Future<String> signApproval(String message, {required String title, required String subtitle, bool recent = false}) async =>
-      (await _ch.invokeMethod<String>('sign', {'message': message, 'approval': true, 'title': title, 'subtitle': subtitle, 'recent': recent}))!;
+  static Future<String> signApproval(String server, String message, {required String title, required String subtitle, bool recent = false}) async =>
+      (await _ch.invokeMethod<String>('sign', {'server': _tag(server), 'message': message, 'approval': true, 'title': title, 'subtitle': subtitle, 'recent': recent}))!;
 
-  /// The name the person gave this phone in Android's settings, and what it is ("Samsung SM-S911B, Android 16").
-  static Future<({String name, String model})> phone() async {
+  /// The name the person gave this phone in Android's settings, what it is ("Samsung SM-S911B, Android 16"), and a hash that stays the same
+  /// when the app is installed again.
+  static Future<({String name, String model, String id})> phone() async {
     final m = await _ch.invokeMapMethod<String, String>('phone');
-    return (name: m!['name']!, model: m['model']!);
+    return (name: m!['name']!, model: m['model']!, id: m['id'] ?? '');
   }
 
   /// Opens a page in the phone's browser.
@@ -34,5 +39,5 @@ class PhoneKeys {
   static Future<String?> takeLink() => _ch.invokeMethod<String>('takeLink');
   static void onLink(void Function() f) => _ch.setMethodCallHandler((c) async { if (c.method == 'link') f(); });
 
-  static Future<void> reset() => _ch.invokeMethod('reset');
+  static Future<void> reset(String server) => _ch.invokeMethod('reset', {'server': _tag(server)});
 }

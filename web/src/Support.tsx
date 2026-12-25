@@ -9,6 +9,7 @@ import { EVERY, TOPICS, findAny, topicOf } from './help/support'
 import type { Topic } from './help/support'
 import type { Article } from './help/articles'
 import { searchGuides } from './help/search'
+import { OWN } from './own'
 import { cover } from './help/Figures'
 
 // Public Support centre: #/support, #/support?q=<words>, #/support/<topic>, #/support/<article>. Works signed out, and on a customer's own Enterprise server.
@@ -219,7 +220,7 @@ function TopicPage({ x, lang }: { x: Topic; lang: Lang }) {
         <div>
           <h1 tabIndex={-1} className="text-balance text-3xl font-bold tracking-tight !outline-none md:text-4xl">{t(x.title, lang)}</h1>
           <p className="mt-3 text-md text-muted">{t(x.desc, lang)} {t(S.count, lang).replace('{0}', String(x.ids.length))}</p>
-          {x.id === 'enterprise' && <p className="mt-4"><a className="btn min-h-11" href="#/enterprise">{t(S.ent, lang)}</a></p>}
+          {x.id === 'enterprise' && !OWN && <p className="mt-4"><a className="btn min-h-11" href="#/enterprise">{t(S.ent, lang)}</a></p>}
           <div className="mt-6 border-t border-hairline"><Rows list={guides(x.ids)} lang={lang} level="h2" pics /></div>
         </div>
         <Aside id="other" title={S.other} items={TOPICS.filter(y => y.id !== x.id)} lang={lang} />

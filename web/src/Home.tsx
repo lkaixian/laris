@@ -13,40 +13,7 @@ import type { BentoPreset, BentoTile } from './Bento'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { tx } from './strings'
-import { HomeOcean } from './HomeOcean'
-
-const N = {
-  head: { en: 'Needs you', ms: 'Perlukan anda', zh: '需要您处理', ta: 'உங்கள் கவனம் தேவை' },
-  review: { en: 'quotes to review', ms: 'sebut harga untuk disemak', zh: '份报价待审核', ta: 'மதிப்பாய்வுக்கான விலைப்புள்ளிகள்' },
-  replies: { en: 'customer replies to record', ms: 'balasan pelanggan untuk direkod', zh: '条客户回复待记录', ta: 'பதிவு செய்ய வேண்டிய வாடிக்கையாளர் பதில்கள்' },
-  chase: { en: 'quotes waiting for a reply', ms: 'sebut harga menunggu balasan', zh: '份报价等待回复', ta: 'பதிலுக்காகக் காத்திருக்கும் விலைப்புள்ளிகள்' },
-  late: { en: 'jobs are overdue', ms: 'kerja lewat tempoh', zh: '项工单已逾期', ta: 'வேலைகள் காலம் கடந்துள்ளன' },
-  go: { en: 'Open', ms: 'Buka', zh: '打开', ta: 'திற' },
-  clear: { en: 'All clear. Nothing needs you right now.', ms: 'Semua jelas. Tiada yang perlukan anda sekarang.', zh: '一切就绪，目前没有需要您处理的事项。', ta: 'எல்லாம் சரி. இப்போது எதுவும் தேவையில்லை.' },
-}
-// "Needs you": at most three one-tap items, worked out from the dashboard counts the page already has.
-const READY = { en: 'JS-SEZ readiness checks still open', ms: 'semakan kesediaan JS-SEZ belum selesai', zh: '项 JS-SEZ 就绪度检查未完成', ta: 'JS-SEZ தயார்நிலை சரிபார்ப்புகள் நிலுவையில்' }
-function NeedsYou({ d }: { d: { needs_review: number; customer_replies: unknown[]; followups_pending?: number; jobs_overdue?: number | null; readiness_open?: number } }) {
-  useLang()
-  const items = [
-    { n: d.needs_review, text: N.review, href: '#/tracker/review', icon: 'tracker' as const },
-    { n: d.customer_replies.length, text: N.replies, href: '#/tracker', icon: 'ask' as const },
-    { n: d.followups_pending ?? 0, text: N.chase, href: '#/followups', icon: 'alerts' as const },
-    { n: d.jobs_overdue ?? 0, text: N.late, href: '#/jobs?overdue', icon: 'jobs' as const },
-    { n: d.readiness_open ?? 0, text: READY, href: '#/readiness', icon: 'check' as const },
-  ].filter(i => i.n > 0).slice(0, 3)
-  return (
-    <section aria-label={t(N.head)} className="glass-lite grid content-start gap-2 p-3" data-guide="needs-you">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{t(N.head)}</h2>
-      {items.length === 0 ? <p className="flex items-center gap-2 text-sm"><Icon name="check" className="size-4 text-accent" />{t(N.clear)}</p> : (
-        <ul className="grid gap-2">
-          {items.map(i => <li key={i.href} className="flex items-center justify-between gap-3 rounded-ui border border-hairline px-3 py-2">
-            <span className="flex min-w-0 items-center gap-2 text-sm"><Icon name={i.icon} className="size-4 shrink-0 text-accent" /><span><b className="tabular-nums">{i.n}</b> {t(i.text)}</span></span>
-            <a className="btn btn-primary shrink-0" href={i.href}>{t(N.go)}</a></li>)}
-        </ul>)}
-    </section>
-  )
-}
+import { Greeting, STANDARD, oceanTiles } from './HomeOcean'
 
 const S = {
   addSupplier: { en: 'Add a supplier', ms: 'Tambah pembekal', zh: '添加供应商', ta: 'சப்ளையரைச் சேர்' },
@@ -64,13 +31,6 @@ const S = {
   newContact: { en: 'New contact', ms: 'Kenalan baharu', zh: '新建联系人', ta: 'புதிய தொடர்பு' },
   uploadQuote: { en: 'Upload quote', ms: 'Muat naik sebut harga', zh: '上传报价', ta: 'மேற்கோளைப் பதிவேற்று' },
   details: { en: 'Details', ms: 'Butiran', zh: '详情', ta: 'விவரங்கள்' },
-  toReview: { en: 'To review', ms: 'Perlu semakan', zh: '待审核', ta: 'மதிப்பாய்வுக்கு' },
-  costRise: { en: 'Hit by a cost rise', ms: 'Terkesan kenaikan kos', zh: '受成本上涨影响', ta: 'செலவு உயர்வால் பாதிக்கப்பட்டவை' },
-  waitReply: { en: 'Waiting for a reply', ms: 'Menunggu balasan', zh: '等待回复', ta: 'பதிலுக்காகக் காத்திருப்பவை' },
-  needsPerson: { en: 'Needs a person', ms: 'Perlukan tindakan', zh: '需要人工处理', ta: 'ஒருவரின் கவனம் தேவை' },
-  itemWaiting: { en: 'item is waiting on you', ms: 'item menunggu tindakan anda', zh: '项事务等待您处理', ta: 'உருப்படி உங்களுக்காகக் காத்திருக்கிறது' },
-  itemsWaiting: { en: 'items are waiting on you', ms: 'item menunggu tindakan anda', zh: '项事务等待您处理', ta: 'உருப்படிகள் உங்களுக்காகக் காத்திருக்கின்றன' },
-  nothingWaiting: { en: 'Nothing is waiting on you.', ms: 'Tiada yang menunggu anda.', zh: '没有等待您处理的事项。', ta: 'உங்களுக்காக எதுவும் காத்திருக்கவில்லை.' },
   openQuotes: { en: 'Open quotes', ms: 'Sebut harga terbuka', zh: '未结报价', ta: 'திறந்த மேற்கோள்கள்' },
   openQuotesHint: { en: 'Sent and not yet answered', ms: 'Dihantar dan belum dijawab', zh: '已发送，尚未答复', ta: 'அனுப்பப்பட்டு, இன்னும் பதிலளிக்கப்படவில்லை' },
   marginRisk: { en: 'Margin at risk', ms: 'Margin berisiko', zh: '风险利润', ta: 'ஆபத்திலுள்ள மார்ஜின்' },
@@ -79,8 +39,6 @@ const S = {
   speed: { en: 'Speed to quote', ms: 'Kelajuan sebut harga', zh: '报价速度', ta: 'மேற்கோள் வேகம்' },
   min: { en: 'min', ms: 'min', zh: '分钟', ta: 'நிமி' },
   replies: { en: 'Customer replies', ms: 'Balasan pelanggan', zh: '客户回复', ta: 'வாடிக்கையாளர் பதில்கள்' },
-  waitTitle: { en: 'Customers we asked for details', ms: 'Pelanggan yang kami minta butiran', zh: '我们已向其询问详情的客户', ta: 'விவரம் கேட்கப்பட்ட வாடிக்கையாளர்கள்' },
-  waitNote: { en: 'LARIS asked them for the size or another detail the quote needs. They have not answered yet; you may want to message them yourself.', ms: 'LARIS telah meminta saiz atau butiran lain yang diperlukan untuk sebut harga. Mereka belum menjawab; anda boleh menghubungi mereka sendiri.', zh: 'LARIS 已询问尺寸或报价所需的其他信息，他们尚未回复；您可以自行联系他们。', ta: 'LARIS அளவு அல்லது விலைப்புள்ளிக்குத் தேவையான பிற விவரத்தைக் கேட்டது. அவர்கள் இன்னும் பதிலளிக்கவில்லை; நீங்களே தொடர்புகொள்ளலாம்.' },
   repliedTitle: { en: 'Customers who replied to a quote', ms: 'Pelanggan yang membalas sebut harga', zh: '回复报价的客户', ta: 'மேற்கோளுக்குப் பதிலளித்த வாடிக்கையாளர்கள்' },
   repliedNote: { en: 'Only you can accept or decline. Open the quote to record it.', ms: 'Hanya anda boleh menerima atau menolak. Buka sebut harga untuk merekodkannya.', zh: '只有您可以接受或拒绝。请打开报价单进行记录。', ta: 'நீங்கள் மட்டுமே ஏற்கவோ நிராகரிக்கவோ முடியும். பதிவு செய்ய மேற்கோளைத் திறக்கவும்.' },
   yes: { en: 'Looks like a yes', ms: 'Nampaknya ya', zh: '看来是同意', ta: 'ஆம் போல் தெரிகிறது' },
@@ -177,45 +135,36 @@ const rowLink = 'font-semibold text-ink group-hover:underline'
 
 const money = (n: number) => rm(String(n))
 
-// Every number links to the list it counts.
+// Home = the cards of HomeOcean.tsx, the areas (Areas.tsx) and the older number tiles below, in one grid (Bento.tsx). Which are shown, their order and
+// size: the person's own choice, else what the owner chose for their role, else a preset.
 export function HomeView({ me, owner }: { me: Me; owner: boolean }) {
   useLang()
   const s = useFetch<Dash>('/dashboard')
+  const l = useFetch<{ layout: Layout | null; mine?: Layout | null }>('/home-layout')
+  const toast = useToast()
+  const save = (mine: Layout | null) => void api('PUT', '/me/home-layout', { layout: mine }).catch(e => toast.error(msg(e)))
   return (
-    <>
-      <Async s={s} empty={false} rows={4} shape="tiles">
-        {s.data && <>
-          <HomeOcean d={s.data} me={me} />
-          <NextStep owner={owner} />
-          <div className="mt-4"><GetStarted d={s.data} owner={owner} /></div>
-          <details className="oc-card mt-4">
-            <summary className="cursor-pointer text-sm font-bold">{t({ en: 'More tiles and layout', ms: 'Lebih banyak jubin dan susun atur', zh: '更多卡片与布局', ta: 'மேலும் அட்டைகள்' })}</summary>
-            <div className="mt-3"><HomeTiles d={s.data} owner={owner} userId={me.id} /></div>
-          </details>
-        </>}
-      </Async>
-    </>
+    <Async s={l.loading && !l.data ? { ...s, data: undefined, loading: true } : s} empty={false} rows={4} shape="tiles">
+      {s.data && <>
+        <BentoGrid head={<Greeting d={s.data} me={me} />} tiles={[...oceanTiles(s.data), ...areaTiles(s.data, owner), ...homeTiles(s.data, owner)]} presets={PRESETS}
+          mine={l.data?.mine} business={withStandard(l.data?.layout)} save={save} publish={owner ? layout => <ForRole layout={layout} /> : undefined} />
+        <NextStep owner={owner} />
+        <div className="mt-4"><GetStarted d={s.data} owner={owner} /></div>
+      </>}
+    </Async>
   )
 }
 
+// A role's layout from before the standard cards could be moved does not name them: they stay where they were, on top.
+const withStandard = (l?: Layout | null) => l && !l.some(x => STANDARD.includes(x.id)) ? [...STANDARD.map(id => ({ id, hidden: false })), ...l] : l
 
-// Home = a bento (Bento.tsx) of tiles: the four areas (Areas.tsx) and the number tiles below. Which are shown, their order and size, come from a
-// preset for the kind of person, then from whatever the person changed with "Edit layout" (saved on this device).
 const PRESETS: BentoPreset[] = [
-  { id: 'owner', label: { en: 'Owner', ms: 'Pemilik', zh: '老板', ta: 'உரிமையாளர்' }, tiles: ['needsyou', 'needs', 'quotes', 'margin', 'work', 'suppliers', 'insight', 'speed', 'latest', 'replies', 'audit'] },
-  { id: 'operator', label: { en: 'Operator', ms: 'Operator', zh: '操作员', ta: 'இயக்குநர்' }, tiles: ['needsyou', 'needs', 'due', 'work', 'jobs', 'track', 'suppliers', 'contacts', 'latest'] },
-  { id: 'accountant', label: { en: 'Accountant', ms: 'Akauntan', zh: '会计', ta: 'கணக்காளர்' }, tiles: ['needsyou', 'needs', 'margin', 'insight', 'replies', 'latest', 'track'] },
-  { id: 'everything', label: { en: 'Everything', ms: 'Semua', zh: '全部', ta: 'அனைத்தும்' }, tiles: ['needsyou', 'needs', 'quotes', 'margin', 'due', 'speed', 'work', 'suppliers', 'insight', 'replies', 'latest', 'jobs', 'track', 'contacts', 'audit'] },
+  { id: 'standard', label: { en: 'Standard', ms: 'Standard', zh: '标准', ta: 'இயல்பு' }, tiles: STANDARD },
+  { id: 'owner', label: { en: 'Owner', ms: 'Pemilik', zh: '老板', ta: 'உரிமையாளர்' }, tiles: ['today', 'quotes', 'margin', 'speed', 'work', 'suppliers', 'insight', 'latest', 'replies', 'audit'] },
+  { id: 'operator', label: { en: 'Operator', ms: 'Operator', zh: '操作员', ta: 'இயக்குநர்' }, tiles: ['today', 'shortcuts', 'due', 'work', 'jobs', 'track', 'waiting', 'suppliers', 'contacts', 'latest'] },
+  { id: 'accountant', label: { en: 'Accountant', ms: 'Akauntan', zh: '会计', ta: 'கணக்காளர்' }, tiles: ['today', 'recent', 'margin', 'insight', 'replies', 'latest', 'track'] },
+  { id: 'everything', label: { en: 'Everything', ms: 'Semua', zh: '全部', ta: 'அனைத்தும்' }, tiles: [...STANDARD, 'quotes', 'margin', 'due', 'speed', 'work', 'suppliers', 'insight', 'replies', 'latest', 'jobs', 'track', 'contacts', 'audit'] },
 ]
-
-function HomeTiles({ d, owner, userId }: { d: Dash; owner: boolean; userId: string }) {
-  useLang()
-  const tiles = [...strip(d), ...areaTiles(d, owner), ...homeTiles(d, owner)]
-  const business = useFetch<{ layout: Layout | null }>('/home-layout')
-  if (business.loading) return null
-  return <BentoGrid tiles={tiles} storageKey={`laris.bento.home.${userId}`} presets={PRESETS} defaultPreset={owner ? 'owner' : 'operator'}
-    business={business.data?.layout} publish={owner ? layout => <ForRole layout={layout} /> : undefined} />
-}
 
 const R = {
   role: { en: 'Role', ms: 'Peranan', zh: '角色', ta: 'பங்கு' },
@@ -242,42 +191,12 @@ function ForRole({ layout }: { layout: Layout }) {
   </>
 }
 
-// The top block: what needs the person today.
-function strip(d: Dash): BentoTile[] {
-  return [
-    { id: 'needsyou', size: 'M', title: t(N.head), node: <NeedsYou d={d} /> },
-  ]
-}
-
 function homeTiles(d: Dash, owner: boolean): BentoTile[] {
-  const attention = [
-    { label: t(S.toReview), value: d.needs_review, href: '#/tracker/review' },
-    ...(owner ? [{ label: t(S.costRise), value: d.stale_quotes ?? 0, href: '#/alerts' }] : []),
-    ...(can('manage_followups') ? [{ label: t(S.waitReply), value: d.followups_pending ?? 0, href: '#/followups' }] : []),
-  ]
-  const waiting = attention.reduce((a, x) => a + x.value, 0)
   const stale = d.stale_quotes ?? 0
   const margin = stale ? Math.abs(Number(d.stale_margin_lost) || 0) : 0
   const speed = owner ? d.quote_speed : undefined
   const track = d.track && [d.track.overdue, d.track.waiting_supplier, d.track.waiting_approval].some(num) ? d.track : null
   const tiles: (BentoTile | false)[] = [
-    { id: 'needs', size: 'L', title: t(S.needsPerson), node: (
-      <Tile hero label={t(S.needsPerson)}>
-        <div data-tour="home-stats" className="flex h-full flex-col">
-          <h2 className="metric-label">{t(S.needsPerson)}</h2>
-          <span className="metric metric-xl"><CountUp value={waiting} /></span>
-          <span className="metric-hint">{waiting ? t(waiting === 1 ? S.itemWaiting : S.itemsWaiting) : t(S.nothingWaiting)}</span>
-          <ul className="mt-auto grid grid-cols-1 gap-2 pt-6 sm:grid-cols-3">
-            {attention.map(x => (
-              <li key={x.label}><a className="hero-cell" href={x.href}>
-                <span className="metric-label">{x.label}</span>
-                <b className="text-xl tabular-nums"><CountUp value={x.value} /></b>
-              </a></li>
-            ))}
-          </ul>
-        </div>
-      </Tile>
-    ) },
     { id: 'quotes', size: 'S', title: t(S.openQuotes), node: (
       <Tile href="#/tracker/open">
           <TileIcon name="tracker" />
@@ -313,17 +232,6 @@ function homeTiles(d: Dash, owner: boolean): BentoTile[] {
               <p className="mt-1 text-sm text-muted">{t({ en: `No quotes sent in the last ${speed.days} days yet.`, ms: `Belum ada sebut harga dihantar dalam ${speed.days} hari lalu.`, zh: `过去 ${speed.days} 天尚未发送报价。`, ta: `கடந்த ${speed.days} நாட்களில் மேற்கோள் எதுவும் அனுப்பப்படவில்லை.` })}</p>
             </div>}
           </Tile>
-    ) },
-    (d.waiting_for_info?.length ?? 0) > 0 && { id: 'waiting', size: 'M', title: t(S.waitTitle), node: (
-      <Tile label={t(S.waitTitle)}>
-          <TileHead title={t(S.waitTitle)} />
-          <p className="-mt-2 mb-2 text-sm text-muted">{t(S.waitNote)}</p>
-          <ul className="divide-y divide-hairline">
-            {d.waiting_for_info!.map((w, i) => (
-              <li key={i} className="py-2"><span className={rowLink}>{w.customer}</span><span className="block text-sm text-muted">"{w.text}"</span></li>
-            ))}
-          </ul>
-        </Tile>
     ) },
     d.customer_replies.length > 0 && { id: 'replies', size: 'M', title: t(S.repliedTitle), node: (
       <Tile label={t(S.replies)}>

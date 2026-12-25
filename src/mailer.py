@@ -7,6 +7,7 @@ import time
 
 import httpx
 
+from . import db
 from .email_layout import render
 
 log = logging.getLogger("laris")
@@ -68,6 +69,8 @@ def send_retry(*a, **kw) -> bool:
 
 
 def base_url() -> str | None:
+    if store := db.STORE.get():  # a business with its own database has its own address too
+        return store.web()
     return (os.environ.get("APP_PUBLIC_URL") or "").strip().rstrip("/") or None
 
 
@@ -224,7 +227,7 @@ def opp_alert_mail(category: str, location: str, needed_by, url: str) -> tuple[s
                  "You got this email because you joined the opportunity board in LARIS and chose this category.")
 
 
-def license_mail(plan: str, seats: int, token: str, own_server: bool = False) -> tuple[str, str, str]:
+def license_mail(plan: str, seats: int, token: str, own_server: bool = False, custom: bool = False) -> tuple[str, str, str]:
     """(subject, text, html) telling a customer their licence is ready: a button to the Licence page and the key to paste."""
     b = base_url()
     if own_server:  # entered on the customer's own server, which needs the public key too
@@ -232,6 +235,7 @@ def license_mail(plan: str, seats: int, token: str, own_server: bool = False) ->
         return _mail("Your LARIS Enterprise licence", "Your LARIS licence is ready", f"For your own server, {seats} seats.",
                      [("p", f"Your LARIS licence ({plan}, {seats} seats) is ready. It is for LARIS on your own server, not for this website."),
                       ("p", "1. While you set LARIS Enterprise up, enter this licence public key and this email address."), ("mono", lic.raw_key()),
+                      *([("p", f"Use LARIS Enterprise {lic.CUSTOM_SINCE} or newer: older versions do not know this licence.")] if custom else []),
                       ("p", "2. When it runs, sign in there as the owner, open Licence and paste this licence key."), ("mono", token),
                       ("note", "Keep the licence key private: it works for one organisation.")],
                      "You got this email because a LARIS licence was issued for this address.")

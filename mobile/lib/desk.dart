@@ -18,6 +18,9 @@ class Desk extends ChangeNotifier {
   String? _token;
   DateTime? _left;
 
+  /// The last answer to each list, to show while a new one is on its way. Gone when the app locks.
+  final seen = <String, Map<String, dynamic>>{};
+
   /// Enquiries nobody has answered, for Home and the mark on the tab.
   int waiting = 0;
 
@@ -72,19 +75,24 @@ class Desk extends ChangeNotifier {
     final t = _token;
     if (t == null) throw ApiError('locked', tr('Unlock first.', 'Buka kunci dahulu.'), 401);
     try {
-      return await (image != null ? api.upload(path, t, 'image', image) : body != null ? api.post(path, t, body) : api.get(path, t));
+      if (image != null) return await api.upload(path, t, 'image', image);
+      if (body != null) return await api.post(path, t, body);
+      final d = await api.get(path, t);
+      if (_token == t) seen[path] = d;
+      return d;
     } on ApiError catch (e) {
       if (e.status == 401 && _token == t) lock();
       rethrow;
     }
   }
 
-  void lock() { _token = null; me = null; waiting = 0; notifyListeners(); }
+  void lock() { _token = null; me = null; waiting = 0; seen.clear(); notifyListeners(); }
 
   void away(bool gone) {
     if (gone) { _left = DateTime.now(); return; }
     final left = _left;
     _left = null;
+    Api.redial(); // a connection from before the pause may be dead
     if (open && left != null && DateTime.now().difference(left).inMinutes >= 5) lock();
   }
 
@@ -122,14 +130,14 @@ class Feed extends StatefulWidget {
 }
 
 class _FeedState extends State<Feed> {
-  Map<String, dynamic>? _d;
+  late Map<String, dynamic>? _d = widget.desk.seen[widget.path];
   String _problem = '';
 
   @override
   void initState() { super.initState(); _load(); }
 
   @override
-  void didUpdateWidget(Feed old) { super.didUpdateWidget(old); if (old.path != widget.path) { _d = null; _load(); } }
+  void didUpdateWidget(Feed old) { super.didUpdateWidget(old); if (old.path != widget.path) { _d = widget.desk.seen[widget.path]; _load(); } }
 
   Future<void> _load() async {
     final path = widget.path;

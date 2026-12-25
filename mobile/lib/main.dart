@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'accounts.dart';
 import 'api.dart';
 import 'board.dart';
 import 'customers.dart';
@@ -38,6 +39,7 @@ void main() async {
   try {
     final p = await PhoneKeys.phone();
     phoneName = p.name;
+    Api.phone = p.id;
     if (p.model.isNotEmpty) Api.agent = 'LARIS-Android (${p.model})';
   } on PlatformException catch (_) {} // only a label
   final prefs = await SharedPreferences.getInstance();
@@ -78,12 +80,14 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> {
   SharedPreferences get _p => widget.prefs;
+  late final _accounts = Accounts(_p);
   String _message = '';
   bool _joining = false;
 
   @override
   void initState() {
     super.initState();
+    _accounts.all; // reads them, and with them which keys belong to which server, before any key is used
     PhoneKeys.onLink(_link);
     _link();
   }
@@ -96,21 +100,11 @@ class _RootState extends State<Root> {
     if (code == null || server == null || _joining || !mounted) return;
     setState(() { _joining = true; _message = ''; });
     final (title, sub) = (tr('Connect this phone', 'Sambungkan telefon ini'), tr('Confirm it is you', 'Sahkan ini anda'));
-    final (oldServer, oldDevice) = (_p.getString('server'), _p.getString('device'));
     try {
-      final id = await Api(server).pair(code, phoneName.isEmpty ? 'Phone' : phoneName, title: title, subtitle: sub);
-      if (oldServer == server && oldDevice != null) {
-        try {
-          await Api(server, oldDevice).leave(title: title, subtitle: sub); // was paired to approve only: this replaces it
-        } on ApiError catch (e) {
-          if (e.code == 'last_phone') { // the older pairing guards another person's account: keep that one
-            await Api(server, id).leave(title: title, subtitle: sub);
-            rethrow;
-          }
-        }
-      }
+      // The same person again: the server has replaced this phone's earlier entry, and the first look finds that one gone.
+      final p = await Api(server).pair(code, phoneName.isEmpty ? 'Phone' : phoneName, title: title, subtitle: sub);
       await _p.remove('pending');
-      await _paired(server, id, signsIn: true);
+      await _paired(Account(server, p.device, signsIn: true, name: p.name, org: p.org));
     } on PlatformException catch (e) {
       _message = e.code == 'cancelled' ? tr('That was cancelled. Sign in again.', 'Dibatalkan. Log masuk semula.') : needsLock();
     } on ApiError catch (e) {
@@ -120,26 +114,37 @@ class _RootState extends State<Root> {
     }
   }
 
-  Future<void> _paired(String server, String device, {bool signsIn = false}) async {
-    await _p.setString('server', server);
-    await _p.setString('device', device);
-    await _p.setBool('signs_in', signsIn);
+  Future<void> _paired(Account a) async {
+    await _accounts.add(a);
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    setState(() => _message = '');
+  }
+
+  Future<void> _unpair(Account a) async {
+    await _accounts.remove(a);
+    if (_accounts.all.isEmpty) {
+      accountLanguage = '';
+      for (final k in ['device', 'pending', 'language']) { await _p.remove(k); }
+    }
+    for (final k in ['server', 'signs_in']) { await _p.remove(k); } // of build 8 and before
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _use(Account a) async {
+    await _accounts.use(a);
     if (mounted) setState(() => _message = '');
   }
 
-  Future<void> _unpair() async {
-    await PhoneKeys.reset();
-    accountLanguage = '';
-    for (final k in ['server', 'device', 'signs_in', 'pending', 'language']) { await _p.remove(k); }
-    if (mounted) setState(() {});
-  }
+  void _add() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StartPage(prefs: _p, onPaired: _paired, adding: true)));
 
   @override
   Widget build(BuildContext context) {
     if (_joining) return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 16), Text(tr('Connecting this phone...', 'Menyambungkan telefon ini...'))])));
-    final (s, d) = (_p.getString('server'), _p.getString('device'));
-    if (s == null || d == null) return StartPage(prefs: _p, onPaired: _paired, message: _message);
-    return WaitingPage(key: ValueKey(d), api: Api(s, d), signsIn: _p.getBool('signs_in') ?? false, message: _message, onConnect: () => startConnect(_p, s), onUnpair: _unpair);
+    final a = _accounts.current;
+    if (a == null) return StartPage(prefs: _p, onPaired: _paired, message: _message);
+    // a new page for each account: the one before is locked and forgotten
+    return WaitingPage(key: ValueKey(a.device), account: a, all: _accounts.all, message: _message, onConnect: () => startConnect(_p, a.server), onUnpair: _unpair, onUse: _use, onAdd: _add, onKnown: _accounts.save);
   }
 }
 
@@ -148,7 +153,7 @@ class _RootState extends State<Root> {
 class PairPage extends StatefulWidget {
   const PairPage({super.key, required this.onPaired, this.server = defaultServer});
   final String server;
-  final Future<void> Function(String server, String device) onPaired;
+  final Future<void> Function(Account) onPaired;
   @override
   State<PairPage> createState() => _PairPageState();
 }
@@ -167,10 +172,9 @@ class _PairPageState extends State<PairPage> {
     if (!RegExp(r'^\d{9}$').hasMatch(code)) return setState(() => _error = tr('The code has 9 digits.', 'Kod itu 9 digit.'));
     setState(() { _busy = true; _error = ''; });
     try {
-      final id = await Api(server).pair(code, _name.text.trim().isEmpty ? 'Phone' : _name.text.trim(),
+      final p = await Api(server).pair(code, _name.text.trim().isEmpty ? 'Phone' : _name.text.trim(),
           title: tr('Pair this phone', 'Pasangkan telefon ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
-      await widget.onPaired(server, id);
-      if (mounted) Navigator.of(context).pop();
+      await widget.onPaired(Account(server, p.device, name: p.name, org: p.org)); // closes this page
     } on PlatformException catch (e) {
       setState(() => _error = e.code == 'cancelled' ? tr('Pairing was cancelled.', 'Pemasangan dibatalkan.') : needsLock());
     } on ApiError catch (e) {
@@ -217,22 +221,27 @@ class _PairPageState extends State<PairPage> {
 // ------------------------------------------------------------------ waiting sign-ins
 
 class WaitingPage extends StatefulWidget {
-  const WaitingPage({super.key, required this.api, required this.onUnpair, required this.onConnect, this.signsIn = false, this.message = ''});
-  final Api api;
-  final bool signsIn;
+  const WaitingPage({super.key, required this.account, required this.all, required this.onUnpair, required this.onConnect, required this.onUse, required this.onAdd, required this.onKnown, this.message = ''});
+  final Account account;
+  final List<Account> all; // sign-ins are shown for every one of them
   final String message;
   final Future<String?> Function() onConnect;
-  final Future<void> Function() onUnpair;
+  final Future<void> Function(Account) onUnpair, onUse;
+  final Future<void> Function() onKnown;
+  final VoidCallback onAdd;
   @override
   State<WaitingPage> createState() => _WaitingPageState();
 }
 
 class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
-  List<Challenge> _list = [];
+  final _waiting = <Account, List<Challenge>>{};
+  List<(Account, Challenge)> get _list => [for (final a in widget.all) for (final c in _waiting[a] ?? const <Challenge>[]) (a, c)];
+  final _unseen = <Account>{}; // other accounts whose server gave no answer
   String _problem = '';
   bool _down = false; // the server is not answering (no network, proxy 502/504, or LARIS's own 503)
-  bool _loaded = false, _busy = false, _looking = false;
-  late final Desk? _desk = widget.signsIn ? Desk(widget.api) : null;
+  bool _loaded = false, _busy = false;
+  final _looking = <Account>{};
+  late final Desk? _desk = widget.account.signsIn ? Desk(widget.account.api) : null;
   String _tab = 'home';
   Timer? _timer;
 
@@ -255,8 +264,16 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     setState(() {});
     // locked: a customer's page left open goes too, or it would stay readable
     if (!_desk!.open && !_desk.busy) Navigator.of(context).popUntil((r) => r.isFirst);
-    if (_desk.open) _push();
+    if (!_desk.open) return;
+    _push();
+    final (a, name, org) = (widget.account, '${_desk.me!['name'] ?? ''}', '${(_desk.me!['org'] as Map?)?['name'] ?? ''}');
+    if (a.name == name && a.org == org) return;
+    a.name = name; a.org = org;
+    unawaited(widget.onKnown());
   }
+
+  /// Every account's server gets the same address. One that cannot be reached keeps what it had.
+  Future<void> _register(String token) => Future.wait([for (final a in widget.all) a.api.registerPush(token).catchError((_) {})]);
 
   /// Asks to show notifications, tells the server this phone's push address, and looks at once when a push arrives while the app is open.
   /// With a business to unlock, only after that: Android's question about notifications would close the fingerprint prompt.
@@ -269,9 +286,9 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
       // address (src/fcm.py sends to a token). They still work on Android; move both together.
       // ignore: deprecated_member_use
       final token = await m.getToken();
-      if (token != null) await widget.api.registerPush(token);
+      if (token != null) await _register(token);
       // ignore: deprecated_member_use
-      _onToken = m.onTokenRefresh.listen((t) => widget.api.registerPush(t).catchError((_) {}));
+      _onToken = m.onTokenRefresh.listen(_register);
       _onPush = FirebaseMessaging.onMessage.listen((_) => _look());
       _onOpened = FirebaseMessaging.onMessageOpenedApp.listen((_) => _start());
     } catch (_) {} // push is a convenience: the 3 second look keeps working
@@ -305,18 +322,24 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _look() async {
-    if (_busy || _looking) return;
-    _looking = true;
+  /// Each account by itself, so a server that is off does not hold up the others.
+  Future<void> _look() async { if (!_busy) await Future.wait([for (final a in widget.all) _lookAt(a)]); }
+
+  Future<void> _lookAt(Account a) async {
+    if (!_looking.add(a)) return;
+    final here = a == widget.account;
     try {
-      final l = await widget.api.waiting();
-      if (mounted) setState(() { if (l.isNotEmpty && _list.isEmpty) _tab = 'home'; _list = l; _problem = ''; _down = false; _loaded = true; });
+      final l = await a.api.waiting();
+      if (mounted) setState(() { if (l.isNotEmpty && _list.isEmpty) _tab = 'home'; _waiting[a] = l; _unseen.remove(a); if (here) { _problem = ''; _down = false; _loaded = true; } });
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.code == 'bad_device') {
         // the phone was removed on the website
-        _timer?.cancel();
-        await widget.onUnpair();
+        if (here) _timer?.cancel();
+        _waiting.remove(a); _unseen.remove(a);
+        await widget.onUnpair(a);
+      } else if (!here) {
+        setState(() => _unseen.add(a));
       } else {
         setState(() {
           _down = e.serviceDown || e.serviceUnavailable;
@@ -325,22 +348,23 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
         });
       }
     } on PlatformException {
-      if (mounted) {
+      if (mounted && !here) setState(() => _unseen.add(a));
+      if (mounted && here) {
         setState(() {
           _problem = tr('This phone\'s keys are not available. Unpair and pair again.', 'Kunci telefon ini tidak tersedia. Nyahpasang dan pasangkan semula.');
           _loaded = true;
         });
       }
     } finally {
-      _looking = false;
+      _looking.remove(a);
     }
   }
 
-  Future<void> _answer(Challenge c, int choice, bool approve) async {
+  Future<void> _answer(Account a, Challenge c, int choice, bool approve) async {
     setState(() => _busy = true);
     final m = ScaffoldMessenger.of(context);
     try {
-      final ok = await widget.api.answer(c.id, choice, approve,
+      final ok = await a.api.answer(c.id, choice, approve,
           title: approve ? tr('Approve this sign-in', 'Luluskan log masuk ini') : tr('Refuse this sign-in', 'Tolak log masuk ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
       m.showSnackBar(SnackBar(content: Text(ok ? tr('Approved. You can go back to the computer.', 'Diluluskan. Anda boleh kembali ke komputer.') : tr('Refused.', 'Ditolak.'))));
     } on PlatformException catch (e) {
@@ -358,7 +382,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(tr('Take this phone off your account?', 'Keluarkan telefon ini daripada akaun anda?')),
-        content: Text(tr('It is signed out and can no longer approve sign-ins. You can connect it again any time.', 'Ia dilog keluar dan tidak lagi boleh meluluskan log masuk. Anda boleh menyambungnya semula bila-bila masa.')),
+        content: Text((widget.all.length > 1 ? '${widget.account.title}\n${widget.account.subtitle}\n\n' : '') + tr('It is signed out and can no longer approve sign-ins. You can connect it again any time.', 'Ia dilog keluar dan tidak lagi boleh meluluskan log masuk. Anda boleh menyambungnya semula bila-bila masa.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel', 'Batal'))),
           TextButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Remove', 'Keluarkan'))),
@@ -368,12 +392,12 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     if (yes != true || !mounted) return;
     final m = ScaffoldMessenger.of(context);
     try {
-      await widget.api.leave(title: tr('Remove this phone', 'Keluarkan telefon ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
-      await widget.onUnpair();
+      await widget.account.api.leave(title: tr('Remove this phone', 'Keluarkan telefon ini'), subtitle: tr('Confirm it is you', 'Sahkan ini anda'));
+      await widget.onUnpair(widget.account);
     } on PlatformException catch (e) {
-      if (e.code != 'cancelled') await widget.onUnpair(); // its keys are gone: nothing left here to sign with
+      if (e.code != 'cancelled') await widget.onUnpair(widget.account); // its keys are gone: nothing left here to sign with
     } on ApiError catch (e) {
-      if (e.code == 'bad_device') return widget.onUnpair();
+      if (e.code == 'bad_device') return widget.onUnpair(widget.account);
       m.showSnackBar(SnackBar(content: Text(e.status == 404 && e.code != 'last_phone' ? tr('This server is older. Remove the phone on the website, under Account.', 'Pelayan ini lebih lama. Keluarkan telefon di laman web, di bawah Akaun.') : e.message)));
     }
   }
@@ -402,7 +426,21 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
       appBar: AppBar(
         leading: Padding(padding: const EdgeInsets.all(12), child: Image.asset('assets/laris-mark.png', excludeFromSemantics: true)),
         title: Text('${(_desk?.me?['org'] as Map?)?['name'] ?? 'LARIS'}', overflow: TextOverflow.ellipsis),
-        actions: [PopupMenuButton<String>(onSelected: (_) => _confirmUnpair(), itemBuilder: (_) => [PopupMenuItem(value: 'unpair', child: Text(tr('Remove this phone', 'Keluarkan telefon ini')))])],
+        actions: [PopupMenuButton<Object>(
+          icon: const Icon(Icons.account_circle_outlined),
+          tooltip: tr('Accounts', 'Akaun'),
+          onSelected: (x) => switch (x) { Account a when a != widget.account => widget.onUse(a), 'add' => widget.onAdd(), 'unpair' => _confirmUnpair(), _ => null },
+          itemBuilder: (_) => [
+            for (final a in widget.all) CheckedPopupMenuItem<Object>(value: a, checked: a == widget.account,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (a.subtitle.isNotEmpty) Text(a.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+              ])),
+            const PopupMenuDivider(),
+            PopupMenuItem<Object>(value: 'add', child: Text(tr('Add another account', 'Tambah akaun lain'))),
+            PopupMenuItem<Object>(value: 'unpair', child: Text(widget.all.length > 1 ? tr('Remove this account', 'Keluarkan akaun ini') : tr('Remove this phone', 'Keluarkan telefon ini'))),
+          ],
+        )],
       ),
       bottomNavigationBar: tabs.length < 2 ? null : NavigationBar(
         selectedIndex: tabs.indexWhere((x) => x.id == tab),
@@ -417,7 +455,9 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
             ? _DownView(unavailable: _problem != gone, onRetry: _look)
             : ListView(padding: const EdgeInsets.all(16), children: [
                 if (widget.message.isNotEmpty || _problem.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: Semantics(liveRegion: true, child: Text(_problem.isNotEmpty ? _problem : widget.message, style: TextStyle(color: t.colorScheme.error)))),
-                for (final c in _list) SignInCard(key: ValueKey(c.id), c: c, busy: _busy, onAnswer: (n, yes) => _answer(c, n, yes)),
+                for (final (a, c) in _list) SignInCard(key: ValueKey(c.id), c: c, busy: _busy, who: widget.all.length > 1 ? [a.title, if (a.name.isNotEmpty) a.name].join(', ') : '', onAnswer: (n, yes) => _answer(a, c, n, yes)),
+                if (_unseen.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 14), child: Semantics(liveRegion: true, child: Text(
+                    tr('Sign-ins for ${_unseen.map((a) => a.title).join(', ')} cannot be seen right now: no answer from there.', 'Log masuk untuk ${_unseen.map((a) => a.title).join(', ')} tidak dapat dilihat sekarang: tiada jawapan dari sana.'), style: TextStyle(color: t.colorScheme.error)))),
                 if (_desk != null) _desk.open ? Board(desk: _desk, onTab: (t) => setState(() => _tab = t)) : UnlockCard(desk: _desk)
                 else Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Text(tr('See your business here too', 'Lihat perniagaan anda di sini juga'), style: t.textTheme.titleMedium),
@@ -439,8 +479,9 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
 
 /// One waiting sign-in. The person types the number from the computer: with buttons to choose from, one tap in three is a lucky guess.
 class SignInCard extends StatefulWidget {
-  const SignInCard({super.key, required this.c, required this.busy, required this.onAnswer});
+  const SignInCard({super.key, required this.c, required this.busy, required this.onAnswer, this.who = ''});
   final Challenge c;
+  final String who; // which account, when there are several
   final bool busy;
   final void Function(int number, bool approve) onAnswer;
   @override
@@ -467,6 +508,7 @@ class _SignInCardState extends State<SignInCard> {
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(tr('Someone is signing in', 'Seseorang sedang log masuk'), style: t.textTheme.titleLarge),
+          if (widget.who.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(widget.who, style: t.textTheme.titleMedium)),
           const SizedBox(height: 4),
           Text(tr('From ${c.ip}', 'Dari ${c.ip}')),
           if (c.agent.isNotEmpty) Text(c.agent, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),

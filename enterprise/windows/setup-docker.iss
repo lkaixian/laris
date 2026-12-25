@@ -1,4 +1,4 @@
-; LARIS-Enterprise-Docker-<version>.exe: the edition that runs in Docker Desktop (setup.iss makes the one that needs nothing else). Puts LARIS in your user folder, makes a Start menu entry and opens the setup window (laris-gui.ps1), which does the real work.
+; LARIS-Enterprise-Docker-<version>.exe: the edition that runs in Docker Desktop (setup.iss makes the one that needs nothing else). Puts LARIS in your user folder, or the one you choose, makes a Start menu entry and opens the setup window (laris-gui.ps1), which does the real work.
 ; Built by .github/workflows/enterprise.yml:  iscc /DStage=<unpacked release> /DVersion=2026.0.0.ALPHA enterprise\windows\setup-docker.iss
 ; No administrator rights are needed: Docker Desktop, which runs LARIS, belongs to the signed-in user too.
 #ifndef Stage
@@ -18,6 +18,8 @@ AppVerName=LARIS Enterprise (Docker)
 UninstallDisplayName=LARIS Enterprise (Docker)
 UninstallDisplayIcon={app}\enterprise\windows\laris.ico
 DefaultDirName={localappdata}\LARIS Enterprise (Docker)
+AllowNetworkDrive=no
+AllowUNCPath=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 MinVersion=10.0.17763
@@ -28,6 +30,8 @@ WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
 OutputBaseFilename=LARIS-Enterprise-Docker-{#Version}
+
+#include "folder.iss"
 
 [Files]
 #define Dir(str D) "Source: """ + Stage + "\" + D + "\*""; DestDir: ""{app}\" + D + """; Flags: recursesubdirs createallsubdirs ignoreversion"
@@ -75,7 +79,9 @@ begin
   Result := '';
   // writing over a working install would skip the backup and the way back that an update has
   if FileExists(ExpandConstant('{app}\VERSION')) and FileExists(ExpandConstant('{app}\.env')) then
-    Result := 'LARIS is already installed in this folder. Open LARIS Enterprise (Docker) from the Start menu: Updates installs a new version after a backup.';
+    Result := 'LARIS is already installed in this folder. Open LARIS Enterprise (Docker) from the Start menu: Updates installs a new version after a backup.'
+  else
+    Result := PrepareFolder(ExpandConstant('{app}'));
 end;
 
 function InitializeUninstall(): Boolean;

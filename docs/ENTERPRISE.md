@@ -14,31 +14,37 @@ There are three ways to run it. All hold the same LARIS, and a backup made in on
 
 **What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; 4 GB of memory and 3 GB of free disk; your licence public key and licence key. No administrator rights, and nothing to install first.
 
-**Install.** Double-click `LARIS-Enterprise-<version>.exe`. It unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
+**Install.** Get the file from https://laris.larmkx.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
 
 The program is not code-signed yet, so Windows may say "Windows protected your PC". Compare the file's SHA-256 with the one we sent (`Get-FileHash LARIS-Enterprise-<version>.exe` in PowerShell) before choosing **More info**, **Run anyway**.
+
+**The folder.** Setup fills in `%LOCALAPPDATA%\LARIS Enterprise`. Choose another one if another drive in the computer has more room, for example `D:\LARIS Enterprise`. The program, the database and the backups are kept together there. It must be an empty or new folder on an NTFS drive inside the computer, not on a network drive or USB stick and not in OneDrive or the like; Setup checks this, and closes the folder to other people who use the computer. *Program Files* is not possible: it needs an administrator for every update, and Windows does not let a program keep its data there. Updates and a later installation find the folder by themselves.
+
+To move a LARIS that is set up already: uninstall it without keeping the data (it saves a last backup in your user folder first), set it up again in the new folder, and put `laris.sql.gz` back under **Backups**.
 
 **Afterwards** double-click the same file, or open **LARIS Enterprise** from the Start menu:
 
 | Page | What it does |
 |---|---|
-| Overview | Open, start, stop and restart LARIS |
+| Overview | Licence, version, disk, database, backups, how long LARIS has run and its last warnings; open, start, stop, restart |
 | Health check | Says what is wrong and how to fix it; makes the files for support; shows the log |
-| Updates | Installs a signed update, goes back one version |
+| Updates | Installs a new version from our site or from a file, by itself at night if you want; Rollback to Previous Version |
 | Backups | Backs up now, puts a backup back, turns on encrypted copies in storage you own |
 | Settings | Web address, AI, a forgotten password, any other setting |
 | What's new | What each version brought |
-| Remove LARIS | Removes it, keeping the data or not |
+| Repair and Uninstall | Repairs a damaged installation; or uninstalls, keeping the data or not |
 
 **Keep the computer on and signed in.** LARIS runs in the background, also when the window is closed. It starts when you sign in to Windows, not before, so after a restart someone has to sign in. Stop the computer from going to sleep (Windows Settings, System, Power). For a server nobody signs in to, use Linux.
 
-**Update.** Either choose the new file under **Updates**, which first checks our signature (keep the `.exe` and `.exe.sig` together), or double-click the new file, which asks before it changes anything. Your data is backed up first, and if the new version does not start, the old one comes back by itself. Security fixes for the parts LARIS brings along (PostgreSQL, Python, Caddy, Tesseract, rclone) come as a new version.
+**Update.** Three ways, all under **Updates** unless said otherwise. *Over the internet*: LARIS looks once a day whether there is a newer version (not in an offline installation), and **Download and install** fetches it; a download that breaks off goes on where it stopped. Tick the box to have new versions installed by themselves at night, between 2 and 5. *From a file*: choose the `.exe` we sent, with its `.exe.sig` beside it. Or double-click the new file, which asks before it changes anything. The first two check our signature and refuse anything else. Your data is backed up first, and if the new version does not start, the old one comes back by itself. Security fixes for the parts LARIS brings along (PostgreSQL, Python, Caddy, Tesseract, rclone) come as a new version.
 
-**Uninstall** in Windows Settings, Apps, Installed apps. It asks whether to keep the data. Settings and backups are never deleted by it.
+**Repair** when LARIS does not start or behaves oddly. It checks every program file, replaces the damaged ones with fresh copies (downloaded, or from the setup file of the same version), puts folders, permissions, the Start menu entry and the database's indexes right, and starts LARIS. Your data and settings stay, and are backed up on the way. If the window itself no longer opens, open `LARIS-Enterprise-<version>.exe` again: missing main files are unpacked anew.
+
+**Uninstall** under **Repair and Uninstall**, or in Windows Settings, Apps, Installed apps. It asks whether to keep the data. Settings and backups are never deleted by it.
 
 **Console** in the window shows what every button did, takes the commands below typed, and follows the server log live. **Open a command window** there opens a Windows one that is ready for them.
 
-**With commands**, for scripts: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help`. The names are those of the Linux tool below; `help <command>` says more about one, and `logs app --follow` shows the log live. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
+**With commands.** Setup asks whether to add the `laris` command to your PATH (also under Settings, or `laris.cmd path on`). Then `laris status`, `laris backup` and the rest work in every new command window, and `laris help` says what each one does. Without it: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help` (or the folder you chose). The names are those of the Linux tool below; `help <command>` says more about one, and `logs app --follow` shows the log live. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
 
 ## Windows with Docker
 
@@ -71,7 +77,7 @@ Leave an option out and it asks. The tool checks Docker, disk and memory first a
 Then:
 
 1. Sign in, open **Licence**, and activate the key we sent (it only works for the email you gave).
-2. `./enterprise/laris.sh ai cloud` to keep every AI feature (chat, voice notes, photo reading) through the LARIS cloud under your plan's monthly numbers, or `./enterprise/laris.sh ai own <key>` to use your own AI key.
+2. `./enterprise/laris.sh ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `./enterprise/laris.sh ai own <key>` to use your own AI key.
 3. `./enterprise/laris.sh offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
 4. `./enterprise/laris.sh doctor`.
 
@@ -82,10 +88,12 @@ Then:
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
 | Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://laris.larmkx.com/#/report?app=enterprise |
-| Read the log | `logs [app\|db\|backup\|caddy]` |
+| Read the log | `logs [app\|db\|backup\|caddy\|anywhere]` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |
+| Let people reach it from anywhere, without a domain or router settings | `anywhere kedai-ali` (or `anywhere off`) |
+| Open LARIS with a home page of our own | `site on`, `site off`, `site php on` |
 | Forgot the owner's password, or lost the phone and the recovery codes | `reset-owner` (it also switches two-step sign-in off for that person) |
 | Back up now / put a backup back | `backup`, `restore backups/<file>.sql.gz` |
 
@@ -105,7 +113,9 @@ It checks the signature against the key your server already trusts (a damaged, c
 
 **Security update.** `./enterprise/laris.sh security` rebuilds with fresh base images (operating-system layers of LARIS, the database and HTTPS), same code, with the same backup-first and automatic go-back. `doctor` warns when the image is over 90 days old. Updating the host's own operating system (apt, dnf) stays your job.
 
-**Undo.** `./enterprise/laris.sh rollback` goes back one version. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
+**Rollback to Previous Version.** `./enterprise/laris.sh rollback` puts back the version from before the last update. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
+
+**Repair.** `./enterprise/laris.sh repair` builds LARIS again from scratch, makes its containers new and refreshes the database's indexes. Your data and settings are kept.
 
 ## Removing it
 
@@ -113,6 +123,38 @@ It checks the signature against the key your server already trusts (a damaged, c
 
 - `--keep-data` leaves the database, backups and settings; `./enterprise/laris.sh start` brings LARIS back.
 - `--purge` also deletes the install folder.
+
+## Reach it from anywhere
+
+`anywhere kedai-ali` (in the window: Settings, Reach it from anywhere) gives this server an address of ours. LARIS and its data stay on your computer; only the way in is new.
+
+- You need: an activated licence key, the licence service switched on, and the computer on and online. No domain, no certificate, no open ports: the server opens the connection itself, with Cloudflare's program `cloudflared`.
+- People's traffic goes from their device through Cloudflare to your computer. It does not pass through our servers. Cloudflare handles the HTTPS, so it could technically see the traffic. If you do not want that, use your own address (`domain`).
+- If the internet is down, LARIS still works at `http://127.0.0.1:5000` on the server itself.
+- One licence has one address. A new computer with the same licence takes the same name again: do the same command there, and turn the old one off.
+- `anywhere off` closes the way in and gives the address back. Somebody else can then take it. The address also ends when the licence is withdrawn.
+- Your own domain and an address of ours cannot be used at the same time.
+
+## Your own home page
+
+An own server opens with its sign-in page. `site on` (in the window: Settings, Your own home page) puts a page of your own in front of it, at `/site/`; people who are signed in go straight to LARIS as before. The first time you get a simple page to start from. Change the words in `info.xml` (name, opening hours, address), or replace everything.
+
+| | |
+|---|---|
+| Where the files are | the `site` folder inside LARIS's folder. On Windows also any other folder: `site on D:\my-page` |
+| The first page | `index.html`, `index.htm` or, with PHP on, `index.php` |
+| What it may be made of | HTML, CSS, JavaScript, XML and JSON as data, pictures, fonts, PDF, video (mp4, webm), text and csv, and PHP. Other files are not shown |
+| The way to LARIS | a link to `/#/login` |
+| A change | shows as soon as you save the file |
+
+**PHP** is off until you turn it on. Windows: get PHP from https://windows.php.net/download (any x64 zip), unpack it, and choose its `php-cgi.exe` (`site php C:\php`); keeping that PHP up to date is up to you. Docker and Linux: `site php on` builds it in, and `security` keeps it up to date.
+
+What to know:
+
+- Everything in the folder can be opened by anyone. Keep nothing private in it.
+- The pages are sealed off from LARIS in the browser, because they share its address: their scripts cannot read a LARIS sign-in, its records, or use `localStorage` and cookies.
+- PHP pages reach only the files in this folder, start no other programs, take no uploads, send no mail and stop after 15 seconds. It is a fence, not a wall: use only PHP you trust.
+- The daily backup does not include the folder: keep a copy.
 
 ## The licence and the 14 days
 
@@ -123,7 +165,8 @@ With the licence service on (the default; `--offline` at install turns it off), 
 ## What leaves your server
 
 - The licence check (if on): the key's id, every 15 minutes, to `LARIS_CLOUD_URL`. Nothing else.
-- With `ai cloud`: the text, audio or photo of a request that uses AI, to the LARIS cloud (customer text is masked first). With `ai own`: the same to the AI provider you chose. With neither: nothing, and the AI features are off.
+- With `ai cloud`: the text, audio or photo of a request that uses AI, to LARIS Cloud (customer text is masked first). With `ai own`: the same to the AI provider you chose. With neither: nothing, and the AI features are off.
+- With `anywhere`: what people do in LARIS from outside, through Cloudflare. Without it: nothing.
 - Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock.
 - Email, WhatsApp and Telegram only if you set them up.
 - Docker image downloads when you install or update.
@@ -147,7 +190,7 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 - Before a release: raise `VERSION` and write its part in `enterprise/CHANGELOG.md` (a test fails without it). Changes to the website or server alone do not start the `enterprise` run, so start it by hand for the release commit.
 - Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it). Use the key whose public half is `LICENSE_PUBLIC_KEY` on laris.larmkx.com: a release or licence signed with any other key (an older `~/.laris/license_private.pem`, say) is refused by the customer's copy.
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.
-- The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
-- The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.
-- The licence service is this same server run with `LARIS_CLOUD=1` and the licence private key held only there (`src/api/cloud.py`).
+- The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. To put them on the website, copy both `.exe` files, the `.exe.sig` (without it, servers cannot update over the internet) and then a `latest.json` (`{"version", "files": [{"name", "size", "sha256"}]}`) to `downloads/enterprise/` on the server; `/download/enterprise` shows them at once. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
+- The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract, cloudflared and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.
+- The licence service is this same server run with `LARIS_CLOUD=1` and the licence private key held only there (`src/api/cloud.py`). It hands out addresses once `STORE_DOMAIN` and the three `CLOUDFLARE_` settings are there (docs/STORES.md); until then `anywhere` says so.
 - `.github/workflows/enterprise.yml` tests all three ways on every change to this kit: install, activation, health check, backup and restore, update, a refused update, going back and removal. The standalone program is also tested with a crash, an update that does not start, HTTPS and off-site copies to a test storage server.

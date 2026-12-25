@@ -17,7 +17,7 @@ from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, BeforeValidator, Field
 
-from .. import probe, tgbots
+from .. import mailer, probe, tgbots
 from ..channels import telegram
 from ..errors import ApiError
 from . import channel_settings, webhooks
@@ -134,7 +134,7 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
     if not TOKEN_RE.match(token):
         raise ApiError(422, "bad_token", "That does not look like a bot token. Copy the whole token from BotFather.")
     tgbots.encrypt("x")  # raises 422 secret_key_unset before any network call
-    base = os.environ.get("APP_PUBLIC_URL", "").strip().rstrip("/")
+    base = mailer.base_url()
     if not base:
         raise ApiError(422, "public_url_unset", "This server does not know its public web address yet, so Telegram cannot be told where to send messages. Ask whoever runs this server to set APP_PUBLIC_URL.")
     try:

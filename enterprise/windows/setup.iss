@@ -1,7 +1,8 @@
 ; LARIS-Enterprise-<version>.exe: the one file a customer gets. Everything is inside: LARIS, Python, PostgreSQL, Tesseract, Caddy, rclone.
-;   first time      unpacks to %LOCALAPPDATA%\LARIS Enterprise\versions\<version> and opens the setup window (laris-gui.ps1)
+;   first time      asks for the folder (%LOCALAPPDATA%\LARIS Enterprise unless you choose another), unpacks to versions\<version> in it and opens the setup window (laris-gui.ps1)
 ;   again           opens the control panel at once
 ;   a newer one     unpacks beside the running version; the window then backs up and changes over (enterprise/win.py switch)
+;   /unpack=1      only unpacks, for `laris repair`: no Start menu entry, nothing for Windows to uninstall
 ; No administrator rights are needed. Built by enterprise/windows/build.ps1:  iscc /DStage=<folder> /DVersion=2026.0.0.ALPHA setup.iss
 #ifndef Stage
   #error Pass /DStage=<folder made by build.ps1>
@@ -29,9 +30,12 @@ VersionInfoTextVersion={#Version}
 VersionInfoProductTextVersion={#Version}
 UninstallDisplayName=LARIS Enterprise
 UninstallDisplayIcon={app}\laris.ico
-DefaultDirName={localappdata}\LARIS Enterprise
+; where it was before: Setup knows that itself while LARIS is installed, and from this value when it was uninstalled with the data kept
+DefaultDirName={reg:HKCU\Software\LARIS Enterprise,Folder|{localappdata}\LARIS Enterprise}
+AllowNetworkDrive=no
+AllowUNCPath=no
 DisableWelcomePage=yes
-DisableDirPage=yes
+DisableDirPage=auto
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
@@ -40,6 +44,7 @@ MinVersion=10.0.17763
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=no
+Uninstallable=not OnlyUnpack
 ; grey, so the file you download is not taken for the program it installs
 SetupIconFile={#Stage}\enterprise\windows\laris-setup.ico
 WizardStyle=modern
@@ -54,6 +59,8 @@ SetupWindowTitle=LARIS Enterprise
 WizardInstalling=Unpacking LARIS
 InstallingLabel=This takes a minute. The file being unpacked is shown below. The LARIS window opens by itself afterwards.
 
+#include "folder.iss"
+
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}\versions\{#Version}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\enterprise\windows\laris.ico"; DestDir: "{app}"; Flags: ignoreversion
@@ -63,7 +70,7 @@ Source: "{#Stage}\enterprise\windows\laris.cmd"; DestDir: "{app}"; Flags: ignore
 Source: "{#Stage}\VERSION"; DestDir: "{app}"; DestName: "current"; Flags: onlyifdoesntexist
 
 [Icons]
-Name: "{autoprograms}\LARIS Enterprise"; Filename: "{#Host}"; Parameters: "{#Open}"; WorkingDir: "{userdocs}"; IconFilename: "{app}\laris.ico"; AppUserModelID: "LARIS.Enterprise"; Comment: "Set up and look after your own LARIS server"
+Name: "{autoprograms}\LARIS Enterprise"; Filename: "{#Host}"; Parameters: "{#Open}"; WorkingDir: "{userdocs}"; IconFilename: "{app}\laris.ico"; AppUserModelID: "LARIS.Enterprise"; Comment: "Set up and look after your own LARIS server"; Check: not OnlyUnpack
 
 [Run]
 Filename: "{#Host}"; Parameters: "{#Open} -Version {#Version}"; WorkingDir: "{userdocs}"; Flags: nowait skipifsilent
@@ -73,14 +80,22 @@ Filename: "{#Host}"; Parameters: "{#Open} -Version {#Version}"; WorkingDir: "{us
 Type: filesandordirs; Name: "{app}\versions"
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\run"
+Type: filesandordirs; Name: "{app}\bin"
+Type: filesandordirs; Name: "{app}\updates"
+Type: filesandordirs; Name: "{app}\repair"
 Type: files; Name: "{app}\laris-diagnostics-*"
 Type: dirifempty; Name: "{app}\downloads"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+function OnlyUnpack(): Boolean;
+begin
+  Result := ExpandConstant('{param:unpack|0}') = '1';
+end;
+
 function Here(Name: String): String;
 begin
-  Result := ExpandConstant('{localappdata}\LARIS Enterprise\') + Name;
+  Result := ExpandConstant('{reg:HKCU\Software\LARIS Enterprise,Folder|{localappdata}\LARIS Enterprise}\') + Name;
 end;
 
 function RunsNow(): String;
@@ -106,8 +121,8 @@ var
 begin
   Result := True;
   if WizardSilent() then exit;
-  // unpacked before, or older than the version that runs: there is nothing to unpack, so just open the window
-  Ready := FileExists(Here('versions\{#Version}\unpacked'));
+  // unpacked before (and its heart is still there: otherwise it is unpacked again), or older than the version that runs: there is nothing to unpack, so just open the window
+  Ready := FileExists(Here('versions\{#Version}\unpacked')) and FileExists(Here('versions\{#Version}\runtime\python.exe')) and FileExists(Here('versions\{#Version}\enterprise\win.py'));
   if (not Ready) and FileExists(Here('.installed')) and Rank('{#Version}', Mine) and Rank(RunsNow(), Theirs) then
     Ready := ComparePackedVersion(Mine, Theirs) < 0;
   if Ready and FileExists(Here('open.ps1')) then begin
@@ -116,15 +131,36 @@ begin
   end;
 end;
 
-// With every page switched off Setup still stops at one and waits for a click. The double click was the decision, so press the button for the person.
+// Once the folder is known, every page is switched off, but Setup still stops at one and waits for a click. The decision is made, so press the button for the person.
+// Welcome comes by even though it is switched off, and the press lands on the page after it: so not while the folder is still to be chosen.
 procedure CurPageChanged(Page: Integer);
 begin
-  if (Page = wpWelcome) or (Page = wpReady) then PostMessage(WizardForm.NextButton.Handle, $BD11 { CN_COMMAND, clicked }, 0, 0);
+  if (Page = wpReady) or ((Page = wpWelcome) and IsOurs(WizardDirValue())) then PostMessage(WizardForm.NextButton.Handle, $BD11 { CN_COMMAND, clicked }, 0, 0);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not OnlyUnpack() then Result := PrepareFolder(ExpandConstant('{app}'));
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
 begin
-  if Step = ssPostInstall then SaveStringToFile(ExpandConstant('{app}\versions\{#Version}\unpacked'), '{#Version}', False);
+  if Step <> ssPostInstall then exit;
+  SaveStringToFile(ExpandConstant('{app}\versions\{#Version}\unpacked'), '{#Version}', False);
+  if not OnlyUnpack() then RegWriteStringValue(HKCU, 'Software\LARIS Enterprise', 'Folder', ExpandConstant('{app}'));
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if (Step = usPostUninstall) and not FileExists(ExpandConstant('{app}\.env')) then RegDeleteKeyIncludingSubkeys(HKCU, 'Software\LARIS Enterprise');
+end;
+
+procedure OffPath();
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{cmd}'), '/c ""' + ExpandConstant('{app}\laris.cmd') + '" path off"', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 function InitializeUninstall(): Boolean;
@@ -133,7 +169,7 @@ var
   Args: String;
 begin
   Result := True;
-  if not FileExists(ExpandConstant('{app}\.env')) then exit;  // never set up, or already removed in the window
+  if not FileExists(ExpandConstant('{app}\.env')) then begin OffPath(); exit; end;  // never set up, or already removed in the window
   Answer := SuppressibleMsgBox('Keep the LARIS database, backups and settings on this computer?' + #13#10#13#10 +
     'Yes: LARIS stops, and installing it again later brings everything back.' + #13#10 +
     'No: the database is deleted for good. A last backup is saved in your user folder first.', mbConfirmation, MB_YESNOCANCEL, IDYES);
@@ -144,5 +180,5 @@ begin
   if Code <> 0 then begin
     SuppressibleMsgBox('LARIS could not be stopped, so nothing was uninstalled and your data is safe. Restart the computer and try again.', mbError, MB_OK, IDOK);
     Result := False;
-  end;
+  end else OffPath();
 end;

@@ -3,7 +3,7 @@
 Honest scope: this is FILE export, not a live connection. Two layouts follow the importers' published column names (Xero "Sales Invoices" import,
 QuickBooks Online invoice import). The third, `generic`, is one tidy row per invoice line with plain column names that SQL Account, AutoCount and Bukku
 import wizards can map (their wizards let you point each of your columns at their field once, then reuse the mapping). Their own fixed templates have
-not been checked here, so those three are marked "map on first import". A real two-way sync with any of them is not built.
+not been checked here, so those three are marked "map on first import". The one live link is to Bukku (src/api/bukku.py).
 Every text cell goes through the formula-injection guard (src/safe.py). Money is Decimal to the cent. SST is spread over the invoice's lines in
 proportion to their value, to the cent (the frozen lines carry only the document's SST total)."""
 import csv

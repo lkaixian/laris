@@ -802,3 +802,18 @@ shop not found	kedai tidak dijumpai	找不到该商店
 that is your own supplier link; send it to your supplier. Here you paste one that a customer sent you	itu pautan pembekal anda sendiri; hantarkannya kepada pembekal anda. Di sini anda tampal pautan yang dihantar oleh pelanggan	这是您自己的供应商链接，请发给您的供应商。此处应粘贴客户发给您的链接
 this order is no longer open at their side	pesanan ini tidak lagi terbuka di pihak mereka	此订单在对方那边已不再开放
 this order is not in ringgit; enter it by hand	pesanan ini bukan dalam ringgit; masukkannya secara manual	此订单不是以令吉计价，请手动录入
+Bukku could not be reached. Try again in a minute.	Bukku tidak dapat dihubungi. Cuba lagi sebentar lagi.	无法连接 Bukku，请稍后再试。
+Bukku refused the token. Check the token and the company address, and that API Access is on.	Bukku menolak token itu. Semak token dan alamat syarikat, dan pastikan API Access dihidupkan.	Bukku 拒绝了该令牌。请检查令牌和公司网址，并确认已开启 API Access。
+Bukku asks us to wait a minute. Then press again.	Bukku meminta kita menunggu seminit. Kemudian tekan sekali lagi.	Bukku 要求稍等一分钟，然后再按一次。
+Connect your Bukku company first.	Sambungkan syarikat Bukku anda dahulu.	请先连接您的 Bukku 公司。
+Copy the token from Bukku: Control Panel, Integrations. The company address is the part before .bukku.my.	Salin token daripada Bukku: Control Panel, Integrations. Alamat syarikat ialah bahagian sebelum .bukku.my.	请从 Bukku 的 Control Panel、Integrations 复制令牌。公司网址是 .bukku.my 前面的部分。
+The link to Bukku works for a business in ringgit only.	Sambungan ke Bukku hanya untuk perniagaan dalam ringgit.	与 Bukku 的连接仅适用于以令吉记账的企业。
+That account is no longer in Bukku. Choose again.	Akaun itu tiada lagi dalam Bukku. Pilih semula.	该科目在 Bukku 中已不存在，请重新选择。
+Choose the Bukku accounts first.	Pilih akaun Bukku dahulu.	请先选择 Bukku 科目。
+This document has SST. Choose your SST code for Bukku first.	Dokumen ini ada SST. Pilih kod SST anda untuk Bukku dahulu.	此单据含 SST。请先选择 Bukku 的 SST 税码。
+The SST here ({}) is not what your Bukku SST code gives ({}). Enter this one by hand.	SST di sini ({}) tidak sama dengan kiraan kod SST Bukku anda ({}). Masukkan yang ini secara manual.	这里的 SST（{}）与您 Bukku 税码算出的（{}）不同。请手动录入此单据。
+Choose which Bukku account gets money paid by {}.	Pilih akaun Bukku untuk wang yang dibayar melalui {}.	请选择以 {} 收到的款项记入哪个 Bukku 科目。
+Bukku already has another document with the number {}.	Bukku sudah ada dokumen lain dengan nombor {}.	Bukku 中已有另一份编号为 {} 的单据。
+Bukku's total is {}, ours is {}. It is a draft there: check it and open it by hand.	Jumlah di Bukku ialah {}, di sini {}. Ia masih draf di sana: semak dan buka secara manual.	Bukku 的总额是 {}，这里是 {}。它在那边仍是草稿：请核对后手动开启。
+Bukku gave an answer LARIS does not know.	Bukku memberi jawapan yang LARIS tidak kenal.	Bukku 返回了 LARIS 无法识别的内容。
+Invoice {} is older than your start date and is not in Bukku with this number. Choose an earlier start date, or enter this one by hand.	Invois {} lebih lama daripada tarikh mula anda dan tiada dalam Bukku dengan nombor ini. Pilih tarikh mula yang lebih awal, atau masukkan secara manual.	发票 {} 早于您的开始日期，且 Bukku 中没有这个编号。请选择更早的开始日期，或手动录入。

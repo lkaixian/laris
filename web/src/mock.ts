@@ -780,6 +780,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     return audit.filter(e => e.id > after)
   }
   if (method === 'GET' && p === '/shops') return []
+  if (method === 'GET' && p === '/settings/bukku') return { configured: false }
   throw new ApiError(404, 'not_found', `No mock route for ${method} ${p}`)
 }
 

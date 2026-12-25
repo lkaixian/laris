@@ -855,6 +855,17 @@ pub static SCREENS: &[Screen] = &[
         top: &[file(("Export", "Eksport"), "/api/accounting/export", "kind*=invoices|payments~invoices format*=generic|xero|quickbooks~generic from*:date~month to*:date~today account_code tax_label")],
         ..SCREEN
     },
+    Screen {
+        id: "bukku",
+        group: 2,
+        title: ("Send to Bukku", "Hantar ke Bukku"),
+        perm: "record_payments",
+        get: "/api/bukku",
+        rows: "problems",
+        cols: "doc_no kind note",
+        top: &[post(("Send to Bukku now", "Hantar ke Bukku sekarang"), "/api/bukku/send", "")],
+        ..SCREEN
+    },
     Screen { id: "sst", group: 2, title: ("SST summary", "Ringkasan SST"), perm: "record_payments", get: "/api/accounting/sst", rows: ".", filters: "from*:date~month to*:date~today", ..SCREEN },
     Screen {
         id: "waste",

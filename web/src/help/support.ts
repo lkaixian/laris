@@ -150,6 +150,18 @@ export const SUPPORT: Article[] = [
       note('They see only your delivery date and note. You see only the orders they sent you. A link ends after 90 days; ask them for a new one and paste it the same way.', 'Mereka hanya nampak tarikh hantar dan nota anda. Anda hanya nampak pesanan yang mereka hantar kepada anda. Pautan tamat selepas 90 hari; minta yang baharu dan tampal dengan cara yang sama.', '对方只看到您的交货日期和备注，您只看到对方发给您的订单。链接 90 天后失效；请索取新链接并以同样方式粘贴。'),
     ], ['ask-suppliers-and-catalog', 'jobs-board'], 'connect|purchase order|po|supplier link|another shop|b2b|order from laris', 'sambung|pesanan belian|pautan pembekal|kedai lain|po', '连接|采购订单|供应商链接|其他商店|po'),
 
+  art('send-to-bukku', ['Send your invoices and payments to Bukku', 'Hantar invois dan bayaran ke Bukku', '把发票和付款发送到 Bukku'],
+    ['Your sales go into your own Bukku account, so nobody types them again.', 'Jualan anda masuk ke akaun Bukku anda sendiri, jadi tiada siapa menaipnya semula.', '您的销售直接进入自己的 Bukku 账户，无需重复录入。'], [
+      p('You need a paid Bukku plan. LARIS is not part of Bukku; it uses the connection Bukku offers to its customers.', 'Anda memerlukan pelan Bukku berbayar. LARIS bukan sebahagian daripada Bukku; ia menggunakan sambungan yang Bukku tawarkan kepada pelanggannya.', '您需要付费的 Bukku 套餐。LARIS 不隶属于 Bukku，只是使用 Bukku 提供给客户的连接方式。'),
+      steps(
+        ['In Bukku, open Control Panel, then Integrations. Switch on API Access and copy the token.', 'Di Bukku, buka Control Panel, kemudian Integrations. Hidupkan API Access dan salin token.', '在 Bukku 打开 Control Panel，再打开 Integrations。开启 API Access 并复制令牌。'],
+        ['In LARIS, open Money owed, then Send to Bukku. Type your Bukku address, paste the token and press Connect Bukku.', 'Di LARIS, buka Wang tertunggak, kemudian Hantar ke Bukku. Taip alamat Bukku anda, tampal token dan tekan Sambung Bukku.', '在 LARIS 打开"应收账款"，再打开"发送到 Bukku"。输入您的 Bukku 网址，粘贴令牌，点击"连接 Bukku"。'],
+        ['Choose the accounts: where sales go, your SST code, and where each kind of payment goes. Ask your bookkeeper if you are not sure. Set the date to start from.', 'Pilih akaun: ke mana jualan masuk, kod SST anda, dan ke mana setiap jenis bayaran masuk. Tanya penjaga akaun anda jika tidak pasti. Tetapkan tarikh mula.', '选择科目：销售记入哪里、您的 SST 税码，以及每种付款记入哪里。如不确定，请询问您的记账员。再设定开始日期。'],
+        ['Press Send to Bukku now. Do it as often as you like: nothing is sent twice.', 'Tekan Hantar ke Bukku sekarang. Lakukan sekerap yang anda mahu: tiada apa dihantar dua kali.', '点击"立即发送到 Bukku"。可以随时发送，不会重复。']),
+      p('Sent: customers, invoices, payments, credit notes and money given back. A document you cancel in LARIS is cancelled in Bukku the next time you send. Your costs are never sent.', 'Dihantar: pelanggan, invois, bayaran, nota kredit dan wang yang dipulangkan. Dokumen yang anda batalkan di LARIS dibatalkan di Bukku pada penghantaran seterusnya. Kos anda tidak pernah dihantar.', '会发送：客户、发票、付款、贷项通知单和退款。您在 LARIS 取消的单据，下次发送时也会在 Bukku 取消。成本绝不会发送。'),
+      note('LARIS compares the two totals to the cent. If they differ, the invoice stays a draft in Bukku and LARIS tells you which one.', 'LARIS membandingkan kedua-dua jumlah hingga ke sen. Jika berbeza, invois kekal sebagai draf dalam Bukku dan LARIS memberitahu yang mana satu.', 'LARIS 会逐分核对两边的总额。如有差异，发票会在 Bukku 中保留为草稿，并告诉您是哪一张。'),
+    ], ['invoices-and-myinvois', 'get-paid-by-qr'], 'bukku|accounting|accountant|bookkeeper|export|sync|sql account|autocount', 'bukku|perakaunan|akauntan|penjaga akaun|eksport', 'bukku|会计|记账|导出|同步'),
+
   // ---- plans
   art('pay-your-plan', ['Pay, change or cancel your LARIS plan', 'Bayar, tukar atau batalkan pelan LARIS anda', '支付、更改或取消您的 LARIS 套餐'],
     ['When the bill comes and what happens if it is not paid.', 'Bila bil tiba dan apa berlaku jika tidak dibayar.', '账单何时发出，以及未付款会怎样。'], [
@@ -496,7 +508,7 @@ export const TOPICS: Topic[] = [
     'sign-in-problems account-and-password passkeys two-step-sign-in lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
-    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois online-shop'),
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois send-to-bukku online-shop'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
     'ask-suppliers-and-catalog stale-costs orders-from-another-shop buy-overseas'),

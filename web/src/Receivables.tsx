@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, download } from './api'
 import { AccountingCard } from './AccountingCard'
+import { BukkuCard } from './BukkuCard'
 import { ActionError, Async, PageHeader, msg, rm, useAction, useFetch, PageSetup } from './ui'
 import { MOCK } from './api'
 import { methodName } from './PayMethod'
@@ -114,6 +115,7 @@ export function ReceivablesView({ owner }: { owner: boolean }) {
         </>}
       </Async>
       {owner && <Reminders />}
+      <BukkuCard owner={owner} />
       <AccountingCard />
     </>
   )

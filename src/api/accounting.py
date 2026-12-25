@@ -1,5 +1,5 @@
 """Accounting hand-off over the API (src/accounting_export.py): invoices (credit notes as negatives) and payments for a period as CSV for the accountant.
-Selling side only, never a cost. Needs record_payments. This is a file export; no live link to any accounting package exists."""
+Selling side only, never a cost. Needs record_payments. A file export; the live link to Bukku is in bukku.py."""
 from datetime import date
 from typing import Literal
 

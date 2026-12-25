@@ -106,6 +106,7 @@ pub fn hint(id: &str) -> Option<&'static str> {
         "tracker" => ("Your quotes and where each one is. Click a row to open it.", "Sebut harga anda dan kedudukannya. Klik baris untuk buka."),
         "supplier-docs" => ("Quotes and bills from suppliers. Check what was read before using it.", "Sebut harga dan bil pembekal. Semak bacaan sebelum diguna."),
         "customers" => ("Everyone who buys from you. Click a name for their details.", "Semua pembeli anda. Klik nama untuk butiran."),
+        "bukku" => ("Your invoices, payments and credit notes go into your own Bukku account. Connect it once in the browser, under Money owed. The list shows what Bukku did not take.", "Invois, bayaran dan nota kredit anda masuk ke akaun Bukku anda sendiri. Sambungkannya sekali dalam pelayar, di bawah Wang tertunggak. Senarai menunjukkan apa yang tidak diterima oleh Bukku."),
         "shops" => ("A customer who uses LARIS sends you their supplier link. Connect it once, then take their orders with one press.", "Pelanggan yang guna LARIS menghantar pautan pembekal mereka. Sambung sekali, kemudian ambil pesanan mereka dengan satu tekan."),
         "claims" => ("Customers who say they have paid. Look in your bank first, then answer them.", "Pelanggan yang kata sudah bayar. Semak bank anda dahulu, kemudian jawab mereka."),
         "receivables" => ("Bills not paid yet, oldest first.", "Bil yang belum dibayar, paling lama dahulu."),

@@ -181,6 +181,29 @@ def test_quote_revision_history_and_diff(env, monkeypatch):
     assert D(got["doc"]["total"]) == 20 * D(line["unit_price"]) + 30 and got["provenance"]  # cost basis carried over
 
 
+def test_a_quote_typed_by_hand_needs_no_model_and_no_price_list(env, monkeypatch):
+    from decimal import Decimal as D
+
+    from test_accept import link
+    from test_rfq import other_tenant
+    e = env
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    body = {"customer": " Puan Siti ", "lines": [{"description": "Brochure A5", "qty": 100, "uom": "pcs", "unit_price": "2.50"},
+                                               {"description": "Design", "qty": 1, "uom": "job", "unit_price": "80", "discount_pct": "10"}]}
+    err(e.c.post("/api/documents/quote", json=body, headers=e.S), 403, "owner_only")
+    assert e.c.post("/api/documents/quote", json={**body, "customer": "  "}, headers=e.O).status_code == 422
+    assert e.c.post("/api/documents/quote", json={**body, "lines": []}, headers=e.O).status_code == 422
+    r = e.c.post("/api/documents/quote", json=body, headers=e.O)
+    assert r.status_code == 201, r.text
+    q = r.json()["id"]
+    got = e.c.get(f"/api/documents/{q}", headers=e.O).json()
+    assert got["doc"]["status"] == "draft" and D(got["doc"]["total"]) == 322 and got["doc"]["party"]["name"] == "Puan Siti"
+    assert e.ai.calls == 0 and e.c.get(f"/api/documents/{q}", headers=other_tenant(e)).status_code == 404
+    for to in ("approved", "sent"):
+        assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
+    assert e.c.post(f"/api/public/quote/{link(e, q)}/accept", json={"name": "Puan Siti", "agree": True}).status_code == 200
+
+
 def test_price_suggestion_is_rules_only(env):
     from decimal import Decimal as D
     from src.api.quoting import suggest

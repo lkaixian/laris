@@ -297,8 +297,7 @@ def decide_discount(doc_id: UUID, body: DiscountDecision, ctx: Ctx = Depends(wri
 
 
 # ---- revisions: a new draft version of a quote; the old one stays as it was, as history
-class RevLine(BaseModel, extra="forbid"):
-    id: UUID | None = None  # a line of the quote being revised: keeps its item and cost basis
+class QuoteLine(BaseModel, extra="forbid"):
     description: str = Field(min_length=1, max_length=500)
     qty: Decimal = Field(gt=0, lt=BIG)
     uom: str = Field(min_length=1, max_length=20)
@@ -306,8 +305,17 @@ class RevLine(BaseModel, extra="forbid"):
     discount_pct: Decimal | None = Field(None, ge=0, le=90, decimal_places=2)
 
 
+class RevLine(QuoteLine):
+    id: UUID | None = None  # a line of the quote being revised: keeps its item and cost basis
+
+
 class Revision(BaseModel, extra="forbid"):
     lines: list[RevLine] = Field(min_length=1, max_length=200)
+
+
+class TypedQuote(BaseModel, extra="forbid"):
+    customer: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    lines: list[QuoteLine] = Field(min_length=1, max_length=200)
 
 
 # a quote that can no longer be answered once it has a newer version; others (rejected, expired) simply stay
@@ -353,6 +361,25 @@ def versions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     rows = ctx.conn.execute(CHAIN, {"d": doc_id, "t": ctx.tenant_id}).fetchall()
     parent = next((x["parent_id"] for x in rows if x["id"] == doc_id), None)
     return reply(ctx, {"versions": rows, "diff": diff(_lines(ctx, parent), _lines(ctx, doc_id)) if parent else None})
+
+
+@r.post("/documents/quote", status_code=201)
+def typed_quote(body: TypedQuote, ctx: Ctx = Depends(write_ctx)):
+    """Owner only: a customer quote typed by hand. No model reads anything and nothing has to be on the price list; it starts as a draft like any other.
+    ponytail: the lines carry no cost, so the quote shows no margin."""
+    require_owner(ctx)
+    c, tid = ctx.conn, ctx.tenant_id
+    t = c.execute("select * from tenants where id=%s", (tid,)).fetchone()
+    doc_no = pipeline.next_quote_no(c, tid, t["quote_prefix"])
+    new = c.execute("""insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,source_channel,created_by,payment_terms,terms_text)
+                       values (%s,'out','quotation',%s,%s,'draft',%s,%s,'upload',%s,%s,%s) returning id""",
+                    (tid, pipeline.party(c, tid, "customer", body.customer.strip()), doc_no, pipeline.today_my() + timedelta(days=t["quote_validity_days"]),
+                     t["currency"], ctx.user_id, t["quote_payment_terms"], t["quote_terms_text"])).fetchone()["id"]
+    for no, l in enumerate(body.lines, 1):
+        c.execute("""insert into document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,discount_pct)
+                     values (%s,%s,%s,%s,%s,%s,'owner_override',%s)""", (new, no, l.description, l.qty, l.uom, l.unit_price, l.discount_pct))
+    audit(ctx, "documents", new, f"quote typed by hand: {doc_no}")
+    return reply(ctx, {"id": new, "doc_no": doc_no}, 201)
 
 
 @r.post("/documents/{doc_id}/revise")

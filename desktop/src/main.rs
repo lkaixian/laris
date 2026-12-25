@@ -1142,7 +1142,7 @@ impl Session {
                         self.review = Some(r);
                     } else if let Some((kind, words)) = tax_number(&reply.json()) {
                         toast::push(kind, words);
-                    } else if let (true, Some(id)) = (["/revise", "/simulate"].iter().any(|p| action.path.ends_with(p)), reply.json()["id"].as_str()) {
+                    } else if let (true, Some(id)) = (["/revise", "/simulate", "/documents/quote"].iter().any(|p| action.path.ends_with(p)), reply.json()["id"].as_str()) {
                         // straight to the quote that was just made
                         toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
                         self.reload(&ctx);

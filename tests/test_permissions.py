@@ -133,6 +133,7 @@ REQ = {
     ("POST", "/api/settings/quote-currency/read"): {"json": {"currency": "SGD"}},
     ("POST", "/api/settings/quote-currency/refresh"): {},
     ("PUT", "/api/documents/{doc_id}/currency"): {"json": {}},
+    ("POST", "/api/documents/quote"): {"json": {"customer": "x", "lines": [{"description": "x", "qty": 1, "uom": "u", "unit_price": 1}]}},
     ("POST", "/api/documents/{doc_id}/revise"): {"json": {"lines": [{"description": "x", "qty": 1, "uom": "u", "unit_price": 1}]}},
     ("PUT", "/api/settings/discount-limits"): {"json": {"limits": {}}},
     ("POST", "/api/documents/{doc_id}/discount"): {"json": {"pct": "1"}},

@@ -17,11 +17,11 @@ const S = {
   save: { en: 'Save new version', ms: 'Simpan versi baharu', zh: '保存新版本', ta: 'புதிய பதிப்பைச் சேமி' }, cancel: { en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' },
   changed: { en: 'Changed from the version before', ms: 'Berubah daripada versi sebelumnya', zh: '与上一版本的差异', ta: 'முந்தைய பதிப்பிலிருந்து மாற்றங்கள்' },
   added: { en: 'Added', ms: 'Ditambah', zh: '新增', ta: 'சேர்க்கப்பட்டது' }, removed: { en: 'Removed', ms: 'Dibuang', zh: '删除', ta: 'நீக்கப்பட்டது' },
+  total: { en: 'Total before tax', ms: 'Jumlah sebelum cukai', zh: '税前合计', ta: 'வரிக்கு முன் மொத்தம்' },
   none: { en: 'No line changes.', ms: 'Tiada perubahan baris.', zh: '明细无变化。', ta: 'வரி மாற்றம் இல்லை.' },
 } satisfies Record<string, Text>
 const NAMES: Record<string, Text> = { qty: S.qty, uom: S.uom, unit_price: S.price, discount_pct: S.disc }
 
-interface Row { id?: string; description: string; qty: string; uom: string; unit_price: string; discount_pct: string }
 interface Item { description: string; qty: string; uom: string; unit_price: string }
 interface Data {
   versions: { id: string; doc_no: string; status: string; total: string }[]
@@ -29,6 +29,35 @@ interface Data {
 }
 const CAN = ['draft', 'approved', 'sent', 'read', 'rejected', 'expired']
 const num = (v: string | null) => (v == null ? '-' : /^-?\d+(\.\d+)?$/.test(v) ? String(Number(v)) : v)
+
+export interface Row { id?: string; description: string; qty: string; uom: string; unit_price: string; discount_pct: string }
+export const blankRow = (): Row => ({ description: '', qty: '1', uom: 'pcs', unit_price: '', discount_pct: '' })
+export const lineBody = (rows: Row[]) => rows.map(r => ({ ...r, discount_pct: r.discount_pct || null }))
+
+/** The lines of a quote as boxes: a new version here, a quote typed by hand on the Quotes page. */
+export function LineRows({ rows, setRows }: { rows: Row[]; setRows: (r: Row[]) => void }) {
+  const set = (i: number, p: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
+  const input = (i: number, k: 'description' | 'qty' | 'uom' | 'unit_price' | 'discount_pct', label: Text, cls: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <label className={`grid gap-1 text-sm ${cls}`}><span>{t(label)}</span><input className="input" value={rows[i][k]} onChange={e => set(i, { [k]: e.target.value })} {...extra} /></label>)
+  const total = rows.reduce((n, r) => n + Number(r.qty) * Number(r.unit_price) * (1 - Number(r.discount_pct) / 100), 0)
+  return (
+    <>
+          {rows.map((r, i) => (
+            <div key={r.id ?? `new${i}`} className="flex flex-wrap items-end gap-2">
+              {input(i, 'description', S.desc, 'grow', { required: true, maxLength: 500 })}
+              {input(i, 'qty', S.qty, 'w-24', { required: true, type: 'number', min: 0.001, step: 'any' })}
+              {input(i, 'uom', S.uom, 'w-20', { required: true, maxLength: 20 })}
+              {input(i, 'unit_price', S.price, 'w-28', { required: true, type: 'number', min: 0, step: 'any' })}
+              {input(i, 'discount_pct', S.disc, 'w-24', { type: 'number', min: 0, max: 90, step: '0.01' })}
+              <button type="button" className="btn" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>{t(S.remove)}</button>
+            </div>))}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn" onClick={() => setRows([...rows, blankRow()])}>{t(S.add)}</button>
+            <p className="text-sm">{t(S.total)}: <strong className="tabular-nums">{rm(String(Number.isFinite(total) ? total.toFixed(2) : 0))}</strong></p>
+          </div>
+    </>
+  )
+}
 
 export function Revisions({ id, status, owner, lines }: { id: string; status: string; owner: boolean; lines: Line[] }) {
   useLang()
@@ -41,15 +70,12 @@ export function Revisions({ id, status, owner, lines }: { id: string; status: st
   const latest = v.versions[v.versions.length - 1]?.id === id
   const canRevise = owner && latest && CAN.includes(status)
   if (!canRevise && v.versions.length < 2) return null
-  const set = (i: number, p: Partial<Row>) => setRows(rows!.map((r, j) => (j === i ? { ...r, ...p } : r)))
   const start = () => setRows(lines.filter(l => !l.is_header).map(l => ({ id: l.id, description: l.description, qty: String(Number(l.qty ?? 1)), uom: l.uom, unit_price: l.unit_price == null ? '' : String(Number(l.unit_price)), discount_pct: l.discount_pct == null ? '' : String(Number(l.discount_pct)) })))
   const save = () => {
     setBusy(true)
-    void api<{ id: string }>('POST', `/documents/${id}/revise`, { lines: rows!.map(r => ({ ...r, discount_pct: r.discount_pct || null })) })
+    void api<{ id: string }>('POST', `/documents/${id}/revise`, { lines: lineBody(rows!) })
       .then(r => { location.hash = `#/doc/${r.id}` }).catch(e => toast.error(msg(e))).finally(() => setBusy(false))
   }
-  const input = (i: number, k: 'description' | 'qty' | 'uom' | 'unit_price' | 'discount_pct', label: Text, cls: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => (
-    <label className={`grid gap-1 text-sm ${cls}`}><span>{t(label)}</span><input className="input" value={rows![i][k]} onChange={e => set(i, { [k]: e.target.value })} {...extra} /></label>)
   const d = v.diff
   return (
     <section className="card grid gap-3" aria-labelledby="rev-h">
@@ -69,17 +95,8 @@ export function Revisions({ id, status, owner, lines }: { id: string; status: st
       {canRevise && rows && (
         <form className="grid gap-3" onSubmit={e => { e.preventDefault(); save() }}>
           <p className="text-sm text-muted">{t(S.warn)}</p>
-          {rows.map((r, i) => (
-            <div key={r.id ?? `new${i}`} className="flex flex-wrap items-end gap-2">
-              {input(i, 'description', S.desc, 'grow', { required: true, maxLength: 500 })}
-              {input(i, 'qty', S.qty, 'w-24', { required: true, type: 'number', min: 0.001, step: 'any' })}
-              {input(i, 'uom', S.uom, 'w-20', { required: true, maxLength: 20 })}
-              {input(i, 'unit_price', S.price, 'w-28', { required: true, type: 'number', min: 0, step: 'any' })}
-              {input(i, 'discount_pct', S.disc, 'w-24', { type: 'number', min: 0, max: 90, step: '0.01' })}
-              <button type="button" className="btn" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>{t(S.remove)}</button>
-            </div>))}
+          <LineRows rows={rows} setRows={setRows} />
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn" onClick={() => setRows([...rows, { description: '', qty: '1', uom: 'pcs', unit_price: '', discount_pct: '' }])}>{t(S.add)}</button>
             <button type="submit" className="btn btn-primary" disabled={busy}>{t(S.save)}</button>
             <button type="button" className="btn" onClick={() => setRows(null)}>{t(S.cancel)}</button>
           </div>

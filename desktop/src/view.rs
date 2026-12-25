@@ -267,6 +267,8 @@ pub fn build(
                     Value::from(rows)
                 }
             }
+            // "~#1" sends the number 1
+            "const" if value.starts_with('#') => value[1..].parse::<i64>().map_or(Value::Null, Value::from),
             _ => Value::from(value.clone()),
         };
         if multipart {

@@ -1073,6 +1073,23 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "sst-return",
+        group: 2,
+        title: ("SST filing", "Pemfailan SST"),
+        perm: "owner",
+        get: "/api/gov/sst",
+        rows: ".",
+        // drawn by pages::sst, which knows this order
+        row: &[
+            act(("Show the figures", "Papar angka"), "GET", "/api/gov/sst/worksheet?start={start}", ""),
+            file(("Save as CSV", "Simpan CSV"), "/api/gov/sst/worksheet.csv?start={start}", ""),
+            file(("Save as PDF", "Simpan PDF"), "/api/gov/sst/worksheet.pdf?start={start}", "lang*=en|ms|zh|ta~en"),
+            put(("January-February, March-April, ...", "Januari-Februari, Mac-April, ..."), "/api/gov/sst", "parity:const~#1"),
+            put(("February-March, April-May, ...", "Februari-Mac, April-Mei, ..."), "/api/gov/sst", "parity:const~#2"),
+        ],
+        ..SCREEN
+    },
+    Screen {
         id: "imports",
         group: 4,
         title: ("Customer imports", "Import pelanggan lalu"),

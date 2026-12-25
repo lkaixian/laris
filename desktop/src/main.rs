@@ -1013,9 +1013,11 @@ impl Session {
             egui::Modal::new(egui::Id::unique("result")).show(&ctx, |ui| {
                 ui.set_width(520.0);
                 let picture = v["picture"].as_str();
-                ui.heading(t(if picture.is_some() { ("Picture", "Gambar") } else { ("Result", "Keputusan") }));
+                let sst = !v["totals"]["tax_payable"].is_null();
+                ui.heading(t(if picture.is_some() { ("Picture", "Gambar") } else if sst { ("SST worksheet", "Lembaran kerja SST") } else { ("Result", "Keputusan") }));
                 egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| match picture {
                     Some(p) => photo::large(ui, p),
+                    None if sst => pages::sst_sheet(ui, v),
                     None => {
                         if let Some(svg) = ["qr", "svg"].iter().find_map(|k| v[k].as_str()) {
                             shop::qr(ui, svg, 220.0, t(("QR code", "Kod QR")));
@@ -1157,7 +1159,7 @@ impl Session {
         let object = if s.rows == "." { self.page.list.ok().cloned().unwrap_or(Value::Null) } else { Value::Null };
         let offered: Vec<&'static screens::Action> = s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)).collect();
         // every report can be taken away as a spreadsheet
-        let report = s.group == 2 && self.page.list.ok().is_some();
+        let report = s.group == 2 && s.id != "sst-return" && self.page.list.ok().is_some();
         if s.id != "home" && s.id != "assistant" && (is_list || report || !offered.is_empty()) {
             ui.horizontal_wrapped(|ui| {
                 if is_list {
@@ -1243,6 +1245,8 @@ impl Session {
                     pages::storage(ui, v);
                 } else if s.id == "mail-words" {
                     events.extend(pages::words(ui, s, v).map(Ev::Do));
+                } else if s.id == "sst-return" {
+                    events.extend(pages::sst(ui, s, v).map(Ev::Do));
                 } else if s.id == "home" {
                     home(ui, v, &self.me, events);
                 } else if s.rows == "." {
@@ -2826,7 +2830,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2901,6 +2905,15 @@ mod tests {
                             "words" => {
                                 s.go(&ctx, "mail-words");
                                 s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
+                            }
+                            "sst" | "sst-sheet" => {
+                                s.go(&ctx, "sst-return");
+                                s.page.list = ready(json!({"registered": true, "parity": 1, "next_deadline": {"deadline": "2027-01-31"}, "last_prepared": "2026-10-28T03:00:00Z", "periods": [
+                                    {"start": "2026-11-01", "end": "2026-12-31", "deadline": "2027-01-31", "ended": false}, {"start": "2026-09-01", "end": "2026-10-31", "deadline": "2026-11-30", "ended": true}]}));
+                                if name == "sst-sheet" {
+                                    s.result = Some(json!({"period": {"from": "2026-09-01", "to": "2026-10-31"}, "sections": [{"rate": "8", "net": "12500.00", "tax": "1000.00", "documents": [{"doc_no": "INV-0012", "issued_on": "2026-09-14", "customer": "Kedai Ali", "net": "12500.00", "tax": "1000.00"}]}],
+                                        "not_taxed": {"net": "300.00", "documents": [{"doc_no": "INV-0013"}]}, "credit_notes": {"documents": [{"doc_no": "CN-0001"}]}, "totals": {"credit_notes_taxed": "500.00", "credit_notes_tax": "40.00", "tax_payable": "960.00"}}));
+                                }
                             }
                             "bank" => {
                                 s.review = review::Review::of("/api/bank/preview", json!([

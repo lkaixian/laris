@@ -171,6 +171,7 @@ pub fn hint(id: &str) -> Option<&'static str> {
 
 /// Labels for JSON keys and form fields: (key, English, Malay).
 const LABELS: &[(&str, &str, &str)] = &[
+    ("lang", "Language", "Bahasa"),
     ("added", "Added", "Ditambah"),
     ("updated", "Updated", "Dikemas kini"),
     ("skipped", "Left out", "Ditinggalkan"),

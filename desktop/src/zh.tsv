@@ -1507,3 +1507,30 @@ Undone	撤销时间
 No name	没有名称
 The name is too long	名称太长
 Type the supplier's name to import.	请先输入供应商名称再导入。
+SST filing	SST 申报
+Show the figures	查看数字
+Save as CSV	保存为 CSV
+Save as PDF	保存为 PDF
+January-February, March-April, ...	1-2 月、3-4 月……
+February-March, April-May, ...	2-3 月、4-5 月……
+Not registered for SST	未注册 SST
+Your business is not marked as SST registered, so there is nothing to prepare.	您的企业未标记为 SST 注册，无需编制。
+Which two months does your SST period cover?	您的 SST 课税期是哪两个月一期？
+Next filing deadline: {0}. We email you 7 days before.	下一个申报截止日：{0}。我们会提前 7 天发邮件提醒。
+to	至
+File by {0}	请在 {0} 前申报
+Still running	进行中
+Last prepared	上次编制
+Wrong months?	月份不对？
+Change to	改为
+Prepared from LARIS records for you to file on MySST yourself. Check with your tax agent.	根据 LARIS 记录编制，请自行在 MySST 申报。请向您的税务代理核对。
+Papers behind this figure	此数字对应的单据
+No invoices in this period.	此期间没有发票。
+Taxable sales at	应税销售额，税率
+SST charged	已收 SST
+Sales without SST (exempt or not taxed)	无 SST 的销售（豁免或不课税）
+Credit notes taken off	已扣除的贷项通知单
+SST taken off	已扣除的 SST
+SST to declare	应申报 SST
+The grouping follows the meaning of each figure. Compare it with the boxes of the official form.	分组按各数字的含义，请与官方表格的栏位核对。
+SST worksheet	SST 工作表

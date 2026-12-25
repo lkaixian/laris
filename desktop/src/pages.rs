@@ -111,6 +111,117 @@ pub fn words(ui: &mut egui::Ui, s: &Screen, v: &Value) -> Option<Click> {
     hit
 }
 
+/// The two-month SST periods with their last filing day. Same rules as web/src/SstWorksheet.tsx: figures to file on MySST by hand, nothing is sent.
+/// The screen's actions, in order: show the figures, save as CSV, save as PDF, the two cycles.
+pub fn sst(ui: &mut egui::Ui, s: &Screen, v: &Value) -> Option<Click> {
+    let mut hit = None;
+    if v["registered"] != true {
+        style::empty(ui, style::Icon::Money, t(("Not registered for SST", "Tidak berdaftar SST")), t(("Your business is not marked as SST registered, so there is nothing to prepare.", "Perniagaan anda tidak ditandakan berdaftar SST, jadi tiada yang perlu disediakan.")));
+        return None;
+    }
+    let cycles = &s.row[3..];
+    if v["parity"].is_null() {
+        style::card(ui, |ui| {
+            ui.set_width(ui.available_width().min(760.0));
+            ui.label(egui::RichText::new(t(("Which two months does your SST period cover?", "Tempoh SST anda meliputi dua bulan yang mana?"))).font(style::bold(16.0)));
+            for a in cycles {
+                if ui.button(t(a.label)).clicked() {
+                    hit = Some(Click::new(a, Value::Null));
+                }
+            }
+        });
+        return hit;
+    }
+    if let Some(day) = v["next_deadline"]["deadline"].as_str() {
+        style::banner(ui, style::ORANGE, &t(("Next filing deadline: {0}. We email you 7 days before.", "Tarikh akhir seterusnya: {0}. Kami e-mel anda 7 hari sebelum itu.")).replace("{0}", day));
+        ui.add_space(8.0);
+    }
+    for p in v["periods"].as_array().into_iter().flatten() {
+        let [start, end, due] = ["start", "end", "deadline"].map(|k| view::plain(&p[k]));
+        style::card(ui, |ui| {
+            ui.set_width(ui.available_width().min(760.0));
+            ui.label(egui::RichText::new(format!("{start}  {}  {end}", t(("to", "hingga")))).font(style::bold(16.0)));
+            ui.weak(t(("File by {0}", "Failkan sebelum {0}")).replace("{0}", &due));
+            ui.horizontal_wrapped(|ui| {
+                if p["ended"] != true {
+                    style::chip(ui, t(("Still running", "Masih berjalan")), style::SLATE);
+                }
+                for a in &s.row[..3] {
+                    let r = ui.button(t(a.label));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {start}", t(a.label))));
+                    if r.clicked() {
+                        hit = Some(Click::new(a, p.clone()));
+                    }
+                }
+            });
+        });
+        ui.add_space(8.0);
+    }
+    if let Some(day) = v["last_prepared"].as_str() {
+        ui.weak(format!("{} {}", t(("Last prepared", "Terakhir disediakan")), day.get(..10).unwrap_or(day)));
+    }
+    ui.add_space(6.0);
+    for a in cycles.iter().enumerate().filter(|(i, _)| v["parity"] != *i as i64 + 1).map(|x| x.1) {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(t(("Wrong months?", "Bulan salah?")));
+            if ui.button(format!("{} {}", t(("Change to", "Tukar kepada")), t(a.label))).clicked() {
+                hit = Some(Click::new(a, Value::Null));
+            }
+        });
+    }
+    ui.weak(t(("Prepared from LARIS records for you to file on MySST yourself. Check with your tax agent.", "Disediakan daripada rekod LARIS untuk anda failkan sendiri di MySST. Semak dengan ejen cukai anda.")));
+    hit
+}
+
+/// The figures of one SST period, each with the papers behind it.
+pub fn sst_sheet(ui: &mut egui::Ui, v: &Value) {
+    let line = |ui: &mut egui::Ui, name: &str, amount: String, size: f32| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(name).font(style::bold(size)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(egui::RichText::new(amount).font(style::bold(size))));
+        });
+    };
+    let money = |x: &Value| view::show("amount", x);
+    let papers = |ui: &mut egui::Ui, id: &str, list: &Value| {
+        let list = list.as_array().map_or(&[][..], Vec::as_slice);
+        egui::CollapsingHeader::new(format!("{} ({})", t(("Papers behind this figure", "Dokumen di sebalik angka ini")), list.len())).id_salt(id).show(ui, |ui| {
+            for d in list {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(["doc_no", "issued_on", "customer"].map(|k| view::plain(&d[k])).join("   "));
+                    ui.weak(format!("{}   SST {}", money(&d["net"]), money(&d["tax"])));
+                });
+            }
+        });
+    };
+    ui.weak(format!("{}  {}  {}", view::plain(&v["period"]["from"]), t(("to", "hingga")), view::plain(&v["period"]["to"])));
+    ui.add_space(6.0);
+    let sections = v["sections"].as_array().map_or(&[][..], Vec::as_slice);
+    let has = |k: &str| v[k]["documents"].as_array().is_some_and(|d| !d.is_empty());
+    if sections.is_empty() && !has("not_taxed") && !has("credit_notes") {
+        ui.label(t(("No invoices in this period.", "Tiada invois dalam tempoh ini.")));
+    }
+    for g in sections {
+        let rate = view::plain(&g["rate"]);
+        line(ui, &format!("{} {rate}%", t(("Taxable sales at", "Jualan bercukai pada"))), money(&g["net"]), 15.0);
+        line(ui, t(("SST charged", "SST dikenakan")), money(&g["tax"]), 14.0);
+        papers(ui, &rate, &g["documents"]);
+        ui.separator();
+    }
+    if has("not_taxed") {
+        line(ui, t(("Sales without SST (exempt or not taxed)", "Jualan tanpa SST (dikecualikan atau tidak dikenakan)")), money(&v["not_taxed"]["net"]), 15.0);
+        papers(ui, "none", &v["not_taxed"]["documents"]);
+        ui.separator();
+    }
+    if has("credit_notes") {
+        line(ui, t(("Credit notes taken off", "Nota kredit ditolak")), format!("-{}", money(&v["totals"]["credit_notes_taxed"])), 15.0);
+        line(ui, t(("SST taken off", "SST ditolak")), format!("-{}", money(&v["totals"]["credit_notes_tax"])), 14.0);
+        papers(ui, "credit", &v["credit_notes"]["documents"]);
+        ui.separator();
+    }
+    line(ui, t(("SST to declare", "SST untuk diisytihar")), money(&v["totals"]["tax_payable"]), 19.0);
+    ui.weak(t(("The grouping follows the meaning of each figure. Compare it with the boxes of the official form.", "Pengumpulan mengikut maksud setiap angka. Bandingkan dengan kotak pada borang rasmi.")));
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

@@ -17,9 +17,22 @@ part "the file"
 head -c -100 "$RUN" > "$T/cut.run"; refused "half a download" sudo bash "$T/cut.run"
 must "nothing was written" test ! -e "$DIR"
 
+ANSWERS=(--yes --no-tls --offline --business "CI Shop" --owner-name Owner --owner-user ciowner --owner-email owner@ci.example.test)
+case "${DOCKER_CASE:-}" in
+  missing | nocompose)
+    part "a computer where Docker is ${DOCKER_CASE/nocompose/there without Compose}"
+    dpkg --get-selections | awk '/^(docker|containerd|moby|runc)/{print $1}' | xargs sudo apt-get -qq purge -y > /dev/null
+    if [ "$DOCKER_CASE" = missing ]; then sudo sh -c 'rm -f $(grep -rl download.docker.com /etc/apt/sources.list.d)'; must "Docker is gone" sh -c '! command -v docker'
+    else sudo apt-get -qq install -y docker.io > /dev/null; sudo docker run -d --name neighbour --restart unless-stopped alpine:3 sleep 86400; fi
+    refused "installing Docker without being asked" sudo bash "$RUN" "${ANSWERS[@]}"
+    must "still nothing written" test ! -e "$DIR"
+    ANSWERS+=(--install-docker) ;;
+esac
+
 part "setup"
-sudo bash "$RUN" --yes --no-tls --offline --business "CI Shop" --owner-name Owner --owner-user ciowner --owner-email owner@ci.example.test > "$T/setup" || { sed -E 's/(password )[^ ]+/\1<hidden>/' "$T/setup"; exit 1; }
+sudo bash "$RUN" "${ANSWERS[@]}" > "$T/setup" || { sed -E 's/(password )[^ ]+/\1<hidden>/' "$T/setup"; exit 1; }
 sed -n 's/.*password \([^ ]*\).*/\1/p' "$T/setup" | head -1 > "$T/pw"; sed -E 's/(password )[^ ]+/\1<hidden>/' "$T/setup" | tail -14
+if [ "${DOCKER_CASE:-}" = nocompose ]; then must "the other program on this Docker runs again" test "$(sudo docker inspect -f '{{.State.Running}}' neighbour)" = true; fi
 must "settings are for the administrator only" test "$(sudo stat -c '%a %U' $DIR/.env)" = "600 root"
 must "no sign of a half setup" sudo test ! -e $DIR/.setup
 must "the laris command, for everybody with sudo" test -x /usr/local/bin/laris
@@ -56,7 +69,7 @@ must "the word laris follows" grep -q /srv/laris/ /usr/local/bin/laris
 
 part "uninstall"
 laris uninstall --confirm uninstall
-must "no database is left" test -z "$(docker volume ls -q | grep laris_db)"
+must "no database is left" test -z "$(sudo docker volume ls -q | grep laris_db)"
 must "a last backup is" sudo sh -c 'test -s /root/laris-final-backup-*/laris.sql.gz'
 must "and no laris command" test ! -e /usr/local/bin/laris
 echo; echo "ALL GOOD"

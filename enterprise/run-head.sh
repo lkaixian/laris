@@ -25,6 +25,7 @@ Answers given at once, for a setup without questions:
   --business NAME  --owner-name NAME  --owner-user NAME  --owner-email ADDRESS
   --offline            never contact LARIS over the internet
   --yes                yes to every question
+  --install-docker     install Docker without asking, when it is missing or too old (Ubuntu and Debian)
 EOF
       return ;;
   esac

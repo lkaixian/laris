@@ -60,7 +60,7 @@ The same window, for a computer that already runs [Docker Desktop](https://www.d
 
 ### What you need
 
-- A Linux (or macOS) machine with **Docker Engine and the Docker Compose plugin**, 2 GB of memory or more and 5 GB of free disk.
+- Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13, on a 64-bit PC or ARM computer, with 2 GB of memory or more and 5 GB of free disk. LARIS runs in **Docker** (24 or newer, with Compose 2.20 or newer). Setup checks it, and if it is missing or too old, offers to install it from Docker's own address. Other Linux systems work too when Docker is already there.
 - A **licence key** bound to the owner's email. It comes from us.
 - For HTTPS on your own address: a name (for example `laris.yourcompany.com`) that points at the machine, and ports 80 and 443 open to it. Without a name LARIS answers on `http://127.0.0.1:5000` only, which suits a trial or your own reverse proxy.
 

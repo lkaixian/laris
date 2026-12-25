@@ -56,10 +56,81 @@ env_unset() { [ -f "$ENVF" ] || return 0; local tmp; tmp="$(mktemp "$ENVF.XXXXXX
 secret() { if command -v openssl >/dev/null; then openssl rand -hex 24; else head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; fi; }
 
 # ---------------------------------------------------------------- checks
+ENGINE_MIN=24.0 COMPOSE_MIN=2.20 DOCKER_HELP=https://docs.docker.com/engine/install/
+at_least() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -1)" = "$2" ]; }  # at_least have need
+docker_state() {  # one word: ok, missing, podman, off, denied, old or nocompose
+  local e c
+  command -v docker >/dev/null || { echo missing; return; }
+  if docker --version 2>/dev/null | grep -qi podman; then echo podman; return; fi
+  e="$(docker version --format '{{.Server.Version}}' 2>/dev/null)" || e=""
+  if [ -z "$e" ]; then if [ -S /var/run/docker.sock ] && [ ! -w /var/run/docker.sock ]; then echo denied; else echo off; fi; return; fi
+  at_least "$e" "$ENGINE_MIN" || { echo old; return; }
+  c="$(docker compose version --short 2>/dev/null)" || c=""
+  [ -n "$c" ] || { echo nocompose; return; }
+  if at_least "${c#v}" "$COMPOSE_MIN"; then echo ok; else echo old; fi
+}
+has_systemd() { [ -d /run/systemd/system ]; }
+
+need_docker() {  # Docker is there, runs and is new enough; else say what is wrong and offer to put it right
+  local s; s="$(docker_state)"
+  case "$s" in
+    ok) return 0 ;;
+    denied) die "Your user may not use Docker. Run this with sudo." ;;
+    off)
+      { has_systemd && [ "$(id -u)" = 0 ]; } || die "Docker is installed but does not run. Start it and try again: sudo systemctl enable --now docker"
+      confirm "Docker is installed but does not run. Start it now, and every time this computer starts?" || die "LARIS needs Docker, so nothing was changed."
+      systemctl enable --now docker || die "Docker does not start. See why: journalctl -u docker"
+      s="$(docker_state)"; [ "$s" = off ] && die "Docker does not start. See why: journalctl -u docker" ;;
+  esac
+  case "$s" in
+    ok) return 0 ;;
+    missing) say "LARIS runs in Docker, and this computer does not have Docker yet." ;;
+    podman) say "The docker command on this computer is Podman. LARIS needs Docker itself." ;;
+    old) say "Docker on this computer is too old for LARIS. It needs Docker $ENGINE_MIN with Compose $COMPOSE_MIN, or newer." ;;
+    nocompose) say "Docker is here, but its Compose part is missing." ;;
+  esac
+  install_docker
+  s="$(docker_state)"; [ "$s" = ok ] || die "Docker still does not work here ($s). Follow $DOCKER_HELP and then run this again."
+}
+
+os_field() { ( . /etc/os-release 2>/dev/null; case "$1" in id) echo "${ID:-}" ;; code) echo "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}" ;; esac ); }
+install_docker() {  # Docker's own packages from Docker's own address, after a yes
+  local id code n; id="$(os_field id)"; code="$(os_field code)"
+  case "$id" in ubuntu | debian) ;; *) die "On this system you install it yourself: $DOCKER_HELP  Then run this again." ;; esac
+  [ "$(id -u)" = 0 ] || die "Run this with sudo, and it can install Docker for you. Or do it yourself: $DOCKER_HELP"
+  if command -v snap >/dev/null && snap list docker >/dev/null 2>&1; then die "This Docker came as a snap, which cannot open the folder of LARIS. If nothing else here uses it, remove it (sudo snap remove docker) and run this again."; fi
+  say "It can be installed now, from Docker's own address (download.docker.com). It is free on a server."
+  n="$(docker ps -q 2>/dev/null | wc -l)" || n=0
+  if [ "$n" -gt 0 ]; then warn "Other programs on this computer use Docker: $n are running. They stop for a few minutes. Those that are not set to start by themselves stay off."; fi
+  if [ "${INSTALL_DOCKER:-0}" != 1 ]; then
+    [ "$YES" != 1 ] || die "Nothing was changed. To let setup install Docker without asking, add --install-docker."
+    confirm "Install Docker?" || die "LARIS needs Docker, so nothing was changed. To do it yourself: $DOCKER_HELP"
+  fi
+  apt_docker "$id" "$code" || die "Docker could not be installed: see the message above. Follow $DOCKER_HELP and then run this again."
+  if has_systemd; then systemctl enable --now docker; fi
+  ok "Docker is installed."
+}
+apt_docker() {  # the steps of docs.docker.com/engine/install/ubuntu and /debian
+  local new=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin) old=() p
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get -qq update && apt-get -qq install -y ca-certificates curl >/dev/null || return 1
+  curl -fsS -o /dev/null --max-time 20 "https://download.docker.com/linux/$1/dists/$2/Release" || { warn "Docker has nothing for this version of $1 ($2), or its address download.docker.com cannot be reached."; return 1; }
+  if ! grep -rqs download.docker.com /etc/apt/sources.list /etc/apt/sources.list.d; then
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL "https://download.docker.com/linux/$1/gpg" -o /etc/apt/keyrings/docker.asc || return 1
+    chmod a+r /etc/apt/keyrings/docker.asc
+    printf 'Types: deb\nURIs: https://download.docker.com/linux/%s\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/docker.asc\n' "$1" "$2" "$(dpkg --print-architecture)" > /etc/apt/sources.list.d/docker.sources
+    apt-get -qq update || return 1
+  fi
+  for p in docker.io docker-compose docker-compose-v2 docker-doc docker-buildx podman-docker containerd runc; do if dpkg -s "$p" 2>/dev/null | grep -q '^Status: .* installed'; then old+=("$p"); fi; done
+  apt-get -qq install -y --download-only "${new[@]}" ${old[@]+"${old[@]/%/-}"} >/dev/null || return 1  # everything is here before anything is taken away
+  if [ "${#old[@]}" -gt 0 ]; then apt-get -qq remove -y "${old[@]}" >/dev/null || return 1; fi  # its containers and their data stay in /var/lib/docker
+  apt-get -qq install -y "${new[@]}" >/dev/null
+}
+
 preflight() {
-  command -v docker >/dev/null || die "Docker is not installed. Install Docker Engine and the Compose plugin first: https://docs.docker.com/engine/install/"
-  docker compose version >/dev/null 2>&1 || die "The Docker Compose plugin is missing (docker compose version fails). Install docker-compose-plugin."
-  docker info >/dev/null 2>&1 || die "Docker is installed but not running, or your user may not use it. Start it (systemctl start docker) or add your user to the docker group."
+  need_docker
+  command -v curl >/dev/null || die "This needs curl. Install it first, for example: sudo apt install curl"
   local free_kb; free_kb="$(df -Pk "$ROOT" | awk 'NR==2{print $4}')"
   [ "${free_kb:-0}" -ge 5000000 ] || die "Less than 5 GB of free disk space here. LARIS needs room for the database, the images and the backups."
   if [ -r /proc/meminfo ]; then
@@ -105,6 +176,7 @@ cmd_install() {
     --owner-email) owner_email="$2"; shift 2 ;;
     --force) force=1; shift ;;
     --yes) YES=1; shift ;;
+    --install-docker) INSTALL_DOCKER=1; shift ;;
     *) die "unknown option for install: $1" ;;
   esac; done
   preflight
@@ -204,7 +276,7 @@ good_folder() {  # good_folder path: a whole path, and nothing in it that we wou
 cmd_setup() {  # started from an unpacked release: puts LARIS in its folder and installs it there, or updates the one that is here
   local to="" rest=() from="$ROOT" there have new; new="$(version)"
   while [ $# -gt 0 ]; do case "$1" in
-    --folder) to="$2"; shift 2 ;; --yes) YES=1; shift ;; *) rest+=("$1"); shift ;;
+    --folder) to="$2"; shift 2 ;; --yes) YES=1; shift ;; --install-docker) INSTALL_DOCKER=1; rest+=("$1"); shift ;; *) rest+=("$1"); shift ;;
   esac; done
   say "${B}LARIS Enterprise $new: setup${N}"
   there="$(where_installed)"
@@ -272,6 +344,7 @@ cmd_doctor() {
   local bad=0
   say "${B}Host checks${N}"
   docker info >/dev/null 2>&1 && ok "[PASS] Docker is running" || { warn "[FAIL] Docker is not running"; bad=1; }
+  if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "[WARN] Docker does not start with this computer, so after a restart LARIS stays off. Mend it: sudo systemctl enable docker"; fi
   local svc
   for svc in db app backup; do
     if dc ps --status running --services 2>/dev/null | grep -qx "$svc"; then ok "[PASS] $svc is running"; else warn "[FAIL] $svc is not running. Try: ./enterprise/laris.sh start, then ./enterprise/laris.sh logs $svc"; bad=1; fi

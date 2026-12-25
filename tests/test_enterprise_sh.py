@@ -166,3 +166,22 @@ make "$T/run" 2026.0.4; make "$T/laris-2026.0.5" 2026.0.5; use_root "$T/run"; en
 tar -czf "$T/a.tar.gz" -C "$T" laris-2026.0.5; echo {} > "$T/a.tar.gz.sig"
 printf '#!/bin/bash\\nSKIP=4\\nexit\\n' > "$T/b.run"; cat "$T/a.tar.gz" >> "$T/b.run"; echo {} > "$T/b.run.sig"; echo nothing > "$T/c.run"; echo {} > "$T/c.run.sig"
 ( cmd_update "$T/a.tar.gz" ); ( cmd_update "$T/b.run" ); if ( cmd_update "$T/c.run" ); then exit 9; fi; [ "$(tr '\\n' ' ' < "$T/put")" = "2026.0.5 2026.0.5 " ]""")
+
+
+def test_what_is_wrong_with_docker(box):
+    """docker_state with a stand-in: engine version, compose version."""
+    def state(engine, compose, more=""):
+        return sh(box, f"""docker() {{ case "$*" in --version) echo "Docker version 1{more}" ;; version*) echo '{engine}'; [ -n '{engine}' ] ;; "compose version"*) echo '{compose}'; [ -n '{compose}' ] ;; esac; }}; docker_state""").stdout.strip()
+    assert state("29.1.0", "2.40.3") == "ok" and state("24.0.7", "v2.20.0") == "ok" and state("30.0.0-rc.1", "5.0.0") == "ok"
+    assert state("20.10.24", "2.40.3") == "old" and state("29.1.0", "2.3.3") == "old" and state("29.1.0", "") == "nocompose"
+    assert state("", "2.40.3") in ("off", "denied") and state("5.4.0", "2.40.3", " podman") == "podman"
+
+
+def test_docker_is_never_installed_without_a_yes(box):
+    fake = 'docker_state() { echo missing; }; id() { echo 0; }; command() { [ "$2" = snap ] && return 1; builtin command "$@"; }; apt_docker() { echo INSTALLED; }; os_field() { [ "$1" = id ] && echo %s || echo noble; }; YES=1; '
+    p = sh(box, fake % "ubuntu" + "need_docker", check=False)
+    assert p.returncode == 1 and "INSTALLED" not in p.stdout and "--install-docker" in p.stderr
+    p = sh(box, fake % "fedora" + "INSTALL_DOCKER=1; need_docker", check=False)
+    assert p.returncode == 1 and "INSTALLED" not in p.stdout and "docs.docker.com" in p.stderr
+    p = sh(box, fake % "ubuntu" + 'INSTALL_DOCKER=1; docker_state() { if [ -e done ]; then echo ok; else echo missing; fi; }; apt_docker() { echo "INSTALLED $*"; touch done; }; need_docker')
+    assert "INSTALLED ubuntu noble" in p.stdout

@@ -161,7 +161,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - {os: ubuntu-22.04, docker: missing}
+          - {os: ubuntu-24.04, docker: nocompose}
+          - {os: ubuntu-24.04-arm}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -176,6 +179,8 @@ jobs:
           python scripts/release.py linux --out "$RUNNER_TEMP/out" --public-key "$(grep -o 'FX_PUBLIC_KEY=.*' "$GITHUB_ENV" | cut -d= -f2-)"
           ls -l "$RUNNER_TEMP/out"
       - name: The whole life
+        env:
+          DOCKER_CASE: ${{ matrix.docker }}
         run: bash tests/enterprise_linux_life.sh "$RUNNER_TEMP"/out/*.run "$FX_RUN" "$FX_LICENCE"
       - name: logs when something failed
         if: failure()
@@ -190,6 +195,25 @@ jobs:
           name: LARIS-Enterprise-linux
           path: publish/*.run
           compression-level: 0
+
+  # Docker from Docker's own address, on the other systems we name
+  linux-docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["debian:12", "debian:13", "ubuntu:26.04"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.system }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export LARIS_SH_SOURCE_ONLY=1; . enterprise/laris.sh
+          test "$(docker_state)" = missing
+          INSTALL_DOCKER=1; install_docker
+          docker --version && docker compose version
+          test "$(docker_state)" = off  # no daemon in a container, but all its parts are here
+        shell: bash
 
   # the same life through the Windows tool (enterprise/laris.ps1), in PowerShell 7 against the runner's Docker
   windows-tool:

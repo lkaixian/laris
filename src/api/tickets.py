@@ -340,7 +340,7 @@ def reset_start(body: Lost, request: Request, ctx: Ctx = Depends(write_ctx)):
     if not got:
         raise ApiError(404, "no_account", "No owner with this verified address has two-step sign-in on. Staff ask their own owner.")
     ready = f"{got[1].astimezone(pipeline.MY):%d %b %Y, %H:%M} (Malaysia time)"
-    if not request.app.state.svc.mail(email, *mailer.two_step_reset_mail(f"{mailer.base_url() or HOME}/two-step/stop/{got[0]}", ready, two_step_reset.WAIT_HOURS, two_step_reset.VALID_DAYS), category="security"):
+    if not request.app.state.svc.mail(email, *mailer.two_step_reset_mail(f"{mailer.base_url() or HOME}/two-step/stop/{got[0]}", ready, two_step_reset.WAIT_HOURS, two_step_reset.VALID_DAYS, got[2]), category="security"):
         raise ApiError(409, "mail_failed", "The email to this person could not be sent, so nothing was started.")
     return reply(ctx, {"ready_at": got[1]}, 201)
 

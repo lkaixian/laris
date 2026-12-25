@@ -85,3 +85,30 @@ def test_shop_logo():
     pic = mailer.shop_logo("data:image/webp;base64," + base64.b64encode(b.getvalue()).decode())
     assert pic["content"][:8] == b"\x89PNG\r\n\x1a\n" and pic["size"] == (160, 16)
     assert mailer.shop_logo(None) is None and mailer.shop_logo("data:image/png;base64,AAAA") is None
+
+
+def test_our_own_emails_speak_the_readers_language():
+    import re
+    from datetime import date
+    from src.invite_mail import invite_mail
+    from src.mail_words import W
+    names = lambda s: set(re.findall(r"{\w+}", s))  # noqa: E731
+    for key, by in W.items():
+        assert set(by) == {"en", "ms", "zh", "ta"}
+        for w in by.values():
+            assert w.keys() == by["en"].keys() and all(names(w[k]) == names(by["en"][k]) for k in w), key
+            assert not any("—" in x for x in w.values())
+    d, u = date(2026, 12, 31), "https://a.test"
+    make = {"login": lambda x: mailer.login_code_mail("123456", x), "verify": lambda x: mailer.verification_mail("123456", x), "reset": lambda x: mailer.reset_mail("123456", x),
+            "phone": lambda x: mailer.phone_paired_mail("P", True, x), "passkey": lambda x: mailer.passkey_added_mail("P", x), "two_step": lambda x: mailer.two_step_reset_mail(u, "R", 72, 7, x),
+            "jobs": lambda x: mailer.job_reminder_mail("A", [{"doc_no": "Q", "customer": "C", "days_overdue": n} for n in (0, 2)], u, x), "report": lambda x: mailer.report_mail("B", d, d, x),
+            "import": lambda x: mailer.import_mail("form_e", "PO-1", d, x), "sst": lambda x: mailer.sst_mail(d, d, d, 7, x), "invite": lambda x: invite_mail("B", "staff", "O", u, x),
+            "licence_asked": lambda x: mailer.licence_asked_mail("A", "pro", 5, "R", x), **{f"plan {k}": lambda x, k=k: mailer.plan_mail(k, "Pro", 9900, d, u, "B-1", x) for k in ("bill", "soon", "last", "overdue", "halted", "paid")},
+            **{f"permit {n}": lambda x, n=n: mailer.permit_mail("L", d, n, x) for n in (-1, 0, 1, 9)}}
+    for name, f in make.items():
+        got = {x: f(x) for x in ("en", "ms", "zh", "ta")}
+        assert len({m[0] for m in got.values()}) == 4 and all(f'<html lang="{x}">' in m[2] and "{" not in m[0] + m[1] for x, m in got.items()), name
+        mark = mailer.LANG.set("ms")  # nobody told us the reader's language: the language of the page
+        assert f(None) == got["ms"] and f("zh") == got["zh"]
+        mailer.LANG.reset(mark)
+    assert mailer.permit_mail("Business licence", d, 1)[0] == "Business licence expires tomorrow"

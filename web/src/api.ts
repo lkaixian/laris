@@ -317,7 +317,7 @@ interface Req extends ReqOpts { body?: unknown; as?: 'json' | 'blob'; auth?: boo
 async function once<T>(method: string, path: string, o: Req, ms: number): Promise<T> {
   const sent = getToken(), known = userId  // both as they were when the request left, not when the answer arrives
   const form = o.body instanceof FormData
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { 'Accept-Language': getLang() }  // the language of an email this request may cause
   if (o.auth) { headers['X-Role'] = o.role ?? role; if (o.user && userId) headers['X-User'] = userId; if (sent) headers['Authorization'] = 'Bearer ' + sent }
   if (o.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const signal = AbortSignal.any([AbortSignal.timeout(ms), ...(o.signal ? [o.signal] : [])])

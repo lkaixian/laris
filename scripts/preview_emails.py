@@ -56,7 +56,12 @@ def samples() -> dict:
         "invite": invite_mail.invite_mail("Sample Print Shop", "staff", "Sample Owner", WEB), "partner": invite_mail.partner_invite_mail("Sample Partner", "Group A", WEB),
         "jobs": m.job_reminder_mail("Sample", [{"doc_no": f"QT-2026-00{i}", "customer": "Sample Customer", "days_overdue": i} for i in range(3)], WEB),
         **{f"plan-{k}": m.plan_mail(k, "Standard", 9900, DAY, WEB, "B-1") for k in ("bill", "soon", "last", "overdue", "halted", "paid")},
-        "permit": m.permit_mail("Business licence", DAY, 12), "import": m.import_mail("Form K1 is due", "In 3 days."), "sst": m.sst_mail(DAY, DAY, DAY, 7),
+        "permit": m.permit_mail("Business licence", DAY, 12), "import": m.import_mail("form_e", "PO-2026-0001", DAY), "sst": m.sst_mail(DAY, DAY, DAY, 7),
+        "report": m.report_mail("Sample Print Shop", DAY, DAY), "licence-asked": m.licence_asked_mail("Sample", "Standard", 5, "R-1"),
+        **{f"{k}-{x}": f(x) for x in ("ms", "zh", "ta") for k, f in {
+            "sign-in": lambda x: m.login_code_mail("482913", x), "two-step": lambda x: m.two_step_reset_mail(WEB, "31 Dec 2026, 09:00", 72, 7, x), "phone": lambda x: m.phone_paired_mail("Sample phone", True, x),
+            "jobs": lambda x: m.job_reminder_mail("Sample", [{"doc_no": "QT-2026-001", "customer": "Sample Customer", "days_overdue": 2}], WEB, x), "plan": lambda x: m.plan_mail("halted", "Standard", 9900, DAY, WEB, "B-1", x),
+            "sst": lambda x: m.sst_mail(DAY, DAY, DAY, 7, x), "report": lambda x: m.report_mail("Sample Print Shop", DAY, DAY, x), "invite": lambda x: invite_mail.invite_mail("Sample Print Shop", "staff", "Sample Owner", WEB, x)}.items()},
         "licence": m.license_mail("Standard", 5, "SAMPLE." + "x" * 200),
         "ship-ask": m.shipping_request_mail(WEB, "Johor", "Singapore"), "ship-review": m.shipping_review_mail(WEB),
         "board-verify": m.opp_verify_mail(WEB), "board-live": m.opp_manage_mail(WEB), "board-new": m.opp_alert_mail("Printing", "Johor", DAY, WEB),

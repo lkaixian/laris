@@ -311,6 +311,7 @@ async def _request_id(request, call_next):
     rid = request.headers.get("x-request-id", "")
     rid = rid if RID.fullmatch(rid) else uuid4().hex[:12]
     logsetup.request_id.set(rid)
+    mailer.LANG.set(next((x for x in ("ms", "zh", "ta") if request.headers.get("accept-language", "").lower().startswith(x)), "en"))
     request.state.request_id = rid
     resp = await call_next(request)
     resp.headers["X-Request-Id"] = rid

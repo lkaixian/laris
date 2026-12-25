@@ -161,7 +161,7 @@ def test_the_default_period_is_the_latest_one_that_has_ended(env):
 def test_the_owner_is_reminded_7_days_before_the_deadline_once(env, monkeypatch):
     e = env
     mails = []
-    monkeypatch.setattr(scheduler, "send_mail", lambda to, subject, *a, **k: mails.append((to, subject)) or True)
+    monkeypatch.setattr(scheduler, "send_mail", lambda to, subject, text, *a, **k: mails.append((to, subject, text)) or True)
     e.sql("update users set email='owner@example.test', email_verified_at=now() where role='owner'")
     tid = e.sql("select id from tenants")[0]["id"]
     deadline = sst_return.next_deadline(1, TODAY)["deadline"]
@@ -179,7 +179,7 @@ def test_the_owner_is_reminded_7_days_before_the_deadline_once(env, monkeypatch)
         monkeypatch.setattr(scheduler.pipeline, "today_my", lambda: deadline - timedelta(days=8))
         e.sql("update tenants set sst_reminded_for=null")
         assert run() == 0                                   # eight days out: too early
-    assert mails and "SST return" in mails[0][1] and str(deadline) in mails[0][1]
+    assert mails and "SST return" in mails[0][1] and f"{deadline.day} {deadline:%b %Y}" in " ".join(mails[0][2].split())
     e.sql("update tenants set sst_period_parity=null, sst_reminded_for=null")
     assert run() == 0                                       # no chosen period: nothing to remind about
     e.sql("update tenants set sst_period_parity=1, sst_registered=false")

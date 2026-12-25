@@ -2,6 +2,7 @@
 MAILTRAP_API_TOKEN (unset = email is off), MAILTRAP_INBOX_ID (set = sandbox inbox, nothing is delivered), MAILTRAP_SENDER_EMAIL, MAILTRAP_SENDER_NAME.
 An answer goes to reply_to; without one to PRIVACY_EMAIL, so nobody writes to an address that no person reads."""
 import base64
+import contextvars
 import io
 import logging
 import os
@@ -12,12 +13,14 @@ import httpx
 
 from . import db
 from .email_layout import render
+from .mail_words import W
 
 log = logging.getLogger("laris")
 LIVE = "https://send.api.mailtrap.io/api/send"
 SANDBOX = "https://sandbox.api.mailtrap.io/api/send"
 MAX_ATTACH = 8_000_000  # bytes of attachments per email, before base64
 _warned = False
+LANG = contextvars.ContextVar("mail_lang", default="en")  # the language of the page that asked (app.py sets it), for people we do not know yet
 
 
 def enabled() -> bool:
@@ -85,43 +88,41 @@ def _mail(subject: str, title: str, preheader: str, blocks: list, footer: str, b
     return subject, text, html
 
 
-def _code_mail(subject: str, title: str, what: str, code: str, ignore: str, footer: str) -> tuple[str, str, str]:
-    return _mail(subject, title, f"Your LARIS {what} is inside. It expires in 10 minutes.", [("p", "Hello,"), ("p", f"Enter this code {ignore[0]}."),
-                 ("code", code, "Expires in 10 minutes"), ("note", ignore[1])], footer)
+def words(key: str, lang: str | None, **kw):
+    """(language, say): say("s") is that line of the email `key` in the reader's language, else in the language of the page that asked."""
+    lang = lang if lang in W[key] else LANG.get()
+    w = W[key][lang]
+    return lang, lambda k: w[k].format(**kw)
 
 
-def verification_mail(code: str) -> tuple[str, str, str]:
-    """(subject, text, html) for send(to, *verification_mail(...)). The greeting is fixed: it goes to an address nobody has proven yet,
-    so no user-supplied text (name, business) is echoed."""
-    return _code_mail("Your LARIS verification code", "Your verification code", "verification code", code,
-                      ("to verify your email address", "If you did not sign up, ignore this email."),
-                      "You got this email because someone signed up to LARIS with this address.")
+def _code_mail(key: str, code: str, lang: str | None) -> tuple[str, str, str]:
+    """The greeting is fixed: a code can go to an address nobody has proven yet, so no user-supplied text (name, business) is echoed."""
+    lang, say = words(key, lang)
+    c = W["code"][lang]
+    return _mail(say("s"), say("t"), c["p"], [("p", c["hi"]), ("p", say("a")), ("code", code, c["exp"]), ("note", say("n"))], say("f"), lang=lang)
 
 
-def login_code_mail(code: str) -> tuple[str, str, str]:
-    return _code_mail("Your LARIS sign-in code", "Your sign-in code", "sign-in code", code,
-                      ("to finish signing in", "If this was not you, someone knows your password: change it now."),
-                      "You got this email because someone entered your password to sign in to LARIS.")
+def verification_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
+    """(subject, text, html) for send(to, *verification_mail(...))."""
+    return _code_mail("verify", code, lang)
 
 
-def phone_paired_mail(name: str, signs_in: bool = False) -> tuple[str, str, str]:
-    return _mail("A phone was paired with your LARIS account", "A phone was paired", "If this was not you, remove it now.",
-                 [("p", "Hello,"), ("p", f"A phone called {name} was just paired with your LARIS account. It can be used to approve your sign-ins{' and to sign in' if signs_in else ''}."),
-                  ("note", "If this was not you: change your password, then remove the phone under Account, Two-step sign-in.")],
-                 "You got this email because phones that can approve sign-ins protect your account.")
+def login_code_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
+    return _code_mail("login", code, lang)
 
 
-def passkey_added_mail(name: str) -> tuple[str, str, str]:
-    return _mail("A passkey was added to your LARIS account", "A passkey was added", "If this was not you, remove it now.",
-                 [("p", "Hello,"), ("p", f"A passkey called {name} was just added to your LARIS account. It signs in without your password."),
-                  ("note", "If this was not you: change your password, then remove the passkey under Account, Passkeys.")],
-                 "You got this email because passkeys can sign in to your account.")
+def reset_mail(code: str, lang: str | None = None) -> tuple[str, str, str]:
+    return _code_mail("reset", code, lang)
 
 
-def reset_mail(code: str) -> tuple[str, str, str]:
-    return _code_mail("Your LARIS password reset code", "Reset your password", "password reset code", code,
-                      ("to choose a new password", "If you did not ask for it, ignore this email. Your password has not changed."),
-                      "You got this email because a password reset was requested for this address.")
+def phone_paired_mail(name: str, signs_in: bool = False, lang: str | None = None) -> tuple[str, str, str]:
+    lang, say = words("phone", lang, name=name)
+    return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("b" if signs_in else "a")), ("note", say("n"))], say("f"), lang=lang)
+
+
+def passkey_added_mail(name: str, lang: str | None = None) -> tuple[str, str, str]:
+    lang, say = words("passkey", lang, name=name)
+    return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("a")), ("note", say("n"))], say("f"), lang=lang)
 
 
 Q = {  # the quotation email, in the language of the business's documents
@@ -202,47 +203,41 @@ def from_shop(name: str, white_label: bool) -> str:
     return name if white_label else f"{name} (LARIS)"
 
 
-def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None) -> tuple[str, str, str]:
+def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None, lang: str | None = None) -> tuple[str, str, str]:
     """(subject, text, html) listing jobs due today or overdue: quote number, customer and days late only, never cost or margin."""
-    def when(n: int) -> str:
-        return "due today" if n == 0 else f"{n} day{'s' if n != 1 else ''} overdue"
-    n = len(jobs)
-    blocks = [("p", f"Hello {name},"), ("p", f"{n} job{'s are' if n != 1 else ' is'} due today or overdue:"),
-              ("table", ["Quote", "Customer", "Status"], [[j["doc_no"], j["customer"], when(j["days_overdue"])] for j in jobs])]
+    lang, say = words("jobs", lang, n=len(jobs), name=name)
+    when = lambda n: say("today") if not n else say("late1") if n == 1 else W["jobs"][lang]["late"].format(d=n)
+    blocks = [("p", say("hi")), ("p", say("a")), ("table", [say("quote"), say("customer"), say("status")], [[j["doc_no"], j["customer"], when(j["days_overdue"])] for j in jobs])]
     if link:
-        blocks.append(("button", "Open the job board", link))
-    return _mail(f"Jobs to do: {n} due or overdue", f"{n} job{'s' if n != 1 else ''} due or overdue", f"{jobs[0]['doc_no']}: {when(jobs[0]['days_overdue'])}." if jobs else "Jobs to do.",
-                 blocks, "You got this email because you have job reminders turned on in LARIS.")
+        blocks.append(("button", say("go"), link))
+    return _mail(say("s"), say("t"), f"{jobs[0]['doc_no']}: {when(jobs[0]['days_overdue'])}", blocks, say("f"), lang=lang)
 
 
-def plan_mail(stage: str, plan: str, sen: int, day, url: str, no: str) -> tuple[str, str, str]:
-    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid. `day`: when the paid time ends, or when changes pause."""
-    rm, d = f"RM{sen / 100:,.2f}", f"{day:%d %b %Y}"
-    title, line = {
-        "bill": (f"Your LARIS bill: {rm}", f"Your LARIS {plan} plan is paid until {d}. Pay {rm} before then to continue."),
-        "soon": (f"LARIS bill due {d}", f"Your LARIS {plan} plan is paid until {d}. The bill of {rm} is not paid yet."),
-        "last": (f"LARIS bill due {d}: last day", f"Your LARIS {plan} plan ends on {d}. The bill of {rm} is not paid yet."),
-        "overdue": ("Your LARIS bill is overdue", f"The bill of {rm} for your LARIS {plan} plan was not paid in time. Everything keeps working until {d}, then changes pause."),
-        "halted": ("Your LARIS account is paused", f"Your LARIS {plan} plan is unpaid, so nothing new can be saved or sent. You can still open and download everything, and nothing is deleted. Pay {rm} and it opens again by itself."),
-        "paid": ("Payment received, thank you", f"We received {rm} for your LARIS {plan} plan. It is paid until {d}. There is nothing else to do."),
-    }[stage]
-    note = "Receipt" if stage == "paid" else "Bill"
-    return _mail(f"{title} ({no})", title, line, [("p", line), ("button", "See the receipt" if stage == "paid" else f"Pay {rm}", url),
-                                                 ("note", f"{note} number {no}. Payment is by Billplz. You can change or cancel your plan in LARIS under Licence.")],
-                 "You got this email because you own a business that uses a paid LARIS plan.")
+def plan_mail(stage: str, plan: str, sen: int, when, url: str, no: str, lang: str | None = None) -> tuple[str, str, str]:
+    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid. `when`: the day the paid time ends, or when changes pause."""
+    lang = lang or LANG.get()
+    lang, say = words("plan", lang, rm=f"RM{sen / 100:,.2f}", plan=plan, d=day(when, lang), no=no)
+    paid = stage == "paid"
+    return _mail(f"{say(stage)} ({no})", say(stage), say(f"{stage}_a"), [("p", say(f"{stage}_a")), ("button", say("see" if paid else "go"), url), ("note", say("rc" if paid else "n"))], say("f"), lang=lang)
 
 
-def permit_mail(name: str, expires_on, days_left: int) -> tuple[str, str, str]:
+def _due(days: int) -> str:
+    return "gone" if days < 0 else ("today", "tomorrow")[days] if days < 2 else "soon"
+
+
+def permit_mail(name: str, expires_on, days_left: int, lang: str | None = None) -> tuple[str, str, str]:
     """(subject, text, html) telling the owner a licence or permit is close to expiry or past it."""
-    when = "has expired" if days_left < 0 else "expires today" if days_left == 0 else f"expires in {days_left} day{'s' if days_left != 1 else ''}"
-    return _mail(f"{name} {when}", f"{name} {when}", f"Expiry date {expires_on}.", [("p", f"{name} {when} (expiry date {expires_on}). Renew it, then update the entry in LARIS.")],
-                 "You got this email because this licence or permit is listed in your LARIS settings.")
+    lang = lang or LANG.get()
+    lang, say = words("permit", lang, name=name, d=day(expires_on, lang), n=days_left)
+    when = say(_due(days_left))
+    return _mail(when, when, say("p"), [("p", say("a"))], say("f"), lang=lang)
 
 
-def import_mail(what: str, when: str) -> tuple[str, str, str]:
-    """(subject, text, html) for an overseas order: a document or deadline that needs the owner. LARIS files and ships nothing."""
-    return _mail(what, what, when, [("p", f"{what}. {when}"), ("p", "Open the order in LARIS and its \"What to declare and pay\" guide. This is guidance, not legal or tax advice.")],
-                 "You got this email because this order has overseas terms in your LARIS.")
+def import_mail(what: str, doc_no: str, on, lang: str | None = None) -> tuple[str, str, str]:
+    """(subject, text, html) for an overseas order: a document or deadline that needs the owner. what: form_e | self_billed | arrival. LARIS files and ships nothing."""
+    lang = lang or LANG.get()
+    lang, say = words("import", lang, no=doc_no, d=day(on, lang))
+    return _mail(say(what), say(what), say(f"{what}_a"), [("p", say(f"{what}_a")), ("p", say("b"))], say("f"), lang=lang)
 
 
 def shipping_request_mail(url: str, origin: str, dest: str) -> tuple[str, str, str]:
@@ -261,12 +256,25 @@ def shipping_review_mail(url: str) -> tuple[str, str, str]:
                  "You got this email because your company is listed in the LARIS shipping directory.")
 
 
-def sst_mail(start, end, due, days_left: int) -> tuple[str, str, str]:
+def sst_mail(start, end, due, days_left: int, lang: str | None = None) -> tuple[str, str, str]:
     """(subject, text, html) reminding the owner that the SST return for a taxable period is due. LARIS files nothing: the worksheet is prepared for MySST."""
-    when = "is due today" if days_left == 0 else f"is due in {days_left} day{'s' if days_left != 1 else ''}"
-    what = f"Your SST return for {start} to {end} {when} ({due})"
-    return _mail(what, what, f"Prepare the worksheet in LARIS, then file on MySST.", [("p", f"{what}."), ("p", "Open Government in LARIS, prepare the SST worksheet for this period, and file the return on MySST yourself. Check the figures with your tax agent.")],
-                 "You got this email because your business is marked SST registered and you chose a taxable period in LARIS.")
+    lang = lang or LANG.get()
+    lang, say = words("sst", lang, start=day(start, lang), end=day(end, lang), due=day(due, lang), n=days_left)
+    what = say(_due(days_left))
+    return _mail(what, what, say("p"), [("p", say("a")), ("p", say("b"))], say("f"), lang=lang)
+
+
+def report_mail(brand: str, start, end, lang: str | None = None) -> tuple[str, str, str]:
+    """(subject, text, html) that carries the owner's PDF report. No figure is in the email itself."""
+    lang = lang or LANG.get()
+    lang, say = words("report", lang, brand=brand, start=day(start, lang), end=day(end, lang))
+    b = base_url()
+    return _mail(say("s"), say("t"), say("p"), [("p", say("a")), *([("button", say("go"), f"{b}/#/performance")] if b else []), ("note", say("n"))], say("f"), brand=brand, lang=lang)
+
+
+def licence_asked_mail(name: str, plan: str, seats: int, rid, lang: str | None = None) -> tuple[str, str, str]:
+    lang, say = words("licence_asked", lang, name=name, plan=plan, seats=seats, rid=rid)
+    return _mail(say("s"), say("t"), say("a"), [("p", say("hi")), ("p", say("a")), ("note", say("n"))], say("f"), lang=lang)
 
 
 def opp_verify_mail(url: str) -> tuple[str, str, str]:
@@ -327,12 +335,9 @@ def mac_ready_mail(url: str) -> tuple[str, str, str]:
                  "You got this email because you confirmed this address on the LARIS download page.")
 
 
-def two_step_reset_mail(url: str, ready: str, hours: int, days: int) -> tuple[str, str, str]:
-    return _mail("Two-step sign-in on your LARIS account will be switched off", "Two-step sign-in will be switched off", f"Not you? Stop it now. Nothing changes before {ready}.",
-                 [("p", "Hello,"), ("p", "Someone told the LARIS team that you lost your phone and your recovery codes, and asked us to switch two-step sign-in off for your account."),
-                  ("p", f"Nothing changes for {hours} hours. From {ready} you can sign in with your password alone, and two-step sign-in is then off. Set it up again straight away. This works for {days} days."),
-                  ("note", "If this was not you, stop it now and change your password. We never ask for your password or a code."), ("button", "Stop this", url)],
-                 "You got this email because it protects your LARIS account.")
+def two_step_reset_mail(url: str, ready: str, hours: int, days: int, lang: str | None = None) -> tuple[str, str, str]:
+    lang, say = words("two_step", lang, ready=ready, hours=hours, days=days)
+    return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("a")), ("p", say("b")), ("note", say("n")), ("button", say("go"), url)], say("f"), lang=lang)
 
 
 def ticket_team_mail(no: int, app: str, what: str, url: str) -> tuple[str, str, str]:

@@ -111,7 +111,7 @@ class Request_(BaseModel, extra="forbid"):
 @r.post("/license/request", status_code=202)  # allowed while unlicensed (lic.ALLOWED)
 def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    u = ctx.conn.execute("select lower(email) e, name from users where id=%s", (ctx.user_id,)).fetchone()
+    u = ctx.conn.execute("select lower(email) e, name, language from users where id=%s", (ctx.user_id,)).fetchone()
     if not u["e"]:
         raise ApiError(422, "email_needed", "Your account needs an email address so we can reply.")
     throttle(f"licreq:{ctx.tenant_id}", 3, 86400, "You can send 3 licence requests a day. We have your earlier ones.")
@@ -126,9 +126,7 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
     text = f"Organisation: {org}\nAccount: {u['name']} <{u['e']}>\nPlan: {body.plan}, seats: {body.seats}\nNote: {body.note or '-'}\nRequest id: {rid}"
     if issuer := os.environ.get("LICENSE_ISSUER_EMAIL", "").strip():
         bg.add_task(svc(request).mail, issuer, f"LARIS licence request: {org}", text, category="license-request")
-    bg.add_task(svc(request).mail, u["e"], "We received your LARIS licence request",
-                f"Hello {u['name']},\n\nWe received your request for the {body.plan} plan ({body.seats} seats). We will reply to this address.\n\nReference: {rid}",
-                category="license-request")  # mail() never raises and is a no-op when email is off
+    bg.add_task(svc(request).mail, u["e"], *mailer.licence_asked_mail(u["name"], body.plan, body.seats, rid, u["language"]), category="license-request")  # mail() never raises and is a no-op when email is off
     return reply(ctx, {"ok": True, "id": rid}, 202)
 
 

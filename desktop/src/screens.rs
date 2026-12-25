@@ -1090,6 +1090,16 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "features",
+        group: 5,
+        title: ("Which parts you use", "Bahagian yang anda guna"),
+        perm: "owner",
+        get: "/api/settings/features",
+        rows: ".",
+        row: &[put(SAVE_CHANGES, "/api/settings/features", "off:const~[{off}]")],
+        ..SCREEN
+    },
+    Screen {
         id: "imports",
         group: 4,
         title: ("Customer imports", "Import pelanggan lalu"),

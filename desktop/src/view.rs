@@ -210,7 +210,7 @@ pub fn build(
     let mut parts: Vec<(String, Option<String>, Vec<u8>)> = Vec::new();
     for (i, f) in fields.iter().enumerate() {
         let value = if f.kind == "const" {
-            substitute(f.default, row, parent, str::to_string).unwrap_or_default()
+            substitute(f.default, row, parent, str::to_string).unwrap_or_else(|| if f.default.starts_with('[') { "[]".into() } else { String::new() })
         } else {
             values[i].trim().to_string()
         };
@@ -230,7 +230,9 @@ pub fn build(
             continue;
         }
         if empty {
-            if a.method == "PUT" && f.default.starts_with('{') {
+            if a.edit && matches!(f.kind, "list" | "multi") && !original[i].is_empty() {
+                json.insert(f.key.into(), Value::Array(Vec::new())); // everything unticked: null would mean "leave it as it is"
+            } else if a.method == "PUT" && f.default.starts_with('{') {
                 // it was there when the form opened and has been emptied on purpose
                 json.insert(f.key.into(), if f.kind.starts_with("rows(") { Value::Array(Vec::new()) } else { "".into() });
             } else if a.edit && !original[i].is_empty() {
@@ -269,6 +271,8 @@ pub fn build(
             }
             // "~#1" sends the number 1
             "const" if value.starts_with('#') => value[1..].parse::<i64>().map_or(Value::Null, Value::from),
+            // "~[{off}]" sends a list
+            "const" if value.starts_with('[') => Value::from(value.trim_matches(['[', ']']).split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>()),
             _ => Value::from(value.clone()),
         };
         if multipart {
@@ -1094,6 +1098,12 @@ mod tests {
             b,
             json!({"to": "sent", "on": true, "ids": ["a", "b"], "lines": [{"description": "Banner", "qty": "2"}, {"description": "Card"}], "q": "1"})
         );
+        let ticks = |new, old| body(action("PATCH", "permissions:multi=a|b", true), &[new], &[old], row.clone()).1;
+        assert_eq!(ticks("", "a, b"), json!({"permissions": []}), "nothing ticked is an empty list, not 'leave it'");
+        assert_eq!(ticks("a, b", "a, b"), json!({}));
+        let parts = |off| body(action("PUT", "off:const~[{off}] parity:const~#1", false), &["", ""], &["", ""], json!({"id": "1", "off": off})).1;
+        assert_eq!(parts(json!([])), json!({"off": [], "parity": 1}));
+        assert_eq!(parts(json!(["stock", "jobs"])), json!({"off": ["stock", "jobs"], "parity": 1}));
         let (path, _) = body(action("FILE", "format:const~pdf q", false), &["", "a b"], &["", ""], row.clone());
         assert_eq!(path, "/api/x/1?format=pdf&q=a%20b");
         let a = action("POST", "reason*", false);

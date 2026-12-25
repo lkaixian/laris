@@ -111,6 +111,45 @@ pub fn words(ui: &mut egui::Ui, s: &Screen, v: &Value) -> Option<Click> {
     hit
 }
 
+/// The parts of LARIS a business can switch off, as tick boxes that save at once. Same as web/src/Features.tsx.
+pub fn features(ui: &mut egui::Ui, s: &Screen, v: &Value) -> Option<Click> {
+    const NAMES: [(&str, L); 9] = [
+        ("enquiries", ("Enquiries inbox", "Peti pertanyaan")),
+        ("jobs", ("Jobs and delays", "Kerja dan kelewatan")),
+        ("bookings", ("Bookings and capacity", "Tempahan dan kapasiti")),
+        ("readiness", ("JS-SEZ readiness and ESG", "Kesediaan JS-SEZ dan ESG")),
+        ("finance", ("Money, revenue and reports", "Wang, hasil dan laporan")),
+        ("suppliers", ("Suppliers and buying", "Pembekal dan pembelian")),
+        ("stock", ("Stock", "Stok")),
+        ("print3d", ("3D print quotes", "Sebut harga cetakan 3D")),
+        ("assistant", ("Ask Laris assistant", "Pembantu Ask Laris")),
+    ];
+    let list = |k: &str| v[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
+    let (off, locked) = (list("off"), list("locked"));
+    let mut hit = None;
+    style::card(ui, |ui| {
+        ui.set_width(ui.available_width().min(760.0));
+        for k in list("all") {
+            let name = NAMES.iter().find(|n| n.0 == k).map_or_else(|| crate::i18n::label(k), |n| t(n.1).to_string());
+            let missing = locked.contains(&k);
+            let mut on = !off.contains(&k) && !missing;
+            ui.horizontal(|ui| {
+                if ui.add_enabled(!missing, egui::Checkbox::new(&mut on, egui::RichText::new(name).font(style::bold(15.0)))).changed() {
+                    let mut now: Vec<&str> = off.iter().copied().filter(|x| *x != k).collect();
+                    if !on {
+                        now.push(k);
+                    }
+                    hit = Some(Click::new(&s.row[0], json!({ "off": now })));
+                }
+                if missing {
+                    ui.weak(t(("not in your licence", "tiada dalam lesen anda")));
+                }
+            });
+        }
+    });
+    hit
+}
+
 /// The two-month SST periods with their last filing day. Same rules as web/src/SstWorksheet.tsx: figures to file on MySST by hand, nothing is sent.
 /// The screen's actions, in order: show the figures, save as CSV, save as PDF, the two cycles.
 pub fn sst(ui: &mut egui::Ui, s: &Screen, v: &Value) -> Option<Click> {

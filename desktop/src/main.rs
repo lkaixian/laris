@@ -946,6 +946,9 @@ impl Session {
                 FormResult::Done(reply) => {
                     let action = form.action;
                     self.form = None;
+                    if action.path == "/api/settings/features" {
+                        self.ask_me(&ctx); // the menu follows at once
+                    }
                     // a photo this app cannot draw (WebP) is saved instead
                     if action.method == "FILE" || (photo::is(&reply.bytes) && !photo::shows(&reply.bytes)) {
                         let said = save_file(action.path, reply);
@@ -1245,6 +1248,8 @@ impl Session {
                     pages::storage(ui, v);
                 } else if s.id == "mail-words" {
                     events.extend(pages::words(ui, s, v).map(Ev::Do));
+                } else if s.id == "features" {
+                    events.extend(pages::features(ui, s, v).map(Ev::Do));
                 } else if s.id == "sst-return" {
                     events.extend(pages::sst(ui, s, v).map(Ev::Do));
                 } else if s.id == "home" {
@@ -2830,7 +2835,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2905,6 +2910,10 @@ mod tests {
                             "words" => {
                                 s.go(&ctx, "mail-words");
                                 s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
+                            }
+                            "features" => {
+                                s.go(&ctx, "features");
+                                s.page.list = ready(json!({"all": ["enquiries", "jobs", "bookings", "readiness", "finance", "suppliers", "stock", "print3d", "assistant"], "off": ["readiness", "print3d"], "locked": ["assistant"]}));
                             }
                             "sst" | "sst-sheet" => {
                                 s.go(&ctx, "sst-return");

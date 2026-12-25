@@ -11,7 +11,7 @@ pub const SECTIONS: &[(i18n::L, &[&str])] = &[
     (("Sent by itself", "Dihantar secara automatik"), &["auto-followups", "briefing"]),
     (("People and sign-in", "Orang dan log masuk"), &["account", "team", "invites", "roles", "branches", "ip-allowlist"]),
     (("Records and privacy", "Rekod dan privasi"), &["storage", "imports", "activity", "ai-activity", "privacy", "breaches", "erasure"]),
-    (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
+    (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "features", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
 ];
 
 /// Always in the menu: what most people open every day.

@@ -1073,6 +1073,20 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "layout",
+        group: 5,
+        title: ("What your papers show", "Isi dokumen anda"),
+        perm: "owner",
+        // drawn by layout.rs, which asks for the paper that is chosen
+        get: "/api/settings",
+        rows: ".",
+        row: &[
+            post(("Match my paper (AI)", "Padankan dokumen saya (AI)"), "/api/settings/doc-layout/{kind}/match", "image*:file"),
+            file(("Save a sample PDF", "Simpan PDF contoh"), "/api/settings/doc-layout/{kind}/preview", ""),
+        ],
+        ..SCREEN
+    },
+    Screen {
         id: "sst-return",
         group: 2,
         title: ("SST filing", "Pemfailan SST"),

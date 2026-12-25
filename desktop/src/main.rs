@@ -14,6 +14,7 @@ mod review;
 mod setup;
 mod toast;
 mod keys;
+mod layout;
 mod lock;
 mod order;
 mod pages;
@@ -550,6 +551,7 @@ struct Session {
     chat: chat::Chat,
     /// The shop page being edited.
     shop: shop::Editor,
+    layout: layout::Editor,
     palette: Option<Palette>,
     saving_photo: Load<Value>,
     /// A fresh answer to who this is, and when it was last asked.
@@ -728,6 +730,7 @@ impl Session {
             show_group: false,
             chat: Default::default(),
             shop: Default::default(),
+            layout: Default::default(),
             palette: None,
         }
     }
@@ -866,6 +869,9 @@ impl Session {
     fn reload(&mut self, ctx: &egui::Context) {
         self.ask_me(ctx);
         self.page.reload(ctx, &self.client);
+        if self.page.screen.id == "layout" {
+            self.layout = Default::default();
+        }
         if let Some(d) = &self.doc {
             self.doc = Some(Doc::open(ctx, &self.client, &self.me, d.id.clone()));
         }
@@ -965,6 +971,9 @@ impl Session {
                     } else if let Some(form) = filled(&ctx, &self.client, &self.me, action.path, &reply.json()) {
                         toast::push(toast::Kind::Info, t(("Check what was read, then save it.", "Semak apa yang dibaca, kemudian simpan.")));
                         self.form = Some(form);
+                    } else if action.path.ends_with("/doc-layout/{kind}/match") {
+                        toast::push(toast::Kind::Info, t(("Filled in from your photo. Check it, then save.", "Diisi daripada foto anda. Semak, kemudian simpan.")));
+                        self.layout.take(reply.json());
                     } else if let Some(r) = review::Review::of(action.path, reply.json()) {
                         self.review = Some(r);
                     } else if let Some((kind, words)) = tax_number(&reply.json()) {
@@ -1248,6 +1257,8 @@ impl Session {
                     pages::storage(ui, v);
                 } else if s.id == "mail-words" {
                     events.extend(pages::words(ui, s, v).map(Ev::Do));
+                } else if s.id == "layout" {
+                    events.extend(self.layout.show(ui, &self.client, s).map(Ev::Do));
                 } else if s.id == "features" {
                     events.extend(pages::features(ui, s, v).map(Ev::Do));
                 } else if s.id == "sst-return" {
@@ -2835,7 +2846,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2910,6 +2921,11 @@ mod tests {
                             "words" => {
                                 s.go(&ctx, "mail-words");
                                 s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
+                            }
+                            "layout" => {
+                                s.go(&ctx, "layout");
+                                s.page.list = ready(json!({}));
+                                s.layout.demo();
                             }
                             "features" => {
                                 s.go(&ctx, "features");

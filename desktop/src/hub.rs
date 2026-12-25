@@ -5,7 +5,7 @@ const CARD: egui::Vec2 = egui::vec2(300.0, 88.0);
 
 /// (heading, screens) in the order shown. A test keeps every settings screen listed exactly once, here or in the menu.
 pub const SECTIONS: &[(i18n::L, &[&str])] = &[
-    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "quote-rules", "mail-words", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits"]),
+    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "layout", "quote-rules", "mail-words", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits"]),
     (("Getting paid and tax", "Terima bayaran dan cukai"), &["duitnow", "billplz", "reminders", "einvoice-settings", "einvoices"]),
     (("How customers reach you", "Cara pelanggan menghubungi anda"), &["channels", "telegram", "bot"]),
     (("Sent by itself", "Dihantar secara automatik"), &["auto-followups", "briefing"]),

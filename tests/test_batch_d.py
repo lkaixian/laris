@@ -121,7 +121,7 @@ def test_a_large_quote_needs_each_sign_off_and_a_delegate_can_give_one(env):
     r = e.c.post(f"/api/documents/{doc}/transition", json={"to": "approved"}, headers=e.O)
     assert r.status_code == 403 and "sign-off" in r.text, r.text
     assert e.c.post(f"/api/documents/{doc}/signoff", headers=e.S).status_code == 409  # staff sits at level 2 only
-    today = str(datetime.now(pipeline.MY).date())  # the app counts days in Malaysia time
+    today = str(pipeline.today_my())  # the app counts days in Malaysia time
     assert e.c.post("/api/approval-delegations", json={"to_user": e.staff, "starts_on": today, "ends_on": today}, headers=e.O).status_code == 201
     assert [p["level"] for p in e.c.get("/api/approvals/setup", headers=e.S).json()["pending"]] == [1]
     assert e.c.post(f"/api/documents/{doc}/signoff", headers=e.S).status_code == 201

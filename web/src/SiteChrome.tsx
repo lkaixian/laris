@@ -1,6 +1,7 @@
 import { getAccount, getToken, logout } from './api'
 import { Brand } from './ui'
 import './landing.css'
+import { OWN } from './own'
 import { Icon } from './icons'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -34,13 +35,15 @@ function Account() {
       </summary>
       <div className="card absolute right-0 top-full z-50 mt-1 w-56 p-2 shadow-2">
         <a className="sidelink" href="#/home"><Icon name="home" />{t(C.open)}</a>
-        <a className="sidelink" href="#/pricing"><Icon name="revenue" />{t(C.pricing)}</a>
+        {!OWN && <a className="sidelink" href="#/pricing"><Icon name="revenue" />{t(C.pricing)}</a>}
         <button type="button" className="sidelink w-full text-left" onClick={() => { void logout() }}><Icon name="logout" />{t(C.signOut)}</button>
       </div>
     </details>
   )
 }
 
+const SOLD = ['#/welcome', '#/pricing', '#/enterprise', '#/developers', '/terms', '/data-deletion']  // not on a business's own server; the same list is in src/sitepage.py
+const kept = (href: string) => !(OWN && SOLD.includes(href))
 export const SITE_NAV: NavItem[] = [
   { id: 'home', label: { en: 'Home', ms: 'Utama', zh: '首页', ta: 'முகப்பு' }, href: '#/welcome' },
   { id: 'pricing', label: C.pricing, href: '#/pricing' },
@@ -50,35 +53,39 @@ export const SITE_NAV: NavItem[] = [
   { id: 'developers', label: { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }, href: '#/developers' },
   { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
   { id: 'privacy', label: { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }, href: '/privacy' },
-]
+].filter(x => kept(x.href))
 
-// Floating glass bar on the ocean. The server pages (/status, /privacy, ...) copy this layout in src/sitepage.py: change both together.
-// `active` is the nav id to highlight (aria-current). `onNav` lets the homepage scroll to a section instead of following the link.
-export function SiteHeader({ items, active, onNav }: { dark?: boolean; setDark?: (d: boolean) => void; items: NavItem[]; active?: string; onNav?: (id: string) => void }) {
+export function LangSelect() {
   const [lang] = useLang()
-  const link = (x: NavItem, cls: string, icon?: boolean) => (
-    <a key={x.id} href={x.href} aria-current={active === x.id ? 'page' : undefined} className={cls}
-      onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); if (onNav && x.href.startsWith('#') && !x.href.startsWith('#/')) { e.preventDefault(); onNav(x.id) } }}>
-      <span>{t(x.label)}</span>{icon && <Icon name="right" className="size-4 opacity-50" />}</a>
-  )
-  const langSel = (
+  return (
     <label className="sc-lang"><span className="sr-only">{t(C.langL)}</span>
       <select value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
         {LANGS.map(([l, n]) => <option key={l} value={l} lang={l}>{n}</option>)}
       </select>
     </label>
   )
+}
+
+// Floating glass bar on the ocean. The server pages (/status, /privacy, ...) copy this layout in src/sitepage.py: change both together.
+// `active` is the nav id to highlight (aria-current). `onNav` lets the homepage scroll to a section instead of following the link.
+export function SiteHeader({ items, active, onNav }: { dark?: boolean; setDark?: (d: boolean) => void; items: NavItem[]; active?: string; onNav?: (id: string) => void }) {
+  useLang()
+  const link = (x: NavItem, cls: string, icon?: boolean) => (
+    <a key={x.id} href={x.href} aria-current={active === x.id ? 'page' : undefined} className={cls}
+      onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); if (onNav && x.href.startsWith('#') && !x.href.startsWith('#/')) { e.preventDefault(); onNav(x.id) } }}>
+      <span>{t(x.label)}</span>{icon && <Icon name="right" className="size-4 opacity-50" />}</a>
+  )
   return (
     <header className="sc-head">
       <div className="sc-bar">
         <a href="#/welcome" aria-label="LARIS" className="sc-logo"><Brand dark={false} /></a>
         <nav aria-label={t(C.sections)} className="sc-nav">{items.map(x => link(x, 'sc-link'))}</nav>
-        <div className="sc-right">{langSel}<Account /></div>
+        <div className="sc-right"><LangSelect /><Account /></div>
         <details className="sc-menu">
           <summary aria-label={t(C.menu)}><Icon name="menu" className="sc-open size-5" /><Icon name="close" className="sc-shut size-5" /><span>{t(C.menu)}</span></summary>
           <div className="sc-sheet">
             <nav aria-label={t(C.sections)}>{items.map(x => link(x, 'sc-row', true))}</nav>
-            <div className="sc-sheet-foot">{langSel}<Account /></div>
+            <div className="sc-sheet-foot"><LangSelect /><Account /></div>
           </div>
         </details>
       </div>
@@ -86,7 +93,7 @@ export function SiteHeader({ items, active, onNav }: { dark?: boolean; setDark?:
   )
 }
 
-const FOOT: [string, Text][] = [
+const FOOT = ([
   ['#/pricing', C.pricing],
   ['#/enterprise', { en: 'Enterprise', ms: 'Enterprise' }],
   ['/status', C.status],
@@ -97,7 +104,7 @@ const FOOT: [string, Text][] = [
   ['/privacy', { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }],
   ['/terms', { en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' }],
   ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }],
-]
+] as [string, Text][]).filter(([h]) => kept(h))
 
 export function SiteFooter(_: { dark?: boolean }) {
   useLang()

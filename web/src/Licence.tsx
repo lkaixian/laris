@@ -10,6 +10,7 @@ import { useToast } from './Toast'
 import { ContactUs } from './ContactUs'
 import { t, useLang, locale } from './i18n'
 import { planName } from './PlanBadge'
+import { OWN } from './own'
 import type { Text } from './i18n'
 
 /*
@@ -156,7 +157,7 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   const pays = !!bill.data?.available, unpaid = pays && lic.status === 'expired'
   useEffect(() => { if (operator && !lic.offer) location.replace('#/issuer') }, [operator, lic.offer])  // unless a licence is waiting here for them too
   // A new owner with no key yet answers the plan finder first (once: the answer is remembered).
-  useEffect(() => { if (owner && lic.status === 'missing' && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
+  useEffect(() => { if (owner && lic.status === 'missing' && !OWN && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
   useEffect(() => { document.title = `${t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })} · ${org}`; focusTop() }, [org])
   return (
     <Frame org={org} dark={dark} setDark={setDark} wide={owner}>
@@ -174,8 +175,8 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
       <div className={owner ? 'grid gap-4 lg:mt-4' : ''}>
       {owner && lic.status !== 'check_required' && !unpaid && <section aria-labelledby="gate-no" className="card">
         <h2 id="gate-no" className="font-semibold">{t({ en: 'No licence yet?', ms: 'Belum ada lesen?', zh: '还没有许可证？', ta: 'இன்னும் உரிமம் இல்லையா?' })}</h2>
-        <p className="mt-1 text-sm text-muted">{t({ en: 'Answer four questions to see which plan fits. The Free plan costs nothing.', ms: 'Jawab empat soalan untuk melihat pelan yang sesuai. Pelan Percuma tidak dikenakan bayaran.', zh: '回答四个问题，看看哪个套餐适合您。免费套餐无需付费。', ta: 'எந்தத் திட்டம் பொருந்தும் என்று பார்க்க நான்கு கேள்விகளுக்குப் பதிலளிக்கவும். இலவசத் திட்டத்திற்குக் கட்டணம் இல்லை.' })}</p>
-        <div className="mt-3 flex flex-wrap gap-2"><a className="btn min-h-11" href="#/start">{t({ en: 'Find your plan', ms: 'Cari pelan anda', zh: '找到适合您的套餐', ta: 'உங்கள் திட்டத்தைக் கண்டறியுங்கள்' })}</a>
+        <p className="mt-1 text-sm text-muted">{t(OWN ? { en: 'LARIS on your own server needs a licence key from the LARIS team.', ms: 'LARIS di pelayan anda sendiri memerlukan kunci lesen daripada pasukan LARIS.', zh: '在自己的服务器上使用 LARIS，需要 LARIS 团队提供的许可证密钥。', ta: 'உங்கள் சொந்த சேவையகத்தில் LARIS க்கு LARIS குழுவின் உரிம விசை தேவை.' } : { en: 'Answer four questions to see which plan fits. The Free plan costs nothing.', ms: 'Jawab empat soalan untuk melihat pelan yang sesuai. Pelan Percuma tidak dikenakan bayaran.', zh: '回答四个问题，看看哪个套餐适合您。免费套餐无需付费。', ta: 'எந்தத் திட்டம் பொருந்தும் என்று பார்க்க நான்கு கேள்விகளுக்குப் பதிலளிக்கவும். இலவசத் திட்டத்திற்குக் கட்டணம் இல்லை.' })}</p>
+        <div className="mt-3 flex flex-wrap gap-2">{!OWN && <a className="btn min-h-11" href="#/start">{t({ en: 'Find your plan', ms: 'Cari pelan anda', zh: '找到适合您的套餐', ta: 'உங்கள் திட்டத்தைக் கண்டறியுங்கள்' })}</a>}
           {!pays && <a className="btn min-h-11" href="#/purchase">{t({ en: 'Request a licence', ms: 'Mohon lesen', zh: '申请许可证', ta: 'உரிமம் கோருங்கள்' })}</a>}</div>
       </section>}
       <section className={owner ? 'card' : 'card mt-6'}>

@@ -75,3 +75,25 @@
 .auth-form > .auth-back:not(.card):not(details):not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 20px; border-radius: 999px; background: #0a4aa0; color: #fff; font-weight: 600; text-decoration: none; box-shadow: 0 10px 22px -12px rgb(0 12 24 / .8); transition: background .15s, transform .15s; }
 .auth-form > .auth-back:not(.card):not(details):not([hidden]):hover { background: #083b82; transform: translateX(-2px); }
 .auth-form > .auth-back:not(.card):not(details):not([hidden]):focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #0a4aa0; }
+
+/* A business's own server (web/src/own.ts): one calm panel, its name and links on the left, the form on the right */
+.own-shell { width: 100%; max-width: 58rem; display: grid; overflow: hidden; border-radius: 24px; background: #fff; box-shadow: 0 30px 60px -34px rgb(0 20 60 / .8); grid-template: "who" "form" "links" / minmax(0, 1fr); }
+.own-who { grid-area: who; padding: 28px 24px 8px; color: var(--ink); }
+.own-logo { max-width: 180px; max-height: 88px; object-fit: contain; object-position: left; margin-bottom: 18px; }
+.own-name { font-size: clamp(1.5rem, 3.4vw, 2.1rem); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.own-by { margin-top: 8px; color: var(--muted); }
+:root[data-theme] .own-shell .own-form > .card { padding: 20px 24px 28px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.own-shell .own-form > .card::before, .own-shell .own-form > .card::after { display: none; }
+.own-shell .own-form > :not(.card):not(details):not([hidden]) { box-shadow: none; }
+.own-links { grid-area: links; display: grid; align-content: end; gap: 2px; padding: 12px 12px 20px; }
+.own-links a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 10px; color: var(--ink-2); font-weight: 500; }
+.own-links a:hover { background: var(--soft); }
+.own-links a:focus-visible, .own-links select:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.own-links select { margin: 10px 12px 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+@media (min-width: 800px) {
+  .own-shell { min-height: 32rem; grid-template: "who form" auto "links form" 1fr / minmax(0, 5fr) minmax(0, 6fr); background: linear-gradient(90deg, #eef4fa 0 45.4545%, #fff 0); }
+  .own-who { padding: 40px 32px 0; }
+  .own-links { padding: 24px 20px 28px; }
+  .own-links select { justify-self: start; }
+  :root[data-theme] .own-shell .own-form > .card { padding: 40px 36px; }
+}

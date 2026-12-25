@@ -8,7 +8,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, tgbots, totp, two_step_reset
+from .. import auth, db, duitnow, mailer, own, tgbots, totp, two_step_reset
 from .. import license as lic
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
@@ -40,7 +40,8 @@ def _bearer_hash(request: Request) -> str:
 @r.get("/auth/config")
 def config():
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
-        return {"login_required": not auth.header_mode_allowed(c)}
+        need = {"login_required": not auth.header_mode_allowed(c)}
+    return need | {"business": own.business()} if own.own() else need
 
 
 class Login(BaseModel, extra="forbid"):

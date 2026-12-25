@@ -11,6 +11,7 @@ import urllib.request
 from html import escape
 from pathlib import Path
 
+from .own import own as own_server
 from .sitepage import shell
 
 log = logging.getLogger("laris")
@@ -243,7 +244,7 @@ def _builds(version: str, by: dict) -> str:
     own = line("<b>LARIS Enterprise</b><br>All of LARIS on a computer you own. Needs a licence key from us.", "/download/enterprise", "Open", "Open the page of LARIS Enterprise")
     group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
-    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{group("Your own server", own)}{sums}</section>'
+    return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{"" if own_server() else group("Your own server", own)}{sums}</section>'
 
 
 def render(rels: list | None = None, os_: str = "other", note: str = "", bad: str = "", email: str = "") -> str:
@@ -260,7 +261,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
     body = f"""<h1>Download LARIS</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
-<section class="panel hero">{f"<h2>LARIS for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS for Android</a>, <a href="/download/enterprise">LARIS Enterprise</a></p></section>
+<section class="panel hero">{f"<h2>LARIS for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
 {_builds(m["version"], by) if m else ""}

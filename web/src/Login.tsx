@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { login, loginGoogle, takeNotice, takePrefill, checkApproval, ApiError } from './api'
+import { login, loginGoogle, hostBusiness, takeNotice, takePrefill, checkApproval, ApiError } from './api'
 import { googleConfig, googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import { canPasskey, loginPasskey, passkeyClosed } from './passkey'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
+import { LangSelect } from './SiteChrome'
+import { OWN } from './own'
 import { Icon } from './icons'
 import './auth.css'
 import { useBuddy } from './Buddy'
@@ -61,11 +63,40 @@ const PERKS: Text[] = [{ en: 'Run the ten readiness checks on your own records',
     { en: 'Quote from Telegram or WhatsApp, priced by your rules', ms: 'Sebut harga dari Telegram atau WhatsApp, harga ikut peraturan anda', zh: '在 Telegram 或 WhatsApp 报价，按您的规则定价', ta: 'டெலிகிராம் அல்லது வாட்ஸ்அப்பில் மேற்கோள்' },
     { en: 'Nothing goes to a customer until you approve it', ms: 'Tiada apa dihantar kepada pelanggan tanpa kelulusan anda', zh: '您批准前不会发给客户任何内容', ta: 'நீங்கள் ஒப்புக்கொள்ளும் வரை எதுவும் செல்லாது' }]
 
+// The first page of a business's own server: its name and logo, the way in, and the few places a person may need before that. Nothing about LARIS plans.
+const OWN_LINKS: [string, Text][] = [
+  ['/download', { en: 'Get the apps', ms: 'Dapatkan aplikasi', zh: '获取应用', ta: 'செயலிகளைப் பெறுங்கள்' }],
+  ['#/support', { en: 'Help', ms: 'Bantuan', zh: '帮助', ta: 'உதவி' }],
+  ['/status', { en: 'Is the server working?', ms: 'Adakah pelayan berfungsi?', zh: '服务器正常吗？', ta: 'சேவையகம் இயங்குகிறதா?' }],
+  ['#/report', { en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' }],
+  ['/privacy', { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }],
+]
+function OwnPage({ dark, children }: { dark: boolean; children: ReactNode }) {
+  const b = hostBusiness()
+  return (
+    <main id="content" tabIndex={-1} className="auth-page">
+      <div className="own-shell">
+        <header className="own-who">
+          {b?.logo_url && <img src={b.logo_url} alt="" className="own-logo" />}
+          {b ? <p className="own-name">{b.name}</p> : <Brand dark={dark} />}
+          {b && <p className="own-by">{t({ en: 'Runs on LARIS, on its own server', ms: 'Menggunakan LARIS, di pelayan sendiri', zh: '使用 LARIS，运行在自己的服务器上', ta: 'LARIS இல், சொந்த சேவையகத்தில் இயங்குகிறது' })}</p>}
+        </header>
+        <div className="auth-form own-form grid content-center gap-4">{children}</div>
+        <nav className="own-links" aria-label={t({ en: 'Other pages', ms: 'Halaman lain', zh: '其他页面', ta: 'பிற பக்கங்கள்' })}>
+          {OWN_LINKS.map(([to, l]) => <a key={to} href={to}>{t(l)}</a>)}
+          <LangSelect />
+        </nav>
+      </div>
+    </main>
+  )
+}
+
 // Full-bleed centred page for sign-in, register, verify and reset: logo, theme toggle, then the card(s). No sidebar.
 // The logo always links to sign-in; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
 export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }: { mode?: 'login' | 'register'; busy?: boolean; oops?: boolean; dark: boolean; setDark?: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
   useLang()
   const { robot, watch } = useBuddy(busy, oops)
+  if (OWN) return <OwnPage dark={dark}>{children}</OwnPage>
   const rise = (i: number) => ({ '--i': i } as CSSProperties)
   return (
     <main id="content" tabIndex={-1} className={`auth-page auth-${mode}`}>
@@ -113,7 +144,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   useEffect(() => { void googleConfig().then(c => setGOn(c.enabled)) }, [])
   const first = useRef<HTMLInputElement>(null)
   const pw = useRef<HTMLInputElement>(null)
-  useEffect(() => { document.title = `${t(S.title)} · LARIS`; (username ? pw : first).current?.focus() }, [lang])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { document.title = `${t(S.title)} · ${hostBusiness()?.name ?? 'LARIS'}`; (username ? pw : first).current?.focus() }, [lang])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (choices) document.getElementById('biz-' + biz)?.focus() }, [choices])  // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async (businessId?: string, newCode = false, fresh?: string) => {
@@ -212,7 +243,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
       <form className="card grid gap-4" onSubmit={e => { e.preventDefault(); submit() }} aria-labelledby="signin" noValidate>
         <div>
           <h1 id="signin" tabIndex={-1} className="text-2xl font-semibold">{t(S.heading)}</h1>
-          <p className="mt-1 text-sm text-muted">{t(S.tag)}</p>
+          {!OWN && <p className="mt-1 text-sm text-muted">{t(S.tag)}</p>}
         </div>
         {notice && !err && <p role="status" className="rounded-ui border border-soft bg-tint p-2 text-sm">{notice}</p>}
         <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.user)}
@@ -236,16 +267,16 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>
-        <div className="grid gap-2">
+        {(!OWN || canPasskey || gOn) && <div className="grid gap-2">
           <p className="flex items-center gap-3 text-sm text-muted" aria-hidden="true"><span className="h-px flex-1 bg-soft" />{t(S.or)}<span className="h-px flex-1 bg-soft" /></p>
           {canPasskey && <button type="button" className="btn" aria-disabled={busy || cooling || undefined} onClick={() => void passkey()}>{t(S.passkey)}</button>}
-          <button type="button" className="btn" disabled={!gOn || busy || cooling} aria-describedby="google-note" onClick={() => void google()}>{t(S.google)}</button>
-          <p id="google-note" className="text-xs text-muted">{t(gOn === false ? GOOGLE_OFF : S.googleNote)}</p>
-        </div>
+          {(!OWN || gOn) && <><button type="button" className="btn" disabled={!gOn || busy || cooling} aria-describedby="google-note" onClick={() => void google()}>{t(S.google)}</button>
+          <p id="google-note" className="text-xs text-muted">{t(gOn === false ? GOOGLE_OFF : S.googleNote)}</p></>}
+        </div>}
         <p className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
           <a className="link inline-flex min-h-11 items-center" href="#/forgot">{t(S.forgot)}</a>
           <a className="link inline-flex min-h-11 items-center" href="#/support/sign-in">{t(S.help)}</a>
-          <a className="link inline-flex min-h-11 items-center" href="#/register">{t(S.create)}</a>
+          {!OWN && <a className="link inline-flex min-h-11 items-center" href="#/register">{t(S.create)}</a>}
         </p>
       </form>
     </AuthPage>

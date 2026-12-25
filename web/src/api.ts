@@ -199,9 +199,14 @@ export const signedOut = (ended = false) => { if (ended) notice = 'Your session 
 // A 401 with no token at all (for example /me after the auth config failed) goes to sign-in too, without the 'session ended' notice.
 const expired = (res: Response, sent: string | null) => { if (res.status === 401 && getToken() === sent) signedOut(!!sent) }
 
+// The one business of an own server, for its sign-in page (src/own.py); null anywhere else.
+let host: { name: string; logo_url: string | null } | null = null
+export const hostBusiness = () => host
 export async function authConfig(): Promise<{ login_required: boolean }> {
   if (MOCK) return { login_required: false }
-  return publicApi('GET', '/auth/config')
+  const c = await publicApi<{ login_required: boolean; business?: typeof host }>('GET', '/auth/config')
+  host = c.business ?? null
+  return c
 }
 
 export interface Business { id: string; name: string }

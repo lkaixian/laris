@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, download_notify, mailer, pipeline, scheduler, statuspage, privacypage, downloadpage, two_step_reset
+from . import auth, db, download_notify, mailer, own, pipeline, scheduler, statuspage, privacypage, sitepage, downloadpage, two_step_reset
 from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
@@ -473,16 +473,22 @@ def download_file(name: str):
 
 @app.get("/privacy", response_class=HTMLResponse)
 def public_privacy(request: Request, lang: str = "en"):
+    if own.own():
+        return HTMLResponse(sitepage.shell("Privacy", own.privacy(lang), path="/privacy"), headers={"Cache-Control": "no-cache"})
     return HTMLResponse(privacypage.privacy(request.url.hostname or "", lang), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/terms", response_class=HTMLResponse)
 def public_terms(request: Request, lang: str = "en"):
+    if own.own():  # our terms and our deletion steps are for our own service
+        return RedirectResponse("/privacy")
     return HTMLResponse(privacypage.terms(request.url.hostname or "", lang), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/data-deletion", response_class=HTMLResponse)
 def public_data_deletion(lang: str = "en"):
+    if own.own():
+        return RedirectResponse("/privacy")
     return HTMLResponse(privacypage.deletion(lang), headers={"Cache-Control": "no-cache"})
 
 
@@ -505,6 +511,8 @@ class SPA(StaticFiles):
             if e.status_code != 404 or p.startswith(("api/", "webhooks/", "assets/", "docs", "redoc", "openapi.json")):
                 raise
             p, resp = "index.html", await super().get_response("index.html", scope)
+        if own.own() and p in (".", "index.html") and resp.status_code == 200:
+            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", "<html data-own ", 1))  # web/src/own.ts
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif p.startswith(("brand/", "shots/")):

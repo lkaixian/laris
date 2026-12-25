@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import doc_mail, fx, features, license as lic
-from .. import pipeline, quote_doc, quote_pdf
+from .. import pipeline, quote_doc, quote_pdf, quote_send
 from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
@@ -184,10 +184,9 @@ def document_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
 
 
 def _own_phone(ctx: Ctx, doc_id) -> str | None:
-    """The customer's phone number, for a message the shop sends from its own WhatsApp. A bare Telegram chat id is not one."""
-    p = ctx.conn.execute("select p.contact, e.channel from documents d join parties p on p.id=d.party_id left join enquiries e on e.id=d.enquiry_id where d.id=%s", (doc_id,)).fetchone()
-    to = p and p["channel"] != "telegram" and pipeline.recipient(p, "whatsapp")
-    return to if to and len(re.sub(r"\D", "", to)) >= 8 else None
+    """The customer's phone number, for a message the shop sends from its own WhatsApp."""
+    p = ctx.conn.execute("select p.phone, p.contact, e.channel from documents d join parties p on p.id=d.party_id left join enquiries e on e.id=d.enquiry_id where d.id=%s", (doc_id,)).fetchone()
+    return p and quote_send.phone_of(p)
 
 
 @r.post("/documents/{doc_id}/whatsapp")

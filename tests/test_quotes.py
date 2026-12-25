@@ -510,3 +510,5 @@ def test_a_quote_goes_out_from_the_shops_own_whatsapp(env, monkeypatch):
     e.sql(f"update parties set contact='tg:5550242' where id={party}", (q,))
     assert e.c.get(f"/api/documents/{q}/preview", headers=e.O).json()["own_whatsapp"] is False
     assert e.c.post(f"/api/documents/{q}/whatsapp", headers=e.O).status_code == 422
+    e.sql(f"update parties set phone='+60 19-876 5432' where id={party}", (q,))  # on Telegram, and they gave their number too
+    assert e.c.post(f"/api/documents/{q}/whatsapp", headers=e.O).json()["phone"] == "+60 19-876 5432"

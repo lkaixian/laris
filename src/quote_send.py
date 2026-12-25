@@ -61,6 +61,13 @@ def recipient(p: dict, channel: str) -> str | None:
     return c if c and not re.match(r"(?i)(tg|telegram):", c) else None  # a tg: contact is never read as a phone number
 
 
+def phone_of(p: dict) -> str | None:
+    """The customer's phone number, for a message sent from the shop's own WhatsApp: the number they gave, else the contact when it is one.
+    p needs phone, contact and channel (of the enquiry): a bare Telegram chat id is not a phone number."""
+    to = (p["phone"] or "").strip() or (recipient(p, "whatsapp") if p["channel"] != "telegram" else None)
+    return to if to and len(re.sub(r"\D", "", to)) >= 8 else None
+
+
 def new_link(conn, doc_id, actor, revoke: bool = False) -> tuple[str | None, object]:
     """A fresh customer accept link (db/accept.sql) for an out quote: (url, expires_at), or (None, None) when APP_PUBLIC_URL is unset.
     Expires at the end of valid_until (Kuala Lumpur), else in 30 days. Only the token's SHA-256 is stored. revoke=True kills the quote's

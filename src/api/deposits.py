@@ -44,15 +44,14 @@ def system_ctx(conn, tenant_id, name="LARIS") -> Ctx:
 # ---------------------------------------------------------------- the papers, to the customer
 def _target(conn, job_id) -> dict:
     """The order's customer and where they can be reached: {quote_id, pn, name, telegram, email, phone}; each of the last three may be None."""
-    row = conn.execute("""select j.quote_id, p.name, p.contact, p.email, e.channel, t.wa_phone_number_id pn
+    row = conn.execute("""select j.quote_id, p.name, p.contact, p.phone, p.email, e.channel, t.wa_phone_number_id pn
                           from jobs j left join documents q on q.id = j.quote_id left join parties p on p.id = coalesce(q.party_id, j.party_id)
                           left join enquiries e on e.id = q.enquiry_id join tenants t on t.id = j.tenant_id where j.id = %s""", (job_id,)).fetchone()
     contact = (row["contact"] or "").strip()
     # a Telegram enquiry keeps the bare chat id; others need tg:<id>
     tg = contact and row["channel"] == "telegram" and contact or quote_send.recipient(row, "telegram")
-    phone = None if tg else quote_send.recipient(row, "whatsapp")
     return {"quote_id": row["quote_id"], "pn": row["pn"], "name": row["name"], "telegram": tg or None, "email": quote_send.recipient(row, "email"),
-            "phone": phone if phone and len(re.sub(r"\D", "", phone)) >= 8 else None}
+            "phone": quote_send.phone_of(row)}
 
 
 def reach(conn, job_id) -> dict:

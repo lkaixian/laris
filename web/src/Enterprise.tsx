@@ -146,7 +146,10 @@ export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: bool
   const [ed, setEd] = useState(0)
   const [people, setPeople] = useState('')
   const [c, setC] = useState<Record<Id, string>>({ lic: 'online', ai: 'cloud', copy: 'own', svc: 'on' })
-  useEffect(() => { document.title = 'LARIS Enterprise' }, [])
+  useEffect(() => {
+    document.title = 'LARIS Enterprise'
+    if (location.hash.startsWith('#/enterprise/ask')) requestAnimationFrame(() => { document.getElementById('ask')?.scrollIntoView(); document.getElementById('ask')?.focus() })  // from the setup window: straight to the request
+  }, [])
   // AI through the LARIS cloud signs in with the online key (enterprise/laris.sh ai), so an offline key moves it to the customer's own ILMU key.
   const choose = (id: Id, v: string) => setC(o => ({ ...o, [id]: v, ...(id === 'lic' && v === 'offline' && o.ai === 'cloud' ? { ai: 'own' } : {}) }))
   const now = CHOICES.map(q => ({ q, o: q.opts.find(o => o.v === c[q.id])! }))

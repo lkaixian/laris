@@ -112,7 +112,7 @@ cmd_install() {
 
   [ -n "$pubkey" ] || { [ -f "$ROOT/enterprise/license_public.key" ] && pubkey="$(tr -d ' \r\n' < "$ROOT/enterprise/license_public.key")"; } || true
   [ -n "$pubkey" ] || pubkey="$(ask "Licence public key (the text we sent with your licence)" "")"
-  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>."
+  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
   [[ "$pubkey" =~ ^[A-Za-z0-9+/=]{40,48}$ ]] || die "That does not look like a licence public key (it is 44 letters and digits ending in =)."
 
   if [ "$tls" = 1 ] && [ -z "$domain" ]; then

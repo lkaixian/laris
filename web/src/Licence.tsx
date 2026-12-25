@@ -4,9 +4,10 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from 'r
 import type { ReactNode } from 'react'
 import { api, getAccount, logout, ApiError } from './api'
 import type { License } from './api'
-import { ActionError, Brand, EmptyState, PageHeader, Skeleton, ThemeToggle, focusTop, msg, useAction, useFetch } from './ui'
+import { ActionError, Brand, EmptyState, OrgCtx, PageHeader, Skeleton, ThemeToggle, focusTop, msg, useAction, useFetch } from './ui'
 import { Icon } from './icons'
 import { useToast } from './Toast'
+import { ContactUs } from './ContactUs'
 import { t, useLang, locale } from './i18n'
 import { planName } from './PlanBadge'
 import type { Text } from './i18n'
@@ -262,9 +263,11 @@ export function LicenceView({ owner }: { owner: boolean }) {
 interface Plan { key: string; name: string; seats: number; price: string }
 export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: string }) {
   useLang()
+  const org = useContext(OrgCtx)
   const s = useFetch<{ plans: Plan[] }>('/license/plans')
   const bill = useBilling(owner)
-  const pays = !!bill.data?.available
+  const desk = useFetch<{ here: boolean }>('/ticket-desk')  // here: false = a customer's own server, whose requests we would never see
+  const pays = !!bill.data?.available && desk.data?.here !== false
   const [ask, setAsk] = useState(false)  // the request form instead of paying
   const [plan, setPlan] = useState('')
   const [seats, setSeats] = useState('')
@@ -291,14 +294,20 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
   }
   return (
     <>
-      <PageHeader back={{ href: backHref, label: t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' }) }} title={pays ? t({ en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' }) : t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' })} description={pays ? t({ en: 'Pick a plan and pay for a month or a year. Your account opens as soon as the payment is confirmed.', ms: 'Pilih pelan dan bayar untuk sebulan atau setahun. Akaun anda dibuka sebaik sahaja bayaran disahkan.', zh: '选择套餐，按月或按年付款。付款确认后账户立即开通。', ta: 'திட்டத்தைத் தேர்ந்தெடுத்து ஒரு மாதம் அல்லது ஆண்டுக்குச் செலுத்துங்கள். கட்டணம் உறுதியானதும் உங்கள் கணக்கு திறக்கும்.' }) : t({ en: 'Pick a plan and tell us how many people will sign in. Prices are agreed with our team, there is no card payment here.', ms: 'Pilih pelan dan beritahu kami berapa orang yang akan log masuk. Harga dipersetujui dengan pasukan kami, tiada pembayaran kad di sini.', zh: '选择套餐并告诉我们有多少人会登录。价格与我们的团队商定，此处不支持刷卡付款。', ta: 'ஒரு திட்டத்தைத் தேர்ந்தெடுத்து எத்தனை பேர் உள்நுழைவார்கள் என்று சொல்லுங்கள். விலைகள் எங்கள் குழுவுடன் ஒப்புக்கொள்ளப்படும்; இங்கே அட்டைக் கட்டணம் இல்லை.' })} />
+      <PageHeader back={{ href: backHref, label: t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' }) }} title={pays ? t({ en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' }) : t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' })} description={desk.data?.here === false ? undefined : pays ? t({ en: 'Pick a plan and pay for a month or a year. Your account opens as soon as the payment is confirmed.', ms: 'Pilih pelan dan bayar untuk sebulan atau setahun. Akaun anda dibuka sebaik sahaja bayaran disahkan.', zh: '选择套餐，按月或按年付款。付款确认后账户立即开通。', ta: 'திட்டத்தைத் தேர்ந்தெடுத்து ஒரு மாதம் அல்லது ஆண்டுக்குச் செலுத்துங்கள். கட்டணம் உறுதியானதும் உங்கள் கணக்கு திறக்கும்.' }) : t({ en: 'Pick a plan and tell us how many people will sign in. Prices are agreed with our team, there is no card payment here.', ms: 'Pilih pelan dan beritahu kami berapa orang yang akan log masuk. Harga dipersetujui dengan pasukan kami, tiada pembayaran kad di sini.', zh: '选择套餐并告诉我们有多少人会登录。价格与我们的团队商定，此处不支持刷卡付款。', ta: 'ஒரு திட்டத்தைத் தேர்ந்தெடுத்து எத்தனை பேர் உள்நுழைவார்கள் என்று சொல்லுங்கள். விலைகள் எங்கள் குழுவுடன் ஒப்புக்கொள்ளப்படும்; இங்கே அட்டைக் கட்டணம் இல்லை.' })} />
       {!owner ? <p role="alert" className="card max-w-xl text-muted">{t({ en: 'Only the owner can request a licence. Ask the owner.', ms: 'Hanya pemilik boleh memohon lesen. Minta pemilik.', zh: '只有所有者可以申请许可证。请联系所有者。', ta: 'உரிமையாளர் மட்டுமே உரிமம் கோர முடியும். உரிமையாளரிடம் கேளுங்கள்.' })}</p> : sent ? (
         <div ref={done} tabIndex={-1} role="status" className="card max-w-xl border-l-4 border-l-accent">
           <h2 className="font-semibold">{t({ en: 'Request sent', ms: 'Permohonan dihantar', zh: '申请已发送', ta: 'கோரிக்கை அனுப்பப்பட்டது' })}</h2>
           <p className="mt-1">{t({ en: `We emailed you and our team. We will send your licence key to ${email}.`, ms: `Kami telah e-mel kepada anda dan pasukan kami. Kami akan menghantar kunci lesen anda ke ${email}.`, zh: `我们已向您和我们的团队发送了邮件。我们会把您的许可证密钥发送到 ${email}。`, ta: `நாங்கள் உங்களுக்கும் எங்கள் குழுவுக்கும் மின்னஞ்சல் அனுப்பினோம். உங்கள் உரிம விசையை ${email} க்கு அனுப்புவோம்.` })}</p>
           <p className="mt-3"><a className="link" href={backHref}>{t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' })}</a></p>
         </div>
-      ) : bill.loading && !bill.data ? <Skeleton rows={3} shape="cards" /> : pays && !ask ? <>
+      ) : desk.loading || (bill.loading && !bill.data) ? <Skeleton rows={3} shape="cards" /> : desk.data?.here === false ? (
+        <div className="card max-w-xl">
+          <h2 className="font-semibold">{t({ en: 'Ask the LARIS team', ms: 'Tanya pasukan LARIS', zh: '联系 LARIS 团队', ta: 'LARIS குழுவிடம் கேளுங்கள்' })}</h2>
+          <p className="mb-4 mt-1">{t({ en: `This is your own server, so a request does not reach us by itself. Write to us: we answer by email, agree the price with you and send a key for ${email}.`, ms: `Ini pelayan anda sendiri, jadi permohonan tidak sampai kepada kami dengan sendirinya. Tulis kepada kami: kami membalas melalui e-mel, mempersetujui harga dan menghantar kunci untuk ${email}.`, zh: `这是您自己的服务器，申请不会自动送达我们。请给我们写信：我们会通过邮件回复、商定价格，并发送适用于 ${email} 的密钥。`, ta: `இது உங்கள் சொந்த சேவையகம், எனவே கோரிக்கை தானாக எங்களை வந்தடையாது. எங்களுக்கு எழுதுங்கள்: மின்னஞ்சலில் பதிலளித்து, விலையை ஒப்புக்கொண்டு, ${email} க்கான விசையை அனுப்புவோம்.` })}</p>
+          <ContactUs subject="LARIS Enterprise licence" body={`Business: ${org}\nLicence email: ${getAccount()?.includes('@') ? getAccount() : ''}\nHow many people will use LARIS: \n`} />
+        </div>
+      ) : pays && !ask ? <>
         <PlanPicker d={bill.data!} first={picked} />
         <p className="mt-6 text-sm text-muted">{t({ en: 'Want the Free plan, or LARIS Enterprise on your own server?', ms: 'Mahu pelan Percuma, atau LARIS Enterprise di pelayan anda sendiri?', zh: '想要免费套餐，或在自己服务器上运行 LARIS Enterprise？', ta: 'இலவசத் திட்டமா, அல்லது உங்கள் சொந்தச் சேவையகத்தில் LARIS Enterprise வேண்டுமா?' })} <button type="button" className="link" onClick={() => setAsk(true)}>{t({ en: 'Send us a request', ms: 'Hantar permohonan', zh: '向我们提交申请', ta: 'கோரிக்கை அனுப்பு' })}</button></p>
       </> : (

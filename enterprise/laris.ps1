@@ -197,7 +197,7 @@ function Invoke-Install {
     if (-not $PublicKey -and (Test-Path $shipped)) { $PublicKey = [IO.File]::ReadAllText($shipped) }
     if (-not $PublicKey) { $PublicKey = Ask 'Licence public key (the text we sent with your licence)' }
     $PublicKey = $PublicKey -replace '\s', ''
-    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>.' }
+    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com' }
 
     if (-not $NoTls -and -not $Domain) { $Domain = Ask 'Web address for LARIS, for example laris.yourcompany.com (empty = this computer only, no HTTPS)' }
     if ($NoTls) { $Domain = '' }

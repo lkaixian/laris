@@ -67,6 +67,7 @@
     <Style TargetType="Label"><Setter Property="Padding" Value="0"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#1B2B25"/></Style>
     <Style TargetType="RadioButton"><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/></Style>
     <Style TargetType="CheckBox"><Setter Property="Margin" Value="0,0,0,12"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/></Style>
+    <Style x:Key="Plain" TargetType="TextBox"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#1B2B25"/></Style>
     <Style x:Key="H1" TargetType="TextBlock"><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style x:Key="H2" TargetType="TextBlock"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,18,0,6"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style x:Key="P" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,14"/><Setter Property="LineHeight" Value="21"/></Style>
@@ -132,6 +133,11 @@
 
           <StackPanel x:Name="PageLicence" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Your licence"/>
+            <Border Background="{StaticResource Soft}" Padding="18,14,18,8" CornerRadius="4" Margin="0,4,0,18"><StackPanel>
+              <TextBlock FontWeight="SemiBold" Text="No licence yet?" Margin="0,0,0,4"/>
+              <TextBlock Style="{StaticResource P}" Margin="0,0,0,8" Text="LARIS Enterprise needs one from us. Tell us about your business and how many people will use it; we answer by email, agree the price with you and send the keys. You can close this window meanwhile: open the same file again when they arrive."/>
+              <WrapPanel><Button x:Name="BtnAskLicence" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/><Button x:Name="BtnMailLicence" Content="Write us an e_mail"/><TextBox x:Name="OutMail" Style="{StaticResource Plain}" AutomationProperties.Name="Our email address" IsReadOnly="True" Text="larismalaysiaofficial@gmail.com" Margin="4,8,0,8"/></WrapPanel>
+            </StackPanel></Border>
             <StackPanel x:Name="KeyBox">
               <Label Target="{Binding ElementName=InKey}" Content="Licence _public key"/>
               <TextBox x:Name="InKey" FontFamily="Consolas"/>

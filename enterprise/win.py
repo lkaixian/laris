@@ -512,7 +512,7 @@ def cmd_install(a) -> None:
     key = a.public_key or (Path(a.public_key_file).read_text() if a.public_key_file else "") or (shipped.read_text() if shipped.exists() else "")
     key = "".join(key.split())
     if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
-        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>.")
+        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com")
     base64.b64decode(key, validate=True)
     if a.domain:
         assert_domain(a.domain)

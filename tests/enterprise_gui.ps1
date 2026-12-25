@@ -30,6 +30,7 @@ $env:LARIS_PS_SOURCE_ONLY = '1'; $env:LARIS_ENGINE = "$tmp\fake.ps1"; $env:LARIS
 . "$tmp\versions\2026.0.3.ALPHA\enterprise\windows\laris-gui.ps1"
 $script:Said = @()
 function Ask-YesNo([string]$t) { $script:Said += $t; $true }  # no message boxes in a test
+function Open-Site([string]$url) { $script:Opened = $url }
 function Open-Laris([string]$url) { $script:Opened = $url }
 $bad = 0
 function Check([string]$what, [bool]$good) { if ($good) { "ok    $what" } else { $script:bad++; "WRONG $what" } }
@@ -67,6 +68,10 @@ try {
     Press $Ui.BtnRecheck; Shot 'check-ok'
     Check 'a warning does not block' ($Ui.BtnNext.IsEnabled -and -not (Shown $Ui.BtnGetDocker))
     Press $Ui.BtnNext; Press $Ui.BtnNext; Shot 'licence-error'
+    Press $Ui.BtnAskLicence
+    Check 'without a licence there is a way to ask for one' ($script:Opened -like 'https://*#/enterprise/ask')
+    Press $Ui.BtnMailLicence
+    Check 'also by email' ($script:Opened -like "mailto:$($Ui.OutMail.Text)*subject=LARIS%20Enterprise%20licence*" -and $script:Opened -notmatch '\s')
     Check 'an empty key is refused' ($Page -eq 'Licence' -and (Shown $Ui.FormError))
     $Ui.InKey.Text = " MEBZAE5Ws5WJi1u/W2KsMIZ0kGPxMJjP3fFhFDnbQwY= "; $Ui.InEmail.Text = 'nobody'
     Press $Ui.BtnNext

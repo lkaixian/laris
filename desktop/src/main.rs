@@ -15,6 +15,7 @@ mod toast;
 mod keys;
 mod lock;
 mod order;
+mod pages;
 mod photo;
 mod pins;
 mod screens;
@@ -1210,6 +1211,10 @@ impl Session {
             view::loaded(ui, &self.page.list, |ui, v| {
                 if s.id == "status" {
                     check_now = status::page(ui, v);
+                } else if s.id == "storage" {
+                    pages::storage(ui, v);
+                } else if s.id == "mail-words" {
+                    events.extend(pages::words(ui, s, v).map(Ev::Do));
                 } else if s.id == "home" {
                     home(ui, v, &self.me, events);
                 } else if s.rows == "." {
@@ -2793,7 +2798,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2860,6 +2865,14 @@ mod tests {
                                 s.go(&ctx, "tracker");
                                 s.page.list = ready(docs.clone());
                                 s.form = Some(Form::open(&ctx, &client, Click::new(DOC_ACTIONS.iter().find(|a| a.label.0 == label).unwrap(), row)));
+                            }
+                            "storage" => {
+                                s.go(&ctx, "storage");
+                                s.page.list = ready(json!({"rows": 1840, "parts": {"files": 61200000, "records": 9400000, "chats": 2100000, "history": 5200000}, "used": 77900000, "limit": 104857600}));
+                            }
+                            "words" => {
+                                s.go(&ctx, "mail-words");
+                                s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
                             }
                             "hub" => s.open_hub(),
                             "report" => {

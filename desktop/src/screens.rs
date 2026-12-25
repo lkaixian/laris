@@ -1070,6 +1070,17 @@ pub static SCREENS: &[Screen] = &[
         top: &[post(SAVE_CHANGES, "/api/settings", "logo_data_url:image chop_data_url:image letterhead_data_url:image brand_color").edit()],
         ..SCREEN
     },
+    Screen {
+        id: "mail-words",
+        group: 5,
+        title: ("Your own words in emails", "Kata-kata anda dalam e-mel"),
+        perm: "owner",
+        get: "/api/settings/mail-words",
+        rows: ".",
+        row: &[put(("Change the words", "Tukar kata-kata"), "/api/settings/mail-words", "kind:const~{kind} text:long~{text}").perm("owner")],
+        ..SCREEN
+    },
+    Screen { id: "storage", group: 4, title: ("Storage", "Storan"), perm: "owner", get: "/api/storage", rows: ".", ..SCREEN },
     Screen { id: "channels", group: 5, title: ("WhatsApp", "WhatsApp"), perm: "owner", get: "/api/settings/channels", rows: ".", top: &[post(SAVE_CHANGES, "/api/settings/channels", "wa_phone_number_id").edit()], ..SCREEN },
     Screen {
         id: "telegram",

@@ -230,8 +230,9 @@ pub fn build(
             continue;
         }
         if empty {
-            if f.kind.starts_with("rows(") && a.method == "PUT" {
-                json.insert(f.key.into(), Value::Array(Vec::new())); // every line taken out
+            if a.method == "PUT" && f.default.starts_with('{') {
+                // it was there when the form opened and has been emptied on purpose
+                json.insert(f.key.into(), if f.kind.starts_with("rows(") { Value::Array(Vec::new()) } else { "".into() });
             } else if a.edit && !original[i].is_empty() {
                 json.insert(f.key.into(), Value::Null);
             }

@@ -97,6 +97,8 @@ pub fn t(l: L) -> &'static str {
 pub fn hint(id: &str) -> Option<&'static str> {
     let l: L = match id {
         "inbox" => ("Messages from customers asking for a price. Turn one into a quote.", "Mesej pelanggan yang bertanya harga. Jadikan ia sebut harga."),
+        "storage" => ("How much room your records and files take.", "Berapa banyak ruang yang digunakan oleh rekod dan fail anda."),
+        "mail-words" => ("A short text of yours under the first line of an email. Write it in the language of your documents.", "Teks pendek anda di bawah baris pertama e-mel. Tulis dalam bahasa dokumen anda."),
         "tracker" => ("Your quotes and where each one is. Click a row to open it.", "Sebut harga anda dan kedudukannya. Klik baris untuk buka."),
         "supplier-docs" => ("Quotes and bills from suppliers. Check what was read before using it.", "Sebut harga dan bil pembekal. Semak bacaan sebelum diguna."),
         "customers" => ("Everyone who buys from you. Click a name for their details.", "Semua pembeli anda. Klik nama untuk butiran."),

@@ -59,6 +59,7 @@ export interface Job {
   title?: string | null; label?: string; manual?: boolean  // a job made by hand has no quote: label = its title
   due_on?: string | null; assignee?: Assignee | null; priority?: 'low' | 'normal' | 'high'; notes?: string | null; started_at?: string | null; done_at?: string | null
   overdue?: boolean; days_to_due?: number | null  // days_to_due: negative = late
+  stage?: 'awaiting_deposit' | 'in_production' | 'delivered' | 'awaiting_payment' | 'paid'; balance?: string  // only for people who may record payments
 }
 export interface Settings { app_backdrop?: string | null; app_glass?: string | null; chop_data_url?: string | null; letterhead_data_url?: string | null; display_name?: string | null; brand_color?: string | null; logo_data_url?: string | null; min_margin_pct: string; ssm_no: string | null; address: string | null; bank_details: string | null; sst_registered: boolean; sst_no: string | null
   quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean }

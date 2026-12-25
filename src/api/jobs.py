@@ -27,6 +27,16 @@ SELECT = """select j.id, j.status, j.created_at, d.id as quote_id, d.doc_no as q
                   j.due_on, j.assignee_id, u.name as assignee_name, j.priority, j.notes, j.started_at, j.done_at
            from jobs j left join documents d on d.id = j.quote_id left join parties p on p.id = coalesce(d.party_id, j.party_id)
            left join users u on u.id = j.assignee_id where j.tenant_id = %(t)s"""
+# the facts chain.stage() needs, for every job of a list at once; the line-by-line delivery count runs only where something was signed for
+STAGE = """select j.id, j.order_total, pay.paid, pay.dep, (pf.extra->>'deposit_amount')::numeric as dep_due,
+                  exists (select 1 from deal_docs i where i.job_id=j.id and i.kind='invoice' and i.status <> 'void') as invoiced,
+                  case when exists (select 1 from deal_docs o where o.job_id=j.id and o.kind='delivery_order' and o.status='signed')
+                       then (select bool_and(l.signed >= l.ordered) from delivery_lines(j.id) l) else false end as delivered
+           from jobs j
+           left join lateral (select coalesce(sum(x.a), 0) as paid, coalesce(sum(x.a) filter (where x.purpose='deposit'), 0) as dep from
+             (select case when reverses_payment_id is null then amount else -amount end as a, purpose from payments where job_id=j.id) x) pay on true
+           left join lateral (select extra from deal_docs where job_id=j.id and kind='proforma' and status <> 'void' order by issued_at limit 1) pf on true
+           where j.tenant_id=%s and j.id = any(%s)"""
 RANK = "case j.priority when 'high' then 0 when 'normal' then 1 else 2 end"
 
 
@@ -45,7 +55,17 @@ def shape(row: dict, today: date) -> dict:
 def fetch(ctx: Ctx, where: str = "", params: dict | None = None, order: str = "j.created_at desc, j.id", limit: int = 500) -> list[dict]:
     today = pipeline.today_my()
     rows = ctx.conn.execute(f"{SELECT} {where} order by {order} limit %(n)s", {"t": ctx.tenant_id, "n": limit, **(params or {})}).fetchall()
-    return [shape(x, today) for x in rows]
+    out = [shape(x, today) for x in rows]
+    if out and "record_payments" in ctx.perms:  # the same people who may open the order page
+        from .chain import stage  # local: chain is loaded after this module
+        facts = {x["id"]: x for x in ctx.conn.execute(STAGE, (ctx.tenant_id, [j["id"] for j in out])).fetchall()}
+        for j in out:
+            f = facts[j["id"]]
+            total = f["order_total"] if f["order_total"] is not None else j["total"]
+            if total is not None:  # a job made by hand with no amount is not an order yet
+                j["stage"] = stage(total, f["paid"], f["dep_due"], f["dep"], f["invoiced"], bool(f["delivered"]))
+                j["total"], j["balance"] = total, total - f["paid"]  # what the customer owes, tax included once the order fixed it
+    return out
 
 
 @r.get("/jobs")

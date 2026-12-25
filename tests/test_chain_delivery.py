@@ -104,7 +104,7 @@ def test_partial_deliveries_never_exceed_the_order_and_a_void_frees_the_quantity
     assert second["lines"][0]["qty"] == "1" and second["doc_no"].endswith("-0002")
     err(do(e, j), 409, "nothing_to_deliver")
     c = chain_of(e, j)
-    assert c["delivery"] == {"lines": [{"no": 1, "ordered": "3.000", "issued": "3.000", "signed": "0.000"}], "complete": False}
+    assert c["delivery"] == {"lines": [{"no": 1, "ordered": "3.000", "issued": "3.000", "signed": "0.000", "description": "Banner", "uom": "pcs"}], "complete": False}
     e.c.post(f"/api/deal-docs/{first['id']}/void", json={"reason": "wrong address"}, headers=e.O)
     assert chain_of(e, j)["delivery"]["lines"][0]["issued"] == "1.000"  # the voided one no longer counts
     assert mk_do(e, j, lines=[{"no": 1, "qty": "2"}])["lines"][0]["qty"] == "2"

@@ -103,7 +103,6 @@ const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
 const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
 const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
-const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
 const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
@@ -567,7 +566,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   assistant: { render: () => <AssistantView /> },
   search: { render: c => <SearchView q={safeDecode(c.arg)} /> },
   track: { render: () => <TrackView /> },
-  jobs: { render: c => <>{can('issue_delivery') && <DriverRoute />}<JobsView me={c.me} /></> },
+  jobs: { render: c => <JobsView me={c.me} /> },
   customers: { render: c => <CustomersView owner={c.owner} arg={c.arg} /> },
   buying: { render: c => <BuyingView owner={c.owner} arg={c.arg} /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },

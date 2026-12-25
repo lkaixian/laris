@@ -6,6 +6,10 @@ import { FilterBar, FilterSelect, ToggleChip } from './kit'
 import { useToast } from './Toast'
 import { flagOn, hashParams } from './Track'
 import { locale, t } from './i18n'
+import type { Text } from './i18n'
+import { fill } from './Finance'
+import { STAGE_NAME } from './orderStage'
+import { DriverRoute } from './DriverRoute'
 import { tx, txOr } from './strings'
 
 // Jobs page: Board (todo / doing / done) and Agenda (one week). Edits go through POST /api/jobs/{id} and send only what changed.
@@ -13,6 +17,9 @@ const STATUSES: Job['status'][] = ['todo', 'doing', 'done']
 const COLS = (): [Job['status'], string][] => STATUSES.map(s => [s, txOr(`jobs.col.${s}`, s)])
 const PRIOS: NonNullable<Job['priority']>[] = ['high', 'normal', 'low']
 const PRIORITY = (): [NonNullable<Job['priority']>, string][] => PRIOS.map(p => [p, txOr(`jobs.priOpt.${p}`, p)])
+const NEXT_COL: Record<Job['status'], Job['status'] | ''> = { todo: 'doing', doing: 'done', done: '' }  // the usual way forward is on the card, the rest under Edit
+const OPEN: Text = { en: 'Open order', ms: 'Buka pesanan', zh: '打开订单', ta: 'ஆர்டரைத் திற' }
+const OWED: Text = { en: '{0} of {1} still to pay', ms: '{0} daripada {1} belum dibayar', zh: '{1} 中还有 {0} 未付', ta: '{1} இல் {0} இன்னும் செலுத்த வேண்டும்' }
 const colName = (s: string) => txOr(`jobs.col.${s}`, s)
 const MAX_NOTES = 2000
 const jl = (j: Job) => j.label ?? j.quote_no ?? j.title ?? tx('jobs.job')  // a job made by hand has no quote number
@@ -140,29 +147,33 @@ function JobCard({ j, people, me, compact, onChanged }: { j: Job; people: Assign
     catch (e) { setErr(msg(e)) } finally { setBusy('') }
   }
   const pr = j.priority ?? 'normal'
+  const moves = (to_: [Job['status'], string][]) => to_.map(([to, label]) => (
+          <button key={to} type="button" className="btn btn-sm" aria-disabled={!!busy || undefined} aria-label={tx('jobs.move', jl(j), label)} {...needs('manage_contacts', () => move(to))}>
+            {busy === to ? tx('jobs.moving') : tx('jobs.moveTo', label)}
+          </button>
+        ))
   return (
     <li className={`card min-w-0 p-3 text-sm ${dueBand(j) ? `heat-edge heat-${dueBand(j)}` : ''}`}>
       <p className="break-words font-semibold">{j.quote_id ? <a className="text-ink underline-offset-2 hover:underline" href={`#/doc/${j.quote_id}`}>{jl(j)}</a> : jl(j)}
         {j.customer && <span className="font-normal">{tx('jobs.for', j.customer)}</span>}{j.manual && <span className="badge ml-2 font-normal">{tx('jobs.byHand')}</span>}</p>
       {j.summary && <p className="mt-1 break-words text-sm">{j.summary}</p>}
-      {!j.manual && <p className="mt-1 text-sm"><a className="link" href={`#/deals/${j.id}`}>{t({ en: 'Open order (proforma, delivery, invoice)', ms: 'Buka pesanan (proforma, penghantaran, invois)', zh: '打开订单（形式发票、送货、发票）', ta: 'ஆர்டரைத் திற' })}</a></p>}
-      {j.total != null && <p className="mt-1 text-sm text-muted">{tx('jobs.total', rm(j.total))}</p>}
+      {j.stage ? <p className="mt-2 flex flex-wrap items-center gap-2 text-sm"><span className={`chip ${j.stage === 'paid' ? 'chip-accepted' : 'chip-approved'}`}>{t(STAGE_NAME[j.stage])}</span>
+        <span className="text-muted">{Number(j.balance) > 0 && Number(j.balance) < Number(j.total) ? fill(OWED, rm(j.balance!), rm(j.total!)) : tx('jobs.total', rm(j.total!))}</span></p>
+        : j.total != null && <p className="mt-1 text-sm text-muted">{tx('jobs.total', rm(j.total))}</p>}
       <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">{dueBand(j) && dueBand(j) !== 'stale' ? <span className={`chip heat-${dueBand(j)}`}>{txOr(`jobs.band.${dueBand(j)}`, '')}</span> : null}{due.text}{due.late && <OverdueChip />}</p>
       <p className="mt-1 flex flex-wrap items-center gap-1 text-sm">
         {compact && <span className="badge">{colName(j.status)}</span>}
-        <span className={`badge ${pr === 'high' ? 'badge-warn' : ''}`}>{txOr(`jobs.pri.${pr}`, pr)}</span>
+        {pr !== 'normal' && <span className={`badge ${pr === 'high' ? 'badge-warn' : ''}`}>{txOr(`jobs.pri.${pr}`, pr)}</span>}
         <span className="text-muted">{j.assignee ? (j.assignee.id === me.id ? tx('jobs.assignedMe') : tx('jobs.assignedTo', j.assignee.name)) : tx('jobs.unassigned')}</span>
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {COLS().filter(c => c[0] !== j.status).map(([to, label]) => (
-          <button key={to} type="button" className="btn btn-sm" aria-disabled={!!busy || undefined} aria-label={tx('jobs.move', jl(j), label)} {...needs('manage_contacts', () => move(to))}>
-            {busy === to ? tx('jobs.moving') : tx('jobs.moveTo', label)}
-          </button>
-        ))}
+        {j.stage && <a className="btn btn-sm" href={`#/deals/${j.id}`}>{t(OPEN)}<span className="sr-only"> {jl(j)}</span></a>}
+        {moves(COLS().filter(c => c[0] === NEXT_COL[j.status]))}
       </div>
       {err && <p role="alert" className="mt-2 text-sm text-warn">{err}</p>}
       <details className="mt-2">
         <summary className="btn btn-sm w-fit list-none">{tx('jobs.edit')}<span className="sr-only"> {jl(j)}</span></summary>
+        <div className="mt-2 flex flex-wrap gap-2">{moves(COLS().filter(c => c[0] !== j.status && c[0] !== NEXT_COL[j.status]))}</div>
         <EditForm j={j} people={people} me={me} onSaved={onChanged} />
       </details>
     </li>
@@ -340,6 +351,7 @@ export function JobsView({ me }: { me: Me }) {
       {adding && <NewJobForm me={me} people={people} onCancel={() => setAdding(false)} onDone={t => { setAdding(false); setRev(r => r + 1); toast(tx('jobs.added', t)) }} />}
       {peopleFailed && <p role="alert" className="mb-2 text-sm text-warn">{tx('jobs.teamFailed')}</p>}
       {!can('manage_contacts') && <p className="mb-2 text-sm text-muted">{tx('jobs.needPerm', why('manage_contacts'))}</p>}
+      {can('issue_delivery') && <DriverRoute />}
       <div data-guide="jobs-filters"><FilterBar label={tx('jobs.filters')} chips={chips} onClear={filtered ? clear : undefined}
         right={<div role="group" aria-label={tx('jobs.view')} className="inline-flex gap-1">{tab('board', tx('jobs.board'))}{tab('agenda', tx('jobs.agenda'))}</div>}>
         <ToggleChip pressed={f.mine} onClick={() => set({ mine: !f.mine })}>{tx('jobs.mine')}</ToggleChip>

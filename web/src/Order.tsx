@@ -1,5 +1,5 @@
 import { TrackLink } from './CustomerPages'
-import { workStage } from './orderStage'
+import { STAGE_NAME, workStage } from './orderStage'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, blobUrl, can, download } from './api'
@@ -63,11 +63,7 @@ const O = {
   delivery_order: { en: 'Delivery order', ms: 'Pesanan penghantaran', zh: '送货单', ta: 'டெலிவரி ஆணை' },
   done: { en: 'done', ms: 'siap', zh: '已完成', ta: 'முடிந்தது' }, now: { en: 'now', ms: 'sekarang', zh: '进行中', ta: 'இப்போது' }, todo: { en: 'not yet', ms: 'belum', zh: '尚未', ta: 'இன்னும் இல்லை' },
   none: { en: 'none (made by hand)', ms: 'tiada (dibuat sendiri)', zh: '无（手动创建）', ta: 'இல்லை (கைமுறையாக)' },
-  awaiting_deposit: { en: 'Waiting for the deposit', ms: 'Menunggu deposit', zh: '等待订金', ta: 'முன்பணத்திற்காகக் காத்திருக்கிறது' },
-  in_production: { en: 'In production', ms: 'Dalam pengeluaran', zh: '制作中', ta: 'தயாரிப்பில்' },
-  delivered: { en: 'Delivered', ms: 'Telah dihantar', zh: '已送达', ta: 'வழங்கப்பட்டது' },
-  awaiting_payment: { en: 'Waiting for payment', ms: 'Menunggu bayaran', zh: '等待付款', ta: 'பணத்திற்காகக் காத்திருக்கிறது' },
-  paid: { en: 'Paid', ms: 'Dibayar', zh: '已付款', ta: 'செலுத்தப்பட்டது' },
+  ...STAGE_NAME,
   late: { en: 'Late', ms: 'Lewat', zh: '逾期', ta: 'தாமதம்' },
   total: { en: 'Order total', ms: 'Jumlah pesanan', zh: '订单总额', ta: 'ஆர்டர் மொத்தம்' }, paidL: { en: 'Paid', ms: 'Dibayar', zh: '已付', ta: 'செலுத்தியது' },
   balance: { en: 'Balance', ms: 'Baki', zh: '余额', ta: 'மீதி' }, deposit: { en: 'Deposit', ms: 'Deposit', zh: '订金', ta: 'முன்பணம்' },

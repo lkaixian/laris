@@ -202,10 +202,13 @@ const expired = (res: Response, sent: string | null) => { if (res.status === 401
 // The one business of an own server, for its sign-in page (src/own.py); null anywhere else.
 let host: { name: string; logo_url: string | null } | null = null
 export const hostBusiness = () => host
+// stores: this address is a front door, businesses have addresses of their own. frontDoor: from one of them, the way back. locked: nobody has signed in since a restart.
+export const door: { stores?: boolean; frontDoor?: string; locked?: boolean } = {}
 export async function authConfig(): Promise<{ login_required: boolean }> {
   if (MOCK) return { login_required: false }
-  const c = await publicApi<{ login_required: boolean; business?: typeof host }>('GET', '/auth/config')
+  const c = await publicApi<{ login_required: boolean; business?: typeof host; stores?: boolean; front_door?: string; locked?: boolean }>('GET', '/auth/config')
   host = c.business ?? null
+  Object.assign(door, { stores: c.stores, frontDoor: c.front_door, locked: c.locked })
   return c
 }
 
@@ -362,7 +365,7 @@ export const publicApi = <T,>(method: 'GET' | 'POST', path: string, body?: unkno
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 const call = <T,>(method: Method, path: string, r: Role, body: unknown, withUser: boolean, opts?: ReqOpts): Promise<T> =>
-  request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r }).catch(e => { licence402(e); denied403(e); throw e })
+  request<T>(method, path, { ...opts, body, auth: true, user: withUser, role: r }).catch(e => { licence402(e); denied403(e); if (e instanceof ApiError && e.code === 'store_locked') signedOut(true); throw e })
 
 // File download (PDF, xlsx, csv): same identity headers as api(), result saved through a temporary link.
 export async function download(path: string, filename: string, opts?: ReqOpts): Promise<void> {

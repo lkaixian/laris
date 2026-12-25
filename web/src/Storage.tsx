@@ -2,6 +2,7 @@ import { useFetch, Async, PageHeader } from './ui'
 import { Icon } from './icons'
 import { locale, t, useLang } from './i18n'
 import { OWN } from './own'
+import { OwnDatabase } from './Door'
 import type { Text } from './i18n'
 
 // #/storage (owner only): is the database well, how much this business uses and what the plan includes (src/api/storage.py). Nothing stops working when it is full.
@@ -71,6 +72,7 @@ export function StorageView() {
             <p className="text-sm text-muted">{t(S.at).replace('{0}', new Date(d.measured_at * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}</p>
           </section>
           <div className="grid gap-5">
+            <OwnDatabase />
             <section className="card grid gap-3" aria-labelledby="sto-db">
               <h2 id="sto-db" className="text-md font-semibold">{t(S.health)}</h2>
               <p className="flex gap-2.5"><Icon name="check" className="mt-0.5 size-5 shrink-0" /><span>{t(S.ok).replace('{0}', String(d.answer_ms))} {t(S.rows).replace('{0}', d.rows.toLocaleString(locale()))}</span></p>

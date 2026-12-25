@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { publicApi, setNotice, setPrefill, ApiError } from './api'
 import { AuthPage } from './Login'
+import { NewPlace } from './Door'
 import { msg } from './ui'
 import { Icon } from './icons'
 import { useToast } from './Toast'
@@ -292,8 +293,9 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
     if (inflight.current) return
     inflight.current = true; setBusy(true); setCodeErr('')
     try {
-      await publicApi('POST', '/signup/verify', { email: pending, code: c })
+      const r = await publicApi<{ address?: string; recovery_code?: string }>('POST', '/signup/verify', { email: pending, code: c })
       toast(t(S.verified))
+      if (r.address && r.recovery_code) { savePending(null); setPlace({ address: r.address, code: r.recovery_code }); return }
       goSignIn(pending, t(S.ready))
     } catch (x) {
       setCodeErr(x instanceof ApiError && x.status === 400 ? t(S.badCode) : msg(x)); setCode('')
@@ -301,10 +303,12 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
     } finally { inflight.current = false; setBusy(false) }
   }
 
+  const [place, setPlace] = useState<{ address: string; code: string }>()  // the business got a database and an address of its own
   const [leaving, setLeaving] = useState(false)  // confirm dialog for the logo link on steps 2 and 3
   const onBrand = (e: { preventDefault: () => void }) => { if (step > 1) { e.preventDefault(); setLeaving(true) } }
   const quit = () => { savePending(null); setLeaving(false); location.hash = '#/login' }
   const bar = <><Progress step={step} /><ConfirmDialog open={leaving} title={t(S.leaveTitle)} body={t(S.leaveBody)} confirmLabel={t(S.leave)} danger onConfirm={quit} onCancel={() => setLeaving(false)} /></>
+  if (place) return <NewPlace dark={dark} setDark={setDark} {...place} name={f.business_name.trim() || place.address.replace(/^https?:\/\//, '').split('.')[0]} />
   if (step === 3) return (
     <AuthPage mode="register" dark={dark} setDark={setDark} onBrand={onBrand} busy={busy} oops={!!(formErr || codeErr || Object.values(errs).some(Boolean))}>
       {bar}

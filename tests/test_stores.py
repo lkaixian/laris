@@ -119,7 +119,7 @@ def test_after_a_restart_only_somebody_who_belongs_there_opens_it(cloud):
     assert client(a.slug, tok).get("/api/me").status_code == 200  # this keeps a copy of the key sealed with the token
     stores.shut_all()
     page = client(a.slug)
-    assert page.get("/api/auth/config").json() == {"login_required": True, "business": {"name": "Kedai Ali", "logo_url": None}, "locked": True}
+    assert page.get("/api/auth/config").json() == {"login_required": True, "business": {"name": "Kedai Ali", "logo_url": None}, "locked": True, "front_door": ""}
     shut = page.get("/api/me")
     assert (shut.status_code, shut.json()["error"]["code"], shut.json()["error"]["retryable"]) == (503, "store_locked", True)
     assert client(a.slug, "x" * 43).get("/api/me").status_code == 503
@@ -209,6 +209,8 @@ def test_the_owner_may_let_the_server_open_it(cloud):
 
 def test_the_front_door_knows_the_way(cloud):
     front = client()
+    assert front.get("/api/auth/config").json() == {"login_required": True, "stores": True}  # no accounts of its own, and still not an open demo
+    assert client().get("/api/me", headers={"X-Role": "owner"}).status_code == 401
     assert front.get(f"/api/door/{cloud['a'].slug.upper()}").json() == {"name": "Kedai Ali", "url": f"http://{cloud['a'].slug}.localhost:5177"}
     assert front.get("/api/door/nobody-here").status_code == 404
     assert client("nobody-here").get("/api/me").json()["error"]["code"] == "no_store"

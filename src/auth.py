@@ -183,9 +183,9 @@ def _local() -> bool:
 
 def header_mode_allowed(conn) -> bool:
     """Header-only demo mode (X-Role / X-User, no sign-in): the single decision for /api/auth/config and every /api call.
-    Never once any account has a password or REQUIRE_USER_TOKEN=1. Otherwise only when DEMO_MODE=1, or on a clearly local run
+    Never once any account has a password, with REQUIRE_USER_TOKEN=1, or at a front door (its accounts are in the stores, so having none proves nothing). Otherwise only when DEMO_MODE=1, or on a clearly local run
     (database on this machine, no APP_TOKEN, not a Replit deployment): a fresh remote install is not open until the first signup."""
-    if os.environ.get("REQUIRE_USER_TOKEN") == "1" or conn.execute("select 1 from users where password_hash is not null limit 1").fetchone():
+    if os.environ.get("STORE_DOMAIN") or os.environ.get("REQUIRE_USER_TOKEN") == "1" or conn.execute("select 1 from users where password_hash is not null limit 1").fetchone():
         return False
     return os.environ.get("DEMO_MODE") == "1" or _local()
 

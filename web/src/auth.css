@@ -82,7 +82,8 @@
 .own-logo { max-width: 180px; max-height: 88px; object-fit: contain; object-position: left; margin-bottom: 18px; }
 .own-name { font-size: clamp(1.5rem, 3.4vw, 2.1rem); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .own-by { margin-top: 8px; color: var(--muted); }
-:root[data-theme] .own-shell .own-form > .card { padding: 20px 24px 28px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.own-shell .own-form, .own-shell .own-form > .card { grid-template-columns: minmax(0, 1fr); }
+:root[data-theme] .own-shell .own-form > .card { padding: 20px 24px 28px; border: 0; border-radius: 0; background: none; box-shadow: none; --glass-filter: none; }
 .own-shell .own-form > .card::before, .own-shell .own-form > .card::after { display: none; }
 .own-shell .own-form > :not(.card):not(details):not([hidden]) { box-shadow: none; }
 .own-links { grid-area: links; display: grid; align-content: end; gap: 2px; padding: 12px 12px 20px; }

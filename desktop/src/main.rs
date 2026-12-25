@@ -1098,9 +1098,7 @@ impl Session {
                 if is_list {
                     let hint = t(("Filter this list", "Tapis senarai ini"));
                     ui.scope(|ui| {
-                        let v = ui.visuals_mut();
-                        v.extreme_bg_color = v.window_fill;
-                        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, style::shade(style::LINE));
+                        style::outlined(ui);
                         ui.add(egui::TextEdit::singleline(&mut self.page.search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
                     });
                 }
@@ -2238,11 +2236,25 @@ impl App {
                 ui.add_enabled_ui(!busy, |ui| {
                     let mut field = |ui: &mut egui::Ui, name: &str, value: &mut String, secret: bool| {
                         let id = ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| ui.label(name)).inner.id;
-                        let r = ui.add(egui::TextEdit::singleline(value).password(secret).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
+                        let r = ui
+                            .scope(|ui| {
+                                style::outlined(ui);
+                                ui.add(egui::TextEdit::singleline(value).password(secret).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY))
+                            })
+                            .inner
+                            .labelled_by(id);
                         enter |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     };
                     field(ui, t(("User name or email", "Nama pengguna atau e-mel")), &mut l.username, false);
                     field(ui, t(("Password", "Kata laluan")), &mut l.password, true);
+                    // the page of the chosen server: accounts live there
+                    if let Ok(server) = api::base_url(&self.server) {
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                            if ui.link(t(("Forgot your password?", "Lupa kata laluan?"))).clicked() {
+                                open(&ctx, format!("{server}/#/forgot"));
+                            }
+                        });
+                    }
                     if l.need_code {
                         let label = if l.email_to.is_empty() {
                             t(("Authenticator or recovery code", "Kod pengesah atau kod pemulihan")).to_string()
@@ -2277,9 +2289,11 @@ impl App {
                     });
                 });
                 let mut keep = !l.forget_me;
-                if ui.checkbox(&mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {
-                    l.forget_me = !keep;
-                }
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    if ui.checkbox(&mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {
+                        l.forget_me = !keep;
+                    }
+                });
                 ui.add_space(8.0);
                 let ready = !busy && !l.username.trim().is_empty() && !l.password.is_empty();
                 if (ui.add_enabled(ready, style::primary(t(("Sign in", "Log masuk"))).min_size(egui::vec2(380.0, 46.0))).clicked() || enter || resend) && ready {
@@ -2632,6 +2646,7 @@ mod tests {
         assert!(seen[0].starts_with("POST /api/login ") && seen[0].contains(r#""code":"123456""#));
         assert!(!seen[0].to_ascii_lowercase().contains("authorization"));
         assert!(seen[1].to_ascii_lowercase().contains("authorization: bearer tok-1"));
+        assert!(seen.iter().all(|r| r.to_ascii_lowercase().contains("accept-language: ")), "answers come in the app's language");
         assert!(seen[2].contains("name=\"text\"") && seen[2].contains("hello"));
     }
 

@@ -351,6 +351,13 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         .inner
 }
 
+/// Text boxes with a white inside and a line around them, from here on in this `ui`.
+pub fn outlined(ui: &mut egui::Ui) {
+    let v = ui.visuals_mut();
+    v.extreme_bg_color = v.window_fill;
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, shade(LINE));
+}
+
 /// The one filled button of a screen or form.
 pub fn primary(text: &str) -> egui::Button<'static> {
     egui::Button::new(egui::RichText::new(text).font(bold(15.0)).color(theme::on_accent(theme::current())))

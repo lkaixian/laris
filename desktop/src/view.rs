@@ -346,7 +346,7 @@ fn is_money(key: &str) -> bool {
 }
 
 pub fn show(key: &str, v: &Value) -> String {
-    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom"];
+    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom", "method", "purpose", "what", "channel", "sending"];
     match v {
         Value::Null => "-".into(),
         Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),
@@ -411,10 +411,10 @@ pub fn columns(rows: &[Value], cols: &str) -> Vec<String> {
 /// What a record is most often opened for. The first of these that is offered becomes the main button, the second stays beside it.
 const LEAD: &[&str] = &[
     "Approve quote", "Record customer accepted", "Send to customer", "Create job", "Mark parsed", "Mark reviewed", "Approve supplier quote", "Add prices to cost book",
-    "New quote", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
+    "The money arrived", "New quote", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
 ];
 /// Takes something away: at the end of the list, in red.
-const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
+const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Not received", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
 
 pub fn takes_away(a: &Action) -> bool {
     a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w))
@@ -875,6 +875,20 @@ pub fn loaded(ui: &mut egui::Ui, load: &Load<Value>, add: impl FnOnce(&mut egui:
 
 // ------------------------------------------------------------------ tables under a record
 
+/// What the server writes when the address refused an email (src/api/mail_events.py).
+pub const LOST: &str = "[not delivered]";
+
+/// An order's papers, each with how its last sending went (`sent` in the same answer: {paper id: {status, detail}}).
+fn with_sending(rows: &[Value], sent: &Value) -> Vec<Value> {
+    let one = |r: &Value| {
+        let mut r = r.clone();
+        let s = &sent[r["id"].as_str().unwrap_or("")];
+        r["sending"] = if s["detail"] == LOST { "not_delivered".into() } else { s["status"].clone() };
+        r
+    };
+    rows.iter().map(one).collect()
+}
+
 pub struct Subs {
     list: Vec<(&'static Sub, Option<Load<Value>>)>,
 }
@@ -914,7 +928,10 @@ impl Subs {
             let title = t(sub.title);
             let id = format!("sub{i}{title}");
             let mut body = |ui: &mut egui::Ui, v: &Value| {
-                let v = if sub.rows.is_empty() || sub.rows == "." {
+                let papers = v["documents"].as_array().filter(|_| sub.rows == "documents" && v["sent"].is_object()).map(|d| Value::Array(with_sending(d, &v["sent"])));
+                let v = if let Some(p) = &papers {
+                    p
+                } else if sub.rows.is_empty() || sub.rows == "." {
                     v
                 } else {
                     v.get(sub.rows).unwrap_or(&Value::Null)
@@ -948,6 +965,13 @@ mod tests {
     use super::*;
     use crate::form::data_url;
     use serde_json::json;
+
+    #[test]
+    fn an_order_paper_says_how_its_sending_went() {
+        let rows = [json!({"id": "a"}), json!({"id": "b"}), json!({"id": "c"})];
+        let out = with_sending(&rows, &json!({"a": {"status": "sent", "detail": null}, "b": {"status": "failed", "detail": LOST}}));
+        assert_eq!(out.iter().map(|r| r["sending"].clone()).collect::<Vec<_>>(), [json!("sent"), json!("not_delivered"), Value::Null]);
+    }
 
     #[test]
     fn j_and_k_move_through_the_rows_that_match_the_filter() {

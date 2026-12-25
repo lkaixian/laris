@@ -79,7 +79,7 @@ pub fn icon_for(id: &str) -> Icon {
         "inbox" | "channels" | "telegram" | "bot" | "assistant" | "ask" | "feedback" | "ai-setup" => Icon::Chat,
         "tracker" | "supplier-docs" | "templates" | "quote-rules" | "einvoices" | "einvoice-settings" | "paper" | "field-proposals" => Icon::File,
         "customers" | "contacts" | "team" | "invites" | "roles" | "account" | "staff" | "portal" | "branches" => Icon::People,
-        "receivables" | "duitnow" | "billplz" | "costs" | "cashflow" | "profit" | "discounts" | "currency" | "price-rules" | "loyalty" => Icon::Money,
+        "receivables" | "claims" | "duitnow" | "billplz" | "costs" | "cashflow" | "profit" | "discounts" | "currency" | "price-rules" | "loyalty" => Icon::Money,
         "recurring" | "reorders" | "followups" | "auto-followups" | "automation" | "outdated" => Icon::Repeat,
         "jobs" | "machines" | "approvals" | "readiness" => Icon::Check,
         "capacity" | "track" | "agenda" | "booking" | "permits" => Icon::Calendar,

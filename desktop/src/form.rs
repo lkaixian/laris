@@ -138,6 +138,8 @@ impl Form {
                 None if action.edit && f.key.ends_with("_id") => row.get(f.key.trim_end_matches("_id")).map(plain).unwrap_or_default(),
                 // a tick box always says yes or no, except where an edit leaves it alone
                 _ if f.kind == "bool" && !action.edit && f.default.is_empty() => "false".into(),
+                // `~{amount}`: starts as what the row says, and is always sent
+                _ if f.kind != "const" && f.default.starts_with('{') => row.get(f.default.trim_matches(['{', '}'])).filter(|v| !v.is_null()).map(plain).unwrap_or_default(),
                 _ => default_value(f),
             })
             .collect();

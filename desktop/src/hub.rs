@@ -19,7 +19,7 @@ pub const EVERYDAY: &[&str] = &["home", "inbox", "tracker", "jobs", "customers",
 
 /// The rest of the menu, folded: one group is open at a time, so the menu never needs scrolling.
 pub const GROUPS: &[(i18n::L, style::Icon, &[&str])] = &[
-    (("Sales", "Jualan"), style::Icon::Repeat, &["followups", "reorders", "recurring", "print3d", "contacts", "search"]),
+    (("Sales", "Jualan"), style::Icon::Repeat, &["claims", "followups", "reorders", "recurring", "print3d", "contacts", "search"]),
     (("Shop and marketing", "Kedai dan pemasaran"), style::Icon::Store, &["shop", "web-form", "booking", "review", "loyalty"]),
     (("Making and delivery", "Buat dan hantar"), style::Icon::Truck, &["track", "agenda", "capacity", "machines", "route", "shipping"]),
     (("Suppliers and buying", "Pembekal dan belian"), style::Icon::Cart, &["supplier-docs", "suppliers", "products", "ask", "buying", "contracts", "nudges", "purchases", "scorecards", "portal"]),

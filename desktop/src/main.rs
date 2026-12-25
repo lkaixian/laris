@@ -644,6 +644,18 @@ fn worth_showing(v: &Value) -> bool {
     }
 }
 
+/// Why a paper did not reach the customer, when the server says so: the request itself went well.
+fn not_sent(v: &Value) -> Option<String> {
+    (v["channel"].is_string() && (v["status"] == "skipped" || v["status"] == "failed")).then(|| format!("{}: {}", t(("Not sent", "Tidak dihantar")), v["detail"].as_str().unwrap_or("-")))
+}
+
+/// The chat to open when the server answers with a message for the shop's own WhatsApp: {phone, text}. Same number rule as web/src/shopLogic.ts.
+fn whatsapp(v: &Value) -> Option<String> {
+    let digits: String = v["phone"].as_str()?.chars().filter(char::is_ascii_digit).collect();
+    let number = digits.strip_prefix('0').map_or(digits.clone(), |rest| format!("60{rest}"));
+    Some(format!("https://wa.me/{number}?text={}", api::encode(v["text"].as_str()?)))
+}
+
 fn save_file(action_path: &str, reply: Reply) -> String {
     let name = reply.filename.clone().unwrap_or_else(|| {
         let last = action_path.rsplit('/').next().unwrap_or("export");
@@ -904,9 +916,19 @@ impl Session {
                 FormResult::Done(reply) => {
                     let action = form.action;
                     self.form = None;
-                    if action.method == "FILE" {
+                    // a photo this app cannot draw (WebP) is saved instead
+                    if action.method == "FILE" || (photo::is(&reply.bytes) && !photo::shows(&reply.bytes)) {
                         let said = save_file(action.path, reply);
                         toast::push(toast::Kind::Info, said);
+                    } else if photo::shows(&reply.bytes) {
+                        self.result = Some(json!({ "picture": form::data_url(&reply.bytes) }));
+                    } else if let Some(why) = not_sent(&reply.json()) {
+                        toast::push(toast::Kind::Warning, why);
+                        self.reload(&ctx);
+                    } else if let Some(chat) = whatsapp(&reply.json()).filter(|_| action.method == "POST") {
+                        open(&ctx, &chat);
+                        toast::push(toast::Kind::Info, t(("Your message is ready in WhatsApp. Press send there.", "Mesej anda sudah sedia dalam WhatsApp. Tekan hantar di sana.")));
+                        self.reload(&ctx);
                     } else {
                         let v = reply.json();
                         if action.method == "GET" || worth_showing(&v) {
@@ -924,8 +946,12 @@ impl Session {
             let mut close = false;
             egui::Modal::new(egui::Id::unique("result")).show(&ctx, |ui| {
                 ui.set_width(520.0);
-                ui.heading(t(("Result", "Keputusan")));
-                egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| view::value(ui, "result", v));
+                let picture = v["picture"].as_str();
+                ui.heading(t(if picture.is_some() { ("Picture", "Gambar") } else { ("Result", "Keputusan") }));
+                egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| match picture {
+                    Some(p) => photo::large(ui, p),
+                    None => view::value(ui, "result", v),
+                });
                 // a secret shown once (2FA, API key) can be copied
                 ui.horizontal(|ui| {
                     for k in ["url", "link", "path", "key", "secret", "payload"] {
@@ -1340,6 +1366,10 @@ impl Session {
                 events.push(Ev::Do(Click::new(a, doc.clone())));
             }
             ui.add_space(4.0);
+            // src/api/mail_events.py writes this in place of the message when the address refused it
+            if v["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["direction"] == "out")).is_some_and(|m| m["body"] == view::LOST) {
+                style::banner(ui, style::ORANGE, t(("The email did not arrive. Check the customer's email address, then send the quote again.", "E-mel tidak sampai. Semak alamat e-mel pelanggan, kemudian hantar sebut harga sekali lagi.")));
+            }
             if doc["flags"]["needs_review"] == true {
                 style::banner(ui, style::ORANGE, t(("Some lines still need a review.", "Ada baris yang masih perlu disemak.")));
             }
@@ -1467,6 +1497,7 @@ const STARTS: &[(&str, &str)] = &[("inbox", "New quote"), ("jobs", "New job"), (
 const WAITING: &[(i18n::L, &str, &str, bool)] = &[
     (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs", true),
     (("Jobs due today", "Kerja perlu siap hari ini"), "/jobs_due_today", "jobs", false),
+    (("Payments to check", "Bayaran untuk disemak"), "/payments_to_check", "claims", false),
     (("Documents to check", "Dokumen perlu disemak"), "/needs_review", "supplier-docs", false),
     (("Quotes not finished", "Sebut harga belum selesai"), "/open_quotes", "tracker", false),
     (("Customers to follow up", "Pelanggan perlu disusuli"), "/followups_pending", "followups", false),
@@ -2365,6 +2396,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_answer_that_was_not_sent_never_reads_as_done() {
+        assert!(not_sent(&json!({"status": "skipped", "detail": "this customer has no email address", "channel": "email"})).unwrap().contains("no email address"));
+        assert!(not_sent(&json!({"status": "sent", "detail": null, "channel": "email"})).is_none());
+        assert!(not_sent(&json!({"id": "1", "status": "failed"})).is_none(), "a record with a status is not a sending");
+        assert_eq!(whatsapp(&json!({"phone": "012-345 6789", "text": "Hi & bye"})).unwrap(), "https://wa.me/60123456789?text=Hi%20%26%20bye");
+        assert!(whatsapp(&json!({"phone": "012"})).is_none());
+    }
+
+    #[test]
     fn quick_open_matching_and_saved_preferences() {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
@@ -2659,7 +2699,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2689,11 +2729,13 @@ mod tests {
                     if !name.starts_with("login") && name != "approval" && name != "google" {
                         let mut s = Session::new(&ctx, client.clone(), ctx_me.clone());
                         match name {
-                            "home" => s.page.list = ready(json!({"needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "jobs": {"todo": 6, "doing": 3, "done": 41}, "recent_documents": docs.clone(), "customer_replies": []})),
-                            "customers" | "tracker" | "settings" | "form" => {
-                                let id = if name == "tracker" { "tracker" } else if name == "settings" { "settings" } else { "customers" };
+                            "home" => s.page.list = ready(json!({"payments_to_check": 2, "needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "jobs": {"todo": 6, "doing": 3, "done": 41}, "recent_documents": docs.clone(), "customer_replies": []})),
+                            "customers" | "claims" | "tracker" | "settings" | "form" => {
+                                let id = if name == "claims" { "claims" } else if name == "tracker" { "tracker" } else if name == "settings" { "settings" } else { "customers" };
                                 s.go(&ctx, screen(id).id);
-                                let rows = if id == "tracker" { docs.clone() } else { customers.clone() };
+                                let claims = json!([{"id": "k1", "job_id": "j1", "customer": "Kafe Seri", "label": "QT-2026-0042", "what": "deposit", "amount": "90.00", "method": "duitnow", "paid_on": "2026-12-24", "reference": "MBB 88121", "has_slip": true},
+                                    {"id": "k2", "job_id": "j2", "customer": "Syarikat Bina Jaya", "label": "QT-2026-0039", "what": "balance", "amount": "1250.00", "method": "cheque", "paid_on": "2026-12-23", "reference": null, "has_slip": false}]);
+                                let rows = if id == "claims" { claims } else if id == "tracker" { docs.clone() } else { customers.clone() };
                                 let key = s.page.screen.rows;
                                 s.page.list = ready(match key { "." => json!({"name": "Kedai Cetak Maju", "address": "12 Jalan Industri, Johor Bahru", "ssm_no": "202601000001", "quote_valid_days": 14, "sst_rate": "0"}), "" => rows, k => json!({ k: rows }) });
                                 if name == "form" {

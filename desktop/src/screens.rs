@@ -128,6 +128,7 @@ pub const SCREEN: Screen = Screen {
 };
 
 const SAVE_CHANGES: L = ("Edit", "Edit");
+const SEE_PHOTO: L = ("See the photo", "Lihat gambar");
 const DELETE: L = ("Delete", "Padam");
 const REMOVE: L = ("Remove", "Buang");
 const CONTACT_FIELDS: &str = "name* contact email attention ssm_no sst_no address:long notes:long referred_by";
@@ -176,6 +177,7 @@ pub const DOC_ACTIONS: &[Action] = &[
     .perm("owner")
     .when("status=approved|sent|read&direction=out")
     .confirm(),
+    post(("Send from my WhatsApp", "Hantar dari WhatsApp saya"), "/api/documents/{id}/whatsapp", "").perm("owner").when("status=approved|sent|read&direction=out"),
     post(
         ("Record customer accepted", "Rekod pelanggan setuju"),
         "/api/documents/{id}/transition",
@@ -266,7 +268,7 @@ pub const LINE_ACTIONS: &[Action] = &[post(
 
 const DEAL_DOC_ACTIONS: &[Action] = &[
     file(("Save PDF", "Simpan PDF"), "/api/deal-docs/{id}/pdf", "").perm("record_payments"),
-    post(("Send to customer", "Hantar kepada pelanggan"), "/api/deal-docs/{id}/send", "")
+    post(("Send to customer", "Hantar kepada pelanggan"), "/api/deal-docs/{id}/send", "channel=email|telegram|whatsapp")
         .perm("record_payments")
         .confirm(),
     post(("Delivery sign link", "Pautan tandatangan penghantaran"), "/api/deal-docs/{id}/delivery-link", "")
@@ -352,6 +354,24 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "claims",
+        title: ("Payments to check", "Bayaran untuk disemak"),
+        perm: "record_payments",
+        get: "/api/payment-claims",
+        cols: "customer label what amount method paid_on reference",
+        row: &[
+            post(
+                ("The money arrived", "Wang sudah masuk"),
+                "/api/jobs/{job_id}/payments",
+                "amount*~{amount} method*=cash|transfer|duitnow|ewallet|cheque|card|other~{method} purpose*=deposit|balance~{what} paid_on*:date~{paid_on} reference~{reference} claim_id:const~{id} idempotency_key:key",
+            )
+            .perm("record_payments"),
+            act(("See the slip", "Lihat slip"), "GET", "/api/payment-claims/{id}/slip", "").when("has_slip=true"),
+            post(("Not received", "Belum diterima"), "/api/payment-claims/{id}/refuse", "reason*:long").perm("record_payments"),
+        ],
+        ..SCREEN
+    },
+    Screen {
         id: "receivables",
         title: ("Money owed", "Wang tertunggak"),
         perm: "record_payments",
@@ -407,7 +427,7 @@ pub static SCREENS: &[Screen] = &[
         ],
         top: &[post(("New job", "Kerja baharu"), "/api/jobs", "title* customer_id>/api/contacts?role=customer amount due_on:date assignee_id>/api/inbox#people priority=low|normal|high~normal notes:long").perm("manage_contacts")],
         subs: &[
-            Sub { title: ("Order documents", "Dokumen pesanan"), get: "/api/jobs/{id}/chain", rows: "documents", cols: "kind doc_no status total issued_at", perm: "record_payments", actions: DEAL_DOC_ACTIONS },
+            Sub { title: ("Order documents", "Dokumen pesanan"), get: "/api/jobs/{id}/chain", rows: "documents", cols: "kind doc_no status total issued_at sending", perm: "record_payments", actions: DEAL_DOC_ACTIONS },
             Sub {
                 title: ("Payments", "Bayaran"),
                 get: "/api/jobs/{id}/chain",
@@ -422,10 +442,12 @@ pub static SCREENS: &[Screen] = &[
                 cols: "seq name status qc_result by done_at",
                 actions: &[
                     post(("Start or finish", "Mula atau siap"), "/api/stages/{id}", "action*=start|done qc_result=pass|fail note photo:file").perm("manage_contacts"),
+                    act(SEE_PHOTO, "GET", "/api/stages/{id}/photo", "").when("has_photo=true"),
                     del(DELETE, "/api/stages/{id}").perm("manage_contacts"),
                 ],
                 ..SUB
             },
+            Sub { title: ("Delivery photos", "Gambar penghantaran"), get: "/api/jobs/{id}/proofs", cols: "created_at doc_no", perm: "issue_delivery", actions: &[act(SEE_PHOTO, "GET", "/api/delivery-proofs/{id}/photo", "")], ..SUB },
             Sub { title: ("Comments", "Komen"), get: "/api/jobs/{id}/comments", cols: "created_at by body", ..SUB },
             Sub {
                 title: ("Returns", "Pemulangan"),

@@ -102,6 +102,25 @@ def test_the_window_sorts_the_log_the_same_way(tmp_path):
     assert r.stdout.split() == LEVEL, r.stderr
 
 
+def test_the_overview_counts_what_went_wrong_since_the_start(home, monkeypatch, capsys):
+    win.LOGS.mkdir()
+    win.RUN.mkdir()
+    (home / ".env").write_text("A='1'\n")
+    (home / "current").write_text("2026.0.3.ALPHA")
+    (win.RUN / "started").write_text("2026-12-20T09:00:00")
+    (win.RUN / "update.json").write_text('{"version": "2026.0.9", "at": "2026-12-25T10:00"}')
+    (win.LOGS / "app.log").write_text("ERROR:    from before\n2026-12-20T09:00:00 LARIS 2026.0.3.ALPHA starts\n" + SAMPLE)
+    monkeypatch.setattr(win, "answers", lambda *a: True)
+    monkeypatch.setattr(win, "script", lambda *a, **k: (True, 'noise\n[{"level": "ok", "name": "Licence", "text": "Enterprise", "go": ""}]'))
+    assert win.main(["overview", "--json"]) == 0
+    o = json.loads(capsys.readouterr().out)
+    rows = {r["name"]: r for r in o["rows"]}
+    assert rows["Licence"]["text"] == "Enterprise" and rows["Version"]["go"] == "Updates" and "since 20 Dec" not in rows["Running since"]["text"]
+    assert rows["Log"]["text"].startswith("2 errors and 3 warnings") and len(o["log"]) == 3 and "from before" not in str(o)
+    monkeypatch.setattr(win, "script", lambda *a, **k: (False, "Traceback"))
+    assert win.main(["overview"]) == 0 and "health check" in capsys.readouterr().out
+
+
 def test_nobody_is_asked_when_there_is_no_keyboard(monkeypatch):
     with open(os.devnull) as nul:  # isatty() says yes to it on Windows
         monkeypatch.setattr(sys, "stdin", nul)

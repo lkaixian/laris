@@ -179,7 +179,7 @@ cmd_status() {
   need_installed
   say "${B}LARIS Enterprise $(version)${N}  at  $(public_url)"
   dc ps --format 'table {{.Service}}\t{{.Status}}' || true
-  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; else warn "The app does not answer on /ready: ./enterprise/laris.sh doctor"; fi
+  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; else warn "The app does not answer on /ready: ./enterprise/laris.sh doctor"; fi
 }
 
 cmd_doctor() {

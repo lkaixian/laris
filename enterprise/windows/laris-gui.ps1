@@ -74,6 +74,7 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p
 }
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
+    if ($Job -and $Job.Args[0] -eq 'overview' -and $Job.Quiet) { try { $Job.Process.Kill() } catch { }; $script:Job = $null }  # only looking: what the person wants goes first
     if ($Job) { return }
     $p = New-Engine $arguments $vars
     $script:Job = @{ Process = $p; Title = $title; Args = $arguments; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
@@ -242,7 +243,7 @@ $Timer.Add_Tick({ Step-Job })
 
 # ---------------------------------------------------------------- pages
 function Update-Enabled {
-    $idle = -not $Job
+    $idle = -not $Job -or ($Job.Quiet -and $Job.Args[0] -eq 'overview')
     $Ui.Pages.IsEnabled = $idle -or $Page -eq 'Console'  # the console can be read while something runs
     $Ui.BtnRun.IsEnabled = $idle
     $Ui.BtnBack.IsEnabled = $idle
@@ -433,10 +434,37 @@ function Show-Status($j) {
     $Ui.OffsiteText.Text = if ($on) { 'On: an encrypted copy goes to your storage after every backup. Fill in the form to change where.' } else { 'Off: if this computer is lost or broken, the backups on it are lost too. Send encrypted copies to storage you own.' }
     Show-If $Ui.BtnShowKey (Test-Path (Join-Path $Root 'backup-config\backup.key'))
     Update-Enabled
+    if ($Page -eq 'Home' -and $s.finished) { Update-Facts }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
         if (Ask-YesNo "Update LARIS from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
     }
+}
+function Update-Facts { Start-Job2 'Looking at this server' @('overview', '--json') @{} { param($j) Show-Facts $j } $true }
+function Show-Facts($j) {
+    $o = $null
+    try { $o = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    if (-not $o) { $Ui.FactsText.Text = 'The details could not be read. The health check says why.'; Show-If $Ui.FactsText $true; return }
+    $Ui.FactList.Children.Clear()
+    foreach ($r in $o.rows) {
+        $d = New-Object Windows.Controls.DockPanel; $d.Margin = '0,7,0,7'
+        $n = New-Text $r.name '#52635C'; $n.Width = 130; $n.Margin = '0,0,10,0'; [void]$d.Children.Add($n)
+        if ($r.go) {
+            $b = New-Object Windows.Controls.Button; $b.Content = "Open $(@{ Health = 'Health check'; Console = 'the log' }[$r.go])"; if ($b.Content -eq 'Open ') { $b.Content = "Open $($r.go)" }
+            $b.Tag = $r.go; $b.Margin = '12,0,0,0'; $b.VerticalAlignment = 'Top'; [Windows.Controls.DockPanel]::SetDock($b, 'Right')
+            $b.Add_Click({ param($s, $e) Open-Page $s.Tag })
+            [void]$d.Children.Add($b)
+        }
+        if ($r.level -ne 'ok') { $m = New-Text $(if ($r.level -eq 'bad') { 'Problem' } else { 'Look at this' }) $(if ($r.level -eq 'bad') { '#A3261C' } else { '#7A4B00' }) $true; $p = New-Object Windows.Controls.StackPanel; [void]$p.Children.Add($m); [void]$p.Children.Add((New-Text $r.text)); [void]$d.Children.Add($p) }
+        else { [void]$d.Children.Add((New-Text $r.text)) }
+        [void]$Ui.FactList.Children.Add($d)
+    }
+    Show-If $Ui.FactsText $false; Show-If $Ui.FactsBox $true
+    Show-If $Ui.TroubleBox (@($o.log).Count -gt 0); $Ui.TroubleText.Text = @($o.log) -join "`n"
+}
+function Open-Page([string]$name) {
+    $Ui.NavList.SelectedItem = $Ui.NavList.Items | Where-Object { $_.Tag -eq $name }
+    if ($name -eq 'Console') { $Ui.CkAll.IsChecked = $false; $Ui.CkInfo.IsChecked = $false; $Ui.CkWarning.IsChecked = $true; $Ui.CkError.IsChecked = $true; $Ui.RbLive.IsChecked = $true; Update-Levels }
 }
 function Show-Panel { $Ui.NavList.SelectedIndex = 0; Show-Page 'Home'; Update-Status }
 function Start-Action([string]$title, [string[]]$a, [hashtable]$vars = @{}, [bool]$details = $false) {  # an action, then a fresh look at LARIS
@@ -495,7 +523,7 @@ $Ui.RbDomain.Add_Checked({ $Ui.DomainBox.IsEnabled = $true; [void]$Ui.InDomain.F
 $Ui.RbLocal.Add_Checked({ $Ui.DomainBox.IsEnabled = $false })
 $Ui.BtnCopyPassword.Add_Click({ [Windows.Clipboard]::SetText($Ui.OutPassword.Text); $Ui.BtnCopyPassword.Content = 'Copied' })
 
-$Ui.NavList.Add_SelectionChanged({ param($s, $e) if ($e.Source -eq $Ui.NavList -and $Ui.NavList.SelectedItem) { Show-Page $Ui.NavList.SelectedItem.Tag } })
+$Ui.NavList.Add_SelectionChanged({ param($s, $e) if ($e.Source -eq $Ui.NavList -and $Ui.NavList.SelectedItem) { Show-Page $Ui.NavList.SelectedItem.Tag; if ($Page -eq 'Home' -and $Status -and -not $Job) { Update-Status } } })
 $Ui.BtnOpen.Add_Click({ Open-Laris $Status.url })
 $Ui.BtnRefresh.Add_Click({ Update-Status })
 $Ui.BtnStart.Add_Click({ Start-Action 'Starting LARIS' @('start') })

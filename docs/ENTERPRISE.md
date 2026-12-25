@@ -22,7 +22,7 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 
 | Page | What it does |
 |---|---|
-| Overview | Open, start, stop and restart LARIS |
+| Overview | Licence, version, disk, database, backups, how long LARIS has run and its last warnings; open, start, stop, restart |
 | Health check | Says what is wrong and how to fix it; makes the files for support; shows the log |
 | Updates | Installs a new version from our site or from a file, by itself at night if you want; Rollback to Previous Version |
 | Backups | Backs up now, puts a backup back, turns on encrypted copies in storage you own |

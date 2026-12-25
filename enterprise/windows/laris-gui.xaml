@@ -211,6 +211,12 @@
               <Button x:Name="BtnStop" Content="S_top"/>
               <Button x:Name="BtnRefresh" Content="Re_fresh"/>
             </WrapPanel>
+            <TextBlock x:Name="FactsText" Style="{StaticResource P}" Foreground="{StaticResource Muted}" Margin="0,12,0,0" Text="Looking at the licence, the disk and the backups..."/>
+            <Border x:Name="FactsBox" Background="{StaticResource Soft}" Padding="18,8" CornerRadius="4" Margin="0,14,0,8" Visibility="Collapsed"><StackPanel x:Name="FactList"/></Border>
+            <StackPanel x:Name="TroubleBox" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H2}" Text="Last lines that need a look"/>
+              <TextBox x:Name="TroubleText" AutomationProperties.Name="Last warnings and errors" Style="{StaticResource Terminal}" Height="96"/>
+            </StackPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageHealth" Visibility="Collapsed">

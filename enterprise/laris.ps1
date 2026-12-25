@@ -284,6 +284,15 @@ function Test-DockerAutoStart {
     $f = Join-Path $env:APPDATA 'Docker\settings-store.json'
     try { [bool]((Get-Content $f -Raw | ConvertFrom-Json).AutoStart) } catch { $false }
 }
+function Invoke-Overview {
+    Assert-Installed
+    $rows = @()
+    if (Test-Url "$Local/ready") { try { $rows += @((Box app python scripts/overview.py --json) -join '' | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $rows += [pscustomobject]@{ level = 'warn'; name = 'Licence'; text = 'Could not be read. The health check says why.'; go = 'Health' } } }
+    $rows += [pscustomobject]@{ level = 'ok'; name = 'Version'; text = "$(Get-LarisVersion)."; go = '' }
+    $free = [math]::Round((Get-PSDrive -Name (Split-Path -Qualifier $Root).TrimEnd(':')).Free / 1GB)
+    $rows += [pscustomobject]@{ level = $(if ($free -lt 5) { 'warn' } else { 'ok' }); name = 'Disk'; text = "$free GB free on this disk."; go = '' }
+    if ($Json) { ConvertTo-Json -Compress -Depth 4 -InputObject @{ rows = $rows; log = @() } } else { $rows | ForEach-Object { '  {0,-14} {1}' -f $_.name, $_.text } }
+}
 function Invoke-Doctor {
     Assert-Installed
     $script:bad = $false
@@ -651,6 +660,7 @@ function Show-Help {
     Say '   path on|off   make laris a command in every command window'
     Say ' Look'
     Say '   status        say whether LARIS is running, which version and at which address'
+    Say '   overview      say everything about this server on one page: licence, version, disk, backups'
     Say '   doctor        check everything, name what is wrong and how to fix it; -Bundle makes two files for support'
     Say '   logs [part]   follow the log of app, db, backup, caddy or all; -NoFollow shows the last lines only'
     Say ' Run'
@@ -689,6 +699,7 @@ try {
         'check' { $c = @(Get-HostChecks); if ($Json) { ConvertTo-Json -Compress -InputObject $c } else { $c | ForEach-Object { "[$($_.level)] $($_.name): $($_.message) $($_.fix)" } } }
         'status' { Invoke-Status }
         'doctor' { Invoke-Doctor }
+        'overview' { Invoke-Overview }
         'logs' { Invoke-Logs }
         'start' { Start-Laris }
         'stop' { Stop-Laris }

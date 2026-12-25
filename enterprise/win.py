@@ -390,6 +390,7 @@ def serve() -> int:
         time.sleep(0.5)
     else:
         return 0  # it runs already
+    (RUN / "started").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     log, blog, stop = _logger("app"), _logger("backup"), RUN / "stop"
     log.info("%s LARIS %s starts", datetime.now().isoformat(timespec="seconds"), current())
     pg = Pg()
@@ -591,6 +592,61 @@ def cmd_status(a) -> None:
         return
     assert_installed()
     say(f"LARIS Enterprise {s['version']} at {s['url']}: " + ("running" if s["ready"] else "starting, or not answering" if s["running"] else "off"))
+
+
+def weight(p: Path) -> int:
+    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
+
+
+def troubles() -> list[tuple[str, str]]:
+    """(level, line) of the warnings and errors in LARIS's log since it last started; of an error with many lines only the first."""
+    f, out, level = LOGS / "app.log", [], "INFO"
+    if f.exists():
+        with open(f, "rb") as r:
+            r.seek(max(0, f.stat().st_size - 2_000_000))
+            for x in r.read().decode("utf-8", "replace").splitlines():
+                if re.fullmatch(r"\S+T\S+ LARIS \S+ starts", x):
+                    out, level = [], "INFO"
+                    continue
+                level = level_of(x, level)
+                if level in ("WARNING", "ERROR") and (_LEVEL.search(x[:90]) or " ended with code " in x):
+                    out.append((level, x))
+    return out
+
+
+def cmd_overview(a) -> None:
+    assert_installed()
+    out = []
+
+    def row(level, name, text, go=""):
+        out.append({"level": level, "name": name, "text": text, "go": go})
+    up, v, n = answers(f"{LOCAL}/ready"), current(), noted()
+    if up:
+        good, text = script("scripts/overview.py", "--json", quiet=True)
+        try:
+            out = json.loads(text.splitlines()[-1])
+        except (ValueError, IndexError):
+            row("warn", "Licence", "Could not be read. The health check says why.", "Health")
+    if newer(n.get("version") or "0.0", v):
+        row("warn", "Version", f"{v}. Version {n['version']} is out.", "Updates")
+    else:
+        row("ok", "Version", v + (f", the newest when we looked on {datetime.fromisoformat(n['at']):%d %b %Y}" if n.get("at") and n.get("version") else "") + ".")
+    free, used = shutil.disk_usage(HOME).free, {"program": weight(HOME / "versions"), "database": weight(DATA), "backups": weight(BACKUPS)}
+    mb = lambda b: f"{b / 1e9:.1f} GB" if b >= 1e9 else f"{b / 1e6:.0f} MB"  # noqa: E731
+    row("bad" if free < 2e9 else "warn" if free < 5e9 else "ok", "Disk", f"LARIS uses {mb(sum(used.values()))} (" + ", ".join(f"{k} {mb(b)}" for k, b in used.items()) + f"). {mb(free)} free on this disk.")
+    if up and (RUN / "started").exists():
+        t = datetime.fromisoformat((RUN / "started").read_text(encoding="utf-8"))
+        h = int((datetime.now() - t).total_seconds() // 3600)
+        row("ok", "Running since", f"{t.day} {t:%b %Y, %H:%M}" + (f" ({h // 24} days)" if h >= 48 else f" ({h} hours)" if h >= 2 else "") + ". It starts again when you sign in to Windows.")
+    bad = troubles()
+    e = sum(x[0] == "ERROR" for x in bad)
+    row("warn" if e else "ok", "Log", f"{e} error{'s' * (e != 1)} and {len(bad) - e} warning{'s' * (len(bad) - e != 1)} since LARIS started." if bad else "No warnings or errors since LARIS started.", "Console" if bad else "")
+    if a.json:
+        say(json.dumps({"rows": out, "log": [x for _, x in bad[-3:]]}))
+        return
+    say(f"LARIS Enterprise at {public_url()}: " + ("running" if up else "not running"))
+    for r in out:
+        say(f"  {r['name']:<14} {r['text']}")
 
 
 def cmd_doctor(a) -> int:
@@ -1283,6 +1339,7 @@ def parser() -> argparse.ArgumentParser:
         ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force", ("--add-path", {"action": "store_true", "help": "also make laris a command in every command window"}))
     add("check", cmd_check, "look whether this computer is good enough for LARIS; changes nothing", "--json")
     add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")
+    add("overview", cmd_overview, "say everything about this server on one page: licence, version, disk, backups, warnings", "--json")
     add("doctor", cmd_doctor, "check everything, name what is wrong and how to fix it; --bundle makes two files for support", "--bundle")
     add("logs", cmd_logs, "show the last log lines of one part: app (LARIS), db, backup, https, update, or all; -f goes on live", ("part", {"nargs": "?", "default": "app"}), "-f --follow",
         ("--level", {"default": "", "metavar": "LEVELS", "help": "only these, for example warning,error. Without it: everything"}))
@@ -1312,7 +1369,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status doctor logs version", "Run": "start stop restart", "Change": "config domain ai reset-owner", "Data": "backup restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "config domain ai reset-owner", "Data": "backup restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

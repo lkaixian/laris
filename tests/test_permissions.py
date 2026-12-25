@@ -278,6 +278,8 @@ REQ = {
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("POST", "/api/shop/pictures"): {"files": {"file": ("p.png", b"x", "image/png")}},
     ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},
+    ("PUT", "/api/settings/mail-words"): {"json": {"kind": "quote", "text": "x"}},
+    ("POST", "/api/settings/mail-words/preview"): {"json": {"kind": "quote", "text": "x"}},
     ("PUT", "/api/settings/loyalty"): {"json": {"enabled": False, "points_per_rm": 1, "rm_per_point": "0.01", "min_redeem": 1}},
     ("POST", "/api/contacts/{pid}/loyalty/redeem"): {"json": {"points": 1, "note": "x"}},
     ("POST", "/api/contacts/{pid}/loyalty/adjust"): {"json": {"points": 1, "note": "x"}},

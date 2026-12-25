@@ -33,7 +33,7 @@ from .api import features as feature_routes
 from .api import push as push_routes
 from .api import contact_import as contact_import_routes
 from .api import funnel as funnel_routes
-from .api import accept, ai_activity, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
+from .api import accept, ai_activity, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -181,6 +181,7 @@ app.include_router(channel_settings.r)
 app.include_router(telegram_bots.r)
 app.include_router(webhooks.r)
 app.include_router(mail_events.r)
+app.include_router(mail_own.r)
 
 
 RETRY_AFTER = {429: 60, 502: 10, 503: 10, 504: 10}  # seconds a client (curl script, the apps) should wait before asking again

@@ -200,8 +200,8 @@ def whatsapp_quote(doc_id: UUID, ctx: Ctx = Depends(write_ctx)):
     if not to:
         raise ApiError(422, "no_contact", "this customer has no phone number on file")
     throttle(f"send:{ctx.tenant_id}", 20, 3600, "Too many quotes sent in an hour. Wait a while.")
-    lang = ctx.conn.execute("select doc_language from tenants where id=%s", (ctx.tenant_id,)).fetchone()["doc_language"]
-    text = doc_mail.quote_line(quote_doc.load(ctx.conn, doc_id, convert=True), lang, pipeline.new_link(ctx.conn, doc_id, ctx.user_id)[0])
+    t = ctx.conn.execute("select doc_language, mail_own ->> 'quote' as own from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    text = doc_mail.quote_line(quote_doc.load(ctx.conn, doc_id, convert=True), t["doc_language"], pipeline.new_link(ctx.conn, doc_id, ctx.user_id)[0], t["own"])
     audit(ctx, "documents", doc_id, "quote message written for the shop's own WhatsApp")
     return reply(ctx, {"phone": to, "text": text})
 

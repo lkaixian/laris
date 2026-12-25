@@ -172,7 +172,8 @@ def day(d, lang: str) -> str:
     return f"{d.day} {d:%b %Y}" if lang == "en" else f"{d.year}年{d.month}月{d.day}日" if lang == "zh" else f"{d:%d/%m/%Y}"
 
 
-def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None, lang: str = "en", logo: dict | None = None, white_label: bool = False) -> tuple[str, str, str]:
+def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None, lang: str = "en", logo: dict | None = None, white_label: bool = False,
+               own: str | None = None) -> tuple[str, str, str]:
     """(subject, text, html) for a quotation sent as a PDF attachment, in the business's own look. Built from the customer model: no cost data.
     accept_url: the customer's simulated-signature link, shown as a button."""
     w, i, cur = Q.get(lang) or Q["en"], m["issuer"], m["currency"]
@@ -183,7 +184,7 @@ def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None, 
         facts.append((w["until"], day(until, lang)))
     if m.get("total") is not None:
         facts.append((w["total"], f"{cur} {m['total']:,.2f}"))
-    blocks = [("p", say("dear", who=m["customer"]["attention"] or m["customer"]["name"])), ("p", say("intro"))]
+    blocks = [("p", say("dear", who=m["customer"]["attention"] or m["customer"]["name"])), ("p", say("intro")), *(("p", x) for x in (own or "").splitlines())]
     if note:
         blocks.append(("p", note))
     lines = [x for x in m.get("lines") or [] if not x["is_header"]]

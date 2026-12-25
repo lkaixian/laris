@@ -171,7 +171,7 @@ def test_without_a_public_url_there_is_no_link_and_no_button(env, monkeypatch):
     e = env
     d = approved(e, email="cust@shop.test")
     assert e.c.post(f"/api/documents/{d}/accept-link", headers=e.O).json()["error"]["code"] == "public_url_missing"
-    assert send(e, d).status_code == 200 and "Review and accept" not in e.svc.outbox[-1][3]
+    assert send(e, d).status_code == 200 and "See it and accept" not in e.svc.outbox[-1][3]
     assert e.sql("select count(*) n from quote_accept_links")[0]["n"] == 0
 
 
@@ -180,7 +180,7 @@ def test_chat_send_adds_one_line_with_the_link_but_never_stores_it(e):
     assert send(e, d, "whatsapp").status_code == 200
     ch, to, fn, caption, data, pn = e.svc.docs[-1]
     tok = re.search(r"https://shop.test/#/q/([A-Za-z0-9_-]+)", caption).group(1)
-    assert "Review and accept:" in caption and get(e, tok).status_code == 200
+    assert "See it and accept:" in caption and get(e, tok).status_code == 200
     assert tok not in json.dumps(e.sql("select body from messages"), default=str)
 
 

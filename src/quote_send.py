@@ -26,6 +26,14 @@ def _target(conn, doc_id):
     return d if d and d["contact"] and d["channel"] in ("whatsapp", "telegram") else None
 
 
+CHASE = {  # in the language of the shop's documents: (message, the part about the date)
+    "en": ("Hi {name}, just checking if you had a chance to look at quotation {no} ({total}{until}). Happy to adjust it if needed.", ", valid until {d}"),
+    "ms": ("Salam {name}, sekadar bertanya jika anda sempat melihat sebut harga {no} ({total}{until}). Kami sedia mengubahnya jika perlu.", ", sah sehingga {d}"),
+    "zh": ("{name}，您好，想请问您是否已看过报价单 {no}（{total}{until}）。如需调整，请告诉我们。", "，有效期至 {d}"),
+    "ta": ("வணக்கம் {name}, விலைப்புள்ளி {no} ({total}{until}) ஐப் பார்த்தீர்களா? தேவைப்பட்டால் மாற்றித் தருகிறோம்.", ", {d} வரை செல்லுபடியாகும்"),
+}
+
+
 def followup_text(conn, doc_id) -> str | None:
     """Suggested chase message (deterministic template, no model). The owner reads it before it goes out."""
     d = _target(conn, doc_id)
@@ -33,13 +41,14 @@ def followup_text(conn, doc_id) -> str | None:
         return None
     total = conn.execute("""select coalesce(sum(round(qty * unit_price * (1 - coalesce(discount_pct, 0) / 100), 2)), 0) t
                             from document_lines where document_id=%s and not is_header""", (doc_id,)).fetchone()["t"]
-    until = f", valid until {d['valid_until']}" if d["valid_until"] else ""
+    lang = conn.execute("select doc_language from tenants where id=%s", (d["tenant_id"],)).fetchone()["doc_language"]
+    hi, until = CHASE[lang]
+    until = until.format(d=mailer.day(d["valid_until"], lang)) if d["valid_until"] else ""
     cur = d["currency"]
     if conn.execute("select 1 from documents where id=%s and fx_rate is not null and fx_currency is not null", (doc_id,)).fetchone():
         m = quote_doc.load(conn, doc_id, convert=True)
         cur, total = m["currency"], m["total"]
-    return (f"Hi {d['name']}, just checking if you had a chance to look at quotation {d['doc_no']} "
-            f"({cur} {total:.2f}{until}). Happy to adjust it if needed.")
+    return hi.format(name=d["name"], no=d["doc_no"], total=f"{cur} {total:.2f}", until=until)
 
 
 def send_followup(conn, send, doc_id) -> bool:
@@ -94,18 +103,19 @@ def deliver_quote(conn, svc, doc_id, channel: str, to: str, note: str | None = N
     accept_url (a secret link) goes out with the message but is never written to the recorded note."""
     m = quote_doc.load(conn, doc_id, convert=True)
     pdf, name = quote_pdf.render_model(m), re.sub(r"[^A-Za-z0-9_-]", "_", m["doc_no"] or "quote") + ".pdf"
+    t = conn.execute("""select doc_language, white_label, wa_phone_number_id, mail_own ->> 'quote' as own from tenants
+                        where id=(select tenant_id from documents where id=%s)""", (doc_id,)).fetchone()
     if channel == "email":
-        t = conn.execute("select doc_language, white_label from tenants where id=(select tenant_id from documents where id=%s)", (doc_id,)).fetchone()
         logo = mailer.shop_logo(m["issuer"]["logo_url"])
-        if not svc.mail(to, *mailer.quote_mail(m, note, accept_url, t["doc_language"], logo, t["white_label"]), "quote",
+        if not svc.mail(to, *mailer.quote_mail(m, note, accept_url, t["doc_language"], logo, t["white_label"], own=t["own"]), "quote",
                         attachments=[{"filename": name, "content": pdf, "mime": "application/pdf"}] + ([logo] if logo else []),
                         reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"]), about=f"quote/{doc_id}"):
             raise RuntimeError("the email was not accepted (email is off, the provider refused it, or the PDF is over 8 MB)")
         wid = None
     else:
-        pn = conn.execute("select wa_phone_number_id from tenants where id=(select tenant_id from documents where id=%s)", (doc_id,)).fetchone()["wa_phone_number_id"]
-        wid = svc.send_document(channel, to, pdf, name, f"Quotation {m['doc_no']}" + (f"\n{note}" if note else "")
-                                + (f"\nReview and accept: {accept_url}" if accept_url else ""), pn)
+        w = mailer.Q[t["doc_language"]]
+        wid = svc.send_document(channel, to, pdf, name, w["quote"].format(no=m["doc_no"]) + (f"\n{note}" if note else "")
+                                + (f"\n{w['go']}: {accept_url}" if accept_url else ""), t["wa_phone_number_id"])
     _record_message(conn, None, doc_id, "out", channel, f"Quotation {m['doc_no']} sent as a PDF" + (f": {note}" if note else ""), wid)
 
 
@@ -127,11 +137,13 @@ def send_quote(conn, svc, doc_id, accept_url: str | None = None) -> bool:
         cur, total = m["currency"], m["total"]
         ls = [x for x in m["lines"] if not x["is_header"]]
         ls = [{**x, "line_no": x["no"]} for x in ls]
+    t = conn.execute("select doc_language, mail_own ->> 'quote' as own from tenants where id=%s", (d["tenant_id"],)).fetchone()
+    w = mailer.Q[t["doc_language"]]
     body = "\n".join(
-        [f"Quotation {d['doc_no']}"]
+        [w["quote"].format(no=d["doc_no"])]
         + [f"{l['line_no']}. {l['description']} x {l['qty']:f} {l['uom']} @ {cur} {l['unit_price']:.2f}" for l in ls]
-        + [f"Total: {cur} {total:.2f}"] + ([f"Valid until {d['valid_until']}"] if d["valid_until"] else []))
-    wid = svc.send(d["channel"], d["contact"], body + (f"\nReview and accept: {accept_url}" if accept_url else ""), tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"]))
+        + [f"{w['total']}: {cur} {total:.2f}"] + ([f"{w['until']}: {mailer.day(d['valid_until'], t['doc_language'])}"] if d["valid_until"] else []) + ([t["own"]] if t["own"] else []))
+    wid = svc.send(d["channel"], d["contact"], body + (f"\n{w['go']}: {accept_url}" if accept_url else ""), tgbots.via(conn, d["tenant_id"], d["channel"], d["pn"]))
     _record_message(conn, None, doc_id, "out", d["channel"], body, wid)
     try:  # the text is out; the PDF is a bonus that must not turn a delivered quote into a failed one
         deliver_quote(conn, svc, doc_id, d["channel"], d["contact"])

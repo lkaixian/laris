@@ -65,8 +65,8 @@ def _note(conn, tenant_id, doc_id, channel: str, status: str, detail: str | None
     return {"status": status, "detail": detail, "channel": channel}
 
 
-def send_doc(conn, s, tenant_id, doc_id, extra: str = "", channel: str | None = None, sign_url: str | None = None) -> dict:
-    """An issued paper to the customer: on Telegram when they are there, else by email, or on the channel asked for. sign_url: only the page to confirm a delivery on.
+def send_doc(conn, s, tenant_id, doc_id, pay_url: str | None = None, channel: str | None = None, sign_url: str | None = None) -> dict:
+    """An issued paper to the customer: on Telegram when they are there, else by email, or on the channel asked for. pay_url: the online deposit link, for the chat message. sign_url: only the page to confirm a delivery on.
     Never raises: the outcome is written to deal_doc_sends and returned. whatsapp opens a ready message on the shop's own phone: {status: open, phone, text}."""
     d = conn.execute("select * from deal_docs where id=%s and tenant_id=%s", (doc_id, tenant_id)).fetchone()
     if not d or d["kind"] not in SENDABLE or d["status"] == "void":
@@ -79,17 +79,17 @@ def send_doc(conn, s, tenant_id, doc_id, extra: str = "", channel: str | None = 
     try:
         with conn.transaction():
             m = deal_doc_model(system_ctx(conn, tenant_id), d)
-            t = conn.execute("select doc_language, white_label from tenants where id=%s", (tenant_id,)).fetchone()
+            t = conn.execute("select doc_language, white_label, mail_own ->> %s as own from tenants where id=%s", (d["kind"], tenant_id)).fetchone()
             lang, no, kind = t["doc_language"], d["doc_no"], d["kind"]
             url = sign_url or order_url(conn, tenant_id, d["job_id"])
-            text = doc_mail.line(kind, m, lang, url, bool(sign_url)) + (f"\n{extra}" if extra else "")
+            text = doc_mail.line(kind, m, lang, url, bool(sign_url), t["own"]) + (f"\n{doc_mail.W[lang]['online']}: {pay_url}" if pay_url else "")
             if channel == "whatsapp":
                 return {"status": "open", "phone": to, "text": text, "detail": None, "channel": channel}
             pdf = None if sign_url else quote_pdf.render(kind, m, d["layout_snapshot"], lang)
             name, wid = re.sub(r"[^A-Za-z0-9_-]", "_", no) + ".pdf", None
             if channel == "email":
                 logo = mailer.shop_logo(m["issuer"]["logo_url"])
-                if not s.mail(to, *doc_mail.mail(kind, m, lang, url, bool(sign_url), logo, t["white_label"]), "order",
+                if not s.mail(to, *doc_mail.mail(kind, m, lang, url, bool(sign_url), logo, t["white_label"], t["own"]), "order",
                               attachments=([{"filename": name, "content": pdf, "mime": "application/pdf"}] if pdf else []) + ([logo] if logo else []),
                               reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"]), about=f"order/{doc_id}"):
                     raise RuntimeError("the email was not accepted; try again, or send it another way")
@@ -204,7 +204,7 @@ def after_proforma(ctx: Ctx, s, pf: dict) -> None:
                 link = ensure_link(ctx, pf["job_id"], pf)
             except ApiError as e:
                 log.warning("deposit link not made: %s", e.code)
-            send_doc(ctx.conn, s, ctx.tenant_id, pf["id"], f"Pay the deposit securely online: {link['url']}" if link else "")
+            send_doc(ctx.conn, s, ctx.tenant_id, pf["id"], link["url"] if link else None)
     except Exception as e:
         log.warning("after proforma failed: %s", type(e).__name__)
 
@@ -401,7 +401,7 @@ def deposit_link(job_id: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     link = ensure_link(ctx, job_id, pf)
     if not link:
         raise ApiError(409, "nothing_due", "the deposit is already paid")
-    sent = send_doc(ctx.conn, svc(request), ctx.tenant_id, pf["id"], f"Pay the deposit securely online: {link['url']}")
+    sent = send_doc(ctx.conn, svc(request), ctx.tenant_id, pf["id"], link["url"])
     audit(ctx, "jobs", job_id, f"deposit link for {pf['doc_no']} made and sent ({sent['status']})")
     return reply(ctx, {"link": _link_out(link), "sent": sent})
 
@@ -445,7 +445,7 @@ def resend(doc_id: UUID, request: Request, body: SendIn | None = None, ctx: Ctx 
             link = ensure_link(ctx, d["job_id"], _live_pf(ctx, d["job_id"]))
         except ApiError:
             link = None
-    return reply(ctx, send_doc(ctx.conn, svc(request), ctx.tenant_id, doc_id, f"Pay the deposit securely online: {link['url']}" if link else "", body and body.channel))
+    return reply(ctx, send_doc(ctx.conn, svc(request), ctx.tenant_id, doc_id, link["url"] if link else None, body and body.channel))
 
 
 def order_extras(c, tenant_id, job_id, doc_ids) -> dict:

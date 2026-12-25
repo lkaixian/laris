@@ -386,7 +386,7 @@ pub fn show(key: &str, v: &Value) -> String {
 }
 
 fn hidden(key: &str) -> bool {
-    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key"].contains(&key)
+    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "qr", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key"].contains(&key)
 }
 
 /// Declared columns that some row actually has (cost fields may be absent); otherwise whatever the rows hold.
@@ -807,7 +807,9 @@ pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
                                 ui.add(egui::Label::new(egui::RichText::new(label(k)).weak()).wrap());
                             });
                             ui.vertical(|ui| match v {
-                                Value::Bool(b) => crate::style::chip(ui, &show(k, v), if *b { crate::style::GREEN } else { crate::style::ORANGE }),
+                                Value::Bool(b) => {
+                                    crate::style::chip(ui, &show(k, v), if *b { crate::style::GREEN } else { crate::style::ORANGE });
+                                }
                                 Value::String(s) if s.starts_with("https://") => {
                                     ui.hyperlink(s);
                                 }
@@ -920,6 +922,11 @@ impl Subs {
                 l.poll();
             }
         }
+    }
+
+    /// The whole answer about an order, once it is here.
+    pub fn order(&self) -> Option<&Value> {
+        self.list.iter().find(|(s, _)| s.rows == "documents").and_then(|(_, l)| l.as_ref()?.ok())
     }
 
     /// `record` is the merged row; lists without their own GET are read from it.

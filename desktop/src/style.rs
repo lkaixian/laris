@@ -510,11 +510,16 @@ pub fn stat(ui: &mut egui::Ui, name: &str, figure: &str) {
 }
 
 /// A small coloured tag inside a layout.
-pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) {
-    let (fill, hue) = (tint(hue), shade(hue));
-    egui::Frame::new().fill(fill).corner_radius(11).inner_margin(egui::Margin::symmetric(9, 2)).show(ui, |ui| {
-        ui.label(egui::RichText::new(text).font(bold(12.5)).color(hue));
-    });
+pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) -> egui::Response {
+    let pad = Vec2::new(9.0, 3.0);
+    // measured first, so that in a wrapped row it moves to the next line whole instead of breaking letter by letter
+    let room = if ui.layout().main_wrap() { ui.max_rect().width() } else { ui.available_width() };
+    let words = ui.painter().layout(text.to_string(), bold(12.5), shade(hue), (room - pad.x * 2.0).max(40.0));
+    let (rect, r) = ui.allocate_exact_size(words.size() + pad * 2.0, Sense::hover());
+    ui.painter().rect_filled(rect, 11.0, tint(hue));
+    ui.painter().galley(rect.min + pad, words, shade(hue));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    r
 }
 
 /// The badge colours of web/src/PlanBadge.tsx. None: a newer server knows more of them.

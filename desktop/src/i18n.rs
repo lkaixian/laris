@@ -508,6 +508,11 @@ pub fn known(key: &str) -> bool {
 /// Status words, the same wording as web/src/strings.ts.
 const STATUSES: &[(&str, &str, &str)] = &[
     // choices that are not statuses but are shown the same way
+    ("awaiting_deposit", "Waiting for the deposit", "Menunggu deposit"),
+    ("in_production", "In production", "Dalam pengeluaran"),
+    ("delivered", "Delivered", "Telah dihantar"),
+    ("awaiting_payment", "Waiting for payment", "Menunggu bayaran"),
+    ("paid", "Paid", "Dibayar"),
     ("deposit", "Deposit", "Deposit"),
     ("balance", "Balance", "Baki"),
     ("cash", "Cash", "Tunai"),

@@ -226,6 +226,16 @@ fn qr_squares(svg: &str) -> Vec<Rect> {
     out
 }
 
+/// The server's QR drawing, always black on white so that a phone can read it.
+pub fn qr(ui: &mut egui::Ui, svg: &str, side: f32, name: &str) {
+    let (rect, r) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
+    ui.painter().rect_filled(rect, 0, Color32::WHITE);
+    for q in qr_squares(svg) {
+        ui.painter().rect_filled(Rect::from_min_size(rect.min + q.min.to_vec2() * side, q.size() * side), 0, Color32::BLACK);
+    }
+}
+
 /// A photo turned the right way up and made smaller, as JPEG, until it fits. See-through parts become white.
 fn fit(bytes: &[u8], side: u32, most: usize) -> Option<Vec<u8>> {
     use image::ImageDecoder;
@@ -780,12 +790,7 @@ impl Editor {
         let Some(svg) = self.data["qr"].as_str() else { return };
         ui.add_space(8.0);
         style::section(ui, t(("QR code for your counter, van or name card", "Kod QR untuk kaunter, van atau kad nama")));
-        let (rect, r) = ui.allocate_exact_size(vec2(180.0, 180.0), Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, t(("QR code for your counter, van or name card", "Kod QR untuk kaunter, van atau kad nama"))));
-        ui.painter().rect_filled(rect, 0, Color32::WHITE);
-        for q in qr_squares(svg) {
-            ui.painter().rect_filled(Rect::from_min_size(rect.min + q.min.to_vec2() * 180.0, q.size() * 180.0), 0, Color32::BLACK);
-        }
+        qr(ui, svg, 180.0, t(("QR code for your counter, van or name card", "Kod QR untuk kaunter, van atau kad nama")));
         if ui.button(t(("Save QR code", "Simpan kod QR"))).clicked() {
             if let Some(path) = rfd::FileDialog::new().set_file_name("shop-qr.svg").add_filter("SVG", &["svg"]).save_file() {
                 match std::fs::write(&path, svg) {

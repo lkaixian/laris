@@ -274,6 +274,9 @@ const DEAL_DOC_ACTIONS: &[Action] = &[
     post(("Delivery sign link", "Pautan tandatangan penghantaran"), "/api/deal-docs/{id}/delivery-link", "")
         .perm("issue_delivery")
         .when("kind=delivery_order"),
+    post(("Send the sign link to the customer", "Hantar pautan tandatangan kepada pelanggan"), "/api/deal-docs/{id}/delivery-link?send=1", "")
+        .perm("issue_delivery")
+        .when("kind=delivery_order&status=issued"),
     post(("Submit e-invoice", "Hantar e-invois"), "/api/deal-docs/{id}/einvoice/submit", "")
         .perm("owner")
         .when("kind=invoice|credit_note")
@@ -413,11 +416,11 @@ pub static SCREENS: &[Screen] = &[
             post(("Add comment", "Tambah komen"), "/api/jobs/{id}/comments", "body*:long").perm("manage_contacts"),
             post(("Add stages", "Tambah peringkat"), "/api/jobs/{id}/stages", "stages*:rows(name)").perm("manage_contacts"),
             post(("Return or rework", "Pemulangan atau kerja semula"), "/api/jobs/{id}/returns", "kind*=return|rework reason*:long").perm("manage_contacts"),
-            post(("Record payment", "Rekod bayaran"), "/api/jobs/{id}/payments", "amount* method*=cash|transfer|duitnow|ewallet|cheque|card|other purpose*=deposit|balance paid_on*:date~today reference idempotency_key:key").perm("record_payments"),
+            post(("Record payment", "Rekod bayaran"), "/api/jobs/{id}/payments", "amount*~{due_amount} method*=cash|transfer|duitnow|ewallet|cheque|card|other purpose*=deposit|balance~{due_for} paid_on*:date~today reference idempotency_key:key").perm("record_payments"),
             act(("Payment QR", "QR bayaran"), "GET", "/api/jobs/{id}/pay-qr", "").perm("record_payments"),
             post(("Online deposit link", "Pautan deposit dalam talian"), "/api/jobs/{id}/deposit-link", "").perm("record_payments"),
             post(("Check online deposit", "Semak deposit dalam talian"), "/api/jobs/{id}/deposit/check", "").perm("record_payments"),
-            post(("Issue proforma", "Keluarkan proforma"), "/api/jobs/{id}/proforma", "deposit_pct").perm("owner").confirm(),
+            post(("Issue proforma", "Keluarkan proforma"), "/api/jobs/{id}/proforma", "deposit_pct~{agreed_pct}").perm("owner").confirm(),
             post(("Create delivery order", "Cipta pesanan penghantaran"), "/api/jobs/{id}/delivery-orders", "override_reason").perm("issue_delivery").confirm(),
             post(("Issue invoice", "Keluarkan invois"), "/api/jobs/{id}/invoice", "due_on:date override_reason").perm("owner").confirm(),
             post(("Credit note", "Nota kredit"), "/api/jobs/{id}/credit-notes", "amount* reason*").perm("owner").confirm(),

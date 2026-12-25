@@ -14,6 +14,7 @@ mod setup;
 mod toast;
 mod keys;
 mod lock;
+mod order;
 mod photo;
 mod pins;
 mod screens;
@@ -950,7 +951,13 @@ impl Session {
                 ui.heading(t(if picture.is_some() { ("Picture", "Gambar") } else { ("Result", "Keputusan") }));
                 egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| match picture {
                     Some(p) => photo::large(ui, p),
-                    None => view::value(ui, "result", v),
+                    None => {
+                        if let Some(svg) = ["qr", "svg"].iter().find_map(|k| v[k].as_str()) {
+                            shop::qr(ui, svg, 220.0, t(("QR code", "Kod QR")));
+                            ui.add_space(6.0);
+                        }
+                        view::value(ui, "result", v)
+                    }
                 });
                 // a secret shown once (2FA, API key) can be copied
                 ui.horizontal(|ui| {
@@ -1259,7 +1266,9 @@ impl Session {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add(egui::Label::new(egui::RichText::new(name).font(style::bold(19.0))).wrap());
                 match merged["status"].as_str() {
-                    Some(raw) => style::chip(ui, &view::show("status", &merged["status"]), style::status_hue(raw)),
+                    Some(raw) => {
+                        style::chip(ui, &view::show("status", &merged["status"]), style::status_hue(raw));
+                    }
                     None => {
                         ui.weak(t(s.title));
                     }
@@ -1270,11 +1279,20 @@ impl Session {
         ui.add_space(4.0);
         let doc_id = merged.get(s.doc).and_then(Value::as_str);
         if let Some(id) = doc_id {
-            if ui.add(style::primary(t(("Open document", "Buka dokumen")))).clicked() {
+            // an order's own next step is the main button there
+            let words = t(("Open document", "Buka dokumen"));
+            if ui.add(if s.id == "jobs" { egui::Button::new(words) } else { style::primary(words) }).clicked() {
                 events.push(Ev::OpenDoc(id.to_string()));
             }
         }
         let offered: Vec<&'static screens::Action> = s.row.iter().filter(|a| view::offered(a, &self.me, &merged, &Value::Null)).collect();
+        if let (true, Some(c)) = (s.id == "jobs", r.subs.order()) {
+            let claims: Vec<&'static screens::Action> = screen("claims").row.iter().filter(|a| view::allowed(&self.me, a.perm)).collect();
+            if let Some((a, row)) = order::show(ui, c, &merged, &offered, &claims) {
+                events.push(Ev::Do(Click::new(a, row)));
+            }
+            ui.add_space(6.0);
+        }
         // editing waits for the detail so that no field is saved from half the data
         let loaded = s.detail.is_empty() || r.detail.ok().is_some();
         let edit = offered.iter().copied().find(|a| a.edit && ["Edit", "Change"].contains(&a.label.0));
@@ -1440,7 +1458,11 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
             col.horizontal(|ui| {
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 6.0, hue);
-                ui.label(egui::RichText::new(i18n::status(status).unwrap_or(status)).font(style::bold(16.0)));
+                // a long name is cut short: it may not push the next column aside
+                ui.scope(|ui| {
+                    ui.set_max_width((ui.available_width() - 28.0).max(20.0));
+                    ui.add(egui::Label::new(egui::RichText::new(i18n::status(status).unwrap_or(status)).font(style::bold(16.0))).truncate());
+                });
                 ui.weak(mine.len().to_string());
             });
             if mine.is_empty() {
@@ -1467,6 +1489,9 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                         ui.horizontal_wrapped(|ui| {
                             let late = r["overdue"] == true;
                             let due = format!("{}: {}", i18n::label("due_on"), view::show("due_on", &r["due_on"]));
+                            if let Some(stage) = r["stage"].as_str() {
+                                style::chip(ui, &view::show("stage", &r["stage"]), if stage == "paid" { style::GREEN } else { style::ORANGE });
+                            }
                             style::chip(ui, &due, if late { style::RED } else { style::SLATE });
                             if r["priority"] == "high" {
                                 style::chip(ui, i18n::status("high").unwrap_or("High"), style::ORANGE);
@@ -2699,7 +2724,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2776,6 +2801,17 @@ mod tests {
                                 s.page.select(&ctx, &client, &ctx_me, customers[0].clone());
                                 if let Some(r) = &mut s.page.selected {
                                     r.detail = ready(json!({"recent_documents": docs.clone()}));
+                                }
+                            }
+                            "order" => {
+                                s.go(&ctx, "jobs");
+                                let job = json!({"id": "j1", "label": "QT-2026-0042", "customer": "Kafe Seri", "total": "300.00", "due_on": "2026-12-30", "assignee": null, "priority": "normal", "status": "doing", "stage": "awaiting_payment", "quote_id": "q1"});
+                                s.page.list = ready(json!([job]));
+                                s.page.select(&ctx, &client, &ctx_me, job);
+                                if let Some(r) = &mut s.page.selected {
+                                    r.subs.demo(ready(json!({"stage": "awaiting_payment", "job": {"id": "j1", "status": "doing", "quote_deposit_pct": "50.00"}, "total": "300.00", "paid": "150.00", "balance": "150.00",
+                                        "deposit": {"amount": "150.00", "paid": "150.00"}, "delivery": {"lines": [{"ordered": "5", "issued": "5"}], "complete": true}, "invoice": {"id": "i1"}, "sent": {"d1": {"status": "sent"}, "d2": {"status": "failed", "detail": "[not delivered]"}},
+                                        "documents": [{"id": "d1", "kind": "proforma", "doc_no": "PF-2026-0007", "status": "issued", "total": "300.00", "issued_at": "2026-12-20T10:00:00+08:00"}, {"id": "d2", "kind": "invoice", "doc_no": "INV-2026-0003", "status": "issued", "total": "300.00", "issued_at": "2026-12-24T10:00:00+08:00"}]})));
                                 }
                             }
                             "document" => {

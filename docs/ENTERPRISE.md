@@ -14,7 +14,7 @@ There are three ways to run it. All hold the same LARIS, and a backup made in on
 
 **What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; 4 GB of memory and 3 GB of free disk; your licence public key and licence key. No administrator rights, and nothing to install first.
 
-**Install.** Get the file from https://laris.larmkx.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
+**Install.** Get the file from https://larisniaga.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
 
 The program is not code-signed yet, so Windows may say "Windows protected your PC". Compare the file's SHA-256 with the one we sent (`Get-FileHash LARIS-Enterprise-<version>.exe` in PowerShell) before choosing **More info**, **Run anyway**.
 
@@ -87,7 +87,7 @@ Then:
 |---|---|
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
-| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://laris.larmkx.com/#/report?app=enterprise |
+| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://larisniaga.com/#/report?app=enterprise |
 | Read the log | `logs [app\|db\|backup\|caddy\|anywhere]` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
@@ -188,7 +188,7 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 
 - A version is three numbers, with `.ALPHA`, `.BETA` or `.RC` behind them until it is final: 2026.0.0.ALPHA, then 2026.0.0.BETA, 2026.0.0.RC, 2026.0.0, 2026.0.1.ALPHA. An update only goes up in that order, and never installs the same version again.
 - Before a release: raise `VERSION` and write its part in `enterprise/CHANGELOG.md` (a test fails without it). Changes to the website or server alone do not start the `enterprise` run, so start it by hand for the release commit.
-- Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it). Use the key whose public half is `LICENSE_PUBLIC_KEY` on laris.larmkx.com: a release or licence signed with any other key (an older `~/.laris/license_private.pem`, say) is refused by the customer's copy.
+- Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it). Use the key whose public half is `LICENSE_PUBLIC_KEY` on larisniaga.com: a release or licence signed with any other key (an older `~/.laris/license_private.pem`, say) is refused by the customer's copy.
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.
 - The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. To put them on the website, copy both `.exe` files, the `.exe.sig` (without it, servers cannot update over the internet) and then a `latest.json` (`{"version", "files": [{"name", "size", "sha256"}]}`) to `downloads/enterprise/` on the server; `/download/enterprise` shows them at once. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
 - The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract, cloudflared and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.

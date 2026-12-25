@@ -230,7 +230,7 @@ fn feedback_url() -> String {
 }
 
 /// The Support centre on our website, not on the chosen server: it must open when that one is down, or too old to have the page.
-const GUIDES: &str = "https://laris.larmkx.com/#/support/desktop";
+const GUIDES: &str = "https://larisniaga.com/#/support/desktop";
 
 fn open(ctx: &egui::Context, url: impl Into<String>) {
     ctx.open_url(egui::OpenUrl::new_tab(url.into()));
@@ -2369,7 +2369,7 @@ mod tests {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://laris.larmkx.com".into(), lang: "zh", theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
+        let p = Prefs { server: "https://larisniaga.com".into(), lang: "zh", theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
         assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), lang: "en", theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
     }
@@ -2399,8 +2399,8 @@ mod tests {
 
     #[test]
     fn updates_and_feedback() {
-        let at = |v: &str| newer_version(&json!({ "version": v }), "https://laris.larmkx.com", "0.1.0-beta.1");
-        assert_eq!(at("0.1.0-beta.10").unwrap().1, "https://laris.larmkx.com/download");
+        let at = |v: &str| newer_version(&json!({ "version": v }), "https://larisniaga.com", "0.1.0-beta.1");
+        assert_eq!(at("0.1.0-beta.10").unwrap().1, "https://larisniaga.com/download");
         assert!(at("0.1.0-beta.1").is_none() && at("0.0.9").is_none());
         assert!(newer_version(&json!({ "version": null, "files": [] }), "x", BUILD).is_none());
         assert!(newer_version(&json!({}), "x", BUILD).is_none());
@@ -2412,7 +2412,7 @@ mod tests {
         assert_eq!(from("2026.3.1-beta", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
         assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
-        assert!(feedback_url().starts_with("https://laris.larmkx.com/#/report?app=desktop&v=2026."));
+        assert!(feedback_url().starts_with("https://larisniaga.com/#/report?app=desktop&v=2026."));
     }
 
     #[test]

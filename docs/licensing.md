@@ -105,10 +105,10 @@ A business that pays through Billplz has a row in `plan_subscriptions` and one p
 On the LARIS server set `LARIS_CLOUD=1` (needs `ILMU_API_KEY`; photo reading also `RUNPOD_VISION_URL` and `RUNPOD_API_KEY`). A self-hosted copy sets, in its own `.env`:
 
 ```
-LARIS_CLOUD_URL=https://laris.larmkx.com            # daily-style check for withdrawn licences (run by its scheduler)
-ILMU_BASE_URL=https://laris.larmkx.com/api/cloud/v1
+LARIS_CLOUD_URL=https://larisniaga.com            # daily-style check for withdrawn licences (run by its scheduler)
+ILMU_BASE_URL=https://larisniaga.com/api/cloud/v1
 ILMU_API_KEY=<its LARIS1. licence key>
-RUNPOD_VISION_URL=https://laris.larmkx.com/api/cloud/v1
+RUNPOD_VISION_URL=https://larisniaga.com/api/cloud/v1
 RUNPOD_API_KEY=<the same licence key>
 ```
 

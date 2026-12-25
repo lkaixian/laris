@@ -539,10 +539,10 @@ $Ui.BtnRestart.Add_Click({ Start-Action 'Restarting LARIS' @('restart') })
 $Ui.BtnStop.Add_Click({ if (Ask-YesNo 'Stop LARIS? Nobody can use it until you press Start. Your data is kept.') { Start-Action 'Stopping LARIS' @('stop') } })
 $Ui.BtnDoctor.Add_Click({ $Ui.HealthList.Children.Clear(); Show-Log $false; Start-Job2 'Health check' @('doctor') @{} { param($j) Show-Health $j; if ($Ui.HealthList.Children.Count) { Show-If $Ui.JobPanel $false } } })
 # our website, not this LARIS: the guides are wanted most when this one does not run
-$Ui.BtnGuides.Add_Click({ Start-Process 'https://laris.larmkx.com/#/support/enterprise' })
+$Ui.BtnGuides.Add_Click({ Start-Process 'https://larisniaga.com/#/support/enterprise' })
 function Open-Site([string]$u) { try { Start-Process $u } catch { Say-Wrong 'Windows has no program for this. Copy the email address and write to us from your own mail.' } }
-function Open-Report { Start-Process "https://laris.larmkx.com/#/report?app=enterprise&v=$([Uri]::EscapeDataString(($Ui.VersionText.Text -replace '^Build ', '')))" }
-$Ui.BtnAskLicence.Add_Click({ Open-Site 'https://laris.larmkx.com/#/enterprise/ask' })
+function Open-Report { Start-Process "https://larisniaga.com/#/report?app=enterprise&v=$([Uri]::EscapeDataString(($Ui.VersionText.Text -replace '^Build ', '')))" }
+$Ui.BtnAskLicence.Add_Click({ Open-Site 'https://larisniaga.com/#/enterprise/ask' })
 $Ui.BtnMailLicence.Add_Click({
     $text = "Business:`r`nSSM number:`r`nHow many people will use LARIS:`r`nWindows or Linux:`r`nPhone number (optional):`r`n"
     Open-Site "mailto:$($Ui.OutMail.Text)?subject=$([Uri]::EscapeDataString('LARIS Enterprise licence'))&body=$([Uri]::EscapeDataString($text))"

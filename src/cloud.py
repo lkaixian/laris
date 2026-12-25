@@ -1,4 +1,4 @@
-"""A self-hosted copy asking LARIS whether its licences were withdrawn (env LARIS_CLOUD_URL, e.g. https://laris.larmkx.com). Run by the scheduler.
+"""A self-hosted copy asking LARIS whether its licences were withdrawn (env LARIS_CLOUD_URL, e.g. https://larisniaga.com). Run by the scheduler.
 A normal key keeps working offline until it expires. An Enterprise key with LARIS_CLOUD_URL set keeps working for 14 days without an answer
 (license.LINK_GRACE_DAYS), then pauses changes until one comes; the time of the last answer is in license_link. No LARIS_CLOUD_URL = fully offline Enterprise."""
 import logging

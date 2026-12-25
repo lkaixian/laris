@@ -283,7 +283,7 @@ def enterprise_page(desk: bool) -> str:
     elif desk:
         get = '<p class="note"><b>There is no file here at the moment.</b> <a href="/#/enterprise">Ask us for it</a>.</p>'
     else:
-        get = '<p><a class="get" href="https://laris.larmkx.com/download/enterprise">Get it from laris.larmkx.com</a></p>'
+        get = '<p><a class="get" href="https://larisniaga.com/download/enterprise">Get it from larisniaga.com</a></p>'
     body = f"""<h1>LARIS Enterprise</h1>
 <p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
 <p class="note"><b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it. <a href="/#/enterprise">Ask for Enterprise</a>.</p>
@@ -298,7 +298,7 @@ def enterprise_page(desk: bool) -> str:
 <li>It is an early version. Try it next to the way you work now before you move over.</li>
 <li>To check a file in PowerShell: <code>Get-FileHash</code> and the name of the file. The result must be the SHA-256 shown above.</li>
 <li>For Linux there is an edition with commands. <a href="/#/enterprise">Ask us for the file</a>.</li></ul>
-<p>Guides with pictures: <a href="/#/support/enterprise-choose">Which edition to pick</a>, <a href="/#/support/enterprise-windows">Windows</a>, <a href="/#/support/enterprise-docker">Windows with Docker</a>, <a href="/#/support/enterprise-linux">Linux</a>. Something wrong? <a href="{"" if desk or m else "https://laris.larmkx.com"}/#/report">Tell us</a>.</p>"""
+<p>Guides with pictures: <a href="/#/support/enterprise-choose">Which edition to pick</a>, <a href="/#/support/enterprise-windows">Windows</a>, <a href="/#/support/enterprise-docker">Windows with Docker</a>, <a href="/#/support/enterprise-linux">Linux</a>. Something wrong? <a href="{"" if desk or m else "https://larisniaga.com"}/#/report">Tell us</a>.</p>"""
     return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}", path="/download")
 
 
@@ -331,8 +331,8 @@ def android_page(os_: str, url: str, desk: bool) -> str:
         report = "/#/report?app=android"
         get = '<p class="note"><b>The test is not open yet.</b> Want to be one of the first testers? <a href="/#/report?app=android&amp;kind=idea">Write to us</a>.</p>'
     else:
-        report = "https://laris.larmkx.com/#/report?app=android"
-        get = '<p><a class="get" href="https://laris.larmkx.com/download/android">Get it from laris.larmkx.com</a></p><p>The app works with this server too: choose Our own server and type its address.</p>'
+        report = "https://larisniaga.com/#/report?app=android"
+        get = '<p><a class="get" href="https://larisniaga.com/download/android">Get it from larisniaga.com</a></p><p>The app works with this server too: choose Our own server and type its address.</p>'
     qr = "" if os_ == "phone" else f'<div class="qr">{"<svg" + duitnow.svg(url).split("<svg", 1)[1]}<p class="meta">On a computer? Point your phone\'s camera here to open this page on the phone.</p></div>'
     body = f"""<h1>LARIS Mobile for Android</h1>
 <p class="meta">A test version for the work away from your desk: customers, jobs, deliveries and payment slips, and approving sign-ins on your computer. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>

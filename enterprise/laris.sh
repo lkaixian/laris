@@ -90,7 +90,7 @@ public_url() { local d; d="$(env_get DOMAIN)"; [ -n "$d" ] || d="$(env_get ANYWH
 
 # ---------------------------------------------------------------- install
 cmd_install() {
-  local domain="" tls=1 pubkey="" cloud="https://laris.larmkx.com" offline=0 owner_user="owner" biz="" owner_name="" owner_email="" force=0
+  local domain="" tls=1 pubkey="" cloud="https://larisniaga.com" offline=0 owner_user="owner" biz="" owner_name="" owner_email="" force=0
   while [ $# -gt 0 ]; do case "$1" in
     --domain) domain="$2"; shift 2 ;;
     --no-tls) tls=0; shift ;;
@@ -112,7 +112,7 @@ cmd_install() {
 
   [ -n "$pubkey" ] || { [ -f "$ROOT/enterprise/license_public.key" ] && pubkey="$(tr -d ' \r\n' < "$ROOT/enterprise/license_public.key")"; } || true
   [ -n "$pubkey" ] || pubkey="$(ask "Licence public key (the text we sent with your licence)" "")"
-  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
+  [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
   [[ "$pubkey" =~ ^[A-Za-z0-9+/=]{40,48}$ ]] || die "That does not look like a licence public key (it is 44 letters and digits ending in =)."
 
   if [ "$tls" = 1 ] && [ -z "$domain" ]; then
@@ -215,7 +215,7 @@ cmd_doctor() {
     dc cp app:/tmp/laris-diagnostics.zip "$out.zip" 2>/dev/null || warn "could not copy the bundle out of the container"
     # recent log lines with addresses, emails and long tokens removed
     dc logs --no-color --tail 300 app 2>&1 | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+/<email>/g; s/[A-Za-z0-9_-]{32,}/<token>/g; s/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g' > "$out-log.txt"
-    ok "Send these two files at https://laris.larmkx.com/#/report?app=enterprise : $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
+    ok "Send these two files at https://larisniaga.com/#/report?app=enterprise : $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
   else
     dc exec -T app python scripts/doctor.py || bad=1
   fi
@@ -314,7 +314,7 @@ cmd_ai() {
   case "${1:-}" in
     cloud)
       local base tok; base="$(env_get LARIS_CLOUD_URL)"
-      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: ./enterprise/laris.sh config set LARIS_CLOUD_URL https://laris.larmkx.com"
+      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: ./enterprise/laris.sh config set LARIS_CLOUD_URL https://larisniaga.com"
       tok="$(dc exec -T db psql -U laris -d laris -Atc "select license_token from tenants where license_token is not null order by name limit 1" | tr -d '\r\n')"
       [ -n "$tok" ] || die "Activate your licence key in the app first (Licence page), then run this again."
       env_set ILMU_BASE_URL "$base/api/cloud/v1"; env_set ILMU_API_KEY "$tok"

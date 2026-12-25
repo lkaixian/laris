@@ -19,7 +19,7 @@ from .license_routes import _admin, _all_tenants
 from .routes import read_capped
 
 r = APIRouter(prefix="/api")
-HOME = "https://laris.larmkx.com"
+HOME = "https://larisniaga.com"
 MAX_FILES, MAX_PICTURE, MAX_FILE, SIDE = 6, 8_000_000, 2_000_000, 1800
 MAX_MESSAGES = 200
 SLOW = "Too many messages from this connection. Try again in an hour, or write to us by email."

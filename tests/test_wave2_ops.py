@@ -386,7 +386,7 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     monkeypatch.setattr(d, "DIR", tmp_path)
     get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text  # noqa: E731
     monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
-    assert "Get it from laris.larmkx.com" in get()  # a customer's own server
+    assert "Get it from larisniaga.com" in get()  # a customer's own server
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")
     assert "The test is not open yet" in get() and 'class="get"' not in get() and "<svg" in get() and "<svg" not in get("phone")
     box = tmp_path / "android"
@@ -408,7 +408,7 @@ def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypa
     monkeypatch.setattr(d, "DIR", tmp_path)
     get = lambda: env.c.get("/download/enterprise").text  # noqa: E731
     monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
-    assert "Get it from laris.larmkx.com" in get()  # a customer's own server
+    assert "Get it from larisniaga.com" in get()  # a customer's own server
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")
     assert "There is no file here" in get()
     box, names = tmp_path / "enterprise", ["LARIS-Enterprise-Docker-2026.0.4.ALPHA.exe", "LARIS-Enterprise-2026.0.4.ALPHA.exe"]

@@ -8,7 +8,7 @@ param(
     [Parameter(Position = 2)][string]$A2 = '',
     [Parameter(Position = 3)][string]$A3 = '',
     [string]$Domain = '', [switch]$NoTls, [string]$PublicKey = '', [string]$PublicKeyFile = '',
-    [string]$CloudUrl = 'https://laris.larmkx.com', [switch]$Offline,
+    [string]$CloudUrl = 'https://larisniaga.com', [switch]$Offline,
     [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath
@@ -197,7 +197,7 @@ function Invoke-Install {
     if (-not $PublicKey -and (Test-Path $shipped)) { $PublicKey = [IO.File]::ReadAllText($shipped) }
     if (-not $PublicKey) { $PublicKey = Ask 'Licence public key (the text we sent with your licence)' }
     $PublicKey = $PublicKey -replace '\s', ''
-    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com' }
+    if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com' }
 
     if (-not $NoTls -and -not $Domain) { $Domain = Ask 'Web address for LARIS, for example laris.yourcompany.com (empty = this computer only, no HTTPS)' }
     if ($NoTls) { $Domain = '' }
@@ -334,7 +334,7 @@ function Invoke-Doctor {
             "$_" -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+', '<email>' -replace '[A-Za-z0-9_-]{32,}', '<token>' -replace '[0-9]{1,3}(\.[0-9]{1,3}){3}', '<ip>'
         }
         [IO.File]::WriteAllText("$out-log.txt", ($log -join "`n"), $Utf8)
-        Ok "Send these two files at https://laris.larmkx.com/#/report?app=enterprise : $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
+        Ok "Send these two files at https://larisniaga.com/#/report?app=enterprise : $out.zip and $out-log.txt (no passwords, keys or customer data are in them)."
     } else {
         Box app python scripts/doctor.py | ForEach-Object { Write-Host ($_ -creplace 'laris\.sh', $Tool) }
         if ($LASTEXITCODE) { $script:bad = $true }
@@ -431,7 +431,7 @@ function Invoke-Ai {
     Assert-Installed
     if ($A1 -eq 'cloud') {
         $base = Get-Setting 'LARIS_CLOUD_URL'
-        if (-not $base) { Die "AI through LARIS Cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://laris.larmkx.com" }
+        if (-not $base) { Die "AI through LARIS Cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://larisniaga.com" }
         $tok = (Box db psql -U laris -d laris -Atc 'select license_token from tenants where license_token is not null order by name limit 1' | Out-String).Trim()
         if (-not $tok) { Die 'Activate your licence key in the app first (Licence page), then do this again.' }
         Set-Setting 'ILMU_BASE_URL' "$base/api/cloud/v1"; Set-Setting 'ILMU_API_KEY' $tok

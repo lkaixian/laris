@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from .. import auth, clock, db, doc_layout, duitnow, mailer, pipeline, quote_doc
 from ..errors import ApiError
-from . import finance
+from . import customer, finance
 from .accept import TOKEN, _err, _gone, _name, _slow
 from .chain import _delivery, _issue, _job, _net, _order_model, _total, money, stage
 from .deps import Depends, JR, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
@@ -154,9 +154,9 @@ def view(token: str, request: Request):
             return bad
         d = c.execute("select doc_no, status, lines, total, issued_at, layout_snapshot from deal_docs where id=%s", (link["deal_doc_id"],)).fetchone()
         lang = c.execute("select doc_language from tenants where id=%s", (link["tenant_id"],)).fetchone()["doc_language"]
-        i = quote_doc.org(c, link["tenant_id"])
+        i = customer.shop_face(c, link["tenant_id"])
     show = d["layout_snapshot"]["show_prices"]
-    return JR({"notice": doc_layout.WORDS["do_notice"][lang], "language": lang, "issuer": {"name": i["name"], "logo_url": i["logo_data_url"]},
+    return JR({"notice": doc_layout.WORDS["do_notice"][lang], "language": lang, "issuer": i,
                "delivery_order": {"doc_no": d["doc_no"], "issued_on": d["issued_at"].astimezone(pipeline.MY).date(), "status": d["status"], "currency": "RM",
                                   "show_prices": show, **({"total": d["total"]} if show else {}),
                                   "lines": [{"description": x["description"], "qty": x["qty"], "uom": x["uom"],

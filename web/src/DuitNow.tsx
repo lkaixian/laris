@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { savePng, svgSrc } from './payPng'
 import type { FormEvent } from 'react'
 import { api } from './api'
 import { ActionError, rm, useAction, useFetch, PageSetup } from './ui'
@@ -49,7 +50,6 @@ const S = {
   again: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' },
 } satisfies Record<string, Text>
 const YUAN = /Alipay|WeChat/
-const src = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
 // The saved QRs at `path`, and for the owner the form that adds one. `own`: the business's own, which an order can show with the amount in it.
 function Codes({ path, codes, max, owner, own, reload }: { path: string; codes: Code[]; max: number; owner: boolean; own?: boolean; reload: () => void }) {
@@ -64,7 +64,7 @@ function Codes({ path, codes, max, owner, own, reload }: { path: string; codes: 
   return <>
     {codes.length > 0 && <ul className="grid gap-3">{codes.map(c => (
       <li key={c.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-ui border border-soft p-3">
-        <img className={`${own ? 'size-24' : 'size-40'} bg-white p-1`} alt={`${t(S.alt)}: ${c.label}`} src={src(c.svg)} />
+        <img className={`${own ? 'size-24' : 'size-40'} bg-white p-1`} alt={`${t(S.alt)}: ${c.label}`} src={svgSrc(c.svg)} />
         <div className="grid content-start gap-1 text-sm">
           <h3 className="font-semibold">{c.label}</h3>
           {(c.merchant || (c.bank && c.bank !== c.label)) && <p>{[c.merchant, c.bank].filter(Boolean).join(' · ')}</p>}
@@ -129,18 +129,6 @@ export function SupplierPayCard({ id, owner }: { id: string; owner: boolean }) {
   )
 }
 
-// WhatsApp and Telegram do not take an SVG: draw it as a PNG with the amount and reference under it, ready to send to the customer.
-async function savePng(q: Qr) {
-  const im = new Image(); im.src = src(q.svg); await im.decode()
-  const c = Object.assign(document.createElement('canvas'), { width: 720, height: 860 }), g = c.getContext('2d')!
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 720, 860); g.drawImage(im, 40, 20, 640, 640)
-  g.fillStyle = '#000'; g.textAlign = 'center'
-  g.font = 'bold 44px sans-serif'; g.fillText(rm(q.amount), 360, 720)
-  g.font = '28px sans-serif'; g.fillText(q.merchant || q.bank, 360, 770); g.fillText(q.reference, 360, 815)
-  const url = c.toDataURL('image/png')
-  Object.assign(document.createElement('a'), { href: url, download: `payment-qr-${q.reference}.png` }).click()
-}
-
 export function PayQrCard({ jobId, balance, owner }: { jobId: string; balance: string; owner: boolean }) {
   useLang()
   const s = useFetch<Conf>('/settings/duitnow')
@@ -160,7 +148,7 @@ export function PayQrCard({ jobId, balance, owner }: { jobId: string; balance: s
           <button type="submit" className="btn" disabled={a.busy}>{t(S.show)}</button>
         </form>
         {qr && <figure className="grid justify-items-start gap-1">
-          <img className="size-60 bg-white p-2" alt={t(S.alt)} src={src(qr.svg)} />
+          <img className="size-60 bg-white p-2" alt={t(S.alt)} src={svgSrc(qr.svg)} />
           <figcaption className="text-sm"><b>{rm(qr.amount)}</b> · {[qr.merchant, qr.bank].filter(Boolean).join(' · ')} · {t(S.ref)} {qr.reference}</figcaption>
           {!qr.amount_in_qr && <p className="text-sm font-semibold">{t(S.typeIt).replace('{0}', rm(qr.amount))}</p>}
           {YUAN.test(qr.bank) && <p className="max-w-prose text-sm">{t(S.yuan)}</p>}

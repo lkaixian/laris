@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import { publicApi, ApiError } from './api'
 import { rm, Skeleton } from './ui'
-import { useLang, t, locale, LANGS } from './i18n'
+import { useLang, t, locale } from './i18n'
+import { CustomerFrame, Items, dayOf } from './CustomerFrame'
+import type { Shop } from './CustomerFrame'
 import { DeliveryFeedback } from './DeliveryFeedback'
 
 /*
@@ -13,7 +15,7 @@ import { DeliveryFeedback } from './DeliveryFeedback'
 */
 interface Line { description: string; qty: string; uom: string; unit_price?: string; line_total?: string }
 interface View {
-  issuer: { name: string; logo_url: string | null }
+  issuer: Shop
   delivery_order: { doc_no: string; issued_on: string; status: string; show_prices: boolean; total?: string; lines: Line[] }
   can_sign: boolean; signed: { name: string; at: string; problems: string | null } | null
 }
@@ -71,7 +73,7 @@ const exportMark = (c: HTMLCanvasElement): string | null => {
 }
 
 export default function DeliverySign({ token }: { token: string }) {
-  const [lang, setLang] = useLang()
+  const [lang] = useLang()
   const [state, setState] = useState<'loading' | 'ok' | Kind>('loading')
   const [v, setV] = useState<View>()
   const [tries, setTries] = useState(0)
@@ -81,7 +83,6 @@ export default function DeliverySign({ token }: { token: string }) {
   const [errs, setErrs] = useState({ name: '', agree: '', form: '' })
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string>()
-  const [logoBad, setLogoBad] = useState(false)
   const [drawn, setDrawn] = useState(false)
   const h1 = useRef<HTMLHeadingElement>(null)
   const doneH = useRef<HTMLHeadingElement>(null)
@@ -144,41 +145,29 @@ export default function DeliverySign({ token }: { token: string }) {
     } finally { setBusy(false) }
   }
 
-  const shell = (children: ReactNode) => (
-    <main id="main" data-plain className="mx-auto grid min-h-screen max-w-3xl content-start gap-5 px-4 py-6">
-      <div className="flex flex-wrap justify-end gap-2">{LANGS.filter(l => l[0] !== lang).map(l => <button key={l[0]} type="button" lang={l[0]} className="btn" onClick={() => setLang(l[0])}>{l[1]}</button>)}</div>
-      {children}
-    </main>
-  )
-  if (state === 'loading') return shell(<div className="card" aria-busy="true"><p role="status" className="sr-only">{T('loading')}</p><Skeleton rows={4} /></div>)
+  const shell = (children: ReactNode) => <CustomerFrame shop={v?.issuer} about={v ? `${T('title')} ${v.delivery_order.doc_no}` : ''}>{children}</CustomerFrame>
+  if (state === 'loading') return shell(<div className="cu-box" aria-busy="true"><p role="status" className="sr-only">{T('loading')}</p><Skeleton rows={4} /></div>)
   if (state !== 'ok' || !v) return shell(
-    <div className="card" role="alert">
-      <h1 ref={h1} tabIndex={-1} className="text-2xl font-semibold tracking-tight">{state === 'gone' ? T('goneH') : T('errH')}</h1>
+    <div className="cu-box" role="alert">
+      <h1 ref={h1} tabIndex={-1}>{state === 'gone' ? T('goneH') : T('errH')}</h1>
       <p className="mt-2">{kindText(state as Kind)}</p>
       {state !== 'gone' && <button type="button" className="btn btn-primary mt-3" onClick={() => setTries(n => n + 1)}>{T('retry')}</button>}
     </div>)
 
   const { issuer, delivery_order: d } = v
   const when = (s: string) => new Date(s).toLocaleString(locale(lang), { dateStyle: 'medium', timeStyle: 'short' })
-  const num = (s: string) => Number(s).toLocaleString(locale(lang), { maximumFractionDigits: 4 })
   const px = d.show_prices
   const thanks = (n: string) => t({ en: `Thank you, ${n}. Delivery order ${d.doc_no} is signed. ${issuer.name} has been told.`, ms: `Terima kasih, ${n}. Pesanan penghantaran ${d.doc_no} telah ditandatangani. ${issuer.name} telah dimaklumkan.`,
     zh: `谢谢您，${n}。送货单 ${d.doc_no} 已签收。已通知 ${issuer.name}。`, ta: `நன்றி, ${n}. டெலிவரி ஆணை ${d.doc_no} கையொப்பமிடப்பட்டது. ${issuer.name} க்குத் தெரிவிக்கப்பட்டது.` })
   return shell(<>
-    <header className="flex items-center gap-3">
-      {issuer.logo_url && !logoBad
-        ? <img src={issuer.logo_url} alt="" onError={() => setLogoBad(true)} className="h-12 max-w-40 rounded-ui border border-soft bg-white object-contain p-1" />
-        : <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-ui border border-line bg-soft text-xl font-semibold">{issuer.name.trim().charAt(0).toUpperCase()}</span>}
-      <div className="min-w-0"><p className="text-sm text-muted">{T('from')}</p><p className="break-words font-semibold">{issuer.name}</p></div>
-    </header>
     <div>
-      <h1 ref={h1} tabIndex={-1} className="break-words text-2xl font-semibold tracking-tight">{T('title')} {d.doc_no}</h1>
-      <p className="mt-1 text-sm text-muted">{T('issued')}: {d.issued_on}</p>
+      <h1 ref={h1} tabIndex={-1}>{T('title')} {d.doc_no}</h1>
+      <p className="cu-sub">{T('issued')}: {dayOf(d.issued_on)}</p>
     </div>
 
-    {done && <section className="card border-l-4 border-l-accent" role="status"><h2 ref={doneH} tabIndex={-1} className="font-semibold">{thanks(done)}</h2></section>}
+    {done && <section className="cu-note" role="status"><h2 ref={doneH} tabIndex={-1} className="font-semibold">{thanks(done)}</h2></section>}
     {!done && v.signed && (
-      <section className="card border-l-4 border-l-accent">
+      <section className="cu-note">
         <h2 className="font-semibold">{T('signedH')} {T('by')} {v.signed.name} {T('on')} {when(v.signed.at)}.</h2>
         {v.signed.problems && <p className="mt-1 text-sm">{T('reported')} {v.signed.problems}</p>}
       </section>
@@ -186,23 +175,14 @@ export default function DeliverySign({ token }: { token: string }) {
 
     {(done || v.signed) && <DeliveryFeedback token={token} />}
 
-    <section aria-labelledby="d-lines">
-      <h2 id="d-lines" className="mb-2 text-lg font-semibold">{T('items')}</h2>
-      <ul className="grid gap-2">{d.lines.map((l, i) => (
-        <li key={i} className="card">
-          <p className="break-words font-semibold">{l.description}</p>
-          <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 text-sm">
-            <dt className="text-muted">{T('qty')}</dt><dd className="text-right tabular-nums">{num(l.qty)} {l.uom}</dd>
-            {px && l.unit_price && <><dt className="text-muted">{T('price')}</dt><dd className="text-right tabular-nums">{rm(l.unit_price)}</dd></>}
-            {px && l.line_total && <><dt className="text-muted">{T('amount')}</dt><dd className="text-right font-semibold tabular-nums">{rm(l.line_total)}</dd></>}
-          </dl>
-        </li>
-      ))}</ul>
+    <section className="cu-box" aria-labelledby="d-lines">
+      <h2 id="d-lines">{T('items')}</h2>
+      <Items list={d.lines} />
       {px && d.total && <p className="mt-3 flex items-baseline justify-between gap-4 text-lg font-semibold"><span>{T('total')}</span><span className="tabular-nums">{rm(d.total)}</span></p>}
     </section>
 
     {v.can_sign && !done && (
-      <form className="card grid gap-3" noValidate onSubmit={e => { e.preventDefault(); void send() }}>
+      <form className="cu-box grid gap-3" noValidate onSubmit={e => { e.preventDefault(); void send() }}>
         <p role="note" className="text-sm">{T('recorded')}</p>
         <label className="flex flex-col gap-1 text-sm font-semibold">{T('nameL')}
           <input ref={nameIn} className="input font-normal" name="name" autoComplete="name" maxLength={80} value={name} aria-invalid={!!errs.name || undefined} aria-describedby={errs.name ? 'd-name-err' : undefined}

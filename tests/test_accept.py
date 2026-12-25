@@ -62,7 +62,7 @@ def test_accept_creates_one_job_and_replay_is_idempotent(e):
     assert g.status_code == 200 and g.headers["cache-control"] == "no-store"
     j = g.json()
     assert j["simulated"] is True and j["can_accept"] is True and j["decided"] is None
-    assert set(j) >= {"simulated", "issuer", "quote", "can_accept", "decided"} and set(j["issuer"]) == {"name", "logo_url"}
+    assert set(j) >= {"simulated", "issuer", "quote", "can_accept", "decided"} and set(j["issuer"]) == {"name", "logo_url", "color", "email", "phone"}
     assert set(j["quote"]) == {"doc_no", "valid_until", "status", "currency", "total", "note", "lines"} and j["quote"]["currency"] == "RM"
     assert j["quote"]["status"] == "read" and status(e, d) == "read"  # opening it moved sent -> read
     assert set(j["quote"]["lines"][0]) == {"description", "qty", "uom", "unit_price", "line_total"}
@@ -135,7 +135,7 @@ def test_token_is_never_stored_or_logged(e, caplog):
     every = json.dumps(e.sql("select * from audit_log"), default=str) + json.dumps(e.sql("select body from messages"), default=str)
     assert tok not in every and tok not in caplog.text and NAME not in caplog.text
     mails = " ".join(m[3] for m in e.svc.outbox)
-    assert "https://shop.test/#/q/" in mails and "Review and accept" in mails and "not a certified digital signature" in mails
+    assert "https://shop.test/#/q/" in mails and "See it and accept" in mails and "not a certified digital signature" in mails
 
 
 def test_expired_by_valid_until_and_by_the_clock(e, monkeypatch):

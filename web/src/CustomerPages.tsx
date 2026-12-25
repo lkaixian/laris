@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { CustomerFrame } from './CustomerFrame'
+import type { Shop } from './CustomerFrame'
 import { api, can, getRole, publicApi } from './api'
 import { Async, msg, rm, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
-import { LANGS, locale, setLang, t, useLang } from './i18n'
+import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 import { LinkCard } from './PortalCards'
 import { LoyaltyRulesCard } from './LoyaltyRules'
@@ -65,16 +67,7 @@ const S = {
   inShop: { en: 'Show on public storefront', ms: 'Papar di kedai awam', zh: '在公开店面展示', ta: 'பொது அங்காடியில் காட்டு' },
 } satisfies Record<string, Text>
 
-const Shell = ({ title, children }: { title: Text; children: React.ReactNode }) => {
-  const [lang] = useLang()
-  return (
-    <div className="min-h-dvh"><main className="mx-auto grid max-w-2xl gap-4 p-4">
-      <nav className="flex justify-end gap-1">{LANGS.map(([code, name]) => <button key={code} type="button" className="btn" aria-pressed={lang === code} onClick={() => setLang(code)}>{name}</button>)}</nav>
-      <h1 className="text-2xl font-semibold">{t(title)}</h1>
-      {children}
-    </main></div>
-  )
-}
+const Shell = ({ title, shop, children }: { title: Text; shop?: Shop; children: React.ReactNode }) => <CustomerFrame shop={shop}><h1>{t(title)}</h1>{children}</CustomerFrame>
 
 function usePublic<T>(path: string) {
   const [v, setV] = useState<T>()
@@ -88,40 +81,12 @@ function usePublic<T>(path: string) {
   return { v, state, setError, reload: () => { setError(''); setN(x => x + 1) } }
 }
 
-interface Order {
-  business: string; label: string; status: 'todo' | 'doing' | 'done'; due_on: string | null
-  lines: { description: string; qty: string; uom: string }[]; stages: { name: string; status: 'todo' | 'doing' | 'done' }[]
-  deliveries: { doc_no: string; status: 'issued' | 'signed'; issued_on: string }[]
-  documents?: { id: string; kind: string; doc_no: string; total: string | null }[]; balance?: string | null
-}
 const day = (d: string) => new Date(d).toLocaleDateString(locale())
-
-export function OrderTrack({ token }: { token: string }) {
-  const { v, state } = usePublic<Order>(`/public/order/${encodeURIComponent(token)}`)
-  return (
-    <Shell title={S.track}>
-      {state}
-      {v && <>
-        <p><b>{v.business}</b> · {v.label}</p>
-        <p className="flex flex-wrap items-center gap-2"><span className="badge">{t(S[v.status])}</span>{v.due_on && v.status !== 'done' && <span>{t(S.due)} {day(v.due_on)}</span>}</p>
-        {v.stages.length > 0 && <section className="card grid gap-2" aria-label={t(S.stages)}><h2 className="text-lg font-semibold">{t(S.stages)}</h2>
-          <ol className="grid gap-1">{v.stages.map((s, i) => <li key={i} className="flex flex-wrap justify-between gap-2"><span>{s.name}</span><span className="text-muted">{t(S[s.status])}</span></li>)}</ol></section>}
-        {v.lines.length > 0 && <section className="card grid gap-2" aria-label={t(S.items)}><h2 className="text-lg font-semibold">{t(S.items)}</h2>
-          <ul className="grid gap-1 text-sm">{v.lines.map((l, i) => <li key={i}>{l.description}: {Number(l.qty)} {l.uom}</li>)}</ul></section>}
-        {v.deliveries.length > 0 && <section className="card grid gap-2" aria-label={t(S.deliveries)}><h2 className="text-lg font-semibold">{t(S.deliveries)}</h2>
-          <ul className="grid gap-1 text-sm">{v.deliveries.map(d => <li key={d.doc_no}>{d.doc_no} · {day(d.issued_on)} · {t(S[d.status])}</li>)}</ul></section>}
-        {!!v.documents?.length && <section className="card grid gap-2" aria-label={t(S.docs)}><h2 className="text-lg font-semibold">{t(S.docs)}</h2>
-          <ul className="grid gap-1 text-sm">{v.documents.map(d => <li key={d.id} className="flex flex-wrap justify-between gap-2"><a className="link min-h-11 py-2" href={`/api/public/order/${encodeURIComponent(token)}/documents/${d.id}/pdf`} download>{t(S[`k_${d.kind}` as 'k_invoice'])} {d.doc_no}</a>{d.total != null && <span className="tabular-nums">{rm(d.total)}</span>}</li>)}</ul>
-          {v.balance != null && <p className="text-right font-semibold tabular-nums">{t(S.balance)} {rm(v.balance)}</p>}</section>}
-      </>}
-    </Shell>
-  )
-}
 
 export const TrackLink = ({ jobId }: { jobId: string }) => <LinkCard path={`/jobs/${jobId}/track-link`} title={S.trackH} hint={S.trackHint} option={{ label: S.withDocs, query: 'documents=true' }} />
 
 interface Account {
-  business: string; name: string
+  business: string; shop: Shop; name: string
   orders: { id: string; label: string; status: 'todo' | 'doing' | 'done'; ordered_on: string; items: string | null; can_reorder: boolean; requested: boolean }[]
   invoices: { doc_no: string; total: string; issued_on: string }[]
   points: { balance: number; worth: string; min_redeem: number; level?: string; rewards?: Reward[]; expiry_months?: number } | null
@@ -132,10 +97,10 @@ export function CustomerAccount({ token }: { token: string }) {
   const { v, state, setError, reload } = usePublic<Account>(base)
   const again = (id: string) => void publicApi('POST', `${base}/orders/${id}/reorder`, {}).then(reload, e => setError(msg(e)))
   return (
-    <Shell title={S.account}>
+    <Shell title={S.account} shop={v?.shop}>
       {state}
       {v && <>
-        <p><b>{v.business}</b> · {v.name}</p>
+        <p className="cu-sub">{v.name}</p>
         {v.points && <section className="card grid gap-1" aria-label={t(S.loyalty)}>
           <p>{t(S.loyalty)}: <b>{v.points.balance}</b> ({t(S.worth)} {rm(v.points.worth)})</p>
           {v.points.level && <p className="text-sm">{t(S.level)}: {v.points.level}</p>}

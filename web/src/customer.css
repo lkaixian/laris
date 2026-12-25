@@ -1,0 +1,56 @@
+/* The customer's pages (CustomerFrame.tsx): a white sheet in the shop's colour. No glass and no moving ground, so they open fast on an old phone. */
+.cu { --cu-line: #dfe3e8; min-height: 100dvh; display: flex; flex-direction: column; background: #f3f5f7; color: #121417; font-size: 1rem; line-height: 1.5; }
+.cu-in { width: 100%; max-width: 42rem; margin-inline: auto; padding-inline: 1rem; }
+.cu-top { background: #fff; border-top: 5px solid var(--brand, #121417); border-bottom: 1px solid var(--cu-line); }
+.cu-top .cu-in { display: flex; align-items: center; gap: .75rem; padding-block: .75rem; }
+.cu-top img { height: 2.75rem; max-width: 8rem; object-fit: contain; }
+.cu-mark { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 10px; background: var(--brand, #121417); color: var(--on-brand, #fff); font-size: 1.25rem; font-weight: 700; }
+.cu-name { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.cu-top select { min-height: 2.75rem; max-width: 8.5rem; padding-inline: .5rem; border: 1px solid #6b7480; border-radius: 8px; background: #fff; color: #121417; font-size: .9375rem; }
+.cu-body { flex: 1; display: grid; align-content: start; gap: 1rem; padding-block: 1.75rem 2.5rem; }
+.cu-body h1 { font-size: 1.75rem; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; outline: none; }
+.cu-body h2 { font-size: 1.125rem; font-weight: 600; }
+.cu-sub { margin-top: .375rem; color: #4a515a; }
+.cu-box { background: #fff; border: 1px solid var(--cu-line); border-radius: 14px; padding: 1.125rem; }
+.cu-box > h2 { margin-bottom: .75rem; }
+.cu-note { border-radius: 10px; background: #e6f4ec; color: #0c4a33; padding: .875rem 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.cu .btn { min-height: 2.75rem; }
+.cu .card { border-color: var(--cu-line); border-radius: 14px; padding: 1.125rem; }
+.cu label { font-size: 1rem; }
+.cu .input { min-height: 2.75rem; background: #fff; }
+.cu-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.cu-items li { display: flex; justify-content: space-between; gap: 1rem; padding-block: .75rem; border-top: 1px solid var(--cu-line); }
+.cu-items li:first-child { border-top: 0; padding-top: 0; }
+.cu-items b { font-weight: 600; overflow-wrap: anywhere; }
+.cu-items small { display: block; margin-top: .125rem; color: #4a515a; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.cu-sums { display: grid; grid-template-columns: 1fr auto; gap: .375rem 1rem; margin-top: .25rem; padding-top: .75rem; border-top: 1px solid #6b7480; }
+.cu-sums dd { text-align: right; font-variant-numeric: tabular-nums; }
+.cu-sums .cu-total { font-size: 1.25rem; font-weight: 700; }
+
+/* what to pay now: the one thing that stands out on the order page */
+.cu-pay { display: grid; gap: 1rem; border-color: var(--brand, #121417); border-width: 2px; }
+.cu-amount { font-size: 2.25rem; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cu-pay .cu-qr { justify-self: center; width: min(15rem, 100%); height: auto; background: #fff; }
+.cu-pay .cu-how { display: grid; gap: .75rem; }
+.cu-bank { white-space: pre-line; overflow-wrap: anywhere; border-top: 1px solid var(--cu-line); padding-top: 1rem; }
+@media (min-width: 40rem) { .cu-pay.has-qr { grid-template-columns: 15rem 1fr; column-gap: 1.5rem; } .cu-pay.has-qr > :not(.cu-qr, .cu-how) { grid-column: 1 / -1; } }
+
+.cu-steps li { position: relative; display: grid; grid-template-columns: 1.75rem 1fr; gap: .75rem; padding-bottom: 1.125rem; }
+.cu-steps li:last-child { padding-bottom: 0; }
+.cu-steps li:not(:last-child)::before { content: ""; position: absolute; left: .8125rem; top: 1.75rem; bottom: 0; width: 2px; background: #b9c0c9; }
+.cu-steps li.done:not(:last-child)::before { background: #14704c; }
+.cu-dot { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid #6b7480; background: #fff; }
+.done > .cu-dot { border-color: #14704c; background: #14704c; color: #fff; }
+.now > .cu-dot { border: 7px solid var(--brand, #121417); outline: 1px solid #6b7480; }
+.cu-steps b { display: block; line-height: 1.75rem; font-weight: 600; }
+.cu-steps li:not(.done, .now) b { font-weight: 400; color: #4a515a; }
+.cu-steps small { display: block; color: #4a515a; font-size: .9375rem; }
+
+.cu-docs a { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3rem; border-top: 1px solid var(--cu-line); text-decoration: none; }
+.cu-docs li:first-child a { border-top: 0; }
+.cu-docs a:hover span:first-child { text-decoration: underline; }
+.cu-foot { background: #fff; border-top: 1px solid var(--cu-line); }
+.cu-foot .cu-in { display: grid; gap: .75rem; padding-block: 1.25rem; }
+.cu-foot .cu-in > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.cu :is(a, button, select, input, textarea):focus-visible { outline: 3px solid #0a5bd1; outline-offset: 2px; }

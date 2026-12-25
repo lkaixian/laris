@@ -147,11 +147,8 @@ def delete_supplier_code(sid: UUID, cid: UUID, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, _supplier_view(ctx, sid))
 
 
-@r.get("/jobs/{job_id}/pay-qr")
-def pay_qr(job_id: UUID, amount: Decimal | None = Query(None, gt=0, lt=Decimal(10) ** 9, decimal_places=2),
-           code: UUID | None = None, ctx: Ctx = Depends(read_ctx)):
-    """A QR for this order: the whole balance, or `amount` (a deposit, or part of it), never more than is still owed. `code` picks one of the saved QRs (default: the first)."""
-    require_perm(ctx, "record_payments")
+def order_qr(ctx, job_id: UUID, amount: Decimal | None = None, code: UUID | None = None) -> dict:
+    """The QR for an order, for the shop's screen and the customer's own page. ApiError when there is nothing to pay or no QR to show."""
     c = ctx.conn
     codes = _codes(ctx)
     if not codes:
@@ -177,5 +174,12 @@ def pay_qr(job_id: UUID, amount: Decimal | None = Query(None, gt=0, lt=Decimal(1
         payload = conf["qr"] if as_is else duitnow.for_order(conf["qr"], pay, reference)
     except duitnow.QrError as e:
         raise ApiError(422, "qr_failed", str(e)) from e
-    return reply(ctx, {"payload": payload, "svg": duitnow.svg(payload), "amount": pay, "amount_in_qr": not as_is, "balance": balance, "reference": reference, "merchant": k["merchant"], "bank": k["bank"] or k["label"],
-                       "note": "The customer pays the business's own account. Record the payment here once it arrives."})
+    return {"payload": payload, "svg": duitnow.svg(payload), "amount": pay, "amount_in_qr": not as_is, "balance": balance, "reference": reference, "merchant": k["merchant"], "bank": k["bank"] or k["label"]}
+
+
+@r.get("/jobs/{job_id}/pay-qr")
+def pay_qr(job_id: UUID, amount: Decimal | None = Query(None, gt=0, lt=Decimal(10) ** 9, decimal_places=2),
+           code: UUID | None = None, ctx: Ctx = Depends(read_ctx)):
+    """A QR for this order: the whole balance, or `amount` (a deposit, or part of it), never more than is still owed. `code` picks one of the saved QRs (default: the first)."""
+    require_perm(ctx, "record_payments")
+    return reply(ctx, {**order_qr(ctx, job_id, amount, code), "note": "The customer pays the business's own account. Record the payment here once it arrives."})

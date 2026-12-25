@@ -307,7 +307,7 @@ def test_the_page_shows_what_is_delivered_without_prices_and_signing_is_recorded
     p = g.json()
     assert p["can_sign"] is True and p["signed"] is None and p["language"] == "en" and p["notice"] == doc_layout.WORDS["do_notice"]["en"]
     assert "legal" not in p["notice"].lower() and "simulated" not in p["notice"].lower()
-    assert set(p) == {"notice", "language", "issuer", "delivery_order", "can_sign", "signed"} and set(p["issuer"]) == {"name", "logo_url"}
+    assert set(p) == {"notice", "language", "issuer", "delivery_order", "can_sign", "signed"} and set(p["issuer"]) == {"name", "logo_url", "color", "email", "phone"}
     assert p["delivery_order"]["lines"] == [{"description": "Banner", "qty": "2", "uom": "pcs"}] and p["delivery_order"]["show_prices"] is False
     blob = json.dumps(p).lower()
     assert not [w for w in ("33.33", "99.99", "66.66", "unit_price", "total", "margin", "cost", "supplier", "tenant_id") if w in blob]

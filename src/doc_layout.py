@@ -40,6 +40,8 @@ WORDS = {
     "pterms": _t("Payment terms", "Terma pembayaran", "付款条款", "கட்டண விதிமுறைகள்"),
     "terms": _t("Terms", "Terma dan syarat", "条款", "விதிமுறைகள்"),
     "bank": _t("Bank details", "Butiran bank", "银行资料", "வங்கி விவரங்கள்"),
+    "einv": _t("e-Invoice validated by LHDN. Scan to see it on LHDN's MyInvois.", "e-Invois disahkan oleh LHDN. Imbas untuk melihatnya di MyInvois LHDN.",
+               "本电子发票已获 LHDN 验证。扫码可在 LHDN MyInvois 查看。", "LHDN சரிபார்த்த மின்-விலைப்பட்டியல். LHDN MyInvois இல் பார்க்க ஸ்கேன் செய்யவும்."),
     "page": _t("Page {} of {}", "Halaman {} daripada {}", "第 {} 页，共 {} 页", "பக்கம் {} / {}"),
     "not_tax": _t("This is not a tax invoice.", "Ini bukan invois cukai.", "本单据不是税务发票。", "இது வரி இன்வாய்ஸ் அல்ல."),
     "sst_note": _t("SST shown is an estimate; the final amount is confirmed on the tax invoice.",

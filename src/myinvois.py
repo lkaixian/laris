@@ -6,7 +6,8 @@ What is built: invoice (type 01) and credit note (02) documents, consolidated e-
 a pre-submission check that names every missing field in plain words, document hash and base64 packing as the submission API wants them, login as an
 intermediary on behalf of the taxpayer's TIN, submit, poll and cancel.
 Limits stated plainly:
-  * Version 1.0 is unsigned. Version 1.1 (digital signature with the business's certificate) is NOT built; confirm with LHDN's current phase-in rules.
+  * Version 1.0 is unsigned and still accepted: LHDN will announce a date to retire it (sdk.myinvois.hasil.gov.my/types and /faq, read 2026-12-25). Version 1.1
+    (digital signature with an organisation certificate from a Malaysian CA) is NOT built; one certificate of ours could sign for every business.
   * An invoice's lines are frozen without a per-line SST rate (only the document's SST total), so the SST is spread over the lines in proportion to their
     value, to the cent, and the lines add up to the frozen SST total exactly. A document with different rates on different lines is therefore sent with
     one blended rate per line.
@@ -27,6 +28,8 @@ import httpx
 
 SANDBOX = "https://preprod-api.myinvois.hasil.gov.my"
 PRODUCTION = "https://api.myinvois.hasil.gov.my"
+PORTAL, PORTAL_SANDBOX = "https://myinvois.hasil.gov.my", "https://preprod.myinvois.hasil.gov.my"
+CANCEL_HOURS = 72   # after LHDN marks a document valid
 GENERAL_PUBLIC_TIN = "EI00000000010"   # a consolidated e-invoice for buyers who did not ask for their own
 FOREIGN_BUYER_TIN = "EI00000000020"
 CENT = Decimal("0.01")
@@ -41,7 +44,7 @@ CLASS_OTHERS, CLASS_CONSOLIDATED = "022", "004"
 
 
 ID_TYPES = ("BRN", "NRIC", "PASSPORT", "ARMY")
-VALIDATE_PER_MINUTE = 50  # LHDN's SDK limits "Validate Taxpayer's TIN" to 60 calls a minute per client id; stay under it (the limit as read from memory of the SDK, check it on the live page)
+VALIDATE_PER_MINUTE = 50  # LHDN's SDK limits "Validate Taxpayer's TIN" to 60 calls a minute per client id; stay under it (integration-practices page, 2026-12-25)
 TIN_URL = re.compile(r"(/taxpayer/validate/)([^/?\s\"]+)\?idType=([A-Z]+)&idValue=([^&\s\"]+)")
 
 
@@ -71,6 +74,18 @@ class EInvoiceError(RuntimeError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+def clean_tin(value) -> str:
+    """A TIN the way LHDN's FAQ wants it: capitals, no spaces; IG for a person (it replaced OG and SG); no zeros straight after a company's letters."""
+    v = re.sub(r"[\s-]", "", str(value or "")).upper()
+    v = re.sub(r"^[OS]G(?=\d)", "IG", v)
+    return re.sub(r"^(CS|FA|PT|TA|TC|TN|TR|TP|LE|C|D|F|J)0+(?=\d)", r"\1", v)
+
+
+def share_url(uuid: str | None, long_id: str | None, production: bool) -> str | None:
+    """LHDN's own public page for a valid document: what the QR on the invoice opens. LHDN gives the long id only to valid documents."""
+    return f"{PORTAL if production else PORTAL_SANDBOX}/{uuid}/share/{long_id}" if uuid and long_id else None
 
 
 def q(x) -> Decimal:
@@ -123,6 +138,12 @@ def problems(supplier: dict, buyer: dict, *, consolidated: bool = False) -> list
         out.append("Your business: state is missing")
     if supplier.get("tin") and not re.fullmatch(r"[A-Z0-9]{6,20}", str(supplier["tin"]).strip().upper()):
         out.append("Your business: the TIN should be letters and digits only, like C1234567890")
+    # State 17 has been refused outside consolidated e-invoices and foreign parties since 30 April 2026
+    if str(supplier.get("state")) == "17" and not consolidated:
+        out.append("Your business: choose the state your business is in. LHDN no longer takes \"Not Applicable\" here")
+    for p, who in ((supplier, "Your business"), ({} if consolidated else buyer, "The customer")):
+        if re.fullmatch(r"(CS|FA|PT|TA|TC|TN|TR|TP|LE|C|D|F|J)\d*[1-9]", str(p.get("tin") or "").strip().upper()):
+            out.append(f"{who}: a company's TIN ends with 0. Check it against the LHDN letter")
     if not consolidated:
         need(buyer, "name", "name", "The customer")
         if not (str(buyer.get("tin") or "").strip()):
@@ -134,6 +155,8 @@ def problems(supplier: dict, buyer: dict, *, consolidated: bool = False) -> list
             need(buyer, key, label, "The customer")
         if not buyer.get("state") or str(buyer["state"]) not in STATES:
             out.append("The customer: state is missing or not a valid code (01 to 17)")
+        elif str(buyer["state"]) == "17" and str(buyer.get("country3") or "MYS") == "MYS":
+            out.append("The customer: choose their state. LHDN no longer takes \"Not Applicable\" for a customer in Malaysia")
     return out
 
 
@@ -297,11 +320,15 @@ class Client:
     def submit(self, tin: str, docs: list[dict]) -> dict:
         """-> {submissionUid, accepted: [{uuid, invoiceCodeNumber}], rejected: [{invoiceCodeNumber, error}]}"""
         resp = self._call("POST", "/api/v1.0/documentsubmissions", json={"documents": docs}, headers=self._auth(tin))
-        if resp.status_code in (200, 202):
+        if 200 <= resp.status_code < 300:  # LHDN: take any 20x as received, sending again makes a duplicate
             j = resp.json()
             return {"submissionUid": j.get("submissionUid"), "accepted": j.get("acceptedDocuments") or [], "rejected": j.get("rejectedDocuments") or []}
         if resp.status_code == 429:
             raise EInvoiceError("rate_limited", "LHDN asked us to slow down. Try again in a minute.")
+        if resp.status_code == 403:
+            raise EInvoiceError("rejected", "LHDN did not let LARIS send for this business. In the MyInvois portal, add LARIS as an intermediary with permission to submit documents.")
+        if "DuplicateSubmission" in _codes(resp):
+            raise EInvoiceError("rate_limited", "LHDN already received exactly this document in the last 10 minutes. Wait a few minutes before sending it again.")
         if resp.status_code in (400, 422):
             raise EInvoiceError("rejected", f"LHDN rejected the submission: {_why(resp)}")
         raise EInvoiceError("submit_failed", f"LHDN could not take the submission (HTTP {resp.status_code}). Try again later.")
@@ -321,7 +348,17 @@ class Client:
         resp = self._call("PUT", f"/api/v1.0/documents/state/{uuid}/state", json={"status": "cancelled", "reason": reason[:300]}, headers=self._auth(tin))
         if resp.status_code == 200:
             return
+        codes = _codes(resp)
+        if "OperationPeriodOver" in codes:
+            raise EInvoiceError("cancel_failed", f"LHDN takes a cancellation only within {CANCEL_HOURS} hours after it marked the document valid. Issue a credit note instead.")
+        if "ActiveReferencingDocuments" in codes:
+            raise EInvoiceError("cancel_failed", "Another e-invoice, such as a credit note, refers to this one. Cancel that one first.")
         raise EInvoiceError("cancel_failed", f"LHDN did not cancel it: {_why(resp)}" if resp.status_code in (400, 422) else f"LHDN could not cancel it (HTTP {resp.status_code}).")
+
+
+def _codes(resp: httpx.Response) -> str:
+    """The body as text, to look for one of LHDN's named errors: it has put the name in different places (code, error, details) over time."""
+    return resp.text[:5000]
 
 
 def _why(resp: httpx.Response) -> str:

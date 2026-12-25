@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from decimal import Decimal
 
+from reportlab.graphics.barcode import qr
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
@@ -268,6 +270,17 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
     def footer():
         return [Spacer(1, 6 * mm), P(sp["footer_text"], body.clone("ft", alignment=TA_CENTER))] if sp.get("footer_text") else []
 
+    def lhdn():
+        """LHDN's QR for a validated e-invoice: the visual copy a customer gets has to carry it."""
+        if not m.get("einvoice_url"):
+            return []
+        code = qr.QrCodeWidget(m["einvoice_url"], barLevel="M", barBorder=4)
+        x0, y0, x1, y1 = code.getBounds()
+        side = 30 * mm
+        t = Table([[Drawing(side, side, code, transform=[side / (x1 - x0), 0, 0, side / (y1 - y0), 0, 0]), P(w("einv"), small)]], colWidths=[34 * mm, WIDTH - 34 * mm])
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        return [Spacer(1, 5 * mm), KeepTogether([t])]
+
     draw = dict(header=header, meta=meta, parties=parties, lines=lines, totals=totals, deposit=deposit, terms=terms, bank=bank,
                 signature=signature, chop=chop, footer=footer)
     paper = _logo(i.get("letterhead_url"), A4)  # the business's own page: drawn behind everything, and it replaces the header block
@@ -278,7 +291,7 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
     margins = {"topMargin": 42 * mm, "bottomMargin": 36 * mm} if paper else {}  # the page number sits above the 30 mm foot
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, title=f"{doc_layout.title(sp, lang, sst)} {m['doc_no']}", author=i["name"], leftMargin=16 * mm,
-                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] for x in draw[b]()] or meta(),  # an empty layout still prints a page
+                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] for x in draw[b]()] + lhdn() or meta(),  # an empty layout still prints a page
                                                             onFirstPage=behind, onLaterPages=behind,
                                                             canvasmaker=lambda *a, **k: _Numbered(*a, y=31 * mm if paper else 10 * mm, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
     return buf.getvalue()

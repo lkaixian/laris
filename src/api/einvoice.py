@@ -62,7 +62,7 @@ def _settings(conn, tid) -> dict:
 @r.get("/settings/einvoice")
 def get_settings(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
-    return reply(ctx, {**_settings(ctx.conn, ctx.tenant_id), "states": mi.STATES, "connected": bool(os.environ.get("MYINVOIS_CLIENT_ID") and os.environ.get("MYINVOIS_CLIENT_SECRET"))})
+    return reply(ctx, {**_settings(ctx.conn, ctx.tenant_id), "states": {k: v for k, v in mi.STATES.items() if k != "17"}, "connected": bool(os.environ.get("MYINVOIS_CLIENT_ID") and os.environ.get("MYINVOIS_CLIENT_SECRET"))})
 
 
 @r.put("/settings/einvoice")
@@ -71,7 +71,7 @@ def put_settings(body: EinvoiceIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     ctx.conn.execute("""update tenants set einvoice_tin=%s, einvoice_msic=%s, einvoice_msic_desc=%s, einvoice_state=%s, einvoice_postcode=%s, einvoice_city=%s,
                         einvoice_tax_type=%s, einvoice_production=%s where id=%s""",
-                     (body.tin.upper(), body.msic, (body.msic_desc or "").strip() or None, body.state, body.postcode, body.city.strip(), body.tax_type, body.production, ctx.tenant_id))
+                     (mi.clean_tin(body.tin), body.msic, (body.msic_desc or "").strip() or None, body.state, body.postcode, body.city.strip(), body.tax_type, body.production, ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, f"e-invoice settings saved ({'production' if body.production else 'sandbox'})")
     return reply(ctx, _settings(ctx.conn, ctx.tenant_id))
 
@@ -88,7 +88,7 @@ def put_party(pid: UUID, body: PartyEinvoiceIn, ctx: Ctx = Depends(write_ctx)):
     """A customer's TIN and address parts for their e-invoices."""
     require_perm(ctx, "manage_contacts")
     row = ctx.conn.execute("""update parties set tin=%s, postcode=%s, city=%s, state_code=%s where id=%s and tenant_id=%s and role='customer'
-                              returning id, tin, postcode, city, state_code""", ((body.tin or "").upper() or None, body.postcode, (body.city or "").strip() or None, body.state_code, pid, ctx.tenant_id)).fetchone()
+                              returning id, tin, postcode, city, state_code""", (mi.clean_tin(body.tin) or None, body.postcode, (body.city or "").strip() or None, body.state_code, pid, ctx.tenant_id)).fetchone()
     if not row:
         raise ApiError(404, "not_found", "customer not found")
     audit(ctx, "parties", pid, "customer e-invoice details changed")
@@ -169,7 +169,8 @@ def _buyer_warnings(ctx: Ctx, d: dict) -> list[str]:
 
 
 def _out(row) -> dict:
-    return {k: row[k] for k in ("id", "deal_doc_id", "kind", "doc_no", "period", "status", "submission_uid", "doc_uuid", "long_id", "errors", "production", "created_at", "updated_at")} if row else None
+    return ({k: row[k] for k in ("id", "deal_doc_id", "kind", "doc_no", "period", "status", "submission_uid", "doc_uuid", "long_id", "errors", "production", "created_at", "updated_at")}
+            | {"link": mi.share_url(row["doc_uuid"], row["long_id"], row["production"]) if row["status"] == "valid" else None}) if row else None
 
 
 @r.get("/deal-docs/{doc_id}/einvoice")

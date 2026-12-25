@@ -11,7 +11,7 @@ import type { Text } from './i18n'
 const STATES = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Pulau Pinang', 'Perak', 'Perlis', 'Selangor', 'Terengganu', 'Sabah', 'Sarawak', 'Kuala Lumpur', 'Labuan', 'Putrajaya', 'Not applicable']
   .map((name, i) => ({ code: String(i + 1).padStart(2, '0'), name }))
 interface Settings { tin: string | null; msic: string | null; msic_desc: string | null; state: string | null; postcode: string | null; city: string | null; tax_type: string | null; production: boolean | null; configured: boolean; connected: boolean }
-interface Sub { id: string; kind: string; doc_no: string; period: string | null; status: 'submitted' | 'valid' | 'invalid' | 'cancelled' | 'rejected'; doc_uuid: string | null; errors: string[] | null; production: boolean; created_at: string }
+interface Sub { id: string; kind: string; doc_no: string; period: string | null; status: 'submitted' | 'valid' | 'invalid' | 'cancelled' | 'rejected'; doc_uuid: string | null; link?: string | null; errors: string[] | null; production: boolean; created_at: string }
 interface Preview { ready: boolean; problems: string[]; warnings: string[]; submission: Sub | null; environment: 'sandbox' | 'production' }
 
 const S = {
@@ -36,6 +36,8 @@ const S = {
   valid: { en: 'Valid', ms: 'Sah', zh: '有效', ta: 'செல்லுபடியானது' }, invalid: { en: 'Invalid', ms: 'Tidak sah', zh: '无效', ta: 'செல்லாதது' },
   cancelled: { en: 'Cancelled', ms: 'Dibatalkan', zh: '已取消', ta: 'ரத்து' }, rejected: { en: 'Rejected', ms: 'Ditolak', zh: '被拒绝', ta: 'நிராகரிக்கப்பட்டது' },
   refused: { en: 'LHDN did not accept it. The reason is shown with the document.', ms: 'LHDN tidak menerimanya. Sebabnya dipaparkan pada dokumen.', zh: 'LHDN 未接受。原因显示在该单据上。', ta: 'LHDN ஏற்கவில்லை. காரணம் ஆவணத்துடன் காட்டப்படும்.' },
+  see: { en: 'See it at LHDN', ms: 'Lihat di LHDN', zh: '在 LHDN 查看', ta: 'LHDN இல் பார்' },
+  qrNote: { en: 'The invoice PDF now carries LHDN\'s QR.', ms: 'PDF invois kini mempunyai QR LHDN.', zh: '发票 PDF 现已带有 LHDN 二维码。', ta: 'விலைப்பட்டியல் PDF இல் இப்போது LHDN QR உள்ளது.' },
   refresh: { en: 'Check status', ms: 'Semak status', zh: '查询状态', ta: 'நிலையைச் சரிபார்' },
   cancel: { en: 'Cancel at LHDN', ms: 'Batalkan di LHDN', zh: '向 LHDN 取消', ta: 'LHDN இல் ரத்து செய்' },
   reason: { en: 'Reason (sent to LHDN)', ms: 'Sebab (dihantar ke LHDN)', zh: '原因（发送给 LHDN）', ta: 'காரணம் (LHDN க்கு அனுப்பப்படும்)' },
@@ -61,6 +63,10 @@ function Submission({ s, reload }: { s: Sub; reload: () => void }) {
   const [reason, setReason] = useState('')
   const live = (s.status === 'submitted' || s.status === 'valid') && !!s.doc_uuid
   const refresh = () => a.run(() => api('POST', `/einvoice/${s.id}/refresh`))
+  // LHDN answers within seconds of taking a document: ask a few times, then leave it to the button.
+  const [asked, setAsked] = useState(0)
+  const waiting = s.status === 'submitted' && !!s.doc_uuid && asked < 5
+  useEffect(() => { if (!waiting) return; const id = setTimeout(() => { setAsked(n => n + 1); void refresh() }, 5000); return () => clearTimeout(id) }, [waiting, asked])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="grid gap-2 text-sm">
       <p className="flex flex-wrap items-center gap-2"><b>{s.doc_no}</b>
@@ -68,6 +74,7 @@ function Submission({ s, reload }: { s: Sub; reload: () => void }) {
         <span className="text-muted">{t(S[s.production ? 'production' : 'sandbox'])} · {new Date(s.created_at).toLocaleString(locale())}</span></p>
       {!!s.errors?.length && <ul className="list-disc pl-5 text-warn">{s.errors.map((x, i) => <li key={i}>{x}</li>)}</ul>}
       {live && <div className="flex flex-wrap items-center gap-2">
+        {s.link && <a className="btn btn-sm" href={s.link} target="_blank" rel="noreferrer">{t(S.see)}</a>}
         <button type="button" className="btn btn-sm" disabled={a.busy} onClick={() => void refresh()}>{t(S.refresh)}</button>
         <details><summary className="min-h-11 cursor-pointer py-2 font-semibold">{t(S.cancel)}</summary>
           <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void a.run(() => api('POST', `/einvoice/${s.id}/cancel`, { reason: reason.trim() })) }}>
@@ -75,6 +82,7 @@ function Submission({ s, reload }: { s: Sub; reload: () => void }) {
             <button type="submit" className="btn btn-danger" disabled={a.busy || reason.trim().length < 3}>{t(S.cancel)}</button>
           </form></details>
       </div>}
+      {s.link && s.production && s.kind !== 'consolidated' && <p className="text-muted">{t(S.qrNote)}</p>}
       <ActionError err={a.err} onRetry={refresh} label={t(S.again)} />
     </div>
   )

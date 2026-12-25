@@ -230,3 +230,24 @@ def test_a_customer_erase_clears_their_tin_and_address_parts(env):
     assert e.c.post(f"/api/parties/{p}/erase", headers=e.O).status_code == 200
     row = e.sql("select tin, postcode, city, state_code from parties where id=%s", (p,))[0]
     assert row == {"tin": None, "postcode": None, "city": None, "state_code": None}
+
+
+def test_a_valid_e_invoice_links_to_lhdn_and_prints_its_qr_only_when_real(env, monkeypatch):
+    from src import quote_pdf
+    e = env
+    seen, draw = [], quote_pdf.render
+    monkeypatch.setattr(quote_pdf, "render", lambda kind, m, *a: seen.append(m.get("einvoice_url")) or draw(kind, m, *a))
+    pdf = lambda i: e.c.get(f"/api/deal-docs/{i}/pdf", headers=e.O)
+    j, inv, _ = ready(e)
+    s = e.c.post(f"/api/deal-docs/{inv}/einvoice/submit", headers=e.O).json()
+    assert s["link"] is None and pdf(inv).status_code == 200 and seen == [None]
+    s = e.c.post(f"/api/einvoice/{s['id']}/refresh", headers=e.O).json()
+    assert s["status"] == "valid" and s["link"] == f"https://preprod.myinvois.hasil.gov.my/{s['doc_uuid']}/share/{s['long_id']}"
+    assert pdf(inv).status_code == 200 and seen[-1] is None  # a sandbox trial is not a tax record
+    plain = len(pdf(inv).content)
+    e.sql("update tenants set einvoice_production=true")
+    j2, inv2, _ = ready(e, customer="Second Buyer", title="Sign 2")
+    s2 = e.c.post(f"/api/deal-docs/{inv2}/einvoice/submit", headers=e.O).json()
+    s2 = e.c.post(f"/api/einvoice/{s2['id']}/refresh", headers=e.O).json()
+    r = pdf(inv2)
+    assert r.status_code == 200 and seen[-1] == s2["link"] == f"https://myinvois.hasil.gov.my/{s2['doc_uuid']}/share/{s2['long_id']}" and len(r.content) > plain

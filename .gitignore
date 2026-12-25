@@ -33,3 +33,7 @@ backup-config/
 .previous/
 laris-diagnostics-*
 /site/
+
+# LARIS Enterprise on Linux: marks left by setup and by a move
+.setup
+.moved

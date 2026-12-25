@@ -4,10 +4,9 @@
 # Needs Linux (or macOS) with Docker and the Docker Compose plugin. It never sends anything anywhere except what Docker downloads and
 # (if you switched it on) the licence check the app itself makes.
 set -euo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT"
-ENVF="$ROOT/.env"
-PREV="$ROOT/.previous"
+umask 022  # the containers run as other users and must be able to read the program; secrets set their own, stricter mode
+use_root() { ROOT="$1"; ENVF="$ROOT/.env"; PREV="$ROOT/.previous"; cd "$ROOT"; }  # the folder of the installation this run works on
+use_root "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 YES="${LARIS_YES:-0}"  # LARIS_YES=1 answers every yes/no question with yes (for scripts); the typed word of a destructive step is still needed
 B='' R='' G='' Y='' N=''
 if [ -t 1 ]; then B=$'\033[1m' R=$'\033[31m' G=$'\033[32m' Y=$'\033[33m' N=$'\033[0m'; fi
@@ -18,6 +17,8 @@ warn() { printf '%s%s%s\n' "$Y" "$*" "$N" >&2; }
 die() { printf '%s%s%s\n' "$R" "$*" "$N" >&2; exit 1; }
 dc() { docker compose "$@"; }
 installed() { [ -f "$ENVF" ]; }
+path_file() { if [ "$(id -u)" = 0 ]; then echo /usr/local/bin/laris; else echo "$HOME/.local/bin/laris"; fi; }
+ME="$ROOT/enterprise/laris.sh"; if grep -qsF "$ME" /usr/local/bin/laris "$HOME/.local/bin/laris"; then ME=laris; fi  # what people have to type
 need_installed() { installed || die "LARIS is not installed here yet. Run: ./enterprise/laris.sh install"; }
 
 ask() {  # ask "question" "default" -> answer (the default when --yes or when nothing is typed)
@@ -108,6 +109,9 @@ cmd_install() {
   esac; done
   preflight
   if installed && [ "$force" = 0 ]; then die "LARIS is already installed here (.env exists). To change a setting use: ./enterprise/laris.sh config set NAME value"; fi
+  if ! installed && docker volume inspect laris_db >/dev/null 2>&1; then
+    die "This computer already holds a LARIS database, but its settings (the file .env) are not in $ROOT. Install in the folder LARIS was in before: only those settings open that database."
+  fi
   say "${B}LARIS Enterprise $(version): install${N}"
 
   [ -n "$pubkey" ] || { [ -f "$ROOT/enterprise/license_public.key" ] && pubkey="$(tr -d ' \r\n' < "$ROOT/enterprise/license_public.key")"; } || true
@@ -129,6 +133,7 @@ cmd_install() {
   [[ "$owner_email" =~ ^[^@\ ]+@[^@\ ]+\.[^@\ ]+$ ]] || die "The licence is bound to the owner's email, so a valid address is needed (--owner-email)."
   local owner_pw; owner_pw="$(secret)"
 
+  touch "$ROOT/.setup"  # while this is here, setting up is not finished (cmd_setup goes on)
   touch "$ENVF"; chmod 600 "$ENVF"
   env_once POSTGRES_PASSWORD "$(secret)"
   env_once LARIS_APP_PASSWORD "$(secret)"
@@ -157,6 +162,11 @@ cmd_install() {
 
   dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: ./enterprise/laris.sh logs backup"
 
+  rm -f "$ROOT/.setup"
+  if [ ! -e "$(path_file)" ]; then
+    say ""; say "Add the laris command to your terminal? $PATH_TEXT"
+    if confirm "Add it?"; then cmd_path on; ME=laris; fi
+  fi
   ok "LARIS is running."
   say ""
   say "${B}Open:${N}      $(public_url)"
@@ -168,9 +178,83 @@ cmd_install() {
   say "  3. ./enterprise/laris.sh offsite      (encrypted backups to a bucket you own: strongly recommended)"
   say "  4. ./enterprise/laris.sh doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
-  if [ ! -e "$(path_file)" ]; then
-    say ""; say "Add the laris command to your terminal? $PATH_TEXT"
-    if confirm "Add it?"; then cmd_path on; fi
+}
+
+# ---------------------------------------------------------------- where it lives
+FOLDER=/opt/laris
+where_installed() {  # the folder of the LARIS on this computer, or nothing: from its containers, the laris command, the usual folder
+  local d
+  { docker ps -a --filter label=com.docker.compose.project=laris --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null || true
+    sed -n 's#^exec \(.*\)/enterprise/laris\.sh .*#\1#p' /usr/local/bin/laris "$HOME/.local/bin/laris" 2>/dev/null || true
+    echo "$FOLDER"; } | while read -r d; do if [ -f "$d/.env" ] && [ -f "$d/enterprise/laris.sh" ]; then echo "$d"; break; fi; done || true
+}
+writable() { local p="$1"; while [ ! -e "$p" ]; do p="$(dirname "$p")"; done; [ -w "$p" ]; }
+with_root() {  # with_root script arguments: the same again as administrator
+  [ "$(id -u)" != 0 ] && command -v sudo >/dev/null || die "This needs administrator rights. Run it again with sudo."
+  warn "This needs administrator rights: the system may ask for your password."
+  exec sudo LARIS_YES="$YES" bash "$@"
+}
+good_folder() {  # good_folder path: a whole path, and nothing in it that we would write over
+  [[ "$1" =~ ^/[A-Za-z0-9._/@+-]+$ ]] || die "Give the whole folder, starting with / and without spaces. For example: $FOLDER"
+  case "$1/" in *//* | */../* | */./*) die "Write the folder without // and without dots alone: $1" ;; esac
+  if [ -e "$1" ] && [ ! -d "$1" ]; then die "$1 is a file, not a folder."; fi
+  if [ -d "$1" ] && [ -n "$(ls -A "$1")" ] && ! { [ -f "$1/enterprise/laris.sh" ] && [ ! -f "$1/.env" ]; }; then die "$1 already holds other files. Choose an empty folder or a new one."; fi
+}
+
+cmd_setup() {  # started from an unpacked release: puts LARIS in its folder and installs it there, or updates the one that is here
+  local to="" rest=() from="$ROOT" there have new; new="$(version)"
+  while [ $# -gt 0 ]; do case "$1" in
+    --folder) to="$2"; shift 2 ;; --yes) YES=1; shift ;; *) rest+=("$1"); shift ;;
+  esac; done
+  say "${B}LARIS Enterprise $new: setup${N}"
+  there="$(where_installed)"
+  if [ -n "$there" ]; then
+    writable "$there/.env" || with_root "$from/enterprise/laris.sh" setup ${rest[@]+"${rest[@]}"}
+    if [ -f "$there/.setup" ]; then
+      say "Setting up stopped half way in $there. It goes on from there."
+      copy_code "$from" "$there"; exec env LARIS_YES="$YES" bash "$there/enterprise/laris.sh" install --force ${rest[@]+"${rest[@]}"}
+    fi
+    use_root "$there"; ME="$there/enterprise/laris.sh"; preflight; have="$(version)"
+    say "LARIS $have is already in $there."
+    if [ "$have" = "$new" ]; then say "This file has the same version, so nothing was changed. To mend LARIS: $ME repair"; return 0; fi
+    [ "$(newer "$have" "$new")" = "$new" ] || die "It is newer than this file ($new), so nothing was changed."
+    confirm "Update it to $new? Your data and settings stay." || die "Cancelled, nothing changed."
+    put_version "$from"; return
+  fi
+  [ -n "$to" ] || to="$(ask "Folder for LARIS, its settings and its backups" "$FOLDER")"; to="${to%/}"
+  good_folder "$to"
+  writable "$to" || with_root "$from/enterprise/laris.sh" setup --folder "$to" ${rest[@]+"${rest[@]}"}
+  preflight
+  mkdir -p "$to"; copy_code "$from" "$to"
+  exec env LARIS_YES="$YES" bash "$to/enterprise/laris.sh" install ${rest[@]+"${rest[@]}"}
+}
+
+cmd_move() {  # the whole installation to another folder; the database is in Docker and stays where it is
+  need_installed
+  local to="${1:-}" from="$ROOT" need free dump; to="${to%/}"
+  [ -n "$to" ] || die "usage: move /the/new/folder   (LARIS is in $from now)"
+  case "$to/" in "$from/"*) die "Choose a folder outside $from." ;; esac
+  case "$from/" in "$to/"*) die "Choose a folder that does not hold $from." ;; esac
+  good_folder "$to"
+  if [ -d "$to" ] && [ -n "$(ls -A "$to")" ]; then die "$to already holds other files. Choose an empty folder or a new one."; fi
+  writable "$to" || with_root "$from/enterprise/laris.sh" move "$to"
+  preflight
+  mkdir -p "$to"
+  need="$(du -sk "$from" | cut -f1)"; free="$(df -Pk "$to" | awk 'NR==2{print $4}')"
+  [ "$free" -gt $((need + 1000000)) ] || die "There is not enough free space for $to."
+  say "LARIS moves from $from to $to. It is off for a few minutes."
+  confirm "Move it?" || die "Cancelled, nothing changed."
+  dump="$(fresh_dump)"; ok "Backed up to $dump"
+  dc stop
+  if cp -a "$from/." "$to/" && use_root "$to" && dc up -d && wait_ready 240; then
+    mv "$from/.env" "$from/.env.moved"; echo "$to" > "$from/.moved"  # the old folder must never start a second LARIS on the same database
+    if grep -qsF "$from/enterprise/laris.sh" "$(path_file)"; then cmd_path on >/dev/null; fi
+    ok "LARIS now lives in $to."
+    say "The old folder $from is not used any more. It still holds your settings and older backups: delete it once you have seen that all is well."
+  else
+    warn "LARIS did not start in $to, so it goes back to $from."
+    use_root "$from"; dc up -d; if wait_ready 240; then ok "LARIS runs in $from as before."; else warn "Not ready yet: $ME doctor"; fi
+    say "The unfinished copy is in $to."; exit 1
   fi
 }
 
@@ -391,6 +475,29 @@ fresh_dump() {  # a backup right now; prints the file name
   echo "$newest"
 }
 
+copy_code() {  # copy_code from to: the program only. Moved away first, so files only the older version had do not stay behind
+  local d
+  for d in "${code_dirs[@]}"; do rm -rf "${2:?}/$d.old"; if [ -e "$2/$d" ]; then mv "$2/$d" "$2/$d.old"; fi; if [ -e "$1/$d" ]; then cp -R "$1/$d" "$2/$d"; fi; done
+  if [ -f "$2/enterprise.old/license_public.key" ] && [ ! -f "$2/enterprise/license_public.key" ]; then cp -f "$2/enterprise.old/license_public.key" "$2/enterprise/"; fi  # a file of yours that is not in the release
+  for d in "${code_files[@]}"; do if [ -f "$1/$d" ]; then cp -f "$1/$d" "$2/"; fi; done
+  for d in "${code_dirs[@]}"; do rm -rf "${2:?}/$d.old"; done
+}
+
+put_version() {  # put_version folder: the unpacked, trusted release takes the place of the version that runs
+  local old new dump; old="$(version)"; new="$(cat "$1/VERSION")"
+  say "Updating $old to $new. The data is backed up first and the old version is kept for rollback."
+  dump="$(fresh_dump)"; ok "Backed up to $dump"
+  keep_previous "$old" "$dump"
+  copy_code "$1" "$ROOT"
+  if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
+    ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
+  else
+    warn "The new version did not start. Going back to $old automatically."
+    rollback_code; wait_ready 240 && ok "Back on $old. Your data was not changed." || warn "Still not ready: $ME doctor"
+    exit 1
+  fi
+}
+
 cmd_update() {
   need_installed
   local tar="" sig="" force=0
@@ -409,22 +516,9 @@ cmd_update() {
   new="$(tar -xzOf "$tar" "$top/VERSION" 2>/dev/null | head -1 | tr -d '\r\n' || true)"
   [[ "$new" =~ ^[0-9]+(\.[0-9]+){1,2}(\.(ALPHA|BETA|RC))?$ ]] || die "The release has no readable version."
   if [ "$force" = 0 ] && { [ "$old" = "$new" ] || [ "$(newer "$old" "$new")" != "$new" ]; }; then die "This is version $new and you run $old: not newer. Use --force to install it anyway."; fi
-  say "Updating $old to $new. The data is backed up first and the old version is kept for rollback."
-  local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"
-  keep_previous "$old" "$dump"
-  local tmp; tmp="$(mktemp -d)"; tar -xzf "$tar" -C "$tmp" --strip-components=1
-  local d; for d in "${code_dirs[@]}"; do rm -rf "${ROOT:?}/$d.old"; [ -e "$ROOT/$d" ] && mv "$ROOT/$d" "$ROOT/$d.old"; [ -e "$tmp/$d" ] && cp -a "$tmp/$d" "$ROOT/$d"; done
-  [ -f "$ROOT/enterprise.old/license_public.key" ] && cp -f "$ROOT/enterprise.old/license_public.key" "$ROOT/enterprise/" || true  # a file of yours that is not in the release
-  for d in "${code_files[@]}"; do if [ -f "$tmp/$d" ]; then cp -f "$tmp/$d" "$ROOT/"; fi; done
-  for d in "${code_dirs[@]}"; do rm -rf "${ROOT:?}/$d.old"; done
-  rm -rf "$tmp"
-  if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
-    ok "LARIS is now $new."; say "If something looks wrong: ./enterprise/laris.sh rollback"
-  else
-    warn "The new version did not start. Going back to $old automatically."
-    rollback_code; wait_ready 240 && ok "Back on $old. Your data was not changed." || warn "Still not ready: ./enterprise/laris.sh doctor"
-    exit 1
-  fi
+  UNPACKED="$(mktemp -d)"; trap 'rm -rf "$UNPACKED"' EXIT
+  tar -xzf "$tar" -C "$UNPACKED" --strip-components=1
+  put_version "$UNPACKED"
 }
 
 cmd_security() {
@@ -445,7 +539,6 @@ cmd_security() {
 
 # ---------------------------------------------------------------- the word `laris` in every terminal
 PATH_TEXT="With it you can type laris status (or any other command) in every new terminal. Without it you would have to give the whole folder each time. It changes nothing else, only your account sees it, and laris path off takes it away."
-path_file() { if [ "$(id -u)" = 0 ]; then echo /usr/local/bin/laris; else echo "$HOME/.local/bin/laris"; fi; }
 cmd_path() {
   local f; f="$(path_file)"
   if [ -e "$f" ] && ! grep -qs 'LARIS Enterprise' "$f"; then die "$f is another program, so it was left alone."; fi
@@ -533,6 +626,7 @@ ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
  Set up
    install       set LARIS up: [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline] [--business N --owner-name N --owner-user U --owner-email E] [--yes]
    path on|off   make laris a command in every terminal
+   move FOLDER   move LARIS with its settings and backups to another folder
  Look
    status        say whether LARIS is running, which version and at which address
    doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
@@ -564,9 +658,11 @@ EOF
 
 # ---------------------------------------------------------------- main
 main() {
+  if [ -f "$ROOT/.moved" ] && [ -f "$(cat "$ROOT/.moved")/enterprise/laris.sh" ]; then exec bash "$(cat "$ROOT/.moved")/enterprise/laris.sh" "$@"; fi
+  if [ -e "$ENVF" ] && [ ! -r "$ENVF" ]; then with_root "$ROOT/enterprise/laris.sh" "$@"; fi
   local c="${1:-help}"; shift || true
   case "$c" in
-    install) cmd_install "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
+    setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
     config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;

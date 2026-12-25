@@ -81,6 +81,8 @@ Then:
 3. `./enterprise/laris.sh offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
 4. `./enterprise/laris.sh doctor`.
 
+**Move it.** `laris move /the/new/folder` (or `./enterprise/laris.sh move ...`) backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
+
 ## Looking after it
 
 | I want to | Command |

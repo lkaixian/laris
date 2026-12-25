@@ -112,3 +112,49 @@ def test_a_home_page_of_your_own(box):
     sh(box, fake + f"cd '{box.as_posix()}'; cmd_site php on; cmd_site off")
     assert (box / ".env").read_text() == "A='1'\nSITE_PHP='php-cgi'\n"
     assert sh(box, fake + "cmd_site nonsense", check=False).returncode != 0
+
+
+FAKE = """
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; export HOME="$T/home"; mkdir -p "$HOME"
+docker() { [ "$1" = volume ] && return 1; return 0; }; preflight() { :; }; fresh_dump() { echo backups/x.sql.gz; }; dc() { echo "$PWD dc $*" >> "$T/calls"; }; wait_ready() { [ ! -e "$ROOT/broken" ]; }
+make() { mkdir -p "$1/enterprise" "$1/src" "$1/backups"; cp "$ROOT/enterprise/laris.sh" "$1/enterprise/"; echo "$2" > "$1/VERSION"; echo "$2" > "$1/src/code.py"; }
+YES=1; path_file() { echo "$HOME/.local/bin/laris"; }
+"""
+
+
+def test_a_folder_with_something_else_in_it_is_never_used(box):
+    sh(box, FAKE + 'mkdir -p "$T/empty"; good_folder "$T/empty"; good_folder "$T/new/deeper"; make "$T/half" 1.0.0; good_folder "$T/half"')
+    for bad in ('mkdir "$T/x"; echo 1 > "$T/x/photo"; good_folder "$T/x"', 'make "$T/x" 1.0.0; echo > "$T/x/.env"; good_folder "$T/x"', "good_folder relative", "good_folder /opt/../etc", 'good_folder "/opt/my shop"', "good_folder /"):
+        assert sh(box, FAKE + bad, check=False).returncode == 1, bad
+
+
+def test_moving_takes_everything_and_the_old_folder_can_start_nothing(box):
+    out = sh(box, FAKE + """
+make "$T/old" 2026.0.4; make "$T/other" 1.0.0; use_root "$T/old"; env_set SECRET_KEY s3; echo dump > backups/a.sql.gz; cmd_path on >/dev/null
+( cmd_move "$T/other" ) && exit 9; ( cmd_move "$T/old/inside" ) && exit 9; [ ! -e "$T/calls" ] || exit 9
+cmd_move "$T/new/laris"
+[ "$(cat "$T/new/laris/backups/a.sql.gz")" = dump ] && [ "$(env_get SECRET_KEY)" = s3 ] && [ "$ROOT" = "$T/new/laris" ] || exit 8
+[ ! -e "$T/old/.env" ] && [ "$(cat "$T/old/.moved")" = "$T/new/laris" ] && grep -q "$T/new/laris" "$HOME/.local/bin/laris" || exit 7
+sed "s#$T##" "$T/calls" """).stdout
+    assert "/old dc stop" in out and "/new/laris dc up -d" in out
+
+
+def test_a_move_that_fails_goes_back(box):
+    p = sh(box, FAKE + """
+make "$T/old" 2026.0.4; use_root "$T/old"; env_set A 1; wait_ready() { [ "$ROOT" = "$T/old" ]; }
+if ( cmd_move "$T/new" ); then exit 9; fi; [ -f "$T/old/.env" ] && [ ! -e "$T/old/.moved" ] && tail -1 "$T/calls" | sed "s#$T##" """)
+    assert "/old dc up -d" in p.stdout and "as before" in p.stdout
+
+
+def test_an_update_replaces_the_program_and_nothing_else(box):
+    sh(box, FAKE + """
+make "$T/run" 2026.0.4; make "$T/new" 2026.0.5; echo > "$T/run/src/gone.py"; echo KEY > "$T/run/enterprise/license_public.key"; echo d > "$T/run/backups/a.sql.gz"; echo A=1 > "$T/run/.env"
+copy_code "$T/new" "$T/run"
+[ "$(cat "$T/run/src/code.py")" = 2026.0.5 ] && [ ! -e "$T/run/src/gone.py" ] && [ "$(cat "$T/run/enterprise/license_public.key")" = KEY ] && [ -f "$T/run/.env" ] && [ -f "$T/run/backups/a.sql.gz" ] && [ ! -e "$T/run/src.old" ]""")
+
+
+def test_setup_knows_the_laris_that_is_here(box):
+    p = sh(box, FAKE + """
+make "$T/file" 2026.0.4; make "$T/here" 2026.0.4; echo A=1 > "$T/here/.env"; FOLDER="$T/here"; put_version() { echo "put $(cat "$1/VERSION") over $(version)"; }
+use_root "$T/file"; cmd_setup; use_root "$T/file"; echo 2026.0.5 > VERSION; cmd_setup; use_root "$T/file"; echo 2026.0.3 > VERSION; ( cmd_setup ) || echo refused""")
+    assert "same version" in p.stdout and "put 2026.0.5 over 2026.0.4" in p.stdout and "refused" in p.stdout and "newer than this file" in p.stderr

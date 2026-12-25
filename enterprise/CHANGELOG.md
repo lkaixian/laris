@@ -9,6 +9,11 @@
 - Reach it from anywhere: an address of ours that leads straight to your computer, with no domain and no router settings. It works once we have switched the addresses on
 - No licence yet? Setting up now shows how to reach us
 
+### Linux
+
+- Move LARIS to another folder with one command. It backs up first and goes back by itself if it does not start there
+- Setting up never writes over other files, and goes on where it stopped
+
 ### The window
 
 - Overview shows your licence, people, version, disk space, backups, and the last warnings and errors

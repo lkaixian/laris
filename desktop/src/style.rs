@@ -517,8 +517,8 @@ pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) {
     });
 }
 
-/// The plan badge beside the account name: the solid colours of web/src/PlanBadge.tsx. An unknown colour is a newer server: nothing is shown.
-pub fn plan_badge(ui: &mut egui::Ui, name: &str, color: &str) {
+/// The badge colours of web/src/PlanBadge.tsx. None: a newer server knows more of them.
+fn badge_color(color: &str) -> Option<Color32> {
     let [r, g, b] = match color {
         "gray" => [0x5f, 0x67, 0x73],
         "yellow" => [0xfa, 0xcc, 0x15],
@@ -529,12 +529,34 @@ pub fn plan_badge(ui: &mut egui::Ui, name: &str, color: &str) {
         "orange" => [0xb2, 0x3a, 0x0a],
         "pink" => [0xbe, 0x18, 0x5d],
         "teal" => [0x0f, 0x6b, 0x64],
-        _ => return,
+        "amber" => [0xf5, 0x9e, 0x0b],
+        _ => return None,
     };
-    let ink = if color == "yellow" { Color32::from_rgb(0x3b, 0x2a, 0) } else { Color32::WHITE };
-    egui::Frame::new().fill(Color32::from_rgb(r, g, b)).corner_radius(5).inner_margin(egui::Margin::symmetric(7, 2)).show(ui, |ui| {
-        ui.add(egui::Label::new(egui::RichText::new(name).font(bold(12.5)).color(ink)).extend());
+    Some(Color32::from_rgb(r, g, b))
+}
+
+/// The plan badge beside the account name, one colour or a gradient towards `to`. An unknown colour shows nothing.
+pub fn plan_badge(ui: &mut egui::Ui, name: &str, color: &str, to: Option<&str>) {
+    let Some(from) = badge_color(color) else { return };
+    let ink = if matches!(color, "yellow" | "amber") { Color32::from_rgb(0x3b, 0x2a, 0) } else { Color32::WHITE };
+    let text = ui.painter().layout_no_wrap(name.to_string(), bold(12.5), ink);
+    let (rect, r) = ui.allocate_exact_size(text.size() + Vec2::new(14.0, 4.0), egui::Sense::hover());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
+    let shape = egui::epaint::RectShape::filled(rect, 5, from);
+    ui.painter().add(match to.and_then(badge_color) {
+        None => shape,
+        Some(end) => {
+            // a two-dot picture stretched over the badge: from the middle of the first dot to the middle of the second, so it keeps its round corners
+            let id = egui::Id::unique(("badge", from, end));
+            let dots: egui::TextureHandle = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| {
+                let t = ui.ctx().load_texture("badge", egui::ColorImage::new([2, 1], vec![from, end]), egui::TextureOptions::LINEAR);
+                ui.data_mut(|d| d.insert_temp(id, t.clone()));
+                t
+            });
+            egui::epaint::RectShape { fill: Color32::WHITE, ..shape }.with_texture(dots.id(), egui::Rect::from_min_max(egui::pos2(0.25, 0.0), egui::pos2(0.75, 1.0)))
+        }
     });
+    ui.painter().galley(rect.min + Vec2::new(7.0, 2.0), text, ink);
 }
 
 /// Cards of one width side by side, moving to a new row when the window has no room.

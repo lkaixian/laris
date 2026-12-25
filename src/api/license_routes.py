@@ -4,11 +4,12 @@ import os
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import Annotated
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from .. import features, clock, cloud, license as lic, mailer
 from ..errors import ApiError
@@ -194,8 +195,14 @@ def admin_config(ctx: Ctx = Depends(read_ctx)):
                        "badges": {k: {**v, **lic.badges().get(k, {})} for k, v in looks.items()}})
 
 
+def _color(c: str) -> str:
+    if not lic.color_ok(c):
+        raise ValueError("not a badge colour")
+    return c
+
+
 class Look(BaseModel, extra="forbid"):
-    color: str = Field(pattern="^(" + "|".join(lic.COLORS) + ")$")
+    color: Annotated[str, AfterValidator(_color)] = Field(max_length=20)
     name: str = Field("", max_length=40)
 
 

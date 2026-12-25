@@ -246,6 +246,11 @@ def test_a_custom_licence_is_among_the_badges(env, on, monkeypatch):
     assert mine() == {"name": "Khas", "color": "pink"} and row()["custom"]["color"] == "pink"  # no new key needed, and the next one starts from it
     issue(color="green")
     assert e.c.post("/api/license/accept-offer", headers=e.O).status_code == 200 and mine() == {"name": "Khas", "color": "green"}
+    assert e.c.put(f"{A}/badges", json={k: {"color": "blue-yellow"}}, headers=e.O).status_code == 422  # no text colour reads on both
+    assert e.c.put(f"{A}/badges", json={k: {"color": "amber-yellow"}}, headers=e.O).status_code == 200
+    assert mine() == {"name": "Kedai Khas", "color": "amber", "to": "yellow"} and badges()[k]["color"] == "amber-yellow"
+    issue(color="purple-pink")  # signed as a gradient
+    assert e.c.post("/api/license/accept-offer", headers=e.O).status_code == 200 and mine()["to"] == "pink"
 
 
 @pytest.mark.parametrize("bad", [{"name": ""}, {"name": "x" * 41}, {"color": "#fff"}, {"ai_month": -1}, {"off": "jobs"}, {"extra": 1}, {"own_server": 1}])

@@ -10,11 +10,14 @@ const txt = (n: number | null | undefined) => n == null ? '' : String(n)
 export const formOf = (c?: Custom | null): CustomForm => ({ name: c?.name ?? '', color: c?.color ?? 'blue', own_server: c?.own_server ?? false, off: c?.off ?? [],
   ai: txt(c?.ai_month), photos: txt(c?.photos_month), quotes: txt(c?.quotes_month), gb: c?.storage_mb == null ? '' : String(c.storage_mb / 1024) })
 
+// ponytail: a key for their own server gets one colour, because LARIS Enterprise up to 2026.0.3 refuses a key with a gradient in it. Allow it once nobody runs those.
+const signedColor = (f: CustomForm) => f.own_server ? f.color.split('-')[0] : f.color
+
 /** The signed part, or null when something is not a proper number or the name is missing. */
 export function customOf(f: CustomForm): Custom | null {
   const n = (s: string, x = 1) => s.trim() === '' ? null : Math.round(Number(s) * x)
   const nums = { ai_month: n(f.ai), photos_month: n(f.photos), quotes_month: n(f.quotes), storage_mb: n(f.gb, 1024) }
-  return f.name.trim() && Object.values(nums).every(v => v === null || (v >= 0 && v <= 1e8)) ? { name: f.name.trim(), color: f.color, own_server: f.own_server, off: f.off, ...nums } : null
+  return f.name.trim() && Object.values(nums).every(v => v === null || (v >= 0 && v <= 1e8)) ? { name: f.name.trim(), color: signedColor(f), own_server: f.own_server, off: f.off, ...nums } : null
 }
 
 const LIMITS: [keyof CustomForm & ('ai' | 'photos' | 'quotes' | 'gb'), Text][] = [['ai', { en: 'AI messages a month', ms: 'Mesej AI sebulan', zh: '每月 AI 消息' }],
@@ -26,9 +29,8 @@ export function CustomFields({ f, set, features }: { f: CustomForm; set: (f: Cus
     <label className="flex flex-col gap-1 text-sm font-semibold sm:col-span-2">{t({ en: 'Licence name, as the customer sees it', ms: 'Nama lesen, seperti dilihat pelanggan', zh: '许可证名称（客户可见）' })}
       <input className="input font-normal" maxLength={40} value={f.name} onChange={e => set({ ...f, name: e.target.value })} />
     </label>
-    <label className="flex flex-col gap-1 text-sm font-semibold"><span className="flex min-h-5 items-center gap-2">{t({ en: 'Badge colour', ms: 'Warna lencana', zh: '徽章颜色' })}{f.name.trim() && <PlanBadge look={{ name: f.name.trim(), color: f.color }} />}</span>
-      <ColorSelect value={f.color} onChange={color => set({ ...f, color })} />
-    </label>
+    <div className="flex min-h-11 items-end pb-2.5">{f.name.trim() && <PlanBadge look={{ name: f.name.trim(), color: signedColor(f) }} />}</div>
+    <ColorSelect value={signedColor(f)} onChange={color => set({ ...f, color })} solid={f.own_server} />
     <fieldset className="sm:col-span-3">
       <legend className="text-sm font-semibold">{t({ en: 'Limits', ms: 'Had', zh: '限额' })}</legend>
       <p className="text-sm text-muted">{t({ en: 'Leave blank for no limit. 0 means not included.', ms: 'Biarkan kosong untuk tiada had. 0 bermaksud tidak termasuk.', zh: '留空表示不限；0 表示不包含。' })}</p>

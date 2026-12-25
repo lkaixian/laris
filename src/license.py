@@ -45,7 +45,10 @@ PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5
 CUSTOM_SINCE = "2026.0.3"  # the first LARIS Enterprise that reads them (repeated in web/src/IssuerLicences.tsx)
 CUSTOM = {"name", "color", "ai_month", "photos_month", "quotes_month", "storage_mb", "off", "own_server"}
 # The badge beside the account name. The operator can change these on the Issue licences page (license_config.badges); a custom licence brings its own to start with.
-COLORS = ("none", "gray", "yellow", "red", "purple", "blue", "green", "orange", "pink", "teal")
+# A colour is one of these, or two joined ("blue-purple") for a gradient. Both must take the same text colour (dark on LIGHT, white on the others):
+# then the text keeps 4.5 to 1 along the whole blend (tests/test_badge_colors.py, which also compares the copies in PlanBadge.tsx and style.rs).
+COLORS = ("none", "gray", "yellow", "red", "purple", "blue", "green", "orange", "pink", "teal", "amber")
+LIGHT = {"yellow", "amber"}
 BADGE = {"free": "none", "starter": "gray", "standard": "yellow", "pro": "red", "enterprise": "purple"}
 # RM per period, before SST: the owner's numbers, repeated on the Pricing page (tests/test_billing.py compares the two). A year costs ten months.
 PRICE = {"month": {"starter": 59, "standard": 189, "pro": 499}, "year": {"starter": 590, "standard": 1890, "pro": 4990}}
@@ -165,9 +168,14 @@ def _int(v, lo, hi) -> bool:
     return type(v) is int and lo <= v <= hi
 
 
+def color_ok(c) -> bool:
+    a, _, b = c.partition("-") if isinstance(c, str) else ("", "", "")
+    return c in COLORS or (a in COLORS and b in COLORS and a != b and "none" not in (a, b) and (a in LIGHT) == (b in LIGHT))
+
+
 def _custom_ok(c) -> bool:
     return (isinstance(c, dict) and c.keys() == CUSTOM and isinstance(c["name"], str) and 0 < len(c["name"].strip()) <= 40 and c["name"].isprintable()
-            and c["color"] in COLORS and type(c["own_server"]) is bool and all(c[k] is None or _int(c[k], 0, 10**8) for k in ("ai_month", "photos_month", "quotes_month", "storage_mb"))
+            and color_ok(c["color"]) and type(c["own_server"]) is bool and all(c[k] is None or _int(c[k], 0, 10**8) for k in ("ai_month", "photos_month", "quotes_month", "storage_mb"))
             and isinstance(c["off"], list) and len(c["off"]) <= 50 and all(isinstance(k, str) and re.fullmatch(r"[a-z0-9_]{1,30}", k) for k in c["off"]))
 
 
@@ -252,12 +260,13 @@ def look_key(plan: str, custom: dict | None = None) -> str:
 
 
 def badge(s: dict) -> dict | None:
-    """{name, color} to show beside the account name, from a status. None = show nothing (Free, or no licence)."""
+    """{name, color} to show beside the account name, from a status; a gradient adds {to}, so an older app shows its first colour. None = show nothing (Free, or no licence)."""
     if not (own := limits(s)):
         return None
     look = _DB["badges"].get(look_key(s["plan"], s.get("custom")), {})
     color = look.get("color") or own.get("color") or BADGE[s["plan"]]
-    return None if color == "none" else {"name": look.get("name") or own["name"], "color": color}
+    a, _, b = color.partition("-")
+    return None if a == "none" else {"name": look.get("name") or own["name"], "color": a, **({"to": b} if b else {})}
 
 
 def badges() -> dict:

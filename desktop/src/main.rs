@@ -1870,7 +1870,7 @@ impl App {
                     self.switcher(ui);
                     if let Some(s) = self.sessions.get(self.active) {
                         if let (Some(name), Some(color)) = (s.me["plan_badge"]["name"].as_str(), s.me["plan_badge"]["color"].as_str()) {
-                            style::plan_badge(ui, name, color);
+                            style::plan_badge(ui, name, color, s.me["plan_badge"]["to"].as_str());
                         }
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
                         style::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"));
@@ -2654,7 +2654,7 @@ mod tests {
         let mut client = Client::new(std::env::var("LARIS_SHOT_SERVER").unwrap_or_else(|_| "http://127.0.0.1:9".into()));
         client.set_token("test");
         let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).chain(["record_payments", "issue_delivery", "export_documents"]).collect();
-        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}});
+        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai Cetak Maju"}, "plan_badge": {"name": "SPARK SURGE", "color": "purple", "to": "pink"}});
         let docs = json!([{"id": "1", "doc_no": "QT-2026-0041", "party": "Syarikat Bina Jaya", "status": "approved", "total": "1250.00", "updated_at": "2026-12-11T09:00:00+08:00"},
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},

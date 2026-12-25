@@ -3,7 +3,8 @@
 <name>.<STORE_DOMAIN> leads to one store: a complete LARIS database with its own two database logins, whose passwords come from the store's key.
 The key is random and is never written down. The front door's database keeps copies sealed with what people hold: a password, a sign-in token, the
 recovery code. The first of them to come by after a restart opens the store, and the key then stays in this process's memory.
-Off unless STORE_DOMAIN is set. What it does not stop: whoever controls this computer while a store is open."""
+Off unless STORE_DOMAIN is set. Databases are made and removed by a program of its own (src/maker.py), which alone holds PostgreSQL's master login.
+What this does not stop: whoever takes over this process reads the stores that are open, and whoever controls the computer reads everything."""
 import asyncio
 import base64
 import contextvars
@@ -18,10 +19,10 @@ import time
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit, urlunsplit
 
+import httpx
 import psycopg
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from psycopg import sql
 
 from . import auth, db
 from .errors import ApiError
@@ -229,14 +230,30 @@ def revision() -> str:
 # ---- one store must not use up what all of them share
 AT_ONCE = 10  # requests of one store that are worked on at the same time; the rest wait for their own neighbours, not for other stores
 WAIT = 20  # seconds, then 503
-CONNECTIONS = 20  # to the database: AT_ONCE, and room for reminders and other work in the background
 
 
 # ---- making and removing
-def _maker():
-    """The login that may make databases. Only used here; no store's rows are readable with a store login other than its own."""
-    url = os.environ.get("STORES_MAKER_URL") or os.environ.get("DATABASE_URL_OWNER") or os.environ["DATABASE_URL"]
-    return psycopg.connect(url, autocommit=True, prepare_threshold=None, connect_timeout=15)
+MASTER = ("DATABASE_URL_OWNER", "POSTGRES_PASSWORD")
+
+
+def check_apart() -> bool:
+    """True when the maker runs beside this process. It is then an error for this process to know the master login as well."""
+    if not os.environ.get("STORES_HELPER"):
+        return False
+    if held := [k for k in MASTER if os.environ.get(k)]:
+        raise RuntimeError(f"STORES_HELPER is set, but this process still has {' and '.join(held)}: start it with docker-compose.stores.yml")
+    return True
+
+
+def _maker(do: str, **body) -> None:
+    """Ask the maker (src/maker.py)."""
+    try:
+        r = httpx.post(f"{os.environ['STORES_HELPER'].rstrip('/')}/{do}", json=body, headers={"X-Key": os.environ.get("STORES_HELPER_KEY", "")}, timeout=60, trust_env=False)
+    except httpx.HTTPError as e:
+        raise ApiError(503, "maker_away", "Stores cannot be made or removed right now. Try again in a moment.") from e
+    if r.status_code != 200:
+        told = r.json() if r.headers.get("content-type") == "application/json" else {}
+        raise ApiError(r.status_code if r.status_code in (409, 429, 503) else 503, told.get("code", "maker_failed"), told.get("message") or "The store could not be made or removed.")
 
 
 def free_slug(name: str) -> str:
@@ -262,6 +279,8 @@ def make(name: str, slug: str | None = None) -> tuple[Store, str]:
     """A new, empty store, open, and its recovery code (shown once: it is the way back in when everybody forgot their password)."""
     if not domain():
         raise ApiError(409, "stores_off", "Separate databases are not switched on (STORE_DOMAIN).")
+    if not check_apart():
+        raise ApiError(409, "stores_off", "The program that makes the databases is not running (docker-compose.stores.yml).")
     if not os.environ.get("SECRET_KEY"):
         raise ApiError(409, "stores_off", "Set SECRET_KEY first: the stores' keys are found with it, and it must never change afterwards.")
     slug = slug or free_slug(name)
@@ -276,32 +295,22 @@ def make(name: str, slug: str | None = None) -> tuple[Store, str]:
             c.execute("insert into stores(id, slug, name) values (%s,%s,%s)", (st.id, slug, st.name))
         except psycopg.errors.UniqueViolation:
             raise ApiError(409, "address_taken", "That address is taken.") from None
-    app, own, ident = f"store_{st.id}", f"store_{st.id}_owner", sql.Identifier
+    app = f"store_{st.id}"
     try:
-        with _maker() as m:
-            for role, who in (own, "owner"), (app, "app"):
-                hashed = m.pgconn.encrypt_password(st.login(who).encode(), role.encode(), b"scram-sha-256").decode()  # the server never sees, or logs, the password
-                m.execute(sql.SQL("create role {} login nosuperuser nocreatedb nocreaterole nobypassrls connection limit {} password {}").format(ident(role), sql.Literal(CONNECTIONS), sql.Literal(hashed)))
-                m.execute(sql.SQL("alter role {} set idle_in_transaction_session_timeout = '5min'").format(ident(role)))  # longer than an AI answer may take
-                try:
-                    m.execute(sql.SQL("alter role {} set temp_file_limit = '1GB'").format(ident(role)))  # one question that sorts without end cannot fill the disk
-                except psycopg.errors.InsufficientPrivilege:
-                    log.warning("the login that makes stores may not limit their temporary files")
-            m.execute(sql.SQL("grant {} to current_user").format(ident(own)))
-            m.execute(sql.SQL("create database {} owner {} encoding 'UTF8' template template0").format(ident(app), ident(own)))
-            for d in app, urlsplit(os.environ["DATABASE_URL"]).path.lstrip("/"):  # a new login may enter every database until this
-                m.execute(sql.SQL("revoke connect, temporary on database {} from public").format(ident(d)))
-            m.execute(sql.SQL("grant connect, temporary on database {} to {}").format(ident(app), ident(app)))
-            if m.execute("select 1 from pg_roles where rolname = 'laris_app'").fetchone():
-                m.execute(sql.SQL("grant connect, temporary on database {} to laris_app").format(ident(urlsplit(os.environ["DATABASE_URL"]).path.lstrip("/"))))
-            m.execute(sql.SQL("revoke {} from current_user").format(ident(own)))
+        with _door() as c:  # hashed here, so neither the maker nor PostgreSQL's log ever sees a password
+            app_hash, owner_hash = (c.pgconn.encrypt_password(st.login(who).encode(), role.encode(), b"scram-sha-256").decode() for who, role in (("app", app), ("owner", f"{app}_owner")))
+        _maker("make", id=st.id, app=app_hash, owner=owner_hash)
         db.apply_schema(seed=False, at=st.address("owner"), role=app)
         code = recovery_code()
         hold(st, "recovery", "", _plain(code))
         with _door() as c:
             c.execute("update stores set rev = %s where id = %s", (revision(), st.id))
     except BaseException:
-        drop(st)
+        try:
+            drop(st)
+        except ApiError as e:  # the maker is away: at least the address is free again
+            log.error("store %s may have left a database behind: %s", st.id, e.code)
+            _forget(st)
         raise
     _open[st.id] = st
     _found.pop(slug, None)
@@ -311,13 +320,11 @@ def make(name: str, slug: str | None = None) -> tuple[Store, str]:
 def drop(store: Store) -> None:
     """The store, its database and both its logins. For good."""
     _open.pop(store.id, None), _found.pop(store.slug, None)
-    app, own, ident = f"store_{store.id}", f"store_{store.id}_owner", sql.Identifier
-    with _maker() as m:
-        if m.execute("select 1 from pg_roles where rolname = %s", (own,)).fetchone():
-            m.execute(sql.SQL("grant {} to current_user").format(ident(own)))
-        m.execute(sql.SQL("drop database if exists {} with (force)").format(ident(app)))
-        for role in app, own:
-            m.execute(sql.SQL("drop role if exists {}").format(ident(role)))
+    _maker("drop", id=store.id)
+    _forget(store)
+
+
+def _forget(store: Store) -> None:
     with _door() as c:
         c.execute("delete from stores where id = %s", (store.id,))
 

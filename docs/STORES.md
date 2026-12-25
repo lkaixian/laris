@@ -48,9 +48,20 @@ An owner who would rather have messages answered at night can let the server kee
 
 **If everybody forgets their password and the recovery code is lost, nobody can open the store through LARIS.** The person who runs the database server can still reach the files.
 
+## Who holds the master login
+
+PostgreSQL has one login that may enter every database. The app does not have it. A small program beside it does, the **maker** (`src/maker.py`). It can do two things for the app: make a store's database, and remove one. It gets the hashes of a store's passwords, never the key, and has no way to read a store.
+
+- Signing in and daily work do not use the maker. If it is down, only making and removing stores waits; a new sign-up then stays in the main database.
+- It removes at most three stores in 24 hours, so that nobody can wipe them all through the app. The rest are tried again later.
+- It brings the main database up to date when it starts, and the app waits for that. A store is brought up to date when it is opened, with its own login.
+- With `STORES_HELPER` set the app refuses to start if it can still see the master login, and without a maker no store is ever made.
+
+LARIS Enterprise has one business in one database and does not use this.
+
 ## What this protects against, and what it does not
 
-It protects against a fault in LARIS that mixes up businesses, and against somebody who gets hold of the daily database login, the main database, or a store's address.
+It protects against a fault in LARIS that mixes up businesses, and against somebody who gets hold of the daily database login, the main database, or a store's address. Somebody who takes over the app itself can read the stores that are open at that moment, and those whose owner lets the server keep a key, but not the ones that are shut.
 
 It does not protect against somebody who controls the server itself. They can read the memory of the running program, or the database files on the disk. For a business that wants nobody else to be able to, the answer is its own server.
 
@@ -71,7 +82,9 @@ PostgreSQL cannot share out processor time, memory or disk speed between databas
 |---|---|
 | `STORE_DOMAIN` | `laris.example`: stores live at `<name>.laris.example`. Needs a DNS record and a certificate for `*.laris.example`. Unset: everything as before |
 | `STORES_MAX` | how many stores this LARIS takes: 32, at most 128 |
-| `STORES_MAKER_URL` | the login that makes databases. Unset: `DATABASE_URL_OWNER` |
+| `COMPOSE_FILE` | `docker-compose.yml:docker-compose.stores.yml`: starts the maker, and takes the master login away from the app |
+| `STORES_HELPER_KEY` | the secret between the app and the maker, 32 characters or more (`openssl rand -hex 32`) |
+| `LARIS_APP_PASSWORD` | the app's own database login; letters and digits only |
 | `SECRET_KEY` | must be set and must not change: the sealed copies are found with it |
 
 New sign-ups get a store as soon as their email is confirmed. Businesses that were there before stay in the main database until they are moved.

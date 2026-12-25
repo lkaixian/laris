@@ -2,15 +2,19 @@
 Needs a real PostgreSQL (DATABASE_URL_TEST): PGlite has one database only."""
 import asyncio
 import os
+import secrets
+import threading
 
+import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from src import auth, db, scheduler, stores
+from src import auth, db, maker, scheduler, stores
 from src import license as lic
 from src.api import deps
 from src.app import app
+from src.errors import ApiError
 
 URL = os.environ.get("DATABASE_URL_TEST")
 pytestmark = pytest.mark.skipif(not URL, reason="needs a real PostgreSQL")
@@ -43,7 +47,13 @@ def cloud():
     with psycopg.connect(URL, autocommit=True) as c:
         c.execute((db.DB_DIR / "roles.sql").read_text(encoding="utf-8"))
         c.execute("alter role laris_app password 'app-pw-for-tests'")
-    mp.setenv("DATABASE_URL_OWNER", URL)
+    keeper = maker.Maker(URL, 128)
+    shared = secrets.token_hex(24)
+    srv = maker.server(keeper, shared, "127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    mp.delenv("DATABASE_URL_OWNER", raising=False), mp.delenv("POSTGRES_PASSWORD", raising=False)
+    mp.setenv("STORES_HELPER", f"http://127.0.0.1:{srv.server_port}")
+    mp.setenv("STORES_HELPER_KEY", shared)
     mp.setenv("DATABASE_URL", db.app_role_url(URL, "app-pw-for-tests"))
     mp.setenv("STORE_DOMAIN", "localhost:5177")
     mp.setenv("SECRET_KEY", "a-secret-for-the-store-tests-only")
@@ -51,8 +61,9 @@ def cloud():
     lic.invalidate()
     a, code_a = business("Kedai Ali", "ali@example.test", PW)
     b, code_b = business("Mei Printing", "mei@example.test", PW2)
-    yield {"a": a, "b": b, "code_a": code_a, "code_b": code_b}
+    yield {"a": a, "b": b, "code_a": code_a, "code_b": code_b, "maker": keeper}
     stores.shut_all()
+    srv.shutdown(), srv.server_close()
     clean()
     mp.undo()
 
@@ -311,7 +322,7 @@ def test_the_database_limits_every_store_too(cloud):
     held = []
     try:
         with pytest.raises(psycopg.OperationalError, match="too many connections"):
-            for _ in range(stores.CONNECTIONS + 1):
+            for _ in range(maker.CONNECTIONS + 1):
                 held.append(psycopg.connect(a.address("app"), autocommit=True))
         psycopg.connect(cloud["b"].address("app")).close()
         assert held[0].execute("show temp_file_limit").fetchone()[0] == "1GB" and held[0].execute("show idle_in_transaction_session_timeout").fetchone()[0] == "5min"
@@ -320,3 +331,62 @@ def test_the_database_limits_every_store_too(cloud):
     finally:
         for c in held:
             c.close()
+
+
+def test_the_app_never_holds_the_master_login(cloud, monkeypatch):
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as c:  # all the app has
+        assert c.execute("select rolsuper or rolcreatedb or rolcreaterole or rolbypassrls from pg_roles where rolname = current_user").fetchone()[0] is False
+        for forbidden in (f"create database store_{'0' * 12}", "create role x login superuser", f"grant store_{cloud['a'].id}_owner to current_user", f"alter role store_{cloud['a'].id} password 'x'"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                c.execute(forbidden)
+    with pytest.raises(psycopg.OperationalError):  # and it cannot walk into a store with it
+        psycopg.connect(db.app_role_url(URL, "app-pw-for-tests").rsplit("/", 1)[0] + f"/store_{cloud['a'].id}?sslmode=disable")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "x")
+    with pytest.raises(RuntimeError, match="POSTGRES_PASSWORD"):
+        stores.check_apart()
+    monkeypatch.delenv("POSTGRES_PASSWORD")
+    monkeypatch.delenv("STORES_HELPER")
+    with pytest.raises(ApiError, match="not running"):
+        stores.make("Without a maker")
+
+
+def test_people_sign_in_while_the_maker_is_away(cloud, monkeypatch):
+    st, _ = business("Kedai Sabar", "sabar@example.test", PW)
+    sign_in(st.slug, "sabar@example.test", PW)
+    stores.shut_all()
+    monkeypatch.setenv("STORES_HELPER", "http://127.0.0.1:1")
+    assert sign_in(st.slug, "sabar@example.test", PW).status_code == 200
+    with pytest.raises(ApiError) as e:
+        stores.make("Kedai Tunggu")
+    assert e.value.code == "maker_away"
+    assert stores.find("kedai-tunggu") is None  # the address is free again
+
+
+def test_the_maker_does_what_it_is_for_and_no_more(cloud):
+    url, key = os.environ["STORES_HELPER"], {"X-Key": os.environ["STORES_HELPER_KEY"]}
+    ask = lambda path, body, h=key: httpx.post(url + path, json=body, headers=h).status_code
+    good = "SCRAM-SHA-256$4096:" + "A" * 22 + "==$" + "A" * 43 + "=:" + "A" * 43 + "="
+    a = cloud["a"].id
+    assert ask("/drop", {"id": a}, {}) == ask("/drop", {"id": a}, {"X-Key": "wrong"}) == 403
+    for body in ({}, {"id": "x"}, {"id": "../postgres1"}, {"id": 5}, {"id": "0" * 13}, {"id": "0" * 12, "app": "plain", "owner": good}, {"id": "0" * 12, "app": good + "' superuser", "owner": good}):
+        assert ask("/make", body) == 422, body
+    assert ask("/make", {"id": a, "app": good, "owner": good}) == 409  # an existing store's passwords cannot be replaced
+    psycopg.connect(cloud["a"].address("app")).close()  # the old ones still work
+    assert ask("/read", {"id": a}) == 404 and httpx.get(url + "/ready").status_code == 200
+
+
+def test_nobody_wipes_all_the_stores_through_the_app(cloud):
+    keeper = cloud["maker"]
+    made = [stores.make(f"Kedai {n}")[0] for n in range(maker.REMOVALS + 2)]
+    stores.drop(made.pop())  # made a moment ago: may go without counting
+    for st in made:
+        keeper.made.pop(st.id)
+    for st in made[:maker.REMOVALS]:
+        stores.drop(st)
+    last = made[maker.REMOVALS]
+    with pytest.raises(ApiError) as e:
+        stores.drop(last)
+    assert e.value.code == "too_many_removals" and stores.find(last.slug)  # still there, and tried again another day
+    keeper.removed.clear()
+    stores.drop(last)
+    assert stores.find(last.slug) is None

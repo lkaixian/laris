@@ -58,6 +58,7 @@ from .api import production as production_routes
 from .api import quoting as quoting_routes
 from .api import finance as finance_routes
 from .api import extras as extras_routes
+from . import license as lic
 from .api.deps import JR, Services, throttle, hit
 from .errors import ApiError
 
@@ -71,7 +72,11 @@ async def lifespan(app):
     if (os.environ.get("WEB_CONCURRENCY") or "1").strip() not in ("", "1"):
         log.warning("WEB_CONCURRENCY is above 1: sign-in lockout and rate limits are kept per process, so each worker counts on its own")
     if os.environ.get("DATABASE_URL"):
-        db.apply_schema()  # idempotent; SEED=1 loads the synthetic made-to-order demo
+        if stores.check_apart():  # the maker holds the master login and has brought the database up to date already
+            with db.tx("owner", "start", tenant=db.ALL_TENANTS) as c:
+                lic.refresh(c)
+        else:
+            db.apply_schema()  # idempotent; SEED=1 loads the synthetic made-to-order demo
         with db.tx(tenant=db.ALL_TENANTS) as c:
             db.check_rls(c)
         with db.tx("owner", "bootstrap", tenant=db.ALL_TENANTS) as c:

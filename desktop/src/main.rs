@@ -614,6 +614,8 @@ fn fuzzy(query: &str, text: &str) -> Option<usize> {
 enum Ev {
     Go(&'static str),
     OpenDoc(String),
+    /// The order a quote became.
+    Order(String),
     Do(Click),
 }
 
@@ -941,6 +943,12 @@ impl Session {
             match ev {
                 Ev::Go(id) => self.go(&ctx, id),
                 Ev::OpenDoc(id) => self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id)),
+                Ev::Order(id) => {
+                    self.go(&ctx, "jobs");
+                    // while the board is still loading the id is enough: the row takes its place when it arrives
+                    let row = self.page.rows().iter().find(|r| r["id"] == *id).cloned().unwrap_or_else(|| json!({ "id": id }));
+                    self.page.select(&ctx, &self.client, &self.me, row);
+                }
                 Ev::Do(click) => self.form = Some(Form::open(&ctx, &self.client, click)),
             }
         }
@@ -1466,6 +1474,12 @@ impl Session {
                 });
             });
             ui.add_space(6.0);
+            if let Some(id) = v["job_id"].as_str().filter(|_| view::switched_on(&self.me, "jobs")) {
+                if ui.add(style::primary(t(("Open the order", "Buka pesanan")))).clicked() {
+                    events.push(Ev::Order(id.to_string()));
+                }
+                ui.add_space(6.0);
+            }
             let offered = DOC_ACTIONS.iter().filter(|a| view::offered(a, &self.me, doc, &Value::Null)).collect();
             if let Some(a) = view::action_bar(ui, offered, true, |_| true) {
                 let mut row = doc.clone();
@@ -2854,7 +2868,7 @@ mod tests {
             let client = client.clone();
             let mut app: Option<(App, bool)> = None;
             let (docs, customers) = (docs.clone(), customers.clone());
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, std::env::var("LARIS_SHOT_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(760.0))).with_accessibility_check(false).wgpu().build_ui(move |ui| {
                 let ctx = ui.ctx().clone();
                 let (a, _) = app.get_or_insert_with(|| {
                     add_system_fonts(&ctx);
@@ -2987,7 +3001,7 @@ mod tests {
                             }
                             "document" => {
                                 let mut d = Doc::open(&ctx, &client, &ctx_me, "1".into());
-                                d.detail = ready(json!({"doc": {"id": "1", "doc_no": "QT-2026-0041", "status": "draft", "direction": "out", "party": {"name": "Syarikat Bina Jaya"}, "total": "1250.00", "currency": "RM", "valid_until": "2026-12-26", "flags": {"needs_review": true}},
+                                d.detail = ready(json!({"job_id": "j1", "doc": {"id": "1", "doc_no": "QT-2026-0041", "status": "draft", "direction": "out", "party": {"name": "Syarikat Bina Jaya"}, "total": "1250.00", "currency": "RM", "valid_until": "2026-12-26", "flags": {"needs_review": true}},
                                     "lines": [{"line_no": 1, "description": "Vinyl banner 3x6 ft", "qty": "5", "uom": "pcs", "unit_price": "180.00"}, {"line_no": 2, "description": "Installation", "qty": "1", "uom": "job", "unit_price": "350.00"}]}));
                                 d.preview = ready(json!({"subtotal": "1250.00", "total": "1250.00", "currency": "RM", "channels": [{"channel": "Email", "available": true, "to_hint": "b***@example.test"}, {"channel": "WhatsApp", "available": false}]}));
                                 s.doc = Some(d);

@@ -190,6 +190,15 @@ impl Form {
         }
     }
 
+    /// Puts what was read from a photo or a file in the boxes, for the person to check.
+    pub fn fill(&mut self, read: &Value) {
+        for (f, v) in self.fields.iter().zip(&mut self.values) {
+            if !read[f.key].is_null() {
+                *v = plain(&read[f.key]);
+            }
+        }
+    }
+
     fn send(&mut self, ctx: &egui::Context, client: &Client) {
         let mut files = Vec::new();
         for (f, v) in self.fields.iter().zip(&self.values) {
@@ -241,6 +250,11 @@ impl Form {
             }
             Err(e) => self.error = e,
         }
+    }
+
+    #[cfg(test)]
+    pub fn value(&self, key: &str) -> &str {
+        self.fields.iter().position(|f| f.key == key).map_or("", |i| &self.values[i])
     }
 
     /// Made-up answers for the screen pictures.

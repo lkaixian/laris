@@ -1430,3 +1430,26 @@ State code	州属代码
 Tax type code	税种代码
 WhatsApp phone number ID	WhatsApp 电话号码 ID
 Wasted on	损耗日期
+Kind of document	文件类型
+Carbon estimate (kg)	碳排放估算（公斤）
+Paid by	付款人
+How sure the reading is	识别把握度
+SSM certificate	SSM 证书
+SST registration	SST 注册
+Bank letter	银行信函
+Insurance	保险
+ISO certificate	ISO 证书
+Safety certificate	安全证书
+Read a receipt	读取收据
+Attach the document	附上文件
+Save the document	保存文件
+Remove the document	移除文件
+Readings	读数
+Check tax number with LHDN	向 LHDN 核对税号
+Check my tax number with LHDN	向 LHDN 核对我的税号
+Check what was read, then save it.	请核对读取的内容，然后保存。
+LHDN confirms this tax number belongs to this registration number.	LHDN 确认此税号属于该注册号。
+LHDN has nobody with this tax number and registration number together. Check both.	LHDN 没有同时对应此税号和注册号的记录，请核对两者。
+LHDN could not read one of the numbers. Check the spelling.	LHDN 无法识别其中一个号码，请检查拼写。
+Below your target	低于您的目标
+A loss	亏损

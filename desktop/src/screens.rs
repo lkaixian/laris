@@ -342,6 +342,7 @@ pub static SCREENS: &[Screen] = &[
             post(SAVE_CHANGES, "/api/contacts/{id}", CONTACT_FIELDS).perm("manage_contacts").edit(),
             put(("Credit limit", "Had kredit"), "/api/contacts/{id}/credit", "credit_limit payment_terms_days").perm("owner"),
             put(("E-invoice details", "Butiran e-invois"), "/api/contacts/{id}/einvoice", "tin postcode city state_code").perm("manage_contacts").edit(),
+            post(("Check tax number with LHDN", "Semak nombor cukai dengan LHDN"), "/api/contacts/{id}/einvoice/verify", "").perm("owner"),
             post(("Account link", "Pautan akaun"), "/api/contacts/{id}/account-link", "").perm("manage_contacts"),
             del(("Remove account link", "Buang pautan akaun"), "/api/contacts/{id}/account-link").perm("manage_contacts"),
             post(("Redeem points", "Tebus mata"), "/api/contacts/{id}/loyalty/redeem", "points* note*").perm("record_payments"),
@@ -757,7 +758,7 @@ pub static SCREENS: &[Screen] = &[
         get: "/api/revenue",
         rows: ".",
         filters: "from*:date~month to*:date~today",
-        top: &[post(("Add running cost", "Tambah kos operasi"), "/api/expenses", "spent_on*:date~today category*=rent|wages|utilities|transport|marketing|tax|other amount* note").perm("record_expenses")],
+        top: &[post(("Read a receipt", "Baca resit"), "/api/expenses/propose-from-receipt", "image*:file").perm("record_expenses"), post(("Add running cost", "Tambah kos operasi"), "/api/expenses", "spent_on*:date~today category*=rent|wages|utilities|transport|marketing|tax|other amount* note").perm("record_expenses")],
         subs: &[Sub {
             title: ("Running costs", "Kos operasi"),
             rows: "expense_rows",
@@ -1126,7 +1127,7 @@ pub static SCREENS: &[Screen] = &[
         put(SAVE_CHANGES, "/api/settings/duitnow/{id}", "label as_is:bool").edit(),
         del(REMOVE, "/api/settings/duitnow/{id}"),
     ], ..SCREEN },
-    Screen { id: "einvoice-settings", group: 5, title: ("E-invoice setup", "Tetapan e-invois"), perm: "owner", get: "/api/settings/einvoice", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/einvoice", "tin* msic* msic_desc state* postcode* city* tax_type~01 production:bool").edit()], ..SCREEN },
+    Screen { id: "einvoice-settings", group: 5, title: ("E-invoice setup", "Tetapan e-invois"), perm: "owner", get: "/api/settings/einvoice", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/einvoice", "tin* msic* msic_desc state* postcode* city* tax_type~01 production:bool").edit(), post(("Check my tax number with LHDN", "Semak nombor cukai saya dengan LHDN"), "/api/einvoice/verify/self", "").perm("owner")], ..SCREEN },
     Screen {
         id: "billplz",
         group: 5,
@@ -1156,10 +1157,15 @@ pub static SCREENS: &[Screen] = &[
         title: ("Permits and licences", "Permit dan lesen"),
         perm: "owner",
         get: "/api/permits",
-        cols: "name number expires_on",
-        row: &[del(DELETE, "/api/permits/{id}")],
+        cols: "name doc_type number expires_on days_left file_name",
+        row: &[
+            post(("Attach the document", "Lampirkan dokumen"), "/api/permits/{id}/file", "file*:file"),
+            file(("Save the document", "Simpan dokumen"), "/api/permits/{id}/file", "").when("file_name!="),
+            del(("Remove the document", "Buang dokumen"), "/api/permits/{id}/file").when("file_name!="),
+            del(DELETE, "/api/permits/{id}"),
+        ],
         top: &[
-            post(("Add permit", "Tambah permit"), "/api/permits", "name* number expires_on*:date"),
+            post(("Add permit", "Tambah permit"), "/api/permits", "name* doc_type*=ssm_certificate|sst_registration|bank_letter|insurance|iso_certificate|safety_certificate|other~other number expires_on:date"),
             post(("New calendar feed link", "Pautan suapan kalendar baharu"), "/api/settings/calendar-feed", "").confirm(),
             del(("Remove calendar feed", "Buang suapan kalendar"), "/api/settings/calendar-feed"),
         ],
@@ -1202,6 +1208,7 @@ pub static SCREENS: &[Screen] = &[
             post(("Add a reading", "Tambah bacaan"), "/api/esg", "month*~month kind*=electricity|water|diesel|petrol|waste label* qty* unit* factor"),
             file(("Export", "Eksport"), "/api/esg/export", "format:const~csv"),
         ],
+        subs: &[Sub { title: ("Readings", "Bacaan"), rows: "entries", cols: "month kind label qty unit estimate_kg", actions: &[del(DELETE, "/api/esg/{id}").perm("owner")], ..SUB }],
         ..SCREEN
     },
     Screen {

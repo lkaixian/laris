@@ -645,6 +645,30 @@ fn worth_showing(v: &Value) -> bool {
     }
 }
 
+/// A photo or file that was read opens the form it belongs in, filled with what was found. Nothing is saved until the person presses the button there.
+fn filled(ctx: &egui::Context, client: &Client, me: &Value, path: &str, read: &Value) -> Option<Form> {
+    let (label, row) = match path.rsplit('/').next()? {
+        "propose-from-receipt" => ("Add running cost", Value::Null),
+        "read" => ("New quote", Value::Null),
+        // only when the amount fits exactly one order
+        "propose-from-slip" => ("Record payment", json!({ "id": read["matched_job_id"].as_str()? })),
+        _ => return None,
+    };
+    let action = SCREENS.iter().flat_map(|s| s.top.iter().chain(s.row)).find(|a| a.label.0 == label && view::allowed(me, a.perm))?;
+    let mut form = Form::open(ctx, client, Click::new(action, row));
+    form.fill(read);
+    Some(form)
+}
+
+/// LHDN's answer about a tax number, in words.
+fn tax_number(v: &Value) -> Option<(toast::Kind, &'static str)> {
+    Some(match v["check"]["state"].as_str()? {
+        "valid" => (toast::Kind::Success, t(("LHDN confirms this tax number belongs to this registration number.", "LHDN mengesahkan nombor cukai ini milik nombor pendaftaran ini."))),
+        "not_found" => (toast::Kind::Warning, t(("LHDN has nobody with this tax number and registration number together. Check both.", "LHDN tiada rekod dengan nombor cukai dan nombor pendaftaran ini bersama. Semak kedua-duanya."))),
+        _ => (toast::Kind::Warning, t(("LHDN could not read one of the numbers. Check the spelling.", "LHDN tidak dapat membaca salah satu nombor. Semak ejaannya."))),
+    })
+}
+
 /// Why a paper did not reach the customer, when the server says so: the request itself went well.
 fn not_sent(v: &Value) -> Option<String> {
     (v["channel"].is_string() && (v["status"] == "skipped" || v["status"] == "failed")).then(|| format!("{}: {}", t(("Not sent", "Tidak dihantar")), v["detail"].as_str().unwrap_or("-")))
@@ -930,6 +954,11 @@ impl Session {
                         open(&ctx, &chat);
                         toast::push(toast::Kind::Info, t(("Your message is ready in WhatsApp. Press send there.", "Mesej anda sudah sedia dalam WhatsApp. Tekan hantar di sana.")));
                         self.reload(&ctx);
+                    } else if let Some(form) = filled(&ctx, &self.client, &self.me, action.path, &reply.json()) {
+                        toast::push(toast::Kind::Info, t(("Check what was read, then save it.", "Semak apa yang dibaca, kemudian simpan.")));
+                        self.form = Some(form);
+                    } else if let Some((kind, words)) = tax_number(&reply.json()) {
+                        toast::push(kind, words);
                     } else if let (true, Some(id)) = (["/revise", "/simulate"].iter().any(|p| action.path.ends_with(p)), reply.json()["id"].as_str()) {
                         // straight to the quote that was just made
                         toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
@@ -937,8 +966,10 @@ impl Session {
                         self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id.to_string()));
                     } else {
                         let v = reply.json();
-                        if action.method == "GET" || worth_showing(&v) {
-                            self.result = Some(v);
+                        // these only ask: the answer is the whole point
+                        let asked = ["/preview", "/margin", "/estimate", "/propose-from-slip"].iter().any(|p| action.path.ends_with(p));
+                        if asked || action.method == "GET" || worth_showing(&v) {
+                            self.result = Some(if v.is_array() { json!({ "rows": v }) } else { v });
                         }
                         toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
                         if action.method != "GET" {
@@ -2656,6 +2687,21 @@ mod tests {
         assert!(seen[1].to_ascii_lowercase().contains("authorization: bearer tok-1"));
         assert!(seen.iter().all(|r| r.to_ascii_lowercase().contains("accept-language: ")), "answers come in the app's language");
         assert!(seen[2].contains("name=\"text\"") && seen[2].contains("hello"));
+    }
+
+    #[test]
+    fn what_was_read_lands_in_the_right_form() {
+        let (ctx, client, me) = (egui::Context::default(), Client::new("http://127.0.0.1:9".into()), json!({"role": "owner", "permissions": ["record_expenses", "record_payments"]}));
+        let value = |f: &Form, key: &str| f.value(key).to_string();
+        let f = filled(&ctx, &client, &me, "/api/expenses/propose-from-receipt", &json!({"amount": "42.50", "spent_on": null, "note": "Petronas", "category": "transport"})).unwrap();
+        assert_eq!((value(&f, "amount"), value(&f, "category"), value(&f, "note")), ("42.50".into(), "transport".into(), "Petronas".into()));
+        assert!(!value(&f, "spent_on").is_empty(), "a date that was not read stays today");
+        let slip = json!({"amount": "150.00", "reference": "MBB 1", "paid_on": "2026-12-20", "payer": "Ali", "matched_job_id": "j9"});
+        let f = filled(&ctx, &client, &me, "/api/payments/propose-from-slip", &slip).unwrap();
+        assert_eq!((value(&f, "amount"), value(&f, "reference"), value(&f, "paid_on")), ("150.00".into(), "MBB 1".into(), "2026-12-20".into()));
+        assert!(filled(&ctx, &client, &me, "/api/payments/propose-from-slip", &json!({"amount": "1", "matched_job_id": null})).is_none(), "no order fits: only shown");
+        assert!(filled(&ctx, &client, &json!({"role": "staff", "permissions": []}), "/api/expenses/propose-from-receipt", &slip).is_none());
+        assert!(view::matches("file_name!=", &json!({"file_name": "a.pdf"})) && !view::matches("file_name!=", &json!({"file_name": null})));
     }
 
     #[test]

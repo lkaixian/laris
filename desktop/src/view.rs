@@ -37,10 +37,13 @@ pub fn plain(v: &Value) -> String {
     }
 }
 
-/// `status=draft|approved&direction=out`. A row without the key does not match.
+/// `status=draft|approved&direction=out`, `file_name!=` (there is one). A row without the key does not match.
 pub fn matches(when: &str, row: &Value) -> bool {
     when.split('&').filter(|c| !c.is_empty()).all(|c| {
         let (k, want) = c.split_once('=').unwrap_or((c, ""));
+        if let Some(k) = k.strip_suffix('!') {
+            return row.get(k).is_some_and(|v| plain(v) != want);
+        }
         row.get(k).is_some_and(|v| want.split('|').any(|w| plain(v) == w))
     })
 }
@@ -348,7 +351,7 @@ fn is_money(key: &str) -> bool {
 }
 
 pub fn show(key: &str, v: &Value) -> String {
-    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom", "method", "purpose", "what", "channel", "sending"];
+    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom", "method", "purpose", "what", "channel", "sending", "doc_type"];
     match v {
         Value::Null => "-".into(),
         Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),

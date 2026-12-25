@@ -348,6 +348,12 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("points_per_rm", "Points per RM", "Mata setiap RM"),
     ("postcode", "Postcode", "Poskod"),
     ("price", "Price", "Harga"),
+    ("doc_type", "Kind of document", "Jenis dokumen"),
+    ("file_name", "File", "Fail"),
+    ("estimate_kg", "Carbon estimate (kg)", "Anggaran karbon (kg)"),
+    ("payer", "Paid by", "Dibayar oleh"),
+    ("notice", "Please note", "Sila ambil perhatian"),
+    ("confidence", "How sure the reading is", "Tahap keyakinan bacaan"),
     ("cac", "Cost to win a customer", "Kos mendapatkan pelanggan"),
     ("cash_on_hand", "Cash on hand", "Tunai dalam tangan"),
     ("categories", "What they supply", "Apa yang dibekalkan"),
@@ -540,6 +546,14 @@ pub fn known(key: &str) -> bool {
 /// Status words, the same wording as web/src/strings.ts.
 const STATUSES: &[(&str, &str, &str)] = &[
     // choices that are not statuses but are shown the same way
+    ("below_target", "Below your target", "Bawah sasaran anda"),
+    ("loss", "A loss", "Rugi"),
+    ("ssm_certificate", "SSM certificate", "Sijil SSM"),
+    ("sst_registration", "SST registration", "Pendaftaran SST"),
+    ("bank_letter", "Bank letter", "Surat bank"),
+    ("insurance", "Insurance", "Insurans"),
+    ("iso_certificate", "ISO certificate", "Sijil ISO"),
+    ("safety_certificate", "Safety certificate", "Sijil keselamatan"),
     ("tier", "Upgrade (pick one)", "Naik taraf (pilih satu)"),
     ("addon", "Add-on", "Tambahan"),
     ("awaiting_deposit", "Waiting for the deposit", "Menunggu deposit"),

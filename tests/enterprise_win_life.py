@@ -243,7 +243,21 @@ def main():
     must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.3.ALPHA")
     r = subprocess.run([sys.executable, ROOT / "scripts/release.py", "sign", EXE2, "--key", FX / "vendor.pem"], capture_output=True, text=True)
     must("the vendor can sign the program", r.returncode == 0, r.stderr)
-    laris("update", EXE2)
+    # over the internet: our site is this folder
+    site = FX / "site" / "download" / "enterprise"
+    site.mkdir(parents=True)
+    shutil.copy(EXE2, site / EXE2.name)
+    (site / "latest.json").write_text(json.dumps({"version": "2026.0.3.BETA", "files": [{"name": EXE2.name, "size": EXE2.stat().st_size, "sha256": release.digest(EXE2), "sig": json.loads(sig)}]}))
+    web = subprocess.Popen([sys.executable, "-m", "http.server", "9100", "--bind", "127.0.0.1", "--directory", FX / "site"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    laris("config", "set", "LARIS_CLOUD_URL", "http://127.0.0.1:9100")
+    must("it says that there is a newer version", "2026.0.3.BETA is out" in laris("update", "--check") and status()["newest"] == "2026.0.3.BETA" and ver() == "2026.0.3.ALPHA")
+    laris("update", "--auto", "on")
+    must("it can be told to update by itself", status()["auto"])
+    laris("update", "--auto", "off")
+    laris("update")
+    web.terminate()
+    laris("config", "unset", "LARIS_CLOUD_URL")
+    must("the download is tidied away", not (HOME / "updates").exists())
     must("the update is installed, with the data", ver() == "2026.0.3.BETA" and sign_in("boss", PW + "-new") and "2026.0.3.BETA" in autostart())
     laris("update", EXE2, good=False)
     broken = HOME / "versions" / "2026.0.3"

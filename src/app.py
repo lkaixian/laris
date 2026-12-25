@@ -443,6 +443,12 @@ def enterprise_download():
     return HTMLResponse(downloadpage.enterprise_page(bool(os.environ.get("LICENSE_ISSUER_EMAIL", "").strip())), headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/download/enterprise/latest.json")
+def enterprise_latest():
+    """Public: the newest LARIS Enterprise, for servers that ask whether there is an update."""
+    return JR(downloadpage.enterprise_latest(), headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/download/enterprise/{name}")
 def enterprise_file(name: str):
     m = downloadpage.enterprise()

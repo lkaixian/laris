@@ -420,7 +420,10 @@ def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypa
     html = get()
     assert html.index(names[1]) < html.index(names[0]) and "ab" * 32 in html and "secret" not in html and "gone.exe" not in html
     assert env.c.get(f"/download/enterprise/{names[1]}").content == b"MZ" * 4
-    assert all(env.c.get(f"/download/enterprise/{n}").status_code == 404 for n in ("other.exe", "gone.exe", "latest.json"))
+    assert all(env.c.get(f"/download/enterprise/{n}").status_code == 404 for n in ("other.exe", "gone.exe"))
+    (box / f"{names[1]}.sig").write_text(json.dumps({"version": "2026.0.3.ALPHA", "sha256": "ab" * 32, "sig": "c2ln"}))
+    latest = env.c.get("/download/enterprise/latest.json").json()  # what `laris update` on a customer's server reads
+    assert latest["version"] == "2026.0.3.ALPHA" and [(f["name"], bool(f["sig"])) for f in latest["files"]] == [(names[0], False), (names[1], True)]
     (tmp_path / "secret.exe").write_bytes(b"no")
     assert env.c.get("/download/enterprise/..%2Fsecret.exe").content != b"no"
     assert 'href="/download/enterprise"' in d.render([]) and 'href="/download/android"' in d.render([])

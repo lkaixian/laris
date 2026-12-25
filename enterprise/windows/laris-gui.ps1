@@ -42,7 +42,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
             @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
-            @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('rollback', 'Updates, Go back'))) {
+            @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
     $t
@@ -252,7 +252,7 @@ function Update-Enabled {
         Show-If $Ui.BtnOpen $up; Show-If $Ui.BtnRestart $up; Show-If $Ui.BtnStart (-not $up)
         $Ui.BtnStop.IsEnabled = [bool]$Status.running
         $Ui.BtnRollback.IsEnabled = [bool]$Status.previous; $Ui.CkWithData.IsEnabled = [bool]$Status.previous
-        $Ui.RollbackText.Text = if ($Status.previous) { "Version $($Status.previous) was kept from before the last update." } else { 'Nothing to go back to: no update has been installed yet.' }
+        $Ui.RollbackText.Text = if ($Status.previous) { "Version $($Status.previous) was kept from before the last update." } else { 'There is no previous version yet: no update has been installed since LARIS was set up.' }
     }
 }
 function Show-Page([string]$name) {
@@ -423,6 +423,10 @@ function Show-Status($j) {
     elseif ($s.running) { $Ui.HomeTitle.Text = 'LARIS is not answering'; $Ui.HomeText.Text = 'It is on, but it does not answer yet. Wait a minute and press Refresh, or run the health check.' }
     else { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Your data is safe. Press Start to bring LARIS back.' }
     $Ui.SetDomain.Text = if ($s.url -like 'https://*') { $s.url.Substring(8) } else { '' }
+    $Ui.CkAuto.IsChecked = [bool]$s.auto
+    Show-If $Ui.BtnNetInstall ([bool]$s.newest)
+    if ($s.newest) { $Ui.NetText.Text = "Version $($s.newest) is out. You run $($s.version)."; $Ui.BtnNetInstall.Content = "_Download and install $($s.newest)" }
+    else { $Ui.NetText.Text = "You run $($s.version).$(if ($s.looked) { " Last checked $(([datetime]$s.looked).ToString('d MMM yyyy, HH:mm')): no newer version." })" }
     $env = Join-Path $Root '.env'
     $on = (Test-Path $env) -and [bool](Select-String -LiteralPath $env -Pattern '^BACKUP_REMOTE=.\S' -Quiet)
     $Ui.OffsiteText.Text = if ($on) { 'On: an encrypted copy goes to your storage after every backup. Fill in the form to change where.' } else { 'Off: if this computer is lost or broken, the backups on it are lost too. Send encrypted copies to storage you own.' }
@@ -526,11 +530,14 @@ $Ui.BtnBundle.Add_Click({
 })
 $Ui.BtnLogs.Add_Click({ Start-Action 'Recent log' @('logs', 'all') @{} $true })
 $Ui.BtnUpdate.Add_Click({ $f = Select-File $(if ($Docker) { 'LARIS update|laris-*.tar.gz' } else { 'LARIS update|LARIS-Enterprise-*.exe' }) 'Choose the update file'; if ($f) { $script:UpdateOffered = $true; Start-Action 'Updating LARIS' @('update', $f) } })
+$Ui.BtnNetCheck.Add_Click({ Show-Log $false; Start-Job2 'Checking for updates' @('update', '--check') @{} { param($j) if ($j.Ok) { Show-If $Ui.JobPanel $false }; Update-Status } })
+$Ui.BtnNetInstall.Add_Click({ if (Ask-YesNo "Download and install version $($Status.newest)?`n`nYour data is backed up first. People cannot use LARIS for about a minute at the end.") { $script:UpdateOffered = $true; Start-Action 'Updating LARIS' @('update') } })
+$Ui.CkAuto.Add_Click({ Start-Action 'Saving your choice' @('update', '--auto', $(if ($Ui.CkAuto.IsChecked) { 'on' } else { 'off' })) })
 $Ui.BtnSecurity.Add_Click({ if (Ask-YesNo 'Install the security update now? LARIS restarts at the end, and people cannot use it for about a minute.') { Start-Action 'Security update' @('security') } })
 $Ui.BtnRollback.Add_Click({
-    $a = @('rollback'); $q = "Go back to version $($Status.previous)?"
+    $a = @('rollback'); $q = "Roll back to version $($Status.previous)?"
     if ($Ui.CkWithData.IsChecked) { $a += '--with-data'; $q += "`n`nEverything entered in LARIS since the update disappears." }
-    if (Ask-YesNo $q) { Start-Action 'Going back one version' $a }
+    if (Ask-YesNo $q) { Start-Action 'Rolling back to the previous version' $a }
 })
 $Ui.BtnBackup.Add_Click({ Start-Action 'Backing up' @('backup') })
 $Ui.DumpList.Add_SelectionChanged({ $Ui.BtnRestore.IsEnabled = [bool]$Ui.DumpList.SelectedItem })
@@ -593,9 +600,9 @@ $Window.Dispatcher.Add_UnhandledException({ param($s, $e) $e.Handled = $true; Sa
 function Start-Window {
     $v = Join-Path $Code 'VERSION'
     if (Test-Path $v) { $Ui.VersionText.Text = "Build $((Get-Content $v -TotalCount 1).Trim())" }
-    Show-If $Ui.SecurityBox $Docker
+    Show-If $Ui.SecurityBox $Docker; Show-If $Ui.NetBox (-not $Docker)  # the Docker edition updates from a file
     if (-not $Ui.LivePart.Items.Count) {
-        foreach ($p in @(@('app', 'LARIS'), @('db', 'Database'), @('backup', 'Backups'), @($(if ($Docker) { 'caddy' } else { 'https' }), 'HTTPS'), @('all', 'Everything'))) { $i = New-Object Windows.Controls.ComboBoxItem; $i.Tag = $p[0]; $i.Content = $p[1]; [void]$Ui.LivePart.Items.Add($i) }
+        foreach ($p in @(@('app', 'LARIS'), @('db', 'Database'), @('backup', 'Backups'), @($(if ($Docker) { 'caddy' } else { 'https' }), 'HTTPS'), $(if (-not $Docker) { , @('update', 'Updates') }), @('all', 'Everything') | Where-Object { $_ })) { $i = New-Object Windows.Controls.ComboBoxItem; $i.Tag = $p[0]; $i.Content = $p[1]; [void]$Ui.LivePart.Items.Add($i) }
         $Ui.LivePart.SelectedIndex = 0
         if (Test-Path $LevelFile) { $kept = [IO.File]::ReadAllText($LevelFile).Trim() -split ','; if ($kept -notcontains 'ALL') { $Ui.CkAll.IsChecked = $false; foreach ($k in 'Info', 'Warning', 'Error') { $Ui["Ck$k"].IsChecked = $kept -contains $k } } }
         elseif (-not $Ui.CkError.IsChecked) { $Ui.CkWarning.IsChecked = $true; $Ui.CkError.IsChecked = $true }  # what most people look for, once Everything is off

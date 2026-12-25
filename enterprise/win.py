@@ -10,6 +10,7 @@ import argparse
 import base64
 import ctypes
 import difflib
+import hashlib
 import getpass
 import json
 import logging
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from datetime import datetime
@@ -41,7 +43,7 @@ HIDE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SECRET = re.compile("KEY|PASSWORD|TOKEN|SECRET")
 VERSION = re.compile(r"\d+(\.\d+){1,2}(\.(ALPHA|BETA|RC))?")
 AUTOSTART = r"Software\Microsoft\Windows\CurrentVersion\Run"
-PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS"}  # log files
+PARTS = {"app": "LARIS", "db": "the database", "backup": "backups", "https": "HTTPS", "update": "updates"}  # log files
 
 
 def say(t: str = "") -> None:
@@ -408,6 +410,10 @@ def serve() -> int:
                         blog.info("%s %s: %s", datetime.now().isoformat(timespec="seconds"), name, work())
                     except Exception as e:  # tried again later; the health check shows it
                         blog.info("%s %s failed: %s", datetime.now().isoformat(timespec="seconds"), name, e)
+            try:
+                look_for_update()
+            except Exception as e:
+                _logger("update").info("%s looking for an update failed: %s", datetime.now().isoformat(timespec="seconds"), e)
     threading.Thread(target=daily, daemon=True).start()
     try:
         n = 0
@@ -577,6 +583,8 @@ def cmd_status(a) -> None:
     s = {"version": current(), "installed": ENV.exists(), "finished": DONE.exists(), "url": public_url(), "running": running(), "ready": answers(f"{LOCAL}/ready"), "previous": previous().get("version", "")}
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
+    n = noted()
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1"}
     if a.json:
         say(json.dumps(s))
         return
@@ -849,10 +857,120 @@ def cmd_restore(a) -> None:
     say("LARIS is running.")
 
 
-# ---------------------------------------------------------------- versions: update and go back
+# ---------------------------------------------------------------- versions: update over the internet or from a file, and roll back
+SITE = "https://laris.larmkx.com"
+
+
+def site(path: str, have: int = 0):
+    """Our download page, or the licence service this server was set up with. Whatever it answers, nothing is installed without our signature."""
+    q = urllib.request.Request((settings().get("LARIS_CLOUD_URL") or SITE).rstrip("/") + "/download/enterprise/" + path, headers={"User-Agent": "laris-enterprise"} | ({"Range": f"bytes={have}-"} if have else {}))
+    try:
+        return urllib.request.urlopen(q, timeout=60)
+    except urllib.error.HTTPError as e:
+        raise Problem(f"The LARIS download service answered with error {e.code}. Try again later.") from None
+    except OSError:
+        raise Problem("The LARIS download service could not be reached. Is this computer online?") from None
+
+
+def offered() -> dict:
+    """The newest Windows setup file: {version, name, size, sha256, sig}."""
+    with site("latest.json") as r:
+        try:
+            m = json.loads(r.read(100_000))
+            f = next(f for f in m["files"] if f["name"] == f"LARIS-Enterprise-{m['version']}.exe")
+            if VERSION.fullmatch(m["version"]) and re.fullmatch(r"[0-9a-f]{64}", f["sha256"].lower()):
+                (RUN / "update.json").write_text(json.dumps(noted() | {"version": m["version"], "at": datetime.now().isoformat(timespec="minutes")}), encoding="utf-8")
+                return {"version": m["version"], "name": f["name"], "size": int(f["size"]), "sha256": f["sha256"].lower(), "sig": f.get("sig")}
+        except (ValueError, KeyError, TypeError, AttributeError, StopIteration):
+            pass
+    raise Problem("The LARIS download service has no version for this computer at the moment.")
+
+
+def noted() -> dict:
+    try:
+        return json.loads((RUN / "update.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def fetch(f: dict) -> Path:
+    """Goes on where a broken download stopped. The signature is saved beside the file and checked by genuine()."""
+    if not f["sig"]:
+        raise Problem(f"Version {f['version']} is not signed for updates over the internet yet. Get the file from {SITE}/download/enterprise and open it.")
+    to = HOME / "updates"
+    to.mkdir(exist_ok=True)
+    exe, part = to / f["name"], to / (f["name"] + ".part")
+    for p in to.iterdir():
+        if p not in (exe, part):
+            p.unlink()
+    if shutil.disk_usage(HOME).free < 2 * 2**30 + f["size"]:
+        raise Problem("An update needs 2 GB of free disk. Free some space, then try again.")
+    if not exe.exists():
+        step(f"Downloading version {f['version']}")
+        got = part.stat().st_size if part.exists() and part.stat().st_size < f["size"] else 0
+        with site(f["name"], got) as r, open(part, "ab" if r.status == 206 else "wb") as o:
+            got, told = got if r.status == 206 else 0, 0
+            try:
+                while chunk := r.read(1 << 20):
+                    o.write(chunk)
+                    got += len(chunk)
+                    if got > f["size"]:
+                        break
+                    if got - told >= f["size"] / 50:
+                        told = got
+                        say(f"{got / 1e6:.0f} of {f['size'] / 1e6:.0f} MB")
+            except OSError:
+                pass
+        if got < f["size"]:
+            raise Problem("The download stopped before the end. Try again: it goes on from there.")
+        with open(part, "rb") as p:
+            good = hashlib.file_digest(p, "sha256").hexdigest() == f["sha256"]
+        if not good:
+            part.unlink()
+            raise Problem("The download was damaged, so it was not used. Try again.")
+        part.replace(exe)
+    exe.with_name(exe.name + ".sig").write_text(json.dumps(f["sig"]), encoding="utf-8")
+    return exe
+
+
+def look_for_update() -> None:
+    """Once a day, by `serve`: is there a newer version? With AUTO_UPDATE=1 it is installed the same night, between 2 and 5, once: a version that failed is not tried again."""
+    s, n = settings(), noted()
+    if not s.get("LARIS_CLOUD_URL"):
+        return  # an offline installation contacts nobody by itself
+    if n.get("at", "")[:10] != f"{datetime.now():%Y-%m-%d}":
+        (RUN / "update.json").write_text(json.dumps(n | {"at": datetime.now().isoformat(timespec="minutes")}), encoding="utf-8")  # also when it fails: once a day is enough
+        offered()
+        n = noted()
+    v = n.get("version") or "0.0"
+    if s.get("AUTO_UPDATE") == "1" and 2 <= datetime.now().hour < 5 and newer(v, current()) and n.get("tried") != v:
+        (RUN / "update.json").write_text(json.dumps(n | {"tried": v}), encoding="utf-8")
+        with open(LOGS / "update.log", "ab") as out:
+            subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "update"), cwd=HOME, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | HIDE)
+
+
 def cmd_update(a) -> None:
-    """A signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without this check: Windows has already run it then."""
+    """Without a file: the newest version from our site. With one: a signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without the signature check: Windows has already run it then."""
     assert_installed()
+    if a.auto:
+        if a.auto not in ("on", "off"):
+            raise Problem("update --auto takes on or off")
+        save({"AUTO_UPDATE": "1" if a.auto == "on" else None})
+        say("New versions are installed by themselves at night, between 2 and 5, when this computer is on. Your data is backed up first." if a.auto == "on" else "New versions are installed only when you say so.")
+        return
+    if not a.file:
+        f = offered()
+        new = newer(f["version"], current())
+        if a.json:
+            say(json.dumps({"version": f["version"], "newer": new, "mb": round(f["size"] / 1e6), "signed": bool(f["sig"])}))
+            return
+        if not new:
+            say(f"You run {current()}, the newest version.")
+            return
+        say(f"Version {f['version']} is out ({f['size'] / 1e6:.0f} MB). You run {current()}.")
+        if a.check:
+            return
+        a.file, a.sig = str(fetch(f)), ""
     exe = Path(a.file).resolve()
     sig = Path(a.sig) if a.sig else exe.with_name(exe.name + ".sig")
     if not exe.is_file():
@@ -871,6 +989,7 @@ def cmd_update(a) -> None:
     if r.returncode or version_of(folder(new)) != new:
         raise Problem("The new version could not be unpacked, so nothing was changed. Is the disk full?")
     switch(new, 2)
+    shutil.rmtree(HOME / "updates", ignore_errors=True)
 
 
 def cmd_switch(a) -> None:
@@ -910,11 +1029,11 @@ def cmd_rollback(a) -> None:
     assert_installed()
     p = previous()
     if not p:
-        raise Problem("There is no previous version to go back to.")
+        raise Problem("There is no previous version to roll back to: no update has been installed since LARIS was set up.")
     dump = Path(p["dump"])
     if a.with_data and not dump.is_file():
         raise Problem(f"The backup taken before the update ({dump}) is missing, so nothing was changed.")
-    step(f"Going back from {current()} to {p['version']}")
+    step(f"Rolling back from {current()} to {p['version']}")
     if a.with_data:
         win_backup.check_dump(dump)
     now = current()
@@ -1022,9 +1141,10 @@ def parser() -> argparse.ArgumentParser:
     add("backup", cmd_backup, "back up now")
     add("restore", cmd_restore, "put a backup back", ("file", maybe), "--list", ("--confirm", opt))
     add("drill", cmd_drill, "test that the off-site copy restores")
-    add("update", cmd_update, "install a signed LARIS-Enterprise-<version>.exe", "file", ("--sig", opt))
+    add("update", cmd_update, "install the newest version from our site, or a signed LARIS-Enterprise-<version>.exe you have", ("file", maybe), ("--sig", opt),
+        ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), "--json", ("--auto", {"default": "", "metavar": "on|off", "help": "install new versions by itself at night"}))
     add("switch", cmd_switch, "change to the version this program belongs to")
-    add("rollback", cmd_rollback, "go back one version", "--with-data")
+    add("rollback", cmd_rollback, "roll back to the previous version", ("--with-data", {"action": "store_true", "help": "also put the data back as it was before the update"}))
     add("uninstall", cmd_uninstall, "remove LARIS", "--keep-data", ("--confirm", opt))
     add("serve", lambda a: serve(), "(used by start) keep LARIS running")
     add("app", lambda a: run_app(), "(used by serve) LARIS itself")

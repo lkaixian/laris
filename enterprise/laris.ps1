@@ -559,12 +559,12 @@ function Invoke-Security {
 }
 function Invoke-Rollback {
     Assert-Installed
-    if (-not (Test-Path "$Prev/source.tar.gz")) { Die 'There is no previous version to go back to.' }
-    Say "This goes back from $(Get-LarisVersion) to $(Get-Content "$Prev/version")."
-    if (-not (Confirm-Yes 'Go back?')) { Die 'Cancelled, nothing changed.' }
+    if (-not (Test-Path "$Prev/source.tar.gz")) { Die 'There is no previous version to roll back to.' }
+    Say "This rolls LARIS back from $(Get-LarisVersion) to $(Get-Content "$Prev/version")."
+    if (-not (Confirm-Yes 'Roll back?')) { Die 'Cancelled, nothing changed.' }
     $dump = [IO.File]::ReadAllText("$Prev/dump")
     if ($WithData -and -not (Test-Path $dump)) { Die "The backup taken before the update ($dump) is missing, so nothing was changed." }
-    Step 'Going back one version'
+    Step 'Rolling back to the previous version'
     Restore-Previous
     if ($WithData) { Say 'Putting the data back as it was before the update'; Restore-Dump $dump }
     else { Say "The data was kept as it is now. If the older version cannot read it: $Tool rollback -WithData" }

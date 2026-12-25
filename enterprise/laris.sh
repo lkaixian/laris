@@ -382,10 +382,10 @@ cmd_security() {
 
 cmd_rollback() {
   need_installed
-  [ -f "$PREV/source.tar.gz" ] || die "There is no previous version to go back to."
+  [ -f "$PREV/source.tar.gz" ] || die "There is no previous version to roll back to."
   local with_data=0; [ "${1:-}" = "--with-data" ] && with_data=1
-  say "This goes back from $(version) to $(cat "$PREV/version")."
-  confirm "Go back?" || die "Cancelled, nothing changed."
+  say "This rolls LARIS back from $(version) to $(cat "$PREV/version")."
+  confirm "Roll back?" || die "Cancelled, nothing changed."
   rollback_code
   if [ "$with_data" = 1 ]; then
     local dump; dump="$(cat "$PREV/dump")"

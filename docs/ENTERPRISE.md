@@ -24,7 +24,7 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 |---|---|
 | Overview | Open, start, stop and restart LARIS |
 | Health check | Says what is wrong and how to fix it; makes the files for support; shows the log |
-| Updates | Installs a signed update, goes back one version |
+| Updates | Installs a new version from our site or from a file, by itself at night if you want; Rollback to Previous Version |
 | Backups | Backs up now, puts a backup back, turns on encrypted copies in storage you own |
 | Settings | Web address, AI, a forgotten password, any other setting |
 | What's new | What each version brought |
@@ -32,7 +32,7 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 
 **Keep the computer on and signed in.** LARIS runs in the background, also when the window is closed. It starts when you sign in to Windows, not before, so after a restart someone has to sign in. Stop the computer from going to sleep (Windows Settings, System, Power). For a server nobody signs in to, use Linux.
 
-**Update.** Either choose the new file under **Updates**, which first checks our signature (keep the `.exe` and `.exe.sig` together), or double-click the new file, which asks before it changes anything. Your data is backed up first, and if the new version does not start, the old one comes back by itself. Security fixes for the parts LARIS brings along (PostgreSQL, Python, Caddy, Tesseract, rclone) come as a new version.
+**Update.** Three ways, all under **Updates** unless said otherwise. *Over the internet*: LARIS looks once a day whether there is a newer version (not in an offline installation), and **Download and install** fetches it; a download that breaks off goes on where it stopped. Tick the box to have new versions installed by themselves at night, between 2 and 5. *From a file*: choose the `.exe` we sent, with its `.exe.sig` beside it. Or double-click the new file, which asks before it changes anything. The first two check our signature and refuse anything else. Your data is backed up first, and if the new version does not start, the old one comes back by itself. Security fixes for the parts LARIS brings along (PostgreSQL, Python, Caddy, Tesseract, rclone) come as a new version.
 
 **Uninstall** in Windows Settings, Apps, Installed apps. It asks whether to keep the data. Settings and backups are never deleted by it.
 
@@ -105,7 +105,7 @@ It checks the signature against the key your server already trusts (a damaged, c
 
 **Security update.** `./enterprise/laris.sh security` rebuilds with fresh base images (operating-system layers of LARIS, the database and HTTPS), same code, with the same backup-first and automatic go-back. `doctor` warns when the image is over 90 days old. Updating the host's own operating system (apt, dnf) stays your job.
 
-**Undo.** `./enterprise/laris.sh rollback` goes back one version. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
+**Rollback to Previous Version.** `./enterprise/laris.sh rollback` puts back the version from before the last update. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
 
 ## Removing it
 
@@ -147,7 +147,7 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 - Before a release: raise `VERSION` and write its part in `enterprise/CHANGELOG.md` (a test fails without it). Changes to the website or server alone do not start the `enterprise` run, so start it by hand for the release commit.
 - Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it). Use the key whose public half is `LICENSE_PUBLIC_KEY` on laris.larmkx.com: a release or licence signed with any other key (an older `~/.laris/license_private.pem`, say) is refused by the customer's copy.
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.
-- The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. To put them on the website, copy both `.exe` files and then a `latest.json` (`{"version", "files": [{"name", "size", "sha256"}]}`) to `downloads/enterprise/` on the server; `/download/enterprise` shows them at once. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
+- The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. To put them on the website, copy both `.exe` files, the `.exe.sig` (without it, servers cannot update over the internet) and then a `latest.json` (`{"version", "files": [{"name", "size", "sha256"}]}`) to `downloads/enterprise/` on the server; `/download/enterprise` shows them at once. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
 - The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.
 - The licence service is this same server run with `LARIS_CLOUD=1` and the licence private key held only there (`src/api/cloud.py`).
 - `.github/workflows/enterprise.yml` tests all three ways on every change to this kit: install, activation, health check, backup and restore, update, a refused update, going back and removal. The standalone program is also tested with a crash, an update that does not start, HTTPS and off-site copies to a test storage server.

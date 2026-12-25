@@ -227,18 +227,28 @@
           <StackPanel x:Name="PageUpdates" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Updates"/>
             <TextBlock Style="{StaticResource P}" Text="Every update backs up your data first and goes back by itself if the new version does not start."/>
-            <TextBlock Style="{StaticResource H2}" Text="New version of LARIS"/>
+            <StackPanel x:Name="NetBox">
+              <TextBlock Style="{StaticResource H2}" Text="Over the internet"/>
+              <TextBlock x:Name="NetText" Style="{StaticResource P}" AutomationProperties.LiveSetting="Polite"/>
+              <WrapPanel>
+                <Button x:Name="BtnNetInstall" Style="{StaticResource Main}" Content="_Download and install" Visibility="Collapsed"/>
+                <Button x:Name="BtnNetCheck" Content="Check for _updates"/>
+              </WrapPanel>
+              <CheckBox x:Name="CkAuto" Margin="0,6,0,4" Content="_Install new versions by itself at night, between 2 and 5"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Only while this computer is on. A version that is damaged or not from us is refused."/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource H2}" Text="From a file"/>
             <TextBlock x:Name="UpdateText" Style="{StaticResource P}" Text="Keep the two files we send (.exe and .exe.sig) in the same folder. A file that is damaged or not from us is refused. Security updates of the parts LARIS brings along come the same way."/>
-            <Button x:Name="BtnUpdate" Style="{StaticResource Main}" Content="_Choose the update file..."/>
+            <Button x:Name="BtnUpdate" Content="_Choose the update file..."/>
             <StackPanel x:Name="SecurityBox" Visibility="Collapsed">
               <TextBlock Style="{StaticResource H2}" Text="Security update"/>
               <TextBlock Style="{StaticResource P}" Text="Same LARIS, with fresh system parts underneath. Do this about once a month. It takes several minutes."/>
               <Button x:Name="BtnSecurity" Content="Install _security update"/>
             </StackPanel>
-            <TextBlock Style="{StaticResource H2}" Text="Go back one version"/>
+            <TextBlock Style="{StaticResource H2}" Text="Rollback to Previous Version"/>
             <TextBlock x:Name="RollbackText" Style="{StaticResource P}"/>
             <CheckBox x:Name="CkWithData" Content="Also put the _data back as it was before the update (newer entries are lost)"/>
-            <Button x:Name="BtnRollback" Content="_Go back"/>
+            <Button x:Name="BtnRollback" Content="_Rollback"/>
           </StackPanel>
 
           <StackPanel x:Name="PageBackups" Visibility="Collapsed">

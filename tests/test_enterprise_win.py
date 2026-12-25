@@ -1,5 +1,6 @@
 """LARIS Enterprise for Windows (enterprise/win.py, win_backup.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -111,6 +112,88 @@ def test_versions_compare_as_numbers():
     line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA"]
     assert all(win.newer(b, a) and not win.newer(a, b) and not win.newer(a, a) and win.VERSION.fullmatch(b) for a, b in zip(line, line[1:]))
     assert not any(win.VERSION.fullmatch(v) for v in ("2026.0.0.alpha", "2026.0.0.ALPHA/..", "2026.0.0.X", "ALPHA", "2026"))
+
+
+@pytest.fixture
+def shop(home, monkeypatch):
+    """Our download page: what it offers, and which bytes were asked for."""
+    import http.server
+    import threading
+    exe = bytes(range(256)) * 9000
+    s = {"sha256": hashlib.sha256(exe).hexdigest(), "sig": {"version": "2026.0.9", "sha256": "x", "sig": "y"}, "cut": 0, "asked": []}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            at = int((self.headers.get("Range") or "bytes=0-")[6:-1])
+            if self.path.endswith("latest.json"):
+                f = {"name": "LARIS-Enterprise-2026.0.9.exe", "size": len(exe), "sha256": s["sha256"], "sig": s["sig"]}
+                body, at = json.dumps({"version": "2026.0.9", "files": [{"name": "LARIS-Enterprise-Docker-2026.0.9.exe"}, f]}).encode(), 0
+            else:
+                body = exe[at:]
+                s["asked"].append(at)
+            self.send_response(206 if at else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body[:s["cut"] or None])
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    win.RUN.mkdir()
+    (home / "current").write_text("2026.0.3.ALPHA")
+    monkeypatch.setattr(win, "settings", lambda: {"LARIS_CLOUD_URL": f"http://127.0.0.1:{srv.server_port}", **s.get("set", {})})
+    s["exe"] = exe
+    yield s
+    srv.shutdown()
+
+
+def test_a_broken_download_goes_on_where_it_stopped(home, shop):
+    f = win.offered()
+    assert f["version"] == "2026.0.9" and win.noted()["version"] == "2026.0.9"
+    shop["cut"] = 1_500_000
+    with pytest.raises(wb.Problem, match="goes on from there"):
+        win.fetch(f)
+    shop["cut"] = 0
+    exe = win.fetch(f)
+    assert exe.read_bytes() == shop["exe"] and shop["asked"] == [0, 1_500_000]
+    assert json.loads(exe.with_name(exe.name + ".sig").read_text()) == shop["sig"]
+    assert win.fetch(f) == exe and len(shop["asked"]) == 2  # it is here already
+
+
+def test_a_damaged_or_unsigned_download_is_not_used(home, shop):
+    shop["sha256"] = "0" * 64
+    with pytest.raises(wb.Problem, match="damaged"):
+        win.fetch(win.offered())
+    assert not list((home / "updates").iterdir())
+    shop["sig"] = None
+    with pytest.raises(wb.Problem, match="not signed"):
+        win.fetch(win.offered())
+
+
+def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monkeypatch):
+    ran, hour = [], [3]
+
+    class Now(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 25, hour[0])
+    win.LOGS.mkdir()
+    monkeypatch.setattr(win, "datetime", Now)
+    monkeypatch.setattr(win.subprocess, "Popen", lambda a, **k: ran.append(a[-1]))
+    win.look_for_update()
+    assert not ran and win.noted()["version"] == "2026.0.9"
+    shop["set"], hour[0] = {"AUTO_UPDATE": "1"}, 12
+    win.look_for_update()
+    assert not ran  # in the middle of the day
+    hour[0] = 4
+    win.look_for_update()
+    win.look_for_update()
+    assert ran == ["update"]
+    shop["set"] = {"AUTO_UPDATE": "1", "LARIS_CLOUD_URL": ""}
+    (win.RUN / "update.json").unlink()
+    win.look_for_update()
+    assert not win.noted()  # offline: nobody is contacted
 
 
 def test_only_a_version_that_is_still_there_can_be_gone_back_to(home):

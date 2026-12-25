@@ -69,6 +69,19 @@ def enterprise() -> dict | None:
         return None
 
 
+def enterprise_latest() -> dict:
+    """For `laris update` on a customer's server: the same, with each file's signature (<file>.sig, from scripts/release.py sign) when it is there."""
+    m = enterprise() or {"version": None, "files": []}
+
+    def signed(f):
+        try:
+            sig = json.loads((DIR / "enterprise" / (f["name"] + ".sig")).read_text())
+        except (OSError, ValueError):
+            sig = None
+        return {k: f[k] for k in ("name", "size", "sha256")} | {"sig": sig}
+    return {"version": m["version"], "files": [signed(f) for f in m["files"]]}
+
+
 def sync():
     """Scheduler job: copy the newest desktop release's files from GitHub onto this server, so downloads come from here and the
     desktop app can learn about a new version from here. Each file is checked against its size and hashed; old files are removed."""

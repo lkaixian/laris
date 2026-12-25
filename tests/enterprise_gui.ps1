@@ -18,7 +18,7 @@ foreach ($k in 'LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
 switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
-  'status' { $u = if ($mode -eq 'newer') { '2026.0.3.BETA' } else { '' }; "{`"version`": `"2026.0.3.ALPHA`", `"installed`": true, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
+  'status' { $u = if ($mode -eq 'newer') { '2026.0.3.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.9' } else { '' }; "{`"version`": `"2026.0.3.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.3.ALPHA') }
   'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'INFO:     GET /ready 200'; 'ERROR:    it broke'; '  File "x.py"'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
@@ -126,6 +126,17 @@ try {
     Check 'a setting LARIS cannot live without is not removed' (((Last 'config').args -join ' ') -notlike 'config unset SECRET_KEY*')
     $Ui.SetDomain.Text = ''; Press $Ui.BtnDomain
     Check 'an empty address means this computer only' (((Last 'domain').args -join ' ') -like 'domain none*')
+    if (-not $TestDocker) {
+        $Ui.NavList.SelectedIndex = 2
+        Check 'no newer version: nothing to install' (-not (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'You run 2026*no newer version.')
+        'online' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnNetCheck; Shot 'update-online'
+        Check 'a newer version on our site is offered' (((Last 'update').args -join ' ') -eq 'update --check' -and (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'Version 2026.0.9 is out*')
+        Press $Ui.BtnNetInstall
+        Check 'installing it asks first' ($Said[-1] -like 'Download and install version 2026.0.9?*' -and ((Last 'update').args -join ' ') -eq 'update')
+        $Ui.CkAuto.IsChecked = $true; Press $Ui.CkAuto
+        Check 'installing by itself can be turned on' (((Last 'update').args -join ' ') -eq 'update --auto on')
+        '' | Set-Content "$tmp\mode.txt"
+    } else { Check 'the Docker edition updates from a file' (-not (Shown $Ui.NetBox)) }
     Press $Ui.BtnRollback; if ($TestDocker) { Press $Ui.BtnSecurity }; Press $Ui.BtnStop; Press $Ui.BtnRestart; Press $Ui.BtnBackup; Press $Ui.BtnAiCloud; Press $Ui.BtnLogs; Press $Ui.BtnPeople
     Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'ai', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
     # the console

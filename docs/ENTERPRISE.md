@@ -77,7 +77,7 @@ Leave an option out and it asks. The tool checks Docker, disk and memory first a
 Then:
 
 1. Sign in, open **Licence**, and activate the key we sent (it only works for the email you gave).
-2. `./enterprise/laris.sh ai cloud` to keep every AI feature (chat, voice notes, photo reading) through the LARIS cloud under your plan's monthly numbers, or `./enterprise/laris.sh ai own <key>` to use your own AI key.
+2. `./enterprise/laris.sh ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `./enterprise/laris.sh ai own <key>` to use your own AI key.
 3. `./enterprise/laris.sh offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
 4. `./enterprise/laris.sh doctor`.
 
@@ -165,7 +165,7 @@ With the licence service on (the default; `--offline` at install turns it off), 
 ## What leaves your server
 
 - The licence check (if on): the key's id, every 15 minutes, to `LARIS_CLOUD_URL`. Nothing else.
-- With `ai cloud`: the text, audio or photo of a request that uses AI, to the LARIS cloud (customer text is masked first). With `ai own`: the same to the AI provider you chose. With neither: nothing, and the AI features are off.
+- With `ai cloud`: the text, audio or photo of a request that uses AI, to LARIS Cloud (customer text is masked first). With `ai own`: the same to the AI provider you chose. With neither: nothing, and the AI features are off.
 - With `anywhere`: what people do in LARIS from outside, through Cloudflare. Without it: nothing.
 - Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock.
 - Email, WhatsApp and Telegram only if you set them up.

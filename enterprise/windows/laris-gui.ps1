@@ -623,7 +623,7 @@ $Ui.BtnSitePhp.Add_Click({
     elseif ($Docker) { if (Ask-YesNo 'Build LARIS with PHP? This takes a few minutes.') { Start-Action 'Building LARIS with PHP' @('site', 'php', 'on') } }
     else { $f = Select-File 'PHP|php-cgi.exe' 'Choose php-cgi.exe in the folder of PHP'; if ($f) { Start-Action 'Turning on PHP' @('site', 'php', $f) } }
 })
-$Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through the LARIS cloud' @('ai', 'cloud') })
+$Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through LARIS Cloud' @('ai', 'cloud') })
 $Ui.BtnAiOwn.Add_Click({ $k = $Ui.InAiKey.Password.Trim(); if (-not $k) { Say-Wrong 'Enter your ILMU key first.'; return }; $Ui.InAiKey.Clear(); Start-Action 'Saving your AI key' @('ai', 'own') @{ LARIS_VALUE = $k } })
 $Ui.BtnPeople.Add_Click({ Start-Action 'Names in LARIS' @('reset-owner', '--list') @{} $true })
 $Ui.BtnReset.Add_Click({

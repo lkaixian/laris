@@ -73,7 +73,7 @@ class _StartPageState extends State<StartPage> {
           const SizedBox(height: 20),
           SegmentedButton<bool>(
             segments: [
-              ButtonSegment(value: false, label: Text(tr('LARIS cloud', 'Awan LARIS'))),
+              ButtonSegment(value: false, label: const Text('LARIS Cloud')),
               ButtonSegment(value: true, label: Text(tr('Our own server', 'Pelayan sendiri'))),
             ],
             selected: {_own},

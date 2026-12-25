@@ -164,7 +164,7 @@ cmd_install() {
   say ""
   say "Next:"
   say "  1. Sign in, open Licence, and activate your licence key (it is bound to $owner_email)."
-  say "  2. ./enterprise/laris.sh ai cloud     (AI features through the LARIS cloud, after the key is activated)  or  ./enterprise/laris.sh ai own <key>"
+  say "  2. ./enterprise/laris.sh ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  ./enterprise/laris.sh ai own <key>"
   say "  3. ./enterprise/laris.sh offsite      (encrypted backups to a bucket you own: strongly recommended)"
   say "  4. ./enterprise/laris.sh doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
@@ -314,12 +314,12 @@ cmd_ai() {
   case "${1:-}" in
     cloud)
       local base tok; base="$(env_get LARIS_CLOUD_URL)"
-      [ -n "$base" ] || die "AI through the LARIS cloud needs the licence service: ./enterprise/laris.sh config set LARIS_CLOUD_URL https://laris.larmkx.com"
+      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: ./enterprise/laris.sh config set LARIS_CLOUD_URL https://laris.larmkx.com"
       tok="$(dc exec -T db psql -U laris -d laris -Atc "select license_token from tenants where license_token is not null order by name limit 1" | tr -d '\r\n')"
       [ -n "$tok" ] || die "Activate your licence key in the app first (Licence page), then run this again."
       env_set ILMU_BASE_URL "$base/api/cloud/v1"; env_set ILMU_API_KEY "$tok"
       env_set RUNPOD_VISION_URL "$base/api/cloud/v1"; env_set RUNPOD_API_KEY "$tok"
-      dc up -d >/dev/null; ok "AI messages, voice and photo reading now go through the LARIS cloud, counted against your plan's monthly numbers." ;;
+      dc up -d >/dev/null; ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers." ;;
     own)
       [ -n "${2:-}" ] || die "usage: ai own <your ILMU API key>"
       env_unset ILMU_BASE_URL; env_unset RUNPOD_VISION_URL; env_unset RUNPOD_API_KEY; env_set ILMU_API_KEY "$2"

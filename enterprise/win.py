@@ -903,7 +903,7 @@ def cmd_ai(a) -> None:
     if a.how == "cloud":
         base = settings().get("LARIS_CLOUD_URL")
         if not base:
-            raise Problem(f"AI through the LARIS cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://laris.larmkx.com")
+            raise Problem(f"AI through LARIS Cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://laris.larmkx.com")
         with database() as pg:
             key = pg.sql("select license_token from tenants where license_token is not null order by name limit 1")
         if not key:
@@ -915,7 +915,7 @@ def cmd_ai(a) -> None:
             raise Problem("usage: ai own <your ILMU API key>")
         save({"ILMU_API_KEY": key, "ILMU_BASE_URL": None, "RUNPOD_VISION_URL": None, "RUNPOD_API_KEY": None})
     cmd_restart()
-    say("AI now goes through the LARIS cloud, counted against your plan's monthly numbers." if a.how == "cloud" else "AI now uses your own key.")
+    say("AI now goes through LARIS Cloud, counted against your plan's monthly numbers." if a.how == "cloud" else "AI now uses your own key.")
 
 
 def cmd_offsite(a) -> None:

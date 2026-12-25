@@ -42,11 +42,11 @@ const S = {
   sum: x('Leaves with these choices: {0}.', 'Keluar dengan pilihan ini: {0}.', '按此选择会离开：{0}。', 'இந்தத் தேர்வுகளில் வெளியேறுவது: {0}.'),
   sum0: x('With these choices only the requests below leave.', 'Dengan pilihan ini, hanya permintaan di bawah yang keluar.', '按此选择，只有下列请求会离开。', 'இந்தத் தேர்வுகளில் கீழே உள்ள கோரிக்கைகள் மட்டுமே வெளியேறும்.'),
   time: x('In every set-up the server asks for the exact time, and for a certificate if it has its own web address. The Docker editions also download system parts when you install or update.', 'Dalam setiap pemasangan, pelayan meminta masa tepat, dan sijil jika ia mempunyai alamat web sendiri. Edisi Docker juga memuat turun bahagian sistem semasa pemasangan atau kemas kini.', '无论如何设置，服务器都会获取准确时间；如有自己的网址，还会获取证书。Docker 版本在安装或更新时还会下载系统组件。', 'எந்த அமைப்பிலும் சேவையகம் சரியான நேரத்தைக் கேட்கும்; சொந்த இணைய முகவரி இருந்தால் சான்றிதழையும் கேட்கும். Docker பதிப்புகள் நிறுவும்போதும் புதுப்பிக்கும்போதும் கணினிப் பாகங்களைப் பதிவிறக்கும்.'),
-  needs: x('The LARIS cloud needs an online key.', 'Awan LARIS memerlukan kunci dalam talian.', 'LARIS 云端需要在线密钥。', 'LARIS மேகத்திற்கு இணைய விசை தேவை.'),
+  needs: x('LARIS Cloud needs an online key.', 'LARIS Cloud memerlukan kunci dalam talian.', 'LARIS Cloud 需要在线密钥。', 'LARIS Cloud சேவைக்கு இணைய விசை தேவை.'),
 
-  cmpH: x('LARIS online, or your own server?', 'LARIS dalam talian, atau pelayan sendiri?', '在线版 LARIS，还是自己的服务器？', 'இணைய LARIS ஆ, சொந்தச் சேவையகமா?'),
-  cmpP: x('The screens and features are the same. If nobody in your business looks after computers, choose LARIS online.', 'Skrin dan cirinya sama. Jika tiada sesiapa dalam perniagaan anda menjaga komputer, pilih LARIS dalam talian.', '界面和功能相同。如果企业里没有人维护电脑，请选择在线版 LARIS。', 'திரைகளும் அம்சங்களும் ஒன்றே. உங்கள் வணிகத்தில் கணினிகளைப் பராமரிக்க யாரும் இல்லையெனில், இணைய LARIS ஐத் தேர்ந்தெடுங்கள்.'),
-  online: x('LARIS online', 'LARIS dalam talian', '在线版 LARIS', 'இணைய LARIS'),
+  cmpH: x('LARIS Cloud, or your own server?', 'LARIS Cloud, atau pelayan sendiri?', 'LARIS Cloud，还是自己的服务器？', 'LARIS Cloud ஆ, சொந்தச் சேவையகமா?'),
+  cmpP: x('The screens and features are the same. If nobody in your business looks after computers, choose LARIS Cloud.', 'Skrin dan cirinya sama. Jika tiada sesiapa dalam perniagaan anda menjaga komputer, pilih LARIS Cloud.', '界面和功能相同。如果企业里没有人维护电脑，请选择 LARIS Cloud。', 'திரைகளும் அம்சங்களும் ஒன்றே. உங்கள் வணிகத்தில் கணினிகளைப் பராமரிக்க யாரும் இல்லையெனில், LARIS Cloud ஐத் தேர்ந்தெடுங்கள்.'),
+  online: x('LARIS Cloud', 'LARIS Cloud', 'LARIS Cloud', 'LARIS Cloud'),
   own: x('Your own server', 'Pelayan anda sendiri', '自己的服务器', 'சொந்தச் சேவையகம்'),
   plans: x('See the online plans', 'Lihat pelan dalam talian', '查看在线版套餐', 'இணையத் திட்டங்களைப் பாருங்கள்'),
   about: x('What differs', 'Perbezaan', '区别', 'வேறுபாடு'),
@@ -78,7 +78,7 @@ const CHOICES: { id: Id; h: Text; opts: { v: string; l: Text; p: Text; out?: tru
     { v: 'online', out: true, l: x('Online key', 'Kunci dalam talian', '在线密钥', 'இணைய விசை'), p: x('The number of your key goes to us every 15 minutes. Nothing else.', 'Nombor kunci anda dihantar kepada kami setiap 15 minit. Tiada yang lain.', '每 15 分钟向我们发送一次密钥编号，仅此而已。', 'உங்கள் விசையின் எண் 15 நிமிடங்களுக்கு ஒருமுறை எங்களுக்கு வரும். வேறு எதுவும் இல்லை.') },
     { v: 'offline', l: x('Offline key', 'Kunci luar talian', '离线密钥', 'இணையமற்ற விசை'), p: x('No check. Only the end date inside the key counts.', 'Tiada semakan. Hanya tarikh tamat dalam kunci dikira.', '不做检查，只以密钥内的到期日为准。', 'சரிபார்ப்பு இல்லை. விசையில் உள்ள முடிவுத் தேதி மட்டுமே பொருந்தும்.') }] },
   { id: 'ai', h: x('AI requests', 'Permintaan AI', 'AI 请求', 'AI கோரிக்கைகள்'), opts: [
-    { v: 'cloud', out: true, l: x('LARIS cloud', 'Awan LARIS', 'LARIS 云端', 'LARIS மேகம்'), p: x('The text, voice note or photo of that request goes to us. Customer details in text are masked first. It counts against your plan.', 'Teks, nota suara atau gambar permintaan itu dihantar kepada kami. Butiran pelanggan dalam teks disembunyikan dahulu. Ia dikira dalam pelan anda.', '该请求的文字、语音或图片会发送给我们，文字中的客户信息会先遮盖。用量计入您的套餐。', 'அந்தக் கோரிக்கையின் உரை, குரல் குறிப்பு அல்லது படம் எங்களுக்கு வரும். உரையில் வாடிக்கையாளர் விவரங்கள் முதலில் மறைக்கப்படும். உங்கள் திட்டத்தில் கணக்கிடப்படும்.') },
+    { v: 'cloud', out: true, l: x('LARIS Cloud', 'LARIS Cloud', 'LARIS Cloud', 'LARIS Cloud'), p: x('The text, voice note or photo of that request goes to us. Customer details in text are masked first. It counts against your plan.', 'Teks, nota suara atau gambar permintaan itu dihantar kepada kami. Butiran pelanggan dalam teks disembunyikan dahulu. Ia dikira dalam pelan anda.', '该请求的文字、语音或图片会发送给我们，文字中的客户信息会先遮盖。用量计入您的套餐。', 'அந்தக் கோரிக்கையின் உரை, குரல் குறிப்பு அல்லது படம் எங்களுக்கு வரும். உரையில் வாடிக்கையாளர் விவரங்கள் முதலில் மறைக்கப்படும். உங்கள் திட்டத்தில் கணக்கிடப்படும்.') },
     { v: 'own', out: true, l: x('My ILMU key', 'Kunci ILMU saya', '我的 ILMU 密钥', 'என் ILMU விசை'), p: x('The request goes from your server straight to ILMU, on your account. Customer details in text are masked first.', 'Permintaan pergi terus dari pelayan anda ke ILMU, atas akaun anda. Butiran pelanggan dalam teks disembunyikan dahulu.', '请求从您的服务器直接发送到 ILMU，使用您自己的账户。文字中的客户信息会先遮盖。', 'கோரிக்கை உங்கள் சேவையகத்திலிருந்து நேராக ILMU க்கு, உங்கள் கணக்கில் செல்லும். உரையில் வாடிக்கையாளர் விவரங்கள் முதலில் மறைக்கப்படும்.') },
     { v: 'off', l: x('No AI', 'Tanpa AI', '不用 AI', 'AI வேண்டாம்'), p: x('Nothing is sent. The AI features are off, the rest of LARIS works.', 'Tiada apa dihantar. Ciri AI dimatikan, bahagian lain LARIS berfungsi.', '不发送任何内容。AI 功能关闭，LARIS 其余部分照常使用。', 'எதுவும் அனுப்பப்படாது. AI அம்சங்கள் அணைந்திருக்கும், மற்ற LARIS வேலை செய்யும்.') }] },
   { id: 'copy', h: x('Backup copies', 'Salinan sandaran', '备份副本', 'காப்புப்பிரதி நகல்கள்'), opts: [
@@ -150,7 +150,7 @@ export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: bool
     document.title = 'LARIS Enterprise'
     if (location.hash.startsWith('#/enterprise/ask')) requestAnimationFrame(() => { document.getElementById('ask')?.scrollIntoView(); document.getElementById('ask')?.focus() })  // from the setup window: straight to the request
   }, [])
-  // AI through the LARIS cloud signs in with the online key (enterprise/laris.sh ai), so an offline key moves it to the customer's own ILMU key.
+  // AI through LARIS Cloud signs in with the online key (enterprise/laris.sh ai), so an offline key moves it to the customer's own ILMU key.
   const choose = (id: Id, v: string) => setC(o => ({ ...o, [id]: v, ...(id === 'lic' && v === 'offline' && o.ai === 'cloud' ? { ai: 'own' } : {}) }))
   const now = CHOICES.map(q => ({ q, o: q.opts.find(o => o.v === c[q.id])! }))
   const leaving = now.filter(n => n.o.out).map(n => t(n.q.h, lang))

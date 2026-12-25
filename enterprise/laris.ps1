@@ -250,7 +250,7 @@ function Invoke-Install {
     Say ''
     Say 'Next:'
     Say "  1. Sign in, open Licence, and activate your licence key (it is bound to $OwnerEmail)."
-    Say "  2. $Tool ai cloud     (AI features through the LARIS cloud, after the key is activated)  or  $Tool ai own <key>"
+    Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $Tool ai own <key>"
     Say "  3. $Tool offsite      (encrypted backups to a bucket you own: strongly recommended)"
     Say "  4. $Tool doctor       (checks everything and says how to fix what is wrong)"
     if (-not $AddPath -and -not $Yes -and $OnWindows -and -not [Console]::IsInputRedirected -and -not (Test-OnPath)) {
@@ -431,12 +431,12 @@ function Invoke-Ai {
     Assert-Installed
     if ($A1 -eq 'cloud') {
         $base = Get-Setting 'LARIS_CLOUD_URL'
-        if (-not $base) { Die "AI through the LARIS cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://laris.larmkx.com" }
+        if (-not $base) { Die "AI through LARIS Cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://laris.larmkx.com" }
         $tok = (Box db psql -U laris -d laris -Atc 'select license_token from tenants where license_token is not null order by name limit 1' | Out-String).Trim()
         if (-not $tok) { Die 'Activate your licence key in the app first (Licence page), then do this again.' }
         Set-Setting 'ILMU_BASE_URL' "$base/api/cloud/v1"; Set-Setting 'ILMU_API_KEY' $tok
         Set-Setting 'RUNPOD_VISION_URL' "$base/api/cloud/v1"; Set-Setting 'RUNPOD_API_KEY' $tok
-        Invoke-Apply; Ok "AI messages, voice and photo reading now go through the LARIS cloud, counted against your plan's monthly numbers."
+        Invoke-Apply; Ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers."
     } elseif ($A1 -eq 'own') {
         $key = if ($A2) { $A2 } else { $env:LARIS_VALUE }
         if (-not $key) { Die 'usage: ai own <your ILMU API key>' }

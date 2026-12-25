@@ -150,7 +150,7 @@
             <TextBlock Style="{StaticResource Hint}" Text="The address your licence key was issued to. The key works for this address only."/>
             <TextBlock Style="{StaticResource H2}" Text="Licence check"/>
             <RadioButton x:Name="RbCloud" GroupName="lic" IsChecked="True" Content="_Online: ask the LARIS licence service every 15 minutes"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="Needed for AI through the LARIS cloud. If the service cannot be reached for 14 days, changes pause until it can."/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="Needed for AI through LARIS Cloud. If the service cannot be reached for 14 days, changes pause until it can."/>
             <RadioButton x:Name="RbOffline" GroupName="lic" Content="O_ffline: never contact the licence service"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="The key works until its own end date."/>
           </StackPanel>
@@ -301,8 +301,8 @@
             <TextBlock Style="{StaticResource Hint}" Text="HTML, CSS, JavaScript, XML, pictures and, when you turn it on, PHP. Everything in the folder can be opened by anyone, so keep nothing private in it."/>
             <WrapPanel><Button x:Name="BtnSiteOn" Content="Turn on a _home page"/><Button x:Name="BtnSiteChoose" Content="Choose _its folder"/><Button x:Name="BtnSiteSee" Content="See the page"/><Button x:Name="BtnSiteFolder" Content="Open its folder"/><Button x:Name="BtnSitePhp" Content="Use PHP"/><Button x:Name="BtnSiteOff" Content="Turn it off"/></WrapPanel>
             <TextBlock Style="{StaticResource H2}" Text="AI features"/>
-            <TextBlock Style="{StaticResource P}" Text="Through the LARIS cloud, AI counts against your plan's monthly numbers. Activate your licence key in LARIS first."/>
-            <Button x:Name="BtnAiCloud" Content="Use the _LARIS cloud"/>
+            <TextBlock Style="{StaticResource P}" Text="Through LARIS Cloud, AI counts against your plan's monthly numbers. Activate your licence key in LARIS first."/>
+            <Button x:Name="BtnAiCloud" Content="Use the _LARIS Cloud"/>
             <Label Target="{Binding ElementName=InAiKey}" Content="Or your own ILMU _key" Margin="0,8,0,0"/><PasswordBox x:Name="InAiKey"/>
             <Button x:Name="BtnAiOwn" Content="Use _my own key"/>
             <TextBlock Style="{StaticResource H2}" Text="Forgotten password"/>

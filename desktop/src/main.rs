@@ -711,7 +711,7 @@ impl Session {
         v.push((c(("Help and guides", "Bantuan dan panduan")), Entry::Do(Cmd::Guides)));
         v.push((c(("Report a problem", "Lapor masalah")), Entry::Do(Cmd::Feedback)));
         v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
-        v.push((c(("About LARIS desktop", "Perihal LARIS desktop")), Entry::Do(Cmd::About)));
+        v.push((c(("About LARIS Desktop", "Perihal LARIS Desktop")), Entry::Do(Cmd::About)));
         v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
         v
     }

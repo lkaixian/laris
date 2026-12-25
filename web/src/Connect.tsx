@@ -7,11 +7,11 @@ import { PageHeader, msg, useFetch } from './ui'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
-// #/connect?key=<fingerprint of the phone's key>: opened by LARIS for Android so a person can sign in there with everything the website offers
+// #/connect?key=<fingerprint of the phone's key>: opened by LARIS Mobile for Android so a person can sign in there with everything the website offers
 // (src/api/app_auth.py). The code goes only to the app on this same phone, by its package name, and only that phone's key can use it.
 const S = {
   h: { en: 'Connect this phone', ms: 'Sambungkan telefon ini', zh: '连接此手机', ta: 'இந்தத் தொலைபேசியை இணைக்கவும்' },
-  what: { en: 'LARIS for Android on this phone will be able to sign in as {0}, at {1}, with your fingerprint or screen lock, and to approve sign-ins on other devices.', ms: 'LARIS untuk Android pada telefon ini boleh log masuk sebagai {0}, di {1}, dengan cap jari atau kunci skrin anda, dan meluluskan log masuk pada peranti lain.', zh: '此手机上的 LARIS 安卓应用将可以用您的指纹或屏幕锁以 {0}（{1}）的身份登录，并批准其他设备上的登录。', ta: 'இந்தத் தொலைபேசியில் உள்ள Android க்கான LARIS, உங்கள் கைரேகை அல்லது திரைப் பூட்டைக் கொண்டு {1} இல் {0} ஆக உள்நுழையவும், பிற சாதனங்களின் உள்நுழைவுகளை அனுமதிக்கவும் முடியும்.' },
+  what: { en: 'LARIS Mobile for Android on this phone will be able to sign in as {0}, at {1}, with your fingerprint or screen lock, and to approve sign-ins on other devices.', ms: 'LARIS untuk Android pada telefon ini boleh log masuk sebagai {0}, di {1}, dengan cap jari atau kunci skrin anda, dan meluluskan log masuk pada peranti lain.', zh: '此手机上的 LARIS 安卓应用将可以用您的指纹或屏幕锁以 {0}（{1}）的身份登录，并批准其他设备上的登录。', ta: 'இந்தத் தொலைபேசியில் உள்ள Android க்கான LARIS, உங்கள் கைரேகை அல்லது திரைப் பூட்டைக் கொண்டு {1} இல் {0} ஆக உள்நுழையவும், பிற சாதனங்களின் உள்நுழைவுகளை அனுமதிக்கவும் முடியும்.' },
   only: { en: 'Continue only if you just pressed Sign in in the LARIS app on this phone.', ms: 'Teruskan hanya jika anda baru menekan Log masuk dalam aplikasi LARIS pada telefon ini.', zh: '只有当您刚刚在此手机的 LARIS 应用中点击了登录，才继续。', ta: 'இந்தத் தொலைபேசியின் LARIS செயலியில் நீங்கள் இப்போது உள்நுழை என்பதை அழுத்தியிருந்தால் மட்டும் தொடரவும்.' },
   go: { en: 'Connect this phone', ms: 'Sambungkan telefon ini', zh: '连接此手机', ta: 'இந்தத் தொலைபேசியை இணை' },
   done: { en: 'Connected. Going back to the app.', ms: 'Disambungkan. Kembali ke aplikasi.', zh: '已连接，正在返回应用。', ta: 'இணைக்கப்பட்டது. செயலிக்குத் திரும்புகிறது.' },

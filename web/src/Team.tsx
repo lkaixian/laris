@@ -305,7 +305,7 @@ const MIN_PASSWORD = 10 // server rule (docs/api-contract.md, POST /api/me/passw
 // "Chrome on Windows" from a User-Agent string. No library: order matters (Edge and Opera also say Chrome).
 export function deviceLabel(ua: string | null): string {
   const u = ua ?? ''
-  if (u.startsWith('laris-desktop/')) return t({ en: 'LARIS desktop app', ms: 'Aplikasi desktop LARIS', zh: 'LARIS 桌面应用', ta: 'LARIS டெஸ்க்டாப் செயலி' })
+  if (u.startsWith('laris-desktop/')) return t({ en: 'LARIS Desktop app', ms: 'Aplikasi LARIS Desktop', zh: 'LARIS Desktop 应用', ta: 'LARIS Desktop செயலி' })
   if (u.startsWith('LARIS-Android')) return `LARIS (${/\(([^,)]+)/.exec(u)?.[1] ?? 'Android'})`
   const browser = /Edg(e|A|iOS)?\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /Firefox\/|FxiOS/.test(u) ? 'Firefox'
     : /Chrome\/|CriOS/.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : ''

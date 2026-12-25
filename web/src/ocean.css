@@ -472,3 +472,10 @@ header.glass-pane .btn.size-11 { width: 46px; height: 46px; min-width: 46px; min
 .pick:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
 .pick-plan { padding: 14px 18px; gap: 14px; border-radius: 18px; }
 .pick-plan:has(:checked) { box-shadow: 0 0 0 2px var(--accent), var(--shadow-glow); }
+
+/* Home's own cards in the grid (HomeOcean.tsx): as tall as what they hold, and with fewer columns when made smaller */
+.bento-cell:has(> .bento-body > :is(.oc-card, .oc-stats, .oc-quick)) { grid-row: span 1; }
+.bento-cell:is([data-size="S"], [data-size="M"], [data-size="L"]) .oc-today { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
+.bento-cell:is([data-size="M"], [data-size="L"]) :is(.oc-stats, .oc-quick) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bento-cell[data-size="S"] :is(.oc-stats, .oc-quick) { grid-template-columns: minmax(0, 1fr); }
+.bento-bar { align-items: flex-start; margin-bottom: 19px; }

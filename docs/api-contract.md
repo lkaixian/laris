@@ -509,9 +509,9 @@ No API change.
 - `POST /api/push/unsubscribe` `{endpoint}`; `POST /api/push/test` -> `{devices, sent, removed}` (a device the push service no longer knows is deleted).
 - Alerts are sent for a new enquiry, an accepted quote and a payment; the text has no price or phone number. Rules: `src/push.py`, decision D-25.
 
-## Home screen cards per role
+## Home screen cards
 
-`GET /api/home-layout` (anyone signed in; their own role's `layout` or null). `PUT /api/roles/{id}/home-layout {layout: [{id, size: S|M|L|XL, hidden}] | null}` (owner). Card ids are a fixed list; unknown ids, extra fields, repeats and an all-hidden layout are refused (422). It arranges cards only and grants no access.
+`GET /api/home-layout` (anyone signed in): `mine`, their own arrangement, or null; `layout`, their role's, or null. `PUT /api/me/home-layout {layout}` sets their own (null: back to the role's). `PUT /api/roles/{id}/home-layout {layout: [{id, size: S|M|L|XL, hidden}] | null}` (owner; clears the own arrangement of everybody in that role). Card ids are a fixed list; unknown ids, extra fields, repeats and an all-hidden layout are refused (422). It arranges cards only and grants no access.
 ## Storefront page builder
 
 `PUT /api/settings/shop-page {slug|null, show_logo, colors|null: {background, text, accent}, blocks: [{type: heading|text, text} | {type: banner} | {type: products, title, category|null}], banner?}` (owner; `banner` a PNG/JPEG/WebP data URL up to 500 KB, left out = keep, null = remove). Unknown fields or block types, colours not `#rrggbb`, text or button colour under 4.5:1 on the background, or a banner block without a picture are refused. `GET /api/shop` adds `slug`, `banner`, `page`, `categories`. `GET /api/public/shop/{token or slug}` adds `colors`, `blocks`, `logo_url`, `banner`; the slug works only while the storefront is on. Same rate limits as before; no price or cost.

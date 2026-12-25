@@ -62,7 +62,7 @@ Everything is reached from the left sidebar or the search bar at the top; the us
 | Waiting for details | Customers LARIS asked for a size or another detail (for example colour or delivery date) who have not answered in the last three days. LARIS sends nothing more by itself; you may want to message them yourself |
 | Recently active | The contacts you dealt with most recently |
 
-Lower on the page, **More tiles and layout** opens the detailed tiles and the layout editor from earlier versions.
+**Edit layout**, at the top right, lets you move, resize and hide any card, or bring in more of them (work, suppliers, latest documents, overdue jobs and others). It is saved to your account, so you see the same Home on every computer. The owner can also set the starting layout for a role; when they do, everybody in that role sees it first and can change theirs again.
 
 ### 1.6 Help, tour, language and theme
 

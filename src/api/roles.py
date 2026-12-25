@@ -120,8 +120,8 @@ def delete_role(rid: UUID, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, {"ok": True})
 
 
-# ---------- home screen cards per role (data only: card ids from this list, a size and a hidden flag). Cosmetic: it grants no access ----------
-TILES = ("needsyou", "needs", "quotes", "margin", "due", "speed", "work", "suppliers", "insight", "replies", "latest", "jobs", "track", "contacts", "audit")  # web/src/Home.tsx, Areas.tsx
+# ---------- home screen cards per role and per person (data only: card ids from this list, a size and a hidden flag). Cosmetic: it grants no access ----------
+TILES = ("today", "recent", "people", "numbers", "shortcuts", "stages", "waiting", "quotes", "margin", "due", "speed", "work", "suppliers", "insight", "replies", "latest", "jobs", "track", "contacts", "audit")  # web/src/HomeOcean.tsx, Home.tsx, Areas.tsx
 
 
 class HomeCard(BaseModel, extra="forbid"):
@@ -131,30 +131,42 @@ class HomeCard(BaseModel, extra="forbid"):
 
 
 class HomeLayout(BaseModel, extra="forbid"):
-    layout: list[HomeCard] | None = Field(max_length=len(TILES))  # null = back to the built-in layout
+    layout: list[HomeCard] | None = Field(max_length=len(TILES))  # null = back to the built-in layout (a person: to their role's)
+
+    def cards(self) -> list | None:
+        if self.layout is None:
+            return None
+        cards = [c.model_dump() for c in self.layout]
+        if len({c["id"] for c in cards}) != len(cards):
+            raise ApiError(422, "repeated_card", "each card can be listed once")
+        if all(c["hidden"] for c in cards):
+            raise ApiError(422, "no_cards", "show at least one card")
+        return cards
 
 
 @r.get("/home-layout")
 def home_layout(ctx: Ctx = Depends(read_ctx)):
-    """The signed-in person's role only."""
-    row = ctx.conn.execute("select r.home_layout from users u join roles r on r.id = u.role_id where u.id=%s and u.tenant_id=%s",
+    """`mine`: the signed-in person's own arrangement; `layout`: their role's, used while they have none."""
+    row = ctx.conn.execute("select r.home_layout, u.home_layout as mine from users u left join roles r on r.id = u.role_id where u.id=%s and u.tenant_id=%s",
                            (ctx.user_id, ctx.tenant_id)).fetchone()
-    return reply(ctx, {"layout": row["home_layout"] if row else None})
+    return reply(ctx, {"layout": row["home_layout"] if row else None, "mine": row["mine"] if row else None})
+
+
+@r.put("/me/home-layout")
+def set_my_home(body: HomeLayout, ctx: Ctx = Depends(write_ctx)):
+    cards = body.cards()
+    ctx.conn.execute("update users set home_layout=%s where id=%s and tenant_id=%s", (Jsonb(cards) if cards else None, ctx.user_id, ctx.tenant_id))
+    return reply(ctx, {"mine": cards})
 
 
 @r.put("/roles/{rid}/home-layout")
 def set_home_layout(rid: UUID, body: HomeLayout, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    cards = None
-    if body.layout is not None:
-        cards = [c.model_dump() for c in body.layout]
-        if len({c["id"] for c in cards}) != len(cards):
-            raise ApiError(422, "repeated_card", "each card can be listed once")
-        if all(c["hidden"] for c in cards):
-            raise ApiError(422, "no_cards", "show at least one card")
+    cards = body.cards()
     row = ctx.conn.execute("update roles set home_layout=%s where id=%s and tenant_id=%s returning name",
                            (Jsonb(cards) if cards else None, rid, ctx.tenant_id)).fetchone()
     if not row:
         raise ApiError(404, "not_found", "role not found")
+    ctx.conn.execute("update users set home_layout=null where role_id=%s and tenant_id=%s", (rid, ctx.tenant_id))  # everybody sees the owner's choice, and may change theirs again
     audit(ctx, "roles", rid, f"home screen layout {'set' if cards else 'removed'}: {row['name']}")
     return reply(ctx, {"layout": cards})

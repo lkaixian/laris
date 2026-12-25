@@ -13,15 +13,32 @@ def test_home_layout_is_per_role_per_business_and_validated(env):
     assert e.c.put(url, json={"layout": cards}, headers=who).status_code == 403
     assert e.c.put(url, json={"layout": cards}, headers=other_tenant(e)).status_code == 404
     assert e.c.put(url, json={"layout": cards}, headers=e.O).status_code == 200
-    assert e.c.get("/api/home-layout", headers=who).json() == {"layout": cards}
-    assert e.c.get("/api/home-layout", headers=e.O).json() == {"layout": None}  # another role is untouched
+    assert e.c.get("/api/home-layout", headers=who).json()["layout"] == cards
+    assert e.c.get("/api/home-layout", headers=e.O).json()["layout"] is None  # another role is untouched
     bad = ([{**cards[0], "id": "<script>"}], [{**cards[0], "size": "huge"}], [{**cards[0], "html": "<b>"}],
            [cards[0], cards[0]], [cards[1]], [])
     for layout in bad:
         assert e.c.put(url, json={"layout": layout}, headers=e.O).status_code == 422, layout
-    assert e.c.get("/api/home-layout", headers=who).json() == {"layout": cards}  # refused means unchanged
+    assert e.c.get("/api/home-layout", headers=who).json()["layout"] == cards  # refused means unchanged
     assert e.c.put(url, json={"layout": None}, headers=e.O).status_code == 200
-    assert e.c.get("/api/home-layout", headers=who).json() == {"layout": None}
+    assert e.c.get("/api/home-layout", headers=who).json()["layout"] is None
+
+
+def test_everybody_may_arrange_their_own_home(env):
+    e = env
+    sales = role(e, "Sales", ["manage_contacts"])
+    who, mate = member(e, sales), member(e, sales)
+    get = lambda h: e.c.get("/api/home-layout", headers=h).json()
+    mine = [{"id": "numbers", "size": "M", "hidden": False}, {"id": "people", "size": "S", "hidden": True}]
+    assert e.c.put("/api/me/home-layout", json={"layout": mine}, headers=who).status_code == 200
+    assert get(who) == {"layout": None, "mine": mine} and get(mate)["mine"] is None and get(e.O)["mine"] is None
+    for bad in ([{**mine[0], "id": "x"}], [mine[0], mine[0]], [mine[1]], []):
+        assert e.c.put("/api/me/home-layout", json={"layout": bad}, headers=who).status_code == 422
+    assert get(who)["mine"] == mine  # refused means unchanged
+    assert e.c.put(f"/api/roles/{sales['id']}/home-layout", json={"layout": mine[:1]}, headers=e.O).status_code == 200
+    assert get(who) == {"layout": mine[:1], "mine": None}  # the owner's new layout for the role is what everybody sees next
+    e.c.put("/api/me/home-layout", json={"layout": mine}, headers=who)
+    assert e.c.put("/api/me/home-layout", json={"layout": None}, headers=who).status_code == 200 and get(who)["mine"] is None
 
 
 def test_storefront_page_is_data_checked_and_has_its_own_address(env):

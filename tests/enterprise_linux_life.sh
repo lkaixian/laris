@@ -57,6 +57,7 @@ part "after a power cut"
 sudo systemctl restart docker
 for _ in $(seq 60); do if curl -fsS -o /dev/null "$URL/ready" 2>/dev/null; then break; fi; sleep 2; done
 must "LARIS came back by itself" curl -fsS -o /dev/null "$URL/ready"
+sleep 8; laris status > "$T/status" 2>&1; must "no false alarm about the backup" sh -c "! grep 'backup run failed' '$T/status'"
 
 part "update"
 cp "$NEW" "$T/bad.run"; cp "$NEW.sig" "$T/bad.run.sig"; echo x >> "$T/bad.run"
@@ -77,7 +78,7 @@ laris config set LARIS_CLOUD_URL "http://$GATE:8099"
 laris update --auto on; must "the nightly timer is on" systemctl is-enabled --quiet laris-update.timer; laris update --auto off
 sudo systemctl start laris-update.service || { sudo journalctl -u laris-update --no-pager | tail -20; exit 1; }
 must "the nightly look installed nothing" is "$OLD"
-laris status | tee "$T/status"; must "but the owner hears about it" grep -q "Version $NEWER is out" "$T/status"
+laris status 2>&1 | tee "$T/status"; must "but the owner hears about it" grep -q "Version $NEWER is out" "$T/status"
 laris update
 must "now $NEWER, over the internet" is "$NEWER"
 kill "$WEB"; laris config unset LARIS_CLOUD_URL

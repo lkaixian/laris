@@ -80,7 +80,7 @@ need_docker() {  # Docker is there, runs and is new enough; else say what is wro
     off)
       { has_systemd && [ "$(id -u)" = 0 ]; } || die "Docker is installed but does not run. Start it and try again: sudo systemctl enable --now docker"
       confirm "Docker is installed but does not run. Start it now, and every time this computer starts?" || die "LARIS needs Docker, so nothing was changed."
-      systemctl enable --now docker || die "Docker does not start. See why: journalctl -u docker"
+      start_docker || die "Docker does not start, so nothing was changed. The lines above say why."
       s="$(docker_state)"; [ "$s" = off ] && die "Docker does not start. See why: journalctl -u docker" ;;
   esac
   case "$s" in
@@ -108,8 +108,20 @@ install_docker() {  # Docker's own packages from Docker's own address, after a y
     confirm "Install Docker?" || die "LARIS needs Docker, so nothing was changed. To do it yourself: $DOCKER_HELP"
   fi
   apt_docker "$id" "$code" || die "Docker could not be installed: see the message above. Follow $DOCKER_HELP and then run this again."
-  if has_systemd; then systemctl enable --now docker; fi
+  if has_systemd; then start_docker || die "Docker is installed, but it does not start. LARIS was not installed. The lines above say why."; fi
   ok "Docker is installed."
+}
+start_docker() {  # after one Docker replaced another, what is left of the old one can hold the new one back: then stop every part, forget the failures and start again
+  systemctl enable docker >/dev/null 2>&1 || true
+  systemctl start docker 2>/dev/null && return 0
+  systemctl stop docker docker.socket containerd 2>/dev/null || true
+  systemctl daemon-reload || true
+  systemctl reset-failed docker docker.socket containerd 2>/dev/null || true
+  systemctl start containerd 2>/dev/null || true
+  systemctl start docker 2>/dev/null && return 0
+  warn "Docker does not start. Its own last words:"
+  journalctl -u docker -n 12 --no-pager -o cat >&2 || true
+  return 1
 }
 apt_docker() {  # the steps of docs.docker.com/engine/install/ubuntu and /debian
   local new=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin) old=() p

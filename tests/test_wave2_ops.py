@@ -419,6 +419,13 @@ def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypa
     (box / "latest.json").write_text(json.dumps({"version": "2026.0.4.ALPHA", "files": [one(n) for n in [*names, "../secret.exe", "gone.exe"]]}))
     html = get()
     assert html.index(names[1]) < html.index(names[0]) and "ab" * 32 in html and "secret" not in html and "gone.exe" not in html
+    assert "two things from us" in html and "sudo bash" not in html
+    run = "LARIS-Enterprise-2026.0.4.ALPHA-linux.run"
+    (box / run).write_bytes(b"#!" * 4)
+    (box / "latest.json").write_text(json.dumps({"version": "2026.0.4.ALPHA", "files": [one(n) for n in [run, *names]]}))
+    html = get()
+    assert html.index(names[0]) < html.index(run) and f"sudo bash {run}" in html and "two things from us" not in html
+    (box / "latest.json").write_text(json.dumps({"version": "2026.0.4.ALPHA", "files": [one(n) for n in names]}))
     assert env.c.get(f"/download/enterprise/{names[1]}").content == b"MZ" * 4
     assert all(env.c.get(f"/download/enterprise/{n}").status_code == 404 for n in ("other.exe", "gone.exe"))
     (box / f"{names[1]}.sig").write_text(json.dumps({"version": "2026.0.4.ALPHA", "sha256": "ab" * 32, "sig": "c2ln"}))

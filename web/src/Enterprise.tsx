@@ -108,9 +108,9 @@ const EDITIONS: { name: string; guide: string; when: Text; need: Text; boot: Tex
     boot: { en: 'Starts with Docker Desktop, after someone signs in.', ms: 'Bermula bersama Docker Desktop, selepas seseorang log masuk.', zh: '有人登录后，随 Docker Desktop 启动。', ta: 'யாராவது உள்நுழைந்த பின் Docker Desktop உடன் தொடங்கும்.' }, care: WINDOW },
   { name: 'Linux + Docker', guide: 'enterprise-linux',
     when: { en: 'You have a server that runs day and night.', ms: 'Anda mempunyai pelayan yang berjalan siang dan malam.', zh: '您有一台昼夜运行的服务器。', ta: 'இரவும் பகலும் இயங்கும் சேவையகம் உங்களிடம் உள்ளது.' },
-    need: { en: 'Docker Engine with Compose, 2 GB of memory, 5 GB of free disk.', ms: 'Docker Engine dengan Compose, 2 GB memori, 5 GB ruang cakera.', zh: 'Docker Engine 和 Compose，2 GB 内存，5 GB 可用磁盘。', ta: 'Compose உடன் Docker Engine, 2 GB நினைவகம், 5 GB காலி வட்டு.' },
+    need: { en: 'Ubuntu or Debian, 2 GB of memory, 5 GB of free disk. Setup installs Docker if you say yes.', ms: 'Ubuntu atau Debian, 2 GB memori, 5 GB ruang cakera. Persediaan memasang Docker jika anda bersetuju.', zh: 'Ubuntu 或 Debian，2 GB 内存，5 GB 可用磁盘。经您同意后会自动安装 Docker。', ta: 'Ubuntu அல்லது Debian, 2 GB நினைவகம், 5 GB காலி வட்டு. நீங்கள் ஒப்புக்கொண்டால் அமைப்பு Docker ஐ நிறுவும்.' },
     boot: { en: 'Starts with Docker. Nobody has to sign in.', ms: 'Bermula bersama Docker. Tiada sesiapa perlu log masuk.', zh: '随 Docker 启动，无需有人登录。', ta: 'Docker உடன் தொடங்கும். யாரும் உள்நுழைய வேண்டியதில்லை.' },
-    care: { en: 'Commands', ms: 'Arahan', zh: '命令', ta: 'கட்டளைகள்' } },
+    care: { en: 'A menu in the terminal, or commands', ms: 'Menu dalam terminal, atau arahan', zh: '终端菜单或命令', ta: 'முனையத்தில் ஒரு பட்டி, அல்லது கட்டளைகள்' } },
 ]
 const CARE: { pic: string; h: Text; p: Text }[] = [
   { pic: 'address', h: { en: 'Setting up', ms: 'Pemasangan', zh: '安装', ta: 'அமைத்தல்' },

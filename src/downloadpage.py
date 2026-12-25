@@ -274,21 +274,28 @@ def enterprise_page(desk: bool) -> str:
     m = enterprise()
     if m:
         def row(f):
-            docker = "Docker" in f["name"]
-            what, who = ("Windows with Docker", "For a computer that already runs Docker Desktop. Larger companies need a paid Docker plan.") if docker else (
+            docker, linux = "Docker" in f["name"], f["name"].endswith(".run")
+            what, who = ("Linux", "For a server that is always on: Ubuntu 22.04 or newer, Debian 12 or newer. No window, a menu in the terminal.") if linux else (
+                "Windows with Docker", "For a computer that already runs Docker Desktop. Larger companies need a paid Docker plan.") if docker else (
                 "Windows", "Nothing else to install, no administrator password. Pick this one if you are not sure.")
-            return (f'<div class="build"><div><b>{what}</b>, {_size(f["size"])}<br>{who}<br><span class="meta sum">SHA-256 {escape(f["sha256"])}</span></div>'
+            return (f'<div class="build"><div><b>{what}</b>, {_size(f["size"])}<br>{who}<br><span class="meta sum">SHA-256 {escape(f["sha256"])}</span>{command(f["name"]) if linux else ""}</div>'
                     f'<a class="chip" href="/download/enterprise/{escape(f["name"])}?v={escape(f["sha256"][:12])}" aria-label="Download LARIS Enterprise: {what}">Download</a></div>')
-        get = f'<p class="meta">Version {escape(m["version"])}, an early test version.</p>{"".join(map(row, sorted(m["files"], key=lambda f: "Docker" in f["name"])))}'
+        def command(name):
+            site = os.environ.get("APP_PUBLIC_URL", "https://larisniaga.com").rstrip("/")
+            return f'<br>On the server, type these two lines:<pre><code>curl -fLO {escape(site)}/download/enterprise/{escape(name)}\nsudo bash {escape(name)}</code></pre>'
+        get = f'<p class="meta">Version {escape(m["version"])}, an early test version.</p>{"".join(map(row, sorted(m["files"], key=lambda f: ("Docker" in f["name"]) + 2 * f["name"].endswith(".run"))))}'
     elif desk:
         get = '<p class="note"><b>There is no file here at the moment.</b> <a href="/#/enterprise">Ask us for it</a>.</p>'
     else:
         get = '<p><a class="get" href="https://larisniaga.com/download/enterprise">Get it from larisniaga.com</a></p>'
+    linux = bool(m) and any(f["name"].endswith(".run") for f in m["files"])  # from that version on, our public key is inside the setup files (scripts/release.py)
+    needs = ('<b>You need a licence key from us.</b> You can set LARIS up first and paste the key later.' if linux else
+             '<b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it.')
     body = f"""<img class="tile" src="/brand/laris-enterprise.png" alt="" width="72" height="72"><h1>LARIS Enterprise</h1>
 <p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
-<p class="note"><b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it. <a href="/#/enterprise">Ask for Enterprise</a>.</p>
+<p class="note">{needs} <a href="/#/enterprise">Ask for Enterprise</a>.</p>
 <section class="panel hero"><h2>Download the setup file</h2>{get}</section>
-<h2>Install it</h2><ol class="steps">
+<h2>Install it{" on Windows" if linux else ""}</h2><ol class="steps">
 <li>Use a 64-bit computer with Windows 10 (version 1809 or later) or 11, 4 GB of memory and 3 GB of free disk. It has to stay on and signed in: LARIS runs only then.</li>
 <li>Open the file. It is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>. Go on only if you got the file from this page.</li>
 <li>A window checks the computer, asks for the licence, your business and the web address, and sets LARIS up. It shows the owner's password once: write it down.</li>
@@ -297,9 +304,9 @@ def enterprise_page(desk: bool) -> str:
 <h2>Good to know</h2><ul class="steps">
 <li>It is an early version. Try it next to the way you work now before you move over.</li>
 <li>To check a file in PowerShell: <code>Get-FileHash</code> and the name of the file. The result must be the SHA-256 shown above.</li>
-<li>For Linux there is an edition with commands. <a href="/#/enterprise">Ask us for the file</a>.</li></ul>
+{"<li>On Linux the setup file checks itself for damage, checks Docker and offers to install it, and updates a LARIS that is already there.</li>" if linux else '<li>For Linux there is an edition with commands. <a href="/#/enterprise">Ask us for the file</a>.</li>'}</ul>
 <p>Guides with pictures: <a href="/#/support/enterprise-choose">Which edition to pick</a>, <a href="/#/support/enterprise-windows">Windows</a>, <a href="/#/support/enterprise-docker">Windows with Docker</a>, <a href="/#/support/enterprise-linux">Linux</a>. Something wrong? <a href="{"" if desk or m else "https://larisniaga.com"}/#/report">Tell us</a>.</p>"""
-    return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}", path="/download")
+    return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}.build>div{min-width:0}.build pre code{background:none;padding:0}.build pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0;padding:.75rem;border:1px solid rgba(128,128,128,.4);border-radius:8px;font-size:.85rem}", path="/download")
 
 
 def notice(title: str, html: str) -> str:

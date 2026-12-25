@@ -562,6 +562,7 @@ def cmd_install(a) -> None:
     if not given:
         say(f"Sign in:   user name {a.owner_user}   password {pw}   (shown once: change it under Account, and keep it safe)")
     say(f"Next: sign in, open Licence, and activate your licence key (it is bound to {a.owner_email}).")
+    offer_path(a)
 
 
 def assert_domain(d: str) -> None:
@@ -584,7 +585,7 @@ def cmd_status(a) -> None:
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
     n = noted()
-    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1"}
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path()}
     if a.json:
         say(json.dumps(s))
         return
@@ -1058,6 +1059,59 @@ def cmd_rollback(a) -> None:
     say(f"LARIS is running version {current()}." + ("" if a.with_data else " The data was kept as it is now."))
 
 
+# ---------------------------------------------------------------- the word `laris` in every command window
+BIN, USER_ENV = HOME / "bin", "Environment"  # its own folder: HOME on the PATH would also make `open` a command
+PATH_TEXT = """With it you can type  laris status  (or any other command) in every new command window. Without it you would have to give the whole folder each time. It changes nothing else, only this Windows account sees it, and  laris path off  takes it away."""
+
+
+def _paths() -> tuple[str, int]:
+    """This account's own PATH as it is written (with its %NAMES%), and its kind."""
+    if os.name != "nt":
+        return "", 2
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, USER_ENV) as k:
+            return winreg.QueryValueEx(k, "Path")
+    except FileNotFoundError:
+        return "", winreg.REG_EXPAND_SZ
+
+
+def on_path() -> bool:
+    return str(BIN).lower() in [x.strip().rstrip("\\").lower() for x in _paths()[0].split(";")]
+
+
+def put_on_path(on: bool) -> None:
+    if on:
+        BIN.mkdir(exist_ok=True)
+        (BIN / "laris.cmd").write_text('@"%~dp0..\\laris.cmd" %*\n', encoding="ascii")
+    old, kind = _paths()
+    if on != on_path():
+        import winreg
+        rest = [x for x in old.split(";") if x and x.strip().rstrip("\\").lower() != str(BIN).lower()]
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, USER_ENV) as k:
+            winreg.SetValueEx(k, "Path", 0, kind, ";".join(rest + [str(BIN)] * on))
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, "Environment", 2, 2000, None)  # new windows see it without signing in again
+    if not on:
+        shutil.rmtree(BIN, ignore_errors=True)
+
+
+def cmd_path(a) -> None:
+    if a.how:
+        put_on_path(a.how == "on")
+        say("Done. Open a new command window and type: laris status" if a.how == "on" else "The laris command is taken off your PATH. LARIS itself runs on.")
+        return
+    say(f"The laris command is {'on' if on_path() else 'not on'} your PATH.\n{PATH_TEXT}")
+
+
+def offer_path(a) -> None:
+    if not a.add_path and keyboard() and not on_path():
+        say(f"\nAdd the laris command to your PATH?\n{PATH_TEXT}")
+        a.add_path = input("Add it? (Y/n): ").strip().lower() in ("", "y", "yes")
+    if a.add_path:
+        put_on_path(True)
+        say("The laris command is ready: open a new command window and type  laris help")
+
+
 # ---------------------------------------------------------------- repair
 def damaged(code: Path) -> list[str] | None:
     """Program files that are missing or not as we made them (files.sha256, written by build.ps1). None: this version came without that list."""
@@ -1171,6 +1225,7 @@ def cmd_uninstall(a) -> None:
     say(f"Last backup (database, settings and backup key): {final}  (it holds secrets: keep it private)")
     step("Removing LARIS")
     autostart(False)
+    put_on_path(False)
     stop()
     shutil.rmtree(DATA, ignore_errors=False) if DATA.exists() else None
     for f in ENV, DONE, PREVIOUS:
@@ -1225,41 +1280,56 @@ def parser() -> argparse.ArgumentParser:
             c.add_argument(*names.split(), **(kw or ({"action": "store_true"} if names.startswith("-") else {})))
     opt, maybe = {"default": ""}, {"nargs": "?", "default": ""}
     add("install", cmd_install, "set LARIS up on this computer", ("--public-key", opt), ("--public-key-file", opt), ("--domain", opt), "--offline", ("--cloud-url", {"default": "https://laris.larmkx.com"}),
-        ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force")
-    add("check", cmd_check, "is this computer good for LARIS", "--json")
-    add("status", cmd_status, "is LARIS running", "--json")
-    add("doctor", cmd_doctor, "what is wrong and how to fix it", "--bundle")
-    add("logs", cmd_logs, "recent log lines: all, " + ", ".join(PARTS), ("part", {"nargs": "?", "default": "app"}), "-f --follow",
+        ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force", ("--add-path", {"action": "store_true", "help": "also make laris a command in every command window"}))
+    add("check", cmd_check, "look whether this computer is good enough for LARIS; changes nothing", "--json")
+    add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")
+    add("doctor", cmd_doctor, "check everything, name what is wrong and how to fix it; --bundle makes two files for support", "--bundle")
+    add("logs", cmd_logs, "show the last log lines of one part: app (LARIS), db, backup, https, update, or all; -f goes on live", ("part", {"nargs": "?", "default": "app"}), "-f --follow",
         ("--level", {"default": "", "metavar": "LEVELS", "help": "only these, for example warning,error. Without it: everything"}))
-    add("start", cmd_start, "start LARIS, now and at every sign-in")
-    add("stop", cmd_stop, "stop LARIS until it is started again")
-    add("restart", cmd_restart, "stop and start")
-    add("config", cmd_config, "list | get NAME | set NAME value | unset NAME", ("what", {"nargs": "?", "default": "list"}), ("name", maybe), ("value", maybe))
-    add("domain", cmd_domain, "your web address with HTTPS, or none", "name")
-    add("ai", cmd_ai, "cloud | own KEY", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
-    add("offsite", cmd_offsite, "encrypted copies to storage you own (OFFSITE_... in the environment)")
-    add("reset-owner", cmd_reset_owner, "a new password for someone", ("user", maybe), ("signin", maybe), "--list")
-    add("backup", cmd_backup, "back up now")
-    add("restore", cmd_restore, "put a backup back", ("file", maybe), "--list", ("--confirm", opt))
-    add("drill", cmd_drill, "test that the off-site copy restores")
-    add("update", cmd_update, "install the newest version from our site, or a signed LARIS-Enterprise-<version>.exe you have", ("file", maybe), ("--sig", opt),
+    add("start", cmd_start, "start LARIS now, and by itself every time you sign in to Windows")
+    add("stop", cmd_stop, "stop LARIS, and keep it off until you start it again; your data stays")
+    add("restart", cmd_restart, "stop and start again: people cannot use LARIS for about a minute")
+    add("config", cmd_config, "show or change a setting: list, get NAME, set NAME value, unset NAME; LARIS restarts after a change", ("what", {"nargs": "?", "default": "list"}), ("name", maybe), ("value", maybe))
+    add("domain", cmd_domain, "set the web address people use, with HTTPS; none serves this computer only", "name")
+    add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
+    add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys")
+    add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
+    add("backup", cmd_backup, "save a copy of the database now, on top of the daily one")
+    add("restore", cmd_restore, "replace all data with a backup (the data of now is saved first); --list shows them", ("file", maybe), "--list", ("--confirm", opt))
+    add("drill", cmd_drill, "prove that the newest encrypted copy can be put back, without touching your data")
+    add("update", cmd_update, "install the newest version from our site, or from a file; backs up first, undoes itself if it does not start", ("file", maybe), ("--sig", opt),
         ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), "--json", ("--auto", {"default": "", "metavar": "on|off", "help": "install new versions by itself at night"}))
-    add("switch", cmd_switch, "change to the version this program belongs to")
-    add("rollback", cmd_rollback, "roll back to the previous version", ("--with-data", {"action": "store_true", "help": "also put the data back as it was before the update"}))
-    add("repair", cmd_repair, "check every program file, replace damaged ones, put folders, shortcuts and the database right", ("file", maybe), ("--sig", opt),
+    add("switch", cmd_switch, "(used by the window) change to the version this program belongs to")
+    add("rollback", cmd_rollback, "roll back to the version from before the last update", ("--with-data", {"action": "store_true", "help": "also put the data back as it was before the update"}))
+    add("repair", cmd_repair, "replace damaged program files and put folders, shortcuts and the database right; your data stays", ("file", maybe), ("--sig", opt),
         ("--check", {"action": "store_true", "help": "only say what is damaged"}))
-    add("uninstall", cmd_uninstall, "remove LARIS", "--keep-data", ("--confirm", opt))
+    add("uninstall", cmd_uninstall, "remove LARIS and its database, after a last backup; --keep-data only stops it", "--keep-data", ("--confirm", opt))
+    add("path", cmd_path, "make laris a command in every command window: on or off", ("how", {"nargs": "?", "choices": ["on", "off"]}))
     add("serve", lambda a: serve(), "(used by start) keep LARIS running")
     add("app", lambda a: run_app(), "(used by serve) LARIS itself")
-    add("version", lambda a: say(current()), "which version runs")
+    add("version", lambda a: say(current()), "say which version runs")
     p.commands = sub.choices
     return p
+
+
+GROUPS = {"Set up": "check install path", "Look": "status doctor logs version", "Run": "start stop restart", "Change": "config domain ai reset-owner", "Data": "backup restore offsite drill",
+          "Versions": "update rollback", "Mend or remove": "repair uninstall"}
+
+
+def overview(commands) -> str:
+    out = [f"LARIS Enterprise {current()} for Windows. Type  {TOOL} <command>  (or  laris <command>  once it is on your PATH)."]
+    for g, names in GROUPS.items():
+        out += ["", g] + [f"  {n:<12} {commands[n].description}" for n in names.split()]
+    return "\n".join(out + ["", f"{TOOL} help <command> lists its options. The LARIS Enterprise window has all of them too, under Console."])
 
 
 def main(argv=None) -> int:
     argv, p = list(sys.argv[1:] if argv is None else argv), parser()
     if not argv or argv[0] in ("help", "/?"):
-        (p.commands.get(argv[1]) if argv[1:] and argv[1] in p.commands else p).print_help()
+        if argv[1:] and argv[1] in p.commands:
+            p.commands[argv[1]].print_help()
+        else:
+            say(overview(p.commands))
         return 0
     if argv[0] not in p.commands and not argv[0].startswith("-"):
         near = difflib.get_close_matches(argv[0], p.commands, 1)

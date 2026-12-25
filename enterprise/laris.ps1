@@ -11,7 +11,7 @@ param(
     [string]$CloudUrl = 'https://laris.larmkx.com', [switch]$Offline,
     [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
-    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge
+    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -253,6 +253,11 @@ function Invoke-Install {
     Say "  2. $Tool ai cloud     (AI features through the LARIS cloud, after the key is activated)  or  $Tool ai own <key>"
     Say "  3. $Tool offsite      (encrypted backups to a bucket you own: strongly recommended)"
     Say "  4. $Tool doctor       (checks everything and says how to fix what is wrong)"
+    if (-not $AddPath -and -not $Yes -and $OnWindows -and -not [Console]::IsInputRedirected -and -not (Test-OnPath)) {
+        Say ''; Say 'Add the laris command to your PATH?'; Say $PathText
+        $script:AddPath = (Read-Host 'Add it? (Y/n)') -match '^([Yy].*)?$'
+    }
+    if ($AddPath) { Set-OnPath $true; Ok 'The laris command is ready: open a new command window and type  laris help' }
     if ($Domain) { Say "  HTTPS needs $Domain to point at this computer and ports 80 and 443 to reach it (router and Windows Firewall)." }
 }
 
@@ -265,7 +270,7 @@ function Invoke-Status {
         $daemon = [bool](DockerText info --format '{{.OSType}}')
         [pscustomobject]@{
             version = Get-LarisVersion; installed = $in; finished = (Test-Path $DoneFile); docker = $daemon; url = $(if ($in) { Get-PublicUrl } else { '' })
-            services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready"))
+            services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready")); path = (Test-OnPath)
             running = ($in -and $daemon -and @(Get-Running).Count -gt 0); update = ''; previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
         } | ConvertTo-Json -Compress
         return
@@ -557,6 +562,27 @@ function Invoke-Security {
     Ok "Updated. LARIS is the same version ($(Get-LarisVersion)); the system layers underneath are current."
     Say 'Windows Update and Docker Desktop updates are yours to apply as usual.'
 }
+$Bin = Join-Path $Root 'bin'  # its own folder on the PATH, with nothing else in it
+$EnvKey = 'Environment'
+$PathText = 'With it you can type laris status (or any other command) in every new command window. Without it you would have to give the whole folder each time. It changes nothing else, only this Windows account sees it, and laris path off takes it away.'
+function Get-UserPath { $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($EnvKey); try { [string]$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames') } finally { $k.Close() } }
+function Test-OnPath { $OnWindows -and @((Get-UserPath) -split ';' | ForEach-Object { $_.Trim().TrimEnd('\') }) -contains $Bin }
+function Set-OnPath([bool]$on) {
+    if ($on) { New-Item -ItemType Directory -Force $Bin | Out-Null; [IO.File]::WriteAllText("$Bin\laris.cmd", "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0..\enterprise\laris.ps1`" %*`r`n") }
+    if ($on -ne (Test-OnPath)) {
+        $new = @((Get-UserPath) -split ';' | Where-Object { $_ -and $_.Trim().TrimEnd('\') -ne $Bin }) + @(if ($on) { $Bin })
+        $k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($EnvKey)
+        try { $kind = if ($k.GetValueNames() -contains 'Path') { $k.GetValueKind('Path') } else { 'ExpandString' }; $k.SetValue('Path', ($new -join ';'), $kind) } finally { $k.Close() }
+        [Environment]::SetEnvironmentVariable('LARIS_NOTHING', $null, 'User')  # tells Windows that the environment changed: new windows see it without signing in again
+    }
+    if (-not $on -and (Test-Path $Bin)) { Remove-Item $Bin -Recurse -Force }
+}
+function Invoke-Path {
+    if ($A1 -eq 'on') { Set-OnPath $true; Ok 'Done. Open a new command window and type: laris status' }
+    elseif ($A1 -eq 'off') { Set-OnPath $false; Ok 'The laris command is taken off your PATH. LARIS itself runs on.' }
+    elseif ($A1) { Die 'usage: path on | path off' }
+    else { Say "The laris command is $(if (Test-OnPath) { 'on' } else { 'not on' }) your PATH."; Say $PathText }
+}
 function Invoke-Repair {  # everything that can be made again is made again; the data is in its own volume and folders
     Assert-Installed
     Step '1/3 Building LARIS again from scratch'
@@ -606,6 +632,7 @@ function Invoke-Uninstall {
     }
     Step 'Removing LARIS'
     $gone = if ($KeepData) { DcOk --profile tls down --remove-orphans } else { DcOk --profile tls down --remove-orphans -v }
+    if (-not $KeepData -and $OnWindows) { Set-OnPath $false }
     if (-not $gone) { Die 'Docker could not remove everything: the lines above say why.' }
     [void](DockerQuiet image rm laris-app:current laris-app:previous laris-backup:local)
     if ($KeepData) { Ok "LARIS is removed and your data is kept. To use it again: $Tool start"; return }
@@ -618,14 +645,34 @@ function Invoke-Uninstall {
 function Show-Help {
     Say "LARIS Enterprise $(Get-LarisVersion) for Windows   powershell -ExecutionPolicy Bypass -File enterprise\laris.ps1 <command>"
     Say ''
-    Say ' Install    install [-Domain D | -NoTls] [-PublicKey K | -PublicKeyFile F] [-Offline | -CloudUrl U] [-Business N -OwnerName N -OwnerUser U -OwnerEmail E] [-Yes]'
-    Say ' Check      check | status | doctor [-Bundle] | logs [service|all] [-NoFollow]'
-    Say ' Run        start | stop | restart'
-    Say ' Change     config list|get|set|unset | domain <name|none> | ai cloud|own <key> | offsite | reset-owner [-List]'
-    Say ' Update     update <laris-X.Y.Z.tar.gz> | security | rollback [-WithData]'
-    Say ' Data       backup | restore <dump.sql.gz> | restore -List'
-    Say ' Repair     repair'
-    Say ' Remove     uninstall [-KeepData] [-Purge]'
+    Say ' Set up'
+    Say '   check         look whether this computer is good enough for LARIS; changes nothing'
+    Say '   install       set LARIS up: [-Domain D] [-PublicKey K | -PublicKeyFile F] [-Offline] [-Business N -OwnerName N -OwnerUser U -OwnerEmail E] [-AddPath] [-Yes]'
+    Say '   path on|off   make laris a command in every command window'
+    Say ' Look'
+    Say '   status        say whether LARIS is running, which version and at which address'
+    Say '   doctor        check everything, name what is wrong and how to fix it; -Bundle makes two files for support'
+    Say '   logs [part]   follow the log of app, db, backup, caddy or all; -NoFollow shows the last lines only'
+    Say ' Run'
+    Say '   start         start LARIS'
+    Say '   stop          stop LARIS until you start it again; your data stays'
+    Say '   restart       stop and start again'
+    Say ' Change'
+    Say '   config        show or change a setting: list, get NAME, set NAME value, unset NAME'
+    Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
+    Say '   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)'
+    Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
+    Say ' Data'
+    Say '   backup        save a copy of the database now, on top of the daily one'
+    Say '   restore FILE  replace all data with a backup (the data of now is saved first); -List shows them'
+    Say '   offsite       send an encrypted copy of every backup to storage you own'
+    Say ' Versions'
+    Say '   update FILE   install a signed laris-<version>.tar.gz; backs up first, undoes itself if it does not start'
+    Say '   security      refresh the system parts under LARIS; do it about once a month'
+    Say '   rollback      roll back to the version from before the last update; -WithData puts the data back too'
+    Say ' Mend or remove'
+    Say '   repair        build LARIS again and make its containers new; your data stays'
+    Say '   uninstall     remove LARIS and its database, after a last backup; -KeepData keeps the data, -Purge deletes the folder too'
     Say ''
     Say ' The same things with a window: enterprise\LARIS-Enterprise.cmd'
 }
@@ -657,6 +704,7 @@ try {
         'security' { Invoke-Security }
         'rollback' { Invoke-Rollback }
         'repair' { Invoke-Repair }
+        'path' { Invoke-Path }
         'uninstall' { Invoke-Uninstall }
         'version' { Get-LarisVersion }
         'help' { Show-Help }

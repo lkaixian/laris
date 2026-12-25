@@ -40,7 +40,7 @@ The program is not code-signed yet, so Windows may say "Windows protected your P
 
 **Console** in the window shows what every button did, takes the commands below typed, and follows the server log live. **Open a command window** there opens a Windows one that is ready for them.
 
-**With commands**, for scripts: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help`. The names are those of the Linux tool below; `help <command>` says more about one, and `logs app --follow` shows the log live. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
+**With commands.** Setup asks whether to add the `laris` command to your PATH (also under Settings, or `laris.cmd path on`). Then `laris status`, `laris backup` and the rest work in every new command window, and `laris help` says what each one does. Without it: `"%LOCALAPPDATA%\LARIS Enterprise\laris.cmd" help`. The names are those of the Linux tool below; `help <command>` says more about one, and `logs app --follow` shows the log live. Your data is in the same folder: `pgdata` (the database), `backups`, `backup-config`, `logs` and `.env` (settings).
 
 ## Windows with Docker
 

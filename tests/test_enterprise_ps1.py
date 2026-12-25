@@ -127,3 +127,23 @@ def test_alpha_beta_rc_and_final_come_in_that_order(run):
     assert run(f"$l = {line}; 1..5 | ForEach-Object {{ (Get-Rank $l[$_]) -gt (Get-Rank $l[$_ - 1]) }}").stdout.split() == ["True"] * 5
     same = [(ENT / f).read_text(encoding="utf-8").replace("\r", "").partition("function Get-Rank")[2].partition("\n}\n")[0] for f in ("laris.ps1", "windows/open.ps1")]
     assert same[0] and same[0] == same[1]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_the_laris_command_is_put_on_the_path_and_taken_off(run):
+    import winreg
+    key, mine = r"Software\LARIS-test-path-ps", r"%USERPROFILE%\bin;C:\Tools"
+
+    def seen():
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, "Path")
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+            winreg.SetValueEx(k, "Path", 0, winreg.REG_EXPAND_SZ, mine)
+        assert "True" in run(f"$EnvKey = '{key}'; Set-OnPath $true; Set-OnPath $true; Test-OnPath").stdout
+        assert seen() == (rf"{mine};{run.root}\bin", winreg.REG_EXPAND_SZ)
+        assert subprocess.run([str(run.root / "bin" / "laris.cmd"), "version"], capture_output=True, text=True).stdout.strip() == "2.0.0"
+        run(f"$EnvKey = '{key}'; Set-OnPath $false")
+        assert seen()[0] == mine and not (run.root / "bin").exists()
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)

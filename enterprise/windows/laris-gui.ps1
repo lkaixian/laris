@@ -373,6 +373,7 @@ function Start-Install {
     if (-not $KeyShipped) { $a += '--public-key', ($Ui.InKey.Text -replace '\s', '') }
     if ($Ui.RbDomain.IsChecked) { $a += '--domain', $Ui.InDomain.Text.Trim() }
     if ($Ui.RbOffline.IsChecked) { $a += '--offline' }
+    if ($Ui.CkPath.IsChecked) { $a += '--add-path' }
     Show-Page 'Work'
     $Ui.WorkTitle.Text = 'Installing LARIS'; Show-If $Ui.WorkText $true; Show-If $Ui.WorkError $false
     Show-Log $true
@@ -423,7 +424,7 @@ function Show-Status($j) {
     elseif ($s.running) { $Ui.HomeTitle.Text = 'LARIS is not answering'; $Ui.HomeText.Text = 'It is on, but it does not answer yet. Wait a minute and press Refresh, or run the health check.' }
     else { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Your data is safe. Press Start to bring LARIS back.' }
     $Ui.SetDomain.Text = if ($s.url -like 'https://*') { $s.url.Substring(8) } else { '' }
-    $Ui.CkAuto.IsChecked = [bool]$s.auto
+    $Ui.CkAuto.IsChecked = [bool]$s.auto; $Ui.CkPathNow.IsChecked = [bool]$s.path
     Show-If $Ui.BtnNetInstall ([bool]$s.newest)
     if ($s.newest) { $Ui.NetText.Text = "Version $($s.newest) is out. You run $($s.version)."; $Ui.BtnNetInstall.Content = "_Download and install $($s.newest)" }
     else { $Ui.NetText.Text = "You run $($s.version).$(if ($s.looked) { " Last checked $(([datetime]$s.looked).ToString('d MMM yyyy, HH:mm')): no newer version." })" }
@@ -580,6 +581,7 @@ $Ui.BtnUnset.Add_Click({
     if ($n -in 'POSTGRES_PASSWORD', 'SECRET_KEY', 'LARIS_APP_PASSWORD', 'LICENSE_PUBLIC_KEY') { Say-Wrong "$n cannot be removed: LARIS does not start without it."; return }
     if (Ask-YesNo "Remove the setting $n?") { Start-Action "Removing $n" @('config', 'unset', $n) }
 })
+$Ui.CkPathNow.Add_Click({ Start-Action 'Saving your choice' @('path', $(if ($Ui.CkPathNow.IsChecked) { 'on' } else { 'off' })) })
 $Ui.BtnListSettings.Add_Click({ Start-Action 'All settings' @('config', 'list') @{} $true })
 $Ui.BtnRepair.Add_Click({ if (Ask-YesNo 'Repair LARIS now? People cannot use it for a few minutes.') { Start-Action 'Repairing LARIS' @('repair') @{} $true } })
 $Ui.BtnRepairFile.Add_Click({

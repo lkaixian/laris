@@ -170,6 +170,8 @@ try {
     Press $Ui.BtnRemove
     Check 'removing keeps the data by default' ((Last 'uninstall').args -contains $(if ($TestDocker) { '-KeepData' } else { '--keep-data' }) -and (Last 'uninstall').args -contains $(if ($TestDocker) { '-ConfirmWord' } else { '--confirm' }))
     # every box has a name a screen reader can say, and every button does something
+    $Ui.CkPathNow.IsChecked = $true; Press $Ui.CkPathNow
+    Check 'the laris command can be turned on' (((Last 'path').args -join ' ') -like 'path on*' -and (Last 'install').args -contains $(if ($TestDocker) { '-AddPath' } else { '--add-path' }))
     Press $Ui.BtnRepair
     Check 'repairing asks first, then runs' ($Said[-1] -like 'Repair LARIS now?*' -and (Last 'repair') -and (Shown $Ui.BtnRepairFile) -eq (-not $TestDocker))
     $noLabel = $Ui.Keys | Where-Object { ($Ui[$_] -is [Windows.Controls.TextBox] -or $Ui[$_] -is [Windows.Controls.PasswordBox]) -and -not [Windows.Automation.AutomationProperties]::GetName($Ui[$_]) }

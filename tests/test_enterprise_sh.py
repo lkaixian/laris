@@ -70,3 +70,14 @@ def test_the_changelog_has_a_part_for_this_version():
     version = (root / "VERSION").read_text(encoding="utf-8").split()[0]
     part = (root / "enterprise" / "CHANGELOG.md").read_text(encoding="utf-8").partition(f"\n## {version}\n")[2].partition("\n## ")[0]
     assert part.count("\n- ") and "\u2014" not in part
+
+
+def test_the_laris_command_and_never_over_another_program(box):
+    f = box / ".local" / "bin" / "laris"
+    me = f'HOME="{box.as_posix()}"; path_file() {{ echo "{f.as_posix()}"; }}; '
+    sh(box, me + "cmd_path on")
+    assert "enterprise/laris.sh" in f.read_text() and f.read_text().startswith("#!/bin/sh\n")
+    sh(box, me + "cmd_path off")
+    assert not f.exists()
+    f.write_text("mine")
+    assert sh(box, me + "cmd_path on", check=False).returncode == 1 and f.read_text() == "mine"

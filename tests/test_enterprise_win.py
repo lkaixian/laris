@@ -43,7 +43,7 @@ def test_settings_are_private_and_survive_a_change(home):
 def test_help_typos_and_what_is_only_for_laris_itself(capsys):
     assert win.main(["help"]) == win.main([]) == 0
     text = capsys.readouterr().out
-    assert "is LARIS running" in text and "version" in text and "used by" not in text
+    assert "whether LARIS is running" in text and "version" in text and "used by" not in text
     assert win.main(["help", "logs"]) == 0 and "--follow" in capsys.readouterr().out
     assert win.main(["sttaus"]) == 2
     assert 'Did you mean "status"?' in capsys.readouterr().out
@@ -195,6 +195,37 @@ def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monk
     (win.RUN / "update.json").unlink()
     win.look_for_update()
     assert not win.noted()  # offline: nobody is contacted
+
+
+@windows
+def test_the_laris_command_is_put_on_the_path_and_taken_off(home, monkeypatch, capsys):
+    import winreg
+    key = r"Software\LARIS-test-path"
+    monkeypatch.setattr(win, "USER_ENV", key)
+    monkeypatch.setattr(win, "BIN", home / "bin")
+    mine = r"%USERPROFILE%\bin;C:\Tools"
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
+            winreg.SetValueEx(k, "Path", 0, winreg.REG_EXPAND_SZ, mine)
+        assert win.main(["path"]) == 0 and "not on your PATH" in capsys.readouterr().out
+        win.main(["path", "on"])
+        win.main(["path", "on"])
+        assert win._paths() == (f"{mine};{home / 'bin'}", winreg.REG_EXPAND_SZ)  # once, and what was there is as it was
+        (home / "laris.cmd").write_text("@echo said %*\n")
+        assert subprocess.run([str(home / "bin" / "laris.cmd"), "status", "a b"], capture_output=True, text=True).stdout.strip() == 'said status "a b"'
+        win.main(["path", "off"])
+        assert win._paths()[0] == mine and not (home / "bin").exists()
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+
+
+def test_every_command_says_what_it_does(capsys):
+    commands = win.parser().commands
+    listed = " ".join(win.GROUPS.values()).split()
+    assert set(listed) == {n for n, c in commands.items() if not c.description.startswith("(")} and len(listed) == len(set(listed))
+    assert win.main(["help"]) == 0
+    out = capsys.readouterr().out
+    assert all(commands[n].description in out and len(commands[n].description) > 20 for n in listed)
 
 
 def test_repair_replaces_only_what_is_damaged(home, shop, monkeypatch, capsys):

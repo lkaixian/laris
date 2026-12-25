@@ -177,6 +177,8 @@
             <TextBlock Style="{StaticResource H1}" Text="Ready to install"/>
             <Border Background="{StaticResource Soft}" Padding="18,16" CornerRadius="4" Margin="0,4,0,16"><Grid x:Name="ReviewGrid"/></Border>
             <TextBlock Style="{StaticResource P}" Text="LARIS makes its own database passwords and keys, and saves them where only you and this computer's administrators can read them. People cannot sign up by themselves: the owner invites them."/>
+            <CheckBox x:Name="CkPath" IsChecked="True" Margin="0,2,0,4" Content="Also add the _laris command"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Adds LARIS to this Windows account's PATH, so that laris status, laris backup and the rest work in every command window. It changes nothing else, and Settings takes it away again."/>
           </StackPanel>
 
           <StackPanel x:Name="PageWork" Visibility="Collapsed">
@@ -285,6 +287,9 @@
             <Label Target="{Binding ElementName=InResetSignin}" Content="_User name to sign in with"/><TextBox x:Name="InResetSignin"/>
             <Label Target="{Binding ElementName=InResetPassword}" Content="_New password (10 characters or more)"/><PasswordBox x:Name="InResetPassword"/>
             <WrapPanel><Button x:Name="BtnReset" Content="_Set new password"/><Button x:Name="BtnPeople" Content="Show _names"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="The laris command"/>
+            <CheckBox x:Name="CkPathNow" Margin="0,2,0,4" Content="Let me type _laris in every command window"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Adds LARIS to this Windows account's PATH. Then laris status, laris backup, laris logs and the rest work anywhere, and laris help says what each one does. Everything can be done in this window too."/>
             <TextBlock Style="{StaticResource H2}" Text="Other settings"/>
             <TextBlock Style="{StaticResource P}" Text="Email, WhatsApp, Telegram and the rest, by name. The guide lists them. Secrets are never shown."/>
             <Label Target="{Binding ElementName=InSetName}" Content="Settin_g name"/><TextBox x:Name="InSetName" FontFamily="Consolas"/>

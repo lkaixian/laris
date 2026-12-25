@@ -243,6 +243,11 @@ def main():
     must("a changed file is refused because of its signature", "REFUSED: the file does not match" in laris("update", bad, good=False) and ver() == "2026.0.3.ALPHA")
     r = subprocess.run([sys.executable, ROOT / "scripts/release.py", "sign", EXE2, "--key", FX / "vendor.pem"], capture_output=True, text=True)
     must("the vendor can sign the program", r.returncode == 0, r.stderr)
+    # the laris command
+    laris("path", "on")
+    new = subprocess.run(["powershell", "-NoProfile", "-Command", "$env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path; Set-Location C:\\; laris status"], capture_output=True, text=True).stdout
+    must("laris works in any command window", "running" in new, new)
+
     # damage, and a repair from the file of the same version
     code = HOME / "versions" / ver()
     must("nothing is damaged", "as it should be" in laris("repair", "--check"))

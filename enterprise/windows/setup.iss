@@ -75,6 +75,7 @@ Filename: "{#Host}"; Parameters: "{#Open} -Version {#Version}"; WorkingDir: "{us
 Type: filesandordirs; Name: "{app}\versions"
 Type: filesandordirs; Name: "{app}\logs"
 Type: filesandordirs; Name: "{app}\run"
+Type: filesandordirs; Name: "{app}\bin"
 Type: filesandordirs; Name: "{app}\updates"
 Type: filesandordirs; Name: "{app}\repair"
 Type: files; Name: "{app}\laris-diagnostics-*"
@@ -136,13 +137,20 @@ begin
   if Step = ssPostInstall then SaveStringToFile(ExpandConstant('{app}\versions\{#Version}\unpacked'), '{#Version}', False);
 end;
 
+procedure OffPath();
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{cmd}'), '/c ""' + ExpandConstant('{app}\laris.cmd') + '" path off"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 function InitializeUninstall(): Boolean;
 var
   Answer, Code: Integer;
   Args: String;
 begin
   Result := True;
-  if not FileExists(ExpandConstant('{app}\.env')) then exit;  // never set up, or already removed in the window
+  if not FileExists(ExpandConstant('{app}\.env')) then begin OffPath(); exit; end;  // never set up, or already removed in the window
   Answer := SuppressibleMsgBox('Keep the LARIS database, backups and settings on this computer?' + #13#10#13#10 +
     'Yes: LARIS stops, and installing it again later brings everything back.' + #13#10 +
     'No: the database is deleted for good. A last backup is saved in your user folder first.', mbConfirmation, MB_YESNOCANCEL, IDYES);
@@ -153,5 +161,5 @@ begin
   if Code <> 0 then begin
     SuppressibleMsgBox('LARIS could not be stopped, so nothing was uninstalled and your data is safe. Restart the computer and try again.', mbError, MB_OK, IDOK);
     Result := False;
-  end;
+  end else OffPath();
 end;

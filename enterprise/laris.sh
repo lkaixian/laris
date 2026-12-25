@@ -168,6 +168,10 @@ cmd_install() {
   say "  3. ./enterprise/laris.sh offsite      (encrypted backups to a bucket you own: strongly recommended)"
   say "  4. ./enterprise/laris.sh doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
+  if [ ! -e "$(path_file)" ]; then
+    say ""; say "Add the laris command to your terminal? $PATH_TEXT"
+    if confirm "Add it?"; then cmd_path on; fi
+  fi
 }
 
 # ---------------------------------------------------------------- everyday
@@ -380,6 +384,21 @@ cmd_security() {
   fi
 }
 
+# ---------------------------------------------------------------- the word `laris` in every terminal
+PATH_TEXT="With it you can type laris status (or any other command) in every new terminal. Without it you would have to give the whole folder each time. It changes nothing else, only your account sees it, and laris path off takes it away."
+path_file() { if [ "$(id -u)" = 0 ]; then echo /usr/local/bin/laris; else echo "$HOME/.local/bin/laris"; fi; }
+cmd_path() {
+  local f; f="$(path_file)"
+  if [ -e "$f" ] && ! grep -qs 'LARIS Enterprise' "$f"; then die "$f is another program, so it was left alone."; fi
+  case "${1:-}" in
+    on) mkdir -p "$(dirname "$f")"; printf '#!/bin/sh\n# LARIS Enterprise\nexec %q "$@"\n' "$ROOT/enterprise/laris.sh" > "$f"; chmod 755 "$f"
+      case ":$PATH:" in *":$(dirname "$f"):"*) ok "Done. Type: laris status" ;; *) ok "Done: $f"; say "Your PATH does not have that folder yet. Sign in again, or add this line to ~/.profile:  export PATH=\"\$HOME/.local/bin:\$PATH\"" ;; esac ;;
+    off) rm -f "$f"; ok "The laris command is gone. LARIS itself runs on." ;;
+    "") if [ -e "$f" ]; then say "The laris command is on: $f"; else say "The laris command is off."; fi; say "$PATH_TEXT" ;;
+    *) die "usage: path on | path off" ;;
+  esac
+}
+
 cmd_repair() {  # everything that can be made again is made again; the data is in its own volume and folders
   need_installed
   preflight
@@ -437,6 +456,7 @@ cmd_uninstall() {
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
   if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: ./enterprise/laris.sh start"; return 0; fi
   rm -f "$ENVF"  # a later install starts clean; the last backup holds a copy
+  if grep -qs "$ROOT/enterprise/laris.sh" "$(path_file)"; then rm -f "$(path_file)"; fi
   if [ "$purge" = 1 ]; then
     cd "$HOME"; rm -rf "${ROOT:?}"
     ok "LARIS and this folder are removed."
@@ -450,14 +470,33 @@ cmd_help() {
   cat <<EOF
 ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
 
- Install    install [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline | --cloud-url U] [--business N --owner-name N --owner-user U --owner-email E] [--yes]
- Check      status | doctor [--bundle] | logs [service]
- Run        start | stop | restart
- Change     config list|get|set|unset | domain <name|--none> | ai cloud|own <key> | offsite | reset-owner
- Update     update <laris-X.Y.Z.tar.gz> | security | rollback [--with-data]
- Data       backup | restore <dump.sql.gz>
- Repair     repair
- Remove     uninstall [--keep-data] [--purge]
+ Set up
+   install       set LARIS up: [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline] [--business N --owner-name N --owner-user U --owner-email E] [--yes]
+   path on|off   make laris a command in every terminal
+ Look
+   status        say whether LARIS is running, which version and at which address
+   doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
+   logs [part]   follow the log of app, db, backup, caddy or all
+ Run
+   start         start LARIS
+   stop          stop LARIS until you start it again; your data stays
+   restart       stop and start again
+ Change
+   config        show or change a setting: list, get NAME, set NAME value, unset NAME
+   domain NAME   set the web address people use, with HTTPS; --none serves this computer only
+   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)
+   reset-owner   give someone a new password when they cannot sign in
+ Data
+   backup        save a copy of the database now, on top of the daily one
+   restore FILE  replace all data with a backup (the data of now is saved first)
+   offsite       send an encrypted copy of every backup to storage you own
+ Versions
+   update FILE   install a signed laris-<version>.tar.gz; backs up first, undoes itself if it does not start
+   security      refresh the system parts under LARIS; do it about once a month
+   rollback      roll back to the version from before the last update; --with-data puts the data back too
+ Mend or remove
+   repair        build LARIS again and make its containers new; your data stays
+   uninstall     remove LARIS and its database, after a last backup; --keep-data keeps the data, --purge deletes the folder too
 EOF
 }
 
@@ -468,7 +507,7 @@ main() {
     install) cmd_install "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
     config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
-    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;;
+    update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;
     *) warn "There is no command \"$c\". ./enterprise/laris.sh help lists them all."; exit 2 ;;

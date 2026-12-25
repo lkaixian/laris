@@ -9,6 +9,7 @@ import re
 import secrets
 import struct
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -73,13 +74,13 @@ def issue_delivery_order(job_id: UUID, request: Request, body: DeliveryIn = Deli
         d = _issue(ctx, job_id, "delivery_order", {"lines": lines, "subtotal": sub, "tax_total": None, "total": sub}, {"override_reason": why} if why else {})
     audit(ctx, "jobs", job_id, f"delivery order {d['doc_no']} issued" + (f" (deposit not recorded, override: {why})" if why else ""), None, {"deal_doc_id": d["id"]})
     from . import deposits  # local: deposits imports chain
-    deposits.after_receipt(ctx, request.app.state.svc, d)  # the delivery order goes to the customer on Telegram; never raises
+    deposits.after_receipt(ctx, request.app.state.svc, d)  # the delivery order goes to the customer; never raises
     return reply(ctx, {"id": d["id"], "doc_no": d["doc_no"], "status": d["status"], "issued_at": d["issued_at"], "override": bool(why),
                        "lines": [{k: x[k] for k in ("no", "description", "qty", "uom")} for x in lines]}, 201)
 
 
 @r.post("/deal-docs/{doc_id}/delivery-link")
-def delivery_link(doc_id: UUID, request: Request, send: bool = False, ctx: Ctx = Depends(write_ctx)):
+def delivery_link(doc_id: UUID, request: Request, send: bool = False, channel: Literal["email", "telegram", "whatsapp"] | None = None, ctx: Ctx = Depends(write_ctx)):
     """A fresh sign link for an unsigned delivery order (30 days); older links of it stop working. Returns the URL and its QR code (SVG), for the
     customer to scan off the driver's phone. The URL is shown once, only its SHA-256 is stored."""
     require_perm(ctx, "issue_delivery")
@@ -100,9 +101,9 @@ def delivery_link(doc_id: UUID, request: Request, send: bool = False, ctx: Ctx =
     audit(ctx, "jobs", d["job_id"], f"delivery link created for {d['doc_no']}", None, {"deal_doc_id": doc_id})
     url = f"{base}/#/d/{tok}"
     out = {"url": url, "qr": duitnow.svg(url), "expires_at": exp}
-    if send:  # the customer gets the link on Telegram to confirm what arrived
+    if send:  # the customer gets the link to confirm what arrived
         from . import deposits  # local: deposits imports chain
-        out["sent"] = deposits.send_text(c, request.app.state.svc, ctx.tenant_id, doc_id, f"Delivery order {d['doc_no']}: please check what arrived and confirm it here: {url}")
+        out["sent"] = deposits.send_doc(c, request.app.state.svc, ctx.tenant_id, doc_id, channel=channel, sign_url=url)
     return reply(ctx, out)
 
 

@@ -164,6 +164,10 @@ def shop_logo(url: str | None) -> dict | None:
     return {"filename": "logo.png", "content": out.getvalue(), "mime": "image/png", "cid": "logo", "size": (max(1, im.width // 2), max(1, im.height // 2))}
 
 
+def day(d, lang: str) -> str:
+    return f"{d.day} {d:%b %Y}" if lang == "en" else f"{d.year}年{d.month}月{d.day}日" if lang == "zh" else f"{d:%d/%m/%Y}"
+
+
 def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None, lang: str = "en", logo: dict | None = None, white_label: bool = False) -> tuple[str, str, str]:
     """(subject, text, html) for a quotation sent as a PDF attachment, in the business's own look. Built from the customer model: no cost data.
     accept_url: the customer's simulated-signature link, shown as a button."""
@@ -172,7 +176,7 @@ def quote_mail(m: dict, note: str | None = None, accept_url: str | None = None, 
     say = lambda k, **kw: w[k].format(no=doc, org=org, **kw)
     facts = [(w["no"], doc)]
     if until:
-        facts.append((w["until"], f"{until.day} {until:%b %Y}" if lang == "en" else f"{until.year}年{until.month}月{until.day}日" if lang == "zh" else f"{until:%d/%m/%Y}"))
+        facts.append((w["until"], day(until, lang)))
     if m.get("total") is not None:
         facts.append((w["total"], f"{cur} {m['total']:,.2f}"))
     blocks = [("p", say("dear", who=m["customer"]["attention"] or m["customer"]["name"])), ("p", say("intro"))]

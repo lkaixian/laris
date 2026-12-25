@@ -336,7 +336,7 @@ def record_payment(job_id: UUID, request: Request, body: PaymentIn, ctx: Ctx = D
         raise ApiError(409, "already_decided", "This one was already answered. Open the order again.")
     p, rc = make_payment(ctx, j, body.amount, body.method, body.reference, body.paid_on, body.purpose, body.idempotency_key, body.extraction, body.claim_id)
     from . import deposits  # local: deposits imports this module
-    deposits.after_receipt(ctx, svc(request), rc)  # the receipt goes to the customer on Telegram; never raises
+    deposits.after_receipt(ctx, svc(request), rc)  # the receipt goes to the customer; never raises
     push.notify(ctx.tenant_id, "payment")
     return reply(ctx, _pay_out(c, p), 201)
 
@@ -467,7 +467,7 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
                                        where job_id=%s and tenant_id=%s and status='waiting'""", (job_id, ctx.tenant_id)).fetchone()
     return reply(ctx, {
         **extras,
-        "job": {"id": j["id"], "title": j["title"], "quote_id": j["quote_id"], "status": j["status"], "customer": party,
+        "job": {"id": j["id"], "title": j["title"], "quote_id": j["quote_id"], "status": j["status"], "customer": party, "customer_id": q and q["party_id"] or j["party_id"],
                 "quote_no": q and q["doc_no"], "quote_deposit_pct": q and q["deposit_pct"]},
         "total": total, "paid": paid, "balance": total - paid if total is not None else None,
         "credited": sum((Decimal(d["total"]) for d in live if d["kind"] == "credit_note"), Decimal(0)),  # already taken off `total`

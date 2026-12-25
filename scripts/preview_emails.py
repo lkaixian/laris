@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src import invite_mail, mailer  # noqa: E402
+from src import doc_mail, invite_mail, mailer  # noqa: E402
 
 WEB, DAY = "https://example.com", date(2026, 12, 31)
 
@@ -33,10 +33,19 @@ def _quote(lang: str, color: str | None = None, logo: bool = False, email: str |
     return s, t, h.replace("cid:logo", _logo()) if pic else h
 
 
+def _paper(kind: str, lang: str = "en", color: str | None = "#c8102e", logo: bool = True, sign: bool = False):
+    m = {"doc_no": {"proforma": "PF", "invoice": "INV", "receipt": "RC", "delivery_order": "DO"}[kind] + "-2026-0042", "currency": "MYR", "total": Decimal("4455"), "balance_due": Decimal("2227.5"),
+         "deposit": {"amount": Decimal("2227.5")}, "due_on": str(DAY), "customer": {"name": "Sample Customer", "attention": None},
+         "issuer": {"name": "Sample Print Shop", "email": "sales@example.com", "phone": "03-0000 0000", "brand_color": color, "logo_url": _logo() if logo else None}}
+    s, t, h = doc_mail.mail(kind, m, lang, f"{WEB}/#/o/sample", sign, mailer.shop_logo(m["issuer"]["logo_url"]))
+    return s, t, h.replace("cid:logo", _logo())
+
+
 def samples() -> dict:
     m = mailer
     return {
         "quote": _quote("en", "#c8102e", True), "quote-yellow-ms": _quote("ms", "#ffd400", n=12, white=True), "quote-zh": _quote("zh", "#1f6f4a", email=None), "quote-ta": _quote("ta", "#1d4ed8"),
+        "proforma": _paper("proforma"), "invoice-ms": _paper("invoice", "ms"), "receipt-zh": _paper("receipt", "zh", "#1f6f4a"), "delivery-ta": _paper("delivery_order", "ta", None, False), "sign": _paper("delivery_order", sign=True),
         "verify": m.verification_mail("482913"), "sign-in": m.login_code_mail("482913"), "reset": m.reset_mail("482913"),
         "phone": m.phone_paired_mail("Sample phone", True), "passkey": m.passkey_added_mail("Sample laptop"), "two-step": m.two_step_reset_mail(WEB, "31 Dec 2026, 09:00 (Malaysia time)", 72, 7),
         "invite": invite_mail.invite_mail("Sample Print Shop", "staff", "Sample Owner", WEB), "partner": invite_mail.partner_invite_mail("Sample Partner", "Group A", WEB),

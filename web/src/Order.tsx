@@ -12,7 +12,8 @@ import { BuyLane } from './BuyLane'
 import { PayQrCard } from './DuitNow'
 import { EinvoiceOrderCard } from './Einvoice'
 import { DeliveryProof, JobComments, JobMaterials, JobReturns } from './JobExtras'
-import { CreditHold } from './Finance'
+import { CreditHold, fill } from './Finance'
+import { waNumber } from './shopLogic'
 import { JobStages } from './Stages'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
@@ -27,12 +28,12 @@ interface Pay { id: string; amount: string; method: string; reference: string | 
 interface Sig { name: string; at: string; problems: string | null; has_mark: boolean }
 interface DO { id: string; doc_no: string; status: string; issued_at: string; override_reason: string | null; signature: Sig | null }
 interface DepLink { status: 'open' | 'paid' | 'expired' | 'failed'; amount: string; url: string; created_at: string; paid_at: string | null }
-interface Sent { status: 'sent' | 'failed' | 'skipped'; detail: string | null; at: string }
+interface Sent { status: 'sent' | 'failed' | 'skipped' | 'open'; detail: string | null; at: string }
 interface Claim { id: string; what: 'deposit' | 'balance'; amount: string; method: Method; reference: string | null; paid_on: string; has_slip: boolean; created_at: string }
 interface Chain {
   claim?: Claim | null
-  deposit_link?: DepLink | null; online_pay?: boolean; sent?: Record<string, Sent>
-  job: { id: string; title: string | null; quote_id: string | null; status: string; customer: string | null; quote_no?: string | null; quote_deposit_pct: string | null }
+  deposit_link?: DepLink | null; online_pay?: boolean; sent?: Record<string, Sent>; reach?: { email: boolean; telegram: boolean; phone: boolean }
+  job: { id: string; title: string | null; quote_id: string | null; status: string; customer: string | null; customer_id?: string | null; quote_no?: string | null; quote_deposit_pct: string | null }
   total: string | null; paid: string; balance: string | null; credited?: string; deposit: { pct: string; amount: string; paid: string } | null; stage: Stage; overdue: string | null
   delivery: { lines: { no: number; ordered: string; issued: string; signed: string }[]; complete: boolean }
   delivery_orders: DO[]; problems: { doc_no: string; note: string; at: string }[]
@@ -117,7 +118,7 @@ const O = {
   linked: { en: 'Customer PO and sales order', ms: 'PO pelanggan dan pesanan jualan', zh: '客户采购单与销售订单', ta: 'வாடிக்கையாளர் PO மற்றும் விற்பனை ஆணை' },
   mkSo: { en: 'Make a sales order from the quote', ms: 'Buat pesanan jualan daripada sebut harga', zh: '由报价生成销售订单', ta: 'மேற்கோளிலிருந்து விற்பனை ஆணையை உருவாக்கு' },
   soMade: { en: 'Sales order made', ms: 'Pesanan jualan dibuat', zh: '已生成销售订单', ta: 'விற்பனை ஆணை உருவாக்கப்பட்டது' },
-  prep: { en: 'LARIS records payments and never takes money. If the customer is on your Telegram, each paper goes to them when you issue it.', ms: 'LARIS merekod bayaran dan tidak mengambil wang. Jika pelanggan ada di Telegram anda, setiap dokumen dihantar kepada mereka apabila anda mengeluarkannya.', zh: 'LARIS 只记录付款，从不收款。如果客户已连接您的 Telegram，单据会在开出时发送给他们。', ta: 'LARIS பணத்தைப் பதிவு மட்டுமே செய்யும், ஒருபோதும் பெறாது. வாடிக்கையாளர் உங்கள் Telegram-இல் இருந்தால், ஆவணம் வெளியிடும்போதே அவர்களுக்குச் செல்லும்.' },
+  prep: { en: 'LARIS records payments and never takes money. Each paper goes to the customer when you issue it, on Telegram or by email, if you have saved one of them.', ms: 'LARIS merekod bayaran dan tidak pernah mengambil wang. Setiap dokumen dihantar kepada pelanggan apabila anda mengeluarkannya, melalui Telegram atau e-mel, jika anda sudah menyimpan salah satunya.', zh: 'LARIS 只记录付款，从不收取款项。只要您已保存客户的 Telegram 或电子邮件，每份单据开出时就会发送给客户。', ta: 'LARIS கட்டணங்களைப் பதிவு செய்கிறது, பணத்தை எடுப்பதில்லை. வாடிக்கையாளரின் Telegram அல்லது மின்னஞ்சல் சேமிக்கப்பட்டிருந்தால், ஒவ்வொரு ஆவணமும் வழங்கும்போதே அனுப்பப்படும்.' },
   paidEarly: { en: 'Paid in full. This is still to do:', ms: 'Telah dibayar penuh. Ini masih perlu dibuat:', zh: '已全额付清。还需完成：', ta: 'முழுவதும் செலுத்தப்பட்டது. இன்னும் செய்ய வேண்டியது:' },
   working: { en: 'Working...', ms: 'Sedang diproses...', zh: '处理中...', ta: 'செயலாக்குகிறது...' },
 } satisfies Record<string, Text>
@@ -271,7 +272,7 @@ function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; 
   const toast = useToast()
   const ok = owner || can('issue_delivery')
   if (!c.delivery_orders.length) return null
-  const get = (id: string, send = false) => run(async () => { const r = await api<Link & { sent?: Sent }>('POST', `/deal-docs/${id}/delivery-link${send ? '?send=1' : ''}`); onLink(id, r); return send && r.sent ? (r.sent.status === 'sent' ? t(D.done) : (r.sent.detail ?? t(D.failed))) : TT('link') })
+  const get = (id: string) => run(async () => { onLink(id, await api<Link>('POST', `/deal-docs/${id}/delivery-link`)); return TT('link') })
   return (
     <section aria-label={TT('dels')} className="card mb-4 grid gap-3"><h2 className="text-lg font-semibold">{TT('dels')}</h2>
       <ul className="grid gap-3">{c.delivery_orders.filter(d => d.status !== 'void').map(d => (
@@ -282,9 +283,10 @@ function Delivery({ c, owner, run, links, onLink }: { c: Chain; owner: boolean; 
           {d.signature?.problems && <p className="text-sm text-warn">{TT('problem')} {d.signature.problems}</p>}
           <div className="flex flex-wrap items-center gap-2">
             {!d.signature && ok && <button className="btn" onClick={() => void get(d.id)}>{TT('link')}</button>}
-            {!d.signature && ok && <button className="btn" onClick={() => void get(d.id, true)}>{t(D.sendSign)}</button>}
             <button className="btn" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button>
           </div>
+          {!d.signature && ok && <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">{t(D.signBy)}</span>
+            <SendBy c={c} what={d.doc_no} run={run} send={async ch => { const r = await api<Link & { sent: Sent }>('POST', `/deal-docs/${d.id}/delivery-link?send=1&channel=${ch}`); onLink(d.id, r); return r.sent }} /></div>}
           {links[d.id] && <div className="grid gap-1"><label className="grid gap-1 text-sm"><span>{TT('linkL')}</span>
             <input className="input" readOnly value={links[d.id].url} onFocus={e => e.currentTarget.select()} /></label>
             <div><button className="btn" onClick={() => { void navigator.clipboard?.writeText(links[d.id].url).then(() => toast(TT('copied')), () => toast(links[d.id].url)) }}>{TT('copy')}</button></div>
@@ -300,14 +302,19 @@ const D = {
   open: { en: 'Waiting for the customer to pay', ms: 'Menunggu pelanggan membayar', zh: '等待客户付款', ta: 'வாடிக்கையாளர் செலுத்த காத்திருக்கிறது' },
   paid: { en: 'Deposit paid and recorded', ms: 'Deposit dibayar dan direkod', zh: '订金已付并入账', ta: 'முன்பணம் செலுத்தப்பட்டு பதிவானது' },
   expired: { en: 'Link expired: send a new one', ms: 'Pautan tamat: hantar yang baharu', zh: '链接已过期：请重新发送', ta: 'இணைப்பு காலாவதி: புதியதை அனுப்பு' },
-  send: { en: 'Send payment link on Telegram', ms: 'Hantar pautan bayaran melalui Telegram', zh: '通过 Telegram 发送付款链接', ta: 'Telegram மூலம் கட்டண இணைப்பை அனுப்பு' },
+  send: { en: 'Send the payment link', ms: 'Hantar pautan bayaran', zh: '发送付款链接', ta: 'கட்டண இணைப்பை அனுப்பு' },
   check: { en: 'Check now', ms: 'Semak sekarang', zh: '立即检查', ta: 'இப்போது சரிபார்' },
   sendDoc: { en: 'Send', ms: 'Hantar', zh: '发送', ta: 'அனுப்பு' },
   again: { en: 'Send again', ms: 'Hantar semula', zh: '再次发送', ta: 'மீண்டும் அனுப்பு' },
   sent: { en: 'Sent', ms: 'Dihantar', zh: '已发送', ta: 'அனுப்பப்பட்டது' },
   failed: { en: 'Not sent', ms: 'Tidak dihantar', zh: '未发送', ta: 'அனுப்பப்படவில்லை' },
-  skipped: { en: 'Customer not on Telegram', ms: 'Pelanggan tiada Telegram', zh: '客户未使用 Telegram', ta: 'வாடிக்கையாளர் Telegram இல் இல்லை' },
-  sendSign: { en: 'Send sign link on Telegram', ms: 'Hantar pautan tandatangan melalui Telegram', zh: '通过 Telegram 发送签收链接', ta: 'Telegram மூலம் கையொப்ப இணைப்பை அனுப்பு' },
+  skipped: { en: 'Not sent: no address', ms: 'Tidak dihantar: tiada alamat', zh: '未发送：没有联系方式', ta: 'அனுப்பவில்லை: முகவரி இல்லை' },
+  sendBy: { en: 'Send {0} by {1}', ms: 'Hantar {0} melalui {1}', zh: '通过{1}发送 {0}', ta: '{0} ஐ {1} மூலம் அனுப்பு' },
+  email: { en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' },
+  waReady: { en: 'WhatsApp is open with the message ready. Press send there.', ms: 'WhatsApp dibuka dengan mesej yang sedia. Tekan hantar di sana.', zh: 'WhatsApp 已打开，信息已写好，请在那里按发送。', ta: 'WhatsApp திறந்துள்ளது, செய்தி தயார். அங்கே அனுப்பு என்பதை அழுத்தவும்.' },
+  waBlocked: { en: 'The browser blocked the WhatsApp window. Allow pop-ups for this page, then try again.', ms: 'Pelayar menyekat tetingkap WhatsApp. Benarkan pop timbul untuk halaman ini, kemudian cuba lagi.', zh: '浏览器拦截了 WhatsApp 窗口。请允许此页面弹出窗口后重试。', ta: 'உலாவி WhatsApp சாளரத்தைத் தடுத்தது. இந்தப் பக்கத்திற்கு பாப்-அப்களை அனுமதித்து மீண்டும் முயலவும்.' },
+  noReach: { en: 'Add an email or phone number', ms: 'Tambah e-mel atau nombor telefon', zh: '添加电子邮件或电话号码', ta: 'மின்னஞ்சல் அல்லது தொலைபேசி எண்ணைச் சேர்' },
+  signBy: { en: 'Send the sign link', ms: 'Hantar pautan tandatangan', zh: '发送签收链接', ta: 'கையொப்ப இணைப்பை அனுப்பு' },
   payOff: { en: 'Billplz is not connected, so there is no online payment link yet. The customer can still pay by QR or transfer.', ms: 'Billplz belum disambung, jadi belum ada pautan bayaran dalam talian. Pelanggan masih boleh bayar dengan QR atau pindahan.', zh: '尚未连接 Billplz，所以还没有在线付款链接。客户仍可扫码或转账付款。', ta: 'Billplz இணைக்கப்படவில்லை, எனவே இணையக் கட்டண இணைப்பு இன்னும் இல்லை. வாடிக்கையாளர் QR அல்லது பரிமாற்றம் மூலம் செலுத்தலாம்.' },
   connect: { en: 'Connect Billplz', ms: 'Sambung Billplz', zh: '连接 Billplz', ta: 'Billplz ஐ இணை' },
   done: { en: 'Done.', ms: 'Siap.', zh: '完成。', ta: 'முடிந்தது.' },
@@ -333,12 +340,35 @@ function DepositCard({ c, run, busy }: { c: Chain; run: Run; busy: boolean }) {
   )
 }
 
-function SendCell({ d, sent, run, busy }: { d: Doc; sent?: Sent; run: Run; busy: boolean }) {
+type Channel = 'email' | 'whatsapp' | 'telegram'
+const WAYS: [Channel, 'email' | 'phone' | 'telegram', Text][] = [['email', 'email', D.email], ['whatsapp', 'phone', { en: 'WhatsApp', ms: 'WhatsApp' }], ['telegram', 'telegram', { en: 'Telegram', ms: 'Telegram' }]]
+
+/** One button for each way this customer can be reached. WhatsApp opens the shop's own WhatsApp with the message written; the person there presses send. */
+function SendBy({ c, what, send, run, busy }: { c: Chain; what: string; send: (ch: Channel) => Promise<Sent & { phone?: string; text?: string }>; run: Run; busy?: boolean }) {
+  const ways = WAYS.filter(([, k]) => c.reach?.[k])
+  if (!ways.length) return c.job.customer_id ? <a href={`#/contact/${c.job.customer_id}`}>{t(D.noReach)}</a> : null
+  const go = (ch: Channel) => {
+    const win = ch === 'whatsapp' ? window.open('', '_blank') : null  // opened inside the click, or the browser blocks it
+    if (ch === 'whatsapp' && !win) return void run(async () => { throw new Error(t(D.waBlocked)) })
+    void run(async () => {
+      try {
+        const r = await send(ch)
+        if (r.status === 'open' && win) { win.opener = null; win.location.href = `https://wa.me/${waNumber(r.phone!)}?text=${encodeURIComponent(r.text!)}`; return t(D.waReady) }
+        win?.close()
+        return r.status === 'sent' ? t(D.done) : (r.detail ?? t(D.failed))
+      } catch (e) { win?.close(); throw e }
+    })
+  }
+  return <>{ways.map(([ch, , name]) => <button key={ch} type="button" className="btn btn-sm" disabled={busy} aria-label={fill(D.sendBy, what, t(name))} onClick={() => go(ch)}>{t(name)}</button>)}</>
+}
+
+function SendCell({ d, c, run, busy }: { d: Doc; c: Chain; run: Run; busy: boolean }) {
+  const sent = c.sent?.[d.id]
   if (d.status === 'void') return null
   return (
     <span className="flex flex-wrap items-center gap-2 text-sm">
-      {sent && <span className={sent.status === 'failed' ? 'text-warn' : 'text-muted'} title={sent.detail ?? undefined}>{t(D[sent.status])}</span>}
-      <button className="btn btn-sm" disabled={busy} onClick={() => void run(async () => { const r = await api<Sent>('POST', `/deal-docs/${d.id}/send`); return r.status === 'sent' ? t(D.done) : (r.detail ?? t(D.failed)) })}>{t(sent && sent.status !== 'skipped' ? D.again : D.sendDoc)}</button>
+      {sent && !(sent.status === 'skipped' && c.reach && Object.values(c.reach).some(Boolean)) && <span className={sent.status === 'sent' ? 'text-muted' : 'text-warn'} title={sent.detail ?? undefined}>{t(D[sent.status === 'open' ? 'sent' : sent.status])}</span>}
+      <SendBy c={c} what={d.doc_no} run={run} busy={busy} send={ch => api('POST', `/deal-docs/${d.id}/send`, { channel: ch })} />
     </span>
   )
 }
@@ -402,7 +432,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
               { key: 'st', head: TT('st'), mobile: 'badge', cell: d => <Status v={d.status} /> },
               { key: 'tot', head: TT('total'), num: true, mobile: 'meta', cell: d => rm(d.total) },
               { key: 'pdf', head: '', mobile: 'meta', cell: d => <button className="btn btn-sm" onClick={() => void download(`/deal-docs/${d.id}/pdf`, `${d.doc_no}.pdf`).catch(e => toast.error(msg(e)))}>{TT('pdf')}</button> },
-              { key: 'tg', head: TT('sendH'), mobile: 'meta', cell: d => d.kind === 'credit_note' ? null : <SendCell d={d} sent={c.sent?.[d.id]} run={run} busy={busy} /> }]} />
+              { key: 'tg', head: TT('sendH'), mobile: 'meta', cell: d => d.kind === 'credit_note' ? null : <SendCell d={d} c={c} run={run} busy={busy} /> }]} />
           </section>}
           {c.payments.length > 0 && <section aria-label={TT('pays')} className="card mb-4"><h2 className="mb-2 text-lg font-semibold">{TT('pays')}</h2>
             <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, methodName(p.method), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}

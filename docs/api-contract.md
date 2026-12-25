@@ -243,7 +243,8 @@ Write routes need `manage_contacts`; some moves are owner-only (403 for staff).
 | `GET /api/payment-claims`, `GET .../{id}/slip`, `POST .../{id}/refuse` | Payments customers say they made (`POST /api/public/order/{token}/paid`, from their own link, with an optional slip) that nobody has checked. A claim changes no balance; `refuse {reason}` is shown to the customer. | `record_payments` |
 | `POST /api/payments/propose-from-slip` | Multipart `image`; returns a proposal only. | `record_payments` |
 | `POST /api/jobs/{id}/delivery-orders` | `{lines?, override_reason?}`; 409 `deposit_missing`. | `issue_delivery` (override: owner) |
-| `POST /api/deal-docs/{id}/delivery-link` | `{url, expires_at}`, shown once. | `issue_delivery` |
+| `POST /api/deal-docs/{id}/send` | Body `{channel?}`: `email`, `telegram` or `whatsapp`; left out = wherever the customer is reached. `{status, detail, channel}`; for `whatsapp` `{status: "open", phone, text}`, a message to send from the shop's own phone. | `record_payments`, or `issue_delivery` for a delivery order |
+| `POST /api/deal-docs/{id}/delivery-link` | `{url, expires_at}`, shown once. `?send=1&channel=` also sends it, answer in `sent`. | `issue_delivery` |
 | `POST /api/jobs/{id}/invoice` | `{due_on?, override_reason?}`; 409 `not_delivered`. | owner |
 | `POST /api/deal-docs/{id}/void`, `POST /api/payments/{id}/reverse` | Void (reason), reversing payment row. | owner |
 | `GET /api/deal-docs/{id}/pdf` | The issued document as PDF in the business's document language. | `record_payments` (delivery order: `issue_delivery`) |

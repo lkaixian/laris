@@ -1,8 +1,8 @@
-"""Deposits paid online, and the order's documents sent to the customer on Telegram.
+"""Deposits paid online, and the order's documents sent to the customer (Telegram, email, or a ready WhatsApp message).
 
 Each business uses ITS OWN Billplz account: it pastes its keys under Settings (encrypted like its Telegram bot token) and the deposit goes straight to
 its account; LARIS never holds the money. When the customer accepts a quote on its link and the quote has a deposit, LARIS issues the proforma,
-makes a Billplz bill for the deposit and sends both on Telegram. A payment is recorded exactly once: from Billplz's signed notice, or from
+makes a Billplz bill for the deposit and sends both. A payment is recorded exactly once: from Billplz's signed notice, or from
 "Check now" (which asks Billplz directly), through the same code as a payment keyed in by hand, so the receipt is issued and sent too.
 Stripe is paused: STRIPE_ENABLED=1 brings it back for a business without Billplz. Links it already made are still recorded when they are paid.
 Everything that talks to the customer is best effort: a failed message never undoes an issued document or a recorded payment, it is written down."""
@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 import httpx
@@ -20,10 +21,10 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from .. import billplz, db, mailer, perms, pipeline, push, quote_pdf, tgbots
-from ..channels import telegram
+from .. import billplz, db, doc_mail, mailer, perms, pipeline, push, quote_pdf, quote_send, tgbots
 from ..errors import ApiError
 from .chain import _job, _net, deal_doc_model, make_payment, make_proforma, money
+from .customer import order_url
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 from .license_pay import MAX_BODY, verify
 
@@ -40,50 +41,71 @@ def system_ctx(conn, tenant_id, name="LARIS") -> Ctx:
     return Ctx(conn=conn, role="owner", user_id=None, tenant_id=tenant_id, name=name, perms=perms.ALL)
 
 
-# ---------------------------------------------------------------- Telegram
-def _target(conn, job_id):
-    """Where the order's customer can be reached on Telegram: {to, pn, name, quote_id, tenant_id} or None."""
-    row = conn.execute("""select j.tenant_id, j.quote_id, p.name, p.contact, e.channel, t.wa_phone_number_id pn
+# ---------------------------------------------------------------- the papers, to the customer
+def _target(conn, job_id) -> dict:
+    """The order's customer and where they can be reached: {quote_id, pn, name, telegram, email, phone}; each of the last three may be None."""
+    row = conn.execute("""select j.quote_id, p.name, p.contact, p.email, e.channel, t.wa_phone_number_id pn
                           from jobs j left join documents q on q.id = j.quote_id left join parties p on p.id = coalesce(q.party_id, j.party_id)
                           left join enquiries e on e.id = q.enquiry_id join tenants t on t.id = j.tenant_id where j.id = %s""", (job_id,)).fetchone()
-    if not row or not row["contact"]:
-        return None
-    to = row["contact"].strip() if row["channel"] == "telegram" else telegram.chat_of(row["contact"])  # a Telegram enquiry keeps the bare chat id; others need tg:<id>
-    return {**row, "to": to} if to else None
+    contact = (row["contact"] or "").strip()
+    # a Telegram enquiry keeps the bare chat id; others need tg:<id>
+    tg = contact and row["channel"] == "telegram" and contact or quote_send.recipient(row, "telegram")
+    phone = None if tg else quote_send.recipient(row, "whatsapp")
+    return {"quote_id": row["quote_id"], "pn": row["pn"], "name": row["name"], "telegram": tg or None, "email": quote_send.recipient(row, "email"),
+            "phone": phone if phone and len(re.sub(r"\D", "", phone)) >= 8 else None}
 
 
-def _note(conn, tenant_id, doc_id, status: str, detail: str | None = None):
-    conn.execute("insert into deal_doc_sends(tenant_id, deal_doc_id, channel, status, detail) values (%s,%s,'telegram',%s,%s)", (tenant_id, doc_id, status, (detail or "")[:300] or None))
-    return {"status": status, "detail": detail}
+def reach(conn, job_id) -> dict:
+    """Which of the send buttons can work for this customer. Yes or no only: the address itself stays in the address book."""
+    t = _target(conn, job_id)
+    return {k: bool(t[k]) for k in ("email", "telegram", "phone")}
 
 
-def send_doc(conn, s, tenant_id, doc_id, extra: str = "") -> dict:
-    """The issued document as a PDF to the customer's Telegram chat. Never raises: the outcome is written to deal_doc_sends and returned."""
+def _note(conn, tenant_id, doc_id, channel: str, status: str, detail: str | None = None):
+    conn.execute("insert into deal_doc_sends(tenant_id, deal_doc_id, channel, status, detail) values (%s,%s,%s,%s,%s)", (tenant_id, doc_id, channel, status, (detail or "")[:300] or None))
+    return {"status": status, "detail": detail, "channel": channel}
+
+
+def send_doc(conn, s, tenant_id, doc_id, extra: str = "", channel: str | None = None, sign_url: str | None = None) -> dict:
+    """An issued paper to the customer: on Telegram when they are there, else by email, or on the channel asked for. sign_url: only the page to confirm a delivery on.
+    Never raises: the outcome is written to deal_doc_sends and returned. whatsapp opens a ready message on the shop's own phone: {status: open, phone, text}."""
     d = conn.execute("select * from deal_docs where id=%s and tenant_id=%s", (doc_id, tenant_id)).fetchone()
     if not d or d["kind"] not in SENDABLE or d["status"] == "void":
         return {"status": "skipped", "detail": "this document is not sent"}
     tgt = _target(conn, d["job_id"])
-    if not tgt:
-        return _note(conn, tenant_id, doc_id, "skipped", "no Telegram chat on file for this customer")
+    channel = channel or ("telegram" if tgt["telegram"] or not tgt["email"] else "email")
+    to = tgt["phone" if channel == "whatsapp" else channel]
+    if not to:
+        return _note(conn, tenant_id, doc_id, channel, "skipped", {"email": "this customer has no email address", "whatsapp": "this customer has no phone number"}.get(channel, "this customer has no Telegram chat and no email address"))
     try:
-        ctx = system_ctx(conn, tenant_id)
-        m = deal_doc_model(ctx, d)
-        lang = conn.execute("select doc_language from tenants where id=%s", (tenant_id,)).fetchone()["doc_language"]
-        pdf = quote_pdf.render(d["kind"], m, d["layout_snapshot"], lang)
-        no = d["doc_no"]
-        head = {"proforma": f"Proforma invoice {no}: deposit RM{Decimal(d['extra']['deposit_amount']):,.2f}" if d["kind"] == "proforma" else "",
-                "receipt": f"Receipt {no}: RM{Decimal(d['total']):,.2f} received. Thank you.",
-                "delivery_order": f"Delivery order {no}", "invoice": f"Invoice {no}: RM{Decimal(d['total']):,.2f}"}[d["kind"]]
-        wid = s.send_document("telegram", tgt["to"], pdf, re.sub(r"[^A-Za-z0-9_-]", "_", no) + ".pdf", head + (f"\n{extra}" if extra else ""), tgbots.via(conn, tenant_id, "telegram", tgt["pn"]))
+        with conn.transaction():
+            m = deal_doc_model(system_ctx(conn, tenant_id), d)
+            t = conn.execute("select doc_language, white_label from tenants where id=%s", (tenant_id,)).fetchone()
+            lang, no, kind = t["doc_language"], d["doc_no"], d["kind"]
+            url = sign_url or order_url(conn, tenant_id, d["job_id"])
+            text = doc_mail.line(kind, m, lang, url, bool(sign_url)) + (f"\n{extra}" if extra else "")
+            if channel == "whatsapp":
+                return {"status": "open", "phone": to, "text": text, "detail": None, "channel": channel}
+            pdf = None if sign_url else quote_pdf.render(kind, m, d["layout_snapshot"], lang)
+            name, wid = re.sub(r"[^A-Za-z0-9_-]", "_", no) + ".pdf", None
+            if channel == "email":
+                logo = mailer.shop_logo(m["issuer"]["logo_url"])
+                if not s.mail(to, *doc_mail.mail(kind, m, lang, url, bool(sign_url), logo, t["white_label"]), "order",
+                              attachments=([{"filename": name, "content": pdf, "mime": "application/pdf"}] if pdf else []) + ([logo] if logo else []),
+                              reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"])):
+                    raise RuntimeError("the email was not accepted; try again, or send it another way")
+            else:
+                via = tgbots.via(conn, tenant_id, "telegram", tgt["pn"])
+                wid = s.send_document("telegram", to, pdf, name, text, via) if pdf else s.send("telegram", to, text, via)
     except RuntimeError as e:  # the channel's own plain reasons ("the customer must open the bot and press Start first"); they carry no token
-        return _note(conn, tenant_id, doc_id, "failed", str(e))
+        return _note(conn, tenant_id, doc_id, channel, "failed", str(e))
     except Exception as e:
-        log.warning("deal doc %s: Telegram send failed (%s)", doc_id, type(e).__name__)
-        return _note(conn, tenant_id, doc_id, "failed", "Telegram did not accept it; try Send again")
-    if tgt["quote_id"]:
-        conn.execute("insert into messages(enquiry_id, document_id, direction, channel, body, external_id) values (null,%s,'out','telegram',%s,%s) on conflict do nothing",
-                     (tgt["quote_id"], f"{LABEL[d['kind']]} {d['doc_no']} sent as a PDF", wid))
-    return _note(conn, tenant_id, doc_id, "sent")
+        log.warning("deal doc %s: %s send failed (%s)", doc_id, channel, type(e).__name__)
+        return _note(conn, tenant_id, doc_id, channel, "failed", f"{'Telegram' if channel == 'telegram' else 'The email service'} did not accept it; try again")
+    if tgt["quote_id"] and not sign_url:
+        conn.execute("insert into messages(enquiry_id, document_id, direction, channel, body, external_id) values (null,%s,'out',%s,%s,%s) on conflict do nothing",
+                     (tgt["quote_id"], channel, f"{LABEL[kind]} {no} sent as a PDF", wid))
+    return _note(conn, tenant_id, doc_id, channel, "sent")
 
 
 # ---------------------------------------------------------------- Billplz (the business's own account)
@@ -174,24 +196,8 @@ def ensure_link(ctx: Ctx, job_id, pf) -> dict | None:
                      (ctx.tenant_id, job_id, pf["id"], sid, url, due, provider)).fetchone()
 
 
-def send_text(conn, s, tenant_id, doc_id, text: str) -> dict:
-    """A short Telegram message about an issued document (its sign link). Never raises; the outcome is written to deal_doc_sends and returned."""
-    d = conn.execute("select job_id from deal_docs where id=%s and tenant_id=%s", (doc_id, tenant_id)).fetchone()
-    tgt = _target(conn, d["job_id"]) if d else None
-    if not tgt:
-        return _note(conn, tenant_id, doc_id, "skipped", "no Telegram chat on file for this customer")
-    try:
-        s.send("telegram", tgt["to"], text, tgbots.via(conn, tenant_id, "telegram", tgt["pn"]))
-    except RuntimeError as e:
-        return _note(conn, tenant_id, doc_id, "failed", str(e))
-    except Exception as e:
-        log.warning("deal doc %s: Telegram message failed (%s)", doc_id, type(e).__name__)
-        return _note(conn, tenant_id, doc_id, "failed", "Telegram did not accept it; try again")
-    return _note(conn, tenant_id, doc_id, "sent")
-
-
 def after_proforma(ctx: Ctx, s, pf: dict) -> None:
-    """A proforma was issued: make the deposit link (when a payment account is connected) and send the proforma on Telegram. Never raises, never undoes the proforma."""
+    """A proforma was issued: make the deposit link (when a payment account is connected) and send the proforma to the customer. Never raises, never undoes the proforma."""
     try:
         with ctx.conn.transaction():
             link = None
@@ -420,9 +426,13 @@ def deposit_check(job_id: UUID, request: Request, ctx: Ctx = Depends(write_ctx))
     return reply(ctx, {"link": _link_out(again)})
 
 
+class SendIn(BaseModel, extra="forbid"):
+    channel: Literal["email", "telegram", "whatsapp"] | None = None  # None: wherever the customer is reached
+
+
 @r.post("/api/deal-docs/{doc_id}/send")
-def resend(doc_id: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
-    """Send an issued document to the customer on Telegram again."""
+def resend(doc_id: UUID, request: Request, body: SendIn | None = None, ctx: Ctx = Depends(write_ctx)):
+    """Send an issued document to the customer. For WhatsApp the answer is {phone, text}: a message with their page's address, to send from the shop's own phone."""
     if not ctx.perms & {"record_payments", "issue_delivery"}:
         require_perm(ctx, "record_payments")  # a role with neither is refused before the document is even looked up
     d = ctx.conn.execute("select kind, job_id from deal_docs where id=%s and tenant_id=%s", (doc_id, ctx.tenant_id)).fetchone()
@@ -436,15 +446,15 @@ def resend(doc_id: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
             link = ensure_link(ctx, d["job_id"], _live_pf(ctx, d["job_id"]))
         except ApiError:
             link = None
-    return reply(ctx, send_doc(ctx.conn, svc(request), ctx.tenant_id, doc_id, f"Pay the deposit securely online: {link['url']}" if link else ""))
+    return reply(ctx, send_doc(ctx.conn, svc(request), ctx.tenant_id, doc_id, f"Pay the deposit securely online: {link['url']}" if link else "", body and body.channel))
 
 
 def order_extras(c, tenant_id, job_id, doc_ids) -> dict:
-    """What the order screen adds: the latest deposit link and the latest Telegram send of each document."""
+    """What the order screen adds: the latest deposit link, the latest send of each document, and how the customer can be reached."""
     link = c.execute("select * from deposit_links where tenant_id=%s and job_id=%s order by created_at desc limit 1", (tenant_id, job_id)).fetchone()
-    sends = {str(x["deal_doc_id"]): {"status": x["status"], "detail": x["detail"], "at": x["at"]} for x in c.execute(
-        "select distinct on (deal_doc_id) deal_doc_id, status, detail, at from deal_doc_sends where tenant_id=%s and deal_doc_id = any(%s) order by deal_doc_id, at desc", (tenant_id, doc_ids)).fetchall()}
-    return {"deposit_link": _link_out(link), "online_pay": gateway_of(c, tenant_id) is not None, "sent": sends}
+    sends = {str(x["deal_doc_id"]): {"status": x["status"], "detail": x["detail"], "at": x["at"], "channel": x["channel"]} for x in c.execute(
+        "select distinct on (deal_doc_id) deal_doc_id, status, detail, at, channel from deal_doc_sends where tenant_id=%s and deal_doc_id = any(%s) order by deal_doc_id, at desc", (tenant_id, doc_ids)).fetchall()}
+    return {"deposit_link": _link_out(link), "online_pay": gateway_of(c, tenant_id) is not None, "sent": sends, "reach": reach(c, job_id)}
 
 
 # ---------------------------------------------------------------- Billplz's payment notice (one address per business), and where the payer's browser lands

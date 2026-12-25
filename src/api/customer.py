@@ -146,6 +146,14 @@ def order_link(c, link: dict, token_hash: str) -> bool:
     return bool(c.execute("select 1 from customer_links where token_hash=%s and revoked_at is null and expires_at > now()", (token_hash,)).fetchone())
 
 
+def order_url(c, tenant_id, job_id) -> str | None:
+    """A fresh address of the customer's order page, to go out with a paper. It is the customer's own (no maker), so a link the shop makes later leaves it working."""
+    base, tok = mailer.base_url(), secrets.token_urlsafe(24)
+    if base:
+        c.execute("insert into customer_links(tenant_id, job_id, token_hash, expires_at, with_documents) values (%s,%s,%s, now() + interval '180 days', true)", (tenant_id, job_id, auth.token_hash(tok)))
+    return f"{base}/#/o/{tok}" if base else None
+
+
 def order_pay(c, tenant_id, job_id) -> dict | None:
     """What is due now and how to pay it: the deposit until it is paid, then the rest once there is an invoice. None = nothing is asked for."""
     from . import chain, payment_qr  # local: large modules this one otherwise does not need

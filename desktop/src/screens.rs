@@ -318,7 +318,7 @@ pub static SCREENS: &[Screen] = &[
         rows: "sent",
         cols: "doc_no party status total issued_on valid_until",
         doc: "id",
-        top: &[post(("Type a quote yourself", "Taip sebut harga sendiri"), "/api/documents/quote", "customer* lines*:rows(description,qty,uom,unit_price,discount_pct)").perm("owner"), post(("Import a sent quote", "Import sebut harga yang dihantar"), "/api/documents/import-sent", "customer* sent_on:date file:file text:long").perm("owner")],
+        top: &[post(("Type a quote yourself", "Taip sebut harga sendiri"), "/api/documents/quote", "customer* lines*:rows(description,qty,uom,unit_price,discount_pct,unit_cost)").perm("owner"), post(("Import a sent quote", "Import sebut harga yang dihantar"), "/api/documents/import-sent", "customer* sent_on:date file:file text:long").perm("owner")],
         ..SCREEN
     },
     Screen {

@@ -313,9 +313,13 @@ class Revision(BaseModel, extra="forbid"):
     lines: list[RevLine] = Field(min_length=1, max_length=200)
 
 
+class TypedLine(QuoteLine):
+    unit_cost: Decimal | None = Field(None, ge=0, lt=BIG, decimal_places=4)  # what one costs the business; the customer never sees it
+
+
 class TypedQuote(BaseModel, extra="forbid"):
     customer: str = Field(min_length=1, max_length=120, pattern=r"\S")
-    lines: list[QuoteLine] = Field(min_length=1, max_length=200)
+    lines: list[TypedLine] = Field(min_length=1, max_length=200)
 
 
 # a quote that can no longer be answered once it has a newer version; others (rejected, expired) simply stay
@@ -366,7 +370,7 @@ def versions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
 @r.post("/documents/quote", status_code=201)
 def typed_quote(body: TypedQuote, ctx: Ctx = Depends(write_ctx)):
     """Owner only: a customer quote typed by hand. No model reads anything and nothing has to be on the price list; it starts as a draft like any other.
-    ponytail: the lines carry no cost, so the quote shows no margin."""
+    A line with a cost typed in has a margin like any other; without one its margin is not known, and is not shown."""
     require_owner(ctx)
     c, tid = ctx.conn, ctx.tenant_id
     t = c.execute("select * from tenants where id=%s", (tid,)).fetchone()
@@ -376,8 +380,8 @@ def typed_quote(body: TypedQuote, ctx: Ctx = Depends(write_ctx)):
                     (tid, pipeline.party(c, tid, "customer", body.customer.strip()), doc_no, pipeline.today_my() + timedelta(days=t["quote_validity_days"]),
                      t["currency"], ctx.user_id, t["quote_payment_terms"], t["quote_terms_text"])).fetchone()["id"]
     for no, l in enumerate(body.lines, 1):
-        c.execute("""insert into document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,discount_pct)
-                     values (%s,%s,%s,%s,%s,%s,'owner_override',%s)""", (new, no, l.description, l.qty, l.uom, l.unit_price, l.discount_pct))
+        c.execute("""insert into document_lines(document_id,line_no,description,qty,uom,unit_price,price_source,discount_pct,other_cost_per_unit)
+                     values (%s,%s,%s,%s,%s,%s,'owner_override',%s,%s)""", (new, no, l.description, l.qty, l.uom, l.unit_price, l.discount_pct, l.unit_cost or 0))
     audit(ctx, "documents", new, f"quote typed by hand: {doc_no}")
     return reply(ctx, {"id": new, "doc_no": doc_no}, 201)
 

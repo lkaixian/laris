@@ -189,7 +189,7 @@ def test_a_quote_typed_by_hand_needs_no_model_and_no_price_list(env, monkeypatch
     e = env
     monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
     body = {"customer": " Puan Siti ", "lines": [{"description": "Brochure A5", "qty": 100, "uom": "pcs", "unit_price": "2.50"},
-                                               {"description": "Design", "qty": 1, "uom": "job", "unit_price": "80", "discount_pct": "10"}]}
+                                               {"description": "Design", "qty": 1, "uom": "job", "unit_price": "80", "discount_pct": "10", "unit_cost": "36"}]}
     err(e.c.post("/api/documents/quote", json=body, headers=e.S), 403, "owner_only")
     assert e.c.post("/api/documents/quote", json={**body, "customer": "  "}, headers=e.O).status_code == 422
     assert e.c.post("/api/documents/quote", json={**body, "lines": []}, headers=e.O).status_code == 422
@@ -198,6 +198,7 @@ def test_a_quote_typed_by_hand_needs_no_model_and_no_price_list(env, monkeypatch
     q = r.json()["id"]
     got = e.c.get(f"/api/documents/{q}", headers=e.O).json()
     assert got["doc"]["status"] == "draft" and D(got["doc"]["total"]) == 322 and got["doc"]["party"]["name"] == "Puan Siti"
+    assert [(x["line_no"], x["line_margin"]) for x in e.sql("select line_no, line_margin from v_quote_margin where quote_id=%s", (q,))] == [(2, 36)]  # line 1: cost not known, no margin
     assert e.ai.calls == 0 and e.c.get(f"/api/documents/{q}", headers=other_tenant(e)).status_code == 404
     for to in ("approved", "sent"):
         assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200

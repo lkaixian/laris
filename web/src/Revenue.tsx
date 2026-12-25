@@ -403,7 +403,7 @@ function Explain({ d, which, adding, setAdding, panelRef, onChanged, onVoided }:
       <h2 id="rev-explain-h" className="text-md font-semibold tracking-tight">{L(S.how)} {L(TITLE[which])}</h2>
       <p className="mt-1 max-w-3xl text-sm text-ink-2">{L(BODY[which])}</p>
       <Eq parts={eq[which]} />
-      {which === 'gross' && d.gross_pct != null && <p className="text-sm text-muted">{d.gross_pct}% {t({ en: 'of your sales', ms: 'daripada jualan anda', zh: '占您的销售额', ta: 'உங்கள் விற்பனையில்' })}</p>}
+      {which === 'gross' && d.gross_pct != null && <p className="text-sm text-muted">{d.gross_pct}% {t(d.orders_without_cost > 0 ? { en: 'of the sales whose cost is known', ms: 'daripada jualan yang kosnya diketahui', zh: '（仅计成本已知的销售额）', ta: 'செலவு தெரிந்த விற்பனையில்' } : { en: 'of your sales', ms: 'daripada jualan anda', zh: '占您的销售额', ta: 'உங்கள் விற்பனையில்' })}</p>}
       {which === 'net' && d.net_pct != null && <p className="text-sm text-muted">{d.net_pct}% {t({ en: 'of your sales', ms: 'daripada jualan anda', zh: '占您的销售额', ta: 'உங்கள் விற்பனையில்' })}</p>}
       {showOrders && <Orders d={d} showCost={which !== 'sales'} />}
       {(showCosts) && <Costs d={d} adding={adding && which === 'running'} setAdding={setAdding} onChanged={onChanged} onVoided={onVoided} />}

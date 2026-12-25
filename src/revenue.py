@@ -103,6 +103,8 @@ def summarise(orders: list[dict], payments: list[dict], expenses: list[dict], st
     gross = sales - goods
     running = sum((q(e["amount"]) for e in es), ZERO)
     net = gross - running
+    known = [o for o in os_ if _costed(o)]  # a share of sales is only said about sales whose cost is known: without this an uncosted order reads as 100 % margin
+    known_sales = sum((q(o["sales"]) for o in known), ZERO)
     money_in = sum((q(p["amount"]) for p in ps), ZERO)
     money_out = goods + running
 
@@ -122,8 +124,8 @@ def summarise(orders: list[dict], payments: list[dict], expenses: list[dict], st
                   key=lambda r: (-r["sales"], r["ref"] or ""))
     return {
         "from": start, "to": end, "days": days, "granularity": g,
-        "sales": sales, "goods": goods, "gross": gross, "gross_pct": pct(gross, sales),
-        "running": running, "net": net, "net_pct": pct(net, sales),
+        "sales": sales, "goods": goods, "gross": gross, "gross_pct": pct(known_sales - sum((q(o["cost"]) for o in known), ZERO), known_sales),
+        "running": running, "net": net, "net_pct": pct(net, sales) if len(known) == len(os_) else None,
         "money_in": money_in, "money_out": money_out, "left_over": money_in - money_out,
         "to_collect": sum((max(q(o["owed"]) - q(o["paid"]), ZERO) for o in os_), ZERO),
         "orders_counted": len(os_), "orders_without_cost": sum(1 for o in os_ if not _costed(o)),

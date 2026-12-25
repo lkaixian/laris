@@ -64,6 +64,7 @@ function summarise(from: string, to: string) {
   const os = inRange(orders, from, to), ps = inRange(payments, from, to), es = inRange(expenses.filter(e => !e.voided), from, to)
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
   const sales = sum(os.map(o => o.sales)), goods = sum(os.map(o => o.cost ?? 0)), gross = sales - goods, running = sum(es.map(e => e.amount)), net = gross - running
+  const known = os.filter(o => o.cost !== null && o.complete)
   const inn = sum(ps.map(p => p.amount)), out = goods + running
   const series = buckets(from, to, g).map(([a, b]) => {
     const i = sum(inRange(ps, a, b).map(p => p.amount)), gd = sum(inRange(os, a, b).map(o => o.cost ?? 0)), r = sum(inRange(es, a, b).map(e => e.amount))
@@ -74,7 +75,7 @@ function summarise(from: string, to: string) {
   return {
     raw: { sales, gross, net, money_in: inn, money_out: out },
     out: {
-      from, to, days, granularity: g, sales: m2(sales), goods: m2(goods), gross: m2(gross), gross_pct: pct(gross, sales), running: m2(running), net: m2(net), net_pct: pct(net, sales),
+      from, to, days, granularity: g, sales: m2(sales), goods: m2(goods), gross: m2(gross), gross_pct: pct(sum(known.map(o => o.sales - o.cost!)), sum(known.map(o => o.sales))), running: m2(running), net: m2(net), net_pct: known.length === os.length ? pct(net, sales) : null,
       money_in: m2(inn), money_out: m2(out), left_over: m2(inn - out), to_collect: m2(sum(os.map(o => Math.max(o.owed - o.paid, 0)))),
       orders_counted: os.length, orders_without_cost: os.filter(o => o.cost === null || !o.complete).length, series,
       orders: [...os].sort((a, b) => b.sales - a.sales).map(o => ({ id: o.id, ref: o.ref, customer: o.customer, on: o.on, sales: m2(o.sales), cost: o.cost === null ? null : m2(o.cost),

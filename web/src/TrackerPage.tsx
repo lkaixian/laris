@@ -41,7 +41,7 @@ const S = {
   how: { en: 'How to make the quote', ms: 'Cara membuat sebut harga', zh: '制作报价的方式', ta: 'மேற்கோளை உருவாக்கும் முறை' },
   fromText: { en: 'From their message', ms: 'Daripada mesej mereka', zh: '根据客户消息', ta: 'அவர்களின் செய்தியிலிருந்து' },
   byHand: { en: 'Type the lines myself', ms: 'Taip baris sendiri', zh: '自己输入明细', ta: 'வரிகளை நானே தட்டச்சு செய்கிறேன்' },
-  handHint: { en: 'Your own items and prices, nothing is calculated for you. It starts as a draft: you check it, then send it.', ms: 'Item dan harga anda sendiri, tiada apa dikira untuk anda. Ia bermula sebagai draf: anda semak, kemudian hantar.', zh: '使用您自己的项目和价格，系统不会代为计算。先存为草稿，由您检查后再发出。', ta: 'உங்கள் சொந்தப் பொருட்களும் விலைகளும்; எதுவும் தானாகக் கணக்கிடப்படாது. இது வரைவாகத் தொடங்கும்: நீங்கள் சரிபார்த்து, பிறகு அனுப்பலாம்.' },
+  handHint: { en: 'Your own items and prices, nothing is calculated for you. Fill in what each one costs you to see your margin; the customer never sees it. It starts as a draft: you check it, then send it.', ms: 'Item dan harga anda sendiri, tiada apa dikira untuk anda. Isi kos seunit untuk melihat margin anda; pelanggan tidak akan melihatnya. Ia bermula sebagai draf: anda semak, kemudian hantar.', zh: '使用您自己的项目和价格，系统不会代为计算。填写单位成本即可看到利润率，客户不会看到。先存为草稿，由您检查后再发出。', ta: 'உங்கள் சொந்தப் பொருட்களும் விலைகளும்; எதுவும் தானாகக் கணக்கிடப்படாது. ஒவ்வொன்றின் செலவையும் நிரப்பினால் உங்கள் இலாப விகிதம் தெரியும்; வாடிக்கையாளர் அதைப் பார்க்கமாட்டார். இது வரைவாகத் தொடங்கும்: நீங்கள் சரிபார்த்து, பிறகு அனுப்பலாம்.' },
   saveDraft: { en: 'Save the draft', ms: 'Simpan draf', zh: '保存草稿', ta: 'வரைவைச் சேமி' },
   createDraft: { en: 'Work out the price', ms: 'Kira harga', zh: '计算价格', ta: 'விலையைக் கணக்கிடு' },
   retryPricing: { en: 'Retry pricing the enquiry', ms: 'Cuba tetapkan harga semula', zh: '重试为询价定价', ta: 'விலை நிர்ணயத்தை மீண்டும் முயற்சி' },
@@ -265,7 +265,7 @@ function NewQuote({ owner, open, onToggle }: { owner: boolean; open: boolean; on
         <datalist id="quote-for-known">{(Array.isArray(known.data) ? known.data : []).map(c => <option key={c.id} value={c.name} />)}</datalist>
         {owner && allowed && !MOCK && <div className="seg w-fit max-w-full" role="group" aria-label={t(S.how)}>{([[false, S.fromText], [true, S.byHand]] as const).map(([v, name]) =>
           <button key={String(v)} type="button" aria-pressed={hand === v} className={`seg-btn ${hand === v ? 'on' : ''}`} onClick={() => { setHand(v); setFormErr('') }}>{t(name)}</button>)}</div>}
-        {hand ? <LineRows rows={rows} setRows={setRows} /> : <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.enquiryText)}
+        {hand ? <LineRows rows={rows} setRows={setRows} cost /> : <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.enquiryText)}
           <textarea id="enquiry-text" aria-describedby="quote-hint" className="input min-h-24 w-full py-2 font-normal" maxLength={4000} value={text} onChange={e => setText(e.target.value)} />
         </label>}
         <p id="quote-hint" className="text-sm text-muted">{t(hand ? S.handHint : S.forHint)}</p>

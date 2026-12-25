@@ -17,6 +17,7 @@ const S = {
   save: { en: 'Save new version', ms: 'Simpan versi baharu', zh: '保存新版本', ta: 'புதிய பதிப்பைச் சேமி' }, cancel: { en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' },
   changed: { en: 'Changed from the version before', ms: 'Berubah daripada versi sebelumnya', zh: '与上一版本的差异', ta: 'முந்தைய பதிப்பிலிருந்து மாற்றங்கள்' },
   added: { en: 'Added', ms: 'Ditambah', zh: '新增', ta: 'சேர்க்கப்பட்டது' }, removed: { en: 'Removed', ms: 'Dibuang', zh: '删除', ta: 'நீக்கப்பட்டது' },
+  cost: { en: 'Costs you, each', ms: 'Kos anda, seunit', zh: '您的单位成本', ta: 'உங்கள் செலவு, ஒன்றுக்கு' },
   total: { en: 'Total before tax', ms: 'Jumlah sebelum cukai', zh: '税前合计', ta: 'வரிக்கு முன் மொத்தம்' },
   none: { en: 'No line changes.', ms: 'Tiada perubahan baris.', zh: '明细无变化。', ta: 'வரி மாற்றம் இல்லை.' },
 } satisfies Record<string, Text>
@@ -30,15 +31,15 @@ interface Data {
 const CAN = ['draft', 'approved', 'sent', 'read', 'rejected', 'expired']
 const num = (v: string | null) => (v == null ? '-' : /^-?\d+(\.\d+)?$/.test(v) ? String(Number(v)) : v)
 
-export interface Row { id?: string; description: string; qty: string; uom: string; unit_price: string; discount_pct: string }
+export interface Row { id?: string; description: string; qty: string; uom: string; unit_price: string; discount_pct: string; unit_cost?: string }
 export const blankRow = (): Row => ({ description: '', qty: '1', uom: 'pcs', unit_price: '', discount_pct: '' })
-export const lineBody = (rows: Row[]) => rows.map(r => ({ ...r, discount_pct: r.discount_pct || null }))
+export const lineBody = (rows: Row[]) => rows.map(r => ({ ...r, discount_pct: r.discount_pct || null, unit_cost: r.unit_cost || undefined }))
 
 /** The lines of a quote as boxes: a new version here, a quote typed by hand on the Quotes page. */
-export function LineRows({ rows, setRows }: { rows: Row[]; setRows: (r: Row[]) => void }) {
+export function LineRows({ rows, setRows, cost }: { rows: Row[]; setRows: (r: Row[]) => void; cost?: boolean }) {
   const set = (i: number, p: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
-  const input = (i: number, k: 'description' | 'qty' | 'uom' | 'unit_price' | 'discount_pct', label: Text, cls: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => (
-    <label className={`grid gap-1 text-sm ${cls}`}><span>{t(label)}</span><input className="input" value={rows[i][k]} onChange={e => set(i, { [k]: e.target.value })} {...extra} /></label>)
+  const input = (i: number, k: 'description' | 'qty' | 'uom' | 'unit_price' | 'discount_pct' | 'unit_cost', label: Text, cls: string, extra: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <label className={`grid gap-1 text-sm ${cls}`}><span>{t(label)}</span><input className="input" value={rows[i][k] ?? ''} onChange={e => set(i, { [k]: e.target.value })} {...extra} /></label>)
   const total = rows.reduce((n, r) => n + Number(r.qty) * Number(r.unit_price) * (1 - Number(r.discount_pct) / 100), 0)
   return (
     <>
@@ -49,6 +50,7 @@ export function LineRows({ rows, setRows }: { rows: Row[]; setRows: (r: Row[]) =
               {input(i, 'uom', S.uom, 'w-20', { required: true, maxLength: 20 })}
               {input(i, 'unit_price', S.price, 'w-28', { required: true, type: 'number', min: 0, step: 'any' })}
               {input(i, 'discount_pct', S.disc, 'w-24', { type: 'number', min: 0, max: 90, step: '0.01' })}
+              {cost && input(i, 'unit_cost', S.cost, 'w-40', { type: 'number', min: 0, step: 'any' })}
               <button type="button" className="btn" disabled={rows.length === 1} onClick={() => setRows(rows.filter((_, j) => j !== i))}>{t(S.remove)}</button>
             </div>))}
           <div className="flex flex-wrap items-center gap-3">

@@ -41,14 +41,15 @@ def test_the_worked_month():
     r = summarise(ORDERS, PAYMENTS, EXPENSES, *OCT)
     # sales      1000 + 2000 + 500 + 100 + 50                      = 3650.00   (the two orders outside October are left out)
     # goods      600 + 1250.51 + 0 (unknown) + 40 + 20             = 1910.51
-    # gross      3650.00 - 1910.51                                 = 1739.49   = 47.7% of sales (47.657)
+    # gross      3650.00 - 1910.51                                 = 1739.49
+    # margin     only the sales whose cost is known: 3150.00 - 1910.51 = 1239.49 of 3150.00 = 39.3% (39.349); o3 would otherwise count as pure profit
     # running    800 + 600 + 150.50                                = 1550.50
-    # net        1739.49 - 1550.50                                 = 188.99    = 5.2% of sales (5.178)
+    # net        1739.49 - 1550.50                                 = 188.99    no share of sales: one cost is not known
     # money in   100 + 500 + 2120 - 100 + 50                       = 2670.00
     # money out  1910.51 + 1550.50                                 = 3461.01   left over 2670.00 - 3461.01 = -791.01
     # to collect (1060-500) + 0 + 500 + 0 + 50                     = 1110.00
-    assert (r["sales"], r["goods"], r["gross"], r["gross_pct"]) == (D("3650.00"), D("1910.51"), D("1739.49"), D("47.7"))
-    assert (r["running"], r["net"], r["net_pct"]) == (D("1550.50"), D("188.99"), D("5.2"))
+    assert (r["sales"], r["goods"], r["gross"], r["gross_pct"]) == (D("3650.00"), D("1910.51"), D("1739.49"), D("39.3"))
+    assert (r["running"], r["net"], r["net_pct"]) == (D("1550.50"), D("188.99"), None)
     assert (r["money_in"], r["money_out"], r["left_over"]) == (D("2670.00"), D("3461.01"), D("-791.01"))
     assert r["to_collect"] == D("1110.00")
     assert (r["orders_counted"], r["orders_without_cost"]) == (5, 1)
@@ -85,7 +86,9 @@ def test_which_orders_and_costs_were_counted():
 def test_a_loss_is_negative_and_says_so():
     r = summarise(ORDERS, PAYMENTS, EXPENSES + [spend("e9", date(2026, 10, 5), "other", "5000.00")], *OCT)
     assert r["net"] == D("188.99") - D("5000.00") == D("-4811.01")
-    assert r["net_pct"] < 0 and r["gross"] > 0
+    assert r["gross"] > 0
+    known = [o for o in ORDERS if o["cost"] is not None]   # 3150.00 - 1910.51 - 1550.50 = -311.01, -9.9% of 3150.00 (9.873)
+    assert summarise(known, PAYMENTS, EXPENSES, *OCT)["net_pct"] == D("-9.9")
 
 
 def test_an_empty_period_is_all_zero_and_has_no_percentages():

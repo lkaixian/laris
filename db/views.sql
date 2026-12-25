@@ -60,12 +60,13 @@ FROM (
   SELECT q.tenant_id, q.id AS quote_id, q.doc_no AS quote_no, q.status, ql.id AS line_id, ql.line_no, ql.item_key, ql.qty,
          ql.unit_price AS sell_price,
          ql.qty * ql.unit_price * (1 - coalesce(ql.discount_pct, 0) / 100) AS line_total,
-         ql.qty * (sum(b.qty_consumed * b.cost_snapshot) + ql.other_cost_per_unit) AS line_cost
+         ql.qty * (coalesce(sum(b.qty_consumed * b.cost_snapshot), 0) + ql.other_cost_per_unit) AS line_cost
   FROM documents q
   JOIN document_lines ql ON ql.document_id = q.id
-  JOIN line_cost_basis b ON b.out_line_id = ql.id
+  LEFT JOIN line_cost_basis b ON b.out_line_id = ql.id  -- none on a line typed by hand: then only the cost the owner typed counts, and without one the line has no margin
   WHERE q.direction = 'out'
   GROUP BY q.tenant_id, q.id, q.doc_no, q.status, ql.id, ql.line_no, ql.item_key, ql.qty, ql.unit_price, ql.discount_pct, ql.other_cost_per_unit
+  HAVING count(b.out_line_id) > 0 OR ql.other_cost_per_unit > 0
 ) s;
 
 -- Owner explainability per cost-basis row, with the out line id the frontend needs.

@@ -23,7 +23,7 @@ pub const GROUPS: &[(i18n::L, style::Icon, &[&str])] = &[
     (("Shop and marketing", "Kedai dan pemasaran"), style::Icon::Store, &["shop", "web-form", "booking", "review", "loyalty"]),
     (("Making and delivery", "Buat dan hantar"), style::Icon::Truck, &["track", "agenda", "capacity", "machines", "route", "shipping"]),
     (("Suppliers and buying", "Pembekal dan belian"), style::Icon::Cart, &["supplier-docs", "suppliers", "products", "ask", "buying", "contracts", "nudges", "purchases", "scorecards", "portal"]),
-    (("Costs and catalogue", "Kos dan katalog"), style::Icon::Box, &["costs", "alerts", "outdated", "forecast", "catalog", "categories"]),
+    (("Costs and catalogue", "Kos dan katalog"), style::Icon::Box, &["costs", "alerts", "outdated", "forecast", "catalog", "catalog-products", "categories"]),
     (("Money reports", "Laporan wang"), style::Icon::Money, &["revenue", "cashflow", "profit", "margin", "supplier-summary", "accounting", "sst", "sst-return"]),
     (("Customer reports", "Laporan pelanggan"), style::Icon::People, &["leads", "repeat", "quiet", "outcomes", "feedback"]),
     (("Business reports", "Laporan perniagaan"), style::Icon::Chart, &["health", "reports", "targets", "staff", "anomalies", "waste", "esg", "value", "readiness"]),

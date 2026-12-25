@@ -71,3 +71,11 @@ def test_the_server_answers_in_the_language_that_asked():
     for lang, want in (("ms", "Tidak ditemui"), ("zh", "未找到"), ("en", "Not Found"), ("", "Not Found")):
         r = c.get("/api/nothing-here", headers={"Accept-Language": lang})
         assert r.json()["error"]["message"] == want and r.json()["error"]["code"] == "not_found"
+
+
+def test_a_comparison_of_supplier_quotes_is_explained_in_the_reader_s_language():
+    from src import buyside
+    q = lambda n, total, days, rel=0: {"supplier": n, "total": total, "lead_days": days, "on_time_pct": rel}  # noqa: E731
+    out = buyside.compare_quotes([q("A", "10", 5, 92), q("B", "10", 5), q("C", "12", 4), q("D", "13", 9)])
+    bits = [b for x in out["quotes"] for b in x["why"].split(", ")] + [out["note"]]
+    assert len(bits) == 9 and all(say(b, lang) != b for b in bits for lang in ("ms", "zh")), bits

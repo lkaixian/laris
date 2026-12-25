@@ -1148,9 +1148,12 @@ impl Session {
                         self.reload(&ctx);
                         self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id.to_string()));
                     } else {
-                        let v = reply.json();
+                        let mut v = reply.json();
+                        if let Some(o) = v.as_object_mut().filter(|o| o.contains_key("ready")) {
+                            o.remove("document"); // the e-invoice as LHDN reads it: what is missing and the totals say enough
+                        }
                         // these only ask: the answer is the whole point
-                        let asked = ["/preview", "/margin", "/estimate", "/propose-from-slip"].iter().any(|p| action.path.ends_with(p));
+                        let asked = ["/preview", "/margin", "/compare", "/estimate", "/propose-from-slip"].iter().any(|p| action.path.ends_with(p));
                         if asked || action.method == "GET" || worth_showing(&v) {
                             self.result = Some(if v.is_array() { json!({ "rows": v }) } else { v });
                         }
@@ -1190,10 +1193,12 @@ impl Session {
                 ui.set_width(520.0);
                 let picture = v["picture"].as_str();
                 let sst = !v["totals"]["tax_payable"].is_null();
-                ui.heading(t(if picture.is_some() { ("Picture", "Gambar") } else if sst { ("SST worksheet", "Lembaran kerja SST") } else { ("Result", "Keputusan") }));
+                let compared = !v["fastest"].is_null();
+                ui.heading(t(if picture.is_some() { ("Picture", "Gambar") } else if sst { ("SST worksheet", "Lembaran kerja SST") } else if compared { ("Supplier quotes compared", "Perbandingan sebut harga pembekal") } else { ("Result", "Keputusan") }));
                 egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| match picture {
                     Some(p) => photo::large(ui, p),
                     None if sst => pages::sst_sheet(ui, v),
+                    None if compared => pages::compared(ui, v),
                     None => {
                         if let Some(svg) = ["qr", "svg"].iter().find_map(|k| v[k].as_str()) {
                             shop::qr(ui, svg, 220.0, t(("QR code", "Kod QR")));
@@ -1412,6 +1417,14 @@ impl Session {
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 for (f, v) in self.page.filters.iter().zip(&mut self.page.values) {
+                    if f.kind == "bool" {
+                        let mut on = v == "true";
+                        if style::check(ui, &mut on, i18n::label(f.key)).changed() {
+                            *v = if on { "true".into() } else { String::new() };
+                            reload = true;
+                        }
+                        continue;
+                    }
                     ui.label(i18n::label(f.key));
                     if f.options.is_empty() {
                         let r = ui.add(egui::TextEdit::singleline(v).align(egui::Align2::LEFT_CENTER).desired_width(120.0));
@@ -3273,7 +3286,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "arrange", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "arrange", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "quotes-compared", "catalog-products", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -3391,6 +3404,18 @@ mod tests {
                             }
                             "prices" => {
                                 s.review = review::Review::of("/api/import/price-list/preview", json!({"more": false, "rows": [["Product", "UOM", "Price"], ["Steel plate 3 mm", "sheet", "RM 1,250.50"], ["Bolt M8", "", "0.40"], ["Washer", "", "ask"]]}));
+                            }
+                            "quotes-compared" => {
+                                s.go(&ctx, "buying");
+                                s.page.list = ready(json!([]));
+                                s.result = Some(json!({"quotes": [{"supplier": "Acrylic World", "total": "480.00", "lead_days": 5, "on_time_pct": 92, "rank": 1, "best": true, "why": "Lowest price, and 92% on time", "vs_last_paid": null},
+                                    {"supplier": "Sign Supply", "total": "510.00", "lead_days": 2, "on_time_pct": 97, "rank": 2, "best": false, "why": "RM 30.00 dearer, 3 days faster", "vs_last_paid": null}], "best": "Acrylic World", "fastest": "Sign Supply",
+                                    "note": "Ranked by price, then speed. You choose; nothing is ordered until the owner approves the purchase order."}));
+                            }
+                            "catalog-products" => {
+                                s.go(&ctx, "catalog-products");
+                                s.page.list = ready(json!([{"id": "1", "listing_id": "9", "description": "Acrylic sheet 3 mm", "category": null, "category_suggestion": "Sheets", "price": "88.00", "currency": "MYR", "sku": "AC-3", "stock_qty": 12, "status": "draft"},
+                                    {"id": "2", "listing_id": "9", "description": "Vinyl roll, white", "category": "Vinyl", "category_suggestion": null, "price": "120.50", "currency": "MYR", "sku": "VN-W", "stock_qty": 4, "status": "confirmed"}]));
                             }
                             "hub" => s.open_hub(),
                             "report" => {

@@ -230,6 +230,28 @@ pub fn sst(ui: &mut egui::Ui, s: &Screen, v: &Value) -> Option<Click> {
     hit
 }
 
+/// Supplier quotes side by side, the best one first, each with the reason for its place.
+pub fn compared(ui: &mut egui::Ui, v: &Value) {
+    for q in v["quotes"].as_array().map_or(&[][..], Vec::as_slice) {
+        style::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(view::plain(&q["supplier"])).font(style::bold(15.0)));
+                if q["best"] == true {
+                    style::chip(ui, &crate::i18n::label("best"), style::GREEN);
+                }
+                if q["supplier"] == v["fastest"] {
+                    style::chip(ui, &crate::i18n::label("fastest"), style::SLATE);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(egui::RichText::new(format!("RM {}", view::show("total", &q["total"]))).font(style::bold(15.0))));
+            });
+            ui.label(view::plain(&q["why"]));
+            ui.weak(["lead_days", "on_time_pct"].map(|k| format!("{}: {}", crate::i18n::label(k), view::plain(&q[k]))).join("   "));
+        });
+        ui.add_space(6.0);
+    }
+    ui.weak(view::plain(&v["note"]));
+}
+
 /// The figures of one SST period, each with the papers behind it.
 pub fn sst_sheet(ui: &mut egui::Ui, v: &Value) {
     let line = |ui: &mut egui::Ui, name: &str, amount: String, size: f32| {

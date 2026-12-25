@@ -84,7 +84,7 @@ pub fn icon_for(id: &str) -> Icon {
         "jobs" | "machines" | "approvals" | "readiness" => Icon::Check,
         "capacity" | "track" | "agenda" | "booking" | "permits" => Icon::Calendar,
         "route" => Icon::Truck,
-        "stock" | "forecast" | "catalog" | "categories" | "print3d" | "products" => Icon::Box,
+        "stock" | "forecast" | "catalog" | "catalog-products" | "categories" | "print3d" | "products" => Icon::Box,
         "suppliers" | "buying" | "purchases" | "contracts" | "nudges" | "shop" | "scorecards" => Icon::Cart,
         "search" => Icon::Search,
         "reminders" | "briefing" | "review" | "alerts" | "breaches" | "anomalies" => Icon::Bell,

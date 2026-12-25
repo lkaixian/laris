@@ -780,3 +780,13 @@ A discount must be from 0 to {} percent.	Diskaun mesti 0 hingga {} peratus.	折�
 No printer in the shop can run {}.	Tiada pencetak di kedai yang boleh mencetak {}.	店里没有打印机能打印 {}。
 The model has no volume to print.	Model itu tiada isi padu untuk dicetak.	模型没有可打印的体积。
 Print hours must be more than 0 and at most 5000.	Jam cetakan mesti melebihi 0 dan paling banyak 5000.	打印工时必须大于 0 且不超过 5000。
+Lowest price	Harga terendah	价格最低
+and {}% on time	dan {}% tepat masa	准时率 {}%
+RM {} dearer	RM {} lebih mahal	贵 RM {}
+same price	harga sama	价格相同
+{} day slower	{} hari lebih lambat	慢 {} 天
+{} days slower	{} hari lebih lambat	慢 {} 天
+{} day faster	{} hari lebih cepat	快 {} 天
+{} days faster	{} hari lebih cepat	快 {} 天
+same lead time	tempoh siap sama	交货时间相同
+Ranked by price, then speed. You choose; nothing is ordered until the owner approves the purchase order.	Disusun ikut harga, kemudian kepantasan. Anda pilih; tiada apa dipesan sehingga pemilik meluluskan pesanan belian.	按价格排序，其次按速度。由您决定；老板批准采购单之前不会下单。

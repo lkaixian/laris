@@ -13,7 +13,8 @@ import re
 
 from fastapi.responses import Response
 
-from .. import buyside, chain, flags, incoterms, pipeline, po_pdf
+from .. import buyside, chain, flags, incoterms, mailer, pipeline, po_pdf
+from ..error_words import say
 from .quoting import Code
 from ..errors import ApiError
 from .deps import Depends, Ctx, Jsonb, audit, read_ctx, reply, require_perm, write_ctx
@@ -360,7 +361,10 @@ class Margin(BaseModel, extra="forbid"):
 def buy_compare(body: Compare, ctx: Ctx = Depends(write_ctx)):
     """Rank 2 to 4 supplier quotes a person typed in. Pure rules, nothing is stored or ordered."""
     require_perm(ctx, "manage_contacts")
-    return reply(ctx, buyside.compare_quotes([q.model_dump() for q in body.quotes], body.last_paid))
+    out, lang = buyside.compare_quotes([q.model_dump() for q in body.quotes], body.last_paid), mailer.LANG.get()
+    for q in out["quotes"]:
+        q["why"] = ", ".join(say(x, lang) for x in q["why"].split(", "))
+    return reply(ctx, {**out, "note": say(out["note"], lang)})
 
 
 @r.post("/chain/buy/margin")

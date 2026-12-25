@@ -129,6 +129,7 @@ pub const SCREEN: Screen = Screen {
 
 const SAVE_CHANGES: L = ("Edit", "Edit");
 const SEE_PHOTO: L = ("See the photo", "Lihat gambar");
+const CHECK_EINVOICE: L = ("Check the e-invoice first", "Semak e-invois dahulu");
 const DELETE: L = ("Delete", "Padam");
 const REMOVE: L = ("Remove", "Buang");
 const CONTACT_FIELDS: &str = "name* contact email attention ssm_no sst_no address:long notes:long referred_by";
@@ -282,6 +283,7 @@ const DEAL_DOC_ACTIONS: &[Action] = &[
     post(("Send the sign link to the customer", "Hantar pautan tandatangan kepada pelanggan"), "/api/deal-docs/{id}/delivery-link?send=1", "")
         .perm("issue_delivery")
         .when("kind=delivery_order&status=issued"),
+    act(CHECK_EINVOICE, "GET", "/api/deal-docs/{id}/einvoice", "").perm("owner").when("kind=invoice|credit_note"),
     post(("Submit e-invoice", "Hantar e-invois"), "/api/deal-docs/{id}/einvoice/submit", "")
         .perm("owner")
         .when("kind=invoice|credit_note")
@@ -635,6 +637,22 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "catalog-products",
+        group: 1,
+        title: ("Catalog products", "Produk katalog"),
+        get: "/api/catalog/items?limit=300",
+        cols: "description category category_suggestion price sku stock_qty status",
+        filters: "q category suggested:bool uncategorised:bool",
+        row: &[
+            post(("Put in a category", "Letak dalam kategori"), "/api/catalog/items/move", "item_ids:const~[{id}] category>/api/catalog/categories#categories@name,name").perm("manage_catalog"),
+            post(("Use the suggested category", "Guna kategori yang dicadangkan"), "/api/catalog/items/accept-suggestions", "item_ids:const~[{id}]").perm("manage_catalog").when("category_suggestion!="),
+            act(SAVE_CHANGES, "PATCH", "/api/listings/{listing_id}/items/{id}", "description sku sizes:list price item_key stock_qty category").perm("manage_catalog").edit(),
+            put(("Show in shop", "Papar di kedai"), "/api/catalog/items/{id}/shop", "shown:bool~true").perm("owner"),
+            act(("Discard", "Buang"), "PATCH", "/api/listings/{listing_id}/items/{id}", "status:const~discarded").perm("manage_catalog").confirm(),
+        ],
+        ..SCREEN
+    },
+    Screen {
         id: "categories",
         group: 1,
         title: ("Catalog categories", "Kategori katalog"),
@@ -694,8 +712,10 @@ pub static SCREENS: &[Screen] = &[
             post(("Change status", "Tukar status"), "/api/chain/{id}/transition", "to* reason").perm("manage_contacts").confirm(),
             post(("Make a sales order", "Jadikan pesanan jualan"), "/api/chain/{id}/convert", "to:const~so").perm("manage_contacts").when("kind=cpo").confirm(),
             post(("Receive goods", "Terima barang"), "/api/chain/{id}/receive", "lines*:rows(no,qty,defective) note:long").perm("manage_contacts").when("kind=spo"),
+            act(("Check the self-billed e-invoice", "Semak e-invois bil sendiri"), "GET", "/api/chain/{id}/self-billed", "").perm("owner").when("kind=spo"),
+            post(("Send the self-billed e-invoice", "Hantar e-invois bil sendiri"), "/api/chain/{id}/self-billed/submit", "").perm("owner").when("kind=spo").confirm(),
         ],
-        top: &[post(("Work out a margin", "Kira margin"), "/api/chain/buy/margin", "sell_total* cost_total* target_pct*").perm("manage_contacts"), post(("New order", "Pesanan baharu"), "/api/chain", "kind*=cpo|so|spo customer_id*>/api/contacts lines*:rows(description,qty,uom,unit_price) ref discount_pct sst_rate note:long").perm("manage_contacts")],
+        top: &[post(("New order", "Pesanan baharu"), "/api/chain", "kind*=cpo|so|spo customer_id*>/api/contacts lines*:rows(description,qty,uom,unit_price) ref discount_pct sst_rate note:long").perm("manage_contacts"), post(("Compare supplier quotes", "Banding sebut harga pembekal"), "/api/chain/buy/compare", "quotes*:rows(supplier,total,lead_days,on_time_pct)").perm("manage_contacts"), post(("Work out a margin", "Kira margin"), "/api/chain/buy/margin", "sell_total* cost_total* target_pct*").perm("manage_contacts")],
         ..SCREEN
     },
     Screen {

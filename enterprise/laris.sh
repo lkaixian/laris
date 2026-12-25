@@ -2,9 +2,10 @@
 # LARIS Enterprise: one tool to install, check, change, update, back up and remove your own LARIS server (docs/ENTERPRISE.md).
 #   ./enterprise/laris.sh help
 # Needs Linux (or macOS) with Docker and the Docker Compose plugin. It never sends anything anywhere except what Docker downloads and
-# (if you switched it on) the licence check the app itself makes.
+# (unless you set it up as offline) the licence check of the app and, once a night, the question to our site whether there is a newer version.
 set -euo pipefail
 umask 022  # the containers run as other users and must be able to read the program; secrets set their own, stricter mode
+FROM="$PWD"  # where the person was when they typed the command: a file they name is looked for there
 use_root() { ROOT="$1"; ENVF="$ROOT/.env"; PREV="$ROOT/.previous"; cd "$ROOT"; }  # the folder of the installation this run works on
 use_root "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 YES="${LARIS_YES:-0}"  # LARIS_YES=1 answers every yes/no question with yes (for scripts); the typed word of a destructive step is still needed
@@ -812,7 +813,7 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
     update) a="$(pick "Update LARIS" "Look for a newer version and install it" "Use a file I downloaded" "Install new versions by themselves, at night" "Install only when I say so")" || return 1
       case "$a" in
         Look*) ;; *night) printf -- '--auto\non\n' ;; *so) printf -- '--auto\noff\n' ;;
-        *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
+        *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#\~/$HOME}" ;;
       esac ;;
     domain) read -r -p "Web address, for example laris.yourcompany.com, or none for this computer only (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#none/--none}" ;;
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
@@ -885,6 +886,11 @@ EOF
 
 # ---------------------------------------------------------------- main
 main() {
+  if [ "${1:-}" = update ] || [ "${1:-}" = restore ]; then
+    local x; local -a given=("$1")
+    for x in "${@:2}"; do case "$x" in /* | -*) ;; *) if [ -f "$FROM/$x" ]; then x="$FROM/$x"; fi ;; esac; given+=("$x"); done
+    set -- "${given[@]}"
+  fi
   if [ -f "$ROOT/.moved" ] && [ -f "$(cat "$ROOT/.moved")/enterprise/laris.sh" ]; then exec bash "$(cat "$ROOT/.moved")/enterprise/laris.sh" "$@"; fi
   if [ -e "$ENVF" ] && [ ! -r "$ENVF" ]; then with_root "$ROOT/enterprise/laris.sh" "$@"; fi
   local c="${1:-}"; shift || true

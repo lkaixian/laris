@@ -212,7 +212,7 @@ jobs:
           test "$(docker_state)" = missing
           INSTALL_DOCKER=1; install_docker
           docker --version && docker compose version
-          test "$(docker_state)" = off  # no daemon in a container, but all its parts are here
+          s="$(docker_state)"; echo "state: $s"; [ "$s" = ok ] || [ "$s" = off ]  # off: no daemon in a container; ok: GitHub lends it the one of the host
         shell: bash
 
   # the same life through the Windows tool (enterprise/laris.ps1), in PowerShell 7 against the runner's Docker

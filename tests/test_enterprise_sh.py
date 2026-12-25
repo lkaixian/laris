@@ -229,3 +229,11 @@ def test_the_nightly_look_installs_only_when_the_owner_wants_it(box):
     assert "INSTALL" in out("env_set AUTO_UPDATE 1; cmd_update --night")
     assert "INSTALL" not in out("env_set AUTO_UPDATE 1; cmd_update --night")  # tried once
     assert out("env_unset LARIS_CLOUD_URL; dc() { echo ASKED; }; cmd_update --night").strip() == ""  # offline: nobody is contacted
+
+
+def test_a_file_is_found_in_the_folder_the_person_is_in(box):
+    (box / "Downloads").mkdir()
+    (box / "Downloads" / "new file.run").write_text("x")
+    script = f'cd "{(box / "Downloads").as_posix()}"; export LARIS_SH_SOURCE_ONLY=1; source "{(box / "enterprise" / "laris.sh").as_posix()}"; cmd_update() {{ printf "%s;" "$@"; }}; main update "new file.run" --force; main update other.run'
+    out = subprocess.run([BASH, "-c", script], capture_output=True, text=True).stdout
+    assert re.fullmatch(r"/?.*/Downloads/new file\.run;--force;other\.run;", out)

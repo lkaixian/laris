@@ -44,6 +44,7 @@ laris doctor
 
 part "the menu and the log"
 printf '1\n\n\n' | script -qec laris "$T/menu" > /dev/null || true  # in a real terminal: Status, Enter for the menu, Enter to leave
+sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$T/menu"  # for the pictures of the guide
 must "the menu opens and shows the status" sh -c "grep -q 'Health check: what is wrong' '$T/menu' && grep -q 'The app answers' '$T/menu'"
 timeout 8 laris logs --level INFO > "$T/log" || true
 timeout 8 laris logs all --level ERROR > "$T/errors" || true
@@ -57,7 +58,8 @@ must "LARIS came back by itself" curl -fsS -o /dev/null "$URL/ready"
 
 part "update"
 cp "$NEW" "$T/bad.run"; cp "$NEW.sig" "$T/bad.run.sig"; echo x >> "$T/bad.run"
-refused "a changed update" laris update "$T/bad.run"
+refused "a changed update" sh -c "cd '$T' && laris update bad.run"
+must "for its signature, not its folder" grep -q "not a genuine LARIS release" "$T/out"
 must "still $OLD" is "$OLD"
 mkdir -p "$T/web/download/enterprise"; cp "$NEW" "$T/web/download/enterprise/"  # a stand-in for our download page, reached from inside Docker too
 python3 - "$NEW" "$NEWER" > "$T/web/download/enterprise/latest.json" <<'PY'

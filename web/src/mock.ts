@@ -779,6 +779,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     const after = Number(new URLSearchParams(q).get('after') ?? 0)
     return audit.filter(e => e.id > after)
   }
+  if (method === 'GET' && p === '/shops') return []
   throw new ApiError(404, 'not_found', `No mock route for ${method} ${p}`)
 }
 

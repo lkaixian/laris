@@ -6,6 +6,9 @@ import type { Text } from './i18n'
 
 // Public supplier page: #/s/<token>, rendered with no sign-in (publicApi sends no identity). Contract: src/api/portal.py.
 const S = {
+  own: { en: 'Do you use LARIS yourself?', ms: 'Anda juga guna LARIS?', zh: '您自己也使用 LARIS 吗？', ta: 'நீங்களும் LARIS பயன்படுத்துகிறீர்களா?' },
+  ownHow: { en: 'Copy the address of this page. In your own LARIS open Customers, step Purchase order, and paste it under "Orders from other LARIS shops". These orders then go into yours with one press.', ms: 'Salin alamat halaman ini. Dalam LARIS anda, buka Pelanggan, langkah Pesanan belian, dan tampal di bawah "Pesanan daripada kedai LARIS lain". Pesanan ini masuk ke LARIS anda dengan satu tekan.', zh: '复制本页网址。在您自己的 LARIS 中打开“客户”的“采购订单”步骤，粘贴到“来自其他 LARIS 商店的订单”。之后一按即可把这些订单加入您的系统。', ta: 'இந்தப் பக்கத்தின் முகவரியை நகலெடுக்கவும். உங்கள் LARIS இல் வாடிக்கையாளர்கள், கொள்முதல் ஆணை படியைத் திறந்து "மற்ற LARIS கடைகளின் ஆர்டர்கள்" என்பதன் கீழ் ஒட்டவும். பிறகு ஒரே அழுத்தத்தில் இந்த ஆர்டர்கள் உங்களுடையதில் சேரும்.' },
+  copy: { en: 'Copy the address', ms: 'Salin alamat', zh: '复制网址', ta: 'முகவரியை நகலெடு' }, copied: { en: 'Copied', ms: 'Disalin', zh: '已复制', ta: 'நகலெடுக்கப்பட்டது' },
   title: { en: 'Supplier page', ms: 'Halaman pembekal', zh: '供应商页面', ta: 'சப்ளையர் பக்கம்' }, from: { en: 'Orders from', ms: 'Pesanan daripada', zh: '订单来自', ta: 'ஆர்டர் அனுப்பியவர்' },
   loading: { en: 'Loading...', ms: 'Memuatkan...', zh: '加载中…', ta: 'ஏற்றுகிறது...' }, orders: { en: 'Purchase orders', ms: 'Pesanan belian', zh: '采购订单', ta: 'கொள்முதல் ஆர்டர்கள்' },
   noOrders: { en: 'No purchase orders yet.', ms: 'Belum ada pesanan belian.', zh: '暂无采购订单。', ta: 'கொள்முதல் ஆர்டர் இல்லை.' },
@@ -32,6 +35,7 @@ export default function SupplierPortal({ token }: { token: string }) {
   const [v, setV] = useState<View>()
   const [error, setError] = useState('')
   const [n, setN] = useState(0)
+  const [copied, setCopied] = useState(false)
   useEffect(() => { publicApi<View>('GET', base).then(setV, e => setError(msg(e))) }, [base, n])
   const send = (path: string, body: object) => publicApi('POST', base + path, body).then(() => { setError(''); setN(x => x + 1) }, e => setError(msg(e)))
   return (
@@ -54,6 +58,9 @@ export default function SupplierPortal({ token }: { token: string }) {
             <button type="submit" className="btn">{t(S.confirm)}</button>
           </form>}
         </section>)}
+        {v.orders.length > 0 && <details className="card"><summary className="min-h-11 cursor-pointer py-2 font-semibold">{t(S.own)}</summary>
+          <p className="text-sm">{t(S.ownHow)}</p>
+          <button type="button" className="btn mt-2" onClick={() => void navigator.clipboard.writeText(location.href).then(() => setCopied(true), () => setCopied(false))}>{t(copied ? S.copied : S.copy)}</button></details>}
         {v.offers.length > 0 && <h2 className="text-lg font-semibold">{t(S.prices)}</h2>}
         {v.offers.map(o => <section key={o.id} className="card grid gap-2" aria-label={o.product}>
           <h3 className="font-semibold">{o.product} <span className="text-sm font-normal text-muted">{o.pack_label} ({Number(o.pack_size)} {o.base_uom})</span></h3>

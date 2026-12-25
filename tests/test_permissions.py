@@ -267,6 +267,8 @@ REQ = {
     ("POST", "/api/capacity/bookings"): {"json": {"resource_id": ID, "job_id": ID, "day": "2026-01-01", "hours": 1}},
     ("DELETE", "/api/capacity/bookings/{booking_id}"): {},
     ("POST", "/api/suppliers/{sid}/portal-link"): {},
+    ("POST", "/api/shops"): {"json": {"supplier_link": "https://kedai.example/#/s/" + "a" * 32}}, ("DELETE", "/api/shops/{lid}"): {},
+    ("POST", "/api/shops/{lid}/orders/{oid}/take"): {"json": {}},
     ("POST", "/api/jobs/{job_id}/track-link"): {},
     ("DELETE", "/api/jobs/{job_id}/track-link"): {},
     ("POST", "/api/contacts/{pid}/account-link"): {},

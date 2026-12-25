@@ -140,6 +140,16 @@ export const SUPPORT: Article[] = [
       note('To give a deposit back, refund it from your bank. Neither Billplz nor LARIS has a refund button.', 'Untuk memulangkan deposit, buat bayaran balik dari bank anda. Billplz dan LARIS tiada butang bayaran balik.', '如需退还订金，请从您的银行转账。Billplz 和 LARIS 都没有退款按钮。'),
     ], ['get-paid-by-qr', 'jobs-board'], 'billplz|fpx|deposit|online banking|payment link|pay online|refund', 'billplz|fpx|deposit|perbankan|pautan bayaran|bayaran balik', 'billplz|fpx|订金|网上银行|付款链接|退款'),
 
+  art('orders-from-another-shop', ['Take orders from another LARIS shop', 'Terima pesanan daripada kedai LARIS lain', '接收其他 LARIS 商店的订单'],
+    ['Their purchase order becomes your order with one press.', 'Pesanan belian mereka menjadi pesanan anda dengan satu tekan.', '对方的采购订单一按即成为您的订单。'], [
+      p('This works when both shops use LARIS, on our website or on their own server.', 'Ini berfungsi apabila kedua-dua kedai menggunakan LARIS, di laman web kami atau di pelayan sendiri.', '只要双方都使用 LARIS 即可，无论是在我们的网站还是自己的服务器上。'),
+      steps(
+        ['The buying shop opens Suppliers, picks you, and under Supplier link presses Create new link. They send you that link.', 'Kedai yang membeli membuka Pembekal, memilih anda, dan di bawah Pautan pembekal menekan Cipta pautan baharu. Mereka menghantar pautan itu kepada anda.', '采购方打开"供应商"，选择您，在"供应商链接"下点击"生成新链接"，然后把链接发给您。'],
+        ['In your LARIS, open Customers, step Purchase order. Under Orders from other LARIS shops, paste the link and press Connect this shop. You do this once.', 'Dalam LARIS anda, buka Pelanggan, langkah Pesanan belian. Di bawah Pesanan daripada kedai LARIS lain, tampal pautan dan tekan Sambung kedai ini. Ini dibuat sekali sahaja.', '在您的 LARIS 中打开"客户"的"采购订单"步骤。在"来自其他 LARIS 商店的订单"下粘贴链接，点击"连接此商店"。只需做一次。'],
+        ['Press See their orders. Give the delivery date you promise and press Add to my orders and confirm. The order is now in your LARIS, and they see your date.', 'Tekan Lihat pesanan mereka. Berikan tarikh hantar yang anda janjikan dan tekan Tambah ke pesanan saya dan sahkan. Pesanan kini ada dalam LARIS anda, dan mereka nampak tarikh anda.', '点击"查看他们的订单"，填写您承诺的交货日期，再点击"加入我的订单并确认"。订单即进入您的 LARIS，对方也会看到您的日期。']),
+      note('They see only your delivery date and note. You see only the orders they sent you. A link ends after 90 days; ask them for a new one and paste it the same way.', 'Mereka hanya nampak tarikh hantar dan nota anda. Anda hanya nampak pesanan yang mereka hantar kepada anda. Pautan tamat selepas 90 hari; minta yang baharu dan tampal dengan cara yang sama.', '对方只看到您的交货日期和备注，您只看到对方发给您的订单。链接 90 天后失效；请索取新链接并以同样方式粘贴。'),
+    ], ['ask-suppliers-and-catalog', 'jobs-board'], 'connect|purchase order|po|supplier link|another shop|b2b|order from laris', 'sambung|pesanan belian|pautan pembekal|kedai lain|po', '连接|采购订单|供应商链接|其他商店|po'),
+
   // ---- plans
   art('pay-your-plan', ['Pay, change or cancel your LARIS plan', 'Bayar, tukar atau batalkan pelan LARIS anda', '支付、更改或取消您的 LARIS 套餐'],
     ['When the bill comes and what happens if it is not paid.', 'Bila bil tiba dan apa berlaku jika tidak dibayar.', '账单何时发出，以及未付款会怎样。'], [
@@ -489,7 +499,7 @@ export const TOPICS: Topic[] = [
     'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois online-shop'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
-    'ask-suppliers-and-catalog stale-costs buy-overseas'),
+    'ask-suppliers-and-catalog stale-costs orders-from-another-shop buy-overseas'),
   topic('manage', 'settings', { en: 'Plan, roles, privacy and connections', ms: 'Pelan, peranan, privasi dan sambungan', zh: '套餐、角色、隐私与连接', ta: 'திட்டம், பங்குகள், தனியுரிமை, இணைப்புகள்' },
     { en: 'For the owner of the business.', ms: 'Untuk pemilik perniagaan.', zh: '适用于企业负责人。', ta: 'வணிக உரிமையாளருக்கு.' },
     'plans-and-limits pay-your-plan licence roles-and-hidden-costs privacy-basics ai-guide api-access'),

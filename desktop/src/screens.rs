@@ -385,6 +385,24 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "shops",
+        title: ("Orders from other LARIS shops", "Pesanan daripada kedai LARIS lain"),
+        perm: "manage_contacts",
+        get: "/api/shops",
+        cols: "name host created_at",
+        top: &[post(("Connect a shop", "Sambung sebuah kedai"), "/api/shops", "supplier_link*").perm("owner")],
+        row: &[del(("Disconnect", "Putuskan sambungan"), "/api/shops/{id}").perm("owner").confirm()],
+        subs: &[Sub {
+            title: ("Their orders to you", "Pesanan mereka kepada anda"),
+            get: "/api/shops/{id}/orders",
+            rows: ".",
+            cols: "doc_no status total expected_on supplier_date",
+            perm: "manage_contacts",
+            actions: &[post(("Add to my orders and confirm", "Tambah ke pesanan saya dan sahkan"), "/api/shops/{p.id}/orders/{id}/take", "delivery_date*:date~{expected_on} note").perm("owner").when("taken=")],
+        }],
+        ..SCREEN
+    },
+    Screen {
         id: "receivables",
         title: ("Money owed", "Wang tertunggak"),
         perm: "record_payments",

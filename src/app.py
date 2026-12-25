@@ -54,7 +54,7 @@ from .api import jssez as jssez_routes
 from .api import packs as packs_routes
 from .api import portal as portal_routes
 from .api import customer as customer_routes
-from .api import payment_claims
+from .api import connect, payment_claims
 from .api import production as production_routes
 from .api import quoting as quoting_routes
 from .api import finance as finance_routes
@@ -138,6 +138,7 @@ app.include_router(jssez_routes.r)
 app.include_router(packs_routes.r)
 app.include_router(customer_routes.r)
 app.include_router(payment_claims.r)
+app.include_router(connect.r)
 app.include_router(production_routes.r)
 app.include_router(quoting_routes.r)
 app.include_router(signup.r)

@@ -5,6 +5,7 @@ import type { Text } from './i18n'
 import { Async, PageHeader, Status, msg, rm, useFetch } from './ui'
 import { DataTable } from './kit'
 import { useToast } from './Toast'
+import { ShopOrders } from './ShopOrders'
 import { NewDoc } from './Deals'
 import { useSector } from './sectorPacks'
 
@@ -132,6 +133,7 @@ export function CustomersView({ owner, arg }: { owner: boolean; arg?: string }) 
               </span>) }]} />
         </Async>
       </section>
+      {stage === 'purchase_order' && <ShopOrders owner={owner} onTaken={() => { docs.reload(); flow.reload(); orders.reload() }} />}
     </>
   )
 }

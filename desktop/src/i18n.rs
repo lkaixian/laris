@@ -100,6 +100,7 @@ pub fn hint(id: &str) -> Option<&'static str> {
         "imports" => ("Lists you brought in from a file. Undo one within 24 hours.", "Senarai yang dibawa masuk daripada fail. Boleh dibatalkan dalam 24 jam."),
         "layout" => ("Choose the parts, columns and look of each PDF.", "Pilih bahagian, lajur dan gaya setiap PDF."),
         "features" => ("Untick what your business does not need. It is hidden for everyone; nothing already saved is deleted.", "Nyahtanda yang perniagaan anda tidak perlukan. Ia disembunyikan untuk semua; tiada data dipadam."),
+        "closing" => ("Erase the business and everything in it.", "Padam perniagaan dan semua di dalamnya."),
         "storage" => ("How much room your records and files take.", "Berapa banyak ruang yang digunakan oleh rekod dan fail anda."),
         "mail-words" => ("A short text of yours under the first line of an email. Write it in the language of your documents.", "Teks pendek anda di bawah baris pertama e-mel. Tulis dalam bahasa dokumen anda."),
         "tracker" => ("Your quotes and where each one is. Click a row to open it.", "Sebut harga anda dan kedudukannya. Klik baris untuk buka."),

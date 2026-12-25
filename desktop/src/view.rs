@@ -426,10 +426,11 @@ const LEAD: &[&str] = &[
     "The money arrived", "New quote", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
 ];
 /// Takes something away: at the end of the list, in red.
-const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Not received", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
+const TAKES_AWAY: &[&str] = &["Delete", "Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Not received", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
 
 pub fn takes_away(a: &Action) -> bool {
-    a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w))
+    // keeping the business withdraws its deletion: a DELETE that saves everything
+    a.label.0 != "Keep my business" && (a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w)))
 }
 
 /// The buttons of a record in four parts: up to two in sight, files to save, the rest, and what takes something away.
@@ -984,6 +985,18 @@ mod tests {
     use super::*;
     use crate::form::data_url;
     use serde_json::json;
+
+    #[test]
+    fn keeping_the_business_is_not_shown_as_a_danger_and_only_one_side_is_offered() {
+        let top = crate::screens::SCREENS.iter().find(|s| s.id == "closing").unwrap().top;
+        let labels = |after: Value, method: &str| -> Vec<(&str, bool)> {
+            let v = json!({"delete_after": after, "method": method});
+            top.iter().filter(|a| matches(a.when, &v)).map(|a| (a.label.0, takes_away(a))).collect()
+        };
+        assert_eq!(labels(Value::Null, "email"), [("E-mail me the code", false), ("Delete my business", true)]);
+        assert_eq!(labels(Value::Null, "app"), [("Delete my business", true)]);
+        assert_eq!(labels(json!("2027-01-01T10:00:00+08:00"), "app"), [("Keep my business", false)]);
+    }
 
     #[test]
     fn an_order_paper_says_how_its_sending_went() {

@@ -1570,3 +1570,13 @@ Not saved yet	尚未保存
 The sample shows the saved layout. A photo goes to the AI service, so use a blank or old paper.	示例显示已保存的版面。照片会发送到 AI 服务，请使用空白或旧单据。
 Tick at least one part, or the paper is blank.	请至少勾选一个版块，否则单据是空白的。
 Open the order	打开订单
+Delete this business	删除此商户
+E-mail me the code	把验证码发到我的邮箱
+Delete my business	删除我的商户
+Keep my business	保留我的商户
+Erase the business and everything in it.	清除商户及其中的所有内容。
+{0} will be deleted on {1}. Press Keep my business to stop it.	{0} 将于 {1} 删除。按“保留我的商户”可停止。
+This erases {0} and everything in it, for every user. It happens after {1} days, and you can stop it until then.	这会为所有用户清除 {0} 及其中的所有内容。{1} 天后执行，在此之前您可以停止。
+Save the records you must keep first: invoices, receipts and tax papers.	请先保存必须保留的记录：发票、收据和税务文件。
+You need your password and a code from your authenticator app.	您需要密码和验证器应用中的验证码。
+You need your password and a code we e-mail you. Ask for the code first.	您需要密码和我们发到您邮箱的验证码。请先索取验证码。

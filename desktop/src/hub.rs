@@ -10,7 +10,7 @@ pub const SECTIONS: &[(i18n::L, &[&str])] = &[
     (("How customers reach you", "Cara pelanggan menghubungi anda"), &["channels", "telegram", "bot"]),
     (("Sent by itself", "Dihantar secara automatik"), &["auto-followups", "briefing"]),
     (("People and sign-in", "Orang dan log masuk"), &["account", "team", "invites", "roles", "branches", "ip-allowlist"]),
-    (("Records and privacy", "Rekod dan privasi"), &["storage", "imports", "activity", "ai-activity", "privacy", "breaches", "erasure"]),
+    (("Records and privacy", "Rekod dan privasi"), &["storage", "imports", "activity", "ai-activity", "privacy", "breaches", "erasure", "closing"]),
     (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "features", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
 ];
 

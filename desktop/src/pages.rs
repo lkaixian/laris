@@ -26,6 +26,24 @@ const PARTS: [(&str, L, u32, u32); 4] = [
     ("history", ("Activity log", "Log aktiviti"), 0xf2a600, 0xd28e05),
 ];
 
+/// Deleting the whole business (src/api/closing.py): what happens and when, or how long there is to stop it.
+pub fn closing(ui: &mut egui::Ui, v: &Value) {
+    let name = v["name"].as_str().unwrap_or("-");
+    if !v["delete_after"].is_null() {
+        let day = crate::view::show("valid_until", &v["delete_after"]);
+        style::banner(ui, style::RED, &t(("{0} will be deleted on {1}. Press Keep my business to stop it.", "{0} akan dipadam pada {1}. Tekan Kekalkan perniagaan saya untuk menghentikannya.")).replace("{0}", name).replace("{1}", &day));
+        return;
+    }
+    let days = crate::view::plain(&v["wait_days"]);
+    style::banner(ui, style::ORANGE, &t(("This erases {0} and everything in it, for every user. It happens after {1} days, and you can stop it until then.", "Ini memadam {0} dan semua di dalamnya, untuk setiap pengguna. Ia berlaku selepas {1} hari, dan anda boleh menghentikannya sebelum itu.")).replace("{0}", name).replace("{1}", &days));
+    ui.add_space(8.0);
+    ui.label(t(("Save the records you must keep first: invoices, receipts and tax papers.", "Simpan dahulu rekod yang perlu anda simpan: invois, resit dan dokumen cukai.")));
+    ui.label(match v["method"].as_str() {
+        Some("app") => t(("You need your password and a code from your authenticator app.", "Anda perlukan kata laluan dan kod daripada aplikasi pengesah.")),
+        _ => t(("You need your password and a code we e-mail you. Ask for the code first.", "Anda perlukan kata laluan dan kod yang kami e-melkan. Minta kod itu dahulu.")),
+    });
+}
+
 pub fn storage(ui: &mut egui::Ui, v: &Value) {
     let used = v["used"].as_f64().unwrap_or(0.0);
     let limit = v["limit"].as_f64();

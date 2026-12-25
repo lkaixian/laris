@@ -894,6 +894,20 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "closing",
+        group: 4,
+        title: ("Delete this business", "Padam perniagaan ini"),
+        perm: "owner",
+        get: "/api/me/business/deletion",
+        rows: ".",
+        top: &[
+            post(("E-mail me the code", "E-melkan kod kepada saya"), "/api/me/business/deletion/code", "password*:pw").when("delete_after=&method=email"),
+            post(("Delete my business", "Padam perniagaan saya"), "/api/me/business/deletion", "password*:pw code*").when("delete_after=").confirm(),
+            act(("Keep my business", "Kekalkan perniagaan saya"), "DELETE", "/api/me/business/deletion", "").when("delete_after!="),
+        ],
+        ..SCREEN
+    },
+    Screen {
         id: "privacy",
         group: 3,
         title: ("Privacy officer", "Pegawai privasi"),

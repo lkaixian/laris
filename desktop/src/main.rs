@@ -1263,6 +1263,8 @@ impl Session {
                     check_now = status::page(ui, v);
                 } else if s.id == "storage" {
                     pages::storage(ui, v);
+                } else if s.id == "closing" {
+                    pages::closing(ui, v);
                 } else if s.id == "mail-words" {
                     events.extend(pages::words(ui, s, v).map(Ev::Do));
                 } else if s.id == "layout" {
@@ -2860,7 +2862,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2935,6 +2937,11 @@ mod tests {
                             "words" => {
                                 s.go(&ctx, "mail-words");
                                 s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
+                            }
+                            "closing" | "closing-set" => {
+                                s.go(&ctx, "closing");
+                                let on = (name == "closing-set").then_some("2027-01-01T10:00:00+08:00");
+                                s.page.list = ready(json!({"name": "Kedai Cetak Maju", "delete_after": on, "method": "email", "wait_days": 7}));
                             }
                             "layout" => {
                                 s.go(&ctx, "layout");

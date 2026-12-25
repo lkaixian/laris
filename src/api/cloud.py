@@ -56,7 +56,7 @@ def _spend(request: Request, kind: str) -> None:
 
 def _forward(url: str, key: str, **kw) -> Response:
     try:
-        res = httpx.post(url, headers={"Authorization": f"Bearer {key}"}, timeout=httpx.Timeout(150, connect=15), **kw)
+        res = httpx.post(url, headers=ilmu.auth(key), timeout=httpx.Timeout(150, connect=15), **kw)
     except httpx.HTTPError:
         raise ApiError(502, "cloud_unavailable", "The AI service did not answer. Try again in a minute.")
     if res.status_code >= 400:  # their error text can name our account: not passed on

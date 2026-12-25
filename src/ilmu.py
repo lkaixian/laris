@@ -34,9 +34,14 @@ def _base():
     return os.environ.get("ILMU_BASE_URL", BASE_URL).rstrip("/")
 
 
+def auth(key: str) -> dict:
+    """Headers for ILMU, and for any provider our AI calls may go to: ILMU keeps request content for up to 30 days unless this asks it not to."""
+    return {"Authorization": f"Bearer {key}", "X-ILMU-No-Capture": "true"}
+
+
 def _post(client, url, **kw):
     try:
-        r = _client(client).post(url, headers={"Authorization": f"Bearer {_key()}"}, **kw)
+        r = _client(client).post(url, headers=auth(_key()), **kw)
     except httpx.HTTPError as e:
         raise IlmuError(f"ILMU request failed: {e!r}") from e
     if r.status_code >= 400:

@@ -627,15 +627,42 @@ def tail(name: str, n: int) -> str:
     return f"---- {PARTS[name]}\n" + "\n".join(got or ["(nothing yet)"])
 
 
+LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+_LEVEL = re.compile(r'\b(DEBUG\d?|INFO|LOG|NOTICE|WARNING|WARN|ERROR|FATAL|PANIC|CRITICAL)\b(?=:|\s)|"level":"(\w+)"')
+_AS = {"LOG": "INFO", "NOTICE": "INFO", "WARN": "WARNING", "FATAL": "ERROR", "PANIC": "ERROR", "CRITICAL": "ERROR"}
+
+
+def level_of(line: str, before: str = "INFO") -> str:
+    """LARIS, PostgreSQL and Caddy each write the level their own way. A line without one (a traceback) belongs to the line before it."""
+    if m := _LEVEL.search(line[:90]):
+        w = (m[1] or m[2]).upper()
+        return "DEBUG" if w.startswith("DEBUG") else _AS.get(w, w)
+    if re.match(r"Traceback |\S+T\S+ .* failed: ", line):
+        return "ERROR"
+    return "WARNING" if " ended with code " in line else before
+
+
 def cmd_logs(a) -> None:
     """The last lines, and with --follow every new one until Ctrl+C."""
+    want = {x for x in a.level.upper().replace(" ", ",").split(",") if x} or set(LEVELS)
+    if want - set(LEVELS):
+        raise Problem("logs: --level takes one or more of " + ", ".join(LEVELS) + ", with commas between them")
+    seen = {}
+
+    def show(n: str, x: str, text: str) -> None:
+        seen[n] = level_of(x, seen.get(n, "INFO"))
+        if seen[n] in want:
+            say(text)
     if a.part != "all" and a.part not in PARTS:
         raise Problem("logs: choose all, " + ", ".join(PARTS))
     parts = list(PARTS) if a.part == "all" else [a.part]
     size = lambda n: f.stat().st_size if (f := LOGS / f"{n}.log").exists() else 0  # noqa: E731
     at = {n: size(n) for n in parts}
     for n in parts:
-        say(tail(n, 200))
+        head, *old = tail(n, 200).splitlines()
+        say(head)
+        for x in old:
+            show(n, x, x)
     while a.follow:
         time.sleep(0.5)
         for n in parts:
@@ -647,7 +674,7 @@ def cmd_logs(a) -> None:
                     new = f.read().rpartition(b"\n")[0]  # half a line waits for its other half
                 at[n] += len(new) + 1 if new else 0
                 for x in new.decode("utf-8", "replace").splitlines():
-                    say(f"[{n}] {x}" if len(parts) > 1 else x)
+                    show(n, x, f"[{n}] {x}" if len(parts) > 1 else x)
 
 
 def cmd_start(a) -> None:
@@ -982,7 +1009,8 @@ def parser() -> argparse.ArgumentParser:
     add("check", cmd_check, "is this computer good for LARIS", "--json")
     add("status", cmd_status, "is LARIS running", "--json")
     add("doctor", cmd_doctor, "what is wrong and how to fix it", "--bundle")
-    add("logs", cmd_logs, "recent log lines: all, " + ", ".join(PARTS), ("part", {"nargs": "?", "default": "app"}), "-f --follow")
+    add("logs", cmd_logs, "recent log lines: all, " + ", ".join(PARTS), ("part", {"nargs": "?", "default": "app"}), "-f --follow",
+        ("--level", {"default": "", "metavar": "LEVELS", "help": "only these, for example warning,error. Without it: everything"}))
     add("start", cmd_start, "start LARIS, now and at every sign-in")
     add("stop", cmd_stop, "stop LARIS until it is started again")
     add("restart", cmd_restart, "stop and start")

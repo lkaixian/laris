@@ -289,6 +289,13 @@
               <RadioButton x:Name="RbLive" GroupName="con" Content="Server _log, live" Margin="0,0,12,10"/>
               <ComboBox x:Name="LivePart" AutomationProperties.Name="Which log" MinWidth="150" Height="30" Margin="0,-6,0,10" VerticalContentAlignment="Center"/>
             </WrapPanel>
+            <WrapPanel x:Name="LevelRow" Visibility="Collapsed" AutomationProperties.Name="Which lines">
+              <CheckBox x:Name="CkAll" Content="_Everything" IsChecked="True" Margin="0,0,24,10" ToolTip="The full log, line by line"/>
+              <CheckBox x:Name="CkInfo" Content="_INFO" Margin="0,0,18,10"/>
+              <CheckBox x:Name="CkWarning" Content="_WARNING" Margin="0,0,18,10"/>
+              <CheckBox x:Name="CkError" Content="E_RROR" Margin="0,0,18,10"/>
+              <TextBlock x:Name="LevelText" Foreground="{StaticResource Muted}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite"/>
+            </WrapPanel>
             <TextBox x:Name="ConsoleBox" AutomationProperties.Name="Commands and what they said" Style="{StaticResource Terminal}"/>
             <TextBox x:Name="LiveBox" AutomationProperties.Name="Server log" Style="{StaticResource Terminal}" Visibility="Collapsed"/>
             <StackPanel x:Name="CommandArea">

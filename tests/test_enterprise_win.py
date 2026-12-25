@@ -63,6 +63,43 @@ def test_a_followed_log_shows_new_whole_lines_and_survives_a_new_file(home, monk
     assert win.main(["logs"]) == 0  # and without --follow it ends by itself
 
 
+SAMPLE = """2026-12-25 10:00:01,120 INFO laris: started
+INFO:     127.0.0.1:50123 - "GET /ready HTTP/1.1" 200 OK
+WARNING:  slow answer
+2026-12-25 10:00:02.001 UTC [4120] LOG:  checkpoint starting: time
+2026-12-25 10:00:03.001 UTC [4120] FATAL:  the database system is shutting down
+{"level":"warn","ts":1,"msg":"certificate"}
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "app.py", line 1
+2026-12-25T10:00:04 backup failed: no space
+LARIS ended with code 1; starting it again in 2 s"""
+LEVEL = ["INFO", "INFO", "WARNING", "INFO", "ERROR", "WARNING", "ERROR", "ERROR", "ERROR", "ERROR", "WARNING"]
+
+
+def test_the_log_can_show_only_some_levels(home, capsys):
+    got, was = [], "INFO"
+    for x in SAMPLE.splitlines():
+        got.append(was := win.level_of(x, was))
+    assert got == LEVEL
+    win.LOGS.mkdir()
+    (win.LOGS / "app.log").write_text(SAMPLE, encoding="utf-8")
+    assert win.main(["logs", "app", "--level", "warning,error"]) == 0
+    said = capsys.readouterr().out
+    assert "slow answer" in said and 'line 1' in said and "GET /ready" not in said
+    assert win.main(["logs", "app"]) == 0 and "GET /ready" in capsys.readouterr().out
+    assert win.main(["logs", "app", "--level", "loud"]) == 1
+
+
+@windows
+def test_the_window_sorts_the_log_the_same_way(tmp_path):
+    src = (ENT / "windows" / "laris-gui.ps1").read_text()
+    fn = src[src.index("function Get-LogLevel"):src.index("function Get-ShownLevels")]
+    (tmp_path / "s.txt").write_text(SAMPLE)
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", fn + f"\n$w = 'INFO'; foreach ($l in Get-Content '{tmp_path / 's.txt'}') {{ $w = Get-LogLevel $l $w; $w }}"], capture_output=True, text=True)
+    assert r.stdout.split() == LEVEL, r.stderr
+
+
 def test_nobody_is_asked_when_there_is_no_keyboard(monkeypatch):
     with open(os.devnull) as nul:  # isatty() says yes to it on Windows
         monkeypatch.setattr(sys, "stdin", nul)

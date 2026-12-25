@@ -20,7 +20,7 @@ switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
   'status' { $u = if ($mode -eq 'newer') { '2026.0.3.BETA' } else { '' }; "{`"version`": `"2026.0.3.ALPHA`", `"installed`": true, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.3.ALPHA') }
-  'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'GET /ready 200'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
+  'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'INFO:     GET /ready 200'; 'ERROR:    it broke'; '  File "x.py"'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
 }
 exit 0
@@ -143,6 +143,13 @@ try {
     $end = (Get-Date).AddSeconds(20); while ($Ui.LiveBox.Text -notlike '*one more, pid*' -and (Get-Date) -lt $end) { Step-Live; Start-Sleep -Milliseconds 50 }
     Shot 'console-live'
     Check 'the server log runs live' ((Shown $Ui.LiveBox) -and -not (Shown $Ui.ConsoleBox) -and $Ui.LiveBox.Text -match 'one more, pid (\d+)')
+    $all = $Ui.LiveBox.Text
+    $Ui.CkAll.IsChecked = $false; Update-Levels; Shot 'console-errors'
+    Check 'only warnings and errors, with the lines that belong to them' ($Ui.LiveBox.Text -like '*it broke*x.py*' -and $Ui.LiveBox.Text -notlike '*GET /ready*' -and $Ui.LevelText.Text -match '^\d+ of \d+ lines$')
+    $Ui.CkError.IsChecked = $false; $Ui.CkInfo.IsChecked = $true; Update-Levels
+    Check 'several levels can be chosen' ($Ui.LiveBox.Text -like '*GET /ready*' -and $Ui.LiveBox.Text -notlike '*it broke*')
+    $Ui.CkAll.IsChecked = $true; Update-Levels
+    Check 'Everything brings the full log back' ($Ui.LiveBox.Text -eq $all)
     $logger = [int]($Ui.LiveBox.Text -replace '(?s).*pid (\d+).*', '$1')
     $Ui.NavList.SelectedIndex = 7; Start-Sleep -Milliseconds 300
     Check 'and stops when you leave the page' (-not $Live -and -not (Get-Process -Id $logger -ErrorAction SilentlyContinue))

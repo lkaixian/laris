@@ -146,6 +146,31 @@ $script:Tool = if ($Docker) { 'laris.ps1' } else { 'laris.cmd' }
 $script:Typed = New-Object Collections.Generic.List[string]
 $script:TypedAt = 0
 $script:Live = $null
+$script:LiveLines = New-Object Collections.Generic.List[object]  # what came in, also the lines that are not shown now
+$script:LevelFile = Join-Path $Root 'run\log-levels'  # the choice is kept
+function Get-LogLevel([string]$t, [string]$before) {  # as level_of in win.py: a line without a level belongs to the line before it
+    $t = $t.Substring(0, [math]::Min(110, $t.Length))
+    if ($t -cmatch '\b(DEBUG\d?|INFO|LOG|NOTICE|WARNING|WARN|ERROR|FATAL|PANIC|CRITICAL)\b(?=:|\s)' -or $t -match '"level":"(\w+)"') {
+        switch -Regex ($Matches[1].ToUpper()) { '^DEBUG' { return 'DEBUG' } '^(INFO|LOG|NOTICE)$' { return 'INFO' } '^WARN' { return 'WARNING' } default { return 'ERROR' } }
+    }
+    if ($t -cmatch '^(\[\w+\] )?(Traceback |\S+T\S+ .* failed: )') { 'ERROR' } elseif ($t -like '* ended with code *') { 'WARNING' } else { $before }
+}
+function Get-ShownLevels { if ($Ui.CkAll.IsChecked) { @() } else { @(foreach ($k in 'Info', 'Warning', 'Error') { if ($Ui["Ck$k"].IsChecked) { $k.ToUpper() } }) } }
+function Add-Live([string]$t) {
+    $script:LiveLevel = Get-LogLevel $t $LiveLevel
+    if ($LiveLines.Count -ge 4000) { $LiveLines.RemoveRange(0, 1000) }
+    $LiveLines.Add(@($LiveLevel, $t))
+    if ($Ui.CkAll.IsChecked -or (Get-ShownLevels) -contains $LiveLevel) { Add-Console $Ui.LiveBox $t }
+}
+function Update-Levels {  # the same lines again, through the new choice
+    foreach ($k in 'CkInfo', 'CkWarning', 'CkError') { $Ui[$k].IsEnabled = -not $Ui.CkAll.IsChecked }
+    $want = Get-ShownLevels
+    $show = @($LiveLines | Where-Object { $Ui.CkAll.IsChecked -or $want -contains $_[0] } | ForEach-Object { $_[1] })
+    $Ui.LiveBox.Text = ($show | ForEach-Object { "$_`n" }) -join ''
+    $Ui.LiveBox.ScrollToEnd()
+    $Ui.LevelText.Text = if ($Ui.CkAll.IsChecked) { '' } elseif (-not $want.Count) { 'Choose at least one.' } else { "$($show.Count) of $($LiveLines.Count) lines" }
+    if (Test-Path (Split-Path $LevelFile)) { [IO.File]::WriteAllText($LevelFile, $(if ($Ui.CkAll.IsChecked) { 'ALL' } else { $want -join ',' })) }
+}
 function Start-Typed {
     $line = $Ui.InCommand.Text.Trim()
     if ($Job -or -not $line) { return }
@@ -177,10 +202,10 @@ function Stop-Live {
 }
 function Update-Live {  # the log is followed only while it is on the screen
     $on = [bool]$Ui.RbLive.IsChecked
-    Show-If $Ui.LiveBox $on; Show-If $Ui.ConsoleBox (-not $on); Show-If $Ui.CommandArea (-not $on); Show-If $Ui.LivePart $on
+    Show-If $Ui.LiveBox $on; Show-If $Ui.ConsoleBox (-not $on); Show-If $Ui.CommandArea (-not $on); Show-If $Ui.LivePart $on; Show-If $Ui.LevelRow $on
     Stop-Live
     if (-not $on -or $Page -ne 'Console') { return }
-    $Ui.LiveBox.Clear(); $Ui.LiveBox.ScrollToEnd()
+    $LiveLines.Clear(); $script:LiveLevel = 'INFO'; Update-Levels
     $p = New-Engine @('logs', [string]$Ui.LivePart.SelectedItem.Tag, '--follow')
     $script:Live = @{ Process = $p; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
     $LiveTimer.Start()
@@ -191,9 +216,10 @@ function Step-Live {
         $reader = if ($k -eq 'Out') { $Live.Process.StandardOutput } else { $Live.Process.StandardError }
         for ($n = 0; $n -lt 300 -and $Live[$k] -and $Live[$k].IsCompleted; $n++) {
             $line = $Live[$k].Result
-            if ($null -eq $line) { $Live[$k] = $null } else { Add-Console $Ui.LiveBox (Remove-Color $line); $Live[$k] = $reader.ReadLineAsync() }
+            if ($null -eq $line) { $Live[$k] = $null } else { Add-Live (Remove-Color $line); $Live[$k] = $reader.ReadLineAsync() }
         }
     }
+    if (-not $Ui.CkAll.IsChecked) { $w = Get-ShownLevels; if ($w.Count) { $Ui.LevelText.Text = "$(@($LiveLines | Where-Object { $w -contains $_[0] }).Count) of $($LiveLines.Count) lines" } }
     if (-not $Live.Out -and -not $Live.Err) { Stop-Live; Add-Console $Ui.LiveBox 'The log has ended. Choose it again to go on.' }
 }
 $script:LiveTimer = New-Object Windows.Threading.DispatcherTimer
@@ -482,6 +508,7 @@ $Ui.InCommand.Add_PreviewKeyDown({
     if ($e.Key -eq 'Return') { $e.Handled = $true; Start-Typed } elseif ($e.Key -eq 'Up') { $e.Handled = $true; Step-Typed -1 } elseif ($e.Key -eq 'Down') { $e.Handled = $true; Step-Typed 1 }
 })
 $Ui.RbLive.Add_Checked({ Update-Live }); $Ui.RbCommands.Add_Checked({ Update-Live })
+foreach ($k in 'CkAll', 'CkInfo', 'CkWarning', 'CkError') { $Ui[$k].Add_Click({ Update-Levels }) }
 $Ui.LivePart.Add_SelectionChanged({ if ($Live) { Update-Live } })
 $Ui.BtnConsoleCopy.Add_Click({ $t = (Get-ShownConsole).Text; if ($t) { [Windows.Clipboard]::SetText($t) } })
 $Ui.BtnConsoleSave.Add_Click({
@@ -570,6 +597,8 @@ function Start-Window {
     if (-not $Ui.LivePart.Items.Count) {
         foreach ($p in @(@('app', 'LARIS'), @('db', 'Database'), @('backup', 'Backups'), @($(if ($Docker) { 'caddy' } else { 'https' }), 'HTTPS'), @('all', 'Everything'))) { $i = New-Object Windows.Controls.ComboBoxItem; $i.Tag = $p[0]; $i.Content = $p[1]; [void]$Ui.LivePart.Items.Add($i) }
         $Ui.LivePart.SelectedIndex = 0
+        if (Test-Path $LevelFile) { $kept = [IO.File]::ReadAllText($LevelFile).Trim() -split ','; if ($kept -notcontains 'ALL') { $Ui.CkAll.IsChecked = $false; foreach ($k in 'Info', 'Warning', 'Error') { $Ui["Ck$k"].IsChecked = $kept -contains $k } } }
+        elseif (-not $Ui.CkError.IsChecked) { $Ui.CkWarning.IsChecked = $true; $Ui.CkError.IsChecked = $true }  # what most people look for, once Everything is off
     }
     if ($Docker) {
         $Ui.CheckText.Text = 'Your own server: your data, your address and your backups stay with you. This edition runs in Docker Desktop. Setup takes about 10 minutes, most of it downloading. First, a look at this computer.'

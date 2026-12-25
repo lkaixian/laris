@@ -1,5 +1,6 @@
 """enterprise/laris.sh: the parts that need no Docker (settings file, version order, help). The Docker parts run in CI (.github/workflows/enterprise.yml)."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -185,3 +186,17 @@ def test_docker_is_never_installed_without_a_yes(box):
     assert p.returncode == 1 and "INSTALLED" not in p.stdout and "docs.docker.com" in p.stderr
     p = sh(box, fake % "ubuntu" + 'INSTALL_DOCKER=1; docker_state() { if [ -e done ]; then echo ok; else echo missing; fi; }; apt_docker() { echo "INSTALLED $*"; touch done; }; need_docker')
     assert "INSTALLED ubuntu noble" in p.stdout
+
+
+def test_the_log_shows_only_the_levels_asked_for(box):
+    sh(box, r"""env_set A 1; dc() { printf '%s\n' 'app-1  | 2026-12-25 INFO started' 'app-1  | 2026-12-25 ERROR broke' 'app-1  |   File "x.py", line 3' 'db-1   | 2026 UTC [1] LOG:  ready' 'caddy-1  | {"level":"warn","msg":"slow"}' 'app-1  | Traceback (most recent call last):' 'app-1  | 2026-12-25 INFO an ERROR in the text'; }
+cmd_logs all --level error > e; cmd_logs --level warning,info > w
+[ "$(sed 1d e | cut -c1-14 | tr '\n' ';')" = "app-1  | 2026-;app-1  |   Fil;app-1  | Trace;" ] && [ "$(sed 1d w | wc -l)" = 4 ] && ! ( cmd_logs --level loud )""")
+
+
+def test_the_menu_names_only_commands_that_exist(box):
+    text = SRC.read_text(encoding="utf-8")
+    known = set(re.findall(r"(?:^\s+|;; )([a-z-]+)\) cmd_", text[text.index("main() {"):], re.M))
+    menu = [x.split("|")[2] for x in sh(box, "printf '%s\\n' \"${MENU[@]}\"").stdout.splitlines()]
+    assert len(menu) == len(set(menu)) and set(menu) <= known
+    assert "status" in subprocess.run([BASH, str(box / "enterprise" / "laris.sh")], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout  # without a terminal: the help, never a question

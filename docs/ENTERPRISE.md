@@ -92,12 +92,14 @@ Then:
 
 ## Looking after it
 
+Type `laris` alone for a menu with everything below, or give the command: `laris status`.
+
 | I want to | Command |
 |---|---|
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
 | Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://larisniaga.com/#/report?app=enterprise |
-| Read the log | `logs [app\|db\|backup\|caddy\|anywhere]` |
+| Read the log | `logs [app\|db\|backup\|caddy\|anywhere\|all]`, only some lines with `--level WARNING,ERROR` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |

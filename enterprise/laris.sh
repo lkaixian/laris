@@ -19,7 +19,7 @@ dc() { docker compose "$@"; }
 installed() { [ -f "$ENVF" ]; }
 path_file() { if [ "$(id -u)" = 0 ]; then echo /usr/local/bin/laris; else echo "$HOME/.local/bin/laris"; fi; }
 ME="$ROOT/enterprise/laris.sh"; if grep -qsF "$ME" /usr/local/bin/laris "$HOME/.local/bin/laris"; then ME=laris; fi  # what people have to type
-need_installed() { installed || die "LARIS is not installed here yet. Run: ./enterprise/laris.sh install"; }
+need_installed() { installed || die "LARIS is not installed here yet. Run: $ME install"; }
 
 ask() {  # ask "question" "default" -> answer (the default when --yes or when nothing is typed)
   local a=""
@@ -180,7 +180,7 @@ cmd_install() {
     *) die "unknown option for install: $1" ;;
   esac; done
   preflight
-  if installed && [ "$force" = 0 ]; then die "LARIS is already installed here (.env exists). To change a setting use: ./enterprise/laris.sh config set NAME value"; fi
+  if installed && [ "$force" = 0 ]; then die "LARIS is already installed here (.env exists). To change a setting use: $ME config set NAME value"; fi
   if ! installed && docker volume inspect laris_db >/dev/null 2>&1; then
     die "This computer already holds a LARIS database, but its settings (the file .env) are not in $ROOT. Install in the folder LARIS was in before: only those settings open that database."
   fi
@@ -228,11 +228,11 @@ cmd_install() {
   say "Building and starting LARIS. The first time this takes several minutes."
   dc build --pull app backup 2>&1 | tail -n 3
   dc up -d
-  wait_ready 420 || { warn "LARIS did not become ready in time. Run: ./enterprise/laris.sh logs app"; exit 1; }
+  wait_ready 420 || { warn "LARIS did not become ready in time. Run: $ME logs app"; exit 1; }
 
   FIRST_OWNER_PASSWORD="$owner_pw" dc exec -T -e FIRST_OWNER_PASSWORD app python scripts/first_owner.py "$biz" "$owner_name" "$owner_user" --email "$owner_email" || die "The first owner could not be created: see the message above."
 
-  dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: ./enterprise/laris.sh logs backup"
+  dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: $ME logs backup"
 
   rm -f "$ROOT/.setup"
   if [ ! -e "$(path_file)" ]; then
@@ -246,9 +246,9 @@ cmd_install() {
   say ""
   say "Next:"
   say "  1. Sign in, open Licence, and activate your licence key (it is bound to $owner_email)."
-  say "  2. ./enterprise/laris.sh ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  ./enterprise/laris.sh ai own <key>"
-  say "  3. ./enterprise/laris.sh offsite      (encrypted backups to a bucket you own: strongly recommended)"
-  say "  4. ./enterprise/laris.sh doctor       (checks everything and says how to fix what is wrong)"
+  say "  2. $ME ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $ME ai own <key>"
+  say "  3. $ME offsite      (encrypted backups to a bucket you own: strongly recommended)"
+  say "  4. $ME doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
 }
 
@@ -335,7 +335,7 @@ cmd_status() {
   need_installed
   say "${B}LARIS Enterprise $(version)${N}  at  $(public_url)"
   dc ps --format 'table {{.Service}}\t{{.Status}}' || true
-  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; else warn "The app does not answer on /ready: ./enterprise/laris.sh doctor"; fi
+  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; else warn "The app does not answer on /ready: $ME doctor"; fi
 }
 
 cmd_doctor() {
@@ -347,22 +347,22 @@ cmd_doctor() {
   if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "[WARN] Docker does not start with this computer, so after a restart LARIS stays off. Mend it: sudo systemctl enable docker"; fi
   local svc
   for svc in db app backup; do
-    if dc ps --status running --services 2>/dev/null | grep -qx "$svc"; then ok "[PASS] $svc is running"; else warn "[FAIL] $svc is not running. Try: ./enterprise/laris.sh start, then ./enterprise/laris.sh logs $svc"; bad=1; fi
+    if dc ps --status running --services 2>/dev/null | grep -qx "$svc"; then ok "[PASS] $svc is running"; else warn "[FAIL] $svc is not running. Try: $ME start, then $ME logs $svc"; bad=1; fi
   done
   local free_kb; free_kb="$(df -Pk "$ROOT" | awk 'NR==2{print $4}')"
   if [ "${free_kb:-0}" -lt 2000000 ]; then warn "[FAIL] Under 2 GB free on this disk. Free space before the database fills it."; bad=1; else ok "[PASS] Disk space: $((free_kb / 1024 / 1024)) GB free"; fi
   local d; d="$(env_get DOMAIN)"
   if [ -n "$d" ]; then
-    if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] https://$d answers with a valid certificate"; else warn "[WARN] https://$d did not answer from this machine. Check that the address points here, ports 80 and 443 are open, and: ./enterprise/laris.sh logs caddy"; fi
+    if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] https://$d answers with a valid certificate"; else warn "[WARN] https://$d did not answer from this machine. Check that the address points here, ports 80 and 443 are open, and: $ME logs caddy"; fi
   fi
   d="$(env_get ANYWHERE)"
   if [ -n "$d" ]; then
-    if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] from anywhere: https://$d answers"; else warn "[WARN] from anywhere: https://$d did not answer. Is this machine online? Then: ./enterprise/laris.sh logs anywhere"; fi
+    if curl -fsS -o /dev/null --max-time 10 "https://$d/ready" 2>/dev/null; then ok "[PASS] from anywhere: https://$d answers"; else warn "[WARN] from anywhere: https://$d did not answer. Is this machine online? Then: $ME logs anywhere"; fi
   fi
   local age; age="$(docker image inspect laris-app:current --format '{{.Created}}' 2>/dev/null | cut -c1-10 || true)"
   if [ -n "$age" ]; then
     local days=$(( ( $(date +%s) - $(date -d "$age" +%s 2>/dev/null || echo "$(date +%s)") ) / 86400 ))
-    if [ "$days" -gt 90 ]; then warn "[WARN] The app image is $days days old. Apply security updates: ./enterprise/laris.sh security"; else ok "[PASS] The app image is $days days old"; fi
+    if [ "$days" -gt 90 ]; then warn "[WARN] The app image is $days days old. Apply security updates: $ME security"; else ok "[PASS] The app image is $days days old"; fi
   fi
   say ""
   say "${B}Inside LARIS${N}"
@@ -379,13 +379,35 @@ cmd_doctor() {
   [ "$bad" = 0 ] || exit 1
 }
 
-cmd_logs() { need_installed; dc logs --tail 200 -f "${1:-app}"; }
-cmd_start() { need_installed; dc up -d; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: ./enterprise/laris.sh doctor"; }
-cmd_stop() { need_installed; dc stop; ok "Stopped. Your data is kept. Start again with: ./enterprise/laris.sh start"; }
-cmd_restart() { need_installed; dc up -d --force-recreate app; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: ./enterprise/laris.sh doctor"; }
+level_of() {  # level_of line before: sets LEVEL to DEBUG, INFO, WARNING or ERROR. LARIS, PostgreSQL and Caddy each write it their own way; a line without one belongs to the line before it
+  local x="${1:0:90}" w=""
+  if [[ "$x" =~ (^|[^A-Za-z])(DEBUG[0-9]?|INFO|INF|LOG|NOTICE|WARNING|WARN|WRN|ERROR|ERR|FATAL|FTL|PANIC|CRITICAL)([:[:space:]]|$) ]]; then w="${BASH_REMATCH[2]}"
+  elif [[ "$x" =~ \"level\":\"([a-z]+)\" ]]; then w="${BASH_REMATCH[1]^^}"
+  elif [[ "$x" == Traceback\ * ]]; then w=ERROR; fi
+  case "$w" in "") LEVEL="$2" ;; DEBUG*) LEVEL=DEBUG ;; INF* | LOG | NOTICE) LEVEL=INFO ;; WARN* | WRN) LEVEL=WARNING ;; *) LEVEL=ERROR ;; esac
+}
+only_levels() {  # only_levels WARNING,ERROR: lets those lines of a log through
+  local x part y; declare -A last=()
+  while IFS= read -r x; do
+    part="${x%%|*}"; y="${x#*|}"; level_of "${y# }" "${last[$part]:-INFO}"; last[$part]="$LEVEL"
+    case ",$1," in *",$LEVEL,"*) printf '%s\n' "$x" ;; esac
+  done
+}
+cmd_logs() {
+  need_installed
+  local part=app want="" l
+  while [ $# -gt 0 ]; do case "$1" in --level) want="${2:-}"; want="${want^^}"; want="${want// /}"; shift 2 ;; *) part="$1"; shift ;; esac; done
+  for l in ${want//,/ }; do case "$l" in DEBUG | INFO | WARNING | ERROR) ;; *) die "--level takes one or more of DEBUG, INFO, WARNING, ERROR, with commas between them" ;; esac; done
+  if [ "$part" = all ]; then part=""; fi
+  say "The log of ${part:-all parts}${want:+, only $want}. Ctrl+C ends it."
+  if [ -z "$want" ]; then dc logs --tail 200 -f ${part:+"$part"}; else dc logs --no-color --tail 2000 -f ${part:+"$part"} | only_levels "$want"; fi
+}
+cmd_start() { need_installed; dc up -d; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
+cmd_stop() { need_installed; dc stop; ok "Stopped. Your data is kept. Start again with: $ME start"; }
+cmd_restart() { need_installed; dc up -d --force-recreate app; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
 
 # ---------------------------------------------------------------- change
-apply() { dc up -d >/dev/null; wait_ready 240 && ok "Applied." || warn "Applied, but LARIS is not answering yet: ./enterprise/laris.sh doctor"; }  # restart what changed and wait until it answers
+apply() { dc up -d >/dev/null; wait_ready 240 && ok "Applied." || warn "Applied, but LARIS is not answering yet: $ME doctor"; }  # restart what changed and wait until it answers
 cmd_config() {
   need_installed
   case "${1:-list}" in
@@ -400,7 +422,7 @@ cmd_config() {
 cmd_domain() {
   need_installed
   [ -n "${1:-}" ] || die "usage: domain your.address.example   (or: domain --none to serve on this machine only)"
-  [ -z "$(env_get ANYWHERE)" ] || die "People reach this server at $(public_url) now. Turn that off first: ./enterprise/laris.sh anywhere off"
+  [ -z "$(env_get ANYWHERE)" ] || die "People reach this server at $(public_url) now. Turn that off first: $ME anywhere off"
   if [ "$1" = "--none" ]; then
     env_unset DOMAIN; env_unset COMPOSE_PROFILES; env_set APP_PUBLIC_URL "http://127.0.0.1:5000"
     dc --profile tls stop caddy >/dev/null 2>&1 || true
@@ -426,7 +448,7 @@ cmd_anywhere() {  # an address of ours that leads here through a tunnel this ser
       out="$(dc exec -T app python scripts/anywhere.py back)" || die "Nobody can come in from outside any more, but the address is still kept for you. To give it back, do this again later. (${out#ERROR: })"
       ok "Off. LARIS is at http://127.0.0.1:5000 again, on this machine only." ;;
     *)
-      [ -z "$(env_get DOMAIN)" ] || die "This server has its own address already, $(public_url). To use one of ours instead, first: ./enterprise/laris.sh domain --none"
+      [ -z "$(env_get DOMAIN)" ] || die "This server has its own address already, $(public_url). To use one of ours instead, first: $ME domain --none"
       out="$(dc exec -T app python scripts/anywhere.py take "$1" | tr -d '\r')" || true
       local host token; host="$(printf '%s\n' "$out" | tail -2 | head -1)"; token="$(printf '%s\n' "$out" | tail -1)"
       [[ "$out" != *ERROR:* && "$host" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])$ && -n "$token" ]] || die "${out#*ERROR: }"
@@ -437,7 +459,7 @@ cmd_anywhere() {  # an address of ours that leads here through a tunnel this ser
         if curl -fsS -o /dev/null --max-time 5 "https://$host/ready" 2>/dev/null; then ok "People can now open LARIS from anywhere at https://$host. It works while this server is on and online."; return; fi
         sleep 3
       done
-      warn "The address is yours: https://$host. It does not answer yet; a new address can need a few minutes. If it stays like this: ./enterprise/laris.sh logs anywhere" ;;
+      warn "The address is yours: https://$host. It does not answer yet; a new address can need a few minutes. If it stays like this: $ME logs anywhere" ;;
   esac
 }
 
@@ -471,7 +493,7 @@ cmd_ai() {
   case "${1:-}" in
     cloud)
       local base tok; base="$(env_get LARIS_CLOUD_URL)"
-      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: ./enterprise/laris.sh config set LARIS_CLOUD_URL https://larisniaga.com"
+      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: $ME config set LARIS_CLOUD_URL https://larisniaga.com"
       tok="$(dc exec -T db psql -U laris -d laris -Atc "select license_token from tenants where license_token is not null order by name limit 1" | tr -d '\r\n')"
       [ -n "$tok" ] || die "Activate your licence key in the app first (Licence page), then run this again."
       env_set ILMU_BASE_URL "$base/api/cloud/v1"; env_set ILMU_API_KEY "$tok"
@@ -541,7 +563,7 @@ rollback_code() {
 }
 
 fresh_dump() {  # a backup right now; prints the file name
-  dc exec -T backup bash /backup.sh /backups >/dev/null || die "The backup before the change failed, so nothing was changed. Fix it (./enterprise/laris.sh logs backup) and try again."
+  dc exec -T backup bash /backup.sh /backups >/dev/null || die "The backup before the change failed, so nothing was changed. Fix it ($ME logs backup) and try again."
   local f newest=""
   for f in backups/laris-*.sql.gz; do [ -e "$f" ] || continue; case "$f" in *before-restore*|*final*) ;; *) newest="$f" ;; esac; done  # names carry the time, so the last one is the newest
   [ -n "$newest" ] || die "The backup ran but no dump file was found in ./backups."
@@ -630,9 +652,9 @@ cmd_repair() {  # everything that can be made again is made again; the data is i
   preflight
   say "Repair: LARIS is built again from scratch and its containers are made new. Your data and settings are kept."
   dc build --no-cache app backup 2>&1 | tail -n 3 || die "LARIS could not be built, so nothing was changed. Check the internet connection."
-  { dc up -d --force-recreate && wait_ready 420; } || die "LARIS does not answer after the repair: ./enterprise/laris.sh logs app"
+  { dc up -d --force-recreate && wait_ready 420; } || die "LARIS does not answer after the repair: $ME logs app"
   local dump; dump="$(fresh_dump)"; ok "Backed up to $dump"
-  dc exec -T db psql -q -U laris -d laris -c 'reindex database laris' || die "The database could not be refreshed: ./enterprise/laris.sh logs db"
+  dc exec -T db psql -q -U laris -d laris -c 'reindex database laris' || die "The database could not be refreshed: $ME logs db"
   ok "LARIS is repaired and running."
 }
 
@@ -649,9 +671,9 @@ cmd_rollback() {
     say "Putting the data back as it was before the update: $dump"
     echo restore | bash scripts/restore.sh "$dump"
   else
-    say "The data was kept as it is now. If the new version changed it and the old one cannot read it: ./enterprise/laris.sh rollback --with-data"
+    say "The data was kept as it is now. If the new version changed it and the old one cannot read it: $ME rollback --with-data"
   fi
-  wait_ready 240 && ok "LARIS is running version $(version)." || warn "Not ready yet: ./enterprise/laris.sh doctor"
+  wait_ready 240 && ok "LARIS is running version $(version)." || warn "Not ready yet: $ME doctor"
 }
 
 # ---------------------------------------------------------------- uninstall
@@ -672,7 +694,7 @@ cmd_uninstall() {
   if [ "$keep" = 0 ]; then
     final="$HOME/laris-final-backup-$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$final"; chmod 700 "$final"
-    dc up -d --wait db >/dev/null 2>&1 || die "The database could not be started for the final backup, so nothing was removed. Look at: ./enterprise/laris.sh logs db"
+    dc up -d --wait db >/dev/null 2>&1 || die "The database could not be started for the final backup, so nothing was removed. Look at: $ME logs db"
     ( umask 077; dc exec -T db pg_dump -U laris --no-owner --no-privileges laris | gzip > "$final/laris.sql.gz" ) || die "The final backup failed, so nothing was removed."
     [ -s "$final/laris.sql.gz" ] || die "The final backup is empty, so nothing was removed."
     ( umask 077; cp .env "$final/env"; [ -d backup-config ] && cp -r backup-config "$final/" ) || true
@@ -681,7 +703,7 @@ cmd_uninstall() {
   fi
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
-  if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: ./enterprise/laris.sh start"; return 0; fi
+  if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: $ME start"; return 0; fi
   rm -f "$ENVF"  # a later install starts clean; the last backup holds a copy
   if grep -qs "$ROOT/enterprise/laris.sh" "$(path_file)"; then rm -f "$(path_file)"; fi
   if [ "$purge" = 1 ]; then
@@ -690,12 +712,80 @@ cmd_uninstall() {
   else
     ok "LARIS is removed. This folder is left as it is; delete it yourself when you no longer need it."
   fi
-  [ -z "$final" ] || say "To restore later: install again, then ./enterprise/laris.sh restore $final/laris.sql.gz  (older daily dumps in ./backups stay in this folder unless you purge it)."
+  [ -z "$final" ] || say "To restore later: install again, then $ME restore $final/laris.sql.gz  (older daily dumps in ./backups stay in this folder unless you purge it)."
+}
+
+# ---------------------------------------------------------------- the menu: `laris` and nothing else
+MENU=(  # group | what it says | command
+  "Look|Status: does it run, licence, people, backups|status"
+  "|Health check: what is wrong and how to mend it|doctor"
+  "|Log: what LARIS wrote down|logs"
+  "Your data|Back up now|backup"
+  "|Put a backup back|restore"
+  "|Send every backup to storage you own, encrypted|offsite"
+  "Versions|Update LARIS|update"
+  "|Refresh the system parts under LARIS|security"
+  "|Go back to the version before|rollback"
+  "Settings|Web address|domain"
+  "|Reach LARIS from anywhere|anywhere"
+  "|A home page of your own|site"
+  "|AI|ai"
+  "|New password for somebody|reset-owner"
+  "Run|Start|start"
+  "|Stop|stop"
+  "|Start again|restart"
+  "Mend|Repair|repair"
+  "|Move to another folder|move"
+  "|Uninstall|uninstall"
+)
+pick() {  # pick "question" choice... -> the chosen one; fails when nothing was chosen
+  local q="$1" i=0 a x; shift
+  for x in "$@"; do i=$((i + 1)); printf '  %2d  %s\n' "$i" "$x" >&2; done
+  read -r -p "$q (1 to $i, empty to go back): " a </dev/tty || return 1
+  [[ "$a" =~ ^[0-9]{1,2}$ ]] && [ "$((10#$a))" -ge 1 ] && [ "$((10#$a))" -le "$i" ] || return 1
+  shift "$((10#$a - 1))"; printf '%s\n' "$1"
+}
+menu_args() {  # menu_args command: asks for what the command needs, one argument on a line; fails when the person changed their mind
+  local a; local -a all
+  case "$1" in
+    logs) a="$(pick "Which lines?" "Everything" "Warnings and errors" "Only errors")" || return 1
+      case "$a" in Warn*) printf '%s\n' --level WARNING,ERROR ;; Only*) printf '%s\n' --level ERROR ;; esac ;;
+    restore) mapfile -t all < <(ls -t backups/*.sql.gz 2>/dev/null | head -9); [ "${#all[@]}" -gt 0 ] || { warn "There is no backup in $ROOT/backups yet."; return 1; }
+      pick "Which backup?" "${all[@]}" || return 1 ;;
+    update) read -r -e -p "The file you downloaded, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
+    domain) read -r -p "Web address, for example laris.yourcompany.com, or none for this computer only (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#none/--none}" ;;
+    anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
+    site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
+      case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
+    ai) a="$(pick "AI" "Through LARIS Cloud, counted in your plan" "With your own ILMU key")" || return 1
+      case "$a" in Through*) echo cloud ;; *) read -r -s -p "The key (it stays hidden): " a </dev/tty; echo >&2; [ -n "$a" ] || return 1; printf 'own\n%s\n' "$a" ;; esac ;;
+    move) read -r -p "The new folder, starting with / (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
+    uninstall) a="$(pick "What about the data?" "Keep it, to use LARIS again later" "Remove it too, after a last backup")" || return 1
+      case "$a" in Keep*) echo --keep-data ;; esac ;;
+  esac
+}
+cmd_menu() {
+  local i a row group text cmd args; local -a list
+  trap ':' INT  # Ctrl+C ends the log, not the menu
+  while installed && [ ! -f "$ROOT/.moved" ]; do
+    clear 2>/dev/null || true
+    say "${B}LARIS Enterprise $(version)${N}"
+    if curl -fsS -o /dev/null --max-time 3 http://127.0.0.1:5000/ready 2>/dev/null; then ok "Running at $(public_url)"; else warn "LARIS does not answer. Start with the health check."; fi
+    i=0
+    for row in "${MENU[@]}"; do i=$((i + 1)); IFS='|' read -r group text cmd <<<"$row"; printf '%s%-10s%s %2d  %s\n' "$B" "$group" "$N" "$i" "$text"; done
+    a=""; read -r -p "Number (empty to leave): " a </dev/tty || true
+    [ -n "$a" ] || break
+    if [[ "$a" =~ ^[0-9]{1,2}$ ]] && [ "$((10#$a))" -ge 1 ] && [ "$((10#$a))" -le "$i" ]; then
+      cmd="${MENU[$((10#$a - 1))]##*|}"; echo
+      if args="$(menu_args "$cmd")"; then list=(); if [ -n "$args" ]; then mapfile -t list <<<"$args"; fi; bash "$ROOT/enterprise/laris.sh" "$cmd" ${list[@]+"${list[@]}"} || true; else continue; fi
+    else warn "Choose a number from 1 to $i."; fi
+    echo; read -r -p "Enter for the menu " a </dev/tty || true
+  done
 }
 
 cmd_help() {
   cat <<EOF
-${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
+${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a menu
 
  Set up
    install       set LARIS up: [--domain D | --no-tls] [--public-key K | --public-key-file F] [--offline] [--business N --owner-name N --owner-user U --owner-email E] [--yes]
@@ -704,7 +794,7 @@ ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
  Look
    status        say whether LARIS is running, which version and at which address
    doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
-   logs [part]   follow the log of app, db, backup, caddy, anywhere or all
+   logs [part]   follow the log of app, db, backup, caddy, anywhere or all; --level WARNING,ERROR shows only those lines
  Run
    start         start LARIS
    stop          stop LARIS until you start it again; your data stays
@@ -734,15 +824,16 @@ EOF
 main() {
   if [ -f "$ROOT/.moved" ] && [ -f "$(cat "$ROOT/.moved")/enterprise/laris.sh" ]; then exec bash "$(cat "$ROOT/.moved")/enterprise/laris.sh" "$@"; fi
   if [ -e "$ENVF" ] && [ ! -r "$ENVF" ]; then with_root "$ROOT/enterprise/laris.sh" "$@"; fi
-  local c="${1:-help}"; shift || true
+  local c="${1:-}"; shift || true
+  if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in
-    setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
+    menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
     config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;
-    *) warn "There is no command \"$c\". ./enterprise/laris.sh help lists them all."; exit 2 ;;
+    *) warn "There is no command \"$c\". $ME help lists them all."; exit 2 ;;
   esac
 }
 [ "${LARIS_SH_SOURCE_ONLY:-}" = 1 ] || main "$@"

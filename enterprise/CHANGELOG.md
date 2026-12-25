@@ -13,6 +13,8 @@
 
 - One setup file. It checks itself for damage, asks a few questions and does the rest; the same file also updates
 - Setup checks Docker: is it there, does it run, is it new enough. On Ubuntu and Debian it offers to install it from Docker's own address, and never without a yes
+- Type laris alone for a menu: status, health check, log, backups, versions, settings, repair
+- The log can show only warnings and errors
 - Move LARIS to another folder with one command. It backs up first and goes back by itself if it does not start there
 - Setting up never writes over other files, and goes on where it stopped
 

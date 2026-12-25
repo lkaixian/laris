@@ -54,3 +54,10 @@
 .cu-foot .cu-in { display: grid; gap: .75rem; padding-block: 1.25rem; }
 .cu-foot .cu-in > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 .cu :is(a, button, select, input, textarea):focus-visible { outline: 3px solid #0a5bd1; outline-offset: 2px; }
+
+/* "I have paid" under the QR, and the shop's answer when the money did not arrive */
+.cu-tell > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.cu-tell > summary::-webkit-details-marker { display: none; }
+.cu .pick { background: #fff; border-color: #6b7480; }
+.cu .pick:has(:checked) { border-color: var(--brand, #121417); box-shadow: 0 0 0 1px var(--brand, #121417); }
+.cu-no { border-radius: 10px; background: #fdecea; color: #7a1a12; padding: .875rem 1rem; overflow-wrap: anywhere; }

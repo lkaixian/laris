@@ -301,12 +301,13 @@ class Slip(BaseModel, extra="forbid"):
 
 class PaymentIn(BaseModel, extra="forbid"):
     amount: Decimal = Field(gt=0, lt=Decimal(10) ** 12, decimal_places=2)
-    method: Literal["cash", "transfer", "duitnow", "cheque", "card", "other"]
+    method: Literal["cash", "transfer", "duitnow", "ewallet", "cheque", "card", "other"]
     reference: str | None = Field(None, max_length=100)
     paid_on: date
     purpose: Literal["deposit", "balance"]
     idempotency_key: str = Field(min_length=8, max_length=100)  # the same key again returns the first result
     extraction: Slip | None = None
+    claim_id: UUID | None = None  # the customer said they paid this (payment_claims.py); recording it answers them
 
 
 PAY_COLS = "id, job_id, amount, method, reference, paid_on, purpose, recorded_by, reverses_payment_id, reversal_reason, created_at"
@@ -331,14 +332,16 @@ def record_payment(job_id: UUID, request: Request, body: PaymentIn, ctx: Ctx = D
         return reply(ctx, _pay_out(c, old))
     if body.paid_on > pipeline.today_my():
         raise ApiError(422, "future_date", "paid_on cannot be in the future")
-    p, rc = make_payment(ctx, j, body.amount, body.method, body.reference, body.paid_on, body.purpose, body.idempotency_key, body.extraction)
+    if body.claim_id and not c.execute("select 1 from payment_claims where id=%s and job_id=%s and tenant_id=%s and status='waiting' for update", (body.claim_id, job_id, ctx.tenant_id)).fetchone():
+        raise ApiError(409, "already_decided", "This one was already answered. Open the order again.")
+    p, rc = make_payment(ctx, j, body.amount, body.method, body.reference, body.paid_on, body.purpose, body.idempotency_key, body.extraction, body.claim_id)
     from . import deposits  # local: deposits imports this module
     deposits.after_receipt(ctx, svc(request), rc)  # the receipt goes to the customer on Telegram; never raises
     push.notify(ctx.tenant_id, "payment")
     return reply(ctx, _pay_out(c, p), 201)
 
 
-def make_payment(ctx: Ctx, j: dict, amount, method: str, reference, paid_on, purpose: str, key: str, extraction=None):
+def make_payment(ctx: Ctx, j: dict, amount, method: str, reference, paid_on, purpose: str, key: str, extraction=None, claim_id=None):
     """Record money received and issue its receipt (no permission or replay check: the caller did them). -> (payment row, receipt row)."""
     c, job_id = ctx.conn, j["id"]
     total = _freeze_total(ctx, j)
@@ -348,6 +351,9 @@ def make_payment(ctx: Ctx, j: dict, amount, method: str, reference, paid_on, pur
                       (ctx.tenant_id, job_id, amount, method, (reference or "").strip() or None, paid_on, purpose, ctx.user_id,
                        key, _json(extraction.model_dump()) if extraction else None)).fetchone()
     balance = total - _net(c, job_id)[0]
+    # What the customer told us about is this payment when the shop picked it, when the amount is the same, or when nothing is left to pay.
+    c.execute("""update payment_claims set status='accepted', payment_id=%s, decided_by=%s, decided_at=now()
+                 where job_id=%s and tenant_id=%s and status='waiting' and (id=%s or amount=%s or %s)""", (p["id"], ctx.user_id, job_id, ctx.tenant_id, claim_id, amount, balance <= 0))
     m = {"lines": [], "subtotal": p["amount"], "tax_total": None, "total": p["amount"]}
     inv = c.execute("select id, doc_no from deal_docs where job_id=%s and kind='invoice' and status <> 'void'", (job_id,)).fetchone()
     rc = _issue(ctx, job_id, "receipt", m, {"balance": balance, **({"invoice_id": inv["id"], "invoice_no": inv["doc_no"]} if inv else {})}, p["id"])  # the receipt names its invoice
@@ -456,6 +462,9 @@ def chain(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
     since = pf["issued_at"] if st == "awaiting_deposit" and pf else inv["issued_at"] if st == "awaiting_payment" else None
     from . import deposits  # local: deposits imports this module
     extras = deposits.order_extras(c, ctx.tenant_id, job_id, [d["id"] for d in docs])
+    if "record_payments" in ctx.perms:
+        extras["claim"] = c.execute("""select id, what, amount, method, reference, paid_on, slip is not null as has_slip, created_at from payment_claims
+                                       where job_id=%s and tenant_id=%s and status='waiting'""", (job_id, ctx.tenant_id)).fetchone()
     return reply(ctx, {
         **extras,
         "job": {"id": j["id"], "title": j["title"], "quote_id": j["quote_id"], "status": j["status"], "customer": party,

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { api, download } from './api'
 import { AccountingCard } from './AccountingCard'
 import { ActionError, Async, PageHeader, msg, rm, useAction, useFetch, PageSetup } from './ui'
+import { MOCK } from './api'
+import { methodName } from './PayMethod'
 import { DataTable, StatStrip, StatTile } from './kit'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
@@ -15,6 +17,8 @@ interface Aging { as_of: string; totals: Buckets; outstanding: string; overdue: 
 interface Reminder { invoice_no: string; customer: string | null; level: number; days_overdue: number; balance: string; status: 'sent' | 'failed' | 'skipped' | 'would_send'; detail: string | null }
 
 const S = {
+  check: { en: 'Customers who say they paid', ms: 'Pelanggan yang berkata sudah bayar', zh: '表示已付款的客户', ta: 'செலுத்தியதாகக் கூறும் வாடிக்கையாளர்கள்' },
+  checkHint: { en: 'Look in your account, then open the order to record it or say it did not arrive.', ms: 'Semak akaun anda, kemudian buka pesanan untuk merekodkannya atau nyatakan ia belum diterima.', zh: '请核对账户，然后打开订单登记，或说明未收到。', ta: 'உங்கள் கணக்கைப் பார்த்து, ஆர்டரைத் திறந்து பதிவு செய்யுங்கள் அல்லது வரவில்லை எனக் கூறுங்கள்.' },
   title: { en: 'Money owed', ms: 'Wang tertunggak', zh: '应收账款', ta: 'வரவேண்டிய பணம்' },
   desc: { en: 'Unpaid invoices by how long they are past the due date.', ms: 'Invois belum dibayar mengikut tempoh lewat daripada tarikh akhir.', zh: '按逾期时间列出未付发票。', ta: 'கடைசி தேதி கடந்த காலத்தின்படி செலுத்தப்படாத இன்வாய்ஸ்கள்.' },
   csv: { en: 'Download CSV', ms: 'Muat turun CSV', zh: '下载 CSV', ta: 'CSV பதிவிறக்கு' },
@@ -61,6 +65,20 @@ function Reminders() {
   )
 }
 
+interface ClaimRow { id: string; job_id: string; label: string; customer: string | null; amount: string; method: string; paid_on: string; has_slip: boolean }
+// Customers who pressed "I have paid" on their order page. Each opens its order, where the shop records the money or says it did not arrive.
+function ToCheck() {
+  const s = useFetch<ClaimRow[]>(MOCK ? null : '/payment-claims')
+  if (!s.data?.length) return null
+  return (
+    <section className="card mb-4" aria-label={t(S.check)}><h2 className="text-lg font-semibold">{t(S.check)}</h2><p className="mb-2 text-sm text-muted">{t(S.checkHint)}</p>
+      <ul className="divide-y divide-hairline">{s.data.map(k => <li key={k.id}><a className="doc-row group" href={`#/deals/${k.job_id}`}>
+        <span className="min-w-0"><span className="block">{k.customer ?? k.label}</span><span className="block text-sm text-muted">{k.label} · {methodName(k.method)}</span></span>
+        <b className="tabular-nums">{rm(k.amount)}</b></a></li>)}</ul>
+    </section>
+  )
+}
+
 export function ReceivablesView({ owner }: { owner: boolean }) {
   useLang()
   const toast = useToast()
@@ -70,6 +88,7 @@ export function ReceivablesView({ owner }: { owner: boolean }) {
     <>
       <PageHeader title={t(S.title)} description={t(S.desc)}
         actions={<button type="button" className="btn" onClick={() => void download('/receivables/aging.csv', 'aging-report.csv').catch(e => toast.error(msg(e)))}>{t(S.csv)}</button>} />
+      <ToCheck />
       <Async s={s} shape="table">
         {d && <>
           <div className="mb-4"><StatStrip label={t(S.owed)}>

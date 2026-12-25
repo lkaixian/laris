@@ -1,3 +1,4 @@
+import { shrink } from './photo'
 import { useState } from 'react'
 import { MOCK, api, can, download } from './api'
 import { Async, msg, useFetch, PageSetup } from './ui'
@@ -38,14 +39,6 @@ const P = {
   saved: { en: 'Photo saved.', ms: 'Foto disimpan.', zh: '照片已保存。', ta: 'புகைப்படம் சேமிக்கப்பட்டது.' },
 } satisfies Record<string, Text>
 
-// Phone photos are several MB with location tags inside: redraw at 1600 px, which also drops the tags (the place is sent separately).
-async function shrink(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file)
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height))
-  const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) })
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('photo')), 'image/jpeg', 0.8))
-}
 // The place is a bonus: refused or unavailable just means a photo without it.
 const where = () => new Promise<GeolocationPosition | null>(done => navigator.geolocation ? navigator.geolocation.getCurrentPosition(done, () => done(null), { timeout: 8000 }) : done(null))
 

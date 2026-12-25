@@ -53,6 +53,7 @@ OPEN = {
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
+    ("POST", "/api/public/order/{token}/paid"),  # the customer's own link; a claim, never money: tests/test_payment_claims.py
     ("POST", "/api/public/book/{token}/{slot_id}"),  # the public booking page, tests/test_batch_c.py
     ("POST", "/api/public/supplier/{token}/orders/{po_id}/confirm"), ("POST", "/api/public/supplier/{token}/prices"),  # the supplier's own link, tests/test_batch_b.py
     ("POST", "/api/oauth/register"), ("POST", "/api/oauth/finish"), ("POST", "/api/oauth/token"), ("POST", "/api/oauth/revoke"),  # an AI tool signing in: signed client id, one-time ticket and code, tests/test_ai_connect.py
@@ -146,6 +147,7 @@ REQ = {
     ("POST", "/api/jobs/{job_id}/delivery-orders"): {"json": {}},
     ("POST", "/api/deal-docs/{doc_id}/delivery-link"): {},
     ("POST", "/api/payments/propose-from-slip"): {"files": {"image": ("s.jpg", JPEG, "image/jpeg")}},
+    ("POST", "/api/payment-claims/{cid}/refuse"): {"json": {"reason": "not in our account"}},
     ("POST", "/api/payments/{pid}/reverse"): {"json": {"reason": "wrong amount"}},
     ("POST", "/api/deal-docs/{doc_id}/void"): {"json": {"reason": "wrong amount"}},
     ("POST", "/api/expenses"): {"json": {"spent_on": "2026-01-01", "category": "rent", "amount": "1.00"}},

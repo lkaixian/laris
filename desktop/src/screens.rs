@@ -393,7 +393,7 @@ pub static SCREENS: &[Screen] = &[
             post(("Add comment", "Tambah komen"), "/api/jobs/{id}/comments", "body*:long").perm("manage_contacts"),
             post(("Add stages", "Tambah peringkat"), "/api/jobs/{id}/stages", "stages*:rows(name)").perm("manage_contacts"),
             post(("Return or rework", "Pemulangan atau kerja semula"), "/api/jobs/{id}/returns", "kind*=return|rework reason*:long").perm("manage_contacts"),
-            post(("Record payment", "Rekod bayaran"), "/api/jobs/{id}/payments", "amount* method*=cash|transfer|duitnow|cheque|card|other purpose*=deposit|balance paid_on*:date~today reference idempotency_key:key").perm("record_payments"),
+            post(("Record payment", "Rekod bayaran"), "/api/jobs/{id}/payments", "amount* method*=cash|transfer|duitnow|ewallet|cheque|card|other purpose*=deposit|balance paid_on*:date~today reference idempotency_key:key").perm("record_payments"),
             act(("Payment QR", "QR bayaran"), "GET", "/api/jobs/{id}/pay-qr", "").perm("record_payments"),
             post(("Online deposit link", "Pautan deposit dalam talian"), "/api/jobs/{id}/deposit-link", "").perm("record_payments"),
             post(("Check online deposit", "Semak deposit dalam talian"), "/api/jobs/{id}/deposit/check", "").perm("record_payments"),

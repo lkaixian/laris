@@ -235,7 +235,7 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         if kind == "receipt":
             f = pay.get("for")
             rows += [(w("pay_for"), w("pay_for_" + f) if f in ("deposit", "balance") else str(f))] if f else []
-            rows += [(w(k), str(pay[k])) for k in ("method", "reference") if pay.get(k)]
+            rows += [(w(k), w("via_" + v) if k == "method" and "via_" + v in doc_layout.WORDS else v) for k in ("method", "reference") if (v := str(pay.get(k) or ""))]
             rows += [(w("invoice_ref"), pay["invoice_no"])] if pay.get("invoice_no") else []
             rows += [(w("received"), money(pay["amount"]))] if pay.get("amount") is not None else []
         if kind in ("invoice", "receipt") and bal is not None:

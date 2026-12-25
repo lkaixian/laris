@@ -126,7 +126,8 @@ def public_order(token: str, request: Request):
     with _public(request, token, "job_id") as (c, link):
         out = {"business": link["business"], "shop": shop_face(c, link["tenant_id"]), **order_view(c, link["tenant_id"], link["ref"])}
         if link["with_documents"]:
-            out.update(order_money(c, link["tenant_id"], link["ref"]), pay=order_pay(c, link["tenant_id"], link["ref"]))
+            from .payment_claims import last_claim  # local: it imports this module
+            out.update(order_money(c, link["tenant_id"], link["ref"]), pay=order_pay(c, link["tenant_id"], link["ref"]), claim=last_claim(c, link["tenant_id"], link["ref"]))
         return JR(out)
 
 

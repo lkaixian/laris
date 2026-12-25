@@ -179,6 +179,8 @@ def dashboard(ctx: Ctx = Depends(read_ctx)):
         qs = c.execute("""select count(*) n, round((percentile_cont(0.5) within group (order by extract(epoch from sent_at - created_at) / 60))::numeric, 1)::float8 m
                           from documents where tenant_id=%s and direction='out' and sent_at >= now() - interval '30 days'""", (t,)).fetchone()
         out["quote_speed"] = {"median_minutes": qs["m"], "quotes": qs["n"], "days": 30}
+    if "record_payments" in ctx.perms:
+        out["payments_to_check"] = c.execute("select count(*) n from payment_claims where tenant_id=%s and status='waiting'", (t,)).fetchone()["n"]
     if "manage_followups" in ctx.perms:
         out["followups_pending"] = c.execute("""select count(*) n from followups f join documents d on d.id=f.document_id
                                                 where d.tenant_id=%s and f.state='pending' and d.direction='out'""", (t,)).fetchone()["n"]

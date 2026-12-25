@@ -1,8 +1,10 @@
 import { TrackLink } from './CustomerPages'
 import { workStage } from './orderStage'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api, can, download } from './api'
+import { api, blobUrl, can, download } from './api'
+import { MethodPick, methodName, todayMY as today } from './PayMethod'
+import type { Method } from './PayMethod'
 import { Async, PageHeader, Status, msg, rm, useFetch, PageSetup } from './ui'
 import { DataTable } from './kit'
 import { useToast } from './Toast'
@@ -26,7 +28,9 @@ interface Sig { name: string; at: string; problems: string | null; has_mark: boo
 interface DO { id: string; doc_no: string; status: string; issued_at: string; override_reason: string | null; signature: Sig | null }
 interface DepLink { status: 'open' | 'paid' | 'expired' | 'failed'; amount: string; url: string; created_at: string; paid_at: string | null }
 interface Sent { status: 'sent' | 'failed' | 'skipped'; detail: string | null; at: string }
+interface Claim { id: string; what: 'deposit' | 'balance'; amount: string; method: Method; reference: string | null; paid_on: string; has_slip: boolean; created_at: string }
 interface Chain {
+  claim?: Claim | null
   deposit_link?: DepLink | null; online_pay?: boolean; sent?: Record<string, Sent>
   job: { id: string; title: string | null; quote_id: string | null; status: string; customer: string | null; quote_no?: string | null; quote_deposit_pct: string | null }
   total: string | null; paid: string; balance: string | null; credited?: string; deposit: { pct: string; amount: string; paid: string } | null; stage: Stage; overdue: string | null
@@ -74,8 +78,17 @@ const O = {
   payDep: { en: 'Record the deposit', ms: 'Rekod deposit', zh: '记录订金', ta: 'முன்பணத்தைப் பதிவு செய்' }, payBal: { en: 'Record a payment', ms: 'Rekod bayaran', zh: '记录付款', ta: 'பணத்தைப் பதிவு செய்' },
   amount: { en: 'Amount (RM)', ms: 'Jumlah (RM)', zh: '金额（RM）', ta: 'தொகை (RM)' }, method: { en: 'Method', ms: 'Kaedah', zh: '方式', ta: 'முறை' },
   ref: { en: 'Reference (optional)', ms: 'Rujukan (pilihan)', zh: '参考号（可选）', ta: 'குறிப்பு எண் (விருப்பம்)' }, date: { en: 'Date received', ms: 'Tarikh diterima', zh: '收款日期', ta: 'பெற்ற தேதி' },
-  cash: { en: 'Cash', ms: 'Tunai', zh: '现金', ta: 'ரொக்கம்' }, transfer: { en: 'Bank transfer', ms: 'Pindahan bank', zh: '银行转账', ta: 'வங்கிப் பரிமாற்றம்' }, duitnow: { en: 'DuitNow', ms: 'DuitNow', zh: 'DuitNow', ta: 'DuitNow' },
-  cheque: { en: 'Cheque', ms: 'Cek', zh: '支票', ta: 'காசோலை' }, card: { en: 'Card', ms: 'Kad', zh: '银行卡', ta: 'அட்டை' }, other: { en: 'Other', ms: 'Lain-lain', zh: '其他', ta: 'மற்றவை' },
+  chequeNo: { en: 'Cheque number', ms: 'Nombor cek', zh: '支票号码', ta: 'காசோலை எண்' },
+  chequeHint: { en: 'Record a cheque once your bank has cleared it.', ms: 'Rekod cek selepas bank anda menjelaskannya.', zh: '支票兑现后再登记。', ta: 'உங்கள் வங்கி காசோலையைத் தீர்த்த பிறகு பதிவு செய்யவும்.' },
+  payAny: { en: 'Record a payment (cash, QR, e-wallet, bank, cheque)', ms: 'Rekod bayaran (tunai, QR, e-dompet, bank, cek)', zh: '登记付款（现金、二维码、电子钱包、银行、支票）', ta: 'பணத்தைப் பதிவு செய் (ரொக்கம், QR, மின்-பணப்பை, வங்கி, காசோலை)' },
+  clH: { en: 'The customer says they paid {0}', ms: 'Pelanggan berkata mereka telah membayar {0}', zh: '客户表示已付款 {0}', ta: 'வாடிக்கையாளர் {0} செலுத்தியதாகக் கூறுகிறார்' },
+  clDo: { en: 'Look in your bank or e-wallet first, or count the cash. Then record it below, or say it did not arrive.', ms: 'Semak bank atau e-dompet anda dahulu, atau kira tunai. Kemudian rekod di bawah, atau nyatakan ia belum diterima.', zh: '请先核对银行或电子钱包，或清点现金，然后在下方登记，或说明未收到。', ta: 'முதலில் உங்கள் வங்கி அல்லது மின்-பணப்பையைப் பாருங்கள், அல்லது ரொக்கத்தை எண்ணுங்கள். பிறகு கீழே பதிவு செய்யுங்கள், அல்லது வரவில்லை எனக் கூறுங்கள்.' },
+  clSlip: { en: 'The slip the customer sent', ms: 'Slip yang dihantar pelanggan', zh: '客户发来的付款凭证', ta: 'வாடிக்கையாளர் அனுப்பிய சீட்டு' },
+  clNo: { en: 'It did not arrive', ms: 'Ia belum diterima', zh: '未收到', ta: 'வரவில்லை' },
+  clWhy: { en: 'Tell the customer why (they see this on their order page)', ms: 'Beritahu pelanggan sebabnya (dipaparkan di halaman pesanan mereka)', zh: '告诉客户原因（会显示在客户的订单页）', ta: 'காரணத்தைக் கூறுங்கள் (வாடிக்கையாளர் தமது ஆர்டர் பக்கத்தில் காண்பார்)' },
+  clWhyD: { en: 'We do not see this payment in our account yet. Please check it and send it again.', ms: 'Kami belum nampak bayaran ini dalam akaun kami. Sila semak dan hantar semula.', zh: '我们的账户中尚未看到这笔付款，请核对后重新提交。', ta: 'இந்தப் பணம் எங்கள் கணக்கில் இன்னும் வரவில்லை. சரிபார்த்து மீண்டும் அனுப்பவும்.' },
+  clTell: { en: 'Tell the customer', ms: 'Beritahu pelanggan', zh: '告知客户', ta: 'வாடிக்கையாளரிடம் கூறு' }, clTold: { en: 'The customer can see this now', ms: 'Pelanggan boleh melihatnya sekarang', zh: '客户现在可以看到', ta: 'வாடிக்கையாளர் இப்போது இதைப் பார்க்கலாம்' },
+  clRec: { en: 'It arrived: record it', ms: 'Sudah diterima: rekodkan', zh: '已收到：登记', ta: 'வந்துவிட்டது: பதிவு செய்' },
   record: { en: 'Record payment', ms: 'Rekod bayaran', zh: '记录付款', ta: 'பணத்தைப் பதிவு செய்' },
   recorded: { en: 'Payment recorded, receipt', ms: 'Bayaran direkodkan, resit', zh: '付款已记录，收据', ta: 'பணம் பதிவானது, ரசீது' },
   slip: { en: 'Read a payment slip (optional)', ms: 'Baca slip bayaran (pilihan)', zh: '读取付款单据（可选）', ta: 'பணச் சீட்டைப் படி (விருப்பம்)' },
@@ -109,9 +122,7 @@ const O = {
   working: { en: 'Working...', ms: 'Sedang diproses...', zh: '处理中...', ta: 'செயலாக்குகிறது...' },
 } satisfies Record<string, Text>
 const TT = (k: keyof typeof O) => t(O[k])
-const METHODS = ['transfer', 'duitnow', 'cash', 'cheque', 'card', 'other'] as const
 const newKey = () => (crypto.randomUUID?.() ?? `k-${Date.now()}-${Math.random().toString(36).slice(2)}`)
-const today = () => new Date().toISOString().slice(0, 10)
 
 type Run = (fn: () => Promise<string>) => Promise<void>
 const Step = ({ n, label, state, href, hint }: { n: number; label: string; state: 'done' | 'now' | 'todo'; href?: string; hint?: string }) => {
@@ -124,10 +135,11 @@ const Step = ({ n, label, state, href, hint }: { n: number; label: string; state
 function PayForm({ c, purpose, run }: { c: Chain; purpose: 'deposit' | 'balance'; run: Run }) {
   const left = purpose === 'deposit' && c.deposit ? Math.max(0, Number(c.deposit.amount) - Number(c.deposit.paid)) : Number(c.balance ?? 0)
   const toast = useToast()
-  const [amount, setAmount] = useState(left > 0 ? left.toFixed(2) : '')
-  const [method, setMethod] = useState<(typeof METHODS)[number]>('transfer')
-  const [reference, setReference] = useState('')
-  const [paidOn, setPaidOn] = useState(today())
+  const k = c.claim  // what the customer says they paid fills the form in; the shop still checks every field
+  const [amount, setAmount] = useState(k ? Number(k.amount).toFixed(2) : left > 0 ? left.toFixed(2) : '')
+  const [method, setMethod] = useState<Method>(k?.method ?? 'duitnow')
+  const [reference, setReference] = useState(k?.reference ?? '')
+  const [paidOn, setPaidOn] = useState(k?.paid_on ?? today())
   const [key, setKey] = useState(newKey)  // the same key is sent again on a retry, so a double tap records once
   const [slip, setSlip] = useState<Slip>()
   const [reading, setReading] = useState(false)
@@ -145,27 +157,52 @@ function PayForm({ c, purpose, run }: { c: Chain; purpose: 'deposit' | 'balance'
   }
   const submit = () => run(async () => {
     const r = await api<{ receipt: { doc_no: string } | null }>('POST', `/jobs/${c.job.id}/payments`, {
-      amount: amount.trim(), method, reference: reference.trim() || undefined, paid_on: paidOn, purpose, idempotency_key: key,
+      amount: amount.trim(), method, reference: reference.trim() || undefined, paid_on: paidOn, purpose: k?.what ?? purpose, idempotency_key: key, claim_id: k?.id,
       extraction: slip ? { amount: slip.amount, paid_on: slip.paid_on, reference: slip.reference, payer: slip.payer, confidence: slip.confidence } : undefined })
     setKey(newKey()); setSlip(undefined); setReference('')
     return `${TT('recorded')} ${r.receipt?.doc_no ?? ''}`
   })
   return (
     <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void submit() }} aria-label={TT(purpose === 'deposit' ? 'payDep' : 'payBal')}>
-      <label className="grid gap-1 text-sm"><span>{TT('slip')}</span>
-        <input ref={file} className="input py-2" type="file" accept="image/*" disabled={reading} onChange={e => { const f = e.target.files?.[0]; if (f) void read(f) }} /></label>
-      {reading && <p role="status" className="text-sm text-muted">{TT('slipRead')}</p>}
-      {slip && <p className="text-sm">{slip.payer ? `${TT('slipFrom')} ${slip.payer}. ` : ''}<b>{TT('slipNote')}</b></p>}
+      <MethodPick label={TT('method')} name="pay-method" value={method} set={setMethod} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm"><span>{TT('amount')}</span><input className="input" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-        <label className="grid gap-1 text-sm"><span>{TT('method')}</span>
-          <select className="input" value={method} onChange={e => setMethod(e.target.value as typeof method)}>{METHODS.map(m => <option key={m} value={m}>{TT(m)}</option>)}</select></label>
-        <label className="grid gap-1 text-sm"><span>{TT('ref')}</span><input className="input" maxLength={100} value={reference} onChange={e => setReference(e.target.value)} /></label>
+        <label className="grid gap-1 text-sm"><span>{TT(method === 'cheque' ? 'chequeNo' : 'ref')}</span><input className="input" maxLength={100} value={reference} onChange={e => setReference(e.target.value)} /></label>
         <label className="grid gap-1 text-sm"><span>{TT('date')}</span><input className="input" type="date" max={today()} value={paidOn} onChange={e => setPaidOn(e.target.value)} /></label>
       </div>
-      {!slip && <p className="text-sm text-muted">{TT('slipNote')}</p>}
-      <div><button className="btn btn-primary" disabled={!Number(amount) || !paidOn}>{TT('record')}</button></div>
+      <p className="text-sm text-muted">{TT(method === 'cheque' ? 'chequeHint' : 'slipNote')}</p>
+      {!k?.has_slip && <label className="grid gap-1 text-sm"><span>{TT('slip')}</span>
+        <input ref={file} className="input py-2" type="file" accept="image/*" disabled={reading} onChange={e => { const f = e.target.files?.[0]; if (f) void read(f) }} /></label>}
+      {reading && <p role="status" className="text-sm text-muted">{TT('slipRead')}</p>}
+      {slip && <p className="text-sm">{slip.payer ? `${TT('slipFrom')} ${slip.payer}. ` : ''}<b>{TT('slipNote')}</b></p>}
+      <div><button className="btn btn-primary" disabled={!Number(amount) || !paidOn}>{TT(k ? 'clRec' : 'record')}</button></div>
     </form>
+  )
+}
+
+// The customer pressed "I have paid" on their order page (src/api/payment_claims.py). Their slip, then: it arrived, or it did not.
+function PayPart({ c, purpose, run }: { c: Chain; purpose: 'deposit' | 'balance'; run: Run }) {
+  const k = c.claim, toast = useToast()
+  const [pic, setPic] = useState(''), [why, setWhy] = useState(TT('clWhyD'))
+  useEffect(() => {
+    if (!k?.has_slip) return
+    let url = '', gone = false
+    blobUrl(`/payment-claims/${k.id}/slip`).then(u => { if (gone) URL.revokeObjectURL(u); else { url = u; setPic(u) } }, e => toast.error(msg(e)))
+    return () => { gone = true; setPic(''); if (url) URL.revokeObjectURL(url) }
+  }, [k?.id])  // eslint-disable-line react-hooks/exhaustive-deps
+  if (!k) return <PayForm key="hand" c={c} purpose={purpose} run={run} />
+  return (
+    <div className="grid gap-3">
+      <p className="font-semibold">{TT('clH').replace('{0}', rm(k.amount))}</p>
+      <p>{[methodName(k.method), new Date(k.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), k.reference].filter(Boolean).join(' · ')}</p>
+      {pic && <a href={pic} target="_blank" rel="noreferrer" className="justify-self-start"><img src={pic} alt={TT('clSlip')} className="max-h-72 max-w-full rounded-ui border border-hairline" /></a>}
+      <p className="text-sm">{TT('clDo')}</p>
+      <PayForm key={k.id} c={c} purpose={purpose} run={run} />
+      <details><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{TT('clNo')}</summary>
+        <form className="mt-2 grid gap-2" onSubmit={e => { e.preventDefault(); void run(async () => { await api('POST', `/payment-claims/${k.id}/refuse`, { reason: why.trim() }); return TT('clTold') }) }}>
+          <label className="grid gap-1 text-sm"><span>{TT('clWhy')}</span><textarea className="input" rows={2} maxLength={300} value={why} onChange={e => setWhy(e.target.value)} /></label>
+          <div><button className="btn" disabled={why.trim().length < 3}>{TT('clTell')}</button></div></form></details>
+    </div>
   )
 }
 
@@ -213,7 +250,7 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
       <div><button className="btn btn-primary" disabled={busy || !pct.trim()}>{TT('issuePf')}</button></div>
     </form>)
   else if (st === 'awaiting_deposit' || st === 'awaiting_payment') body = !ok('record_payments') ? <p>{TT('noPerm')}</p> : <>
-    <PayForm c={c} purpose={st === 'awaiting_deposit' ? 'deposit' : 'balance'} run={run} />
+    <PayPart c={c} purpose={st === 'awaiting_deposit' ? 'deposit' : 'balance'} run={run} />
     {st === 'awaiting_deposit' && owner && left && (
       <details className="mt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{TT('skipDep')}</summary>
         <form className="mt-2 grid gap-2" onSubmit={e => { e.preventDefault(); void mkDo(why.trim()) }}>
@@ -350,6 +387,9 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
             </dl>
           </section>
           <NextStep c={c} owner={owner} run={run} busy={busy} onLink={onLink} />
+          {Number(c.balance) > 0 && (owner || can('record_payments')) && !(workStage(c) === 'awaiting_payment' || (workStage(c) === 'awaiting_deposit' && live('proforma'))) && (
+            <details className="card mb-4" open={!!c.claim}><summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">{TT('payAny')}</summary>
+              <div className="mt-2"><PayPart c={c} purpose={c.invoice ? 'balance' : 'deposit'} run={run} /></div></details>)}
           <DepositCard c={c} run={run} busy={busy} />
           <Delivery c={c} owner={owner} run={run} links={links} onLink={onLink} />
           {owner && c.invoice && Number(c.balance) > 0 && <CreditForm c={c} run={run} busy={busy} />}
@@ -365,7 +405,7 @@ export function OrderPage({ id, owner }: { id: string; owner: boolean }) {
               { key: 'tg', head: TT('sendH'), mobile: 'meta', cell: d => d.kind === 'credit_note' ? null : <SendCell d={d} sent={c.sent?.[d.id]} run={run} busy={busy} /> }]} />
           </section>}
           {c.payments.length > 0 && <section aria-label={TT('pays')} className="card mb-4"><h2 className="mb-2 text-lg font-semibold">{TT('pays')}</h2>
-            <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, TT(p.method as 'cash'), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}
+            <ul className="grid gap-1 text-sm">{c.payments.map(p => <li key={p.id} className="tabular-nums">{[new Date(p.paid_on + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }), `${p.reverses_payment_id ? '-' : ''}${rm(p.amount)}`, methodName(p.method), p.reference].filter(Boolean).join(' · ')}{p.reversed ? ` (${TT('reversed')})` : ''}</li>)}</ul></section>}
           <CreditHold jobId={c.job.id} stamp={c.job.status} />
           <JobMaterials jobId={c.job.id} stamp={c.job.status} />
           {Number(c.balance) > 0 && (owner || can('record_payments')) && <PayQrCard jobId={c.job.id} balance={c.balance!} owner={owner} />}

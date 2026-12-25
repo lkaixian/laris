@@ -239,7 +239,8 @@ Write routes need `manage_contacts`; some moves are owner-only (403 for staff).
 | --- | --- | --- |
 | `GET /api/jobs/{id}/chain` | Documents, payments, totals, balance, delivery lines and the stage (`awaiting_deposit`, `in_production`, `delivered`, `awaiting_payment`, `paid`); `job.quote_deposit_pct` and `job.customer`. | `record_payments` |
 | `POST /api/jobs/{id}/proforma` | `{deposit_pct?}` (null = the quote's). | owner |
-| `POST /api/jobs/{id}/payments` | `{amount, method, reference?, paid_on, purpose, idempotency_key, extraction?}`; issues the receipt; the same key returns the first result; 409 on overpayment. | `record_payments` |
+| `POST /api/jobs/{id}/payments` | `{amount, method, reference?, paid_on, purpose, idempotency_key, extraction?, claim_id?}`; `method` is cash, transfer, duitnow, ewallet, cheque, card or other; `claim_id` answers a customer who said they paid; issues the receipt; the same key returns the first result; 409 on overpayment. | `record_payments` |
+| `GET /api/payment-claims`, `GET .../{id}/slip`, `POST .../{id}/refuse` | Payments customers say they made (`POST /api/public/order/{token}/paid`, from their own link, with an optional slip) that nobody has checked. A claim changes no balance; `refuse {reason}` is shown to the customer. | `record_payments` |
 | `POST /api/payments/propose-from-slip` | Multipart `image`; returns a proposal only. | `record_payments` |
 | `POST /api/jobs/{id}/delivery-orders` | `{lines?, override_reason?}`; 409 `deposit_missing`. | `issue_delivery` (override: owner) |
 | `POST /api/deal-docs/{id}/delivery-link` | `{url, expires_at}`, shown once. | `issue_delivery` |

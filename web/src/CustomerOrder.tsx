@@ -6,6 +6,9 @@ import { Icon } from './icons'
 import { CustomerFrame, Items, dayOf } from './CustomerFrame'
 import type { Item, Shop } from './CustomerFrame'
 import { stepsOf } from './orderSteps'
+import { MethodPick, todayMY } from './PayMethod'
+import type { Method } from './PayMethod'
+import { shrink } from './photo'
 import { savePng, svgSrc } from './payPng'
 import { Skeleton, msg, rm } from './ui'
 
@@ -16,6 +19,7 @@ interface Order {
   shop: Shop; label: string; status: St; due_on: string | null; ordered_on: string; lines: Item[]; stages: { name: string; status: St }[]
   deliveries: { doc_no: string; status: 'issued' | 'signed'; issued_on: string }[]
   documents?: { id: string; kind: string; doc_no: string; total: string | null }[]; total?: string | null; paid?: string; balance?: string | null; pay?: Pay | null
+  claim?: { status: 'waiting' | 'refused'; amount: string; reason: string | null; created_at: string } | null
 }
 const S = {
   order: { en: 'Order', ms: 'Pesanan', zh: '订单', ta: 'ஆர்டர்' }, on: { en: 'ordered {0}', ms: 'dipesan {0}', zh: '{0} 下单', ta: '{0} அன்று ஆர்டர்' },
@@ -31,6 +35,13 @@ const S = {
   same: { en: 'Paying on this phone? Save the picture, then open it from the QR scanner in your bank app.', ms: 'Membayar dengan telefon ini? Simpan gambar, kemudian buka dari pengimbas QR dalam aplikasi bank anda.', zh: '用这部手机付款？先保存图片，再在银行应用的扫码页面从相册中选取。', ta: 'இந்தத் தொலைபேசியில் செலுத்துகிறீர்களா? படத்தைச் சேமித்து, வங்கிச் செயலியின் QR ஸ்கேனரில் திறக்கவும்.' },
   save: { en: 'Save the QR picture', ms: 'Simpan gambar QR', zh: '保存二维码图片', ta: 'QR படத்தைச் சேமி' }, online: { en: 'Pay online', ms: 'Bayar dalam talian', zh: '在线付款', ta: 'ஆன்லைனில் செலுத்து' },
   bank: { en: 'Bank transfer', ms: 'Pindahan bank', zh: '银行转账', ta: 'வங்கிப் பரிமாற்றம்' }, noWay: { en: 'Ask the shop how it would like to be paid.', ms: 'Tanya kedai cara pembayaran yang diingini.', zh: '请向商家咨询付款方式。', ta: 'எப்படிச் செலுத்துவது எனக் கடையிடம் கேட்கவும்.' },
+  told: { en: 'I have paid', ms: 'Saya sudah bayar', zh: '我已付款', ta: 'நான் செலுத்திவிட்டேன்' }, how: { en: 'How did you pay?', ms: 'Bagaimana anda membayar?', zh: '您用什么方式付款？', ta: 'எப்படிச் செலுத்தினீர்கள்?' },
+  amt: { en: 'Amount paid (RM)', ms: 'Jumlah dibayar (RM)', zh: '付款金额（RM）', ta: 'செலுத்திய தொகை (RM)' }, day: { en: 'Date paid', ms: 'Tarikh bayaran', zh: '付款日期', ta: 'செலுத்திய தேதி' },
+  payRef: { en: 'Reference on your slip (optional)', ms: 'Rujukan pada slip anda (pilihan)', zh: '付款凭证上的参考号（可选）', ta: 'உங்கள் சீட்டிலுள்ள குறிப்பு எண் (விருப்பம்)' }, chq: { en: 'Cheque number (optional)', ms: 'Nombor cek (pilihan)', zh: '支票号码（可选）', ta: 'காசோலை எண் (விருப்பம்)' },
+  slip: { en: 'Picture of the slip (optional, the shop finds your payment faster)', ms: 'Gambar slip (pilihan, kedai lebih cepat menemui bayaran anda)', zh: '付款凭证图片（可选，方便商家更快核对）', ta: 'சீட்டின் படம் (விருப்பம், கடை உங்கள் பணத்தை விரைவாகக் கண்டறியும்)' },
+  tell: { en: 'Tell the shop', ms: 'Beritahu kedai', zh: '通知商家', ta: 'கடைக்குத் தெரிவி' }, telling: { en: 'Sending...', ms: 'Menghantar...', zh: '正在发送...', ta: 'அனுப்புகிறது...' }, badPic: { en: 'This picture could not be opened. Choose a photo or a screenshot.', ms: 'Gambar ini tidak dapat dibuka. Pilih foto atau tangkapan skrin.', zh: '无法打开此图片，请选择照片或截图。', ta: 'இந்தப் படத்தைத் திறக்க முடியவில்லை. புகைப்படம் அல்லது திரைப்பிடிப்பைத் தேர்ந்தெடுக்கவும்.' },
+  waitH: { en: 'You told the shop you paid {0}', ms: 'Anda memberitahu kedai anda telah membayar {0}', zh: '您已通知商家付款 {0}', ta: 'நீங்கள் {0} செலுத்தியதாகக் கடைக்குத் தெரிவித்தீர்கள்' }, waitB: { en: 'The shop is checking its account. Your receipt appears on this page once it is recorded. Do not pay again.', ms: 'Kedai sedang menyemak akaunnya. Resit anda dipaparkan di halaman ini selepas direkodkan. Jangan bayar sekali lagi.', zh: '商家正在核对账户。登记后收据会显示在本页，请勿重复付款。', ta: 'கடை தனது கணக்கைச் சரிபார்க்கிறது. பதிவானதும் உங்கள் ரசீது இந்தப் பக்கத்தில் தோன்றும். மீண்டும் செலுத்த வேண்டாம்.' },
+  noH: { en: 'The shop could not find your payment of {0}', ms: 'Kedai tidak menemui bayaran anda sebanyak {0}', zh: '商家未找到您 {0} 的付款', ta: 'உங்கள் {0} பணத்தைக் கடையால் கண்டறிய முடியவில்லை' },
   after: { en: 'The shop checks its account and records your payment. The receipt then appears on this page.', ms: 'Kedai menyemak akaunnya dan merekod bayaran anda. Resit kemudian dipaparkan di halaman ini.', zh: '商家核对账户后会登记您的付款，收据随后显示在本页。', ta: 'கடை தன் கணக்கைச் சரிபார்த்து உங்கள் கட்டணத்தைப் பதிவு செய்யும். பின் ரசீது இந்தப் பக்கத்தில் தோன்றும்.' },
   steps: { en: 'Where it is', ms: 'Kedudukan pesanan', zh: '订单进度', ta: 'எங்கே உள்ளது' }, s_ok: { en: 'Order confirmed', ms: 'Pesanan disahkan', zh: '订单已确认', ta: 'ஆர்டர் உறுதி' }, s_dep: { en: 'Deposit', ms: 'Deposit', zh: '订金', ta: 'முன்பணம்' },
   s_make: { en: 'Making it', ms: 'Menyiapkannya', zh: '制作', ta: 'தயாரிப்பு' }, s_go: { en: 'Delivery', ms: 'Penghantaran', zh: '送货', ta: 'விநியோகம்' }, s_paid: { en: 'Paid in full', ms: 'Dibayar penuh', zh: '全部付清', ta: 'முழுவதும் செலுத்தப்பட்டது' },
@@ -48,10 +59,41 @@ const headline = (v: Order) => {
   return got && v.balance != null && Number(v.balance) <= 0 ? 'h_all' : got ? 'h_got' : v.deliveries.length ? 'h_way' : v.status === 'done' ? 'h_ready' : v.status === 'doing' ? 'h_making' : 'h_received'
 }
 
-function PayBox({ p }: { p: Pay }) {
+// "I have paid": how, how much, and a slip. It tells the shop; only the shop can say the money arrived.
+function TellPaid({ p, base, done }: { p: Pay; base: string; done: () => void }) {
+  const [how, setHow] = useState<Method>(p.qr ? 'duitnow' : 'transfer'), [amount, setAmount] = useState(Number(p.amount).toFixed(2)), [day, setDay] = useState(todayMY()), [ref, setRef] = useState('')
+  const [pic, setPic] = useState<File>(), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const send = async () => {
+    setBusy(true); setErr('')
+    try {
+      const fd = new FormData()
+      for (const [k, v] of Object.entries({ amount: amount.trim(), method: how, paid_on: day, reference: ref.trim() })) fd.append(k, v)
+      if (pic) { let b: Blob; try { b = await shrink(pic) } catch { setErr(say('badPic')); return } fd.append('slip', b, 'slip.jpg') }
+      await publicApi('POST', `${base}/paid`, fd); done()
+    } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+  }
+  return (
+    <details className="cu-tell"><summary className="btn">{say('told')}</summary>
+      <form className="mt-4 grid gap-4" onSubmit={e => { e.preventDefault(); void send() }}>
+        <MethodPick label={say('how')} name="paid-how" value={how} set={setHow} only={['duitnow', 'transfer', 'ewallet', 'cash', 'cheque']} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="grid gap-1"><span>{say('amt')}</span><input className="input" inputMode="decimal" required value={amount} onChange={e => setAmount(e.target.value)} /></label>
+          <label className="grid gap-1"><span>{say('day')}</span><input className="input" type="date" required max={todayMY()} value={day} onChange={e => setDay(e.target.value)} /></label></div>
+        {how !== 'cash' && <label className="grid gap-1"><span>{say(how === 'cheque' ? 'chq' : 'payRef')}</span><input className="input" maxLength={100} value={ref} onChange={e => setRef(e.target.value)} /></label>}
+        <label className="grid gap-1"><span>{say('slip')}</span><input className="input py-2" type="file" accept="image/*" onChange={e => setPic(e.target.files?.[0])} /></label>
+        {err && <p role="alert" className="cu-no">{err}</p>}
+        <button className="btn btn-primary justify-self-start" disabled={busy || !(Number(amount) > 0) || !day}>{say(busy ? 'telling' : 'tell')}</button>
+      </form></details>
+  )
+}
+
+function PayBox({ p, claim, base, done }: { p: Pay; claim: Order['claim']; base: string; done: () => void }) {
   const q = p.qr
+  if (claim?.status === 'waiting') return (
+    <section className="cu-box cu-pay" aria-labelledby="o-pay" role="status"><h2 id="o-pay">{say('waitH', rm(claim.amount))}</h2><p>{say('waitB')}</p></section>)
   return (
     <section className={`cu-box cu-pay ${q ? 'has-qr' : ''}`} aria-labelledby="o-pay">
+      {claim && <div className="cu-no" role="alert"><b>{say('noH', rm(claim.amount))}</b><p>{claim.reason}</p></div>}
       <div><h2 id="o-pay">{say(`p_${p.what}`)}</h2><p className="cu-amount">{rm(p.amount)}</p></div>
       {q && <img className="cu-qr" alt="DuitNow QR" src={svgSrc(q.svg)} />}
       <div className="cu-how">
@@ -62,7 +104,7 @@ function PayBox({ p }: { p: Pay }) {
         {!q && !p.online && !p.bank_details && <p>{say('noWay')}</p>}
       </div>
       {p.bank_details && <div className="cu-bank"><h3 className="font-semibold">{say('bank')}</h3>{p.bank_details}</div>}
-      <p className="cu-sub">{say('after')}</p>
+      <div className="grid gap-3"><TellPaid p={p} base={base} done={done} /><p className="cu-sub">{say('after')}</p></div>
     </section>
   )
 }
@@ -82,7 +124,7 @@ export function OrderTrack({ token }: { token: string }) {
       {fresh && <p className="cu-note" role="status">{say('thanks')}</p>}
       <div><h1 ref={h1} tabIndex={-1}>{say(headline(v))}</h1>
         <p className="cu-sub">{say('order')} {v.label}, {say('on', dayOf(v.ordered_on))}{v.due_on && v.status !== 'done' && <><br />{say('due', dayOf(v.due_on))}</>}</p></div>
-      {v.pay && <PayBox p={v.pay} />}
+      {v.pay && <PayBox p={v.pay} claim={v.claim} base={base} done={() => setN(x => x + 1)} />}
       <section className="cu-box" aria-labelledby="o-steps"><h2 id="o-steps">{say('steps')}</h2>
         <ol className="cu-steps">{stepsOf(v).map(s => (
           <li key={s.key} className={s.at} aria-current={s.at === 'now' ? 'step' : undefined}><span className="cu-dot" aria-hidden="true">{s.at === 'done' && <Icon name="check" className="size-4" />}</span>

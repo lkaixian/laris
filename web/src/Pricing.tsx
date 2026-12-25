@@ -15,7 +15,7 @@ export const PRICE = { month: { starter: 59, standard: 189, pro: 499 }, year: { 
 type Key = keyof typeof PRICE.month
 type Per = keyof typeof PRICE
 
-const S = {
+export const S = {
   navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
   h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数' },
   lead: { en: 'Pick the number of seats your team needs. Every plan includes quoting from chat, rules-based pricing, the margin guard and the tracker.', ms: 'Pilih bilangan tempat untuk pasukan anda. Setiap pelan termasuk sebut harga dari sembang, harga berasaskan peraturan, pelindung margin dan penjejak.', zh: '按团队需要的席位数选择。每个套餐都包含聊天报价、规则定价、利润保护和追踪。' },
@@ -124,7 +124,7 @@ export function Pricing({ dark, setDark }: Props) {
         </div>
         {signedIn && lic && curIdx < 0 && <p role="status" className="card mt-6 text-sm">{cur && cur !== 'free' ? <>{t(S.current)}: <b>{planName(cur, lic.custom)}</b></> : t(S.none)}</p>}
         <ul className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <li className={`card relative flex flex-col ${cur === 'free' ? 'border-2 border-accent' : ''}`}>
+          <li className={`card relative flex flex-col ${cur === 'free' ? 'picked' : ''}`}>
             {cur === 'free' && <span className="badge absolute right-4 top-4">{t(S.current)}</span>}
             <h2 className="text-lg font-semibold">LARIS Free</h2>
             <p className="mt-2"><span className="inline-block text-3xl font-bold tabular-nums">RM 0</span> <span className="text-muted">{t(S.forever)}</span></p>
@@ -143,7 +143,7 @@ export function Pricing({ dark, setDark }: Props) {
             const mine = i === curIdx
             const label = mine ? S.current : !signedIn ? S.start : curIdx < 0 ? S.choose : i > curIdx ? S.upgrade : S.downgrade
             return (
-              <li key={p.key} className={`card relative flex flex-col ${mine ? 'border-2 border-accent' : p.pop && curIdx < 0 ? 'border-accent' : ''}`}>
+              <li key={p.key} className={`card relative flex flex-col ${mine || (p.pop && curIdx < 0) ? 'picked' : ''}`}>
                 {(mine || (p.pop && curIdx < 0)) && <span className="badge absolute right-4 top-4">{t(mine ? S.current : S.popular)}</span>}
                 <h2 className="text-lg font-semibold">{p.name}</h2>
                 <p className="mt-2"><span key={per} className="price-swap inline-block text-3xl font-bold tabular-nums">RM {PRICE[per][p.key].toLocaleString('en-MY')}</span> <span className="text-muted">{t(per === 'month' ? S.month : S.year)}</span></p>

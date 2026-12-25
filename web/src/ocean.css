@@ -458,3 +458,17 @@ header.glass-pane .btn.size-11 { width: 46px; height: 46px; min-width: 46px; min
   header.glass-pane button[aria-controls="user-panel"] > svg { display: none; }
   header.glass-pane img[alt="LARIS"] { height: 24px; }
 }
+
+/* ---- pages outside the app (Licence.tsx Frame): the glass panel stops at a readable width ---- */
+#main.frame-main { max-width: 42rem !important; width: calc(100% - 32px) !important; margin-inline: auto !important; }
+#main.frame-main.frame-wide { max-width: 72rem !important; }
+
+/* ---- something chosen: a ring in the accent colour. After the glass rules, which give every card its own border ---- */
+.card.picked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--shadow-glow); }
+.pick { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); cursor: pointer; font-size: 0.9375rem; transition: border-color .15s, background .15s; }
+.pick input { accent-color: var(--accent); }
+.pick:hover { border-color: var(--accent); }
+.pick:has(:checked) { border-color: var(--accent); background: var(--surface-solid); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
+.pick:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
+.pick-plan { padding: 14px 18px; gap: 14px; border-radius: 18px; }
+.pick-plan:has(:checked) { box-shadow: 0 0 0 2px var(--accent), var(--shadow-glow); }

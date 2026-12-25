@@ -588,7 +588,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   status: { render: () => <StatusView /> },
   storage: { render: () => <StorageView /> },
   licence: { render: c => <LicenceView owner={c.owner} /> },
-  start: { render: () => <FindPlan onDone={() => {}} /> },
+  start: { render: () => <FindPlan /> },
   issuer: { render: () => <IssuerView /> },
   tickets: { render: c => <DeskView arg={c.arg} /> },
   purchase: { render: c => <PurchaseView owner={c.owner} backHref="#/licence" /> },
@@ -783,7 +783,7 @@ function AppShell() {
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
     if (route === 'tickets') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><DeskView arg={page === 'tickets' ? arg : undefined} /></Suspense></Frame></OrgCtx>
     if (route === 'purchase') return <LicenseProvider value={{ lic, readOnly: true, reload: () => setLicTries(t => t + 1) }}><OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><PurchaseView owner={owner} backHref="#/licence" /></Frame></OrgCtx></LicenseProvider>
-    if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onDone={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
+    if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
   const entry = PAGES[route]

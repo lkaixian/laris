@@ -61,7 +61,7 @@ export function Frame({ org, dark, setDark, children, wide }: { org?: string; da
   return (
     <div className="min-h-screen">
       <header className="border-b border-soft bg-surface">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+        <div className={`mx-auto flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${wide ? 'max-w-6xl' : 'max-w-2xl'}`}>
           <Brand dark={dark} />
           {org && <span className="min-w-0 flex-1 truncate text-sm font-semibold">{org}</span>}
           {!org && <span className="flex-1" />}
@@ -69,7 +69,7 @@ export function Frame({ org, dark, setDark, children, wide }: { org?: string; da
           <button type="button" className="btn" onClick={() => logout()}><Icon name="logout" className="size-4" /><span className="ml-2">{t({ en: 'Sign out', ms: 'Log keluar', zh: '退出登录', ta: 'வெளியேறு' })}</span></button>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className={`mx-auto w-full px-4 py-8 ${wide ? 'max-w-4xl' : 'max-w-xl'}`}>{children}</main>
+      <main id="main" tabIndex={-1} className={`frame-main mx-auto w-full px-4 py-8 ${wide ? 'frame-wide max-w-6xl' : 'max-w-2xl'}`}>{children}</main>
     </div>
   )
 }
@@ -84,7 +84,7 @@ export function KeyForm({ onDone }: { onDone: () => void }) {
   const id = useId()
   const submit = async () => {
     if (busy) return
-    const k = key.trim()
+    const k = key.replace(/\s+/g, '')
     if (!k.startsWith('LARIS1.')) return setErr(t({ en: 'A licence key starts with LARIS1. Paste the whole key from your email.', ms: 'Kunci lesen bermula dengan LARIS1. Tampal keseluruhan kunci daripada e-mel anda.', zh: '许可证密钥以 LARIS1 开头。请粘贴邮件中的完整密钥。', ta: 'உரிம விசை LARIS1 இல் தொடங்கும். உங்கள் மின்னஞ்சலில் உள்ள முழு விசையையும் ஒட்டவும்.' }))
     setBusy(true); setErr('')
     try { await api('POST', '/license', { key: k }); toast(t({ en: 'Licence activated.', ms: 'Lesen diaktifkan.', zh: '许可证已激活。', ta: 'உரிமம் செயல்படுத்தப்பட்டது.' })); setKey(''); onDone() }
@@ -95,10 +95,11 @@ export function KeyForm({ onDone }: { onDone: () => void }) {
     <form className="grid gap-3" onSubmit={e => { e.preventDefault(); submit() }}>
       <label className="flex flex-col gap-1 text-sm font-semibold" htmlFor={id}>{t({ en: 'Licence key', ms: 'Kunci lesen', zh: '许可证密钥', ta: 'உரிம விசை' })}
         <textarea id={id} className="input min-h-24 break-all py-2 font-mono font-normal" rows={3} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="LARIS1...."
-          aria-invalid={err ? true : undefined} aria-describedby={err ? `${id}-e` : undefined} value={key} onChange={e => setKey(e.target.value)} />
+          aria-invalid={err ? true : undefined} aria-describedby={err ? `${id}-e` : `${id}-h`} value={key} onChange={e => { setKey(e.target.value); setErr('') }} />
       </label>
+      <p id={`${id}-h`} className="text-sm text-muted">{t({ en: 'It is in the email from LARIS and starts with LARIS1. Paste all of it, even if it runs over several lines.', ms: 'Ia ada dalam e-mel daripada LARIS dan bermula dengan LARIS1. Tampal semuanya, walaupun ia beberapa baris.', zh: '密钥在 LARIS 发送的邮件中，以 LARIS1 开头。即使有多行，也请完整粘贴。', ta: 'இது LARIS அனுப்பிய மின்னஞ்சலில் உள்ளது, LARIS1 இல் தொடங்கும். பல வரிகளாக இருந்தாலும் முழுவதையும் ஒட்டவும்.' })}</p>
       {err && <p id={`${id}-e`} role="alert" className="text-sm text-warn">{err}</p>}
-      <div><button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t({ en: 'Activating...', ms: 'Mengaktifkan...', zh: '正在激活...', ta: 'செயல்படுத்துகிறது...' }) : t({ en: 'Activate', ms: 'Aktifkan', zh: '激活', ta: 'செயல்படுத்து' })}</button></div>
+      <div><button type="submit" className="btn btn-primary min-h-11 px-6" aria-disabled={busy || undefined}>{busy ? t({ en: 'Activating...', ms: 'Mengaktifkan...', zh: '正在激活...', ta: 'செயல்படுத்துகிறது...' }) : t({ en: 'Activate', ms: 'Aktifkan', zh: '激活', ta: 'செயல்படுத்து' })}</button></div>
     </form>
   )
 }
@@ -157,21 +158,31 @@ export function LicenceGate({ lic, owner, org, dark, setDark, reload, onReadOnly
   useEffect(() => { if (owner && lic.status === 'missing' && !lic.offer && lic.chosen_plan === undefined && !sessionStorage.getItem('laris.start')) { sessionStorage.setItem('laris.start', '1'); location.replace('#/start') } }, [owner, lic])  // once a visit: Skip can never bounce back
   useEffect(() => { document.title = `${t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })} · ${org}`; focusTop() }, [org])
   return (
-    <Frame org={org} dark={dark} setDark={setDark}>
-      {owner ? <>
-        <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">{unpaid ? t({ en: 'Your LARIS plan is unpaid', ms: 'Pelan LARIS anda belum dibayar', zh: '您的 LARIS 套餐尚未付款', ta: 'உங்கள் LARIS திட்டம் செலுத்தப்படவில்லை' }) : pays ? t({ en: 'Choose your plan', ms: 'Pilih pelan anda', zh: '选择您的套餐', ta: 'உங்கள் திட்டத்தைத் தேர்ந்தெடுங்கள்' }) : t({ en: 'Activate your licence', ms: 'Aktifkan lesen anda', zh: '激活您的许可证', ta: 'உங்கள் உரிமத்தைச் செயல்படுத்துங்கள்' })}</h1>
+    <Frame org={org} dark={dark} setDark={setDark} wide={owner}>
+      <div className={owner ? 'mx-auto grid max-w-5xl items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}>
+      {owner ? <><div className="lg:col-span-2">
+        <h1 tabIndex={-1} className="text-2xl font-bold tracking-tight">{unpaid ? t({ en: 'Your LARIS plan is unpaid', ms: 'Pelan LARIS anda belum dibayar', zh: '您的 LARIS 套餐尚未付款', ta: 'உங்கள் LARIS திட்டம் செலுத்தப்படவில்லை' }) : pays ? t({ en: 'Choose your plan', ms: 'Pilih pelan anda', zh: '选择您的套餐', ta: 'உங்கள் திட்டத்தைத் தேர்ந்தெடுங்கள்' }) : t({ en: 'Activate your licence', ms: 'Aktifkan lesen anda', zh: '激活您的许可证', ta: 'உங்கள் உரிமத்தைச் செயல்படுத்துங்கள்' })}</h1>
         <p className="mt-1 text-muted">{pays ? t(unpaid ? { en: `New work for ${org} is paused. Everything is still here to read and download. Pay, and it opens again by itself.`, ms: `Kerja baharu untuk ${org} dijeda. Semuanya masih boleh dibaca dan dimuat turun. Bayar, dan ia dibuka semula sendiri.`, zh: `${org} 的新操作已暂停。所有内容仍可查看和下载。付款后会自动恢复。`, ta: `${org} க்கான புதிய வேலைகள் இடைநிறுத்தப்பட்டுள்ளன. அனைத்தையும் படிக்கலாம், பதிவிறக்கலாம். செலுத்தியதும் தானாகத் திறக்கும்.` } : { en: `Pay for a month or a year and ${org} opens at once.`, ms: `Bayar untuk sebulan atau setahun dan ${org} terus dibuka.`, zh: `按月或按年付款后，${org} 立即开通。`, ta: `ஒரு மாதம் அல்லது ஆண்டுக்குச் செலுத்தினால் ${org} உடனே திறக்கும்.` }) : <>{WHY[lic.status] ? t(WHY[lic.status]) : ''} {t({ en: `Paste the licence key we emailed you to unlock changes for ${org}.`, ms: `Tampal kunci lesen yang kami e-melkan kepada anda untuk membuka kunci perubahan bagi ${org}.`, zh: `请粘贴我们通过邮件发给您的许可证密钥，以解除 ${org} 的修改限制。`, ta: `${org} க்கான மாற்றங்களைத் திறக்க நாங்கள் மின்னஞ்சலில் அனுப்பிய உரிம விசையை ஒட்டவும்.` })}</>}</p>
+        </div><div>
         {lic.status !== 'check_required' && <BillingCard s={bill} halted onPaid={reload} />}
         {lic.status === 'check_required' ? <LinkCheck reload={reload} /> : <div className="mt-4">{lic.offer || pays ? <Activate lic={lic} onDone={reload} /> : <div className="card"><KeyForm onDone={reload} /></div>}</div>}
-        {!pays && <p className="mt-4 text-sm">{t({ en: "Don't have a licence?", ms: 'Tiada lesen?', zh: '没有许可证？', ta: 'உரிமம் இல்லையா?' })} <a className="link" href="#/purchase">{t({ en: 'Request one', ms: 'Mohon satu', zh: '申请一个', ta: 'ஒன்றைக் கோரவும்' })}</a></p>}
-      </> : <>
+      </div></> : <div>
         <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">{t({ en: 'Licence needed', ms: 'Lesen diperlukan', zh: '需要许可证', ta: 'உரிமம் தேவை' })}</h1>
         <p className="mt-2">{t({ en: "Your organisation's licence has expired or is missing. Ask the owner to activate it.", ms: 'Lesen organisasi anda telah tamat tempoh atau tiada. Minta pemilik mengaktifkannya.', zh: '您所在组织的许可证已过期或缺失。请让所有者激活它。', ta: 'உங்கள் நிறுவனத்தின் உரிமம் காலாவதியாகிவிட்டது அல்லது இல்லை. அதைச் செயல்படுத்த உரிமையாளரிடம் கேளுங்கள்.' })}</p>
-      </>}
-      <div className="card mt-6">
+      </div>}
+      <div className={owner ? 'grid gap-4 lg:mt-4' : ''}>
+      {owner && lic.status !== 'check_required' && !unpaid && <section aria-labelledby="gate-no" className="card">
+        <h2 id="gate-no" className="font-semibold">{t({ en: 'No licence yet?', ms: 'Belum ada lesen?', zh: '还没有许可证？', ta: 'இன்னும் உரிமம் இல்லையா?' })}</h2>
+        <p className="mt-1 text-sm text-muted">{t({ en: 'Answer four questions to see which plan fits. The Free plan costs nothing.', ms: 'Jawab empat soalan untuk melihat pelan yang sesuai. Pelan Percuma tidak dikenakan bayaran.', zh: '回答四个问题，看看哪个套餐适合您。免费套餐无需付费。', ta: 'எந்தத் திட்டம் பொருந்தும் என்று பார்க்க நான்கு கேள்விகளுக்குப் பதிலளிக்கவும். இலவசத் திட்டத்திற்குக் கட்டணம் இல்லை.' })}</p>
+        <div className="mt-3 flex flex-wrap gap-2"><a className="btn min-h-11" href="#/start">{t({ en: 'Find your plan', ms: 'Cari pelan anda', zh: '找到适合您的套餐', ta: 'உங்கள் திட்டத்தைக் கண்டறியுங்கள்' })}</a>
+          {!pays && <a className="btn min-h-11" href="#/purchase">{t({ en: 'Request a licence', ms: 'Mohon lesen', zh: '申请许可证', ta: 'உரிமம் கோருங்கள்' })}</a>}</div>
+      </section>}
+      <section className={owner ? 'card' : 'card mt-6'}>
         <h2 className="font-semibold">{t({ en: 'Continue in read-only mode', ms: 'Teruskan dalam mod baca sahaja', zh: '以只读模式继续', ta: 'படிக்க மட்டும் பயன்முறையில் தொடரவும்' })}</h2>
         <p className="mt-1 text-sm text-muted">{t({ en: 'You can look at everything, but anything that saves or sends is blocked until the licence is active.', ms: 'Anda boleh melihat semuanya, tetapi apa-apa yang menyimpan atau menghantar disekat sehingga lesen aktif.', zh: '您可以查看所有内容，但在许可证生效前，所有保存或发送操作都会被阻止。', ta: 'நீங்கள் அனைத்தையும் பார்க்கலாம், ஆனால் உரிமம் செயலில் வரும் வரை சேமிப்பது அல்லது அனுப்புவது தடுக்கப்படும்.' })}</p>
         <button type="button" className="btn mt-3" onClick={onReadOnly}>{t({ en: 'Continue in read-only mode', ms: 'Teruskan dalam mod baca sahaja', zh: '以只读模式继续', ta: 'படிக்க மட்டும் பயன்முறையில் தொடரவும்' })}</button>
+      </section>
+      </div>
       </div>
       {lic.status === 'clock_unverified' && <p className="mt-4"><button type="button" className="btn" onClick={reload}>{t({ en: 'Check again', ms: 'Semak semula', zh: '重新检查', ta: 'மீண்டும் சரிபார்' })}</button></p>}
     </Frame>

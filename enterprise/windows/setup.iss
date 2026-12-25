@@ -132,9 +132,10 @@ begin
 end;
 
 // Once the folder is known, every page is switched off, but Setup still stops at one and waits for a click. The decision is made, so press the button for the person.
+// Welcome comes by even though it is switched off, and the press lands on the page after it: so not while the folder is still to be chosen.
 procedure CurPageChanged(Page: Integer);
 begin
-  if (Page = wpWelcome) or (Page = wpReady) then PostMessage(WizardForm.NextButton.Handle, $BD11 { CN_COMMAND, clicked }, 0, 0);
+  if (Page = wpReady) or ((Page = wpWelcome) and IsOurs(WizardDirValue())) then PostMessage(WizardForm.NextButton.Handle, $BD11 { CN_COMMAND, clicked }, 0, 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

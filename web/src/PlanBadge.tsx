@@ -15,6 +15,7 @@ const PAINT: Record<string, [bg: string, ink: string, name: Text]> = {
   teal: ['#0f6b64', '#fff', { en: 'Teal', ms: 'Hijau kebiruan', zh: '蓝绿色' }],
 }
 const NAMES: Record<string, string> = { free: 'Free', starter: 'Lite', standard: 'Standard', pro: 'Pro', enterprise: 'Enterprise', custom: 'Custom' }  // src/license.py PLANS
+const ownName = (k: string) => k.startsWith('custom:') ? k.slice(7) : NAMES[k]  // src/license.py look_key
 export const planName = (plan: string, custom?: { name: string } | null) => custom?.name ?? NAMES[plan] ?? plan
 
 export function PlanBadge({ look }: { look?: PlanLook | null }) {
@@ -31,7 +32,7 @@ export function ColorSelect({ value, onChange, label }: { value: string; onChang
   )
 }
 
-// Operator page: the look of each plan's badge, for everyone on this server.
+// Operator page: the look of each plan's badge and of each custom licence's, for everyone on this server.
 export function BadgeSettings({ saved }: { saved: Record<string, PlanLook> }) {
   useLang()
   const [looks, setLooks] = useState(saved)
@@ -50,12 +51,12 @@ export function BadgeSettings({ saved }: { saved: Record<string, PlanLook> }) {
       <summary className="cursor-pointer text-lg font-semibold">{t({ en: 'Plan badges', ms: 'Lencana pelan', zh: '套餐徽章' })}</summary>
       <p className="mt-1 text-sm text-muted">{t({ en: 'Shown beside the account name for everyone on this server. Changing a name is not recommended: the Pricing page, bills and emails keep the plan\'s own name.', ms: 'Ditunjukkan di sebelah nama akaun untuk semua pada pelayan ini. Menukar nama tidak digalakkan: halaman Harga, bil dan e-mel mengekalkan nama asal pelan.', zh: '显示在此服务器所有用户的账户名旁。不建议更改名称：定价页面、账单和邮件仍使用套餐原名。' })}</p>
       <form className="mt-3 grid gap-4" onSubmit={e => { e.preventDefault(); if (!busy) void save() }}>
-        {Object.keys(looks).map(k => (
+        {Object.keys(looks).map(k => ({ k, own: ownName(k) })).map(({ k, own }) => (
           <fieldset key={k} className="grid items-end gap-x-3 gap-y-2 sm:grid-cols-[8rem_1fr_1fr]">
-            <legend className="sr-only">{NAMES[k]}</legend>
-            <div className="flex min-h-11 flex-wrap items-center gap-2 text-sm font-semibold">{looks[k].color === 'none' ? <>{NAMES[k]} <span className="font-normal text-muted">{t({ en: 'no badge', ms: 'tiada lencana', zh: '不显示' })}</span></> : <PlanBadge look={{ ...looks[k], name: looks[k].name || NAMES[k] }} />}</div>
-            <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Colour', ms: 'Warna', zh: '颜色' })}<ColorSelect value={looks[k].color} onChange={color => set(k, { color })} label={`${NAMES[k]}: ${t({ en: 'Colour', ms: 'Warna', zh: '颜色' })}`} /></label>
-            <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Name', ms: 'Nama', zh: '名称' })}<input className="input font-normal" maxLength={20} placeholder={NAMES[k]} value={looks[k].name} onChange={e => set(k, { name: e.target.value })} aria-label={`${NAMES[k]}: ${t({ en: 'Name', ms: 'Nama', zh: '名称' })}`} /></label>
+            <legend className="sr-only">{own}</legend>
+            <div className="flex min-h-11 flex-wrap items-center gap-2 text-sm font-semibold">{looks[k].color === 'none' ? <>{own} <span className="font-normal text-muted">{t({ en: 'no badge', ms: 'tiada lencana', zh: '不显示' })}</span></> : <PlanBadge look={{ ...looks[k], name: looks[k].name || own }} />}</div>
+            <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Colour', ms: 'Warna', zh: '颜色' })}<ColorSelect value={looks[k].color} onChange={color => set(k, { color })} label={`${own}: ${t({ en: 'Colour', ms: 'Warna', zh: '颜色' })}`} /></label>
+            <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Name', ms: 'Nama', zh: '名称' })}<input className="input font-normal" maxLength={own === NAMES[k] ? 20 : 40} placeholder={own} value={looks[k].name} onChange={e => set(k, { name: e.target.value })} aria-label={`${own}: ${t({ en: 'Name', ms: 'Nama', zh: '名称' })}`} /></label>
           </fieldset>
         ))}
         <div><button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{t({ en: 'Save badges', ms: 'Simpan lencana', zh: '保存徽章' })}</button></div>

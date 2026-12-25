@@ -230,8 +230,8 @@ export function IssuerView() {
       {header}
       <KeyStep cfg={cfg.data} key_={key_} setKey={setKey} reload={cfg.reload} />
       <RequestsStep key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
-      <Licences features={cfg.data.features ?? []} key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
-      {cfg.data.badges && <BadgeSettings saved={cfg.data.badges} />}
+      <Licences changed={cfg.reload} features={cfg.data.features ?? []} key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
+      {cfg.data.badges && <BadgeSettings key={Object.keys(cfg.data.badges).join()} saved={cfg.data.badges} />}
       <FunnelCard />
     </>
   )

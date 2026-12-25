@@ -223,6 +223,31 @@ def test_a_custom_licence_has_its_own_name_limits_and_parts_and_no_end(env, on, 
         assert lic.quote_usage(c, mine["id"])["limit"] == 1
 
 
+def test_a_custom_licence_is_among_the_badges(env, on, monkeypatch):
+    e, base = env, f"{A}/licences"
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", MAIL)
+    verified_owner(e)
+    badges = lambda: e.c.get(f"{A}/config", headers=e.O).json()["badges"]  # noqa: E731
+    row = lambda: next(x for x in e.c.get(base, headers=e.O).json() if x["email"] == MAIL)  # noqa: E731
+    mine = lambda: e.c.get("/api/me", headers=e.O).json()["plan_badge"]  # noqa: E731
+    k = "custom:Kedai Khas"
+
+    def issue(**kw):
+        q = e.c.post(f"{base}/{row()['id']}/request", json={"plan": "custom", "seats": 40}, headers=e.O).json()
+        assert e.c.post(f"{A}/issue", json={"request_id": q["id"], "token": lic.sign(KEY, MAIL, "custom", 40, 30, "Shop", custom={**CUSTOM, **kw})}, headers=e.O).status_code == 200
+    assert not [x for x in badges() if x.startswith("custom:")]
+    issue(own_server=True)
+    assert k not in badges()  # its badge is on their own server
+    issue()
+    assert badges()[k] == {"color": "teal", "name": "Kedai Khas"}  # sent, not accepted yet
+    assert e.c.post("/api/license/accept-offer", headers=e.O).status_code == 200 and badges()[k]["color"] == "teal"
+    assert e.c.put(f"{A}/badges", json={"custom:Nobody": {"color": "red"}}, headers=e.O).status_code == 422
+    assert e.c.put(f"{A}/badges", json={k: {"color": "pink", "name": "Khas"}}, headers=e.O).status_code == 200
+    assert mine() == {"name": "Khas", "color": "pink"} and row()["custom"]["color"] == "pink"  # no new key needed, and the next one starts from it
+    issue(color="green")
+    assert e.c.post("/api/license/accept-offer", headers=e.O).status_code == 200 and mine() == {"name": "Khas", "color": "green"}
+
+
 @pytest.mark.parametrize("bad", [{"name": ""}, {"name": "x" * 41}, {"color": "#fff"}, {"ai_month": -1}, {"off": "jobs"}, {"extra": 1}, {"own_server": 1}])
 def test_a_custom_part_out_of_shape_is_refused(on, bad):
     assert lic.inspect(lic.sign(KEY, MAIL, "custom", 1, 9, custom={**CUSTOM, **bad}))[1] == "fields"

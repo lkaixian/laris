@@ -135,7 +135,7 @@ function LicenceRow({ r, features, key_, ready, reload }: { r: Row; features: st
   )
 }
 
-export function Licences({ key_, ready, features }: { features: string[]; key_: Key | null; ready: boolean }) {
+export function Licences({ key_, ready, features, changed }: { features: string[]; key_: Key | null; ready: boolean; changed: () => void }) {
   useLang()
   const s = useFetch<Row[]>('/license/admin/licences')
   const [q, setQ] = useState('')
@@ -153,7 +153,7 @@ export function Licences({ key_, ready, features }: { features: string[]; key_: 
         </select>
       </div>
       <Async s={s} empty={rows.length === 0} emptyText={t({ en: 'Nothing matches.', ms: 'Tiada padanan.', zh: '没有匹配项。' })}>
-        <ul className="grid gap-3">{rows.map(r => <LicenceRow key={r.id} r={r} features={features} key_={key_} ready={ready} reload={s.reload} />)}</ul>
+        <ul className="grid gap-3">{rows.map(r => <LicenceRow key={r.id} r={r} features={features} key_={key_} ready={ready} reload={() => { s.reload(); changed() }} />)}</ul>
       </Async>
     </section>
   )

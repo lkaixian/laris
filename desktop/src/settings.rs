@@ -80,7 +80,7 @@ impl App {
                         });
                         ui.weak(t(("Tamil is on the web app only: this app's text engine cannot shape Tamil yet. Chinese covers most screens; a few texts stay in English.", "Tamil hanya ada di aplikasi web: enjin teks aplikasi ini belum boleh memaparkannya. Cina meliputi kebanyakan skrin; beberapa teks kekal dalam bahasa Inggeris.")));
                         section(ui, t(("Layout", "Susun atur")));
-                        if ui.checkbox(&mut self.sidebar, format!("{} ({})", t(("Show the menu", "Tunjuk menu")), keys::text(keys::Act::Menu))).changed() {
+                        if ui.checkbox(&mut self.sidebar, keys::tip(t(("Show the menu", "Tunjuk menu")), "menu")).changed() {
                             save = true;
                         }
                         section(ui, t(("Lock the screen", "Kunci skrin")));
@@ -352,75 +352,132 @@ impl App {
     }
 
     /// Every shortcut with its keys. Returns true when something changed and should be saved.
-    fn keyboard_page(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut save = false;
-        // while waiting, the next key press becomes the shortcut; Escape gives up
-        if let Some(act) = self.capture {
-            let pressed = ui.input_mut(|i| {
-                let found = i.events.iter().find_map(|e| match e {
-                    egui::Event::Key { key, pressed: true, modifiers, .. } => Some(egui::KeyboardShortcut::new(*modifiers, *key)),
-                    // egui reports Ctrl+C, X and V as these instead of as key presses
-                    egui::Event::Copy => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::C)),
-                    egui::Event::Cut => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::X)),
-                    egui::Event::Paste(_) => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V)),
-                    _ => None,
-                });
-                if found.is_some() {
-                    i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)));
-                }
-                found
+    /// Waits for the new keys of `self.capture`; Escape gives up. True when they were kept.
+    fn capture_keys(&mut self, ui: &mut egui::Ui) -> bool {
+        let Some(id) = self.capture.clone() else { return false };
+        let pressed = ui.input_mut(|i| {
+            let found = i.events.iter().find_map(|e| match e {
+                egui::Event::Key { key, pressed: true, modifiers, .. } => Some(egui::KeyboardShortcut::new(*modifiers, *key)),
+                // egui reports Ctrl+C, X and V as these instead of as key presses
+                egui::Event::Copy => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::C)),
+                egui::Event::Cut => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::X)),
+                egui::Event::Paste(_) => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V)),
+                _ => None,
             });
-            match pressed {
-                Some(k) if k.logical_key == egui::Key::Escape => {
+            if found.is_some() {
+                i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)));
+            }
+            found
+        });
+        let Some(k) = pressed else { return false };
+        self.key_note.clear();
+        self.key_move = None;
+        if k.logical_key == egui::Key::Escape {
+            self.capture = None;
+            return false;
+        }
+        match keys::set(&id, k) {
+            Ok(()) => {
+                self.capture = None;
+                return true;
+            }
+            Err(keys::Refused::NeedsCtrl) => self.key_note = t(("Hold Ctrl or Alt with the key, or use F1 to F12.", "Tekan Ctrl atau Alt bersama kekunci, atau guna F1 hingga F12.")).into(),
+            Err(keys::Refused::Reserved) => self.key_note = t(("Those keys already copy, paste, undo, select all, zoom or belong to Windows.", "Kekunci itu sudah digunakan untuk salin, tampal, buat asal, pilih semua, zum atau oleh Windows.")).into(),
+            Err(keys::Refused::Taken(other)) => {
+                self.key_note = format!("{} {} \"{}\".", keys::shown(k), t(("is already used by", "sudah digunakan oleh")), keys::name(&other).unwrap_or_default());
+                self.key_move = Some((id, k, other));
+            }
+        }
+        false
+    }
+
+    /// What was refused and the way out: give the keys to this one instead.
+    fn key_trouble(&mut self, ui: &mut egui::Ui) -> bool {
+        if self.key_note.is_empty() {
+            return false;
+        }
+        let mut save = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(ui.visuals().error_fg_color, &self.key_note);
+            if self.key_move.is_some() && ui.button(t(("Use them here instead", "Guna di sini sebaliknya"))).clicked() {
+                if let Some((id, k, other)) = self.key_move.take() {
+                    keys::off(&other);
+                    save = keys::set(&id, k).is_ok();
                     self.capture = None;
                     self.key_note.clear();
                 }
-                Some(k) => match keys::set(act, k) {
+            }
+        });
+        save
+    }
+
+    /// One line: what it does, its keys (press to change), and the way back.
+    fn key_row(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
+        let mut save = false;
+        let Some(name) = keys::name(id) else { return false };
+        ui.vertical(|ui| {
+            ui.set_width(230.0);
+            ui.add_space(6.0);
+            ui.add(egui::Label::new(&name).wrap());
+        });
+        let waiting = self.capture.as_deref() == Some(id);
+        let now = keys::text(id);
+        let shown = if waiting { t(("Press the new keys...", "Tekan kekunci baharu...")) } else if now.is_empty() { t(("None", "Tiada")) } else { &now };
+        let r = ui.add(egui::Button::selectable(waiting, shown).frame_when_inactive(true).min_size(egui::vec2(190.0, 34.0)));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name}: {shown}")));
+        if r.clicked() {
+            self.capture = Some(id.to_string());
+            self.key_note.clear();
+            self.key_move = None;
+        }
+        ui.horizontal(|ui| {
+            if ui.add_enabled(!now.is_empty(), egui::Button::new(t(("Remove", "Buang")))).clicked() {
+                keys::off(id);
+                (self.capture, save) = (None, true);
+            }
+            if keys::has_default(id) && !keys::is_default(id) && ui.button(t(("Reset", "Set semula"))).clicked() {
+                self.capture = None;
+                match keys::reset(id) {
                     Ok(()) => {
-                        self.capture = None;
                         self.key_note.clear();
                         save = true;
                     }
-                    Err(keys::Refused::NeedsCtrl) => self.key_note = t(("Hold Ctrl or Alt with the key, or use F1 to F12.", "Tekan Ctrl atau Alt bersama kekunci, atau guna F1 hingga F12.")).into(),
-                    Err(keys::Refused::Reserved) => self.key_note = t(("Those keys already copy, paste, undo, select all or zoom.", "Kekunci itu sudah digunakan untuk salin, tampal, buat asal, pilih semua atau zum.")).into(),
-                    Err(keys::Refused::Taken(other)) => {
-                        let name = keys::ACTIONS.iter().find(|a| a.0 == other).map_or("", |a| t(a.2));
-                        self.key_note = format!("{} \"{name}\".", t(("Those keys are already used by", "Kekunci itu sudah digunakan oleh")));
-                    }
-                },
-                None => {}
+                    Err(_) => self.key_note = t(("Another action uses the default keys. Change that one first, or reset all.", "Tindakan lain menggunakan kekunci asal. Tukar dahulu, atau set semula semua.")).into(),
+                }
             }
-        }
+        });
+        ui.end_row();
+        save
+    }
+
+    fn keyboard_page(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut save = self.capture_keys(ui);
         ui.add_space(8.0);
         ui.weak(t(("Click a shortcut, then press the new keys. Escape cancels.", "Klik pintasan, kemudian tekan kekunci baharu. Escape untuk batal.")));
-        ui.add_space(6.0);
+        ui.add_space(4.0);
+        save |= self.key_trouble(ui);
+        self.add_key(ui);
+        section(ui, t(("Pages and buttons", "Halaman dan butang")));
+        // a page or button that is picked but has no keys yet is shown while it waits for them
+        let mut places = keys::places();
+        if let Some(id) = self.capture.clone().filter(|id| id.contains('/') && !places.contains(id)) {
+            places.push(id);
+        }
         style::card(ui, |ui| {
-            egui::Grid::new("keys").num_columns(3).spacing([24.0, 10.0]).show(ui, |ui| {
-                for (act, _, what, _) in keys::ACTIONS {
-                    ui.label(t(what));
-                    let waiting = self.capture == Some(act);
-                    let shown = if waiting { t(("Press the new keys...", "Tekan kekunci baharu...")).to_string() } else { keys::text(act) };
-                    if ui.add(egui::Button::selectable(waiting, shown).frame_when_inactive(true).min_size(egui::vec2(200.0, 34.0))).clicked() {
-                        self.capture = Some(act);
-                        self.key_note.clear();
-                    }
-                    if ui.add_enabled(!keys::is_default(act), egui::Button::new(t(("Reset", "Set semula")))).clicked() {
-                        self.capture = None;
-                        match keys::reset(act) {
-                            Ok(()) => {
-                                self.key_note.clear();
-                                save = true;
-                            }
-                            Err(_) => self.key_note = t(("Another action uses the default keys. Change that one first, or reset all.", "Tindakan lain menggunakan kekunci asal. Tukar dahulu, atau set semula semua.")).into(),
-                        }
-                    }
-                    ui.end_row();
+            egui::Grid::new("keys-places").num_columns(3).spacing([24.0, 8.0]).show(ui, |ui| {
+                for id in places {
+                    save |= self.key_row(ui, &id);
                 }
             });
         });
-        if !self.key_note.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, &self.key_note);
-        }
+        section(ui, t(("This app", "Aplikasi ini")));
+        style::card(ui, |ui| {
+            egui::Grid::new("keys").num_columns(3).spacing([24.0, 8.0]).show(ui, |ui| {
+                for a in keys::ACTIONS {
+                    save |= self.key_row(ui, a.0);
+                }
+            });
+        });
         ui.add_space(6.0);
         if ui.button(t(("Reset all to default", "Set semula semua ke asal"))).clicked() {
             keys::reset_all();
@@ -431,6 +488,50 @@ impl App {
         ui.add_space(8.0);
         ui.weak(t(("Zoom stays on Ctrl with + and -, and Ctrl+0.", "Zum kekal pada Ctrl dengan + dan -, serta Ctrl+0.")));
         save
+    }
+
+    /// The button that adds one, and the finder behind it.
+    fn add_key(&mut self, ui: &mut egui::Ui) {
+            match &mut self.key_find {
+                None => {
+                    if ui.add(style::primary(t(("Add a shortcut", "Tambah pintasan")))).clicked() {
+                        self.key_find = Some(String::new());
+                    }
+                }
+                Some(q) => {
+                    let me = self.sessions.get(self.active).map(|s| &s.me);
+                    let mut all: Vec<(String, String)> = Vec::new();
+                    for s in screens::SCREENS.iter().filter(|s| me.is_none_or(|me| view::allowed(me, s.perm) && view::switched_on(me, s.id))) {
+                        let page = format!("go/{}", s.id);
+                        all.push((keys::name(&page).unwrap_or_default(), page));
+                        for a in s.top.iter().filter(|a| a.method == "POST" && !a.edit && me.is_none_or(|me| view::allowed(me, a.perm))) {
+                            let id = format!("do/{}/{}", s.id, a.label.0);
+                            all.push((keys::name(&id).unwrap_or_default(), id));
+                        }
+                    }
+                    let mut hits: Vec<(usize, &(String, String))> = all.iter().filter(|x| keys::get(&x.1).is_none()).filter_map(|x| fuzzy(q, &x.0).map(|n| (n, x))).collect();
+                    hits.sort_by_key(|h| h.0);
+                    ui.scope(|ui| {
+                        style::outlined(ui);
+                        ui.add(egui::TextEdit::singleline(q).hint_text(t(("Type a page or button, for example: stock, new job", "Taip halaman atau butang, contohnya: stok, kerja baharu"))).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)).request_focus();
+                    });
+                    let mut picked = None;
+                    for (_, (name, id)) in hits.iter().take(7) {
+                        let icon = if id.starts_with("do/") { style::Icon::Plus } else { style::icon_for(id.trim_start_matches("go/")) };
+                        if style::nav(ui, icon, name, false, None).clicked() {
+                            picked = Some(id.clone());
+                        }
+                    }
+                    if hits.is_empty() {
+                        ui.weak(t(("Nothing matches", "Tiada padanan")));
+                    }
+                    if ui.button(t(("Cancel", "Batal"))).clicked() || picked.is_some() {
+                        self.key_find = None;
+                        self.key_note.clear();
+                        self.capture = picked;
+                    }
+                }
+            }
     }
 
     pub fn about_window(&mut self, ctx: &egui::Context) {

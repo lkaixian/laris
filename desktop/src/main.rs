@@ -553,6 +553,14 @@ struct Session {
     shop: shop::Editor,
     layout: layout::Editor,
     palette: Option<Palette>,
+    /// The list of all shortcuts is showing.
+    sheet: bool,
+    /// Pages opened before this one, and those left by going back.
+    past: Vec<&'static str>,
+    ahead: Vec<&'static str>,
+    /// Asked for by a shortcut, done when the list is drawn.
+    focus_filter: bool,
+    want_csv: bool,
     saving_photo: Load<Value>,
     /// A fresh answer to who this is, and when it was last asked.
     me_new: Load<Value>,
@@ -575,9 +583,12 @@ enum Cmd {
     Language,
     SignOut,
     About,
-    Settings,
     /// Language, look, accounts and updates of this computer.
     Device,
+    /// The page where shortcuts are changed.
+    Keyboard,
+    Lock,
+    NextAccount,
     Feedback,
     Guides,
 }
@@ -589,7 +600,20 @@ enum Entry {
     /// Look for the typed words in the records.
     Search(String),
     Do(Cmd),
-    Refresh,
+    /// Anything that has a name in keys.rs.
+    Key(&'static str),
+}
+
+impl Entry {
+    /// Its name in keys.rs, to show the shortcut beside it.
+    fn key(&self) -> String {
+        match self {
+            Entry::Go(id) => format!("go/{id}"),
+            Entry::Act(id, a) => format!("do/{id}/{}", a.label.0),
+            Entry::Key(id) => id.to_string(),
+            _ => String::new(),
+        }
+    }
 }
 
 /// Case-blind "letters in order" match. Lower is better: a match that starts early and stays together wins.
@@ -734,6 +758,11 @@ impl Session {
             shop: Default::default(),
             layout: Default::default(),
             palette: None,
+            sheet: false,
+            past: Vec::new(),
+            ahead: Vec::new(),
+            focus_filter: false,
+            want_csv: false,
         }
     }
 
@@ -746,8 +775,7 @@ impl Session {
             }
         }
         let c = |label: (&'static str, &'static str)| t(label).to_string();
-        v.push((c(("Refresh this screen", "Muat semula skrin ini")), Entry::Refresh));
-        v.push((c(("View: show or hide the menu", "Lihat: tunjuk atau sembunyi menu")), Entry::Do(Cmd::ToggleSidebar)));
+        v.extend(keys::ACTIONS.iter().filter(|a| a.0 != "find" && a.0 != "commands").map(|a| (c(a.1), Entry::Key(a.0))));
         for th in theme::ALL {
             v.push((format!("{}: {}", t(("Colour theme", "Tema warna")), t(th.name())), Entry::Do(Cmd::Theme(th))));
         }
@@ -757,7 +785,6 @@ impl Session {
         v.push((c(("Language: English / Bahasa Melayu", "Bahasa: English / Bahasa Melayu")), Entry::Do(Cmd::Language)));
         v.push((c(("Help and guides", "Bantuan dan panduan")), Entry::Do(Cmd::Guides)));
         v.push((c(("Report a problem", "Lapor masalah")), Entry::Do(Cmd::Feedback)));
-        v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
         v.push((c(("About LARIS Desktop", "Perihal LARIS Desktop")), Entry::Do(Cmd::About)));
         v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
         v
@@ -772,11 +799,123 @@ impl Session {
         self.doc = None;
         self.hub = false;
         if self.page.screen.id != id {
+            self.past.push(self.page.screen.id);
+            self.ahead.clear();
             self.page = Page::open(ctx, &self.client, screen(id));
         }
         let group = hub::group_of(id).or(self.open_group);
         self.show_group |= group != self.open_group;
         self.open_group = group;
+    }
+
+    /// Out of what is open first, then to the page before.
+    fn back(&mut self, ctx: &egui::Context) {
+        if self.doc.take().is_some() || std::mem::take(&mut self.hub) || self.page.selected.take().is_some() {
+            return;
+        }
+        if let Some(id) = self.past.pop() {
+            let (mut ahead, past, now) = (std::mem::take(&mut self.ahead), std::mem::take(&mut self.past), self.page.screen.id);
+            self.go(ctx, id);
+            ahead.push(now);
+            (self.past, self.ahead) = (past, ahead);
+        }
+    }
+
+    fn forward(&mut self, ctx: &egui::Context) {
+        if let Some(id) = self.ahead.pop() {
+            let ahead = std::mem::take(&mut self.ahead);
+            self.go(ctx, id);
+            self.ahead = ahead;
+        }
+    }
+
+    /// Does what a shortcut or the finder names (keys.rs). What this person may not open does nothing.
+    fn fire(&mut self, ctx: &egui::Context, id: &str) -> Option<Cmd> {
+        if let Some(page) = id.strip_prefix("go/") {
+            let found = visible(&self.me).find(|s| s.id == page).map(|s| s.id);
+            if let Some(id) = found {
+                self.go(ctx, id);
+            }
+            return None;
+        }
+        if let Some((s, a)) = keys::button(id) {
+            if visible(&self.me).any(|x| x.id == s.id) && view::offered(a, &self.me, &Value::Null, &Value::Null) {
+                self.go(ctx, s.id);
+                self.form = Some(Form::open(ctx, &self.client, Click::new(a, Value::Null)));
+            }
+            return None;
+        }
+        let list = !self.hub && self.doc.is_none();
+        match id {
+            "find" | "commands" => self.palette = Some(Palette { query: String::new(), sel: 0, commands: id == "commands" }),
+            "new" if list => {
+                let main = self.page.screen.top.iter().find(|a| a.method == "POST" && !a.edit && view::offered(a, &self.me, &Value::Null, &Value::Null));
+                if let Some(a) = main {
+                    self.form = Some(Form::open(ctx, &self.client, Click::new(a, Value::Null)));
+                }
+            }
+            "filter" if list => self.focus_filter = true,
+            "csv" if list => self.want_csv = true,
+            "refresh" => self.reload(ctx),
+            "back" => self.back(ctx),
+            "forward" => self.forward(ctx),
+            "settings" => self.open_hub(),
+            "keys" => self.sheet = !self.sheet,
+            "menu" => return Some(Cmd::ToggleSidebar),
+            "theme" => return Some(Cmd::Theme(if theme::current() == theme::Theme::Light { theme::Theme::Dark } else { theme::Theme::Light })),
+            "account" => return Some(Cmd::NextAccount),
+            "lock" => return Some(Cmd::Lock),
+            _ => {}
+        }
+        None
+    }
+
+    /// Every shortcut on one page. True when the person wants to change them.
+    fn sheet_ui(&mut self, ctx: &egui::Context) -> bool {
+        let mut change = false;
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(20));
+        let modal = egui::Modal::new(egui::Id::unique("shortcuts")).frame(frame).show(ctx, |ui| {
+            ui.set_width(720.0);
+            ui.label(egui::RichText::new(t(("Shortcuts", "Pintasan"))).font(style::bold(22.0)));
+            let line = |ui: &mut egui::Ui, what: &str, k: &str| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(210.0);
+                        ui.add(egui::Label::new(what).truncate());
+                    });
+                    ui.label(egui::RichText::new(k).font(style::bold(14.0)));
+                });
+            };
+            egui::ScrollArea::vertical().max_height(ctx.content_rect().height() - 190.0).show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 20.0;
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.columns(2, |c| {
+                    style::section(&mut c[0], t(("This app", "Aplikasi ini")));
+                    for a in keys::ACTIONS.iter().filter(|a| keys::get(a.0).is_some()) {
+                        line(&mut c[0], t(a.1), &keys::text(a.0));
+                    }
+                    style::section(&mut c[1], t(("Pages and buttons", "Halaman dan butang")));
+                    for id in keys::places().iter().filter(|id| keys::get(id).is_some()) {
+                        line(&mut c[1], &keys::name(id).unwrap_or_default(), &keys::text(id));
+                    }
+                    c[1].add_space(10.0);
+                    style::section(&mut c[1], t(("Always the same", "Sentiasa sama")));
+                    for (what, k) in FIXED_KEYS {
+                        line(&mut c[1], t(*what), k);
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                change = ui.add(style::primary(t(("Change shortcuts", "Tukar pintasan")))).clicked();
+                ui.button(t(("Close", "Tutup"))).clicked() || change
+            })
+            .inner
+        });
+        if modal.inner || modal.should_close() {
+            self.sheet = false;
+        }
+        change
     }
 
     fn palette_ui(&mut self, ctx: &egui::Context) -> Option<Entry> {
@@ -789,7 +928,7 @@ impl Session {
             let mut hits: Vec<(usize, usize)> = all
                 .iter()
                 .enumerate()
-                .filter(|(_, (_, e))| p.commands || p.query.starts_with('>') || !matches!(e, Entry::Do(_) | Entry::Refresh))
+                .filter(|(_, (_, e))| p.commands || p.query.starts_with('>') || !matches!(e, Entry::Do(_) | Entry::Key(_)))
                 .filter_map(|(i, (label, _))| fuzzy(q, label).map(|sc| (sc, i)))
                 .collect();
             hits.sort();
@@ -826,7 +965,9 @@ impl Session {
                         Entry::Search(_) => style::Icon::Search,
                         _ => style::Icon::Gear,
                     };
-                    if style::nav(ui, icon, label, n == p.sel, None).clicked() {
+                    let r = style::nav(ui, icon, label, n == p.sel, None);
+                    ui.painter().text(r.rect.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, keys::text(&entry.key()), style::regular(13.0), ui.visuals().weak_text_color());
+                    if r.clicked() {
                         p.sel = n;
                         chosen = Some(*i);
                     }
@@ -882,22 +1023,24 @@ impl Session {
     fn ui(&mut self, ui: &mut egui::Ui, sidebar: bool) -> Option<Cmd> {
         let ctx = ui.ctx().clone();
         let mut cmd = None;
-        // the person's shortcuts; those with more modifiers are looked at first, or Ctrl+P would take Ctrl+Shift+P
-        let mut order = keys::ACTIONS.map(|a| (a.0, keys::get(a.0)));
-        order.sort_by_key(|(_, k)| std::cmp::Reverse(u8::from(k.modifiers.command || k.modifiers.ctrl) + u8::from(k.modifiers.alt) + u8::from(k.modifiers.shift)));
-        let hit: Vec<keys::Act> = ctx.input_mut(|i| order.iter().filter(|(_, k)| i.consume_shortcut(k)).map(|(a, _)| *a).collect());
-        let [cmd_palette, quick, toggle, refresh, prefs_key] =
-            [keys::Act::Commands, keys::Act::Find, keys::Act::Menu, keys::Act::Refresh, keys::Act::Settings].map(|a| hit.contains(&a));
-        if cmd_palette || quick {
-            self.palette = Some(Palette { query: String::new(), sel: 0, commands: cmd_palette });
+        // the person's shortcuts; not while a form or a question is open, or half-typed work would be lost
+        let busy = self.form.is_some() || self.review.is_some() || self.result.is_some() || self.palette.is_some();
+        let mut hit: Vec<String> = Vec::new();
+        if !busy {
+            let all = keys::all();
+            ctx.input_mut(|i| {
+                hit.extend(all.into_iter().filter(|(_, k)| i.consume_shortcut(k)).map(|(id, _)| id));
+                if !hit.is_empty() {
+                    i.events.retain(|e| !matches!(e, egui::Event::Text(_))); // Alt+1 must not type a 1 as well
+                }
+                // the side buttons of a mouse, as in a browser
+                hit.extend([(egui::PointerButton::Extra1, "back"), (egui::PointerButton::Extra2, "forward")].into_iter().filter(|(b, _)| i.pointer.button_pressed(*b)).map(|(_, id)| id.to_string()));
+            });
         }
-        if toggle {
-            cmd = Some(Cmd::ToggleSidebar);
+        for id in hit {
+            cmd = self.fire(&ctx, &id).or(cmd);
         }
-        if prefs_key {
-            self.open_hub();
-        }
-        if refresh || api::take_retry() {
+        if api::take_retry() {
             self.reload(&ctx);
         }
         if self.me_new.poll() {
@@ -1075,10 +1218,12 @@ impl Session {
                     self.page.reload(&ctx, &self.client);
                 }
             }
-            Some(Entry::Do(Cmd::Settings)) => self.open_hub(),
             Some(Entry::Do(c)) => cmd = Some(c),
-            Some(Entry::Refresh) => self.reload(&ctx),
+            Some(Entry::Key(id)) => cmd = self.fire(&ctx, id).or(cmd),
             None => {}
+        }
+        if self.sheet && self.sheet_ui(&ctx) {
+            cmd = Some(Cmd::Keyboard);
         }
         cmd
     }
@@ -1175,7 +1320,7 @@ impl Session {
             let count = Some(view::shown(self.page.rows(), &self.page.search).len()).filter(|n| is_list && *n > 0);
             reload |= style::header(ui, t(s.title), count, i18n::hint(s.id), s.id);
         }
-        let mut save_csv = false;
+        let mut save_csv = std::mem::take(&mut self.want_csv) && (is_list || s.group == 2);
         let object = if s.rows == "." { self.page.list.ok().cloned().unwrap_or(Value::Null) } else { Value::Null };
         let offered: Vec<&'static screens::Action> = s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)).collect();
         // every report can be taken away as a spreadsheet
@@ -1186,7 +1331,11 @@ impl Session {
                     let hint = t(("Filter this list", "Tapis senarai ini"));
                     ui.scope(|ui| {
                         style::outlined(ui);
-                        ui.add(egui::TextEdit::singleline(&mut self.page.search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.page.search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
+                        if std::mem::take(&mut self.focus_filter) {
+                            r.request_focus();
+                        }
+                        r.on_hover_text(keys::tip(hint, "filter"));
                     });
                 }
                 // an edit needs the current values first
@@ -1194,7 +1343,7 @@ impl Session {
                     events.push(Ev::Do(Click::new(a, object.clone())));
                 }
                 if report {
-                    save_csv = ui.button(t(("Save as spreadsheet", "Simpan sebagai hamparan"))).clicked();
+                    save_csv |= ui.button(t(("Save as spreadsheet", "Simpan sebagai hamparan"))).on_hover_text(keys::text("csv")).clicked();
                 }
             });
         }
@@ -1624,6 +1773,14 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
 /// What people start most often, as (screen, its button). The first one offered is the filled button.
 const STARTS: &[(&str, &str)] = &[("inbox", "New quote"), ("jobs", "New job"), ("customers", "Add customer")];
 
+/// Keys that cannot be changed, for the list of shortcuts.
+const FIXED_KEYS: &[(i18n::L, &str)] = &[
+    (("Save the form", "Simpan borang"), "Ctrl+S"),
+    (("Close the form", "Tutup borang"), "Esc"),
+    (("Next row, row before", "Baris seterusnya, sebelumnya"), "J, K"),
+    (("Bigger, smaller, normal", "Besar, kecil, biasa"), "Ctrl + - 0"),
+];
+
 /// What can be waiting: (name, where its number is in the answer, the screen that lists it, late or not).
 const WAITING: &[(i18n::L, &str, &str, bool)] = &[
     (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs", true),
@@ -1739,8 +1896,12 @@ struct App {
     settings: Option<settings::Tab>,
     confirm_reset: bool,
     /// The shortcut waiting for a new key combination, and why the last one was refused.
-    capture: Option<keys::Act>,
+    capture: Option<String>,
     key_note: String,
+    /// Keys that were refused because something else has them: (for this, these keys, taken by).
+    key_move: Option<(String, egui::KeyboardShortcut, String)>,
+    /// Adding a shortcut: what is typed to find the page or button.
+    key_find: Option<String>,
     /// Last mouse or keyboard use, and whether the screen is hidden behind the password.
     last_active: std::time::Instant,
     locked: bool,
@@ -1772,6 +1933,8 @@ impl App {
             confirm_reset: false,
             capture: None,
             key_note: String::new(),
+            key_move: None,
+            key_find: None,
             login: Login::default(),
             restoring: Vec::new(),
             close_asked: None,
@@ -1931,8 +2094,17 @@ impl App {
                 self.about = true;
                 return;
             }
-            Cmd::Settings | Cmd::Device => {
-                self.settings = Some(settings::Tab::General);
+            Cmd::Device | Cmd::Keyboard => {
+                self.settings = Some(if c == Cmd::Keyboard { settings::Tab::Keyboard } else { settings::Tab::General });
+                return;
+            }
+            Cmd::Lock => {
+                (self.locked, self.unlock_note) = (true, String::new());
+                self.unlock_pw.clear();
+                return;
+            }
+            Cmd::NextAccount => {
+                self.active = (self.active + 1) % self.sessions.len().max(1);
                 return;
             }
             Cmd::Guides => {
@@ -2013,7 +2185,7 @@ impl App {
             ui.label(egui::RichText::new("LARIS").font(style::bold(21.0)));
             if signed_in && !self.adding {
                 ui.add_space(24.0);
-                if style::search_pill(ui, &format!("{} ({})", t(("Find anything", "Cari apa sahaja")), keys::text(keys::Act::Find)), 280.0) {
+                if style::search_pill(ui, &keys::tip(t(("Find anything", "Cari apa sahaja")), "find"), 280.0) {
                     self.settings = None;
                     if let Some(s) = self.sessions.get_mut(self.active) {
                         s.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
@@ -2021,7 +2193,7 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if style::round_button(ui, style::Icon::Gear, &format!("{} ({})", t(("Settings", "Tetapan")), keys::text(keys::Act::Settings))) {
+                if style::round_button(ui, style::Icon::Gear, &keys::tip(t(("Settings", "Tetapan")), "settings")) {
                     // signed in: the Settings home; before that only this computer has any
                     match self.sessions.get_mut(self.active) {
                         Some(s) if !self.adding && self.settings.is_none() => s.open_hub(),
@@ -2552,6 +2724,47 @@ mod tests {
     }
 
     #[test]
+    fn shortcuts_open_pages_go_back_and_wait_while_a_form_is_open() {
+        let mut client = Client::new("http://127.0.0.1:9".into());
+        client.set_token("test");
+        let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).collect();
+        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai"}});
+        let mut h = egui_kittest::Harness::new_ui_state(
+            |ui, s: &mut Option<Session>| {
+                let ctx = ui.ctx().clone();
+                let s = s.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    Session::new(&ctx, client.clone(), me.clone())
+                });
+                s.ui(ui, true);
+            },
+            None,
+        );
+        let at = |h: &egui_kittest::Harness<Option<Session>>| h.state().as_ref().unwrap().page.screen.id;
+        h.step();
+        for (m, k, page) in [
+            (egui::Modifiers::ALT, egui::Key::Num4, "jobs"),
+            (egui::Modifiers::ALT, egui::Key::Num7, "stock"),
+            (egui::Modifiers::ALT, egui::Key::ArrowLeft, "jobs"),
+            (egui::Modifiers::ALT, egui::Key::ArrowLeft, "home"),
+            (egui::Modifiers::ALT, egui::Key::ArrowRight, "jobs"),
+        ] {
+            h.key_press_modifiers(m, k);
+            h.step();
+            h.step();
+            assert_eq!(at(&h), page);
+        }
+        h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::N);
+        h.step();
+        h.step();
+        assert_eq!(h.state().as_ref().unwrap().form.as_ref().map(|f| f.action.label.0), Some("New quote"));
+        h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num7);
+        h.step();
+        h.step();
+        assert_eq!(at(&h), "inbox", "a form being filled in is not left by a shortcut");
+    }
+
+    #[test]
     fn quick_open_matching_and_saved_preferences() {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
@@ -2862,7 +3075,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2937,6 +3150,10 @@ mod tests {
                             "words" => {
                                 s.go(&ctx, "mail-words");
                                 s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
+                            }
+                            "shortcuts" => {
+                                s.page.list = ready(json!({}));
+                                s.sheet = true;
                             }
                             "closing" | "closing-set" => {
                                 s.go(&ctx, "closing");
@@ -3087,7 +3304,11 @@ mod tests {
                     if name == "lock" {
                         a.locked = true;
                     }
-                    if name == "device" || name == "keyboard" {
+                    if name == "keyboard-add" {
+                        keys::set("go/shop", egui::KeyboardShortcut::new(egui::Modifiers::ALT, egui::Key::Num9)).unwrap();
+                        a.key_find = Some("job".into());
+                    }
+                    if name == "device" || name.starts_with("keyboard") {
                         a.settings = Some(if name == "device" { settings::Tab::General } else { settings::Tab::Keyboard });
                     }
                     toast::clear();

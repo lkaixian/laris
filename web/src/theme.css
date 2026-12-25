@@ -380,6 +380,7 @@
 }
 @layer components {
   .input { max-width: 100%; min-width: 0; }
+  label:has(> .input) { min-width: 0; }  /* a file field is wider than a phone, and its label would grow with it */
   @media (max-width: 639px) { .glass-stage { padding: 8px; border-radius: 18px; } main:has(> .glass-stage) { padding-left: 8px; padding-right: 8px; } }
 }
 

@@ -20,7 +20,7 @@ def box(tmp_path):
 
 
 def sh(box, script, check=True):
-    p = subprocess.run([BASH, "-c", f'export LARIS_SH_SOURCE_ONLY=1; source "{(box / "enterprise" / "laris.sh").as_posix()}"; {script}'],
+    p = subprocess.run([BASH, "-c", f'export LARIS_SH_SOURCE_ONLY=1; source "{(box / "enterprise" / "laris.sh").as_posix()}"; has_systemd() {{ false; }}; {script}'],  # the services of the computer under the test are left alone
                        capture_output=True, text=True, cwd=box)
     if check:
         assert p.returncode == 0, p.stderr

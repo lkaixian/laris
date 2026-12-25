@@ -7,7 +7,7 @@ export LARIS_YES=1
 cd /  # nothing here may depend on the folder it is started from
 part() { printf '\n== %s\n' "$*"; }
 must() { local what="$1"; shift; if "$@"; then echo "ok  $what"; else echo "WRONG: $what"; exit 1; fi; }
-refused() { local what="$1"; shift; if "$@" > "$T/out" 2>&1; then cat "$T/out"; echo "WRONG: $what was accepted"; exit 1; fi; echo "ok  $what is refused: $(tail -1 "$T/out")"; }
+refused() { local what="$1"; shift; if "$@" > "$T/out" 2>&1; then sed -E 's/(password )[^ ]+/\1<hidden>/' "$T/out"; echo "WRONG: $what was accepted"; exit 1; fi; echo "ok  $what is refused: $(tail -1 "$T/out")"; }
 version() { sudo cat "$DIR/VERSION"; }
 is() { [ "$(version)" = "$1" ]; }
 signin() { curl -fsS "$URL/api/login" -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$(cat "$T/pw")\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])'; }
@@ -23,7 +23,9 @@ case "${DOCKER_CASE:-}" in
     part "a computer where Docker is ${DOCKER_CASE/nocompose/there without Compose}"
     dpkg --get-selections | awk '/^(docker|containerd|moby|runc)/{print $1}' | xargs sudo apt-get -qq purge -y > /dev/null
     if [ "$DOCKER_CASE" = missing ]; then sudo sh -c 'rm -f $(grep -rl download.docker.com /etc/apt/sources.list.d)'; must "Docker is gone" sh -c '! command -v docker'
-    else sudo apt-get -qq install -y docker.io > /dev/null; sudo docker run -d --name neighbour --restart unless-stopped alpine:3 sleep 86400; fi
+    else sudo apt-get -qq install -y docker.io > /dev/null; sudo docker run -d --name neighbour --restart unless-stopped alpine:3 sleep 86400
+      sudo sh -c 'rm -f /usr/local/lib/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose /usr/lib/docker/cli-plugins/docker-compose /usr/libexec/docker/cli-plugins/docker-compose'  # GitHub adds its own copy
+      must "Compose is gone" sh -c '! sudo docker compose version > /dev/null 2>&1'; fi
     refused "installing Docker without being asked" sudo bash "$RUN" "${ANSWERS[@]}"
     must "still nothing written" test ! -e "$DIR"
     ANSWERS+=(--install-docker) ;;

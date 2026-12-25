@@ -5,6 +5,7 @@ import type { Text } from './i18n'
 
 const S = {
   title: (q: string): Text => ({ en: `Search results for "${q}"`, ms: `Hasil carian untuk "${q}"`, zh: `“${q}”的搜索结果`, ta: `"${q}" க்கான தேடல் முடிவுகள்` }),
+  plain: { en: 'Search', ms: 'Cari', zh: '搜索', ta: 'தேடல்' },
   count: (n: number): Text => ({ en: `${n} ${n === 1 ? 'result' : 'results'}`, ms: `${n} hasil`, zh: `${n} 条结果`, ta: `${n} முடிவுகள்` }),
   short: { en: 'Type at least 2 characters.', ms: 'Taip sekurang-kurangnya 2 aksara.', zh: '请至少输入 2 个字符。', ta: 'குறைந்தது 2 எழுத்துகளை உள்ளிடவும்.' },
   none: { en: 'Nothing matches. Try a document number, a name, or an item.', ms: 'Tiada yang sepadan. Cuba nombor dokumen, nama atau item.', zh: '没有符合的结果。请试试文件编号、名称或项目。', ta: 'பொருந்தும் முடிவு இல்லை. ஆவண எண், பெயர் அல்லது பொருளை முயலவும்.' },
@@ -33,12 +34,12 @@ interface Result {
 
 export function SearchView({ q }: { q: string }) {
   useLang()
-  const s = useFetch<Result>(`/search?q=${encodeURIComponent(q)}`)
+  const s = useFetch<Result>(q.trim().length < 2 ? null : `/search?q=${encodeURIComponent(q)}`)
   const r = s.data
   const n = r ? r.contacts.length + r.documents.length + (r.cost_items?.length ?? 0) : 0
   return (
     <>
-      <PageHeader title={t(S.title(q))} description={<span role="status">{r ? t(S.count(n)) : ''}</span>} />
+      <PageHeader title={t(q.trim() ? S.title(q) : S.plain)} description={<span role="status">{r ? t(S.count(n)) : ''}</span>} />
       <Async s={s} empty={q.trim().length < 2 || (!!r && n === 0)} emptyText={t(q.trim().length < 2 ? S.short : S.none)}>
         {r && <div className="grid gap-6">
           {r.contacts.length > 0 && (

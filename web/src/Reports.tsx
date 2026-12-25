@@ -66,7 +66,7 @@ const tk = (k: string) => t(({ ...S, ...S2 } as Record<string, Text>)[k])
 const rm = (n: number) => 'RM ' + Math.round(n).toLocaleString('en-MY')
 const rm2 = (n: number) => 'RM ' + n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const sg = (n: number) => (n > 0 ? '+' : '') + n
-const pc = (a: number, b: number) => (b === 0 ? 0 : Math.round((a - b) / b * 1000) / 10)
+const chg = (a: number, b: number) => b === 0 ? '–' : `${sg(Math.round((a - b) / b * 1000) / 10)}%`  // nothing to compare with is not "0% change"
 const fmt = (k: KpiKey, v: number | null) => v === null ? '\u2013' : k === 'margin' ? `${v.toFixed(1)}%` : k === 'cac' ? rm2(v) : k === 'runway' ? `${v} ${t(S.months)}` : rm(v)
 const vfmt = (k: Kpi) => k.variance === null ? '\u2013' : k.vunit === 'mo' ? `${sg(k.variance)} ${t(S.mo)}` : `${k.variance > 0 ? '+' : ''}${k.variance.toFixed(1)}%`
 
@@ -184,11 +184,11 @@ export function ReportsView() {
             <div className="rep-tw"><table className="rep-table">
               <thead><tr><th scope="col">{t(S.measure)}</th><th scope="col" className="num">{t(S.now)}</th><th scope="col" className="num">{t(S.before)}</th><th scope="col" className="num">{t(S.chg)}</th></tr></thead>
               <tbody>
-                <tr><th scope="row">{t(S.sales)}</th><td className="num">{rm(o.sales)}</td><td className="num">{rm(o.sales_prev)}</td><td className="num">{sg(pc(o.sales, o.sales_prev))}%</td></tr>
+                <tr><th scope="row">{t(S.sales)}</th><td className="num">{rm(o.sales)}</td><td className="num">{rm(o.sales_prev)}</td><td className="num">{chg(o.sales, o.sales_prev)}</td></tr>
                 <tr><th scope="row">{t(S.quotes)}</th><td className="num">{o.quotes_accepted} {t(S.of)} {o.quotes_sent}</td><td className="num">{o.quotes_accepted_prev}</td><td className="num">{sg(o.quotes_accepted - o.quotes_accepted_prev)}</td></tr>
                 <tr><th scope="row">{t(S.waiting)}</th><td className="num">{rm(o.waiting)}</td><td className="num">–</td><td className="num">–</td></tr>
                 <tr><th scope="row">{t(S.overdue)}</th><td className="num">{rm(o.late_amount)} ({o.late_count})</td><td className="num">–</td><td className="num">–</td></tr>
-                <tr><th scope="row">{t(S.spend)}</th><td className="num">{rm(o.supplier_spend)}</td><td className="num">{rm(o.supplier_spend_prev)}</td><td className="num">{sg(pc(o.supplier_spend, o.supplier_spend_prev))}%</td></tr>
+                <tr><th scope="row">{t(S.spend)}</th><td className="num">{rm(o.supplier_spend)}</td><td className="num">{rm(o.supplier_spend_prev)}</td><td className="num">{chg(o.supplier_spend, o.supplier_spend_prev)}</td></tr>
               </tbody>
             </table></div>
           </section>

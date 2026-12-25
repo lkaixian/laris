@@ -10,6 +10,7 @@ mod export;
 mod form;
 mod i18n;
 mod remember;
+mod review;
 mod setup;
 mod toast;
 mod keys;
@@ -537,6 +538,8 @@ struct Session {
     doc: Option<Doc>,
     form: Option<Form>,
     result: Option<Value>,
+    /// What was read from a file, to check before it is saved.
+    review: Option<review::Review>,
     /// The Settings home is showing.
     hub: bool,
     hub_search: String,
@@ -718,6 +721,7 @@ impl Session {
             doc: None,
             form: None,
             result: None,
+            review: None,
             hub: false,
             hub_search: String::new(),
             open_group: None,
@@ -958,6 +962,8 @@ impl Session {
                     } else if let Some(form) = filled(&ctx, &self.client, &self.me, action.path, &reply.json()) {
                         toast::push(toast::Kind::Info, t(("Check what was read, then save it.", "Semak apa yang dibaca, kemudian simpan.")));
                         self.form = Some(form);
+                    } else if let Some(r) = review::Review::of(action.path, reply.json()) {
+                        self.review = Some(r);
                     } else if let Some((kind, words)) = tax_number(&reply.json()) {
                         toast::push(kind, words);
                     } else if let (true, Some(id)) = (["/revise", "/simulate"].iter().any(|p| action.path.ends_with(p)), reply.json()["id"].as_str()) {
@@ -977,6 +983,28 @@ impl Session {
                             self.reload(&ctx);
                         }
                     }
+                }
+            }
+        }
+        if let Some(r) = &mut self.review {
+            match r.show(&ctx, &self.client) {
+                review::Next::Stay => {}
+                review::Next::Close(saved) => {
+                    self.review = None;
+                    if saved {
+                        self.reload(&ctx);
+                    }
+                }
+                review::Next::Say(words) => {
+                    self.review = None;
+                    toast::push(toast::Kind::Success, words);
+                    self.reload(&ctx);
+                }
+                review::Next::OpenDoc(id) => {
+                    self.review = None;
+                    toast::push(toast::Kind::Success, t(("Imported. Check the lines, then approve them.", "Diimport. Semak baris, kemudian luluskan.")).to_string());
+                    self.reload(&ctx);
+                    self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id));
                 }
             }
         }
@@ -2798,7 +2826,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2873,6 +2901,21 @@ mod tests {
                             "words" => {
                                 s.go(&ctx, "mail-words");
                                 s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
+                            }
+                            "bank" => {
+                                s.review = review::Review::of("/api/bank/preview", json!([
+                                    {"key": "bank:1", "date": "2026-12-20", "amount": "1250.00", "text": "DUITNOW KEDAI ALI INV-0012", "recorded": false, "maybe_recorded": false, "matches": [{"job_id": "1", "customer": "Kedai Ali", "ref": "INV-0012", "balance": "1250.00", "purpose": "balance"}, {"job_id": "2", "customer": "Kafe Seri", "ref": "QT-0031", "balance": "1250.00", "purpose": "balance"}]},
+                                    {"key": "bank:2", "date": "2026-12-21", "amount": "300.00", "text": "TRANSFER 7781", "recorded": false, "maybe_recorded": true, "matches": []},
+                                    {"key": "bank:3", "date": "2026-12-22", "amount": "80.00", "text": "CASH DEPOSIT", "recorded": true, "maybe_recorded": false, "matches": []}]));
+                            }
+                            "import" => {
+                                s.review = review::Review::of("/api/import/contacts/preview", json!({"truncated": false, "max_rows": 1000, "counts": {"total": 3, "errors": 1, "duplicates": 1}, "rows": [
+                                    {"n": 1, "name": "Kedai Ali", "phone": "+60123456789", "email": "ali@example.test", "errors": [], "warnings": [], "dup": {"kind": "phone", "with": "Kedai Ali Enterprise"}},
+                                    {"n": 2, "name": "Kafe Seri", "phone": "+60172221111", "email": "", "errors": [], "warnings": [], "dup": null},
+                                    {"n": 3, "name": "", "phone": "", "email": "", "errors": ["no name"], "warnings": [], "dup": null}]}));
+                            }
+                            "prices" => {
+                                s.review = review::Review::of("/api/import/price-list/preview", json!({"more": false, "rows": [["Product", "UOM", "Price"], ["Steel plate 3 mm", "sheet", "RM 1,250.50"], ["Bolt M8", "", "0.40"], ["Washer", "", "ask"]]}));
                             }
                             "hub" => s.open_hub(),
                             "report" => {

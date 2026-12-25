@@ -1468,3 +1468,42 @@ records belong to your business.	条记录属于您的企业。
 Quotation	报价单
 Proforma (deposit)	形式发票（订金）
 Standard words	标准文字
+{0} added, {1} updated, {2} skipped.	新增 {0}，更新 {1}，跳过 {2}。
+Money in, from your statement	对账单中的收款
+Check each match, then record it. Nothing is recorded before that.	逐条核对后再记录，在此之前不会记录任何内容。
+Import customers	导入客户
+Nothing is saved until you press Import. An import can be undone for 24 hours.	按下导入之前不会保存任何内容。导入后 24 小时内可以撤销。
+Import a price list	导入价目表
+Match the columns, then import. No price is used before you review it.	先对应各列，再导入。您审核之前不会使用任何价格。
+No money-in lines were found in this file.	此文件中没有收款记录。
+{0} rows. {1} cannot be imported. {2} look like customers you already have.	共 {0} 行，{1} 行无法导入，{2} 行疑似已有客户。
+Only the first {0} rows are read.	仅读取前 {0} 行。
+When a row matches a customer you have	遇到已有客户时
+Skip it	跳过
+Update the one I have	更新已有客户
+Add as a new customer	作为新客户添加
+Import {0} customers	导入 {0} 位客户
+Supplier name	供应商名称
+Item column	品名列
+Price column	价格列
+Unit column	单位列
+Quantity column	数量列
+{0} lines ready, {1} left out (no item or no price).	{0} 行可导入，{1} 行未包括（缺品名或价格）。
+Import {0} lines	导入 {0} 行
+Recorded	已记录
+A payment of this amount on this date was already entered by hand.	此日期已手动录入过相同金额的付款。
+No matching order	没有匹配的订单
+Record for {0}	记录到 {0}
+Repeated in this file (row {0})	文件中重复（第 {0} 行）
+{0}: same as {1}	{0}：与 {1} 相同
+none (use pcs)	无（按 pcs）
+none (use 1)	无（按 1）
+Imported. Check the lines, then approve them.	已导入。请核对各行后批准。
+Customer imports	客户导入记录
+Lists you brought in from a file. Undo one within 24 hours.	您从文件导入的名单，24 小时内可以撤销。
+Added	新增
+Left out	未包括
+Undone	撤销时间
+No name	没有名称
+The name is too long	名称太长
+Type the supplier's name to import.	请先输入供应商名称再导入。

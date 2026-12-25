@@ -328,6 +328,7 @@ pub static SCREENS: &[Screen] = &[
         doc: "id",
         top: &[
             post(("Upload a document", "Muat naik dokumen"), "/api/documents/ingest", "file:file text:long supplier kind*=quotation|receipt|invoice~quotation").perm("upload_documents"),
+            post(("Import a price list", "Import senarai harga"), "/api/import/price-list/preview", "file*:file").perm("upload_documents"),
             post(("Key in by hand", "Taip sendiri"), "/api/documents/manual", "supplier* kind*=quotation|receipt|invoice~quotation doc_no issued_on:date lines*:rows(description,qty,uom,unit_price)").perm("upload_documents"),
         ],
         ..SCREEN
@@ -352,6 +353,7 @@ pub static SCREENS: &[Screen] = &[
         ],
         top: &[
             post(("Add customer", "Tambah pelanggan"), "/api/contacts", NEW_CUSTOMER).perm("manage_contacts"),
+            post(("Import customers", "Import pelanggan"), "/api/import/contacts/preview", "file*:file").perm("manage_contacts"),
             file(("Export contacts CSV", "Eksport CSV kenalan"), "/api/export/contacts.csv", "").perm("export_contacts"),
         ],
         subs: &[
@@ -1071,6 +1073,16 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "imports",
+        group: 4,
+        title: ("Customer imports", "Import pelanggan lalu"),
+        perm: "manage_contacts",
+        get: "/api/import/contacts",
+        cols: "created_at added updated skipped undone_at",
+        row: &[post(("Undo", "Batalkan"), "/api/import/contacts/{id}/undo", "").when("can_undo=true").confirm()],
+        ..SCREEN
+    },
+    Screen {
         id: "mail-words",
         group: 5,
         title: ("Your own words in emails", "Kata-kata anda dalam e-mel"),
@@ -1385,6 +1397,7 @@ mod tests {
         // the ones written outside this table
         for (m, p) in [
             ("POST", "/api/login"),
+            ("POST", "/api/import/contacts"),
             ("POST", "/api/logout"),
             ("GET", "/api/me"),
             ("GET", "/api/documents/{id}"),

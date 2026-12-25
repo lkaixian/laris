@@ -97,6 +97,7 @@ pub fn t(l: L) -> &'static str {
 pub fn hint(id: &str) -> Option<&'static str> {
     let l: L = match id {
         "inbox" => ("Messages from customers asking for a price. Turn one into a quote.", "Mesej pelanggan yang bertanya harga. Jadikan ia sebut harga."),
+        "imports" => ("Lists you brought in from a file. Undo one within 24 hours.", "Senarai yang dibawa masuk daripada fail. Boleh dibatalkan dalam 24 jam."),
         "storage" => ("How much room your records and files take.", "Berapa banyak ruang yang digunakan oleh rekod dan fail anda."),
         "mail-words" => ("A short text of yours under the first line of an email. Write it in the language of your documents.", "Teks pendek anda di bawah baris pertama e-mel. Tulis dalam bahasa dokumen anda."),
         "tracker" => ("Your quotes and where each one is. Click a row to open it.", "Sebut harga anda dan kedudukannya. Klik baris untuk buka."),
@@ -170,6 +171,10 @@ pub fn hint(id: &str) -> Option<&'static str> {
 
 /// Labels for JSON keys and form fields: (key, English, Malay).
 const LABELS: &[(&str, &str, &str)] = &[
+    ("added", "Added", "Ditambah"),
+    ("updated", "Updated", "Dikemas kini"),
+    ("skipped", "Left out", "Ditinggalkan"),
+    ("undone_at", "Undone", "Dibatalkan pada"),
     ("offers", "Supplier prices", "Harga pembekal"),
     ("aliases", "Also known as", "Juga dikenali sebagai"),
     ("photo", "Photo", "Foto"),

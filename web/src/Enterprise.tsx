@@ -164,6 +164,7 @@ export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: bool
       <main id="main" tabIndex={-1} className="ent mx-auto outline-none">
         <section className="ent-hero">
           <div className="ent-hero-text">
+            <img src="/brand/laris-enterprise.png" alt="" width={84} height={84} className="mb-5" />
             <h1>{t(S.h1, lang)}</h1>
             <p className="ent-lead">{t(S.lead, lang)}</p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -215,7 +216,7 @@ export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: bool
             </div>
             {/* a table on a wide screen, one block per row on a phone: the roles keep it a table for a screen reader either way */}
             <table role="table" className="pub-table">
-              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"><span className="sr-only">{t(S.about, lang)}</span></th>{[S.online, S.own].map(h => <th role="columnheader" scope="col" key={h.en}>{t(h, lang)}</th>)}</tr></thead>
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col"><span className="sr-only">{t(S.about, lang)}</span></th>{([[S.online, 'cloud'], [S.own, 'enterprise']] as const).map(([h, i]) => <th role="columnheader" scope="col" key={h.en}><img src={`/brand/laris-${i}.png`} alt="" width={44} height={44} className="mb-2" />{t(h, lang)}</th>)}</tr></thead>
               <tbody role="rowgroup">{COMPARE.map(([h, a, b]) => (
                 <tr role="row" key={h.en}><th role="rowheader" scope="row">{t(h, lang)}</th>
                   {([[S.online, a], [S.own, b]] as const).map(([k, v]) => <td role="cell" key={k.en}><span aria-hidden="true" className="pub-label">{t(k, lang)}</span>{t(v, lang)}</td>)}</tr>

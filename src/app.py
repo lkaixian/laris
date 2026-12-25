@@ -550,7 +550,8 @@ class SPA(StaticFiles):
             p, resp = "index.html", await super().get_response("index.html", scope)
         mark = ("data-own data-home" if homepage.folder() else "data-own") if own.own() else "data-store" if stores.here() else ""
         if mark and p in (".", "index.html") and resp.status_code == 200:
-            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1))  # web/src/own.ts
+            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1)
+                                .replace("/brand/laris-mark.png", "/brand/laris-enterprise.png" if own.own() else "/brand/laris-mark.png"))  # web/src/own.ts; the browser tab shows whose server it is
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif p.startswith(("brand/", "shots/")):

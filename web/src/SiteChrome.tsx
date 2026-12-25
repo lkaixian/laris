@@ -29,11 +29,12 @@ function Account() {
   const name = getAccount() ?? 'Account'
   return (
     <details className="relative">
-      <summary aria-label={t(C.account)} className="sc-acct cursor-pointer list-none gap-2 [&::-webkit-details-marker]:hidden">
+      <summary aria-label={`${t(C.account)}: ${name}`} className="sc-acct cursor-pointer list-none gap-2 [&::-webkit-details-marker]:hidden">
         <span aria-hidden className="grid size-7 place-items-center rounded-full bg-tint text-xs font-bold text-accent">{name[0]?.toUpperCase()}</span>
-        <span className="max-w-32 truncate">{name}</span><Icon name="down" className="size-4 opacity-70" />
+        <Icon name="down" className="size-4 opacity-70" />
       </summary>
       <div className="card absolute right-0 top-full z-50 mt-1 w-56 p-2 shadow-2">
+        <p className="truncate px-3 py-2 text-md font-semibold">{name}</p>
         <a className="sidelink" href="#/home"><Icon name="home" />{t(C.open)}</a>
         {!OWN && <a className="sidelink" href="#/pricing"><Icon name="revenue" />{t(C.pricing)}</a>}
         <button type="button" className="sidelink w-full text-left" onClick={() => { void logout() }}><Icon name="logout" />{t(C.signOut)}</button>

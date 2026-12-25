@@ -182,7 +182,7 @@ def _files(rels) -> tuple[dict | None, list]:
              if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/")])
 
 
-CSS = """.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
+CSS = """.tile{display:block;margin:0 0 .8rem}.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
 main p a.get{text-align:center;color:#fff;text-decoration:none;font-weight:600}main p a.get:hover,button.get:hover{background:#2a2f36;color:#fff}.get:focus-visible,.ask input:focus-visible,summary:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
 button.get:disabled{background:#d3d9df;color:#4a525b;cursor:not-allowed}
 .hero{padding-bottom:1.4rem}.hero p{margin:.6rem 0}.ask{display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0}.ask input{flex:1 1 15rem;min-width:0;min-height:48px;padding:0 1rem;border:1.5px solid #6b7680;border-radius:12px;background:#fff;color:var(--ink);font:inherit}
@@ -259,7 +259,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     else:
         hero = f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
-    body = f"""<h1>Download LARIS Desktop</h1>
+    body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>Download LARIS Desktop</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
 <section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
@@ -284,7 +284,7 @@ def enterprise_page(desk: bool) -> str:
         get = '<p class="note"><b>There is no file here at the moment.</b> <a href="/#/enterprise">Ask us for it</a>.</p>'
     else:
         get = '<p><a class="get" href="https://larisniaga.com/download/enterprise">Get it from larisniaga.com</a></p>'
-    body = f"""<h1>LARIS Enterprise</h1>
+    body = f"""<img class="tile" src="/brand/laris-enterprise.png" alt="" width="72" height="72"><h1>LARIS Enterprise</h1>
 <p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
 <p class="note"><b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it. <a href="/#/enterprise">Ask for Enterprise</a>.</p>
 <section class="panel hero"><h2>Download the setup file</h2>{get}</section>
@@ -334,7 +334,7 @@ def android_page(os_: str, url: str, desk: bool) -> str:
         report = "https://larisniaga.com/#/report?app=android"
         get = '<p><a class="get" href="https://larisniaga.com/download/android">Get it from larisniaga.com</a></p><p>The app works with this server too: choose Our own server and type its address.</p>'
     qr = "" if os_ == "phone" else f'<div class="qr">{"<svg" + duitnow.svg(url).split("<svg", 1)[1]}<p class="meta">On a computer? Point your phone\'s camera here to open this page on the phone.</p></div>'
-    body = f"""<h1>LARIS Mobile for Android</h1>
+    body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>LARIS Mobile for Android</h1>
 <p class="meta">A test version for the work away from your desk: customers, jobs, deliveries and payment slips, and approving sign-ins on your computer. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
 <section class="panel hero"><div class="two"><div><h2>Try the test app</h2>{get}</div>{qr}</div></section>
 <h2>What it does</h2><p>It opens with your fingerprint. See who waits for an answer and call or WhatsApp them, move jobs along, let the customer sign for a delivery on the phone, and record a payment from a photo of the slip. It works with LARIS Cloud and with your company's own LARIS server.</p>{SCREENS}<p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>

@@ -435,3 +435,26 @@ def test_reach_it_from_anywhere(home, monkeypatch, capsys):
 
 def test_the_levels_of_the_tunnel_log():
     assert [win.level_of(f"2026-12-25T10:00:00Z {x} something") for x in ("INF", "WRN", "ERR")] == ["INFO", "WARNING", "ERROR"]
+
+
+def test_a_home_page_of_your_own(home, monkeypatch, capsys):
+    (home / ".env").write_text("A='1'\n", encoding="utf-8")
+    code = home / "versions" / "x"
+    shutil.copytree(ENT / "site", code / "enterprise" / "site")
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "live", lambda: code)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: None)
+    monkeypatch.setattr(win, "script", lambda *a, **k: (True, "<info><name>Kedai \u660e</name></info>"))
+    assert win.main(["site"]) == 0 and capsys.readouterr().out.startswith("Off")
+    assert win.main(["site", "on"]) == 0
+    assert {p.name for p in (home / "site").iterdir()} == {"index.html", "style.css", "page.js", "info.xml"}
+    assert "\u660e" in (home / "site" / "info.xml").read_text(encoding="utf-8") and win.settings()["SITE_DIR"] == str(home / "site")
+    (home / "site" / "index.html").write_text("mine")
+    assert win.main(["site", "off"]) == 0 and "SITE_DIR" not in win.settings()
+    assert win.main(["site", "on"]) == 0 and (home / "site" / "index.html").read_text() == "mine"  # never written over
+    for bad in home, home / "backups", home.parent:
+        assert win.main(["site", "on", str(bad)]) == 1
+    assert win.settings()["SITE_DIR"] == str(home / "site")
+    capsys.readouterr()
+    assert win.main(["site", "php", str(home / "php-cgi.exe")]) == 1 and "windows.php.net" in capsys.readouterr().out

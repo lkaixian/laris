@@ -31,7 +31,10 @@ services:
     <<: *hardening
     mem_limit: ${APP_MEM:-1g}
     logging: *logging
-    build: .
+    build:
+      context: .
+      args:
+        SITE_PHP: ${SITE_PHP:-}
     image: laris-app:current  # `enterprise/laris.sh update` keeps the one before as laris-app:previous, so a bad update can be undone
     restart: unless-stopped
     depends_on:
@@ -48,6 +51,7 @@ services:
     volumes:
       - ./backups:/backups:ro
       - ./downloads:/downloads  # must be writable by uid 65534 (chmod 777 downloads)
+      - ${SITE_FOLDER:-./enterprise/site}:/site:ro  # the business's own home page, used only when SITE_DIR is set (enterprise/laris.sh site on)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:5000/ready', timeout=5)"]
       interval: 30s

@@ -32,3 +32,4 @@ backup-config/
 .installed
 .previous/
 laris-diagnostics-*
+/site/

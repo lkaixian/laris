@@ -140,6 +140,10 @@ try {
     Check 'a name with a space is no address' (-not (Last 'anywhere') -and $Ui.JobText.Text -like 'Use 3 to 40*')
     $Ui.InAnywhere.Text = 'Kedai-Ali'; Press $Ui.BtnAnywhere
     Check 'opening the way in asks first' ($Said[-1] -like 'Let people open this server from anywhere*' -and ((Last 'anywhere').args -join ' ') -like 'anywhere kedai-ali*')
+    Check 'without a home page there is nothing to open or turn off' ((Shown $Ui.BtnSiteOn) -and -not (Shown $Ui.BtnSiteOff) -and -not (Shown $Ui.BtnSitePhp))
+    $Ui.NavList.SelectedIndex = 4; $Ui.BtnAiCloud.BringIntoView(); Shot 'home-page'
+    Press $Ui.BtnSiteOn
+    Check 'turning on a home page asks first' ($Said[-1] -like 'Open LARIS with a home page*' -and ((Last 'site').args -join ' ') -like 'site on*')
     if (-not $TestDocker) {
         $Ui.NavList.SelectedIndex = 2
         Check 'no newer version: nothing to install' (-not (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'You run 2026*no newer version.')

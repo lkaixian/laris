@@ -90,6 +90,21 @@ jobs:
           ./enterprise/laris.sh config list | grep -q "SECRET_KEY = (set, hidden)"
           ./enterprise/laris.sh config unset LOG_LEVEL
           curl -fsS http://127.0.0.1:5000/ready
+      - name: a home page of its own, with PHP
+        run: |
+          set -euo pipefail
+          ./enterprise/laris.sh site on
+          curl -fsS http://127.0.0.1:5000/site/info.xml | grep "CI Shop"
+          curl -fsSI http://127.0.0.1:5000/site/ | grep -i "content-security-policy: sandbox"
+          ./enterprise/laris.sh site php on
+          cat > site/try.php <<'P'
+          <?php session_start(); echo PHP_SAPI, '|', @file_get_contents('/app/VERSION') === false && @file_get_contents('/proc/1/environ') === false ? 'shut' : 'OPEN', '|', getenv('SECRET_KEY') ? 'LEAK' : 'clean', '|', function_exists('exec') ? 'RUNS' : 'none', '|', $_POST['n'] ?? '';
+          P
+          got="$(curl -fsS -d n=Ali http://127.0.0.1:5000/site/try.php)"; echo "$got"
+          test "$got" = "cgi-fcgi|shut|clean|none|Ali"
+          ./enterprise/laris.sh site php off
+          ./enterprise/laris.sh site off
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/site/)" = "404"
       - name: backup
         run: ./enterprise/laris.sh backup
       - name: a tampered release is refused, the signed one is installed

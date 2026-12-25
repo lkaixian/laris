@@ -267,6 +267,23 @@ def main():
     laris("domain", "none")
     must("and is off again", not subprocess.run(["tasklist", "/fi", "imagename eq caddy.exe", "/fo", "csv", "/nh"], capture_output=True, text=True).stdout.count("caddy.exe"))
 
+    # ---- a home page of the business's own
+    laris("site", "on")
+    page = lambda x="": urllib.request.urlopen(f"{API}/site/{x}", timeout=20)  # noqa: E731
+    must("the starter page is served, sealed off, with the business's name", "Staff sign-in" in page().read().decode() and page().headers["Content-Security-Policy"].startswith("sandbox") and "Kedai \u660e &amp; Sons" in page("info.xml").read().decode())
+    must("and the bare address leads there", "data-home" in urllib.request.urlopen(API + "/", timeout=20).read().decode())
+    php = shutil.which("php-cgi") or r"C:\tools\php\php-cgi.exe"
+    laris("site", "php", ROOT, good=False)
+    if Path(php).exists():
+        laris("site", "php", php)
+        (HOME / "site" / "try.php").write_text(f"<?php echo PHP_SAPI, '|', @file_get_contents('{(HOME / '.env').as_posix()}') === false ? 'shut' : 'OPEN', '|', getenv('SECRET_KEY') ? 'LEAK' : 'clean', '|', function_exists('exec') ? 'RUNS' : 'none';")
+        got = page("try.php?a=1").read().decode()
+        must("a PHP page runs, and reaches neither LARIS's passwords nor other programs", got == "cgi-fcgi|shut|clean|none", got)
+        laris("site", "php", "off")
+    else:
+        print("??  no PHP on this computer: PHP pages were not tried")
+    laris("site", "off")
+
     # ---- updates
     bad = FX / "LARIS-Enterprise-2026.0.3.BETA.exe"
     shutil.copy(EXE2, bad)

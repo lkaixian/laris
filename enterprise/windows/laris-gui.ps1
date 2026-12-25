@@ -41,7 +41,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
-            @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
+            @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('site( [a-z]+)*', 'Settings, Your own home page'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
             @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
@@ -428,6 +428,11 @@ function Show-Status($j) {
     $Ui.SetDomain.Text = if (-not $any -and $s.url -like 'https://*') { $s.url.Substring(8) } else { '' }
     $Ui.AnywhereText.Text = if ($any) { "On: people open this server from anywhere at https://$any, while this computer is on and online. Turning it off gives the address back." } else { 'Get an address of ours that leads to this computer. No domain, no router settings. LARIS and its data stay here, and it works while this computer is on.' }
     Show-If $Ui.AnywhereForm (-not $any); Show-If $Ui.BtnAnywhere (-not $any); Show-If $Ui.BtnAnywhereOff ([bool]$any)
+    $site = [bool]$s.site
+    $Ui.SiteText.Text = if ($site) { "On: people who are not signed in see your page first. Its files are in $($s.site)$(if ($s.php) { ', and .php pages run' }). A change shows as soon as you save it." } else { 'Off: people see the sign-in page first. Turn it on to start from a simple page with your name, opening hours and address, and change it as you like.' }
+    foreach ($b in 'BtnSiteSee', 'BtnSiteFolder', 'BtnSitePhp', 'BtnSiteOff') { Show-If $Ui[$b] $site }
+    Show-If $Ui.BtnSiteOn (-not $site); Show-If $Ui.BtnSiteChoose (-not $Docker)
+    $Ui.BtnSitePhp.Content = if ($s.php) { 'Stop using PHP' } else { 'Use PHP' }
     $Ui.CkAuto.IsChecked = [bool]$s.auto; $Ui.CkPathNow.IsChecked = [bool]$s.path
     Show-If $Ui.BtnNetInstall ([bool]$s.newest)
     if ($s.newest) { $Ui.NetText.Text = "Version $($s.newest) is out. You run $($s.version)."; $Ui.BtnNetInstall.Content = "_Download and install $($s.newest)" }
@@ -604,6 +609,20 @@ $Ui.BtnAnywhere.Add_Click({
     if (Ask-YesNo "Let people open this server from anywhere at the address $($n)?`n`nLARIS restarts, and people cannot use it for about a minute.") { Start-Action 'Opening the way in from anywhere' @('anywhere', $n) }
 })
 $Ui.BtnAnywhereOff.Add_Click({ if (Ask-YesNo "Close https://$($Status.anywhere)?`n`nNobody can reach LARIS from outside any more, and links you sent to customers stop working. The address becomes free for others.") { Start-Action 'Closing the way in from anywhere' @('anywhere', 'off') } })
+$Ui.BtnSiteOn.Add_Click({ if (Ask-YesNo 'Open LARIS with a home page of your own?`n`nLARIS restarts, and people cannot use it for about a minute.'.Replace('`n', "`n")) { Start-Action 'Turning on your home page' @('site', 'on') } })
+$Ui.BtnSiteChoose.Add_Click({
+    Add-Type -AssemblyName System.Windows.Forms
+    $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = 'The folder with your index.html or index.php'
+    if ($d.ShowDialog() -eq 'OK') { Start-Action 'Turning on your home page' @('site', 'on', $d.SelectedPath) }
+})
+$Ui.BtnSiteSee.Add_Click({ Start-Process 'http://127.0.0.1:5000/site/' })
+$Ui.BtnSiteFolder.Add_Click({ if (Test-Path -LiteralPath $Status.site -PathType Container) { Start-Process explorer.exe "`"$($Status.site)`"" } else { Say-Wrong 'That folder is gone. Choose another one.' } })
+$Ui.BtnSiteOff.Add_Click({ if (Ask-YesNo 'Show the sign-in page first again? Your files stay where they are.') { Start-Action 'Turning off your home page' @('site', 'off') } })
+$Ui.BtnSitePhp.Add_Click({
+    if ($Status.php) { Start-Action 'Turning off PHP' @('site', 'php', 'off') }
+    elseif ($Docker) { if (Ask-YesNo 'Build LARIS with PHP? This takes a few minutes.') { Start-Action 'Building LARIS with PHP' @('site', 'php', 'on') } }
+    else { $f = Select-File 'PHP|php-cgi.exe' 'Choose php-cgi.exe in the folder of PHP'; if ($f) { Start-Action 'Turning on PHP' @('site', 'php', $f) } }
+})
 $Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through the LARIS cloud' @('ai', 'cloud') })
 $Ui.BtnAiOwn.Add_Click({ $k = $Ui.InAiKey.Password.Trim(); if (-not $k) { Say-Wrong 'Enter your ILMU key first.'; return }; $Ui.InAiKey.Clear(); Start-Action 'Saving your AI key' @('ai', 'own') @{ LARIS_VALUE = $k } })
 $Ui.BtnPeople.Add_Click({ Start-Action 'Names in LARIS' @('reset-owner', '--list') @{} $true })

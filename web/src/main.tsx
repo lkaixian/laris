@@ -8,8 +8,13 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { initSkin } from './skin'
 import { guardFetch, sandboxOn } from './sandbox'
 import { PublicRoot, isPublicPage } from './PublicPages'
+import { HOME } from './own'
+import { getToken } from './api'
 
 const App = lazyNamed(() => import('./App').then(m => ({ App: m.default })), 'App')
+
+const goHome = HOME && !getToken() && ['', '#', '#/', '#/welcome'].includes(location.hash)
+if (goHome) location.replace(HOME)
 
 initSkin()
 if (sandboxOn()) guardFetch(window)
@@ -18,4 +23,4 @@ if (sandboxOn()) guardFetch(window)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(() => undefined)
 
 // onCaughtError: the boundary logs the error itself (once), so React's duplicate log is off.
-createRoot(document.getElementById('root')!, { onCaughtError: () => undefined }).render(<ErrorBoundary level="root">{isPublicPage(location.hash) ? <PublicRoot /> : <Suspense fallback={null}><App /></Suspense>}</ErrorBoundary>)
+if (!goHome) createRoot(document.getElementById('root')!, { onCaughtError: () => undefined }).render(<ErrorBoundary level="root">{isPublicPage(location.hash) ? <PublicRoot /> : <Suspense fallback={null}><App /></Suspense>}</ErrorBoundary>)

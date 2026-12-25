@@ -7,6 +7,9 @@ RUN npm run build
 
 FROM python:3.13-slim
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr && rm -rf /var/lib/apt/lists/*
+# for .php pages of a business's own home page (enterprise/laris.sh site php on)
+ARG SITE_PHP=
+RUN if [ -n "$SITE_PHP" ]; then apt-get update && apt-get install -y --no-install-recommends php-cgi && rm -rf /var/lib/apt/lists/*; fi
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

@@ -590,7 +590,7 @@ def cmd_status(a) -> None:
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
     n = noted()
-    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "anywhere": settings().get("ANYWHERE", "")}
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", "")}
     if a.json:
         say(json.dumps(s))
         return
@@ -849,6 +849,53 @@ def cmd_anywhere(a) -> None:
             return
         time.sleep(3)
     say(f"The address is yours: https://{host}. It does not answer yet; a new address can need a few minutes. If it stays like this: {TOOL} logs anywhere")
+
+
+def cmd_site(a) -> None:
+    """The business's own home page: a folder of files, which LARIS serves at /site/ (src/homepage.py)."""
+    assert_installed()
+    s = settings()
+    if a.how == "on":
+        d = Path(a.what).expanduser().resolve() if a.what else Path(s.get("SITE_DIR") or HOME / "site")
+        if d != HOME / "site" and (d.is_relative_to(HOME) or HOME.is_relative_to(d)):
+            raise Problem("Choose a folder outside LARIS's own folder: everything in it can be opened by anyone.")
+        d.mkdir(parents=True, exist_ok=True)
+        if not any(d.iterdir()):
+            step(f"Putting a page to start from in {d}")
+            shutil.copytree(live() / "enterprise" / "site", d, dirs_exist_ok=True)
+            with database():
+                good, text = script("scripts/site.py", quiet=True)
+            if good:
+                (d / "info.xml").write_text(text + "\n", encoding="utf-8")
+        elif not any((d / f"index.{x}").is_file() for x in ("html", "htm", "php")):
+            raise Problem(f"There is no index.html or index.php in {d}, so there is no page to show.")
+        save({"SITE_DIR": str(d)})
+        cmd_restart()
+        say(f"{public_url()} now opens with your own home page. Its files are in {d}: a change shows as soon as you save it. Everything in that folder can be opened by anyone.")
+    elif a.how == "off":
+        save({"SITE_DIR": None})
+        cmd_restart()
+        say("LARIS opens with its sign-in page again. Your files are still there.")
+    elif a.how == "php" and a.what == "off":
+        save({"SITE_PHP": None})
+        cmd_restart()
+        say("Pages that end in .php are not shown any more.")
+    elif a.how == "php" and a.what:
+        exe = Path(a.what).resolve()
+        exe = exe / "php-cgi.exe" if exe.is_dir() else exe
+        try:
+            text = subprocess.run([str(exe), "-v"], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20, creationflags=HIDE).stdout if exe.name.lower() == "php-cgi.exe" else ""
+        except (OSError, subprocess.TimeoutExpired):
+            text = ""
+        if "cgi" not in text:
+            raise Problem("That is not PHP for websites. Get PHP for Windows from https://windows.php.net/download (any x64 zip), unpack it, and give the php-cgi.exe in it.")
+        save({"SITE_PHP": str(exe)})
+        cmd_restart()
+        say(f"Pages that end in .php now run with {text.split(' (')[0]}. Keep PHP up to date yourself: LARIS does not.")
+    elif not a.how:
+        say(f"On: {s['SITE_DIR']}, at {public_url()}/site/" + (f", with PHP from {s['SITE_PHP']}" if s.get("SITE_PHP") else ", without PHP") if s.get("SITE_DIR") else "Off: LARIS opens with its sign-in page.")
+    else:
+        raise Problem("usage: site on [FOLDER] | site off | site php FOLDER_OF_PHP | site php off")
 
 
 def cmd_ai(a) -> None:
@@ -1395,6 +1442,7 @@ def parser() -> argparse.ArgumentParser:
     add("config", cmd_config, "show or change a setting: list, get NAME, set NAME value, unset NAME; LARIS restarts after a change", ("what", {"nargs": "?", "default": "list"}), ("name", maybe), ("value", maybe))
     add("domain", cmd_domain, "set the web address people use, with HTTPS; none serves this computer only", "name")
     add("anywhere", cmd_anywhere, "let people reach this server from anywhere at an address of ours: anywhere NAME, or anywhere off", "name")
+    add("site", cmd_site, "open LARIS with a home page of your own: on [FOLDER], off, php FOLDER_OF_PHP, php off", ("how", {"nargs": "?", "default": "", "choices": ["", "on", "off", "php"]}), ("what", maybe))
     add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys")
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
@@ -1416,7 +1464,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "config domain anywhere ai reset-owner", "Data": "backup restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "config domain anywhere site ai reset-owner", "Data": "backup restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

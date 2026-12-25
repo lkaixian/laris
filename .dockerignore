@@ -29,3 +29,6 @@ laris-diagnostics-*
 desktop
 mobile
 enterprise/license_public.key
+
+# the home page a business makes for its own server
+site

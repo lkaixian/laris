@@ -284,6 +284,31 @@ cmd_anywhere() {  # an address of ours that leads here through a tunnel this ser
   esac
 }
 
+cmd_site() {  # the business's own home page, served at /site/ (src/homepage.py)
+  need_installed
+  case "${1:-} ${2:-}" in
+    "on ")
+      mkdir -p site
+      if [ -z "$(ls -A site)" ]; then
+        cp enterprise/site/* site/
+        dc exec -T app python scripts/site.py > site/info.xml.new && mv site/info.xml.new site/info.xml || rm -f site/info.xml.new
+      fi
+      [ -f site/index.html ] || [ -f site/index.htm ] || [ -f site/index.php ] || die "There is no index.html or index.php in $ROOT/site, so there is no page to show."
+      chmod -R a+rX site
+      env_set SITE_FOLDER ./site; env_set SITE_DIR /site; apply
+      ok "$(public_url) now opens with your own home page. Its files are in $ROOT/site: a change shows as soon as you save it. Everything in that folder can be opened by anyone." ;;
+    "off ") env_unset SITE_DIR; env_unset SITE_FOLDER; apply; ok "LARIS opens with its sign-in page again. Your files are still in $ROOT/site." ;;
+    "php on")
+      say "Building LARIS with PHP. This takes a few minutes."
+      env_set SITE_PHP php-cgi
+      dc build app 2>&1 | tail -n 3 || { env_unset SITE_PHP; die "LARIS could not be built with PHP, so nothing was changed. Check the internet connection."; }
+      apply; ok "Pages that end in .php now run." ;;
+    "php off") env_unset SITE_PHP; apply; ok "Pages that end in .php are not shown any more." ;;
+    " ") if [ -n "$(env_get SITE_DIR)" ]; then say "On: $ROOT/site, at $(public_url)/site/, $([ -n "$(env_get SITE_PHP)" ] && echo with || echo without) PHP"; else say "Off: LARIS opens with its sign-in page."; fi ;;
+    *) die "usage: site on | site off | site php on | site php off" ;;
+  esac
+}
+
 cmd_ai() {
   need_installed
   case "${1:-}" in
@@ -519,6 +544,7 @@ ${B}LARIS Enterprise $(version)${N}   ./enterprise/laris.sh <command>
    config        show or change a setting: list, get NAME, set NAME value, unset NAME
    domain NAME   set the web address people use, with HTTPS; --none serves this computer only
    anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it
+   site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP
    ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)
    reset-owner   give someone a new password when they cannot sign in
  Data
@@ -541,7 +567,7 @@ main() {
   case "$c" in
     install) cmd_install "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
-    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
+    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

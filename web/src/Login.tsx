@@ -6,7 +6,7 @@ import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
 import { LangSelect } from './SiteChrome'
-import { OWN, STORE, HOUSE } from './own'
+import { HOME, OWN, STORE, HOUSE } from './own'
 import { Icon } from './icons'
 import './auth.css'
 import { useBuddy } from './Buddy'
@@ -83,6 +83,7 @@ function OwnPage({ dark, children }: { dark: boolean; children: ReactNode }) {
         </header>
         <div className="auth-form own-form grid content-center gap-4">{children}</div>
         <nav className="own-links" aria-label={t({ en: 'Other pages', ms: 'Halaman lain', zh: '其他页面', ta: 'பிற பக்கங்கள்' })}>
+          {HOME && <a href={HOME}>{t({ en: 'Home page', ms: 'Laman utama', zh: '主页', ta: 'முகப்புப் பக்கம்' })}</a>}
           {OWN_LINKS.map(([to, l]) => <a key={to} href={to}>{t(l)}</a>)}
           {STORE && door.frontDoor && <a href={door.frontDoor + '/#/open'}>{t({ en: 'Another business', ms: 'Perniagaan lain', zh: '其他商家', ta: 'வேறு வணிகம்' })}</a>}
           <LangSelect />

@@ -93,6 +93,7 @@ Then:
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |
 | Let people reach it from anywhere, without a domain or router settings | `anywhere kedai-ali` (or `anywhere off`) |
+| Open LARIS with a home page of our own | `site on`, `site off`, `site php on` |
 | Forgot the owner's password, or lost the phone and the recovery codes | `reset-owner` (it also switches two-step sign-in off for that person) |
 | Back up now / put a backup back | `backup`, `restore backups/<file>.sql.gz` |
 
@@ -133,6 +134,27 @@ It checks the signature against the key your server already trusts (a damaged, c
 - One licence has one address. A new computer with the same licence takes the same name again: do the same command there, and turn the old one off.
 - `anywhere off` closes the way in and gives the address back. Somebody else can then take it. The address also ends when the licence is withdrawn.
 - Your own domain and an address of ours cannot be used at the same time.
+
+## Your own home page
+
+An own server opens with its sign-in page. `site on` (in the window: Settings, Your own home page) puts a page of your own in front of it, at `/site/`; people who are signed in go straight to LARIS as before. The first time you get a simple page to start from. Change the words in `info.xml` (name, opening hours, address), or replace everything.
+
+| | |
+|---|---|
+| Where the files are | the `site` folder inside LARIS's folder. On Windows also any other folder: `site on D:\my-page` |
+| The first page | `index.html`, `index.htm` or, with PHP on, `index.php` |
+| What it may be made of | HTML, CSS, JavaScript, XML and JSON as data, pictures, fonts, PDF, video (mp4, webm), text and csv, and PHP. Other files are not shown |
+| The way to LARIS | a link to `/#/login` |
+| A change | shows as soon as you save the file |
+
+**PHP** is off until you turn it on. Windows: get PHP from https://windows.php.net/download (any x64 zip), unpack it, and choose its `php-cgi.exe` (`site php C:\php`); keeping that PHP up to date is up to you. Docker and Linux: `site php on` builds it in, and `security` keeps it up to date.
+
+What to know:
+
+- Everything in the folder can be opened by anyone. Keep nothing private in it.
+- The pages are sealed off from LARIS in the browser, because they share its address: their scripts cannot read a LARIS sign-in, its records, or use `localStorage` and cookies.
+- PHP pages reach only the files in this folder, start no other programs, take no uploads, send no mail and stop after 15 seconds. It is a fence, not a wall: use only PHP you trust.
+- The daily backup does not include the folder: keep a copy.
 
 ## The licence and the 14 days
 

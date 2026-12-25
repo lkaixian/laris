@@ -162,3 +162,14 @@ def test_reach_it_from_anywhere(run):
     assert (run.root / ".env").read_text() == "APP_PUBLIC_URL='http://127.0.0.1:5000'\n"
     assert "taken" in run(fake + "function Box { 'ERROR: That address is taken.' }; $A1 = 'taken'; try { Invoke-Anywhere } catch { $_.Exception.Message }").stdout
     assert "ANYWHERE" not in (run.root / ".env").read_text()
+
+
+def test_a_home_page_of_your_own(run):
+    shutil.copytree(ENT / "site", run.root / "enterprise" / "site")
+    run("Set-Setting A 1")
+    fake = "function Invoke-Apply { }; function DcOk { $true }; function Box { '<info><name>Kedai</name>'; '</info>' }; "
+    run(fake + "$A1 = 'on'; $A2 = ''; Invoke-Site")
+    env = (run.root / ".env").read_text()
+    assert "SITE_DIR='/site'" in env and "SITE_FOLDER='./site'" in env and "Kedai" in (run.root / "site" / "info.xml").read_text() and (run.root / "site" / "index.html").exists()
+    run(fake + "$A1 = 'php'; $A2 = 'on'; Invoke-Site; $A1 = 'off'; $A2 = ''; Invoke-Site")
+    assert (run.root / ".env").read_text() == "A='1'\nSITE_PHP='php-cgi'\n"

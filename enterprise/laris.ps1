@@ -271,6 +271,7 @@ function Invoke-Status {
         [pscustomobject]@{
             version = Get-LarisVersion; installed = $in; finished = (Test-Path $DoneFile); docker = $daemon; url = $(if ($in) { Get-PublicUrl } else { '' })
             services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready")); path = (Test-OnPath); anywhere = "$(Get-Setting 'ANYWHERE')"
+            site = $(if (Get-Setting 'SITE_DIR') { "$(Join-Path $Root 'site')" } else { '' }); php = "$(Get-Setting 'SITE_PHP')"
             running = ($in -and $daemon -and @(Get-Running).Count -gt 0); update = ''; previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
         } | ConvertTo-Json -Compress
         return
@@ -398,6 +399,33 @@ function Invoke-Anywhere {  # an address of ours that leads here through a tunne
         Start-Sleep 3
     }
     Warn "The address is yours: https://$($got[-2]). It does not answer yet; a new address can need a few minutes. If it stays like this: $Tool logs anywhere"
+}
+function Invoke-Site {  # the business's own home page, served at /site/ (src/homepage.py)
+    Assert-Installed
+    $dir = Join-Path $Root 'site'
+    switch ("$A1 $A2".Trim()) {
+        'on' {
+            [void](New-Item -ItemType Directory -Force $dir)
+            if (-not (Get-ChildItem $dir -Force)) {
+                Copy-Item (Join-Path $Root 'enterprise/site/*') $dir
+                $info = @(Box app python scripts/site.py) -join "`n"
+                if ($info -like '*</info>*') { [IO.File]::WriteAllText((Join-Path $dir 'info.xml'), "$info`n", $Utf8) }
+            }
+            if (-not (@('index.html', 'index.htm', 'index.php') | Where-Object { Test-Path (Join-Path $dir $_) })) { Die "There is no index.html or index.php in $dir, so there is no page to show." }
+            Set-Setting 'SITE_FOLDER' './site'; Set-Setting 'SITE_DIR' '/site'; Invoke-Apply
+            Ok "$(Get-PublicUrl) now opens with your own home page. Its files are in $($dir): a change shows as soon as you save it. Everything in that folder can be opened by anyone."
+        }
+        'off' { Remove-Setting 'SITE_DIR'; Remove-Setting 'SITE_FOLDER'; Invoke-Apply; Ok "LARIS opens with its sign-in page again. Your files are still in $dir." }
+        'php on' {
+            Step 'Building LARIS with PHP. This takes a few minutes'
+            Set-Setting 'SITE_PHP' 'php-cgi'
+            if (-not (DcOk build app)) { Remove-Setting 'SITE_PHP'; Die 'LARIS could not be built with PHP, so nothing was changed. Check the internet connection.' }
+            Invoke-Apply; Ok 'Pages that end in .php now run.'
+        }
+        'php off' { Remove-Setting 'SITE_PHP'; Invoke-Apply; Ok 'Pages that end in .php are not shown any more.' }
+        '' { if (Get-Setting 'SITE_DIR') { Say "On: $dir, at $(Get-PublicUrl)/site/, $(if (Get-Setting 'SITE_PHP') { 'with' } else { 'without' }) PHP" } else { Say 'Off: LARIS opens with its sign-in page.' } }
+        default { Die 'usage: site on | site off | site php on | site php off' }
+    }
 }
 function Invoke-Ai {
     Assert-Installed
@@ -700,6 +728,7 @@ function Show-Help {
     Say '   config        show or change a setting: list, get NAME, set NAME value, unset NAME'
     Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
     Say '   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it'
+    Say '   site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP'
     Say '   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)'
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
     Say ' Data'
@@ -737,6 +766,7 @@ try {
         'config' { Invoke-Config }
         'domain' { Invoke-Domain }
         'anywhere' { Invoke-Anywhere }
+        'site' { Invoke-Site }
         'ai' { Invoke-Ai }
         'offsite' { Invoke-Offsite }
         'reset-owner' { Reset-Owner }

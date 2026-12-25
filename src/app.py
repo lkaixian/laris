@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, download_notify, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
+from . import auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
 from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
@@ -267,6 +267,8 @@ async def _secure_headers(request, call_next):
     if request.url.path == "/google.html":
         h["Content-Security-Policy"] = google_csp()
         # no Cross-Origin-Opener-Policy here: with one that differs from the app's page the browser cuts window.opener, and the result cannot reach the app
+    if request.url.path.startswith("/site/"):  # a business's own home page on its own server
+        homepage.dress(request.url.path, h)
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]
@@ -495,6 +497,9 @@ def public_data_deletion(lang: str = "en"):
     return HTMLResponse(privacypage.deletion(lang), headers={"Cache-Control": "no-cache"})
 
 
+app.include_router(homepage.r)
+
+
 class SPA(StaticFiles):
     """Built frontend; unknown non-API paths fall back to index.html so client-side routes survive a reload."""
 
@@ -514,7 +519,7 @@ class SPA(StaticFiles):
             if e.status_code != 404 or p.startswith(("api/", "webhooks/", "assets/", "docs", "redoc", "openapi.json")):
                 raise
             p, resp = "index.html", await super().get_response("index.html", scope)
-        mark = "data-own" if own.own() else "data-store" if stores.here() else ""
+        mark = ("data-own data-home" if homepage.folder() else "data-own") if own.own() else "data-store" if stores.here() else ""
         if mark and p in (".", "index.html") and resp.status_code == 200:
             resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1))  # web/src/own.ts
         if p.startswith("assets/"):  # Vite puts a content hash in every name

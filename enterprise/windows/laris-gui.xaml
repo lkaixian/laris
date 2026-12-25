@@ -296,6 +296,10 @@
               <TextBlock Style="{StaticResource Hint}" Text="Activate your licence key in LARIS first. People come in through Cloudflare, not through our servers. Everyone who knows the address sees your sign-in page, so use strong passwords."/>
             </StackPanel>
             <WrapPanel><Button x:Name="BtnAnywhere" Content="_Turn on"/><Button x:Name="BtnAnywhereOff" Content="Turn o_ff" Visibility="Collapsed"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Your own home page"/>
+            <TextBlock Style="{StaticResource P}" x:Name="SiteText"/>
+            <TextBlock Style="{StaticResource Hint}" Text="HTML, CSS, JavaScript, XML, pictures and, when you turn it on, PHP. Everything in the folder can be opened by anyone, so keep nothing private in it."/>
+            <WrapPanel><Button x:Name="BtnSiteOn" Content="Turn on a _home page"/><Button x:Name="BtnSiteChoose" Content="Choose _its folder"/><Button x:Name="BtnSiteSee" Content="See the page"/><Button x:Name="BtnSiteFolder" Content="Open its folder"/><Button x:Name="BtnSitePhp" Content="Use PHP"/><Button x:Name="BtnSiteOff" Content="Turn it off"/></WrapPanel>
             <TextBlock Style="{StaticResource H2}" Text="AI features"/>
             <TextBlock Style="{StaticResource P}" Text="Through the LARIS cloud, AI counts against your plan's monthly numbers. Activate your licence key in LARIS first."/>
             <Button x:Name="BtnAiCloud" Content="Use the _LARIS cloud"/>

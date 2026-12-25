@@ -100,3 +100,15 @@ dc() { echo "dc $*" >> calls; case "$*" in *" take "*) printf 'kedai-ali.laris.t
     assert (box / ".env").read_text() == "APP_PUBLIC_URL='http://127.0.0.1:5000'\n"
     p = sh(box, fake + "dc() { echo 'ERROR: That address is taken.'; return 1; }; cmd_anywhere taken", check=False)
     assert p.returncode != 0 and "That address is taken." in p.stdout + p.stderr and "ANYWHERE" not in (box / ".env").read_text()
+
+
+def test_a_home_page_of_your_own(box):
+    shutil.copytree(SRC.parent / "site", box / "enterprise" / "site")
+    sh(box, "env_set A 1")
+    fake = "apply() { :; }; dc() { echo '<info><name>Kedai</name></info>'; }; "
+    sh(box, fake + "cd " + f"'{box.as_posix()}'; cmd_site on")
+    env = (box / ".env").read_text()
+    assert "SITE_DIR='/site'" in env and "SITE_FOLDER='./site'" in env and "Kedai" in (box / "site" / "info.xml").read_text() and (box / "site" / "index.html").exists()
+    sh(box, fake + f"cd '{box.as_posix()}'; cmd_site php on; cmd_site off")
+    assert (box / ".env").read_text() == "A='1'\nSITE_PHP='php-cgi'\n"
+    assert sh(box, fake + "cmd_site nonsense", check=False).returncode != 0

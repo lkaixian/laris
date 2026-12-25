@@ -45,6 +45,7 @@ from .api import tickets as ticket_routes
 from .api import store_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
+from .api import bills as bills_routes
 from .api import bukku as bukku_routes
 from .api import insights as insights_routes
 from .api import ops as ops_routes
@@ -125,6 +126,7 @@ app.include_router(ticket_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
 app.include_router(bukku_routes.r)
+app.include_router(bills_routes.r)
 app.include_router(insights_routes.r)
 app.include_router(ops_routes.r)
 app.include_router(finance_routes.r)

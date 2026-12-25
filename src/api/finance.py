@@ -12,6 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, File, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from . import bills
 from .. import ai_log, ilmu, perms, pipeline
 from ..errors import ApiError
 from ..parse_util import _dec, contact_names
@@ -292,11 +293,10 @@ def cashflow(ctx: Ctx = Depends(read_ctx)):
         while d < today + timedelta(weeks=WEEKS):
             money_in.append((d, x["amount"]))
             d = add_months(d, x["every_months"], x["day"])
-    # supplier orders not yet received
-    money_out = [(x["expected_on"], x["total"]) for x in c.execute("""
-        select expected_on, total from chain_docs s where tenant_id=%s and kind='spo' and status not in ('draft', 'cancelled')
-        and (s.currency is null or s.currency = (select currency from tenants where id = s.tenant_id))  -- an order in another currency is not business-currency cash
-        and not exists (select 1 from chain_docs g where g.parent_id = s.id and g.kind='grn' and g.status <> 'cancelled')""", (t,)).fetchall()]
+    # what suppliers are owed: open bills by their due date, and orders whose bill has not come yet by the day the goods are expected
+    a = {"t": t, "today": today}
+    money_out = [(x["due_on"], x["balance"]) for x in c.execute(bills.BILLS, a).fetchall() if x["balance"] > 0]
+    money_out += [(x["expected_on"], x["total"]) for x in c.execute(bills.UNBILLED, a).fetchall()]
     spent = c.execute("select coalesce(sum(amount), 0) as a from expenses where tenant_id=%s and voided_at is null and spent_on > %s", (t, today - timedelta(days=91))).fetchone()["a"]
     weekly = (spent / 13).quantize(Decimal("0.01"))  # ponytail: the last 13 weeks' average, no seasonality
     cash = c.execute("select cash_on_hand, cash_as_of from report_targets where tenant_id=%s", (t,)).fetchone() or {}

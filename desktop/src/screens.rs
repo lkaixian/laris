@@ -737,6 +737,24 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "payables",
+        group: 1,
+        title: ("Bills to pay", "Bil perlu dibayar"),
+        perm: "view_costs",
+        get: "/api/bills",
+        rows: "bills",
+        cols: "supplier bill_no po_no due_on days_late amount balance",
+        row: &[
+            post(("I have paid", "Saya sudah bayar"), "/api/bills/{id}/payments", "amount*~{balance} method*=transfer|duitnow|cash|cheque|card|other paid_on*:date~today reference idempotency_key:key").perm("record_expenses"),
+            post(("Take back this bill", "Tarik balik bil ini"), "/api/bills/{id}/void", "reason*").perm("owner").confirm(),
+        ],
+        top: &[
+            post(("Add a bill for an order", "Tambah bil untuk pesanan"), "/api/bills", "po_id*>/api/chain?kind=spo bill_no* amount* billed_on*:date~today due_on:date note").perm("record_expenses"),
+            post(("Add another bill", "Tambah bil lain"), "/api/bills", "supplier_id*>/api/contacts?role=supplier bill_no* amount* billed_on*:date~today due_on:date note").perm("record_expenses"),
+        ],
+        ..SCREEN
+    },
+    Screen {
         id: "contracts",
         group: 1,
         title: ("Contracts", "Kontrak"),

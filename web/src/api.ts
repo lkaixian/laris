@@ -173,7 +173,7 @@ const isDenied = (e: unknown) => e instanceof ApiError && e.status === 403 && (e
 let lastPerms = 0
 const denied403 = (e: unknown) => { if (isDenied(e) && Date.now() - lastPerms > 10_000) { lastPerms = Date.now(); window.dispatchEvent(new Event('laris:perms')) } }
 // Pages that need a permission. Team, Roles, Settings, Privacy and API access are owner-class only (docs/roles.md, "Owner only, not assignable").
-const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts', stock: 'manage_contacts', capacity: 'manage_contacts' }
+const NEED: Record<string, string> = { bills: 'view_costs', reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts', stock: 'manage_contacts', capacity: 'manage_contacts' }
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)

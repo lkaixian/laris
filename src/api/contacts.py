@@ -1,4 +1,5 @@
 """Contact book: customers, suppliers and contractors with their details and document history."""
+from datetime import timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -176,6 +177,8 @@ def dashboard(ctx: Ctx = Depends(read_ctx)):
     if ctx.costs:
         st = c.execute("select count(distinct quote_id) n, coalesce(sum(margin_delta), 0) lost from v_stale_alerts where tenant_id=%s", (t,)).fetchone()
         out["stale_quotes"], out["stale_margin_lost"] = st["n"], st["lost"]
+        out["bills_due"] = c.execute("""select count(*) n from supplier_bills b where tenant_id=%s and voided_at is null and due_on <= %s and amount >
+                                        (select coalesce(sum(amount), 0) from supplier_payments where bill_id = b.id and voided_at is null)""", (t, pipeline.today_my() + timedelta(days=7))).fetchone()["n"]
         qs = c.execute("""select count(*) n, round((percentile_cont(0.5) within group (order by extract(epoch from sent_at - created_at) / 60))::numeric, 1)::float8 m
                           from documents where tenant_id=%s and direction='out' and sent_at >= now() - interval '30 days'""", (t,)).fetchone()
         out["quote_speed"] = {"median_minutes": qs["m"], "quotes": qs["n"], "days": 30}

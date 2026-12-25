@@ -27,6 +27,7 @@ const D = {
   'nav.performance': { en: 'Performance', ms: 'Prestasi', zh: '经营表现', ta: 'செயல்திறன்' },
   'nav.receivables': { en: 'Money owed', ms: 'Wang tertunggak', zh: '应收账款', ta: 'வரவேண்டிய பணம்' },
   'nav.customers': { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
+  'nav.bills': { en: 'Bills to pay', ms: 'Bil perlu dibayar', zh: '应付账单', ta: 'செலுத்த வேண்டிய பில்கள்' },
   'nav.buying': { en: 'Supplier orders', ms: 'Pesanan pembekal', zh: '供应商订单', ta: 'சப்ளையர் ஆர்டர்கள்' },
   'nav.templates': { en: 'Document templates', ms: 'Templat dokumen', zh: '文件模板', ta: 'ஆவண வார்ப்புருக்கள்' },
   'nav.inbox': { en: 'Enquiries', ms: 'Pertanyaan', zh: '询价', ta: 'விசாரணைகள்' },

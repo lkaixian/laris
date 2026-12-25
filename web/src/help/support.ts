@@ -150,6 +150,15 @@ export const SUPPORT: Article[] = [
       note('They see only your delivery date and note. You see only the orders they sent you. A link ends after 90 days; ask them for a new one and paste it the same way.', 'Mereka hanya nampak tarikh hantar dan nota anda. Anda hanya nampak pesanan yang mereka hantar kepada anda. Pautan tamat selepas 90 hari; minta yang baharu dan tampal dengan cara yang sama.', '对方只看到您的交货日期和备注，您只看到对方发给您的订单。链接 90 天后失效；请索取新链接并以同样方式粘贴。'),
     ], ['ask-suppliers-and-catalog', 'jobs-board'], 'connect|purchase order|po|supplier link|another shop|b2b|order from laris', 'sambung|pesanan belian|pautan pembekal|kedai lain|po', '连接|采购订单|供应商链接|其他商店|po'),
 
+  art('bills-to-pay', ['Keep track of what you owe suppliers', 'Jejak hutang anda kepada pembekal', '掌握应付供应商的款项'],
+    ['Enter a supplier’s bill once, and LARIS tells you when to pay it.', 'Masukkan bil pembekal sekali, dan LARIS memberitahu bila perlu dibayar.', '供应商账单只需录入一次，LARIS 会提醒您何时付款。'], [
+      steps(
+        ['Open Money, then Bills to pay. Orders you have sent wait at the bottom until their bill comes.', 'Buka Wang, kemudian Bil perlu dibayar. Pesanan yang telah dihantar menunggu di bawah sehingga bilnya tiba.', '打开"资金"，再打开"应付账单"。已发出的订单会列在下方，等待账单。'],
+        ['Press Enter the bill, or Add a bill when there was no order. Type the number and the amount on the paper.', 'Tekan Masukkan bil, atau Tambah bil jika tiada pesanan. Taip nombor dan jumlah pada kertas bil.', '点击"录入账单"；没有订单时点击"添加账单"。填写账单上的编号和金额。'],
+        ['Pay from your own bank, then press I have paid. Paying part of it is fine: the rest stays on the list.', 'Bayar melalui bank anda sendiri, kemudian tekan Saya sudah bayar. Bayaran separa boleh: bakinya kekal dalam senarai.', '通过您自己的银行付款，然后点击"我已付款"。可以部分付款，余额会留在列表中。']),
+      p('Home reminds you seven days before a bill is due, and the cash forecast counts it until it is paid.', 'Laman Utama mengingatkan anda tujuh hari sebelum bil perlu dibayar, dan ramalan tunai mengiranya sehingga dibayar.', '账单到期前七天首页会提醒您，付清前现金流预测会一直计入。'),
+      note('If a bill is more than you ordered, LARIS says so when you save it. Check it with the supplier before you pay.', 'Jika bil melebihi pesanan anda, LARIS memberitahu semasa anda menyimpannya. Semak dengan pembekal sebelum membayar.', '如果账单金额高于订单，保存时 LARIS 会提示。付款前请先与供应商核对。'),
+    ], ['ask-suppliers-and-catalog', 'stale-costs'], 'bill|supplier|owe|payable|due|pay supplier|creditor', 'bil|pembekal|hutang|bayar pembekal|pemiutang', '账单|供应商|应付|欠款|付款'),
   art('send-to-bukku', ['Send your invoices and payments to Bukku', 'Hantar invois dan bayaran ke Bukku', '把发票和付款发送到 Bukku'],
     ['Your sales go into your own Bukku account, so nobody types them again.', 'Jualan anda masuk ke akaun Bukku anda sendiri, jadi tiada siapa menaipnya semula.', '您的销售直接进入自己的 Bukku 账户，无需重复录入。'], [
       p('You need a paid Bukku plan. LARIS is not part of Bukku; it uses the connection Bukku offers to its customers.', 'Anda memerlukan pelan Bukku berbayar. LARIS bukan sebahagian daripada Bukku; ia menggunakan sambungan yang Bukku tawarkan kepada pelanggannya.', '您需要付费的 Bukku 套餐。LARIS 不隶属于 Bukku，只是使用 Bukku 提供给客户的连接方式。'),
@@ -511,7 +520,7 @@ export const TOPICS: Topic[] = [
     'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois send-to-bukku online-shop'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
-    'ask-suppliers-and-catalog stale-costs orders-from-another-shop buy-overseas'),
+    'ask-suppliers-and-catalog stale-costs bills-to-pay orders-from-another-shop buy-overseas'),
   topic('manage', 'settings', { en: 'Plan, roles, privacy and connections', ms: 'Pelan, peranan, privasi dan sambungan', zh: '套餐、角色、隐私与连接', ta: 'திட்டம், பங்குகள், தனியுரிமை, இணைப்புகள்' },
     { en: 'For the owner of the business.', ms: 'Untuk pemilik perniagaan.', zh: '适用于企业负责人。', ta: 'வணிக உரிமையாளருக்கு.' },
     'plans-and-limits pay-your-plan licence roles-and-hidden-costs privacy-basics ai-guide api-access'),

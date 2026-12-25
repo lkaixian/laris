@@ -817,3 +817,13 @@ Bukku already has another document with the number {}.	Bukku sudah ada dokumen l
 Bukku's total is {}, ours is {}. It is a draft there: check it and open it by hand.	Jumlah di Bukku ialah {}, di sini {}. Ia masih draf di sana: semak dan buka secara manual.	Bukku 的总额是 {}，这里是 {}。它在那边仍是草稿：请核对后手动开启。
 Bukku gave an answer LARIS does not know.	Bukku memberi jawapan yang LARIS tidak kenal.	Bukku 返回了 LARIS 无法识别的内容。
 Invoice {} is older than your start date and is not in Bukku with this number. Choose an earlier start date, or enter this one by hand.	Invois {} lebih lama daripada tarikh mula anda dan tiada dalam Bukku dengan nombor ini. Pilih tarikh mula yang lebih awal, atau masukkan secara manual.	发票 {} 早于您的开始日期，且 Bukku 中没有这个编号。请选择更早的开始日期，或手动录入。
+Type the number on the supplier's bill.	Taip nombor pada bil pembekal.	请输入供应商账单上的编号。
+This supplier order was not sent, so it has no bill.	Pesanan pembekal ini belum dihantar, jadi ia tiada bil.	此供应商订单尚未发出，因此没有账单。
+Choose a supplier from the address book.	Pilih pembekal daripada buku alamat.	请从通讯录选择供应商。
+The bill's date cannot be in the future.	Tarikh bil tidak boleh pada masa hadapan.	账单日期不能是将来的日期。
+The due date is before the bill's date.	Tarikh akhir bayaran lebih awal daripada tarikh bil.	到期日早于账单日期。
+You already have this bill from this supplier.	Anda sudah ada bil ini daripada pembekal ini.	您已录入此供应商的这张账单。
+Only RM{} is still owed on this bill.	Hanya RM{} masih terhutang untuk bil ini.	此账单仅剩 RM{} 未付。
+This bill has payments. Take those back first.	Bil ini ada bayaran. Tarik balik bayaran itu dahulu.	此账单已有付款记录，请先撤回付款。
+supplier order not found	pesanan pembekal tidak dijumpai	找不到供应商订单
+bill not found	bil tidak dijumpai	找不到账单

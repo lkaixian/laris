@@ -1747,3 +1747,14 @@ Date promised	承诺日期
 Send to Bukku	发送到 Bukku
 Send to Bukku now	立即发送到 Bukku
 Your invoices, payments and credit notes go into your own Bukku account. Connect it once in the browser, under Money owed. The list shows what Bukku did not take.	您的发票、付款和贷项通知单会进入您自己的 Bukku 账户。请先在浏览器的“应收账款”中连接一次。列表显示 Bukku 未接收的单据。
+Bills to pay	应付账单
+Bills to pay in 7 days	7 天内应付账单
+I have paid	我已付款
+Take back this bill	撤回这张账单
+Add a bill for an order	为订单添加账单
+Add another bill	添加其他账单
+What you owe your suppliers, the earliest due first. LARIS only writes it down: pay from your own bank.	您欠供应商的款项，最早到期的排在最前。LARIS 只做记录：请通过您自己的银行付款。
+Bill number	账单编号
+Date on the bill	账单日期
+Supplier order	供应商订单
+Days late	逾期天数

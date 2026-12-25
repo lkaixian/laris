@@ -254,6 +254,15 @@ def test_a_custom_part_out_of_shape_is_refused(on, bad):
     assert lic.inspect(lic.sign(KEY, MAIL, "custom", 1, 9))[1] == "fields" and lic.inspect(lic.sign(KEY, MAIL, "pro", 1, 9, custom=CUSTOM))[1] == "fields"
 
 
+def test_a_refused_key_says_what_to_do(env, on):
+    e = env
+    verified_owner(e)
+    r = activate(e, lic.sign(KEY, MAIL, "custom", 40, 30, "Shop", custom={**CUSTOM, "made_later": 1}))  # what a custom licence was to a version before 2026.0.3
+    assert r.json()["error"]["code"] == "update_needed" and "Update LARIS" in r.json()["error"]["message"]
+    r = activate(e, lic.sign(OTHER, MAIL, "custom", 40, 30, "Shop", custom={**CUSTOM, "made_later": 1}))
+    assert r.json()["error"]["code"] == "invalid_license"  # not signed by us: no hint
+
+
 def test_the_plan_badge_and_its_look(env, on, admin):
     e = env
     badge = lambda: e.c.get("/api/me", headers=e.O).json().get("plan_badge")  # noqa: E731

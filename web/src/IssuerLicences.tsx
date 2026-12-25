@@ -22,14 +22,14 @@ const STATUS: Record<Row['status'], Text> = {
   invalid: { en: 'Not valid', ms: 'Tidak sah', zh: '无效' }, revoked: { en: 'Revoked', ms: 'Ditarik balik', zh: '已撤销' },
 }
 // Enterprise is entered on the customer's own server: both keys, in case the email does not arrive.
-function Keys({ pub, token }: { pub: string; token: string }) {
+function Keys({ pub, token, custom }: { pub: string; token: string; custom: boolean }) {
   const toast = useToast()
   const copy = (s: string) => void navigator.clipboard.writeText(s).then(() => toast(t({ en: 'Copied.', ms: 'Disalin.', zh: '已复制。' })), () => toast.error(t({ en: 'Could not copy. Select the text instead.', ms: 'Tidak dapat menyalin. Pilih teksnya.', zh: '无法复制，请手动选择文本。' })))
   const rows: [Text, string][] = [[{ en: 'Licence public key, for the setup window', ms: 'Kunci awam lesen, untuk tetingkap pemasangan', zh: '许可证公钥（用于安装窗口）' }, pub],
     [{ en: 'Licence key, for the Licence page on their server', ms: 'Kunci lesen, untuk halaman Lesen di pelayan mereka', zh: '许可证密钥（用于其服务器的许可证页面）' }, token]]
   return (
     <div className="mt-3 grid gap-3 rounded-ui border border-line p-3 text-sm">
-      <p>{t({ en: 'These two go into LARIS Enterprise, not into this website. The licence key is shown only now.', ms: 'Kedua-duanya dimasukkan ke LARIS Enterprise, bukan laman web ini. Kunci lesen hanya ditunjukkan sekarang.', zh: '这两项需填入 LARIS Enterprise，而不是本网站。许可证密钥仅在此时显示。' })}</p>
+      <p>{t({ en: 'These two go into LARIS Enterprise, not into this website. The licence key is shown only now.', ms: 'Kedua-duanya dimasukkan ke LARIS Enterprise, bukan laman web ini. Kunci lesen hanya ditunjukkan sekarang.', zh: '这两项需填入 LARIS Enterprise，而不是本网站。许可证密钥仅在此时显示。' })}{custom && <> <b>{t({ en: 'Their server must run LARIS Enterprise 2026.0.3 or newer: older versions refuse a custom licence.', ms: 'Pelayan mereka mesti menggunakan LARIS Enterprise 2026.0.3 atau lebih baharu: versi lama menolak lesen khas.', zh: '其服务器须运行 LARIS Enterprise 2026.0.3 或更新版本：旧版本会拒绝定制许可证。' })}</b></>}</p>
       {rows.map(([name, value]) => <div key={value}>
         <p className="font-semibold">{t(name)}</p>
         <code className="mt-1 block max-h-32 overflow-y-auto break-all rounded-ui bg-tint p-2">{value}</code>
@@ -50,7 +50,7 @@ function LicenceRow({ r, features, key_, ready, reload }: { r: Row; features: st
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [keys, setKeys] = useState<{ pub: string; token: string }>()
+  const [keys, setKeys] = useState<{ pub: string; token: string; custom: boolean }>()
   const toast = useToast()
   const url = `/license/admin/licences/${r.id}`
 
@@ -71,7 +71,7 @@ function LicenceRow({ r, features, key_, ready, reload }: { r: Row; features: st
       const token = await signToken(key_.pkcs8, buildPayload({ email: q.email, org: q.org.slice(0, 200), plan, seats: n, days: forever ? null : d, custom }))
       const out = await api<{ emailed: boolean }>('POST', '/license/admin/issue', { request_id: q.id, token })
       dispatchEvent(new Event('laris:perms'))  // it may be for the operator's own business: read the licence again
-      setKeys(own ? { pub: key_.pub, token } : undefined)
+      setKeys(own ? { pub: key_.pub, token, custom: !!custom } : undefined)
       if (!out.emailed && own) return toast.warn(t({ en: 'Licence ready. The email did not go out: send them both keys below.', ms: 'Lesen sedia. E-mel tidak dihantar: hantar kedua-dua kunci di bawah.', zh: '许可证已生成。邮件未发出：请将下方两个密钥发给对方。' }))
       if (!out.emailed) return toast.warn(t({ en: 'Licence ready. The email did not go out; they can accept it on their Licence page.', ms: 'Lesen sedia. E-mel tidak dihantar; mereka boleh menerimanya di halaman Lesen.', zh: '许可证已生成。邮件未发出；对方可在许可证页面接受。' }))
       return t({ en: `Licence emailed to ${q.email}.`, ms: `Lesen dihantar ke ${q.email}.`, zh: `许可证已发送至 ${q.email}。` })

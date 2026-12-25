@@ -67,7 +67,9 @@ def _activate(ctx: Ctx, key: str):
     lic.refresh(ctx.conn)
     if not lic.configured():
         raise ApiError(409, "licensing_off", "This installation does not enforce licences.")
-    p, _ = lic.inspect(key)
+    p, why = lic.inspect(key)
+    if why == "fields":  # signed by us, with something this version has never heard of (a custom licence on an older Enterprise copy)
+        raise ApiError(422, "update_needed", "This licence key is genuine, but it was made for a newer version of LARIS than this server runs. Update LARIS on this server, then enter the key again.")
     if not p:
         _bad()  # signature / format: nothing about which check failed
     mine = _owner_email(ctx)
@@ -281,7 +283,7 @@ def admin_issue(body: Issue, request: Request, ctx: Ctx = Depends(write_ctx)):
     if (c := p.get("custom")) and (k := lic.look_key("custom", c)) in lic.badges():
         lic.set_badges(ctx.conn, {**lic.badges(), k: {**lic.badges()[k], "color": c["color"]}}, ctx.user_id)  # the colour just chosen wins over the saved one
     audit(ctx, "license_requests", rid, f"license issued: {p['plan']} x{p['seats']}", None, {"license_id": p["lid"], "email": p["email"]})  # never the token
-    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), p["seats"], token, lic.own_server(p)), category="license"))  # best effort: mail() never raises
+    emailed = bool(svc(request).mail(p["email"], *mailer.license_mail(lic.plan_name(p["plan"], p.get("custom")), p["seats"], token, lic.own_server(p), "custom" in p), category="license"))  # best effort: mail() never raises
     return reply(ctx, {"ok": True, "emailed": emailed})
 
 

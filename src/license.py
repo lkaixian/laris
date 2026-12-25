@@ -42,6 +42,7 @@ PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5
          "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None, "storage_mb": None}}
 # A licence outside the catalogue: plan "custom" with its own name, badge colour, limits (None = no limit) and the parts of LARIS it leaves out
 # (src/features.py). All of it is in the signed key, so nobody but the issuer can change it.
+CUSTOM_SINCE = "2026.0.3"  # the first LARIS Enterprise that reads them (repeated in web/src/IssuerLicences.tsx)
 CUSTOM = {"name", "color", "ai_month", "photos_month", "quotes_month", "storage_mb", "off", "own_server"}
 # The badge beside the account name. The operator can change these on the Issue licences page (license_config.badges); a custom licence brings its own to start with.
 COLORS = ("none", "gray", "yellow", "red", "purple", "blue", "green", "orange", "pink", "teal")

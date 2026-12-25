@@ -127,11 +127,11 @@ export function ShippingQuotePage({ token }: { token: string }) {
   useEffect(() => { publicApi<NonNullable<typeof v>>('GET', `/public/shipping/quote/${token}`).then(x => { setV(x); setState(x.answered ? 'sent' : x.closed ? 'closed' : 'idle') }, () => setState('invalid')) }, [token])
   const send = async () => { try { await publicApi('POST', `/public/shipping/quote/${token}`, { ...f, transit_days: f.transit_days ? Number(f.transit_days) : null, inclusions: f.inclusions || null, notes: f.notes || null }); setState('sent') } catch (e) { setState(msg(e)) } }
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }))
-  if (state === 'invalid') return <main id="main" className="mx-auto max-w-xl p-4"><p role="alert">This link is not valid or has expired.</p></main>
-  if (state === 'sent') return <main id="main" className="mx-auto max-w-xl p-4"><p role="status">Your quote was sent. If the business chooses you it will contact you directly.</p></main>
-  if (state === 'closed') return <main id="main" className="mx-auto max-w-xl p-4"><p>This request is closed.</p></main>
+  if (state === 'invalid') return <main data-plain id="main" className="mx-auto max-w-xl p-4"><p role="alert">This link is not valid or has expired.</p></main>
+  if (state === 'sent') return <main data-plain id="main" className="mx-auto max-w-xl p-4"><p role="status">Your quote was sent. If the business chooses you it will contact you directly.</p></main>
+  if (state === 'closed') return <main data-plain id="main" className="mx-auto max-w-xl p-4"><p>This request is closed.</p></main>
   return (
-    <main id="main" className="mx-auto grid max-w-xl gap-3 p-4">
+    <main data-plain id="main" className="mx-auto grid max-w-xl gap-3 p-4">
       <h1 className="text-xl font-semibold">Quote request{v ? ` · ${v.company}` : ''}</h1>
       {v && <dl className="grid grid-cols-2 gap-1 text-sm">{Object.entries(v.request).filter(([k, x]) => x != null && k !== 'chosen_at').map(([k, x]) => <Fragment key={k}><dt className="text-muted">{k}</dt><dd>{String(x)}</dd></Fragment>)}</dl>}
       <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void send() }}>
@@ -152,10 +152,10 @@ export function ShippingReplyPage({ token }: { token: string }) {
   const [state, setState] = useState('loading')
   useEffect(() => { publicApi<NonNullable<typeof v>>('GET', `/public/shipping/reply/${token}`).then(x => { setV(x); setState(x.answered ? 'sent' : 'idle') }, () => setState('invalid')) }, [token])
   const send = async () => { try { await publicApi('POST', `/public/shipping/reply/${token}`, { text }); setState('sent') } catch (e) { setState(msg(e)) } }
-  if (state === 'invalid') return <main id="main" className="mx-auto max-w-xl p-4"><p role="alert">This link is not valid or has expired.</p></main>
-  if (state === 'sent') return <main id="main" className="mx-auto max-w-xl p-4"><p role="status">Thank you. The reply is public and cannot be changed.</p></main>
+  if (state === 'invalid') return <main data-plain id="main" className="mx-auto max-w-xl p-4"><p role="alert">This link is not valid or has expired.</p></main>
+  if (state === 'sent') return <main data-plain id="main" className="mx-auto max-w-xl p-4"><p role="status">Thank you. The reply is public and cannot be changed.</p></main>
   return (
-    <main id="main" className="mx-auto grid max-w-xl gap-3 p-4">
+    <main data-plain id="main" className="mx-auto grid max-w-xl gap-3 p-4">
       <h1 className="text-xl font-semibold">Feedback{v ? ` · ${v.company}` : ''}</h1>
       {v && <p>{v.rating ? `${v.rating}/5 · ` : ''}{v.text}</p>}
       <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void send() }}>

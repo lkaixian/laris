@@ -39,7 +39,7 @@ export default function SupplierPortal({ token }: { token: string }) {
   useEffect(() => { publicApi<View>('GET', base).then(setV, e => setError(msg(e))) }, [base, n])
   const send = (path: string, body: object) => publicApi('POST', base + path, body).then(() => { setError(''); setN(x => x + 1) }, e => setError(msg(e)))
   return (
-    <main className="mx-auto grid max-w-2xl gap-4 p-4">
+    <main data-plain className="mx-auto grid max-w-2xl gap-4 p-4">
       <nav className="flex justify-end gap-1">{LANGS.map(([code, name]) => <button key={code} type="button" className="btn" aria-pressed={lang === code} onClick={() => setLang(code)}>{name}</button>)}</nav>
       <h1 className="text-2xl font-semibold">{t(S.title)}</h1>
       {error && <p role="alert" className="border-l-4 border-amber pl-3">{error}</p>}

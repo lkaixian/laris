@@ -73,7 +73,7 @@ function ManagePost({ token }: { token: string }) {
 export function OpportunityPublic({ hash }: { hash: string }) {
   useLang()
   const [, kind = 'new', token = ''] = hash.split('?')[0].split('/').slice(1)
-  return <main id="main" className="mx-auto grid max-w-xl gap-4 p-4"><h1 className="text-xl font-semibold">{tt(S.post)}</h1>
+  return <main data-plain id="main" className="mx-auto grid max-w-xl gap-4 p-4"><h1 className="text-xl font-semibold">{tt(S.post)}</h1>
     {kind === 'verify' ? <Verify token={token} /> : kind === 'manage' ? <ManagePost token={token} /> : <NewPost />}</main>
 }
 

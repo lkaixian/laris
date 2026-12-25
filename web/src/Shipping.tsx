@@ -104,10 +104,10 @@ export function ShippingApply() {
     try { await publicApi('POST', '/public/shipping/apply', { ...f, legal_entity: f.legal_entity || null, reg_no: f.reg_no || null, website: f.website || null, contact_name: f.contact_name || null, handles: f.handles || null, min_shipment: f.min_shipment || null,
       services, lanes: list(f.lanes, ';'), licences: list(f.licences, ';'), languages: list(f.languages) }); setState('sent') } catch (e) { setState(msg(e)) }
   }
-  if (state === 'sent') return <main id="main" className="mx-auto max-w-xl p-4"><p role="status">{t(S.sent)}</p></main>
+  if (state === 'sent') return <main data-plain id="main" className="mx-auto max-w-xl p-4"><p role="status">{t(S.sent)}</p></main>
   const field = (k: keyof typeof f, label: string, p: object = {}) => <label className="grid gap-1 text-sm"><span>{label}</span><input className="input" value={f[k]} onChange={set(k)} {...p} /></label>
   return (
-    <main id="main" className="mx-auto grid max-w-xl gap-3 p-4">
+    <main data-plain id="main" className="mx-auto grid max-w-xl gap-3 p-4">
       <h1 className="text-xl font-semibold">{t(S.apply)}</h1>
       <p className="text-sm text-muted">{t(S.lead)}</p>
       <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void submit() }}>

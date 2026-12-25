@@ -590,6 +590,8 @@ pub fn table(
         crate::style::empty(ui, crate::style::Icon::Search, t(("Nothing matches", "Tiada yang sepadan")), t(("Try fewer letters in the filter.", "Cuba kurangkan huruf dalam tapisan.")));
         return None;
     }
+    // a screen's own list: it can be sorted, and a right click on a row offers what can be done with it
+    let own = crate::screens::SCREENS.iter().find(|s| s.id == id);
     let mut picked = None;
     let person = |c: &str| ["name", "party", "customer", "supplier"].contains(&c);
     crate::style::card(ui, |ui| {
@@ -620,8 +622,8 @@ pub fn table(
             let (head, _) = ui.allocate_exact_size(egui::vec2(total, tallest + 8.0), egui::Sense::hover());
             let mut x = head.left() + 8.0;
             // only a screen's own list can be put in another order
-            let sortable = crate::screens::SCREENS.iter().any(|s| s.id == id);
-            let now = ui.data(|d| d.get_temp::<(String, bool)>(sort_key(id)));
+            let sortable = own.is_some();
+            let now = crate::pins::sort(id);
             for (n, (g, w)) in titles.into_iter().zip(&widths).enumerate() {
                 let at = egui::pos2(if right[n] { x + w - 24.0 - g.size().x } else { x }, head.top() + 4.0);
                 let area = egui::Rect::from_min_size(at, g.size());
@@ -642,12 +644,7 @@ pub fn table(
                     }
                     // up, down, then back to the order it came in
                     if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        ui.data_mut(|d| match down {
-                            Some(true) => d.remove::<(String, bool)>(sort_key(id)),
-                            other => {
-                                d.insert_temp(sort_key(id), (cols[n].clone(), other.is_some()));
-                            }
-                        });
+                        crate::pins::set_sort(id, (down != Some(true)).then(|| (cols[n].clone(), down.is_some())));
                     }
                 }
                 ui.painter().galley_with_override_text_color(at, g, color);
@@ -700,6 +697,30 @@ pub fn table(
                     ui.painter().galley(egui::pos2(at, top), g, color);
                     x += w;
                 }
+                if own.is_some() || !actions.is_empty() {
+                    r.context_menu(|ui| {
+                        for a in own.map_or(actions, |s| s.row).iter().filter(|a| offered(a, me, row, parent)) {
+                            let text = egui::RichText::new(t(a.label));
+                            if ui.button(if takes_away(a) { text.color(crate::style::shade(crate::style::RED)) } else { text }).clicked() {
+                                // an edit needs the whole record, which the list may not have: open it first
+                                if a.edit && own.is_some_and(|s| !s.detail.is_empty()) {
+                                    picked = Some(i);
+                                } else {
+                                    clicks.push(Click { action: a, row: row.clone(), parent: parent.clone(), focus: None });
+                                }
+                            }
+                        }
+                        ui.separator();
+                        ui.menu_button(t(("Copy", "Salin")), |ui| {
+                            for c in cols {
+                                let text = show(c, &row[c.as_str()]);
+                                if text != "-" && ui.add(egui::Button::new(&text).truncate()).clicked() {
+                                    ui.copy_text(text);
+                                }
+                            }
+                        });
+                    });
+                }
                 if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     picked = Some(i);
                 }
@@ -735,10 +756,6 @@ pub fn table(
     picked
 }
 
-fn sort_key(id: &str) -> egui::Id {
-    egui::Id::unique(("sort", id))
-}
-
 /// Which way two values go: numbers by size, words by letter, nothing at the end.
 fn order(a: &Value, b: &Value, down: bool) -> std::cmp::Ordering {
     let (x, y) = (plain(a), plain(b));
@@ -756,10 +773,25 @@ fn order(a: &Value, b: &Value, down: bool) -> std::cmp::Ordering {
 }
 
 /// Puts a screen's rows in the order the person chose by clicking a column name. Without a choice they stay as the server sent them.
-pub fn sort(ctx: &egui::Context, id: &str, rows: &mut [Value]) {
-    if let Some((col, down)) = ctx.data(|d| d.get_temp::<(String, bool)>(sort_key(id))) {
-        rows.sort_by(|a, b| order(&a[col.as_str()], &b[col.as_str()], down));
+pub fn sort(id: &str, rows: &mut [Value]) {
+    if let Some((col, down)) = crate::pins::sort(id) {
+        sort_by(rows, &col, down);
     }
+}
+
+fn sort_by(rows: &mut [Value], col: &str, down: bool) {
+    rows.sort_by(|a, b| order(&a[col], &b[col], down));
+}
+
+/// What a list can show: its standard columns first, then the plain facts its rows hold.
+pub fn choices(rows: &[Value], cols: &str) -> Vec<String> {
+    let mut out = columns(rows, cols);
+    for (k, v) in rows.iter().take(20).filter_map(Value::as_object).flatten() {
+        if !hidden(k) && !nested(v) && !out.contains(k) {
+            out.push(k.clone());
+        }
+    }
+    out
 }
 
 /// The positions of the rows that match the filter box, in table order.
@@ -1034,11 +1066,9 @@ mod tests {
 
     #[test]
     fn a_column_sorts_by_size_or_letter_with_nothing_last() {
-        let ctx = egui::Context::default();
         let mut rows = vec![json!({"t": "9.5", "n": "kafe"}), json!({"t": null, "n": "Ali"}), json!({"t": "120.00", "n": "Bina"})];
         let mut by = |col: &str, down: bool| {
-            ctx.data_mut(|d| d.insert_temp(sort_key("x"), (col.to_string(), down)));
-            sort(&ctx, "x", &mut rows);
+            sort_by(&mut rows, col, down);
             rows.iter().map(|r| plain(&r["n"])).collect::<Vec<_>>()
         };
         assert_eq!(by("t", false), ["kafe", "Bina", "Ali"], "9.5 is less than 120");

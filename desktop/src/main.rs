@@ -558,8 +558,9 @@ struct Session {
     /// The list of all shortcuts is showing.
     sheet: bool,
     /// Pages opened before this one, and those left by going back.
-    past: Vec<&'static str>,
-    ahead: Vec<&'static str>,
+    /// With what was typed in the filter there.
+    past: Vec<(&'static str, String)>,
+    ahead: Vec<(&'static str, String)>,
     /// Asked for by a shortcut, done when the list is drawn.
     focus_filter: bool,
     want_csv: bool,
@@ -804,7 +805,7 @@ impl Session {
         self.doc = None;
         self.hub = false;
         if self.page.screen.id != id {
-            self.past.push(self.page.screen.id);
+            self.past.push((self.page.screen.id, std::mem::take(&mut self.page.search)));
             self.ahead.clear();
             self.page = Page::open(ctx, &self.client, screen(id));
         }
@@ -818,20 +819,27 @@ impl Session {
         if self.doc.take().is_some() || std::mem::take(&mut self.hub) || self.page.selected.take().is_some() {
             return;
         }
-        if let Some(id) = self.past.pop() {
-            let (mut ahead, past, now) = (std::mem::take(&mut self.ahead), std::mem::take(&mut self.past), self.page.screen.id);
+        if let Some((id, search)) = self.past.pop() {
+            let (mut ahead, past, now) = (std::mem::take(&mut self.ahead), std::mem::take(&mut self.past), (self.page.screen.id, self.page.search.clone()));
             self.go(ctx, id);
+            self.page.search = search;
             ahead.push(now);
             (self.past, self.ahead) = (past, ahead);
         }
     }
 
     fn forward(&mut self, ctx: &egui::Context) {
-        if let Some(id) = self.ahead.pop() {
+        if let Some((id, search)) = self.ahead.pop() {
             let ahead = std::mem::take(&mut self.ahead);
             self.go(ctx, id);
+            self.page.search = search;
             self.ahead = ahead;
         }
+    }
+
+    /// What this page is mostly for: its first button that starts something.
+    fn main_action(&self) -> Option<&'static screens::Action> {
+        self.page.screen.top.iter().find(|a| a.method == "POST" && !a.edit && view::offered(a, &self.me, &Value::Null, &Value::Null))
     }
 
     /// Does what a shortcut or the finder names (keys.rs). What this person may not open does nothing.
@@ -854,8 +862,7 @@ impl Session {
         match id {
             "find" | "commands" => self.palette = Some(Palette { query: String::new(), sel: 0, commands: id == "commands" }),
             "new" if list => {
-                let main = self.page.screen.top.iter().find(|a| a.method == "POST" && !a.edit && view::offered(a, &self.me, &Value::Null, &Value::Null));
-                if let Some(a) = main {
+                if let Some(a) = self.main_action() {
                     self.form = Some(Form::open(ctx, &self.client, Click::new(a, Value::Null)));
                 }
             }
@@ -1365,6 +1372,28 @@ impl Session {
                 if let Some(a) = view::action_buttons(ui, offered, true, |a| !a.edit || !object.is_null()) {
                     events.push(Ev::Do(Click::new(a, object.clone())));
                 }
+                if is_list && !s.board && !self.page.rows().is_empty() {
+                    style::menu_of_ticks(ui, t(("Columns", "Lajur")), |ui| {
+                        let rows = self.page.rows();
+                        let standard = view::columns(rows, s.cols);
+                        let mut on = pins::cols(s.id).unwrap_or_else(|| standard.clone());
+                        for c in view::choices(rows, s.cols) {
+                            let mut tick = on.contains(&c);
+                            // the last one stays: a list without columns shows nothing
+                            if ui.add_enabled_ui(!tick || on.len() > 1, |ui| style::check(ui, &mut tick, i18n::label(&c))).inner.changed() {
+                                on.retain(|x| *x != c);
+                                if tick {
+                                    on.push(c);
+                                }
+                                pins::set_cols(s.id, (on != standard).then(|| on.clone()));
+                            }
+                        }
+                        ui.separator();
+                        if ui.add_enabled(pins::cols(s.id).is_some(), egui::Button::new(t(("Standard columns", "Lajur asal")))).clicked() {
+                            pins::set_cols(s.id, None);
+                        }
+                    });
+                }
                 if report {
                     save_csv |= ui.button(t(("Save as spreadsheet", "Simpan sebagai hamparan"))).on_hover_text(keys::text("csv")).clicked();
                 }
@@ -1426,6 +1455,9 @@ impl Session {
             view::loaded(ui, &self.page.list, |ui, v| self.shop.show(ui, &self.client, v));
             return;
         }
+        // no box is being typed in and nothing lies over the page
+        let hands_free = ui.memory(|m| m.focused()).is_none() && self.form.is_none() && self.review.is_none() && self.result.is_none() && self.palette.is_none() && !self.sheet;
+        let begin = self.main_action();
         let mut picked = None;
         let mut check_now = false;
         let mut hide_gone = false;
@@ -1487,17 +1519,30 @@ impl Session {
                     }
                     hide_gone = !show_gone;
                     let mut rows: Vec<Value> = self.page.rows().iter().filter(|r| show_gone || r["revoked"] != true).cloned().collect();
-                    view::sort(ui.ctx(), s.id, &mut rows);
+                    view::sort(s.id, &mut rows);
                     let rows = rows.as_slice();
                     let index = if s.board {
                         board(ui, rows, &self.page.search)
                     } else {
                         let selected = self.page.selected.as_ref().map(|r| &r.row);
-                        view::table(ui, s.id, rows, s.cols, &self.page.search, selected, &[], &self.me, &Value::Null, &mut Vec::new())
+                        let cols = pins::cols(s.id).map_or_else(|| s.cols.to_string(), |c| c.join(" "));
+                        let mut clicks = Vec::new();
+                        let index = view::table(ui, s.id, rows, &cols, &self.page.search, selected, &[], &self.me, &Value::Null, &mut clicks);
+                        events.extend(clicks.into_iter().map(Ev::Do));
+                        index
                     };
+                    // nothing here yet: the way to begin is right there
+                    if let Some(a) = begin.filter(|_| rows.is_empty()) {
+                        ui.add_space(12.0);
+                        ui.vertical_centered(|ui| {
+                            if ui.add(style::primary(t(a.label))).clicked() {
+                                events.push(Ev::Do(Click::new(a, Value::Null)));
+                            }
+                        });
+                    }
                     picked = index.and_then(|i| rows.get(i).cloned());
                     // J / Down and K / Up move through the list when no box is being typed in
-                    if !s.board && picked.is_none() && ui.memory(|m| m.focused()).is_none() {
+                    if !s.board && picked.is_none() && hands_free {
                         let step = ui.input(|i| i32::from(i.key_pressed(egui::Key::J) || i.key_pressed(egui::Key::ArrowDown)) - i32::from(i.key_pressed(egui::Key::K) || i.key_pressed(egui::Key::ArrowUp)));
                         if step != 0 {
                             picked = view::step_row(rows, &self.page.search, self.page.selected.as_ref().map(|r| &r.row), step).and_then(|i| rows.get(i).cloned());
@@ -1514,8 +1559,22 @@ impl Session {
             let client = self.client.clone();
             self.page.list = Load::start(ui.ctx(), move || client.call("GET", "/api/system/health?live=1&force=1", Body::None).map(|r| r.json()));
         }
+        // Enter or a double click opens what the row stands for, F2 changes it, Escape closes it
+        let (mut enter, change, esc) = if hands_free { ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::F2), i.key_pressed(egui::Key::Escape))) } else { (false, false, false) };
+        enter |= picked.is_some() && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary));
         if let Some(row) = picked {
             self.page.select(&ui.ctx().clone(), &self.client, &self.me, row);
+        }
+        let Some(r) = self.page.selected.as_ref().filter(|_| enter || change || esc) else { return };
+        let merged = r.merged();
+        if esc {
+            self.page.selected = None;
+        } else if let Some(id) = merged.get(s.doc).and_then(Value::as_str).filter(|_| enter) {
+            events.push(Ev::OpenDoc(id.to_string()));
+        } else if s.detail.is_empty() || r.detail.ok().is_some() {
+            if let Some(a) = s.row.iter().find(|a| a.edit && view::offered(a, &self.me, &merged, &Value::Null)) {
+                events.push(Ev::Do(Click::new(a, merged)));
+            }
         }
     }
 
@@ -1798,6 +1857,8 @@ const FIXED_KEYS: &[(i18n::L, &str)] = &[
     (("Save the form", "Simpan borang"), "Ctrl+S"),
     (("Close the form", "Tutup borang"), "Esc"),
     (("Next row, row before", "Baris seterusnya, sebelumnya"), "J, K"),
+    (("Open the chosen row", "Buka baris yang dipilih"), "Enter"),
+    (("Edit the chosen row", "Sunting baris yang dipilih"), "F2"),
     (("Bigger, smaller, normal", "Besar, kecil, biasa"), "Ctrl + - 0"),
 ];
 
@@ -2853,6 +2914,51 @@ mod tests {
         h.run_steps(2);
         assert_eq!(pins::get().menu[..4], ["home", "stock", "inbox", "tracker"]);
         assert_eq!(h.state().as_ref().unwrap().page.screen.id, "home", "dragging does not open the page");
+        pins::load("");
+    }
+
+    #[test]
+    fn a_list_shows_the_chosen_columns_and_offers_its_actions() {
+        use egui_kittest::kittest::Queryable;
+        let _alone = pins::TESTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        pins::load("sort/customers:name|down");
+        let client = Client::new("http://127.0.0.1:9".into());
+        let me = json!({"role": "owner", "permissions": SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).collect::<Vec<_>>(), "name": "Aminah", "org": {"name": "Kedai"}});
+        let rows = json!([{"id": "1", "name": "Bina Jaya", "email": "bina@example.test"}, {"id": "2", "name": "Kafe Seri", "email": "seri@example.test"}]);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).build_ui_state(
+            |ui, s: &mut Option<Session>| {
+                let ctx = ui.ctx().clone();
+                let s = s.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    i18n::set_code("en");
+                    let mut s = Session::new(&ctx, client.clone(), me.clone());
+                    s.go(&ctx, "customers");
+                    let key = s.page.screen.rows;
+                    s.page.list = Load::default();
+                    s.page.list.val = Some(Ok(if key.is_empty() { rows.clone() } else { json!({ key: rows.clone() }) }));
+                    s
+                });
+                s.ui(ui, true);
+            },
+            None,
+        );
+        h.run_steps(3);
+        assert!(h.get_by_label("Kafe Seri").rect().top() < h.get_by_label("Bina Jaya").rect().top(), "the kept order");
+        h.get_by_label("Kafe Seri").click_secondary();
+        h.run_steps(3);
+        h.get_by_label_contains("Copy");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        h.get_by_label("Sort by Email");
+        pins::set_cols("customers", Some(vec!["name".into()]));
+        h.run_steps(3);
+        assert!(h.query_by_label("Sort by Email").is_none());
+        h.key_press(egui::Key::J);
+        h.run_steps(3);
+        assert_eq!(h.state().as_ref().unwrap().page.selected.as_ref().map(|r| r.row["id"].clone()), Some(json!("2")));
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(h.state().as_ref().unwrap().page.selected.is_none());
         pins::load("");
     }
 

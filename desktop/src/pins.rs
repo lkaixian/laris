@@ -28,6 +28,10 @@ pub struct Mine {
     pub home: Vec<(String, bool)>,
     /// Names from keys.rs. The first is the filled one.
     pub buttons: Vec<String>,
+    /// Lists whose columns were chosen: (screen, columns in order).
+    pub cols: Vec<(String, Vec<String>)>,
+    /// Lists that were put in another order: (screen, column, largest first).
+    pub sorts: Vec<(String, String, bool)>,
 }
 
 /// Held by tests that arrange something: it is shared by the whole process.
@@ -39,7 +43,7 @@ static CHANGED: AtomicBool = AtomicBool::new(false);
 
 fn plain() -> Mine {
     let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
-    Mine { menu: own(EVERYDAY), home: PARTS.iter().map(|p| (p.0.to_string(), p.2)).collect(), buttons: own(BUTTONS) }
+    Mine { menu: own(EVERYDAY), home: PARTS.iter().map(|p| (p.0.to_string(), p.2)).collect(), buttons: own(BUTTONS), cols: Vec::new(), sorts: Vec::new() }
 }
 
 pub fn get() -> Mine {
@@ -69,8 +73,38 @@ pub fn has(id: &str) -> bool {
     get().menu.iter().any(|x| x == id)
 }
 
+/// The menu, Home and its buttons are as they came. Lists have their own way back.
 pub fn is_plain() -> bool {
-    get() == plain()
+    let p = plain();
+    get() == Mine { cols: get().cols, sorts: get().sorts, ..p }
+}
+
+pub fn to_plain() {
+    change(|m| *m = Mine { cols: std::mem::take(&mut m.cols), sorts: std::mem::take(&mut m.sorts), ..plain() });
+}
+
+/// The chosen columns of a list.
+pub fn cols(screen: &str) -> Option<Vec<String>> {
+    get().cols.into_iter().find(|c| c.0 == screen).map(|c| c.1)
+}
+
+/// None or nothing: back to the standard columns.
+pub fn set_cols(screen: &str, cols: Option<Vec<String>>) {
+    change(|m| {
+        m.cols.retain(|c| c.0 != screen);
+        m.cols.extend(cols.filter(|c| !c.is_empty()).map(|c| (screen.to_string(), c)));
+    });
+}
+
+pub fn sort(screen: &str) -> Option<(String, bool)> {
+    get().sorts.into_iter().find(|s| s.0 == screen).map(|s| (s.1, s.2))
+}
+
+pub fn set_sort(screen: &str, by: Option<(String, bool)>) {
+    change(|m| {
+        m.sorts.retain(|s| s.0 != screen);
+        m.sorts.extend(by.map(|(c, down)| (screen.to_string(), c, down)));
+    });
 }
 
 pub fn take_changed() -> bool {
@@ -90,6 +124,8 @@ pub fn save() -> String {
     if m.buttons != p.buttons {
         v.push(format!("buttons:{}", m.buttons.join("|")));
     }
+    v.extend(m.cols.iter().map(|(s, c)| format!("cols/{s}:{}", c.join("|"))));
+    v.extend(m.sorts.iter().map(|(s, c, down)| format!("sort/{s}:{c}|{}", if *down { "down" } else { "up" })));
     v.join(";")
 }
 
@@ -129,7 +165,11 @@ pub fn load(line: &str) {
                 }
                 m.home = v;
             }
-            _ => {}
+            _ => match key.split_once('/').filter(|k| page(&k.1)) {
+                Some(("cols", s)) => m.cols.push((s.to_string(), own(ids.filter(|c| !c.is_empty()).collect()))),
+                Some(("sort", s)) => m.sorts.extend(rest.split_once('|').map(|(c, way)| (s.to_string(), c.to_string(), way == "down"))),
+                _ => {}
+            },
         }
     }
     *MINE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(m);
@@ -198,12 +238,19 @@ mod tests {
             m.home[1].1 = false;
             m.buttons.truncate(1);
         });
+        set_cols("customers", Some(vec!["email".into(), "name".into()]));
+        set_sort("jobs", Some(("due_on".into(), true)));
+        set_sort("stock", Some(("qty".into(), false)));
+        set_sort("stock", None);
         assert!(take_changed());
         assert_eq!(get().menu[..3], ["inbox", "tracker", "home"]);
         let (line, was) = (save(), get());
         load("");
         load(&line);
         assert_eq!(get(), was);
+        assert_eq!((cols("customers").unwrap().len(), sort("jobs"), sort("stock")), (2, Some(("due_on".to_string(), true)), None));
+        to_plain();
+        assert!(is_plain() && cols("customers").is_some());
         load("menu:shop|shop|gone;home:recent|-needs|what;buttons:do/x/y");
         let m = get();
         assert_eq!((m.menu, m.buttons.len(), m.home.len()), (vec!["shop".to_string()], 0, PARTS.len()));

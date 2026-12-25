@@ -403,7 +403,17 @@ pub fn header(ui: &mut egui::Ui, title: &str, count: Option<usize>, about: Optio
 
 /// A button that opens a list of choices, with a small arrow.
 pub fn menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) {
-    let (r, _) = egui::containers::menu::MenuButton::new(format!("{text}     ")).ui(ui, |ui| {
+    menu_for(ui, text, egui::PopupCloseBehavior::CloseOnClick, add);
+}
+
+/// The same, but it stays open while boxes in it are ticked.
+pub fn menu_of_ticks(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) {
+    menu_for(ui, text, egui::PopupCloseBehavior::CloseOnClickOutside, add);
+}
+
+fn menu_for(ui: &mut egui::Ui, text: &str, close: egui::PopupCloseBehavior, add: impl FnOnce(&mut egui::Ui)) {
+    let config = egui::containers::menu::MenuConfig::new().close_behavior(close);
+    let (r, _) = egui::containers::menu::MenuButton::new(format!("{text}     ")).config(config).ui(ui, |ui| {
         ui.set_min_width(210.0);
         ui.spacing_mut().item_spacing.y = 2.0;
         egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() * 0.7).show(ui, add);

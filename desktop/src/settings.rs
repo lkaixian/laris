@@ -667,8 +667,7 @@ impl App {
         self.add_mine(ui, true, mine.buttons.len() < pins::MAX_BUTTONS);
         ui.add_space(12.0);
         if ui.add_enabled(!pins::is_plain(), egui::Button::new(t(("Back to the LARIS arrangement", "Kembali ke susunan LARIS")))).clicked() {
-            pins::load("");
-            pins::set(pins::get());
+            pins::to_plain();
         }
     }
 

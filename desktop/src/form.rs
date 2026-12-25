@@ -90,6 +90,20 @@ fn cells(value: &str, columns: usize) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// A list of records from the server as the text of a grid. Numbers lose the zeros after the point: "5.000" is 5.
+fn as_grid(list: &[Value], names: &[&str]) -> String {
+    let short = |n: &str, v: String| match v.parse::<f64>() {
+        Ok(_) if ["qty", "price", "unit_price", "discount_pct"].contains(&n) && v.contains('.') => v.trim_end_matches('0').trim_end_matches('.').to_string(),
+        _ => v,
+    };
+    joined(&list.iter().map(|r| names.iter().map(|n| if r[*n].is_null() { String::new() } else { short(n, plain(&r[*n])) }).collect()).collect::<Vec<_>>())
+}
+
+/// The columns of a `rows(a,b)` field.
+fn columns(kind: &str) -> Option<Vec<&str>> {
+    Some(kind.strip_prefix("rows(")?.trim_end_matches(')').split(',').collect())
+}
+
 fn joined(rows: &[Vec<String>]) -> String {
     rows.iter().map(|r| r.iter().map(|c| c.replace(['|', '\n'], "/")).collect::<Vec<_>>().join("| ")).collect::<Vec<_>>().join("\n")
 }
@@ -138,6 +152,10 @@ impl Form {
                 None if action.edit && f.key.ends_with("_id") => row.get(f.key.trim_end_matches("_id")).map(plain).unwrap_or_default(),
                 // a tick box always says yes or no, except where an edit leaves it alone
                 _ if f.kind == "bool" && !action.edit && f.default.is_empty() => "false".into(),
+                _ if f.default.starts_with('{') && f.kind.starts_with("rows(") => {
+                    let list = row[f.default.trim_matches(['{', '}'])].as_array();
+                    list.zip(columns(f.kind)).map(|(l, names)| as_grid(l, &names)).unwrap_or_default()
+                }
                 // `~{amount}`: starts as what the row says, and is always sent
                 _ if f.kind != "const" && f.default.starts_with('{') => row.get(f.default.trim_matches(['{', '}'])).filter(|v| !v.is_null()).map(plain).unwrap_or_default(),
                 _ => default_value(f),
@@ -495,8 +513,7 @@ impl Form {
             } else if f.kind == "image" || f.kind == "file" {
                 self.file(ui, &f, i);
                 None
-            } else if let Some(cols) = f.kind.strip_prefix("rows(") {
-                let names: Vec<&str> = cols.trim_end_matches(')').split(',').collect();
+            } else if let Some(names) = columns(f.kind) {
                 grid(ui, &names, &mut self.values[i]);
                 None
             } else if f.kind == "long" {
@@ -698,13 +715,19 @@ fn month(ui: &mut egui::Ui, at: &mut (i64, i64), chosen: &str) -> Option<String>
 fn grid(ui: &mut egui::Ui, names: &[&str], value: &mut String) {
     let mut rows = cells(value, names.len());
     let was = rows.clone();
-    let wide = |n: &str| if ["description", "name"].contains(&n) { 3.0 } else { 1.0 };
+    // the id of a line goes back to the server but is nothing to read or type
+    let wide = |n: &str| match n {
+        "id" => 0.0,
+        "description" | "name" | "details" => 3.0,
+        "kind" => 3.0,
+        _ => 1.0,
+    };
     let gap = 6.0;
     let free = ui.available_width() - 40.0 - gap * names.len() as f32;
     let unit = free / names.iter().map(|n| wide(n)).sum::<f32>();
     ui.spacing_mut().item_spacing = egui::vec2(gap, 6.0);
     ui.horizontal(|ui| {
-        for n in names {
+        for n in names.iter().filter(|n| **n != "id") {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(unit * wide(n), 18.0), egui::Sense::hover());
             style::clipped(ui.painter(), rect.left_center(), rect.width(), &label(n), style::regular(13.0), ui.visuals().weak_text_color());
         }
@@ -713,8 +736,22 @@ fn grid(ui: &mut egui::Ui, names: &[&str], value: &mut String) {
     let many = rows.len() > 1;
     for (r, row) in rows.iter_mut().enumerate() {
         ui.horizontal(|ui| {
-            for (c, n) in names.iter().enumerate() {
+            for (c, n) in names.iter().enumerate().filter(|(_, n)| **n != "id") {
                 let id = ui.scope_id().with((r, c));
+                if *n == "kind" {
+                    if row[c].is_empty() && row.iter().any(|x| !x.trim().is_empty()) {
+                        row[c] = "addon".into();
+                    }
+                    let shown = i18n::choice(n, if row[c] == "tier" { "tier" } else { "addon" }).unwrap_or_default();
+                    ui.allocate_ui(egui::vec2(unit * wide(n), 36.0), |ui| {
+                        egui::ComboBox::from_id_salt(id).width(unit * wide(n)).selected_text(shown).truncate().show_ui(ui, |ui| {
+                            for k in ["addon", "tier"] {
+                                ui.selectable_value(&mut row[c], k.to_string(), i18n::choice(n, k).unwrap_or(k));
+                            }
+                        });
+                    });
+                    continue;
+                }
                 // several cells copied from a spreadsheet fill the grid, not one box
                 if ui.memory(|m| m.has_focus(id)) {
                     ui.input_mut(|i| {
@@ -746,7 +783,9 @@ fn grid(ui: &mut egui::Ui, names: &[&str], value: &mut String) {
         if ui.button(t(("Add a line", "Tambah baris"))).clicked() {
             rows.push(vec![String::new(); names.len()]);
         }
-        if names.len() > 1 {
+        if names.contains(&"kind") {
+            ui.weak(t(("The price is what it adds to the quote.", "Harga ialah tambahan kepada sebut harga.")));
+        } else if names.len() > 1 {
             ui.weak(t(("You can paste rows from Excel.", "Anda boleh tampal baris dari Excel.")));
         }
     });
@@ -781,6 +820,39 @@ mod tests {
         let (_, body) = build(a, &fields, &values, &values, &vec![None; fields.len()], &json!({}), &Value::Null).unwrap();
         let api::Body::Json(v) = body else { panic!() };
         assert_eq!(v["lines"], json!([{"description": "Banner / A", "qty": "2", "uom": "pcs", "unit_price": "180"}, {"description": "Install", "qty": "1", "uom": "job", "unit_price": "350"}]));
+    }
+
+    #[test]
+    fn every_box_of_every_form_has_a_name() {
+        let mut bare = std::collections::BTreeSet::new();
+        for a in crate::screens::all_actions() {
+            for f in parse_fields(a.fields).iter().filter(|f| asked(f)) {
+                bare.extend(std::iter::once(f.key).chain(columns(f.kind).unwrap_or_default()).filter(|k| *k != "id" && !i18n::known(k)));
+            }
+        }
+        assert!(bare.is_empty(), "add to LABELS: {bare:?}");
+    }
+
+    #[test]
+    fn a_new_version_starts_from_the_lines_of_the_old_one() {
+        let sent = |label: &str, row: Value, change: fn(String) -> String| {
+            let a: &'static Action = crate::screens::all_actions().into_iter().find(|a| a.label.0 == label).unwrap();
+            let client = Client::new("http://127.0.0.1:9".into());
+            let f = Form::open(&egui::Context::default(), &client, Click::new(a, row.clone()));
+            assert!(!f.auto, "it is looked at before it is sent");
+            let values: Vec<String> = f.values.into_iter().map(change).collect();
+            match build(a, &f.fields, &values, &f.original, &vec![None; f.fields.len()], &row, &Value::Null).unwrap() {
+                (path, api::Body::Json(v)) => (path, v),
+                _ => panic!(),
+            }
+        };
+        let row = json!({"id": "q1", "lines": [{"id": "l1", "description": "Banner", "qty": "5.000", "uom": "pcs", "unit_price": "180.5000", "discount_pct": null}],
+            "options": [{"id": "x", "kind": "tier", "name": "Better", "details": "", "price": "50.00"}]});
+        let (path, v) = sent("Make a new version", row.clone(), |v| v + "\nInstall| 1| job| 10| | ");
+        assert_eq!(path, "/api/documents/q1/revise");
+        assert_eq!(v["lines"], json!([{"id": "l1", "description": "Banner", "qty": "5", "uom": "pcs", "unit_price": "180.5"}, {"description": "Install", "qty": "1", "uom": "job", "unit_price": "10"}]));
+        assert_eq!(sent("Upgrades and add-ons", row.clone(), |v| v).1, json!({"options": [{"kind": "tier", "name": "Better", "price": "50"}]}));
+        assert_eq!(sent("Upgrades and add-ons", row, |_| String::new()).1, json!({"options": []}));
     }
 
     /// Clicks through a real form: pick a day, pick from a long list by typing, then try to leave.

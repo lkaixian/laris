@@ -227,7 +227,9 @@ pub fn build(
             continue;
         }
         if empty {
-            if a.edit && !original[i].is_empty() {
+            if f.kind.starts_with("rows(") && a.method == "PUT" {
+                json.insert(f.key.into(), Value::Array(Vec::new())); // every line taken out
+            } else if a.edit && !original[i].is_empty() {
                 json.insert(f.key.into(), Value::Null);
             }
             continue;

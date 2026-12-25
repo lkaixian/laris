@@ -208,6 +208,10 @@ pub const DOC_ACTIONS: &[Action] = &[
     post(("Create sales order", "Cipta pesanan jualan"), "/api/chain/from-quote/{id}", "to*=so|cpo~so ref")
         .perm("manage_contacts")
         .when("status=accepted|job_created&direction=out"),
+    post(("Make a new version", "Buat versi baharu"), "/api/documents/{id}/revise", "lines*:rows(description,qty,uom,unit_price,discount_pct,id)~{lines}")
+        .perm("owner")
+        .when("status=draft|approved|sent|read|rejected|expired&direction=out"),
+    put(("Upgrades and add-ons", "Naik taraf dan tambahan"), "/api/documents/{id}/options", "options:rows(kind,name,details,price)~{options}").perm("owner").when("status=draft&direction=out"),
     post(("Ask for a discount", "Minta diskaun"), "/api/documents/{id}/discount", "pct* reason")
         .perm("manage_contacts")
         .when("status=draft&direction=out"),
@@ -252,6 +256,7 @@ pub const DOC_SUBS: &[Sub] = &[
         title: ("Versions", "Versi"),
         get: "/api/documents/{id}/versions",
         rows: "versions",
+        cols: "doc_no status total created_at",
         perm: "",
         ..SUB
     },

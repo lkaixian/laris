@@ -930,6 +930,11 @@ impl Session {
                         open(&ctx, &chat);
                         toast::push(toast::Kind::Info, t(("Your message is ready in WhatsApp. Press send there.", "Mesej anda sudah sedia dalam WhatsApp. Tekan hantar di sana.")));
                         self.reload(&ctx);
+                    } else if let (true, Some(id)) = (["/revise", "/simulate"].iter().any(|p| action.path.ends_with(p)), reply.json()["id"].as_str()) {
+                        // straight to the quote that was just made
+                        toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
+                        self.reload(&ctx);
+                        self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id.to_string()));
                     } else {
                         let v = reply.json();
                         if action.method == "GET" || worth_showing(&v) {
@@ -1379,7 +1384,10 @@ impl Session {
             ui.add_space(6.0);
             let offered = DOC_ACTIONS.iter().filter(|a| view::offered(a, &self.me, doc, &Value::Null)).collect();
             if let Some(a) = view::action_bar(ui, offered, true, |_| true) {
-                events.push(Ev::Do(Click::new(a, doc.clone())));
+                let mut row = doc.clone();
+                // headings between the lines are not lines of their own
+                row["lines"] = v["lines"].as_array().into_iter().flatten().filter(|l| l["is_header"] != true).cloned().collect();
+                events.push(Ev::Do(Click::new(a, row)));
             }
             ui.add_space(4.0);
             // src/api/mail_events.py writes this in place of the message when the address refused it
@@ -2739,7 +2747,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2798,6 +2806,14 @@ mod tests {
                                 if let Some(f) = &mut s.form {
                                     f.demo(name, &ctx, &client);
                                 }
+                            }
+                            "revise" | "options" => {
+                                let row = json!({"id": "1", "lines": [{"id": "l1", "description": "Vinyl banner 3x6 ft", "qty": "5.000", "uom": "pcs", "unit_price": "180.0000", "discount_pct": null}, {"id": "l2", "description": "Installation", "qty": "1.000", "uom": "job", "unit_price": "350.0000", "discount_pct": "5.00"}],
+                                    "options": [{"kind": "tier", "name": "Thicker vinyl", "details": "Lasts 5 years outdoors", "price": "120.00"}, {"kind": "addon", "name": "Same-day delivery", "details": "", "price": "40.00"}]});
+                                let label = if name == "revise" { "Make a new version" } else { "Upgrades and add-ons" };
+                                s.go(&ctx, "tracker");
+                                s.page.list = ready(docs.clone());
+                                s.form = Some(Form::open(&ctx, &client, Click::new(DOC_ACTIONS.iter().find(|a| a.label.0 == label).unwrap(), row)));
                             }
                             "hub" => s.open_hub(),
                             "report" => {

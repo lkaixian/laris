@@ -7,6 +7,7 @@ import time
 
 import httpx
 
+from . import db
 from .email_layout import render
 
 log = logging.getLogger("laris")
@@ -68,6 +69,8 @@ def send_retry(*a, **kw) -> bool:
 
 
 def base_url() -> str | None:
+    if store := db.STORE.get():  # a business with its own database has its own address too
+        return store.web()
     return (os.environ.get("APP_PUBLIC_URL") or "").strip().rstrip("/") or None
 
 

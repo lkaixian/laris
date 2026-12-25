@@ -1,4 +1,5 @@
 """scripts/backup.sh with stand-in pg_dump and rclone: encryption, off-site copy, retention (newest 7 always kept), and the run record /status reads."""
+import gzip
 import json
 import os
 import shutil
@@ -118,6 +119,25 @@ def test_retention_keeps_the_newest_seven_whatever_their_age(box):
     remote = sorted(p.name for p in box.remote.iterdir())
     assert len(remote) == 7  # ten old ones plus today's, only the newest 7 stay
     assert (box.dir / "laris-before-restore-20200101-000000.sql.gz").exists()  # a safety dump is judged by its file time, which is new
+
+
+def test_every_business_with_its_own_database_gets_its_own_file(box):
+    box.dir.mkdir(exist_ok=True)
+    a, b = "store_aaaaaaaaaaaa", "store_bbbbbbbbbbbb"
+    stub(box.bin, "psql", f'printf "{a}\\n{b}\\n"')
+    stub(box.bin, "pg_dump", 'echo "-- dump of ${@: -1}"')
+    for i in range(1, 10):
+        (box.dir / f"{a}-2020010{i}-000000.sql.gz").write_text("old")
+    (box.dir / f"{b}-20200101-000000.sql.gz").write_text("old")
+    r = box.run(STORE_DOMAIN="laris.test", DATABASE_URL="postgresql://u:p@db:5432/laris?x=1", BACKUP_REMOTE=str(box.remote))
+    assert r.returncode == 0, r.stderr
+    new = sorted(p for p in box.dir.glob("*.sql.gz") if "-2020" not in p.name)
+    got = {p.name.split("-")[0]: gzip.decompress(p.read_bytes()).decode().strip() for p in new}
+    assert got == {"laris": "-- dump of postgresql://u:p@db:5432/laris?x=1", a: f"-- dump of postgresql://u:p@db:5432/{a}?x=1", b: f"-- dump of postgresql://u:p@db:5432/{b}?x=1"}
+    assert len(list(box.dir.glob(a + "*"))) == 7 and len(list(box.dir.glob(b + "*"))) == 2  # each keeps its own newest seven
+    assert sorted(p.name.split("-")[0] for p in box.remote.iterdir()) == ["laris", a, b] and not list(box.dir.glob("*.enc"))
+    stub(box.bin, "psql", "exit 2")
+    assert box.run(STORE_DOMAIN="laris.test").returncode != 0 and box.marker()["ok"] is False  # stores it could not list are not a backup
 
 
 def test_nothing_is_deleted_when_everything_is_recent(box):

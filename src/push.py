@@ -1,10 +1,9 @@
 """Web push alerts for the events that already notify a business: a new enquiry, an accepted quote, a payment. Text carries no price and no phone number.
 Never raises and never holds up the request: the recipients are read on a connection of its own, the sending happens in a thread. Nothing here calls a model."""
 import logging
-import threading
 from datetime import datetime, timezone
 
-from . import db, fcm, perms, webpush
+from . import db, fcm, perms, stores, webpush
 
 log = logging.getLogger("laris")
 SEND_FOR = {"enquiry": "manage_contacts", "quote_accepted": "manage_contacts", "payment": "view_revenue"}  # who may be told: an alert is data too
@@ -92,7 +91,7 @@ def notify(tenant_id, event: str, **info) -> None:
             with db.tx("owner", "system:push", tenant=tenant_id) as c:
                 rows = phones(c, tenant_id, event)
             if rows:
-                threading.Thread(target=_to_phones, args=(tenant_id, event, rows), daemon=True).start()
+                stores.thread(_to_phones, tenant_id, event, rows)
         except Exception as e:
             log.warning("push notify failed: %s", type(e).__name__)
     if not webpush.configured():
@@ -109,6 +108,6 @@ def notify(tenant_id, event: str, **info) -> None:
                 payload = {"title": "Quote accepted", "body": (q or {}).get("doc_no") or "", "url": f"/#/doc/{info.get('quote_id')}", "tag": "quote"}
             else:
                 payload = {"title": "Payment received", "body": "", "url": "/#/receivables", "tag": "payment"}
-        threading.Thread(target=_deliver, args=(tenant_id, subs, payload), daemon=True).start()
+        stores.thread(_deliver, tenant_id, subs, payload)
     except Exception as e:
         log.warning("push notify failed: %s", type(e).__name__)

@@ -1,0 +1,264 @@
+"""A database for every business: apart, locked by keys that are nowhere written down, and one LARIS in front (docs/STORES.md).
+Needs a real PostgreSQL (DATABASE_URL_TEST): PGlite has one database only."""
+import os
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from src import auth, db, scheduler, stores
+from src import license as lic
+from src.api import deps
+from src.app import app
+
+URL = os.environ.get("DATABASE_URL_TEST")
+pytestmark = pytest.mark.skipif(not URL, reason="needs a real PostgreSQL")
+PW, PW2 = "kedai-besar-99", "kedai-kecil-77"
+
+
+def client(slug="", token=None):
+    return TestClient(app, base_url=f"http://{slug + '.' if slug else ''}localhost:5177", headers={"Authorization": f"Bearer {token}"} if token else {})
+
+
+def clean():
+    with psycopg.connect(URL, autocommit=True) as c:
+        for (d,) in c.execute("select datname from pg_database where datname like 'store\\_%'").fetchall():
+            c.execute(f'drop database "{d}" with (force)')
+        for (r,) in c.execute("select rolname from pg_roles where rolname like 'store\\_%'").fetchall():
+            c.execute(f'drop role "{r}"')
+
+
+@pytest.fixture(scope="module")
+def cloud():
+    """The front door as on a real server: the app signs in as laris_app, and only the maker login may make databases."""
+    clean()
+    mp = pytest.MonkeyPatch()
+    for k in ("LICENSE_ISSUER_EMAIL", "SIGNUP_OFF", "DEMO_MODE", "LICENSE_PUBLIC_KEY", "MAILTRAP_API_TOKEN", "STORES_MAX", "APP_PUBLIC_URL"):
+        mp.delenv(k, raising=False)
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute("drop schema public cascade; create schema public")
+    mp.setenv("DATABASE_URL", URL)
+    db.apply_schema(seed=False)
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute((db.DB_DIR / "roles.sql").read_text(encoding="utf-8"))
+        c.execute("alter role laris_app password 'app-pw-for-tests'")
+    mp.setenv("DATABASE_URL_OWNER", URL)
+    mp.setenv("DATABASE_URL", db.app_role_url(URL, "app-pw-for-tests"))
+    mp.setenv("STORE_DOMAIN", "localhost:5177")
+    mp.setenv("SECRET_KEY", "a-secret-for-the-store-tests-only")
+    stores.shut_all()
+    lic.invalidate()
+    a, code_a = business("Kedai Ali", "ali@example.test", PW)
+    b, code_b = business("Mei Printing", "mei@example.test", PW2)
+    yield {"a": a, "b": b, "code_a": code_a, "code_b": code_b}
+    stores.shut_all()
+    clean()
+    mp.undo()
+
+
+@pytest.fixture(autouse=True)
+def limits():
+    deps.HITS.clear(), auth._ACCT.clear(), auth._IPS.clear()
+
+
+def business(name, email, pw):
+    st, code = stores.make(name)
+    with db.within(st), db.tx("owner", "test", tenant=db.ALL_TENANTS) as c:
+        tid = db.create_tenant(c, name, "made_to_order")
+        c.execute("insert into users(tenant_id, name, email, role, password_hash, active, email_verified_at) values (%s,'Boss',%s,'owner',%s,true,now())", (tid, email, auth.hash_password(pw)))
+    return st, code
+
+
+def sign_in(slug, email, pw):
+    return client(slug).post("/api/login", json={"username": email, "password": pw})
+
+
+def test_two_businesses_two_databases(cloud):
+    a, b = cloud["a"], cloud["b"]
+    ta, tb = sign_in(a.slug, "ali@example.test", PW), sign_in(b.slug, "mei@example.test", PW2)
+    assert ta.status_code == tb.status_code == 200, (ta.text, tb.text)
+    me = client(a.slug, ta.json()["token"]).get("/api/me").json()
+    assert me["org"]["name"] == "Kedai Ali"
+    assert client(b.slug, ta.json()["token"]).get("/api/me").status_code == 401  # a sign-in is worth nothing next door
+    assert client("", ta.json()["token"]).get("/api/me").status_code == 401
+    assert sign_in(b.slug, "ali@example.test", PW).status_code == 401
+    with db.tx(tenant=db.ALL_TENANTS) as c:
+        assert c.execute("select count(*) as n from tenants").fetchone()["n"] == 0  # nothing of them at the front door
+
+
+def test_a_store_login_enters_its_own_database_only(cloud):
+    a, b = cloud["a"], cloud["b"]
+    with psycopg.connect(a.address()) as c:
+        assert c.execute("select rolsuper, rolcreatedb, rolbypassrls from pg_roles where rolname = current_user").fetchone() == (False, False, False)
+        c.execute("select set_config('laris.tenant', '*', true)")
+        assert c.execute("select count(*) from tenants").fetchone()[0] == 1
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute("delete from audit_log")
+    front = os.environ["DATABASE_URL"].rpartition("/")[2].split("?")[0]
+    for other in f"store_{b.id}", front:
+        for who in "app", "owner":
+            with pytest.raises(psycopg.OperationalError, match="permission denied for database|not permitted"):
+                psycopg.connect(a.address(who).rpartition("/")[0] + "/" + other.partition("?")[0])
+    with pytest.raises(psycopg.OperationalError):  # the everyday login of the front door does not open a store either
+        psycopg.connect(os.environ["DATABASE_URL"].rpartition("/")[0] + f"/store_{a.id}")
+
+
+def test_the_key_is_written_nowhere(cloud):
+    a = cloud["a"]
+    sign_in(a.slug, "ali@example.test", PW)
+    with psycopg.connect(URL) as c:
+        rows = c.execute("select kind, sealed, salt, lookup from store_keys where store_id = %s", (a.id,)).fetchall()
+    assert {"recovery", "password"} <= {r[0] for r in rows}
+    assert not [r for r in rows if a.key in bytes(r[1]) or a.key in bytes(r[2]) or a.key.hex() in r[3]]
+    assert repr(a.key) not in repr(a) and a.key.hex() not in repr(a)
+
+
+def test_after_a_restart_only_somebody_who_belongs_there_opens_it(cloud):
+    a, b = cloud["a"], cloud["b"]
+    tok = sign_in(a.slug, "ali@example.test", PW).json()["token"]
+    assert client(a.slug, tok).get("/api/me").status_code == 200  # this keeps a copy of the key sealed with the token
+    stores.shut_all()
+    page = client(a.slug)
+    assert page.get("/api/auth/config").json() == {"login_required": True, "business": {"name": "Kedai Ali", "logo_url": None}, "locked": True}
+    shut = page.get("/api/me")
+    assert (shut.status_code, shut.json()["error"]["code"], shut.json()["error"]["retryable"]) == (503, "store_locked", True)
+    assert client(a.slug, "x" * 43).get("/api/me").status_code == 503
+    assert sign_in(a.slug, "ali@example.test", "wrong-password-1").json()["error"]["code"] == "store_locked"
+    assert sign_in(a.slug, "mei@example.test", PW2).status_code == 401
+    assert client(b.slug, tok).get("/api/me").status_code == 503 and not stores.opened()  # the neighbour's sign-in opens nothing
+    assert client(a.slug, tok).get("/api/me").status_code == 200  # a sign-in from before the restart opens it
+    assert [s.id for s in stores.opened()] == [a.id]
+    stores.shut_all()
+    assert sign_in(a.slug, "ali@example.test", PW).status_code == 200  # and so does a password
+    assert page.get("/api/auth/config").json()["locked"] is False
+
+
+def copies(store_id, kind):
+    with psycopg.connect(URL) as c:
+        return c.execute("select count(*) from store_keys where store_id = %s and kind = %s", (store_id, kind)).fetchone()[0]
+
+
+def test_a_stranger_cannot_plant_a_key_and_people_who_leave_lose_theirs(cloud):
+    a = cloud["a"]
+    boss = client(a.slug, sign_in(a.slug, "ali@example.test", PW).json()["token"])
+    before = copies(a.id, "token")
+    stranger = client(a.slug, "planted-by-a-stranger-0123456789")
+    assert stranger.get("/api/auth/config").status_code == 200 and stranger.get("/health").status_code == 200  # pages that never look at the token
+    assert stranger.get("/api/me").status_code == 401 and copies(a.id, "token") == before
+    new = boss.post("/api/users", json={"name": "Abu", "username": "abu", "password": "abu-punya-kata-9", "role": "staff"})
+    assert new.status_code == 201, new.text
+    abu = sign_in(a.slug, "abu", "abu-punya-kata-9").json()["token"]
+    stores.shut_all()
+    assert client(a.slug, abu).get("/api/me").status_code == 200  # opens it, like everybody who works there
+    assert boss.post(f"/api/users/{new.json()['id']}", json={"active": False}).status_code == 200
+    scheduler.run_once()
+    stores.shut_all()
+    assert client(a.slug, abu).get("/api/me").status_code == 503
+    assert sign_in(a.slug, "abu", "abu-punya-kata-9").json()["error"]["code"] == "store_locked"
+    assert not stores.opened() and boss.get("/api/me").status_code == 200
+
+
+def test_a_new_password_opens_it_and_the_old_one_no_longer(cloud):
+    a = cloud["a"]
+    boss = client(a.slug, sign_in(a.slug, "ali@example.test", PW).json()["token"])
+    assert boss.post("/api/me/password", json={"current": PW, "new": "kedai-baru-2027"}).status_code == 200
+    stores.shut_all()
+    assert sign_in(a.slug, "ali@example.test", PW).status_code == 401 and not stores.opened()
+    r = sign_in(a.slug, "ali@example.test", "kedai-baru-2027")
+    assert r.status_code == 200
+    assert client(a.slug, r.json()["token"]).post("/api/me/password", json={"current": "kedai-baru-2027", "new": PW}).status_code == 200
+
+
+def test_links_carry_the_store_s_own_address(cloud, monkeypatch):
+    from src import mailer
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://front.example.test")
+    assert mailer.base_url() == "https://front.example.test"
+    with db.within(cloud["a"]):
+        assert mailer.base_url() == "http://kedai-ali.localhost:5177"
+
+
+def test_the_recovery_code_is_the_way_back_in(cloud):
+    b, code = cloud["b"], cloud["code_b"]
+    stores.shut_all()
+    go = lambda **k: client(b.slug).post("/api/store/recover", json={"code": code, "login": "mei@example.test", "new_password": "brand-new-pass-1", **k})  # noqa: E731
+    assert go(code="AAAA-BBBB-CCCC-DDDD-EEEE-FFFF").status_code == 401 and not stores.opened()
+    assert client(cloud["a"].slug).post("/api/store/recover", json={"code": code, "login": "mei@example.test", "new_password": "brand-new-pass-1"}).status_code == 401
+    assert go(code=code.lower().replace("-", " ")).status_code == 200
+    r = sign_in(b.slug, "mei@example.test", "brand-new-pass-1")
+    assert r.status_code == 200 and sign_in(b.slug, "mei@example.test", PW2).status_code == 401
+    me = client(b.slug, r.json()["token"])
+    assert me.post("/api/store/recovery-code", json={"password": "not-this-one-1"}).status_code == 403
+    new = me.post("/api/store/recovery-code", json={"password": "brand-new-pass-1"}).json()["code"]
+    stores.shut_all()
+    deps.HITS.clear()
+    assert go().status_code == 401 and go(code=new).status_code == 200
+
+
+def test_the_owner_may_let_the_server_open_it(cloud):
+    a = cloud["a"]
+    c = client(a.slug, sign_in(a.slug, "ali@example.test", PW).json()["token"])
+    stores.shut_all(), stores.open_kept()
+    assert not stores.opened()  # not unless they say so
+    assert c.put("/api/store/keep-open", json={"on": True}).status_code == 200
+    stores.shut_all(), stores.open_kept()
+    assert [s.id for s in stores.opened()] == [a.id]
+    assert c.put("/api/store/keep-open", json={"on": False}).status_code == 200
+    stores.shut_all(), stores.open_kept()
+    assert not stores.opened()
+
+
+def test_the_front_door_knows_the_way(cloud):
+    front = client()
+    assert front.get(f"/api/door/{cloud['a'].slug.upper()}").json() == {"name": "Kedai Ali", "url": f"http://{cloud['a'].slug}.localhost:5177"}
+    assert front.get("/api/door/nobody-here").status_code == 404
+    assert client("nobody-here").get("/api/me").json()["error"]["code"] == "no_store"
+    assert client("nobody-here").get("/", follow_redirects=False).headers["location"].endswith("/#/open?missing=1")
+    for host in ("www.localhost:5177", "a.b.localhost:5177", "localhost:5177", "kedai-ali.example.test", "store_x.localhost:5177"):
+        assert stores.slug_of(host) is None, host
+
+
+def test_sign_up_makes_a_store(cloud):
+    front = client()
+    code = front.post("/api/signup", json={"business_name": "Siti Bakery", "owner_name": "Siti", "email": "siti@example.test", "password": "roti-canai-12", "trade_template": "made_to_order"})
+    assert code.status_code == 202, code.text
+    with db.tx("owner", "test", tenant=db.ALL_TENANTS) as c:
+        uid = c.execute("select id from users where email = 'siti@example.test'").fetchone()["id"]
+    from src.api import signup
+    with db.tx("owner", "test", tenant=db.ALL_TENANTS) as c:
+        c.execute("update users set active = true, email_verified_at = now() where id = %s", (uid,))
+    got = signup._own_store(uid)
+    assert got["address"] == "http://siti-bakery.localhost:5177" and len(got["recovery_code"]) == 29
+    assert sign_in("siti-bakery", "siti@example.test", "roti-canai-12").status_code == 200
+    with db.tx(tenant=db.ALL_TENANTS) as c:
+        assert not c.execute("select 1 from users where email = 'siti@example.test'").fetchone()
+
+
+def test_there_is_room_for_so_many(cloud, monkeypatch):
+    from src.errors import ApiError
+    monkeypatch.setenv("STORES_MAX", "1")
+    with pytest.raises(ApiError) as e:
+        stores.make("One too many")
+    assert e.value.code == "stores_full"
+    for v, n in (("", 32), ("500", 128), ("x", 32), ("64", 64)):
+        monkeypatch.setenv("STORES_MAX", v)
+        assert stores.limit() == n
+
+
+def test_the_jobs_visit_every_open_store_and_delete_a_closed_business_whole(cloud):
+    c, _ = business("Going Away", "bye@example.test", PW)
+    with db.within(c), db.tx("owner", "test", tenant=db.ALL_TENANTS) as x:
+        x.execute("update tenants set delete_after = now() - interval '1 minute'")
+    scheduler.run_once()
+    assert scheduler.last_run["errors"] == 0, scheduler.last_run
+    with psycopg.connect(URL) as x:
+        assert not x.execute("select 1 from pg_database where datname = %s", (f"store_{c.id}",)).fetchone()
+        assert not x.execute("select 1 from pg_roles where rolname like %s", (f"store_{c.id}%",)).fetchone()
+        assert not x.execute("select 1 from stores where id = %s", (c.id,)).fetchone()
+
+
+def test_platform_pages_stay_at_the_front_door(cloud, monkeypatch):
+    a = cloud["a"]
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "ali@example.test")  # even an owner with our address
+    c = client(a.slug, sign_in(a.slug, "ali@example.test", PW).json()["token"])
+    for path in ("/api/admin/licenses", "/api/admin/cohorts", "/api/admin/tickets", "/api/admin/funnel"):
+        assert c.get(path).status_code == 404, path

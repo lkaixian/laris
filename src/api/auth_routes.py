@@ -1,4 +1,5 @@
 """Login, logout, password change and (owner) user management."""
+import os
 import secrets
 import time
 from typing import Literal
@@ -8,7 +9,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, own, tgbots, totp, two_step_reset
+from .. import auth, db, duitnow, mailer, own, stores, tgbots, totp, two_step_reset
 from .. import license as lic
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
@@ -39,8 +40,14 @@ def _bearer_hash(request: Request) -> str:
 
 @r.get("/auth/config")
 def config():
+    st = stores.here()
+    if st:  # a business with a database of its own; after a restart it is shut until somebody signs in, and the page still has to open
+        return {"login_required": True, "business": own.business() if st.key else {"name": st.name, "logo_url": None}, "locked": st.key is None,
+                "front_door": (os.environ.get("APP_PUBLIC_URL") or "").rstrip("/")}
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
         need = {"login_required": not auth.header_mode_allowed(c)}
+    if stores.domain():
+        need["stores"] = True
     return need | {"business": own.business()} if own.own() else need
 
 
@@ -52,15 +59,20 @@ class Login(BaseModel, extra="forbid"):
 
 
 @r.post("/login")
-def login(body: Login, request: Request):
+def login(body: Login, request: Request, bg: BackgroundTasks):
     who = body.username[:255]  # (the request body size is capped elsewhere)
     name, ip = who.lower(), auth.client_ip(request)
     key = f"{name}|{ip}"  # locked per address, so a stranger's wrong guesses do not lock the owner out; `name` carries a higher ceiling
     locked = ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
     if auth.throttled(key, ip, name):
         raise locked
+    stores.knock(who, body.password)
+    if (st := stores.here()) and st.key is None:
+        auth.failed(key, ip, name)
+        raise ApiError(401, "store_locked", "Wrong user name or password, or this account has not signed in at this address before. LARIS was restarted, so the first sign-in has to be "
+                       "by someone who has. The owner's recovery code works too.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
-        cands = c.execute("""select u.id, u.name, u.role, u.password_hash, t.id as tenant_id, coalesce(t.display_name, t.name) as business
+        cands = c.execute("""select u.id, u.name, u.role, u.password_hash, u.username, u.email, t.id as tenant_id, coalesce(t.display_name, t.name) as business
                              from users u join tenants t on t.id = u.tenant_id
                              where u.active and (lower(u.username) = lower(%s) or (lower(u.email) = lower(%s) and u.email_verified_at is not null))
                                and (%s::uuid is null or u.tenant_id = %s) order by t.name, u.id limit 5""",
@@ -90,6 +102,9 @@ def login(body: Login, request: Request):
             # sent now, not as a background task: those are dropped when the answer is an error, and this one is
             svc(request).mail(wait["send"][0], *mailer.login_code_mail(wait["send"][1]), category="login-code")
         raise wait["error"]
+    if st:
+        bg.add_task(stores.hold_password, (u["username"], u["email"]), body.password)
+        bg.add_task(stores.hold_token, tok)
     return {"token": tok, "expires_at": exp.isoformat(), "user": {"id": str(u["id"]), "name": u["name"], "role": u["role"]}}
 
 
@@ -122,7 +137,7 @@ def change_password(body: NewPassword, request: Request, ctx: Ctx = Depends(writ
     key = f"pw:{ctx.user_id}"
     if auth.throttled(key):
         raise ApiError(429, "too_many_attempts", "Too many wrong passwords. Wait a few minutes and try again.")
-    row = ctx.conn.execute("select username, password_hash from users where id=%s", (ctx.user_id,)).fetchone()
+    row = ctx.conn.execute("select username, email, password_hash from users where id=%s", (ctx.user_id,)).fetchone()
     if not auth.verify_password(body.current, row["password_hash"]):
         auth.failed(key)
         raise ApiError(403, "bad_credentials", "Current password is wrong.")
@@ -133,6 +148,7 @@ def change_password(body: NewPassword, request: Request, ctx: Ctx = Depends(writ
     auth.forget_unproven(ctx.conn, ctx.user_id)
     auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))  # API token dies, other devices sign in again
     audit(ctx, "users", ctx.user_id, "password changed")
+    stores.hold_password((row["username"], row["email"]), body.new)
     return reply(ctx, {"ok": True})
 
 
@@ -209,7 +225,7 @@ def edit_user(uid: UUID, body: EditUser, ctx: Ctx = Depends(write_ctx)):
     # Lock every active owner (in id order, so two edits cannot deadlock) before reading anything: two simultaneous demotions
     # then queue, and the second one sees the first one's result when it counts owners.
     owners = {o["id"] for o in c.execute("select id from users where tenant_id=%s and role='owner' and active order by id for update", (ctx.tenant_id,))}
-    u = c.execute("select id, username, role, active from users where id=%s and tenant_id=%s for update", (uid, ctx.tenant_id)).fetchone()
+    u = c.execute("select id, username, email, role, active from users where id=%s and tenant_id=%s for update", (uid, ctx.tenant_id)).fetchone()
     if not u:
         raise ApiError(404, "not_found", "user not found")
     sets = body.model_dump(exclude_unset=True)
@@ -227,6 +243,7 @@ def edit_user(uid: UUID, body: EditUser, ctx: Ctx = Depends(write_ctx)):
     if "password" in sets:
         if why := auth.weak_password(sets["password"], u["username"]):
             raise ApiError(422, "weak_password", why)
+        stores.hold_password((sets.get("username", u["username"]), sets.get("email", u["email"])), sets["password"])
         sets["password_hash"] = auth.hash_password(sets.pop("password"))
     c.execute("update users set " + ", ".join(f"{k}=%({k})s" for k in sets) + " where id=%(id)s", {**sets, "id": uid})
     if "password_hash" in sets:

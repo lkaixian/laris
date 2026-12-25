@@ -47,7 +47,7 @@ def sample(now: datetime | None = None):
     global _db_down_since
     now = now or datetime.now(pipeline.MY)
     try:
-        with db.tx("owner", "system:status", tenant=db.ALL_TENANTS) as c:
+        with db.tx("owner", "system:status", tenant=db.ALL_TENANTS, main=True) as c:
             last = c.execute("select at from status_beat").fetchone()
             if _db_down_since:
                 _outage(c, "database", _db_down_since, now)
@@ -100,7 +100,7 @@ def reason(key, up) -> str:
 def render() -> str:
     days, incidents, database = {}, [], True
     try:
-        with db.tx("staff", "", timeout=3, tenant=db.ALL_TENANTS) as c:
+        with db.tx("staff", "", timeout=3, tenant=db.ALL_TENANTS, main=True) as c:
             for r in c.execute("select service, day, ok, bad from status_days").fetchall():
                 days[(r["service"], r["day"])] = (r["ok"], r["bad"])
             incidents = c.execute("select service, started_at, resolved_at from status_incidents order by started_at desc limit 50").fetchall()

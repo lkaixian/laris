@@ -11,7 +11,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, Field
 
-from .. import features, clock, cloud, license as lic, mailer
+from .. import db, features, clock, cloud, license as lic, mailer
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
 
@@ -162,7 +162,7 @@ def accept_offer(ctx: Ctx = Depends(write_ctx)):
 def _admin(ctx: Ctx):
     """Platform admin = a signed-in owner whose verified email is LICENSE_ISSUER_EMAIL. Anyone else gets 404 so the page does not advertise itself."""
     issuer = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
-    if not (ctx.owner and issuer and _owner_email(ctx) == issuer):
+    if not (not db.STORE.get() and ctx.owner and issuer and _owner_email(ctx) == issuer):
         raise ApiError(404, "not_found", "Not found.")
     lic.refresh(ctx.conn)
 

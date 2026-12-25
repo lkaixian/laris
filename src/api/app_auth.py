@@ -19,7 +19,6 @@ import base64
 import hashlib
 import re
 import secrets
-import threading
 import time
 from uuid import UUID
 
@@ -29,7 +28,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, fcm, mailer
+from .. import auth, db, fcm, mailer, stores
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, svc, throttle, write_ctx
 
@@ -357,7 +356,7 @@ def app_step(c, user_id, request: Request, code: str | None, key: str, ip: str, 
                     (u["tenant_id"], user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
     tokens = [x["push_token"] for x in c.execute("select push_token from app_devices where user_id=%s and push_token is not null", (user_id,)).fetchall()]
     if tokens and fcm.enabled():
-        threading.Thread(target=_push, args=(tokens,), daemon=True).start()  # after this answer, never holding up the sign-in
+        stores.thread(_push, tokens)  # after this answer, never holding up the sign-in
     return {"error": ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
                               challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS)}
 

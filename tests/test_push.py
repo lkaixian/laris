@@ -23,7 +23,7 @@ def pe(env, monkeypatch):
         return env.status.get(sub["endpoint"], 201)
     env.status = {}
     monkeypatch.setattr(webpush, "send", fake)
-    monkeypatch.setattr(push.threading, "Thread", lambda target, args, daemon: type("T", (), {"start": lambda s: target(*args)})())  # run the send now, in this thread
+    monkeypatch.setattr(push.stores, "thread", lambda target, *args: target(*args))  # run the send now, in this thread
     return env
 
 

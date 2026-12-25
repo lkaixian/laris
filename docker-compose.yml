@@ -73,6 +73,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://laris:${POSTGRES_PASSWORD:?set in .env}@db:5432/laris
+      STORE_DOMAIN: ${STORE_DOMAIN:-}  # set: one dump per business as well
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}

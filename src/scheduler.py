@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta
 
 from psycopg.types.json import Jsonb
 
-from . import cloud, db, fx, mailer, pipeline, snapshots
+from . import cloud, db, fx, mailer, pipeline, snapshots, stores
 from . import license as lic
 from .templates import load_template
 
@@ -113,7 +113,7 @@ def remind_jobs(c, tid) -> int:
         skipped += not who
         for u in who:
             to.setdefault(u["email"].lower(), {"user": u, "jobs": []})["jobs"].append(j)
-    base = (os.environ.get("APP_PUBLIC_URL") or "").rstrip("/")
+    base = mailer.base_url()
     sent = 0
     for e in to.values():
         if send_mail(e["user"]["email"], *mailer.job_reminder_mail(e["user"]["name"], e["jobs"], f"{base}/#/jobs" if base else None), category="job_reminder"):
@@ -305,7 +305,24 @@ def run_once() -> dict:
             if not lk.execute("select pg_try_advisory_lock(%s)", (SCHED_LOCK,)).fetchone()[0]:
                 log.info("scheduler: another instance is running a pass, skipped")
                 return {"expired": 0, "followups": 0, "purged": 0, "reminders": 0}
-            return _run()  # the lock is released when `lk` closes
+            out = _run()
+            for st in stores.opened():  # a store that is shut waits: nothing here can read it
+                bad, why = last_run["errors"], last_run["last_error"]
+                with db.within(st):
+                    if delete_due_businesses():
+                        with db.tx("owner", "system:scheduler", tenant=db.ALL_TENANTS) as c:
+                            empty = not c.execute("select 1 from tenants limit 1").fetchone()
+                        if empty:
+                            stores.drop(st)
+                            log.info("scheduler: deleted store %s with its database", st.id)
+                            continue
+                    more = _run()
+                    stores.tidy(st)
+                out = {k: out[k] + more[k] for k in out}
+                last_run.update(errors=last_run["errors"] + bad, last_error=last_run["last_error"] or why, ok=last_run["ok"] and not bad)
+            if stores.domain():
+                stores.sweep()
+            return out  # the lock is released when `lk` closes
     except Exception as e:  # a pass that could not even start (database unreachable) is a failed pass
         last_run.update(at=datetime.now(pipeline.MY).isoformat(), ok=False, errors=1, last_error=type(e).__name__)
         raise
@@ -356,7 +373,8 @@ def _run() -> dict:
                 errors, last = errors + 1, type(e).__name__
                 log.warning("scheduler: tenant %s failed: %s", str(t["id"])[:8], type(e).__name__)
     try:
-        cloud.check_licences()  # self-hosted only (LARIS_CLOUD_URL)
+        if not stores.here():
+            cloud.check_licences()  # self-hosted only (LARIS_CLOUD_URL)
     except Exception as e:
         errors, last = errors + 1, type(e).__name__
         log.warning("scheduler: licence check failed: %s", type(e).__name__)

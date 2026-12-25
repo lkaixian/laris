@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 
-from .. import auth, db, mailer
+from .. import auth, db, mailer, stores
 from ..errors import ApiError
 from ..templates import KEY_RE, TemplateError
 from .deps import svc, throttle
@@ -178,7 +178,33 @@ def verify(body: Verify, request: Request):
             c.execute("update users set active=true, email_verified_at=now() where id=%s", (hit["user_id"],))
     if not hit:
         raise ApiError(400, *BAD_CODE)
-    return {"ok": True}
+    return {"ok": True, **_own_store(hit["user_id"])}
+
+
+def _own_store(user_id) -> dict:
+    """With STORE_DOMAIN set, a new business moves out of the front door's database into one of its own the moment its email is proven. If that fails it
+    simply stays, and works as before."""
+    if not stores.domain() or stores.here():
+        return {}
+    try:
+        with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
+            u = c.execute("""select u.id, u.tenant_id, u.name, u.email, u.password_hash, coalesce(t.display_name, t.name) as business, t.trade_template, t.currency
+                             from users u join tenants t on t.id = u.tenant_id where u.id = %s""", (user_id,)).fetchone()
+        st, code = stores.make(u["business"])
+        try:
+            with db.within(st), db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
+                tid = db.create_tenant(c, u["business"], u["trade_template"], u["currency"])
+                c.execute("insert into users(tenant_id, name, email, role, password_hash, active, email_verified_at) values (%s,%s,%s,'owner',%s,true,now())",
+                          (tid, u["name"], u["email"], u["password_hash"]))
+            with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
+                _drop_pending(c, u)
+        except BaseException:
+            stores.drop(st)
+            raise
+        return {"address": st.web(), "recovery_code": code}
+    except Exception as e:
+        log.error("a new business stays in the shared database: %s", type(e).__name__)
+        return {}
 
 
 @r.post("/signup/resend", status_code=202)
@@ -217,7 +243,7 @@ def reset(body: Reset, request: Request):
     if why := auth.weak_password(body.new_password, body.email.split("@")[0]):
         raise ApiError(422, "weak_password", why)  # before the code is spent
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
-        us = c.execute("select id, username from users where lower(email)=%s and active and email_verified_at is not null order by id for update", (body.email,)).fetchall()
+        us = c.execute("select id, username, email from users where lower(email)=%s and active and email_verified_at is not null order by id for update", (body.email,)).fetchall()
         ok = _redeem(c, us, "reset", body.code, body.email)
         if ok:  # the code proves the mailbox: every verified active account with this email gets the new password
             pw = auth.hash_password(body.new_password)
@@ -229,6 +255,7 @@ def reset(body: Reset, request: Request):
         raise ApiError(400, *BAD_CODE)
     auth.cleared(body.email)
     for u in us:
+        stores.hold_password((u["username"], u["email"]), body.new_password)
         if u["username"]:
             auth.cleared(u["username"].lower())
     return {"ok": True}

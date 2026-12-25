@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from psycopg.rows import dict_row
 
-from . import clock
+from . import clock, db
 from .errors import ApiError
 
 log = logging.getLogger("laris")
@@ -103,6 +103,9 @@ def refresh(conn) -> None:
     """Reload the dashboard key when the cached copy is older than CACHE_SECONDS. Cheap: call it wherever a connection is at hand."""
     if _DB["at"] is not None and time.monotonic() - _DB["at"] < CACHE_SECONDS:
         return
+    if db.STORE.get():  # one key for the whole installation, and it is the front door's: a store's own table says nothing
+        with db.tx(tenant=db.ALL_TENANTS, main=True) as main, db.within(None):
+            return refresh(main)
     with conn.cursor(row_factory=dict_row) as cur:
         row = cur.execute("select public_key, badges from license_config").fetchone()
     _DB.update(raw=(row["public_key"] or "").strip() if row else "", badges=row["badges"] if row else {}, at=time.monotonic())

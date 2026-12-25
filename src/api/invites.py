@@ -1,7 +1,6 @@
 """Invite a person to a business by emailed link (owner only), and the public preview / accept of that link.
 The token (32 random bytes, url-safe) travels in the URL fragment of the link and is stored only as SHA-256. Invites last 7 days."""
 import logging
-import os
 import re
 import secrets
 from uuid import UUID
@@ -10,7 +9,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, mailer
+from .. import auth, db, mailer, stores
 from .. import license as lic
 from ..errors import ApiError
 from ..invite_mail import invite_mail
@@ -34,7 +33,7 @@ def _one(c, iid):
 
 def _base(request: Request) -> str:
     """The link's origin: APP_PUBLIC_URL. Unset: the Host header, but only a plain host[:port] (no path, userinfo or odd characters), with a one-time warning."""
-    if env := (os.environ.get("APP_PUBLIC_URL") or "").rstrip("/"):
+    if env := mailer.base_url():
         return env
     host = request.headers.get("host", "")
     if not HOST.fullmatch(host):
@@ -168,4 +167,5 @@ def accept(body: Accept, request: Request):
         c.execute("update invites set status='revoked' where tenant_id=%s and lower(email)=%s and status='pending'", (tid, email))
         for ent, eid, ev in (("users", uid, f"user created via invite ({role['key']})"), ("invites", inv["id"], "invitation accepted")):
             c.execute("insert into audit_log(tenant_id, actor, entity, entity_id, event) values (%s,%s,%s,%s,%s)", (tid, str(uid), ent, eid, ev))
+    stores.hold_password((body.username, email), body.password)
     return {"ok": True}

@@ -19,7 +19,7 @@ from psycopg.types.json import Jsonb
 from fastapi import Depends as _Depends, Request
 from fastapi.responses import JSONResponse
 
-from .. import features, ai_log, db, mailer, ocr, perms
+from .. import features, ai_log, db, mailer, ocr, perms, stores
 from .. import license as lic
 from .. import auth
 from ..auth import header_mode_allowed, token_hash
@@ -113,6 +113,7 @@ def _open(request: Request, write: bool, seen: list | None = None):
                                   or (u.token_sha256 = %(h)s and (u.token_expires_at is null or u.token_expires_at > now())))""",
                          {"h": token_hash(tok)}).fetchone() if tok and not shared_ok else None
         if u:
+            stores.hold_token(tok)
             role = u["role"]
             conn.execute("""update sessions set last_seen_at = now() where id in (select id from sessions where token_sha256 = %s
                             and (last_seen_at is null or last_seen_at < now() - interval '1 minute') for update skip locked)""",

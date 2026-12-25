@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, download_notify, mailer, own, pipeline, scheduler, statuspage, privacypage, sitepage, downloadpage, two_step_reset
+from . import auth, db, download_notify, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
 from .api import cloud as cloud_routes
 from .api import plan_finder
 from .api import closing
@@ -42,6 +42,7 @@ from .api import receivables as receivables_routes
 from .api import payment_qr as payment_qr_routes
 from .api import storage as storage_routes
 from .api import tickets as ticket_routes
+from .api import store_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
 from .api import insights as insights_routes
@@ -77,6 +78,7 @@ async def lifespan(app):
             if (note := db.bootstrap_owner(c)) != "off":
                 log.warning("bootstrap owner: %s", note)  # never logs the password
         db.reuse(True)
+        stores.open_kept()
     else:
         log.error("DATABASE_URL is not set: the API cannot serve database requests")
     if (os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT")) and os.environ.get("TRUST_PROXY") != "1":
@@ -97,6 +99,7 @@ app.state.svc = Services()
 app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()],
                    allow_methods=["*"], allow_headers=["*"])
 app.include_router(auth_routes.r)
+app.include_router(store_routes.r)
 app.include_router(app_auth.r)
 app.include_router(passkeys.r)
 app.include_router(google_auth.r)
@@ -340,7 +343,7 @@ def ready():
     reason = "db_url_missing" if not os.environ.get("DATABASE_URL") else None
     if not reason:
         try:
-            with db.tx("staff", "", timeout=3, tenant=db.ALL_TENANTS) as c:
+            with db.tx("staff", "", timeout=3, tenant=db.ALL_TENANTS, main=True) as c:
                 c.execute("set local statement_timeout = '3s'")
                 if c.execute("select to_regclass('public.tenants') t").fetchone()["t"] is None:
                     reason = "schema_missing"
@@ -511,8 +514,9 @@ class SPA(StaticFiles):
             if e.status_code != 404 or p.startswith(("api/", "webhooks/", "assets/", "docs", "redoc", "openapi.json")):
                 raise
             p, resp = "index.html", await super().get_response("index.html", scope)
-        if own.own() and p in (".", "index.html") and resp.status_code == 200:
-            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", "<html data-own ", 1))  # web/src/own.ts
+        mark = "data-own" if own.own() else "data-store" if stores.here() else ""
+        if mark and p in (".", "index.html") and resp.status_code == 200:
+            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1))  # web/src/own.ts
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif p.startswith(("brand/", "shots/")):
@@ -521,6 +525,8 @@ class SPA(StaticFiles):
             resp.headers["Cache-Control"] = "no-cache"  # always revalidate, so a deploy is seen at once
         return resp
 
+
+app.add_middleware(stores.Door)  # the last one added sees a request first: it decides which database all of the above talks to
 
 if (DIST / "index.html").is_file():  # after every router so it never shadows /api, /webhooks, /health
     app.mount("/", SPA(directory=DIST, html=True), name="web")

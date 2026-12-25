@@ -36,7 +36,7 @@ def here():
 
 
 def _tx():
-    return db.tx("owner", "tickets", tenant=db.ALL_TENANTS)
+    return db.tx("owner", "tickets", tenant=db.ALL_TENANTS, main=True)
 
 
 def _link(tid) -> str:

@@ -1,0 +1,88 @@
+# One LARIS, a database for every business
+
+Three ways to run LARIS. The code is the same in all of them.
+
+| | Where it runs | How people reach it |
+|---|---|---|
+| **LARIS Cloud** | our servers, up to 32 (at most 128) businesses in one running LARIS | the front page, then the business's own address |
+| **Own server** | a computer at the business (LARIS Enterprise) | in the office directly, or through the same front page |
+| **All local** | a computer at the business | in the office only; we check the licence and nothing else |
+
+This page is about the first one. It is off until `STORE_DOMAIN` is set.
+
+## What is shared and what is not
+
+```
+                       laris.example  (front page, licences, tickets)  --->  main database
+                      /
+one running LARIS  --+-- kedai-ali.laris.example  ------------------------->  store_4f2a...  (own login, own password)
+                      \
+                       mei-printing.laris.example  ----------------------->  store_91bc...  (own login, own password)
+```
+
+- **Shared:** the program, memory, processor, the PostgreSQL server.
+- **Separate:** the database. Each store is a complete LARIS database with one business in it. It has two logins of its own (one for daily work, one for updates), and neither may enter another database. A mistake in one query cannot reach a neighbour, because the neighbour is not in the database it is talking to.
+- The rules on every row (`db/rls.sql`) stay switched on inside each store as well.
+- The web address decides which database a request uses (`stores.Door`, before anything else runs). A sign-in from one address is worth nothing at another.
+
+## The key
+
+Every store has a random 32-byte key. The passwords of its two database logins are made from it. **The key is not written down anywhere on the server.** What is kept are copies, each sealed with something only a person has:
+
+| Sealed with | Made when | Gone when |
+|---|---|---|
+| a person's password | they sign in, or set a password | they leave, or change it |
+| a signed-in browser or desktop app | once a day while in use | they sign out, or after 40 days unused |
+| the recovery code | the store is made; the owner sees it once | the owner makes a new one |
+| the server | only if the owner asks for it (`PUT /api/store/keep-open`) | the owner switches it off |
+
+A store is **shut** after a restart. The first person who signs in, or whose browser is still signed in, opens it for everybody. From then on the key is in the memory of the running program.
+
+While a store is shut:
+
+- its customer links and incoming messages answer 503 with `store_locked`; WhatsApp and Telegram try again later by themselves,
+- its reminders and other timed jobs wait,
+- Google, passkey and phone sign-in cannot open it: they prove who somebody is, but they do not carry a key.
+
+An owner who would rather have messages answered at night can let the server keep a copy. Then the lock no longer protects against somebody who has the whole server.
+
+**If everybody forgets their password and the recovery code is lost, nobody can open the store through LARIS.** The person who runs the database server can still reach the files.
+
+## What this protects against, and what it does not
+
+It protects against a fault in LARIS that mixes up businesses, and against somebody who gets hold of the daily database login, the main database, or a store's address.
+
+It does not protect against somebody who controls the server itself. They can read the memory of the running program, or the database files on the disk. For a business that wants nobody else to be able to, the answer is its own server.
+
+## Settings
+
+| Name | Meaning |
+|---|---|
+| `STORE_DOMAIN` | `laris.example`: stores live at `<name>.laris.example`. Needs a DNS record and a certificate for `*.laris.example`. Unset: everything as before |
+| `STORES_MAX` | how many stores this LARIS takes: 32, at most 128 |
+| `STORES_MAKER_URL` | the login that makes databases. Unset: `DATABASE_URL_OWNER` |
+| `SECRET_KEY` | must be set and must not change: the sealed copies are found with it |
+
+New sign-ups get a store as soon as their email is confirmed. Businesses that were there before stay in the main database until they are moved.
+
+PostgreSQL needs room for the connections: one LARIS keeps a few idle ones and opens more under load, whichever store they are for. The default of 100 is enough for one LARIS.
+
+## Backups
+
+`scripts/backup.sh` writes the main database and one file per store, and sends each one off the machine encrypted when that is set up. The main database's file holds the sealed keys: a store's file is of little use for a running LARIS without it.
+
+To put one store back (`ID` is the 12 characters after `store_`):
+
+```bash
+psql "$MAIN" -c "drop database store_ID with (force)" -c "create database store_ID owner store_ID_owner template template0"
+psql "$MAIN" -c "revoke connect, temporary on database store_ID from public" -c "grant connect, temporary on database store_ID to store_ID"
+gunzip -c store_ID-<time>.sql.gz | PGOPTIONS="-c role=store_ID_owner" psql -v ON_ERROR_STOP=1 "$STORE"
+psql "$MAIN" -c "set laris.tenant = '*'" -c "update stores set rev = '' where id = 'ID'"
+```
+
+Then restart LARIS. The empty `rev` makes it give out the rights inside the store again when it is next opened.
+
+## Not done yet
+
+- Moving a business that is already in the main database into a store.
+- A licence request from inside a store reaches us by email only, not on the Issue licences page.

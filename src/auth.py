@@ -9,6 +9,8 @@ import time
 from collections import deque
 from urllib.parse import urlparse
 
+from . import db
+
 N, R, P = 2 ** 16, 8, 1  # stored in each hash string ("scrypt$N$R$P$salt$hash"), so older, weaker hashes keep verifying
 MAXMEM = 128 * 1024 * 1024  # scrypt at N=2**16, r=8 needs 64 MiB; OpenSSL's default cap is 32 MiB
 MIN_PASSWORD = 10
@@ -137,10 +139,16 @@ def _prune(now: float):
             del _IPS[k]
 
 
+def _here(name: str | None) -> str | None:
+    """Two businesses with databases of their own may both have an "admin": each counts for itself."""
+    st = db.STORE.get()
+    return name if st is None or name is None else f"{st.id}/{name}"
+
+
 def throttled(key: str, ip: str | None = None, account: str | None = None) -> bool:
     """True while `key` ("<username>|<address>", or "pw:<user id>") is locked, `ip` has had IP_LIMIT failures in WINDOW, or
     `account` has had ACCOUNT_LIMIT failures in WINDOW."""
-    now = _now()
+    now, key, account = _now(), _here(key), _here(account)
     _prune(now)
     return ((key in _ACCT and _ACCT[key][2] > now) or (ip is not None and len(_IPS.get(ip, ())) >= IP_LIMIT)
             or (account is not None and len(_IPS.get(f"acct:{account}", ())) >= ACCOUNT_LIMIT))
@@ -149,7 +157,7 @@ def throttled(key: str, ip: str | None = None, account: str | None = None) -> bo
 def failed(key: str, ip: str | None = None, account: str | None = None):
     """LIMIT failures lock the account for LOCK_MIN seconds, then 2x each time up to LOCK_MAX. A lapsed lock starts a fresh count of LIMIT
     (one try cannot re-lock it) but remembers the level until WINDOW of quiet or a success."""
-    now = _now()
+    now, key, account = _now(), _here(key), _here(account)
     s = _ACCT.setdefault(key, [0, 0, 0.0, now])
     s[0], s[3] = s[0] + 1, now
     if s[0] >= LIMIT:
@@ -161,6 +169,7 @@ def failed(key: str, ip: str | None = None, account: str | None = None):
 
 def cleared(key: str):
     """Forget the lock on `key`. A username (password reset) also drops its locks from every address and its account count."""
+    key = _here(key)
     for k in [k for k in _ACCT if k == key or k.startswith(f"{key}|")]:
         del _ACCT[k]
     _IPS.pop(f"acct:{key}", None)

@@ -99,7 +99,7 @@ def deliver_quote(conn, svc, doc_id, channel: str, to: str, note: str | None = N
         logo = mailer.shop_logo(m["issuer"]["logo_url"])
         if not svc.mail(to, *mailer.quote_mail(m, note, accept_url, t["doc_language"], logo, t["white_label"]), "quote",
                         attachments=[{"filename": name, "content": pdf, "mime": "application/pdf"}] + ([logo] if logo else []),
-                        reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"])):
+                        reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"]), about=f"quote/{doc_id}"):
             raise RuntimeError("the email was not accepted (email is off, the provider refused it, or the PDF is over 8 MB)")
         wid = None
     else:

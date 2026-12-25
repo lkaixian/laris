@@ -42,6 +42,7 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 |---|---|
 | `MAILTRAP_API_TOKEN` | Mailtrap API token. **Unset = email is off**: signups are still created but nobody receives the code (the log says `email is off` once) |
 | `MAILTRAP_INBOX_ID` | Set = **sandbox** (Email Testing: `https://sandbox.api.mailtrap.io/api/send/<inbox>`, nothing is delivered, mails land in that Mailtrap inbox). Unset = **live** sending (`https://send.api.mailtrap.io/api/send`, needs a sender on a domain verified in Mailtrap) |
+| `MAILTRAP_WEBHOOK_SECRET` | optional. In Mailtrap add a sending webhook to `<this site>/webhooks/mail` with the events bounce, reject and suspension, and put its secret here: an order paper or a quote then says when its email did not arrive, and the shop gets an alert |
 | `MAILTRAP_INBOUND_ADDRESS`, `MAILTRAP_INBOUND_ID`, `MAILTRAP_INBOUND_TOKEN` | the LARIS team's server only: a Mailtrap inbound inbox (its address and number, and a token when the sending token may not read it). Replies to a help desk email are then read once a minute and put on the report; an email that belongs to no report becomes a new one (at most 40 a day). Unset = the emails ask people to answer on the page |
 | `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME` | the From address (must be on the verified domain for live sending) and name |
 | `SIGNUP_OFF` = `1` | Close public sign-up: `POST /api/signup` answers 403 `signup_off`. Invites, password reset and signups already waiting for their code still work |

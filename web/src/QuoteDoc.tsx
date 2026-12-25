@@ -16,6 +16,7 @@ const S = {
   noContact: { en: 'No chat contact on file', ms: 'Tiada kenalan sembang direkodkan', zh: '没有聊天联系方式记录', ta: 'அரட்டைத் தொடர்பு பதிவில் இல்லை' },
   urlMissing: { en: 'Set APP_PUBLIC_URL in the server settings first.', ms: 'Tetapkan APP_PUBLIC_URL dalam tetapan pelayan dahulu.', zh: '请先在服务器设置中配置 APP_PUBLIC_URL。', ta: 'முதலில் சர்வர் அமைப்புகளில் APP_PUBLIC_URL ஐ அமைக்கவும்.' },
   notLinkable: { en: 'This quote cannot be shared yet. Approve it first, then try again.', ms: 'Sebut harga ini belum boleh dikongsi. Luluskan dahulu, kemudian cuba lagi.', zh: '此报价暂时无法分享。请先批准，然后重试。', ta: 'இந்த மேற்கோளை இன்னும் பகிர முடியாது. முதலில் அங்கீகரித்து, பின் மீண்டும் முயற்சிக்கவும்.' },
+  lost: { en: 'The email did not arrive. Check the customer’s email address, then send the quote again.', ms: 'E-mel tidak sampai. Semak alamat e-mel pelanggan, kemudian hantar semula sebut harga.', zh: '邮件未送达。请核对客户的邮箱地址，然后重新发送报价单。', ta: 'மின்னஞ்சல் சென்றடையவில்லை. வாடிக்கையாளரின் முகவரியைச் சரிபார்த்து, விலைப்புள்ளியை மீண்டும் அனுப்பவும்.' },
   messages: { en: 'Messages', ms: 'Mesej', zh: '消息', ta: 'செய்திகள்' },
   popup: { en: 'Your browser blocked the new tab. Allow pop-ups for this site, or use Export, PDF.', ms: 'Pelayar anda menyekat tab baharu. Benarkan pop timbul untuk laman ini, atau guna Eksport, PDF.', zh: '您的浏览器拦截了新标签页。请允许此网站的弹出窗口，或使用“导出”中的 PDF。', ta: 'உங்கள் உலாவி புதிய தாவலைத் தடுத்தது. இந்தத் தளத்திற்கு பாப்-அப்களை அனுமதிக்கவும், அல்லது ஏற்றுமதி, PDF ஐப் பயன்படுத்தவும்.' },
   copyFail: { en: 'Could not copy automatically. The link is selected below: press Ctrl+C.', ms: 'Tidak dapat menyalin secara automatik. Pautan dipilih di bawah: tekan Ctrl+C.', zh: '无法自动复制。链接已在下方选中：请按 Ctrl+C。', ta: 'தானாக நகலெடுக்க முடியவில்லை. இணைப்பு கீழே தேர்ந்தெடுக்கப்பட்டுள்ளது: Ctrl+C அழுத்தவும்.' },
@@ -173,6 +174,9 @@ export function QuotePaper({ p }: { p: Preview }) {
 }
 
 // Messages sent to or received from the customer. Email shows as Email; an unknown channel is shown as written.
+const LOST = '[not delivered]'  // src/api/mail_events.py
+export const LostMail = ({ list }: { list: DocDetail['messages'] }) => list?.filter(m => m.direction === 'out').at(-1)?.body === LOST ? <p role="alert" className="card border-warn bg-warn-bg text-warn">{t(S.lost)}</p> : null
+
 export function Messages({ list }: { list: DocDetail['messages'] }) {
   useLang()
   if (!list?.length) return null
@@ -183,7 +187,7 @@ export function Messages({ list }: { list: DocDetail['messages'] }) {
         {list.map((m, n) => (
           <li key={n} className="card text-sm">
             <p className="text-muted">{(() => { const out = m.direction === 'out', c = chanLabel(m.channel), d = m.at ? new Date(m.at).toLocaleString(locale()) : ''; return t({ en: `${out ? 'Sent' : 'Received'} by ${c}${d ? ` on ${d}` : ''}`, ms: `${out ? 'Dihantar' : 'Diterima'} melalui ${c}${d ? ` pada ${d}` : ''}`, zh: `${out ? '发送' : '接收'}渠道：${c}${d ? `，时间：${d}` : ''}`, ta: `${c} மூலம் ${out ? 'அனுப்பப்பட்டது' : 'பெறப்பட்டது'}${d ? `, ${d}` : ''}` }) })()}</p>
-            <p className="mt-1 whitespace-pre-line break-words">{m.body}</p>
+            <p className={`mt-1 whitespace-pre-line break-words${m.body === LOST ? ' font-semibold text-warn' : ''}`}>{m.body === LOST ? t(S.lost) : m.body}</p>
           </li>
         ))}
       </ul>

@@ -28,9 +28,10 @@ def enabled() -> bool:
 
 
 def send(to: str, subject: str, text: str, html: str | None = None, category: str | None = None,
-         attachments: list[dict] | None = None, reply_to: str | None = None, from_name: str | None = None) -> bool:
+         attachments: list[dict] | None = None, reply_to: str | None = None, from_name: str | None = None,
+         about: str | None = None) -> bool:
     """True only on a 2xx from Mailtrap. attachments = [{filename, content (bytes), mime, cid?}], at most MAX_ATTACH in all (else False);
-    one with a cid is a picture shown inside the email.
+    one with a cid is a picture shown inside the email. about = "order/<id>" or "quote/<id>": the paper it carries, so a refused address can be shown there (api/mail_events.py).
     Logs neither the token nor the recipient nor the body."""
     global _warned
     token = os.environ.get("MAILTRAP_API_TOKEN")
@@ -48,6 +49,8 @@ def send(to: str, subject: str, text: str, html: str | None = None, category: st
         body["reply_to"] = {"email": reply_to}
     if category:
         body["category"] = category
+    if about:
+        body["custom_variables"] = {"about": f"{getattr(db.STORE.get(), 'slug', '')}/{about}"}
     if attachments:
         if sum(len(a["content"]) for a in attachments) > MAX_ATTACH:
             log.warning("email not sent: attachments over %s bytes", MAX_ATTACH)

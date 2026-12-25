@@ -6,7 +6,7 @@ import { QuoteCurrency } from './Currency'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, download, NEXT, MOCK, can, needs, why, ApiError } from './api'
-import { QuotePanel, Messages } from './QuoteDoc'
+import { QuotePanel, LostMail, Messages } from './QuoteDoc'
 import { Timeline } from './Timeline'
 import { useToast } from './Toast'
 import { PageSetup, rm, stageLabel, msg, REVIEWABLE, focusTop, useFetch, Async, PageHeader, TableRegion, Status } from './ui'
@@ -330,7 +330,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
                 </>}
               </>} />
 
-            {out && <div className="mt-4">{next}</div>}
+            {out && <div className="mt-4 grid gap-4"><LostMail list={d.messages} />{next}</div>}
             <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] lg:items-start">
             {out && <div className="min-w-0"><QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} send={sending} setSend={setSending} /></div>}
             {main}{side}

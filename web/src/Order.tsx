@@ -306,6 +306,7 @@ const D = {
   sendDoc: { en: 'Send', ms: 'Hantar', zh: '发送', ta: 'அனுப்பு' },
   again: { en: 'Send again', ms: 'Hantar semula', zh: '再次发送', ta: 'மீண்டும் அனுப்பு' },
   sent: { en: 'Sent', ms: 'Dihantar', zh: '已发送', ta: 'அனுப்பப்பட்டது' },
+  lost: { en: 'The email did not arrive. Check the address.', ms: 'E-mel tidak sampai. Semak alamat.', zh: '邮件未送达，请核对地址。', ta: 'மின்னஞ்சல் சென்றடையவில்லை. முகவரியைச் சரிபார்க்கவும்.' },
   failed: { en: 'Not sent', ms: 'Tidak dihantar', zh: '未发送', ta: 'அனுப்பப்படவில்லை' },
   sendBy: { en: 'Send {0} by {1}', ms: 'Hantar {0} melalui {1}', zh: '通过{1}发送 {0}', ta: '{0} ஐ {1} மூலம் அனுப்பு' },
   email: { en: 'Email', ms: 'E-mel', zh: '电子邮件', ta: 'மின்னஞ்சல்' },
@@ -361,7 +362,7 @@ function SendCell({ d, c, run, busy }: { d: Doc; c: Chain; run: Run; busy: boole
   if (d.status === 'void') return null
   return (
     <span className="flex flex-wrap items-center gap-2 text-sm">
-      {(sent?.status === 'sent' || sent?.status === 'failed') && <span className={sent.status === 'sent' ? 'text-muted' : 'text-warn'} title={sent.detail ?? undefined}>{t(D[sent.status])}</span>}
+      {(sent?.status === 'sent' || sent?.status === 'failed') && <span className={sent.status === 'sent' ? 'text-muted' : 'text-warn'} title={sent.detail ?? undefined}>{t(sent.detail === '[not delivered]' ? D.lost : D[sent.status])}</span>}
       <SendBy c={c} what={d.doc_no} run={run} busy={busy} send={ch => api('POST', `/deal-docs/${d.id}/send`, { channel: ch })} />
     </span>
   )

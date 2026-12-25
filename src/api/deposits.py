@@ -91,7 +91,7 @@ def send_doc(conn, s, tenant_id, doc_id, extra: str = "", channel: str | None = 
                 logo = mailer.shop_logo(m["issuer"]["logo_url"])
                 if not s.mail(to, *doc_mail.mail(kind, m, lang, url, bool(sign_url), logo, t["white_label"]), "order",
                               attachments=([{"filename": name, "content": pdf, "mime": "application/pdf"}] if pdf else []) + ([logo] if logo else []),
-                              reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"])):
+                              reply_to=m["issuer"]["email"], from_name=mailer.from_shop(m["issuer"]["name"], t["white_label"]), about=f"order/{doc_id}"):
                     raise RuntimeError("the email was not accepted; try again, or send it another way")
             else:
                 via = tgbots.via(conn, tenant_id, "telegram", tgt["pn"])

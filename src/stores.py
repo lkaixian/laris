@@ -4,6 +4,7 @@
 The key is random and is never written down. The front door's database keeps copies sealed with what people hold: a password, a sign-in token, the
 recovery code. The first of them to come by after a restart opens the store, and the key then stays in this process's memory.
 Off unless STORE_DOMAIN is set. What it does not stop: whoever controls this computer while a store is open."""
+import asyncio
 import base64
 import contextvars
 import hashlib
@@ -225,6 +226,12 @@ def revision() -> str:
     return _rev
 
 
+# ---- one store must not use up what all of them share
+AT_ONCE = 10  # requests of one store that are worked on at the same time; the rest wait for their own neighbours, not for other stores
+WAIT = 20  # seconds, then 503
+CONNECTIONS = 20  # to the database: AT_ONCE, and room for reminders and other work in the background
+
+
 # ---- making and removing
 def _maker():
     """The login that may make databases. Only used here; no store's rows are readable with a store login other than its own."""
@@ -274,7 +281,12 @@ def make(name: str, slug: str | None = None) -> tuple[Store, str]:
         with _maker() as m:
             for role, who in (own, "owner"), (app, "app"):
                 hashed = m.pgconn.encrypt_password(st.login(who).encode(), role.encode(), b"scram-sha-256").decode()  # the server never sees, or logs, the password
-                m.execute(sql.SQL("create role {} login nosuperuser nocreatedb nocreaterole nobypassrls password {}").format(ident(role), sql.Literal(hashed)))
+                m.execute(sql.SQL("create role {} login nosuperuser nocreatedb nocreaterole nobypassrls connection limit {} password {}").format(ident(role), sql.Literal(CONNECTIONS), sql.Literal(hashed)))
+                m.execute(sql.SQL("alter role {} set idle_in_transaction_session_timeout = '5min'").format(ident(role)))  # longer than an AI answer may take
+                try:
+                    m.execute(sql.SQL("alter role {} set temp_file_limit = '1GB'").format(ident(role)))  # one question that sorts without end cannot fill the disk
+                except psycopg.errors.InsufficientPrivilege:
+                    log.warning("the login that makes stores may not limit their temporary files")
             m.execute(sql.SQL("grant {} to current_user").format(ident(own)))
             m.execute(sql.SQL("create database {} owner {} encoding 'UTF8' template template0").format(ident(app), ident(own)))
             for d in app, urlsplit(os.environ["DATABASE_URL"]).path.lstrip("/"):  # a new login may enter every database until this
@@ -394,6 +406,7 @@ class Door:
 
     def __init__(self, app):
         self.app = app
+        self.lanes: dict[str, asyncio.Semaphore] = {}  # one for each store: at most limit()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not domain():
@@ -413,11 +426,21 @@ class Door:
             api = scope["path"].startswith(("/api/", "/webhooks/"))
             missing = JSONResponse({"error": {"code": "no_store", "message": "No business uses this address.", "retryable": False}}, status_code=404)
             return await (missing if api else RedirectResponse((os.environ.get("APP_PUBLIC_URL") or "").rstrip("/") + "/#/open?missing=1"))(scope, receive, send)
+        lane = self.lanes.setdefault(st.id, asyncio.Semaphore(AT_ONCE)) if st else None
+        if lane:
+            try:
+                await asyncio.wait_for(lane.acquire(), WAIT)  # waiting takes no thread and no connection
+            except TimeoutError:
+                from starlette.responses import JSONResponse
+                return await JSONResponse({"error": {"code": "store_busy", "message": "This business is very busy right now. Try again in a moment.", "retryable": True}},
+                                          status_code=503, headers={"Retry-After": "5"})(scope, receive, send)
         mark = db.STORE.set(st)
         try:
             await self.app(scope, receive, send)
         finally:
             db.STORE.reset(mark)
+            if lane:
+                lane.release()
 
 
 def thread(target, *args) -> None:

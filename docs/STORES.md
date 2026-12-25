@@ -54,6 +54,17 @@ It protects against a fault in LARIS that mixes up businesses, and against someb
 
 It does not protect against somebody who controls the server itself. They can read the memory of the running program, or the database files on the disk. For a business that wants nobody else to be able to, the answer is its own server.
 
+## One store cannot use up what all share
+
+| Limit for each store | |
+|---|---|
+| Requests worked on at the same time | 10. More wait in the store's own line, and after 20 seconds get 503 `store_busy` |
+| Connections to the database | 20 for each of its two logins |
+| One question to the database | 60 seconds, and 1 GB of temporary files |
+| A change left open | ended after 5 minutes |
+
+PostgreSQL cannot share out processor time, memory or disk speed between databases. A store that needs its own share of those belongs on a server of its own.
+
 ## Settings
 
 | Name | Meaning |

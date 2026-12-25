@@ -1,5 +1,6 @@
 """A database for every business: apart, locked by keys that are nowhere written down, and one LARIS in front (docs/STORES.md).
 Needs a real PostgreSQL (DATABASE_URL_TEST): PGlite has one database only."""
+import asyncio
 import os
 
 import psycopg
@@ -264,3 +265,58 @@ def test_platform_pages_stay_at_the_front_door(cloud, monkeypatch):
     c = client(a.slug, sign_in(a.slug, "ali@example.test", PW).json()["token"])
     for path in ("/api/admin/licenses", "/api/admin/cohorts", "/api/admin/tickets", "/api/admin/funnel"):
         assert c.get(path).status_code == 404, path
+
+
+def test_a_busy_store_waits_for_itself_and_nobody_else(monkeypatch):
+    monkeypatch.setenv("STORE_DOMAIN", "example.test")
+    monkeypatch.setattr(stores, "WAIT", 0.2)
+    shops = {n: stores.Store(n * 12, n, n) for n in "ab"}
+    monkeypatch.setattr(stores, "_enter", lambda host, token: (True, shops.get(host[0])))
+
+    async def go():
+        done, now, most = asyncio.Event(), 0, 0
+
+        async def slow(scope, receive, send):
+            nonlocal now, most
+            if db.STORE.get() is shops["a"]:
+                now += 1
+                most = max(most, now)
+                await done.wait()
+                now -= 1
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b""})
+
+        door = stores.Door(slow)
+
+        async def ask(host):
+            got = []
+
+            async def send(m):
+                got.append(m.get("status"))
+            await door({"type": "http", "path": "/api/me", "headers": [(b"host", host)]}, None, send)
+            return got[0]
+
+        crowd = [asyncio.create_task(ask(b"a.example.test")) for _ in range(stores.AT_ONCE + 3)]
+        await asyncio.sleep(0.05)
+        assert await ask(b"b.example.test") == 200 and await ask(b"www.example.test") == 200  # the neighbour and the front page notice nothing
+        await asyncio.sleep(0.4)
+        done.set()
+        assert sorted(await asyncio.gather(*crowd)) == [200] * stores.AT_ONCE + [503] * 3 and most == stores.AT_ONCE
+        assert await ask(b"a.example.test") == 200  # and its line is free again
+    asyncio.run(go())
+
+
+def test_the_database_limits_every_store_too(cloud):
+    a = cloud["a"]
+    held = []
+    try:
+        with pytest.raises(psycopg.OperationalError, match="too many connections"):
+            for _ in range(stores.CONNECTIONS + 1):
+                held.append(psycopg.connect(a.address("app"), autocommit=True))
+        psycopg.connect(cloud["b"].address("app")).close()
+        assert held[0].execute("show temp_file_limit").fetchone()[0] == "1GB" and held[0].execute("show idle_in_transaction_session_timeout").fetchone()[0] == "5min"
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            held[0].execute("set temp_file_limit = '-1'")
+    finally:
+        for c in held:
+            c.close()

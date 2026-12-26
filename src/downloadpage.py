@@ -1,5 +1,6 @@
 """Public /download: the desktop client builds, read from the project's GitHub releases (cached 10 minutes), and /download/android: the Android test app,
 put on this server by hand (mobile/release.sh), never from GitHub.
+GitHub shows releases only while the repository is public. When it is private, what is on this server stays, and a new version is put here by hand (docs/deploy.md).
 Only github.com addresses are ever linked. With no release yet, the page says so."""
 import hashlib
 import json
@@ -197,7 +198,7 @@ def _ask(note: str, bad: str, email: str) -> str:
     if note:
         return f'<p class="note" role="status">{escape(note)}</p>'
     if not download_notify.on():
-        return '<p>New versions are listed at <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>.</p>'
+        return '<p>New versions are listed at <a href="https://larisniaga.com/download">larisniaga.com/download</a>.</p>'
     err = f'<p class="bad" id="email-bad" role="alert">{escape(bad)}</p>' if bad else ""
     return (f'<form method="post" action="/download/notify"><label for="email">Your email address</label>{err}<div class="ask">'
             f'<input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{escape(email)}"{" aria-invalid=true aria-describedby=email-bad" if bad else ""}>'
@@ -257,7 +258,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     if m or os_ == "phone":
         hero = _hero(os_, title, by, ask)
     else:
-        hero = f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
+        hero = f'<p><a class="get" href="https://larisniaga.com/download">Get it from larisniaga.com</a></p>{ask}' if own_server() else f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
     body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>Download LARIS Desktop</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
@@ -265,7 +266,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
 {_builds(m["version"], by) if m else ""}
-<p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
+<p>Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
     return shell("Download LARIS Desktop", body, css=CSS, path="/download")
 
 

@@ -393,3 +393,7 @@ Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `tick
 ## AI guide
 
 `db/aiguide.sql` (applied on every start) adds `tenant_ai` (settings, forced row-level security) and `ai_consent_log` (append-only; a trigger refuses UPDATE and DELETE). Default is off. A business that wants its own AI server needs `SECRET_KEY` set (the key is stored encrypted with it; changing `SECRET_KEY` makes saved keys unreadable, so enter them again). Your server must be public https on port 443 or 8443; private, loopback and link-local addresses are refused, redirects are not followed, and the connection goes to the address checked just before the call. Hosted ILMU needs `ILMU_API_KEY` as before.
+
+## Desktop downloads while the repository is private
+
+The site copies the newest `desktop-v*` release from GitHub by itself only while the repository is public. While it is private, nothing changes for the version already on the server. To publish a new one: `gh release download desktop-v<version> -D out`, copy the files to `downloads/`, and last `downloads/latest.json` in the same form as before (`tag`, `version`, `prerelease`, and `name`, `size`, `sha256` of each file).

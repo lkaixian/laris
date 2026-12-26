@@ -228,6 +228,8 @@ def test_price_suggestion_is_rules_only(env):
 
 def test_quote_in_another_currency_at_a_typed_rate(env, monkeypatch):
     from decimal import Decimal as D
+    from io import BytesIO
+    from pypdf import PdfReader
     from test_accept import link
     e = env
     monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
@@ -242,6 +244,15 @@ def test_quote_in_another_currency_at_a_typed_rate(env, monkeypatch):
     p = e.c.get(f"/api/documents/{q}/preview", headers=e.O).json()
     assert p["currency"] == "SGD" and D(p["total"]) == (D(d["lines"][0]["unit_price"]) * 10 / D("3.5")).quantize(D("0.01"), "ROUND_HALF_UP")
     assert "1 SGD = MYR 3.5" in p["terms_text"] and f"{myr:,.2f}" in p["terms_text"]
+    # the owner picks the language of the papers: the PDF, the spreadsheet and the rate note all follow; the internal file stays in English
+    assert e.c.post("/api/settings", json={"doc_language": "ms"}, headers=e.O).status_code == 200
+    get = lambda **q_: e.c.get(f"/api/documents/{q}/export", params=q_, headers=e.O).content  # noqa: E731
+    pdf = "".join(x.extract_text() for x in PdfReader(BytesIO(get(format="pdf"))).pages)
+    csv = get(format="csv").decode("utf-8-sig")
+    assert "Sebut Harga" in pdf and "Harga dalam SGD" in pdf and "Quotation" not in pdf and "Valid until" not in pdf
+    assert csv.startswith("Sebut Harga,") and "Harga seunit (SGD)" in csv and "Subtotal" not in csv
+    assert get(format="csv", variant="internal").decode("utf-8-sig").startswith("Quotation,")
+    assert e.c.post("/api/settings", json={"doc_language": "en"}, headers=e.O).status_code == 200
     for to in ("approved", "sent"):
         assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
     err(e.c.put(f"/api/documents/{q}/currency", json={}, headers=e.O), 409, "locked")

@@ -124,7 +124,7 @@ def _rich(text, lang: str) -> str:
 
 
 def render_model(m: dict) -> bytes:
-    return render("quotation", m, m.get("layout"))
+    return render("quotation", m, m.get("layout"), m.get("lang") or "en")
 
 
 def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
@@ -199,7 +199,8 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
                  "unit_price": money(l["unit_price"]) if l["unit_price"] is not None else "",
                  "discount": f"{l['discount_pct']:g}%" if l["discount_pct"] else "", "amount": money(l["amount"])}
             rows.append([P(v[c], right if c in RIGHT else body) for c in cols])
-        ws = [COLW[c] * mm if c in COLW else WIDTH - sum(COLW[x] for x in cols if x in COLW) * mm for c in cols]
+        colw = {**COLW, "qty": 21, "uom": 21} if lang == "ta" else COLW  # the Tamil headings are one long word each
+        ws = [colw[c] * mm if c in colw else WIDTH - sum(colw[x] for x in cols if x in colw) * mm for c in cols]
         t = Table(rows, colWidths=ws, repeatRows=1, splitInRow=1)  # a very tall description continues on the next page
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.lightgrey),
                                *([("LINEBELOW", (0, 0), (-1, 0), 1, colors.black)] if sp["style"] == "classic" else [("BACKGROUND", (0, 0), (-1, 0), bg)])]))

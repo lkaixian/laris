@@ -13,6 +13,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from .mailer import day
 from .safe import safe
 
 CENT = Decimal("0.01")
@@ -20,7 +21,7 @@ ZERO = Decimal("0.00")
 BUCKETS = ("current", "1-30", "31-60", "61-90", "90+")
 # level -> days overdue at which it is sent (negative: days before the due date). Level 1 goes out 3 days before the due date.
 LADDER = {1: -3, 2: 7, 3: 14, 4: 30}
-LANGS = ("en", "ms", "zh")
+LANGS = ("en", "ms", "zh", "ta")
 
 
 def q(x) -> Decimal:
@@ -85,13 +86,18 @@ MSG = {
            2: "{customer} 您好，{business} 的发票 {no}（RM{amount}）已于 {due} 到期，现已逾期 {days} 天。请安排付款，如有问题请告知我们。",
            3: "{customer} 您好，发票 {no}（RM{amount}，到期日 {due}）已逾期 {days} 天。请本周内付款，或联系 {business} 商定付款安排。",
            4: "{customer} 您好，最后提醒：发票 {no}（RM{amount}）已逾期 {days} 天。请立即付款或今天联系 {business}。"},
+    "ta": {1: "வணக்கம் {customer}, அன்பான நினைவூட்டல்: {business} வழங்கிய RM{amount} மதிப்பிலான இன்வாய்ஸ் {no}-ஐச் செலுத்த வேண்டிய தேதி {due}. நன்றி!",
+           2: "வணக்கம் {customer}, {business} வழங்கிய RM{amount} மதிப்பிலான இன்வாய்ஸ் {no}-இன் கடைசி தேதி {due}; {days} நாட்கள் தாமதமாகியுள்ளது. தயவுசெய்து பணம் செலுத்துங்கள், அல்லது ஏதேனும் சிக்கல் இருந்தால் சொல்லுங்கள்.",
+           3: "வணக்கம் {customer}, இன்வாய்ஸ் {no} (RM{amount}, கடைசி தேதி {due}) இப்போது {days} நாட்கள் தாமதமாகியுள்ளது. இந்த வாரத்திற்குள் செலுத்துங்கள், அல்லது ஒரு திட்டத்தை ஒப்புக்கொள்ள {business}-ஐத் தொடர்புகொள்ளுங்கள்.",
+           4: "வணக்கம் {customer}, இறுதி நினைவூட்டல்: இன்வாய்ஸ் {no} (RM{amount}) {days} நாட்கள் தாமதமாகியுள்ளது. இப்போதே செலுத்துங்கள் அல்லது இன்றே {business}-ஐத் தொடர்புகொள்ளுங்கள்."},
 }
 
 
 def reminder_text(level: int, lang: str, *, customer: str, invoice_no: str, amount, due_on: date | None, days: int, business: str) -> str:
     """The fixed wording for a level, in the customer's language (English when the language is unknown). The owner's amounts come from the ledger."""
-    t = MSG.get(lang if lang in MSG else "en")[level]
-    return t.format(customer=customer or "there", no=invoice_no, amount=f"{q(amount):,.2f}", due=due_on.strftime("%d %b %Y") if due_on else "-",
+    lang = lang if lang in MSG else "en"
+    t = MSG[lang][level]
+    return t.format(customer=customer or "there", no=invoice_no, amount=f"{q(amount):,.2f}", due=day(due_on, lang) if due_on else "-",
                     days=max(days, 0), business=business or "us")
 
 

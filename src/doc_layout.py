@@ -29,6 +29,8 @@ WORDS = {
     "rounding": _t("Rounding", "Pembundaran", "舍入", "முழுமையாக்கல்"),
     "fx_note": _t("1 {c} = {b} {r}{d}, rate set by the seller. The {b} amounts are the legal amounts.", "1 {c} = {b} {r}{d}, kadar ditetapkan penjual. Amaun {b} ialah amaun rasmi.",
                   "1 {c} = {b} {r}{d}，汇率由卖方设定。{b} 金额为法定金额。", "1 {c} = {b} {r}{d}, விகிதம் விற்பனையாளர் நிர்ணயித்தது. {b} தொகைகளே சட்டப்பூர்வத் தொகைகள்."),
+    "quote_fx": _t("Prices in {c} at 1 {c} = {b} {r}, set by us{d}. Invoices are issued in {b} (total {b} {t}).", "Harga dalam {c} pada kadar 1 {c} = {b} {r}, ditetapkan oleh kami{d}. Invois dikeluarkan dalam {b} (jumlah {b} {t}).",
+                   "价格以 {c} 计，汇率 1 {c} = {b} {r}，由我们设定{d}。发票以 {b} 开具（总计 {b} {t}）。", "விலைகள் {c}-இல், 1 {c} = {b} {r} என்ற விகிதத்தில், நாங்கள் நிர்ணயித்தது{d}. இன்வாய்ஸ்கள் {b}-இல் வழங்கப்படும் (மொத்தம் {b} {t})."),
     "sst_est": _t("SST (estimate)", "SST (anggaran)", "SST（预估）", "SST (மதிப்பீடு)"),
     "issued": _t("Issued", "Dikeluarkan", "开具日期", "வழங்கிய தேதி"),
     "valid": _t("Valid until", "Sah sehingga", "有效期至", "செல்லுபடியாகும் வரை"),

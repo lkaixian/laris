@@ -26,7 +26,7 @@ export interface Provenance {
   line_id: string; source_line_id: string; qty_consumed?: string; cost_date: string; unit_cost: string; cost_snapshot: string
   current_unit_cost: string; cost_is_stale: boolean; line_margin: string; item_key?: string
 }
-export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean } }
+export interface Me { id: string; plan_badge?: { name: string; color: string; to?: string }; role: Role; language?: Lang | null; role_key?: string; role_name?: string; permissions?: string[]; telegram_linked?: boolean; trade?: string; ai_guide?: boolean; name: string; photo?: string | null; two_step_needed?: boolean; org: { name: string; brand_color?: string | null; app_backdrop?: string; app_glass?: string; logo_url: string | null; white_label?: boolean } }
 // A live customer link (not used, revoked or expired) records the customer's accept or decline by itself.
 export interface AcceptLink { created_at: string; first_viewed_at: string | null; expires_at: string }
 export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }
@@ -215,19 +215,21 @@ export async function authConfig(): Promise<{ login_required: boolean }> {
 
 export interface Business { id: string; name: string }
 // businessId: set after the server answered 409 choose_business (the error then carries `businesses`).
-export async function login(username: string, password: string, businessId?: string, code?: string): Promise<void> {
+/** A way of two-step sign-in: the LARIS app on a phone, an authenticator app, or a code by e-mail. */
+export type Way = 'app' | 'totp' | 'email'
+export async function login(username: string, password: string, businessId?: string, code?: string, use?: Way): Promise<void> {
   if (MOCK) {  // mock mode has no accounts: any entry signs in, except multi@demo.test which has two businesses
     if (username.toLowerCase() === 'multi@demo.test' && !businessId)
       throw new ApiError(409, 'choose_business', 'This email is used by more than one business. Choose one.', [{ id: 'biz-acme', name: 'Acme Printing' }, { id: 'biz-bright', name: 'Bright Catering' }])
     return
   }
-  const data = await publicApi<SignedIn>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+  const data = await publicApi<SignedIn>('POST', '/login', { username, password, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}), ...(use ? { use } : {}) })
   signedIn(data, username)
 }
 
 // Sign in with a Google ID token (see google.ts). Same answers as login(): choose_business, a second step, or approval on the phone.
-export async function loginGoogle(idToken: string, businessId?: string, code?: string): Promise<void> {
-  const data = await publicApi<SignedIn>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}) })
+export async function loginGoogle(idToken: string, businessId?: string, code?: string, use?: Way): Promise<void> {
+  const data = await publicApi<SignedIn>('POST', '/login/google', { id_token: idToken, ...(businessId ? { business_id: businessId } : {}), ...(code ? { code } : {}), ...(use ? { use } : {}) })
   signedIn(data)
 }
 
@@ -258,6 +260,8 @@ export class ApiError extends Error {
   details?: { licences?: number }
   /** After the password, when the sign-in waits for approval on the paired phone (src/api/app_auth.py). */
   approval?: { challenge: string; secret: string; number?: number; qr?: string; seconds: number }
+  /** The ways of two-step sign-in this person has on, strongest first. */
+  methods?: Way[]
   shown = false
   toasted = false
   constructor(public status: number, public code: string, message: string, public businesses?: Business[]) { super(message) }
@@ -307,8 +311,9 @@ function toError(res: Response, data: any): ApiError {  // eslint-disable-line @
   const f = res.status === 422 && Array.isArray(er?.fields) ? er.fields[0] : undefined
   if (f?.message) message = f.field ? `${cap(String(f.field).replace(/_/g, ' '))}: ${f.message}` : f.message
   const e = new ApiError(res.status, er?.code ?? 'error', message, er?.businesses)
-  e.requestId = rid; e.fields = er?.fields; e.details = er?.details
+  e.requestId = rid; e.fields = er?.fields; e.details = er?.details; e.methods = er?.methods
   if (er?.code === 'app_approval_required') e.approval = { challenge: er.challenge, secret: er.secret, number: er.number, seconds: er.seconds }
+  if (er?.code === 'two_step_needed') dispatchEvent(new Event('laris:branding'))  // the owner has just asked for it: /api/me says so, and the app shows the set-up
   const ra = Number(res.headers.get('Retry-After'))
   if (res.status === 429 && ra > 0) e.retryAfter = ra
   return e

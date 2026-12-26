@@ -42,6 +42,8 @@
 - One QR code under Account opens your server in the app, so nobody types its address
 - A supplier link comes with a QR code: the other shop scans it and links yours in LARIS Connect
 - Two-step sign-in works with any authenticator app, also on a server without internet
+- Several ways of two-step sign-in can be on at once: authenticator app, the LARIS app, a code by email. Choose one when you sign in
+- An owner can ask everybody for two-step sign-in, under Settings, Advanced
 
 ### Only devices you approved
 

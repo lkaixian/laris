@@ -38,7 +38,7 @@ pub fn due(idle: Duration) -> bool {
 
 /// The server checks the password before it asks for a code or for which business, so these answers mean the password was right.
 pub fn password_ok(e: &ApiError) -> bool {
-    matches!(e.code.as_str(), "totp_required" | "choose_business")
+    matches!(e.code.as_str(), "totp_required" | "email_code_required" | "app_approval_required" | "choose_business")
 }
 
 #[cfg(test)]
@@ -62,6 +62,7 @@ mod tests {
     fn a_wrong_password_does_not_unlock() {
         let e = |code: &str| ApiError { code: code.into(), ..ApiError::local("x") };
         assert!(password_ok(&e("totp_required")) && password_ok(&e("choose_business")));
+        assert!(password_ok(&e("email_code_required")) && password_ok(&e("app_approval_required")));
         assert!(!password_ok(&e("bad_credentials")) && !password_ok(&e("")));
     }
 }

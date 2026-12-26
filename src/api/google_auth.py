@@ -11,8 +11,8 @@ from pydantic import BaseModel, Field, model_validator
 
 from .. import auth, db, firebase_id, mailer, two_step_reset
 from ..errors import ApiError
-from .app_auth import Password, app_step
-from .auth_routes import email_step, second_step
+from .app_auth import Password
+from .auth_routes import Way, second_step
 from .deps import Depends, Ctx, audit, read_ctx, reply, svc, throttle, write_ctx
 
 r = APIRouter(prefix="/api")
@@ -119,7 +119,8 @@ def device_approve(body: Approve, request: Request):
 # ---------------------------------------------------------------- sign in
 class GoogleLogin(BaseModel, extra="forbid"):
     id_token: str | None = Field(None, min_length=20, max_length=4000)  # the web page
-    code: str | None = Field(None, max_length=20)                        # two-step sign-in: authenticator or recovery code (or the e-mailed one)
+    code: str | None = Field(None, max_length=20)                        # two-step sign-in: a code of any way that is on, or a recovery code
+    use: Way | None = None                                               # which way to ask, when several are on
     business_id: str | None = None
     secret: str | None = Field(None, min_length=10, max_length=100)    # the desktop: the secret of an approved device code
     device: str | None = Field(None, max_length=12)
@@ -167,8 +168,7 @@ def login(body: GoogleLogin, request: Request):
         if auth.throttled(key, ip, account):
             raise ApiError(429, "too_many_attempts", "Too many failed sign-ins. Wait a few minutes and try again.")
         two_step_reset.due(c, u["id"])
-        second_step(c, u["id"], body.code, key, ip, account)
-        wait = app_step(c, u["id"], request, body.code, key, ip, account) or email_step(c, u["id"], body.code, key, ip, account)
+        wait = second_step(c, u["id"], request, body.code, body.use, key, ip, account)
         if not wait:
             if ticket:
                 c.execute("update google_device_logins set status='used' where id=%s", (ticket["id"],))

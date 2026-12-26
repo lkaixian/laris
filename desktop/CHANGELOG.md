@@ -12,6 +12,7 @@ Beta. Compared with 2026.3.3.BETA.
 - Sign in by scanning a QR code with the LARIS app
 - Let only devices you approved sign in, and approve or refuse them from here
 - Add your own picture on the Account page
+- Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it
 
 ### Quotes and orders
 

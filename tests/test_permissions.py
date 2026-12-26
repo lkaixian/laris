@@ -244,6 +244,7 @@ REQ = {
     ("POST", "/api/settings/ai-commands"): {"json": {"name": "late", "description": "x", "body": "x"}},
     ("PUT", "/api/settings/ai-commands/{cid}"): {"json": {"name": "late", "description": "x", "body": "x"}}, ("DELETE", "/api/settings/ai-commands/{cid}"): {},
     ("DELETE", "/api/users/{uid}/2fa"): {},
+    ("PUT", "/api/settings/two-step"): {"json": {"required": False}},
     ("PUT", "/api/settings/ip-allowlist"): {"json": {"addresses": []}},
     ("PUT", "/api/settings/devices"): {"json": {"on": False}}, ("POST", "/api/settings/devices/{did}"): {"json": {"approve": True}}, ("DELETE", "/api/settings/devices/{did}"): {},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},

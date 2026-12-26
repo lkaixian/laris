@@ -3,9 +3,8 @@ WAIT_DAYS so a mistake or a stolen session can be undone. The scheduler erases i
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from .. import auth
 from ..errors import ApiError
-from .auth_routes import Password, _check_password, second_step
+from .auth_routes import Password, _check_password, code_ok
 from .deps import Depends, Ctx, audit, read_ctx, require_owner, svc, throttle, write_ctx
 from .signup import _issue, _redeem
 
@@ -53,9 +52,7 @@ def schedule(body: Confirm, request: Request, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     u = _check_password(ctx, body.password)
     throttle(f"delete-try:{ctx.user_id}", 8, 900, "Too many attempts. Wait a few minutes and try again.")
-    if u["totp_secret_enc"]:
-        second_step(ctx.conn, ctx.user_id, body.code, f"delete:{ctx.user_id}", auth.client_ip(request))
-    elif not _redeem(ctx.conn, [{"id": ctx.user_id}], "delete", body.code.strip()):
+    if not (code_ok(ctx.conn, ctx.user_id, body.code) if u["totp_secret_enc"] else _redeem(ctx.conn, [{"id": ctx.user_id}], "delete", body.code.strip())):
         raise ApiError(401, "bad_code", "That code is not right or has expired.")
     ctx.conn.execute("update tenants set delete_after = now() + %s * interval '1 day' where id=%s and delete_after is null", (WAIT_DAYS, ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, "business_deletion_scheduled")

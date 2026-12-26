@@ -285,13 +285,15 @@ To change it, sign in there with the other LARIS account (`signin`), or put in a
 
 ## Two-step sign-in and QR codes
 
-Each person switches it on for themselves: Account, Two-step sign-in. Pick one:
+Each person switches it on for themselves: Account, Two-step sign-in. One way or more, and at sign-in they choose which to use:
 
 | Way | Needs |
 |---|---|
 | Any authenticator app: Google Authenticator, Microsoft Authenticator, Aegis and others | Nothing: works without internet and without a web address. The server's clock must be right |
 | Approve on the phone with the LARIS app | An https address for your server (Reach it from anywhere, or your own domain) |
 | A code by email | Email set up on your server |
+
+An owner can ask everybody for it: Settings, Advanced, Two-step sign-in for everybody (switch on your own first). Whoever has none then sets it up before LARIS opens for them.
 
 With an https address people can also sign in by scanning the QR code on the sign-in screen, and Account, LARIS on your phone shows a QR code that opens your server in the app. Somebody lost the phone and the recovery codes: `reset-owner` for the owner; the owner does it for the others.
 

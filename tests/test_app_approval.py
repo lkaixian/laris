@@ -134,7 +134,7 @@ def test_pairing_codes_work_once_and_expire(env):
     assert "public_key" not in str(listing)
 
 
-def test_it_cannot_be_on_without_a_phone_or_beside_another_method(env):
+def test_it_cannot_be_on_without_a_phone_and_the_last_phone_stays(env):
     e = env
     H = _ready(e)
     assert e.c.post("/api/me/app/enable", json={"password": PW}, headers=H).json()["error"]["code"] == "no_phone"
@@ -143,8 +143,6 @@ def test_it_cannot_be_on_without_a_phone_or_beside_another_method(env):
     phone.pair(code)
     assert e.c.post("/api/me/app/enable", json={"password": PW}, headers=H).status_code == 200
     H = {"Authorization": "Bearer " + _answered_login(e, phone)}
-    assert e.c.post("/api/me/2fa/setup", json={"password": PW}, headers=H).json()["error"]["code"] == "already_on"
-    assert e.c.post("/api/me/2fa/email/send", json={"password": PW}, headers=H).json()["error"]["code"] == "app_in_use"
     did = e.c.get("/api/me/app", headers=H).json()["devices"][0]["id"]
     gone = f"/api/me/app/devices/{did}/remove"
     assert e.c.post(gone, json={"password": PW}, headers=H).json()["error"]["code"] == "last_phone", "removing a phone never switches the second step off"

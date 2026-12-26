@@ -190,25 +190,21 @@ def remove_device(did: UUID, body: Proof, request: Request, ctx: Ctx = Depends(w
 
 
 @r.post("/me/app/enable")
-def enable(body: Password, request: Request, ctx: Ctx = Depends(write_ctx)):
-    from .auth_routes import _bearer_hash, _check_password, new_recovery
-    u = _check_password(ctx, body.password)
-    if u["totp_secret_enc"] or ctx.conn.execute("select email_2fa from users where id=%s", (ctx.user_id,)).fetchone()["email_2fa"]:
-        raise ApiError(409, "other_method_on", "Switch off the other two-step method first.")
+def enable(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
+    from .auth_routes import switched_on
+    prove(ctx, body, request)  # with another way on, a new one must not be a way round it
     if not ctx.conn.execute("select 1 from app_devices where user_id=%s", (ctx.user_id,)).fetchone():
         raise ApiError(409, "no_phone", "Pair a phone first.")
     ctx.conn.execute("update users set app_2fa=true where id=%s", (ctx.user_id,))
-    auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in by phone app switched on")
-    return reply(ctx, {"enabled": True, "recovery_codes": new_recovery(ctx.conn, ctx.user_id)})
+    return reply(ctx, switched_on(ctx, request, "two-step sign-in by phone app"))
 
 
 @r.post("/me/app/disable")
 def disable(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
+    from .auth_routes import switched_off
     prove(ctx, body, request)
-    ctx.conn.execute("update users set app_2fa=false, totp_recovery=null where id=%s", (ctx.user_id,))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in by phone app switched off")
-    return reply(ctx, {"enabled": False})
+    ctx.conn.execute("update users set app_2fa=false where id=%s", (ctx.user_id,))
+    return reply(ctx, switched_off(ctx, "two-step sign-in by phone app"))
 
 
 # ---- the phone
@@ -404,28 +400,18 @@ def _push(tokens: list[str]) -> None:
                 pass
 
 
-def app_step(c, user_id, request: Request, code: str | None, key: str, ip: str, account: str | None = None) -> dict | None:
-    """After the password: for an account with phone approval (and no authenticator app), a challenge to wait for, or a recovery code instead of
-    the phone. Same shape as email_step."""
-    u = c.execute("select app_2fa, tenant_id, totp_secret_enc from users where id=%s", (user_id,)).fetchone()
-    if u["totp_secret_enc"] or not u["app_2fa"]:
-        return None
-    if (code or "").strip():
-        from .auth_routes import use_recovery
-        if use_recovery(c, user_id, code):
-            return None
-        auth.failed(key, ip, account)
-        return {"error": ApiError(401, "bad_code", "That recovery code is not right.")}
+def challenge(c, user_id, tenant_id, request: Request, ways: list[str]) -> ApiError:
+    """After the password: a challenge for the phone, as the error the sign-in screen waits with."""
     throttle(f"app-challenge:{user_id}", 6, 600, "Too many sign-in requests. Wait a few minutes and try again.")
     secret, number = secrets.token_urlsafe(24), secrets.randbelow(90) + 10
     cid = c.execute("""insert into app_challenges(tenant_id, user_id, secret_hash, number, ip, agent, expires_at)
                        values (%s,%s,%s,%s,%s,%s, now() + %s * interval '1 second') returning id""",
-                    (u["tenant_id"], user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
+                    (tenant_id, user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
     tokens = [x["push_token"] for x in c.execute("select push_token from app_devices where user_id=%s and push_token is not null", (user_id,)).fetchall()]
     if tokens and fcm.enabled():
         stores.thread(_push, tokens)  # after this answer, never holding up the sign-in
-    return {"error": ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
-                              challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS)}
+    return ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
+                    challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS, methods=ways)
 
 
 class Poll(BaseModel, extra="forbid"):

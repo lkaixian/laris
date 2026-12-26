@@ -2121,3 +2121,15 @@ Person	人员
 Let only devices you approved sign in, and approve or refuse them from here	只允许您批准的设备登录，并可在这里批准或拒绝
 Your picture. The people of your business see it, customers do not.	您的头像。您公司的人可以看到，客户看不到。
 Add your own picture on the Account page	在账户页面添加自己的头像
+Approve on my phone instead	改为在手机上批准
+Use my authenticator app instead	改用验证器应用
+E-mail me a code instead	改为发送邮箱验证码
+Your business asks everybody for two-step sign-in. Set it up here, under Account, to open the rest.	您的公司要求所有人使用两步登录。请在此处（账户）设置，之后才能打开其他页面。
+Two-step for everybody	所有人都用两步登录
+Ask everybody for it	要求所有人使用
+Leave it to each person	由每个人自己决定
+Whoever has no second step yet must set it up before LARIS opens for them. Switch on your own first, under Account.	还没有第二步验证的人，必须先设置好才能使用 LARIS。请先在“账户”中为自己开启。
+Asked of everybody	要求所有人
+You have it on	您已开启
+People who sign in with a password	用密码登录的人数
+Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it	可同时使用多种两步登录方式，登录时任选一种，并可要求全公司使用

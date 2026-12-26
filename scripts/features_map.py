@@ -29,7 +29,7 @@ FEATURES = {
     "Customers": area("Everything on one customer; Customer's own page; Loyalty points; Asks for a review; Finds quiet customers; Import from Excel or phone"),
     "Your numbers": area("Business report, targets; Profit on each job; Cash and demand forecast; Business health score; Odd prices, double invoices; Morning briefing"),
     "New markets": area("Checks by kind of buyer; JS-SEZ readiness; Supplier Passport; Energy and carbon record", "", "Opportunity board; Import guide, full cost; Shipping companies"),
-    "Sign-in and roles": area("Own roles; Invitations; Several businesses; Two-step sign-in; Passkeys; Approve on your phone; Recovery codes; Allowed networks; Activity log", "Only approved devices; Your own picture", "Sign in with Google", "Sign in with Apple"),
+    "Sign-in and roles": area("Own roles; Invitations; Several businesses; Two-step sign-in; Passkeys; Approve on your phone; Recovery codes; Allowed networks; Activity log", "Only approved devices; Your own picture; Several two-step ways at once; Two-step for everybody", "Sign in with Google", "Sign in with Apple"),
     "Privacy and data": area("Each business sees its own; Consent and breach records; Export or erase a person; Delete the business; Storage bar; Daily backup; Admin pages hide your records", "",
         "A database for each business", "Checked by a lawyer"),
     "AI and connections": area("Ask LARIS, from your records; AI usage limits; Plugin for AI tools; Price API; Event messages; Calendar feed", "AI search understands questions"),

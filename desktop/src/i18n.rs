@@ -155,6 +155,10 @@ pub fn hint(id: &str) -> Option<&'static str> {
         "invites" => ("Invite someone to join.", "Jemput seseorang."),
         "roles" => ("Groups of permissions, such as Sales.", "Kumpulan kebenaran, contohnya Jualan."),
         "ip-allowlist" => ("Only allow sign-in from your networks.", "Benarkan log masuk dari rangkaian anda sahaja."),
+        "two-step" => (
+            "Whoever has no second step yet must set it up before LARIS opens for them. Switch on your own first, under Account.",
+            "Sesiapa yang belum ada langkah kedua mesti menyediakannya sebelum LARIS dibuka untuk mereka. Hidupkan milik anda dahulu, di bawah Akaun.",
+        ),
         "known-devices" => (
             "A new computer or phone waits for your yes, even with the right password. Switching this on signs everyone else out.",
             "Komputer atau telefon baharu menunggu kelulusan anda, walaupun kata laluan betul. Menghidupkannya melog keluar semua orang lain.",

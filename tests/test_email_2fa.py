@@ -87,7 +87,7 @@ def test_switching_it_off_needs_the_password_and_a_code(env):
     assert e.c.get("/api/me/2fa", headers=H).json()["email_enabled"] is False
 
 
-def test_it_needs_a_verified_email_and_does_not_mix_with_the_app(env):
+def test_it_needs_a_verified_email(env):
     e = env
     _setup(e)
     H = {"Authorization": "Bearer " + _login(e).json()["token"]}
@@ -96,7 +96,6 @@ def test_it_needs_a_verified_email_and_does_not_mix_with_the_app(env):
     e.sql("update users set email_verified_at=now() where id=%s", (e.owner,))
     _switch_on(e)
     H = _sign_in(e)
-    assert e.c.post("/api/me/2fa/setup", json={"password": PW}, headers=H).json()["error"]["code"] == "already_on"
     assert e.c.get("/api/me/2fa", headers=H).json()["email_enabled"] is True
 
 

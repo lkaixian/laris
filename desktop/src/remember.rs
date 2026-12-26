@@ -11,12 +11,12 @@ pub struct Saved {
     pub token: String,
 }
 
-fn file() -> Option<PathBuf> {
+fn file(name: &str) -> Option<PathBuf> {
     // tests never read or write the real one
     if cfg!(test) {
         return None;
     }
-    Some(crate::prefs_file()?.with_file_name("signin.bin"))
+    Some(crate::prefs_file()?.with_file_name(name))
 }
 
 fn encode(all: &[Saved]) -> String {
@@ -68,17 +68,46 @@ fn crypt(data: &[u8], _protect: bool, _entropy: bool) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
 
+const SIGN_IN: &str = "signin.bin";
+/// The key that proves to a server which device this is (approved devices), one per server. Not a sign-in: it opens nothing alone,
+/// so it stays after signing out, or the owner would have to approve this computer every day.
+const DEVICE: &str = "device.bin";
+
+pub fn device(server: &str) -> Option<String> {
+    read(&file(DEVICE)?).into_iter().find(|s| s.server == server).map(|s| s.token)
+}
+
+pub fn keep_device(server: &str, key: &str) {
+    let Some(path) = file(DEVICE) else { return };
+    let mut all = read(&path);
+    if all.iter().any(|s| s.server == server && s.token == key) {
+        return;
+    }
+    all.retain(|s| s.server != server);
+    all.push(Saved { server: server.into(), user: String::new(), token: key.into() });
+    write(&path, &all);
+}
+
 pub fn load() -> Vec<Saved> {
+    file(SIGN_IN).map(|p| read(&p)).unwrap_or_default()
+}
+
+fn read(path: &std::path::Path) -> Vec<Saved> {
     // a file written by 0.2 has no extra secret: read it that way once, the next store adds it
     let read = || {
-        let bytes = std::fs::read(file()?).ok()?;
+        let bytes = std::fs::read(path).ok()?;
         String::from_utf8(crypt(&bytes, false, true).or_else(|| crypt(&bytes, false, false))?).ok()
     };
     decode(&read().unwrap_or_default())
 }
 
 fn store(all: &[Saved]) {
-    let Some(path) = file() else { return };
+    if let Some(path) = file(SIGN_IN) {
+        write(&path, all);
+    }
+}
+
+fn write(path: &std::path::Path, all: &[Saved]) {
     if all.is_empty() {
         let _ = std::fs::remove_file(path);
         return;
@@ -117,13 +146,27 @@ pub fn ended(token: &str) {
     store(&all);
 }
 
+/// The program is removed: nothing of it stays, the device key included.
 pub fn clear() {
-    store(&[]);
+    [SIGN_IN, DEVICE].iter().filter_map(|n| file(n)).for_each(|p| write(&p, &[]));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_device_key_is_kept_hidden_per_server() {
+        let path = std::env::temp_dir().join(format!("laris-device-{}.bin", std::process::id()));
+        let all = [Saved { server: "https://x.test".into(), user: String::new(), token: "key-secret-1".into() }];
+        write(&path, &all);
+        assert_eq!(read(&path), all);
+        if cfg!(windows) {
+            assert!(!std::fs::read(&path).unwrap().windows(10).any(|w| w == b"key-secret"), "the key is readable in the file");
+        }
+        write(&path, &[]);
+        assert!(!path.exists() && read(&path).is_empty());
+    }
 
     #[test]
     fn saved_sign_ins_survive_encryption() {

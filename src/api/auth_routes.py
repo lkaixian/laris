@@ -96,7 +96,7 @@ def login(body: Login, request: Request, bg: BackgroundTasks):
             auth.cleared(key)
             if auth.needs_rehash(u["password_hash"]):  # weaker scrypt parameters than today's: upgrade now that we hold the plaintext
                 c.execute("update users set password_hash=%s where id=%s", (auth.hash_password(body.password), u["id"]))
-            tok, exp = auth.new_session(c, u["id"], request.headers.get("user-agent", ""))
+            tok, exp = auth.new_session(c, u["id"], request)
     if wait:  # outside the transaction, so the code and the counted tries are kept
         if wait.get("send"):
             # sent now, not as a background task: those are dropped when the answer is an error, and this one is

@@ -10,6 +10,7 @@ Beta. Compared with 2026.3.3.BETA.
 - An empty list says how it gets filled, and reports use plain words in a sensible order
 - The sign-in screen helps when you forget your password
 - Sign in by scanning a QR code with the LARIS app
+- Let only devices you approved sign in, and approve or refuse them from here
 
 ### Quotes and orders
 

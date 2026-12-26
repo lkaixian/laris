@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import ai_services, auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, tgpoll, two_step_reset, watch
+from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, tgpoll, two_step_reset, watch
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -33,7 +33,7 @@ from .api import features as feature_routes
 from .api import push as push_routes
 from .api import contact_import as contact_import_routes
 from .api import funnel as funnel_routes
-from .api import accept, ai_activity, ai_commands, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, read_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks, whatsapp_account
+from .api import accept, ai_activity, ai_commands, ai_connect, app_auth, devices as device_routes, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, read_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks, whatsapp_account
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -114,6 +114,7 @@ app.include_router(auth_routes.r)
 app.include_router(store_routes.r)
 app.include_router(app_auth.r)
 app.include_router(passkeys.r)
+app.include_router(device_routes.r)
 app.include_router(google_auth.r)
 app.include_router(catalog.r)
 app.include_router(feature_routes.r)
@@ -316,13 +317,12 @@ async def _secure_headers(request, call_next):
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website
         h["Content-Security-Policy"] = CSP.replace("frame-ancestors 'none'", "frame-ancestors *")
         del h["X-Frame-Options"]
-    proto = request.url.scheme
-    if os.environ.get("TRUST_PROXY") == "1":
-        proto = request.headers.get("x-forwarded-proto", proto).split(",")[-1].strip().lower()
-    if proto == "https":
+    if devices.https(request):
         h["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         h["Cache-Control"] = "no-store"
+    if key := getattr(request.state, "device_key", None):  # which device this is, for a business that lets only approved ones in
+        resp.set_cookie(devices.cookie_name(request), key, max_age=devices.AGE, path="/", secure=devices.https(request), httponly=True, samesite="strict")
     return resp
 
 

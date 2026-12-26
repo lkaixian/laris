@@ -1332,6 +1332,30 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen {
+        id: "known-devices",
+        group: 5,
+        title: ("Approved devices", "Peranti diluluskan"),
+        perm: "owner",
+        get: "/api/settings/devices",
+        rows: ".",
+        top: &[
+            put(("Let only approved devices sign in", "Benarkan hanya peranti yang diluluskan"), "/api/settings/devices", "on:const~true").when("on=false").confirm(),
+            put(("Let any device sign in", "Benarkan mana-mana peranti"), "/api/settings/devices", "on:const~false").when("on=true").confirm(),
+        ],
+        subs: &[Sub {
+            title: ("Devices", "Peranti"),
+            rows: "devices",
+            cols: "device person status ip created_at",
+            actions: &[
+                post(("Approve", "Luluskan"), "/api/settings/devices/{id}", "approve:const~true").when("status=waiting|refused"),
+                post(("Refuse", "Tolak"), "/api/settings/devices/{id}", "approve:const~false").when("status=waiting|approved&current=false").confirm(),
+                del(REMOVE, "/api/settings/devices/{id}").when("current=false"),
+            ],
+            ..SUB
+        }],
+        ..SCREEN
+    },
+    Screen {
         id: "permits",
         group: 5,
         title: ("Permits and licences", "Permit dan lesen"),

@@ -272,8 +272,7 @@ def phone_session(body: Signed, request: Request):
         if not u or not c.execute("update app_devices set last_sign_in_ts=%s where id=%s and coalesce(last_sign_in_ts, 0) < %s returning id", (body.ts, d["id"], body.ts)).fetchone():
             raise ApiError(401, "bad_device", "This phone is not recognised. Pair it again.")
         c.execute("delete from sessions where device_id=%s", (d["id"],))  # one per phone: every unlock comes here, and past MAX_SESSIONS it would sign the person's computer out
-        tok, exp = auth.new_session(c, u["id"], request.headers.get("user-agent", ""))
-        c.execute("update sessions set device_id=%s where token_sha256=%s", (d["id"], auth.token_hash(tok)))
+        tok, exp = auth.new_session(c, u["id"], request, d["id"])
     return {"token": tok, "expires_at": exp.isoformat(), "user": {"id": str(u["id"]), "name": u["name"], "role": u["role"]}}
 
 
@@ -450,5 +449,5 @@ def poll(body: Poll, request: Request):
         if ch["status"] == "pending":
             return {"status": "pending"}
         c.execute("update app_challenges set status='used' where id=%s", (ch["id"],))
-        tok, exp = auth.new_session(c, ch["user_id"], request.headers.get("user-agent", ""))
+        tok, exp = auth.new_session(c, ch["user_id"], request)
     return {"status": "approved", "token": tok, "expires_at": exp.isoformat(), "username": ch["username"], "user": {"id": str(ch["user_id"]), "name": ch["name"], "role": ch["role"]}}

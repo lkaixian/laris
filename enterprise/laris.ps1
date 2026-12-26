@@ -547,6 +547,14 @@ function Invoke-Chats {  # the business's own Telegram bot and WhatsApp Business
     $env:LARIS_VALUE = $null; $env:LARIS_VALUE2 = $null
     if (-not $good) { $script:Exit = 1 }
 }
+function Invoke-Devices {  # which devices may sign in, when only approved ones may: scripts/devices.py, inside the app container
+    Assert-Installed
+    $a = @($A1, $A2 | Where-Object { $_ }); if ($Business) { $a += '--business', $Business }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $id = Get-Box app
+    & { $ErrorActionPreference = 'Continue'; & docker exec $id python scripts/devices.py @a }
+    if ($LASTEXITCODE -ne 0) { $script:Exit = 1 }
+}
 function Invoke-Limits {  # what LARIS may use of this computer, and whom it tells: scripts/limits.py, inside the app container. Docker keeps the limits, so what changed is started again
     Assert-Installed
     $a = @($A1, $A2, $A3 | Where-Object { $_ })
@@ -906,6 +914,8 @@ function Show-Help {
     Say '                 ai cloud, ai own KEY (ILMU), ai add NAME -Url ADDRESS -Text MODEL -Photo MODEL -Voice MODEL -Limit CALLS -Warn CALLS,'
     Say '                 ai change NAME (the same, or -Move up, -Off, -On, -AskKey), ai remove NAME, ai test NAME, ai models ADDRESS'
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
+    Say '   devices       the devices that may sign in, when only approved ones may: devices approve CODE, refuse CODE, remove CODE;'
+    Say '                 devices off lets any device in'
     Say ' Data'
     Say '   backup        send a copy to every backup place now, on top of the planned ones'
     Say '   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp -Number ID,'
@@ -957,6 +967,7 @@ try {
         'offsite' { Invoke-Offsite }
         'places' { Invoke-Places }
         'reset-owner' { Reset-Owner }
+        'devices' { Invoke-Devices }
         'backup' { Invoke-Backup }
         'restore' { Invoke-Restore }
         'update' { Invoke-Update }

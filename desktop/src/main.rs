@@ -3297,6 +3297,22 @@ mod tests {
     }
 
     #[test]
+    fn a_new_device_asks_with_its_header_and_says_what_the_server_says() {
+        let (url, seen) = mock(vec![
+            (403, r#"{"error":{"code":"device_waiting","message":"The owner approves it.","device_key":"k"}}"#),
+            (200, r#"{"on":false,"devices":[]}"#),
+        ]);
+        let client = Client::new(url);
+        let e = client.call("POST", "/api/login", Body::Json(json!({"username": "a", "password": "b"}))).err().unwrap();
+        assert_eq!((e.code.as_str(), e.message.as_str()), ("device_waiting", "The owner approves it."));
+        client.call("GET", "/api/settings/devices", Body::None).ok().unwrap();
+        let seen: Vec<String> = seen.join().unwrap().iter().map(|s| s.to_ascii_lowercase()).collect();
+        assert!(seen[0].contains("x-laris-device: new") && !seen[1].contains("x-laris-device"), "the key goes along only where it is asked for");
+        assert_eq!(view::show("device", &json!("Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36 Edg/140.0")), "Edge, Windows");
+        assert_eq!(view::show("device", &json!("OPPO A5")), "OPPO A5");
+    }
+
+    #[test]
     fn a_scanned_code_signs_in_whoever_scanned_it() {
         let (url, seen) = mock(vec![
             (200, r#"{"challenge":"c9","secret":"s9","seconds":120,"qr":"<svg/>"}"#),

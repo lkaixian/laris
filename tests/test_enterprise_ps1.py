@@ -188,6 +188,15 @@ Set-Location $Root; [Environment]::CurrentDirectory = $Root; Set-Setting AI_SERV
     assert "refused the key" in p.stdout and "exit 1" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (run.root / ".env").read_text()
 
 
+def test_devices_go_to_their_script(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|')`n"); if ($env:BAD) { $global:LASTEXITCODE = 1 } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; """
+    run(fake + "$A1='approve'; $A2='3fa9c1d2'; $Business='Kedai Ali'; Invoke-Devices")
+    assert (run.root / "calls.txt").read_text().strip() == "exec|box-app|python|scripts/devices.py|approve|3fa9c1d2|--business|Kedai Ali"
+    assert "exit 1" in run(fake + "$A1='off'; Invoke-Devices; \"exit $Exit\"", BAD="1").stdout
+
+
 def test_telegram_and_whatsapp_of_the_owner(run):
     fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; $global:LASTEXITCODE = 0
 function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|') [$env:LARIS_VALUE] [$env:LARIS_VALUE2]`n"); if ($env:BAD) { 'ERROR: refused'; $global:LASTEXITCODE = 1 } else { 'done' } }

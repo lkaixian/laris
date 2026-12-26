@@ -1360,6 +1360,12 @@ def cmd_chats(a) -> int:
     return 0 if script("scripts/chats.py", *w, *(["--json"] if a.json else []))[0] else 1
 
 
+def cmd_devices(a) -> int:
+    """Which devices may sign in, when only approved ones may (scripts/devices.py): the way back in when none is left."""
+    assert_installed()
+    return 0 if script("scripts/devices.py", *(x for x in (a.what, a.code) if x), *(["--business", a.business] if a.business else []))[0] else 1
+
+
 def cmd_offsite(a) -> None:
     assert_installed()
     ep, bucket, kid, sk = (asked(f"OFFSITE_{k}", what) for k, what in (("ENDPOINT", "Storage endpoint (https://...)"), ("BUCKET", "Bucket name"), ("KEY_ID", "Access key id"), ("SECRET", "Secret access key")))
@@ -1904,6 +1910,8 @@ def parser() -> argparse.ArgumentParser:
     add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys (the same as places add s3)", ("name", maybe))
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
+    add("devices", cmd_devices, "the devices that may sign in, when only approved ones may: devices approve CODE, refuse CODE, remove CODE; devices off lets any device in",
+        ("what", {"nargs": "?", "default": "", "choices": ["", "approve", "refuse", "remove", "off"]}), ("code", maybe), ("--business", opt))
     add("backup", cmd_backup, "send a copy to every backup place now, on top of the planned ones")
     add("restore", cmd_restore, "replace all data with a backup (the data of now is saved first); --list shows them", ("file", maybe), "--list", ("--confirm", opt))
     add("drill", cmd_drill, "prove that the newest encrypted copy can be put back, without touching your data")
@@ -1923,7 +1931,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai chats limits reset-owner", "Data": "usage backup places restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai chats limits reset-owner devices", "Data": "usage backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

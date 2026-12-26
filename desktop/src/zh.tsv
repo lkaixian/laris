@@ -2108,3 +2108,14 @@ The code works for two minutes.	二维码两分钟内有效。
 Scan with the LARIS app	用 LARIS 应用扫码登录
 The server did not answer as expected. Check the server address.	服务器的回应不符合预期，请检查服务器地址。
 Sign in by scanning a QR code with the LARIS app	用 LARIS 应用扫描二维码登录
+Approved devices	已批准的设备
+Let only approved devices sign in	只允许已批准的设备登录
+Let any device sign in	允许任何设备登录
+Devices	设备
+Refuse	拒绝
+Refused	已拒绝
+Only approved devices may sign in	只允许已批准的设备登录
+A new computer or phone waits for your yes, even with the right password. Switching this on signs everyone else out.	即使密码正确，新的电脑或手机也要等您批准。开启后，其他所有人都会被退出登录。
+Network address	网络地址
+Person	人员
+Let only devices you approved sign in, and approve or refuse them from here	只允许您批准的设备登录，并可在这里批准或拒绝

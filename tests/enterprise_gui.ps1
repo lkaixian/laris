@@ -334,6 +334,12 @@ try {
         '' | Set-Content "$tmp\mode.txt"
     } else { Check 'the Docker edition updates from a file' (-not (Shown $Ui.NetBox)) }
     Press $Ui.BtnRollback; if ($TestDocker) { Press $Ui.BtnSecurity }; Press $Ui.BtnStop; Press $Ui.BtnRestart; Press $Ui.BtnBackup; Press $Ui.BtnLogs; Press $Ui.BtnPeople
+    Go 'Settings'; $Ui.InDevice.Text = 'my phone'; Press $Ui.BtnDeviceYes
+    Check 'a device is approved by its code, not its name' ($Ui.JobText.Text -like 'Enter the code in front*' -and -not (Last 'devices'))
+    Press $Ui.BtnDevices; $Ui.InDevice.Text = ' 3FA9C1D2 '; $Ui.InDevice.BringIntoView(); $Window.UpdateLayout(); Shot 'devices'; Press $Ui.BtnDeviceYes
+    Check 'the approved device goes to the tool' (((Last 'devices').args -join ' ') -like 'devices approve 3fa9c1d2*' -and -not $Ui.InDevice.Text)
+    Press $Ui.BtnDevicesOff
+    Check 'letting any device in asks first' (((Last 'devices').args -join ' ') -like 'devices off*' -and $Said[-1] -like 'Let any device sign in again?*')
     Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
     # the console
     Go 'Console'

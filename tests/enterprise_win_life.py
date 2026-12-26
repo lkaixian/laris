@@ -193,6 +193,7 @@ def main():
         must("switching two-step on signs every other device out", False)
     except urllib.error.HTTPError as err:
         must("switching two-step on signs every other device out", err.code == 401)
+    must("the tool lists the device that waits, and lets any device in again", "waiting" in laris("devices") and "any device may sign in" in laris("devices", "off"))
     tok = sign_in("ciowner", PW)
     who = status()["whose"]
     must("it says whose LARIS this is", who["business"] == shop and who["owner"] == boss and who["email"] == "owner@ci.example.test" and licence.endswith(who["key"]))

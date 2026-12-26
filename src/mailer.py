@@ -123,6 +123,11 @@ def phone_paired_mail(name: str, signs_in: bool = False, lang: str | None = None
     return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("b" if signs_in else "a")), ("note", say("n"))], say("f"), lang=lang)
 
 
+def device_mail(person: str, business: str, link: str, lang: str | None = None) -> tuple[str, str, str]:
+    lang, say = words("device", lang, person=person, business=business)
+    return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("a")), ("button", say("go"), link), ("note", say("n"))], say("f"), lang=lang)
+
+
 def passkey_added_mail(name: str, lang: str | None = None) -> tuple[str, str, str]:
     lang, say = words("passkey", lang, name=name)
     return _mail(say("s"), say("t"), say("p"), [("p", W["code"][lang]["hi"]), ("p", say("a")), ("note", say("n"))], say("f"), lang=lang)

@@ -719,6 +719,14 @@ def test_the_ai_services_of_the_owner(home, monkeypatch, capsys):
     assert win.main(["ai", "change", "Mine", "--off"]) == 1 and calls[-1] != "restart" and "refused the key" in capsys.readouterr().out
 
 
+def test_devices_go_to_their_script(home, monkeypatch):
+    calls = []
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append(a) or ("off" not in a, ""))
+    assert win.main(["devices"]) == win.main(["devices", "approve", "3fa9c1d2", "--business", "Kedai Ali"]) == 0 and win.main(["devices", "off"]) == 1
+    assert [c[1:] for c in calls] == [(), ("approve", "3fa9c1d2", "--business", "Kedai Ali"), ("off",)] and {c[0] for c in calls} == {"scripts/devices.py"}
+
+
 def test_telegram_and_whatsapp_of_the_owner(home, monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(win, "assert_installed", lambda: None)

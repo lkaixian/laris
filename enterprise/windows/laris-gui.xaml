@@ -476,6 +476,10 @@
             <Label Target="{Binding ElementName=InResetSignin}" Content="_User name to sign in with"/><TextBox x:Name="InResetSignin"/>
             <Label Target="{Binding ElementName=InResetPassword}" Content="_New password (10 characters or more)"/><PasswordBox x:Name="InResetPassword"/>
             <WrapPanel><Button x:Name="BtnReset" Content="_Set new password"/><Button x:Name="BtnPeople" Content="Show _names"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Approved devices"/>
+            <TextBlock Style="{StaticResource P}" Text="LARIS can let only devices you approved sign in: switch it on in LARIS, Settings, Advanced. When none of your approved devices is left, approve one here."/>
+            <Label Target="{Binding ElementName=InDevice}" Content="Co_de of the device, from the list"/><TextBox x:Name="InDevice" MaxLength="36"/>
+            <WrapPanel><Button x:Name="BtnDevices" Content="Show de_vices"/><Button x:Name="BtnDeviceYes" Content="App_rove it"/><Button x:Name="BtnDevicesOff" Content="Let any device sign in"/></WrapPanel>
             <TextBlock Style="{StaticResource H2}" Text="The laris command"/>
             <CheckBox x:Name="CkPathNow" Margin="0,2,0,4" Content="Let me type _laris in every command window"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Adds LARIS to this Windows account's PATH. Then laris status, laris backup, laris logs and the rest work anywhere, and laris help says what each one does. Everything can be done in this window too."/>

@@ -621,6 +621,10 @@ cmd_chats() {  # the business's own Telegram bot and WhatsApp Business account: 
   export LARIS_VALUE="${LARIS_VALUE:-}" LARIS_VALUE2="${LARIS_VALUE2:-}"
   dc exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py ${a[@]+"${a[@]}"}
 }
+cmd_devices() {  # which devices may sign in, when only approved ones may: scripts/devices.py, inside the app container
+  need_installed
+  dc exec -T app python scripts/devices.py "$@"
+}
 cmd_limits() {  # what LARIS may use of this computer, and whom it tells: scripts/limits.py, inside the app container. Docker keeps the limits, so what changed is started again
   need_installed
   local out rc=0 x new=''
@@ -968,6 +972,7 @@ MENU=(  # group | what it says | command
   "|AI|ai"
   "|Telegram and WhatsApp|chats"
   "|New password for somebody|reset-owner"
+  "|Devices that may sign in|devices"
   "Run|Start|start"
   "|Stop|stop"
   "|Start again|restart"
@@ -1001,6 +1006,8 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
       case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
     chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Connect a Telegram bot" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
       case "$a" in Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
+    devices) a="$(pick "Devices that may sign in" "See the list" "Approve a device" "Refuse a device" "Remove a device" "Let any device sign in")" || return 1
+      case "$a" in See*) ;; Let*) echo off ;; *) cmd_devices >&2 || true; local w="${a%% *}"; read -r -p "Its code, from the list (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n%s\n' "${w,,}" "$a" ;; esac ;;
     limits) a="$(pick "Limits and alerts" "See them" "Change a limit" "Tell me on Telegram" "Tell me by email" "Send a test")" || return 1
       case "$a" in Change*) a="$(pick "Which limit?" "Processor cores" "Memory in GB" "Storage in GB")" || return 1
           local n; read -r -p "$a, or 0 for no limit (empty to go back): " n </dev/tty; [ -n "$n" ] || return 1
@@ -1072,6 +1079,8 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp --number ID,
                  and off after either one takes it away
    reset-owner   give someone a new password when they cannot sign in
+   devices       the devices that may sign in, when only approved ones may: devices approve CODE, refuse CODE, remove CODE;
+                 devices off lets any device in
  Data
    backup        send a copy to every backup place now, on top of the planned ones
    places        where copies go, and how it went. places add folder NAME --path FOLDER, places add s3 NAME, places add cloud (1 GB free), places change NAME --at 03:00,15:30 --days mon,fri
@@ -1103,7 +1112,7 @@ main() {
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; limits) cmd_limits "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
-    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
+    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; devices) cmd_devices "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

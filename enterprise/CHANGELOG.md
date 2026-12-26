@@ -43,6 +43,13 @@
 - A supplier link comes with a QR code: the other shop scans it and links yours in LARIS Connect
 - Two-step sign-in works with any authenticator app, also on a server without internet
 
+### Only devices you approved
+
+- Switch it on in LARIS under Settings, Advanced: a new computer, browser or phone then waits for your yes, even with the right password
+- You approve or refuse it in LARIS, in LARIS Desktop, from the email you get, or on the server itself
+- Lost every approved device? Settings, Approved devices in this window, or laris devices in a command window
+- With LARIS for Windows without Docker, the server's own computer can always sign in at http://127.0.0.1
+
 ### Starts by itself, mends itself
 
 - On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out

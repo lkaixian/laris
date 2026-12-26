@@ -45,6 +45,7 @@ OPEN = {
     ("POST", "/api/public/quote/{token}/accept"), ("POST", "/api/public/quote/{token}/decline"),  # the customer's own link, tests/test_accept.py
     ("POST", "/api/public/delivery/{token}/sign"),  # the customer's own link, tests/test_chain_delivery.py
     ("POST", "/api/public/delivery/{token}/feedback"),  # the customer's own link, tests/test_wave2_ops.py
+    ("POST", "/api/login/device"),  # the link in the owner's email is the credential, tests/test_devices.py
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),
     ("POST", "/api/me/2fa/email/send"), ("POST", "/api/me/2fa/email/enable"), ("POST", "/api/me/2fa/email/disable"),  # tests/test_email_2fa.py
     ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/connect"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("POST", "/api/app/push-token"), ("POST", "/api/me/app/devices/{did}/remove"), ("POST", "/api/me/2fa/recovery"),
@@ -244,6 +245,7 @@ REQ = {
     ("PUT", "/api/settings/ai-commands/{cid}"): {"json": {"name": "late", "description": "x", "body": "x"}}, ("DELETE", "/api/settings/ai-commands/{cid}"): {},
     ("DELETE", "/api/users/{uid}/2fa"): {},
     ("PUT", "/api/settings/ip-allowlist"): {"json": {"addresses": []}},
+    ("PUT", "/api/settings/devices"): {"json": {"on": False}}, ("POST", "/api/settings/devices/{did}"): {"json": {"approve": True}}, ("DELETE", "/api/settings/devices/{did}"): {},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("POST", "/api/permits/{permit_id}/file"): {"files": {"file": ("a.png", b"x", "image/png")}},

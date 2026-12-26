@@ -100,7 +100,7 @@ def test_our_own_emails_speak_the_readers_language():
             assert not any("—" in x for x in w.values())
     d, u = date(2026, 12, 31), "https://a.test"
     make = {"login": lambda x: mailer.login_code_mail("123456", x), "verify": lambda x: mailer.verification_mail("123456", x), "reset": lambda x: mailer.reset_mail("123456", x),
-            "phone": lambda x: mailer.phone_paired_mail("P", True, x), "passkey": lambda x: mailer.passkey_added_mail("P", x), "two_step": lambda x: mailer.two_step_reset_mail(u, "R", 72, 7, x),
+            "phone": lambda x: mailer.phone_paired_mail("P", True, x), "passkey": lambda x: mailer.passkey_added_mail("P", x), "device": lambda x: mailer.device_mail("P", "B", u, x), "two_step": lambda x: mailer.two_step_reset_mail(u, "R", 72, 7, x),
             "jobs": lambda x: mailer.job_reminder_mail("A", [{"doc_no": "Q", "customer": "C", "days_overdue": n} for n in (0, 2)], u, x), "report": lambda x: mailer.report_mail("B", d, d, x),
             "import": lambda x: mailer.import_mail("form_e", "PO-1", d, x), "sst": lambda x: mailer.sst_mail(d, d, d, 7, x), "invite": lambda x: invite_mail("B", "staff", "O", u, x),
             "licence_asked": lambda x: mailer.licence_asked_mail("A", "pro", 5, "R", x), **{f"plan {k}": lambda x, k=k: mailer.plan_mail(k, "Pro", 9900, d, u, "B-1", x) for k in ("bill", "soon", "last", "overdue", "halted", "paid")},

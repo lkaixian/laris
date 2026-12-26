@@ -117,6 +117,7 @@ const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudi
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
 const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
+const Devices = lazyNamed(() => import('./Devices'), 'Devices')
 const BriefingCard = lazyNamed(() => import('./Briefing'), 'BriefingCard')
 const PaperImages = lazyNamed(() => import('./PaperImages'), 'PaperImages')
 const CalendarFeed = lazyNamed(() => import('./CalendarFeed'), 'CalendarFeed')
@@ -412,7 +413,7 @@ function SettingsView({ owner }: { owner: boolean }) {
           {tab === 'payments' && <GettingPaid />}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><PushCard /><BriefingCard /></>}
           {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
-          {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
+          {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><Devices /><IpAllowlist /></>}
         </div>
       </Suspense>
     </>

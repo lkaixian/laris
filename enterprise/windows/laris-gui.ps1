@@ -42,7 +42,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
             @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('site( [a-z]+)*', 'Settings, Your own home page'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
-            @('chats( [a-z]+)*', 'Telegram, WhatsApp'), @('limits( tell [a-z]+)?', 'Usage and limits'), @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
+            @('chats( [a-z]+)*', 'Telegram, WhatsApp'), @('devices( [a-z]+)*', 'Settings, Approved devices'), @('limits( tell [a-z]+)?', 'Usage and limits'), @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
     $t
@@ -1064,6 +1064,13 @@ $Ui.BtnReset.Add_Click({
     if ($pw.Length -lt 10) { Say-Wrong 'The new password needs 10 characters or more.'; return }
     if (Ask-YesNo "Set a new password for $who? They are signed out everywhere.") { $Ui.InResetPassword.Clear(); Start-Action 'Setting a new password' @('reset-owner') @{ LARIS_USER = $who; LARIS_SIGNIN = $as; LARIS_NEW_PASSWORD = $pw } }
 })
+$Ui.BtnDevices.Add_Click({ Start-Action 'Devices that may sign in' @('devices') @{} $true })
+$Ui.BtnDeviceYes.Add_Click({
+    $k = $Ui.InDevice.Text.Trim().ToLower()
+    if ($k -notmatch '^[0-9a-f][0-9a-f-]{3,35}$') { Say-Wrong 'Enter the code in front of the device. Show devices lists them.'; return }
+    $Ui.InDevice.Clear(); Start-Action "Approving device $k" @('devices', 'approve', $k) @{} $true
+})
+$Ui.BtnDevicesOff.Add_Click({ if (Ask-YesNo 'Let any device sign in again? The right password is then enough. The list of devices stays.') { Start-Action 'Letting any device sign in' @('devices', 'off') @{} $true } })
 $Ui.BtnSet.Add_Click({
     $n = $Ui.InSetName.Text.Trim().ToUpper(); $v = $Ui.InSetValue.Text.Trim()
     if ($n -notmatch '^[A-Z][A-Z0-9_]*$' -or -not $v) { Say-Wrong 'Enter a setting name (letters, digits and underscores) and a value.'; return }

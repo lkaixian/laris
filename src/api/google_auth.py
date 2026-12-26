@@ -172,7 +172,7 @@ def login(body: GoogleLogin, request: Request):
         if not wait:
             if ticket:
                 c.execute("update google_device_logins set status='used' where id=%s", (ticket["id"],))
-            tok, exp = auth.new_session(c, u["id"], request.headers.get("user-agent", ""))
+            tok, exp = auth.new_session(c, u["id"], request)
     if wait:
         if wait.get("send"):
             svc(request).mail(wait["send"][0], *mailer.login_code_mail(*wait["send"][1:]), category="login-code")

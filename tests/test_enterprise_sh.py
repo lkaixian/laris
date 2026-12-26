@@ -279,6 +279,11 @@ env_set A 1; env_set AI_SERVICES_KEYS old=
     assert p.returncode != 0 and "refused the key" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (box / ".env").read_text()
 
 
+def test_devices_go_to_their_script(box):
+    sh(box, 'env_set A 1; dc() { echo "$*" >> calls; }\ncmd_devices; cmd_devices approve 3fa9c1d2 --business "Kedai Ali"')
+    assert (box / "calls").read_text().splitlines() == ["exec -T app python scripts/devices.py", "exec -T app python scripts/devices.py approve 3fa9c1d2 --business Kedai Ali"]
+
+
 def test_telegram_and_whatsapp_of_the_owner(box):
     fake = 'env_set A 1; dc() { echo "$* [$LARIS_VALUE] [$LARIS_VALUE2]" >> calls; echo done; }\n'
     p = sh(box, fake + "cmd_chats; LARIS_VALUE=one-secret cmd_chats telegram; LARIS_VALUE=a LARIS_VALUE2=b cmd_chats whatsapp --number 12345 --business 'Kedai Ali'; cmd_chats telegram off")

@@ -80,6 +80,9 @@ jobs:
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
           PW="$pw" python tests/enterprise_2fa.py http://127.0.0.1:5000 ciowner
+          ./enterprise/laris.sh devices | tee "$RUNNER_TEMP/devices"
+          ./enterprise/laris.sh devices approve "$(sed -n 's/^  \([0-9a-f]\{8\}\)  waiting.*/\1/p' "$RUNNER_TEMP/devices" | head -n 1)"
+          ./enterprise/laris.sh devices off
           # a stranger cannot make a business here
           code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"Stranger Shop","owner_name":"Stranger Person","email":"stranger@example.com","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
           echo "signup answered $code"

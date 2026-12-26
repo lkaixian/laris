@@ -89,6 +89,18 @@ export const SUPPORT: Article[] = [
       p('All three give you 8 recovery codes when you switch them on. Save them somewhere other than your phone: each signs you in once if the phone or mailbox is gone, and they are shown only then. You can make new ones on the same page.', 'Ketiga-tiga cara memberikan 8 kod pemulihan apabila dihidupkan. Simpan di tempat lain selain telefon: setiap satu membolehkan anda log masuk sekali jika telefon atau e-mel hilang, dan hanya dipaparkan ketika itu. Anda boleh membuat kod baharu di halaman yang sama.', '三种方式在开启时都会给您 8 个恢复码。请存放在手机以外的地方：手机或邮箱丢失时，每个可登录一次，且只显示这一次。可在同一页面生成新的恢复码。'),
       note('Text messages (SMS) are not offered.', 'Mesej teks (SMS) tidak ditawarkan.', '不提供短信验证码。'),
     ], ['android-pair', 'lost-phone', 'account-and-password'], '2fa|two factor|two step|authenticator|otp|code|security|recovery code', '2fa|dua langkah|pengesah|kod|keselamatan', '两步|双重验证|验证器|代码|安全'),
+  art('approved-devices', ['Let only approved devices sign in', 'Benarkan hanya peranti yang diluluskan', '只允许已批准的设备登录'],
+    ['Even with the right password, a new device waits for the owner.', 'Walaupun kata laluan betul, peranti baharu menunggu pemilik.', '即使密码正确，新设备也要等负责人批准。'], [
+      steps(
+        ['Owner: open Settings, then Advanced, and find Approved devices.', 'Pemilik: buka Tetapan, kemudian Lanjutan, dan cari Peranti diluluskan.', '负责人：打开"设置"，再点"高级"，找到"已批准的设备"。'],
+        ['Tick Only approved devices may sign in. This device and your own paired phones are approved at once. Everybody else is signed out.', 'Tandakan Hanya peranti yang diluluskan boleh log masuk. Peranti ini dan telefon anda yang dipasangkan diluluskan serta-merta. Semua orang lain dilog keluar.', '勾选"只允许已批准的设备登录"。此设备和您自己配对的手机立即获批，其他人都会被退出登录。'],
+        ['Your staff sign in as usual. LARIS tells them to wait, and you see their device on the same page and in your email.', 'Staf anda log masuk seperti biasa. LARIS meminta mereka menunggu, dan anda melihat peranti mereka pada halaman yang sama dan dalam e-mel anda.', '员工照常登录。LARIS 会提示他们等待，您在同一页面和邮件中都能看到他们的设备。'],
+        ['Press Approve. They sign in again on that device, and from then on it is known.', 'Tekan Luluskan. Mereka log masuk semula pada peranti itu, dan selepas itu ia dikenali.', '点击"批准"。他们在该设备上重新登录，之后就不用再批准。']),
+      p('Each browser counts as one device. Clearing its cookies, or using a private window, makes it a new one.', 'Setiap pelayar dikira satu peranti. Memadam kuki atau menggunakan tetingkap peribadi menjadikannya peranti baharu.', '每个浏览器算一台设备。清除 Cookie 或使用无痕窗口后，会被当作新设备。'),
+      note('Do not know the person or the device? Press Refuse and change that password: somebody else has it.', 'Tidak kenal orang atau peranti itu? Tekan Tolak dan tukar kata laluan itu: ada orang lain memilikinya.', '不认识这个人或这台设备？点击"拒绝"并更改该密码：说明密码已被别人知道。'),
+      p('Lost every approved device? Sign in on a new one, then open the link in the email LARIS sends to the owner. On your own server, laris devices approves it too.', 'Hilang semua peranti yang diluluskan? Log masuk pada peranti baharu, kemudian buka pautan dalam e-mel yang LARIS hantar kepada pemilik. Pada pelayan sendiri, laris devices juga boleh meluluskannya.', '所有已批准的设备都不在了？在新设备上登录，然后打开 LARIS 发给负责人的邮件中的链接。自有服务器也可以用 laris devices 批准。'),
+      p('API keys and AI tools are not affected.', 'Kunci API dan alat AI tidak terjejas.', 'API 密钥和 AI 工具不受影响。'),
+    ], ['two-step-sign-in', 'passkeys', 'lost-phone'], 'device|approve|whitelist|mac address|new computer|waiting|unknown device|security', 'peranti|lulus|senarai putih|alamat mac|komputer baharu|menunggu|keselamatan', '设备|批准|白名单|MAC 地址|新电脑|等待|安全'),
   art('passkeys', ['Sign in with a passkey', 'Log masuk dengan kunci laluan', '使用通行密钥登录'],
     ['Your fingerprint, face or screen lock instead of a password.', 'Cap jari, wajah atau kunci skrin anda, bukan kata laluan.', '用指纹、面容或屏幕锁代替密码。'], [
       steps(
@@ -573,7 +585,7 @@ export const TOPICS: Topic[] = [
     'create-an-account first-things-to-set-up which-laris laris-on-a-phone invite-your-team language-and-look take-the-tour keyboard-shortcuts'),
   topic('sign-in', 'lock', { en: 'Signing in and security', ms: 'Log masuk dan keselamatan', zh: '登录与安全', ta: 'உள்நுழைவும் பாதுகாப்பும்' },
     { en: 'Passwords, two-step sign-in, a lost phone.', ms: 'Kata laluan, log masuk dua langkah, telefon hilang.', zh: '密码、两步登录、手机丢失。', ta: 'கடவுச்சொல், இரு படி உள்நுழைவு, தொலைந்த தொலைபேசி.' },
-    'sign-in-problems account-and-password passkeys scan-qr two-step-sign-in lost-phone google-sign-in'),
+    'sign-in-problems account-and-password passkeys scan-qr two-step-sign-in approved-devices lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
     'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois send-to-bukku online-shop'),

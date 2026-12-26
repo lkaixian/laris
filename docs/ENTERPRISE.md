@@ -189,6 +189,7 @@ Type `laris` alone for a menu with everything below, or give the command: `laris
 | Let people reach it from anywhere, without a domain or router settings | `anywhere kedai-ali` (or `anywhere off`) |
 | Open LARIS with a home page of our own | `site on`, `site off`, `site php on` |
 | Forgot the owner's password, or lost the phone and the recovery codes | `reset-owner` (it also switches two-step sign-in off for that person) |
+| No approved device is left (below: Only devices you approved) | `devices`, `devices approve CODE`, `devices off` |
 | Back up now / put a backup back | `backup`, `restore backups/<file>.sql.gz` |
 | Choose where copies go, when, and what is in them | `places` (below: Backup places) |
 
@@ -293,6 +294,19 @@ Each person switches it on for themselves: Account, Two-step sign-in. Pick one:
 | A code by email | Email set up on your server |
 
 With an https address people can also sign in by scanning the QR code on the sign-in screen, and Account, LARIS on your phone shows a QR code that opens your server in the app. Somebody lost the phone and the recovery codes: `reset-owner` for the owner; the owner does it for the others.
+
+## Only devices you approved
+
+An owner switches it on in LARIS: Settings, Advanced, Approved devices. From then on the right password is not enough: a new computer, browser or phone waits until an owner approves it. The device it is switched on from and the owner's own paired phones are approved at once; everybody else is signed out and asks again.
+
+Approve or refuse in LARIS, in LARIS Desktop, from the link in the owner's email (when email is set up), or on the server: `devices` lists them with a short code, then `devices approve CODE`, `devices refuse CODE`, `devices remove CODE`. `devices off` lets any device in again. In the window: Settings, Approved devices.
+
+| Good to know | |
+|---|---|
+| The server's own computer | With LARIS for Windows without Docker it can always sign in at http://127.0.0.1:5000. With Docker, use `devices` |
+| One browser is one device | Clearing its cookies, or a private window, makes it a new one |
+| Why not a list of MAC addresses | A website never sees a MAC address, it does not cross a router, and anybody can copy one. LARIS gives each device its own secret instead |
+| API keys and AI tools | Not affected: they have their own on and off |
 
 ## The licence and the 14 days
 

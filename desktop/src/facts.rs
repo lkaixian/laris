@@ -74,6 +74,7 @@ const PAGES: &[(&str, &[Fact])] = &[
         ("cost_alerts.quotes", ("Quotes warned about a cost change", "Sebut harga diberi amaran perubahan kos"), ""),
         ("cost_alerts.margin_at_risk", ("Margin at risk in them", "Margin berisiko di dalamnya"), ""),
     ]),
+    ("known-devices", &[("on", ("Only approved devices may sign in", "Hanya peranti yang diluluskan boleh log masuk"), "")]),
     ("sst", &[
         ("totals.taxable", ("Taxable sales", "Jualan bercukai"), ""),
         ("totals.not_taxed", ("Sales without SST", "Jualan tanpa SST"), ""),

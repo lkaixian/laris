@@ -26,7 +26,13 @@ Must 'the owner can sign in' $t
 $l = Invoke-RestMethod "$Api/api/license" -Headers @{ Authorization = "Bearer $t" } -TimeoutSec 60
 Must 'setup put the Enterprise key in by itself' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
 $env:PW = $Pw; python (Join-Path $PSScriptRoot enterprise_2fa.py) $Api ciowner; $e = $LASTEXITCODE; $env:PW = $null
-Must 'an authenticator app of any maker works here' ($e -eq 0)
+Must 'an authenticator app of any maker works here, and a new device waits' ($e -eq 0)
+Must 'nobody gets in from an unknown device' (-not (SignIn 'ciowner' $Pw))
+$l = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 devices; $l | Out-Host
+$id = [regex]::Match(($l -join "`n"), '(?m)^  ([0-9a-f]{8})  waiting').Groups[1].Value
+Good devices approve $id
+Good devices off
+Must 'any device may sign in again' (SignIn 'ciowner' $Pw)
 $name = & docker exec laris-db-1 psql -U laris -d laris -Atc "select encode(convert_to(coalesce(display_name, name), 'UTF8'), 'hex') from tenants"
 Must 'the business name arrived in its own alphabet' ("$name".Trim() -eq -join ([Text.Encoding]::UTF8.GetBytes($shop) | ForEach-Object { $_.ToString('x2') }))
 

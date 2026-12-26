@@ -1,5 +1,6 @@
-"""Two-step sign-in on a freshly installed LARIS, with any authenticator app: the codes are worked out here from RFC 6238, not with LARIS's own code.
-  PW=... python tests/enterprise_2fa.py [http://127.0.0.1:5000] [user]      Switches it off again. Used by the installation tests on GitHub."""
+"""Two-step sign-in and approved devices on a freshly installed LARIS, with any authenticator app: the codes are worked out here from RFC 6238, not with LARIS's own code.
+  PW=... python tests/enterprise_2fa.py [http://127.0.0.1:5000] [user]      Switches two-step off again and
+leaves "only approved devices" on: `laris devices off`, the way back in on the server, is the next thing to try. Used by the installation tests on GitHub."""
 import base64
 import hashlib
 import hmac
@@ -14,8 +15,9 @@ import urllib.request
 API, USER, PW = (sys.argv[1:] + ["http://127.0.0.1:5000"])[0], (sys.argv[2:] + ["ciowner"])[0], os.environ["PW"]
 
 
-def call(path, body=None, token=""):
-    q = urllib.request.Request(API + path, json.dumps(body or {}).encode(), {"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})})
+def call(path, body=None, token="", method="POST", **headers):
+    q = urllib.request.Request(API + path, None if method == "GET" else json.dumps(body or {}).encode(),
+                               {"Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {}), **headers}, method=method)
     try:
         with urllib.request.urlopen(q, timeout=60) as r:
             return r.status, json.load(r)
@@ -55,6 +57,19 @@ def main():
     must("a recovery code switches it off again", s == 200 and off == {"enabled": False}, s)
     s, r = call("/api/login/qr")
     must("signing in by QR code waits for an https address", s == 409 and r["code"] == "no_https", (s, r.get("code")))
+    token, mine = call("/api/login", login)[1]["token"], {"X-Laris-Device": "new"}
+    s, r = call("/api/settings/devices", {"on": True}, token, "PUT", **mine)
+    must("only approved devices: on, and this device gets its key", s == 200 and r["device_key"], s)
+    key = r["device_key"]
+    here = call("/api/settings/devices", None, token, "GET")[1]["main_computer"]
+    print("     the server's own computer:", here)
+    far = {**mine, "X-Forwarded-For": "203.0.113.9"} if here else mine  # as a tunnel or proxy says it
+    s, r = call("/api/login", login, **far)
+    must("the right password on a new device waits", s == 403 and r["code"] == "device_waiting" and r["device_key"], (s, r.get("code")))
+    s, r = call("/api/login", login, **{**far, "X-Laris-Device": key})
+    must("the approved device signs in", s == 200, (s, r.get("code")))
+    s, r = call("/api/login", login)
+    must("the server's own computer is always let in, any other is not", s == (200 if here else 403), (s, r.get("code")))
 
 
 if __name__ == "__main__":

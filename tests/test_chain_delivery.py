@@ -104,7 +104,7 @@ def test_partial_deliveries_never_exceed_the_order_and_a_void_frees_the_quantity
     assert second["lines"][0]["qty"] == "1" and second["doc_no"].endswith("-0002")
     err(do(e, j), 409, "nothing_to_deliver")
     c = chain_of(e, j)
-    assert c["delivery"] == {"lines": [{"no": 1, "ordered": "3.000", "issued": "3.000", "signed": "0.000"}], "complete": False}
+    assert c["delivery"] == {"lines": [{"no": 1, "ordered": "3.000", "issued": "3.000", "signed": "0.000", "description": "Banner", "uom": "pcs"}], "complete": False}
     e.c.post(f"/api/deal-docs/{first['id']}/void", json={"reason": "wrong address"}, headers=e.O)
     assert chain_of(e, j)["delivery"]["lines"][0]["issued"] == "1.000"  # the voided one no longer counts
     assert mk_do(e, j, lines=[{"no": 1, "qty": "2"}])["lines"][0]["qty"] == "2"
@@ -307,7 +307,7 @@ def test_the_page_shows_what_is_delivered_without_prices_and_signing_is_recorded
     p = g.json()
     assert p["can_sign"] is True and p["signed"] is None and p["language"] == "en" and p["notice"] == doc_layout.WORDS["do_notice"]["en"]
     assert "legal" not in p["notice"].lower() and "simulated" not in p["notice"].lower()
-    assert set(p) == {"notice", "language", "issuer", "delivery_order", "can_sign", "signed"} and set(p["issuer"]) == {"name", "logo_url"}
+    assert set(p) == {"notice", "language", "issuer", "delivery_order", "can_sign", "signed"} and set(p["issuer"]) == {"name", "logo_url", "color", "email", "phone"}
     assert p["delivery_order"]["lines"] == [{"description": "Banner", "qty": "2", "uom": "pcs"}] and p["delivery_order"]["show_prices"] is False
     blob = json.dumps(p).lower()
     assert not [w for w in ("33.33", "99.99", "66.66", "unit_price", "total", "margin", "cost", "supplier", "tenant_id") if w in blob]

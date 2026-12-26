@@ -15,7 +15,8 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import myinvois as mi
-from .. import pipeline
+from .. import mailer, pipeline
+from ..error_words import say
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
@@ -37,7 +38,7 @@ def _client(request: Request, production: bool) -> mi.Client:
         return s.myinvois
     cid, secret = os.environ.get("MYINVOIS_CLIENT_ID"), os.environ.get("MYINVOIS_CLIENT_SECRET")
     if not cid or not secret:
-        raise ApiError(409, "einvoice_off", "MyInvois is not connected on this LARIS installation. The administrator sets MYINVOIS_CLIENT_ID and MYINVOIS_CLIENT_SECRET.")
+        raise ApiError(409, "einvoice_off", "Sending to LHDN is not switched on for this LARIS yet. Your invoices work as usual.")
     return _ENV_CLIENTS.setdefault((cid, secret, production), mi.Client(cid, secret, production=production))
 
 
@@ -62,7 +63,7 @@ def _settings(conn, tid) -> dict:
 @r.get("/settings/einvoice")
 def get_settings(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
-    return reply(ctx, {**_settings(ctx.conn, ctx.tenant_id), "states": mi.STATES, "connected": bool(os.environ.get("MYINVOIS_CLIENT_ID") and os.environ.get("MYINVOIS_CLIENT_SECRET"))})
+    return reply(ctx, {**_settings(ctx.conn, ctx.tenant_id), "states": {k: v for k, v in mi.STATES.items() if k != "17"}, "connected": bool(os.environ.get("MYINVOIS_CLIENT_ID") and os.environ.get("MYINVOIS_CLIENT_SECRET"))})
 
 
 @r.put("/settings/einvoice")
@@ -71,7 +72,7 @@ def put_settings(body: EinvoiceIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     ctx.conn.execute("""update tenants set einvoice_tin=%s, einvoice_msic=%s, einvoice_msic_desc=%s, einvoice_state=%s, einvoice_postcode=%s, einvoice_city=%s,
                         einvoice_tax_type=%s, einvoice_production=%s where id=%s""",
-                     (body.tin.upper(), body.msic, (body.msic_desc or "").strip() or None, body.state, body.postcode, body.city.strip(), body.tax_type, body.production, ctx.tenant_id))
+                     (mi.clean_tin(body.tin), body.msic, (body.msic_desc or "").strip() or None, body.state, body.postcode, body.city.strip(), body.tax_type, body.production, ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, f"e-invoice settings saved ({'production' if body.production else 'sandbox'})")
     return reply(ctx, _settings(ctx.conn, ctx.tenant_id))
 
@@ -88,7 +89,7 @@ def put_party(pid: UUID, body: PartyEinvoiceIn, ctx: Ctx = Depends(write_ctx)):
     """A customer's TIN and address parts for their e-invoices."""
     require_perm(ctx, "manage_contacts")
     row = ctx.conn.execute("""update parties set tin=%s, postcode=%s, city=%s, state_code=%s where id=%s and tenant_id=%s and role='customer'
-                              returning id, tin, postcode, city, state_code""", ((body.tin or "").upper() or None, body.postcode, (body.city or "").strip() or None, body.state_code, pid, ctx.tenant_id)).fetchone()
+                              returning id, tin, postcode, city, state_code""", (mi.clean_tin(body.tin) or None, body.postcode, (body.city or "").strip() or None, body.state_code, pid, ctx.tenant_id)).fetchone()
     if not row:
         raise ApiError(404, "not_found", "customer not found")
     audit(ctx, "parties", pid, "customer e-invoice details changed")
@@ -141,8 +142,9 @@ def _assemble(ctx: Ctx, d: dict, now: datetime | None = None) -> tuple[dict | No
             original = {"uuid": sub["doc_uuid"], "no": (d["extra"] or {}).get("invoice_no") or sub["doc_no"]}
     if not cfg["configured"]:
         issues.insert(0, "Set up your e-invoice details first (TIN, MSIC code, state, postcode, city).")
+    back = Decimal(((d["extra"] or {}).get("refund") or {}).get("amount") or 0)  # LHDN's refund note is a credit whose whole amount was given back in money
     try:
-        doc = mi.build(kind=d["kind"], doc_no=d["doc_no"], supplier=supplier, buyer=buyer, lines=d["lines"], tax_total=d["tax_total"], tax_type=cfg["tax_type"], now=now,
+        doc = mi.build(kind="refund_note" if back and back == d["total"] else d["kind"], doc_no=d["doc_no"], supplier=supplier, buyer=buyer, lines=d["lines"], tax_total=d["tax_total"], tax_type=cfg["tax_type"], now=now,
                        original=original, note=(d["extra"] or {}).get("reason"))
     except mi.EInvoiceError as e:
         return None, [*issues, str(e)]
@@ -169,7 +171,8 @@ def _buyer_warnings(ctx: Ctx, d: dict) -> list[str]:
 
 
 def _out(row) -> dict:
-    return {k: row[k] for k in ("id", "deal_doc_id", "kind", "doc_no", "period", "status", "submission_uid", "doc_uuid", "long_id", "errors", "production", "created_at", "updated_at")} if row else None
+    return ({k: row[k] for k in ("id", "deal_doc_id", "kind", "doc_no", "period", "status", "submission_uid", "doc_uuid", "long_id", "errors", "production", "created_at", "updated_at")}
+            | {"link": mi.share_url(row["doc_uuid"], row["long_id"], row["production"]) if row["status"] == "valid" else None}) if row else None
 
 
 @r.get("/deal-docs/{doc_id}/einvoice")
@@ -179,7 +182,7 @@ def preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = _doc(ctx.conn, ctx.tenant_id, doc_id)
     doc, issues = _assemble(ctx, d)
     last = ctx.conn.execute("select * from einvoice_submissions where deal_doc_id=%s order by created_at desc limit 1", (doc_id,)).fetchone()
-    return reply(ctx, {"ready": doc is not None and not issues, "problems": issues, "warnings": _buyer_warnings(ctx, d), "document": doc, "totals": mi.totals(doc) if doc else None, "submission": _out(last),
+    return reply(ctx, {"ready": doc is not None and not issues, "problems": [say(x, mailer.LANG.get()) for x in issues], "warnings": _buyer_warnings(ctx, d), "document": doc, "totals": mi.totals(doc) if doc else None, "submission": _out(last),
                        "environment": "production" if _settings(ctx.conn, ctx.tenant_id)["production"] else "sandbox"})
 
 
@@ -321,7 +324,7 @@ def consolidated(body: ConsolidatedIn, request: Request, ctx: Ctx = Depends(writ
         issues.insert(0, "Set up your e-invoice details first (TIN, MSIC code, state, postcode, city).")
     doc_no = f"CONS-{body.month}"
     doc = mi.build(kind="invoice", doc_no=doc_no, supplier=supplier, buyer=None, lines=lines, tax_total=tax, tax_type=cfg["tax_type"], consolidated=True, now=datetime.now(timezone.utc))
-    summary = {"doc_no": doc_no, "invoices": [{"doc_no": i["doc_no"], "net": i["net"], "tax": i["tax"]} for i in items], "totals": mi.totals(doc), "problems": issues}
+    summary = {"doc_no": doc_no, "invoices": [{"doc_no": i["doc_no"], "net": i["net"], "tax": i["tax"]} for i in items], "totals": mi.totals(doc), "problems": [say(x, mailer.LANG.get()) for x in issues]}
     if body.dry_run:
         return reply(ctx, {"dry_run": True, **summary, "ready": not issues})
     if issues:

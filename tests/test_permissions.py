@@ -22,7 +22,7 @@ OPEN = {
     ("POST", "/api/admin/shipping/import"), ("POST", "/api/admin/shipping/demo"),  # platform admin only: 404 for everyone else, tests/test_shipping_directory.py
     ("POST", "/api/admin/shipping/reviews/{vid}/hide"), ("POST", "/api/public/shipping/reply/{token}"),  # admin only (404) / a company's own reply link: tests/test_shipping_outcomes.py
     ("POST", "/api/tickets"), ("POST", "/api/tickets/{tid}/messages"), ("POST", "/api/tickets/{tid}/files"), ("POST", "/api/tickets/{tid}/close"), ("POST", "/api/tickets/{tid}/delete"),  # a problem report, no account: its link is the secret, throttled
-    ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
+    ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"), ("PUT", "/api/admin/ticket-answers"), ("DELETE", "/api/admin/ticket-answers/{aid}"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
     ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
     ("POST", "/api/public/opportunities"), ("POST", "/api/public/opportunities/verify"), ("POST", "/api/public/opportunities/manage/{token}/end"),  # a buyer with no account: email-confirmed token, tests/test_opportunities.py
@@ -53,6 +53,7 @@ OPEN = {
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
+    ("POST", "/api/public/order/{token}/paid"),  # the customer's own link; a claim, never money: tests/test_payment_claims.py
     ("POST", "/api/public/book/{token}/{slot_id}"),  # the public booking page, tests/test_batch_c.py
     ("POST", "/api/public/supplier/{token}/orders/{po_id}/confirm"), ("POST", "/api/public/supplier/{token}/prices"),  # the supplier's own link, tests/test_batch_b.py
     ("POST", "/api/oauth/register"), ("POST", "/api/oauth/finish"), ("POST", "/api/oauth/token"), ("POST", "/api/oauth/revoke"),  # an AI tool signing in: signed client id, one-time ticket and code, tests/test_ai_connect.py
@@ -69,7 +70,7 @@ REQ = {
     ("DELETE", "/api/me/business/deletion"): {},  # owner only, src/api/closing.py
     ("POST", "/api/documents/{doc_id}/transition"): {"json": SEND},
     ("POST", "/api/documents/{doc_id}/send"): {"json": {"channel": "email"}},
-    ("POST", "/api/documents/{doc_id}/accept-link"): {},
+    ("POST", "/api/documents/{doc_id}/accept-link"): {}, ("POST", "/api/documents/{doc_id}/whatsapp"): {},
     ("POST", "/api/documents/import-sent"): {"data": {"customer": "x"}},
     ("POST", "/api/documents/{doc_id}/lines/{line_id}"): {"json": {"qty": 1}},
     ("POST", "/api/settings"): {"json": {"brand_color": "#112233"}},
@@ -132,6 +133,7 @@ REQ = {
     ("POST", "/api/settings/quote-currency/read"): {"json": {"currency": "SGD"}},
     ("POST", "/api/settings/quote-currency/refresh"): {},
     ("PUT", "/api/documents/{doc_id}/currency"): {"json": {}},
+    ("POST", "/api/documents/quote"): {"json": {"customer": "x", "lines": [{"description": "x", "qty": 1, "uom": "u", "unit_price": 1}]}},
     ("POST", "/api/documents/{doc_id}/revise"): {"json": {"lines": [{"description": "x", "qty": 1, "uom": "u", "unit_price": 1}]}},
     ("PUT", "/api/settings/discount-limits"): {"json": {"limits": {}}},
     ("POST", "/api/documents/{doc_id}/discount"): {"json": {"pct": "1"}},
@@ -146,6 +148,7 @@ REQ = {
     ("POST", "/api/jobs/{job_id}/delivery-orders"): {"json": {}},
     ("POST", "/api/deal-docs/{doc_id}/delivery-link"): {},
     ("POST", "/api/payments/propose-from-slip"): {"files": {"image": ("s.jpg", JPEG, "image/jpeg")}},
+    ("POST", "/api/payment-claims/{cid}/refuse"): {"json": {"reason": "not in our account"}},
     ("POST", "/api/payments/{pid}/reverse"): {"json": {"reason": "wrong amount"}},
     ("POST", "/api/deal-docs/{doc_id}/void"): {"json": {"reason": "wrong amount"}},
     ("POST", "/api/expenses"): {"json": {"spent_on": "2026-01-01", "category": "rent", "amount": "1.00"}},
@@ -264,6 +267,13 @@ REQ = {
     ("POST", "/api/capacity/bookings"): {"json": {"resource_id": ID, "job_id": ID, "day": "2026-01-01", "hours": 1}},
     ("DELETE", "/api/capacity/bookings/{booking_id}"): {},
     ("POST", "/api/suppliers/{sid}/portal-link"): {},
+    ("PUT", "/api/settings/bukku"): {"json": {"subdomain": "kedai", "token": "x" * 30}}, ("PUT", "/api/settings/bukku/choices"): {"json": {"income": 1, "start_on": "2026-01-01"}},
+    ("DELETE", "/api/settings/bukku"): {}, ("POST", "/api/bukku/send"): {},
+    ("POST", "/api/bills"): {"json": {"bill_no": "A1", "amount": "5.00", "billed_on": "2026-01-02"}}, ("PUT", "/api/bills/orders/{po_id}"): {"json": {"needed": False}},
+    ("POST", "/api/bills/{bill_id}/payments"): {"json": {"amount": "5.00", "method": "cash", "paid_on": "2026-01-02", "idempotency_key": "perm-0001"}},
+    ("POST", "/api/bills/{bill_id}/void"): {"json": {"reason": "mistake"}}, ("POST", "/api/bills/{bill_id}/payments/{payment_id}/void"): {"json": {"reason": "mistake"}},
+    ("POST", "/api/shops"): {"json": {"supplier_link": "https://kedai.example/#/s/" + "a" * 32}}, ("DELETE", "/api/shops/{lid}"): {},
+    ("POST", "/api/shops/{lid}/orders/{oid}/take"): {"json": {}},
     ("POST", "/api/jobs/{job_id}/track-link"): {},
     ("DELETE", "/api/jobs/{job_id}/track-link"): {},
     ("POST", "/api/contacts/{pid}/account-link"): {},
@@ -276,6 +286,8 @@ REQ = {
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("POST", "/api/shop/pictures"): {"files": {"file": ("p.png", b"x", "image/png")}},
     ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},
+    ("PUT", "/api/settings/mail-words"): {"json": {"kind": "quote", "text": "x"}},
+    ("POST", "/api/settings/mail-words/preview"): {"json": {"kind": "quote", "text": "x"}},
     ("PUT", "/api/settings/loyalty"): {"json": {"enabled": False, "points_per_rm": 1, "rm_per_point": "0.01", "min_redeem": 1}},
     ("POST", "/api/contacts/{pid}/loyalty/redeem"): {"json": {"points": 1, "note": "x"}},
     ("POST", "/api/contacts/{pid}/loyalty/adjust"): {"json": {"points": 1, "note": "x"}},

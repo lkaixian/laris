@@ -17,8 +17,8 @@ from openpyxl import Workbook
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import fx, features, license as lic
-from .. import pipeline, quote_doc, quote_pdf
+from .. import doc_mail, features, flags, fx, license as lic
+from .. import pipeline, quote_doc, quote_pdf, quote_send
 from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
@@ -102,8 +102,8 @@ def me(ctx: Ctx = Depends(read_ctx)):
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
-    gone = [*t["features_off"], *lic.locked(ctx)]
-    off = {"hidden_screens": features.hidden_screens(gone)} if gone else {}  # only said when something is off
+    gone = features.hidden_screens([*t["features_off"], *lic.locked(ctx)]) + ([] if flags.on("CROSSBORDER_SHIPPING") else ["shipping"])
+    off = {"hidden_screens": gone} if gone else {}  # only said when something is off
     if lic.configured() and (b := lic.badge(lic.status(ctx.conn, ctx.tenant_id))):
         off["plan_badge"] = b  # beside the account name
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
@@ -143,6 +143,8 @@ def document(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
             """select created_at, first_viewed_at, expires_at from quote_accept_links
                where quote_id=%s and tenant_id=%s and revoked_at is null and decided_at is null and expires_at > now() order by created_at desc limit 1""",
             (doc_id, ctx.tenant_id)).fetchone()
+    if d["direction"] == "out" and "record_payments" in ctx.perms:  # who may open the order page
+        out["job_id"] = (ctx.conn.execute("select id from jobs where quote_id=%s and tenant_id=%s limit 1", (doc_id, ctx.tenant_id)).fetchone() or {}).get("id")
     if ctx.costs and d["direction"] == "out":
         out["provenance"] = ctx.conn.execute(
             """select line_id, cost_item_id, supplier, source_doc_id, source_doc_no, source_line_id, cost_date, unit_cost,
@@ -177,7 +179,31 @@ def document_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     """The quotation exactly as the PDF and the customer exports show it (same model), plus which channels can send it. Selling prices only."""
     d = _out_doc(ctx, doc_id)
     p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
-    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "channels": _channels(p)})
+    return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "channels": _channels(p),
+                       "whatsapp_on": bool(os.environ.get("WHATSAPP_TOKEN")), "own_whatsapp": bool(_own_phone(ctx, doc_id))})
+
+
+def _own_phone(ctx: Ctx, doc_id) -> str | None:
+    """The customer's phone number, for a message the shop sends from its own WhatsApp."""
+    p = ctx.conn.execute("select p.phone, p.contact, e.channel from documents d join parties p on p.id=d.party_id left join enquiries e on e.id=d.enquiry_id where d.id=%s", (doc_id,)).fetchone()
+    return p and quote_send.phone_of(p)
+
+
+@r.post("/documents/{doc_id}/whatsapp")
+def whatsapp_quote(doc_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    """Owner: a ready message with the customer's page, to send from the shop's own WhatsApp: {phone, text}. Nothing is sent and the status stays."""
+    require_owner(ctx)
+    d = _out_doc(ctx, doc_id)
+    if d["status"] not in ("approved", "sent", "read"):
+        raise ApiError(409, "not_sendable", f"quote is {d['status']}; approve it first")
+    to = _own_phone(ctx, doc_id)
+    if not to:
+        raise ApiError(422, "no_contact", "this customer has no phone number on file")
+    throttle(f"send:{ctx.tenant_id}", 20, 3600, "Too many quotes sent in an hour. Wait a while.")
+    t = ctx.conn.execute("select doc_language, mail_own ->> 'quote' as own from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    text = doc_mail.quote_line(quote_doc.load(ctx.conn, doc_id, convert=True), t["doc_language"], pipeline.new_link(ctx.conn, doc_id, ctx.user_id)[0], t["own"])
+    audit(ctx, "documents", doc_id, "quote message written for the shop's own WhatsApp")
+    return reply(ctx, {"phone": to, "text": text})
 
 
 MIMES = {"pdf": "application/pdf", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "csv": "text/csv; charset=utf-8"}
@@ -647,6 +673,8 @@ def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     k = c.execute("update rfq_replies set message_text = null where send_id in (select id from rfq_sends where supplier_id=%s)", (party_id,)).rowcount
     c.execute("""update customer_links set revoked_at=now() where revoked_at is null and (party_id=%s or job_id in
                    (select j.id from jobs j left join documents d on d.id=j.quote_id where coalesce(d.party_id, j.party_id)=%s))""", (party_id, party_id))
+    c.execute("""update payment_claims set slip=null, mime=null, reference=null where tenant_id=%s and job_id in
+                   (select j.id from jobs j left join documents d on d.id=j.quote_id where coalesce(d.party_id, j.party_id)=%s)""", (ctx.tenant_id, party_id))  # a slip carries their name and account
     c.execute("update recurring_invoices set active=false, auto=false where party_id=%s", (party_id,))  # no more invoices to an erased customer
     c.execute("delete from tin_checks where tenant_id=%s and party_id=%s", (ctx.tenant_id, party_id))  # the TIN and registration number LHDN was asked about
     audit(ctx, "parties", party_id, "personal data erased on request", None, {"messages_erased": n, "replies_erased": k})

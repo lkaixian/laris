@@ -357,8 +357,14 @@ def test_encryption_is_the_one_openssl_uses(tmp_path):
         subprocess.run([exe, "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", f"file:{key}", "-in", str(tmp_path / "b"), "-out", str(tmp_path / "d")], check=True)
         assert (tmp_path / "d").read_bytes() == src.read_bytes()
     key.write_text("other words")
-    with pytest.raises(wb.Problem):
-        wb.decrypt(tmp_path / "b", tmp_path / "c", key)
+    src.write_bytes(gzip.compress(b"CREATE TABLE a (b text);\n"))
+    for _ in range(300):  # openssl's format has no seal: about 1 wrong key in 256 looks right, and check_dump, which follows, catches that one
+        key.write_text("some words\n")
+        wb.encrypt(src, tmp_path / "b", key)
+        key.write_text("other words")
+        with pytest.raises(wb.Problem):
+            wb.decrypt(tmp_path / "b", tmp_path / "c", key)
+            wb.check_dump(tmp_path / "c")
 
 
 def test_a_backup_with_foreign_commands_or_damage_is_not_loaded(tmp_path):

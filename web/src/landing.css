@@ -381,8 +381,8 @@ a.sup-row.flex { display: flex; }
 /* header: logo | nav | actions on a 1fr auto 1fr grid so the nav sits on the true centre of the bar */
 .sc-logo { flex-shrink: 0; }
 .sc-menu:not([open]) .sc-sheet { display: none; } /* its rows, moved aside for the opening animation, made every public page scroll sideways on a phone */
-@media (min-width: 1024px) and (max-width: 1199px) { .sc-link { padding: 0 9px; } .sc-nav { gap: 0; } .sc-lang select { max-width: 6.5rem; } }
-@media (min-width: 1180px) { .sc-bar { display: grid; grid-template-columns: 1fr auto 1fr; } .sc-logo { justify-self: start; } .sc-right { justify-self: end; margin-left: 0; } }
+@media (min-width: 1024px) { .sc-link { padding: 0 9px; } .sc-nav { gap: 0; } .sc-lang select { max-width: 6.5rem; } }
+@media (min-width: 1180px) { .sc-bar { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); } .sc-logo { justify-self: start; } .sc-right { justify-self: end; margin-left: 0; } }
 
 /* Screen pictures: the "click to enlarge" cue slides in on hover/focus (always shown on touch screens), the frame lifts; the pop-up zooms in. */
 .lp-shot-frame { transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease; box-shadow: 0 10px 24px -16px rgb(0 12 24 / .55); }
@@ -428,7 +428,8 @@ a.sup-row.flex { display: flex; }
 .dev-get, .dev-post { justify-self: start; align-self: start; padding: 2px 8px; border-radius: 6px; font: 700 .8125rem/1.25rem ui-monospace, Consolas, monospace; color: #fff; background: #0b6b45; } .dev-post { background: #0b5a86; }
 .dev-safe { display: flex; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--tint); }
 .dev-try { display: grid; gap: 12px; padding-top: 20px; border-top: 1px solid var(--hairline); } .dev-try label { display: grid; gap: 4px; font-size: .875rem; font-weight: 600; } .dev-try textarea { font-family: ui-monospace, Consolas, monospace; font-size: .8125rem; line-height: 1.35rem; } .dev-try pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* the way to it from Support */
+/* Support: the list of parts, and their headings under the floating bar */
+.sup-h { scroll-margin-top: 110px; outline: none; }
 .sup-dev { padding: 20px 22px; border: 1px solid rgb(255 255 255 / .2); border-radius: 18px; background: rgb(255 255 255 / .06); } .sup-dev li a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-top: 1px solid rgb(255 255 255 / .16); font-weight: 600; } .sup-dev li a:hover { color: #7fe3ff; }
 /* the developer pages: a contents list, a title, and one job on each */
 .dev-head { padding: 28px 0 8px; } .dev-head + .dev-part { padding-top: 28px; }

@@ -25,6 +25,9 @@ const S = {
   invite: { en: 'Invite a team member', ms: 'Jemput ahli pasukan', zh: '邀请团队成员', ta: 'குழு உறுப்பினரை அழை' },
   inviteHint: { en: 'Give a colleague their own sign-in.', ms: 'Beri rakan sekerja log masuk sendiri.', zh: '为同事创建专属登录账号。', ta: 'சக ஊழியருக்கு தனி உள்நுழைவை வழங்கு.' },
   getStarted: { en: 'Get started', ms: 'Mulakan', zh: '快速入门', ta: 'தொடங்குங்கள்' },
+  firstQuote: { en: 'Make your first quote', ms: 'Buat sebut harga pertama anda', zh: '制作您的第一份报价', ta: 'உங்கள் முதல் மேற்கோளை உருவாக்குங்கள்' },
+  firstQuoteHint: { en: 'Type what the customer wants. You check it before it goes out.', ms: 'Taip apa yang pelanggan mahu. Anda semak sebelum ia dihantar.', zh: '输入客户想要的东西，发出前由您检查。', ta: 'வாடிக்கையாளர் விரும்புவதைத் தட்டச்சு செய்யுங்கள். அனுப்பும் முன் நீங்கள் சரிபார்க்கலாம்.' },
+  later: { en: 'Your numbers appear here after your first customer or quote.', ms: 'Angka anda muncul di sini selepas pelanggan atau sebut harga pertama.', zh: '有了第一位客户或第一份报价后，您的数字会显示在这里。', ta: 'முதல் வாடிக்கையாளர் அல்லது மேற்கோளுக்குப் பிறகு உங்கள் எண்கள் இங்கே தோன்றும்.' },
   hideList: { en: 'Hide this checklist', ms: 'Sembunyikan senarai semak ini', zh: '隐藏此清单', ta: 'இந்தச் சரிபார்ப்புப் பட்டியலை மறை' },
   done: { en: '(done)', ms: '(selesai)', zh: '（已完成）', ta: '(முடிந்தது)' },
   catalogPhoto: { en: 'Catalog photo', ms: 'Foto katalog', zh: '目录照片', ta: 'பட்டியல் படம்' },
@@ -92,18 +95,18 @@ const wasDismissed = () => { try { return localStorage.getItem(DISMISS_KEY) === 
 
 // First-run checklist, worked out from data the page already has (dashboard counts) plus Settings and Team for the owner.
 // Hidden when everything is done or when dismissed (remembered on this device).
-function GetStarted({ d, owner }: { d: Dash; owner: boolean }) {
+function GetStarted({ d, owner, hidden, hide }: { d: Dash; owner: boolean; hidden: boolean; hide: () => void }) {
   useLang()
-  const [hidden, setHidden] = useState(wasDismissed)
   const settings = useFetch<Settings>(owner && !hidden ? '/settings' : null)
   const users = useFetch<unknown[]>(owner && !hidden ? '/users' : null)
   if (hidden || (owner && (settings.loading || users.loading))) return null
   const quoteHref = can('upload_documents') ? '#/tracker/upload' : canOpen('ask', owner) ? '#/ask' : ''
   const steps: { text: string; hint: string; href: string; done: boolean }[] = [
+    ...(owner ? [{ text: t(S.org), hint: t(S.orgHint), href: '#/settings', done: !!(settings.data?.address || settings.data?.ssm_no || settings.data?.bank_details) }] : []),
+    ...(can('manage_contacts') ? [{ text: t(S.firstQuote), hint: t(S.firstQuoteHint), href: '#/tracker/new', done: d.open_quotes > 0 || d.recent_documents.some(x => x.direction === 'out') }] : []),
     ...(can('edit_supplier_contacts') ? [{ text: t(S.addSupplier), hint: t(S.addSupplierHint), href: '#/contacts/new', done: d.contacts.suppliers > 0 }] : []),
-    ...(quoteHref ? [{ text: t(S.upOrAsk), hint: t(S.upOrAskHint), href: quoteHref, done: d.recent_documents.length > 0 || d.open_quotes > 0 }] : []),
+    ...(quoteHref ? [{ text: t(S.upOrAsk), hint: t(S.upOrAskHint), href: quoteHref, done: d.recent_documents.some(x => x.direction === 'in') }] : []),
     ...(owner ? [
-      { text: t(S.org), hint: t(S.orgHint), href: '#/settings', done: !!(settings.data?.address || settings.data?.ssm_no || settings.data?.bank_details) },
       { text: t(S.invite), hint: t(S.inviteHint), href: '#/team', done: (users.data?.length ?? 0) > 1 },
     ] : []),
   ]
@@ -113,7 +116,7 @@ function GetStarted({ d, owner }: { d: Dash; owner: boolean }) {
     <section aria-labelledby="gs" className="card mb-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="gs" className="text-md font-semibold">{t(S.getStarted)} <span className="text-sm font-normal text-muted">{owner && <a className="link mr-2" href="#/setup">{t({ en: 'Set up in 10 minutes', ms: 'Sedia dalam 10 minit', zh: '10 分钟完成设置', ta: '10 நிமிட அமைப்பு' })}</a>}{t({ en: `${n} of ${steps.length} done`, ms: `${n} daripada ${steps.length} selesai`, zh: `已完成 ${n}/${steps.length}`, ta: `${steps.length} இல் ${n} முடிந்தது` })}</span></h2>
-        <button type="button" className="btn btn-sm" onClick={() => { try { localStorage.setItem(DISMISS_KEY, '1') } catch { /* storage blocked: hidden for this visit only */ } setHidden(true) }}>{t(S.hideList)}</button>
+        <button type="button" className="btn btn-sm" onClick={hide}>{t(S.hideList)}</button>
       </div>
       <ol className="mt-2 grid gap-1">
         {steps.map((x, k) => (
@@ -142,14 +145,24 @@ export function HomeView({ me, owner }: { me: Me; owner: boolean }) {
   const s = useFetch<Dash>('/dashboard')
   const l = useFetch<{ layout: Layout | null; mine?: Layout | null }>('/home-layout')
   const toast = useToast()
+  const [hidden, setHidden] = useState(wasDismissed)
+  const hide = () => { try { localStorage.setItem(DISMISS_KEY, '1') } catch { /* storage blocked: hidden for this visit only */ } setHidden(true) }
+  const d = s.data
+  // A business with nothing in it yet: what to do first, not a page of zeros.
+  const fresh = owner && !hidden && !!d && !d.open_quotes && !d.recent_documents.length && !(d.contacts.customers + d.contacts.suppliers + d.contacts.contractors) && !(d.jobs.todo + d.jobs.doing + d.jobs.done)
   const save = (mine: Layout | null) => void api('PUT', '/me/home-layout', { layout: mine }).catch(e => toast.error(msg(e)))
   return (
     <Async s={l.loading && !l.data ? { ...s, data: undefined, loading: true } : s} empty={false} rows={4} shape="tiles">
-      {s.data && <>
+      {d && fresh && <>
+        <Greeting d={d} me={me} />
+        <div className="mt-4"><GetStarted d={d} owner={owner} hidden={hidden} hide={hide} /></div>
+        <p className="text-sm text-muted">{t(S.later)}</p>
+      </>}
+      {s.data && !fresh && <>
         <BentoGrid head={<Greeting d={s.data} me={me} />} tiles={[...oceanTiles(s.data), ...areaTiles(s.data, owner), ...homeTiles(s.data, owner)]} presets={PRESETS}
           mine={l.data?.mine} business={withStandard(l.data?.layout)} save={save} publish={owner ? layout => <ForRole layout={layout} /> : undefined} />
         <NextStep owner={owner} />
-        <div className="mt-4"><GetStarted d={s.data} owner={owner} /></div>
+        <div className="mt-4"><GetStarted d={s.data} owner={owner} hidden={hidden} hide={hide} /></div>
       </>}
     </Async>
   )

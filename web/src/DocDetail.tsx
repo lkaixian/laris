@@ -6,10 +6,10 @@ import { QuoteCurrency } from './Currency'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, download, NEXT, MOCK, can, needs, why, ApiError } from './api'
-import { QuotePanel, Messages } from './QuoteDoc'
+import { QuotePanel, LostMail, Messages } from './QuoteDoc'
 import { Timeline } from './Timeline'
 import { useToast } from './Toast'
-import { rm, stageLabel, msg, REVIEWABLE, focusTop, useFetch, Async, PageHeader, TableRegion, Status } from './ui'
+import { PageSetup, rm, stageLabel, msg, REVIEWABLE, focusTop, useFetch, Async, PageHeader, TableRegion, Status } from './ui'
 import type { DocDetail, Line, Field, Provenance } from './api'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -57,6 +57,12 @@ const S = {
   thCost: { en: 'Unit cost', ms: 'Kos seunit', zh: '单位成本', ta: 'அலகு செலவு' },
   thPrice: { en: 'Unit price', ms: 'Harga seunit', zh: '单价', ta: 'அலகு விலை' },
   thAction: { en: 'Action', ms: 'Tindakan', zh: '操作', ta: 'செயல்' },
+  next: { en: 'Next step', ms: 'Langkah seterusnya', zh: '下一步', ta: 'அடுத்த படி' },
+  addReason: { en: 'Add a reason', ms: 'Tambah sebab', zh: '添加原因', ta: 'காரணத்தைச் சேர்' },
+  change: { en: 'Change this quote', ms: 'Ubah sebut harga ini', zh: '修改此报价', ta: 'இந்த மேற்கோளை மாற்று' },
+  changeHint: { en: 'Discount, currency, options for the customer, a new version', ms: 'Diskaun, mata wang, pilihan untuk pelanggan, versi baharu', zh: '折扣、货币、客户可选项、新版本', ta: 'தள்ளுபடி, நாணயம், வாடிக்கையாளர் தேர்வுகள், புதிய பதிப்பு' },
+  isOrder: { en: 'The customer accepted, and this quote is now an order.', ms: 'Pelanggan telah menerima, dan sebut harga ini kini menjadi pesanan.', zh: '客户已接受，此报价现已成为订单。', ta: 'வாடிக்கையாளர் ஏற்றுக்கொண்டார், இந்த மேற்கோள் இப்போது ஒரு ஆர்டர்.' },
+  openOrder: { en: 'Open the order', ms: 'Buka pesanan', zh: '打开订单', ta: 'ஆர்டரைத் திற' },
   decision: { en: 'Decision', ms: 'Keputusan', zh: '决定', ta: 'முடிவு' },
   linkWaiting: { en: 'The customer answers on the link we sent, and their answer is recorded here by itself. There is nothing to record by hand.', ms: 'Pelanggan menjawab melalui pautan yang kami hantar, dan jawapan mereka direkodkan di sini secara automatik. Tiada apa perlu direkod secara manual.', zh: '客户在我们发出的链接上作答，答复会自动记录在这里，无需手动记录。', ta: 'நாங்கள் அனுப்பிய இணைப்பில் வாடிக்கையாளர் பதிலளிக்கிறார்; அவர் பதில் இங்கே தானாகப் பதிவாகும். கையால் பதிவு செய்ய எதுவும் இல்லை.' },
   linkSent: { en: 'Link sent', ms: 'Pautan dihantar', zh: '链接已发出', ta: 'இணைப்பு அனுப்பப்பட்டது' }, linkOpened: { en: 'opened by the customer', ms: 'dibuka oleh pelanggan', zh: '客户已打开', ta: 'வாடிக்கையாளர் திறந்தார்' }, linkNotOpened: { en: 'not opened yet', ms: 'belum dibuka', zh: '尚未打开', ta: 'இன்னும் திறக்கப்படவில்லை' }, linkEnds: { en: 'Works until', ms: 'Sah sehingga', zh: '有效期至', ta: 'செல்லுபடியாகும் வரை' },
@@ -111,36 +117,48 @@ function LineRow({ docId, l, cols, edit, showPrice, onSaved, docOut = false, doc
       onSaved(l.line_no)
     } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
   }
-  if (l.is_header) return <tr><th colSpan={7 + cols.length} scope="colgroup" className="bg-soft text-ink">{l.description}</th></tr>
+  const slim = docOut ? 'max-sm:hidden' : ''
+  if (l.is_header) return <tr><th colSpan={docOut ? 6 : 7 + cols.length} scope="colgroup" className="bg-soft text-ink">{l.description}</th></tr>
   const unmapped = Object.entries(l.attrs_unmapped)
   return (
     <tr>
-      <td>{l.line_no}</td>
+      <td className={slim}>{l.line_no}</td>
       <td>
         {l.description}
+        {docOut && cols.filter(f => l.attrs[f.key] != null && l.attrs[f.key] !== '').map(f => <span key={f.key} className="block text-sm">{f.label}: {cell(f, l.attrs[f.key])}</span>)}
+        {docOut && l.item_key && <span className="block text-xs text-muted">{l.item_key}</span>}
         {l.needs_review && <span className="badge badge-warn ml-2">{t(S.needsReview)}{l.ocr_confidence !== null ? `, OCR ${Math.round(Number(l.ocr_confidence) * 100)}%` : ''}</span>}
         {l.needs_review && l.review_reason && <p className="text-xs text-warn">{l.review_reason}</p>}
         {unmapped.length > 0 && <p className="text-xs text-muted">{t(S.unmapped)}{unmapped.map(([k, v]) => `${k} = ${String(v)}`).join(', ')}</p>}
         {err && <p id={errId} role="alert" className="text-xs text-warn">{err}</p>}
       </td>
-      <td>
+      {!docOut && <td>
         {editable ? <input className="input w-36" aria-label={t({ en: `Item key for line ${l.line_no}`, ms: `Kunci item untuk baris ${l.line_no}`, zh: `第 ${l.line_no} 行的物料代码`, ta: `வரி ${l.line_no} இன் பொருள் குறியீடு` })} value={key} onChange={e => setKey(e.target.value)} {...bad} /> : l.item_key ?? <span className="text-muted">{t(S.notSet)}</span>}
-      </td>
-      <td className="num">
+      </td>}
+      <td className={`num ${slim}`}>
         {editable ? <input className="input w-24" type="number" min="0" step="any" inputMode="decimal" aria-label={t({ en: `Quantity for line ${l.line_no}`, ms: `Kuantiti untuk baris ${l.line_no}`, zh: `第 ${l.line_no} 行的数量`, ta: `வரி ${l.line_no} இன் அளவு` })} value={qty} onChange={e => setQty(e.target.value)} {...bad} /> : l.qty ? Number(l.qty) : <span className="text-muted">{t(S.notSet)}</span>}
       </td>
-      <td>{priceEdit ? <input className="input w-24" maxLength={20} value={uom} onChange={e => setUom(e.target.value)} aria-label={t({ en: `Unit for line ${l.line_no}, the unit the cost is per`, ms: `Unit untuk baris ${l.line_no}, unit yang dikenakan kos`, zh: `第 ${l.line_no} 行的单位（成本所对应的单位）`, ta: `வரி ${l.line_no} இன் அலகு (செலவு எந்த அலகுக்கானது)` })} /> : l.uom}</td>
+      <td className={slim}>{priceEdit && !final ? <input className="input w-24" maxLength={20} value={uom} onChange={e => setUom(e.target.value)} aria-label={t({ en: `Unit for line ${l.line_no}, the unit the cost is per`, ms: `Unit untuk baris ${l.line_no}, unit yang dikenakan kos`, zh: `第 ${l.line_no} 行的单位（成本所对应的单位）`, ta: `வரி ${l.line_no} இன் அலகு (செலவு எந்த அலகுக்கானது)` })} /> : l.uom}</td>
       <td className="num">{!showPrice ? <span className="text-muted">{t(S.hidden)}</span>
-        : priceEdit ? <input className="input w-28" type="number" min="0" step="any" inputMode="decimal" aria-label={t({ en: `Unit cost for line ${l.line_no}`, ms: `Kos seunit untuk baris ${l.line_no}`, zh: `第 ${l.line_no} 行的单位成本`, ta: `வரி ${l.line_no} இன் அலகு செலவு` })} value={price} onChange={e => setPrice(e.target.value)} {...bad} />
-        : rm(l.unit_price)}</td>
+        : priceEdit ? <input className="input w-28 max-sm:w-20" type="number" min="0" step="any" inputMode="decimal" aria-label={t({ en: `Unit cost for line ${l.line_no}`, ms: `Kos seunit untuk baris ${l.line_no}`, zh: `第 ${l.line_no} 行的单位成本`, ta: `வரி ${l.line_no} இன் அலகு செலவு` })} value={price} onChange={e => setPrice(e.target.value)} {...bad} />
+        : <span className="whitespace-nowrap">{rm(l.unit_price)}</span>}</td>
       <td className="num">{showPrice && total !== null ? <>{priceEdit && nQty > 0
-          ? <input className="input w-28 font-semibold" type="number" min="0" step="any" inputMode="decimal" aria-label={t({ en: `Line total for line ${l.line_no}: sets the unit price from the quantity`, ms: `Jumlah baris ${l.line_no}: menetapkan harga seunit daripada kuantiti`, zh: `第 ${l.line_no} 行小计：按数量反推单价`, ta: `வரி ${l.line_no} மொத்தம்: அளவிலிருந்து அலகு விலையை அமைக்கும்` })} value={draft ?? total.toFixed(2)}
+          ? <input className="input w-28 font-semibold max-sm:w-24" type="number" min="0" step="any" inputMode="decimal" aria-label={t({ en: `Line total for line ${l.line_no}: sets the unit price from the quantity`, ms: `Jumlah baris ${l.line_no}: menetapkan harga seunit daripada kuantiti`, zh: `第 ${l.line_no} 行小计：按数量反推单价`, ta: `வரி ${l.line_no} மொத்தம்: அளவிலிருந்து அலகு விலையை அமைக்கும்` })} value={draft ?? total.toFixed(2)}
               onChange={e => { setDraft(e.target.value); const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) setPrice(String(+(v / (nQty * (1 - disc / 100))).toFixed(6))) }} onBlur={() => setDraft(null)} />
-          : <span className="font-semibold tabular-nums">{rm(total.toFixed(2))}</span>}<span className="block text-xs text-muted tabular-nums">{nQty} × {rm(nPrice.toFixed(2))} {t(S.perUnit)} {uom || l.uom}</span></> : <span className="text-muted">–</span>}</td>
-      {cols.map(f => <td key={f.key}>{cell(f, l.attrs[f.key])}</td>)}
-      {(editable || final) && <td><button className="btn" aria-disabled={busy || undefined} onClick={save}>{busy ? t(S.saving) : t({ en: `Save line ${l.line_no}`, ms: `Simpan baris ${l.line_no}`, zh: `保存第 ${l.line_no} 行`, ta: `வரி ${l.line_no} ஐச் சேமி` })}</button></td>}
+          : <span className="whitespace-nowrap font-semibold tabular-nums">{rm(total.toFixed(2))}</span>}<span className="block text-xs text-muted tabular-nums">{nQty} × {rm(nPrice.toFixed(2))} {t(S.perUnit)} {uom || l.uom}</span></> : <span className="text-muted">–</span>}
+        {final && <button className="btn btn-sm mt-1" aria-disabled={busy || undefined} onClick={save}>{busy ? t(S.saving) : t({ en: `Save line ${l.line_no}`, ms: `Simpan baris ${l.line_no}`, zh: `保存第 ${l.line_no} 行`, ta: `வரி ${l.line_no} ஐச் சேமி` })}</button>}</td>
+      {!docOut && cols.map(f => <td key={f.key}>{cell(f, l.attrs[f.key])}</td>)}
+      {editable && <td><button className="btn" aria-disabled={busy || undefined} onClick={save}>{busy ? t(S.saving) : t({ en: `Save line ${l.line_no}`, ms: `Simpan baris ${l.line_no}`, zh: `保存第 ${l.line_no} 行`, ta: `வரி ${l.line_no} ஐச் சேமி` })}</button></td>}
     </tr>
   )
+}
+
+const HINT: Record<string, Text> = {
+  draft: { en: 'Check the prices, then approve the quote. After that it can go to the customer.', ms: 'Semak harga, kemudian luluskan sebut harga. Selepas itu ia boleh dihantar kepada pelanggan.', zh: '请核对价格，然后批准报价。之后即可发送给客户。', ta: 'விலைகளைச் சரிபார்த்து, மேற்கோளை அங்கீகரிக்கவும். அதன் பிறகு வாடிக்கையாளருக்கு அனுப்பலாம்.' },
+  approved: { en: 'The quote is ready. Send it by email, WhatsApp or Telegram.', ms: 'Sebut harga sudah sedia. Hantar melalui e-mel, WhatsApp atau Telegram.', zh: '报价已就绪。可通过电子邮件、WhatsApp 或 Telegram 发送。', ta: 'மேற்கோள் தயார். மின்னஞ்சல், WhatsApp அல்லது Telegram மூலம் அனுப்பவும்.' },
+  sent: { en: 'Record what the customer answered.', ms: 'Rekod jawapan pelanggan.', zh: '记录客户的答复。', ta: 'வாடிக்கையாளரின் பதிலைப் பதிவு செய்யவும்.' },
+  read: { en: 'Record what the customer answered.', ms: 'Rekod jawapan pelanggan.', zh: '记录客户的答复。', ta: 'வாடிக்கையாளரின் பதிலைப் பதிவு செய்யவும்.' },
+  accepted: { en: 'The customer said yes. Start the order.', ms: 'Pelanggan bersetuju. Mulakan pesanan.', zh: '客户已接受。开始处理订单。', ta: 'வாடிக்கையாளர் ஏற்றுக்கொண்டார். ஆர்டரைத் தொடங்கவும்.' },
 }
 
 export function DetailView({ id, owner }: { id: string; owner: boolean }) {
@@ -159,7 +177,7 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
   // While the customer's link is live it records their answer, so the buttons that record it by hand are not offered (they come back if the link ends unused).
   const waitingOnLink = !!d && !!link && d.doc.direction === 'out' && ['sent', 'read'].includes(d.doc.status)
   useEffect(() => { if (!waitingOnLink || MOCK) return; const i = setInterval(() => { if (!document.hidden) s.reload() }, 8000); return () => clearInterval(i) }, [waitingOnLink, s.reload])  // the page follows the customer's answer by itself
-  const actions = (d ? NEXT[d.doc.direction][d.doc.status] ?? [] : []).filter(a => !(waitingOnLink && ['accepted', 'rejected'].includes(a.to)))
+  const actions = (d ? NEXT[d.doc.direction][d.doc.status] ?? [] : []).filter(a => !(waitingOnLink && ['accepted', 'rejected'].includes(a.to)) && !(d?.job_id && a.to === 'job_created'))  // accepting on the link already made the order
   const edit = !!d && d.doc.direction === 'in' && REVIEWABLE.includes(d.doc.status)
   const docNo = d?.doc.id === id ? d.doc.doc_no ?? t(S.document) : undefined
   // Arrived by navigation (focus is parked on main): move it to the heading once the document is there.
@@ -180,60 +198,67 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
     try { await download(path, name); toast(t({ en: `${name} downloaded.`, ms: `${name} dimuat turun.`, zh: `已下载 ${name}。`, ta: `${name} பதிவிறக்கப்பட்டது.` })) } catch (e) { setErr(msg(e)) }
   }
   const lineOf = (lineId?: string) => d?.lines.find(l => l.id === lineId)
-  const out = d?.doc.direction === 'out'
+  const out = d?.doc.direction === 'out', slim = out ? 'max-sm:hidden' : ''
   const main = d && (
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:col-start-1">
-            {d.doc.direction === 'out' && d.doc.status === 'draft' && can('manage_contacts') && !MOCK && <DiscountPanel key={`dsc-${id}`} id={id} owner={owner} onChanged={s.reload} />}
-            {d.doc.direction === 'out' && d.doc.status === 'draft' && owner && !MOCK && <PriceHints key={`ph-${id}`} id={id} onApplied={s.reload} />}
-            {d.doc.direction === 'out' && !MOCK && <QuoteCurrency key={`fx-${id}`} id={id} editable={owner && d.doc.status === 'draft'} currency={d.doc.fx_currency ?? ''} rate={d.doc.fx_rate ?? ''} onSaved={s.reload} />}
-            {d.doc.direction === 'out' && !MOCK && <Revisions key={`rev-${id}-${d.doc.status}`} id={id} status={d.doc.status} owner={owner} lines={d.lines} />}
-            {d.doc.direction === 'out' && !MOCK && <QuoteOptions key={`opt-${id}`} id={id} editable={owner && d.doc.status === 'draft'} saved={d.doc.options ?? []} onSaved={s.reload} />}
             <h2 className="mb-2 text-md font-semibold">{t(S.lines)}</h2>
             {edit && !can('upload_documents') && <p className="mb-2 text-sm text-muted">{why('upload_documents')}{t(S.editNeeds)}</p>}
             {edit && can('upload_documents') && <p className="mb-2 text-sm text-muted">{t(S.reviewStep)}</p>}
             {f.error && <p role="alert" className="mb-2 text-sm text-warn">{t({ en: 'Could not load extra columns: ', ms: 'Tidak dapat memuatkan lajur tambahan: ', zh: '无法加载额外列：', ta: 'கூடுதல் நெடுவரிசைகளை ஏற்ற முடியவில்லை: ' })}{f.error}</p>}
             {d.lines.length === 0 ? <p className="card text-muted">{t(S.noLines)}</p> : (
               <TableRegion label={t(S.lines)}>
-                <table className="w-full min-w-max">
+                <table className={`w-full ${out ? '' : 'min-w-max'}`}>
                   <caption className="sr-only">{t({ en: `Lines of ${d.doc.doc_no ?? 'this document'}`, ms: `Baris bagi ${d.doc.doc_no ?? 'dokumen ini'}`, zh: `${d.doc.doc_no ?? '此文档'} 的明细行`, ta: `${d.doc.doc_no ?? 'இந்த ஆவணம்'} இன் வரிகள்` })}</caption>
                   <thead><tr>
-                    <th scope="col">{t(S.thNo)}</th><th scope="col">{t(S.thDesc)}</th><th scope="col">{t(S.thKey)}</th><th scope="col" className="text-right">{t(S.thQty)}</th><th scope="col">{t(S.thUnit)}</th>
+                    <th scope="col" className={slim}>{t(S.thNo)}</th><th scope="col">{t(S.thDesc)}</th>{!out && <th scope="col">{t(S.thKey)}</th>}<th scope="col" className={`text-right ${slim}`}>{t(S.thQty)}</th><th scope="col" className={slim}>{t(S.thUnit)}</th>
                     <th scope="col" className="text-right">{t(d.doc.direction === 'in' ? S.thCost : S.thPrice)}</th>
                     <th scope="col" className="text-right">{t(S.thTotal)}</th>
-                    {cols.map(c => <th key={c.key} scope="col">{c.label}</th>)}
-                    {((edit && can('upload_documents')) || (d.doc.direction === 'out' && d.doc.status === 'draft' && owner)) && <th scope="col">{t(S.thAction)}</th>}
+                    {!out && cols.map(c => <th key={c.key} scope="col">{c.label}</th>)}
+                    {edit && can('upload_documents') && <th scope="col">{t(S.thAction)}</th>}
                   </tr></thead>
                   <tbody>{d.lines.map(l => <LineRow key={l.id} docId={id} l={l} cols={cols} edit={edit} docOut={d.doc.direction === 'out'} docStatus={d.doc.status} isOwner={owner} showPrice={costs || d.doc.direction === 'out' || REVIEWABLE.includes(d.doc.status)} onSaved={n => { toast(t({ en: `Line ${n} saved.`, ms: `Baris ${n} disimpan.`, zh: `第 ${n} 行已保存。`, ta: `வரி ${n} சேமிக்கப்பட்டது.` })); s.reload() }} />)}</tbody>
                 </table>
               </TableRegion>
             )}
+            {out && !MOCK && !d.job_id && <PageSetup title={t(S.change)} hint={t(S.changeHint)} icon="pencil">
+            {d.doc.direction === 'out' && d.doc.status === 'draft' && can('manage_contacts') && !MOCK && <DiscountPanel key={`dsc-${id}`} id={id} owner={owner} onChanged={s.reload} />}
+            {d.doc.direction === 'out' && d.doc.status === 'draft' && owner && !MOCK && <PriceHints key={`ph-${id}`} id={id} onApplied={s.reload} />}
+            {d.doc.direction === 'out' && !MOCK && <QuoteCurrency key={`fx-${id}`} id={id} editable={owner && d.doc.status === 'draft'} currency={d.doc.fx_currency ?? ''} rate={d.doc.fx_rate ?? ''} onSaved={s.reload} />}
+            {d.doc.direction === 'out' && !MOCK && <Revisions key={`rev-${id}-${d.doc.status}`} id={id} status={d.doc.status} owner={owner} lines={d.lines} />}
+            {d.doc.direction === 'out' && !MOCK && <QuoteOptions key={`opt-${id}`} id={id} editable={owner && d.doc.status === 'draft'} saved={d.doc.options ?? []} onSaved={s.reload} />}
+            </PageSetup>}
             <Messages list={d.messages} />
             </div>
   )
-  // Straight after the document on a phone, so Approve is not at the end of a long page; a column of its own on a wide screen.
-  const side = d && (
-            <aside className="grid gap-6 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+  const why_ = owner && <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.reason)}
+                    <input className="input max-w-md font-normal" value={reason} onChange={e => setReason(e.target.value)} />
+                  </label>
+  const next = d && (
             <section className="card" aria-labelledby="actions">
-              <h2 id="actions" className="text-md font-semibold">{t(S.decision)}</h2>
+              <h2 id="actions" className="text-md font-semibold">{t(out ? S.next : S.decision)}</h2>
+              {out && !waitingOnLink && HINT[d.doc.status] && actions.length > 0 && <p className="mt-1 text-sm text-muted">{t(HINT[d.doc.status])}</p>}
               {waitingOnLink && link && <div className="mt-2 grid gap-1 text-sm"><p>{t(S.linkWaiting)}</p>
                 <p className="text-muted">{t(S.linkSent)} {new Date(link.created_at).toLocaleDateString(locale())}, {t(link.first_viewed_at ? S.linkOpened : S.linkNotOpened)}. {t(S.linkEnds)} {new Date(link.expires_at).toLocaleDateString(locale())}.</p></div>}
-              {!actions.length && !waitingOnLink && <p className="text-sm text-muted">{t({ en: `This document is ${stageLabel(d.doc.status)}. No further actions.`, ms: `Dokumen ini ${stageLabel(d.doc.status)}. Tiada tindakan lanjut.`, zh: `此文档状态为${stageLabel(d.doc.status)}。无需进一步操作。`, ta: `இந்த ஆவணம் ${stageLabel(d.doc.status)}. மேலும் செயல்கள் இல்லை.` })}</p>}
+              {out && d.job_id && <p className="mt-2 flex flex-wrap items-center gap-3"><span>{t(S.isOrder)}</span><a className="btn btn-primary" href={`#/deals/${d.job_id}`}>{t(S.openOrder)}</a></p>}
+              {!actions.length && !waitingOnLink && !(out && d.job_id) && <p className="text-sm text-muted">{t({ en: `This document is ${stageLabel(d.doc.status)}. No further actions.`, ms: `Dokumen ini ${stageLabel(d.doc.status)}. Tiada tindakan lanjut.`, zh: `此文档状态为${stageLabel(d.doc.status)}。无需进一步操作。`, ta: `இந்த ஆவணம் ${stageLabel(d.doc.status)}. மேலும் செயல்கள் இல்லை.` })}</p>}
               {actions.length > 0 && !owner && !actions.some(a => !a.owner) && <p className="text-sm text-muted">{t(S.ownerDecides)}</p>}
               {actions.some(a => !a.owner || owner) && (
                 <>
-                  {owner && <label className="mt-2 flex flex-col gap-1 text-sm font-semibold">{t(S.reason)}
-                    <input className="input max-w-md font-normal" value={reason} onChange={e => setReason(e.target.value)} />
-                  </label>}
+                  {!out && why_}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {actions.filter(a => !a.owner || owner).map(a => (
                       <button key={a.to} aria-disabled={!!busy || undefined} {...(a.owner ? { onClick: () => move(a.to) } : needs('upload_documents', () => move(a.to)))} className={`btn ${a.primary ? 'btn-primary' : ''} ${a.danger ? 'btn-danger' : ''}`}>{busy === a.to ? t(S.working) : (ACT[a.label] && t(ACT[a.label])) || a.label}</button>
                     ))}
                   </div>
+                  {out && owner && <details className="mt-2"><summary className="min-h-11 cursor-pointer py-2 text-sm">{t(S.addReason)}</summary>{why_}</details>}
                 </>
               )}
               {err && <p role="alert" className="mt-2 text-sm text-warn">{err}</p>}
             </section>
-
+  )
+  const side = d && (
+            <aside className="grid gap-6 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+            {!out && next}
             <Timeline key={id} id={id} status={d.doc.status} />
 
             {costs && d.provenance && (
@@ -305,9 +330,10 @@ export function DetailView({ id, owner }: { id: string; owner: boolean }) {
                 </>}
               </>} />
 
+            {out && <div className="mt-4 grid gap-4"><LostMail list={d.messages} />{next}</div>}
             <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:grid-rows-[auto_1fr] lg:items-start">
             {out && <div className="min-w-0"><QuotePanel key={id} id={id} status={d.doc.status} owner={owner} onChanged={s.reload} send={sending} setSend={setSending} /></div>}
-            {out ? <>{side}{main}</> : <>{main}{side}</>}
+            {main}{side}
             </div>
           </>
         )}

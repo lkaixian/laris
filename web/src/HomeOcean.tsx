@@ -13,7 +13,7 @@ export interface OceanData {
   contacts: { customers: number; suppliers: number; contractors: number }
   needs_review: number; readiness_open?: number; open_quotes: number; jobs: { todo: number; doing: number; done: number }
   recent_documents: { id: string; doc_no: string | null; total: string | null; party: { name: string } }[]
-  customer_replies: unknown[]
+  customer_replies: unknown[]; payments_to_check?: number; bills_due?: number
   waiting_for_info?: { party_id: string; customer: string; text: string }[]
   followups_pending?: number; jobs_overdue?: number | null
   quote_speed?: { median_minutes: number | null; quotes: number; days: number }
@@ -40,6 +40,8 @@ const X = {
   todo: { en: 'Jobs to do', ms: 'Kerja untuk dibuat', zh: '待办工作', ta: 'செய்ய வேண்டிய வேலைகள்' }, doing: { en: 'In progress', ms: 'Sedang dibuat', zh: '进行中', ta: 'நடப்பில்' }, done: { en: 'Jobs done', ms: 'Kerja siap', zh: '已完成', ta: 'முடிந்த வேலைகள்' },
   follow: { en: 'Follow-ups', ms: 'Susulan', zh: '跟进', ta: 'பின்தொடர்தல்' }, followH: { en: 'waiting to be sent', ms: 'menunggu dihantar', zh: '待发送', ta: 'அனுப்ப காத்திருக்கின்றன' },
   speed: { en: 'Time to first quote', ms: 'Masa sebut harga pertama', zh: '首次报价用时', ta: 'முதல் மேற்கோள் நேரம்' }, speedH: { en: 'median, last 30 days', ms: 'median, 30 hari lepas', zh: '中位数，近 30 天', ta: 'இடைநிலை, 30 நாட்கள்' },
+  bills: { en: 'Bills to pay in 7 days', ms: 'Bil perlu dibayar dalam 7 hari', zh: '7 天内应付账单', ta: '7 நாட்களில் செலுத்த வேண்டிய பில்கள்' },
+  pays: { en: 'Payments to check', ms: 'Bayaran untuk disemak', zh: '待核对付款', ta: 'சரிபார்க்க வேண்டிய கட்டணங்கள்' },
   replies: { en: 'Customer replies', ms: 'Balasan pelanggan', zh: '客户回复', ta: 'வாடிக்கையாளர் பதில்கள்' }, repliesH: { en: 'to record', ms: 'untuk direkod', zh: '待记录', ta: 'பதிவு செய்ய' },
   qApprove: { en: 'Review quotes', ms: 'Semak sebut harga', zh: '审核报价', ta: 'மேற்கோள்களைப் பார்' }, qEnq: { en: 'Answer enquiries', ms: 'Jawab pertanyaan', zh: '回复询价', ta: 'விசாரணைகளுக்குப் பதில்' },
   qJobs: { en: 'Open the jobs board', ms: 'Buka papan kerja', zh: '打开工作看板', ta: 'வேலை பலகை' }, qCust: { en: 'See customers', ms: 'Lihat pelanggan', zh: '查看客户', ta: 'வாடிக்கையாளர்கள்' },
@@ -88,7 +90,7 @@ function Quick({ href, icon, title, sub }: { href: string; icon: IconName; title
 }
 
 export function Greeting({ d, me }: { d: OceanData; me: Me }) {
-  const need = d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0)
+  const need = d.needs_review + d.customer_replies.length + (d.followups_pending ?? 0) + (d.jobs_overdue ?? 0) + (d.payments_to_check ?? 0) + (d.bills_due ?? 0)
   const first = (me.name || '').split(' ')[0]
   const today = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })
   return (
@@ -138,6 +140,8 @@ export function oceanTiles(d: OceanData): BentoTile[] {
   const checks = [
     { n: d.needs_review, label: t(X.review), href: '#/tracker/review' }, { n: d.followups_pending ?? 0, label: t(X.follow), href: '#/followups' },
     { n: d.jobs_overdue ?? 0, label: t(X.overdue), href: '#/jobs?overdue' },
+    ...(d.payments_to_check ? [{ n: d.payments_to_check, label: t(X.pays), href: '#/receivables' }] : []),
+    ...(d.bills_due ? [{ n: d.bills_due, label: t(X.bills), href: '#/bills' }] : []),
     ...(d.customer_replies.length ? [{ n: d.customer_replies.length, label: t(X.replies), href: '#/tracker/open' }] : []),
     ...(d.readiness_open == null ? [] : [{ n: d.readiness_open, label: t({ en: 'JS-SEZ checks', ms: 'Semakan JS-SEZ', zh: 'JS-SEZ 检查' }), href: '#/readiness' }]),
   ]

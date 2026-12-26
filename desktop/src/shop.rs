@@ -226,6 +226,16 @@ fn qr_squares(svg: &str) -> Vec<Rect> {
     out
 }
 
+/// The server's QR drawing, always black on white so that a phone can read it.
+pub fn qr(ui: &mut egui::Ui, svg: &str, side: f32, name: &str) {
+    let (rect, r) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
+    ui.painter().rect_filled(rect, 0, Color32::WHITE);
+    for q in qr_squares(svg) {
+        ui.painter().rect_filled(Rect::from_min_size(rect.min + q.min.to_vec2() * side, q.size() * side), 0, Color32::BLACK);
+    }
+}
+
 /// A photo turned the right way up and made smaller, as JPEG, until it fits. See-through parts become white.
 fn fit(bytes: &[u8], side: u32, most: usize) -> Option<Vec<u8>> {
     use image::ImageDecoder;
@@ -631,7 +641,7 @@ impl Editor {
             note(ui, t(("For example: Closed 28 to 30 March for Hari Raya", "Contoh: Tutup 28 hingga 30 Mac sempena Hari Raya")));
         }
         if self.logo.is_some() {
-            ui.checkbox(&mut d.show_logo, t(("Show my logo", "Tunjuk logo saya")));
+            style::check(ui, &mut d.show_logo, t(("Show my logo", "Tunjuk logo saya")));
         } else {
             note(ui, t(("You have no logo yet. Add it in Settings, Business.", "Anda belum ada logo. Tambah di Tetapan, Perniagaan.")));
         }
@@ -640,7 +650,7 @@ impl Editor {
             pick(ui, &mut d.look, "font", t(("Lettering", "Gaya huruf")), &[("modern", t(("Modern", "Moden"))), ("classic", t(("Classic", "Klasik")))]);
             pick(ui, &mut d.look, "corners", t(("Corners", "Bucu")), &[("square", t(("Square", "Tajam"))), ("soft", t(("Soft", "Lembut"))), ("round", t(("Round", "Bulat")))]);
             ui.add_space(8.0);
-            ui.checkbox(&mut d.search, t(("Let customers search products", "Benarkan pelanggan mencari produk")));
+            style::check(ui, &mut d.search, t(("Let customers search products", "Benarkan pelanggan mencari produk")));
             note(ui, t(("Appears with more than 6 products or 2 categories.", "Muncul apabila ada lebih 6 produk atau 2 kategori.")));
         }
         if ask {
@@ -780,12 +790,7 @@ impl Editor {
         let Some(svg) = self.data["qr"].as_str() else { return };
         ui.add_space(8.0);
         style::section(ui, t(("QR code for your counter, van or name card", "Kod QR untuk kaunter, van atau kad nama")));
-        let (rect, r) = ui.allocate_exact_size(vec2(180.0, 180.0), Sense::hover());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, t(("QR code for your counter, van or name card", "Kod QR untuk kaunter, van atau kad nama"))));
-        ui.painter().rect_filled(rect, 0, Color32::WHITE);
-        for q in qr_squares(svg) {
-            ui.painter().rect_filled(Rect::from_min_size(rect.min + q.min.to_vec2() * 180.0, q.size() * 180.0), 0, Color32::BLACK);
-        }
+        qr(ui, svg, 180.0, t(("QR code for your counter, van or name card", "Kod QR untuk kaunter, van atau kad nama")));
         if ui.button(t(("Save QR code", "Simpan kod QR"))).clicked() {
             if let Some(path) = rfd::FileDialog::new().set_file_name("shop-qr.svg").add_filter("SVG", &["svg"]).save_file() {
                 match std::fs::write(&path, svg) {
@@ -883,7 +888,7 @@ fn field(ui: &mut egui::Ui, name: &str, optional: bool, add: impl FnOnce(&mut eg
 }
 
 fn line(ui: &mut egui::Ui, text: &mut String, most: usize) -> egui::Response {
-    ui.add(egui::TextEdit::singleline(text).char_limit(most).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY))
+    ui.add(egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER).char_limit(most).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY))
 }
 
 /// A text of a section, edited in place. `rows` 1 is a single line.
@@ -1132,7 +1137,7 @@ fn which(ui: &mut egui::Ui, b: &mut Value, data: &Value) {
         let mut on = items.contains(&x["id"]);
         // the last one cannot be unticked: an empty choice would mean all products
         let free = if on { items.len() > 1 } else { items.len() < 24 };
-        if ui.add_enabled(free, egui::Checkbox::new(&mut on, x["description"].as_str().unwrap_or(""))).changed() {
+        if ui.add_enabled_ui(free, |ui| style::check(ui, &mut on, x["description"].as_str().unwrap_or(""))).inner.changed() {
             if on {
                 items.push(x["id"].clone());
             } else {

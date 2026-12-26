@@ -79,12 +79,12 @@ pub fn icon_for(id: &str) -> Icon {
         "inbox" | "channels" | "telegram" | "bot" | "assistant" | "ask" | "feedback" | "ai-setup" => Icon::Chat,
         "tracker" | "supplier-docs" | "templates" | "quote-rules" | "einvoices" | "einvoice-settings" | "paper" | "field-proposals" => Icon::File,
         "customers" | "contacts" | "team" | "invites" | "roles" | "account" | "staff" | "portal" | "branches" => Icon::People,
-        "receivables" | "duitnow" | "billplz" | "costs" | "cashflow" | "profit" | "discounts" | "currency" | "price-rules" | "loyalty" => Icon::Money,
+        "receivables" | "payables" | "bukku" | "claims" | "duitnow" | "billplz" | "costs" | "cashflow" | "profit" | "discounts" | "currency" | "plans" | "bills" | "price-rules" | "loyalty" => Icon::Money,
         "recurring" | "reorders" | "followups" | "auto-followups" | "automation" | "outdated" => Icon::Repeat,
-        "jobs" | "machines" | "approvals" | "readiness" => Icon::Check,
+        "jobs" | "machines" | "approvals" | "readiness" | "sectors" | "target-sectors" => Icon::Check,
         "capacity" | "track" | "agenda" | "booking" | "permits" => Icon::Calendar,
         "route" => Icon::Truck,
-        "stock" | "forecast" | "catalog" | "categories" | "print3d" | "products" => Icon::Box,
+        "stock" | "forecast" | "catalog" | "catalog-products" | "categories" | "print3d" | "products" => Icon::Box,
         "suppliers" | "buying" | "purchases" | "contracts" | "nudges" | "shop" | "scorecards" => Icon::Cart,
         "search" => Icon::Search,
         "reminders" | "briefing" | "review" | "alerts" | "breaches" | "anomalies" => Icon::Bell,
@@ -238,7 +238,7 @@ pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool, open: Opti
     let width = ui.available_width();
     let font = if selected { bold(14.5) } else { regular(14.5) };
     let label = ui.painter().layout(text.to_owned(), font, ui.visuals().text_color(), width - if open.is_some() { 66.0 } else { 46.0 });
-    let (rect, r) = ui.allocate_exact_size(Vec2::new(width, (label.size().y + 12.0).max(33.0)), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(width, (label.size().y + 12.0 + theme::air()).max(33.0 + theme::air())), Sense::click());
     let r = button(r, text);
     let fill = if selected {
         tint(accent())
@@ -247,8 +247,8 @@ pub fn nav(ui: &mut egui::Ui, icon: Icon, text: &str, selected: bool, open: Opti
     } else {
         Color32::TRANSPARENT
     };
-    ui.painter().rect_filled(rect, 8.0, fill);
-    focus_ring(ui, &r, 8.0);
+    ui.painter().rect_filled(rect, theme::r(8.0), fill);
+    focus_ring(ui, &r, theme::r(8.0));
     let ink = if selected { accent() } else { ui.visuals().weak_text_color() };
     draw(ui.painter(), Rect::from_center_size(rect.left_center() + Vec2::new(20.0, 0.0), Vec2::splat(18.0)), icon, ink);
     ui.painter().galley(rect.left_center() + Vec2::new(40.0, -label.size().y / 2.0), label, ui.visuals().text_color());
@@ -281,9 +281,9 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Icon, tip: &str) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::click());
     let r = button(r, tip);
     if r.hovered() {
-        ui.painter().rect_filled(rect, 8.0, ui.visuals().widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(rect, theme::r(8.0), ui.visuals().widgets.hovered.weak_bg_fill);
     }
-    focus_ring(ui, &r, 8.0);
+    focus_ring(ui, &r, theme::r(8.0));
     draw(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(18.0)), icon, ui.visuals().weak_text_color());
     r.on_hover_text(tip)
 }
@@ -292,7 +292,7 @@ pub fn icon_button(ui: &mut egui::Ui, icon: Icon, tip: &str) -> egui::Response {
 pub fn search_pill(ui: &mut egui::Ui, text: &str, width: f32) -> bool {
     let (rect, r) = ui.allocate_exact_size(Vec2::new(width, 38.0), Sense::click());
     let r = button(r, text);
-    ui.painter().rect_filled(rect, 19.0, ui.visuals().widgets.inactive.weak_bg_fill);
+    ui.painter().rect_filled(rect, theme::r(19.0).min(19.0), ui.visuals().widgets.inactive.weak_bg_fill);
     let ink = ui.visuals().weak_text_color();
     draw(ui.painter(), Rect::from_center_size(rect.left_center() + Vec2::new(22.0, 0.0), Vec2::splat(17.0)), Icon::Search, ink);
     clipped(ui.painter(), rect.left_center() + Vec2::new(40.0, 0.0), width - 52.0, text, regular(14.5), ink);
@@ -313,7 +313,7 @@ pub fn tile(ui: &mut egui::Ui, icon: Icon, title: &str, about: &str, size: Vec2)
         let v = ui.visuals();
         let line = if r.hovered() { accent() } else { v.widgets.noninteractive.bg_stroke.color };
         ui.painter().rect(rect, 10.0, v.window_fill, Stroke::new(1.0, line), egui::StrokeKind::Inside);
-        focus_ring(ui, &r, 10.0);
+        focus_ring(ui, &r, theme::r(10.0));
         let at = Pos2::new(rect.left() + 54.0, rect.center().y - text / 2.0);
         draw(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 28.0, rect.center().y), Vec2::splat(22.0)), icon, accent());
         let below = at + Vec2::new(0.0, head.size().y + 2.0);
@@ -345,10 +345,28 @@ pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
         .fill(ui.visuals().window_fill)
         .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(14)
+        .corner_radius(theme::r(14.0))
         .inner_margin(egui::Margin::same(14))
         .show(ui, add)
         .inner
+}
+
+/// Text boxes with a white inside and a line around them, from here on in this `ui`.
+pub fn outlined(ui: &mut egui::Ui) {
+    let v = ui.visuals_mut();
+    v.extreme_bg_color = v.window_fill;
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, shade(LINE));
+}
+
+/// A tick box whose empty box can be seen on every background.
+pub fn check(ui: &mut egui::Ui, on: &mut bool, text: impl Into<egui::WidgetText>) -> egui::Response {
+    let text = text.into();
+    ui.scope(|ui| {
+        outlined(ui);
+        ui.visuals_mut().widgets.inactive.bg_fill = ui.visuals().window_fill;
+        ui.checkbox(on, text)
+    })
+    .inner
 }
 
 /// The one filled button of a screen or form.
@@ -371,9 +389,7 @@ pub fn header(ui: &mut egui::Ui, title: &str, count: Option<usize>, about: Optio
                 if let Some(n) = count {
                     ui.label(egui::RichText::new(n.to_string()).font(regular(18.0)).color(ui.visuals().weak_text_color()));
                 }
-                if !crate::hub::EVERYDAY.contains(&id) {
-                    crate::pins::star(ui, id, title);
-                }
+                crate::pins::star(ui, id, title);
             });
             if let Some(a) = about {
                 ui.add(egui::Label::new(egui::RichText::new(a).color(ui.visuals().weak_text_color())).wrap());
@@ -387,7 +403,17 @@ pub fn header(ui: &mut egui::Ui, title: &str, count: Option<usize>, about: Optio
 
 /// A button that opens a list of choices, with a small arrow.
 pub fn menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) {
-    let (r, _) = egui::containers::menu::MenuButton::new(format!("{text}     ")).ui(ui, |ui| {
+    menu_for(ui, text, egui::PopupCloseBehavior::CloseOnClick, add);
+}
+
+/// The same, but it stays open while boxes in it are ticked.
+pub fn menu_of_ticks(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) {
+    menu_for(ui, text, egui::PopupCloseBehavior::CloseOnClickOutside, add);
+}
+
+fn menu_for(ui: &mut egui::Ui, text: &str, close: egui::PopupCloseBehavior, add: impl FnOnce(&mut egui::Ui)) {
+    let config = egui::containers::menu::MenuConfig::new().close_behavior(close);
+    let (r, _) = egui::containers::menu::MenuButton::new(format!("{text}     ")).config(config).ui(ui, |ui| {
         ui.set_min_width(210.0);
         ui.spacing_mut().item_spacing.y = 2.0;
         egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() * 0.7).show(ui, add);
@@ -409,9 +435,9 @@ pub fn count_row(ui: &mut egui::Ui, n: u64, late: bool, text: &str, line: bool) 
         ui.painter().hline(rect.x_range(), rect.top(), ui.visuals().widgets.noninteractive.bg_stroke);
     }
     if r.hovered() {
-        ui.painter().rect_filled(rect, 8.0, ui.visuals().faint_bg_color);
+        ui.painter().rect_filled(rect, theme::r(8.0), ui.visuals().faint_bg_color);
     }
-    focus_ring(ui, &r, 8.0);
+    focus_ring(ui, &r, theme::r(8.0));
     let (ink, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
     let number = if late { shade(RED) } else if n == 0 { weak } else { ink };
     ui.painter().text(rect.left_center() + Vec2::new(44.0, 0.0), egui::Align2::RIGHT_CENTER, n.to_string(), bold(18.0), number);
@@ -439,7 +465,7 @@ pub fn empty(ui: &mut egui::Ui, icon: Icon, title: &str, about: &str) {
 /// A coloured strip for something the person should know.
 pub fn banner(ui: &mut egui::Ui, hue: Color32, text: &str) {
     let (fill, hue) = (tint(hue), shade(hue));
-    egui::Frame::new().fill(fill).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+    egui::Frame::new().fill(fill).corner_radius(theme::r(10.0)).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             let (dot, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
@@ -510,11 +536,16 @@ pub fn stat(ui: &mut egui::Ui, name: &str, figure: &str) {
 }
 
 /// A small coloured tag inside a layout.
-pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) {
-    let (fill, hue) = (tint(hue), shade(hue));
-    egui::Frame::new().fill(fill).corner_radius(11).inner_margin(egui::Margin::symmetric(9, 2)).show(ui, |ui| {
-        ui.label(egui::RichText::new(text).font(bold(12.5)).color(hue));
-    });
+pub fn chip(ui: &mut egui::Ui, text: &str, hue: Color32) -> egui::Response {
+    let pad = Vec2::new(9.0, 3.0);
+    // measured first, so that in a wrapped row it moves to the next line whole instead of breaking letter by letter
+    let room = if ui.layout().main_wrap() { ui.max_rect().width() } else { ui.available_width() };
+    let words = ui.painter().layout(text.to_string(), bold(12.5), shade(hue), (room - pad.x * 2.0).max(40.0));
+    let (rect, r) = ui.allocate_exact_size(words.size() + pad * 2.0, Sense::hover());
+    ui.painter().rect_filled(rect, theme::r(11.0).min(11.0), tint(hue));
+    ui.painter().galley(rect.min + pad, words, shade(hue));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    r
 }
 
 /// The badge colours of web/src/PlanBadge.tsx. None: a newer server knows more of them.

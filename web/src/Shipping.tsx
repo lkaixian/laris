@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, publicApi } from './api'
+import { ApiError, api, publicApi } from './api'
 import { Async, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
@@ -10,6 +10,7 @@ import { Footer } from './Overseas'
 const S = {
   title: { en: 'Shipping companies', ms: 'Syarikat penghantaran', zh: '货运公司', ta: 'கப்பல் நிறுவனங்கள்' },
   lead: { en: 'A list of freight companies for overseas orders. LARIS does not ship goods, book, or guarantee any company: contact them yourself and check them.', ms: 'Senarai syarikat pengangkutan untuk pesanan luar negara. LARIS tidak menghantar barang, menempah, atau menjamin mana-mana syarikat: hubungi dan semak sendiri.', zh: '海外订单可用的货运公司名单。LARIS 不运送货物、不订舱，也不为任何公司担保：请自行联系并核实。', ta: 'வெளிநாட்டு ஆர்டர்களுக்கான சரக்கு நிறுவனங்கள். LARIS அனுப்பாது, முன்பதிவு செய்யாது, உத்தரவாதம் தராது.' },
+  off: { en: 'The list of shipping companies is not open yet.', ms: 'Senarai syarikat penghantaran belum dibuka.', zh: '货运公司名单尚未开放。', ta: 'கப்பல் நிறுவனங்களின் பட்டியல் இன்னும் திறக்கப்படவில்லை.' },
   none: { en: 'No companies listed yet.', ms: 'Belum ada syarikat disenaraikan.', zh: '暂无公司。', ta: 'இன்னும் நிறுவனங்கள் இல்லை.' },
   fee: { en: 'LARIS may receive a fee', ms: 'LARIS mungkin menerima yuran', zh: 'LARIS 可能收取费用', ta: 'LARIS கட்டணம் பெறலாம்' },
   ver: { en: 'Licences verified by LARIS on', ms: 'Lesen disahkan oleh LARIS pada', zh: 'LARIS 核实牌照于', ta: 'LARIS உரிமங்களை சரிபார்த்த நாள்' },
@@ -59,6 +60,7 @@ export function ShippingView() {
   const [csv, setCsv] = useState('')
   const act = (fn: () => Promise<unknown>) => void fn().then(() => { adm.reload(); d.reload() }, e => toast.error(msg(e)))
   const a = adm.data
+  if (d.err instanceof ApiError && d.err.status === 404) return <main id="main" className="grid gap-4"><h1 className="text-xl font-semibold">{t(S.title)}</h1><p className="card">{t(S.off)}</p></main>  // switched off on this server
   return (
     <main id="main" className="grid gap-4">
       <h1 className="text-xl font-semibold">{t(S.title)}</h1>
@@ -102,10 +104,10 @@ export function ShippingApply() {
     try { await publicApi('POST', '/public/shipping/apply', { ...f, legal_entity: f.legal_entity || null, reg_no: f.reg_no || null, website: f.website || null, contact_name: f.contact_name || null, handles: f.handles || null, min_shipment: f.min_shipment || null,
       services, lanes: list(f.lanes, ';'), licences: list(f.licences, ';'), languages: list(f.languages) }); setState('sent') } catch (e) { setState(msg(e)) }
   }
-  if (state === 'sent') return <main id="main" className="mx-auto max-w-xl p-4"><p role="status">{t(S.sent)}</p></main>
+  if (state === 'sent') return <main data-plain id="main" className="mx-auto max-w-xl p-4"><p role="status">{t(S.sent)}</p></main>
   const field = (k: keyof typeof f, label: string, p: object = {}) => <label className="grid gap-1 text-sm"><span>{label}</span><input className="input" value={f[k]} onChange={set(k)} {...p} /></label>
   return (
-    <main id="main" className="mx-auto grid max-w-xl gap-3 p-4">
+    <main data-plain id="main" className="mx-auto grid max-w-xl gap-3 p-4">
       <h1 className="text-xl font-semibold">{t(S.apply)}</h1>
       <p className="text-sm text-muted">{t(S.lead)}</p>
       <form className="grid gap-3" onSubmit={e => { e.preventDefault(); void submit() }}>

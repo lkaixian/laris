@@ -1,12 +1,11 @@
 """Invitation email templates: (subject, text, html) for svc.mail(to, *invite_mail(...))."""
-from .mailer import _mail
+from .mailer import _mail, words
 
 
-def invite_mail(business: str, role: str, inviter: str, link: str) -> tuple[str, str, str]:
-    return _mail(f"You are invited to {business} on LARIS", f"You are invited to {business}", f"{inviter} invited you to join {business} on LARIS.",
-                 [("p", f"{inviter} invited you to join {business} on LARIS as {role}."), ("button", "Accept the invitation", link),
-                  ("note", "This invitation expires in 7 days. If you did not expect this, ignore this email.")],
-                 "You got this email because someone invited this address to LARIS.")
+def invite_mail(business: str, role: str, inviter: str, link: str, lang: str | None = None) -> tuple[str, str, str]:
+    """In the inviter's language: we do not know the other person's yet."""
+    lang, say = words("invite", lang, biz=business, role=role, who=inviter)
+    return _mail(say("s"), say("t"), say("p"), [("p", say("a")), ("button", say("go"), link), ("note", say("n"))], say("f"), lang=lang)
 
 
 def partner_invite_mail(partner: str, cohort: str, link: str) -> tuple[str, str, str]:

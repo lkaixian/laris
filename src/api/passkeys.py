@@ -164,9 +164,9 @@ def add(body: New, request: Request, bg: BackgroundTasks, ctx: Ctx = Depends(wri
     except psycopg.errors.UniqueViolation:
         raise ApiError(409, "already_added", "This passkey is already in use.") from None
     audit(ctx, "users", ctx.user_id, "passkey added")
-    u = ctx.conn.execute("select email from users where id=%s and email_verified_at is not null", (ctx.user_id,)).fetchone()
+    u = ctx.conn.execute("select email, language from users where id=%s and email_verified_at is not null", (ctx.user_id,)).fetchone()
     if u and u["email"]:
-        bg.add_task(svc(request).mail, u["email"], *mailer.passkey_added_mail(name), category="security")
+        bg.add_task(svc(request).mail, u["email"], *mailer.passkey_added_mail(name, u["language"]), category="security")
     return reply(ctx, {"id": pid}, 201)
 
 

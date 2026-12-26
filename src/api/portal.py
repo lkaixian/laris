@@ -18,6 +18,7 @@ from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, requi
 
 r = APIRouter(prefix="/api")
 LINK_DAYS = 90
+ACTOR = "supplier:link"
 MAX_BODY = 4096
 SENT = ["sent", "partially_received", "received"]  # a draft or a PO waiting for approval is not the supplier's business yet
 
@@ -105,19 +106,25 @@ def decide(uid: UUID, body: Decide, ctx: Ctx = Depends(write_ctx)):
 def _portal(request: Request, token: str, write: bool = False):
     ip = auth.client_ip(request)
     throttle(f"portal{'w' if write else ''}:{ip}", 20 if write else 60, 600, "Too many requests. Try again later.")
-    with db.tx("staff", "supplier:link", tenant=db.ALL_TENANTS) as c:
-        link = c.execute("""select l.id, l.tenant_id, l.supplier_id, p.name as vendor, coalesce(t.display_name, t.name) as business
-                            from supplier_links l join parties p on p.id=l.supplier_id and p.tenant_id=l.tenant_id and p.role='supplier'
-                            join tenants t on t.id=l.tenant_id left join supplier_profiles sp on sp.supplier_id=l.supplier_id
-                            where l.token_hash=%s and l.revoked_at is null and l.expires_at > now() and coalesce(sp.standing,'') <> 'blocked'""",
-                         (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
-        if not link:
-            raise ApiError(404, "not_found", "This link is not valid.")
-        c.execute("select set_config('laris.tenant', %s, true)", (str(link["tenant_id"]),))
+    with db.tx("staff", ACTOR, tenant=db.ALL_TENANTS) as c:
+        link = open_link(c, token)
         if write:
             throttle(f"portallink:{link['id']}", 60, 3600, "Too many changes in an hour. Try again later.")
-        c.execute("update supplier_links set last_used_at=now() where id=%s", (link["id"],))
         yield c, link
+
+
+def open_link(c, token: str) -> dict:
+    """The live link behind a secret, on a connection that may see every tenant; from here on the connection sees that one business only."""
+    link = c.execute("""select l.id, l.tenant_id, l.supplier_id, p.name as vendor, coalesce(t.display_name, t.name) as business
+                        from supplier_links l join parties p on p.id=l.supplier_id and p.tenant_id=l.tenant_id and p.role='supplier'
+                        join tenants t on t.id=l.tenant_id left join supplier_profiles sp on sp.supplier_id=l.supplier_id
+                        where l.token_hash=%s and l.revoked_at is null and l.expires_at > now() and coalesce(sp.standing,'') <> 'blocked'""",
+                     (auth.token_hash(token),)).fetchone() if len(token) <= 64 else None
+    if not link:
+        raise ApiError(404, "not_found", "This link is not valid.")
+    c.execute("select set_config('laris.tenant', %s, true)", (str(link["tenant_id"]),))
+    c.execute("update supplier_links set last_used_at=now() where id=%s", (link["id"],))
+    return link
 
 
 def _log(c, link, entity: str, entity_id, event: str):
@@ -127,17 +134,21 @@ def _log(c, link, entity: str, entity_id, event: str):
 @r.get("/public/supplier/{token}")
 def portal_view(token: str, request: Request):
     with _portal(request, token) as (c, link):
-        who = (link["tenant_id"], link["supplier_id"])
-        orders = c.execute("""select id, doc_no, status, lines, total, expected_on, supplier_confirmed_at, supplier_date from chain_docs
-                              where tenant_id=%s and party_id=%s and kind='spo' and status = any(%s) order by created_at desc limit 50""", (*who, SENT)).fetchall()
-        offers = c.execute("""select o.id, pr.name as product, pr.base_uom, o.pack_label, o.pack_size, o.tiers from supplier_offers o join products pr on pr.id=o.product_id
-                              where o.tenant_id=%s and o.supplier_id=%s order by pr.name limit 200""", who).fetchall()
-        updates = c.execute("""select u.offer_id, u.min_packs, u.price, u.status from supplier_price_updates u join supplier_offers o on o.id=u.offer_id
-                               where u.tenant_id=%s and o.supplier_id=%s order by u.created_at desc limit 50""", who).fetchall()
+        return JR(view_of(c, link))
+
+
+def view_of(c, link: dict) -> dict:
+    who = (link["tenant_id"], link["supplier_id"])
+    orders = c.execute("""select id, doc_no, status, lines, total, expected_on, supplier_confirmed_at, supplier_date, discount_pct, sst_rate, round5, currency from chain_docs
+                          where tenant_id=%s and party_id=%s and kind='spo' and status = any(%s) order by created_at desc limit 50""", (*who, SENT)).fetchall()
+    offers = c.execute("""select o.id, pr.name as product, pr.base_uom, o.pack_label, o.pack_size, o.tiers from supplier_offers o join products pr on pr.id=o.product_id
+                          where o.tenant_id=%s and o.supplier_id=%s order by pr.name limit 200""", who).fetchall()
+    updates = c.execute("""select u.offer_id, u.min_packs, u.price, u.status from supplier_price_updates u join supplier_offers o on o.id=u.offer_id
+                           where u.tenant_id=%s and o.supplier_id=%s order by u.created_at desc limit 50""", who).fetchall()
     for o in orders:  # only what a PO line shows the supplier
         o["lines"] = [{k: x.get(k) for k in ("description", "qty", "uom", "unit_price")} for x in o["lines"]]
     # not reply(): there is no signed-in user to scrub for, and every figure here is the supplier's own
-    return JR({"business": link["business"], "vendor": link["vendor"], "orders": orders, "offers": offers, "updates": updates})
+    return {"business": link["business"], "vendor": link["vendor"], "orders": orders, "offers": offers, "updates": updates}
 
 
 class Confirm(BaseModel, extra="forbid"):
@@ -147,19 +158,23 @@ class Confirm(BaseModel, extra="forbid"):
 
 @r.post("/public/supplier/{token}/orders/{po_id}/confirm")
 def confirm(token: str, po_id: UUID, body: Confirm, request: Request):
+    with _portal(request, token, write=True) as (c, link):
+        confirm_in(c, link, po_id, body)
+    return JR({"ok": True})
+
+
+def confirm_in(c, link: dict, po_id: UUID, body: Confirm) -> None:
     today = pipeline.today_my()
     if body.delivery_date and not today <= body.delivery_date <= today + timedelta(days=365):
         raise ApiError(422, "bad_date", "give a delivery date from today to a year ahead")
-    with _portal(request, token, write=True) as (c, link):
-        po = c.execute("select id from chain_docs where id=%s and tenant_id=%s and party_id=%s and kind='spo' and status in ('sent','partially_received') for update",
-                       (po_id, link["tenant_id"], link["supplier_id"])).fetchone()
-        if not po:
-            raise ApiError(404, "not_found", "no open order with that number")
-        # their date is recorded; it becomes the date the order is judged against only when we had none
-        c.execute("update chain_docs set supplier_confirmed_at=now(), supplier_date=%s, supplier_note=%s, expected_on=coalesce(expected_on, %s) where id=%s",
-                  (body.delivery_date, (body.note or "").strip() or None, body.delivery_date, po_id))
-        _log(c, link, "chain_docs", po_id, "purchase order confirmed by the supplier")
-    return JR({"ok": True})
+    po = c.execute("select id from chain_docs where id=%s and tenant_id=%s and party_id=%s and kind='spo' and status in ('sent','partially_received') for update",
+                   (po_id, link["tenant_id"], link["supplier_id"])).fetchone()
+    if not po:
+        raise ApiError(404, "not_found", "no open order with that number")
+    # their date is recorded; it becomes the date the order is judged against only when we had none
+    c.execute("update chain_docs set supplier_confirmed_at=now(), supplier_date=%s, supplier_note=%s, expected_on=coalesce(expected_on, %s) where id=%s",
+              (body.delivery_date, (body.note or "").strip() or None, body.delivery_date, po_id))
+    _log(c, link, "chain_docs", po_id, "purchase order confirmed by the supplier")
 
 
 class PriceIn(BaseModel, extra="forbid"):

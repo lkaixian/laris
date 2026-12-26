@@ -12,6 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, File, Request, UploadFile
 from pydantic import BaseModel, Field
 
+from . import bills
 from .. import ai_log, ilmu, perms, pipeline
 from ..errors import ApiError
 from ..parse_util import _dec, contact_names
@@ -292,11 +293,10 @@ def cashflow(ctx: Ctx = Depends(read_ctx)):
         while d < today + timedelta(weeks=WEEKS):
             money_in.append((d, x["amount"]))
             d = add_months(d, x["every_months"], x["day"])
-    # supplier orders not yet received
-    money_out = [(x["expected_on"], x["total"]) for x in c.execute("""
-        select expected_on, total from chain_docs s where tenant_id=%s and kind='spo' and status not in ('cancelled')
-        and (s.currency is null or s.currency = (select currency from tenants where id = s.tenant_id))  -- an order in another currency is not business-currency cash
-        and not exists (select 1 from chain_docs g where g.parent_id = s.id and g.kind='grn' and g.status <> 'cancelled')""", (t,)).fetchall()]
+    # what suppliers are owed: open bills by their due date, and orders whose bill has not come yet by the day the goods are expected
+    a = {"t": t, "today": today}
+    money_out = [(x["due_on"], x["balance"]) for x in c.execute(bills.BILLS, a).fetchall() if x["balance"] > 0]
+    money_out += [(x["expected_on"], x["total"]) for x in c.execute(bills.UNBILLED, a).fetchall()]
     spent = c.execute("select coalesce(sum(amount), 0) as a from expenses where tenant_id=%s and voided_at is null and spent_on > %s", (t, today - timedelta(days=91))).fetchone()["a"]
     weekly = (spent / 13).quantize(Decimal("0.01"))  # ponytail: the last 13 weeks' average, no seasonality
     cash = c.execute("select cash_on_hand, cash_as_of from report_targets where tenant_id=%s", (t,)).fetchone() or {}
@@ -306,10 +306,10 @@ def cashflow(ctx: Ctx = Depends(read_ctx)):
 
 # ---------------------------------------------------------------- job profitability: quoted vs actual
 # Quoted: the accepted quote (cost only when every priced line has one). Actual: materials that left stock for the job at today's cost book,
-# plus running costs tagged to it. ponytail: latest unit cost, not the cost of the batch used; labour counts only if recorded as a cost.
+# or, when nothing left stock for it, the supplier bills for orders made for the job; plus running costs tagged to it. ponytail: latest unit cost, not the cost of the batch used; labour counts only if recorded as a cost.
 PROFIT = """
 select j.id as job_id, coalesce(q.doc_no, j.title) as ref, coalesce(p.name, j.title) as customer, j.status,
-       coalesce(l.sales, j.amount) as sales, case when l.complete then l.cost end as quoted_cost, m.materials, m.unpriced, x.expenses
+       coalesce(l.sales, j.amount) as sales, case when l.complete then l.cost end as quoted_cost, coalesce(m.materials, b.billed) as materials, m.unpriced, x.expenses
 from jobs j
 left join documents q on q.id = j.quote_id
 left join parties p on p.id = coalesce(q.party_id, j.party_id)
@@ -323,6 +323,7 @@ left join lateral (select round(sum(-s.qty * c.unit_cost), 2) as materials, coun
                                       order by effective_date desc, created_at desc limit 1) c on true
                    where s.job_id = j.id and s.kind in ('bom', 'use')) m on true
 left join lateral (select sum(amount) as expenses from expenses where job_id = j.id and voided_at is null) x on true
+left join lateral (select sum(b.amount) as billed from supplier_bills b join chain_docs s on s.id = b.po_id where s.job_id = j.id and b.voided_at is null) b on true
 where j.tenant_id = %s order by j.created_at desc limit 100
 """
 
@@ -336,9 +337,10 @@ def profitability(ctx: Ctx = Depends(read_ctx)):
         known = x["materials"] is not None or x["expenses"] is not None
         actual = (x["materials"] or Decimal(0)) + (x["expenses"] or Decimal(0)) if known else None
         sales, quoted = x["sales"], x["quoted_cost"]
-        out.append({**x, "actual_cost": actual,
+        missing = bool(x["unpriced"]) or (x["materials"] is None and bool(quoted))  # the quote had a goods cost and none is recorded yet: a profit now would be too high
+        out.append({**x, "actual_cost": actual, "materials_missing": missing,
                     "quoted_profit": sales - quoted if sales is not None and quoted is not None else None,
-                    "actual_profit": sales - actual if sales is not None and actual is not None else None})
+                    "actual_profit": sales - actual if sales is not None and actual is not None and not missing else None})
     return reply(ctx, out)
 
 

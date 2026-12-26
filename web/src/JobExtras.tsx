@@ -1,3 +1,4 @@
+import { shrink } from './photo'
 import { useState } from 'react'
 import { MOCK, api, can, download } from './api'
 import { Async, msg, useFetch, PageSetup } from './ui'
@@ -38,14 +39,6 @@ const P = {
   saved: { en: 'Photo saved.', ms: 'Foto disimpan.', zh: '照片已保存。', ta: 'புகைப்படம் சேமிக்கப்பட்டது.' },
 } satisfies Record<string, Text>
 
-// Phone photos are several MB with location tags inside: redraw at 1600 px, which also drops the tags (the place is sent separately).
-async function shrink(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file)
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height))
-  const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) })
-  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('photo')), 'image/jpeg', 0.8))
-}
 // The place is a bonus: refused or unavailable just means a photo without it.
 const where = () => new Promise<GeolocationPosition | null>(done => navigator.geolocation ? navigator.geolocation.getCurrentPosition(done, () => done(null), { timeout: 8000 }) : done(null))
 
@@ -94,7 +87,8 @@ export function JobReturns({ jobId }: { jobId: string }) {
   return (
     <PageSetup title={t(R.h)} hint={t(R.money)} icon="back" open={!!s.data?.some(x => !x.closed_at)}>
       <ul className="grid gap-1 text-sm">{s.data?.map(x => <li key={x.id} className="flex flex-wrap items-center gap-2"><span className="badge">{t(R[x.kind])}</span><span>{x.reason}</span>
-        {x.closed_at ? <span className="text-muted">{x.resolution}</span> : may && <button type="button" className="btn btn-sm" onClick={() => { const resolution = window.prompt(t(R.fix))?.trim(); if (resolution) void go(api('POST', `/returns/${x.id}/close`, { resolution })) }}>{t(R.close)}</button>}</li>)}</ul>
+        {x.closed_at ? <span className="text-muted">{x.resolution}</span> : may && <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/returns/${x.id}/close`, { resolution: String(new FormData(e.currentTarget).get('fix')) })) }}>
+          <input name="fix" className="input min-w-0 flex-1" required minLength={3} maxLength={500} aria-label={`${t(R.fix)} (${x.reason})`} placeholder={t(R.fix)} /><button type="submit" className="btn">{t(R.close)}</button></form>}</li>)}</ul>
       {may && <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); void go(api('POST', `/jobs/${jobId}/returns`, { kind, reason }).then(() => setReason(''))) }}>
         <select className="input" aria-label={t(R.h)} value={kind} onChange={e => setKind(e.target.value as 'return' | 'rework')}><option value="return">{t(R.return)}</option><option value="rework">{t(R.rework)}</option></select>
         <input className="input min-w-0 flex-1" required maxLength={500} aria-label={t(R.why)} placeholder={t(R.why)} value={reason} onChange={e => setReason(e.target.value)} />

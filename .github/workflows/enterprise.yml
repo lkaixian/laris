@@ -131,6 +131,16 @@ jobs:
           curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | grep -q token
       - name: security update
         run: ./enterprise/laris.sh security
+      - name: move to another folder
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/full"; echo mine > "$RUNNER_TEMP/full/photo"
+          if ./enterprise/laris.sh move "$RUNNER_TEMP/full"; then echo "moved over other files"; exit 1; fi
+          ./enterprise/laris.sh move "$RUNNER_TEMP/moved/laris"
+          test ! -e .env && test -f "$RUNNER_TEMP/moved/laris/.env" && ls "$RUNNER_TEMP"/moved/laris/backups/*.sql.gz
+          curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$(cat "$RUNNER_TEMP/pw")\"}" | grep -q token
+          docker inspect "$(docker compose -p laris ps -q app)" --format '{{range .Mounts}}{{println .Source}}{{end}}' | grep -q "/moved/laris/backups"
+          ./enterprise/laris.sh status | grep -q "The app answers"  # the old folder hands over to the new one
       - name: uninstall keeping the data, then removing everything
         run: |
           set -euo pipefail
@@ -145,6 +155,65 @@ jobs:
         run: |
           docker compose --profile tls ps -a || true
           docker compose logs --tail 120 app db backup || true
+
+  # LARIS-Enterprise-<version>-linux.run: one file, on the systems people have
+  linux-file:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, docker: missing}
+          - {os: ubuntu-24.04, docker: nocompose}
+          - {os: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: The file, a newer signed one and a licence
+        run: |
+          python tests/enterprise_fixtures.py "$RUNNER_TEMP/fx" >> "$GITHUB_ENV"
+          python scripts/release.py linux --out "$RUNNER_TEMP/out" --public-key "$(grep -o 'FX_PUBLIC_KEY=.*' "$GITHUB_ENV" | cut -d= -f2-)"
+          ls -l "$RUNNER_TEMP/out"
+      - name: The whole life
+        env:
+          DOCKER_CASE: ${{ matrix.docker }}
+        run: bash tests/enterprise_linux_life.sh "$RUNNER_TEMP"/out/*.run "$FX_RUN" "$FX_LICENCE"
+      - name: logs when something failed
+        if: failure()
+        run: sudo docker compose -p laris logs --tail 120 app db backup || true
+      # the file for the download page: only with the real public key in it (repository variable)
+      - name: Build the file to publish
+        if: matrix.os == 'ubuntu-24.04' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        run: python scripts/release.py linux --out publish --public-key "${{ vars.LARIS_LICENSE_PUBLIC_KEY }}" && sha256sum publish/*
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-24.04' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        with:
+          name: LARIS-Enterprise-linux
+          path: publish/*.run
+          compression-level: 0
+
+  # Docker from Docker's own address, on the other systems we name
+  linux-docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["debian:12", "debian:13", "ubuntu:26.04"]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.system }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          export LARIS_SH_SOURCE_ONLY=1; . enterprise/laris.sh
+          test "$(docker_state)" = missing
+          INSTALL_DOCKER=1; install_docker
+          docker --version && docker compose version
+          s="$(docker_state)"; echo "state: $s"; [ "$s" = ok ] || [ "$s" = off ]  # off: no daemon in a container; ok: GitHub lends it the one of the host
+        shell: bash
 
   # the same life through the Windows tool (enterprise/laris.ps1), in PowerShell 7 against the runner's Docker
   windows-tool:

@@ -42,7 +42,13 @@ def pay(e, job, amount="300.00", key=None, who=None, **kw):
 def chain_of(e, job, who=None):
     r = e.c.get(f"/api/jobs/{job}/chain", headers=who or e.O)
     assert r.status_code == 200, r.text
-    return r.json()
+    c = r.json()
+    if c["total"] is not None:  # the board says the same as the order page, whatever the test did to the order
+        card = next(x for x in e.c.get("/api/jobs", headers=who or e.O).json() if x["id"] == str(job))
+        assert card["stage"] == c["stage"], (card, c["stage"])
+        if Decimal(card["total"]) == Decimal(c["total"]):  # before the first paper the board's total has no tax in it
+            assert Decimal(card["balance"]) == Decimal(c["balance"])
+    return c
 
 
 def text(pdf: bytes) -> str:

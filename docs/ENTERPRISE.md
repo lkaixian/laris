@@ -14,7 +14,7 @@ There are three ways to run it. All hold the same LARIS, and a backup made in on
 
 **What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; 4 GB of memory and 3 GB of free disk; your licence public key and licence key. No administrator rights, and nothing to install first.
 
-**Install.** Get the file from https://laris.larmkx.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
+**Install.** Get the file from https://larisniaga.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
 
 The program is not code-signed yet, so Windows may say "Windows protected your PC". Compare the file's SHA-256 with the one we sent (`Get-FileHash LARIS-Enterprise-<version>.exe` in PowerShell) before choosing **More info**, **Run anyway**.
 
@@ -60,35 +60,46 @@ The same window, for a computer that already runs [Docker Desktop](https://www.d
 
 ### What you need
 
-- A Linux (or macOS) machine with **Docker Engine and the Docker Compose plugin**, 2 GB of memory or more and 5 GB of free disk.
-- Your **licence public key** (text, 44 characters) and a **licence key** bound to the owner's email: both come from us.
+- Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13, on a 64-bit PC or ARM computer, with 2 GB of memory or more and 5 GB of free disk. LARIS runs in **Docker** (24 or newer, with Compose 2.20 or newer). Setup checks it, and if it is missing or too old, offers to install it from Docker's own address. Other Linux systems work too when Docker is already there.
+- A **licence key** bound to the owner's email. It comes from us.
 - For HTTPS on your own address: a name (for example `laris.yourcompany.com`) that points at the machine, and ports 80 and 443 open to it. Without a name LARIS answers on `http://127.0.0.1:5000` only, which suits a trial or your own reverse proxy.
 
 ### Install (about 10 minutes, most of it the first build)
 
 ```sh
-tar xzf laris-<version>.tar.gz && cd laris-<version>
-./enterprise/laris.sh install --domain laris.yourcompany.com \
-  --public-key <the public key> --business "Your Business" --owner-name "Your Name" --owner-email you@yourcompany.com
+sudo bash LARIS-Enterprise-<version>-linux.run
 ```
 
-Leave an option out and it asks. The tool checks Docker, disk and memory first and says what is missing. It makes every secret itself (the database password, the app's restricted database login, the security key), saves them in `.env` readable by you only, **closes public sign-up** (people join by invitation from the owner), builds and starts everything, creates the first owner and prints the address and a one-time password.
+One file, about 10 MB. It checks itself for damage, asks for the folder (`/opt/laris`), the web address, the business and the owner, and does the rest. The same file updates a LARIS that is already there. To answer everything at once:
+
+```sh
+sudo bash LARIS-Enterprise-<version>-linux.run --domain laris.yourcompany.com \
+  --business "Your Business" --owner-name "Your Name" --owner-email you@yourcompany.com
+```
+
+`--help` lists the choices, `--check` only checks the file, `--unpack <folder>` only unpacks it, to look inside before you run it. Our public licence key is built in: it can check a licence and an update, never make one.
+
+Leave an option out and it asks. The tool checks Docker, disk and memory first and says what is missing. It makes every secret itself (the database password, the app's restricted database login, the security key), saves them in `.env` readable by the administrator only, **closes public sign-up** (people join by invitation from the owner), builds and starts everything, creates the first owner and prints the address and a one-time password.
 
 Then:
 
 1. Sign in, open **Licence**, and activate the key we sent (it only works for the email you gave).
-2. `./enterprise/laris.sh ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `./enterprise/laris.sh ai own <key>` to use your own AI key.
-3. `./enterprise/laris.sh offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
-4. `./enterprise/laris.sh doctor`.
+2. `laris ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `laris ai own <key>` to use your own AI key.
+3. `laris offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
+4. `laris doctor`.
+
+**Move it.** `laris move /the/new/folder` backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
 
 ## Looking after it
+
+Type `laris` alone for a menu with everything below, or give the command: `laris status`.
 
 | I want to | Command |
 |---|---|
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
-| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://laris.larmkx.com/#/report?app=enterprise |
-| Read the log | `logs [app\|db\|backup\|caddy\|anywhere]` |
+| Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://larisniaga.com/#/report?app=enterprise |
+| Read the log | `logs [app\|db\|backup\|caddy\|anywhere\|all]`, only some lines with `--level WARNING,ERROR` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |
@@ -103,25 +114,29 @@ Backups run every day by themselves into `./backups` (and to your bucket after `
 
 What each version brings is in [enterprise/CHANGELOG.md](../enterprise/CHANGELOG.md), and in the window under **What's new**.
 
-**Codebase update.** We send a release: `laris-<version>.tar.gz` and `laris-<version>.tar.gz.sig`.
+**Codebase update.** `laris update` looks for a newer version on our site, asks, and installs it. `laris update --check` only looks.
+
+A server that is not set up as offline looks once a night and tells the owner in `laris status` and in the menu. It installs nothing by itself unless you say `laris update --auto on`; then it does so between 2 and 5 at night, and a version that failed is not tried again. An offline server contacts nobody by itself.
+
+With a file you have, and its `.sig` beside it:
 
 ```sh
-./enterprise/laris.sh update laris-2026.0.1.tar.gz
+laris update LARIS-Enterprise-<version>-linux.run
 ```
 
 It checks the signature against the key your server already trusts (a damaged, changed or foreign file is refused and nothing is touched), takes a backup, keeps the old version, replaces the code, rebuilds, and **goes back by itself if the new version does not start**. It will not install the same or an older version unless you add `--force`. Your data, settings and backups are never replaced.
 
-**Security update.** `./enterprise/laris.sh security` rebuilds with fresh base images (operating-system layers of LARIS, the database and HTTPS), same code, with the same backup-first and automatic go-back. `doctor` warns when the image is over 90 days old. Updating the host's own operating system (apt, dnf) stays your job.
+**Security update.** `laris security` rebuilds with fresh base images (operating-system layers of LARIS, the database and HTTPS), same code, with the same backup-first and automatic go-back. `doctor` warns when the image is over 90 days old. Updating the host's own operating system (apt, dnf) stays your job.
 
-**Rollback to Previous Version.** `./enterprise/laris.sh rollback` puts back the version from before the last update. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
+**Rollback to Previous Version.** `laris rollback` puts back the version from before the last update. If the new version changed the data in a way the old one cannot read, `rollback --with-data` also puts back the backup taken just before the update.
 
-**Repair.** `./enterprise/laris.sh repair` builds LARIS again from scratch, makes its containers new and refreshes the database's indexes. Your data and settings are kept.
+**Repair.** `laris repair` builds LARIS again from scratch, makes its containers new and refreshes the database's indexes. Your data and settings are kept.
 
 ## Removing it
 
-`./enterprise/laris.sh uninstall` stops LARIS, removes its images and its database, after saving a last backup in a new folder in your home folder (`laris-final-backup-<date>`: the database dump, the settings and the backup key). It holds secrets, keep it private. The database is started for this if it was stopped, and if the backup cannot be made nothing is removed. You must type the word `uninstall`.
+`laris uninstall` stops LARIS, removes its images and its database, after saving a last backup in a new folder in your home folder (`laris-final-backup-<date>`: the database dump, the settings and the backup key). It holds secrets, keep it private. The database is started for this if it was stopped, and if the backup cannot be made nothing is removed. You must type the word `uninstall`.
 
-- `--keep-data` leaves the database, backups and settings; `./enterprise/laris.sh start` brings LARIS back.
+- `--keep-data` leaves the database, backups and settings; `laris start` brings LARIS back.
 - `--purge` also deletes the install folder.
 
 ## Reach it from anywhere
@@ -177,7 +192,7 @@ LARIS listens on `127.0.0.1:5000` and trusts the forwarded address header only b
 
 ## When something is wrong
 
-Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, certificate, image age) and LARIS itself (settings, database, business separation, every licence and its link, time, backups, email) and prints a fix for each problem. Common ones:
+Run `laris doctor`. It checks the host (Docker, services, disk, certificate, image age) and LARIS itself (settings, database, business separation, every licence and its link, time, backups, email) and prints a fix for each problem. Common ones:
 
 - **"Cannot reach the licence service"**: the server's internet or DNS is down; fix it and press Check now in the app.
 - **HTTPS does not come up**: the address does not point here, or 80 and 443 are blocked: `logs caddy`.
@@ -188,7 +203,7 @@ Run `./enterprise/laris.sh doctor`. It checks the host (Docker, services, disk, 
 
 - A version is three numbers, with `.ALPHA`, `.BETA` or `.RC` behind them until it is final: 2026.0.0.ALPHA, then 2026.0.0.BETA, 2026.0.0.RC, 2026.0.0, 2026.0.1.ALPHA. An update only goes up in that order, and never installs the same version again.
 - Before a release: raise `VERSION` and write its part in `enterprise/CHANGELOG.md` (a test fails without it). Changes to the website or server alone do not start the `enterprise` run, so start it by hand for the release commit.
-- Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it). Use the key whose public half is `LICENSE_PUBLIC_KEY` on laris.larmkx.com: a release or licence signed with any other key (an older `~/.laris/license_private.pem`, say) is refused by the customer's copy.
+- Make a release from a clean commit: `python scripts/release.py make --key ~/.laris/license_private.pem`. It signs the version and file hash; the customer's server verifies with the public key it already has (the same key that signs licences, so protect it). Use the key whose public half is `LICENSE_PUBLIC_KEY` on larisniaga.com: a release or licence signed with any other key (an older `~/.laris/license_private.pem`, say) is refused by the customer's copy.
 - Issue an Enterprise key: `python scripts/issue_license.py issue --email owner@theircompany --plan enterprise --seats 50 --days 365` (or from the licence desk page). Plan `enterprise` is requestable from the Pricing page like any other plan.
 - The Windows programs: open the `enterprise` run for the release commit in GitHub Actions (start one by hand with **Run workflow** when it did not run) and download **LARIS-Enterprise** (nothing else needed) or **LARIS-Enterprise-Docker**. The run's log shows the SHA-256 to send along. For updates, sign the standalone one: `python scripts/release.py sign LARIS-Enterprise-<version>.exe`, and send the `.exe` and `.exe.sig`. To put them on the website, copy both `.exe` files, the `.exe.sig` (without it, servers cannot update over the internet) and then a `latest.json` (`{"version", "files": [{"name", "size", "sha256"}]}`) to `downloads/enterprise/` on the server; `/download/enterprise` shows them at once. Set the repository variable `LARIS_LICENSE_PUBLIC_KEY` once and customers do not have to paste the key.
 - The standalone program carries its own PostgreSQL, Python, Caddy, Tesseract, cloudflared and rclone, so their security fixes reach customers only when we raise the versions in `enterprise/windows/build.ps1` and release. Look at them once a month.

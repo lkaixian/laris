@@ -8,7 +8,7 @@ const K = {
   order: T('Win your first order', 'Dapatkan pesanan pertama', '拿下第一张订单', 'முதல் ஆர்டரைப் பெறு'), invoice: T('Issue your first invoice', 'Keluarkan invois pertama', '开出第一张发票', 'முதல் இன்வாய்ஸை வழங்கு'),
   payment: T('Record your first payment', 'Rekod bayaran pertama', '记录第一笔付款', 'முதல் பணத்தைப் பதிவு செய்'),
 }
-const HREF: Record<string, string> = { price_rule: '#/settings/pricing', enquiry: '#/inbox', quote: '#/inbox', order: '#/jobs', invoice: '#/jobs', payment: '#/jobs' }
+const HREF: Record<string, string> = { price_rule: '#/settings/pricing', enquiry: '#/inbox', quote: '#/tracker/new', order: '#/jobs', invoice: '#/jobs', payment: '#/jobs' }
 const N = { next: T('Next:', 'Seterusnya:', '下一步：', 'அடுத்து:'), h: T('Getting started across all businesses', 'Permulaan merentas semua perniagaan', '全平台新用户进度', 'அனைத்து வணிகங்களிலும் தொடக்கம்'), of: T('{0} reached', '{0} sampai', '{0} 已完成', '{0} அடைந்தனர்'), biz: T('Businesses', 'Perniagaan', '企业数', 'வணிகங்கள்'), few: T('A number under 5 is hidden.', 'Nombor di bawah 5 disembunyikan.', '少于 5 的数字不显示。', '5 க்குக் குறைவான எண் மறைக்கப்படும்.') }
 
 /** One line on the owner's Home: the first thing not done yet. Nothing when all seven are done (or for anyone who is not the owner). */

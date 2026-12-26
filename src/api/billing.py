@@ -33,6 +33,11 @@ def _conf() -> dict | None:
     return {"secret": e["API_KEY"], "xsign": e["X_SIGNATURE"], "collection": e["COLLECTION_ID"], "sandbox": os.environ.get("BILLPLZ_SANDBOX") == "1"}
 
 
+def _lang(c, mail: str) -> str | None:
+    x = c.execute("select language from users where lower(email)=%s and language is not null limit 1", (mail.lower(),)).fetchone()
+    return x["language"] if x else None
+
+
 def _owner(c, tid) -> str | None:
     """The verified owner address a licence is bound to: the one on the current licence while it is still an owner's, else the first."""
     x = c.execute("""select lower(u.email) e from users u join tenants t on t.id=u.tenant_id where t.id=%s and u.role='owner' and u.active and u.email_verified_at is not null
@@ -157,7 +162,7 @@ def settle(c, bill: dict) -> str:
               (tid, b["id"], f"plan bill {no(b)} paid", json.dumps({"license_id": lid, "plan": b["plan"], "seats": seats, "until": end.isoformat()})))  # never the token
     lic.invalidate(tid)
     try:
-        mailer.send(mail, *mailer.plan_mail("paid", PLAN_NAME[b["plan"]], b["amount_sen"], end.astimezone(lic.MY).date(), b["url"], no(b)), category="billing")
+        mailer.send(mail, *mailer.plan_mail("paid", PLAN_NAME[b["plan"]], b["amount_sen"], end.astimezone(lic.MY).date(), b["url"], no(b), _lang(c, mail)), category="billing")
     except Exception as e:
         log.warning("billing mail failed: %s", type(e).__name__)
     return "paid"
@@ -329,4 +334,5 @@ def run_renewals(c, tid) -> int:
         return 0
     c.execute("update plan_subscriptions set reminded=%s where tenant_id=%s", (stage, tid))
     day = (s["paid_until"] + timedelta(days=lic.GRACE_DAYS if stage in ("overdue", "halted") else 0)).astimezone(lic.MY).date()
-    return int(bool(mailer.send(_owner(c, tid), *mailer.plan_mail(stage, PLAN_NAME[b["plan"]], b["amount_sen"], day, b["url"], no(b)), category="billing")))
+    to = _owner(c, tid)
+    return int(bool(to and mailer.send(to, *mailer.plan_mail(stage, PLAN_NAME[b["plan"]], b["amount_sen"], day, b["url"], no(b), _lang(c, to)), category="billing")))

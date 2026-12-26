@@ -9,7 +9,7 @@ from datetime import datetime
 from html import escape
 from pathlib import Path
 
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 import psycopg
@@ -33,7 +33,7 @@ from .api import features as feature_routes
 from .api import push as push_routes
 from .api import contact_import as contact_import_routes
 from .api import funnel as funnel_routes
-from .api import accept, ai_activity, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
+from .api import accept, ai_activity, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -45,6 +45,8 @@ from .api import tickets as ticket_routes
 from .api import store_routes
 from .api import einvoice as einvoice_routes
 from .api import accounting as accounting_routes
+from .api import bills as bills_routes
+from .api import bukku as bukku_routes
 from .api import insights as insights_routes
 from .api import ops as ops_routes
 from .api import inbox as inbox_routes
@@ -54,12 +56,14 @@ from .api import jssez as jssez_routes
 from .api import packs as packs_routes
 from .api import portal as portal_routes
 from .api import customer as customer_routes
+from .api import connect, payment_claims
 from .api import production as production_routes
 from .api import quoting as quoting_routes
 from .api import finance as finance_routes
 from .api import extras as extras_routes
 from . import license as lic
 from .api.deps import JR, Services, throttle, hit
+from .error_words import say
 from .errors import ApiError
 
 
@@ -121,6 +125,8 @@ app.include_router(storage_routes.r)
 app.include_router(ticket_routes.r)
 app.include_router(einvoice_routes.r)
 app.include_router(accounting_routes.r)
+app.include_router(bukku_routes.r)
+app.include_router(bills_routes.r)
 app.include_router(insights_routes.r)
 app.include_router(ops_routes.r)
 app.include_router(finance_routes.r)
@@ -135,6 +141,8 @@ app.include_router(portal_routes.r)
 app.include_router(jssez_routes.r)
 app.include_router(packs_routes.r)
 app.include_router(customer_routes.r)
+app.include_router(payment_claims.r)
+app.include_router(connect.r)
 app.include_router(production_routes.r)
 app.include_router(quoting_routes.r)
 app.include_router(signup.r)
@@ -178,6 +186,8 @@ app.include_router(assistant.r)
 app.include_router(channel_settings.r)
 app.include_router(telegram_bots.r)
 app.include_router(webhooks.r)
+app.include_router(mail_events.r)
+app.include_router(mail_own.r)
 
 
 RETRY_AFTER = {429: 60, 502: 10, 503: 10, 504: 10}  # seconds a client (curl script, the apps) should wait before asking again
@@ -186,6 +196,9 @@ RETRY_AFTER = {429: 60, 502: 10, 503: 10, 504: 10}  # seconds a client (curl scr
 def _err(status, code, msg, headers=None, **extra):
     """The one error envelope. `retryable` says whether asking again unchanged can work; Retry-After (header and `retry_after`) says when."""
     wait = RETRY_AFTER.get(status)
+    if msg == "not found":  # nobody was told what was looked for: say what a person can do
+        msg = "This is not here. It may have been removed, or the link is old. Go back and open it again."
+    msg = say(msg, mailer.LANG.get())
     body = {"code": code, "message": msg, "request_id": logsetup.request_id.get(), "retryable": wait is not None, **({"retry_after": wait} if wait else {}), **extra}
     if wait and not any(k.lower() == "retry-after" for k in (headers or {})):
         headers = {**(headers or {}), "Retry-After": str(wait)}
@@ -206,7 +219,7 @@ async def _cap_body(request, call_next):
         cl = request.headers.get("content-length")
         if "chunked" in request.headers.get("transfer-encoding", "").lower() or cl is None:
             return _err(411, "length_required", "send a Content-Length (chunked bodies are not accepted)")
-        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (portal_routes.MAX_BODY if p.startswith("/api/public/supplier/") else customer_routes.MAX_BODY if p.startswith(("/api/public/order/", "/api/public/account/", "/api/public/shop/", "/api/public/book/", "/api/public/profile/")) else inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
+        if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (portal_routes.MAX_BODY if p.startswith("/api/public/supplier/") else payment_claims.MAX_BODY if p.startswith("/api/public/order/") and p.endswith("/paid") else customer_routes.MAX_BODY if p.startswith(("/api/public/order/", "/api/public/account/", "/api/public/shop/", "/api/public/book/", "/api/public/profile/")) else inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
             return _err(413, "too_large", "request body too large")
     return await call_next(request)
 
@@ -250,14 +263,31 @@ def _https_only(request):
         return None
     u = request.url
     if request.method in ("GET", "HEAD") and (not u.path.startswith("/api/") or u.path.startswith("/api/public/")) and not {"authorization", "x-api-key"} & set(request.headers):
-        return RedirectResponse(home + quote(u.path, safe="/%:@!$&'()*+,;=~-._") + (f"?{u.query}" if u.query else ""), 308)
+        return RedirectResponse(_there(home, u), 308)
     return _err(403, "https_required", "Use https:// for this address.")
+
+
+def _there(home: str, u) -> str:
+    return home + quote(u.path, safe="/%:@!$&'()*+,;=~-._") + (f"?{u.query}" if u.query else "")
+
+
+def _moved(request):
+    """OLD_ADDRESSES: names this server had before APP_PUBLIC_URL. A person's browser that opens a page there is sent to the new one; the browser keeps
+    what follows the #. Apps, tools and webhooks never follow a redirect, so everything else is answered at the old name as always."""
+    old, home = os.environ.get("OLD_ADDRESSES", "").lower().replace(",", " ").split(), mailer.base_url() or ""
+    host = request.headers.get("host", "").lower()
+    if host not in old or not home or urlsplit(home).netloc.lower() == host:
+        return None
+    p = request.url.path
+    if request.method not in ("GET", "HEAD") or "text/html" not in request.headers.get("accept", "") or (p.startswith(("/api/", "/webhooks/")) and not p.startswith("/api/public/")):
+        return None
+    return RedirectResponse(_there(home, request.url), 302, headers={"Cache-Control": "no-store"})  # not for good: a move must be possible to undo
 
 
 @app.middleware("http")  # defined last = outermost, so it also decorates the 411 / 413 above
 async def _secure_headers(request, call_next):
     try:
-        resp = _https_only(request) or await call_next(request)
+        resp = _https_only(request) or _moved(request) or await call_next(request)
     except Exception as e:  # ServerErrorMiddleware sits outside this one, so build the 500 here to keep the headers
         s = request.state
         log.error("unhandled error: %s %s tenant=%s user=%s", request.method, logsetup.mask_path(request.url.path),
@@ -292,6 +322,7 @@ async def _request_id(request, call_next):
     rid = request.headers.get("x-request-id", "")
     rid = rid if RID.fullmatch(rid) else uuid4().hex[:12]
     logsetup.request_id.set(rid)
+    mailer.LANG.set(next((x for x in ("ms", "zh", "ta") if request.headers.get("accept-language", "").lower().startswith(x)), "en"))
     request.state.request_id = rid
     resp = await call_next(request)
     resp.headers["X-Request-Id"] = rid
@@ -320,7 +351,7 @@ async def _validation(_, e):
     for x in e.errors():
         loc = [str(p) for p in x["loc"]]
         fields.append({"field": ".".join(loc[1:] if loc[0] in ("body", "query", "path", "header", "cookie") else loc),
-                       "message": _JARGON.sub("", x["msg"])})
+                       "message": say(_JARGON.sub("", x["msg"]), mailer.LANG.get())})
     f = fields[0]
     return _err(422, "invalid_request", f"{f['field']}: {f['message']}" if f["field"] else f["message"], fields=fields)
 
@@ -526,7 +557,8 @@ class SPA(StaticFiles):
             p, resp = "index.html", await super().get_response("index.html", scope)
         mark = ("data-own data-home" if homepage.folder() else "data-own") if own.own() else "data-store" if stores.here() else ""
         if mark and p in (".", "index.html") and resp.status_code == 200:
-            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1))  # web/src/own.ts
+            resp = HTMLResponse((DIST / "index.html").read_text(encoding="utf-8").replace("<html ", f"<html {mark} ", 1)
+                                .replace("/brand/laris-mark.png", "/brand/laris-enterprise.png" if own.own() else "/brand/laris-mark.png"))  # web/src/own.ts; the browser tab shows whose server it is
         if p.startswith("assets/"):  # Vite puts a content hash in every name
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif p.startswith(("brand/", "shots/")):

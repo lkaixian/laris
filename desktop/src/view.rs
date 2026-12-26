@@ -26,21 +26,31 @@ pub fn switched_on(me: &Value, id: &str) -> bool {
     !me["hidden_screens"].as_array().is_some_and(|h| h.iter().any(|x| x == id))
 }
 
+/// The same words in English and Malay, as the server keeps them.
+pub fn two(o: &Map<String, Value>) -> bool {
+    o.len() == 2 && o.contains_key("en") && o.contains_key("ms")
+}
+
 /// A value as the text used in conditions, paths and form fields.
 pub fn plain(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
         Value::Array(a) => a.iter().map(plain).collect::<Vec<_>>().join(", "),
+        // written in two languages by the server
+        Value::Object(o) if two(o) => plain(&o[if i18n::malay() { "ms" } else { "en" }]),
         Value::Object(o) => o.get("id").map(plain).unwrap_or_default(),
         v => v.to_string(),
     }
 }
 
-/// `status=draft|approved&direction=out`. A row without the key does not match.
+/// `status=draft|approved&direction=out`, `file_name!=` (there is one). A row without the key does not match.
 pub fn matches(when: &str, row: &Value) -> bool {
     when.split('&').filter(|c| !c.is_empty()).all(|c| {
         let (k, want) = c.split_once('=').unwrap_or((c, ""));
+        if let Some(k) = k.strip_suffix('!') {
+            return row.get(k).is_some_and(|v| plain(v) != want);
+        }
         row.get(k).is_some_and(|v| want.split('|').any(|w| plain(v) == w))
     })
 }
@@ -207,7 +217,7 @@ pub fn build(
     let mut parts: Vec<(String, Option<String>, Vec<u8>)> = Vec::new();
     for (i, f) in fields.iter().enumerate() {
         let value = if f.kind == "const" {
-            substitute(f.default, row, parent, str::to_string).unwrap_or_default()
+            substitute(f.default, row, parent, str::to_string).unwrap_or_else(|| if f.default.starts_with('[') { "[]".into() } else { String::new() })
         } else {
             values[i].trim().to_string()
         };
@@ -227,7 +237,12 @@ pub fn build(
             continue;
         }
         if empty {
-            if a.edit && !original[i].is_empty() {
+            if a.edit && matches!(f.kind, "list" | "multi") && !original[i].is_empty() {
+                json.insert(f.key.into(), Value::Array(Vec::new())); // everything unticked: null would mean "leave it as it is"
+            } else if a.method == "PUT" && f.default.starts_with('{') {
+                // it was there when the form opened and has been emptied on purpose
+                json.insert(f.key.into(), if f.kind.starts_with("rows(") || matches!(f.kind, "list" | "multi") { Value::Array(Vec::new()) } else { "".into() });
+            } else if a.edit && !original[i].is_empty() {
                 json.insert(f.key.into(), Value::Null);
             }
             continue;
@@ -261,6 +276,10 @@ pub fn build(
                     Value::from(rows)
                 }
             }
+            // "~#1" sends the number 1
+            "const" if value.starts_with('#') => value[1..].parse::<i64>().map_or(Value::Null, Value::from),
+            // "~[{off}]" sends a list
+            "const" if value.starts_with('[') => Value::from(value.trim_matches(['[', ']']).split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>()),
             _ => Value::from(value.clone()),
         };
         if multipart {
@@ -341,16 +360,22 @@ fn is_money(key: &str) -> bool {
         "owed",
         "cash_on_hand",
         "current",
+        "margin",
+        "closing",
     ];
     !key.ends_with("pct") && !key.ends_with("_id") && WORDS.iter().any(|w| key == *w || key.ends_with(&format!("_{w}")) || key.starts_with(&format!("{w}_")))
 }
 
 pub fn show(key: &str, v: &Value) -> String {
-    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom"];
+    const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom", "method", "purpose", "what", "channel", "sending", "doc_type", "plan", "period", "source"];
     match v {
         Value::Null => "-".into(),
         Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),
+        Value::Number(n) if key.ends_with("_sen") => grouped(&format!("{:.2}", n.as_f64().unwrap_or(0.0) / 100.0)).map_or_else(|| n.to_string(), |s| format!("RM {s}")),
+        // a whole amount without its cents reads "322.0"
+        Value::Number(n) if n.is_f64() && is_money(key) => grouped(&format!("{:.2}", n.as_f64().unwrap_or(0.0))).unwrap_or_else(|| n.to_string()),
         Value::Number(n) => n.to_string(),
+        Value::String(s) if i18n::word(key, s).is_some() => i18n::word(key, s).unwrap_or("").into(),
         Value::String(s) if s.is_empty() => "-".into(),
         Value::String(s) if is_money(key) => grouped(s).unwrap_or_else(|| local_time(s)),
         Value::String(s) if WORDS.contains(&key) => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
@@ -373,6 +398,7 @@ pub fn show(key: &str, v: &Value) -> String {
             }
         }
         Value::Array(a) => format!("{} {}", a.len(), t(("entries", "entri"))),
+        Value::Object(o) if two(o) => plain(v),
         Value::Object(o) => match o.get("name") {
             Some(n) => show("name", n),
             None => o
@@ -385,8 +411,8 @@ pub fn show(key: &str, v: &Value) -> String {
     }
 }
 
-fn hidden(key: &str) -> bool {
-    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key"].contains(&key)
+pub fn hidden(key: &str) -> bool {
+    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "qr", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key", "me", "today", "scope", "white_label", "app_backdrop", "app_glass", "has_more", "known_keys", "is_system", "class", "key"].contains(&key)
 }
 
 /// Declared columns that some row actually has (cost fields may be absent); otherwise whatever the rows hold.
@@ -411,13 +437,14 @@ pub fn columns(rows: &[Value], cols: &str) -> Vec<String> {
 /// What a record is most often opened for. The first of these that is offered becomes the main button, the second stays beside it.
 const LEAD: &[&str] = &[
     "Approve quote", "Record customer accepted", "Send to customer", "Create job", "Mark parsed", "Mark reviewed", "Approve supplier quote", "Add prices to cost book",
-    "New quote", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
+    "The money arrived", "New quote", "Draft a quote", "Start", "Mark done", "Approve", "Approve or reject", "Decide", "Edit", "Change", "Record payment", "Raise invoice now", "Mark answered",
 ];
 /// Takes something away: at the end of the list, in red.
-const TAKES_AWAY: &[&str] = &["Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
+const TAKES_AWAY: &[&str] = &["Delete", "Cancel", "Void", "Remove", "Erase", "Reject", "Record customer rejected", "Not received", "Reverse", "Discard", "Disconnect", "Unlink", "Reset", "Revoke"];
 
 pub fn takes_away(a: &Action) -> bool {
-    a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w))
+    // keeping the business withdraws its deletion: a DELETE that saves everything
+    a.label.0 != "Keep my business" && (a.method == "DELETE" || TAKES_AWAY.iter().any(|w| a.label.0.starts_with(w)))
 }
 
 /// The buttons of a record in four parts: up to two in sight, files to save, the rest, and what takes something away.
@@ -494,7 +521,7 @@ pub fn facts(ui: &mut egui::Ui, v: &Value, first: &[&str], editable: &[&str], sk
     if keys.is_empty() {
         return None;
     }
-    let mut hit = None;
+    let (mut hit, address) = (None, o.contains_key("postcode"));
     crate::style::card(ui, |ui| {
         ui.set_width(ui.available_width().min(760.0));
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -504,16 +531,16 @@ pub fn facts(ui: &mut egui::Ui, v: &Value, first: &[&str], editable: &[&str], sk
             let empty = show(k, v) == "-";
             let text = if empty { t(("Add", "Tambah")).to_string() } else { show(k, v) };
             let color = if empty { crate::style::accent() } else { ink };
-            let name = ui.painter().layout(label(k), crate::style::regular(14.0), weak, name_width - 12.0);
+            let name = ui.painter().layout(i18n::label_near(k, address), crate::style::regular(14.0), weak, name_width - 12.0);
             let body = ui.painter().layout(text, crate::style::regular(14.5), color, (ui.available_width() - name_width - 60.0).max(60.0));
             let height = name.size().y.max(body.size().y) + 14.0;
             let sense = if known(k) { egui::Sense::click() } else { egui::Sense::hover() };
             let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), sense);
-            let said = format!("{}: {}", label(k), show(k, v));
+            let said = format!("{}: {}", i18n::label_near(k, address), show(k, v));
             if known(k) {
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {said}", t(("Edit", "Edit")))));
                 if r.hovered() || r.has_focus() {
-                    ui.painter().rect_filled(rect.expand2(egui::vec2(6.0, 0.0)), 8.0, ui.visuals().faint_bg_color);
+                    ui.painter().rect_filled(rect.expand2(egui::vec2(6.0, 0.0)), crate::theme::r(8.0).min(8.0), ui.visuals().faint_bg_color);
                     ui.painter().text(rect.right_center(), egui::Align2::RIGHT_CENTER, t(("Edit", "Edit")), crate::style::bold(13.0), crate::style::accent());
                 }
             } else {
@@ -568,7 +595,7 @@ pub fn table(
     clicks: &mut Vec<Click>,
 ) -> Option<usize> {
     if rows.is_empty() {
-        crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), t(("New entries will appear here.", "Rekod baharu akan muncul di sini.")));
+        crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), i18n::filled_by(id).unwrap_or(t(("New entries will appear here.", "Rekod baharu akan muncul di sini."))));
         return None;
     }
     let cols = columns(rows, cols);
@@ -577,6 +604,8 @@ pub fn table(
         crate::style::empty(ui, crate::style::Icon::Search, t(("Nothing matches", "Tiada yang sepadan")), t(("Try fewer letters in the filter.", "Cuba kurangkan huruf dalam tapisan.")));
         return None;
     }
+    // a screen's own list: it can be sorted, and a right click on a row offers what can be done with it
+    let own = crate::screens::SCREENS.iter().find(|s| s.id == id);
     let mut picked = None;
     let person = |c: &str| ["name", "party", "customer", "supplier"].contains(&c);
     crate::style::card(ui, |ui| {
@@ -587,7 +616,7 @@ pub fn table(
             let weight: Vec<f32> = cols.iter().map(|c| shown.iter().take(40).map(|&i| show(c, &rows[i][c.as_str()]).chars().count()).max().unwrap_or(0).clamp(9, 44) as f32).collect();
             let free = (ui.available_width() - room - 16.0).max(0.0);
             // amounts and counts stand under each other at the right of their column
-            let right: Vec<bool> = cols.iter().map(|c| is_money(c) || c == "qty" || shown.iter().take(40).any(|&i| rows[i][c.as_str()].is_number())).collect();
+            let right: Vec<bool> = cols.iter().map(|c| is_money(c) || c == "qty" || c.ends_with("pct") || shown.iter().take(40).any(|&i| rows[i][c.as_str()].is_number())).collect();
             let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 && !right[0] { 170.0 } else if right[n] { 84.0 } else { 112.0 })).collect();
             // beside an open record the list keeps only the columns that fit; the record shows the rest
             let mut fits = cols.len();
@@ -607,8 +636,8 @@ pub fn table(
             let (head, _) = ui.allocate_exact_size(egui::vec2(total, tallest + 8.0), egui::Sense::hover());
             let mut x = head.left() + 8.0;
             // only a screen's own list can be put in another order
-            let sortable = crate::screens::SCREENS.iter().any(|s| s.id == id);
-            let now = ui.data(|d| d.get_temp::<(String, bool)>(sort_key(id)));
+            let sortable = own.is_some();
+            let now = crate::pins::sort(id);
             for (n, (g, w)) in titles.into_iter().zip(&widths).enumerate() {
                 let at = egui::pos2(if right[n] { x + w - 24.0 - g.size().x } else { x }, head.top() + 4.0);
                 let area = egui::Rect::from_min_size(at, g.size());
@@ -629,12 +658,7 @@ pub fn table(
                     }
                     // up, down, then back to the order it came in
                     if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        ui.data_mut(|d| match down {
-                            Some(true) => d.remove::<(String, bool)>(sort_key(id)),
-                            other => {
-                                d.insert_temp(sort_key(id), (cols[n].clone(), other.is_some()));
-                            }
-                        });
+                        crate::pins::set_sort(id, (down != Some(true)).then(|| (cols[n].clone(), down.is_some())));
                     }
                 }
                 ui.painter().galley_with_override_text_color(at, g, color);
@@ -656,7 +680,7 @@ pub fn table(
                         (lay(ui, show(c, &row[c.as_str()]), font, color, room), avatar, pill, color)
                     })
                     .collect();
-                let height = cells.iter().map(|x| x.0.size().y + 24.0).fold(if actions.is_empty() { 52.0 } else { 60.0 }, f32::max);
+                let height = cells.iter().map(|x| x.0.size().y + 24.0).fold(if actions.is_empty() { 52.0 } else { 60.0 }, f32::max) + 2.0 * crate::theme::air();
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(total, height), egui::Sense::click());
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, show(&cols[0], &row[cols[0].as_str()])));
                 if !ui.is_rect_visible(rect) {
@@ -664,9 +688,9 @@ pub fn table(
                 }
                 if selected.is_some_and(|s| same(s, row)) {
                     let accent = crate::theme::accent(crate::theme::current());
-                    ui.painter().rect_filled(rect, 10.0, crate::style::tint(accent));
+                    ui.painter().rect_filled(rect, crate::theme::r(10.0).min(10.0), crate::style::tint(accent));
                 } else if r.hovered() {
-                    ui.painter().rect_filled(rect, 10.0, ui.visuals().faint_bg_color);
+                    ui.painter().rect_filled(rect, crate::theme::r(10.0).min(10.0), ui.visuals().faint_bg_color);
                 } else {
                     ui.painter().hline(rect.x_range(), rect.top(), ui.visuals().widgets.noninteractive.bg_stroke);
                 }
@@ -681,11 +705,35 @@ pub fn table(
                     let top = y - g.size().y / 2.0;
                     if pill {
                         let back = egui::Rect::from_min_size(egui::pos2(at, top - 4.0), g.size() + egui::vec2(18.0, 8.0));
-                        ui.painter().rect_filled(back, 11.0, crate::style::tint(color));
+                        ui.painter().rect_filled(back, crate::theme::r(11.0).min(11.0), crate::style::tint(color));
                         at += 9.0;
                     }
                     ui.painter().galley(egui::pos2(at, top), g, color);
                     x += w;
+                }
+                if own.is_some() || !actions.is_empty() {
+                    r.context_menu(|ui| {
+                        for a in own.map_or(actions, |s| s.row).iter().filter(|a| offered(a, me, row, parent)) {
+                            let text = egui::RichText::new(t(a.label));
+                            if ui.button(if takes_away(a) { text.color(crate::style::shade(crate::style::RED)) } else { text }).clicked() {
+                                // an edit needs the whole record, which the list may not have: open it first
+                                if a.edit && own.is_some_and(|s| !s.detail.is_empty()) {
+                                    picked = Some(i);
+                                } else {
+                                    clicks.push(Click { action: a, row: row.clone(), parent: parent.clone(), focus: None });
+                                }
+                            }
+                        }
+                        ui.separator();
+                        ui.menu_button(t(("Copy", "Salin")), |ui| {
+                            for c in cols {
+                                let text = show(c, &row[c.as_str()]);
+                                if text != "-" && ui.add(egui::Button::new(&text).truncate()).clicked() {
+                                    ui.copy_text(text);
+                                }
+                            }
+                        });
+                    });
                 }
                 if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     picked = Some(i);
@@ -722,10 +770,6 @@ pub fn table(
     picked
 }
 
-fn sort_key(id: &str) -> egui::Id {
-    egui::Id::unique(("sort", id))
-}
-
 /// Which way two values go: numbers by size, words by letter, nothing at the end.
 fn order(a: &Value, b: &Value, down: bool) -> std::cmp::Ordering {
     let (x, y) = (plain(a), plain(b));
@@ -743,10 +787,25 @@ fn order(a: &Value, b: &Value, down: bool) -> std::cmp::Ordering {
 }
 
 /// Puts a screen's rows in the order the person chose by clicking a column name. Without a choice they stay as the server sent them.
-pub fn sort(ctx: &egui::Context, id: &str, rows: &mut [Value]) {
-    if let Some((col, down)) = ctx.data(|d| d.get_temp::<(String, bool)>(sort_key(id))) {
-        rows.sort_by(|a, b| order(&a[col.as_str()], &b[col.as_str()], down));
+pub fn sort(id: &str, rows: &mut [Value]) {
+    if let Some((col, down)) = crate::pins::sort(id) {
+        sort_by(rows, &col, down);
     }
+}
+
+fn sort_by(rows: &mut [Value], col: &str, down: bool) {
+    rows.sort_by(|a, b| order(&a[col], &b[col], down));
+}
+
+/// What a list can show: its standard columns first, then the plain facts its rows hold.
+pub fn choices(rows: &[Value], cols: &str) -> Vec<String> {
+    let mut out = columns(rows, cols);
+    for (k, v) in rows.iter().take(20).filter_map(Value::as_object).flatten() {
+        if !hidden(k) && !nested(v) && !out.contains(k) {
+            out.push(k.clone());
+        }
+    }
+    out
 }
 
 /// The positions of the rows that match the filter box, in table order.
@@ -776,12 +835,36 @@ pub fn same(a: &Value, b: &Value) -> bool {
 }
 
 /// A number worth showing large on a report.
-fn figure(v: &Value) -> bool {
+pub fn figure(v: &Value) -> bool {
     match v {
         Value::Number(_) => true,
         Value::String(s) => s.parse::<f64>().is_ok(),
         _ => false,
     }
+}
+
+/// Facts one under the other: (name, key, value).
+pub fn lines(ui: &mut egui::Ui, rows: &[(String, &str, &Value)]) {
+    crate::style::card(ui, |ui| {
+        ui.set_width(ui.available_width().min(760.0));
+        ui.spacing_mut().item_spacing.y = 14.0;
+        for (name, k, v) in rows {
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(egui::vec2(180.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_width(180.0);
+                    ui.add(egui::Label::new(egui::RichText::new(name).weak()).wrap());
+                });
+                ui.vertical(|ui| match v {
+                    Value::String(s) if s.starts_with("https://") => {
+                        ui.hyperlink(s);
+                    }
+                    _ => {
+                        ui.add(egui::Label::new(show(k, v)).wrap());
+                    }
+                });
+            });
+        }
+    });
 }
 
 /// Any JSON object or list, readable. Keys the server did not send are simply not there.
@@ -797,27 +880,7 @@ pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
                 crate::style::stats(ui, &figures.iter().map(|(k, v)| (label(k), show(k, v))).collect::<Vec<_>>());
             }
             if !rest.is_empty() {
-                crate::style::card(ui, |ui| {
-                    ui.set_width(ui.available_width().min(760.0));
-                    ui.spacing_mut().item_spacing.y = 14.0;
-                    for (k, v) in rest {
-                        ui.horizontal_top(|ui| {
-                            ui.allocate_ui_with_layout(egui::vec2(180.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                                ui.set_width(180.0);
-                                ui.add(egui::Label::new(egui::RichText::new(label(k)).weak()).wrap());
-                            });
-                            ui.vertical(|ui| match v {
-                                Value::Bool(b) => crate::style::chip(ui, &show(k, v), if *b { crate::style::GREEN } else { crate::style::ORANGE }),
-                                Value::String(s) if s.starts_with("https://") => {
-                                    ui.hyperlink(s);
-                                }
-                                _ => {
-                                    ui.add(egui::Label::new(show(k, v)).wrap());
-                                }
-                            });
-                        });
-                    }
-                });
+                lines(ui, &rest.iter().map(|(k, v)| (label(k), k.as_str(), *v)).collect::<Vec<_>>());
             }
             for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && nested(v)) {
                 ui.add_space(12.0);
@@ -836,7 +899,7 @@ pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
 
 fn nested(v: &Value) -> bool {
     match v {
-        Value::Object(o) => !o.is_empty() && !o.contains_key("name"),
+        Value::Object(o) => !o.is_empty() && !o.contains_key("name") && !two(o),
         Value::Array(a) => a.iter().any(|x| x.is_object() || x.is_array()),
         _ => false,
     }
@@ -875,6 +938,20 @@ pub fn loaded(ui: &mut egui::Ui, load: &Load<Value>, add: impl FnOnce(&mut egui:
 
 // ------------------------------------------------------------------ tables under a record
 
+/// What the server writes when the address refused an email (src/api/mail_events.py).
+pub const LOST: &str = "[not delivered]";
+
+/// An order's papers, each with how its last sending went (`sent` in the same answer: {paper id: {status, detail}}).
+fn with_sending(rows: &[Value], sent: &Value) -> Vec<Value> {
+    let one = |r: &Value| {
+        let mut r = r.clone();
+        let s = &sent[r["id"].as_str().unwrap_or("")];
+        r["sending"] = if s["detail"] == LOST { "not_delivered".into() } else { s["status"].clone() };
+        r
+    };
+    rows.iter().map(one).collect()
+}
+
 pub struct Subs {
     list: Vec<(&'static Sub, Option<Load<Value>>)>,
 }
@@ -908,13 +985,21 @@ impl Subs {
         }
     }
 
+    /// The whole answer about an order, once it is here.
+    pub fn order(&self) -> Option<&Value> {
+        self.list.iter().find(|(s, _)| s.rows == "documents").and_then(|(_, l)| l.as_ref()?.ok())
+    }
+
     /// `record` is the merged row; lists without their own GET are read from it.
     pub fn show(&self, ui: &mut egui::Ui, me: &Value, record: &Value, clicks: &mut Vec<Click>) {
         for (i, (sub, load)) in self.list.iter().enumerate() {
             let title = t(sub.title);
             let id = format!("sub{i}{title}");
             let mut body = |ui: &mut egui::Ui, v: &Value| {
-                let v = if sub.rows.is_empty() || sub.rows == "." {
+                let papers = v["documents"].as_array().filter(|_| sub.rows == "documents" && v["sent"].is_object()).map(|d| Value::Array(with_sending(d, &v["sent"])));
+                let v = if let Some(p) = &papers {
+                    p
+                } else if sub.rows.is_empty() || sub.rows == "." {
                     v
                 } else {
                     v.get(sub.rows).unwrap_or(&Value::Null)
@@ -950,6 +1035,25 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn keeping_the_business_is_not_shown_as_a_danger_and_only_one_side_is_offered() {
+        let top = crate::screens::SCREENS.iter().find(|s| s.id == "closing").unwrap().top;
+        let labels = |after: Value, method: &str| -> Vec<(&str, bool)> {
+            let v = json!({"delete_after": after, "method": method});
+            top.iter().filter(|a| matches(a.when, &v)).map(|a| (a.label.0, takes_away(a))).collect()
+        };
+        assert_eq!(labels(Value::Null, "email"), [("E-mail me the code", false), ("Delete my business", true)]);
+        assert_eq!(labels(Value::Null, "app"), [("Delete my business", true)]);
+        assert_eq!(labels(json!("2027-01-01T10:00:00+08:00"), "app"), [("Keep my business", false)]);
+    }
+
+    #[test]
+    fn an_order_paper_says_how_its_sending_went() {
+        let rows = [json!({"id": "a"}), json!({"id": "b"}), json!({"id": "c"})];
+        let out = with_sending(&rows, &json!({"a": {"status": "sent", "detail": null}, "b": {"status": "failed", "detail": LOST}}));
+        assert_eq!(out.iter().map(|r| r["sending"].clone()).collect::<Vec<_>>(), [json!("sent"), json!("not_delivered"), Value::Null]);
+    }
+
+    #[test]
     fn j_and_k_move_through_the_rows_that_match_the_filter() {
         let rows = vec![json!({"id": 1, "name": "Ali"}), json!({"id": 2, "name": "Bina"}), json!({"id": 3, "name": "Alia"}), json!({"id": 4, "name": "Chong"})];
         assert_eq!(step_row(&rows, "", None, 1), Some(0), "nothing open: J opens the first");
@@ -978,11 +1082,9 @@ mod tests {
 
     #[test]
     fn a_column_sorts_by_size_or_letter_with_nothing_last() {
-        let ctx = egui::Context::default();
         let mut rows = vec![json!({"t": "9.5", "n": "kafe"}), json!({"t": null, "n": "Ali"}), json!({"t": "120.00", "n": "Bina"})];
         let mut by = |col: &str, down: bool| {
-            ctx.data_mut(|d| d.insert_temp(sort_key("x"), (col.to_string(), down)));
-            sort(&ctx, "x", &mut rows);
+            sort_by(&mut rows, col, down);
             rows.iter().map(|r| plain(&r["n"])).collect::<Vec<_>>()
         };
         assert_eq!(by("t", false), ["kafe", "Bina", "Ali"], "9.5 is less than 120");
@@ -1055,6 +1157,12 @@ mod tests {
             b,
             json!({"to": "sent", "on": true, "ids": ["a", "b"], "lines": [{"description": "Banner", "qty": "2"}, {"description": "Card"}], "q": "1"})
         );
+        let ticks = |new, old| body(action("PATCH", "permissions:multi=a|b", true), &[new], &[old], row.clone()).1;
+        assert_eq!(ticks("", "a, b"), json!({"permissions": []}), "nothing ticked is an empty list, not 'leave it'");
+        assert_eq!(ticks("a, b", "a, b"), json!({}));
+        let parts = |off| body(action("PUT", "off:const~[{off}] parity:const~#1", false), &["", ""], &["", ""], json!({"id": "1", "off": off})).1;
+        assert_eq!(parts(json!([])), json!({"off": [], "parity": 1}));
+        assert_eq!(parts(json!(["stock", "jobs"])), json!({"off": ["stock", "jobs"], "parity": 1}));
         let (path, _) = body(action("FILE", "format:const~pdf q", false), &["", "a b"], &["", ""], row.clone());
         assert_eq!(path, "/api/x/1?format=pdf&q=a%20b");
         let a = action("POST", "reason*", false);

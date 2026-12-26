@@ -56,3 +56,21 @@ def test_a_source_with_more_rows_than_the_scan_limit_is_reported_not_silently_cu
     assert "contacts" in j["truncated"]
     monkeypatch.setattr(rag, "SCAN", n)  # exactly as many rows as the limit is not a cut
     assert "contacts" not in found(e, e.O)["truncated"]
+
+
+def test_a_question_in_a_sentence_finds_the_record_and_adds_no_access(env):
+    e = env
+    e.stock_costs()
+    exact = found(e, e.O)["passages"]
+    assert found(e, e.O, "which suppliers sell filaments?")["passages"] and exact  # not every word is in one record, and the record says "filament"
+    assert sources(found(e, e.S, "show me the cost of filaments")) <= {"quotes", "contacts", "catalog"}  # staff still get no costs
+    assert found(e, other_tenant_owner(e), "which suppliers sell filaments?")["passages"] == []
+    for q in ("show me all the", "zzqx wwvk", "a:b & !c | ('x"):
+        assert found(e, e.O, q)["passages"] == []
+
+
+def test_loose_keeps_words_only():
+    from src.rag import loose
+    assert loose("sent quotes for signboards") == "sent:* | quote:* | signboard:*"
+    assert loose("batteries & 'glue':* | !(") == "batter:* | glue:*"
+    assert loose("报价 招牌") == "报价:* | 招牌:*" and loose("show me all the") == ""

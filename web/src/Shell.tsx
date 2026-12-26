@@ -71,6 +71,7 @@ export const NAV: { label: string; items: NavItem[] }[] = [
   ] },
   { label: 'Money', items: [
     { key: 'receivables', label: 'Money owed', icon: 'revenue' },
+    { key: 'bills', label: 'Bills to pay', icon: 'clock' },
     { key: 'revenue', label: 'Revenue', icon: 'revenue' },
     { key: 'reports', label: 'Business report', icon: 'tracker' },
     { key: 'performance', label: 'Performance', icon: 'tracker' },

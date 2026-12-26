@@ -6,3 +6,6 @@ await db.waitReady;
 const s = new PGLiteSocketServer({db, port: Number(process.argv[2]), host: '127.0.0.1', maxConnections: 20});
 await s.start();
 console.log('READY');
+// A test run that is killed cannot stop this server: leave when it is gone.
+const parent = process.ppid;
+setInterval(() => { try { process.kill(parent, 0); if (process.ppid !== parent) process.exit(); } catch { process.exit(); } }, 2000);

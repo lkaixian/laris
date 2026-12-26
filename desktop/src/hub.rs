@@ -5,13 +5,13 @@ const CARD: egui::Vec2 = egui::vec2(300.0, 88.0);
 
 /// (heading, screens) in the order shown. A test keeps every settings screen listed exactly once, here or in the menu.
 pub const SECTIONS: &[(i18n::L, &[&str])] = &[
-    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "quote-rules", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits"]),
+    (("Your business and documents", "Perniagaan dan dokumen anda"), &["settings", "paper", "layout", "quote-rules", "mail-words", "templates", "price-rules", "discounts", "currency", "approvals", "automation", "field-proposals", "permits", "target-sectors"]),
     (("Getting paid and tax", "Terima bayaran dan cukai"), &["duitnow", "billplz", "reminders", "einvoice-settings", "einvoices"]),
     (("How customers reach you", "Cara pelanggan menghubungi anda"), &["channels", "telegram", "bot"]),
     (("Sent by itself", "Dihantar secara automatik"), &["auto-followups", "briefing"]),
     (("People and sign-in", "Orang dan log masuk"), &["account", "team", "invites", "roles", "branches", "ip-allowlist"]),
-    (("Records and privacy", "Rekod dan privasi"), &["activity", "ai-activity", "privacy", "breaches", "erasure"]),
-    (("Plan and connections", "Pelan dan sambungan"), &["licence", "usage", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
+    (("Records and privacy", "Rekod dan privasi"), &["storage", "imports", "activity", "ai-activity", "privacy", "breaches", "erasure", "closing"]),
+    (("Plan and connections", "Pelan dan sambungan"), &["licence", "plans", "bills", "usage", "features", "status", "ai-setup", "pdf-report", "buyer-link", "api-keys", "webhooks"]),
 ];
 
 /// Always in the menu: what most people open every day.
@@ -19,14 +19,14 @@ pub const EVERYDAY: &[&str] = &["home", "inbox", "tracker", "jobs", "customers",
 
 /// The rest of the menu, folded: one group is open at a time, so the menu never needs scrolling.
 pub const GROUPS: &[(i18n::L, style::Icon, &[&str])] = &[
-    (("Sales", "Jualan"), style::Icon::Repeat, &["followups", "reorders", "recurring", "print3d", "contacts", "search"]),
+    (("Sales", "Jualan"), style::Icon::Repeat, &["claims", "shops", "followups", "reorders", "recurring", "print3d", "contacts", "search"]),
     (("Shop and marketing", "Kedai dan pemasaran"), style::Icon::Store, &["shop", "web-form", "booking", "review", "loyalty"]),
     (("Making and delivery", "Buat dan hantar"), style::Icon::Truck, &["track", "agenda", "capacity", "machines", "route", "shipping"]),
-    (("Suppliers and buying", "Pembekal dan belian"), style::Icon::Cart, &["supplier-docs", "suppliers", "products", "ask", "buying", "contracts", "nudges", "purchases", "scorecards", "portal"]),
-    (("Costs and catalogue", "Kos dan katalog"), style::Icon::Box, &["costs", "alerts", "outdated", "forecast", "catalog", "categories"]),
-    (("Money reports", "Laporan wang"), style::Icon::Money, &["revenue", "cashflow", "profit", "margin", "supplier-summary", "accounting", "sst"]),
+    (("Suppliers and buying", "Pembekal dan belian"), style::Icon::Cart, &["supplier-docs", "suppliers", "products", "ask", "buying", "payables", "contracts", "nudges", "purchases", "scorecards", "portal"]),
+    (("Costs and catalogue", "Kos dan katalog"), style::Icon::Box, &["costs", "alerts", "outdated", "forecast", "catalog", "catalog-products", "categories"]),
+    (("Money reports", "Laporan wang"), style::Icon::Money, &["revenue", "cashflow", "profit", "margin", "supplier-summary", "bukku", "accounting", "sst", "sst-return"]),
     (("Customer reports", "Laporan pelanggan"), style::Icon::People, &["leads", "repeat", "quiet", "outcomes", "feedback"]),
-    (("Business reports", "Laporan perniagaan"), style::Icon::Chart, &["health", "reports", "targets", "staff", "anomalies", "waste", "esg", "value", "readiness"]),
+    (("Business reports", "Laporan perniagaan"), style::Icon::Chart, &["health", "reports", "targets", "staff", "anomalies", "waste", "esg", "value", "readiness", "sectors"]),
 ];
 
 /// The folded group a screen is in.
@@ -47,7 +47,7 @@ pub fn listed(id: &str) -> bool {
 pub fn show(ui: &mut egui::Ui, me: &Value, search: &mut String) -> (Option<&'static str>, Option<Cmd>) {
     let (mut go, mut cmd) = (None, None);
     ui.heading(t(("Settings", "Tetapan")));
-    ui.add(egui::TextEdit::singleline(search).hint_text(t(("Search settings, for example: WhatsApp, password, tax", "Cari tetapan, contohnya: WhatsApp, kata laluan, cukai"))).desired_width(420.0));
+    ui.add(egui::TextEdit::singleline(search).align(egui::Align2::LEFT_CENTER).hint_text(t(("Search settings, for example: WhatsApp, password, tax", "Cari tetapan, contohnya: WhatsApp, kata laluan, cukai"))).desired_width(420.0));
     let q = search.trim().to_lowercase();
     let hit = |title: &str, about: &str| q.is_empty() || title.to_lowercase().contains(&q) || about.to_lowercase().contains(&q);
     egui::ScrollArea::vertical().id_salt("hub").auto_shrink(false).show(ui, |ui| {

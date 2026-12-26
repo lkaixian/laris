@@ -34,7 +34,7 @@ def test_only_a_live_licence_gets_ai_with_our_model_and_key(up):
     assert ask(e, token(days=1, now=1000)).status_code == 402 and not e.sent
     assert ask(e, token()).status_code == 200
     url, kw = e.sent[0]
-    assert kw["headers"] == {"Authorization": "Bearer ours"} and kw["json"]["model"] != "expensive" and "stream" not in kw["json"] and kw["json"]["max_tokens"] == 6000
+    assert kw["headers"] == {"Authorization": "Bearer ours", "X-ILMU-No-Capture": "true"} and kw["json"]["model"] != "expensive" and "stream" not in kw["json"] and kw["json"]["max_tokens"] == 6000
 
 
 def test_the_monthly_number_and_a_withdrawn_key_stop_it(up, monkeypatch):

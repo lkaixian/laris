@@ -130,3 +130,23 @@ def test_plain_http_is_sent_to_https_or_refused(env, monkeypatch):
     assert c.get("/api/me", headers=env.O).status_code == 200  # straight to the app, as the health check does
     monkeypatch.setenv("APP_PUBLIC_URL", "http://127.0.0.1:5000")  # a company server without a domain yet
     assert c.get("/api/me", headers={**env.O, **http}).status_code == 200
+
+
+def test_after_a_move_browsers_go_on_and_apps_are_still_answered(env, monkeypatch):
+    c, page = env.c, {"Accept": "text/html,*/*", "Host": "old.test"}
+    get = lambda p, h=page, **k: c.get(p, headers=h, follow_redirects=False, **k)  # noqa: E731
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    assert get("/privacy").status_code == 200  # not listed: nothing moves
+    monkeypatch.setenv("OLD_ADDRESSES", "old.test, www.shop.test")
+    r = get("/privacy?a=1&b=%20")
+    assert (r.status_code, r.headers["location"], r.headers["cache-control"]) == (302, "https://shop.test/privacy?a=1&b=%20", "no-store")
+    assert get("/", {**page, "Host": "WWW.shop.test"}).headers["location"] == "https://shop.test/"
+    assert get("//evil.test/x").headers["location"].startswith("https://shop.test/")
+    assert get("/api/public/track/x").status_code == 302  # a customer's link in a message
+    assert get("/privacy", {**page, "Host": "shop.test"}).status_code == 200
+    for host in "other.test", "old.test.evil.test":
+        assert get("/privacy", {**page, "Host": host}).status_code == 200
+    # what an app, a tool or a webhook asks for
+    assert get("/api/me", {**env.O, **page}).status_code == 200
+    assert get("/ready", {"Host": "old.test", "Accept": "*/*"}).status_code == 200
+    assert c.post("/api/login", json={"username": "x", "password": "y"}, headers=page, follow_redirects=False).status_code == 401

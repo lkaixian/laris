@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
-pub const DEFAULT_SERVER: &str = "https://laris.larmkx.com";
+pub const DEFAULT_SERVER: &str = "https://larisniaga.com";
 /// A response bigger than this is refused (exports are far smaller).
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -311,6 +311,8 @@ impl Client {
             }
         };
         let mut req = ureq::http::Request::builder().method(method).uri(format!("{}{path}", self.base));
+        // emails to someone the server does not know yet (a sign-in code) follow the language of the app
+        req = req.header("Accept-Language", crate::i18n::code());
         if let Some(t) = &self.token {
             req = req.header("Authorization", format!("Bearer {t}"));
         }
@@ -485,13 +487,13 @@ mod tests {
 
     #[test]
     fn server_url() {
-        assert_eq!(base_url(" https://laris.larmkx.com/ ").unwrap(), "https://laris.larmkx.com");
+        assert_eq!(base_url(" https://larisniaga.com/ ").unwrap(), "https://larisniaga.com");
         assert_eq!(base_url("laris.example.my:8443").unwrap(), "https://laris.example.my:8443");
         for ok in ["http://localhost:8000", "http://127.0.0.1", "http://[::1]:5000"] {
             assert_eq!(base_url(ok).unwrap(), ok);
         }
         for bad in [
-            "http://laris.larmkx.com",
+            "http://larisniaga.com",
             "http://localhost.evil.com",
             "http://localhost@evil.com",
             "http://127.0.0.1.evil.com",

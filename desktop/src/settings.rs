@@ -5,6 +5,7 @@ use super::*;
 pub enum Tab {
     General,
     Appearance,
+    Arrange,
     Keyboard,
     Notifications,
     Accounts,
@@ -14,9 +15,10 @@ pub enum Tab {
     About,
 }
 
-const TABS: [(Tab, (&str, &str)); 9] = [
+const TABS: [(Tab, (&str, &str)); 10] = [
     (Tab::General, ("General", "Umum")),
     (Tab::Appearance, ("Appearance", "Penampilan")),
+    (Tab::Arrange, ("Menu and Home", "Menu dan Utama")),
     (Tab::Keyboard, ("Keyboard", "Papan kekunci")),
     (Tab::Notifications, ("Notifications", "Pemberitahuan")),
     (Tab::Accounts, ("Accounts", "Akaun")),
@@ -25,6 +27,152 @@ const TABS: [(Tab, (&str, &str)); 9] = [
     (Tab::WhatsNew, ("What's new", "Apa yang baharu")),
     (Tab::About, ("About", "Perihal")),
 ];
+
+enum Step {
+    Move(usize, usize),
+    /// Show or hide, or take out.
+    Flip(usize),
+}
+
+/// A list to put in order. With Some(shown) a line has a tick box, else a Remove button.
+fn rows(ui: &mut egui::Ui, salt: &str, list: &[(String, Option<bool>)]) -> Option<Step> {
+    let mut step = None;
+    style::card(ui, |ui| {
+        if list.is_empty() {
+            ui.weak(t(("Nothing here yet.", "Belum ada apa-apa.")));
+        }
+        egui::Grid::new(("arrange", salt)).num_columns(4).spacing([10.0, 8.0]).show(ui, |ui| {
+            for (i, (name, shown)) in list.iter().enumerate() {
+                ui.vertical(|ui| {
+                    ui.set_width(300.0);
+                    ui.add_space(4.0);
+                    match shown {
+                        Some(on) => {
+                            let mut on = *on;
+                            if style::check(ui, &mut on, name.as_str()).changed() {
+                                step = Some(Step::Flip(i));
+                            }
+                        }
+                        None => {
+                            ui.label(name);
+                        }
+                    }
+                });
+                for (text, to) in [(("Move up", "Alih ke atas"), i.wrapping_sub(1)), (("Move down", "Alih ke bawah"), i + 1)] {
+                    if ui.add_enabled(to < list.len(), egui::Button::new(t(text))).clicked() {
+                        step = Some(Step::Move(i, to));
+                    }
+                }
+                if shown.is_none() && ui.button(t(("Remove", "Buang"))).clicked() {
+                    step = Some(Step::Flip(i));
+                }
+                ui.end_row();
+            }
+        });
+    });
+    step
+}
+
+/// A search box over the pages this person may open and the buttons that start something, as named in keys.rs. The one that was picked.
+fn pick(ui: &mut egui::Ui, q: &mut String, me: Option<&Value>, wanted: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut all: Vec<(String, String)> = Vec::new();
+    for s in screens::SCREENS.iter().filter(|s| me.is_none_or(|me| view::allowed(me, s.perm) && view::switched_on(me, s.id))) {
+        let page = format!("go/{}", s.id);
+        all.push((keys::name(&page).unwrap_or_default(), page));
+        for a in s.top.iter().filter(|a| a.method == "POST" && !a.edit && me.is_none_or(|me| view::allowed(me, a.perm))) {
+            let id = format!("do/{}/{}", s.id, a.label.0);
+            all.push((keys::name(&id).unwrap_or_default(), id));
+        }
+    }
+    let mut hits: Vec<(usize, &(String, String))> = all.iter().filter(|x| wanted(&x.1)).filter_map(|x| fuzzy(q, &x.0).map(|n| (n, x))).collect();
+    hits.sort_by_key(|h| h.0);
+    ui.scope(|ui| {
+        style::outlined(ui);
+        ui.add(egui::TextEdit::singleline(q).align(egui::Align2::LEFT_CENTER).hint_text(t(("Type a page or button, for example: stock, new job", "Taip halaman atau butang, contohnya: stok, kerja baharu"))).margin(egui::Margin::symmetric(12, 8)).desired_width(f32::INFINITY)).request_focus();
+    });
+    let mut picked = None;
+    for (_, (name, id)) in hits.iter().take(7) {
+        let icon = if id.starts_with("do/") { style::Icon::Plus } else { style::icon_for(id.trim_start_matches("go/")) };
+        if style::nav(ui, icon, name, false, None).clicked() {
+            picked = Some(id.clone());
+        }
+    }
+    if hits.is_empty() {
+        ui.weak(t(("Nothing matches", "Tiada padanan")));
+    }
+    picked
+}
+
+/// Colour, corners, spacing and movement. Every choice shows at once on the page itself. True when something was chosen.
+fn look_page(ui: &mut egui::Ui) -> bool {
+    let ctx = ui.ctx().clone();
+    let was = theme::look();
+    let mut l = was;
+    style::check(ui, &mut l.auto, t(("Light or dark as Windows is", "Cerah atau gelap mengikut Windows")));
+    section(ui, t(("Your colour", "Warna anda")));
+    if theme::current() == theme::Theme::Contrast {
+        ui.weak(t(("The high contrast theme keeps its own colours.", "Tema kontras tinggi kekal dengan warnanya sendiri.")));
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (name, c) in theme::COLOURS {
+            let on = l.colour == c;
+            let r = ui.add(egui::Button::selectable(on, format!("      {}", t(name))).frame_when_inactive(true));
+            ui.painter().circle_filled(r.rect.left_center() + egui::vec2(20.0, 0.0), 7.0, c.unwrap_or(egui::Color32::from_rgb(0x0b, 0x6b, 0x4a)));
+            if r.clicked() {
+                l.colour = c;
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        let label = ui.label(t(("Or your own, for example your shop's colour:", "Atau warna sendiri, contohnya warna kedai anda:")));
+        let id = egui::Id::unique("own-colour");
+        let mut typed = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| l.colour.map(theme::hex).unwrap_or_default());
+        ui.scope(|ui| {
+            style::outlined(ui);
+            let r = ui.add(egui::TextEdit::singleline(&mut typed).align(egui::Align2::LEFT_CENTER).hint_text("#1f5fbf").char_limit(7).margin(egui::Margin::symmetric(12, 8)).desired_width(90.0)).labelled_by(label.id);
+            if r.changed() {
+                l.colour = theme::from_hex(&typed).or(l.colour);
+                ui.data_mut(|d| d.insert_temp(id, typed.clone()));
+            } else if !r.has_focus() {
+                ui.data_mut(|d| d.remove_temp::<String>(id));
+            }
+        });
+        let c = l.colour.unwrap_or(egui::Color32::from_rgb(0x0b, 0x6b, 0x4a));
+        let mut rgb = [c.r(), c.g(), c.b()];
+        if ui.color_edit_button_srgb(&mut rgb).on_hover_text(t(("Pick a colour", "Pilih warna"))).changed() {
+            l.colour = Some(egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+        }
+    });
+    ui.weak(t(("A colour that would be hard to read is made darker or lighter.", "Warna yang sukar dibaca akan digelapkan atau dicerahkan.")));
+    section(ui, t(("Corners", "Bucu")));
+    ui.horizontal(|ui| {
+        for (i, (name, _)) in theme::CORNERS.iter().enumerate() {
+            if ui.add(egui::Button::selectable(l.corners == i, t(*name)).frame_when_inactive(true)).clicked() {
+                l.corners = i;
+            }
+        }
+    });
+    section(ui, t(("Spacing", "Jarak")));
+    ui.horizontal(|ui| {
+        for (i, name) in theme::SPACING.iter().enumerate() {
+            if ui.add(egui::Button::selectable(l.spacing == i, t(*name)).frame_when_inactive(true)).clicked() {
+                l.spacing = i;
+            }
+        }
+    });
+    ui.weak(t(("Compact shows more rows. Roomy is easier to hit on a touch screen.", "Padat menunjukkan lebih banyak baris. Lapang lebih mudah ditekan pada skrin sentuh.")));
+    ui.add_space(6.0);
+    style::check(ui, &mut l.still, t(("No animations", "Tanpa animasi")));
+    ui.add_space(8.0);
+    if ui.add_enabled(l != theme::read_look(""), egui::Button::new(t(("Back to the LARIS look", "Kembali ke rupa LARIS")))).clicked() {
+        l = theme::read_look("");
+    }
+    if l == was {
+        return false;
+    }
+    theme::set_look(&ctx, l);
+    true
+}
 
 /// What the support person needs and nothing private: version, system, server address.
 pub fn diagnostics(server: &str) -> String {
@@ -80,7 +228,7 @@ impl App {
                         });
                         ui.weak(t(("Tamil is on the web app only: this app's text engine cannot shape Tamil yet. Chinese covers most screens; a few texts stay in English.", "Tamil hanya ada di aplikasi web: enjin teks aplikasi ini belum boleh memaparkannya. Cina meliputi kebanyakan skrin; beberapa teks kekal dalam bahasa Inggeris.")));
                         section(ui, t(("Layout", "Susun atur")));
-                        if ui.checkbox(&mut self.sidebar, format!("{} ({})", t(("Show the menu", "Tunjuk menu")), keys::text(keys::Act::Menu))).changed() {
+                        if style::check(ui, &mut self.sidebar, keys::tip(t(("Show the menu", "Tunjuk menu")), "menu")).changed() {
                             save = true;
                         }
                         section(ui, t(("Lock the screen", "Kunci skrin")));
@@ -110,6 +258,7 @@ impl App {
                         ui.label(&self.server);
                         ui.weak(t(("Change it on the sign-in screen. https is required except for localhost.", "Tukar di skrin log masuk. https diperlukan kecuali localhost.")));
                     }
+                    Tab::Arrange => self.arrange_page(ui),
                     Tab::Keyboard => {
                         save |= self.keyboard_page(ui);
                     }
@@ -152,19 +301,21 @@ impl App {
                                 let frame = egui::Frame::new().fill(page).stroke(egui::Stroke::new(if on { 2.0 } else { 1.0 }, if on { accent } else { side })).corner_radius(6).inner_margin(egui::Margin::same(8));
                                 let r = frame
                                     .show(ui, |ui| {
-                                        ui.set_width(120.0);
-                                        ui.label(egui::RichText::new(t(opt.name())).color(text).strong());
-                                        ui.horizontal(|ui| {
-                                            for c in [side, accent, text] {
-                                                let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 12.0), egui::Sense::hover());
-                                                ui.painter().rect_filled(rect, 2.0, c);
-                                            }
+                                        ui.vertical(|ui| {
+                                            ui.set_width(120.0);
+                                            ui.label(egui::RichText::new(t(opt.name())).color(text).strong());
+                                            ui.horizontal(|ui| {
+                                                for c in [side, accent, text] {
+                                                    let (rect, _) = ui.allocate_exact_size(egui::vec2(22.0, 12.0), egui::Sense::hover());
+                                                    ui.painter().rect_filled(rect, 2.0, c);
+                                                }
+                                            });
                                         });
                                     })
                                     .response
                                     .interact(egui::Sense::click());
                                 if r.clicked() {
-                                    theme::set(&ctx, opt);
+                                    theme::choose(&ctx, opt);
                                     save = true;
                                 }
                             }
@@ -181,11 +332,7 @@ impl App {
                                 save = true;
                             }
                         });
-                        let mut compact = theme::compact();
-                        if ui.checkbox(&mut compact, t(("Compact spacing (more rows on screen)", "Jarak padat (lebih banyak baris)"))).changed() {
-                            theme::set_compact(&ctx, compact);
-                            save = true;
-                        }
+                        save |= look_page(ui);
                     }
                     Tab::Accounts => {
                         section(ui, t(("Signed in on this computer", "Log masuk pada komputer ini")));
@@ -288,7 +435,7 @@ impl App {
                                     let p = Prefs::parse("");
                                     i18n::set_code(p.lang);
                                     theme::set(&ctx, p.theme);
-                                    theme::set_compact(&ctx, false);
+                                    theme::set_look(&ctx, theme::read_look(""));
                                     theme::set_dev(false);
                                     ctx.set_zoom_factor(p.zoom);
                                     self.sidebar = true;
@@ -307,7 +454,7 @@ impl App {
 
                         section(ui, t(("Developer options", "Pilihan pembangun")));
                         let mut dev = theme::dev();
-                        if ui.checkbox(&mut dev, t(("Developer mode", "Mod pembangun"))).changed() {
+                        if style::check(ui, &mut dev, t(("Developer mode", "Mod pembangun"))).changed() {
                             theme::set_dev(dev);
                             save = true;
                         }
@@ -352,75 +499,132 @@ impl App {
     }
 
     /// Every shortcut with its keys. Returns true when something changed and should be saved.
-    fn keyboard_page(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut save = false;
-        // while waiting, the next key press becomes the shortcut; Escape gives up
-        if let Some(act) = self.capture {
-            let pressed = ui.input_mut(|i| {
-                let found = i.events.iter().find_map(|e| match e {
-                    egui::Event::Key { key, pressed: true, modifiers, .. } => Some(egui::KeyboardShortcut::new(*modifiers, *key)),
-                    // egui reports Ctrl+C, X and V as these instead of as key presses
-                    egui::Event::Copy => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::C)),
-                    egui::Event::Cut => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::X)),
-                    egui::Event::Paste(_) => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V)),
-                    _ => None,
-                });
-                if found.is_some() {
-                    i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)));
-                }
-                found
+    /// Waits for the new keys of `self.capture`; Escape gives up. True when they were kept.
+    fn capture_keys(&mut self, ui: &mut egui::Ui) -> bool {
+        let Some(id) = self.capture.clone() else { return false };
+        let pressed = ui.input_mut(|i| {
+            let found = i.events.iter().find_map(|e| match e {
+                egui::Event::Key { key, pressed: true, modifiers, .. } => Some(egui::KeyboardShortcut::new(*modifiers, *key)),
+                // egui reports Ctrl+C, X and V as these instead of as key presses
+                egui::Event::Copy => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::C)),
+                egui::Event::Cut => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::X)),
+                egui::Event::Paste(_) => Some(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V)),
+                _ => None,
             });
-            match pressed {
-                Some(k) if k.logical_key == egui::Key::Escape => {
+            if found.is_some() {
+                i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)));
+            }
+            found
+        });
+        let Some(k) = pressed else { return false };
+        self.key_note.clear();
+        self.key_move = None;
+        if k.logical_key == egui::Key::Escape {
+            self.capture = None;
+            return false;
+        }
+        match keys::set(&id, k) {
+            Ok(()) => {
+                self.capture = None;
+                return true;
+            }
+            Err(keys::Refused::NeedsCtrl) => self.key_note = t(("Hold Ctrl or Alt with the key, or use F1 to F12.", "Tekan Ctrl atau Alt bersama kekunci, atau guna F1 hingga F12.")).into(),
+            Err(keys::Refused::Reserved) => self.key_note = t(("Those keys already copy, paste, undo, select all, zoom or belong to Windows.", "Kekunci itu sudah digunakan untuk salin, tampal, buat asal, pilih semua, zum atau oleh Windows.")).into(),
+            Err(keys::Refused::Taken(other)) => {
+                self.key_note = format!("{} {} \"{}\".", keys::shown(k), t(("is already used by", "sudah digunakan oleh")), keys::name(&other).unwrap_or_default());
+                self.key_move = Some((id, k, other));
+            }
+        }
+        false
+    }
+
+    /// What was refused and the way out: give the keys to this one instead.
+    fn key_trouble(&mut self, ui: &mut egui::Ui) -> bool {
+        if self.key_note.is_empty() {
+            return false;
+        }
+        let mut save = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(ui.visuals().error_fg_color, &self.key_note);
+            if self.key_move.is_some() && ui.button(t(("Use them here instead", "Guna di sini sebaliknya"))).clicked() {
+                if let Some((id, k, other)) = self.key_move.take() {
+                    keys::off(&other);
+                    save = keys::set(&id, k).is_ok();
                     self.capture = None;
                     self.key_note.clear();
                 }
-                Some(k) => match keys::set(act, k) {
+            }
+        });
+        save
+    }
+
+    /// One line: what it does, its keys (press to change), and the way back.
+    fn key_row(&mut self, ui: &mut egui::Ui, id: &str) -> bool {
+        let mut save = false;
+        let Some(name) = keys::name(id) else { return false };
+        ui.vertical(|ui| {
+            ui.set_width(230.0);
+            ui.add_space(6.0);
+            ui.add(egui::Label::new(&name).wrap());
+        });
+        let waiting = self.capture.as_deref() == Some(id);
+        let now = keys::text(id);
+        let shown = if waiting { t(("Press the new keys...", "Tekan kekunci baharu...")) } else if now.is_empty() { t(("None", "Tiada")) } else { &now };
+        let r = ui.add(egui::Button::selectable(waiting, shown).frame_when_inactive(true).min_size(egui::vec2(190.0, 34.0)));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name}: {shown}")));
+        if r.clicked() {
+            self.capture = Some(id.to_string());
+            self.key_note.clear();
+            self.key_move = None;
+        }
+        ui.horizontal(|ui| {
+            if ui.add_enabled(!now.is_empty(), egui::Button::new(t(("Remove", "Buang")))).clicked() {
+                keys::off(id);
+                (self.capture, save) = (None, true);
+            }
+            if keys::has_default(id) && !keys::is_default(id) && ui.button(t(("Reset", "Set semula"))).clicked() {
+                self.capture = None;
+                match keys::reset(id) {
                     Ok(()) => {
-                        self.capture = None;
                         self.key_note.clear();
                         save = true;
                     }
-                    Err(keys::Refused::NeedsCtrl) => self.key_note = t(("Hold Ctrl or Alt with the key, or use F1 to F12.", "Tekan Ctrl atau Alt bersama kekunci, atau guna F1 hingga F12.")).into(),
-                    Err(keys::Refused::Reserved) => self.key_note = t(("Those keys already copy, paste, undo, select all or zoom.", "Kekunci itu sudah digunakan untuk salin, tampal, buat asal, pilih semua atau zum.")).into(),
-                    Err(keys::Refused::Taken(other)) => {
-                        let name = keys::ACTIONS.iter().find(|a| a.0 == other).map_or("", |a| t(a.2));
-                        self.key_note = format!("{} \"{name}\".", t(("Those keys are already used by", "Kekunci itu sudah digunakan oleh")));
-                    }
-                },
-                None => {}
+                    Err(_) => self.key_note = t(("Another action uses the default keys. Change that one first, or reset all.", "Tindakan lain menggunakan kekunci asal. Tukar dahulu, atau set semula semua.")).into(),
+                }
             }
-        }
+        });
+        ui.end_row();
+        save
+    }
+
+    fn keyboard_page(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut save = self.capture_keys(ui);
         ui.add_space(8.0);
         ui.weak(t(("Click a shortcut, then press the new keys. Escape cancels.", "Klik pintasan, kemudian tekan kekunci baharu. Escape untuk batal.")));
-        ui.add_space(6.0);
+        ui.add_space(4.0);
+        save |= self.key_trouble(ui);
+        self.add_key(ui);
+        section(ui, t(("Pages and buttons", "Halaman dan butang")));
+        // a page or button that is picked but has no keys yet is shown while it waits for them
+        let mut places = keys::places();
+        if let Some(id) = self.capture.clone().filter(|id| id.contains('/') && !places.contains(id)) {
+            places.push(id);
+        }
         style::card(ui, |ui| {
-            egui::Grid::new("keys").num_columns(3).spacing([24.0, 10.0]).show(ui, |ui| {
-                for (act, _, what, _) in keys::ACTIONS {
-                    ui.label(t(what));
-                    let waiting = self.capture == Some(act);
-                    let shown = if waiting { t(("Press the new keys...", "Tekan kekunci baharu...")).to_string() } else { keys::text(act) };
-                    if ui.add(egui::Button::selectable(waiting, shown).frame_when_inactive(true).min_size(egui::vec2(200.0, 34.0))).clicked() {
-                        self.capture = Some(act);
-                        self.key_note.clear();
-                    }
-                    if ui.add_enabled(!keys::is_default(act), egui::Button::new(t(("Reset", "Set semula")))).clicked() {
-                        self.capture = None;
-                        match keys::reset(act) {
-                            Ok(()) => {
-                                self.key_note.clear();
-                                save = true;
-                            }
-                            Err(_) => self.key_note = t(("Another action uses the default keys. Change that one first, or reset all.", "Tindakan lain menggunakan kekunci asal. Tukar dahulu, atau set semula semua.")).into(),
-                        }
-                    }
-                    ui.end_row();
+            egui::Grid::new("keys-places").num_columns(3).spacing([24.0, 8.0]).show(ui, |ui| {
+                for id in places {
+                    save |= self.key_row(ui, &id);
                 }
             });
         });
-        if !self.key_note.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, &self.key_note);
-        }
+        section(ui, t(("This app", "Aplikasi ini")));
+        style::card(ui, |ui| {
+            egui::Grid::new("keys").num_columns(3).spacing([24.0, 8.0]).show(ui, |ui| {
+                for a in keys::ACTIONS {
+                    save |= self.key_row(ui, a.0);
+                }
+            });
+        });
         ui.add_space(6.0);
         if ui.button(t(("Reset all to default", "Set semula semua ke asal"))).clicked() {
             keys::reset_all();
@@ -431,6 +635,87 @@ impl App {
         ui.add_space(8.0);
         ui.weak(t(("Zoom stays on Ctrl with + and -, and Ctrl+0.", "Zum kekal pada Ctrl dengan + dan -, serta Ctrl+0.")));
         save
+    }
+
+    /// The menu, the parts of Home and the buttons above it. Every change shows at once and is kept.
+    fn arrange_page(&mut self, ui: &mut egui::Ui) {
+        let mine = pins::get();
+        ui.add_space(8.0);
+        ui.weak(t(("You can also drag pages in the menu itself, or right-click one.", "Anda juga boleh seret halaman dalam menu, atau klik kanan.")));
+        let page = |id: &String| keys::name(&format!("go/{id}")).unwrap_or_default();
+        section(ui, t(("Pages in your menu", "Halaman dalam menu anda")));
+        match rows(ui, "menu", &mine.menu.iter().map(|id| (page(id), None)).collect::<Vec<_>>()) {
+            Some(Step::Move(a, b)) => pins::change(|m| pins::shift(&mut m.menu, a, b)),
+            Some(Step::Flip(i)) => pins::change(|m| drop(m.menu.remove(i))),
+            None => {}
+        }
+        self.add_mine(ui, false, mine.menu.len() < pins::MAX);
+        section(ui, t(("What Home shows", "Apa yang Utama tunjukkan")));
+        let part = |id: &str| pins::PARTS.iter().find(|p| p.0 == id).map_or(String::new(), |p| t(p.1).to_string());
+        match rows(ui, "home", &mine.home.iter().map(|(id, on)| (part(id), Some(*on))).collect::<Vec<_>>()) {
+            Some(Step::Move(a, b)) => pins::change(|m| pins::shift(&mut m.home, a, b)),
+            Some(Step::Flip(i)) => pins::change(|m| m.home[i].1 ^= true),
+            None => {}
+        }
+        ui.weak(t(("A part with nothing in it stays away until there is something.", "Bahagian yang kosong tidak dipaparkan sehingga ada isinya.")));
+        section(ui, t(("Buttons at the top of Home", "Butang di atas Utama")));
+        match rows(ui, "buttons", &mine.buttons.iter().map(|id| (keys::name(id).unwrap_or_default(), None)).collect::<Vec<_>>()) {
+            Some(Step::Move(a, b)) => pins::change(|m| pins::shift(&mut m.buttons, a, b)),
+            Some(Step::Flip(i)) => pins::change(|m| drop(m.buttons.remove(i))),
+            None => {}
+        }
+        self.add_mine(ui, true, mine.buttons.len() < pins::MAX_BUTTONS);
+        ui.add_space(12.0);
+        if ui.add_enabled(!pins::is_plain(), egui::Button::new(t(("Back to the LARIS arrangement", "Kembali ke susunan LARIS")))).clicked() {
+            pins::to_plain();
+        }
+    }
+
+    /// Adds a page to the menu, or a button to Home.
+    fn add_mine(&mut self, ui: &mut egui::Ui, buttons: bool, room: bool) {
+        if !self.mine_find.as_ref().is_some_and(|f| f.0 == buttons) {
+            let text = if buttons { t(("Add a button", "Tambah butang")) } else { t(("Add a page", "Tambah halaman")) };
+            if ui.add_enabled(room, egui::Button::new(text)).clicked() {
+                self.mine_find = Some((buttons, String::new()));
+            }
+            return;
+        }
+        let me = self.sessions.get(self.active).map(|s| &s.me);
+        let Some((_, q)) = &mut self.mine_find else { return };
+        let mine = pins::get();
+        let picked = pick(ui, q, me, &|id| match id.strip_prefix("go/") {
+            Some(page) => !buttons && !mine.menu.iter().any(|x| x == page),
+            None => buttons && !mine.buttons.iter().any(|x| x == id),
+        });
+        if ui.button(t(("Cancel", "Batal"))).clicked() || picked.is_some() {
+            self.mine_find = None;
+        }
+        if let Some(id) = picked {
+            pins::change(|m| match id.strip_prefix("go/") {
+                Some(page) => m.menu.push(page.to_string()),
+                None => m.buttons.push(id),
+            });
+        }
+    }
+
+    /// The button that adds one, and the finder behind it.
+    fn add_key(&mut self, ui: &mut egui::Ui) {
+            match &mut self.key_find {
+                None => {
+                    if ui.add(style::primary(t(("Add a shortcut", "Tambah pintasan")))).clicked() {
+                        self.key_find = Some(String::new());
+                    }
+                }
+                Some(q) => {
+                    let me = self.sessions.get(self.active).map(|s| &s.me);
+                    let picked = pick(ui, q, me, &|id| keys::get(id).is_none());
+                    if ui.button(t(("Cancel", "Batal"))).clicked() || picked.is_some() {
+                        self.key_find = None;
+                        self.key_note.clear();
+                        self.capture = picked;
+                    }
+                }
+            }
     }
 
     pub fn about_window(&mut self, ctx: &egui::Context) {
@@ -501,6 +786,50 @@ impl App {
 
 /// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
 const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Getting started", "Bermula"), &[
+        ("Home shows a new shop its first three steps: business details, first customer, first quote", "Utama menunjukkan tiga langkah pertama kepada kedai baharu: butiran perniagaan, pelanggan pertama, sebut harga pertama"),
+        ("An empty list says how it gets filled, and reports use plain words in a sensible order", "Senarai kosong menyatakan cara ia diisi, dan laporan menggunakan perkataan mudah dalam susunan yang teratur"),
+        ("The sign-in screen helps when you forget your password", "Skrin log masuk membantu apabila anda terlupa kata laluan"),
+    ]),
+    (("Quotes and orders", "Sebut harga dan pesanan"), &[
+        ("An order shows its next step with one main button", "Pesanan menunjukkan langkah seterusnya dengan satu butang utama"),
+        ("Type a quote by hand with your own prices, make a new version, and offer upgrades and add-ons", "Taip sebut harga sendiri dengan harga anda, buat versi baharu, dan tawarkan naik taraf serta tambahan"),
+        ("Go from a quote to its order in one press", "Pergi dari sebut harga ke pesanannya dengan satu tekan"),
+        ("Send a paper by email or Telegram, and be told when one was not sent", "Hantar dokumen melalui e-mel atau Telegram, dan diberitahu apabila ada yang tidak dihantar"),
+        ("Choose what each paper shows, and see a sample PDF first", "Pilih apa yang dipaparkan pada setiap dokumen, dan lihat contoh PDF dahulu"),
+        ("A purchase order from another LARIS shop arrives as an order, ready for you to accept", "Pesanan belian daripada kedai LARIS lain tiba sebagai pesanan, sedia untuk anda terima"),
+    ]),
+    (("Money", "Wang"), &[
+        ("Record any payment by hand: bank transfer, e-wallet, cash or cheque", "Rekod sebarang bayaran sendiri: pindahan bank, e-dompet, tunai atau cek"),
+        ("When a customer says they paid, see their slip and record it in one press", "Apabila pelanggan berkata sudah membayar, lihat slip mereka dan rekodkan dengan satu tekan"),
+        ("Record money given back to a customer, with the credit note", "Rekod wang yang dipulangkan kepada pelanggan, bersama nota kredit"),
+        ("Bills to pay lists what you owe your suppliers, with due dates and payments", "Bil perlu dibayar menyenaraikan hutang anda kepada pembekal, dengan tarikh akhir dan bayaran"),
+        ("Take a photo of a slip or receipt and the form opens already filled, for you to check", "Ambil gambar slip atau resit dan borang dibuka siap diisi untuk anda semak"),
+        ("Bank statements and customer lists are checked first, then saved", "Penyata bank dan senarai pelanggan disemak dahulu, kemudian disimpan"),
+        ("Send invoices, payments and credit notes to your own Bukku account. This has not been tried with a real Bukku account yet", "Hantar invois, bayaran dan nota kredit ke akaun Bukku anda sendiri. Ini belum dicuba dengan akaun Bukku sebenar"),
+        ("SST filing dates and figures have their own screen", "Tarikh dan angka penyata SST mempunyai skrin sendiri"),
+        ("Margin counts only sales whose cost is known, and job profit counts supplier bills", "Margin hanya mengira jualan yang kosnya diketahui, dan untung kerja mengira bil pembekal"),
+    ]),
+    (("Make it yours", "Jadikan milik anda"), &[
+        ("Choose your own colours, corners, spacing and animations, or follow Windows", "Pilih warna, bucu, jarak dan animasi anda sendiri, atau ikut Windows"),
+        ("Arrange your own menu and your own Home", "Susun menu dan halaman Utama anda sendiri"),
+        ("Set your own keyboard shortcuts", "Tetapkan pintasan papan kekunci anda sendiri"),
+        ("Lists do more: right-click a row, choose the columns, move with J and K, edit with F2", "Senarai boleh buat lebih banyak: klik kanan pada baris, pilih lajur, bergerak dengan J dan K, sunting dengan F2"),
+        ("Switch off the parts of LARIS your shop does not use", "Matikan bahagian LARIS yang tidak digunakan oleh kedai anda"),
+        ("Write your own words for the emails LARIS sends", "Tulis kata-kata anda sendiri untuk e-mel yang dihantar oleh LARIS"),
+    ]),
+    (("Business and plan", "Perniagaan dan pelan"), &[
+        ("See how much storage you use, by kind, and your limit", "Lihat berapa banyak storan yang digunakan mengikut jenis, dan had anda"),
+        ("Plans, plan bills, sectors and daily exchange rates are in the app", "Pelan, bil pelan, sektor dan kadar pertukaran harian ada dalam aplikasi"),
+        ("A changed plan shows at once, without signing out. Badges can have two colours", "Pelan yang berubah dipaparkan serta-merta tanpa log keluar. Lencana boleh mempunyai dua warna"),
+        ("Browse your catalogue, compare supplier quotes, and check an invoice before e-invoicing", "Semak imbas katalog anda, bandingkan sebut harga pembekal, dan semak invois sebelum e-invois"),
+        ("Delete the business from the app. You have 7 days to stop it", "Padam perniagaan dari aplikasi. Anda ada 7 hari untuk menghentikannya"),
+    ]),
+    (("Words and names", "Perkataan dan nama"), &[
+        ("Error messages from the server come in Malay and Chinese too", "Mesej ralat daripada pelayan turut tersedia dalam bahasa Melayu dan Cina"),
+        ("Customer papers follow the language you choose, quotes included", "Dokumen pelanggan mengikut bahasa pilihan anda, termasuk sebut harga"),
+        ("The products are now called LARIS Cloud, LARIS Enterprise, LARIS Desktop and LARIS Mobile", "Produk kini dinamakan LARIS Cloud, LARIS Enterprise, LARIS Desktop dan LARIS Mobile"),
+    ]),
     (("Your account", "Akaun anda"), &[
         ("Your plan is shown beside your name, in its own colour", "Pelan anda ditunjukkan di sebelah nama anda, dengan warnanya sendiri"),
     ]),

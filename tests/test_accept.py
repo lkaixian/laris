@@ -62,7 +62,7 @@ def test_accept_creates_one_job_and_replay_is_idempotent(e):
     assert g.status_code == 200 and g.headers["cache-control"] == "no-store"
     j = g.json()
     assert j["simulated"] is True and j["can_accept"] is True and j["decided"] is None
-    assert set(j) >= {"simulated", "issuer", "quote", "can_accept", "decided"} and set(j["issuer"]) == {"name", "logo_url"}
+    assert set(j) >= {"simulated", "issuer", "quote", "can_accept", "decided"} and set(j["issuer"]) == {"name", "logo_url", "color", "email", "phone"}
     assert set(j["quote"]) == {"doc_no", "valid_until", "status", "currency", "total", "note", "lines"} and j["quote"]["currency"] == "RM"
     assert j["quote"]["status"] == "read" and status(e, d) == "read"  # opening it moved sent -> read
     assert set(j["quote"]["lines"][0]) == {"description", "qty", "uom", "unit_price", "line_total"}
@@ -135,7 +135,7 @@ def test_token_is_never_stored_or_logged(e, caplog):
     every = json.dumps(e.sql("select * from audit_log"), default=str) + json.dumps(e.sql("select body from messages"), default=str)
     assert tok not in every and tok not in caplog.text and NAME not in caplog.text
     mails = " ".join(m[3] for m in e.svc.outbox)
-    assert "https://shop.test/#/q/" in mails and "Review and accept" in mails and "not a certified digital signature" in mails
+    assert "https://shop.test/#/q/" in mails and "See it and accept" in mails and "not a certified digital signature" in mails
 
 
 def test_expired_by_valid_until_and_by_the_clock(e, monkeypatch):
@@ -171,7 +171,7 @@ def test_without_a_public_url_there_is_no_link_and_no_button(env, monkeypatch):
     e = env
     d = approved(e, email="cust@shop.test")
     assert e.c.post(f"/api/documents/{d}/accept-link", headers=e.O).json()["error"]["code"] == "public_url_missing"
-    assert send(e, d).status_code == 200 and "Review and accept" not in e.svc.outbox[-1][3]
+    assert send(e, d).status_code == 200 and "See it and accept" not in e.svc.outbox[-1][3]
     assert e.sql("select count(*) n from quote_accept_links")[0]["n"] == 0
 
 
@@ -180,7 +180,7 @@ def test_chat_send_adds_one_line_with_the_link_but_never_stores_it(e):
     assert send(e, d, "whatsapp").status_code == 200
     ch, to, fn, caption, data, pn = e.svc.docs[-1]
     tok = re.search(r"https://shop.test/#/q/([A-Za-z0-9_-]+)", caption).group(1)
-    assert "Review and accept:" in caption and get(e, tok).status_code == 200
+    assert "See it and accept:" in caption and get(e, tok).status_code == 200
     assert tok not in json.dumps(e.sql("select body from messages"), default=str)
 
 

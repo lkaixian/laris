@@ -68,7 +68,9 @@ def test_every_level_has_wording_in_every_language(lang):
 def test_wording_differs_by_language_and_falls_back_to_english():
     kw = dict(customer="Ali", invoice_no="INV-1", amount=10, due_on=None, days=3, business="B")
     assert rv.reminder_text(2, "ms", **kw) != rv.reminder_text(2, "en", **kw)
-    assert rv.reminder_text(2, "ta", **kw) == rv.reminder_text(2, "en", **kw)
+    assert rv.reminder_text(2, "xx", **kw) == rv.reminder_text(2, "en", **kw)
+    assert "இன்வாய்ஸ் INV-1" in rv.reminder_text(2, "ta", **kw)
+    assert "2026年6月1日" in rv.reminder_text(1, "zh", **{**kw, "due_on": date(2026, 6, 1)})  # the date too, not "01 Jun 2026"
     assert "lewat 3 hari" in rv.reminder_text(2, "ms", **kw)
 
 

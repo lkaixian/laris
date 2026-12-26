@@ -4,6 +4,7 @@ Stripe is paused by default (STRIPE_ENABLED); Billplz, which took its place, is 
 import hashlib
 import hmac
 import json
+import re
 import time
 from decimal import Decimal as D
 from types import SimpleNamespace
@@ -87,7 +88,7 @@ def test_the_proforma_goes_to_the_customer_on_telegram(env):
     j = order(e)
     d = pf(e, j)
     assert [(x[0], x[1], x[2]) for x in e.svc.docs] == [("telegram", "5551234", f"{d['doc_no']}.pdf")]
-    assert "Proforma invoice" in e.svc.docs[0][3] and e.svc.docs[0][4][:4] == b"%PDF"
+    assert "Proforma " in e.svc.docs[0][3] and e.svc.docs[0][4][:4] == b"%PDF"
     assert e.sql("select status from deal_doc_sends where deal_doc_id=%s", (d["id"],))[0]["status"] == "sent"
     ch = e.c.get(f"/api/jobs/{j}/chain", headers=e.O).json()
     assert ch["sent"][d["id"]]["status"] == "sent" and ch["online_pay"] is False and ch["deposit_link"] is None
@@ -244,3 +245,54 @@ def test_the_sign_link_goes_to_the_customer_on_telegram(env, monkeypatch):
     assert out.status_code == 200 and out.json()["sent"]["status"] == "sent"
     assert len(e.svc.sent) == n + 1 and out.json()["url"] in e.svc.sent[-1][2] and e.svc.sent[-1][1] == "5551234"
     assert "sent" not in e.c.post(f"/api/deal-docs/{did}/delivery-link", headers=e.O).json()                   # without ?send nothing is sent
+
+
+def test_a_paper_goes_by_email_in_the_shops_look_and_whatsapp_gets_a_ready_message(env, monkeypatch):
+    e = env
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    j = order(e)
+    e.sql("update parties set contact='012-345 6789', email='buyer@example.com' where id=(select d.party_id from documents d join jobs j on j.quote_id=d.id where j.id=%s)", (j,))
+    e.sql("update tenants set doc_language='ms'")
+    d, n = pf(e, j), len(e.svc.docs)  # issued: nobody on Telegram, so it goes by email by itself
+    to, subject, text, html, cat = e.svc.outbox[-1]
+    assert to == "buyer@example.com" and d["doc_no"] in subject and "daripada" in subject and "bayar deposit" in text and cat == "order" and len(e.svc.docs) == n
+    assert e.svc.attached[-1][0]["filename"].endswith(".pdf") and e.svc.attached[-1][0]["content"][:4] == b"%PDF" and e.svc.mailed[-1]["from_name"]
+    tok = re.search(r"https://shop\.test/#/o/([\w-]+)", text).group(1)
+    v = e.c.get(f"/api/public/order/{tok}").json()
+    assert v["pay"]["what"] == "deposit" and not any(x in text.lower() for x in ("cost", "margin")) and "cost" not in html.lower()
+    c = e.c.get(f"/api/jobs/{j}/chain", headers=e.O).json()
+    assert c["reach"] == {"email": True, "telegram": False, "phone": True} and c["sent"][d["id"]]["channel"] == "email" and "012-345" not in str(c)
+    # WhatsApp: the message and the number come back, to be sent from the shop's own phone; nothing is sent or marked as sent
+    k = len(e.svc.outbox) + len(e.svc.sent) + len(e.svc.docs)
+    r = e.c.post(f"/api/deal-docs/{d['id']}/send", headers=e.O, json={"channel": "whatsapp"}).json()
+    assert r["status"] == "open" and r["phone"] == "012-345 6789" and d["doc_no"] in r["text"] and "https://shop.test/#/o/" in r["text"]
+    assert len(e.svc.outbox) + len(e.svc.sent) + len(e.svc.docs) == k and e.c.get(f"/api/public/order/{r['text'].rsplit('/', 1)[1]}").status_code == 200
+    assert e.c.post(f"/api/deal-docs/{d['id']}/send", headers=e.O, json={"channel": "telegram"}).json()["status"] == "skipped"
+    # a refused email is said, written down, and leaves no address behind that nobody got
+    links = e.sql("select count(*) n from customer_links")[0]["n"]
+    good, e.svc.mail = e.svc.mail, lambda *a, **kw: False
+    r = e.c.post(f"/api/deal-docs/{d['id']}/send", headers=e.O, json={"channel": "email"}).json()
+    assert r["status"] == "failed" and "not accepted" in r["detail"] and e.sql("select count(*) n from customer_links")[0]["n"] == links
+    e.svc.mail = good
+    # the receipt, the delivery order and its confirm page
+    assert pay(e, j, d["extra"]["deposit_amount"]).status_code == 201 and "Terima kasih" in e.svc.outbox[-1][2]
+    did = e.c.post(f"/api/jobs/{j}/delivery-orders", json={}, headers=e.O).json()["id"]
+    assert "RM" not in e.svc.outbox[-1][2] and "MYR" not in e.svc.outbox[-1][3]
+    out = e.c.post(f"/api/deal-docs/{did}/delivery-link?send=1", headers=e.O).json()
+    assert out["sent"]["status"] == "sent" and out["url"] in e.svc.outbox[-1][2] and e.svc.attached[-1] == []
+    out = e.c.post(f"/api/deal-docs/{did}/delivery-link?send=1&channel=whatsapp", headers=e.O).json()
+    assert out["sent"]["text"].endswith(out["url"])
+
+
+def test_every_paper_has_its_words_in_four_languages():
+    from datetime import date
+    from src import doc_mail
+    m = {"doc_no": "X-1", "currency": "MYR", "total": D("100"), "balance_due": D("40"), "deposit": {"amount": D("50")}, "due_on": "2027-01-05", "customer": {"name": "Aminah", "attention": None},
+         "issuer": {"name": "Kedai <b>", "email": None, "phone": "03-1", "brand_color": None, "logo_url": None}}
+    assert len({frozenset(w) for w in doc_mail.W.values()}) == 1
+    for lang in doc_mail.W:
+        for kind in ("proforma", "invoice", "receipt", "delivery_order"):
+            for sign in (False, True):
+                s, t, h = doc_mail.mail(kind, m, lang, "https://x.test/#/o/1", sign)
+                assert "X-1" in s and "https://x.test/#/o/1" in t and "<b>" not in h and "{" not in s + t and "\u2014" not in t
+        assert "0" not in doc_mail.line("invoice", {**m, "balance_due": D(0)}, lang).split("X-1")[1]

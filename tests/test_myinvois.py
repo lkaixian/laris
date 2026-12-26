@@ -210,3 +210,31 @@ def test_a_network_failure_is_a_clean_error():
     with pytest.raises(mi.EInvoiceError) as e:
         mi.Client("a", "b", http=httpx.Client(transport=httpx.MockTransport(boom))).token("C1")
     assert e.value.code == "unreachable" and "down" not in str(e.value)
+
+
+def test_tax_numbers_are_written_the_way_lhdn_wants():
+    assert [mi.clean_tin(x) for x in ("og 1234567080", "SG99999999000", "C00123450", "cs00100", "IG00123", " ei00000000010", None)] == \
+        ["IG1234567080", "IG99999999000", "C123450", "CS100", "IG00123", "EI00000000010", ""]
+
+
+def test_2026_rules_for_the_state_and_the_company_number():
+    ok = {"name": "Kedai", "tin": "C1234567890", "brn": "202001000001", "msic": "47911", "address": "1 Jalan A", "postcode": "86400", "city": "Batu Pahat", "phone": "0123456789", "state": "01"}
+    assert mi.problems(ok, ok) == []
+    assert "Not Applicable" in mi.problems({**ok, "state": "17"}, ok)[0] and "Not Applicable" in mi.problems(ok, {**ok, "state": "17"})[0]
+    assert mi.problems(ok, {**ok, "state": "17", "country3": "SGP"}) == [] and mi.problems({**ok, "state": "17"}, {}, consolidated=True) == []
+    assert "ends with 0" in mi.problems(ok, {**ok, "tin": "C1234567891"})[0] and mi.problems(ok, {**ok, "tin": "IG12345678901"}) == []
+
+
+def test_lhdns_own_error_names_become_plain_words():
+    f = Fake()
+    c = client(f)
+    for code, words in (("OperationPeriodOver", "72 hours"), ("ActiveReferencingDocuments", "refers to this one")):
+        f.status_resp = httpx.Response(400, json={"error": {"code": "BadRequest", "message": "x", "details": [{"code": code}]}})
+        with pytest.raises(mi.EInvoiceError, match=words):
+            c.cancel("C1", "U1", "late")
+    f.submit_resp = httpx.Response(422, json={"error": {"code": "DuplicateSubmission"}})
+    with pytest.raises(mi.EInvoiceError, match="last 10 minutes"):
+        c.submit("C1", [])
+    f.submit_resp = httpx.Response(403, json={"error": {"code": "IncorrectSubmitter"}})
+    with pytest.raises(mi.EInvoiceError, match="add LARIS as an intermediary"):
+        c.submit("C1", [])

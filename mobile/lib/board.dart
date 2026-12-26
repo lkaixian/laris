@@ -106,6 +106,7 @@ List<({int n, String text, String page})> needsYou(Map<String, dynamic> d) {
   return [
     (n: n('needs_review'), text: tr(n('needs_review') == 1 ? 'quote to review' : 'quotes to review', 'sebut harga untuk disemak'), page: 'tracker/review'),
     (n: n('customer_replies'), text: tr(n('customer_replies') == 1 ? 'customer reply to record' : 'customer replies to record', 'balasan pelanggan untuk direkod'), page: 'tracker'),
+    (n: n('payments_to_check'), text: tr(n('payments_to_check') == 1 ? 'customer says they paid' : 'customers say they paid', 'pelanggan berkata sudah bayar'), page: 'receivables'),
     (n: n('followups_pending'), text: tr(n('followups_pending') == 1 ? 'quote waiting for a reply' : 'quotes waiting for a reply', 'sebut harga menunggu balasan'), page: 'followups'),
     (n: n('jobs_overdue'), text: tr(n('jobs_overdue') == 1 ? 'job is overdue' : 'jobs are overdue', 'kerja lewat tempoh'), page: 'jobs?overdue'),
     (n: n('readiness_open'), text: tr(n('readiness_open') == 1 ? 'JS-SEZ readiness check still open' : 'JS-SEZ readiness checks still open', 'semakan kesediaan JS-SEZ belum selesai'), page: 'readiness'),

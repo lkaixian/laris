@@ -98,3 +98,12 @@ def test_it_needs_a_verified_email_and_does_not_mix_with_the_app(env):
     H = _sign_in(e)
     assert e.c.post("/api/me/2fa/setup", json={"password": PW}, headers=H).json()["error"]["code"] == "already_on"
     assert e.c.get("/api/me/2fa", headers=H).json()["email_enabled"] is True
+
+
+def test_a_reset_code_speaks_the_language_of_the_page(env):
+    e = env
+    _setup(e)
+    ask = lambda head: (e.c.post("/api/password/forgot", json={"email": "o@example.test"}, headers=head), e.svc.outbox[-1][1])[1]  # noqa: E731
+    assert ask({"Accept-Language": "zh"}) == "您的 LARIS 密码重置验证码" and ask({}) == "Your LARIS password reset code"
+    e.sql("update users set language='ms' where id=%s", (e.owner,))
+    assert "Kod tetapan" in ask({"Accept-Language": "zh"})  # the person's own choice comes first

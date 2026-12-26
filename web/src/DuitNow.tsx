@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
+import { savePng, svgSrc } from './payPng'
 import type { FormEvent } from 'react'
 import { api } from './api'
 import { ActionError, rm, useAction, useFetch, PageSetup } from './ui'
 import { useToast } from './Toast'
 import { BankFields } from './AddressBank'
+import { BillplzCard } from './BillplzCard'
+import { StripeCard } from './StripeCard'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
-// Payment QRs (src/api/payment_qr.py): up to 5 of the business's own (Settings > Channels), one of them shown with the amount on an order, and up to 5 with the bank
+// Payment QRs (src/api/payment_qr.py): up to 5 of the business's own (Settings > Getting paid), one of them shown with the amount on an order, and up to 5 with the bank
 // details for each supplier (the supplier's page). LARIS never receives or sends the money.
 interface Code { id: string; label: string; merchant: string; bank: string; duitnow: boolean; fixed: boolean; as_is: boolean; text: string | null; svg: string }
 interface Conf { configured: boolean; max: number; codes: Code[] }
@@ -21,6 +24,7 @@ const S = {
   file: { en: 'Picture of the QR (JPEG, PNG or WebP)', ms: 'Gambar QR (JPEG, PNG atau WebP)', zh: '二维码图片（JPEG、PNG 或 WebP）', ta: 'QR படம் (JPEG, PNG அல்லது WebP)' },
   label: { en: 'Name for this QR (optional)', ms: 'Nama untuk QR ini (pilihan)', zh: '此二维码的名称（可选）', ta: 'இந்த QR இன் பெயர் (விருப்பம்)' },
   labelHint: { en: 'For example: Shop counter, TNG wallet', ms: 'Contoh: Kaunter kedai, dompet TNG', zh: '例如：店面柜台、TNG 钱包', ta: 'எ.கா: கடை கவுண்டர், TNG பணப்பை' },
+  addOther: { en: 'Add another QR', ms: 'Tambah QR lain', zh: '再添加一个二维码', ta: 'மற்றொரு QR சேர்' },
   saveQr: { en: 'Save QR', ms: 'Simpan QR', zh: '保存二维码', ta: 'QR ஐச் சேமி' },
   count: { en: '{0} of {1} saved', ms: '{0} daripada {1} disimpan', zh: '已保存 {0}/{1}', ta: '{1} இல் {0} சேமிக்கப்பட்டது' },
   full: { en: 'You have saved the most allowed. Remove one to add another.', ms: 'Had simpanan telah dicapai. Buang satu untuk menambah yang lain.', zh: '已达上限。请先移除一个再添加。', ta: 'அதிகபட்சம் சேமிக்கப்பட்டது. புதியதைச் சேர்க்க ஒன்றை நீக்குங்கள்.' },
@@ -49,7 +53,6 @@ const S = {
   again: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' },
 } satisfies Record<string, Text>
 const YUAN = /Alipay|WeChat/
-const src = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
 // The saved QRs at `path`, and for the owner the form that adds one. `own`: the business's own, which an order can show with the amount in it.
 function Codes({ path, codes, max, owner, own, reload }: { path: string; codes: Code[]; max: number; owner: boolean; own?: boolean; reload: () => void }) {
@@ -61,10 +64,16 @@ function Codes({ path, codes, max, owner, own, reload }: { path: string; codes: 
     const f = e.currentTarget
     void act(async () => { await api('POST', path, new FormData(f)); f.reset() }, S.saved)
   }
+  const form = (
+      <form className="grid gap-3" onSubmit={add}>
+        <label className="grid gap-1 text-sm font-semibold">{t(S.file)}<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp" className="input py-2 font-normal" /></label>
+        <label className="grid gap-1 text-sm font-semibold">{t(S.label)}<input name="label" maxLength={40} className="input font-normal" placeholder={t(S.labelHint)} /></label>
+        <div><button type="submit" className="btn btn-primary" disabled={a.busy}>{t(S.saveQr)}</button></div>
+      </form>)
   return <>
     {codes.length > 0 && <ul className="grid gap-3">{codes.map(c => (
       <li key={c.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-ui border border-soft p-3">
-        <img className={`${own ? 'size-24' : 'size-40'} bg-white p-1`} alt={`${t(S.alt)}: ${c.label}`} src={src(c.svg)} />
+        <img className={`${own ? 'size-24' : 'size-40'} bg-white p-1`} alt={`${t(S.alt)}: ${c.label}`} src={svgSrc(c.svg)} />
         <div className="grid content-start gap-1 text-sm">
           <h3 className="font-semibold">{c.label}</h3>
           {(c.merchant || (c.bank && c.bank !== c.label)) && <p>{[c.merchant, c.bank].filter(Boolean).join(' · ')}</p>}
@@ -76,12 +85,7 @@ function Codes({ path, codes, max, owner, own, reload }: { path: string; codes: 
         </div>
       </li>))}</ul>}
     {codes.length > 0 && <p className="text-sm text-muted">{t(S.count).replace('{0}', String(codes.length)).replace('{1}', String(max))}</p>}
-    {owner && (codes.length >= max ? <p className="text-sm">{t(S.full)}</p> : (
-      <form className="grid gap-3" onSubmit={add}>
-        <label className="grid gap-1 text-sm font-semibold">{t(S.file)}<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp" className="input py-2 font-normal" /></label>
-        <label className="grid gap-1 text-sm font-semibold">{t(S.label)}<input name="label" maxLength={40} className="input font-normal" placeholder={t(S.labelHint)} /></label>
-        <div><button type="submit" className="btn btn-primary" disabled={a.busy}>{t(S.saveQr)}</button></div>
-      </form>))}
+    {owner && (codes.length >= max ? <p className="text-sm">{t(S.full)}</p> : codes.length ? <details><summary className="btn w-fit list-none">{t(S.addOther)}</summary><div className="mt-3">{form}</div></details> : form)}
     {a.busy && <p role="status" className="text-sm text-muted">{t(S.reading)}</p>}
     {a.err && <p role="alert" className="text-sm text-warn">{a.err.text}</p>}
   </>
@@ -92,7 +96,7 @@ export function DuitNowCard() {
   const s = useFetch<Conf>('/settings/duitnow')
   const d = s.data
   return (
-    <section className="card mt-8 grid max-w-xl gap-3" aria-labelledby="duitnow-h">
+    <section className="card grid content-start gap-3" aria-labelledby="duitnow-h">
       <h2 id="duitnow-h" className="text-md font-semibold">{t(S.h)}</h2>
       <p className="text-sm text-muted">{t(S.lead).replace('{0}', String(d?.max ?? 5))}</p>
       {s.error ? <p role="alert" className="text-sm text-warn">{s.error}</p> : d && <>
@@ -101,6 +105,12 @@ export function DuitNowCard() {
       </>}
     </section>
   )
+}
+
+// Settings > Getting paid: the QR codes most shops use, then online payment for the ones that want it.
+export function GettingPaid() {
+  useLang()
+  return <div className="mt-4 grid items-start gap-6 lg:grid-cols-2 [&>.card]:mt-0 [&>.card]:max-w-none"><DuitNowCard /><BillplzCard /><StripeCard /></div>
 }
 
 // On a supplier's page, for people who may record payments. Only the owner changes it: a swapped bank account is how invoice fraud works.
@@ -129,18 +139,6 @@ export function SupplierPayCard({ id, owner }: { id: string; owner: boolean }) {
   )
 }
 
-// WhatsApp and Telegram do not take an SVG: draw it as a PNG with the amount and reference under it, ready to send to the customer.
-async function savePng(q: Qr) {
-  const im = new Image(); im.src = src(q.svg); await im.decode()
-  const c = Object.assign(document.createElement('canvas'), { width: 720, height: 860 }), g = c.getContext('2d')!
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 720, 860); g.drawImage(im, 40, 20, 640, 640)
-  g.fillStyle = '#000'; g.textAlign = 'center'
-  g.font = 'bold 44px sans-serif'; g.fillText(rm(q.amount), 360, 720)
-  g.font = '28px sans-serif'; g.fillText(q.merchant || q.bank, 360, 770); g.fillText(q.reference, 360, 815)
-  const url = c.toDataURL('image/png')
-  Object.assign(document.createElement('a'), { href: url, download: `payment-qr-${q.reference}.png` }).click()
-}
-
 export function PayQrCard({ jobId, balance, owner }: { jobId: string; balance: string; owner: boolean }) {
   useLang()
   const s = useFetch<Conf>('/settings/duitnow')
@@ -153,14 +151,14 @@ export function PayQrCard({ jobId, balance, owner }: { jobId: string; balance: s
   if (!s.data) return null
   return (
     <PageSetup title={t(S.h)} icon="camera">
-      {!s.data.configured ? <p className="flex flex-wrap items-center gap-3 text-sm text-muted">{t(S.off)}{owner && <a className="btn" href="#/settings/channels">{t(S.setup)}</a>}</p> : <>
+      {!s.data.configured ? <p className="flex flex-wrap items-center gap-3 text-sm text-muted">{t(S.off)}{owner && <a className="btn" href="#/settings/payments">{t(S.setup)}</a>}</p> : <>
         <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void show() }}>
           <label className="grid gap-1 text-sm"><span>{t(S.amount)}</span><input className="input w-40" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setQr(undefined) }} /></label>
           {s.data.codes.length > 1 && <label className="grid gap-1 text-sm"><span>{t(S.which)}</span><select className="input" value={code} onChange={e => { setCode(e.target.value); setQr(undefined) }}>{s.data.codes.map((c, i) => <option key={c.id} value={i ? c.id : ''}>{c.label}</option>)}</select></label>}
           <button type="submit" className="btn" disabled={a.busy}>{t(S.show)}</button>
         </form>
         {qr && <figure className="grid justify-items-start gap-1">
-          <img className="size-60 bg-white p-2" alt={t(S.alt)} src={src(qr.svg)} />
+          <img className="size-60 bg-white p-2" alt={t(S.alt)} src={svgSrc(qr.svg)} />
           <figcaption className="text-sm"><b>{rm(qr.amount)}</b> · {[qr.merchant, qr.bank].filter(Boolean).join(' · ')} · {t(S.ref)} {qr.reference}</figcaption>
           {!qr.amount_in_qr && <p className="text-sm font-semibold">{t(S.typeIt).replace('{0}', rm(qr.amount))}</p>}
           {YUAN.test(qr.bank) && <p className="max-w-prose text-sm">{t(S.yuan)}</p>}

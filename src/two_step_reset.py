@@ -17,9 +17,9 @@ def _audit(c, x, event):
     c.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'laris:team','users',%s,%s)", (x["tenant_id"], x["user_id"], event))
 
 
-def start(c, email: str) -> tuple[str, object] | None:
-    """(token for the stop link, when it is ready) for the owner accounts of this proven address that have two-step on; None when there are none."""
-    us = c.execute("""select id as user_id, tenant_id from users where lower(email)=%s and active and email_verified_at is not null and role='owner'
+def start(c, email: str) -> tuple[str, object, str | None] | None:
+    """(token for the stop link, when it is ready, the owner's language) for the owner accounts of this proven address that have two-step on; None when there are none."""
+    us = c.execute("""select id as user_id, tenant_id, language from users where lower(email)=%s and active and email_verified_at is not null and role='owner'
                       and (app_2fa or email_2fa or totp_secret_enc is not null) order by id for update""", (email,)).fetchall()
     if not us:
         return None
@@ -33,7 +33,7 @@ def start(c, email: str) -> tuple[str, object] | None:
                              values (%s, %s, %s, now() + %s * interval '1 hour', now() + %s * interval '1 hour') returning ready_at""",
                           (u["tenant_id"], u["user_id"], auth.token_hash(tok), WAIT_HOURS, WAIT_HOURS + VALID_DAYS * 24)).fetchone()["ready_at"]
         _audit(c, u, "the LARIS team started a two-step reset")
-    return tok, ready
+    return tok, ready, us[0]["language"]
 
 
 def stop(c, where: str, value, why: str) -> int:

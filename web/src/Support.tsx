@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
+import type { ReactNode } from 'react'
 import { ArticleBody } from './Help'
 import { ContactUs } from './ContactUs'
 import { Icon } from './icons'
-import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
+import { SiteFooter, SiteHeader, SITE_NAV, kept } from './SiteChrome'
 import { EVERY, TOPICS, findAny, topicOf } from './help/support'
 import type { Topic } from './help/support'
 import type { Article } from './help/articles'
@@ -16,9 +17,12 @@ import { cover } from './help/Figures'
 // Reading this as: a reference page for a busy shop owner with a problem, in the LARIS ocean and white glass look, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
 // Search is the focal point, so it alone sits in the dark band; then the problems, then an index by topic. The index stays an index: no cards.
 const S = {
-  dev: { en: 'Connecting your own program or an AI tool?', ms: 'Menyambung program anda sendiri atau alat AI?', zh: '要连接您自己的程序或 AI 工具？', ta: 'உங்கள் நிரலை அல்லது AI கருவியை இணைக்கிறீர்களா?' },
+  onPage: { en: 'On this page', ms: 'Di halaman ini', zh: '本页内容', ta: 'இந்தப் பக்கத்தில்' },
+  dev: { en: 'For developers', ms: 'Untuk pembangun', zh: '开发者', ta: 'உருவாக்குநர்களுக்கு' },
+  legal: { en: 'Privacy and terms', ms: 'Privasi dan terma', zh: '隐私与条款', ta: 'தனியுரிமையும் விதிமுறைகளும்' },
+  legalP: { en: 'What we keep, what you agree to, and how to have your data deleted.', ms: 'Apa yang kami simpan, apa yang anda persetujui, dan cara meminta data anda dipadam.', zh: '我们保存什么、您同意什么，以及如何删除您的数据。', ta: 'நாங்கள் எதை வைத்திருக்கிறோம், நீங்கள் எதை ஏற்கிறீர்கள், உங்கள் தரவை நீக்கக் கேட்பது எப்படி.' },
   devGo: { en: 'See the developer page', ms: 'Lihat halaman pembangun', zh: '查看开发者页面', ta: 'உருவாக்குநர் பக்கத்தைப் பார்க்கவும்' },
-  devP: { en: 'Prices, events and AI tools, with code to copy.', ms: 'Harga, peristiwa dan alat AI, dengan kod untuk disalin.', zh: '价格、事件和 AI 工具，附可复制的代码。', ta: 'விலை, நிகழ்வுகள், AI கருவிகள்; நகலெடுக்கக் குறியீட்டுடன்.' },
+  devP: { en: 'Connect your own program or an AI tool, with code to copy.', ms: 'Sambungkan program anda sendiri atau alat AI, dengan kod untuk disalin.', zh: '连接您自己的程序或 AI 工具，附可复制的代码。', ta: 'உங்கள் நிரலை அல்லது AI கருவியை இணைக்கவும்; நகலெடுக்கக் குறியீட்டுடன்.' },
   title: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' },
   h1: { en: 'What do you need help with?', ms: 'Apa yang anda perlukan bantuan?', zh: '您需要什么帮助？', ta: 'உங்களுக்கு என்ன உதவி தேவை?' },
   search: { en: 'Search all guides', ms: 'Cari semua panduan', zh: '搜索所有指南', ta: 'அனைத்து வழிகாட்டிகளையும் தேடு' },
@@ -45,21 +49,31 @@ const S = {
   next: { en: 'Next guide', ms: 'Panduan seterusnya', zh: '下一篇指南', ta: 'அடுத்த வழிகாட்டி' },
   up: { en: 'LARIS is running', ms: 'LARIS sedang berjalan', zh: 'LARIS 正在运行', ta: 'LARIS இயங்குகிறது' },
   down: { en: 'LARIS is not answering properly now', ms: 'LARIS tidak menjawab dengan betul sekarang', zh: 'LARIS 目前无法正常响应', ta: 'LARIS இப்போது சரியாகப் பதிலளிக்கவில்லை' },
-  wait: { en: 'Checking whether LARIS is running', ms: 'Menyemak sama ada LARIS berjalan', zh: '正在检查 LARIS 是否运行', ta: 'LARIS இயங்குகிறதா என்று பார்க்கிறது' },
+  wait: { en: 'Checking LARIS', ms: 'Menyemak LARIS', zh: '正在检查 LARIS', ta: 'சரிபார்க்கிறது' },  // no longer than `up`: a line that shrinks moves the page
   see: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
   ent: { en: 'What LARIS Enterprise is and how to ask for it', ms: 'Apa itu LARIS Enterprise dan cara memintanya', zh: '了解并申请 LARIS Enterprise', ta: 'LARIS Enterprise என்றால் என்ன, எப்படிக் கேட்பது' },
 } satisfies Record<string, Text>
 const PROBLEMS = ['cannot-reach-laris', 'sign-in-problems', 'lost-phone', 'email-code-missing', 'changes-not-saved', 'windows-warning']
-const DEV: [string, Text][] = [
-  ['/prices', { en: 'Ask for prices', ms: 'Bertanya harga', zh: '查询价格', ta: 'விலை கேட்க' }],
-  ['/events', { en: 'Hear about events', ms: 'Terima makluman peristiwa', zh: '接收事件通知', ta: 'நிகழ்வுகளை அறிய' }],
-  ['/ai', { en: 'Connect an AI tool', ms: 'Sambung alat AI', zh: '连接 AI 工具', ta: 'AI கருவியை இணைக்க' }],
-  ['', S.devGo]]
+type Go = [href: string, name: Text, what: Text]
+const DEV: Go[] = [  // the same words as developers/text.ts, which is too big to load here
+  ['#/developers/start', { en: 'Get started', ms: 'Mulakan', zh: '开始使用', ta: 'தொடங்குங்கள்' }, { en: 'Get a key, make the first call, and keep the key safe.', ms: 'Dapatkan kunci, buat panggilan pertama dan simpan kunci dengan selamat.', zh: '获取密钥、完成第一次调用，并妥善保管密钥。', ta: 'விசையைப் பெற்று, முதல் அழைப்பைச் செய்து, விசையைப் பாதுகாக்கவும்.' }],
+  ['#/developers/prices', { en: 'Ask for prices', ms: 'Bertanya harga', zh: '查询价格', ta: 'விலை கேட்க' }, { en: 'From your website or order form.', ms: 'Dari laman web atau borang pesanan anda.', zh: '从您的网站或订单表单查询。', ta: 'உங்கள் இணையதளம் அல்லது ஆர்டர் படிவத்திலிருந்து.' }],
+  ['#/developers/events', { en: 'Hear about events', ms: 'Terima makluman peristiwa', zh: '接收事件通知', ta: 'நிகழ்வுகளை அறிய' }, { en: 'Be told when an order, invoice or payment happens.', ms: 'Dimaklumkan apabila ada pesanan, invois atau bayaran.', zh: '有订单、发票或付款时收到通知。', ta: 'ஆர்டர், இன்வாய்ஸ் அல்லது கட்டணம் நடக்கும்போது அறிய.' }],
+  ['#/developers/ai', { en: 'Connect an AI tool', ms: 'Sambung alat AI', zh: '连接 AI 工具', ta: 'AI கருவியை இணைக்க' }, { en: 'Let Claude or another AI tool look things up.', ms: 'Benarkan Claude atau alat AI lain mencari maklumat.', zh: '让 Claude 或其他 AI 工具查询信息。', ta: 'Claude அல்லது வேறு AI கருவி தகவல் தேட அனுமதிக்க.' }]]
+const LEGAL: Go[] = ([
+  ['/privacy', { en: 'Privacy policy', ms: 'Dasar privasi', zh: '隐私政策', ta: 'தனியுரிமைக் கொள்கை' }, { en: 'What personal data is kept, why, and your rights.', ms: 'Data peribadi yang disimpan, sebabnya, dan hak anda.', zh: '保存哪些个人数据、原因以及您的权利。', ta: 'எந்தத் தனிப்பட்ட தரவு வைக்கப்படுகிறது, ஏன், உங்கள் உரிமைகள்.' }],
+  ['/terms', { en: 'Terms of service', ms: 'Terma perkhidmatan', zh: '服务条款', ta: 'சேவை விதிமுறைகள்' }, { en: 'What you agree to when you use LARIS.', ms: 'Apa yang anda persetujui apabila menggunakan LARIS.', zh: '使用 LARIS 时您同意的内容。', ta: 'LARIS ஐப் பயன்படுத்தும்போது நீங்கள் ஏற்பவை.' }],
+  ['/data-deletion', { en: 'Delete my data', ms: 'Padam data saya', zh: '删除我的数据', ta: 'என் தரவை நீக்கு' }, { en: 'How to ask, and what happens after.', ms: 'Cara memintanya, dan apa yang berlaku selepas itu.', zh: '如何提出请求，以及之后会怎样。', ta: 'எப்படிக் கேட்பது, அதன் பிறகு என்ன நடக்கும்.' }],
+] as Go[]).filter(([h]) => kept(h))
 const DEV_WORDS = /\b(api|webhook|mcp|developer|plugin|integrat|oauth|token|claude|antigravity|pembangun)|开发|接口|集成|插件|உருவாக்கு/i
+const LEGAL_WORDS = /privacy|pdpa|terms|personal data|delet|erase|privasi|terma|padam|隐私|条款|删除|个人数据|தனியுரிமை|விதிமுறை|நீக்கு/i
 const FIRST = ['create-an-account', 'first-things-to-set-up', 'approve-send-export-quote', 'get-paid-by-qr']  // the order a new shop does them in
 const APPS = ['desktop', 'android', 'enterprise']
 const guides = (ids: string[]) => ids.map(findAny).filter((a): a is Article => !!a)
-const asked = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('q') ?? ''
+const param = (k: string) => new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''
+const asked = () => param('q')
+// #/support?at=developers opens the page at that part. Moving the focus too: the next Tab is then inside it.
+const jump = (id = param('at')) => { const h = id && document.getElementById(id); if (h) { h.scrollIntoView({ block: 'start' }); h.focus({ preventScroll: true }) } }
 
 // The guide's first picture. Empty alt: the title beside it already names the guide.
 const Cover = ({ id }: { id: string }) => { const c = cover(id); return c ? <img className="sup-cover" src={c.src} width={c.w} height={c.h} loading="lazy" decoding="async" alt="" /> : null }
@@ -77,6 +91,29 @@ const Rows = ({ list, lang, level: H = 'h3', topic, pics }: { list: Article[]; l
       </li>
     ))}
   </ul>
+)
+
+// Links to pages outside the guides. The papers on our server are in English and Malay.
+const Links = ({ list, lang }: { list: Go[]; lang: Lang }) => (
+  <ul className="grid content-start gap-x-8 sm:grid-cols-2">
+    {list.map(([href, name, what]) => (
+      <li key={href} className="border-t border-hairline">
+        <a className="sup-row" href={href[0] === '/' && lang === 'ms' ? href + '?lang=ms' : href}><h3 className="text-md font-semibold">{t(name, lang)}</h3><span className="mt-0.5 block text-base text-muted">{t(what, lang)}</span></a>
+      </li>
+    ))}
+  </ul>
+)
+
+// One part of the first page: what it is on the left, where it leads on the right.
+const Part = ({ id, h, p, more, lang, children }: { id: string; h: Text; p: Text; more?: ReactNode; lang: Lang; children: ReactNode }) => (
+  <section aria-labelledby={id} className="mt-14 grid gap-x-10 gap-y-3 md:mt-16 lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div>
+      <h2 id={id} tabIndex={-1} className="sup-h text-balance text-2xl font-bold">{t(h, lang)}</h2>
+      <p className="mt-2 max-w-md text-base text-muted">{t(p, lang)}</p>
+      {more}
+    </div>
+    {children}
+  </section>
 )
 
 // Asks the server itself, so a person can tell at once whether the problem is LARIS or their own connection.
@@ -116,10 +153,10 @@ function Stuck({ subject, lang }: { subject: string; lang: Lang }) {
   )
 }
 
-function TopicIndex({ title, topics, lang }: { title: Text; topics: Topic[]; lang: Lang }) {
+function TopicIndex({ id, title, topics, lang }: { id: string; title: Text; topics: Topic[]; lang: Lang }) {
   return (
     <section className="mt-14 md:mt-16">
-      <h2 className="mb-4 text-2xl font-bold">{t(title, lang)}</h2>
+      <h2 id={id} tabIndex={-1} className="sup-h mb-4 text-2xl font-bold">{t(title, lang)}</h2>
       {topics.map(x => (
         <section key={x.id} aria-labelledby={`t-${x.id}`} className="grid gap-x-10 border-t border-hairline py-2 sm:py-6 md:grid-cols-[15rem_minmax(0,1fr)]">
           <a href={`#/support/${x.id}`} className="sup-row flex items-start gap-3 self-start sm:!py-1">
@@ -137,11 +174,13 @@ function TopicIndex({ title, topics, lang }: { title: Text; topics: Topic[]; lan
   )
 }
 
+const PARTS: [string, Text][] = [['now', S.now], ['first', S.first], ['using', S.using], ['apps', S.apps], ['developers', S.dev], ['legal', S.legal]]
 function Index({ lang }: { lang: Lang }) {
   const [q, setQ] = useState(asked)
-  useEffect(() => { const h = () => setQ(asked()); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [])
+  useEffect(() => { const h = () => { setQ(asked()); jump() }; addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, [])
   const type = (v: string) => { setQ(v); history.replaceState(history.state, '', v.trim() ? `#/support?q=${encodeURIComponent(v)}` : '#/support') }  // Back from a guide returns to these results
   const hits = q.trim() ? searchGuides(EVERY, q).slice(0, 12) : null
+  useEffect(() => { const id = setTimeout(jump); return () => clearTimeout(id) }, [!hits])  // on arrival, and when the results give way to the page again
   const problems = guides(PROBLEMS)
   return (
     <>
@@ -155,35 +194,34 @@ function Index({ lang }: { lang: Lang }) {
         </form>
         <div className="mt-4"><Running lang={lang} /></div>
         </div>
-        <section aria-labelledby="dev" className="sup-dev mt-8 lg:mt-0 lg:self-center">
-          <h2 id="dev" className="text-md font-semibold">{t(S.dev, lang)}</h2>
-          <ul className="mt-3">{DEV.map(([id, l]) => <li key={id}><a href={`#/developers${id}`}>{t(l, lang)}<Icon name="right" className="size-5 shrink-0" /></a></li>)}</ul>
-        </section>
+        {!hits && <nav aria-labelledby="parts" className="sup-dev mt-8 lg:mt-0 lg:self-center">
+          <h2 id="parts" className="text-md font-semibold">{t(S.onPage, lang)}</h2>
+          <ul className="mt-2">{PARTS.map(([id, l]) => <li key={id}><a href={`#/support?at=${id}`} onClick={() => jump(id)}>{t(l, lang)}<Icon name="down" className="size-5 shrink-0" /></a></li>)}</ul>
+        </nav>}
       </div>
       <p role="status" className={hits ? 'mt-8 text-md font-semibold' : 'sr-only'}>{hits && (hits.length ? t(S.found, lang).replace('{0}', String(hits.length)) : t(S.none, lang))}</p>
       {hits ? (
         <div id="hits" className="mt-2 max-w-3xl">
           {DEV_WORDS.test(q) && <a className="sup-row border-b border-hairline" href="#/developers"><span className="text-md font-semibold">{t(S.devGo, lang)}</span><span className="mt-0.5 block text-base text-muted">{t(S.devP, lang)}</span></a>}
+          {LEGAL_WORDS.test(q) && <a className="sup-row border-b border-hairline" href="#/support?at=legal"><span className="text-md font-semibold">{t(S.legal, lang)}</span><span className="mt-0.5 block text-base text-muted">{t(S.legalP, lang)}</span></a>}
           <Rows list={hits} lang={lang} level="h2" topic />
           <button type="button" className="btn mt-5 min-h-11" onClick={() => { type(''); document.getElementById('sup-q')?.focus() }}>{t(S.clear, lang)}</button>
         </div>
       ) : (
         <>
-          <section aria-labelledby="now" className="mt-12 grid gap-x-10 gap-y-3 md:mt-16 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <div>
-              <h2 id="now" className="text-balance text-2xl font-bold">{t(S.now, lang)}</h2>
-              <p className="mt-2 max-w-md text-base text-muted">{t(S.nowP, lang)}</p>
-            </div>
+          <Part id="now" h={S.now} p={S.nowP} lang={lang}>
             <div className="grid content-start gap-x-8 sm:grid-cols-2"><Rows list={problems.slice(0, 3)} lang={lang} /><div className="border-t border-hairline sm:border-0"><Rows list={problems.slice(3)} lang={lang} /></div></div>
-          </section>
+          </Part>
           <section aria-labelledby="first" className="mt-14 md:mt-16">
-            <h2 id="first" className="mb-5 text-balance text-2xl font-bold">{t(S.first, lang)}</h2>
+            <h2 id="first" tabIndex={-1} className="sup-h mb-5 text-balance text-2xl font-bold">{t(S.first, lang)}</h2>
             <ol className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
               {guides(FIRST).map((a, i) => <li key={a.id}><a className="sup-first" href={`#/support/${a.id}`}><Cover id={a.id} /><h3 className="mt-3 text-md font-semibold">{i + 1}. {t(a.title, lang)}</h3><span className="mt-1 block text-base text-muted">{t(a.summary, lang)}</span></a></li>)}
             </ol>
           </section>
-          <TopicIndex title={S.using} topics={TOPICS.filter(x => x.id !== 'fix' && !APPS.includes(x.id))} lang={lang} />
-          <TopicIndex title={S.apps} topics={TOPICS.filter(x => APPS.includes(x.id))} lang={lang} />
+          <TopicIndex id="using" title={S.using} topics={TOPICS.filter(x => x.id !== 'fix' && !APPS.includes(x.id))} lang={lang} />
+          <TopicIndex id="apps" title={S.apps} topics={TOPICS.filter(x => APPS.includes(x.id))} lang={lang} />
+          <Part id="developers" h={S.dev} p={S.devP} lang={lang} more={<p className="mt-4"><a className="btn min-h-11" href="#/developers">{t(S.devGo, lang)}</a></p>}><Links list={DEV} lang={lang} /></Part>
+          <Part id="legal" h={S.legal} p={S.legalP} lang={lang}><Links list={[...LEGAL, ...guides(['privacy-basics']).map((a): Go => [`#/support/${a.id}`, a.title, a.summary])]} lang={lang} /></Part>
         </>
       )}
       <Stuck subject="LARIS support" lang={lang} />

@@ -55,7 +55,7 @@ fn request(a: &Value) -> Option<(String, Value)> {
 /// The assistant's side: on the left, up to three quarters of the width.
 fn bubble(ui: &mut egui::Ui, fill: Color32, add: impl FnOnce(&mut egui::Ui)) {
     let width = (ui.available_width() * 0.75).min(620.0);
-    egui::Frame::new().fill(fill).corner_radius(16).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+    egui::Frame::new().fill(fill).corner_radius(crate::theme::r(16.0)).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
         ui.vertical(|ui| {
             ui.set_max_width(width);
             add(ui);
@@ -69,7 +69,7 @@ fn mine(ui: &mut egui::Ui, text: &str) {
     let words = ui.painter().layout(text.to_string(), font, crate::theme::on_accent(crate::theme::current()), (ui.available_width() * 0.75).min(560.0));
     ui.horizontal(|ui| {
         ui.add_space((ui.available_width() - words.size().x - 36.0).max(0.0));
-        egui::Frame::new().fill(style::accent()).corner_radius(16).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+        egui::Frame::new().fill(style::accent()).corner_radius(crate::theme::r(16.0)).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
             ui.add(egui::Label::new(words));
         });
     });
@@ -168,7 +168,7 @@ impl Chat {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let box_width = (ui.available_width() - 110.0).max(120.0);
-            let edit = egui::TextEdit::singleline(&mut self.text).hint_text(t(("Type a message", "Taip mesej"))).char_limit(500).margin(egui::Margin::symmetric(16, 12)).desired_width(box_width);
+            let edit = egui::TextEdit::singleline(&mut self.text).align(egui::Align2::LEFT_CENTER).hint_text(t(("Type a message", "Taip mesej"))).char_limit(500).margin(egui::Margin::symmetric(16, 12)).desired_width(box_width);
             let r = ui.add(edit);
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if (ui.add(style::primary(t(("Send", "Hantar"))).min_size(egui::vec2(90.0, 42.0))).clicked() || enter) && !self.text.trim().is_empty() {
@@ -219,7 +219,7 @@ impl Chat {
                 ui.add(egui::Label::new(t(line)).wrap());
             }
             ui.add_space(8.0);
-            ui.checkbox(&mut self.ticked, t(("I understand and agree", "Saya faham dan bersetuju")));
+            style::check(ui, &mut self.ticked, t(("I understand and agree", "Saya faham dan bersetuju")));
             if ui.add_enabled(self.ticked, style::primary(t(("Start chatting", "Mula berbual")))).clicked() {
                 self.agreed = true;
             }

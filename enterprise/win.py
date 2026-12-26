@@ -516,7 +516,7 @@ def cmd_install(a) -> None:
     key = a.public_key or (Path(a.public_key_file).read_text() if a.public_key_file else "") or (shipped.read_text() if shipped.exists() else "")
     key = "".join(key.split())
     if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
-        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>. No licence yet? Ask us: https://laris.larmkx.com/#/enterprise/ask or larismalaysiaofficial@gmail.com")
+        raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com")
     base64.b64decode(key, validate=True)
     if a.domain:
         assert_domain(a.domain)
@@ -687,7 +687,7 @@ def cmd_doctor(a) -> int:
     for find, put in ((r"[\w.%+-]+@[\w.-]+\.[A-Za-z]+", "<email>"), (r"[\w-]{32,}", "<token>"), (r"\d{1,3}(\.\d{1,3}){3}", "<ip>")):
         text = re.sub(find, put, text)
     Path(f"{out}-log.txt").write_text(text, encoding="utf-8")
-    say(f"Send these two files at https://laris.larmkx.com/#/report?app=enterprise : {out}.zip and {out}-log.txt (no passwords, keys or customer data are in them).")
+    say(f"Send these two files at https://larisniaga.com/#/report?app=enterprise : {out}.zip and {out}-log.txt (no passwords, keys or customer data are in them).")
     return int(not good or bad)
 
 
@@ -903,7 +903,7 @@ def cmd_ai(a) -> None:
     if a.how == "cloud":
         base = settings().get("LARIS_CLOUD_URL")
         if not base:
-            raise Problem(f"AI through LARIS Cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://laris.larmkx.com")
+            raise Problem(f"AI through LARIS Cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://larisniaga.com")
         with database() as pg:
             key = pg.sql("select license_token from tenants where license_token is not null order by name limit 1")
         if not key:
@@ -1008,7 +1008,7 @@ def cmd_restore(a) -> None:
 
 
 # ---------------------------------------------------------------- versions: update over the internet or from a file, and roll back
-SITE = "https://laris.larmkx.com"
+SITE = "https://larisniaga.com"
 
 
 def site(path: str, have: int = 0):
@@ -1429,7 +1429,7 @@ def parser() -> argparse.ArgumentParser:
             names, kw = (x if isinstance(x, tuple) else (x, {}))
             c.add_argument(*names.split(), **(kw or ({"action": "store_true"} if names.startswith("-") else {})))
     opt, maybe = {"default": ""}, {"nargs": "?", "default": ""}
-    add("install", cmd_install, "set LARIS up on this computer", ("--public-key", opt), ("--public-key-file", opt), ("--domain", opt), "--offline", ("--cloud-url", {"default": "https://laris.larmkx.com"}),
+    add("install", cmd_install, "set LARIS up on this computer", ("--public-key", opt), ("--public-key-file", opt), ("--domain", opt), "--offline", ("--cloud-url", {"default": "https://larisniaga.com"}),
         ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force", ("--add-path", {"action": "store_true", "help": "also make laris a command in every command window"}))
     add("check", cmd_check, "look whether this computer is good enough for LARIS; changes nothing", "--json")
     add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")

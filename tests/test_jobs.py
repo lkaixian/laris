@@ -263,7 +263,7 @@ def test_reminder_to_owners_lists_due_and_overdue_once_per_day(env, mails, monke
     monkeypatch.setenv("APP_PUBLIC_URL", "https://app.example.test/")
     assert scheduler.run_once()["reminders"] == 1 and len(mails) == 2
     assert "JB-LATE" in mails[1][2] and "JB-DUE" not in mails[1][2] and "Open the job board: https://app.example.test/#/jobs" in mails[1][2]
-    assert "1 job is" in mails[1][2]
+    assert "Jobs due or overdue: 1" in mails[1][2]
 
 
 def test_reminder_goes_to_the_assignee_or_nobody(env, mails):
@@ -310,7 +310,7 @@ def test_failed_email_is_retried_and_blocked_licence_is_skipped(env, mails, monk
 def test_mailer_builds_the_reminder_without_cost_data():
     s, text, html = mailer.job_reminder_mail("Ann", [{"doc_no": "QT-1", "customer": "Acme", "days_overdue": 0},
                                                      {"doc_no": "QT-2", "customer": "Bo", "days_overdue": 1}], None)
-    assert "2 jobs are due" in text and "due today" in text and "1 day overdue" in text and "Hello Ann," in html and "http" not in text
+    assert "Jobs due or overdue: 2" in text and "due today" in text and "1 day overdue" in text and "Hello Ann," in html and "http" not in text
 
 
 # ---------------------------------------------------------------- one tenant failing never stops another

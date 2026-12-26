@@ -11,7 +11,7 @@ LARIS uses one Firebase project for two things. Both are off until you do the st
 
 1. In the Firebase console create a project (the free Spark plan is enough: Google sign-in and push have no per-use fee).
 2. **Authentication > Sign-in method**: switch on **Google**.
-3. **Authentication > Settings > Authorized domains**: add your site's domain (for example `laris.larmkx.com`). `localhost` is already there for testing.
+3. **Authentication > Settings > Authorized domains**: add your site's domain (for example `larisniaga.com`). `localhost` is already there for testing.
 
 ## 2. Google sign-in (server)
 

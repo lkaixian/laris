@@ -48,7 +48,7 @@ const shape = (d: D) => ({ ...d, kind_label: NAMES[d.kind], discount_pct: '0.00'
 interface OD { id: string; kind: 'proforma' | 'delivery_order' | 'invoice' | 'receipt' | 'credit_note'; doc_no: string; status: 'issued' | 'signed' | 'void'; subtotal: string; tax_total: string | null; total: string
   extra: Record<string, unknown>; issued_at: string; void_reason: string | null; payment_id: string | null; qty?: Record<number, number>; token?: string; sig?: { name: string; at: string; problems: string | null; has_mark: boolean } }
 interface Pay { id: string; job_id: string; amount: string; method: string; reference: string | null; paid_on: string; purpose: 'deposit' | 'balance'; recorded_by: string; reverses_payment_id: string | null
-  reversal_reason: string | null; created_at: string; key: string }
+  reversal_reason: string | null; created_at: string; key: string; is_refund?: boolean }
 interface Ord { id: string; title: string; customer: string; total: number; quotePct: number | null; docs: OD[]; pays: Pay[] }
 const ITEMS = [{ no: 1, description: 'SAMPLE acrylic signboard 60x30, gloss', ordered: 40 }, { no: 2, description: 'SAMPLE vinyl lettering, per metre', ordered: 20 }]
 const orders = new Map<string, Ord>()
@@ -105,7 +105,7 @@ const needPay = (owner: boolean) => { if (!owner) throw new ApiError(403, 'permi
 function chainOf(o: Ord) {
   const total = o.total, pd = paid(o), dep = paid(o, 'deposit'), pf = live(o, 'proforma'), inv = live(o, 'invoice'), d = dl(o)
   const dos = o.docs.filter(x => x.kind === 'delivery_order')
-  const rev = new Set(o.pays.map(p => p.reverses_payment_id))
+  const rev = new Set(o.pays.filter(p => !p.is_refund).map(p => p.reverses_payment_id))
   return { job: { id: o.id, title: o.title, quote_id: null, status: 'doing', customer: o.customer, quote_deposit_pct: o.quotePct == null ? null : String(o.quotePct) },
     total: m2(total), paid: m2(pd), balance: m2(total - pd),
     credited: m2(o.docs.filter(x => x.kind === 'credit_note' && x.status !== 'void').reduce((a, x) => a + Number(x.total), 0)),
@@ -200,10 +200,16 @@ export function mockChain(method: string, p: string, q: string, owner: boolean, 
       const inv0 = live(o, 'invoice'), amt = Number(body.amount), why = String(body.reason ?? '').trim()
       if (!inv0) throw new ApiError(409, 'no_invoice', 'a credit note is made against an invoice; issue the invoice first')
       if (!(amt > 0) || why.length < 3) throw new ApiError(422, 'validation_error', 'give an amount above zero and a reason')
-      if (cents(amt) >= cents(o.total)) throw new ApiError(409, 'too_big', `the order is RM${m2(o.total)}; to cancel all of it, void the invoice instead`)
-      if (cents(o.total - amt) < cents(paid(o))) throw new ApiError(409, 'already_paid', `RM${m2(paid(o))} has been paid, so at most RM${m2(o.total - paid(o))} can be credited; any refund is made outside LARIS`)
+      const back = Math.max(0, cents(paid(o)) - cents(o.total - amt)) / 100
+      if (cents(amt) > cents(o.total) || cents(amt) === cents(o.total) && !paid(o)) throw new ApiError(409, 'too_big', `the order is RM${m2(o.total)}; to cancel all of it, void the invoice instead`)
+      if (back && !body.refund_method) throw new ApiError(409, 'already_paid', `RM${m2(paid(o))} has been paid, so RM${m2(back)} goes back to the customer. Pay it back, then say how you did`)
       const d = issue(o, 'credit_note', m2(amt), { invoice_id: inv0.id, invoice_no: inv0.doc_no, reason: why })
       o.total = Math.round((o.total - amt) * 100) / 100
+      let due = back
+      for (const p of o.pays.filter(x => !x.reverses_payment_id).reverse()) {
+        const part = Math.min(due, Number(p.amount) - o.pays.filter(x => x.reverses_payment_id === p.id).reduce((n, x) => n + Number(x.amount), 0))
+        if (part > 0) { o.pays.push({ ...p, id: `refund-${d.id}-${p.id}`, amount: m2(part), method: String(body.refund_method), reference: (body.refund_reference as string) || null, paid_on: (body.refunded_on as string) || iso(0), reverses_payment_id: p.id, reversal_reason: why, is_refund: true, key: `refund-${d.id}-${p.id}` }); due -= part }
+      }
       return { id: d.id, doc_no: d.doc_no, kind: d.kind, status: d.status, total: d.total }
     }
     needOwner(owner)  // invoice

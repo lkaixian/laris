@@ -22,28 +22,29 @@ class FxError(ValueError):
     """The message is a fixed code; the website and the settings answer have the words."""
 
 
-def fetch(url: str, accept: str = "application/json"):
-    """The JSON behind a checked address. FxError otherwise; never a library message, which can echo the address and a key in it."""
+def fetch(url: str, accept: str = "application/json", body=None, cap: int = MAX_BYTES):
+    """The JSON behind a checked address (body: posted to it as JSON). FxError otherwise; never a library message, which can echo the address and a key in it."""
     try:
         host, _, pinned = outbound.check_url(url)
     except ValueError:
         raise FxError("bad_address") from None
-    port, end, body = httpx.URL(url).port, time.monotonic() + SECONDS, b""
+    port, end, got = httpx.URL(url).port, time.monotonic() + SECONDS, b""
+    sent = {} if body is None else {"json": body}
     try:
         with httpx.Client(timeout=SECONDS, follow_redirects=False, trust_env=False) as c, c.stream(
-                "GET", pinned, headers={"Accept": accept, "Host": f"{host}:{port}" if port else host}, extensions={"sni_hostname": host}) as r:
+                "GET" if body is None else "POST", pinned, **sent, headers={"Accept": accept, "Host": f"{host}:{port}" if port else host}, extensions={"sni_hostname": host}) as r:
             if not r.is_success:
                 raise FxError("refused")
             for part in r.iter_bytes():
-                body += part
-                if len(body) > MAX_BYTES:
+                got += part
+                if len(got) > cap:
                     raise FxError("too_big")
                 if time.monotonic() > end:
                     raise FxError("unreachable")
     except httpx.HTTPError:
         raise FxError("unreachable") from None
     try:
-        return json.loads(body, parse_float=Decimal)
+        return json.loads(got, parse_float=Decimal)
     except (ValueError, RecursionError):
         raise FxError("not_json") from None
 

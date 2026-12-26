@@ -54,14 +54,14 @@ fn touch(order: &mut Vec<egui::Id>, id: egui::Id, keep: usize) -> Vec<egui::Id> 
 }
 
 /// The texture for a picture, decoded once and kept (up to `KEEP` pictures).
-fn texture(ctx: &egui::Context, data_url: &str) -> Option<egui::TextureHandle> {
+fn texture(ctx: &egui::Context, data_url: &str, side: u32) -> Option<egui::TextureHandle> {
     static ORDER: std::sync::Mutex<Vec<egui::Id>> = std::sync::Mutex::new(Vec::new());
-    let id = egui::Id::unique(("photo", data_url));
+    let id = egui::Id::unique(("photo", side, data_url));
     let found = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id));
     let made = match found {
         Some(t) => t,
         None => bytes_of(data_url).and_then(|b| image::load_from_memory(&b).ok()).map(|img| {
-            let rgba = img.thumbnail(SIDE, SIDE).to_rgba8();
+            let rgba = img.thumbnail(side, side).to_rgba8();
             let pixels = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
             ctx.load_texture("photo", pixels, egui::TextureOptions::LINEAR)
         }),
@@ -76,9 +76,26 @@ fn texture(ctx: &egui::Context, data_url: &str) -> Option<egui::TextureHandle> {
     made
 }
 
+/// A whole picture (a payment slip, a delivery photo), as wide as there is room.
+pub fn large(ui: &mut egui::Ui, data_url: &str) {
+    match texture(ui.ctx(), data_url, 1600) {
+        Some(t) => ui.add(egui::Image::new(&t).max_width(ui.available_width()).shrink_to_fit()),
+        None => ui.weak(crate::i18n::t(("This picture cannot be shown.", "Gambar ini tidak dapat dipaparkan."))),
+    };
+}
+
+pub fn is(bytes: &[u8]) -> bool {
+    image::guess_format(bytes).is_ok()
+}
+
+/// Whether this app can show these bytes as a picture.
+pub fn shows(bytes: &[u8]) -> bool {
+    matches!(image::guess_format(bytes), Ok(image::ImageFormat::Png | image::ImageFormat::Jpeg))
+}
+
 /// The picture if there is one, else the initials.
 pub fn avatar(p: &egui::Painter, center: Pos2, r: f32, name: &str, photo: Option<&str>) {
-    match photo.and_then(|u| texture(p.ctx(), u)) {
+    match photo.and_then(|u| texture(p.ctx(), u, SIDE)) {
         Some(t) => {
             let rect = egui::Rect::from_center_size(center, egui::Vec2::splat(r * 2.0));
             let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { waNumber } from './shopLogic'
 import { api, ApiError, blobUrl, can, download, MOCK, why } from './api'
 import { msg, money, useFetch } from './ui'
 import { Icon } from './icons'
@@ -15,6 +16,7 @@ const S = {
   noContact: { en: 'No chat contact on file', ms: 'Tiada kenalan sembang direkodkan', zh: '没有聊天联系方式记录', ta: 'அரட்டைத் தொடர்பு பதிவில் இல்லை' },
   urlMissing: { en: 'Set APP_PUBLIC_URL in the server settings first.', ms: 'Tetapkan APP_PUBLIC_URL dalam tetapan pelayan dahulu.', zh: '请先在服务器设置中配置 APP_PUBLIC_URL。', ta: 'முதலில் சர்வர் அமைப்புகளில் APP_PUBLIC_URL ஐ அமைக்கவும்.' },
   notLinkable: { en: 'This quote cannot be shared yet. Approve it first, then try again.', ms: 'Sebut harga ini belum boleh dikongsi. Luluskan dahulu, kemudian cuba lagi.', zh: '此报价暂时无法分享。请先批准，然后重试。', ta: 'இந்த மேற்கோளை இன்னும் பகிர முடியாது. முதலில் அங்கீகரித்து, பின் மீண்டும் முயற்சிக்கவும்.' },
+  lost: { en: 'The email did not arrive. Check the customer’s email address, then send the quote again.', ms: 'E-mel tidak sampai. Semak alamat e-mel pelanggan, kemudian hantar semula sebut harga.', zh: '邮件未送达。请核对客户的邮箱地址，然后重新发送报价单。', ta: 'மின்னஞ்சல் சென்றடையவில்லை. வாடிக்கையாளரின் முகவரியைச் சரிபார்த்து, விலைப்புள்ளியை மீண்டும் அனுப்பவும்.' },
   messages: { en: 'Messages', ms: 'Mesej', zh: '消息', ta: 'செய்திகள்' },
   popup: { en: 'Your browser blocked the new tab. Allow pop-ups for this site, or use Export, PDF.', ms: 'Pelayar anda menyekat tab baharu. Benarkan pop timbul untuk laman ini, atau guna Eksport, PDF.', zh: '您的浏览器拦截了新标签页。请允许此网站的弹出窗口，或使用“导出”中的 PDF。', ta: 'உங்கள் உலாவி புதிய தாவலைத் தடுத்தது. இந்தத் தளத்திற்கு பாப்-அப்களை அனுமதிக்கவும், அல்லது ஏற்றுமதி, PDF ஐப் பயன்படுத்தவும்.' },
   copyFail: { en: 'Could not copy automatically. The link is selected below: press Ctrl+C.', ms: 'Tidak dapat menyalin secara automatik. Pautan dipilih di bawah: tekan Ctrl+C.', zh: '无法自动复制。链接已在下方选中：请按 Ctrl+C。', ta: 'தானாக நகலெடுக்க முடியவில்லை. இணைப்பு கீழே தேர்ந்தெடுக்கப்பட்டுள்ளது: Ctrl+C அழுத்தவும்.' },
@@ -47,8 +49,15 @@ const S = {
   gone: { en: 'This quote no longer exists.', ms: 'Sebut harga ini tidak lagi wujud.', zh: '此报价已不存在。', ta: 'இந்த மேற்கோள் இனி இல்லை.' },
   noGo: { en: 'the message did not go through', ms: 'mesej tidak berjaya dihantar', zh: '消息未能送出', ta: 'செய்தி செல்லவில்லை' },
   marks: { en: 'Sending marks the quote as sent.', ms: 'Penghantaran menandakan sebut harga sebagai dihantar.', zh: '发送后，报价将标记为已发送。', ta: 'அனுப்பியதும் மேற்கோள் அனுப்பப்பட்டதாகக் குறிக்கப்படும்.' },
+  replies: { en: 'Replies go to {0}.', ms: 'Balasan dihantar ke {0}.', zh: '回复将发送至 {0}。', ta: 'பதில்கள் {0} க்குச் செல்லும்.' },
+  noReplies: { en: 'A reply will not reach you: your business has no email address for quotations.', ms: 'Balasan tidak akan sampai kepada anda: perniagaan anda tiada alamat e-mel untuk sebut harga.', zh: '您收不到回复：您的商家尚未设置报价邮箱。', ta: 'பதில் உங்களை அடையாது: உங்கள் வணிகத்துக்கு விலைப்பட்டியல் மின்னஞ்சல் இல்லை.' },
+  addEmail: { en: 'Add one', ms: 'Tambah', zh: '去设置', ta: 'சேர்க்கவும்' },
   sendBy: { en: 'Send by', ms: 'Hantar melalui', zh: '发送方式', ta: 'அனுப்பும் வழி' },
   byHand: { en: 'Sending it yourself? Copy the customer link or download the PDF, send it from your own phone, then press this.', ms: 'Hantar sendiri? Salin pautan pelanggan atau muat turun PDF, hantar dari telefon anda, kemudian tekan ini.', zh: '自己发送？复制客户链接或下载 PDF，用您的手机发送，然后点击此按钮。', ta: 'நீங்களே அனுப்புகிறீர்களா? வாடிக்கையாளர் இணைப்பை நகலெடுக்கவும் அல்லது PDF ஐப் பதிவிறக்கவும், உங்கள் தொலைபேசியிலிருந்து அனுப்பி, பின் இதை அழுத்தவும்.' },
+  waOwn: { en: 'Opens your own WhatsApp with the message and the customer link written. You press send there.', ms: 'Membuka WhatsApp anda sendiri dengan mesej dan pautan pelanggan sudah ditulis. Anda tekan hantar di sana.', zh: '打开您自己的 WhatsApp，信息和客户链接已写好，由您按发送。', ta: 'செய்தியும் வாடிக்கையாளர் இணைப்பும் எழுதப்பட்ட நிலையில் உங்கள் சொந்த WhatsApp திறக்கும். அங்கே நீங்கள் அனுப்பவும்.' },
+  waOpen: { en: 'Open WhatsApp', ms: 'Buka WhatsApp', zh: '打开 WhatsApp', ta: 'WhatsApp ஐத் திற' },
+  waReady: { en: 'WhatsApp is open with the message ready. Press send there.', ms: 'WhatsApp dibuka dengan mesej yang sedia. Tekan hantar di sana.', zh: 'WhatsApp 已打开，信息已写好，请在那里按发送。', ta: 'WhatsApp திறந்துள்ளது, செய்தி தயார். அங்கே அனுப்பு என்பதை அழுத்தவும்.' },
+  waThen: { en: 'WhatsApp is open with the message ready. After you send it there, press this so the quote is marked as sent.', ms: 'WhatsApp dibuka dengan mesej yang sedia. Selepas menghantarnya di sana, tekan ini supaya sebut harga ditandakan sebagai dihantar.', zh: 'WhatsApp 已打开，信息已写好。在那里发送后，请按此按钮将报价标记为已发送。', ta: 'WhatsApp திறந்துள்ளது, செய்தி தயார். அங்கே அனுப்பிய பிறகு, மேற்கோள் அனுப்பப்பட்டதாகக் குறிக்க இதை அழுத்தவும்.' },
   byHandDo: { en: 'I sent it myself', ms: 'Saya sudah hantar sendiri', zh: '我已自行发送', ta: 'நானே அனுப்பிவிட்டேன்' },
   byHandDone: { en: 'Marked as sent. LARIS did not message the customer.', ms: 'Ditandakan sebagai dihantar. LARIS tidak menghantar mesej kepada pelanggan.', zh: '已标记为已发送。LARIS 没有给客户发消息。', ta: 'அனுப்பப்பட்டதாகக் குறிக்கப்பட்டது. LARIS வாடிக்கையாளருக்குச் செய்தி அனுப்பவில்லை.' },
   noChan: { en: 'No channel is set up for this customer.', ms: 'Tiada saluran disediakan untuk pelanggan ini.', zh: '尚未为此客户设置渠道。', ta: 'இந்த வாடிக்கையாளருக்கு எந்த சேனலும் அமைக்கப்படவில்லை.' },
@@ -72,9 +81,10 @@ export interface Preview {
   subtotal: string | null; tax_total: string | null; total: string | null; payment_terms: string | null; terms_text: string | null
   issuer: { name: string; address: string | null; ssm_no: string | null; sst_no: string | null; email: string | null; phone: string | null; logo_url: string | null; brand_color: string | null; bank_details: string | null }
   channels: PChannel[]
+  whatsapp_on?: boolean; own_whatsapp?: boolean
 }
 
-const CHAN: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram' }
+const CHAN: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', own: 'WhatsApp' }
 // Unknown channels are shown as written, capitalised, never a crash.
 export const chanLabel = (c: unknown) => { const k = String(c ?? ''); return k === 'email' ? t(S.email) : CHAN[k] ?? (k ? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ') : t(S.unknownChan)) }
 const REASON: Record<string, Text> = { no_email: S.noEmail, no_contact: S.noContact }
@@ -164,6 +174,9 @@ export function QuotePaper({ p }: { p: Preview }) {
 }
 
 // Messages sent to or received from the customer. Email shows as Email; an unknown channel is shown as written.
+const LOST = '[not delivered]'  // src/api/mail_events.py
+export const LostMail = ({ list }: { list: DocDetail['messages'] }) => list?.filter(m => m.direction === 'out').at(-1)?.body === LOST ? <p role="alert" className="card border-warn bg-warn-bg text-warn">{t(S.lost)}</p> : null
+
 export function Messages({ list }: { list: DocDetail['messages'] }) {
   useLang()
   if (!list?.length) return null
@@ -174,7 +187,7 @@ export function Messages({ list }: { list: DocDetail['messages'] }) {
         {list.map((m, n) => (
           <li key={n} className="card text-sm">
             <p className="text-muted">{(() => { const out = m.direction === 'out', c = chanLabel(m.channel), d = m.at ? new Date(m.at).toLocaleString(locale()) : ''; return t({ en: `${out ? 'Sent' : 'Received'} by ${c}${d ? ` on ${d}` : ''}`, ms: `${out ? 'Dihantar' : 'Diterima'} melalui ${c}${d ? ` pada ${d}` : ''}`, zh: `${out ? '发送' : '接收'}渠道：${c}${d ? `，时间：${d}` : ''}`, ta: `${c} மூலம் ${out ? 'அனுப்பப்பட்டது' : 'பெறப்பட்டது'}${d ? `, ${d}` : ''}` }) })()}</p>
-            <p className="mt-1 whitespace-pre-line break-words">{m.body}</p>
+            <p className={`mt-1 whitespace-pre-line break-words${m.body === LOST ? ' font-semibold text-warn' : ''}`}>{m.body === LOST ? t(S.lost) : m.body}</p>
           </li>
         ))}
       </ul>
@@ -246,6 +259,7 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
           {sendable && owner && <button type="button" className="btn" aria-disabled={lkBusy || undefined} onClick={copyLink}>{lkBusy ? t(S.making) : t(S.copyLink)}</button>}
           <button ref={menuBtn} type="button" className="btn" aria-expanded={menu} aria-controls="export-menu" onClick={() => setMenu(v => !v)}>{t(S.export)}<Icon name="down" className="ml-1 size-4" /></button>
           <button type="button" className="btn" aria-disabled={!!pending || undefined} onClick={openPdf}>{pending === 'open' ? t(S.opening) : t(S.openPdf)}</button>
+          <button type="button" className="btn" aria-expanded={open} aria-controls="quote-preview" onClick={() => setOpen(v => !v)}>{open ? t(S.hidePrev) : t(S.showPrev)}</button>
         </div>
       </div>
       {sendable && !owner && <p className="mt-1 text-sm text-muted">{t(S.ownerOnly)}</p>}
@@ -266,17 +280,7 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
         </div>
       )}
       {send && p && <SendBox id={id} status={status} p={p} onClose={() => { setSend(false); sendBtn.current?.focus() }} onSent={() => { setSend(false); pv.reload(); onChanged() }} />}
-      <div className="mt-3">
-        <button type="button" className="btn" aria-expanded={open} aria-controls="quote-preview" onClick={() => setOpen(v => !v)}>{open ? t(S.hidePrev) : t(S.showPrev)}</button>
-      </div>
       <div id="quote-preview" className="mt-3" hidden={!open}>
-        {p && (
-          <dl className="mb-3 grid grid-cols-2 gap-3 glass-lite p-3 text-sm md:grid-cols-3">
-            <div><dt className="text-muted">{t(S.customer)}</dt><dd className="font-semibold">{p.customer.name}</dd></div>
-            <div><dt className="text-muted">{t(S.total)}</dt><dd className="font-semibold tabular-nums">{money(p.total, p.currency)}</dd></div>
-            <div><dt className="text-muted">{t(S.validUntil)}</dt><dd className="tabular-nums">{date(p.valid_until)}</dd></div>
-          </dl>
-        )}
         <p className="mb-2 flex items-center gap-2 text-sm text-muted"><Icon name="inbox" className="size-4" />{t(S.receives)}</p>
         {pv.error ? <div role="alert" className="card border-warn bg-warn-bg text-sm text-warn"><p>{pv.error}</p><button type="button" className="btn mt-2" onClick={pv.reload}>{tx('common.retry')}</button></div>
           : !p ? <div role="status" aria-busy="true" className="skeleton h-40"><span className="sr-only">{t(S.loadingPrev)}</span></div> : <QuotePaper p={p} />}
@@ -289,7 +293,10 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
 function SendBox({ id, status, p, onClose, onSent }: { id: string; status: string; p: Preview; onClose: () => void; onSent: () => void }) {
   useLang()
   const toast = useToast()
-  const first = p.channels.find(c => c.available)?.channel ?? ''
+  // No WhatsApp Business line on this LARIS: the message is written here and sent from the shop's own WhatsApp.
+  const ways: PChannel[] = p.channels.map(c => c.channel === 'whatsapp' && p.own_whatsapp && !p.whatsapp_on ? { ...c, channel: 'own', available: true } : c)
+  const first = ways.find(c => c.available)?.channel ?? ''
+  const [opened, setOpened] = useState(false)
   const [ch, setCh] = useState(first)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -318,6 +325,17 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
   const go = async () => {
     if (busy || !ch) return
     setBusy(true); setErr('')
+    if (ch === 'own') {
+      const w = window.open('', '_blank')  // inside the click, or the browser blocks it
+      try {
+        if (!w) throw new Error(t(S.popup))
+        const r = await api<{ phone: string; text: string }>('POST', `/documents/${id}/whatsapp`)
+        w.opener = null; w.location.href = `https://wa.me/${waNumber(r.phone)}?text=${encodeURIComponent([text.trim(), r.text].filter(Boolean).join('\n\n'))}`
+        if (status === 'approved') setOpened(true)
+        else { toast(t(S.waReady)); onSent() }
+      } catch (e) { w?.close(); setErr(fail(e)) } finally { setBusy(false) }
+      return
+    }
     try {
       const r = await api<{ delivery: { channel: string; status: string; error?: string }; status: string }>('POST', `/documents/${id}/send`, { channel: ch, ...(text.trim() ? { message: text.trim() } : {}) })
       if (r.delivery.status === 'delivered') { toast(t({ en: `Sent by ${chanLabel(r.delivery.channel)}`, ms: `Dihantar melalui ${chanLabel(r.delivery.channel)}`, zh: `已通过${chanLabel(r.delivery.channel)}发送`, ta: `${chanLabel(r.delivery.channel)} மூலம் அனுப்பப்பட்டது` })); onSent() }
@@ -332,12 +350,14 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
       <form className="mt-2 grid gap-3" onSubmit={e => { e.preventDefault(); go() }}>
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-semibold">{t(S.sendBy)}</legend>
-          {p.channels.length === 0 && <p className="text-sm text-muted">{t(S.noChan)}</p>}
-          {p.channels.map(c => (
+          {ways.length === 0 && <p className="text-sm text-muted">{t(S.noChan)}</p>}
+          {ways.map(c => (
             <label key={c.channel} className={`flex min-h-11 items-start gap-2 rounded-ui border border-line p-2 text-sm ${c.available ? '' : 'text-muted'}`}>
               <input type="radio" name="chan" className="mt-1" value={c.channel} disabled={!c.available} checked={ch === c.channel} onChange={() => setCh(c.channel)} aria-describedby={`chan-${c.channel}`} />
               <span><span className="flex flex-wrap items-center gap-2"><span className="font-semibold">{chanLabel(c.channel)}</span><span className={`chip ${c.available ? 'chip-approved' : 'chip-expired'}`}>{c.available ? t(S.available) : t(S.unavailable)}</span></span>
-                <span id={`chan-${c.channel}`} className="block">{c.available ? (c.to_hint ? t({ en: `To ${c.to_hint}`, ms: `Kepada ${c.to_hint}`, zh: `发送至 ${c.to_hint}`, ta: `பெறுநர்: ${c.to_hint}` }) : t(S.available)) : t(REASON[c.reason ?? ''] ?? S.notAvailable)}</span></span>
+                <span id={`chan-${c.channel}`} className="block">{c.available ? (c.to_hint ? t({ en: `To ${c.to_hint}`, ms: `Kepada ${c.to_hint}`, zh: `发送至 ${c.to_hint}`, ta: `பெறுநர்: ${c.to_hint}` }) : t(S.available)) : t(REASON[c.reason ?? ''] ?? S.notAvailable)}</span>
+                  {c.channel === 'own' && <span className="mt-1 block">{t(S.waOwn)}</span>}
+                  {c.channel === 'email' && c.available && <span className="mt-1 block">{p.issuer.email ? t(S.replies).replace('{0}', p.issuer.email) : <>{t(S.noReplies)} <a className="link inline-block py-1" href="#/settings/quotes">{t(S.addEmail)}</a></>}</span>}</span>
             </label>
           ))}
         </fieldset>
@@ -346,13 +366,13 @@ function SendBox({ id, status, p, onClose, onSent }: { id: string; status: strin
           <span id="send-count" className="text-xs font-normal text-muted">{t({ en: `${500 - text.length} characters left. Goes with the quote.`, ms: `${500 - text.length} aksara lagi. Dihantar bersama sebut harga.`, zh: `还可输入 ${500 - text.length} 个字符。将随报价一并发送。`, ta: `இன்னும் ${500 - text.length} எழுத்துகள். மேற்கோளுடன் செல்லும்.` })}</span></label>}
         {err && <p role="alert" className="text-sm text-warn">{err}</p>}
         <div className="flex flex-wrap gap-2">
-          {first && <button type="submit" className="btn btn-primary" aria-disabled={busy || !ch || undefined}>{busy ? t(S.sending) : t(S.send)}</button>}
+          {first && <button type="submit" className="btn btn-primary" aria-disabled={busy || !ch || undefined}>{busy ? t(S.sending) : t(ch === 'own' ? S.waOpen : S.send)}</button>}
           {(first || status !== 'approved') && <button type="button" className="btn" onClick={onClose}>{tx('common.cancel')}</button>}
         </div>
       </form>
       {status === 'approved' && <div className="mt-4 grid gap-2 border-t border-soft pt-3 text-sm">
-        <p>{t(S.byHand)}</p>
-        <div className="flex flex-wrap gap-2"><button type="button" className={`btn ${first ? '' : 'btn-primary'}`} aria-disabled={busy || undefined} onClick={byHand}>{t(S.byHandDo)}</button>
+        <p role="status" className={opened ? 'font-semibold' : ''}>{t(opened ? S.waThen : S.byHand)}</p>
+        <div className="flex flex-wrap gap-2"><button type="button" className={`btn ${first && !opened ? '' : 'btn-primary'}`} aria-disabled={busy || undefined} onClick={byHand}>{t(S.byHandDo)}</button>
           {!first && <button type="button" className="btn" onClick={onClose}>{tx('common.cancel')}</button>}</div>
       </div>}
     </div>

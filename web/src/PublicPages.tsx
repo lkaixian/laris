@@ -10,7 +10,7 @@ const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ Deliv
 const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
 const BookingPage = lazyNamed(() => import('./CustomerPages'), 'BookingPage')
 const CustomerAccount = lazyNamed(() => import('./CustomerPages'), 'CustomerAccount')
-const OrderTrack = lazyNamed(() => import('./CustomerPages'), 'OrderTrack')
+const OrderTrack = lazyNamed(() => import('./CustomerOrder'), 'OrderTrack')
 const ShopPage = lazyNamed(() => import('./ShopView'), 'ShopPage')
 const BuyerProfile = lazyNamed(() => import('./Passport').then(m => ({ BuyerProfile: m.default })), 'BuyerProfile')
 

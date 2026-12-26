@@ -181,6 +181,30 @@ def test_quote_revision_history_and_diff(env, monkeypatch):
     assert D(got["doc"]["total"]) == 20 * D(line["unit_price"]) + 30 and got["provenance"]  # cost basis carried over
 
 
+def test_a_quote_typed_by_hand_needs_no_model_and_no_price_list(env, monkeypatch):
+    from decimal import Decimal as D
+
+    from test_accept import link
+    from test_rfq import other_tenant
+    e = env
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
+    body = {"customer": " Puan Siti ", "lines": [{"description": "Brochure A5", "qty": 100, "uom": "pcs", "unit_price": "2.50"},
+                                               {"description": "Design", "qty": 1, "uom": "job", "unit_price": "80", "discount_pct": "10", "unit_cost": "36"}]}
+    err(e.c.post("/api/documents/quote", json=body, headers=e.S), 403, "owner_only")
+    assert e.c.post("/api/documents/quote", json={**body, "customer": "  "}, headers=e.O).status_code == 422
+    assert e.c.post("/api/documents/quote", json={**body, "lines": []}, headers=e.O).status_code == 422
+    r = e.c.post("/api/documents/quote", json=body, headers=e.O)
+    assert r.status_code == 201, r.text
+    q = r.json()["id"]
+    got = e.c.get(f"/api/documents/{q}", headers=e.O).json()
+    assert got["doc"]["status"] == "draft" and D(got["doc"]["total"]) == 322 and got["doc"]["party"]["name"] == "Puan Siti"
+    assert [(x["line_no"], x["line_margin"]) for x in e.sql("select line_no, line_margin from v_quote_margin where quote_id=%s", (q,))] == [(2, 36)]  # line 1: cost not known, no margin
+    assert e.ai.calls == 0 and e.c.get(f"/api/documents/{q}", headers=other_tenant(e)).status_code == 404
+    for to in ("approved", "sent"):
+        assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
+    assert e.c.post(f"/api/public/quote/{link(e, q)}/accept", json={"name": "Puan Siti", "agree": True}).status_code == 200
+
+
 def test_price_suggestion_is_rules_only(env):
     from decimal import Decimal as D
     from src.api.quoting import suggest
@@ -202,8 +226,21 @@ def test_price_suggestion_is_rules_only(env):
     assert x["won"] == 5 and D(x["suggested"]) == D(x["current"]).quantize(D("0.01")) and e.ai.calls == calls
 
 
+def test_messages_say_what_to_do_not_what_broke(env):
+    e = env
+    e.stock_costs()
+    r = e.c.post("/api/price-preview", json={"items": [{"key": "flying_car", "qty": 1}]}, headers=e.O)
+    err(r, 422, "bad_items")
+    said = r.json()["error"]["message"]
+    assert "no price rule for flying car" in said and "recipe" not in said and "'" not in said
+    from src.app import _err
+    assert b"may have been removed" in _err(404, "not_found", "not found").body
+
+
 def test_quote_in_another_currency_at_a_typed_rate(env, monkeypatch):
     from decimal import Decimal as D
+    from io import BytesIO
+    from pypdf import PdfReader
     from test_accept import link
     e = env
     monkeypatch.setenv("APP_PUBLIC_URL", "https://shop.test")
@@ -218,6 +255,15 @@ def test_quote_in_another_currency_at_a_typed_rate(env, monkeypatch):
     p = e.c.get(f"/api/documents/{q}/preview", headers=e.O).json()
     assert p["currency"] == "SGD" and D(p["total"]) == (D(d["lines"][0]["unit_price"]) * 10 / D("3.5")).quantize(D("0.01"), "ROUND_HALF_UP")
     assert "1 SGD = MYR 3.5" in p["terms_text"] and f"{myr:,.2f}" in p["terms_text"]
+    # the owner picks the language of the papers: the PDF, the spreadsheet and the rate note all follow; the internal file stays in English
+    assert e.c.post("/api/settings", json={"doc_language": "ms"}, headers=e.O).status_code == 200
+    get = lambda **q_: e.c.get(f"/api/documents/{q}/export", params=q_, headers=e.O).content  # noqa: E731
+    pdf = "".join(x.extract_text() for x in PdfReader(BytesIO(get(format="pdf"))).pages)
+    csv = get(format="csv").decode("utf-8-sig")
+    assert "Sebut Harga" in pdf and "Harga dalam SGD" in pdf and "Quotation" not in pdf and "Valid until" not in pdf
+    assert csv.startswith("Sebut Harga,") and "Harga seunit (SGD)" in csv and "Subtotal" not in csv
+    assert get(format="csv", variant="internal").decode("utf-8-sig").startswith("Quotation,")
+    assert e.c.post("/api/settings", json={"doc_language": "en"}, headers=e.O).status_code == 200
     for to in ("approved", "sent"):
         assert e.c.post(f"/api/documents/{q}/transition", json={"to": to}, headers=e.O).status_code == 200
     err(e.c.put(f"/api/documents/{q}/currency", json={}, headers=e.O), 409, "locked")

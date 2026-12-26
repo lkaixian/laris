@@ -64,7 +64,9 @@ def purge_stale(c) -> int:
     n += c.execute("update opportunity_posts set status='expired', ended_at=now(), contact_email=null where status='live' and needed_by < (now() at time zone 'Asia/Kuala_Lumpur')::date").rowcount
     n += c.execute("update opportunity_posts set contact_email=null where contact_email is not null and status in ('closed','filled','expired','removed')").rowcount
     n += c.execute("delete from tickets where status = 'closed' and updated_at < now() - interval '12 months'").rowcount
+    n += c.execute("delete from mail_in where seen_at < now() - interval '60 days'").rowcount
     n += c.execute("update tickets set status = 'closed' where status = 'waiting' and updated_at < now() - interval '60 days'").rowcount  # we answered, nobody wrote back
+    n += c.execute("update payment_claims set slip = null, mime = null where slip is not null and status = 'refused' and decided_at < now() - interval '90 days'").rowcount  # not a record of any money
     n += c.execute("delete from ai_calls where at < now() - interval '90 days'").rowcount
     n += c.execute("update listing_items set cutout = null where cutout is not null and not in_shop and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount  # derived from the photo, so it expires with it
     n += c.execute("update listing_items set crop = ''::bytea where length(crop) > 0 and not in_shop and listing_id in (select id from listings where created_at < now() - interval '90 days')").rowcount
@@ -104,7 +106,7 @@ def remind_jobs(c, tid) -> int:
     if not jobs:
         return 0
     people = {u["id"]: u for u in c.execute(
-        "select id, name, email, role::text as role from users where tenant_id=%s and active and email is not null and email_verified_at is not null", (tid,))}
+        "select id, name, email, language, role::text as role from users where tenant_id=%s and active and email is not null and email_verified_at is not null", (tid,))}
     owners = [u for u in people.values() if u["role"] == "owner"]
     to: dict[str, dict] = {}  # lower-cased email -> {user, jobs}
     skipped = 0
@@ -116,7 +118,7 @@ def remind_jobs(c, tid) -> int:
     base = mailer.base_url()
     sent = 0
     for e in to.values():
-        if send_mail(e["user"]["email"], *mailer.job_reminder_mail(e["user"]["name"], e["jobs"], f"{base}/#/jobs" if base else None), category="job_reminder"):
+        if send_mail(e["user"]["email"], *mailer.job_reminder_mail(e["user"]["name"], e["jobs"], f"{base}/#/jobs" if base else None, e["user"]["language"]), category="job_reminder"):
             c.execute("update jobs set remind_sent_at = now() where id = any(%s)", ([j["id"] for j in e["jobs"]],))
             sent += 1
     log.info("job reminders: %s email(s) sent, %s job(s) without a recipient", sent, skipped)
@@ -137,13 +139,13 @@ def remind_permits(c, tid) -> int:
     from .api.ops import PERMIT_DAYS, permit_rows
     if lic.status(c, tid)["read_only"]:
         return 0
-    owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
+    owners = c.execute("select email, language from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
     sent = 0
     for p in permit_rows(c, tid):
         due = None if p["days_left"] is None else min((d for d in PERMIT_DAYS if p["days_left"] <= d), default=None)  # no expiry, nothing to remind
         if due is None or (p["reminded_at_days"] is not None and p["reminded_at_days"] <= due):
             continue
-        ok = sum(bool(send_mail(o["email"], *mailer.permit_mail(p["name"], p["expires_on"], p["days_left"]), category="permit_reminder")) for o in owners)
+        ok = sum(bool(send_mail(o["email"], *mailer.permit_mail(p["name"], p["expires_on"], p["days_left"], o["language"]), category="permit_reminder")) for o in owners)
         if ok:
             c.execute("update permits set reminded_at_days=%s where id=%s", (due, p["id"]))
         sent += ok
@@ -158,7 +160,7 @@ def remind_imports(c, tid) -> int:
         return 0
     from .api.import_guide import due_on
     today = pipeline.today_my()
-    owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
+    owners = c.execute("select email, language from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
     sent = 0
     for f in c.execute("""select f.id, f.reminded, f.form_e_received_on, f.est_ship_on, f.est_arrival_on, f.cleared_on, f.k1_ref, d.status, d.doc_no, sp.country,
                                  exists (select 1 from einvoice_submissions e where e.import_file_id=f.id and e.status in ('submitted','valid')) as billed
@@ -166,15 +168,15 @@ def remind_imports(c, tid) -> int:
         due = []
         if f["country"] == "CN":  # ACFTA Form E
             if f["form_e_received_on"] is None and f["est_ship_on"] and 0 <= (f["est_ship_on"] - today).days <= 7:
-                due.append(("form_e", str(f["est_ship_on"]), f"{f['doc_no']}: the Form E has not arrived", f"The goods are due to ship on {f['est_ship_on']}. Ask the supplier for the Form E now."))
+                due.append(("form_e", str(f["est_ship_on"]), f["est_ship_on"]))
         if f["cleared_on"] and not f["billed"] and (due_on(f["cleared_on"]) - today).days <= 7:
-            due.append(("self_billed", str(f["cleared_on"]), f"{f['doc_no']}: self-billed e-invoice due {due_on(f['cleared_on'])}", "Check it in the order's import guide and press send if it is right."))
+            due.append(("self_billed", str(f["cleared_on"]), due_on(f["cleared_on"])))
         if f["est_arrival_on"] and not f["k1_ref"] and not f["cleared_on"] and 0 <= (f["est_arrival_on"] - today).days <= 3:
-            due.append(("arrival", str(f["est_arrival_on"]), f"{f['doc_no']}: expected to arrive {f['est_arrival_on']}", "Make sure the customs declaration is ready."))
-        for key, mark, what, when in due:
+            due.append(("arrival", str(f["est_arrival_on"]), f["est_arrival_on"]))
+        for key, mark, on in due:
             if f["reminded"].get(key) == mark:  # sent once per date: a corrected date earns a new reminder
                 continue
-            if sum(bool(send_mail(o["email"], *mailer.import_mail(what, when), category="import_reminder")) for o in owners):
+            if sum(bool(send_mail(o["email"], *mailer.import_mail(key, f["doc_no"], on, o["language"]), category="import_reminder")) for o in owners):
                 c.execute("update import_files set reminded = reminded || %s where id=%s", (Jsonb({key: mark}), f["id"]))
                 sent += 1
     return sent
@@ -199,8 +201,8 @@ def remind_sst(c, tid) -> int:
     days = (nxt["deadline"] - today).days
     if days > sst_return.REMIND_DAYS or t["sst_reminded_for"] == nxt["deadline"]:
         return 0
-    owners = c.execute("select email from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
-    ok = sum(bool(send_mail(o["email"], *mailer.sst_mail(nxt["start"], nxt["end"], nxt["deadline"], days), category="sst_reminder")) for o in owners)
+    owners = c.execute("select email, language from users where tenant_id=%s and active and role='owner' and email is not null and email_verified_at is not null", (tid,)).fetchall()
+    ok = sum(bool(send_mail(o["email"], *mailer.sst_mail(nxt["start"], nxt["end"], nxt["deadline"], days, o["language"]), category="sst_reminder")) for o in owners)
     if ok:
         c.execute("update tenants set sst_reminded_for=%s where id=%s", (nxt["deadline"], tid))
     return ok
@@ -389,9 +391,10 @@ def start():
     s = BackgroundScheduler()
     s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
     from . import statuspage  # local: statuspage imports this module
-    from . import download_notify, downloadpage
+    from . import download_notify, downloadpage, ticket_mail
     s.add_job(downloadpage.safe_sync, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(seconds=30))
     s.add_job(download_notify.safe_run, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(minutes=5))
+    s.add_job(ticket_mail.safe_collect, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=45))
     s.add_job(statuspage.sample, "interval", minutes=1, max_instances=1, next_run_time=started_at)
     s.start()
     return s

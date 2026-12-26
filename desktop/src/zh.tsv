@@ -126,9 +126,6 @@ Book time	排工
 Booked	已预约
 Booking page on or off	预约页面开或关
 Bookings	预约排班
-Bookmark	书签
-Bookmark this page	把此页加入书签
-Bookmarks	书签
 Bot messages	机器人消息
 Bot token	机器人令牌
 Bottom left	左下
@@ -352,7 +349,7 @@ Format	格式
 Free this slot	释放此时段
 Fresh	最新
 Fri	周五
-From	来自
+From	从
 General	常规
 Getting paid and tax	收款与税务
 Give a credit note	开贷记单
@@ -699,7 +696,6 @@ Remind quiet customers automatically.	自动提醒久未联系的客户。
 Reminders sent	已发送的提醒
 Remove	删除
 Remove account link	移除账户链接
-Remove bookmark	移除书签
 Remove calendar feed	移除日历订阅
 Remove picture	删除图片
 Remove portal link	移除门户链接
@@ -1011,7 +1007,6 @@ Working, with a problem	运作中，但有问题
 Worth a contract	值得签合同
 Yes	是
 Yes, reset	是，重置
-You already have 5 bookmarks. Remove one first.	你已有 5 个书签。请先移除一个。
 You have the newest version.	你用的已是最新版本。
 You signed out.	你已退出登录。
 Your browser should have opened. Check that it shows this code, then continue with Google.	浏览器应该已经打开。请确认它显示的是这个代码，然后继续使用 Google。
@@ -1030,8 +1025,6 @@ Your shop is open to the public.	你的网店已对外开放。
 Your shops or workshops.	你的店铺或工场。
 Zoom stays on Ctrl with + and -, and Ctrl+0.	缩放仍用 Ctrl 加 + 和 -，以及 Ctrl+0。
 address not found	找不到地址
-bookmark removed	书签已移除
-bookmarked	已加入书签
 cannot be reached	无法连接
 cheaper than the average supplier	比一般供应商便宜
 cheaper than your last purchase	比你上次采购便宜
@@ -1346,3 +1339,756 @@ The setup has a grey LARIS icon. The installed LARIS keeps the green one	安装�
 Uninstalling also removes the program file when its window stays open for a while	即使卸载窗口保持打开一段时间，程序文件也会被删除
 Your account	您的账户
 Your plan is shown beside your name, in its own colour	您的套餐以专属颜色显示在您的姓名旁
+Deposit	订金
+Cash	现金
+Bank transfer	银行转账
+Touch 'n Go or other e-wallet	Touch 'n Go 或其他电子钱包
+Cheque	支票
+Card	银行卡
+Other	其他
+Telegram	Telegram
+Proforma	形式发票
+Delivery order	送货单
+Receipt	收据
+Not sent	未发送
+Could not be sent	无法发送
+Did not arrive	未送达
+Slip	付款凭证
+Paid for	付款用途
+Sending	发送情况
+Payments to check	待核对的付款
+The money arrived	款项已到账
+See the slip	查看付款凭证
+Not received	未收到
+See the photo	查看照片
+Delivery photos	送货照片
+Send from my WhatsApp	用我的 WhatsApp 发送
+Customers who say they have paid. Look in your bank first, then answer them.	客户表示已付款。请先查看您的银行账户，再答复他们。
+Your message is ready in WhatsApp. Press send there.	消息已在 WhatsApp 中准备好，请在那里按发送。
+The email did not arrive. Check the customer's email address, then send the quote again.	邮件未送达。请检查客户的邮箱地址，然后重新发送报价单。
+This picture cannot be shown.	无法显示此图片。
+Ask for the deposit	请客户付订金
+Check your bank, then record the deposit	核对银行账户，然后登记订金
+When it is ready, make the delivery order	货品准备好后，开送货单
+Waiting for the customer to sign for the delivery	等待客户签收
+Everything has arrived. Issue the invoice	货品已全部送达，请开发票
+Check your bank, then record the payment that is left	核对银行账户，然后登记余款
+This order is finished	此订单已完成
+Open the documents below	请打开下方的单据
+Delivery	送货
+Not yet	尚未
+Next step	下一步
+The customer says they paid	客户表示已付款
+Someone with that permission does this step.	此步骤由有相应权限的人处理。
+Send the sign link to the customer	把签收链接发给客户
+QR code	二维码
+Waiting for the deposit	等待订金
+In production	制作中
+Delivered	已送达
+Waiting for payment	等待付款
+Paid	已付款
+Forgot your password?	忘记密码？
+Make a new version	创建新版本
+Upgrades and add-ons	升级与附加项
+Upgrade (pick one)	升级方案（单选）
+Add-on	附加项
+Options	可选项
+The price is what it adds to the quote.	价格为在报价上另加的金额。
+Cost to win a customer	获客成本
+Cash on hand	手头现金
+What they supply	供应类别
+Certificates	证书
+Distance (km)	距离（公里）
+Item	物品
+Business code (MSIC)	行业代码（MSIC）
+What the business does	业务活动
+Needs a check	需要核对
+Line no.	行号
+On time (%)	准时率（%）
+Percent	百分比
+People affected	受影响人数
+Plan	方案
+Send real e-invoices (not a trial)	提交正式电子发票（非测试）
+Profit this month	本月利润
+Quick replies	快捷回复
+React to messages	对消息作出回应
+Sales this month	本月销售额
+Months the cash lasts	现金可维持月数
+People who can sign in	可登录人数
+Sent on	发送日期
+Show it	显示
+Could cause serious harm	可能造成严重损害
+SST rate (%)	SST 税率（%）
+State code	州属代码
+Tax type code	税种代码
+WhatsApp phone number ID	WhatsApp 电话号码 ID
+Wasted on	损耗日期
+Kind of document	文件类型
+Carbon estimate (kg)	碳排放估算（公斤）
+Paid by	付款人
+How sure the reading is	识别把握度
+SSM certificate	SSM 证书
+SST registration	SST 注册
+Bank letter	银行信函
+Insurance	保险
+ISO certificate	ISO 证书
+Safety certificate	安全证书
+Read a receipt	读取收据
+Attach the document	附上文件
+Save the document	保存文件
+Remove the document	移除文件
+Readings	读数
+Check tax number with LHDN	向 LHDN 核对税号
+Check my tax number with LHDN	向 LHDN 核对我的税号
+Check what was read, then save it.	请核对读取的内容，然后保存。
+LHDN confirms this tax number belongs to this registration number.	LHDN 确认此税号属于该注册号。
+LHDN has nobody with this tax number and registration number together. Check both.	LHDN 没有同时对应此税号和注册号的记录，请核对两者。
+LHDN could not read one of the numbers. Check the spelling.	LHDN 无法识别其中一个号码，请检查拼写。
+Below your target	低于您的目标
+A loss	亏损
+How much room your records and files take.	您的记录和文件占用的空间。
+A short text of yours under the first line of an email. Write it in the language of your documents.	显示在邮件第一行下方的一小段您自己的文字，请用您单据的语言书写。
+Your own words in emails	邮件中的自定义文字
+Change the words	修改文字
+Storage	存储空间
+Storage used	已用空间
+Photos and files	照片和文件
+Quotes, orders, customers and other records	报价、订单、客户和其他记录
+Customer messages	客户消息
+The storage of your plan is full. Remove old photos and files, or choose a larger plan.	您方案的存储空间已满。请删除旧照片和文件，或选择更大的方案。
+Your storage is nearly full.	您的存储空间即将用完。
+records belong to your business.	条记录属于您的企业。
+Quotation	报价单
+Proforma (deposit)	形式发票（订金）
+Standard words	标准文字
+{0} added, {1} updated, {2} skipped.	新增 {0}，更新 {1}，跳过 {2}。
+Money in, from your statement	对账单中的收款
+Check each match, then record it. Nothing is recorded before that.	逐条核对后再记录，在此之前不会记录任何内容。
+Import customers	导入客户
+Nothing is saved until you press Import. An import can be undone for 24 hours.	按下导入之前不会保存任何内容。导入后 24 小时内可以撤销。
+Import a price list	导入价目表
+Match the columns, then import. No price is used before you review it.	先对应各列，再导入。您审核之前不会使用任何价格。
+No money-in lines were found in this file.	此文件中没有收款记录。
+{0} rows. {1} cannot be imported. {2} look like customers you already have.	共 {0} 行，{1} 行无法导入，{2} 行疑似已有客户。
+Only the first {0} rows are read.	仅读取前 {0} 行。
+When a row matches a customer you have	遇到已有客户时
+Skip it	跳过
+Update the one I have	更新已有客户
+Add as a new customer	作为新客户添加
+Import {0} customers	导入 {0} 位客户
+Supplier name	供应商名称
+Item column	品名列
+Price column	价格列
+Unit column	单位列
+Quantity column	数量列
+{0} lines ready, {1} left out (no item or no price).	{0} 行可导入，{1} 行未包括（缺品名或价格）。
+Import {0} lines	导入 {0} 行
+Recorded	已记录
+A payment of this amount on this date was already entered by hand.	此日期已手动录入过相同金额的付款。
+No matching order	没有匹配的订单
+Record for {0}	记录到 {0}
+Repeated in this file (row {0})	文件中重复（第 {0} 行）
+{0}: same as {1}	{0}：与 {1} 相同
+none (use pcs)	无（按 pcs）
+none (use 1)	无（按 1）
+Imported. Check the lines, then approve them.	已导入。请核对各行后批准。
+Customer imports	客户导入记录
+Lists you brought in from a file. Undo one within 24 hours.	您从文件导入的名单，24 小时内可以撤销。
+Added	新增
+Left out	未包括
+Undone	撤销时间
+No name	没有名称
+The name is too long	名称太长
+Type the supplier's name to import.	请先输入供应商名称再导入。
+SST filing	SST 申报
+Show the figures	查看数字
+Save as CSV	保存为 CSV
+Save as PDF	保存为 PDF
+January-February, March-April, ...	1-2 月、3-4 月……
+February-March, April-May, ...	2-3 月、4-5 月……
+Not registered for SST	未注册 SST
+Your business is not marked as SST registered, so there is nothing to prepare.	您的企业未标记为 SST 注册，无需编制。
+Which two months does your SST period cover?	您的 SST 课税期是哪两个月一期？
+Next filing deadline: {0}. We email you 7 days before.	下一个申报截止日：{0}。我们会提前 7 天发邮件提醒。
+to	至
+File by {0}	请在 {0} 前申报
+Still running	进行中
+Last prepared	上次编制
+Wrong months?	月份不对？
+Change to	改为
+Prepared from LARIS records for you to file on MySST yourself. Check with your tax agent.	根据 LARIS 记录编制，请自行在 MySST 申报。请向您的税务代理核对。
+Papers behind this figure	此数字对应的单据
+No invoices in this period.	此期间没有发票。
+Taxable sales at	应税销售额，税率
+SST charged	已收 SST
+Sales without SST (exempt or not taxed)	无 SST 的销售（豁免或不课税）
+Credit notes taken off	已扣除的贷项通知单
+SST taken off	已扣除的 SST
+SST to declare	应申报 SST
+The grouping follows the meaning of each figure. Compare it with the boxes of the official form.	分组按各数字的含义，请与官方表格的栏位核对。
+SST worksheet	SST 工作表
+Which parts you use	使用哪些功能
+Untick what your business does not need. It is hidden for everyone; nothing already saved is deleted.	取消勾选不需要的功能。它会对所有人隐藏，已保存的数据不会删除。
+Enquiries inbox	询价收件箱
+Jobs and delays	工单与进度
+Bookings and capacity	预约与产能
+JS-SEZ readiness and ESG	JS-SEZ 准备度与 ESG
+Money, revenue and reports	资金、收入与报表
+3D print quotes	3D 打印报价
+Ask Laris assistant	Ask Laris 助手
+not in your licence	许可证未包含
+What your papers show	单据显示内容
+Choose the parts, columns and look of each PDF.	选择每种 PDF 的版块、列和样式。
+Match my paper (AI)	匹配我的单据（AI）
+Save a sample PDF	保存示例 PDF
+Filled in from your photo. Check it, then save.	已根据照片填写。请检查后保存。
+Your business header	商家页眉
+Title, number and dates	标题、编号和日期
+Totals	合计
+Deposit and balance	订金和余额
+Signature	签名
+Footer	页脚
+Discount	折扣
+Simple	简洁
+Colour band	彩色条
+Saved. Papers already issued do not change.	已保存。已开出的单据不会改变。
+Parts, top to bottom	版块（从上到下）
+Item columns	明细列
+Show prices	显示价格
+Text size	字号
+Footer text	页脚文字
+Save layout	保存版面
+Back to standard	恢复默认
+Not saved yet	尚未保存
+The sample shows the saved layout. A photo goes to the AI service, so use a blank or old paper.	示例显示已保存的版面。照片会发送到 AI 服务，请使用空白或旧单据。
+Tick at least one part, or the paper is blank.	请至少勾选一个版块，否则单据是空白的。
+Open the order	打开订单
+Delete this business	删除此商户
+E-mail me the code	把验证码发到我的邮箱
+Delete my business	删除我的商户
+Keep my business	保留我的商户
+Erase the business and everything in it.	清除商户及其中的所有内容。
+{0} will be deleted on {1}. Press Keep my business to stop it.	{0} 将于 {1} 删除。按“保留我的商户”可停止。
+This erases {0} and everything in it, for every user. It happens after {1} days, and you can stop it until then.	这会为所有用户清除 {0} 及其中的所有内容。{1} 天后执行，在此之前您可以停止。
+Save the records you must keep first: invoices, receipts and tax papers.	请先保存必须保留的记录：发票、收据和税务文件。
+You need your password and a code from your authenticator app.	您需要密码和验证器应用中的验证码。
+You need your password and a code we e-mail you. Ask for the code first.	您需要密码和我们发到您邮箱的验证码。请先索取验证码。
+Main button of this page	本页主要按钮
+Go back	返回
+Go forward	前进
+Switch light and dark	切换浅色和深色
+Next business	下一个商户
+Show all shortcuts	显示所有快捷键
+Shortcuts	快捷键
+This app	本应用
+Pages and buttons	页面和按钮
+Always the same	固定不变
+Change shortcuts	更改快捷键
+Save the form	保存表单
+Close the form	关闭表单
+Next row, row before	下一行、上一行
+Bigger, smaller, normal	放大、缩小、正常
+Those keys already copy, paste, undo, select all, zoom or belong to Windows.	这些键已用于复制、粘贴、撤销、全选、缩放，或属于 Windows。
+is already used by	已被使用：
+Use them here instead	改用在这里
+None	无
+Add a shortcut	添加快捷键
+Type a page or button, for example: stock, new job	输入页面或按钮，例如：库存、新工单
+Rounded	圆角
+Very round	大圆角
+Compact	紧凑
+Roomy	宽松
+LARIS green	LARIS 绿
+Blue	蓝色
+Teal	青色
+Purple	紫色
+Pink	粉色
+Brown	棕色
+Grey	灰色
+Light or dark as Windows is	跟随 Windows 的浅色或深色
+Your colour	您的颜色
+The high contrast theme keeps its own colours.	高对比度主题使用自己的颜色。
+Or your own, for example your shop's colour:	或自定颜色，例如您店铺的颜色：
+Pick a colour	选择颜色
+A colour that would be hard to read is made darker or lighter.	难以阅读的颜色会自动调深或调浅。
+Spacing	间距
+Compact shows more rows. Roomy is easier to hit on a touch screen.	紧凑可显示更多行。宽松在触摸屏上更容易点按。
+No animations	关闭动画
+Back to the LARIS look	恢复 LARIS 外观
+Take out of the menu	从菜单移除
+Keep in the menu	保留在菜单中
+taken out of the menu	已从菜单移除
+now in the menu	已加入菜单
+Your menu is full. Take a page out first.	菜单已满。请先移除一个页面。
+Waiting for details from customers	等待客户提供资料
+People you talked to	联系过的人
+Arrange menu and Home	调整菜单和首页
+Other pages	其他页面
+Arrange this page	调整此页面
+Menu and Home	菜单和首页
+You can also drag pages in the menu itself, or right-click one.	也可以直接在菜单中拖动页面，或右键点击。
+Pages in your menu	菜单中的页面
+What Home shows	首页显示的内容
+A part with nothing in it stays away until there is something.	没有内容的部分会先隐藏，有内容时才显示。
+Buttons at the top of Home	首页顶部的按钮
+Back to the LARIS arrangement	恢复 LARIS 排列
+Add a button	添加按钮
+Add a page	添加页面
+Nothing here yet.	这里还没有内容。
+Last message	最近消息
+Columns	列
+Standard columns	标准列
+Open the chosen row	打开所选行
+Edit the chosen row	编辑所选行
+Suggested category	建议的类别
+Only with a suggestion	只看有建议的
+Only without a category	只看未分类的
+Against last time	与上次相比
+Why	原因
+Place	名次
+Fastest	最快
+Warnings	警告
+Sent to	发送至
+Check the e-invoice first	先检查电子发票
+Check the self-billed e-invoice	检查自开电子发票
+Send the self-billed e-invoice	发送自开电子发票
+Compare supplier quotes	比较供应商报价
+Catalog products	目录产品
+Put in a category	放入类别
+Use the suggested category	使用建议的类别
+Every product read from your photos, in one list.	从照片读取的所有产品，集中在一个列表。
+Supplier quotes compared	供应商报价比较
+Entries	记录数
+Kinds of records	记录种类
+Week of	周
+Score	得分
+Minutes to quote (middle)	报价所需分钟（中位数）
+Orders with full papers (%)	单据齐全的订单（%）
+Sector	行业
+Sectors	行业
+Chosen now	目前选择
+Most you can choose	最多可选
+Checks	检查项
+Where the rate comes from	汇率来源
+Rate link (empty keeps the saved one)	汇率链接（留空则保留已存的）
+Which number in the link	使用链接中的哪个数字
+The link shows it the other way round	链接显示的是反向汇率
+Last read	上次读取
+Rate website	汇率网站
+Bank Negara rates available	可用国家银行汇率
+Your currency	您的货币
+Numbers found	找到的数字
+Quotes a month	每月报价数
+Full price	原价
+Taken off for unused days	未用天数抵扣
+Covers from	涵盖自
+Covers to	涵盖至
+Photo reads	照片读取
+AI messages	AI 消息
+Used	已用
+Limit	上限
+Has a limit	有上限
+Starts again on	重新计算日期
+I type it	我自己输入
+Bank Negara, every day	国家银行，每日
+A link I give	我提供的链接
+Year	年
+Month	月
+Plan change	更换套餐
+Next period	下一期
+Starts with the next bill	随下期账单开始
+You have this now	目前的套餐
+Get today's rate now	获取今天的汇率
+Try a rate link	测试汇率链接
+Keep today's result	保存今天的结果
+Week by week	每周进展
+Ready for each sector	各行业准备情况
+What these buyers ask for	这些买家的要求
+Yes, we do this	是，我们有做
+Sectors you sell to	您的目标行业
+Choose sectors	选择行业
+Sectors to choose from	可选行业
+Plans and prices	套餐与价格
+See what it costs today	查看今天的费用
+Choose this plan	选择此套餐
+Plan bills	套餐账单
+Stop the next bills	停止后续账单
+Keep the plan going	继续使用套餐
+Check for a payment	检查付款
+This month's use	本月用量
+Count by day	按日统计
+The payment page is open in your browser. Your plan changes once it is paid.	付款页面已在浏览器打开。付款后套餐即更换。
+Your business against what buyers in a sector ask for.	您的业务与该行业买家要求的对比。
+Pick up to 3 kinds of buyers to prepare for.	最多选择 3 类买家来准备。
+What each plan gives and costs.	各套餐的内容与价格。
+Bills for your LARIS plan, and stopping them.	LARIS 套餐账单及停止方法。
+In place	已具备
+In order	良好
+Lite	Lite
+Standard	Standard
+Pro	Pro
+Nothing recorded yet	尚无记录
+Not needed yet	暂不需要
+Type a quote yourself	自己输入报价
+If money goes back: how	若需退款：方式
+Refund reference	退款参考号
+Paid back on	退款日期
+Money given back	已退还的款项
+Orders from other LARIS shops	来自其他 LARIS 商店的订单
+Connect a shop	连接商店
+Their orders to you	他们给您的订单
+Add to my orders and confirm	加入我的订单并确认
+A customer who uses LARIS sends you their supplier link. Connect it once, then take their orders with one press.	使用 LARIS 的客户把供应商链接发给您。连接一次，之后一按即可接收他们的订单。
+Their supplier link	对方的供应商链接
+Their address	对方地址
+Delivery date you promise	您承诺的交货日期
+Wanted by	需要日期
+Date promised	承诺日期
+Send to Bukku	发送到 Bukku
+Send to Bukku now	立即发送到 Bukku
+Your invoices, payments and credit notes go into your own Bukku account. Connect it once in the browser, under Money owed. The list shows what Bukku did not take.	您的发票、付款和贷项通知单会进入您自己的 Bukku 账户。请先在浏览器的“应收账款”中连接一次。列表显示 Bukku 未接收的单据。
+Bills to pay	应付账单
+Bills to pay in 7 days	7 天内应付账单
+I have paid	我已付款
+Take back this bill	撤回这张账单
+Add a bill for an order	为订单添加账单
+Add another bill	添加其他账单
+What you owe your suppliers, the earliest due first. LARIS only writes it down: pay from your own bank.	您欠供应商的款项，最早到期的排在最前。LARIS 只做记录：请通过您自己的银行付款。
+Bill number	账单编号
+Date on the bill	账单日期
+Supplier order	供应商订单
+Days late	逾期天数
+Materials not recorded yet	尚未记录物料成本
+Money in	收入
+Money out	支出
+Cash at the end	期末现金
+Left over	剩余
+Gross profit	毛利
+Taxable sales	应税销售
+Sales without SST	不含 SST 的销售
+SST	SST
+Other costs	其他成本
+Materials	材料
+Cost in the quote	报价中的成本
+Profit in the quote	报价中的利润
+Real cost	实际成本
+Real profit	实际利润
+Done, with a due date	已完成（有截止日期）
+On time	准时
+Not done yet	未完成
+Enquiries answered	已回复询价
+Minutes to first answer	首次回复（分钟）
+Quotes sent	已发出报价
+Quotes won	成交报价
+So far	目前
+Your target	您的目标
+What to do next	下一步
+You have it	已具备
+RM per kg	每公斤 RM
+Columns match on their own	栏目自动对应
+First order	首次订单
+Usual days between orders	通常订购间隔（天）
+Days since the last order	距上次订单（天）
+Orders before	以往订单
+Used each week	每周用量
+Used a week	每周平均用量
+Weeks left	剩余周数
+Suggested reorder point	建议补货点
+Faulty lines	有问题的明细
+Price changes	价格变动次数
+Price moved (%)	价格变动（%）
+WhatsApp connected	已连接 WhatsApp
+Reminders go out	提醒发送时间
+What it will say	内容预览
+Connected	已连接
+Points last (months)	积分有效期（月）
+Bonus points	奖励积分
+Levels	等级
+Rewards	奖励
+Outside office hours	非营业时间
+Numbers	编号
+How many	数量
+Won	成交
+Answer time (ms, middle)	回答时间（毫秒，中位）
+Failed	失败
+No date yet	未排期
+The same supplier bill twice	重复的供应商账单
+The same invoice twice	重复的发票
+Margins that look wrong	异常利润率
+Large discounts	大额折扣
+By reason	按原因
+Counted on	统计日期
+Running costs a week	每周经营开支
+Cash counted on	现金统计日期
+You can sign off quotes	您可以批准报价
+Average	平均
+Your address now	您当前的地址
+You owe	应付总额
+Due in 7 days	7 天内到期
+Sent by someone	他人介绍
+Rent	租金
+Wages	工资
+Electricity, water, phone	水电与电话
+Transport	交通运输
+Marketing	营销
+Customer order	客户订单
+Sales order	销售订单
+Opened by the customer	客户已打开
+Not due yet	未到期
+Nothing, it is off	已关闭
+Guide me around LARIS	引导我使用 LARIS
+Guide me, and look up my records	引导我并查找我的记录
+Read my records and answer	读取我的记录并回答
+Monday	星期一
+Tuesday	星期二
+Wednesday	星期三
+Thursday	星期四
+Friday	星期五
+Saturday	星期六
+Sunday	星期日
+On track	达标
+Watch this	需关注
+Behind target	落后目标
+No target set	未设目标
+Waiting for approval	等待批准
+Running	进行中
+Being renewed	续约中
+Renewed	已续约
+Ended early	提前终止
+No licence key	没有许可证密钥
+Expired, still working for now	已过期，暂时仍可用
+Goods received	收货单
+To a customer	给客户
+From a supplier	来自供应商
+Status changed	状态变更
+Changed	更改
+Quotes and supplier documents	报价与供应商文件
+Quote lines	报价明细
+Connections to other software	与其他软件的连接
+Licences and permits	执照与准证
+Delivery signatures	送货签收
+LHDN checks	LHDN 核对
+See costs and margins	查看成本与利润率
+See the margin report	查看利润率报告
+See revenue and profit	查看收入与利润
+Record running costs	记录经营开支
+Change a supplier's name or number	更改供应商名称或号码
+Add and edit contacts	添加和编辑联系人
+Upload supplier documents	上传供应商文件
+Manage the catalog	管理目录
+Ask suppliers for a price	向供应商询价
+See supplier replies and prices	查看供应商回复与价格
+Draft supplier contracts	草拟供应商合同
+Approve contracts up to a limit	在限额内批准合同
+Send or skip follow-ups	发送或跳过跟进
+Export the contact book	导出通讯录
+Export the activity log	导出活动记录
+Export quotes with costs	导出含成本的报价
+See the business report	查看业务报告
+Set report targets and cash	设置报告目标与现金
+See the activity feed	查看活动记录
+Record payments	记录付款
+Issue delivery orders	开具送货单
+Accept a supplier's quote or bill under Supplier documents, and its prices land here.	在“供应商文件”中接受供应商的报价或账单，价格就会出现在这里。
+Start a contract from a supplier's quote in the browser. It then shows here with its end date.	在浏览器中从供应商报价开始合同，之后会连同到期日显示在这里。
+Add a machine or a person under Capacity.	在“产能”中添加机器或人员。
+Add a machine or a person first, then book time on it for a job.	先添加机器或人员，再为工单预约时间。
+Read a photo of a price list or shelf under Catalog photos, and its products are listed here.	在“目录照片”中读取价目表或货架照片，产品会列在这里。
+This needs a few weeks of stock going out. Record stock used, and LARIS works out when each item runs out.	需要几周的出库记录。记录用量后，LARIS 会算出每项何时用完。
+Nothing has changed. When a supplier's price goes up, the open quotes it hurts are listed here.	没有变动。供应商涨价时，受影响的未结报价会列在这里。
+No quote needs a new price. Quotes made on an old cost are listed here.	没有报价需要重新定价。使用旧成本的报价会列在这里。
+When a supplier changes a price through their own link, it waits here for you to approve.	供应商通过自己的链接更改价格后，会在这里等您批准。
+When a customer presses Order again on their page, it lands here.	客户在自己的页面按“再次订购”后，会出现在这里。
+A customer shows here when their usual time between orders has passed. It needs two orders from them first.	客户超过平常的订购间隔时会显示在这里。需要先有两次订单。
+Quotes you have sent and nobody has answered are listed here, the most promising first.	已发出但未回复的报价会列在这里，最有希望的排在前面。
+No customer has gone quiet. Those who bought before but not lately are listed here.	没有沉寂的客户。以前买过但最近没买的会列在这里。
+When a quote is accepted, rejected or runs out, it shows here so you can note the reason.	报价被接受、拒绝或过期后会显示在这里，方便您记录原因。
+Customers can leave stars and a comment on their order page. They appear here.	客户可在订单页面留下星级和评论，会显示在这里。
+Each order gets a line here. Record what the materials cost to see the real profit.	每个订单在这里有一行。记录材料成本即可看到实际利润。
+Issue a delivery order on a job. It stays here until the customer signs.	为工单开具送货单。客户签收前会留在这里。
+Nothing to check. When a customer says they have paid, it waits here.	没有需要核对的。客户说已付款时会在这里等待。
+Nobody to chase. Quotes left unanswered for a few days show here with a ready message.	没有需要跟进的。几天未回复的报价会连同现成的信息显示在这里。
+Order from a supplier and record what arrives. Their score builds up here.	向供应商下单并记录到货，评分会在这里累积。
+When you often buy the same thing without a contract, LARIS points it out here.	当您经常在没有合同的情况下购买同一物品时，LARIS 会在这里提示。
+Nobody owes you money. An invoice you issue stays here until it is paid.	没有人欠您款。您开出的发票在付清前会留在这里。
+Messages from your web form, WhatsApp or Telegram arrive here. You can also type one in yourself.	来自网页表单、WhatsApp 或 Telegram 的消息会到这里。您也可以自己输入。
+Quotes, supplier documents and price requests show here with how long each has waited.	报价、供应商文件和询价会连同等待时间显示在这里。
+When LARIS keeps seeing the same extra detail in your documents, it asks here whether to keep it.	当 LARIS 多次在您的文件中看到同样的额外信息时，会在这里询问是否保留。
+Nobody has asked. A customer's request to be deleted waits here.	没有人提出。客户要求删除资料的请求会在这里等待。
+Bring in a customer list under Customers, Import customers. Each one shows here and can be undone within 24 hours.	在“客户”的“导入客户”中导入名单。每次导入会显示在这里，24 小时内可撤销。
+Type a quote yourself, or turn an enquiry into one.	自己输入报价，或把询价转成报价。
+Nothing yet. Every time the AI is asked something, a line is kept here.	暂无。每次使用 AI 都会在这里留下一行记录。
+Money expected in and out for the next 8 weeks. Type your cash on hand under Report targets to see what is left.	未来 8 周预计的收支。在“报告目标”中填写手头现金即可看到余额。
+What you sold, what it cost and what is left.	卖出多少、成本多少、剩下多少。
+What each order really made, after materials and other costs.	扣除材料和其他成本后，每个订单的实际利润。
+How much you add on top of cost, quote by quote.	每份报价在成本之上加了多少。
+One number for how the business is doing, and what it is made of. A dash means nothing is recorded yet.	一个数字概括业务状况，以及它的组成。横线表示尚无记录。
+The week or month at a glance, against your targets.	本周或本月概览，并与目标对比。
+What you aim for each month. The business report compares with these.	您每月的目标。业务报告会与此对比。
+Work done by each person.	每个人完成的工作。
+Things worth a second look: the same bill twice, odd margins, large discounts.	值得再看一眼的事：重复账单、异常利润率、大额折扣。
+A file of your invoices or payments for your accounting software.	供会计软件使用的发票或付款文件。
+How much SST you charged in a period.	某段期间收取的 SST。
+When each item will run out, from how fast it has been going.	根据用量推算每项何时用完。
+Cost of goods	商品成本
+Net profit	净利润
+Still to collect	待收款
+Sales, the period before	上一期销售
+Net profit, the period before	上一期净利润
+Orders with no cost recorded	没有记录成本的订单
+Running costs by kind	按类别的经营开支
+Days with money in or out	有收支的日子
+Quotes accepted	已接受报价
+Waiting to be paid	待收款
+Of which overdue	其中逾期
+Spent with suppliers	供应商支出
+New customers	新客户
+Against your targets	与您的目标对比
+What happened to the quotes	报价的进展
+Biggest customers	最大客户
+Unpaid bills by age	按账龄的未付账单
+Lost	失去
+Quotes priced on an old cost	使用旧成本的报价
+Margin at risk from old costs	旧成本带来的利润风险
+Lowest margins	最低利润率
+Score out of 100	得分（满分 100）
+Money collected on time (%)	按时收款（%）
+Jobs finished by their date (%)	按期完工（%）
+Quotes won (%)	报价成交（%）
+Sales against the 30 days before (%)	销售对比前 30 天（%）
+Quotes made from an enquiry	由询价生成的报价
+Minutes from enquiry to quote (middle)	从询价到报价的分钟数（中位）
+Enquiries after hours	非营业时间的询价
+After hours, quoted in 15 minutes	非营业时间，15 分钟内报价
+Hours saved (estimate)	节省的小时（估计）
+Minutes a quote takes by hand (assumed)	手工报价所需分钟（假设）
+Quotes warned about a cost change	收到成本变动提醒的报价
+Margin at risk in them	其中有风险的利润
+Month by month	逐月
+Spent in 90 days	90 天内支出
+Under a contract	有合同
+Without a contract	无合同
+Without a contract (%)	无合同（%）
+Saved this month	本月节省
+Contracts running	进行中的合同
+Ending within 90 days	90 天内到期
+Contracts waiting for approval	等待批准的合同
+Purchases waiting for approval	等待批准的采购
+Contracts ending soon	即将到期的合同
+Score (%)	得分（%）
+Out of	总数
+What to do	该做什么
+Carbon estimate, 12 months (kg)	12 个月碳排放估计（公斤）
+Readings with no carbon factor	没有碳系数的读数
+Suggested factor for electricity (kg per kWh)	建议的用电系数（每度公斤）
+Where that factor comes from	该系数的来源
+What buyers ask for	买家的要求
+People signed up	已注册人数
+Quotes sent this month	本月已发报价
+Counting starts again on	重新计算日期
+Changes pause on	暂停更改日期
+Paused, only reading works	已暂停，仅可查看
+Quotes approved	已批准报价
+Free quotes a month	每月免费报价
+Requests from other software	其他软件的请求
+What the AI may do	AI 可以做什么
+AI provider	AI 供应商
+You agreed on	您同意的日期
+Your own AI service	您自己的 AI 服务
+Its model	其模型
+What is sent, guide only	发送的内容（仅引导）
+What is sent with your data	读取数据时发送的内容
+Your bot is connected	您的机器人已连接
+Bot name	机器人名称
+Bot user name	机器人用户名
+Last problem	最近的问题
+Staff can link their Telegram	员工可关联 Telegram
+Added on top of cost (%)	成本加成（%）
+Smallest order (RM)	最低订单（RM）
+Extra for rush work (%)	加急附加（%）
+Extra in the busy season (%)	旺季附加（%）
+Busy season starts	旺季开始
+Busy season ends	旺季结束
+Discounts for quantity	数量折扣
+Prices by area	按地区定价
+Discounts for regular customers	老客户折扣
+Products these apply to	适用的产品
+Labour, RM an hour	人工，每小时 RM
+Design work, RM an hour	设计，每小时 RM
+Largest file (MB)	最大文件（MB）
+Late from before	之前逾期
+This week	本周
+Business details: add your SST number, only if you must register	商户资料：添加 SST 号码（仅在必须注册时）
+E-invoice setup: fill it in, then check your TIN with LHDN	电子发票设置：填写后向 LHDN 核对您的 TIN
+Quote turnaround	报价速度
+Enquiries: answer the open ones	询价：回复未处理的
+On-time delivery	准时交货
+Jobs: give each job a due date and close it when delivered	工单：为每项设定截止日期，交货后完成
+Complete paperwork	单据齐全
+Jobs: issue the missing documents on finished orders	工单：为已完成的订单补开缺少的单据
+Quote rules: write your payment terms	报价规则：填写您的付款条款
+Data protection contact	资料保护联系人
+Privacy officer: name a contact	隐私负责人：指定联系人
+Waste log	废料记录
+Waste: record what you throw away	浪费：记录丢弃的物品
+ESG records	ESG 记录
+Energy and carbon: add electricity for 3 months, and log your waste	能源与碳排放：添加 3 个月用电量并记录废料
+Quoting in SGD	以新元报价
+Quote currency: set SGD and your exchange rate	报价货币：设置新元和您的汇率
+Sales (RM)	销售（RM）
+Gross profit margin (%)	毛利率（%）
+Net profit (RM)	净利润（RM）
+Cost to win a customer (RM)	获客成本（RM）
+days before the due date	天前（到期日前）
+days after	天后
+These are sample rates, not yours yet. Check a price before you send it.	这些是示例价格，还不是您的。发送前请核对价格。
+Not connected yet	尚未连接
+Connect your Bukku company once in the browser, under Money owed. Then come back here.	在浏览器的“应收款”中连接一次您的 Bukku 公司，然后回到这里。
+Open it in the browser	在浏览器中打开
+Start here	从这里开始
+Write your business details	填写您的商户资料
+Add your first customer	添加您的第一位客户
+Make your first quote	制作您的第一份报价
+Spent	支出
+Could save (estimate)	可节省（估计）
+Sign-up	注册
+Last week	上周
+LARIS	LARIS
+Getting started	开始使用
+Home shows a new shop its first three steps: business details, first customer, first quote	首页为新商店列出前三步：商家资料、第一位客户、第一份报价
+An empty list says how it gets filled, and reports use plain words in a sensible order	空列表会说明如何填入内容，报表用简单的文字并按合理顺序排列
+The sign-in screen helps when you forget your password	忘记密码时，登录页面会提供帮助
+Quotes and orders	报价与订单
+An order shows its next step with one main button	订单用一个主按钮显示下一步
+Type a quote by hand with your own prices, make a new version, and offer upgrades and add-ons	自己输入报价和价格，制作新版本，并提供升级和附加项目
+Go from a quote to its order in one press	一键从报价打开对应的订单
+Send a paper by email or Telegram, and be told when one was not sent	通过邮箱或 Telegram 发送单据，未发送时会提醒您
+Choose what each paper shows, and see a sample PDF first	选择每种单据显示的内容，并先查看 PDF 样本
+A purchase order from another LARIS shop arrives as an order, ready for you to accept	其他 LARIS 商店的采购单会作为订单送达，等您接受
+Money	款项
+Record any payment by hand: bank transfer, e-wallet, cash or cheque	手动记录任何付款：银行转账、电子钱包、现金或支票
+When a customer says they paid, see their slip and record it in one press	客户表示已付款时，查看其凭证并一键记录
+Record money given back to a customer, with the credit note	记录退给客户的款项，并附上贷项通知单
+Bills to pay lists what you owe your suppliers, with due dates and payments	“应付账单”列出您欠供应商的款项、到期日和付款
+Take a photo of a slip or receipt and the form opens already filled, for you to check	拍下付款凭证或收据，表格会自动填好供您检查
+Bank statements and customer lists are checked first, then saved	银行对账单和客户名单先检查，再保存
+Send invoices, payments and credit notes to your own Bukku account. This has not been tried with a real Bukku account yet	将发票、付款和贷项通知单发送到您自己的 Bukku 账户。尚未用真实的 Bukku 账户试过
+SST filing dates and figures have their own screen	SST 申报日期和数字有专属页面
+Margin counts only sales whose cost is known, and job profit counts supplier bills	毛利只计算已知成本的销售，工作利润会计入供应商账单
+Make it yours	按您的方式使用
+Choose your own colours, corners, spacing and animations, or follow Windows	自选颜色、圆角、间距和动画，或跟随 Windows
+Arrange your own menu and your own Home	自行排列菜单和首页
+Set your own keyboard shortcuts	设置您自己的键盘快捷键
+Lists do more: right-click a row, choose the columns, move with J and K, edit with F2	列表功能更多：右键点击一行、选择栏目、用 J 和 K 移动、用 F2 编辑
+Switch off the parts of LARIS your shop does not use	关闭您的商店用不到的功能
+Write your own words for the emails LARIS sends	为 LARIS 发出的邮件写上您自己的文字
+Business and plan	商家与方案
+See how much storage you use, by kind, and your limit	按类别查看已用的存储空间和上限
+Plans, plan bills, sectors and daily exchange rates are in the app	应用内可查看方案、方案账单、行业和每日汇率
+A changed plan shows at once, without signing out. Badges can have two colours	方案变更后立即显示，无需退出登录。徽章可以有两种颜色
+Browse your catalogue, compare supplier quotes, and check an invoice before e-invoicing	浏览您的目录、比较供应商报价，并在开具电子发票前检查发票
+Delete the business from the app. You have 7 days to stop it	可在应用内删除商家，您有 7 天时间取消
+Words and names	文字与名称
+Error messages from the server come in Malay and Chinese too	服务器的错误信息也有马来文和中文
+Customer papers follow the language you choose, quotes included	客户单据会使用您选择的语言，包括报价单
+The products are now called LARIS Cloud, LARIS Enterprise, LARIS Desktop and LARIS Mobile	产品现在称为 LARIS Cloud、LARIS Enterprise、LARIS Desktop 和 LARIS Mobile

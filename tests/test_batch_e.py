@@ -1,4 +1,6 @@
 """LARIS 2.0 batch E: per-business customisation. Settings are stored as data and validated on the server."""
+from decimal import Decimal
+
 from support.fixtures import env, pg_url  # noqa: F401
 from test_permissions import member, role
 from test_rfq import other_tenant
@@ -123,6 +125,19 @@ def test_loyalty_rules_apply_from_now_on_and_expiry_closes_only_what_is_left(env
     before = got()["balance"]
     assert e.c.post(f"/api/payments/{paid}/reverse", json={"reason": "wrong amount"}, headers=e.O).status_code in (200, 201)
     assert got()["balance"] == before
+
+    # money given back takes its share of the points back, in parts and never more than were earned
+    assert put(enabled=True, points_per_order=0, levels=[]).status_code == 200
+    j, was = job("100.00", "loyal-0005"), before
+    assert got()["balance"] == was + 100
+    assert e.c.post(f"/api/jobs/{j}/invoice", json={"override_reason": "collected by hand"}, headers=e.O).status_code == 201
+    back = lambda n: e.c.post(f"/api/jobs/{j}/credit-notes", json={"amount": n, "reason": "Returned goods", "refund_method": "cash"}, headers=e.O)
+    owed = lambda: Decimal(e.c.get(f"/api/jobs/{j}/chain", headers=e.O).json()["balance"])
+    if owed() > 0:  # the order is worth more than was paid: settle it, so that every credit below gives money back
+        assert pay(e, j, str(owed()), purpose="balance", key="loyal-0006").status_code == 201
+    top = got()["balance"]
+    assert back("33.33").status_code == 201 and got()["balance"] == top - 34  # part of a point goes back whole
+    assert e.sql("select loyalty_lifetime(%s,%s) as n", (tid, cust))[0]["n"] >= 0
 
 
 def test_own_markup_and_order_size_discount_price_the_next_quote(env):

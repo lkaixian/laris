@@ -64,7 +64,7 @@ def enterprise() -> dict | None:
     """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app."""
     try:
         m = json.loads((DIR / "enterprise" / "latest.json").read_text())
-        files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith(".exe") and (DIR / "enterprise" / f["name"]).is_file()]
+        files = [f for f in m["files"] if SAFE.match(f["name"]) and f["name"].endswith((".exe", ".run")) and (DIR / "enterprise" / f["name"]).is_file()]
         return {"version": m["version"], "files": files} if files else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -182,7 +182,7 @@ def _files(rels) -> tuple[dict | None, list]:
              if str(a.get("browser_download_url", "")).startswith("https://github.com/lkaixian/laris/")])
 
 
-CSS = """.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
+CSS = """.tile{display:block;margin:0 0 .8rem}.get{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 2rem;border:0;border-radius:999px;background:#121417;font-family:inherit;font-size:1.08rem;font-weight:600;line-height:1.2;color:#fff;cursor:pointer}
 main p a.get{text-align:center;color:#fff;text-decoration:none;font-weight:600}main p a.get:hover,button.get:hover{background:#2a2f36;color:#fff}.get:focus-visible,.ask input:focus-visible,summary:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
 button.get:disabled{background:#d3d9df;color:#4a525b;cursor:not-allowed}
 .hero{padding-bottom:1.4rem}.hero p{margin:.6rem 0}.ask{display:flex;flex-wrap:wrap;gap:.6rem;margin:.4rem 0}.ask input{flex:1 1 15rem;min-width:0;min-height:48px;padding:0 1rem;border:1.5px solid #6b7680;border-radius:12px;background:#fff;color:var(--ink);font:inherit}
@@ -259,7 +259,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     else:
         hero = f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
-    body = f"""<h1>Download LARIS Desktop</h1>
+    body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>Download LARIS Desktop</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
 <section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
@@ -274,21 +274,28 @@ def enterprise_page(desk: bool) -> str:
     m = enterprise()
     if m:
         def row(f):
-            docker = "Docker" in f["name"]
-            what, who = ("Windows with Docker", "For a computer that already runs Docker Desktop. Larger companies need a paid Docker plan.") if docker else (
+            docker, linux = "Docker" in f["name"], f["name"].endswith(".run")
+            what, who = ("Linux", "For a server that is always on: Ubuntu 22.04 or newer, Debian 12 or newer. No window, a menu in the terminal.") if linux else (
+                "Windows with Docker", "For a computer that already runs Docker Desktop. Larger companies need a paid Docker plan.") if docker else (
                 "Windows", "Nothing else to install, no administrator password. Pick this one if you are not sure.")
-            return (f'<div class="build"><div><b>{what}</b>, {_size(f["size"])}<br>{who}<br><span class="meta sum">SHA-256 {escape(f["sha256"])}</span></div>'
+            return (f'<div class="build"><div><b>{what}</b>, {_size(f["size"])}<br>{who}<br><span class="meta sum">SHA-256 {escape(f["sha256"])}</span>{command(f["name"]) if linux else ""}</div>'
                     f'<a class="chip" href="/download/enterprise/{escape(f["name"])}?v={escape(f["sha256"][:12])}" aria-label="Download LARIS Enterprise: {what}">Download</a></div>')
-        get = f'<p class="meta">Version {escape(m["version"])}, an early test version.</p>{"".join(map(row, sorted(m["files"], key=lambda f: "Docker" in f["name"])))}'
+        def command(name):
+            site = os.environ.get("APP_PUBLIC_URL", "https://larisniaga.com").rstrip("/")
+            return f'<br>On the server, type these two lines:<pre><code>curl -fLO {escape(site)}/download/enterprise/{escape(name)}\nsudo bash {escape(name)}</code></pre>'
+        get = f'<p class="meta">Version {escape(m["version"])}, an early test version.</p>{"".join(map(row, sorted(m["files"], key=lambda f: ("Docker" in f["name"]) + 2 * f["name"].endswith(".run"))))}'
     elif desk:
         get = '<p class="note"><b>There is no file here at the moment.</b> <a href="/#/enterprise">Ask us for it</a>.</p>'
     else:
-        get = '<p><a class="get" href="https://laris.larmkx.com/download/enterprise">Get it from laris.larmkx.com</a></p>'
-    body = f"""<h1>LARIS Enterprise</h1>
+        get = '<p><a class="get" href="https://larisniaga.com/download/enterprise">Get it from larisniaga.com</a></p>'
+    linux = bool(m) and any(f["name"].endswith(".run") for f in m["files"])  # from that version on, our public key is inside the setup files (scripts/release.py)
+    needs = ('<b>You need a licence key from us.</b> You can set LARIS up first and paste the key later.' if linux else
+             '<b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it.')
+    body = f"""<img class="tile" src="/brand/laris-enterprise.png" alt="" width="72" height="72"><h1>LARIS Enterprise</h1>
 <p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
-<p class="note"><b>You need two things from us first:</b> a licence key and the licence public key. Setup asks for the public key, so LARIS cannot be set up without it. <a href="/#/enterprise">Ask for Enterprise</a>.</p>
+<p class="note">{needs} <a href="/#/enterprise">Ask for Enterprise</a>.</p>
 <section class="panel hero"><h2>Download the setup file</h2>{get}</section>
-<h2>Install it</h2><ol class="steps">
+<h2>Install it{" on Windows" if linux else ""}</h2><ol class="steps">
 <li>Use a 64-bit computer with Windows 10 (version 1809 or later) or 11, 4 GB of memory and 3 GB of free disk. It has to stay on and signed in: LARIS runs only then.</li>
 <li>Open the file. It is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>. Go on only if you got the file from this page.</li>
 <li>A window checks the computer, asks for the licence, your business and the web address, and sets LARIS up. It shows the owner's password once: write it down.</li>
@@ -297,9 +304,9 @@ def enterprise_page(desk: bool) -> str:
 <h2>Good to know</h2><ul class="steps">
 <li>It is an early version. Try it next to the way you work now before you move over.</li>
 <li>To check a file in PowerShell: <code>Get-FileHash</code> and the name of the file. The result must be the SHA-256 shown above.</li>
-<li>For Linux there is an edition with commands. <a href="/#/enterprise">Ask us for the file</a>.</li></ul>
-<p>Guides with pictures: <a href="/#/support/enterprise-choose">Which edition to pick</a>, <a href="/#/support/enterprise-windows">Windows</a>, <a href="/#/support/enterprise-docker">Windows with Docker</a>, <a href="/#/support/enterprise-linux">Linux</a>. Something wrong? <a href="{"" if desk or m else "https://laris.larmkx.com"}/#/report">Tell us</a>.</p>"""
-    return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}", path="/download")
+{"<li>On Linux the setup file checks itself for damage, checks Docker and offers to install it, and updates a LARIS that is already there.</li>" if linux else '<li>For Linux there is an edition with commands. <a href="/#/enterprise">Ask us for the file</a>.</li>'}</ul>
+<p>Guides with pictures: <a href="/#/support/enterprise-choose">Which edition to pick</a>, <a href="/#/support/enterprise-windows">Windows</a>, <a href="/#/support/enterprise-docker">Windows with Docker</a>, <a href="/#/support/enterprise-linux">Linux</a>. Something wrong? <a href="{"" if desk or m else "https://larisniaga.com"}/#/report">Tell us</a>.</p>"""
+    return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}.build>div{min-width:0}.build pre code{background:none;padding:0}.build pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0;padding:.75rem;border:1px solid rgba(128,128,128,.4);border-radius:8px;font-size:.85rem}", path="/download")
 
 
 def notice(title: str, html: str) -> str:
@@ -331,10 +338,10 @@ def android_page(os_: str, url: str, desk: bool) -> str:
         report = "/#/report?app=android"
         get = '<p class="note"><b>The test is not open yet.</b> Want to be one of the first testers? <a href="/#/report?app=android&amp;kind=idea">Write to us</a>.</p>'
     else:
-        report = "https://laris.larmkx.com/#/report?app=android"
-        get = '<p><a class="get" href="https://laris.larmkx.com/download/android">Get it from laris.larmkx.com</a></p><p>The app works with this server too: choose Our own server and type its address.</p>'
+        report = "https://larisniaga.com/#/report?app=android"
+        get = '<p><a class="get" href="https://larisniaga.com/download/android">Get it from larisniaga.com</a></p><p>The app works with this server too: choose Our own server and type its address.</p>'
     qr = "" if os_ == "phone" else f'<div class="qr">{"<svg" + duitnow.svg(url).split("<svg", 1)[1]}<p class="meta">On a computer? Point your phone\'s camera here to open this page on the phone.</p></div>'
-    body = f"""<h1>LARIS Mobile for Android</h1>
+    body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>LARIS Mobile for Android</h1>
 <p class="meta">A test version for the work away from your desk: customers, jobs, deliveries and payment slips, and approving sign-ins on your computer. For everything else, {BROWSER.replace("Use", "use")} on the phone.</p>
 <section class="panel hero"><div class="two"><div><h2>Try the test app</h2>{get}</div>{qr}</div></section>
 <h2>What it does</h2><p>It opens with your fingerprint. See who waits for an answer and call or WhatsApp them, move jobs along, let the customer sign for a delivery on the phone, and record a payment from a photo of the slip. It works with LARIS Cloud and with your company's own LARIS server.</p>{SCREENS}<p>It can also guard your sign-ins. After your password, the computer shows a number. Type it into the app and confirm with your fingerprint or screen lock. Someone who only knows your password cannot get in.</p>

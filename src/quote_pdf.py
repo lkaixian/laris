@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from decimal import Decimal
 
+from reportlab.graphics.barcode import qr
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
@@ -122,7 +124,7 @@ def _rich(text, lang: str) -> str:
 
 
 def render_model(m: dict) -> bytes:
-    return render("quotation", m, m.get("layout"))
+    return render("quotation", m, m.get("layout"), m.get("lang") or "en")
 
 
 def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
@@ -197,7 +199,8 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
                  "unit_price": money(l["unit_price"]) if l["unit_price"] is not None else "",
                  "discount": f"{l['discount_pct']:g}%" if l["discount_pct"] else "", "amount": money(l["amount"])}
             rows.append([P(v[c], right if c in RIGHT else body) for c in cols])
-        ws = [COLW[c] * mm if c in COLW else WIDTH - sum(COLW[x] for x in cols if x in COLW) * mm for c in cols]
+        colw = {**COLW, "qty": 21, "uom": 21} if lang == "ta" else COLW  # the Tamil headings are one long word each
+        ws = [colw[c] * mm if c in colw else WIDTH - sum(colw[x] for x in cols if x in colw) * mm for c in cols]
         t = Table(rows, colWidths=ws, repeatRows=1, splitInRow=1)  # a very tall description continues on the next page
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 1), (-1, -1), 0.25, colors.lightgrey),
                                *([("LINEBELOW", (0, 0), (-1, 0), 1, colors.black)] if sp["style"] == "classic" else [("BACKGROUND", (0, 0), (-1, 0), bg)])]))
@@ -233,7 +236,7 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
         if kind == "receipt":
             f = pay.get("for")
             rows += [(w("pay_for"), w("pay_for_" + f) if f in ("deposit", "balance") else str(f))] if f else []
-            rows += [(w(k), str(pay[k])) for k in ("method", "reference") if pay.get(k)]
+            rows += [(w(k), w("via_" + v) if k == "method" and "via_" + v in doc_layout.WORDS else v) for k in ("method", "reference") if (v := str(pay.get(k) or ""))]
             rows += [(w("invoice_ref"), pay["invoice_no"])] if pay.get("invoice_no") else []
             rows += [(w("received"), money(pay["amount"]))] if pay.get("amount") is not None else []
         if kind in ("invoice", "receipt") and bal is not None:
@@ -268,6 +271,17 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
     def footer():
         return [Spacer(1, 6 * mm), P(sp["footer_text"], body.clone("ft", alignment=TA_CENTER))] if sp.get("footer_text") else []
 
+    def lhdn():
+        """LHDN's QR for a validated e-invoice: the visual copy a customer gets has to carry it."""
+        if not m.get("einvoice_url"):
+            return []
+        code = qr.QrCodeWidget(m["einvoice_url"], barLevel="M", barBorder=4)
+        x0, y0, x1, y1 = code.getBounds()
+        side = 30 * mm
+        t = Table([[Drawing(side, side, code, transform=[side / (x1 - x0), 0, 0, side / (y1 - y0), 0, 0]), P(w("einv"), small)]], colWidths=[34 * mm, WIDTH - 34 * mm])
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+        return [Spacer(1, 5 * mm), KeepTogether([t])]
+
     draw = dict(header=header, meta=meta, parties=parties, lines=lines, totals=totals, deposit=deposit, terms=terms, bank=bank,
                 signature=signature, chop=chop, footer=footer)
     paper = _logo(i.get("letterhead_url"), A4)  # the business's own page: drawn behind everything, and it replaces the header block
@@ -278,7 +292,7 @@ def render(kind, model=None, layout=None, lang="en", *old) -> bytes:
     margins = {"topMargin": 42 * mm, "bottomMargin": 36 * mm} if paper else {}  # the page number sits above the 30 mm foot
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, title=f"{doc_layout.title(sp, lang, sst)} {m['doc_no']}", author=i["name"], leftMargin=16 * mm,
-                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] for x in draw[b]()] or meta(),  # an empty layout still prints a page
+                      rightMargin=16 * mm, **margins).build([x for b in sp["blocks"] for x in draw[b]()] + lhdn() or meta(),  # an empty layout still prints a page
                                                             onFirstPage=behind, onLaterPages=behind,
                                                             canvasmaker=lambda *a, **k: _Numbered(*a, y=31 * mm if paper else 10 * mm, footer=lambda n, t: P(w("page").format(n, t), right_small), **k))
     return buf.getvalue()

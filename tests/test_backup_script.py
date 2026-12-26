@@ -24,6 +24,7 @@ def box(tmp_path):
     b = tmp_path / "bin"
     b.mkdir()
     stub(b, "pg_dump", 'if [ -n "${FAIL_DUMP:-}" ]; then echo half >&2; exit 1; fi; echo "-- sample dump SECRET-ROW"')
+    stub(b, "pg_isready", "exit 0")
     # rclone over plain folders: the remote is just a path
     stub(b, "rclone", 'case "$1" in copyto) cp "$2" "$3";; lsf) ls -1 "$2";; deletefile) rm "$2";; *) exit 9;; esac')
     key = tmp_path / "backup.key"
@@ -97,6 +98,14 @@ def test_remote_without_a_tool_says_so(box):
     if shutil.which("rclone", path="/usr/bin:/bin"):
         pytest.skip("a real rclone is installed")
     assert r.returncode == 4 and "rclone is not installed" in box.marker()["error"]
+
+
+def test_a_backup_waits_for_a_database_that_is_still_starting(box):
+    seen = box.bin / "asked"      # after a power cut both start together
+    stub(box.bin, "pg_isready", f'echo x >> "{seen.as_posix()}"; [ "$(wc -l < "{seen.as_posix()}")" -ge 3 ]')
+    stub(box.bin, "sleep", "exit 0")
+    assert box.run().returncode == 0 and box.marker()["ok"] is True
+    assert len(seen.read_text().split()) == 3
 
 
 def test_failed_dump_is_not_a_backup_and_is_recorded(box):

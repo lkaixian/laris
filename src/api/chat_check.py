@@ -17,7 +17,7 @@ GAPS = ("docs", "sst", "einvoice", "chain", "terms", "on_time", "quote_speed", "
 SHOWN = 3
 DISTRICTS = ("johor_bahru", "kulai", "pontian", "kota_tinggi", "batu_pahat", "muar", "other")
 START = re.compile(r"\s*/(siap|ready)(@\w+)?\s*$", re.I)
-SITE = "https://laris.larmkx.com"  # used when APP_PUBLIC_URL is not set
+SITE = "https://larisniaga.com"  # used when APP_PUBLIC_URL is not set
 TTL, CAP = 1800, 1000
 # ponytail: per process like availability._LAST (run.sh forces 1 worker); a restart drops the checks in progress, move to a table if we scale out
 _S = {}  # (tenant, bot token, chat) -> {"lang", "answers", "t", "last"}

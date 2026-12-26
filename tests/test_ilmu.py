@@ -23,7 +23,7 @@ def chat(content):
 def test_transcribe():
     def h(req):
         assert req.url.path == "/v1/audio/transcriptions"
-        assert req.headers["authorization"] == "Bearer k"
+        assert req.headers["authorization"] == "Bearer k" and req.headers["x-ilmu-no-capture"] == "true"
         assert b"ilmu-asr-v4.2" in req.content
         return httpx.Response(200, json={"text": "tolong quote 50 bag simen"})
 

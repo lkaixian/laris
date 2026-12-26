@@ -59,7 +59,9 @@ const TeamView = lazyNamed(() => import('./Team'), 'TeamView')
 const DeleteBusiness = lazyNamed(() => import('./DeleteBusiness'), 'DeleteBusiness')
 const RolesView = lazyNamed(() => import('./Roles'), 'RolesView')
 const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
+const GettingPaid = lazyNamed(() => import('./DuitNow'), 'GettingPaid')
 const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
+const OwnWordsCard = lazyNamed(() => import('./OwnWords'), 'OwnWordsCard')
 const QuoteSettingsCard = lazyNamed(() => import('./QuoteSettings'), 'QuoteSettingsCard')
 const ContactDetail = lazyNamed(() => import('./Contacts'), 'ContactDetail')
 const ContactsView = lazyNamed(() => import('./Contacts'), 'ContactsView')
@@ -77,6 +79,7 @@ const SetupWizard = lazyNamed(() => import('./Setup'), 'SetupWizard')
 const SandboxEntry = lazyNamed(() => import('./Setup'), 'SandboxEntry')
 const HomeView = lazyNamed(() => import('./Home'), 'HomeView')
 const RevenueView = lazyNamed(() => import('./Revenue'), 'RevenueView')
+const BillsView = lazyNamed(() => import('./Bills'), 'BillsView')
 const ReceivablesView = lazyNamed(() => import('./Receivables'), 'ReceivablesView')
 const Approvals = lazyNamed(() => import('./Extras'), 'Approvals')
 const BranchesView = lazyNamed(() => import('./Extras'), 'BranchesView')
@@ -103,7 +106,6 @@ const CohortCard = lazyNamed(() => import('./CohortCard'), 'CohortCard')
 const StockView = lazyNamed(() => import('./Stock'), 'StockView')
 const CapacityView = lazyNamed(() => import('./Capacity'), 'CapacityView')
 const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
-const DriverRoute = lazyNamed(() => import('./DriverRoute'), 'DriverRoute')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
 const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
@@ -183,6 +185,7 @@ const S = {
   tGeneral: { en: 'General', ms: 'Umum', zh: '常规', ta: 'பொது' },
   tBusiness: { en: 'Business', ms: 'Perniagaan', zh: '企业', ta: 'வணிகம்' },
   tQuotes: { en: 'Quotes', ms: 'Sebut harga', zh: '报价', ta: 'மேற்கோள்கள்' },
+  tPayments: { en: 'Getting paid', ms: 'Terima bayaran', zh: '收款', ta: 'பணம் பெறுதல்' },
   tChannels: { en: 'Channels', ms: 'Saluran', zh: '渠道', ta: 'சேனல்கள்' },
   tPricing: { en: 'Pricing', ms: 'Harga', zh: '定价', ta: 'விலை நிர்ணயம்' },
   tCustomers: { en: 'Customers', ms: 'Pelanggan', zh: '客户', ta: 'வாடிக்கையாளர்கள்' },
@@ -255,7 +258,7 @@ function Report() {
 
 
 
-const SETTINGS_TABS = ['general', 'business', 'quotes', 'pricing', 'channels', 'customers', 'advanced'] as const
+const SETTINGS_TABS = ['general', 'business', 'quotes', 'pricing', 'payments', 'channels', 'customers', 'advanced'] as const
 type SettingsTab = typeof SETTINGS_TABS[number]
 // #/settings/<tab> opens that tab (the search palette links there); read from the live hash so a language change, which remounts the page, keeps the tab.
 const tabFromHash = (): SettingsTab => SETTINGS_TABS.find(t => location.hash.split('?')[0].split('/')[2] === t) ?? 'general'
@@ -350,7 +353,7 @@ function SettingsView({ owner }: { owner: boolean }) {
     <>
       <PageHeader title={t(S.settings)} description={t(S.settingsLead)} />
       <div data-guide="st-tabs"><Tabs label={t(S.tabsLabel)} value={tab} onChange={v => { setTab(v as SettingsTab); history.replaceState(null, '', `#/settings/${v}`) }}
-        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'pricing', label: t(S.tPricing) }, { value: 'channels', label: t(S.tChannels) }, { value: 'customers', label: t(S.tCustomers) }, { value: 'advanced', label: t(S.tAdvanced) }]} /></div>
+        options={[{ value: 'general', label: t(S.tGeneral) }, { value: 'business', label: t(S.tBusiness) }, { value: 'quotes', label: t(S.tQuotes) }, { value: 'pricing', label: t(S.tPricing) }, { value: 'payments', label: t(S.tPayments) }, { value: 'channels', label: t(S.tChannels) }, { value: 'customers', label: t(S.tCustomers) }, { value: 'advanced', label: t(S.tAdvanced) }]} /></div>
       {tab === 'general' && <GeneralTab />}
       {(tab === 'business' || tab === 'quotes') && <Async s={s} empty={false} rows={4}>
         {f && (
@@ -402,8 +405,9 @@ function SettingsView({ owner }: { owner: boolean }) {
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
         <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
           {tab === 'business' && <><PaperImages /><EinvoiceSettings /><SectorsCard /><PermitsCard />{flags.cohort && <CohortCard />}</>}
-          {tab === 'quotes' && <><QuoteSettingsCard /><CurrencySettings /></>}
+          {tab === 'quotes' && <><QuoteSettingsCard /><OwnWordsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
+          {tab === 'payments' && <GettingPaid />}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><PushCard /><BriefingCard /></>}
           {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
           {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
@@ -546,6 +550,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   performance: { render: c => <><InsightsView owner={c.owner} /><BranchesView /></> },
   receivables: { render: c => <><ReceivablesView owner={c.owner} /><Recurring /><BankMatch /></> },
   stock: { render: c => <StockView owner={c.owner} /> },
+  bills: { render: c => <BillsView arg={c.arg} /> },
   capacity: { render: c => <><CapacityView owner={c.owner} />{can('manage_contacts') && <Appointments owner={c.owner} />}</> },
   alerts: { render: c => <><AlertsView /><Reprice owner={c.owner} /></> },
   followups: { render: c => <><Followups />{c.owner && <AutoFollowups />}</> },
@@ -567,7 +572,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   assistant: { render: () => <AssistantView /> },
   search: { render: c => <SearchView q={safeDecode(c.arg)} /> },
   track: { render: () => <TrackView /> },
-  jobs: { render: c => <>{can('issue_delivery') && <DriverRoute />}<JobsView me={c.me} /></> },
+  jobs: { render: c => <JobsView me={c.me} /> },
   customers: { render: c => <CustomersView owner={c.owner} arg={c.arg} /> },
   buying: { render: c => <BuyingView owner={c.owner} arg={c.arg} /> },
   deals: { render: c => <DealsView owner={c.owner} arg={c.arg} /> },
@@ -743,6 +748,7 @@ function AppShell() {
   const firstNav = useRef(true)
   useEffect(() => {
     if (firstNav.current) { firstNav.current = false; return }
+    if (hash.includes('?at=')) return  // the Support page goes to that part itself
     const to = routeOf(hash), from = routeOf(prev.current.from)
     const y = (from === 'doc' || from === 'contact') && to !== from ? seen.current.get(to) : undefined
     if (!y && to !== from) scrollTo(0, 0)
@@ -755,7 +761,7 @@ function AppShell() {
   if (shipReply !== null) return <ShippingReplyPage token={shipReply} />
   if (shipQuote !== null) return <ShippingQuotePage token={shipQuote} />
   if (pub) return <PublicPage hash={hash} />
-  if (route === 'paid') return <main className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
+  if (route === 'paid') return <main data-plain className="mx-auto max-w-md p-8 text-center"><h1 className="mb-2 text-2xl font-semibold">{hash.includes('cancelled') ? t({ en: 'Payment cancelled', ms: 'Bayaran dibatalkan', zh: '付款已取消', ta: 'கட்டணம் ரத்து' }) : t({ en: 'Thank you, payment received', ms: 'Terima kasih, bayaran diterima', zh: '谢谢，已收到付款', ta: 'நன்றி, கட்டணம் பெறப்பட்டது' })}</h1><p className="text-muted">{hash.includes('cancelled') ? t({ en: 'You were not charged. Use the link in Telegram to try again.', ms: 'Anda tidak dicaj. Guna pautan dalam Telegram untuk cuba lagi.', zh: '您未被扣款。请使用 Telegram 中的链接重试。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை.' }) : t({ en: 'Your receipt will arrive on Telegram shortly. You can close this page.', ms: 'Resit anda akan tiba di Telegram sebentar lagi. Anda boleh tutup halaman ini.', zh: '收据稍后将发送到您的 Telegram。您可以关闭此页面。', ta: 'உங்கள் ரசீது விரைவில் Telegram இல் வரும்.' })}</p></main>  // Stripe's success_url / cancel_url
   // Public pages need no sign-in check, so they open at once.
   if (HOUSE && SALES.includes(route)) { location.replace('#/home'); return null }
   if (route === 'pricing') return <Pricing dark={dark} setDark={setDark} />  // public, also for signed-in users (shows their current plan)

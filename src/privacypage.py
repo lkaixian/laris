@@ -76,7 +76,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Billplz (Malaysia)</td><td>Online payments: LARIS plans, and deposits to a business that connects its own Billplz account</td><td>Name, email or phone number, the amount and what the bill is for; payment details you enter with Billplz or your bank</td></tr>
 <tr><td>Stripe</td><td>Payment links made before we moved to Billplz</td><td>Payment details you enter with Stripe</td></tr>
 <tr><td>Cloudflare</td><td>Secure network access to this service</td><td>Traffic passing to LARIS, including IP addresses</td></tr>
-<tr><td>The server that runs this service (for laris.larmkx.com, a server we run in Malaysia)</td><td>Store the database and its backups</td><td>Stored records</td></tr>
+<tr><td>The server that runs this service (for larisniaga.com, a server we run in Malaysia)</td><td>Store the database and its backups</td><td>Stored records</td></tr>
 <tr><td>Self-hosted copies of LARIS that use LARIS Cloud AI</td><td>Their AI requests pass through our service to the AI providers above; we count them and do not store the content</td><td>The content being read</td></tr></table>
 <p>We may also disclose data where the law, a court or a competent authority requires it, to protect rights, safety or property, or in a sale or restructuring of the business, in which case this policy continues to apply to it. We do not sell personal data or share it for advertising.</p>"""),
         ("Transfers outside Malaysia", """<p>Several providers above process data outside Malaysia, including in Singapore, the United States and Europe. Under section 129 of the PDPA, personal data may be transferred abroad where you have consented, where it is needed to carry out your instructions or a contract with you, or where the place or provider has protections comparable to the PDPA. We choose providers with published security and privacy commitments and send them only what each task needs. By contacting a business through WhatsApp or Telegram you accept that those services operate internationally.</p>"""),
@@ -156,7 +156,7 @@ def terms(host: str, lang: str = "en") -> str:
         ("General", """<p>If a part of these terms is found unenforceable, the rest stays in force. Failure to enforce a right is not a waiver of it. You may not assign these terms without our consent; we may assign them to a successor of the Service. These terms, the privacy policy and any plan terms we give you are the whole agreement about the Service. These terms are also published in <a href="/terms?lang=ms">Bahasa Malaysia</a>. If the versions differ, the English version applies, except where the law says otherwise.</p>"""),
         ("Contact", """<p>Questions about these terms: """ + _mail() + ".</p>"),
     ]
-    return shell("LARIS terms of service", _page("LARIS terms of service", "<p>Please read these terms before you use LARIS.</p>", S, "/terms"))
+    return shell("LARIS terms of service", _page("LARIS terms of service", "<p>Please read these terms before you use LARIS.</p>", S, "/terms"), path="/terms")
 
 
 def deletion(lang: str = "en") -> str:
@@ -178,7 +178,7 @@ def deletion(lang: str = "en") -> str:
         ("What may be kept", """<p>Where the law requires a business to keep a record, for example invoices and payment records for tax (generally seven years in Malaysia), or where it is needed for a legal claim, that record is kept, but we remove or anonymise your personal details from it wherever the law allows. We tell you if we cannot erase something, and why.</p>"""),
         ("If you are not satisfied", """<p>Write to us again at the same address. You may also complain to the Personal Data Protection Commissioner of Malaysia at <a href="https://www.pdp.gov.my">www.pdp.gov.my</a>.</p>"""),
     ]
-    return shell("Delete your data from LARIS", _page("Delete your data from LARIS", "<p>How to ask for your personal data to be deleted from LARIS, and what happens when you do.</p>", S, "/data-deletion"))
+    return shell("Delete your data from LARIS", _page("Delete your data from LARIS", "<p>How to ask for your personal data to be deleted from LARIS, and what happens when you do.</p>", S, "/data-deletion"), path="/data-deletion")
 
 
 # ---- Bahasa Malaysia (PDPA s.7: the notice must be in both languages). Keep the meaning in step with the English above.
@@ -205,7 +205,7 @@ def _privacy_ms(host: str) -> str:
 <li>RunPod (mungkin di luar Malaysia termasuk Amerika Syarikat): membaca gambar produk dan senarai harga.</li>
 <li>Penyedia AI yang dipilih perniagaan untuk pembantu terbina dalam (e-mel, telefon dan nombor pengenalan disembunyikan).</li>
 <li>Mailtrap (Amerika Syarikat): menghantar e-mel. Billplz (Malaysia): bayaran dalam talian untuk pelan LARIS dan deposit perniagaan yang menyambung akaunnya sendiri. Stripe: pautan bayaran yang dibuat sebelum kami beralih ke Billplz. Cloudflare: capaian rangkaian selamat.</li>
-<li>Pelayan yang menjalankan perkhidmatan ini (bagi laris.larmkx.com, pelayan kami di Malaysia).</li>
+<li>Pelayan yang menjalankan perkhidmatan ini (bagi larisniaga.com, pelayan kami di Malaysia).</li>
 <li>Pihak berkuasa atau mahkamah apabila dikehendaki undang-undang.</li></ul>"""),
         ("Pemindahan ke luar Malaysia", """<p>Sesetengah penyedia memproses data di luar Malaysia, termasuk Singapura, Amerika Syarikat dan Eropah. Di bawah seksyen 129 APDP, data boleh dipindahkan dengan persetujuan anda, apabila perlu untuk melaksanakan kontrak atau permintaan anda, atau apabila tempat atau penerima memberi perlindungan yang setara.</p>"""),
         ("Berapa lama data disimpan", """<ul><li>Teks mesej dan transkrip: dikosongkan selepas 180 hari. Rakaman suara tidak disimpan.</li>

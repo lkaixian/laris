@@ -219,10 +219,11 @@ export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean
   const links = [{ id: '', name: S.over }, ...PAGES].map(p => <a key={p.id} className="sup-link min-h-11" href={'#/developers' + (p.id && '/' + p.id)} aria-current={(page?.id ?? '') === p.id ? 'page' : undefined}>{t(p.name)}</a>)
   return (
     <div className="min-h-screen">
-      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="developers" />
+      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="support" />
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 outline-none md:py-10">
         {!page && <div className="pub-band mb-8 grid gap-10 p-6 md:p-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center">
           <div>
+            <p className="mb-2"><a className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:text-[#7fe3ff]" href="#/support?at=developers">{t(S.support)}</a></p>
             <h1 ref={top} tabIndex={-1} className="text-balance text-3xl font-bold leading-tight tracking-tight outline-none [overflow-wrap:anywhere] md:text-5xl [&:lang(ta)]:text-2xl">{t(S.title)}</h1>
             <p className="mt-4 max-w-xl text-md text-[#d5e4ee] md:text-lg">{t(S.lead)}</p>
             <p className="mt-7"><a className="lp-btn lp-btn-white" href="#/developers/start">{t(S.start)}</a></p>
@@ -239,7 +240,7 @@ export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean
           <details key={arg} className="dev-menu xl:hidden"><summary>{t(S.contents)}<Icon name="down" className="size-5 shrink-0" /></summary><nav aria-label={t(S.contents)} className="grid gap-1 sm:grid-cols-2">{links}</nav></details>
           <nav aria-label={t(S.contents)} className="hidden xl:sticky xl:top-24 xl:grid xl:gap-1 xl:self-start">{links}</nav>
           <div className="ent dev-sheet">
-            {page && <header className="dev-head"><p className="text-sm"><a className="link" href="#/developers">{t(S.title)}</a></p>
+            {page && <header className="dev-head"><p className="flex items-center gap-2 text-sm"><a className="link inline-flex min-h-11 items-center" href="#/support?at=developers">{t(S.support)}</a><span aria-hidden>/</span><a className="link inline-flex min-h-11 items-center" href="#/developers">{t(S.title)}</a></p>
               <h1 ref={top} tabIndex={-1} className="mt-2 text-balance text-3xl font-bold leading-tight tracking-tight outline-none md:text-4xl [&:lang(ta)]:text-2xl">{t(page.name)}</h1>
               <p className="mt-3 max-w-2xl text-md text-muted">{t(page.lead)}</p></header>}
             {page ? page.body({ host: location.origin, languages, code, setCode }) : <Overview />}

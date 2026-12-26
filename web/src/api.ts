@@ -33,7 +33,7 @@ export interface QuoteOption { id?: string; kind: 'tier' | 'addon'; name: string
 export interface DocDetail {
   doc: DocSummary & { accept_link?: AcceptLink | null; options?: QuoteOption[] | null; fx_currency?: string | null; fx_rate?: string | null }
   lines: Line[]
-  provenance?: Provenance[]
+  job_id?: string | null; provenance?: Provenance[]
   messages: { direction: string; channel: string; body: string; at: string }[]
 }
 export interface Tracker { received: DocSummary[]; sent: DocSummary[] }
@@ -59,6 +59,7 @@ export interface Job {
   title?: string | null; label?: string; manual?: boolean  // a job made by hand has no quote: label = its title
   due_on?: string | null; assignee?: Assignee | null; priority?: 'low' | 'normal' | 'high'; notes?: string | null; started_at?: string | null; done_at?: string | null
   overdue?: boolean; days_to_due?: number | null  // days_to_due: negative = late
+  stage?: 'awaiting_deposit' | 'in_production' | 'delivered' | 'awaiting_payment' | 'paid'; balance?: string  // only for people who may record payments
 }
 export interface Settings { app_backdrop?: string | null; app_glass?: string | null; chop_data_url?: string | null; letterhead_data_url?: string | null; display_name?: string | null; brand_color?: string | null; logo_data_url?: string | null; min_margin_pct: string; ssm_no: string | null; address: string | null; bank_details: string | null; sst_registered: boolean; sst_no: string | null
   quote_validity_days?: number | null; quote_prefix?: string | null; quote_payment_terms?: string | null; quote_terms_text?: string | null; issuer_email?: string | null; issuer_phone?: string | null; white_label?: boolean }
@@ -172,7 +173,7 @@ const isDenied = (e: unknown) => e instanceof ApiError && e.status === 403 && (e
 let lastPerms = 0
 const denied403 = (e: unknown) => { if (isDenied(e) && Date.now() - lastPerms > 10_000) { lastPerms = Date.now(); window.dispatchEvent(new Event('laris:perms')) } }
 // Pages that need a permission. Team, Roles, Settings, Privacy and API access are owner-class only (docs/roles.md, "Owner only, not assignable").
-const NEED: Record<string, string> = { reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts', stock: 'manage_contacts', capacity: 'manage_contacts' }
+const NEED: Record<string, string> = { bills: 'view_costs', reports: 'view_business_report', alerts: 'view_costs', activity: 'view_audit', ask: 'ask_suppliers', followups: 'manage_followups', inbox: 'manage_contacts', stl: 'manage_contacts', receivables: 'record_payments', performance: 'manage_contacts', stock: 'manage_contacts', capacity: 'manage_contacts' }
 const SUPPLIER_PAGES = ['suppliers', 'supplier', 'products', 'product', 'contracts', 'contract']  // supplier prices: See costs, or a buyer role with Draft contracts
 // Revenue shows costs, so it needs both permissions (the server asks for both too).
 export const canOpen = (route: string, owner: boolean) => !hidden.includes(route) && allowed(route, owner)
@@ -316,7 +317,7 @@ interface Req extends ReqOpts { body?: unknown; as?: 'json' | 'blob'; auth?: boo
 async function once<T>(method: string, path: string, o: Req, ms: number): Promise<T> {
   const sent = getToken(), known = userId  // both as they were when the request left, not when the answer arrives
   const form = o.body instanceof FormData
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { 'Accept-Language': getLang() }  // the language of an email this request may cause
   if (o.auth) { headers['X-Role'] = o.role ?? role; if (o.user && userId) headers['X-User'] = userId; if (sent) headers['Authorization'] = 'Bearer ' + sent }
   if (o.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const signal = AbortSignal.any([AbortSignal.timeout(ms), ...(o.signal ? [o.signal] : [])])

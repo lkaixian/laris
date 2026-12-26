@@ -128,6 +128,8 @@ pub const SCREEN: Screen = Screen {
 };
 
 const SAVE_CHANGES: L = ("Edit", "Edit");
+const SEE_PHOTO: L = ("See the photo", "Lihat gambar");
+const CHECK_EINVOICE: L = ("Check the e-invoice first", "Semak e-invois dahulu");
 const DELETE: L = ("Delete", "Padam");
 const REMOVE: L = ("Remove", "Buang");
 const CONTACT_FIELDS: &str = "name* contact email attention ssm_no sst_no address:long notes:long referred_by";
@@ -176,6 +178,7 @@ pub const DOC_ACTIONS: &[Action] = &[
     .perm("owner")
     .when("status=approved|sent|read&direction=out")
     .confirm(),
+    post(("Send from my WhatsApp", "Hantar dari WhatsApp saya"), "/api/documents/{id}/whatsapp", "").perm("owner").when("status=approved|sent|read&direction=out"),
     post(
         ("Record customer accepted", "Rekod pelanggan setuju"),
         "/api/documents/{id}/transition",
@@ -206,6 +209,10 @@ pub const DOC_ACTIONS: &[Action] = &[
     post(("Create sales order", "Cipta pesanan jualan"), "/api/chain/from-quote/{id}", "to*=so|cpo~so ref")
         .perm("manage_contacts")
         .when("status=accepted|job_created&direction=out"),
+    post(("Make a new version", "Buat versi baharu"), "/api/documents/{id}/revise", "lines*:rows(description,qty,uom,unit_price,discount_pct,id)~{lines}")
+        .perm("owner")
+        .when("status=draft|approved|sent|read|rejected|expired&direction=out"),
+    put(("Upgrades and add-ons", "Naik taraf dan tambahan"), "/api/documents/{id}/options", "options:rows(kind,name,details,price)~{options}").perm("owner").when("status=draft&direction=out"),
     post(("Ask for a discount", "Minta diskaun"), "/api/documents/{id}/discount", "pct* reason")
         .perm("manage_contacts")
         .when("status=draft&direction=out"),
@@ -250,6 +257,7 @@ pub const DOC_SUBS: &[Sub] = &[
         title: ("Versions", "Versi"),
         get: "/api/documents/{id}/versions",
         rows: "versions",
+        cols: "doc_no status total created_at",
         perm: "",
         ..SUB
     },
@@ -266,12 +274,16 @@ pub const LINE_ACTIONS: &[Action] = &[post(
 
 const DEAL_DOC_ACTIONS: &[Action] = &[
     file(("Save PDF", "Simpan PDF"), "/api/deal-docs/{id}/pdf", "").perm("record_payments"),
-    post(("Send to customer", "Hantar kepada pelanggan"), "/api/deal-docs/{id}/send", "")
+    post(("Send to customer", "Hantar kepada pelanggan"), "/api/deal-docs/{id}/send", "channel=email|telegram|whatsapp")
         .perm("record_payments")
         .confirm(),
     post(("Delivery sign link", "Pautan tandatangan penghantaran"), "/api/deal-docs/{id}/delivery-link", "")
         .perm("issue_delivery")
         .when("kind=delivery_order"),
+    post(("Send the sign link to the customer", "Hantar pautan tandatangan kepada pelanggan"), "/api/deal-docs/{id}/delivery-link?send=1", "")
+        .perm("issue_delivery")
+        .when("kind=delivery_order&status=issued"),
+    act(CHECK_EINVOICE, "GET", "/api/deal-docs/{id}/einvoice", "").perm("owner").when("kind=invoice|credit_note"),
     post(("Submit e-invoice", "Hantar e-invois"), "/api/deal-docs/{id}/einvoice/submit", "")
         .perm("owner")
         .when("kind=invoice|credit_note")
@@ -306,7 +318,7 @@ pub static SCREENS: &[Screen] = &[
         rows: "sent",
         cols: "doc_no party status total issued_on valid_until",
         doc: "id",
-        top: &[post(("Import a sent quote", "Import sebut harga yang dihantar"), "/api/documents/import-sent", "customer* sent_on:date file:file text:long").perm("owner")],
+        top: &[post(("Type a quote yourself", "Taip sebut harga sendiri"), "/api/documents/quote", "customer* lines*:rows(description,qty,uom,unit_price,discount_pct,unit_cost)").perm("owner"), post(("Import a sent quote", "Import sebut harga yang dihantar"), "/api/documents/import-sent", "customer* sent_on:date file:file text:long").perm("owner")],
         ..SCREEN
     },
     Screen {
@@ -318,6 +330,7 @@ pub static SCREENS: &[Screen] = &[
         doc: "id",
         top: &[
             post(("Upload a document", "Muat naik dokumen"), "/api/documents/ingest", "file:file text:long supplier kind*=quotation|receipt|invoice~quotation").perm("upload_documents"),
+            post(("Import a price list", "Import senarai harga"), "/api/import/price-list/preview", "file*:file").perm("upload_documents"),
             post(("Key in by hand", "Taip sendiri"), "/api/documents/manual", "supplier* kind*=quotation|receipt|invoice~quotation doc_no issued_on:date lines*:rows(description,qty,uom,unit_price)").perm("upload_documents"),
         ],
         ..SCREEN
@@ -332,6 +345,7 @@ pub static SCREENS: &[Screen] = &[
             post(SAVE_CHANGES, "/api/contacts/{id}", CONTACT_FIELDS).perm("manage_contacts").edit(),
             put(("Credit limit", "Had kredit"), "/api/contacts/{id}/credit", "credit_limit payment_terms_days").perm("owner"),
             put(("E-invoice details", "Butiran e-invois"), "/api/contacts/{id}/einvoice", "tin postcode city state_code").perm("manage_contacts").edit(),
+            post(("Check tax number with LHDN", "Semak nombor cukai dengan LHDN"), "/api/contacts/{id}/einvoice/verify", "").perm("owner"),
             post(("Account link", "Pautan akaun"), "/api/contacts/{id}/account-link", "").perm("manage_contacts"),
             del(("Remove account link", "Buang pautan akaun"), "/api/contacts/{id}/account-link").perm("manage_contacts"),
             post(("Redeem points", "Tebus mata"), "/api/contacts/{id}/loyalty/redeem", "points* note*").perm("record_payments"),
@@ -341,6 +355,7 @@ pub static SCREENS: &[Screen] = &[
         ],
         top: &[
             post(("Add customer", "Tambah pelanggan"), "/api/contacts", NEW_CUSTOMER).perm("manage_contacts"),
+            post(("Import customers", "Import pelanggan"), "/api/import/contacts/preview", "file*:file").perm("manage_contacts"),
             file(("Export contacts CSV", "Eksport CSV kenalan"), "/api/export/contacts.csv", "").perm("export_contacts"),
         ],
         subs: &[
@@ -349,6 +364,42 @@ pub static SCREENS: &[Screen] = &[
             Sub { title: ("Profile", "Profil"), get: "/api/contacts/{id}/profile", rows: ".", perm: "manage_contacts", ..SUB },
             Sub { title: ("Loyalty points", "Mata kesetiaan"), get: "/api/contacts/{id}/loyalty", rows: ".", perm: "manage_contacts", ..SUB },
         ],
+        ..SCREEN
+    },
+    Screen {
+        id: "claims",
+        title: ("Payments to check", "Bayaran untuk disemak"),
+        perm: "record_payments",
+        get: "/api/payment-claims",
+        cols: "customer label what amount method paid_on reference",
+        row: &[
+            post(
+                ("The money arrived", "Wang sudah masuk"),
+                "/api/jobs/{job_id}/payments",
+                "amount*~{amount} method*=cash|transfer|duitnow|ewallet|cheque|card|other~{method} purpose*=deposit|balance~{what} paid_on*:date~{paid_on} reference~{reference} claim_id:const~{id} idempotency_key:key",
+            )
+            .perm("record_payments"),
+            act(("See the slip", "Lihat slip"), "GET", "/api/payment-claims/{id}/slip", "").when("has_slip=true"),
+            post(("Not received", "Belum diterima"), "/api/payment-claims/{id}/refuse", "reason*:long").perm("record_payments"),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "shops",
+        title: ("Orders from other LARIS shops", "Pesanan daripada kedai LARIS lain"),
+        perm: "manage_contacts",
+        get: "/api/shops",
+        cols: "name host created_at",
+        top: &[post(("Connect a shop", "Sambung sebuah kedai"), "/api/shops", "supplier_link*").perm("owner")],
+        row: &[del(("Disconnect", "Putuskan sambungan"), "/api/shops/{id}").perm("owner").confirm()],
+        subs: &[Sub {
+            title: ("Their orders to you", "Pesanan mereka kepada anda"),
+            get: "/api/shops/{id}/orders",
+            rows: ".",
+            cols: "doc_no status total expected_on supplier_date",
+            perm: "manage_contacts",
+            actions: &[post(("Add to my orders and confirm", "Tambah ke pesanan saya dan sahkan"), "/api/shops/{p.id}/orders/{id}/take", "delivery_date*:date~{expected_on} note").perm("owner").when("taken=")],
+        }],
         ..SCREEN
     },
     Screen {
@@ -385,7 +436,7 @@ pub static SCREENS: &[Screen] = &[
         cols: "label customer total due_on assignee priority status",
         board: true,
         doc: "quote_id",
-        row: &[act(("Customer credit", "Kredit pelanggan"), "GET", "/api/jobs/{id}/credit", "").perm("manage_contacts"), post(("Give a credit note", "Beri nota kredit"), "/api/jobs/{id}/credit-notes", "amount* reason*").perm("owner").confirm(), 
+        row: &[act(("Customer credit", "Kredit pelanggan"), "GET", "/api/jobs/{id}/credit", "").perm("manage_contacts"), post(("Give a credit note", "Beri nota kredit"), "/api/jobs/{id}/credit-notes", "amount* reason* refund_method=cash|transfer|duitnow|ewallet|cheque|card|other refund_reference refunded_on:date").perm("owner").confirm(), 
             post(("Start", "Mula"), "/api/jobs/{id}", "status:const~doing").perm("manage_contacts").when("status=todo"),
             post(("Mark done", "Tanda siap"), "/api/jobs/{id}", "status:const~done").perm("manage_contacts").when("status=todo|doing"),
             post(("Reopen", "Buka semula"), "/api/jobs/{id}", "status:const~doing").perm("manage_contacts").when("status=done"),
@@ -393,26 +444,26 @@ pub static SCREENS: &[Screen] = &[
             post(("Add comment", "Tambah komen"), "/api/jobs/{id}/comments", "body*:long").perm("manage_contacts"),
             post(("Add stages", "Tambah peringkat"), "/api/jobs/{id}/stages", "stages*:rows(name)").perm("manage_contacts"),
             post(("Return or rework", "Pemulangan atau kerja semula"), "/api/jobs/{id}/returns", "kind*=return|rework reason*:long").perm("manage_contacts"),
-            post(("Record payment", "Rekod bayaran"), "/api/jobs/{id}/payments", "amount* method*=cash|transfer|duitnow|cheque|card|other purpose*=deposit|balance paid_on*:date~today reference idempotency_key:key").perm("record_payments"),
+            post(("Record payment", "Rekod bayaran"), "/api/jobs/{id}/payments", "amount*~{due_amount} method*=cash|transfer|duitnow|ewallet|cheque|card|other purpose*=deposit|balance~{due_for} paid_on*:date~today reference idempotency_key:key").perm("record_payments"),
             act(("Payment QR", "QR bayaran"), "GET", "/api/jobs/{id}/pay-qr", "").perm("record_payments"),
             post(("Online deposit link", "Pautan deposit dalam talian"), "/api/jobs/{id}/deposit-link", "").perm("record_payments"),
             post(("Check online deposit", "Semak deposit dalam talian"), "/api/jobs/{id}/deposit/check", "").perm("record_payments"),
-            post(("Issue proforma", "Keluarkan proforma"), "/api/jobs/{id}/proforma", "deposit_pct").perm("owner").confirm(),
+            post(("Issue proforma", "Keluarkan proforma"), "/api/jobs/{id}/proforma", "deposit_pct~{agreed_pct}").perm("owner").confirm(),
             post(("Create delivery order", "Cipta pesanan penghantaran"), "/api/jobs/{id}/delivery-orders", "override_reason").perm("issue_delivery").confirm(),
             post(("Issue invoice", "Keluarkan invois"), "/api/jobs/{id}/invoice", "due_on:date override_reason").perm("owner").confirm(),
-            post(("Credit note", "Nota kredit"), "/api/jobs/{id}/credit-notes", "amount* reason*").perm("owner").confirm(),
+            post(("Credit note", "Nota kredit"), "/api/jobs/{id}/credit-notes", "amount* reason* refund_method=cash|transfer|duitnow|ewallet|cheque|card|other refund_reference refunded_on:date").perm("owner").confirm(),
             post(("Release credit hold", "Lepaskan sekatan kredit"), "/api/jobs/{id}/credit-release", "").perm("owner").confirm(),
             post(("Tracking link", "Pautan jejak"), "/api/jobs/{id}/track-link", "").perm("manage_contacts"),
             del(("Remove tracking link", "Buang pautan jejak"), "/api/jobs/{id}/track-link").perm("manage_contacts"),
         ],
         top: &[post(("New job", "Kerja baharu"), "/api/jobs", "title* customer_id>/api/contacts?role=customer amount due_on:date assignee_id>/api/inbox#people priority=low|normal|high~normal notes:long").perm("manage_contacts")],
         subs: &[
-            Sub { title: ("Order documents", "Dokumen pesanan"), get: "/api/jobs/{id}/chain", rows: "documents", cols: "kind doc_no status total issued_at", perm: "record_payments", actions: DEAL_DOC_ACTIONS },
+            Sub { title: ("Order documents", "Dokumen pesanan"), get: "/api/jobs/{id}/chain", rows: "documents", cols: "kind doc_no status total issued_at sending", perm: "record_payments", actions: DEAL_DOC_ACTIONS },
             Sub {
                 title: ("Payments", "Bayaran"),
                 get: "/api/jobs/{id}/chain",
                 rows: "payments",
-                cols: "paid_on amount method purpose reference reversed",
+                cols: "paid_on amount is_refund method purpose reference reversed",
                 perm: "record_payments",
                 actions: &[post(("Reverse", "Terbalikkan"), "/api/payments/{id}/reverse", "reason*").perm("owner").when("reversed=false").confirm()],
             },
@@ -422,10 +473,12 @@ pub static SCREENS: &[Screen] = &[
                 cols: "seq name status qc_result by done_at",
                 actions: &[
                     post(("Start or finish", "Mula atau siap"), "/api/stages/{id}", "action*=start|done qc_result=pass|fail note photo:file").perm("manage_contacts"),
+                    act(SEE_PHOTO, "GET", "/api/stages/{id}/photo", "").when("has_photo=true"),
                     del(DELETE, "/api/stages/{id}").perm("manage_contacts"),
                 ],
                 ..SUB
             },
+            Sub { title: ("Delivery photos", "Gambar penghantaran"), get: "/api/jobs/{id}/proofs", cols: "created_at doc_no", perm: "issue_delivery", actions: &[act(SEE_PHOTO, "GET", "/api/delivery-proofs/{id}/photo", "")], ..SUB },
             Sub { title: ("Comments", "Komen"), get: "/api/jobs/{id}/comments", cols: "created_at by body", ..SUB },
             Sub {
                 title: ("Returns", "Pemulangan"),
@@ -577,7 +630,7 @@ pub static SCREENS: &[Screen] = &[
         ],
         ..SCREEN
     },
-    Screen { id: "forecast", group: 1, title: ("Stock forecast", "Ramalan stok"), perm: "manage_contacts", get: "/api/stock/forecast", ..SCREEN },
+    Screen { id: "forecast", group: 1, title: ("Stock forecast", "Ramalan stok"), perm: "manage_contacts", get: "/api/stock/forecast", cols: "name uom available per_week weeks_left lead_days suggested_point", ..SCREEN },
     Screen {
         id: "catalog",
         group: 1,
@@ -599,6 +652,22 @@ pub static SCREENS: &[Screen] = &[
             ],
             ..SUB
         }],
+        ..SCREEN
+    },
+    Screen {
+        id: "catalog-products",
+        group: 1,
+        title: ("Catalog products", "Produk katalog"),
+        get: "/api/catalog/items?limit=300",
+        cols: "description category category_suggestion price sku stock_qty status",
+        filters: "q category suggested:bool uncategorised:bool",
+        row: &[
+            post(("Put in a category", "Letak dalam kategori"), "/api/catalog/items/move", "item_ids:const~[{id}] category>/api/catalog/categories#categories@name,name").perm("manage_catalog"),
+            post(("Use the suggested category", "Guna kategori yang dicadangkan"), "/api/catalog/items/accept-suggestions", "item_ids:const~[{id}]").perm("manage_catalog").when("category_suggestion!="),
+            act(SAVE_CHANGES, "PATCH", "/api/listings/{listing_id}/items/{id}", "description sku sizes:list price item_key stock_qty category").perm("manage_catalog").edit(),
+            put(("Show in shop", "Papar di kedai"), "/api/catalog/items/{id}/shop", "shown:bool~true").perm("owner"),
+            act(("Discard", "Buang"), "PATCH", "/api/listings/{listing_id}/items/{id}", "status:const~discarded").perm("manage_catalog").confirm(),
+        ],
         ..SCREEN
     },
     Screen {
@@ -661,8 +730,28 @@ pub static SCREENS: &[Screen] = &[
             post(("Change status", "Tukar status"), "/api/chain/{id}/transition", "to* reason").perm("manage_contacts").confirm(),
             post(("Make a sales order", "Jadikan pesanan jualan"), "/api/chain/{id}/convert", "to:const~so").perm("manage_contacts").when("kind=cpo").confirm(),
             post(("Receive goods", "Terima barang"), "/api/chain/{id}/receive", "lines*:rows(no,qty,defective) note:long").perm("manage_contacts").when("kind=spo"),
+            act(("Check the self-billed e-invoice", "Semak e-invois bil sendiri"), "GET", "/api/chain/{id}/self-billed", "").perm("owner").when("kind=spo"),
+            post(("Send the self-billed e-invoice", "Hantar e-invois bil sendiri"), "/api/chain/{id}/self-billed/submit", "").perm("owner").when("kind=spo").confirm(),
         ],
-        top: &[post(("Work out a margin", "Kira margin"), "/api/chain/buy/margin", "sell_total* cost_total* target_pct*").perm("manage_contacts"), post(("New order", "Pesanan baharu"), "/api/chain", "kind*=cpo|so|spo customer_id*>/api/contacts lines*:rows(description,qty,uom,unit_price) ref discount_pct sst_rate note:long").perm("manage_contacts")],
+        top: &[post(("New order", "Pesanan baharu"), "/api/chain", "kind*=cpo|so|spo customer_id*>/api/contacts lines*:rows(description,qty,uom,unit_price) ref discount_pct sst_rate note:long").perm("manage_contacts"), post(("Compare supplier quotes", "Banding sebut harga pembekal"), "/api/chain/buy/compare", "quotes*:rows(supplier,total,lead_days,on_time_pct)").perm("manage_contacts"), post(("Work out a margin", "Kira margin"), "/api/chain/buy/margin", "sell_total* cost_total* target_pct*").perm("manage_contacts")],
+        ..SCREEN
+    },
+    Screen {
+        id: "payables",
+        group: 1,
+        title: ("Bills to pay", "Bil perlu dibayar"),
+        perm: "view_costs",
+        get: "/api/bills",
+        rows: "bills",
+        cols: "supplier bill_no po_no due_on days_late amount balance",
+        row: &[
+            post(("I have paid", "Saya sudah bayar"), "/api/bills/{id}/payments", "amount*~{balance} method*=transfer|duitnow|cash|cheque|card|other paid_on*:date~today reference idempotency_key:key").perm("record_expenses"),
+            post(("Take back this bill", "Tarik balik bil ini"), "/api/bills/{id}/void", "reason*").perm("owner").confirm(),
+        ],
+        top: &[
+            post(("Add a bill for an order", "Tambah bil untuk pesanan"), "/api/bills", "po_id*>/api/chain?kind=spo bill_no* amount* billed_on*:date~today due_on:date note").perm("record_expenses"),
+            post(("Add another bill", "Tambah bil lain"), "/api/bills", "supplier_id*>/api/contacts?role=supplier bill_no* amount* billed_on*:date~today due_on:date note").perm("record_expenses"),
+        ],
         ..SCREEN
     },
     Screen {
@@ -727,7 +816,7 @@ pub static SCREENS: &[Screen] = &[
         get: "/api/revenue",
         rows: ".",
         filters: "from*:date~month to*:date~today",
-        top: &[post(("Add running cost", "Tambah kos operasi"), "/api/expenses", "spent_on*:date~today category*=rent|wages|utilities|transport|marketing|tax|other amount* note").perm("record_expenses")],
+        top: &[post(("Read a receipt", "Baca resit"), "/api/expenses/propose-from-receipt", "image*:file").perm("record_expenses"), post(("Add running cost", "Tambah kos operasi"), "/api/expenses", "spent_on*:date~today category*=rent|wages|utilities|transport|marketing|tax|other amount* note").perm("record_expenses")],
         subs: &[Sub {
             title: ("Running costs", "Kos operasi"),
             rows: "expense_rows",
@@ -744,9 +833,10 @@ pub static SCREENS: &[Screen] = &[
         perm: "view_revenue+view_costs",
         get: "/api/cashflow",
         rows: "weeks",
+        cols: "from in out closing",
         ..SCREEN
     },
-    Screen { id: "profit", group: 2, title: ("Job profit", "Untung kerja"), perm: "view_revenue+view_costs", get: "/api/profitability", ..SCREEN },
+    Screen { id: "profit", group: 2, title: ("Job profit", "Untung kerja"), perm: "view_revenue+view_costs", get: "/api/profitability", cols: "ref customer status sales materials expenses actual_cost actual_profit materials_missing", ..SCREEN },
     Screen {
         id: "reports",
         group: 2,
@@ -769,11 +859,11 @@ pub static SCREENS: &[Screen] = &[
     },
     Screen { id: "margin", group: 2, title: ("Margin report", "Laporan margin"), perm: "view_reports", get: "/api/reports/margin", rows: ".", filters: "days~7", ..SCREEN },
     Screen { id: "health", group: 2, title: ("Business health", "Kesihatan perniagaan"), perm: "view_business_report+view_revenue", get: "/api/insights/health", rows: ".", ..SCREEN },
-    Screen { id: "staff", group: 2, title: ("Staff activity", "Aktiviti staf"), perm: "owner", get: "/api/insights/staff", rows: "people", filters: "days~30", ..SCREEN },
-    Screen { id: "outcomes", group: 2, title: ("Won and lost", "Menang dan kalah"), perm: "manage_followups", get: "/api/insights/outcomes", rows: "quotes", filters: "days~90", doc: "id", row: &[put(("Set reason", "Tetapkan sebab"), "/api/documents/{id}/outcome-reason", "category*=price|timing|competitor|product|relationship|no_reply|other")], ..SCREEN },
-    Screen { id: "repeat", group: 2, title: ("Due to order again", "Patut pesan semula"), perm: "manage_contacts", get: "/api/insights/repeat", ..SCREEN },
-    Screen { id: "quiet", group: 2, title: ("Quiet customers", "Pelanggan senyap"), perm: "manage_contacts", get: "/api/insights/quiet", filters: "days~90", ..SCREEN },
-    Screen { id: "leads", group: 2, title: ("Best leads", "Prospek terbaik"), perm: "manage_followups", get: "/api/insights/leads", ..SCREEN },
+    Screen { id: "staff", group: 2, title: ("Staff activity", "Aktiviti staf"), perm: "owner", get: "/api/insights/staff", rows: "people", cols: "name open overdue done on_time enquiries_answered first_answer_minutes quotes_sent quotes_won", filters: "days~30", ..SCREEN },
+    Screen { id: "outcomes", group: 2, title: ("Won and lost", "Menang dan kalah"), perm: "manage_followups", get: "/api/insights/outcomes", cols: "doc_no customer status value category", rows: "quotes", filters: "days~90", doc: "id", row: &[put(("Set reason", "Tetapkan sebab"), "/api/documents/{id}/outcome-reason", "category*=price|timing|competitor|product|relationship|no_reply|other")], ..SCREEN },
+    Screen { id: "repeat", group: 2, title: ("Due to order again", "Patut pesan semula"), perm: "manage_contacts", get: "/api/insights/repeat", cols: "name last_on days_between days_since_last orders value", ..SCREEN },
+    Screen { id: "quiet", group: 2, title: ("Quiet customers", "Pelanggan senyap"), perm: "manage_contacts", get: "/api/insights/quiet", cols: "name last_on days_since_last orders value", filters: "days~90", ..SCREEN },
+    Screen { id: "leads", group: 2, title: ("Best leads", "Prospek terbaik"), perm: "manage_followups", get: "/api/insights/leads", cols: "doc_no customer value sent_on read earlier_orders score", ..SCREEN },
     Screen { id: "anomalies", group: 2, title: ("Unusual items", "Item luar biasa"), perm: "view_costs", get: "/api/insights/anomalies", rows: ".", filters: "days~90", ..SCREEN },
     Screen {
         id: "accounting",
@@ -781,7 +871,19 @@ pub static SCREENS: &[Screen] = &[
         title: ("Accounting export", "Eksport perakaunan"),
         perm: "record_payments",
         get: "/api/accounting/formats",
+        cols: "label mapped",
         top: &[file(("Export", "Eksport"), "/api/accounting/export", "kind*=invoices|payments~invoices format*=generic|xero|quickbooks~generic from*:date~month to*:date~today account_code tax_label")],
+        ..SCREEN
+    },
+    Screen {
+        id: "bukku",
+        group: 2,
+        title: ("Send to Bukku", "Hantar ke Bukku"),
+        perm: "record_payments",
+        get: "/api/bukku",
+        rows: "problems",
+        cols: "doc_no kind note",
+        top: &[post(("Send to Bukku now", "Hantar ke Bukku sekarang"), "/api/bukku/send", "")],
         ..SCREEN
     },
     Screen { id: "sst", group: 2, title: ("SST summary", "Ringkasan SST"), perm: "record_payments", get: "/api/accounting/sst", rows: ".", filters: "from*:date~month to*:date~today", ..SCREEN },
@@ -810,6 +912,7 @@ pub static SCREENS: &[Screen] = &[
         filters: "q actor module from:date to:date",
         detail: "/api/audit/{id}",
         top: &[
+            act(("Count by day", "Kira ikut hari"), "GET", "/api/audit/days", ""),
             file(("Export CSV", "Eksport CSV"), "/api/audit/export", "format:const~csv").perm("export_audit"),
             file(("Export PDF", "Eksport PDF"), "/api/audit/export", "format:const~pdf").perm("export_audit"),
         ],
@@ -852,12 +955,26 @@ pub static SCREENS: &[Screen] = &[
         perm: "owner",
         get: "/api/roles",
         rows: "roles",
-        cols: "name class users permissions",
+        cols: "name users",
         row: &[
             act(SAVE_CHANGES, "PATCH", "/api/roles/{id}", "name permissions:multi>/api/roles#catalog@key,label").edit(),
             del(DELETE, "/api/roles/{id}").when("is_system=false"),
         ],
         top: &[post(("New role", "Peranan baharu"), "/api/roles", "name* permissions:multi>/api/roles#catalog@key,label")],
+        ..SCREEN
+    },
+    Screen {
+        id: "closing",
+        group: 4,
+        title: ("Delete this business", "Padam perniagaan ini"),
+        perm: "owner",
+        get: "/api/me/business/deletion",
+        rows: ".",
+        top: &[
+            post(("E-mail me the code", "E-melkan kod kepada saya"), "/api/me/business/deletion/code", "password*:pw").when("delete_after=&method=email"),
+            post(("Delete my business", "Padam perniagaan saya"), "/api/me/business/deletion", "password*:pw code*").when("delete_after=").confirm(),
+            act(("Keep my business", "Kekalkan perniagaan saya"), "DELETE", "/api/me/business/deletion", "").when("delete_after!="),
+        ],
         ..SCREEN
     },
     Screen {
@@ -901,6 +1018,7 @@ pub static SCREENS: &[Screen] = &[
         get: "/api/ai/activity",
         rows: "recent",
         filters: "days~30",
+        top: &[act(("This month's use", "Penggunaan bulan ini"), "GET", "/api/ai/usage", "")],
         ..SCREEN
     },
     // ---------------------------------------------------------------- Platform
@@ -962,7 +1080,35 @@ pub static SCREENS: &[Screen] = &[
         top: &[
             post(("Enter licence key", "Masukkan kunci lesen"), "/api/license", "key*:long").perm("owner"),
             post(("Ask for a licence", "Minta lesen"), "/api/license/request", "plan*=starter|standard|pro seats*~3 note:long").perm("owner"),
-            post(("Use the offered licence", "Guna lesen yang ditawarkan"), "/api/license/accept-offer", "").perm("owner").confirm(),
+            post(("Use the offered licence", "Guna lesen yang ditawarkan"), "/api/license/accept-offer", "").perm("owner").when("has_offer=true").confirm(),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "plans",
+        group: 4,
+        title: ("Plans and prices", "Pelan dan harga"),
+        get: "/api/license/plans",
+        rows: "plans",
+        cols: "name price seats quotes_month",
+        row: &[
+            post(("See what it costs today", "Lihat kos hari ini"), "/api/license/quote", "plan:const~{key} period*=month|year~month").perm("owner").when("key=starter|standard|pro"),
+            post(("Choose this plan", "Pilih pelan ini"), "/api/license/checkout", "plan:const~{key} period*=month|year~month").perm("owner").when("key=starter|standard|pro").confirm(),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "bills",
+        group: 4,
+        title: ("Plan bills", "Bil pelan"),
+        perm: "owner",
+        get: "/api/license/billing",
+        rows: "bills",
+        cols: "no status plan period amount_sen due_at paid_at",
+        top: &[
+            post(("Check for a payment", "Semak bayaran"), "/api/license/billing/check", ""),
+            post(("Keep the plan going", "Teruskan pelan"), "/api/license/renewal", "on:const~true"),
+            post(("Stop the next bills", "Hentikan bil seterusnya"), "/api/license/renewal", "on:const~false").confirm(),
         ],
         ..SCREEN
     },
@@ -1039,6 +1185,68 @@ pub static SCREENS: &[Screen] = &[
         top: &[post(SAVE_CHANGES, "/api/settings", "logo_data_url:image chop_data_url:image letterhead_data_url:image brand_color").edit()],
         ..SCREEN
     },
+    Screen {
+        id: "layout",
+        group: 5,
+        title: ("What your papers show", "Isi dokumen anda"),
+        perm: "owner",
+        // drawn by layout.rs, which asks for the paper that is chosen
+        get: "/api/settings",
+        rows: ".",
+        row: &[
+            post(("Match my paper (AI)", "Padankan dokumen saya (AI)"), "/api/settings/doc-layout/{kind}/match", "image*:file"),
+            file(("Save a sample PDF", "Simpan PDF contoh"), "/api/settings/doc-layout/{kind}/preview", ""),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "sst-return",
+        group: 2,
+        title: ("SST filing", "Pemfailan SST"),
+        perm: "owner",
+        get: "/api/gov/sst",
+        rows: ".",
+        // drawn by pages::sst, which knows this order
+        row: &[
+            act(("Show the figures", "Papar angka"), "GET", "/api/gov/sst/worksheet?start={start}", ""),
+            file(("Save as CSV", "Simpan CSV"), "/api/gov/sst/worksheet.csv?start={start}", ""),
+            file(("Save as PDF", "Simpan PDF"), "/api/gov/sst/worksheet.pdf?start={start}", "lang*=en|ms|zh|ta~en"),
+            put(("January-February, March-April, ...", "Januari-Februari, Mac-April, ..."), "/api/gov/sst", "parity:const~#1"),
+            put(("February-March, April-May, ...", "Februari-Mac, April-Mei, ..."), "/api/gov/sst", "parity:const~#2"),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "features",
+        group: 5,
+        title: ("Which parts you use", "Bahagian yang anda guna"),
+        perm: "owner",
+        get: "/api/settings/features",
+        rows: ".",
+        row: &[put(SAVE_CHANGES, "/api/settings/features", "off:const~[{off}]")],
+        ..SCREEN
+    },
+    Screen {
+        id: "imports",
+        group: 4,
+        title: ("Customer imports", "Import pelanggan lalu"),
+        perm: "manage_contacts",
+        get: "/api/import/contacts",
+        cols: "created_at added updated skipped undone_at",
+        row: &[post(("Undo", "Batalkan"), "/api/import/contacts/{id}/undo", "").when("can_undo=true").confirm()],
+        ..SCREEN
+    },
+    Screen {
+        id: "mail-words",
+        group: 5,
+        title: ("Your own words in emails", "Kata-kata anda dalam e-mel"),
+        perm: "owner",
+        get: "/api/settings/mail-words",
+        rows: ".",
+        row: &[put(("Change the words", "Tukar kata-kata"), "/api/settings/mail-words", "kind:const~{kind} text:long~{text}").perm("owner")],
+        ..SCREEN
+    },
+    Screen { id: "storage", group: 4, title: ("Storage", "Storan"), perm: "owner", get: "/api/storage", rows: ".", ..SCREEN },
     Screen { id: "channels", group: 5, title: ("WhatsApp", "WhatsApp"), perm: "owner", get: "/api/settings/channels", rows: ".", top: &[post(SAVE_CHANGES, "/api/settings/channels", "wa_phone_number_id").edit()], ..SCREEN },
     Screen {
         id: "telegram",
@@ -1049,7 +1257,7 @@ pub static SCREENS: &[Screen] = &[
         rows: ".",
         top: &[
             post(("Connect a bot", "Sambung bot"), "/api/settings/telegram/connect", "token*:pw"),
-            post(("Disconnect", "Putuskan"), "/api/settings/telegram/disconnect", "").confirm(),
+            post(("Disconnect", "Putuskan"), "/api/settings/telegram/disconnect", "").when("has_bot=true").confirm(),
         ],
         ..SCREEN
     },
@@ -1063,7 +1271,7 @@ pub static SCREENS: &[Screen] = &[
         top: &[post(SAVE_CHANGES, "/api/settings/telegram/bot-settings", "welcome:long help:long language=auto|en|ms quick_replies:list reactions:bool").edit()],
         ..SCREEN
     },
-    Screen { id: "currency", group: 5, title: ("Quote currency", "Mata wang sebut harga"), perm: "owner", get: "/api/settings/quote-currency", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/quote-currency", "currency rate").edit()], ..SCREEN },
+    Screen { id: "currency", group: 5, title: ("Quote currency", "Mata wang sebut harga"), perm: "owner", get: "/api/settings/quote-currency", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/quote-currency", "currency source=typed|bnm|link rate link field flip:bool").edit(), post(("Get today's rate now", "Dapatkan kadar hari ini"), "/api/settings/quote-currency/refresh", "").when("source=bnm|link"), post(("Try a rate link", "Cuba pautan kadar"), "/api/settings/quote-currency/read", "currency*~{currency} link")], ..SCREEN },
     Screen { id: "price-rules", group: 5, title: ("Price rules", "Peraturan harga"), perm: "owner", get: "/api/settings/price-rules", rows: ".", ..SCREEN },
     Screen { id: "auto-followups", group: 5, title: ("Automatic follow-ups", "Susulan automatik"), perm: "owner", get: "/api/settings/followup-auto", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/followup-auto", "enabled:bool daily_max max_value").edit()], ..SCREEN },
     Screen { id: "reminders", group: 5, title: ("Payment reminders", "Peringatan bayaran"), perm: "owner", get: "/api/settings/payment-reminders", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/payment-reminders", "enabled:bool").edit()], ..SCREEN },
@@ -1096,7 +1304,7 @@ pub static SCREENS: &[Screen] = &[
         put(SAVE_CHANGES, "/api/settings/duitnow/{id}", "label as_is:bool").edit(),
         del(REMOVE, "/api/settings/duitnow/{id}"),
     ], ..SCREEN },
-    Screen { id: "einvoice-settings", group: 5, title: ("E-invoice setup", "Tetapan e-invois"), perm: "owner", get: "/api/settings/einvoice", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/einvoice", "tin* msic* msic_desc state* postcode* city* tax_type~01 production:bool").edit()], ..SCREEN },
+    Screen { id: "einvoice-settings", group: 5, title: ("E-invoice setup", "Tetapan e-invois"), perm: "owner", get: "/api/settings/einvoice", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/einvoice", "tin* msic* msic_desc state* postcode* city* tax_type~01 production:bool").edit(), post(("Check my tax number with LHDN", "Semak nombor cukai saya dengan LHDN"), "/api/einvoice/verify/self", "").perm("owner")], ..SCREEN },
     Screen {
         id: "billplz",
         group: 5,
@@ -1126,10 +1334,15 @@ pub static SCREENS: &[Screen] = &[
         title: ("Permits and licences", "Permit dan lesen"),
         perm: "owner",
         get: "/api/permits",
-        cols: "name number expires_on",
-        row: &[del(DELETE, "/api/permits/{id}")],
+        cols: "name doc_type number expires_on days_left file_name",
+        row: &[
+            post(("Attach the document", "Lampirkan dokumen"), "/api/permits/{id}/file", "file*:file"),
+            file(("Save the document", "Simpan dokumen"), "/api/permits/{id}/file", "").when("file_name!="),
+            del(("Remove the document", "Buang dokumen"), "/api/permits/{id}/file").when("file_name!="),
+            del(DELETE, "/api/permits/{id}"),
+        ],
         top: &[
-            post(("Add permit", "Tambah permit"), "/api/permits", "name* number expires_on*:date"),
+            post(("Add permit", "Tambah permit"), "/api/permits", "name* doc_type*=ssm_certificate|sst_registration|bank_letter|insurance|iso_certificate|safety_certificate|other~other number expires_on:date"),
             post(("New calendar feed link", "Pautan suapan kalendar baharu"), "/api/settings/calendar-feed", "").confirm(),
             del(("Remove calendar feed", "Buang suapan kalendar"), "/api/settings/calendar-feed"),
         ],
@@ -1156,11 +1369,41 @@ pub static SCREENS: &[Screen] = &[
         ],
         ..SCREEN
     },
-    Screen { id: "scorecards", group: 1, title: ("Supplier scorecards", "Kad skor pembekal"), get: "/api/suppliers/scorecards", ..SCREEN },
+    Screen { id: "scorecards", group: 1, title: ("Supplier scorecards", "Kad skor pembekal"), get: "/api/suppliers/scorecards", cols: "name orders on_time_pct defective_lines price_changes price_change_pct", ..SCREEN },
     Screen { id: "supplier-summary", group: 1, title: ("Spending and contracts", "Perbelanjaan dan kontrak"), get: "/api/suppliers/summary", rows: ".", ..SCREEN },
-    Screen { id: "nudges", group: 1, title: ("Worth a contract", "Berbaloi dikontrak"), get: "/api/purchases/nudges", ..SCREEN },
+    Screen { id: "nudges", group: 1, title: ("Worth a contract", "Berbaloi dikontrak"), get: "/api/purchases/nudges", cols: "product_name count spend est_saving", ..SCREEN },
     Screen { id: "value", group: 2, title: ("What LARIS saved you", "Apa yang LARIS jimatkan"), perm: "view_business_report", get: "/api/insights/value", rows: ".", ..SCREEN },
-    Screen { id: "readiness", group: 2, title: ("Set-up checklist", "Senarai semak persediaan"), perm: "owner", get: "/api/insights/readiness", rows: ".", ..SCREEN },
+    Screen {
+        id: "readiness",
+        group: 2,
+        title: ("Set-up checklist", "Senarai semak persediaan"),
+        perm: "owner",
+        get: "/api/insights/readiness",
+        rows: ".",
+        top: &[post(("Keep today's result", "Simpan keputusan hari ini"), "/api/insights/readiness/snapshot", "")],
+        subs: &[Sub { title: ("Week by week", "Minggu demi minggu"), get: "/api/insights/readiness/history", cols: "week_of score done total median_quote_minutes on_time_pct chain_pct", ..SUB }],
+        ..SCREEN
+    },
+    Screen {
+        id: "sectors",
+        group: 2,
+        title: ("Ready for each sector", "Kesediaan setiap sektor"),
+        perm: "owner",
+        get: "/api/readiness/packs",
+        cols: "name done total",
+        subs: &[Sub {
+            title: ("What these buyers ask for", "Apa yang pembeli ini minta"),
+            rows: "checks",
+            cols: "label state why",
+            actions: &[
+                put(("Yes, we do this", "Ya, kami buat"), "/api/readiness/packs/{p.id}/{key}", "answer:const~true").when("kind=declared"),
+                put(("Not yet", "Belum lagi"), "/api/readiness/packs/{p.id}/{key}", "answer:const~false").when("kind=declared&state=ok"),
+            ],
+            ..SUB
+        }],
+        ..SCREEN
+    },
+    Screen { id: "target-sectors", group: 5, title: ("Sectors you sell to", "Sektor sasaran anda"), perm: "owner", get: "/api/sectors", rows: ".", top: &[put(("Choose sectors", "Pilih sektor"), "/api/settings/target-sectors", "sectors:multi~{targets}>/api/sectors#packs@id,name")], subs: &[Sub { title: ("Sectors to choose from", "Sektor untuk dipilih"), rows: "packs", cols: "name sector", ..SUB }], ..SCREEN },
     Screen {
         id: "esg",
         group: 2,
@@ -1172,6 +1415,7 @@ pub static SCREENS: &[Screen] = &[
             post(("Add a reading", "Tambah bacaan"), "/api/esg", "month*~month kind*=electricity|water|diesel|petrol|waste label* qty* unit* factor"),
             file(("Export", "Eksport"), "/api/esg/export", "format:const~csv"),
         ],
+        subs: &[Sub { title: ("Readings", "Bacaan"), rows: "entries", cols: "month kind label qty unit estimate_kg", actions: &[del(DELETE, "/api/esg/{id}").perm("owner")], ..SUB }],
         ..SCREEN
     },
     Screen {
@@ -1337,6 +1581,7 @@ mod tests {
         // the ones written outside this table
         for (m, p) in [
             ("POST", "/api/login"),
+            ("POST", "/api/import/contacts"),
             ("POST", "/api/logout"),
             ("GET", "/api/me"),
             ("GET", "/api/documents/{id}"),

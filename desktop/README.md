@@ -4,7 +4,7 @@ A native client (Rust, egui, no web view) for the LARIS REST API. Windows and Li
 
 ## Run
 
-Start `laris-desktop.exe`. The server defaults to `https://laris.larmkx.com` and can be changed on the sign-in screen (https is required except for localhost). It is not code-signed, so Windows warns on first run.
+Start `laris-desktop.exe`. The server defaults to `https://larisniaga.com` and can be changed on the sign-in screen (https is required except for localhost). It is not code-signed, so Windows warns on first run.
 
 By itself it writes only two files in `%APPDATA%\laris-desktop`: `prefs.txt` (your choices) and, if you stay signed in, `signin.bin` (see below). Exports go where you choose in the save dialog. On start it asks GitHub whether a newer `desktop-v*` release exists and shows a link; it never downloads or runs anything.
 

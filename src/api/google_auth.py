@@ -175,6 +175,6 @@ def login(body: GoogleLogin, request: Request):
             tok, exp = auth.new_session(c, u["id"], request.headers.get("user-agent", ""))
     if wait:
         if wait.get("send"):
-            svc(request).mail(wait["send"][0], *mailer.login_code_mail(wait["send"][1]), category="login-code")
+            svc(request).mail(wait["send"][0], *mailer.login_code_mail(*wait["send"][1:]), category="login-code")
         raise wait["error"]
     return {"status": "approved", "token": tok, "expires_at": exp.isoformat(), "username": u["username"], "user": {"id": str(u["id"]), "name": u["name"], "role": u["role"]}}

@@ -226,13 +226,13 @@ def forgot(body: EmailOnly, request: Request, bg: BackgroundTasks):
     _guard(request, "forgot", body.email, 10, 3, 900)
     echo = {}
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
-        us = c.execute("select id, tenant_id from users where lower(email)=%s and active and email_verified_at is not null order by id for update", (body.email,)).fetchall()
+        us = c.execute("select id, tenant_id, language from users where lower(email)=%s and active and email_verified_at is not null order by id for update", (body.email,)).fetchall()
         if us:
             _quota(body.email)
             code = None  # ONE code for the email: one row per account, all bound to the email
             for u in us:
                 code = _issue(c, u["id"], u["tenant_id"], "reset", code, body.email)
-            bg.add_task(svc(request).mail, body.email, *mailer.reset_mail(code), category="password-reset")
+            bg.add_task(svc(request).mail, body.email, *mailer.reset_mail(code, next((u["language"] for u in us if u["language"]), None)), category="password-reset")
             echo = _echo(code)
     return {**OK, **echo}
 

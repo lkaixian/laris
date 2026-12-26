@@ -42,6 +42,8 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 |---|---|
 | `MAILTRAP_API_TOKEN` | Mailtrap API token. **Unset = email is off**: signups are still created but nobody receives the code (the log says `email is off` once) |
 | `MAILTRAP_INBOX_ID` | Set = **sandbox** (Email Testing: `https://sandbox.api.mailtrap.io/api/send/<inbox>`, nothing is delivered, mails land in that Mailtrap inbox). Unset = **live** sending (`https://send.api.mailtrap.io/api/send`, needs a sender on a domain verified in Mailtrap) |
+| `MAILTRAP_WEBHOOK_SECRET` | optional. In Mailtrap add a sending webhook to `<this site>/webhooks/mail` with the events bounce, reject and suspension, and put its secret here: an order paper or a quote then says when its email did not arrive, and the shop gets an alert |
+| `MAILTRAP_INBOUND_ADDRESS`, `MAILTRAP_INBOUND_ID`, `MAILTRAP_INBOUND_TOKEN` | the LARIS team's server only: a Mailtrap inbound inbox (its address and number, and a token when the sending token may not read it). Replies to a help desk email are then read once a minute and put on the report; an email that belongs to no report becomes a new one (at most 40 a day). Unset = the emails ask people to answer on the page |
 | `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME` | the From address (must be on the verified domain for live sending) and name |
 | `SIGNUP_OFF` = `1` | Close public sign-up: `POST /api/signup` answers 403 `signup_off`. Invites, password reset and signups already waiting for their code still work |
 | `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` or `APP_PUBLIC_URL` is set |
@@ -91,7 +93,7 @@ Billplz has no subscriptions, so `src/api/billing.py` makes each bill, sends the
 5. `SCHEDULER=1` must be on: it makes the bills (7 days ahead for a month, 14 for a year), sends reminders 3 days before and on the last day, and marks them overdue. Changes pause 7 days after an unpaid period ends.
 6. Refunds are made by hand; Billplz has no refund call. No SST is added.
 
-Customer deposits are separate: each business connects its own Billplz account under Settings, Channels, and the money never passes through LARIS.
+Customer deposits are separate: each business connects its own Billplz account under Settings, Getting paid, and the money never passes through LARIS.
 
 Stripe is paused, not removed. `STRIPE_ENABLED=1` with the older `STRIPE_*` settings brings its buttons back; payments on links already made are still recorded without it.
 

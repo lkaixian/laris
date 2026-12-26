@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ["a-c", "d-l", "m-r", "s-z"]
+        group: ["a-b", "c", "d-l", "m-r", "s-z"]
     env:
       CI: "1"
       DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable

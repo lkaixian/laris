@@ -7,13 +7,18 @@ mod api;
 mod chat;
 mod compare;
 mod export;
+mod facts;
 mod form;
 mod i18n;
 mod remember;
+mod review;
 mod setup;
 mod toast;
 mod keys;
+mod layout;
 mod lock;
+mod order;
+mod pages;
 mod photo;
 mod pins;
 mod screens;
@@ -36,7 +41,7 @@ use std::sync::atomic::Ordering;
 use form::{Form, FormResult};
 use view::{Click, Subs};
 
-const VERSION: &str = "2026.3.3.BETA";
+const VERSION: &str = "2026.3.4.BETA";
 /// The same version for programs: the 0.2 app can only tell this form is newer, so tags and /download/latest.json use it.
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 
@@ -130,12 +135,13 @@ struct Prefs {
     zoom: f32,
     sidebar: bool,
     dev: bool,
-    compact: bool,
+    /// Own colour, corners, spacing and the like, as theme::save_look writes them.
+    look: String,
     /// Changed keyboard shortcuts, as keys::save writes them.
     keys: String,
     /// Corner and limit of the pop-ups, as toast::save writes them.
     toasts: String,
-    /// Bookmarked screens, as pins::save writes them.
+    /// The person's own menu and Home, as pins::save writes them.
     pins: String,
     /// Minutes of quiet before the screen locks, as lock::save writes it.
     lock: String,
@@ -155,7 +161,8 @@ impl Prefs {
             zoom: get("zoom=").and_then(|z| z.parse::<f32>().ok()).filter(|z| (0.5..=3.0).contains(z)).unwrap_or(1.0),
             sidebar: get("sidebar=") != Some("off"),
             dev: get("dev=") == Some("on"),
-            compact: get("compact=") == Some("on"),
+            // before 2026.3.4 there was only compact or not
+            look: get("look=").or_else(|| (get("compact=") == Some("on")).then_some("spacing:0")).unwrap_or("").to_string(),
             keys: get("keys=").unwrap_or("").to_string(),
             toasts: get("toasts=").unwrap_or("").to_string(),
             pins: get("pins=").unwrap_or("").to_string(),
@@ -166,13 +173,13 @@ impl Prefs {
     fn text(&self) -> String {
         let server = api::base_url(&self.server).unwrap_or_else(|_| api::DEFAULT_SERVER.into());
         format!(
-            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\ncompact={}\nkeys={}\ntoasts={}\npins={}\nlock={}\n",
+            "lang={}\nserver={server}\ntheme={}\nzoom={:.2}\nsidebar={}\ndev={}\nlook={}\nkeys={}\ntoasts={}\npins={}\nlock={}\n",
             self.lang,
             self.theme.key(),
             self.zoom,
             if self.sidebar { "on" } else { "off" },
             if self.dev { "on" } else { "off" },
-            if self.compact { "on" } else { "off" },
+            self.look,
             self.keys,
             self.toasts,
             self.pins,
@@ -187,7 +194,7 @@ fn load_prefs() -> Prefs {
 
 fn save_prefs(ctx: &egui::Context, server: &str, sidebar: bool) {
     let Some(path) = prefs_file() else { return };
-    let p = Prefs { server: server.into(), lang: i18n::code(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), compact: theme::compact(), keys: keys::save(), toasts: toast::save(), pins: pins::save(), lock: lock::save() };
+    let p = Prefs { server: server.into(), lang: i18n::code(), theme: theme::current(), zoom: ctx.zoom_factor(), sidebar, dev: theme::dev(), look: theme::save_look(), keys: keys::save(), toasts: toast::save(), pins: pins::save(), lock: lock::save() };
     // losing a preference is harmless, so errors are ignored
     let _ = path.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(path, p.text());
@@ -230,7 +237,7 @@ fn feedback_url() -> String {
 }
 
 /// The Support centre on our website, not on the chosen server: it must open when that one is down, or too old to have the page.
-const GUIDES: &str = "https://laris.larmkx.com/#/support/desktop";
+const GUIDES: &str = "https://larisniaga.com/#/support/desktop";
 
 fn open(ctx: &egui::Context, url: impl Into<String>) {
     ctx.open_url(egui::OpenUrl::new_tab(url.into()));
@@ -535,6 +542,8 @@ struct Session {
     doc: Option<Doc>,
     form: Option<Form>,
     result: Option<Value>,
+    /// What was read from a file, to check before it is saved.
+    review: Option<review::Review>,
     /// The Settings home is showing.
     hub: bool,
     hub_search: String,
@@ -545,7 +554,17 @@ struct Session {
     chat: chat::Chat,
     /// The shop page being edited.
     shop: shop::Editor,
+    layout: layout::Editor,
     palette: Option<Palette>,
+    /// The list of all shortcuts is showing.
+    sheet: bool,
+    /// Pages opened before this one, and those left by going back.
+    /// With what was typed in the filter there.
+    past: Vec<(&'static str, String)>,
+    ahead: Vec<(&'static str, String)>,
+    /// Asked for by a shortcut, done when the list is drawn.
+    focus_filter: bool,
+    want_csv: bool,
     saving_photo: Load<Value>,
     /// A fresh answer to who this is, and when it was last asked.
     me_new: Load<Value>,
@@ -568,9 +587,14 @@ enum Cmd {
     Language,
     SignOut,
     About,
-    Settings,
     /// Language, look, accounts and updates of this computer.
     Device,
+    /// The page where shortcuts are changed.
+    Keyboard,
+    /// The page where the menu and Home are arranged.
+    Arrange,
+    Lock,
+    NextAccount,
     Feedback,
     Guides,
 }
@@ -582,7 +606,20 @@ enum Entry {
     /// Look for the typed words in the records.
     Search(String),
     Do(Cmd),
-    Refresh,
+    /// Anything that has a name in keys.rs.
+    Key(&'static str),
+}
+
+impl Entry {
+    /// Its name in keys.rs, to show the shortcut beside it.
+    fn key(&self) -> String {
+        match self {
+            Entry::Go(id) => format!("go/{id}"),
+            Entry::Act(id, a) => format!("do/{id}/{}", a.label.0),
+            Entry::Key(id) => id.to_string(),
+            _ => String::new(),
+        }
+    }
 }
 
 /// Case-blind "letters in order" match. Lower is better: a match that starts early and stays together wins.
@@ -607,7 +644,10 @@ fn fuzzy(query: &str, text: &str) -> Option<usize> {
 enum Ev {
     Go(&'static str),
     OpenDoc(String),
+    /// The order a quote became.
+    Order(String),
     Do(Click),
+    Arrange,
 }
 
 fn screen(id: &str) -> &'static Screen {
@@ -642,6 +682,42 @@ fn worth_showing(v: &Value) -> bool {
         Value::Object(o) => KEYS.iter().any(|k| o.contains_key(*k)),
         _ => false,
     }
+}
+
+/// A photo or file that was read opens the form it belongs in, filled with what was found. Nothing is saved until the person presses the button there.
+fn filled(ctx: &egui::Context, client: &Client, me: &Value, path: &str, read: &Value) -> Option<Form> {
+    let (label, row) = match path.rsplit('/').next()? {
+        "propose-from-receipt" => ("Add running cost", Value::Null),
+        "read" => ("New quote", Value::Null),
+        // only when the amount fits exactly one order
+        "propose-from-slip" => ("Record payment", json!({ "id": read["matched_job_id"].as_str()? })),
+        _ => return None,
+    };
+    let action = SCREENS.iter().flat_map(|s| s.top.iter().chain(s.row)).find(|a| a.label.0 == label && view::allowed(me, a.perm))?;
+    let mut form = Form::open(ctx, client, Click::new(action, row));
+    form.fill(read);
+    Some(form)
+}
+
+/// LHDN's answer about a tax number, in words.
+fn tax_number(v: &Value) -> Option<(toast::Kind, &'static str)> {
+    Some(match v["check"]["state"].as_str()? {
+        "valid" => (toast::Kind::Success, t(("LHDN confirms this tax number belongs to this registration number.", "LHDN mengesahkan nombor cukai ini milik nombor pendaftaran ini."))),
+        "not_found" => (toast::Kind::Warning, t(("LHDN has nobody with this tax number and registration number together. Check both.", "LHDN tiada rekod dengan nombor cukai dan nombor pendaftaran ini bersama. Semak kedua-duanya."))),
+        _ => (toast::Kind::Warning, t(("LHDN could not read one of the numbers. Check the spelling.", "LHDN tidak dapat membaca salah satu nombor. Semak ejaannya."))),
+    })
+}
+
+/// Why a paper did not reach the customer, when the server says so: the request itself went well.
+fn not_sent(v: &Value) -> Option<String> {
+    (v["channel"].is_string() && (v["status"] == "skipped" || v["status"] == "failed")).then(|| format!("{}: {}", t(("Not sent", "Tidak dihantar")), v["detail"].as_str().unwrap_or("-")))
+}
+
+/// The chat to open when the server answers with a message for the shop's own WhatsApp: {phone, text}. Same number rule as web/src/shopLogic.ts.
+fn whatsapp(v: &Value) -> Option<String> {
+    let digits: String = v["phone"].as_str()?.chars().filter(char::is_ascii_digit).collect();
+    let number = digits.strip_prefix('0').map_or(digits.clone(), |rest| format!("60{rest}"));
+    Some(format!("https://wa.me/{number}?text={}", api::encode(v["text"].as_str()?)))
 }
 
 fn save_file(action_path: &str, reply: Reply) -> String {
@@ -680,13 +756,20 @@ impl Session {
             doc: None,
             form: None,
             result: None,
+            review: None,
             hub: false,
             hub_search: String::new(),
             open_group: None,
             show_group: false,
             chat: Default::default(),
             shop: Default::default(),
+            layout: Default::default(),
             palette: None,
+            sheet: false,
+            past: Vec::new(),
+            ahead: Vec::new(),
+            focus_filter: false,
+            want_csv: false,
         }
     }
 
@@ -699,8 +782,7 @@ impl Session {
             }
         }
         let c = |label: (&'static str, &'static str)| t(label).to_string();
-        v.push((c(("Refresh this screen", "Muat semula skrin ini")), Entry::Refresh));
-        v.push((c(("View: show or hide the menu", "Lihat: tunjuk atau sembunyi menu")), Entry::Do(Cmd::ToggleSidebar)));
+        v.extend(keys::ACTIONS.iter().filter(|a| a.0 != "find" && a.0 != "commands").map(|a| (c(a.1), Entry::Key(a.0))));
         for th in theme::ALL {
             v.push((format!("{}: {}", t(("Colour theme", "Tema warna")), t(th.name())), Entry::Do(Cmd::Theme(th))));
         }
@@ -710,7 +792,6 @@ impl Session {
         v.push((c(("Language: English / Bahasa Melayu", "Bahasa: English / Bahasa Melayu")), Entry::Do(Cmd::Language)));
         v.push((c(("Help and guides", "Bantuan dan panduan")), Entry::Do(Cmd::Guides)));
         v.push((c(("Report a problem", "Lapor masalah")), Entry::Do(Cmd::Feedback)));
-        v.push((c(("Open settings", "Buka tetapan")), Entry::Do(Cmd::Settings)));
         v.push((c(("About LARIS Desktop", "Perihal LARIS Desktop")), Entry::Do(Cmd::About)));
         v.push((c(("Sign out", "Log keluar")), Entry::Do(Cmd::SignOut)));
         v
@@ -725,11 +806,129 @@ impl Session {
         self.doc = None;
         self.hub = false;
         if self.page.screen.id != id {
+            self.past.push((self.page.screen.id, std::mem::take(&mut self.page.search)));
+            self.ahead.clear();
             self.page = Page::open(ctx, &self.client, screen(id));
         }
         let group = hub::group_of(id).or(self.open_group);
         self.show_group |= group != self.open_group;
         self.open_group = group;
+    }
+
+    /// Out of what is open first, then to the page before.
+    fn back(&mut self, ctx: &egui::Context) {
+        if self.doc.take().is_some() || std::mem::take(&mut self.hub) || self.page.selected.take().is_some() {
+            return;
+        }
+        if let Some((id, search)) = self.past.pop() {
+            let (mut ahead, past, now) = (std::mem::take(&mut self.ahead), std::mem::take(&mut self.past), (self.page.screen.id, self.page.search.clone()));
+            self.go(ctx, id);
+            self.page.search = search;
+            ahead.push(now);
+            (self.past, self.ahead) = (past, ahead);
+        }
+    }
+
+    fn forward(&mut self, ctx: &egui::Context) {
+        if let Some((id, search)) = self.ahead.pop() {
+            let ahead = std::mem::take(&mut self.ahead);
+            self.go(ctx, id);
+            self.page.search = search;
+            self.ahead = ahead;
+        }
+    }
+
+    /// What this page is mostly for: its first button that starts something.
+    fn main_action(&self) -> Option<&'static screens::Action> {
+        self.page.screen.top.iter().find(|a| a.method == "POST" && !a.edit && view::offered(a, &self.me, &Value::Null, &Value::Null))
+    }
+
+    /// Does what a shortcut or the finder names (keys.rs). What this person may not open does nothing.
+    fn fire(&mut self, ctx: &egui::Context, id: &str) -> Option<Cmd> {
+        if let Some(page) = id.strip_prefix("go/") {
+            let found = visible(&self.me).find(|s| s.id == page).map(|s| s.id);
+            if let Some(id) = found {
+                self.go(ctx, id);
+            }
+            return None;
+        }
+        if let Some((s, a)) = keys::button(id) {
+            if visible(&self.me).any(|x| x.id == s.id) && view::offered(a, &self.me, &Value::Null, &Value::Null) {
+                self.go(ctx, s.id);
+                self.form = Some(Form::open(ctx, &self.client, Click::new(a, Value::Null)));
+            }
+            return None;
+        }
+        let list = !self.hub && self.doc.is_none();
+        match id {
+            "find" | "commands" => self.palette = Some(Palette { query: String::new(), sel: 0, commands: id == "commands" }),
+            "new" if list => {
+                if let Some(a) = self.main_action() {
+                    self.form = Some(Form::open(ctx, &self.client, Click::new(a, Value::Null)));
+                }
+            }
+            "filter" if list => self.focus_filter = true,
+            "csv" if list => self.want_csv = true,
+            "refresh" => self.reload(ctx),
+            "back" => self.back(ctx),
+            "forward" => self.forward(ctx),
+            "settings" => self.open_hub(),
+            "keys" => self.sheet = !self.sheet,
+            "menu" => return Some(Cmd::ToggleSidebar),
+            "theme" => return Some(Cmd::Theme(if theme::current() == theme::Theme::Light { theme::Theme::Dark } else { theme::Theme::Light })),
+            "account" => return Some(Cmd::NextAccount),
+            "lock" => return Some(Cmd::Lock),
+            _ => {}
+        }
+        None
+    }
+
+    /// Every shortcut on one page. True when the person wants to change them.
+    fn sheet_ui(&mut self, ctx: &egui::Context) -> bool {
+        let mut change = false;
+        let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(20));
+        let modal = egui::Modal::new(egui::Id::unique("shortcuts")).frame(frame).show(ctx, |ui| {
+            ui.set_width(720.0);
+            ui.label(egui::RichText::new(t(("Shortcuts", "Pintasan"))).font(style::bold(22.0)));
+            let line = |ui: &mut egui::Ui, what: &str, k: &str| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(210.0);
+                        ui.add(egui::Label::new(what).truncate());
+                    });
+                    ui.label(egui::RichText::new(k).font(style::bold(14.0)));
+                });
+            };
+            egui::ScrollArea::vertical().max_height(ctx.content_rect().height() - 190.0).show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 20.0;
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.columns(2, |c| {
+                    style::section(&mut c[0], t(("This app", "Aplikasi ini")));
+                    for a in keys::ACTIONS.iter().filter(|a| keys::get(a.0).is_some()) {
+                        line(&mut c[0], t(a.1), &keys::text(a.0));
+                    }
+                    style::section(&mut c[1], t(("Pages and buttons", "Halaman dan butang")));
+                    for id in keys::places().iter().filter(|id| keys::get(id).is_some()) {
+                        line(&mut c[1], &keys::name(id).unwrap_or_default(), &keys::text(id));
+                    }
+                    c[1].add_space(10.0);
+                    style::section(&mut c[1], t(("Always the same", "Sentiasa sama")));
+                    for (what, k) in FIXED_KEYS {
+                        line(&mut c[1], t(*what), k);
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                change = ui.add(style::primary(t(("Change shortcuts", "Tukar pintasan")))).clicked();
+                ui.button(t(("Close", "Tutup"))).clicked() || change
+            })
+            .inner
+        });
+        if modal.inner || modal.should_close() {
+            self.sheet = false;
+        }
+        change
     }
 
     fn palette_ui(&mut self, ctx: &egui::Context) -> Option<Entry> {
@@ -742,7 +941,7 @@ impl Session {
             let mut hits: Vec<(usize, usize)> = all
                 .iter()
                 .enumerate()
-                .filter(|(_, (_, e))| p.commands || p.query.starts_with('>') || !matches!(e, Entry::Do(_) | Entry::Refresh))
+                .filter(|(_, (_, e))| p.commands || p.query.starts_with('>') || !matches!(e, Entry::Do(_) | Entry::Key(_)))
                 .filter_map(|(i, (label, _))| fuzzy(q, label).map(|sc| (sc, i)))
                 .collect();
             hits.sort();
@@ -769,7 +968,7 @@ impl Session {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(560.0);
                 let hint = if p.commands { t(("Type a command", "Taip arahan")) } else { t(("Open a screen, start something new or search your records", "Buka skrin, mula sesuatu atau cari rekod anda")) };
-                let r = ui.add(egui::TextEdit::singleline(&mut p.query).hint_text(hint).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut p.query).align(egui::Align2::LEFT_CENTER).hint_text(hint).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
                 r.request_focus();
                 for (n, i) in want.iter().enumerate() {
                     let (label, entry) = &all[*i];
@@ -779,7 +978,9 @@ impl Session {
                         Entry::Search(_) => style::Icon::Search,
                         _ => style::Icon::Gear,
                     };
-                    if style::nav(ui, icon, label, n == p.sel, None).clicked() {
+                    let r = style::nav(ui, icon, label, n == p.sel, None);
+                    ui.painter().text(r.rect.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, keys::text(&entry.key()), style::regular(13.0), ui.visuals().weak_text_color());
+                    if r.clicked() {
                         p.sel = n;
                         chosen = Some(*i);
                     }
@@ -824,6 +1025,9 @@ impl Session {
     fn reload(&mut self, ctx: &egui::Context) {
         self.ask_me(ctx);
         self.page.reload(ctx, &self.client);
+        if self.page.screen.id == "layout" {
+            self.layout = Default::default();
+        }
         if let Some(d) = &self.doc {
             self.doc = Some(Doc::open(ctx, &self.client, &self.me, d.id.clone()));
         }
@@ -832,22 +1036,24 @@ impl Session {
     fn ui(&mut self, ui: &mut egui::Ui, sidebar: bool) -> Option<Cmd> {
         let ctx = ui.ctx().clone();
         let mut cmd = None;
-        // the person's shortcuts; those with more modifiers are looked at first, or Ctrl+P would take Ctrl+Shift+P
-        let mut order = keys::ACTIONS.map(|a| (a.0, keys::get(a.0)));
-        order.sort_by_key(|(_, k)| std::cmp::Reverse(u8::from(k.modifiers.command || k.modifiers.ctrl) + u8::from(k.modifiers.alt) + u8::from(k.modifiers.shift)));
-        let hit: Vec<keys::Act> = ctx.input_mut(|i| order.iter().filter(|(_, k)| i.consume_shortcut(k)).map(|(a, _)| *a).collect());
-        let [cmd_palette, quick, toggle, refresh, prefs_key] =
-            [keys::Act::Commands, keys::Act::Find, keys::Act::Menu, keys::Act::Refresh, keys::Act::Settings].map(|a| hit.contains(&a));
-        if cmd_palette || quick {
-            self.palette = Some(Palette { query: String::new(), sel: 0, commands: cmd_palette });
+        // the person's shortcuts; not while a form or a question is open, or half-typed work would be lost
+        let busy = self.form.is_some() || self.review.is_some() || self.result.is_some() || self.palette.is_some();
+        let mut hit: Vec<String> = Vec::new();
+        if !busy {
+            let all = keys::all();
+            ctx.input_mut(|i| {
+                hit.extend(all.into_iter().filter(|(_, k)| i.consume_shortcut(k)).map(|(id, _)| id));
+                if !hit.is_empty() {
+                    i.events.retain(|e| !matches!(e, egui::Event::Text(_))); // Alt+1 must not type a 1 as well
+                }
+                // the side buttons of a mouse, as in a browser
+                hit.extend([(egui::PointerButton::Extra1, "back"), (egui::PointerButton::Extra2, "forward")].into_iter().filter(|(b, _)| i.pointer.button_pressed(*b)).map(|(_, id)| id.to_string()));
+            });
         }
-        if toggle {
-            cmd = Some(Cmd::ToggleSidebar);
+        for id in hit {
+            cmd = self.fire(&ctx, &id).or(cmd);
         }
-        if prefs_key {
-            self.open_hub();
-        }
-        if refresh || api::take_retry() {
+        if api::take_retry() {
             self.reload(&ctx);
         }
         if self.me_new.poll() {
@@ -893,6 +1099,13 @@ impl Session {
             match ev {
                 Ev::Go(id) => self.go(&ctx, id),
                 Ev::OpenDoc(id) => self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id)),
+                Ev::Arrange => cmd = Some(Cmd::Arrange),
+                Ev::Order(id) => {
+                    self.go(&ctx, "jobs");
+                    // while the board is still loading the id is enough: the row takes its place when it arrives
+                    let row = self.page.rows().iter().find(|r| r["id"] == *id).cloned().unwrap_or_else(|| json!({ "id": id }));
+                    self.page.select(&ctx, &self.client, &self.me, row);
+                }
                 Ev::Do(click) => self.form = Some(Form::open(&ctx, &self.client, click)),
             }
         }
@@ -904,13 +1117,49 @@ impl Session {
                 FormResult::Done(reply) => {
                     let action = form.action;
                     self.form = None;
-                    if action.method == "FILE" {
+                    if action.path == "/api/settings/features" {
+                        self.ask_me(&ctx); // the menu follows at once
+                    }
+                    // a photo this app cannot draw (WebP) is saved instead
+                    if action.method == "FILE" || (photo::is(&reply.bytes) && !photo::shows(&reply.bytes)) {
                         let said = save_file(action.path, reply);
                         toast::push(toast::Kind::Info, said);
+                    } else if photo::shows(&reply.bytes) {
+                        self.result = Some(json!({ "picture": form::data_url(&reply.bytes) }));
+                    } else if let Some(why) = not_sent(&reply.json()) {
+                        toast::push(toast::Kind::Warning, why);
+                        self.reload(&ctx);
+                    } else if let Some(chat) = whatsapp(&reply.json()).filter(|_| action.method == "POST") {
+                        open(&ctx, &chat);
+                        toast::push(toast::Kind::Info, t(("Your message is ready in WhatsApp. Press send there.", "Mesej anda sudah sedia dalam WhatsApp. Tekan hantar di sana.")));
+                        self.reload(&ctx);
+                    } else if let Some(form) = filled(&ctx, &self.client, &self.me, action.path, &reply.json()) {
+                        toast::push(toast::Kind::Info, t(("Check what was read, then save it.", "Semak apa yang dibaca, kemudian simpan.")));
+                        self.form = Some(form);
+                    } else if action.path.ends_with("/doc-layout/{kind}/match") {
+                        toast::push(toast::Kind::Info, t(("Filled in from your photo. Check it, then save.", "Diisi daripada foto anda. Semak, kemudian simpan.")));
+                        self.layout.take(reply.json());
+                    } else if let Some(r) = review::Review::of(action.path, reply.json()) {
+                        self.review = Some(r);
+                    } else if let Some((kind, words)) = tax_number(&reply.json()) {
+                        toast::push(kind, words);
+                    } else if let (true, Some(id)) = (["/revise", "/simulate", "/documents/quote"].iter().any(|p| action.path.ends_with(p)), reply.json()["id"].as_str()) {
+                        // straight to the quote that was just made
+                        toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
+                        self.reload(&ctx);
+                        self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id.to_string()));
+                    } else if let (true, Some(url)) = (action.path.ends_with("/license/checkout"), reply.json()["url"].as_str()) {
+                        open(&ctx, url);
+                        toast::push(toast::Kind::Info, t(("The payment page is open in your browser. Your plan changes once it is paid.", "Halaman bayaran dibuka dalam pelayar anda. Pelan bertukar selepas dibayar.")));
                     } else {
-                        let v = reply.json();
-                        if action.method == "GET" || worth_showing(&v) {
-                            self.result = Some(v);
+                        let mut v = reply.json();
+                        if let Some(o) = v.as_object_mut().filter(|o| o.contains_key("ready")) {
+                            o.remove("document"); // the e-invoice as LHDN reads it: what is missing and the totals say enough
+                        }
+                        // these only ask: the answer is the whole point
+                        let asked = ["/preview", "/margin", "/compare", "/license/quote", "/quote-currency/read", "/estimate", "/propose-from-slip"].iter().any(|p| action.path.ends_with(p));
+                        if asked || action.method == "GET" || worth_showing(&v) {
+                            self.result = Some(if v.is_array() { json!({ "rows": v }) } else { v });
                         }
                         toast::push(toast::Kind::Success, format!("{}: {}", t(action.label), t(("done", "selesai"))));
                         if action.method != "GET" {
@@ -920,12 +1169,48 @@ impl Session {
                 }
             }
         }
+        if let Some(r) = &mut self.review {
+            match r.show(&ctx, &self.client) {
+                review::Next::Stay => {}
+                review::Next::Close(saved) => {
+                    self.review = None;
+                    if saved {
+                        self.reload(&ctx);
+                    }
+                }
+                review::Next::Say(words) => {
+                    self.review = None;
+                    toast::push(toast::Kind::Success, words);
+                    self.reload(&ctx);
+                }
+                review::Next::OpenDoc(id) => {
+                    self.review = None;
+                    toast::push(toast::Kind::Success, t(("Imported. Check the lines, then approve them.", "Diimport. Semak baris, kemudian luluskan.")).to_string());
+                    self.reload(&ctx);
+                    self.doc = Some(Doc::open(&ctx, &self.client, &self.me, id));
+                }
+            }
+        }
         if let Some(v) = &self.result {
             let mut close = false;
             egui::Modal::new(egui::Id::unique("result")).show(&ctx, |ui| {
                 ui.set_width(520.0);
-                ui.heading(t(("Result", "Keputusan")));
-                egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| view::value(ui, "result", v));
+                let picture = v["picture"].as_str();
+                let sst = !v["totals"]["tax_payable"].is_null();
+                let compared = !v["fastest"].is_null();
+                ui.heading(t(if picture.is_some() { ("Picture", "Gambar") } else if sst { ("SST worksheet", "Lembaran kerja SST") } else if compared { ("Supplier quotes compared", "Perbandingan sebut harga pembekal") } else { ("Result", "Keputusan") }));
+                egui::ScrollArea::vertical().max_height(460.0).show(ui, |ui| match picture {
+                    Some(p) => photo::large(ui, p),
+                    None if sst => pages::sst_sheet(ui, v),
+                    None if compared => pages::compared(ui, v),
+                    None => {
+                        if let Some(svg) = ["qr", "svg"].iter().find_map(|k| v[k].as_str()) {
+                            shop::qr(ui, svg, 220.0, t(("QR code", "Kod QR")));
+                            ui.add_space(6.0);
+                        }
+                        view::value(ui, "result", v)
+                    }
+                });
                 // a secret shown once (2FA, API key) can be copied
                 ui.horizontal(|ui| {
                     for k in ["url", "link", "path", "key", "secret", "payload"] {
@@ -955,10 +1240,12 @@ impl Session {
                     self.page.reload(&ctx, &self.client);
                 }
             }
-            Some(Entry::Do(Cmd::Settings)) => self.open_hub(),
             Some(Entry::Do(c)) => cmd = Some(c),
-            Some(Entry::Refresh) => self.reload(&ctx),
+            Some(Entry::Key(id)) => cmd = self.fire(&ctx, id).or(cmd),
             None => {}
+        }
+        if self.sheet && self.sheet_ui(&ctx) {
+            cmd = Some(Cmd::Keyboard);
         }
         cmd
     }
@@ -977,28 +1264,50 @@ impl Session {
         });
         egui::ScrollArea::vertical().id_salt("nav-scroll").auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            let mut item = |ui: &mut egui::Ui, s: &'static Screen| {
+            let menu = pins::get().menu;
+            let item = |ui: &mut egui::Ui, s: &'static Screen, events: &mut Vec<Ev>| {
                 let r = style::nav(ui, style::icon_for(s.id), t(s.title), on_screen && current.id == s.id, None);
                 if r.clicked() {
                     events.push(Ev::Go(s.id));
                 }
-                if !hub::EVERYDAY.contains(&s.id) {
-                    r.context_menu(|ui| {
-                        let label = if pins::has(s.id) { t(("Remove bookmark", "Buang tanda")) } else { t(("Bookmark", "Tanda")) };
-                        if ui.button(label).clicked() {
-                            pins::flip(s.id, t(s.title));
-                            ui.close();
+                r.context_menu(|ui| {
+                    if let Some(at) = menu.iter().position(|id| id == s.id) {
+                        for (text, to) in [(("Move up", "Alih ke atas"), at.wrapping_sub(1)), (("Move down", "Alih ke bawah"), at + 1)] {
+                            if ui.add_enabled(to < menu.len(), egui::Button::new(t(text))).clicked() {
+                                pins::change(|m| pins::shift(&mut m.menu, at, to));
+                                ui.close();
+                            }
                         }
-                    });
-                }
+                    }
+                    let label = if menu.iter().any(|id| id == s.id) { t(("Take out of the menu", "Keluarkan dari menu")) } else { t(("Keep in the menu", "Simpan dalam menu")) };
+                    if ui.button(label).clicked() {
+                        pins::flip(s.id, t(s.title));
+                        ui.close();
+                    }
+                    if ui.button(t(("Arrange menu and Home", "Susun menu dan Utama"))).clicked() {
+                        events.push(Ev::Arrange);
+                        ui.close();
+                    }
+                });
+                r
             };
             let mine: Vec<&'static Screen> = visible(&self.me).collect();
             let find = |id: &str| mine.iter().copied().find(|s| s.id == id);
-            for s in hub::EVERYDAY.iter().filter_map(|id| find(id)) {
-                item(ui, s);
+            for (at, s) in menu.iter().enumerate().filter_map(|(i, id)| Some((i, find(id)?))) {
+                // its own ids: the same screen may also be listed further down
+                let r = ui.push_id("mine", |ui| item(ui, s, events)).inner;
+                // drag a page to where it should be
+                let d = ui.interact(r.rect, r.id.with("drag"), egui::Sense::drag());
+                d.dnd_set_drag_payload(at);
+                if let Some(from) = d.dnd_hover_payload::<usize>().filter(|from| **from != at) {
+                    let y = if *from < at { r.rect.bottom() } else { r.rect.top() };
+                    ui.painter().hline(r.rect.x_range(), y, egui::Stroke::new(3.0, style::accent()));
+                    ui.set_cursor_icon(egui::CursorIcon::Grabbing);
+                }
+                if let Some(from) = d.dnd_release_payload::<usize>() {
+                    pins::change(|m| pins::shift(&mut m.menu, *from, at));
+                }
             }
-            // bookmarks, in the order they were added; an everyday screen is already in sight
-            let kept: Vec<_> = pins::all().iter().filter(|id| !hub::EVERYDAY.contains(&id.as_str())).filter_map(|id| find(id)).collect();
             let heading = |ui: &mut egui::Ui, text: &str| {
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
@@ -1006,16 +1315,11 @@ impl Session {
                     ui.label(egui::RichText::new(text).font(style::bold(12.5)).color(ui.visuals().weak_text_color()));
                 });
             };
-            if !kept.is_empty() {
-                heading(ui, t(("Bookmarks", "Tanda")));
-                for s in kept {
-                    // its own ids: the same screen is also listed further down
-                    ui.push_id("pin", |ui| item(ui, s));
-                }
-            }
             // settings, team and connections live on the Settings home, not in this list
             heading(ui, t(("More", "Lagi")));
-            for (g, (title, icon, ids)) in hub::GROUPS.iter().enumerate() {
+            let out: Vec<&str> = hub::EVERYDAY.iter().copied().filter(|id| !menu.iter().any(|m| m == id)).collect();
+            let rest = (("Other pages", "Halaman lain"), style::Icon::File, &out[..]);
+            for (g, (title, icon, ids)) in hub::GROUPS.iter().chain([&rest]).enumerate() {
                 let items: Vec<_> = ids.iter().filter_map(|id| find(id)).collect();
                 if items.is_empty() {
                     continue;
@@ -1029,7 +1333,7 @@ impl Session {
                 if open {
                     let inside = ui.indent(("group", g), |ui| {
                         for s in items {
-                            item(ui, s);
+                            item(ui, s, events);
                         }
                     });
                     if std::mem::take(&mut self.show_group) {
@@ -1055,28 +1359,54 @@ impl Session {
             let count = Some(view::shown(self.page.rows(), &self.page.search).len()).filter(|n| is_list && *n > 0);
             reload |= style::header(ui, t(s.title), count, i18n::hint(s.id), s.id);
         }
-        let mut save_csv = false;
-        let object = if s.rows == "." { self.page.list.ok().cloned().unwrap_or(Value::Null) } else { Value::Null };
-        let offered: Vec<&'static screens::Action> = s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)).collect();
+        let mut save_csv = std::mem::take(&mut self.want_csv) && (is_list || s.group == 2);
+        let object = if s.rows == "." { self.page.list.ok().map_or(Value::Null, |v| facts::for_buttons(s.id, v)) } else { Value::Null };
+        // not an error: this shop has never connected its Bukku account
+        let unconnected = matches!(&self.page.list.val, Some(Err(e)) if e.code == "bukku_off");
+        let offered: Vec<&'static screens::Action> = s.top.iter().filter(|a| !unconnected && view::offered(a, &self.me, &object, &Value::Null)).collect();
         // every report can be taken away as a spreadsheet
-        let report = s.group == 2 && self.page.list.ok().is_some();
+        let report = s.group == 2 && s.id != "sst-return" && self.page.list.ok().is_some();
         if s.id != "home" && s.id != "assistant" && (is_list || report || !offered.is_empty()) {
             ui.horizontal_wrapped(|ui| {
                 if is_list {
                     let hint = t(("Filter this list", "Tapis senarai ini"));
                     ui.scope(|ui| {
-                        let v = ui.visuals_mut();
-                        v.extreme_bg_color = v.window_fill;
-                        v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, style::shade(style::LINE));
-                        ui.add(egui::TextEdit::singleline(&mut self.page.search).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
+                        style::outlined(ui);
+                        let r = ui.add(egui::TextEdit::singleline(&mut self.page.search).align(egui::Align2::LEFT_CENTER).hint_text(hint).margin(egui::Margin::symmetric(12, 8)).desired_width(220.0));
+                        if std::mem::take(&mut self.focus_filter) {
+                            r.request_focus();
+                        }
+                        r.on_hover_text(keys::tip(hint, "filter"));
                     });
                 }
                 // an edit needs the current values first
                 if let Some(a) = view::action_buttons(ui, offered, true, |a| !a.edit || !object.is_null()) {
                     events.push(Ev::Do(Click::new(a, object.clone())));
                 }
+                if is_list && !s.board && !self.page.rows().is_empty() {
+                    style::menu_of_ticks(ui, t(("Columns", "Lajur")), |ui| {
+                        let rows = self.page.rows();
+                        let standard = view::columns(rows, s.cols);
+                        let mut on = pins::cols(s.id).unwrap_or_else(|| standard.clone());
+                        for c in view::choices(rows, s.cols) {
+                            let mut tick = on.contains(&c);
+                            // the last one stays: a list without columns shows nothing
+                            if ui.add_enabled_ui(!tick || on.len() > 1, |ui| style::check(ui, &mut tick, i18n::label(&c))).inner.changed() {
+                                on.retain(|x| *x != c);
+                                if tick {
+                                    on.push(c);
+                                }
+                                pins::set_cols(s.id, (on != standard).then(|| on.clone()));
+                            }
+                        }
+                        ui.separator();
+                        if ui.add_enabled(pins::cols(s.id).is_some(), egui::Button::new(t(("Standard columns", "Lajur asal")))).clicked() {
+                            pins::set_cols(s.id, None);
+                        }
+                    });
+                }
                 if report {
-                    save_csv = ui.button(t(("Save as spreadsheet", "Simpan sebagai hamparan"))).clicked();
+                    save_csv |= ui.button(t(("Save as spreadsheet", "Simpan sebagai hamparan"))).on_hover_text(keys::text("csv")).clicked();
                 }
             });
         }
@@ -1093,12 +1423,20 @@ impl Session {
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 for (f, v) in self.page.filters.iter().zip(&mut self.page.values) {
+                    if f.kind == "bool" {
+                        let mut on = v == "true";
+                        if style::check(ui, &mut on, i18n::label(f.key)).changed() {
+                            *v = if on { "true".into() } else { String::new() };
+                            reload = true;
+                        }
+                        continue;
+                    }
                     ui.label(i18n::label(f.key));
                     if f.options.is_empty() {
-                        let r = ui.add(egui::TextEdit::singleline(v).desired_width(120.0));
+                        let r = ui.add(egui::TextEdit::singleline(v).align(egui::Align2::LEFT_CENTER).desired_width(120.0));
                         reload |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     } else {
-                        let shown = |o: &str| i18n::status(o).map_or_else(|| o.replace('_', " "), str::to_string);
+                        let shown = |o: &str| i18n::choice(f.key, o).map_or_else(|| o.replace('_', " "), str::to_string);
                         egui::ComboBox::from_id_salt(f.key).selected_text(shown(v)).show_ui(ui, |ui| {
                             for o in &f.options {
                                 reload |= ui.selectable_value(v, o.to_string(), shown(o)).changed();
@@ -1122,6 +1460,16 @@ impl Session {
             style::empty(ui, style::Icon::Search, t(("Nothing to show yet", "Belum ada apa-apa")), t(("Fill in the boxes above, then press Show.", "Isi kotak di atas, kemudian tekan Papar.")));
             return;
         }
+        if unconnected {
+            style::empty(ui, style::Icon::Money, t(("Not connected yet", "Belum disambung")), t(("Connect your Bukku company once in the browser, under Money owed. Then come back here.", "Sambungkan syarikat Bukku anda sekali dalam pelayar, di bawah Wang tertunggak. Kemudian kembali ke sini.")));
+            ui.add_space(12.0);
+            ui.vertical_centered(|ui| {
+                if ui.add(style::primary(t(("Open it in the browser", "Buka dalam pelayar")))).clicked() {
+                    open(ui.ctx(), format!("{}/#/receivables", self.client.base));
+                }
+            });
+            return;
+        }
         if s.id == "assistant" {
             let suggestions = self.page.list.ok().cloned().unwrap_or(Value::Null);
             match self.chat.show(ui, &self.client, &suggestions) {
@@ -1136,6 +1484,9 @@ impl Session {
             view::loaded(ui, &self.page.list, |ui, v| self.shop.show(ui, &self.client, v));
             return;
         }
+        // no box is being typed in and nothing lies over the page
+        let hands_free = ui.memory(|m| m.focused()).is_none() && self.form.is_none() && self.review.is_none() && self.result.is_none() && self.palette.is_none() && !self.sheet;
+        let begin = self.main_action();
         let mut picked = None;
         let mut check_now = false;
         let mut hide_gone = false;
@@ -1143,11 +1494,23 @@ impl Session {
             view::loaded(ui, &self.page.list, |ui, v| {
                 if s.id == "status" {
                     check_now = status::page(ui, v);
+                } else if s.id == "storage" {
+                    pages::storage(ui, v);
+                } else if s.id == "closing" {
+                    pages::closing(ui, v);
+                } else if s.id == "mail-words" {
+                    events.extend(pages::words(ui, s, v).map(Ev::Do));
+                } else if s.id == "layout" {
+                    events.extend(self.layout.show(ui, &self.client, s).map(Ev::Do));
+                } else if s.id == "features" {
+                    events.extend(pages::features(ui, s, v).map(Ev::Do));
+                } else if s.id == "sst-return" {
+                    events.extend(pages::sst(ui, s, v).map(Ev::Do));
                 } else if s.id == "home" {
                     home(ui, v, &self.me, events);
                 } else if s.rows == "." {
                     // lists shown below as their own tables are not repeated here
-                    let mut v = v.clone();
+                    let mut v = facts::tidy(s.id, v);
                     if let Some(o) = v.as_object_mut() {
                         s.subs.iter().for_each(|x| {
                             o.remove(x.rows);
@@ -1162,6 +1525,7 @@ impl Session {
                             }
                             view::nested_parts(ui, s.id, &v);
                         }
+                        None if facts::show(ui, s.id, &v) => {}
                         None => view::value(ui, s.id, &v),
                     }
                     if let Some(subs) = &self.page.subs {
@@ -1172,7 +1536,7 @@ impl Session {
                 } else {
                     // totals that came with the list (money owed)
                     if let Some(o) = v.as_object() {
-                        let totals: Vec<_> = o.iter().filter(|(k, x)| k.as_str() != s.rows && x.is_string()).map(|(k, x)| (i18n::label(k), view::show(k, x))).collect();
+                        let totals: Vec<_> = o.iter().filter(|(k, x)| k.as_str() != s.rows && x.is_string() && !view::hidden(k)).map(|(k, x)| (i18n::label(k), view::show(k, x))).collect();
                         style::stats(ui, &totals);
                     }
                     // revoked entries leave the list; a tick box brings them back
@@ -1180,22 +1544,35 @@ impl Session {
                     let gone = all.iter().filter(|r| r["revoked"] == true).count();
                     let key = egui::Id::unique(("show-revoked", s.id));
                     let mut show_gone = ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(false));
-                    if gone > 0 && ui.checkbox(&mut show_gone, format!("{} ({gone})", t(("Show revoked", "Tunjuk yang dibatalkan")))).changed() {
+                    if gone > 0 && style::check(ui, &mut show_gone, format!("{} ({gone})", t(("Show revoked", "Tunjuk yang dibatalkan")))).changed() {
                         ui.data_mut(|d| d.insert_temp(key, show_gone));
                     }
                     hide_gone = !show_gone;
                     let mut rows: Vec<Value> = self.page.rows().iter().filter(|r| show_gone || r["revoked"] != true).cloned().collect();
-                    view::sort(ui.ctx(), s.id, &mut rows);
+                    view::sort(s.id, &mut rows);
                     let rows = rows.as_slice();
                     let index = if s.board {
                         board(ui, rows, &self.page.search)
                     } else {
                         let selected = self.page.selected.as_ref().map(|r| &r.row);
-                        view::table(ui, s.id, rows, s.cols, &self.page.search, selected, &[], &self.me, &Value::Null, &mut Vec::new())
+                        let cols = pins::cols(s.id).map_or_else(|| s.cols.to_string(), |c| c.join(" "));
+                        let mut clicks = Vec::new();
+                        let index = view::table(ui, s.id, rows, &cols, &self.page.search, selected, &[], &self.me, &Value::Null, &mut clicks);
+                        events.extend(clicks.into_iter().map(Ev::Do));
+                        index
                     };
+                    // nothing here yet: the way to begin is right there
+                    if let Some(a) = begin.filter(|_| rows.is_empty()) {
+                        ui.add_space(12.0);
+                        ui.vertical_centered(|ui| {
+                            if ui.add(style::primary(t(a.label))).clicked() {
+                                events.push(Ev::Do(Click::new(a, Value::Null)));
+                            }
+                        });
+                    }
                     picked = index.and_then(|i| rows.get(i).cloned());
                     // J / Down and K / Up move through the list when no box is being typed in
-                    if !s.board && picked.is_none() && ui.memory(|m| m.focused()).is_none() {
+                    if !s.board && picked.is_none() && hands_free {
                         let step = ui.input(|i| i32::from(i.key_pressed(egui::Key::J) || i.key_pressed(egui::Key::ArrowDown)) - i32::from(i.key_pressed(egui::Key::K) || i.key_pressed(egui::Key::ArrowUp)));
                         if step != 0 {
                             picked = view::step_row(rows, &self.page.search, self.page.selected.as_ref().map(|r| &r.row), step).and_then(|i| rows.get(i).cloned());
@@ -1212,8 +1589,22 @@ impl Session {
             let client = self.client.clone();
             self.page.list = Load::start(ui.ctx(), move || client.call("GET", "/api/system/health?live=1&force=1", Body::None).map(|r| r.json()));
         }
+        // Enter or a double click opens what the row stands for, F2 changes it, Escape closes it
+        let (mut enter, change, esc) = if hands_free { ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::F2), i.key_pressed(egui::Key::Escape))) } else { (false, false, false) };
+        enter |= picked.is_some() && ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary));
         if let Some(row) = picked {
             self.page.select(&ui.ctx().clone(), &self.client, &self.me, row);
+        }
+        let Some(r) = self.page.selected.as_ref().filter(|_| enter || change || esc) else { return };
+        let merged = r.merged();
+        if esc {
+            self.page.selected = None;
+        } else if let Some(id) = merged.get(s.doc).and_then(Value::as_str).filter(|_| enter) {
+            events.push(Ev::OpenDoc(id.to_string()));
+        } else if s.detail.is_empty() || r.detail.ok().is_some() {
+            if let Some(a) = s.row.iter().find(|a| a.edit && view::offered(a, &self.me, &merged, &Value::Null)) {
+                events.push(Ev::Do(Click::new(a, merged)));
+            }
         }
     }
 
@@ -1223,8 +1614,9 @@ impl Session {
         let s = self.page.screen;
         let merged = r.merged();
         let mut close = false;
-        let title = ["name", "label", "doc_no", "title", "customer", "email", "product_name"].into_iter().find(|k| merged[*k].is_string());
-        let name = title.and_then(|k| merged[k].as_str()).unwrap_or(t(s.title));
+        let title = ["name", "label", "doc_no", "bill_no", "title", "customer", "email", "product_name"].into_iter().find(|k| merged[*k].is_string() || merged[*k].as_object().is_some_and(view::two));
+        let name = title.map_or_else(|| t(s.title).to_string(), |k| view::plain(&merged[k]));
+        let name = name.as_str();
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
             photo::avatar(ui.painter(), rect.center(), 20.0, name, merged["photo"].as_str());
@@ -1233,7 +1625,9 @@ impl Session {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add(egui::Label::new(egui::RichText::new(name).font(style::bold(19.0))).wrap());
                 match merged["status"].as_str() {
-                    Some(raw) => style::chip(ui, &view::show("status", &merged["status"]), style::status_hue(raw)),
+                    Some(raw) => {
+                        style::chip(ui, &view::show("status", &merged["status"]), style::status_hue(raw));
+                    }
                     None => {
                         ui.weak(t(s.title));
                     }
@@ -1244,11 +1638,20 @@ impl Session {
         ui.add_space(4.0);
         let doc_id = merged.get(s.doc).and_then(Value::as_str);
         if let Some(id) = doc_id {
-            if ui.add(style::primary(t(("Open document", "Buka dokumen")))).clicked() {
+            // an order's own next step is the main button there
+            let words = t(("Open document", "Buka dokumen"));
+            if ui.add(if s.id == "jobs" { egui::Button::new(words) } else { style::primary(words) }).clicked() {
                 events.push(Ev::OpenDoc(id.to_string()));
             }
         }
         let offered: Vec<&'static screens::Action> = s.row.iter().filter(|a| view::offered(a, &self.me, &merged, &Value::Null)).collect();
+        if let (true, Some(c)) = (s.id == "jobs", r.subs.order()) {
+            let claims: Vec<&'static screens::Action> = screen("claims").row.iter().filter(|a| view::allowed(&self.me, a.perm)).collect();
+            if let Some((a, row)) = order::show(ui, c, &merged, &offered, &claims) {
+                events.push(Ev::Do(Click::new(a, row)));
+            }
+            ui.add_space(6.0);
+        }
         // editing waits for the detail so that no field is saved from half the data
         let loaded = s.detail.is_empty() || r.detail.ok().is_some();
         let edit = offered.iter().copied().find(|a| a.edit && ["Edit", "Change"].contains(&a.label.0));
@@ -1335,11 +1738,24 @@ impl Session {
                 });
             });
             ui.add_space(6.0);
+            if let Some(id) = v["job_id"].as_str().filter(|_| view::switched_on(&self.me, "jobs")) {
+                if ui.add(style::primary(t(("Open the order", "Buka pesanan")))).clicked() {
+                    events.push(Ev::Order(id.to_string()));
+                }
+                ui.add_space(6.0);
+            }
             let offered = DOC_ACTIONS.iter().filter(|a| view::offered(a, &self.me, doc, &Value::Null)).collect();
             if let Some(a) = view::action_bar(ui, offered, true, |_| true) {
-                events.push(Ev::Do(Click::new(a, doc.clone())));
+                let mut row = doc.clone();
+                // headings between the lines are not lines of their own
+                row["lines"] = v["lines"].as_array().into_iter().flatten().filter(|l| l["is_header"] != true).cloned().collect();
+                events.push(Ev::Do(Click::new(a, row)));
             }
             ui.add_space(4.0);
+            // src/api/mail_events.py writes this in place of the message when the address refused it
+            if v["messages"].as_array().and_then(|m| m.iter().rfind(|m| m["direction"] == "out")).is_some_and(|m| m["body"] == view::LOST) {
+                style::banner(ui, style::ORANGE, t(("The email did not arrive. Check the customer's email address, then send the quote again.", "E-mel tidak sampai. Semak alamat e-mel pelanggan, kemudian hantar sebut harga sekali lagi.")));
+            }
             if doc["flags"]["needs_review"] == true {
                 style::banner(ui, style::ORANGE, t(("Some lines still need a review.", "Ada baris yang masih perlu disemak.")));
             }
@@ -1410,7 +1826,11 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
             col.horizontal(|ui| {
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 6.0, hue);
-                ui.label(egui::RichText::new(i18n::status(status).unwrap_or(status)).font(style::bold(16.0)));
+                // a long name is cut short: it may not push the next column aside
+                ui.scope(|ui| {
+                    ui.set_max_width((ui.available_width() - 28.0).max(20.0));
+                    ui.add(egui::Label::new(egui::RichText::new(i18n::status(status).unwrap_or(status)).font(style::bold(16.0))).truncate());
+                });
                 ui.weak(mine.len().to_string());
             });
             if mine.is_empty() {
@@ -1424,7 +1844,7 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                 let inner = egui::Frame::new()
                     .fill(col.visuals().window_fill)
                     .stroke(col.visuals().widgets.noninteractive.bg_stroke)
-                    .corner_radius(12)
+                    .corner_radius(theme::r(12.0))
                     .inner_margin(egui::Margin::same(12))
                     .show(col, |ui| {
                         ui.set_width(ui.available_width());
@@ -1437,6 +1857,9 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                         ui.horizontal_wrapped(|ui| {
                             let late = r["overdue"] == true;
                             let due = format!("{}: {}", i18n::label("due_on"), view::show("due_on", &r["due_on"]));
+                            if let Some(stage) = r["stage"].as_str() {
+                                style::chip(ui, &view::show("stage", &r["stage"]), if stage == "paid" { style::GREEN } else { style::ORANGE });
+                            }
                             style::chip(ui, &due, if late { style::RED } else { style::SLATE });
                             if r["priority"] == "high" {
                                 style::chip(ui, i18n::status("high").unwrap_or("High"), style::ORANGE);
@@ -1449,7 +1872,7 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
                 let card = inner.response.interact(egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                 card.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 if card.hovered() {
-                    col.painter().rect_stroke(card.rect, 12.0, egui::Stroke::new(1.5, hue), egui::StrokeKind::Inside);
+                    col.painter().rect_stroke(card.rect, theme::r(12.0), egui::Stroke::new(1.5, hue), egui::StrokeKind::Inside);
                 }
                 if card.clicked() {
                     picked = Some(i);
@@ -1460,13 +1883,22 @@ fn board(ui: &mut egui::Ui, rows: &[Value], search: &str) -> Option<usize> {
     picked
 }
 
-/// What people start most often, as (screen, its button). The first one offered is the filled button.
-const STARTS: &[(&str, &str)] = &[("inbox", "New quote"), ("jobs", "New job"), ("customers", "Add customer")];
+/// Keys that cannot be changed, for the list of shortcuts.
+const FIXED_KEYS: &[(i18n::L, &str)] = &[
+    (("Save the form", "Simpan borang"), "Ctrl+S"),
+    (("Close the form", "Tutup borang"), "Esc"),
+    (("Next row, row before", "Baris seterusnya, sebelumnya"), "J, K"),
+    (("Open the chosen row", "Buka baris yang dipilih"), "Enter"),
+    (("Edit the chosen row", "Sunting baris yang dipilih"), "F2"),
+    (("Bigger, smaller, normal", "Besar, kecil, biasa"), "Ctrl + - 0"),
+];
 
 /// What can be waiting: (name, where its number is in the answer, the screen that lists it, late or not).
 const WAITING: &[(i18n::L, &str, &str, bool)] = &[
     (("Jobs late", "Kerja lewat"), "/jobs_overdue", "jobs", true),
     (("Jobs due today", "Kerja perlu siap hari ini"), "/jobs_due_today", "jobs", false),
+    (("Payments to check", "Bayaran untuk disemak"), "/payments_to_check", "claims", false),
+    (("Bills to pay in 7 days", "Bil perlu dibayar dalam 7 hari"), "/bills_due", "payables", false),
     (("Documents to check", "Dokumen perlu disemak"), "/needs_review", "supplier-docs", false),
     (("Quotes not finished", "Sebut harga belum selesai"), "/open_quotes", "tracker", false),
     (("Customers to follow up", "Pelanggan perlu disusuli"), "/followups_pending", "followups", false),
@@ -1475,13 +1907,11 @@ const WAITING: &[(i18n::L, &str, &str, bool)] = &[
 
 fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
     let can = |id: &str| visible(me).find(|s| s.id == id);
+    let mine = pins::get();
     ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new(format!("{}, {}", t(("Hello", "Hai")), me["name"].as_str().unwrap_or(""))).font(style::bold(26.0)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let starts: Vec<_> = STARTS
-                .iter()
-                .filter_map(|(id, name)| can(id)?.top.iter().find(|a| a.label.0 == *name && view::offered(a, me, &Value::Null, &Value::Null)))
-                .collect();
+            let starts: Vec<_> = mine.buttons.iter().filter_map(|id| keys::button(id)).filter(|(s, a)| can(s.id).is_some() && view::offered(a, me, &Value::Null, &Value::Null)).map(|x| x.1).collect();
             // drawn from the right edge, so the main one comes last
             for (i, a) in starts.iter().enumerate().rev() {
                 let button = if i == 0 { style::primary(t(a.label)) } else { egui::Button::new(t(a.label)) };
@@ -1492,6 +1922,27 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
         });
     });
     ui.add_space(12.0);
+    // a shop with no customer or no quote yet: the first steps, one press each
+    let customers = v.pointer("/contacts/customers").and_then(Value::as_u64);
+    let quoted = v["recent_documents"].as_array().is_some_and(|d| !d.is_empty());
+    if me["role"] == "owner" && customers.is_some() && (customers == Some(0) || !quoted) {
+        let steps: [(i18n::L, &'static str, bool); 3] = [
+            (("Write your business details", "Tulis butiran perniagaan anda"), "settings", false),
+            (("Add your first customer", "Tambah pelanggan pertama anda"), "customers", customers != Some(0)),
+            (("Make your first quote", "Buat sebut harga pertama anda"), "tracker", quoted),
+        ];
+        style::section(ui, t(("Start here", "Mula di sini")));
+        style::card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (i, (title, go, _)) in steps.iter().filter(|s| !s.2 && can(s.1).is_some()).enumerate() {
+                if style::count_row(ui, i as u64 + 1, false, t(*title), i > 0) {
+                    events.push(Ev::Go(go));
+                }
+            }
+        });
+        ui.add_space(16.0);
+    }
     // only what has something in it, and only what this person may open (a count the server left out is not drawn)
     let due: Vec<_> = WAITING.iter().filter_map(|w| Some((v.pointer(w.1)?.as_u64().filter(|n| *n > 0)?, w))).filter(|(_, w)| can(w.2).is_some()).collect();
     let today = |ui: &mut egui::Ui, events: &mut Vec<Ev>| {
@@ -1525,31 +1976,61 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
             }
         });
     };
-    let width = ui.available_width();
-    if width > 720.0 && jobs.is_some() {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 20.0;
-            let side = 280.0;
-            ui.allocate_ui_with_layout(egui::vec2(width - side - 20.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| today(ui, events));
-            ui.allocate_ui_with_layout(egui::vec2(side, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| board(ui, events));
-        });
-    } else {
-        today(ui, events);
-        ui.add_space(14.0);
-        board(ui, events);
-    }
-    for (title, key, cols, id_key) in [
-        (("Customer replies", "Balasan pelanggan"), "customer_replies", "customer doc_no kind text at", "document_id"),
-        (("Recent documents", "Dokumen terkini"), "recent_documents", "doc_no party status total updated_at", "id"),
-    ] {
-        let Some(rows) = v[key].as_array().filter(|r| !r.is_empty()) else { continue };
-        ui.add_space(18.0);
+    let table = |ui: &mut egui::Ui, events: &mut Vec<Ev>, title: i18n::L, key: &str, cols: &str| {
+        let rows = v[key].as_array().map_or(&[][..], Vec::as_slice);
         style::section(ui, t(title));
         if let Some(i) = view::table(ui, key, rows, cols, "", None, &[], me, &Value::Null, &mut Vec::new()) {
-            if let Some(id) = rows[i][id_key].as_str() {
-                events.push(Ev::OpenDoc(id.to_string()));
+            match rows[i]["document_id"].as_str().or_else(|| rows[i]["id"].as_str().filter(|_| key == "recent_documents")) {
+                Some(id) => events.push(Ev::OpenDoc(id.to_string())),
+                None => events.push(Ev::Go(if key == "recent_contacts" { "contacts" } else { "inbox" })),
             }
         }
+    };
+    let filled = |key: &str| v[key].as_array().is_some_and(|r| !r.is_empty());
+    let shown: Vec<&str> = mine
+        .home
+        .iter()
+        .filter(|p| p.1)
+        .map(|p| p.0.as_str())
+        .filter(|id| match *id {
+            "jobs" => jobs.is_some(),
+            "info" => filled("waiting_for_info") && can("inbox").is_some(),
+            "replies" => filled("customer_replies"),
+            "recent" => filled("recent_documents"),
+            "people" => filled("recent_contacts") && can("contacts").is_some(),
+            _ => true,
+        })
+        .collect();
+    let part = |ui: &mut egui::Ui, id: &str, events: &mut Vec<Ev>| match id {
+        "needs" => today(ui, events),
+        "jobs" => board(ui, events),
+        "info" => table(ui, events, ("Waiting for details from customers", "Menunggu butiran daripada pelanggan"), "waiting_for_info", "customer text at"),
+        "replies" => table(ui, events, ("Customer replies", "Balasan pelanggan"), "customer_replies", "customer doc_no kind text at"),
+        "recent" => table(ui, events, ("Recent documents", "Dokumen terkini"), "recent_documents", "doc_no party status total updated_at"),
+        _ => table(ui, events, ("People you talked to", "Orang yang anda hubungi"), "recent_contacts", "name role last_activity"),
+    };
+    // the two short ones share a line when they are next to each other; a table needs the whole width
+    let (width, gap, side) = (ui.available_width(), 20.0, 280.0);
+    let mut i = 0;
+    while i < shown.len() {
+        let next = shown.get(i + 1).copied().filter(|b| width > 720.0 && matches!((shown[i], *b), ("needs", "jobs") | ("jobs", "needs")));
+        if let Some(b) = next {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for id in [shown[i], b] {
+                    let w = if id == "jobs" { side } else { width - side - gap };
+                    ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| part(ui, id, events));
+                }
+            });
+            i += 1;
+        } else {
+            part(ui, shown[i], events);
+        }
+        i += 1;
+        ui.add_space(16.0);
+    }
+    if ui.button(t(("Arrange this page", "Susun halaman ini"))).clicked() {
+        events.push(Ev::Arrange);
     }
 }
 
@@ -1577,8 +2058,14 @@ struct App {
     settings: Option<settings::Tab>,
     confirm_reset: bool,
     /// The shortcut waiting for a new key combination, and why the last one was refused.
-    capture: Option<keys::Act>,
+    capture: Option<String>,
     key_note: String,
+    /// Keys that were refused because something else has them: (for this, these keys, taken by).
+    key_move: Option<(String, egui::KeyboardShortcut, String)>,
+    /// Adding a shortcut: what is typed to find the page or button.
+    key_find: Option<String>,
+    /// The same for the menu (false) or the buttons of Home (true).
+    mine_find: Option<(bool, String)>,
     /// Last mouse or keyboard use, and whether the screen is hidden behind the password.
     last_active: std::time::Instant,
     locked: bool,
@@ -1592,7 +2079,7 @@ impl App {
         let prefs = load_prefs();
         i18n::set_code(prefs.lang);
         theme::set_dev(prefs.dev);
-        theme::set_compact_quiet(prefs.compact);
+        theme::set_look_quiet(theme::read_look(&prefs.look));
         keys::load(&prefs.keys);
         toast::load(&prefs.toasts);
         pins::load(&prefs.pins);
@@ -1610,6 +2097,9 @@ impl App {
             confirm_reset: false,
             capture: None,
             key_note: String::new(),
+            key_move: None,
+            key_find: None,
+            mine_find: None,
             login: Login::default(),
             restoring: Vec::new(),
             close_asked: None,
@@ -1757,7 +2247,7 @@ impl App {
     fn run(&mut self, ctx: &egui::Context, c: Cmd) {
         match c {
             Cmd::ToggleSidebar => self.sidebar = !self.sidebar,
-            Cmd::Theme(th) => theme::set(ctx, th),
+            Cmd::Theme(th) => theme::choose(ctx, th),
             Cmd::Zoom(0) => ctx.set_zoom_factor(1.0),
             Cmd::Zoom(d) => ctx.set_zoom_factor((ctx.zoom_factor() + 0.1 * f32::from(d)).clamp(0.6, 2.0)),
             Cmd::Language => i18n::choose(i18n::next_code()),
@@ -1769,8 +2259,21 @@ impl App {
                 self.about = true;
                 return;
             }
-            Cmd::Settings | Cmd::Device => {
-                self.settings = Some(settings::Tab::General);
+            Cmd::Device | Cmd::Keyboard | Cmd::Arrange => {
+                self.settings = Some(match c {
+                    Cmd::Keyboard => settings::Tab::Keyboard,
+                    Cmd::Arrange => settings::Tab::Arrange,
+                    _ => settings::Tab::General,
+                });
+                return;
+            }
+            Cmd::Lock => {
+                (self.locked, self.unlock_note) = (true, String::new());
+                self.unlock_pw.clear();
+                return;
+            }
+            Cmd::NextAccount => {
+                self.active = (self.active + 1) % self.sessions.len().max(1);
                 return;
             }
             Cmd::Guides => {
@@ -1851,7 +2354,7 @@ impl App {
             ui.label(egui::RichText::new("LARIS").font(style::bold(21.0)));
             if signed_in && !self.adding {
                 ui.add_space(24.0);
-                if style::search_pill(ui, &format!("{} ({})", t(("Find anything", "Cari apa sahaja")), keys::text(keys::Act::Find)), 280.0) {
+                if style::search_pill(ui, &keys::tip(t(("Find anything", "Cari apa sahaja")), "find"), 280.0) {
                     self.settings = None;
                     if let Some(s) = self.sessions.get_mut(self.active) {
                         s.palette = Some(Palette { query: String::new(), sel: 0, commands: false });
@@ -1859,7 +2362,7 @@ impl App {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if style::round_button(ui, style::Icon::Gear, &format!("{} ({})", t(("Settings", "Tetapan")), keys::text(keys::Act::Settings))) {
+                if style::round_button(ui, style::Icon::Gear, &keys::tip(t(("Settings", "Tetapan")), "settings")) {
                     // signed in: the Settings home; before that only this computer has any
                     match self.sessions.get_mut(self.active) {
                         Some(s) if !self.adding && self.settings.is_none() => s.open_hub(),
@@ -1919,7 +2422,7 @@ impl App {
                 let mut enter = false;
                 ui.add_enabled_ui(!busy, |ui| {
                     let id = ui.label(t(("Password", "Kata laluan"))).id;
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.unlock_pw).password(true).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.unlock_pw).align(egui::Align2::LEFT_CENTER).password(true).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
                     r.request_focus();
                     enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 });
@@ -2093,7 +2596,7 @@ impl App {
                     format!("{} {}", t(("Code we e-mailed to", "Kod yang kami e-melkan kepada")), g.email_to)
                 };
                 ui.label(label);
-                let r = ui.add(egui::TextEdit::singleline(&mut g.code).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut g.code).align(egui::Align2::LEFT_CENTER).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY));
                 go = (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) | ui.add_enabled(!g.code.trim().is_empty(), style::primary(t(("Continue", "Teruskan"))).min_size(egui::vec2(380.0, 46.0))).clicked();
             } else {
                 ui.spinner();
@@ -2182,11 +2685,25 @@ impl App {
                 ui.add_enabled_ui(!busy, |ui| {
                     let mut field = |ui: &mut egui::Ui, name: &str, value: &mut String, secret: bool| {
                         let id = ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| ui.label(name)).inner.id;
-                        let r = ui.add(egui::TextEdit::singleline(value).password(secret).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY)).labelled_by(id);
+                        let r = ui
+                            .scope(|ui| {
+                                style::outlined(ui);
+                                ui.add(egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER).password(secret).margin(egui::Margin::symmetric(14, 10)).desired_width(f32::INFINITY))
+                            })
+                            .inner
+                            .labelled_by(id);
                         enter |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     };
                     field(ui, t(("User name or email", "Nama pengguna atau e-mel")), &mut l.username, false);
                     field(ui, t(("Password", "Kata laluan")), &mut l.password, true);
+                    // the page of the chosen server: accounts live there
+                    if let Ok(server) = api::base_url(&self.server) {
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                            if ui.link(t(("Forgot your password?", "Lupa kata laluan?"))).clicked() {
+                                open(&ctx, format!("{server}/#/forgot"));
+                            }
+                        });
+                    }
                     if l.need_code {
                         let label = if l.email_to.is_empty() {
                             t(("Authenticator or recovery code", "Kod pengesah atau kod pemulihan")).to_string()
@@ -2221,9 +2738,11 @@ impl App {
                     });
                 });
                 let mut keep = !l.forget_me;
-                if ui.checkbox(&mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {
-                    l.forget_me = !keep;
-                }
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    if style::check(ui, &mut keep, t(("Keep me signed in on this computer", "Kekalkan log masuk pada komputer ini"))).changed() {
+                        l.forget_me = !keep;
+                    }
+                });
                 ui.add_space(8.0);
                 let ready = !busy && !l.username.trim().is_empty() && !l.password.is_empty();
                 if (ui.add_enabled(ready, style::primary(t(("Sign in", "Log masuk"))).min_size(egui::vec2(380.0, 46.0))).clicked() || enter || resend) && ready {
@@ -2286,6 +2805,7 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.update.poll(); // a failed check shows nothing
+        theme::follow(ui.ctx());
         let asked = |at: std::time::Instant| at.elapsed().as_secs() < 30;
         if ui.input(|i| i.viewport().close_requested()) && !self.close_asked.is_some_and(asked) && self.sessions.iter().any(|s| s.shop.unsaved()) {
             self.close_asked = Some(std::time::Instant::now());
@@ -2365,13 +2885,144 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_answer_that_was_not_sent_never_reads_as_done() {
+        assert!(not_sent(&json!({"status": "skipped", "detail": "this customer has no email address", "channel": "email"})).unwrap().contains("no email address"));
+        assert!(not_sent(&json!({"status": "sent", "detail": null, "channel": "email"})).is_none());
+        assert!(not_sent(&json!({"id": "1", "status": "failed"})).is_none(), "a record with a status is not a sending");
+        assert_eq!(whatsapp(&json!({"phone": "012-345 6789", "text": "Hi & bye"})).unwrap(), "https://wa.me/60123456789?text=Hi%20%26%20bye");
+        assert!(whatsapp(&json!({"phone": "012"})).is_none());
+    }
+
+    #[test]
+    fn shortcuts_open_pages_go_back_and_wait_while_a_form_is_open() {
+        let mut client = Client::new("http://127.0.0.1:9".into());
+        client.set_token("test");
+        let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).collect();
+        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai"}});
+        let mut h = egui_kittest::Harness::new_ui_state(
+            |ui, s: &mut Option<Session>| {
+                let ctx = ui.ctx().clone();
+                let s = s.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    Session::new(&ctx, client.clone(), me.clone())
+                });
+                s.ui(ui, true);
+            },
+            None,
+        );
+        let at = |h: &egui_kittest::Harness<Option<Session>>| h.state().as_ref().unwrap().page.screen.id;
+        h.step();
+        for (m, k, page) in [
+            (egui::Modifiers::ALT, egui::Key::Num4, "jobs"),
+            (egui::Modifiers::ALT, egui::Key::Num7, "stock"),
+            (egui::Modifiers::ALT, egui::Key::ArrowLeft, "jobs"),
+            (egui::Modifiers::ALT, egui::Key::ArrowLeft, "home"),
+            (egui::Modifiers::ALT, egui::Key::ArrowRight, "jobs"),
+        ] {
+            h.key_press_modifiers(m, k);
+            h.step();
+            h.step();
+            assert_eq!(at(&h), page);
+        }
+        h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::N);
+        h.step();
+        h.step();
+        assert_eq!(h.state().as_ref().unwrap().form.as_ref().map(|f| f.action.label.0), Some("New quote"));
+        h.key_press_modifiers(egui::Modifiers::ALT, egui::Key::Num7);
+        h.step();
+        h.step();
+        assert_eq!(at(&h), "inbox", "a form being filled in is not left by a shortcut");
+    }
+
+    #[test]
+    fn a_page_is_dragged_to_its_place_in_the_menu() {
+        let _alone = pins::TESTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        pins::load("");
+        let mut client = Client::new("http://127.0.0.1:9".into());
+        client.set_token("test");
+        let perms: Vec<&str> = SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).collect();
+        let me = json!({"role": "owner", "permissions": perms, "name": "Aminah", "org": {"name": "Kedai"}});
+        let mut h = egui_kittest::Harness::new_ui_state(
+            |ui, s: &mut Option<Session>| {
+                let ctx = ui.ctx().clone();
+                let s = s.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    i18n::set_code("en");
+                    Session::new(&ctx, client.clone(), me.clone())
+                });
+                s.ui(ui, true);
+            },
+            None,
+        );
+        h.run_steps(3);
+        use egui_kittest::kittest::Queryable;
+        let (from, to) = (h.get_by_label("Stock").rect().center(), h.get_by_label("Enquiries").rect().center());
+        h.drag_at(from);
+        h.run_steps(2);
+        for k in [0.3, 0.7, 1.0] {
+            h.hover_at(from + (to - from) * k);
+            h.run_steps(2);
+        }
+        h.drop_at(to);
+        h.run_steps(2);
+        assert_eq!(pins::get().menu[..4], ["home", "stock", "inbox", "tracker"]);
+        assert_eq!(h.state().as_ref().unwrap().page.screen.id, "home", "dragging does not open the page");
+        pins::load("");
+    }
+
+    #[test]
+    fn a_list_shows_the_chosen_columns_and_offers_its_actions() {
+        use egui_kittest::kittest::Queryable;
+        let _alone = pins::TESTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        pins::load("sort/customers:name|down");
+        let client = Client::new("http://127.0.0.1:9".into());
+        let me = json!({"role": "owner", "permissions": SCREENS.iter().flat_map(|s| s.perm.split(['+', '|'])).collect::<Vec<_>>(), "name": "Aminah", "org": {"name": "Kedai"}});
+        let rows = json!([{"id": "1", "name": "Bina Jaya", "email": "bina@example.test"}, {"id": "2", "name": "Kafe Seri", "email": "seri@example.test"}]);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).build_ui_state(
+            |ui, s: &mut Option<Session>| {
+                let ctx = ui.ctx().clone();
+                let s = s.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    i18n::set_code("en");
+                    let mut s = Session::new(&ctx, client.clone(), me.clone());
+                    s.go(&ctx, "customers");
+                    let key = s.page.screen.rows;
+                    s.page.list = Load::default();
+                    s.page.list.val = Some(Ok(if key.is_empty() { rows.clone() } else { json!({ key: rows.clone() }) }));
+                    s
+                });
+                s.ui(ui, true);
+            },
+            None,
+        );
+        h.run_steps(3);
+        assert!(h.get_by_label("Kafe Seri").rect().top() < h.get_by_label("Bina Jaya").rect().top(), "the kept order");
+        h.get_by_label("Kafe Seri").click_secondary();
+        h.run_steps(3);
+        h.get_by_label_contains("Copy");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        h.get_by_label("Sort by Email");
+        pins::set_cols("customers", Some(vec!["name".into()]));
+        h.run_steps(3);
+        assert!(h.query_by_label("Sort by Email").is_none());
+        h.key_press(egui::Key::J);
+        h.run_steps(3);
+        assert_eq!(h.state().as_ref().unwrap().page.selected.as_ref().map(|r| r.row["id"].clone()), Some(json!("2")));
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(h.state().as_ref().unwrap().page.selected.is_none());
+        pins::load("");
+    }
+
+    #[test]
     fn quick_open_matching_and_saved_preferences() {
         assert!(fuzzy("qte", "Quotes and documents").is_some());
         assert!(fuzzy("xyz", "Quotes").is_none());
         assert!(fuzzy("quo", "Quotes").unwrap() < fuzzy("qts", "Quotes").unwrap());
-        let p = Prefs { server: "https://laris.larmkx.com".into(), lang: "zh", theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, compact: true, keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
+        let p = Prefs { server: "https://larisniaga.com".into(), lang: "zh", theme: theme::Theme::Light, zoom: 1.2, sidebar: false, dev: true, look: "corners:2;spacing:0".into(), keys: "find:Ctrl+J".into(), toasts: "tl:5".into(), pins: "jobs,value".into(), lock: "30".into() };
         assert_eq!(Prefs::parse(&p.text()), p);
-        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), lang: "en", theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, compact: false, keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
+        assert_eq!(Prefs::parse("zoom=99\ntheme=x"), Prefs { server: api::DEFAULT_SERVER.into(), lang: "en", theme: theme::Theme::Light, zoom: 1.0, sidebar: true, dev: false, look: String::new(), keys: String::new(), toasts: String::new(), pins: String::new(), lock: String::new() });
     }
 
     #[test]
@@ -2399,8 +3050,8 @@ mod tests {
 
     #[test]
     fn updates_and_feedback() {
-        let at = |v: &str| newer_version(&json!({ "version": v }), "https://laris.larmkx.com", "0.1.0-beta.1");
-        assert_eq!(at("0.1.0-beta.10").unwrap().1, "https://laris.larmkx.com/download");
+        let at = |v: &str| newer_version(&json!({ "version": v }), "https://larisniaga.com", "0.1.0-beta.1");
+        assert_eq!(at("0.1.0-beta.10").unwrap().1, "https://larisniaga.com/download");
         assert!(at("0.1.0-beta.1").is_none() && at("0.0.9").is_none());
         assert!(newer_version(&json!({ "version": null, "files": [] }), "x", BUILD).is_none());
         assert!(newer_version(&json!({}), "x", BUILD).is_none());
@@ -2412,7 +3063,7 @@ mod tests {
         assert_eq!(from("2026.3.1-beta", BUILD).as_deref(), Some(VERSION));
         assert_eq!(from("2026.3.0-beta", "2026.3.0").as_deref(), Some("2026.3"));
         assert!(from(BUILD, BUILD).is_none() && from("2026.3.0", "2026.3.0-beta").is_none());
-        assert!(feedback_url().starts_with("https://laris.larmkx.com/#/report?app=desktop&v=2026."));
+        assert!(feedback_url().starts_with("https://larisniaga.com/#/report?app=desktop&v=2026."));
     }
 
     #[test]
@@ -2567,7 +3218,23 @@ mod tests {
         assert!(seen[0].starts_with("POST /api/login ") && seen[0].contains(r#""code":"123456""#));
         assert!(!seen[0].to_ascii_lowercase().contains("authorization"));
         assert!(seen[1].to_ascii_lowercase().contains("authorization: bearer tok-1"));
+        assert!(seen.iter().all(|r| r.to_ascii_lowercase().contains("accept-language: ")), "the server is told the app's language");
         assert!(seen[2].contains("name=\"text\"") && seen[2].contains("hello"));
+    }
+
+    #[test]
+    fn what_was_read_lands_in_the_right_form() {
+        let (ctx, client, me) = (egui::Context::default(), Client::new("http://127.0.0.1:9".into()), json!({"role": "owner", "permissions": ["record_expenses", "record_payments"]}));
+        let value = |f: &Form, key: &str| f.value(key).to_string();
+        let f = filled(&ctx, &client, &me, "/api/expenses/propose-from-receipt", &json!({"amount": "42.50", "spent_on": null, "note": "Petronas", "category": "transport"})).unwrap();
+        assert_eq!((value(&f, "amount"), value(&f, "category"), value(&f, "note")), ("42.50".into(), "transport".into(), "Petronas".into()));
+        assert!(!value(&f, "spent_on").is_empty(), "a date that was not read stays today");
+        let slip = json!({"amount": "150.00", "reference": "MBB 1", "paid_on": "2026-12-20", "payer": "Ali", "matched_job_id": "j9"});
+        let f = filled(&ctx, &client, &me, "/api/payments/propose-from-slip", &slip).unwrap();
+        assert_eq!((value(&f, "amount"), value(&f, "reference"), value(&f, "paid_on")), ("150.00".into(), "MBB 1".into(), "2026-12-20".into()));
+        assert!(filled(&ctx, &client, &me, "/api/payments/propose-from-slip", &json!({"amount": "1", "matched_job_id": null})).is_none(), "no order fits: only shown");
+        assert!(filled(&ctx, &client, &json!({"role": "staff", "permissions": []}), "/api/expenses/propose-from-receipt", &slip).is_none());
+        assert!(view::matches("file_name!=", &json!({"file_name": "a.pdf"})) && !view::matches("file_name!=", &json!({"file_name": null})));
     }
 
     #[test]
@@ -2645,6 +3312,84 @@ mod tests {
         }
     }
 
+    /// Every screen against a real test server, as whoever holds LARIS_WALK_TOKEN: a picture of each, and what the server refused.
+    /// LARIS_WALK_PART=0/4 does a quarter of the screens, so four can run side by side.
+    #[test]
+    #[ignore]
+    fn walk() {
+        use std::{cell::RefCell, rc::Rc, time::Duration};
+        let dir = std::path::PathBuf::from(std::env::var("LARIS_SHOTS").unwrap_or_else(|_| "target/walk".into()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut client = Client::new(std::env::var("LARIS_SHOT_SERVER").unwrap());
+        client.set_token(&std::env::var("LARIS_WALK_TOKEN").unwrap());
+        let me = client.call("GET", "/api/me", api::Body::None).unwrap().json();
+        let part = std::env::var("LARIS_WALK_PART").unwrap_or_else(|_| "0/1".into());
+        let (part, of) = part.split_once('/').map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())).unwrap();
+        let only = std::env::var("LARIS_SHOT_ONLY").ok();
+        for sc in visible(&me).enumerate().filter(|(i, s)| i % of == part && only.as_ref().is_none_or(|o| o.split(',').any(|x| x == s.id))).map(|(_, s)| s) {
+            let app: Rc<RefCell<Option<App>>> = Rc::default();
+            let (held, me, asked, owner) = (app.clone(), me.clone(), client.clone(), me.clone());
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+                let ctx = ui.ctx().clone();
+                let mut held = held.borrow_mut();
+                let a = held.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    let mut a = App::new(&ctx);
+                    i18n::set_code(&std::env::var("LARIS_SHOT_LANG").unwrap_or_else(|_| "en".into()));
+                    theme::set(&ctx, theme::Theme::from_key(&std::env::var("LARIS_SHOT_THEME").unwrap_or_default()));
+                    ctx.set_zoom_factor(1.0);
+                    let mut s = Session::new(&ctx, asked.clone(), me.clone());
+                    s.go(&ctx, sc.id);
+                    a.sessions.push(Box::new(s));
+                    toast::clear();
+                    pins::load("");
+                    a
+                });
+                eframe::App::ui(a, ui, &mut eframe::Frame::_new_kittest());
+            });
+            let mut settle = || {
+                for i in 0..60 {
+                    h.run_steps(1);
+                    if i > 5 && !app.borrow().as_ref().unwrap().sessions[0].page.list.busy() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                for _ in 0..12 {
+                    std::thread::sleep(Duration::from_millis(50)); // the lists under a row, and pictures
+                    h.run_steps(1);
+                }
+                h.render().unwrap()
+            };
+            settle().save(dir.join(format!("{}.png", sc.id))).unwrap();
+            let first = {
+                let held = app.borrow();
+                let p = &held.as_ref().unwrap().sessions[0].page;
+                match &p.list.val {
+                    Some(Err(e)) => println!("REFUSED {} {}: {}", sc.id, p.path, e.text()),
+                    None if !p.path.is_empty() => println!("NO ANSWER {} {}", sc.id, p.path),
+                    _ => {}
+                }
+                p.rows().first().cloned()
+            };
+            if let Some(row) = first {
+                {
+                    let mut held = app.borrow_mut();
+                    let s = &mut held.as_mut().unwrap().sessions[0];
+                    s.page.select(&egui::Context::default(), &client, &owner, row);
+                }
+                settle().save(dir.join(format!("{}-row.png", sc.id))).unwrap();
+                let held = app.borrow();
+                if let Some(Some(Err(e))) = held.as_ref().unwrap().sessions[0].page.selected.as_ref().map(|r| &r.detail.val) {
+                    println!("REFUSED {} row: {}", sc.id, e.text());
+                }
+            }
+        }
+        for line in api::log().iter().filter(|l| l.status != "ok") {
+            println!("LOG {} {} {}", line.status, line.method, line.path);
+        }
+    }
+
     /// Pictures of the main screens with made-up data, written to $LARIS_SHOTS. Nothing is sent: port 9 is closed.
     #[test]
     #[ignore]
@@ -2659,7 +3404,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "lock", "approval", "login-email", "google"] {
+        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "arrange", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "quotes-compared", "catalog-products", "sectors", "target-sectors", "plans", "bills", "currency", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -2667,13 +3412,13 @@ mod tests {
             let client = client.clone();
             let mut app: Option<(App, bool)> = None;
             let (docs, customers) = (docs.clone(), customers.clone());
-            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, std::env::var("LARIS_SHOT_HEIGHT").ok().and_then(|h| h.parse().ok()).unwrap_or(760.0))).with_accessibility_check(false).wgpu().build_ui(move |ui| {
                 let ctx = ui.ctx().clone();
                 let (a, _) = app.get_or_insert_with(|| {
                     add_system_fonts(&ctx);
                     let mut a = App::new(&ctx);
                     i18n::set_code(&std::env::var("LARIS_SHOT_LANG").unwrap_or_else(|_| "en".into()));
-                    theme::set_compact(&ctx, false);
+                    theme::set_look_quiet(theme::read_look(&std::env::var("LARIS_SHOT_LOOK").unwrap_or_default()));
                     theme::set(&ctx, theme::Theme::from_key(&std::env::var("LARIS_SHOT_THEME").unwrap_or_default()));
                     ctx.set_zoom_factor(1.0);
                     if name == "approval" {
@@ -2689,11 +3434,14 @@ mod tests {
                     if !name.starts_with("login") && name != "approval" && name != "google" {
                         let mut s = Session::new(&ctx, client.clone(), ctx_me.clone());
                         match name {
-                            "home" => s.page.list = ready(json!({"needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "jobs": {"todo": 6, "doing": 3, "done": 41}, "recent_documents": docs.clone(), "customer_replies": []})),
-                            "customers" | "tracker" | "settings" | "form" => {
-                                let id = if name == "tracker" { "tracker" } else if name == "settings" { "settings" } else { "customers" };
+                            "home" => s.page.list = ready(json!({"payments_to_check": 2, "needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "jobs": {"todo": 6, "doing": 3, "done": 41}, "recent_documents": docs.clone(), "customer_replies": [], "waiting_for_info": [{"party_id": "2", "customer": "Kafe Seri", "text": "What size is the banner?", "at": "2026-12-11T10:00:00+08:00"}],
+                                "recent_contacts": [{"id": "1", "name": "Syarikat Bina Jaya", "role": "customer", "last_activity": "2026-12-11T09:00:00+08:00"}, {"id": "2", "name": "Kafe Seri", "role": "customer", "last_activity": "2026-12-10T15:30:00+08:00"}]})),
+                            "customers" | "claims" | "tracker" | "settings" | "form" => {
+                                let id = if name == "claims" { "claims" } else if name == "tracker" { "tracker" } else if name == "settings" { "settings" } else { "customers" };
                                 s.go(&ctx, screen(id).id);
-                                let rows = if id == "tracker" { docs.clone() } else { customers.clone() };
+                                let claims = json!([{"id": "k1", "job_id": "j1", "customer": "Kafe Seri", "label": "QT-2026-0042", "what": "deposit", "amount": "90.00", "method": "duitnow", "paid_on": "2026-12-24", "reference": "MBB 88121", "has_slip": true},
+                                    {"id": "k2", "job_id": "j2", "customer": "Syarikat Bina Jaya", "label": "QT-2026-0039", "what": "balance", "amount": "1250.00", "method": "cheque", "paid_on": "2026-12-23", "reference": null, "has_slip": false}]);
+                                let rows = if id == "claims" { claims } else if id == "tracker" { docs.clone() } else { customers.clone() };
                                 let key = s.page.screen.rows;
                                 s.page.list = ready(match key { "." => json!({"name": "Kedai Cetak Maju", "address": "12 Jalan Industri, Johor Bahru", "ssm_no": "202601000001", "quote_valid_days": 14, "sst_rate": "0"}), "" => rows, k => json!({ k: rows }) });
                                 if name == "form" {
@@ -2717,6 +3465,100 @@ mod tests {
                                     f.demo(name, &ctx, &client);
                                 }
                             }
+                            "revise" | "options" => {
+                                let row = json!({"id": "1", "lines": [{"id": "l1", "description": "Vinyl banner 3x6 ft", "qty": "5.000", "uom": "pcs", "unit_price": "180.0000", "discount_pct": null}, {"id": "l2", "description": "Installation", "qty": "1.000", "uom": "job", "unit_price": "350.0000", "discount_pct": "5.00"}],
+                                    "options": [{"kind": "tier", "name": "Thicker vinyl", "details": "Lasts 5 years outdoors", "price": "120.00"}, {"kind": "addon", "name": "Same-day delivery", "details": "", "price": "40.00"}]});
+                                let label = if name == "revise" { "Make a new version" } else { "Upgrades and add-ons" };
+                                s.go(&ctx, "tracker");
+                                s.page.list = ready(docs.clone());
+                                s.form = Some(Form::open(&ctx, &client, Click::new(DOC_ACTIONS.iter().find(|a| a.label.0 == label).unwrap(), row)));
+                            }
+                            "storage" => {
+                                s.go(&ctx, "storage");
+                                s.page.list = ready(json!({"rows": 1840, "parts": {"files": 61200000, "records": 9400000, "chats": 2100000, "history": 5200000}, "used": 77900000, "limit": 104857600}));
+                            }
+                            "words" => {
+                                s.go(&ctx, "mail-words");
+                                s.page.list = ready(json!({"words": {"quote": "Thank you for asking us. Any question, call Aminah.", "invoice": "Please pay within 14 days."}, "language": "en"}));
+                            }
+                            "shortcuts" => {
+                                s.page.list = ready(json!({}));
+                                s.sheet = true;
+                            }
+                            "closing" | "closing-set" => {
+                                s.go(&ctx, "closing");
+                                let on = (name == "closing-set").then_some("2027-01-01T10:00:00+08:00");
+                                s.page.list = ready(json!({"name": "Kedai Cetak Maju", "delete_after": on, "method": "email", "wait_days": 7}));
+                            }
+                            "layout" => {
+                                s.go(&ctx, "layout");
+                                s.page.list = ready(json!({}));
+                                s.layout.demo();
+                            }
+                            "features" => {
+                                s.go(&ctx, "features");
+                                s.page.list = ready(json!({"all": ["enquiries", "jobs", "bookings", "readiness", "finance", "suppliers", "stock", "print3d", "assistant"], "off": ["readiness", "print3d"], "locked": ["assistant"]}));
+                            }
+                            "sst" | "sst-sheet" => {
+                                s.go(&ctx, "sst-return");
+                                s.page.list = ready(json!({"registered": true, "parity": 1, "next_deadline": {"deadline": "2027-01-31"}, "last_prepared": "2026-10-28T03:00:00Z", "periods": [
+                                    {"start": "2026-11-01", "end": "2026-12-31", "deadline": "2027-01-31", "ended": false}, {"start": "2026-09-01", "end": "2026-10-31", "deadline": "2026-11-30", "ended": true}]}));
+                                if name == "sst-sheet" {
+                                    s.result = Some(json!({"period": {"from": "2026-09-01", "to": "2026-10-31"}, "sections": [{"rate": "8", "net": "12500.00", "tax": "1000.00", "documents": [{"doc_no": "INV-0012", "issued_on": "2026-09-14", "customer": "Kedai Ali", "net": "12500.00", "tax": "1000.00"}]}],
+                                        "not_taxed": {"net": "300.00", "documents": [{"doc_no": "INV-0013"}]}, "credit_notes": {"documents": [{"doc_no": "CN-0001"}]}, "totals": {"credit_notes_taxed": "500.00", "credit_notes_tax": "40.00", "tax_payable": "960.00"}}));
+                                }
+                            }
+                            "bank" => {
+                                s.review = review::Review::of("/api/bank/preview", json!([
+                                    {"key": "bank:1", "date": "2026-12-20", "amount": "1250.00", "text": "DUITNOW KEDAI ALI INV-0012", "recorded": false, "maybe_recorded": false, "matches": [{"job_id": "1", "customer": "Kedai Ali", "ref": "INV-0012", "balance": "1250.00", "purpose": "balance"}, {"job_id": "2", "customer": "Kafe Seri", "ref": "QT-0031", "balance": "1250.00", "purpose": "balance"}]},
+                                    {"key": "bank:2", "date": "2026-12-21", "amount": "300.00", "text": "TRANSFER 7781", "recorded": false, "maybe_recorded": true, "matches": []},
+                                    {"key": "bank:3", "date": "2026-12-22", "amount": "80.00", "text": "CASH DEPOSIT", "recorded": true, "maybe_recorded": false, "matches": []}]));
+                            }
+                            "import" => {
+                                s.review = review::Review::of("/api/import/contacts/preview", json!({"truncated": false, "max_rows": 1000, "counts": {"total": 3, "errors": 1, "duplicates": 1}, "rows": [
+                                    {"n": 1, "name": "Kedai Ali", "phone": "+60123456789", "email": "ali@example.test", "errors": [], "warnings": [], "dup": {"kind": "phone", "with": "Kedai Ali Enterprise"}},
+                                    {"n": 2, "name": "Kafe Seri", "phone": "+60172221111", "email": "", "errors": [], "warnings": [], "dup": null},
+                                    {"n": 3, "name": "", "phone": "", "email": "", "errors": ["no name"], "warnings": [], "dup": null}]}));
+                            }
+                            "prices" => {
+                                s.review = review::Review::of("/api/import/price-list/preview", json!({"more": false, "rows": [["Product", "UOM", "Price"], ["Steel plate 3 mm", "sheet", "RM 1,250.50"], ["Bolt M8", "", "0.40"], ["Washer", "", "ask"]]}));
+                            }
+                            "quotes-compared" => {
+                                s.go(&ctx, "buying");
+                                s.page.list = ready(json!([]));
+                                s.result = Some(json!({"quotes": [{"supplier": "Acrylic World", "total": "480.00", "lead_days": 5, "on_time_pct": 92, "rank": 1, "best": true, "why": "Lowest price, and 92% on time", "vs_last_paid": null},
+                                    {"supplier": "Sign Supply", "total": "510.00", "lead_days": 2, "on_time_pct": 97, "rank": 2, "best": false, "why": "RM 30.00 dearer, 3 days faster", "vs_last_paid": null}], "best": "Acrylic World", "fastest": "Sign Supply",
+                                    "note": "Ranked by price, then speed. You choose; nothing is ordered until the owner approves the purchase order."}));
+                            }
+                            "catalog-products" => {
+                                s.go(&ctx, "catalog-products");
+                                s.page.list = ready(json!([{"id": "1", "listing_id": "9", "description": "Acrylic sheet 3 mm", "category": null, "category_suggestion": "Sheets", "price": "88.00", "currency": "MYR", "sku": "AC-3", "stock_qty": 12, "status": "draft"},
+                                    {"id": "2", "listing_id": "9", "description": "Vinyl roll, white", "category": "Vinyl", "category_suggestion": null, "price": "120.50", "currency": "MYR", "sku": "VN-W", "stock_qty": 4, "status": "confirmed"}]));
+                            }
+                            "sectors" => {
+                                s.go(&ctx, "sectors");
+                                let pack = json!({"id": "semi", "name": {"en": "Electronics and semiconductor", "ms": "Elektronik dan semikonduktor"}, "sector": {"en": "Data-centre builders in the JS-SEZ", "ms": "Pembina pusat data di JS-SEZ"}, "done": 1, "total": 3, "checks": [
+                                    {"key": "sgd", "label": {"en": "Quotes in SGD", "ms": "Sebut harga dalam SGD"}, "state": "ok", "kind": "readiness", "why": {"en": "A Singapore buyer compares prices in SGD.", "ms": "Pembeli Singapura membandingkan harga dalam SGD."}},
+                                    {"key": "sst", "label": {"en": "SST details correct", "ms": "Butiran SST betul"}, "state": "todo", "kind": "declared", "why": {"en": "The buyer expects correct SST documents.", "ms": "Pembeli mahu dokumen SST yang betul."}}]});
+                                s.page.list = ready(json!([pack]));
+                                s.page.select(&ctx, &client, &ctx_me, pack);
+                            }
+                            "target-sectors" => {
+                                s.go(&ctx, "target-sectors");
+                                s.page.list = ready(json!({"targets": ["semi"], "max": 3, "packs": [{"id": "semi", "name": {"en": "Electronics and semiconductor", "ms": "Elektronik dan semikonduktor"}, "sector": "semi", "checks": 6}, {"id": "food", "name": {"en": "Food processing", "ms": "Pemprosesan makanan"}, "sector": "food", "checks": 7}]}));
+                            }
+                            "plans" => {
+                                s.go(&ctx, "plans");
+                                s.page.list = ready(json!({"plans": [{"key": "free", "name": "Free", "seats": 1, "quotes_month": 20, "price": "Free"}, {"key": "starter", "name": "Lite", "seats": 3, "quotes_month": null, "price": "RM 29 / month"}]}));
+                            }
+                            "bills" => {
+                                s.go(&ctx, "bills");
+                                s.page.list = ready(json!({"bills": [{"no": "LP-0002", "status": "open", "plan": "starter", "period": "month", "amount_sen": 2900, "due_at": "2027-01-10T00:00:00Z", "paid_at": null}]}));
+                            }
+                            "currency" => {
+                                s.go(&ctx, "currency");
+                                s.page.list = ready(json!({"business": "MYR", "currency": "SGD", "rate": "3.4125", "source": "bnm", "link_host": null, "field": null, "flip": false, "on": "2026-12-24", "checked_at": "2026-12-24T01:00:00Z", "error": null, "bnm": true}));
+                            }
                             "hub" => s.open_hub(),
                             "report" => {
                                 s.go(&ctx, "health");
@@ -2736,9 +3578,20 @@ mod tests {
                                     r.detail = ready(json!({"recent_documents": docs.clone()}));
                                 }
                             }
+                            "order" => {
+                                s.go(&ctx, "jobs");
+                                let job = json!({"id": "j1", "label": "QT-2026-0042", "customer": "Kafe Seri", "total": "300.00", "due_on": "2026-12-30", "assignee": null, "priority": "normal", "status": "doing", "stage": "awaiting_payment", "quote_id": "q1"});
+                                s.page.list = ready(json!([job]));
+                                s.page.select(&ctx, &client, &ctx_me, job);
+                                if let Some(r) = &mut s.page.selected {
+                                    r.subs.demo(ready(json!({"stage": "awaiting_payment", "job": {"id": "j1", "status": "doing", "quote_deposit_pct": "50.00"}, "total": "300.00", "paid": "150.00", "balance": "150.00",
+                                        "deposit": {"amount": "150.00", "paid": "150.00"}, "delivery": {"lines": [{"ordered": "5", "issued": "5"}], "complete": true}, "invoice": {"id": "i1"}, "sent": {"d1": {"status": "sent"}, "d2": {"status": "failed", "detail": "[not delivered]"}},
+                                        "documents": [{"id": "d1", "kind": "proforma", "doc_no": "PF-2026-0007", "status": "issued", "total": "300.00", "issued_at": "2026-12-20T10:00:00+08:00"}, {"id": "d2", "kind": "invoice", "doc_no": "INV-2026-0003", "status": "issued", "total": "300.00", "issued_at": "2026-12-24T10:00:00+08:00"}]})));
+                                }
+                            }
                             "document" => {
                                 let mut d = Doc::open(&ctx, &client, &ctx_me, "1".into());
-                                d.detail = ready(json!({"doc": {"id": "1", "doc_no": "QT-2026-0041", "status": "draft", "direction": "out", "party": {"name": "Syarikat Bina Jaya"}, "total": "1250.00", "currency": "RM", "valid_until": "2026-12-26", "flags": {"needs_review": true}},
+                                d.detail = ready(json!({"job_id": "j1", "doc": {"id": "1", "doc_no": "QT-2026-0041", "status": "draft", "direction": "out", "party": {"name": "Syarikat Bina Jaya"}, "total": "1250.00", "currency": "RM", "valid_until": "2026-12-26", "flags": {"needs_review": true}},
                                     "lines": [{"line_no": 1, "description": "Vinyl banner 3x6 ft", "qty": "5", "uom": "pcs", "unit_price": "180.00"}, {"line_no": 2, "description": "Installation", "qty": "1", "uom": "job", "unit_price": "350.00"}]}));
                                 d.preview = ready(json!({"subtotal": "1250.00", "total": "1250.00", "currency": "RM", "channels": [{"channel": "Email", "available": true, "to_hint": "b***@example.test"}, {"channel": "WhatsApp", "available": false}]}));
                                 s.doc = Some(d);
@@ -2817,11 +3670,21 @@ mod tests {
                     if name == "lock" {
                         a.locked = true;
                     }
-                    if name == "device" || name == "keyboard" {
+                    if name == "keyboard-add" {
+                        keys::set("go/shop", egui::KeyboardShortcut::new(egui::Modifiers::ALT, egui::Key::Num9)).unwrap();
+                        a.key_find = Some("job".into());
+                    }
+                    if name == "appearance" {
+                        a.settings = Some(settings::Tab::Appearance);
+                    }
+                    if name == "device" || name.starts_with("keyboard") {
                         a.settings = Some(if name == "device" { settings::Tab::General } else { settings::Tab::Keyboard });
                     }
                     toast::clear();
-                    pins::load(if name == "record" || name == "home" { "jobs,customers" } else { "" });
+                    pins::load(if name == "record" || name == "home" || name == "arrange" { "menu:home|shop|jobs|customers|stock|profit;home:needs|jobs|recent|people|info|-replies;buttons:do/jobs/New job|do/customers/Add customer" } else { "" });
+                    if name == "arrange" {
+                        a.settings = Some(settings::Tab::Arrange);
+                    }
                     if name == "toasts" {
                         toast::load("br:3");
                         toast::push(toast::Kind::Success, "Add customer: done");
@@ -2884,10 +3747,7 @@ mod tests {
     }
 
     #[test]
-    fn every_start_button_exists() {
-        for (id, name) in STARTS {
-            assert!(screen(id).top.iter().any(|a| a.label.0 == *name && a.method == "POST"), "{id} {name}");
-        }
+    fn what_waits_leads_somewhere() {
         assert!(WAITING.iter().all(|w| screen(w.2).id == w.2));
     }
 

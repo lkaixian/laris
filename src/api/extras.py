@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .. import license as lic
-from .. import pipeline, quote_pdf, revenue, tabular
+from .. import mailer, pipeline, quote_pdf, revenue, tabular
 from ..errors import ApiError
 from .deps import Depends, Ctx, Services, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, write_ctx
 from .receivables import report as aging_report
@@ -162,17 +162,17 @@ def send_owner_report(c, tenant_id, svc=None) -> int:
     now = datetime.now(pipeline.MY)
     if not t["every"] or now.hour < 8 or lic.status(c, tenant_id)["read_only"]:
         return 0
-    end = last_period(t["every"], now.date())[1]
+    start, end = last_period(t["every"], now.date())
     if t["sent"] == end:
         return 0
-    to = [x["email"] for x in c.execute("select email from users where tenant_id=%s and role='owner' and active and email is not null", (tenant_id,)).fetchall()]
+    to = c.execute("select email, language from users where tenant_id=%s and role='owner' and active and email is not null", (tenant_id,)).fetchall()
     if not to:
         return 0
     pdf, filename = owner_report_pdf(c, tenant_id, t["every"])
     brand = mail_brand(c, tenant_id)
     svc, sent = svc or Services(), 0
-    for email in to:
-        sent += bool(svc.mail(email, f"Your {brand} report", "Your report is attached.", attachments=[{"filename": filename, "content": pdf, "mime": "application/pdf"}]))
+    for o in to:
+        sent += bool(svc.mail(o["email"], *mailer.report_mail(brand, start, end, o["language"]), "report", attachments=[{"filename": filename, "content": pdf, "mime": "application/pdf"}]))
     if sent:  # none went: tried again on the next pass
         c.execute("update tenants set report_pdf_sent_for=%s where id=%s", (end, tenant_id))
     return sent

@@ -19,6 +19,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import auth, db, duitnow, mailer, pipeline, quote_doc, quote_pdf, shop_design
+from ..email_layout import contrast
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
@@ -44,15 +45,17 @@ def _link_status(ctx: Ctx, col: str, rid: UUID):
                                                     and revoked_at is null and expires_at > now() order by created_at desc limit 1""", (rid, ctx.tenant_id)).fetchone()})
 
 
-def _revoke(ctx: Ctx, col: str, rid: UUID) -> int:
-    return ctx.conn.execute(f"update customer_links set revoked_at=now() where {col}=%s and tenant_id=%s and revoked_at is null", (rid, ctx.tenant_id)).rowcount
+def _revoke(ctx: Ctx, col: str, rid: UUID, made_here: bool = False) -> int:
+    """made_here: only the links somebody here made, not the one the customer has from accepting their quotation."""
+    return ctx.conn.execute(f"update customer_links set revoked_at=now() where {col}=%s and tenant_id=%s and revoked_at is null" + (" and created_by is not null" if made_here else ""),
+                            (rid, ctx.tenant_id)).rowcount
 
 
 def _new_link(ctx: Ctx, col: str, rid: UUID, page: str, entity: str, documents: bool = False):
-    """A new link; the old one stops working. The address is shown once: only its hash is stored. LARIS sends nothing."""
+    """A new link; the one made before stops working (the customer's own, from accepting, does not). The address is shown once: only its hash is stored. LARIS sends nothing."""
     require_perm(ctx, "manage_contacts")
     _target(ctx, col, rid)
-    _revoke(ctx, col, rid)
+    _revoke(ctx, col, rid, made_here=True)
     tok = secrets.token_urlsafe(24)
     expires = datetime.now(timezone.utc) + timedelta(days=LINK_DAYS)
     ctx.conn.execute(f"insert into customer_links(tenant_id,{col},token_hash,expires_at,created_by,with_documents) values (%s,%s,%s,%s,%s,%s)",
@@ -107,9 +110,9 @@ def _public(request: Request, token: str, col: str, write: bool = False):
 
 def order_view(c, tenant_id, job_id) -> dict:
     """What a customer may know about their own order: what it is, how far along, and what was delivered."""
-    j = c.execute("""select j.status, j.due_on, j.quote_id, coalesce(d.doc_no, j.title) as label from jobs j left join documents d on d.id=j.quote_id
+    j = c.execute("""select j.status, j.due_on, j.quote_id, (j.created_at at time zone 'Asia/Kuala_Lumpur')::date as ordered_on, coalesce(d.doc_no, j.title) as label from jobs j left join documents d on d.id=j.quote_id
                      where j.id=%s and j.tenant_id=%s""", (job_id, tenant_id)).fetchone()
-    return {"label": j["label"], "status": j["status"], "due_on": j["due_on"],
+    return {"label": j["label"], "status": j["status"], "due_on": j["due_on"], "ordered_on": j["ordered_on"],
             "lines": c.execute("""select description, qty, uom from document_lines where document_id=%s and not is_header order by line_no""",
                                (j["quote_id"],)).fetchall(),
             "stages": c.execute("select name, status from job_stages where job_id=%s and tenant_id=%s order by seq", (job_id, tenant_id)).fetchall(),
@@ -121,22 +124,69 @@ def order_view(c, tenant_id, job_id) -> dict:
 @r.get("/public/order/{token}")
 def public_order(token: str, request: Request):
     with _public(request, token, "job_id") as (c, link):
-        out = {"business": link["business"], **order_view(c, link["tenant_id"], link["ref"])}
+        out = {"business": link["business"], "shop": shop_face(c, link["tenant_id"]), **order_view(c, link["tenant_id"], link["ref"])}
         if link["with_documents"]:
-            out.update(order_money(c, link["tenant_id"], link["ref"]))
+            from .payment_claims import last_claim  # local: it imports this module
+            out.update(order_money(c, link["tenant_id"], link["ref"]), pay=order_pay(c, link["tenant_id"], link["ref"]), claim=last_claim(c, link["tenant_id"], link["ref"]))
         return JR(out)
+
+
+def shop_face(c, tenant_id) -> dict:
+    """What every customer page shows of the business: the name, logo, colour and contact it prints on its quotations."""
+    o = quote_doc.org(c, tenant_id)
+    return {"name": o["name"], "logo_url": o["logo_data_url"], "color": o["brand_color"], "email": o["issuer_email"], "phone": o["issuer_phone"]}
+
+
+def order_link(c, link: dict, token_hash: str) -> bool:
+    """The customer's quotation link also opens their order once they accept, so they keep one address. True while that works; a revoked one stays revoked."""
+    if link["decision"] == "accepted":
+        c.execute("""insert into customer_links(tenant_id, job_id, token_hash, expires_at, with_documents)
+                     select tenant_id, id, %s, %s::timestamptz + interval '180 days', true from jobs where quote_id=%s and tenant_id=%s
+                     on conflict (token_hash) do nothing""", (token_hash, link["decided_at"], link["quote_id"], link["tenant_id"]))
+    return bool(c.execute("select 1 from customer_links where token_hash=%s and revoked_at is null and expires_at > now()", (token_hash,)).fetchone())
+
+
+def order_url(c, tenant_id, job_id) -> str | None:
+    """A fresh address of the customer's order page, to go out with a paper. It is the customer's own (no maker), so a link the shop makes later leaves it working."""
+    base, tok = mailer.base_url(), secrets.token_urlsafe(24)
+    if base:
+        c.execute("insert into customer_links(tenant_id, job_id, token_hash, expires_at, with_documents) values (%s,%s,%s, now() + interval '180 days', true)", (tenant_id, job_id, auth.token_hash(tok)))
+    return f"{base}/#/o/{tok}" if base else None
+
+
+def order_pay(c, tenant_id, job_id) -> dict | None:
+    """What is due now and how to pay it: the deposit until it is paid, then the rest once there is an invoice. None = nothing is asked for."""
+    from . import chain, payment_qr  # local: large modules this one otherwise does not need
+    ctx = SimpleNamespace(conn=c, tenant_id=tenant_id)
+    total, paid = chain._total(ctx, chain._job(ctx, job_id)), chain._net(c, job_id)[0]
+    docs = {d["kind"]: d for d in c.execute("select kind, extra from deal_docs where job_id=%s and tenant_id=%s and kind in ('proforma','invoice') and status <> 'void'", (job_id, tenant_id)).fetchall()}
+    if total is None or not docs:
+        return None
+    what = "balance" if "invoice" in docs else "deposit"
+    due = total - paid if what == "balance" else min(total, Decimal(str(docs["proforma"]["extra"].get("deposit_amount") or 0))) - paid
+    if due <= 0:
+        return None
+    try:
+        q = payment_qr.order_qr(ctx, job_id, due)
+        qr = {k: q[k] for k in ("svg", "amount_in_qr", "merchant", "bank")}
+    except ApiError:
+        qr = None  # no QR saved, or one that cannot carry the amount: the bank details are still there
+    ref = c.execute("select doc_no from deal_docs where job_id=%s and tenant_id=%s and kind=%s and status <> 'void'", (job_id, tenant_id, "invoice" if what == "balance" else "proforma")).fetchone()["doc_no"]
+    online = c.execute("select url from deposit_links where job_id=%s and tenant_id=%s and status='open' and amount=%s order by created_at desc limit 1", (job_id, tenant_id, due)).fetchone()
+    return {"what": what, "amount": due, "reference": ref, "qr": qr, "online": online and online["url"], "bank_details": quote_doc.org(c, tenant_id)["bank_details"]}
 
 
 def order_money(c, tenant_id, job_id) -> dict:
     """Only for a link made with documents: the quote and the issued documents (totals are the customer's own), and what is left to pay."""
-    j = c.execute("""select j.order_total, j.quote_id, d.doc_no as quote_no from jobs j left join documents d on d.id=j.quote_id
+    from . import chain  # local: chain is a large module this one otherwise does not need
+    ctx = SimpleNamespace(conn=c, tenant_id=tenant_id)
+    j = c.execute("""select j.quote_id, d.doc_no as quote_no from jobs j left join documents d on d.id=j.quote_id
                      where j.id=%s and j.tenant_id=%s""", (job_id, tenant_id)).fetchone()
+    total, paid = chain._total(ctx, chain._job(ctx, job_id)), chain._net(c, job_id)[0]
     docs = [{"id": j["quote_id"], "kind": "quotation", "doc_no": j["quote_no"], "total": None}] if j["quote_id"] else []
     docs += c.execute("select id, kind, doc_no, total from deal_docs where job_id=%s and tenant_id=%s and status <> 'void' order by issued_at",
                       (job_id, tenant_id)).fetchall()
-    paid = c.execute("select coalesce(sum(case when reverses_payment_id is null then amount else -amount end), 0) as p from payments where job_id=%s",
-                     (job_id,)).fetchone()["p"]
-    return {"documents": docs, "balance": None if j["order_total"] is None else j["order_total"] - paid}
+    return {"documents": docs, "total": total, "paid": paid, "balance": None if total is None else total - paid}
 
 
 @r.get("/public/order/{token}/documents/{doc_id}/pdf")
@@ -202,8 +252,8 @@ def public_account(token: str, request: Request):
                                  where i.tenant_id=%(t)s and i.kind='invoice' and i.status <> 'void' and i.job_id in (select j.id {THEIRS})
                                  order by i.issued_at desc limit 50""", who).fetchall()
         rules, n = _rules(c, link["tenant_id"]), balance(c, link["tenant_id"], link["ref"])
-        level = _level(c, link["tenant_id"], link["ref"], rules)
-    return JR({"business": link["business"], "name": name, "orders": orders, "invoices": invoices,
+        level, face = _level(c, link["tenant_id"], link["ref"], rules), shop_face(c, link["tenant_id"])
+    return JR({"business": link["business"], "shop": face, "name": name, "orders": orders, "invoices": invoices,
                "points": {"balance": n, "worth": _worth(n, rules), "min_redeem": rules["min_redeem"],  # the rest only when the business set it
                           **({"level": level} if level else {}), **({"rewards": rules["rewards"]} if rules["rewards"] else {}),
                           **({"expiry_months": rules["expiry_months"]} if rules["expiry_months"] else {})} if rules["enabled"] else None})
@@ -416,9 +466,9 @@ def ask_reviews(c, tid, svc=None) -> int:
     for j in jobs:
         tgt, channel, ok = _target(c, j["id"]), None, False
         try:
-            if tgt:
+            if tgt["telegram"]:
                 channel = "telegram"
-                svc.send("telegram", tgt["to"], text, tgbots.via(c, tid, "telegram", tgt["pn"]))
+                svc.send("telegram", tgt["telegram"], text, tgbots.via(c, tid, "telegram", tgt["pn"]))
                 ok = True
             elif j["email"]:
                 channel = "email"
@@ -445,8 +495,8 @@ def _expire(c, tid, pid) -> None:
     ponytail: after the owner changes the expiry period this can only err in the customer's favour; per-lot tracking of every spend if that matters."""
     lots = """select m.id, m.points + coalesce(rv.points, 0) as net, exists(select 1 from loyalty_moves x where x.lot_id = m.id) as done
               from loyalty_moves m
-              left join payments p on p.reverses_payment_id = m.payment_id and p.tenant_id = m.tenant_id
-              left join loyalty_moves rv on rv.payment_id = p.id
+              cross join lateral (select sum(x.points) as points from payments p join loyalty_moves x on x.payment_id = p.id
+                                  where p.reverses_payment_id = m.payment_id and p.tenant_id = m.tenant_id) rv  -- undone, or given back in parts
               where m.tenant_id=%s and m.party_id=%s and m.kind='earn' and m.expires_at <= now() order by m.expires_at, m.created_at, m.id"""
     if all(x["done"] for x in c.execute(lots, (tid, pid)).fetchall()):
         return
@@ -742,15 +792,6 @@ class ShopPageIn(BaseModel, extra="forbid"):
 def _pictures(blocks: list) -> set[str]:
     """The ids of the uploaded pictures a page uses (blocks as saved)."""
     return {str(x) for b in blocks for x in (b.get("pictures") or [b.get("picture")]) if x}
-
-
-def contrast(a: str, b: str) -> float:
-    """WCAG 2 contrast ratio of two #rrggbb colours."""
-    def lum(h: str) -> float:
-        rgb = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
-        return sum(w * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for w, v in zip((0.2126, 0.7152, 0.0722), rgb))
-    lo, hi = sorted((lum(a), lum(b)))
-    return (hi + 0.05) / (lo + 0.05)
 
 
 @r.put("/settings/shop-page")

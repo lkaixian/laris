@@ -39,6 +39,8 @@ msg=""
 trap 'rc=$?; if [ $rc -ne 0 ]; then write_marker false "${msg:-failed at step: $step}"; fi' EXIT
 
 step=dump
+# After a power cut everything starts at once and the database needs a moment longer: wait for it instead of reporting a failed backup.
+if command -v pg_isready >/dev/null; then for _ in $(seq "${BACKUP_WAIT_TRIES:-60}"); do pg_isready -q -d "${DATABASE_URL_OWNER:-$DATABASE_URL}" && break; sleep 2; done; fi
 stamp=$(date +%Y%m%d-%H%M%S)
 out="$dir/laris-$stamp.sql.gz"
 # written under another name first: a dump that failed half way must not look like a backup

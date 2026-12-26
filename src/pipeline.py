@@ -442,8 +442,11 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
         raise ApiError(422, "price_injection", str(e))
     except pricing.MissingCost as e:
         raise ApiError(422, "missing_cost", f"There is no current supplier price for {str(e.args[0]).replace('_', ' ')}. Add a supplier quote that has it, then try again.")
+    except pricing.NoRule as e:
+        raise ApiError(422, "bad_items", e.args[0])
     except (KeyError, ValueError, TypeError, ArithmeticError) as e:
-        raise ApiError(422, "bad_items", f"could not price the enquiry: {e}")
+        why = str(e) if type(e) is ValueError else "check the item and the quantity on each line"  # anything else is wording for a programmer
+        raise ApiError(422, "bad_items", f"could not price the enquiry: {why}")
     flagged = {v["line_no"] for v in pricing.margin_guard(quote, t["min_margin_pct"]) if v["line_no"]}
     flagged |= {l["line_no"] for l in quote["lines"] if l["below_moq"]}
 

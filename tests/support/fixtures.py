@@ -7,12 +7,15 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from src import ai_log, clock, db, scheduler
+from src import ai_log, clock, db, pipeline, scheduler
 from src.api import deps, webhooks
 from src.api.deps import Services
 from src.app import app
 
 from .pg import pg_url  # noqa: F401  (re-exported fixture)
+
+_TODAY = pipeline.today_my()
+pipeline.today_my = lambda: _TODAY  # one date for the whole run: a run that crossed midnight compared yesterday with today
 
 
 def same(*rs):
@@ -34,9 +37,10 @@ class FakeSvc(Services):
         self.sent, self.media = [], {}
         self.outbox = []  # emails: (to, subject, text, html, category)
         self.attached = []  # the attachments of each email, parallel to outbox ([] when none)
+        self.mailed = []  # the rest of each email (reply_to, from_name), parallel to outbox
         self.docs = []  # PDFs sent on a chat channel: (channel, to, filename, caption, bytes, phone_id)
-        self.mail = lambda to, subject, text, html=None, category=None, attachments=None: (
-            self.outbox.append((to, subject, text, html, category)), self.attached.append(attachments or []), True)[-1]
+        self.mail = lambda to, subject, text, html=None, category=None, attachments=None, **kw: (
+            self.outbox.append((to, subject, text, html, category)), self.mailed.append(kw), self.attached.append(attachments or []), True)[-1]
 
         def handler(req: httpx.Request):
             ai.calls += 1

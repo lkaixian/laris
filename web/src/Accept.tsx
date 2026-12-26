@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { publicApi, ApiError } from './api'
 import { money, Skeleton } from './ui'
-import { useLang, t, locale, LANGS } from './i18n'
+import { useLang, t, locale } from './i18n'
+import { CustomerFrame, Items } from './CustomerFrame'
+import type { Shop } from './CustomerFrame'
 
 /*
   Public customer page: #/q/<token>. Rendered by App before the shell, with no sign-in and no staff headers (publicApi sends none).
   Contract: GET /api/public/quote/{token}, POST .../accept {name, agree}, POST .../decline {reason?}. The server says what the typed name means in `notice`.
 */
 interface Line { description: string; qty: string; uom: string; unit_price: string; line_total: string }
-interface Decided { decision: 'accepted' | 'declined'; at: string; name: string | null }
+interface Decided { decision: 'accepted' | 'declined'; at: string; name: string | null; order: boolean }
 interface View {
-  simulated: boolean; notice: string; issuer: { name: string; logo_url: string | null }
+  simulated: boolean; notice: string; issuer: Shop
   quote: { doc_no: string; valid_until: string | null; status: string; currency: string; total: string; note: string | null; lines: Line[] }
   can_accept: boolean; decided: Decided | null
   options?: { id: string; kind: 'tier' | 'addon'; name: string; details: string; price: string }[]
@@ -61,7 +63,7 @@ const T = (k: keyof typeof S) => t(S[k])
 export default function Accept({ token }: { token: string }) {
   const [cur, setCur] = useState('RM')
   const rm = (s: string) => money(s, cur)
-  const [lang, setLang] = useLang()
+  const [lang] = useLang()
   const [state, setState] = useState<'loading' | 'ok' | Kind>('loading')
   const [v, setV] = useState<View>()
   const [tries, setTries] = useState(0)
@@ -74,7 +76,6 @@ export default function Accept({ token }: { token: string }) {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ accepted: boolean; name: string }>()
-  const [logoBad, setLogoBad] = useState(false)
   const h1 = useRef<HTMLHeadingElement>(null)
   const doneH = useRef<HTMLHeadingElement>(null)
   const nameIn = useRef<HTMLInputElement>(null)
@@ -85,7 +86,8 @@ export default function Accept({ token }: { token: string }) {
     let live = true
     setState('loading')
     publicApi<View>('GET', `/public/quote/${encodeURIComponent(token)}`).then(
-      d => { if (live) { setV(d); setCur(d.quote.currency); setState('ok') } },
+      d => { if (live && d.decided?.order) location.replace(`#/o/${encodeURIComponent(token)}${done?.accepted ? '?ok=1' : ''}`)  // accepted: this link is the order now
+        else if (live) { setV(d); setCur(d.quote.currency); setState('ok') } },
       e => { if (live) setState(kindFrom(e) === 'gone' ? 'gone' : kindFrom(e) === 'rate' ? 'rate' : 'other') })
     return () => { live = false }
   }, [token, tries])
@@ -101,6 +103,7 @@ export default function Accept({ token }: { token: string }) {
     try {
       await publicApi('POST', `/public/quote/${encodeURIComponent(token)}/${path}`, body)
       setDone({ accepted: path === 'accept', name: name.trim().replace(/\s+/g, ' ') })
+      if (path === 'accept') setTries(n => n + 1)  // the same link is their order from now on: the next answer says so
     } catch (e) {
       const k = kindFrom(e)
       if (k === 'gone') setState('gone')
@@ -121,79 +124,41 @@ export default function Accept({ token }: { token: string }) {
     if (!e.agree) send('accept', { name: n, agree: true, ...(picked.length ? { options: picked } : {}) })
   }
 
-  const shell = (children: ReactNode) => (
-    <main id="main" data-plain className="mx-auto grid min-h-screen max-w-3xl content-start gap-5 px-4 py-6">
-      <div className="flex flex-wrap justify-end gap-2">{LANGS.filter(l => l[0] !== lang).map(l => <button key={l[0]} type="button" lang={l[0]} className="btn" onClick={() => setLang(l[0])}>{l[1]}</button>)}</div>
-      {children}
-    </main>
-  )
-  if (state === 'loading') return shell(<div className="card" aria-busy="true"><p role="status" className="sr-only">{T('loading')}</p><Skeleton rows={4} /></div>)
+  const shell = (children: ReactNode) => <CustomerFrame shop={v?.issuer} about={v ? `${T('quotation')} ${v.quote.doc_no}` : ''}>{children}</CustomerFrame>
+  if (state === 'loading') return shell(<div className="cu-box" aria-busy="true"><p role="status" className="sr-only">{T('loading')}</p><Skeleton rows={4} /></div>)
   if (state !== 'ok' || !v) return shell(
-    <div className="card" role="alert">
-      <h1 ref={h1} tabIndex={-1} className="text-2xl font-semibold tracking-tight">{state === 'gone' ? T('goneH') : T('errH')}</h1>
+    <div className="cu-box" role="alert">
+      <h1 ref={h1} tabIndex={-1}>{state === 'gone' ? T('goneH') : T('errH')}</h1>
       <p className="mt-2">{kindText(state as Kind)}</p>
       {state !== 'gone' && <button type="button" className="btn btn-primary mt-3" onClick={() => setTries(n => n + 1)}>{T('retry')}</button>}
     </div>)
 
   const { issuer, quote: q } = v
   const when = (s: string) => new Date(s).toLocaleDateString(locale(lang), { dateStyle: 'medium' })
-  const num = (s: string) => Number(s).toLocaleString(locale(lang), { maximumFractionDigits: 4 })
   const d = v.decided
   const thanks = (a: boolean, n: string) => t(a
     ? { en: `Thank you, ${n}. Quote ${q.doc_no} is accepted. ${issuer.name} will start your job.`, ms: `Terima kasih, ${n}. Sebut harga ${q.doc_no} telah diterima. ${issuer.name} akan memulakan kerja anda.`, zh: `谢谢您，${n}。报价单 ${q.doc_no} 已接受。${issuer.name} 将开始处理您的工作。`, ta: `நன்றி, ${n}. மேற்கோள் ${q.doc_no} ஏற்கப்பட்டது. ${issuer.name} உங்கள் வேலையைத் தொடங்கும்.` }
     : { en: `You declined quote ${q.doc_no}. ${issuer.name} has been told.`, ms: `Anda telah menolak sebut harga ${q.doc_no}. ${issuer.name} telah dimaklumkan.`, zh: `您已拒绝报价单 ${q.doc_no}。已通知 ${issuer.name}。`, ta: `நீங்கள் மேற்கோள் ${q.doc_no} ஐ நிராகரித்தீர்கள். ${issuer.name} க்குத் தெரிவிக்கப்பட்டது.` })
   return shell(<>
-    <header className="flex items-center gap-3">
-      {issuer.logo_url && !logoBad
-        ? <img src={issuer.logo_url} alt="" onError={() => setLogoBad(true)} className="h-12 max-w-40 rounded-ui border border-soft bg-white object-contain p-1" />
-        : <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-ui border border-line bg-soft text-xl font-semibold">{issuer.name.trim().charAt(0).toUpperCase()}</span>}
-      <div className="min-w-0">
-        <p className="text-sm text-muted">{T('from')}</p>
-        <p className="break-words font-semibold">{issuer.name}</p>
-      </div>
-    </header>
-
     <div>
-      <h1 ref={h1} tabIndex={-1} className="break-words text-2xl font-semibold tracking-tight">{T('quotation')} {q.doc_no}</h1>
-      <p className="mt-1 text-sm text-muted">{T('valid')}: {q.valid_until ? new Date(q.valid_until + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</p>
+      <h1 ref={h1} tabIndex={-1}>{T('quotation')} {q.doc_no}</h1>
+      <p className="cu-sub">{T('valid')}: {q.valid_until ? new Date(q.valid_until + 'T00:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</p>
     </div>
 
     {done && (
-      <section className="card border-l-4 border-l-accent" role="status">
+      <section className="cu-note" role="status">
         <h2 ref={doneH} tabIndex={-1} className="font-semibold">{thanks(done.accepted, done.name)}</h2>
       </section>
     )}
     {!done && d && (
-      <section className="card border-l-4 border-l-accent">
+      <section className="cu-note">
         <h2 className="font-semibold">{d.decision === 'accepted' ? T('decidedA') : T('decidedD')}{d.name ? ` ${T('by')} ${d.name}` : ''} {T('on')} {when(d.at)}.</h2>
       </section>
     )}
 
-    <section aria-labelledby="q-lines">
-      <h2 id="q-lines" className="mb-2 text-lg font-semibold">{T('lines')}</h2>
-      <div className="hidden sm:block">
-        <table className="w-full">
-          <caption className="sr-only">{T('quotation')} {q.doc_no}</caption>
-          <thead><tr>
-            <th scope="col">{T('desc')}</th><th scope="col" className="text-right">{T('qty')}</th><th scope="col">{T('unit')}</th>
-            <th scope="col" className="text-right">{T('price')}</th><th scope="col" className="text-right">{T('amount')}</th>
-          </tr></thead>
-          <tbody>{q.lines.map((l, i) => (
-            <tr key={i}><td className="break-words">{l.description}</td><td className="text-right tabular-nums">{num(l.qty)}</td><td>{l.uom}</td>
-              <td className="whitespace-nowrap text-right tabular-nums">{rm(l.unit_price)}</td><td className="whitespace-nowrap text-right tabular-nums">{rm(l.line_total)}</td></tr>
-          ))}</tbody>
-        </table>
-      </div>
-      <ul className="grid gap-2 sm:hidden">{q.lines.map((l, i) => (
-        <li key={i} className="card">
-          <p className="break-words font-semibold">{l.description}</p>
-          <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 text-sm">
-            <dt className="text-muted">{T('qty')}</dt><dd className="text-right tabular-nums">{num(l.qty)} {l.uom}</dd>
-            <dt className="text-muted">{T('price')}</dt><dd className="text-right tabular-nums">{rm(l.unit_price)}</dd>
-            <dt className="text-muted">{T('amount')}</dt><dd className="text-right font-semibold tabular-nums">{rm(l.line_total)}</dd>
-          </dl>
-        </li>
-      ))}</ul>
+    <section className="cu-box" aria-labelledby="q-lines">
+      <h2 id="q-lines">{T('lines')}</h2>
+      <Items list={q.lines} />
       <p className="mt-3 flex items-baseline justify-between gap-4 text-lg font-semibold"><span>{T('total')}</span><span className="tabular-nums" aria-live="polite">{rm(done ? q.total : chosenTotal)}</span></p>
     </section>
 
@@ -217,7 +182,7 @@ export default function Accept({ token }: { token: string }) {
     {q.note && <section aria-labelledby="q-terms"><h2 id="q-terms" className="text-lg font-semibold">{T('terms')}</h2><p className="mt-1 whitespace-pre-line break-words">{q.note}</p></section>}
 
     {v.can_accept && !done && (
-      <form className="card grid gap-3" noValidate onSubmit={e => { e.preventDefault(); if (!asking) accept() }}>
+      <form className="cu-box grid gap-3" noValidate onSubmit={e => { e.preventDefault(); if (!asking) accept() }}>
         <label className="flex flex-col gap-1 text-sm font-semibold">{T('nameL')}
           <input ref={nameIn} className="input font-normal" name="name" autoComplete="name" maxLength={80} value={name} aria-invalid={!!errs.name || undefined} aria-describedby={errs.name ? 'q-name-err' : undefined}
             onChange={e => { setName(e.target.value); setErrs(p => ({ ...p, name: '' })) }} /></label>

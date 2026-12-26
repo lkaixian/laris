@@ -23,7 +23,7 @@ String accountLanguage = '';
 /// English or Malay, by the account's language, else the phone's.
 String tr(String en, String ms) => (accountLanguage.isEmpty ? ui.PlatformDispatcher.instance.locale.languageCode : accountLanguage) == 'ms' ? ms : en;
 
-const defaultServer = String.fromEnvironment('LARIS_SERVER', defaultValue: 'https://laris.larmkx.com');
+const defaultServer = String.fromEnvironment('LARIS_SERVER', defaultValue: 'https://larisniaga.com');
 /// True when this build has the Firebase project's google-services.json.
 bool pushReady = false;
 String phoneName = '';

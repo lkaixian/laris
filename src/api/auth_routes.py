@@ -100,7 +100,7 @@ def login(body: Login, request: Request, bg: BackgroundTasks):
     if wait:  # outside the transaction, so the code and the counted tries are kept
         if wait.get("send"):
             # sent now, not as a background task: those are dropped when the answer is an error, and this one is
-            svc(request).mail(wait["send"][0], *mailer.login_code_mail(wait["send"][1]), category="login-code")
+            svc(request).mail(wait["send"][0], *mailer.login_code_mail(*wait["send"][1:]), category="login-code")
         raise wait["error"]
     if st:
         bg.add_task(stores.hold_password, (u["username"], u["email"]), body.password)
@@ -313,15 +313,15 @@ def mask(email: str) -> str:
 
 def email_step(c, user_id, code: str | None, key: str, ip: str, account: str | None = None) -> dict | None:
     """After the password and after second_step: for an account that uses e-mailed codes (and has no authenticator app), none yet means one is
-    sent and the sign-in asks for it; a code must match a live one. Returns None when all is well, else {"error": ApiError, "send": (to, code)?}.
+    sent and the sign-in asks for it; a code must match a live one. Returns None when all is well, else {"error": ApiError, "send": (to, code, language)?}.
     It returns instead of raising so the caller can commit the issued code and the counted wrong tries."""
-    u = c.execute("select email_2fa, email, tenant_id, totp_secret_enc from users where id=%s", (user_id,)).fetchone()
+    u = c.execute("select email_2fa, email, language, tenant_id, totp_secret_enc from users where id=%s", (user_id,)).fetchone()
     if u["totp_secret_enc"] or not (u["email_2fa"] and u["email"]):
         return None
     if not (code or "").strip():
         throttle(f"login-code:{user_id}", 3, 600, "Too many codes asked for. Wait a few minutes and try again.")
         new = _issue(c, user_id, u["tenant_id"], "login")
-        return {"send": (u["email"], new), "error": ApiError(401, "email_code_required", f"We e-mailed a code to {mask(u['email'])}. Enter it to sign in.", to=mask(u["email"]))}
+        return {"send": (u["email"], new, u["language"]), "error": ApiError(401, "email_code_required", f"We e-mailed a code to {mask(u['email'])}. Enter it to sign in.", to=mask(u["email"]))}
     if use_recovery(c, user_id, code) or _redeem(c, [{"id": user_id}], "login", code.strip()):
         return None
     auth.failed(key, ip, account)
@@ -423,14 +423,14 @@ def two_factor_disable(body: PasswordCode, request: Request, ctx: Ctx = Depends(
 def email_two_factor_send(body: Password, request: Request, bg: BackgroundTasks, ctx: Ctx = Depends(write_ctx)):
     """A code to the account's verified address: to switch the method on, or (with it on) to switch it off."""
     u = _check_password(ctx, body.password)
-    row = ctx.conn.execute("select email, email_verified_at is not null as verified, totp_secret_enc is not null or app_2fa as app from users where id=%s", (ctx.user_id,)).fetchone()
+    row = ctx.conn.execute("select email, language, email_verified_at is not null as verified, totp_secret_enc is not null or app_2fa as app from users where id=%s", (ctx.user_id,)).fetchone()
     if row["app"]:
         raise ApiError(409, "app_in_use", "Another two-step method is on. Switch it off first.")
     if not (row["email"] and row["verified"]):
         raise ApiError(409, "no_verified_email", "Add and verify an e-mail address first.")
     throttle(f"login-code:{ctx.user_id}", 3, 600, "Too many codes asked for. Wait a few minutes and try again.")
     code = _issue(ctx.conn, ctx.user_id, ctx.tenant_id, "login")
-    bg.add_task(svc(request).mail, row["email"], *mailer.login_code_mail(code), category="login-code")
+    bg.add_task(svc(request).mail, row["email"], *mailer.login_code_mail(code, row["language"]), category="login-code")
     return reply(ctx, {"sent": True, "to": mask(row["email"]), "username": u["username"]})
 
 

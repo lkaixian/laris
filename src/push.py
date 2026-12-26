@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from . import db, fcm, perms, stores, webpush
 
 log = logging.getLogger("laris")
-SEND_FOR = {"enquiry": "manage_contacts", "quote_accepted": "manage_contacts", "payment": "view_revenue"}  # who may be told: an alert is data too
+SEND_FOR = {"enquiry": "manage_contacts", "quote_accepted": "manage_contacts", "payment": "view_revenue", "payment_claim": "record_payments", "mail_failed": "manage_contacts"}  # who may be told: an alert is data too
 
 
 def first_name(name: str | None) -> str:
@@ -21,7 +21,9 @@ def _label(ua: str) -> str:
     return f"{br} on {os_}"
 
 
-PHONE = {"enquiry": "A customer is waiting for an answer.", "quote_accepted": "A customer accepted a quote.", "payment": "A payment was recorded."}  # no names, no amounts
+PHONE = {"enquiry": "A customer is waiting for an answer.", "quote_accepted": "A customer accepted a quote.", "payment": "A payment was recorded.",
+         "payment_claim": "A customer says they have paid. Check your account.",
+         "mail_failed": "An email to a customer did not arrive."}  # no names, no amounts
 
 
 def recipients(c, tenant_id, event: str) -> list[dict]:
@@ -86,7 +88,7 @@ def _to_phones(tenant_id, event: str, rows) -> None:
 
 
 def notify(tenant_id, event: str, **info) -> None:
-    """event: enquiry (name), quote_accepted (quote_id), payment. Safe to call anywhere, before or after the commit."""
+    """event: enquiry (name), quote_accepted (quote_id), payment, payment_claim (job_id), mail_failed (url). Safe to call anywhere, before or after the commit."""
     if fcm.enabled():
         try:
             with db.tx("owner", "system:push", tenant=tenant_id) as c:
@@ -107,6 +109,10 @@ def notify(tenant_id, event: str, **info) -> None:
             elif event == "quote_accepted":
                 q = c.execute("select doc_no from documents where id = %s and tenant_id = %s", (info.get("quote_id"), tenant_id)).fetchone()
                 payload = {"title": "Quote accepted", "body": (q or {}).get("doc_no") or "", "url": f"/#/doc/{info.get('quote_id')}", "tag": "quote"}
+            elif event == "payment_claim":
+                payload = {"title": "A customer says they have paid", "body": "Check your account, then record it.", "url": f"/#/deals/{info.get('job_id')}", "tag": "payment"}
+            elif event == "mail_failed":
+                payload = {"title": "An email did not arrive", "body": "Check the customer's address, then send it again.", "url": info.get("url") or "/#/", "tag": "mail"}
             else:
                 payload = {"title": "Payment received", "body": "", "url": "/#/receivables", "tag": "payment"}
         stores.thread(_deliver, tenant_id, subs, payload)

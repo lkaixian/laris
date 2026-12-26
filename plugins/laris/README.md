@@ -17,6 +17,8 @@ Or install this plugin, which also brings the instructions in `skills/`:
 /plugin install laris@laris
 ```
 
+Then type `/mcp`, choose laris and Authenticate, the same as above. You sign in once; Claude Code keeps the sign-in.
+
 **Claude** (web, desktop, phone): in the settings for connectors, add a custom connector with the address `https://laris.larmkx.com/api/mcp`.
 
 **Antigravity**: add this to `~/.gemini/config/mcp_config.json`, then open MCP Servers, choose laris and Authenticate.

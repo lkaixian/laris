@@ -386,7 +386,7 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     monkeypatch.setattr(d, "DIR", tmp_path)
     get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text  # noqa: E731
     monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
-    assert "Get it from laris.larmkx.com" in get()  # a customer's own server
+    assert "Get it from larisniaga.com" in get()  # a customer's own server
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")
     assert "The test is not open yet" in get() and 'class="get"' not in get() and "<svg" in get() and "<svg" not in get("phone")
     box = tmp_path / "android"
@@ -408,7 +408,7 @@ def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypa
     monkeypatch.setattr(d, "DIR", tmp_path)
     get = lambda: env.c.get("/download/enterprise").text  # noqa: E731
     monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
-    assert "Get it from laris.larmkx.com" in get()  # a customer's own server
+    assert "Get it from larisniaga.com" in get()  # a customer's own server
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")
     assert "There is no file here" in get()
     box, names = tmp_path / "enterprise", ["LARIS-Enterprise-Docker-2026.0.4.ALPHA.exe", "LARIS-Enterprise-2026.0.4.ALPHA.exe"]
@@ -419,6 +419,13 @@ def test_enterprise_page_offers_only_the_files_put_there(env, tmp_path, monkeypa
     (box / "latest.json").write_text(json.dumps({"version": "2026.0.4.ALPHA", "files": [one(n) for n in [*names, "../secret.exe", "gone.exe"]]}))
     html = get()
     assert html.index(names[1]) < html.index(names[0]) and "ab" * 32 in html and "secret" not in html and "gone.exe" not in html
+    assert "two things from us" in html and "sudo bash" not in html
+    run = "LARIS-Enterprise-2026.0.4.ALPHA-linux.run"
+    (box / run).write_bytes(b"#!" * 4)
+    (box / "latest.json").write_text(json.dumps({"version": "2026.0.4.ALPHA", "files": [one(n) for n in [run, *names]]}))
+    html = get()
+    assert html.index(names[0]) < html.index(run) and f"sudo bash {run}" in html and "two things from us" not in html
+    (box / "latest.json").write_text(json.dumps({"version": "2026.0.4.ALPHA", "files": [one(n) for n in names]}))
     assert env.c.get(f"/download/enterprise/{names[1]}").content == b"MZ" * 4
     assert all(env.c.get(f"/download/enterprise/{n}").status_code == 404 for n in ("other.exe", "gone.exe"))
     (box / f"{names[1]}.sig").write_text(json.dumps({"version": "2026.0.4.ALPHA", "sha256": "ab" * 32, "sig": "c2ln"}))

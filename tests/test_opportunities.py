@@ -149,8 +149,8 @@ def test_matching_ranks_alerts_without_contact_details_and_isolates_businesses(b
     err(e.c.post(f"/api/opportunities/{mine['matches'][0]['id']}/quote", headers=c_), 404, "not_found")
     with db.tx("owner", e.owner, tenant=ta) as cx:
         assert cx.execute("select count(*) n from opportunity_posts").fetchone()["n"] == 0                  # the app role sees no posts at all
+    pid = su(pg_url, "select post_id from opportunity_matches limit 1")[0]["post_id"]
     with db.tx("owner", e.owner, tenant=ta) as cx:
-        pid = su(pg_url, "select post_id from opportunity_matches limit 1")[0]["post_id"]
         assert cx.execute("select opportunity_for_me(%s) as p", (pid,)).fetchone()["p"]["company"] == "Kulai Data Hall Sdn Bhd"
     assert su(pg_url, "select count(*) n from opportunity_matches")[0]["n"] == 2
     # a business that was not matched cannot read the post through the function

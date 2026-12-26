@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 import httpx
 
 from . import ocr as ocr_mod
+from .ilmu import auth
 
 DEFAULT_MODEL = "Qwen/Qwen2.5-VL-7B-Instruct"
 ENV_NAMES = ("RUNPOD_VISION_URL", "RUNPOD_API_KEY")  # RUNPOD_VISION_MODEL is optional
@@ -197,7 +198,7 @@ def describe_listing(image_bytes: bytes, mime: str, *, client=None, base_url=Non
     try:
         for _ in range(2):  # one retry: 5xx / timeout / invalid JSON
             try:
-                r = c.post(base + "/chat/completions", json=body, headers={"Authorization": f"Bearer {key}"})
+                r = c.post(base + "/chat/completions", json=body, headers=auth(key))
             except httpx.HTTPError as e:
                 err = f"the vision endpoint could not be reached ({type(e).__name__})"
                 continue
@@ -243,7 +244,7 @@ def describe_layout(image_bytes: bytes, *, blocks, columns, styles, client=None)
     if not _SLOTS.acquire(timeout=60):
         raise VisionError("the vision service is busy, try again in a minute")
     try:
-        r = (client or httpx.Client(timeout=httpx.Timeout(150, connect=15))).post(base + "/chat/completions", json=body, headers={"Authorization": f"Bearer {key}"})
+        r = (client or httpx.Client(timeout=httpx.Timeout(150, connect=15))).post(base + "/chat/completions", json=body, headers=auth(key))
         r.raise_for_status()
         text = r.json()["choices"][0]["message"]["content"].strip()
         if text.startswith("```"):

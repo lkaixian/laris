@@ -805,6 +805,7 @@ function AppShell() {
     if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
+  if (me && ['login', 'register', 'forgot'].includes(route)) { location.replace('#/home'); return null }  // a saved sign-in link, opened while signed in
   const entry = PAGES[route]
   if (down && !me) return <ServerDown onRetry={() => setTries(t => t + 1)} />  // nothing to show yet and no answer: the whole page says so
   return (

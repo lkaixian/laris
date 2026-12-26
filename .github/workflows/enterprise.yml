@@ -213,7 +213,8 @@ jobs:
           $L limits --cores 1 --memory 3 --disk 50 --at 80
           for s in app db; do n="$(docker compose exec -T $s nproc)"; echo "$s gets $n core"; test "$n" = 1; done  # asked inside, where it counts
           test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q app)")" = 1610612736
-          docker compose exec -T app python -c "from src import watch; a = watch.container(watch._file); b = watch.together(); print(a, b); assert b[0] > a[0] > 0 and b[1] > a[1] > 0 and 0 < b[2] < 1"
+          # LARIS sets its owner login (DATABASE_URL_OWNER) for itself when it starts; a process beside it has to be given it
+          docker compose exec -T app sh -c 'DATABASE_URL_OWNER="$DATABASE_URL" exec python -c "$1"' - "from src import watch; a = watch.container(watch._file); b = watch.together(); print(a, b); assert b[0] > a[0] > 0 and b[1] > a[1] > 0 and 0 < b[2] < 1"
           for i in $(seq 40); do $L limits --json | tail -1 > "$RUNNER_TEMP/limits"; python -c "import sys,json; n=json.load(open(sys.argv[1]))['now']; sys.exit(not (n.get('cpu') is not None and n.get('memory') and n.get('disk')))" "$RUNNER_TEMP/limits" && break; sleep 5; done
           python -c "import sys,json; x=json.load(open(sys.argv[1])); print(x); assert x['now']['cpu'] <= 1.1 and x['limits']=={'cores':1,'memory':3,'disk':50,'at':80}" "$RUNNER_TEMP/limits"
           if $L limits --cores 999; then echo "more cores than there are were accepted"; exit 1; fi

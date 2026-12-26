@@ -97,15 +97,15 @@ jobs:
           sudo $L startup on; systemctl is-active laris-watch.timer
           docker compose rm -sf app; sudo systemctl start laris-watch.service
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
-          curl -fsS http://127.0.0.1:5000/ready; $L startup | grep -q "started again: app"
+          curl -fsS http://127.0.0.1:5000/ready; $L startup | grep "started again: app"
           $L stop; sudo systemctl start laris-watch.service; if curl -fsS http://127.0.0.1:5000/ready; then exit 1; fi
           $L start; sudo systemctl disable --now laris-watch.timer
       - name: status and doctor
         run: |
           ./enterprise/laris.sh status | tee "$RUNNER_TEMP/status"
           grep -q "Belongs to: .*key ending in $(tail -c 7 "$RUNNER_TEMP/licence.txt")" "$RUNNER_TEMP/status"
-          ./enterprise/laris.sh licence | grep -q "This LARIS belongs to"
-          ./enterprise/laris.sh licence "$(cat "$RUNNER_TEMP/licence.txt")" | grep -q "now uses the Enterprise licence"
+          ./enterprise/laris.sh licence | grep "This LARIS belongs to"
+          ./enterprise/laris.sh licence "$(cat "$RUNNER_TEMP/licence.txt")" | grep "now uses the Enterprise licence"
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           ./enterprise/laris.sh doctor
           ./enterprise/laris.sh doctor --bundle
@@ -116,7 +116,7 @@ jobs:
         run: |
           ./enterprise/laris.sh config set LOG_LEVEL DEBUG
           test "$(./enterprise/laris.sh config get LOG_LEVEL)" = "DEBUG"
-          ./enterprise/laris.sh config list | grep -q "SECRET_KEY = (set, hidden)"
+          ./enterprise/laris.sh config list | grep "SECRET_KEY = (set, hidden)"
           ./enterprise/laris.sh config unset LOG_LEVEL
           curl -fsS http://127.0.0.1:5000/ready
       - name: a home page of its own, with PHP
@@ -140,7 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           L=./enterprise/laris.sh; U="$RUNNER_TEMP/usb disk"; mkdir -p "$U"
-          $L places | grep -q "This computer: once a day"
+          $L places | grep "This computer: once a day"
           $L places add folder "Shop USB" --path "$U" --what files,settings --at 03:00,15:30 --days mon,fri
           $L places | tee "$RUNNER_TEMP/places"; grep -q "Shop USB (.*usb disk): on Mon, Fri at 03:00, 15:30, records, photos and files, settings" "$RUNNER_TEMP/places"
           sudo ls -l "$U"; [ "$(sudo ls "$U" | grep -c '\.enc$')" = 2 ]
@@ -183,7 +183,7 @@ jobs:
           set -euo pipefail
           L=./enterprise/laris.sh; A=http://localhost:8901/v1
           (python tests/ai_stand_in.py 8901 >/dev/null 2>&1 &); sleep 2
-          $L ai models "$A" | grep -qx eyes
+          $L ai models "$A" | grep -x eyes
           if LARIS_VALUE=wrongwrong $L ai add "Office AI" --url "$A" --text small; then echo "a refused key was accepted"; exit 1; fi
           LARIS_VALUE=cikeycikey $L ai add "Office AI" --url "$A" --text small --photo eyes --limit 50 | tee "$RUNNER_TEMP/ai"
           if grep -q "cikey\|SAVE=" "$RUNNER_TEMP/ai"; then exit 1; fi
@@ -226,7 +226,7 @@ jobs:
           test ! -e .env && test -f "$RUNNER_TEMP/moved/laris/.env" && ls "$RUNNER_TEMP"/moved/laris/backups/*.sql.gz
           curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$(cat "$RUNNER_TEMP/pw")\"}" | grep -q token
           docker inspect "$(docker compose -p laris ps -q app)" --format '{{range .Mounts}}{{println .Source}}{{end}}' | grep -q "/moved/laris/backups"
-          ./enterprise/laris.sh status | grep -q "The app answers"  # the old folder hands over to the new one
+          ./enterprise/laris.sh status | grep "The app answers"  # the old folder hands over to the new one
       - name: uninstall keeping the data, then removing everything
         run: |
           set -euo pipefail

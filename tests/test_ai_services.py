@@ -163,7 +163,7 @@ def test_the_command_edits_the_list(shop, monkeypatch, capsys):
     assert not ai.listed()[0]["photo"] and ai.listed()[0]["key"] == "secret-2"
     assert "messages: works (small)" in go("test")
     for wrong in (("add", "mine", "--url", shop.base, "--text", "x"), ("add", "A'b", "--url", shop.base), ("add", "X", "--url", "http://api.example.com/v1", "--text", "x"),
-                  ("add", "X", "--url", "ftp://x", "--text", "x"), ("change", "Nobody", "--off"), ("change", "Mine", "--limit", "-1x"), ("cloud",)):
+                  ("add", "X", "--url", "ftp://x", "--text", "x"), ("change", "Nobody", "--off"), ("change", "Mine", "--limit", "1x"), ("cloud",)):
         before = ai.listed()
         monkeypatch.delenv("LARIS_CLOUD_URL", raising=False)
         assert "ERROR:" in go(*wrong, good=False) and ai.listed() == before

@@ -403,7 +403,8 @@ def _places(tmp_path, monkeypatch, remote=""):
 
     def fake(pg, out):
         n[0] += 1
-        out.write_bytes(gzip.compress(f"CREATE TABLE a (b text); -- {n[0]}\n".encode() + os.urandom(1500)))
+        # hex, not raw bytes: a random "line" that starts with a backslash is rightly refused by check_dump
+        out.write_bytes(gzip.compress(f"CREATE TABLE a (b text); -- {n[0]}\n-- {os.urandom(1500).hex()}\n".encode()))
         return out
     monkeypatch.setattr(wb, "dump", fake)
     (tmp_path / "b").mkdir(exist_ok=True)

@@ -237,3 +237,27 @@ def test_a_file_is_found_in_the_folder_the_person_is_in(box):
     script = f'cd "{(box / "Downloads").as_posix()}"; export LARIS_SH_SOURCE_ONLY=1; source "{(box / "enterprise" / "laris.sh").as_posix()}"; cmd_update() {{ printf "%s;" "$@"; }}; main update "new file.run" --force; main update other.run'
     out = subprocess.run([BASH, "-c", script], capture_output=True, text=True).stdout
     assert re.fullmatch(r"/?.*/Downloads/new file\.run;--force;other\.run;", out)
+
+
+# ---------------------------------------------------------------- starting by itself
+DOWN = """env_set A 1; busy() { false; }; dc() { case "$*" in "ps --status running --services") printf 'db\\nbackup\\n' ;; "up -d") echo UP ;; esac; }; """
+
+
+def test_the_look_every_five_minutes_brings_back_what_is_gone(box):
+    p = sh(box, DOWN + "cmd_watch")
+    assert "UP" in p.stdout and "started again: app." in (box / ".restarts").read_text()
+    assert "UP" not in sh(box, DOWN + "cmd_stop >/dev/null; cmd_watch").stdout  # stopped by the owner
+    assert "UP" in sh(box, DOWN + "wait_ready() { true; }; cmd_start >/dev/null; cmd_watch").stdout
+    assert "UP" not in sh(box, DOWN + "busy() { true; }; cmd_watch").stdout  # an update is at work
+    assert "UP" not in sh(box, DOWN + "touch .setup; cmd_watch").stdout
+
+
+def test_only_work_that_changes_something_counts_as_busy(box):
+    for line, yes in (("1 bash /opt/laris/enterprise/laris.sh", False), ("1 bash /opt/laris/enterprise/laris.sh logs app", False), ("1 /bin/bash /opt/laris/enterprise/laris.sh watch", False),
+                      ("1 bash /opt/laris/enterprise/laris.sh restore x.sql.gz", True), ("1 bash /opt/laris/enterprise/laris.sh update --night", True)):
+        assert sh(box, f"pgrep() {{ echo '{line}'; }}; if busy; then echo YES; fi").stdout.strip() == ("YES" if yes else ""), line
+
+
+def test_startup_says_what_is_missing(box):
+    p = sh(box, 'env_set A 1; has_systemd() { true; }; systemctl() { echo disabled; }; mended() { :; }; WATCH=/nowhere/x; cmd_startup 2>&1')
+    assert "does not start with this computer" in p.stdout and "startup on" in p.stdout

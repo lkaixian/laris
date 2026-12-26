@@ -18,7 +18,7 @@ foreach ($k in 'LARIS_LICENCE_KEY','LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OW
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
 switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
-  'status' { $u = if ($mode -eq 'newer') { '2026.0.4.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.9' } else { '' }; "{`"version`": `"2026.0.4.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`", `"whose`": {`"business`": `"SAMPLE Kedai Ali`", `"owner`": `"Ali O'Neil`", `"email`": `"ali@example.com`", `"plan`": `"enterprise`", `"key`": `"Ab12x_`", `"more`": 0, `"text`": `"SAMPLE Kedai Ali`"}}" }
+  'status' { $u = if ($mode -eq 'newer') { '2026.0.4.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.9' } else { '' }; "{`"version`": `"2026.0.4.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"startup`": `"signin`", `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`", `"whose`": {`"business`": `"SAMPLE Kedai Ali`", `"owner`": `"Ali O'Neil`", `"email`": `"ali@example.com`", `"plan`": `"enterprise`", `"key`": `"Ab12x_`", `"more`": 0, `"text`": `"SAMPLE Kedai Ali`"}}" }
   'licence' { if ($args -notcontains '--owner' -and $args -notcontains '-Owner') { 'ERROR: this key was issued to siti@example.com, and no owner here has that address. The owners here: Ali.'; exit 1 }; 'SAMPLE Kedai Ali now uses the Enterprise licence of siti@example.com.' }
   'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.4.ALPHA. Version 2026.0.9 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.4.ALPHA') }
@@ -138,6 +138,10 @@ try {
     # the control panel
     [IO.File]::WriteAllText("$tmp\backups\laris-20261223-010203.sql.gz", 'x' * 3000)
     [IO.File]::WriteAllText("$tmp\.env", "A='1'`n")
+    if (-not $TestDocker) {
+        Press $Ui.BtnDoneStart
+        Check 'setup offers to start with the computer' (((Last 'startup').args -join ' ') -eq 'startup boot' -and $Ui.DoneStartText.Text -like 'Done:*' -and -not (Shown $Ui.BtnDoneStart))
+    }
     Press $Ui.BtnNext
     Check 'Open LARIS opens the address and moves on' ($script:Opened -eq 'https://laris.example.com' -and $Page -eq 'Home' -and -not $Ui.OutPassword.Text)
     Shot 'home'
@@ -259,6 +263,9 @@ try {
     Press $Ui.BtnRemove
     Check 'removing keeps the data by default' ((Last 'uninstall').args -contains $(if ($TestDocker) { '-KeepData' } else { '--keep-data' }) -and (Last 'uninstall').args -contains $(if ($TestDocker) { '-ConfirmWord' } else { '--confirm' }))
     # every box has a name a screen reader can say, and every button does something
+    Go 'Settings'; Shot 'settings-start'
+    Check 'Settings says when LARIS starts' ($(if ($TestDocker) { -not (Shown $Ui.StartBox) -and $Ui.StartText.Text -like '*Docker Desktop*' } else { $Ui.RbStartSignin.IsChecked }))
+    if (-not $TestDocker) { $Ui.RbStartOff.IsChecked = $true; Press $Ui.BtnStartup; Check 'and changes it' (((Last 'startup').args -join ' ') -eq 'startup off') }
     $Ui.CkPathNow.IsChecked = $true; Press $Ui.CkPathNow
     Check 'the laris command can be turned on' (((Last 'path').args -join ' ') -like 'path on*' -and (Last 'install').args -contains $(if ($TestDocker) { '-AddPath' } else { '--add-path' }))
     Press $Ui.BtnRepair

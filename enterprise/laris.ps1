@@ -363,6 +363,16 @@ function Test-DockerAutoStart {
     $f = Join-Path $env:APPDATA 'Docker\settings-store.json'
     try { [bool]((Get-Content $f -Raw | ConvertFrom-Json).AutoStart) } catch { $false }
 }
+function Get-Mended {  # how often Docker started a part again, and the last reason scripts/healthy.py wrote down
+    $n = 0; foreach ($i in @(Dc ps -aq db app backup)) { $n += [int](DockerText inspect -f '{{.RestartCount}}' $i) }
+    if ($n) { $id = @(Dc ps -q app)[0]; $last = if ($id) { (DockerText exec $id cat /tmp/laris-restarts) -split "`n" | Select-Object -Last 1 }; "LARIS mended itself: $n restart$(if ($n -ne 1) { 's' }) since the last update.$(if ($last) { " The last one written down: $last" })" }
+}
+function Invoke-Startup {
+    Assert-Installed
+    if (-not $OnWindows -or (Test-DockerAutoStart)) { Say 'LARIS starts when Docker does. What ends or hangs is started again.' }
+    else { Say 'LARIS starts when Docker Desktop does, and Docker Desktop does not start by itself: turn on "Start Docker Desktop when you sign in" (Docker Desktop, Settings, General).' }
+    if ($m = Get-Mended) { Say $m }
+}
 function Invoke-Overview {
     Assert-Installed
     $rows = @()
@@ -370,6 +380,8 @@ function Invoke-Overview {
     $rows += [pscustomobject]@{ level = 'ok'; name = 'Version'; text = "$(Get-LarisVersion)."; go = '' }
     $free = [math]::Round((Get-PSDrive -Name (Split-Path -Qualifier $Root).TrimEnd(':')).Free / 1GB)
     $rows += [pscustomobject]@{ level = $(if ($free -lt 5) { 'warn' } else { 'ok' }); name = 'Disk'; text = "$free GB free on this disk."; go = 'Usage' }
+    if ($OnWindows) { $rows += [pscustomobject]@{ level = $(if (Test-DockerAutoStart) { 'ok' } else { 'warn' }); name = 'Starts'; text = $(if (Test-DockerAutoStart) { 'By itself when you sign in to Windows, with Docker Desktop.' } else { 'Not by itself: turn on "Start Docker Desktop when you sign in" in Docker Desktop, Settings, General.' }); go = '' } }
+    if ($m = Get-Mended) { $rows += [pscustomobject]@{ level = 'warn'; name = 'Restarts'; text = $m; go = 'Console' } }
     if ($Json) { ConvertTo-Json -Compress -Depth 4 -InputObject @{ rows = $rows; log = @() } } else { $rows | ForEach-Object { '  {0,-14} {1}' -f $_.name, $_.text } }
 }
 function Invoke-Usage {  # what takes the space, and how every backup place is doing (scripts/usage.py)
@@ -839,6 +851,7 @@ function Show-Help {
     Say '   start         start LARIS'
     Say '   stop          stop LARIS until you start it again; your data stays'
     Say '   restart       stop and start again'
+    Say '   startup       whether LARIS starts by itself, and what was started again'
     Say ' Change'
     Say '   signin        sign in with your LARIS account in the browser: finds your licence key and puts it in'
     Say '   licence KEY   put in another licence key; -Owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is'
@@ -884,6 +897,7 @@ try {
         'start' { Start-Laris }
         'stop' { Stop-Laris }
         'restart' { Restart-Laris }
+        'startup' { Invoke-Startup }
         'config' { Invoke-Config }
         'signin' { Invoke-Signin }
         'licence' { Invoke-Licence }

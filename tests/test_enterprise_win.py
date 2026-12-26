@@ -576,3 +576,123 @@ def test_whose_laris_this_is_and_another_licence(home, monkeypatch, capsys):
     assert win.settings()["ILMU_API_KEY"] == win.settings()["RUNPOD_API_KEY"] == "LARIS1.new" and "LARIS1.new" not in capsys.readouterr().out
     win.save({"ANYWHERE": "ali.laris.test"})
     assert win.main(["licence", "LARIS1.new"]) == 1 and "anywhere off" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- starting by itself, and mending what hangs
+def test_the_heart_ends_only_what_really_hangs():
+    h, one, two = win.Heart(), object(), object()
+    assert [h.look(one, False, False, 0) for _ in range(39)] == [""] * 39  # a long first start, with a big update of the database
+    assert h.look(one, True, True, 0) == ""
+    assert [h.look(one, False, False, 0) for _ in range(4)] == ["", "", "", "app"]
+    assert h.look(two, False, False, 0) == ""  # the new one starts with a clean sheet
+    h.look(two, True, True, 0)
+    assert [h.look(two, False, False, 0) for _ in range(3)] == [""] * 3 and h.look(two, True, True, 0) == "" and h.look(two, False, False, 0) == ""
+    h.look(two, True, True, 0)
+    looks = [h.look(two, True, False, 100.0) for _ in range(25)]
+    assert looks.index("db") == 9 and looks.count("db") == 1  # not again and again
+    assert "db" in [h.look(two, True, False, 4000.0) for _ in range(10)]
+
+
+def test_what_was_mended_is_written_down(home, monkeypatch):
+    monkeypatch.setattr(win, "live", lambda: home)
+    win.RUN.mkdir()
+    p = win.Part("app", lambda: [sys.executable, "-c", "raise SystemExit(3)"], lambda: None)
+    p.keep()
+    p.p.wait(20)
+    p.keep()
+    p.next, p.why = 1.0, "LARIS ran but did not answer any more."
+    p.keep()
+    p.p.wait(20)
+    p.keep()
+    assert [w for _, w in win.restarts()] == ["LARIS ended by itself (code 3).", "LARIS ran but did not answer any more."] and not p.why
+
+
+@windows
+def test_what_is_off_on_purpose_stays_off(home, monkeypatch):
+    started = []
+    monkeypatch.setattr(win, "serve", lambda: started.append(1) or 0)
+    win.RUN.mkdir()
+    look = lambda: win.main(["serve", "--watch"])  # noqa: E731
+    look()
+    assert not started  # not set up yet
+    win.DONE.write_text("x")
+    for who in ("owner", str(os.getpid())):
+        (win.RUN / "off").write_text(who)
+        look()
+        assert not started
+    done = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True).stdout.strip()
+    (win.RUN / "off").write_text(done)  # an update that broke off: its program is gone
+    look()
+    assert started == [1]
+    lock = win._lock()
+    look()
+    lock.close()
+    assert started == [1]
+
+
+@pytest.fixture
+def tasks(home, monkeypatch):
+    """Windows' task list, as a set of names; nothing on this computer is changed."""
+    have, asked = set(), []
+
+    def fake(*a, admin=False):
+        what, name = a[0], a[2]
+        if what in ("/create", "/delete"):
+            asked.append((what, name, admin))
+            if admin and fake.no:
+                return False
+            (have.add if what == "/create" else have.discard)(name)
+        return what in ("/create", "/delete") or name in have
+    fake.no, fake.have, fake.asked = False, have, asked
+    monkeypatch.setattr(win, "schtasks", fake)
+    monkeypatch.setattr(win, "_sid", lambda: "S-1-5-21-1")
+    monkeypatch.setattr(win, "_until", lambda what, s: what())
+    monkeypatch.setattr(win, "live", lambda: home)
+    monkeypatch.setattr(win, "autostart", lambda on: fake.asked.append(("autostart", on)))
+    win.RUN.mkdir()
+    win.ENV.write_text("A='1'\n")
+    return fake
+
+
+def test_the_owner_chooses_when_it_starts(tasks, capsys):
+    assert win.startup() == "signin" and win.main(["startup", "boot"]) == 0 and win.startup() == "boot"
+    assert ("/create", win.EARLY, True) in tasks.asked
+    win.main(["startup", "off"])
+    assert win.startup() == "off" and win.settings()["AUTOSTART"] == "off" and win.EARLY not in tasks.have
+    win.main(["startup", "signin"])
+    assert win.startup() == "signin" and "AUTOSTART" not in win.settings()
+    tasks.no = True
+    capsys.readouterr()
+    assert win.main(["startup", "boot"]) == 1 and "nothing was changed" in capsys.readouterr().out and win.startup() == "signin"
+
+
+@windows
+def test_the_tasks_windows_gets(home, monkeypatch):
+    import xml.etree.ElementTree as X
+    monkeypatch.setattr(win, "HOME", home / "a & b")
+    monkeypatch.setattr(win, "live", lambda: home / "a & b" / "versions" / "2026.0.4")
+    q = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+    for early in (False, True):
+        t = X.fromstring(win.task_xml(early, "S-1-5-21-1").replace('encoding="UTF-16"', ""))
+        get = lambda p, t=t: (t.find(f".//t:{p}", q) if t.find(f".//t:{p}", q) is not None else None)  # noqa: E731
+        assert get("Interval").text == "PT5M" and get("ExecutionTimeLimit").text == "PT0S" and get("MultipleInstancesPolicy").text == "IgnoreNew"
+        assert get("RunLevel").text == "LeastPrivilege" and get("LogonType").text == ("S4U" if early else "InteractiveToken") and (get("BootTrigger") is not None) == early
+        assert get("Arguments").text.endswith('serve --watch"' if early else "serve --watch") and "a & b" in get("Arguments").text
+        assert (get("SecurityDescriptor") is not None) == early
+        assert get("Command").text.lower().endswith("cmd.exe" if early else "pythonw.exe")
+
+
+def test_docker_ends_a_laris_that_hangs(tmp_path):
+    sys.path.insert(0, str(ENT.parent / "scripts"))
+    import healthy
+    s, seen = "", []
+    for alive in [False] * 5 + [True] + [False] * 4:
+        s, stuck = healthy.judge(s, "7-100", alive)
+        seen.append(stuck)
+    assert seen == [False] * 9 + [True]
+    assert healthy.judge(s, "7-200", False) == ("7-200 0 1", False)  # another start
+    for n, cmd in (("1", b"docker-init\0--\0python\0-m\0uvicorn\0src.app:app"), ("7", b"python\0-m\0uvicorn\0src.app:app"), ("90", b"python\0scripts/healthy.py")):
+        (tmp_path / n).mkdir()
+        (tmp_path / n / "cmdline").write_bytes(cmd)
+        (tmp_path / n / "stat").write_text(f"{n} (py thon) S " + " ".join(str(i) for i in range(4, 40)))
+    assert healthy.laris(tmp_path) == (7, "22")

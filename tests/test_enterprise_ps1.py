@@ -105,7 +105,7 @@ def test_the_windows_tool_has_every_command_of_the_linux_one():
     linux = set(re.findall(r"(?:^\s+|;; )([a-z-]+)\) cmd_", sh[sh.index("main() {"):], re.M)) | {"version"}
     ps = (ENT / "laris.ps1").read_text(encoding="utf8")
     windows = names(ps[ps.index("switch ($Command)"):])
-    assert len(linux) >= 17 and linux - {"setup", "move", "menu"} <= windows, linux - windows  # on Windows: Setup.exe asks for the folder, and the window is the menu
+    assert len(linux) >= 17 and linux - {"setup", "move", "menu", "watch"} <= windows, linux - windows  # on Windows: Setup.exe asks for the folder, the window is the menu, and Docker Desktop looks after LARIS
 
 
 def test_scripts_are_plain_ascii():

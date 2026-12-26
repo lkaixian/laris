@@ -253,7 +253,7 @@ cmd_install() {
 
   dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: $ME logs backup"
 
-  rm -f "$ROOT/.setup"; write_timer
+  rm -f "$ROOT/.setup"; write_timer; write_watch
   if [ -n "$(signed key)" ]; then ( cmd_licence "$(signed key)" ) && { used=1; wait_ready 120 || true; } || warn "The licence was not put in. Try again: $ME signin"; fi
   if [ ! -e "$(path_file)" ]; then
     say ""; say "Add the laris command to your terminal? $PATH_TEXT"
@@ -343,7 +343,7 @@ cmd_move() {  # the whole installation to another folder; the database is in Doc
     local f; for f in /usr/local/bin/laris "$HOME/.local/bin/laris" "$(getent passwd "${SUDO_USER:-root}" 2>/dev/null | cut -d: -f6)/.local/bin/laris"; do
       if grep -qsF "$from/enterprise/laris.sh" "$f"; then write_command "$f"; fi
     done
-    write_timer; ok "LARIS now lives in $to."
+    write_timer; write_watch; ok "LARIS now lives in $to."
     say "The old folder $from is not used any more. It still holds your settings and older backups: delete it once you have seen that all is well."
   else
     warn "LARIS did not start in $to, so it goes back to $from."
@@ -357,7 +357,7 @@ cmd_status() {
   need_installed
   say "${B}LARIS Enterprise $(version)${N}  at  $(public_url)"
   dc ps --format 'table {{.Service}}\t{{.Status}}' || true
-  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; else warn "The app does not answer on /ready: $ME doctor"; fi
+  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; mended; else warn "The app does not answer on /ready: $ME doctor"; fi
   tell_newer
 }
 
@@ -376,7 +376,7 @@ cmd_doctor() {
   local bad=0
   say "${B}Host checks${N}"
   docker info >/dev/null 2>&1 && ok "[PASS] Docker is running" || { warn "[FAIL] Docker is not running"; bad=1; }
-  if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "[WARN] Docker does not start with this computer, so after a restart LARIS stays off. Mend it: sudo systemctl enable docker"; fi
+  if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "[WARN] Docker does not start with this computer, so after a restart LARIS stays off. Mend it: sudo $ME startup on"; fi
   local svc
   for svc in db app backup; do
     if dc ps --status running --services 2>/dev/null | grep -qx "$svc"; then ok "[PASS] $svc is running"; else warn "[FAIL] $svc is not running. Try: $ME start, then $ME logs $svc"; bad=1; fi
@@ -434,9 +434,45 @@ cmd_logs() {
   say "The log of ${part:-all parts}${want:+, only $want}. Ctrl+C ends it."
   if [ -z "$want" ]; then dc logs --tail 200 -f ${part:+"$part"}; else dc logs --no-color --tail 2000 -f ${part:+"$part"} | only_levels "$want"; fi
 }
-cmd_start() { need_installed; dc up -d; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
-cmd_stop() { need_installed; dc stop; ok "Stopped. Your data is kept. Start again with: $ME start"; }
-cmd_restart() { need_installed; dc up -d --force-recreate app; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
+# Starting by itself: Docker starts LARIS with the computer and starts again what ends; scripts/healthy.py ends what hangs; and on a server with systemd a look every
+# five minutes brings back what is gone altogether. .off = stopped by the owner, so it stays off.
+WATCH=/etc/systemd/system/laris-watch
+write_watch() {
+  { has_systemd && [ "$(id -u)" = 0 ]; } || return 0
+  if [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then systemctl enable docker >/dev/null 2>&1 && ok "Docker now starts with this computer, and LARIS with it."; fi
+  printf '[Unit]\nDescription=LARIS Enterprise: start again what is gone\nAfter=docker.service\n\n[Service]\nType=oneshot\nEnvironment=HOME=/root LARIS_YES=1\nExecStart=/bin/bash "%s/enterprise/laris.sh" watch\n' "$ROOT" > "$WATCH.service"
+  printf '[Unit]\nDescription=LARIS Enterprise: look every five minutes\n\n[Timer]\nOnBootSec=3min\nOnUnitActiveSec=5min\n\n[Install]\nWantedBy=timers.target\n' > "$WATCH.timer"
+  systemctl daemon-reload && systemctl enable --now laris-watch.timer >/dev/null 2>&1 || warn "The look every five minutes could not be switched on."
+}
+no_watch() { if [ -f "$WATCH.timer" ] && [ "$(id -u)" = 0 ]; then systemctl disable --now laris-watch.timer >/dev/null 2>&1 || true; rm -f "$WATCH.timer" "$WATCH.service"; systemctl daemon-reload || true; fi; }
+busy() { ! command -v pgrep >/dev/null || pgrep -af 'enterprise/laris\.sh' 2>/dev/null | grep -vE 'laris\.sh( (menu|logs|watch|status|usage|doctor)( .*)?)?$' | grep -q .; }  # an update, a restore or the like is at work; without pgrep nobody can tell
+cmd_watch() {
+  if ! installed || [ -f .off ] || [ -f .setup ] || busy; then return 0; fi
+  local on gone="" s; on="$(dc ps --status running --services 2>/dev/null)" || return 0
+  for s in db app backup; do grep -qx "$s" <<< "$on" || gone="$gone $s"; done
+  [ -n "$gone" ] || return 0
+  dc up -d && printf '%s Not running, so it was started again:%s.\n' "$(date +%Y-%m-%dT%H:%M:%S)" "$gone" | tee -a .restarts
+}
+mended() {  # what LARIS mended by itself: how often Docker started a part again, and the last reason that was written down
+  local n last; n="$(docker inspect -f '{{.RestartCount}}' $(dc ps -aq db app backup 2>/dev/null) 2>/dev/null | awk '{s+=$1} END {print s+0}')"
+  last="$({ cat .restarts 2>/dev/null; dc exec -T app cat /tmp/laris-restarts 2>/dev/null; } | sort | tail -1)" || true
+  [ "$n" = 0 ] && [ -z "$last" ] || say "Mended by itself: $n restart$([ "$n" = 1 ] || echo s) since the last update.${last:+ The last one written down: $last}"
+}
+cmd_startup() {
+  need_installed
+  case "${1:-}" in
+    "") if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "LARIS does not start with this computer, because Docker does not. Mend it: sudo $ME startup on"; else say "LARIS starts with this computer, before anybody signs in. What ends or hangs is started again."; fi
+      if [ -f "$WATCH.timer" ]; then say "Every five minutes a look brings back what is gone altogether."; elif has_systemd; then say "Not on: the look every five minutes that brings back what is gone altogether. Turn it on: sudo $ME startup on"; fi
+      if [ -f .off ]; then say "You stopped LARIS, so it stays off until: $ME start"; fi; mended ;;
+    on) has_systemd || die "This computer has no systemd. Let its own way of starting programs start Docker; LARIS then starts with it."
+      [ "$(id -u)" = 0 ] || die "This needs administrator rights: sudo $ME startup on"
+      write_watch; ok "LARIS starts with this computer, and is looked after every five minutes." ;;
+    *) die "usage: startup | startup on" ;;
+  esac
+}
+cmd_start() { need_installed; rm -f .off; dc up -d; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
+cmd_stop() { need_installed; touch .off; dc stop; ok "Stopped. Your data is kept. Start again with: $ME start"; }
+cmd_restart() { need_installed; rm -f .off; dc up -d --force-recreate app; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
 
 # ---------------------------------------------------------------- change
 apply() { dc up -d >/dev/null; wait_ready 240 && ok "Applied." || warn "Applied, but LARIS is not answering yet: $ME doctor"; }  # restart what changed and wait until it answers
@@ -702,7 +738,7 @@ put_version() {  # put_version folder: the unpacked, trusted release takes the p
   keep_previous "$old" "$dump"
   copy_code "$1" "$ROOT"
   if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
-    write_timer; ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
+    write_timer; write_watch; ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
   else
     warn "The new version did not start. Going back to $old automatically."
     rollback_code; wait_ready 240 && ok "Back on $old. Your data was not changed." || warn "Still not ready: $ME doctor"
@@ -870,7 +906,7 @@ cmd_uninstall() {
     if [ -d site ]; then cp -r site "$final/"; fi
     ok "Final backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
   fi
-  no_timer
+  no_timer; no_watch
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
   if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: $ME start"; return 0; fi
@@ -980,6 +1016,7 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    start         start LARIS
    stop          stop LARIS until you start it again; your data stays
    restart       stop and start again
+   startup       whether LARIS starts with this computer and what was started again; startup on turns it on (with sudo)
  Change
    signin        sign in with your LARIS account in a browser: finds your licence key and puts it in
    licence KEY   put in another licence key; --owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is
@@ -1019,7 +1056,7 @@ main() {
   if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; logs) cmd_logs "$@" ;;
-    start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
+    start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
     signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;

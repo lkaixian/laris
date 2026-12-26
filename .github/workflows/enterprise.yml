@@ -83,6 +83,22 @@ jobs:
           code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"Stranger Shop","owner_name":"Stranger Person","email":"stranger@example.com","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
           echo "signup answered $code"
           test "$code" = "403"
+      - name: starts by itself, and mends what hangs or is gone
+        run: |
+          L=./enterprise/laris.sh
+          pid="$(docker compose exec -T app python -c "import sys; sys.path.insert(0,'scripts'); import healthy; print(healthy.laris()[0])")"
+          for i in $(seq 40); do docker compose exec -T app grep -q " 1 0" /tmp/laris-health && break; sleep 3; done
+          docker compose exec -T app python -c "import os, signal; os.kill($pid, signal.SIGSTOP)"
+          for i in $(seq 90); do [ "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q app)")" = 1 ] && break; sleep 3; done
+          test "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q app)")" = 1
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          $L startup | tee "$RUNNER_TEMP/startup"; grep -q "1 restart since.*did not answer for 2 minutes" "$RUNNER_TEMP/startup"
+          sudo $L startup on; systemctl is-active laris-watch.timer
+          docker compose rm -sf app; sudo systemctl start laris-watch.service
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:5000/ready; $L startup | grep -q "started again: app"
+          $L stop; sudo systemctl start laris-watch.service; if curl -fsS http://127.0.0.1:5000/ready; then exit 1; fi
+          $L start; sudo systemctl disable --now laris-watch.timer
       - name: status and doctor
         run: |
           ./enterprise/laris.sh status | tee "$RUNNER_TEMP/status"

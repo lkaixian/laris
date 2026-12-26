@@ -31,6 +31,7 @@ import webbrowser
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backups as places  # noqa: E402
@@ -347,11 +348,46 @@ def _logger(name: str) -> logging.Logger:
     return g
 
 
+def note_restart(why: str) -> None:
+    """What LARIS mended by itself, for the Overview page. The newest 200 lines are kept."""
+    RUN.mkdir(exist_ok=True)
+    f = RUN / "restarts"
+    old = f.read_text(encoding="utf-8").splitlines()[-199:] if f.exists() else []
+    f.write_text("\n".join([*old, f"{datetime.now().isoformat(timespec='seconds')} {why}"]) + "\n", encoding="utf-8")
+
+
+def restarts() -> list[tuple[datetime, str]]:
+    f = RUN / "restarts"
+    return [(datetime.fromisoformat(t), why) for t, _, why in (x.partition(" ") for x in f.read_text(encoding="utf-8").splitlines())] if f.exists() else []
+
+
+class Heart:
+    """Decides, from one look every 30 seconds, whether something runs and yet does not answer. LARIS: four looks without an answer, or 20 minutes when it never
+    answered since it started (a big update of the database takes long). The database: ten looks while LARIS itself does answer, and not twice in an hour."""
+
+    def __init__(self):
+        self.who, self.once, self.bad, self.dbbad, self.dbnext = None, False, 0, 0, 0.0
+
+    def look(self, who, alive: bool, ready: bool, now: float) -> str:
+        if who is not self.who:
+            self.who, self.once, self.bad, self.dbbad = who, False, 0, 0
+        if alive:
+            self.once, self.bad = True, 0
+            self.dbbad = 0 if ready else self.dbbad + 1
+            if self.dbbad >= 10 and now >= self.dbnext:
+                self.dbbad, self.dbnext = 0, now + 3600
+                return "db"
+            return ""
+        self.bad += 1
+        return "app" if self.bad >= (4 if self.once else 40) else ""
+
+
 class Part:
     """A program LARIS needs, started again when it ends. Its output goes to logs\\<name>.log."""
 
     def __init__(self, name: str, command, env):
         self.name, self.command, self.env, self.p, self.next, self.wait = name, command, env, None, 0.0, 1
+        self.why = ""  # why it was ended on purpose, when it hung
 
     def keep(self) -> None:
         now = time.monotonic()
@@ -361,6 +397,8 @@ class Part:
             return
         if self.p and self.next == 0.0:
             _logger(self.name).info("%s ended with code %s; starting it again in %s s", PARTS[self.name], self.p.returncode, self.wait)
+            note_restart(self.why or f"{PARTS[self.name]} ended by itself (code {self.p.returncode}).")
+            self.why = ""
             self.next, self.wait = now + self.wait, min(self.wait * 2, 60)
         if now < self.next:
             return
@@ -386,6 +424,36 @@ class Part:
             self.p.wait(10)
 
 
+def boot_time() -> datetime:
+    import ctypes
+    ctypes.windll.kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+    return datetime.fromtimestamp(time.time() - ctypes.windll.kernel32.GetTickCount64() / 1000)
+
+
+def _alive(pid: int) -> bool:
+    import ctypes
+    h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+    ctypes.windll.kernel32.CloseHandle(h)
+    return code.value == 259
+
+
+def resting() -> bool:
+    """LARIS is off on purpose: the owner stopped it, or an update, a restore or the like is at work (its process id is in the file)."""
+    f = RUN / "off"
+    who = f.read_text(encoding="utf-8").strip() if f.exists() else ""
+    return who == "owner" or (who.isdigit() and _alive(int(who)) and time.time() - f.stat().st_mtime < 6 * 3600)
+
+
+def cmd_serve(a) -> int:
+    if a.watch and (not DONE.exists() or resting() or running()):  # Windows asks every five minutes, see autostart()
+        return 0
+    return serve()
+
+
 def serve() -> int:
     for _ in range(20):
         if lock := _lock():
@@ -393,6 +461,10 @@ def serve() -> int:
         time.sleep(0.5)
     else:
         return 0  # it runs already
+    was = RUN / "started"
+    seen = was.stat().st_mtime if was.exists() and DONE.exists() else 0.0  # watch() touches it while LARIS runs
+    if time.time() - seen < 600 and seen > boot_time().timestamp():  # not in the morning, after the computer was off (with "fast startup" Windows does not count that as a restart)
+        note_restart("LARIS had ended without being stopped (somebody signed out of Windows, or it was ended by force).")
     (RUN / "started").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     log, blog, stop = _logger("app"), _logger("backup"), RUN / "stop"
     log.info("%s LARIS %s starts", datetime.now().isoformat(timespec="seconds"), current())
@@ -419,6 +491,28 @@ def serve() -> int:
             except Exception as e:
                 _logger("update").info("%s looking for an update failed: %s", datetime.now().isoformat(timespec="seconds"), e)
     threading.Thread(target=daily, daemon=True).start()
+
+    def watch():
+        heart, beat = Heart(), float(os.environ.get("LARIS_BEAT") or 30)  # shorter in the tests only
+        while True:
+            time.sleep(beat)
+            if was.exists():
+                os.utime(was)
+            app = parts[0].p
+            if not app or app.poll() is not None or stop.exists():
+                continue
+            alive = answers(f"{LOCAL}/health", 10)
+            what = heart.look(app, alive, alive and answers(f"{LOCAL}/ready", 10), time.monotonic())
+            if what == "app" and not stop.exists():
+                parts[0].why = "LARIS ran but did not answer any more."
+                app.kill()
+            elif what == "db" and not stop.exists():
+                note_restart("The database ran but did not answer any more.")
+                try:
+                    pg.stop()  # the loop below starts it again
+                except Problem as e:
+                    log.info("%s", e)
+    threading.Thread(target=watch, daemon=True).start()
     try:
         n = 0
         while not stop.exists():
@@ -440,6 +534,7 @@ def serve() -> int:
         except Problem as e:
             log.info("%s", e)
         log.info("%s LARIS stopped", datetime.now().isoformat(timespec="seconds"))
+        was.unlink(missing_ok=True)
         stop.unlink(missing_ok=True)
         lock.close()
     return 0
@@ -461,8 +556,122 @@ def run_app() -> int:
     return 0
 
 
+# ---------------------------------------------------------------- starting by itself
+# After you sign in to Windows: an entry under Run, for at once, and a task that looks every five minutes whether LARIS still runs. Neither needs an administrator.
+# With the computer, before anybody signs in: a task of the system for this account. Windows asks an administrator once; LARIS itself never gets those rights.
+TASK, EARLY = "LARIS Enterprise", "LARIS Enterprise with the computer"
+
+
+def _sid() -> str:
+    return subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", creationflags=HIDE).stdout.strip().rsplit(",", 1)[-1].strip('"')
+
+
+def task_xml(early: bool, sid: str) -> str:
+    if early:  # laris.cmd keeps its place through every update
+        run = [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"), f'/d /s /c ""{HOME / "laris.cmd"}" serve --watch"']
+    else:
+        c = python(str(live() / "enterprise" / "win.py"), "serve", "--watch", windowless=True)
+        run = [c[0], subprocess.list2cmdline(c[1:])]
+    # made by an administrator, but this account may see and start it (not change it)
+    may = f"<SecurityDescriptor>D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;{escape(sid)})</SecurityDescriptor>" if early else ""
+    boot = "<BootTrigger><Enabled>true</Enabled></BootTrigger>" if early else ""
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+<RegistrationInfo><Description>Keeps LARIS Enterprise running</Description>{may}</RegistrationInfo>
+<Triggers>{boot}<TimeTrigger><Repetition><Interval>PT5M</Interval></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger></Triggers>
+<Principals><Principal id="me"><UserId>{escape(sid)}</UserId><LogonType>{"S4U" if early else "InteractiveToken"}</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+<StartWhenAvailable>true</StartWhenAvailable><Hidden>false</Hidden><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>
+<Actions Context="me"><Exec><Command>{escape(run[0])}</Command><Arguments>{escape(run[1])}</Arguments><WorkingDirectory>{escape(str(HOME))}</WorkingDirectory></Exec></Actions>
+</Task>"""
+
+
+def schtasks(*a: str, admin: bool = False) -> bool:
+    """Windows' own task tool. admin: Windows asks for permission first, and this waits for the answer."""
+    import ctypes
+    if not admin or ctypes.windll.shell32.IsUserAnAdmin():
+        n = subprocess.DEVNULL
+        return subprocess.run(["schtasks", *a], stdin=n, stdout=n, stderr=n, creationflags=HIDE).returncode == 0
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "schtasks.exe")
+    return ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, subprocess.list2cmdline(a), None, 0) > 32
+
+
+def has_task(name: str) -> bool:
+    return schtasks("/query", "/tn", name)
+
+
+def make_task(early: bool) -> bool:
+    name, f = EARLY if early else TASK, RUN / "task.xml"
+    f.write_text(task_xml(early, _sid()), encoding="utf-16")
+    if not schtasks("/create", "/tn", name, "/xml", str(f), "/f", admin=early):
+        return False
+    return not early or _until(lambda: has_task(name), 30)
+
+
+def drop_task(early: bool) -> bool:
+    name = EARLY if early else TASK
+    return not has_task(name) or (schtasks("/delete", "/tn", name, "/f", admin=early) and _until(lambda: not has_task(name), 30))
+
+
+def _until(what, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while not what():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.5)
+    return True
+
+
+def startup() -> str:
+    return "off" if settings().get("AUTOSTART") == "off" else "boot" if has_task(EARLY) else "signin"
+
+
+STARTS = {"boot": "It starts with the computer, before anybody signs in", "signin": "It starts when you sign in to Windows", "off": "It does not start by itself after the computer restarts"}
+
+
+def cmd_startup(a) -> None:
+    """When LARIS starts by itself: with the computer (boot), after signing in to Windows (signin), or not at all (off)."""
+    assert_installed()
+    if not a.when:
+        say(f"{STARTS[startup()]}." + ("" if startup() == "off" else " If it stops or hangs, it is started again within minutes."))
+        say(f"Change it: {TOOL} startup boot   or   {TOOL} startup signin   or   {TOOL} startup off")
+        return
+    was = running() and not resting()
+    if a.when == "boot":
+        step("Starting with the computer")
+        say("Windows asks an administrator for permission.")
+        if not has_task(EARLY) and not make_task(True):
+            raise Problem("Windows did not give permission, so nothing was changed. LARIS starts when you sign in, as before.")
+        save({"AUTOSTART": None})
+        if was:
+            stop()
+            start()
+            if not (RUN / "early").exists():
+                drop_task(True)
+                autostart(True)
+                raise Problem("Windows does not let this account run programs before it signs in, so LARIS starts when you sign in, as before.")
+        say("Done. LARIS now starts with the computer and keeps running when you sign out of Windows.")
+        there = CONFIG / "places.json"
+        if there.exists() and re.search(r'"path": ?"\\\\\\\\', there.read_text(encoding="utf-8")):  # \\\\computer\\folder, as JSON writes it
+            say("One backup place is a folder on another computer. Windows may not open it for LARIS before you sign in: run a backup and look at Backups.")
+        return
+    if not drop_task(True):
+        raise Problem("Windows did not give permission, so nothing was changed.")
+    save({"AUTOSTART": "off" if a.when == "off" else None})
+    autostart(was and a.when != "off")
+    if was and (RUN / "early").exists():
+        stop()
+        start()
+    say(f"Done. {STARTS[a.when]}.")
+
+
 def autostart(on: bool) -> None:
     import winreg
+    on = on and startup() == "signin"  # with the computer: that task does it all
+    if not on:
+        drop_task(False)
+    elif not make_task(False):
+        say("Windows did not accept the task that brings LARIS back when it is gone. It still starts when you sign in.")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, AUTOSTART) as k:
         if on:
             winreg.SetValueEx(k, "LARIS Enterprise", 0, winreg.REG_SZ, subprocess.list2cmdline(python(str(live() / "enterprise" / "win.py"), "serve", windowless=True)))
@@ -477,6 +686,11 @@ def start(seconds: int = 300) -> None:
     if (RUN / "stop").exists() and running():
         stop()
     (RUN / "stop").unlink(missing_ok=True)
+    (RUN / "off").unlink(missing_ok=True)
+    (RUN / "early").unlink(missing_ok=True)
+    # through the task, so that it goes on after signing out; twice, because the one just stopped may still be ending
+    if not running() and has_task(EARLY) and any(schtasks("/run", "/tn", EARLY) and _until(running, 15) for _ in range(2)):
+        (RUN / "early").write_text("", encoding="utf-8")
     if not running():
         n = subprocess.DEVNULL
         env = {k: v for k, v in os.environ.items() if not re.match("LARIS_(OWNER_|NEW_|VALUE|USER|SIGNIN|BUSINESS)|OFFSITE_", k)}  # secrets of this one action
@@ -492,7 +706,9 @@ def start(seconds: int = 300) -> None:
     raise Problem(f"LARIS is not answering yet: {TOOL} logs app")
 
 
-def stop() -> None:
+def stop(who: str = "") -> None:
+    RUN.mkdir(exist_ok=True)
+    (RUN / "off").write_text(who or str(os.getpid()), encoding="utf-8")  # so that nothing starts it in between; start() takes it away
     if running():
         (RUN / "stop").write_text("", encoding="utf-8")
         end = time.monotonic() + 120
@@ -729,7 +945,7 @@ def cmd_status(a) -> None:
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
     n = noted()
-    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", ""), "whose": whose()}
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "startup": startup() if ENV.exists() else "", "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", ""), "whose": whose()}
     if a.json:
         say(json.dumps(s))
         return
@@ -793,7 +1009,11 @@ def cmd_overview(a) -> None:
     if up and (RUN / "started").exists():
         t = datetime.fromisoformat((RUN / "started").read_text(encoding="utf-8"))
         h = int((datetime.now() - t).total_seconds() // 3600)
-        row("ok", "Running since", f"{t.day} {t:%b %Y, %H:%M}" + (f" ({h // 24} days)" if h >= 48 else f" ({h} hours)" if h >= 2 else "") + ". It starts again when you sign in to Windows.")
+        row("ok", "Running since", f"{t.day} {t:%b %Y, %H:%M}" + (f" ({h // 24} days)" if h >= 48 else f" ({h} hours)" if h >= 2 else "") + f". {STARTS[startup()]}.", "Settings")
+    week = [x for x in restarts() if (datetime.now() - x[0]).days < 7]
+    if week:
+        t, why = week[-1]
+        row("warn" if (datetime.now() - t).total_seconds() < 86400 else "ok", "Restarts", f"LARIS mended itself {len(week)} time{'s' * (len(week) != 1)} in the last 7 days. The last on {t.day} {t:%b, %H:%M}: {why}", "Console")
     bad = troubles()
     e = sum(x[0] == "ERROR" for x in bad)
     row("warn" if e else "ok", "Log", f"{e} error{'s' * (e != 1)} and {len(bad) - e} warning{'s' * (len(bad) - e != 1)} since LARIS started." if bad else "No warnings or errors since LARIS started.", "Console" if bad else "")
@@ -817,7 +1037,7 @@ def cmd_doctor(a) -> int:
     for c in host_checks():
         line(c["level"], f"{c['name']}: {c['message']}", c["fix"])
     if running():
-        line("PASS", "LARIS: running. It starts by itself when you sign in to Windows on this computer.")
+        line("PASS", f"LARIS: running. {STARTS[startup()]}.")
     else:
         line("FAIL", "LARIS: not running", f"{TOOL} start")
     if d := settings().get("DOMAIN"):
@@ -918,7 +1138,7 @@ def cmd_stop(a) -> None:
     assert_installed()
     step("Stopping LARIS")
     autostart(False)
-    stop()
+    stop("owner")
     say("Stopped. Your data is kept.")
 
 
@@ -1532,6 +1752,8 @@ def cmd_uninstall(a) -> None:
     say(f"Last backup (database, settings and backup key): {final}  (it holds secrets: keep it private)")
     step("Removing LARIS")
     autostart(False)
+    if not drop_task(True):
+        say(f'Windows did not give permission to remove the task "{EARLY}". It does nothing without LARIS; you can delete it in Task Scheduler.')
     put_on_path(False)
     stop()
     shutil.rmtree(DATA, ignore_errors=False) if DATA.exists() else None
@@ -1620,14 +1842,15 @@ def parser() -> argparse.ArgumentParser:
         ("--check", {"action": "store_true", "help": "only say what is damaged"}))
     add("uninstall", cmd_uninstall, "remove LARIS and its database, after a last backup; --keep-data only stops it", "--keep-data", ("--confirm", opt))
     add("path", cmd_path, "make laris a command in every command window: on or off", ("how", {"nargs": "?", "choices": ["on", "off"]}))
-    add("serve", lambda a: serve(), "(used by start) keep LARIS running")
+    add("startup", cmd_startup, "when LARIS starts by itself: with the computer (boot), after you sign in to Windows (signin), or not (off)", ("when", {"nargs": "?", "choices": ["boot", "signin", "off"]}))
+    add("serve", cmd_serve, "(used by start) keep LARIS running", "--watch")
     add("app", lambda a: run_app(), "(used by serve) LARIS itself")
     add("version", lambda a: say(current()), "say which version runs")
     p.commands = sub.choices
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "signin licence config domain anywhere site ai reset-owner", "Data": "usage backup places restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai reset-owner", "Data": "usage backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

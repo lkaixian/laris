@@ -136,6 +136,10 @@ def picture(name):
                     f"[Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('{name}')"])
 
 
+def task(name):
+    return subprocess.run(["schtasks", "/query", "/tn", name], capture_output=True).returncode == 0
+
+
 def autostart():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
@@ -194,7 +198,29 @@ def main():
     must("the business name arrived in its own alphabet", sql("select coalesce(display_name, name) from tenants") == shop)
     must("letters of other alphabets change case in the database", sql("select lower('\u00c9\u0416')") == "\u00e9\u0436")
     must("times are UTC, as on Linux", sql("show timezone") == "UTC")
-    must("it starts when you sign in", "serve" in autostart())
+    must("it starts when you sign in", "serve" in autostart() and task("LARIS Enterprise"))
+
+    # ---- it looks after itself
+    def ps(code):
+        return subprocess.run(["powershell", "-NoProfile", "-Command", code], capture_output=True, text=True).stdout.strip()
+    laris("stop")
+    must("stopped by the owner, the task leaves it off", subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise"]).returncode == 0 and not until(ready, 12))
+    laris("start", env={"LARIS_BEAT": "1"})
+    app = procs(" app")
+    ps("Add-Type -Name N -Namespace W -MemberDefinition '[DllImport(\"ntdll.dll\")] public static extern int NtSuspendProcess(System.IntPtr h);'; " + f"[W.N]::NtSuspendProcess((Get-Process -Id {app[0]}).Handle)")
+    must("LARIS hangs", not ready())
+    must("a LARIS that hangs is started again", until(lambda: ready() and procs(" app") != app, 150))
+    must("and the overview says so", "did not answer any more" in laris("overview"))
+    for p in procs(" serve"):
+        subprocess.run(["taskkill", "/F", "/PID", str(p)], capture_output=True)
+    must("without its keeper LARIS ends too", until(lambda: not ready(), 60))
+    subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise"])
+    must("and the task brings it back", until(ready, 120))
+    laris("startup", "boot")
+    must("it can start with the computer", task("LARIS Enterprise with the computer") and "with the computer" in laris("startup") and until(ready, 120))
+    must("and then does not belong to the person who is signed in", ps("(Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -like '*serve --watch*').SessionId") == "0")
+    laris("startup", "signin")
+    must("and back again", not task("LARIS Enterprise with the computer") and until(ready, 120))
     try:
         call("/api/signup", {"business_name": "Stranger Shop", "owner_name": "Stranger Person", "email": "stranger@example.com", "password": PW, "trade_template": "made_to_order"})
         must("a stranger cannot make a business here", False)
@@ -366,7 +392,7 @@ def main():
     # ---- removing
     laris("uninstall", good=False)
     laris("uninstall", "--keep-data", "--confirm", "uninstall")
-    must("nothing runs or starts by itself, the data is kept", not ready() and not autostart() and not procs(" serve") and (HOME / "pgdata" / "PG_VERSION").exists())
+    must("nothing runs or starts by itself, the data is kept", not ready() and not autostart() and not procs("serve*") and (HOME / "pgdata" / "PG_VERSION").exists())
     r = subprocess.run(["cmd", "/c", HOME / "laris.cmd", "start"], capture_output=True, text=True)
     must("laris.cmd start brings everything back", r.returncode == 0 and sign_in("boss", PW + "-new"), r.stdout + r.stderr)
     laris("uninstall", "--confirm", "uninstall")

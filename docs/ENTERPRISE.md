@@ -38,7 +38,17 @@ To move a LARIS that is set up already: uninstall it without keeping the data (i
 | What's new | What each version brought |
 | Repair and Uninstall | Repairs a damaged installation; or uninstalls, keeping the data or not |
 
-**Keep the computer on and signed in.** LARIS runs in the background, also when the window is closed. It starts when you sign in to Windows, not before, so after a restart someone has to sign in. Stop the computer from going to sleep (Windows Settings, System, Power). For a server nobody signs in to, use Linux.
+**Starting by itself.** LARIS runs in the background, also when the window is closed. You choose under **Settings**, or with `startup`, when it starts:
+
+| Choice | What happens | Good for |
+|---|---|---|
+| When I sign in to Windows (`startup signin`) | Starts when you sign in, ends when you sign out | A computer one person uses. This is how it is set up |
+| With the computer (`startup boot`) | Starts before anybody signs in, and keeps running when you sign out. Windows asks an administrator once | A computer that serves the whole shop |
+| Not by itself (`startup off`) | Starts when you press Start | Trying it out |
+
+With "With the computer", a backup place on another computer in the network may not open before you sign in: run a backup and look at **Backups**. Stop the computer from going to sleep (Windows Settings, System, Power).
+
+**It looks after itself.** A part that ends is started again within seconds. When LARIS runs but does not answer for two minutes, it is started again, and so is a database that hangs. If the whole of LARIS is gone, Windows brings it back within five minutes. **Overview** shows how often that happened in the last 7 days, when, and why. **Stop** keeps it off until you press **Start**.
 
 **Update.** Three ways, all under **Updates** unless said otherwise. *Over the internet*: LARIS looks once a day whether there is a newer version (not in an offline installation), and **Download and install** fetches it; a download that breaks off goes on where it stopped. Tick the box to have new versions installed by themselves at night, between 2 and 5. *From a file*: choose the `.exe` we sent, with its `.exe.sig` beside it. Or double-click the new file, which asks before it changes anything. The first two check our signature and refuse anything else. Your data is backed up first, and if the new version does not start, the old one comes back by itself. Security fixes for the parts LARIS brings along (PostgreSQL, Python, Caddy, Tesseract, rclone) come as a new version.
 
@@ -106,6 +116,7 @@ Type `laris` alone for a menu with everything below, or give the command: `laris
 | See what takes the space, and how every backup place is doing | `usage` |
 | Read the log | `logs [app\|db\|backup\|caddy\|anywhere\|all]`, only some lines with `--level WARNING,ERROR` |
 | Stop, start, restart | `stop`, `start`, `restart` |
+| See whether LARIS starts with the computer and what was started again; turn that on (with sudo) | `startup`, `startup on` |
 | Fetch your licence by signing in with your LARIS account in a browser, on this or any other device | `signin` |
 | See whose LARIS this is, or put in another licence key | `licence`, `licence KEY` (below: Whose LARIS is this) |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |

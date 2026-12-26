@@ -10,6 +10,14 @@
 - On a server without a screen: type laris signin, and open the page on your phone
 - Pasting a key still works, also without internet
 
+### Starts by itself, mends itself
+
+- On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out
+- When LARIS runs but does not answer for two minutes, it is started again. So is a database that hangs
+- When the whole of LARIS is gone, it is back within five minutes. Stop keeps it off until you press Start
+- Overview shows what was started again in the last 7 days, when, and why
+- On Linux: laris startup shows it, and sudo laris startup on makes sure LARIS starts with the computer
+
 ### Yours, not our website
 
 - An own server opens with its sign-in page and your business's name and logo. Our prices and plans are gone from it

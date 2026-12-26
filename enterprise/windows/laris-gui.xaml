@@ -213,6 +213,9 @@
               <Label Target="{Binding ElementName=OutPassword}" Content="Password"/><TextBox x:Name="OutPassword" IsReadOnly="True" FontFamily="Consolas"/>
               <Button x:Name="BtnCopyPassword" Content="_Copy password" Margin="0"/>
             </StackPanel></Border>
+            <StackPanel x:Name="DoneStart"><TextBlock Style="{StaticResource H2}" Text="Start with the computer"/>
+              <TextBlock x:Name="DoneStartText" Style="{StaticResource P}" Text="LARIS starts when you sign in to Windows. Does this computer serve the whole shop? Then let it start before anybody signs in. Windows asks for permission once."/>
+              <Button x:Name="BtnDoneStart" Content="Start _with the computer"/></StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="What to do next"/>
             <TextBlock x:Name="NextText" Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: Settings turns on AI, Backups sends encrypted copies to storage you own.&#10;3. Keep this computer on and signed in to Windows: LARIS runs in the background and starts again when you sign in. In Windows Settings, System, Power, stop it from going to sleep."/>
           </StackPanel>
@@ -354,6 +357,15 @@
 
           <StackPanel x:Name="PageSettings" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Settings"/>
+            <TextBlock Style="{StaticResource H2}" Text="Starting by itself"/>
+            <StackPanel x:Name="StartBox">
+              <RadioButton x:Name="RbStartBoot" GroupName="start" Content="With the _computer, before anybody signs in"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,8" Text="Best for a computer that serves the whole shop. LARIS also keeps running when you sign out. Windows asks an administrator once."/>
+              <RadioButton x:Name="RbStartSignin" GroupName="start" Content="When I s_ign in to Windows"/>
+              <RadioButton x:Name="RbStartOff" GroupName="start" Content="Not by itself"/>
+              <Button x:Name="BtnStartup" Content="Sa_ve"/>
+            </StackPanel>
+            <TextBlock x:Name="StartText" Style="{StaticResource Hint}" Text="If LARIS stops or hangs, it is started again within minutes. Overview shows when that happened. Stop on the Overview page keeps it off."/>
             <TextBlock Style="{StaticResource H2}" Text="Web address"/>
             <Label Target="{Binding ElementName=SetDomain}" Content="_Address, without https://"/><TextBox x:Name="SetDomain"/>
             <TextBlock Style="{StaticResource Hint}" Text="Leave it empty to serve LARIS on this computer only. The address must point here, with ports 80 and 443 open."/>

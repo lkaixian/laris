@@ -291,5 +291,5 @@ def test_the_plan_table_in_the_guide_is_the_real_one():
         x = lic.PLANS[p]
         mb = x["storage_mb"]
         quotes = f"'{x['quotes_month']}'" if x["quotes_month"] else "['No limit', 'Tiada had', '不限']"
-        row = f"['{x['name']}', '{x['seats']}', {quotes}, '{x['ai_month']:,}', '{x['photos_month']}', '{f'{mb // 1024} GB' if mb >= 1024 else f'{mb} MB'}']"
+        row = f"['{x['name']}', '{x['seats']}', {quotes}, '{x['ai_month']:,}', '{x['photos_month']:,}', '{f'{mb // 1024} GB' if mb >= 1024 else f'{mb} MB'}']"
         assert row in text, row

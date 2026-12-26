@@ -208,10 +208,10 @@ export const SUPPORT: Article[] = [
     ['What a plan sets and what happens when you reach a limit.', 'Apa yang ditetapkan oleh pelan dan apa berlaku apabila anda mencapai had.', '套餐决定什么，以及达到限额时会怎样。'], [
       p('A plan sets how many people can sign in and what you can use each month. Prices are on the Pricing page.', 'Pelan menetapkan bilangan orang yang boleh log masuk dan apa yang boleh digunakan setiap bulan. Harga ada di halaman Harga.', '套餐决定可登录的人数以及每月的用量。价格请看价格页。'),
       table([['Plan', 'Pelan', '套餐'], ['Seats', 'Tempat', '席位'], ['Quotes a month', 'Sebut harga sebulan', '每月报价'], ['AI requests a month', 'Permintaan AI sebulan', '每月 AI 请求'], ['Photo readings a month', 'Bacaan gambar sebulan', '每月图片识别'], ['Storage', 'Storan', '存储空间']],  // checked against src/license.py in tests/test_license_admin.py
-        ['Free', '1', '20', '100', '5', '100 MB'],
-        ['Lite', '3', ['No limit', 'Tiada had', '不限'], '800', '30', '1 GB'],
-        ['Standard', '10', ['No limit', 'Tiada had', '不限'], '3,000', '150', '3 GB'],
-        ['Pro', '25', ['No limit', 'Tiada had', '不限'], '10,000', '500', '5 GB']),
+        ['Free', '1', '20', '100', '10', '100 MB'],
+        ['Lite', '3', ['No limit', 'Tiada had', '不限'], '800', '300', '1 GB'],
+        ['Standard', '10', ['No limit', 'Tiada had', '不限'], '3,000', '1,000', '3 GB'],
+        ['Pro', '25', ['No limit', 'Tiada had', '不限'], '10,000', '3,000', '5 GB']),
       p('Advanced, Database and storage shows how much space you use.', 'Advanced, Pangkalan data dan storan menunjukkan ruang yang anda guna.', '"高级 > 数据库与存储"显示已用空间。'),
       p('Open Licence to see your plan, expiry and seats. To change plan, press Change plan there. If you only see Request a licence, send the request and we email you a key to paste.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Tukar pelan di situ. Jika anda hanya nampak Request a licence, hantar permohonan dan kami e-melkan kunci untuk ditampal.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，点击其中的更改套餐。如果只看到申请许可证，请提交申请，我们会把密钥发到邮箱，粘贴即可。'),
       note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),

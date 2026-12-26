@@ -47,14 +47,14 @@ export const S = {
 }
 
 // Monthly AI allowance per plan. Keep in step with PLANS in src/license.py (ai_month, photos_month).
-const AI_MONTH = { starter: [800, 30], standard: [3000, 150], pro: [10000, 500] } as const
-const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p} 次照片识别` } }
+const AI_MONTH = { starter: [800, 300], standard: [3000, 1000], pro: [10000, 3000] } as const
+const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p.toLocaleString()} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p.toLocaleString()} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p.toLocaleString()} 次照片识别` } }
 
 // Keep in step with PLANS['free'] in src/license.py.
 const room = (n: string): Text => ({ en: `${n} of storage for your records and photos`, ms: `${n} storan untuk rekod dan foto anda`, zh: `${n} 存储空间，用于记录和照片`, ta: `பதிவுகளுக்கும் படங்களுக்கும் ${n} சேமிப்பகம்` })  // storage_mb in src/license.py
 export const FREE_PTS: Text[] = [
   { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
-  { en: '100 AI messages and 5 photo reads a month', ms: '100 mesej AI dan 5 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 5 次照片识别' },
+  { en: '100 AI messages and 10 photo reads a month', ms: '100 mesej AI dan 10 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 10 次照片识别' },
   room('100 MB'),
   { en: 'Quoting from chat with rules pricing', ms: 'Sebut harga dari sembang dengan harga ikut peraturan', zh: '聊天报价与规则定价' },
   { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },

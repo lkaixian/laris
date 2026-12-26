@@ -23,7 +23,7 @@ def calls(e, n):
 def test_plans_rise_with_the_tier():
     p = lic.PLANS
     assert p["starter"]["ai_month"] < p["standard"]["ai_month"] < p["pro"]["ai_month"]
-    assert (p["starter"]["photos_month"], p["standard"]["photos_month"], p["pro"]["photos_month"]) == (30, 150, 500)
+    assert (p["starter"]["photos_month"], p["standard"]["photos_month"], p["pro"]["photos_month"]) == (300, 1000, 3000)
 
 
 def test_unlicensed_installation_is_not_limited(env):

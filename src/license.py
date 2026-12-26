@@ -31,16 +31,16 @@ LINK_GRACE_DAYS = 14  # Enterprise with the licence service switched on (LARIS_C
 B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ponytail: static catalog in code.
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
-# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 30 / 150 / 500. The Pricing page (web/src/Pricing.tsx) repeats them.
+# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 300 / 1,000 / 3,000 (2026-12-27: ILMU reads a photo for about RM0.004). The Pricing page (web/src/Pricing.tsx) repeats them.
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
-PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 5, "quotes_month": 20, "storage_mb": 100},
-         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 30, "quotes_month": None, "storage_mb": 1024},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 150, "quotes_month": None, "storage_mb": 3072},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 500, "quotes_month": None, "storage_mb": 5120},
+PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "quotes_month": 20, "storage_mb": 100},
+         "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 300, "quotes_month": None, "storage_mb": 1024},
+         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1000, "quotes_month": None, "storage_mb": 3072},
+         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 3000, "quotes_month": None, "storage_mb": 5120},
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
-         # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 2,000 are placeholders until it is set.
-         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 2000, "quotes_month": None, "storage_mb": None}}
+         # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 5,000 are placeholders until it is set.
+         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 5000, "quotes_month": None, "storage_mb": None}}
 # A licence outside the catalogue: plan "custom" with its own name, badge colour, limits (None = no limit) and the parts of LARIS it leaves out
 # (src/features.py). All of it is in the signed key, so nobody but the issuer can change it.
 CUSTOM_SINCE = "2026.0.3"  # the first LARIS Enterprise that reads them (repeated in web/src/IssuerLicences.tsx)

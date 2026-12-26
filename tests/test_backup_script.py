@@ -3,6 +3,7 @@ import gzip
 import json
 import os
 import shutil
+import sys
 import stat
 import subprocess
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "backup.sh"
-pytestmark = pytest.mark.skipif(not shutil.which("bash") or not shutil.which("openssl"), reason="needs bash and openssl")
+pytestmark = pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash") or not shutil.which("openssl"), reason="needs bash and openssl; on Windows `bash` is WSL, which cannot take a Windows path")
 
 
 def stub(bin_dir: Path, name: str, body: str):

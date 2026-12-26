@@ -256,6 +256,9 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     def shown(v):  # a remembered result never hides that the service was switched off or has a problem in its settings
         f = found.get(v["key"], {})
         return v if v["state"] not in ("set", "warn") or (v["state"] == "warn" and f.get("state") == "ok") else {**v, **f}
+    for v in out:  # which service it is, as its owner named it: nothing to rename here when another one takes over
+        if (kind := {"ilmu": "text", "vision": "photo"}.get(v["key"])) and v["state"] != "off" and (able := ai_services.use(kind)):
+            v["by"] = able[0]["name"]
     return [shown(v) for v in out], at
 
 

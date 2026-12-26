@@ -38,6 +38,6 @@ If it is still loading, send the output of `docker compose logs app --since 5m` 
 | AI settings not reviewed | Settings, AI settings: read and save |
 
 ## 6. Before recording the video
-1. `.env` needs `APP_PUBLIC_URL=https://laris.larmkx.com`. Without it the customer accept link cannot be made.
+1. `.env` needs `APP_PUBLIC_URL=https://larisniaga.com`. Without it the customer accept link cannot be made.
 2. In a business whose name starts with "SAMPLE" and ends "(synthetic)", press "Load Johor demo".
 3. Walk the path in `docs/jic/screens/` order: readiness, buyer profile link, SGD quote, approval, accept link, accepted, invoice, ESG export.

@@ -4,6 +4,7 @@ import { Async, EmptyState, PageHeader, Skeleton, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang, locale } from './i18n'
 import { Licences } from './IssuerLicences'
+import { RefundsToPay } from './Refund'
 import { FunnelCard } from './Funnel'
 import { BadgeSettings, planName } from './PlanBadge'
 import type { PlanLook } from './PlanBadge'
@@ -228,6 +229,7 @@ export function IssuerView() {
   return (
     <>
       {header}
+      <RefundsToPay />
       <KeyStep cfg={cfg.data} key_={key_} setKey={setKey} reload={cfg.reload} />
       <RequestsStep key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />
       <Licences changed={cfg.reload} features={cfg.data.features ?? []} key_={key_} ready={!!key_ && (!cfg.data.public_key || key_.pub === cfg.data.public_key)} />

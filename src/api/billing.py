@@ -2,7 +2,8 @@
 Billplz has no subscriptions, so LARIS makes a bill per month or year, reminds the owner, and signs a new licence when it is paid:
 bill (14 days ahead for a year, 7 for a month) -> 3 days -> last day -> overdue, everything still works for GRACE_DAYS -> read-only until paid. Nothing is deleted.
 Needs env BILLPLZ_API_KEY, BILLPLZ_X_SIGNATURE, BILLPLZ_COLLECTION_ID, LICENSE_PRIVATE_KEY and an https APP_PUBLIC_URL. With BILLPLZ_SANDBOX=1 only the
-LARIS team's own business can pay, because a sandbox payment is pretend money. Prices: PRICE and ADDONS in src/license.py."""
+LARIS team's own business can pay, because a sandbox payment is pretend money. Prices: PRICE and ADDONS in src/license.py.
+Extra photo reads are bought once, with a bill of their own (kind photos) beside the plan's; it changes no licence and no date."""
 import json
 import logging
 import os
@@ -15,14 +16,17 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from .. import billplz, clock, db, license as lic, mailer
+from .. import ai_quota, billplz, clock, db, license as lic, mailer
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 from .license_pay import private_key
+from .license_routes import _admin, _all_tenants
 
 log = logging.getLogger("laris")
 r = APIRouter()
 MIN_SEN = 100       # a change that costs less than RM1 is billed as RM1
+REFUND_DAYS = 7     # after paying, by the server's clock: the first plan payment, and photo reads nobody used (/terms, "Refunds")
+REFUND_PAY_DAYS = 14  # we pay a refund within this many days
 QUIET_AFTER = 30    # days after the end: stop making bills nobody pays; the owner can still pay from the Licence page
 
 
@@ -63,12 +67,12 @@ def _sub(c, tid, lock=False):
     return c.execute("select * from plan_subscriptions where tenant_id=%s" + (" for update" if lock else ""), (tid,)).fetchone()
 
 
-def _open_bill(c, tid):
-    return c.execute("select * from plan_bills where tenant_id=%s and status='open'", (tid,)).fetchone()
+def _open_bill(c, tid, photos=False):
+    return c.execute("select * from plan_bills where tenant_id=%s and status='open' and (kind='photos')=%s", (tid, photos)).fetchone()
 
 
-def _void_open(c, tid, conf) -> None:
-    for b in c.execute("update plan_bills set status='void' where tenant_id=%s and status='open' returning bill_id", (tid,)).fetchall():
+def _void_open(c, tid, conf, photos=False) -> None:
+    for b in c.execute("update plan_bills set status='void' where tenant_id=%s and status='open' and (kind='photos')=%s returning bill_id", (tid, photos)).fetchall():
         billplz.drop_bill(conf, b["bill_id"])
 
 
@@ -109,18 +113,30 @@ PLAN_NAME = {"starter": "Lite", "standard": "Standard", "pro": "Pro"}  # as on t
 
 
 def _bill(c, tid, want: dict, q: dict) -> dict:
-    """Make the bill at Billplz and keep it. The one open bill before it is taken back."""
+    """Make the bill at Billplz and keep it. The open bill of the same sort (plan, or photo reads) is taken back."""
     conf, mail = _conf(), _owner(c, tid)
     if not mail:
         raise ApiError(422, "email_needed", "Your account needs a verified email: the licence is bound to it.")
-    _void_open(c, tid, conf)
+    photos = q["kind"] == "photos"
+    _void_open(c, tid, conf, photos)
     org = c.execute("select coalesce(display_name, name) n from tenants where id=%s", (tid,)).fetchone()["n"]
     b, day = mailer.base_url(), lambda d: f"{d.astimezone(lic.MY):%d %b %Y}"  # noqa: E731
+    about = f"LARIS, {want['addons']['photos']:,} photo reads" if photos else f"LARIS {PLAN_NAME[want['plan']]}, {day(q['covers_from'])} to {day(q['covers_to'])}"
     made = billplz.new_bill(conf, sen=q["amount_sen"], name=org, contact=mail, fallback_email=None, due=q["covers_from"].astimezone(lic.MY).date(),
-                            about=f"LARIS {PLAN_NAME[want['plan']]}, {day(q['covers_from'])} to {day(q['covers_to'])}", callback=f"{b}/webhooks/billplz", back=f"{b}/billplz/return/licence")
+                            about=about, callback=f"{b}/webhooks/billplz", back=f"{b}/billplz/return/licence")
     return c.execute("""insert into plan_bills(tenant_id, kind, plan, period, addons, value_sen, amount_sen, covers_from, covers_to, due_at, bill_id, url, created_at)
                         values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) returning *""",
                      (tid, q["kind"], want["plan"], want["period"], Jsonb(want["addons"]), q["value_sen"], q["amount_sen"], q["covers_from"], q["covers_to"], q["covers_from"], made["id"], made["url"], _now(c))).fetchone()
+
+
+def _licence(c, tid, mail: str, plan: str, addons: dict, end: datetime) -> tuple[str, int]:
+    """Sign this business a licence until `end` and put it in place: (licence id, seats)."""
+    org = c.execute("select coalesce(display_name, name) n from tenants where id=%s", (tid,)).fetchone()["n"]
+    seats, lid = lic.PLANS[plan]["seats"] + addons.get("seats", 0), str(uuid4())
+    token = lic.sign(private_key(), mail, plan, seats, 0, org[:200], lid=lid, expires_at=int(end.timestamp()))
+    c.execute("""update tenants set license_token=%s, license_id=%s, license_email=%s, license_plan=%s, license_seats=%s, license_expires_at=%s, license_activated_at=now() where id=%s""",
+              (token, lid, mail, plan, seats, end, tid))
+    return lid, seats
 
 
 # ---------------------------------------------------------------- a bill was paid
@@ -137,6 +153,8 @@ def settle(c, bill: dict) -> str:
     if sen != b["amount_sen"]:
         log.warning("plan bill %s: the amount paid does not match; not applied", no(b))
         return "mismatch"
+    if b["kind"] == "photos":
+        return _settle_photos(c, b)
     tid, now, s = b["tenant_id"], _now(c), _sub(c, b["tenant_id"], lock=True)
     want = {k: b[k] for k in ("plan", "period", "addons")}
     end = b["covers_to"]
@@ -148,21 +166,31 @@ def settle(c, bill: dict) -> str:
     mail = _owner(c, tid)
     if not mail:
         raise RuntimeError("no verified owner to sign the licence for")
-    org = c.execute("select coalesce(display_name, name) n from tenants where id=%s", (tid,)).fetchone()["n"]
-    seats, lid = lic.PLANS[b["plan"]]["seats"] + b["addons"].get("seats", 0), str(uuid4())
-    token = lic.sign(private_key(), mail, b["plan"], seats, 0, org[:200], lid=lid, expires_at=int(end.timestamp()))
-    c.execute("update plan_bills set status='paid', paid_at=now() where id=%s", (b["id"],))
+    lid, seats = _licence(c, tid, mail, b["plan"], b["addons"], end)
+    c.execute("update plan_bills set status='paid', paid_at=%s where id=%s", (now, b["id"]))
     c.execute("""insert into plan_subscriptions(tenant_id, plan, period, addons, value_sen, paid_until) values (%s,%s,%s,%s,%s,%s)
                  on conflict (tenant_id) do update set plan=excluded.plan, period=excluded.period, addons=excluded.addons, value_sen=excluded.value_sen,
                  paid_until=excluded.paid_until, renew=true, next=null, reminded=null, updated_at=now()""",
               (tid, want["plan"], want["period"], Jsonb(want["addons"]), b["value_sen"], end))
-    c.execute("""update tenants set license_token=%s, license_id=%s, license_email=%s, license_plan=%s, license_seats=%s, license_expires_at=%s, license_activated_at=now() where id=%s""",
-              (token, lid, mail, b["plan"], seats, end, tid))
     c.execute("insert into audit_log(tenant_id, actor, entity, entity_id, event, after) values (%s,'system:billplz','plan_bills',%s,%s,%s)",
               (tid, b["id"], f"plan bill {no(b)} paid", json.dumps({"license_id": lid, "plan": b["plan"], "seats": seats, "until": end.isoformat()})))  # never the token
     lic.invalidate(tid)
     try:
         mailer.send(mail, *mailer.plan_mail("paid", PLAN_NAME[b["plan"]], b["amount_sen"], end.astimezone(lic.MY).date(), b["url"], no(b), _lang(c, mail)), category="billing")
+    except Exception as e:
+        log.warning("billing mail failed: %s", type(e).__name__)
+    return "paid"
+
+
+def _settle_photos(c, b: dict) -> str:
+    tid, n, mail = b["tenant_id"], b["addons"]["photos"], _owner(c, b["tenant_id"])
+    c.execute("update plan_bills set status='paid', paid_at=%s where id=%s", (_now(c), b["id"]))
+    ai_quota.add_photos(c, tid, n)
+    c.execute("insert into audit_log(tenant_id, actor, entity, entity_id, event, after) values (%s,'system:billplz','plan_bills',%s,%s,%s)",
+              (tid, b["id"], f"photo reads bill {no(b)} paid", json.dumps({"photos": n})))
+    try:
+        if mail:
+            mailer.send(mail, *mailer.plan_mail("photos", f"{n:,}", b["amount_sen"], _now(c).astimezone(lic.MY).date(), b["url"], no(b), _lang(c, mail)), category="billing")
     except Exception as e:
         log.warning("billing mail failed: %s", type(e).__name__)
     return "paid"
@@ -234,12 +262,18 @@ def billing(ctx: Ctx = Depends(read_ctx)):
     c, tid = ctx.conn, ctx.tenant_id
     s = _sub(c, tid)
     bills = c.execute("select * from plan_bills where tenant_id=%s and status <> 'void' order by created_at desc limit 24", (tid,)).fetchall()
+    back = refundable(c, tid)
+    on, pack = available(c, tid), lic.photo_pack_sen()
+    left = ai_quota.usage(c, tid)["photos"] if on and pack else {"limit": None}
     return reply(ctx, {
-        "available": available(c, tid), "sandbox": bool((_conf() or {}).get("sandbox")), "prices": lic.PRICE, "addons": lic.addon_prices(), "grace_days": lic.GRACE_DAYS,
+        "photos": None if left["limit"] is None else {"unit": lic.PHOTO_PACK, "max": lic.PHOTO_PACKS_MAX, "sen": pack, "bought": left["bought"]},
+        "available": on, "sandbox": bool((_conf() or {}).get("sandbox")), "prices": lic.PRICE, "addons": lic.addon_prices(), "grace_days": lic.GRACE_DAYS,
         "subscription": s and {**{k: s[k] for k in ("plan", "period", "addons", "renew", "next")}, "paid_until": s["paid_until"].isoformat(), "bills_from": (s["paid_until"] - timedelta(days=lic.LEAD_DAYS[s["period"]])).isoformat(),
                                "next_sen": lic.price_sen(**(s["next"] or {k: s[k] for k in ("plan", "period", "addons")}))},
         "bills": [{"no": no(b), "status": b["status"], "kind": b["kind"], "plan": b["plan"], "period": b["period"], "addons": b["addons"], "amount_sen": b["amount_sen"], "url": b["url"],
-                   "due_at": b["due_at"].isoformat(), "covers_from": b["covers_from"].isoformat(), "covers_to": b["covers_to"].isoformat(), "paid_at": b["paid_at"] and b["paid_at"].isoformat()} for b in bills]})
+                   "due_at": b["due_at"].isoformat(), "covers_from": b["covers_from"].isoformat(), "covers_to": b["covers_to"].isoformat(), "paid_at": b["paid_at"] and b["paid_at"].isoformat(),
+                   "refund": {"state": "paid" if b["refund_paid_at"] else "asked", "sen": b["refund_sen"], "ends": None} if b["refund_asked_at"]
+                   else {"state": "can", **_q_out(back[b["id"]])} if b["id"] in back else None} for b in bills]})
 
 
 @r.post("/api/license/quote")
@@ -273,6 +307,143 @@ def checkout(body: Want, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, {"url": b["url"]})
 
 
+class Photos(BaseModel, extra="forbid"):
+    packs: int = Field(1, ge=1, le=lic.PHOTO_PACKS_MAX)
+
+
+@r.post("/api/license/photos")
+def photos(body: Photos, ctx: Ctx = Depends(write_ctx)):
+    """Buy photo reads once: {url} to pay at. They are used after the plan's number and the saved ones, and do not expire."""
+    _ready(ctx)
+    c, tid, price = ctx.conn, ctx.tenant_id, lic.photo_pack_sen()
+    if not price:
+        raise ApiError(409, "photos_off", "Extra photo reads are not for sale yet.")
+    s = lic.status(c, tid)
+    if s["read_only"] or ai_quota.usage(c, tid)["photos"]["limit"] is None:
+        raise ApiError(409, "photos_off", "Extra photo reads need an active plan.")
+    throttle(f"licpay:{tid}", 10, 3600, "Too many checkout attempts. Wait a while.")
+    c.execute("select 1 from tenants where id=%s for update", (tid,))  # two taps make one bill
+    now, sen, addons = _now(c), body.packs * price, {"photos": body.packs * lic.PHOTO_PACK}
+    b = _open_bill(c, tid, photos=True)
+    if not (b and b["addons"] == addons and b["amount_sen"] == sen and b["created_at"] > now - timedelta(hours=12)):
+        b = _bill(c, tid, {"plan": s["plan"], "period": "month", "addons": addons}, {"kind": "photos", "value_sen": sen, "amount_sen": sen, "covers_from": now, "covers_to": now})
+        audit(ctx, "plan_bills", b["id"], f"photo reads bill {no(b)} made")
+    return reply(ctx, {"url": b["url"]})
+
+
+# ---------------------------------------------------------------- refunds: the rules are on /terms ("Refunds"); keep the two in step
+def refundable(c, tid) -> dict:
+    """{bill id: {sen, ends}}: what the owner can ask back now. ends = when the plan then ends (None for photo reads)."""
+    now, out = _now(c), {}
+    paid = c.execute("select * from plan_bills where tenant_id=%s and status='paid' order by paid_at, seq", (tid,)).fetchall()
+    fresh = lambda b: now < b["paid_at"] + timedelta(days=REFUND_DAYS)  # noqa: E731
+    left = ai_quota.bought_left(c, tid) if any(b["kind"] == "photos" for b in paid) else 0
+    for b in [b for b in reversed(paid) if b["kind"] == "photos" and not b["refund_asked_at"]]:  # the oldest are used first
+        left -= b["addons"]["photos"]
+        if left < 0:
+            break
+        if fresh(b):
+            out[b["id"]] = {"sen": b["amount_sen"], "ends": None}
+    s, plans = _sub(c, tid), [b for b in paid if b["kind"] != "photos"]
+    x = c.execute("select license_expires_at x from tenants where id=%s", (tid,)).fetchone()["x"]
+    if not s or not plans or plans[-1]["refund_asked_at"] or _withdrawn(c, tid) or not x or abs(x - s["paid_until"]) > timedelta(days=1):
+        return out  # nothing paid, asked already, or a licence we gave by hand: by email
+    if len(plans) == 1 and plans[0]["kind"] == "start" and fresh(plans[0]):
+        out[plans[0]["id"]] = {"sen": plans[0]["amount_sen"], "ends": now}
+    elif s["period"] == "year":  # a year costs ten months: what was paid, less the monthly price of every month begun
+        start, begun = _plus(c, s["paid_until"], "year", -1), 0
+        while (month := _plus(c, start, "month", begun)) <= now:
+            begun += 1
+        sen = min(s["value_sen"] - round(s["value_sen"] / 10) * begun, sum(b["amount_sen"] for b in plans if not b["refund_asked_at"]))
+        if sen > 0:
+            out[plans[-1]["id"]] = {"sen": sen, "ends": month}
+    return out
+
+
+class Refund(BaseModel, extra="forbid"):
+    bill: str = Field(pattern=r"^LARIS-\d{4}-\d{5,12}$")
+    sen: int = Field(gt=0)  # the amount the owner saw
+    pay_to: str = Field(min_length=8, max_length=200)
+
+
+@r.post("/api/license/refund")
+def refund(body: Refund, ctx: Ctx = Depends(write_ctx)):
+    """Ask a bill back. The photo reads or the plan end at once (a yearly plan at the end of the month it is in); LARIS pays by bank transfer."""
+    require_owner(ctx)
+    c, tid = ctx.conn, ctx.tenant_id
+    throttle(f"licrefund:{tid}", 10, 3600, "Too many tries. Wait an hour and try again.")
+    c.execute("select 1 from tenants where id=%s for update", (tid,))  # two taps make one refund
+    b = c.execute("select * from plan_bills where tenant_id=%s and seq=%s for update", (tid, int(body.bill.rsplit("-", 1)[1]))).fetchone()
+    can = b and refundable(c, tid).get(b["id"])
+    if not can:
+        raise ApiError(409, "not_refundable", "This bill cannot be paid back under the refund rules. Write to us if you think that is wrong.")
+    if can["sen"] != body.sen:
+        raise ApiError(409, "refund_changed", "The amount has changed. Look at it again before you ask.")
+    now, conf, mail = _now(c), _conf(), _owner(c, tid)
+    c.execute("update plan_bills set refund_sen=%s, refund_asked_at=%s, refund_to=%s where id=%s", (can["sen"], now, body.pay_to.strip(), b["id"]))
+    if b["kind"] == "photos":
+        ai_quota.add_photos(c, tid, -b["addons"]["photos"])
+    else:
+        if conf:
+            _void_open(c, tid, conf)
+        if can["ends"] <= now:
+            c.execute("delete from plan_subscriptions where tenant_id=%s", (tid,))
+            c.execute("""update tenants set license_token=null, license_id=null, license_email=null, license_plan=null, license_seats=null, license_expires_at=null,
+                         license_activated_at=null where id=%s""", (tid,))
+        else:
+            s = _sub(c, tid, lock=True)
+            if not mail:
+                raise ApiError(422, "email_needed", "Your account needs a verified email: the licence is bound to it.")
+            _licence(c, tid, mail, s["plan"], s["addons"], can["ends"])
+            c.execute("update plan_subscriptions set paid_until=%s, renew=false, next=null, reminded=null, updated_at=now() where tenant_id=%s", (can["ends"], tid))
+    lic.invalidate(tid)
+    audit(ctx, "plan_bills", b["id"], f"refund asked for {no(b)}", None, {"sen": can["sen"]})  # never the bank account
+    by = (now + timedelta(days=REFUND_PAY_DAYS)).astimezone(lic.MY).date()
+    _refund_mail(c, mail, "refund_asked", b, can["sen"], by)
+    if issuer := os.environ.get("LICENSE_ISSUER_EMAIL", "").strip():
+        mailer.send(issuer, f"LARIS refund to pay: {no(b)}", f"Bill: {no(b)}\nAmount: RM{can['sen'] / 100:,.2f}\nPay by: {by:%d %b %Y}\nThe bank account is on the Issue licences page.", category="billing")
+    return reply(ctx, {"ok": True, "sen": can["sen"], "pay_by": by.isoformat()})
+
+
+def _refund_mail(c, to, stage: str, b: dict, sen: int, when) -> None:
+    try:
+        if to:
+            mailer.send(to, *mailer.plan_mail(stage, "", sen, when, b["url"], no(b), _lang(c, to)), category="billing")
+    except Exception as e:
+        log.warning("billing mail failed: %s", type(e).__name__)
+
+
+@r.get("/api/license/admin/refunds")
+def admin_refunds(ctx: Ctx = Depends(read_ctx)):
+    """The LARIS team: refunds asked for and not paid yet, the oldest first."""
+    _admin(ctx)
+    with _all_tenants(ctx):
+        rows = ctx.conn.execute("""select b.*, coalesce(t.display_name, t.name) org from plan_bills b join tenants t on t.id=b.tenant_id
+                                   where b.refund_asked_at is not null and b.refund_paid_at is null order by b.refund_asked_at""").fetchall()
+        return reply(ctx, [{"bill": no(b), "org": b["org"], "email": _owner(ctx.conn, b["tenant_id"]), "kind": b["kind"], "sen": b["refund_sen"], "pay_to": b["refund_to"],
+                            "asked_at": b["refund_asked_at"].isoformat(), "pay_by": (b["refund_asked_at"] + timedelta(days=REFUND_PAY_DAYS)).isoformat()} for b in rows])
+
+
+class Paid(BaseModel, extra="forbid"):
+    reference: str = Field(min_length=3, max_length=100)
+
+
+@r.post("/api/license/admin/refunds/{bill}/paid")
+def admin_refund_paid(bill: str, body: Paid, ctx: Ctx = Depends(write_ctx)):
+    """The transfer was made. The bank account is no longer needed and is deleted."""
+    _admin(ctx)
+    seq = bill.rsplit("-", 1)[-1]
+    with _all_tenants(ctx):
+        b = seq.isdecimal() and len(seq) <= 12 and ctx.conn.execute("""update plan_bills set refund_paid_at=%s, refund_ref=%s, refund_to=null
+                               where seq=%s and refund_asked_at is not null and refund_paid_at is null returning *""", (_now(ctx.conn), body.reference.strip(), int(seq))).fetchone()
+        if not b:
+            raise ApiError(404, "refund_not_found", "No refund of that bill is waiting to be paid.")
+        to = _owner(ctx.conn, b["tenant_id"])
+        _refund_mail(ctx.conn, to, "refunded", b, b["refund_sen"], _now(ctx.conn).astimezone(lic.MY).date())
+    audit(ctx, "plan_bills", b["id"], f"refund paid for {no(b)}", None, {"sen": b["refund_sen"], "reference": body.reference.strip()})
+    return reply(ctx, {"ok": True})
+
+
 class Renew(BaseModel, extra="forbid"):
     on: bool
 
@@ -293,13 +464,14 @@ def renewal(body: Renew, ctx: Ctx = Depends(write_ctx)):
 
 @r.post("/api/license/billing/check")
 def check(ctx: Ctx = Depends(write_ctx)):
-    """Ask Billplz about the open bill, for the moment the owner comes back from paying and for a notice that did not arrive."""
+    """Ask Billplz about the open bills, for the moment the owner comes back from paying and for a notice that did not arrive."""
     require_owner(ctx)
-    b, conf = _open_bill(ctx.conn, ctx.tenant_id), _conf()
-    if not b or not conf:
+    bills, conf = [b for b in (_open_bill(ctx.conn, ctx.tenant_id, x) for x in (False, True)) if b], _conf()
+    if not bills or not conf:
         return reply(ctx, {"result": "none"})
     throttle(f"plancheck:{ctx.tenant_id}", 40, 3600, "Too many checks in an hour. Wait a while.")
-    return reply(ctx, {"result": settle(ctx.conn, billplz.get_bill(conf, b["bill_id"]))})
+    got = [settle(ctx.conn, billplz.get_bill(conf, b["bill_id"])) for b in bills]
+    return reply(ctx, {"result": "paid" if "paid" in got else got[0]})
 
 
 # ---------------------------------------------------------------- the scheduler: bills and reminders

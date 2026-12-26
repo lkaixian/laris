@@ -17,7 +17,7 @@ Not connected. The code is in place and tested against fakes only (`src/channels
 | `WHATSAPP_TENANT_ID` | The LARIS business that receives the messages |
 
 ## Then
-5. In the Meta app, set the webhook to `https://laris.larmkx.com/webhooks/whatsapp` with the verify token, and subscribe to `messages`.
+5. In the Meta app, set the webhook to `https://larisniaga.com/webhooks/whatsapp` with the verify token, and subscribe to `messages`.
 6. Send one synthetic message to the number and check that it appears under Enquiries.
 7. Optional: get two templates approved, for follow-ups and supplier questions after 24 hours (`WHATSAPP_FOLLOWUP_TEMPLATE`, `WHATSAPP_RFQ_TEMPLATE`, `WHATSAPP_TEMPLATE_LANG`).
 

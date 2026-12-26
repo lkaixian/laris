@@ -112,7 +112,7 @@ def run(ctx, base: list[dict], force: bool = False) -> tuple[dict, str]:
             jobs["whatsapp"] = lambda c: _down("key_rejected")
     if "ilmu" in live:  # the API route list is not documented to us: any answer but a rejected key means the service is there
         jobs["ilmu"] = lambda c: ask("text", c, ok_below=500)
-    if "vision" in live:  # a stopped RunPod pod answers 5xx or times out: down is the truth
+    if "vision" in live:  # a stopped service answers 5xx or times out: down is the truth
         jobs["vision"] = lambda c: ask("photo", c)
     if "email" in live:
         jobs["email"] = _mailtrap

@@ -318,7 +318,7 @@ With the licence service on (the default; `--offline` at install turns it off), 
 
 ## What leaves your server
 
-- The licence check (if on): the key's id, every 15 minutes, to `LARIS_CLOUD_URL`. Nothing else.
+- The licence check (if on): the licence key, every 15 minutes, to `LARIS_CLOUD_URL`. The key holds the owner's email address, the name of the business, the plan and the seats; nothing else is sent.
 - With AI services in your list: the text, audio or photo of a request that uses AI, to the first one that works (details in text are masked first; audio and photos are not). One on your own computer or network: nothing leaves. An empty list: nothing, and the AI features are off.
 - With `anywhere`: what people do in LARIS from outside, through Cloudflare. Without it: nothing.
 - Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock. A server that cannot reach one keeps working; setting its clock back pauses changes.

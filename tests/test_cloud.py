@@ -146,3 +146,19 @@ def test_the_script_on_the_own_server_asks_with_its_own_licence_key(up, flare, m
     assert anywhere.main("back") == "ok" and not flare.tunnels
     monkeypatch.delenv("LARIS_CLOUD_URL")
     assert anywhere.main("back").startswith("ERROR: this server was set up without")
+
+
+def test_an_own_server_saves_photo_reads_too(up, monkeypatch):
+    from src import db
+    e = up
+    monkeypatch.setitem(lic.PLANS["enterprise"], "photos_month", 10)
+    p = {"lid": lic.inspect(token(plan="enterprise"))[0]["lid"]}
+    saved = lambda: cloud._saved(conn, p, 10)  # noqa: E731
+    with db.tx(tenant=db.ALL_TENANTS) as conn:
+        at = lambda n: conn.execute("select extract(epoch from date_trunc('month', now()) - %s * interval '1 month')::bigint n", (n,)).fetchone()["n"]  # noqa: E731
+        p["issued_at"] = at(0)
+        assert saved() == 0, "a new licence has nothing saved"
+        p["issued_at"] = at(2)
+        assert saved() == 5
+        conn.execute("insert into cloud_usage(license_id, month, kind, calls) values (%s, (date_trunc('month', now()) - interval '1 month')::date, 'photo', 13)", (p["lid"],))
+        assert saved() == 2

@@ -89,9 +89,10 @@ Billplz has no subscriptions, so `src/api/billing.py` makes each bill, sends the
 1. Start with a Billplz sandbox account (separate from the live one). Create a collection, and turn on X Signature under Settings, Keys & Integration. LARIS sets the callback address on every bill, so there is no webhook to register.
 2. Set on the vendor deployment: `BILLPLZ_API_KEY`, `BILLPLZ_X_SIGNATURE`, `BILLPLZ_COLLECTION_ID`, `BILLPLZ_SANDBOX=1` (remove it for the live account), `LICENSE_PRIVATE_KEY` (the PEM text from keygen; this server can then mint keys, see docs/licensing.md threat model 1) and an https `APP_PUBLIC_URL`. With any missing, the plan page falls back to the request form.
 3. In sandbox mode only the owner whose email is `LICENSE_ISSUER_EMAIL` can pay, so test money never opens a real account.
-4. Plan prices are `PRICE` in `src/license.py`; a test compares them with the Pricing page. Add-ons are offered only when their monthly price is set: `ADDON_SEAT_RM` (one user), `ADDON_STORAGE_RM` (1 GB), `ADDON_AI_RM` (1,000 AI messages). A year costs ten months.
+4. Plan prices are `PRICE` in `src/license.py`; a test compares them with the Pricing page. Add-ons are offered only when their monthly price is set: `ADDON_SEAT_RM` (one user), `ADDON_STORAGE_RM` (1 GB), `ADDON_AI_RM` (1,000 AI messages). A year costs ten months. Extra photo reads are bought once and do not expire: `PHOTO_PACK_RM` is the price of 500.
 5. `SCHEDULER=1` must be on: it makes the bills (7 days ahead for a month, 14 for a year), sends reminders 3 days before and on the last day, and marks them overdue. Changes pause 7 days after an unpaid period ends.
-6. Refunds are made by hand; Billplz has no refund call. No SST is added.
+6. Refunds: the owner asks under Licence, Bills; the rules are on `/terms` and in `refundable()` in `src/api/billing.py` (change both together). Billplz has no refund call, so the LARIS team pays by bank transfer within 14 days and enters the bank reference under Issue licences, Refunds to pay. A bill paid twice or with a wrong amount is paid back by hand. No SST is added.
+7. Before charging money, set `OPERATOR_NAME`, `OPERATOR_REG`, `OPERATOR_ADDRESS` and `OPERATOR_PHONE`: the terms then show who the seller is, as P.U.(A) 449/2024 asks.
 
 Customer deposits are separate: each business connects its own Billplz account under Settings, Getting paid, and the money never passes through LARIS.
 
@@ -392,3 +393,7 @@ Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `tick
 ## AI guide
 
 `db/aiguide.sql` (applied on every start) adds `tenant_ai` (settings, forced row-level security) and `ai_consent_log` (append-only; a trigger refuses UPDATE and DELETE). Default is off. A business that wants its own AI server needs `SECRET_KEY` set (the key is stored encrypted with it; changing `SECRET_KEY` makes saved keys unreadable, so enter them again). Your server must be public https on port 443 or 8443; private, loopback and link-local addresses are refused, redirects are not followed, and the connection goes to the address checked just before the call. Hosted ILMU needs `ILMU_API_KEY` as before.
+
+## Desktop downloads while the repository is private
+
+The site copies the newest `desktop-v*` release from GitHub by itself only while the repository is public. While it is private, nothing changes for the version already on the server. To publish a new one: `gh release download desktop-v<version> -D out`, copy the files to `downloads/`, and last `downloads/latest.json` in the same form as before (`tag`, `version`, `prerelease`, and `name`, `size`, `sha256` of each file).

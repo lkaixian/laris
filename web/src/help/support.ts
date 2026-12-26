@@ -208,14 +208,16 @@ export const SUPPORT: Article[] = [
     ['What a plan sets and what happens when you reach a limit.', 'Apa yang ditetapkan oleh pelan dan apa berlaku apabila anda mencapai had.', '套餐决定什么，以及达到限额时会怎样。'], [
       p('A plan sets how many people can sign in and what you can use each month. Prices are on the Pricing page.', 'Pelan menetapkan bilangan orang yang boleh log masuk dan apa yang boleh digunakan setiap bulan. Harga ada di halaman Harga.', '套餐决定可登录的人数以及每月的用量。价格请看价格页。'),
       table([['Plan', 'Pelan', '套餐'], ['Seats', 'Tempat', '席位'], ['Quotes a month', 'Sebut harga sebulan', '每月报价'], ['AI requests a month', 'Permintaan AI sebulan', '每月 AI 请求'], ['Photo readings a month', 'Bacaan gambar sebulan', '每月图片识别'], ['Storage', 'Storan', '存储空间']],  // checked against src/license.py in tests/test_license_admin.py
-        ['Free', '1', '20', '100', '5', '100 MB'],
-        ['Lite', '3', ['No limit', 'Tiada had', '不限'], '800', '30', '1 GB'],
-        ['Standard', '10', ['No limit', 'Tiada had', '不限'], '3,000', '150', '3 GB'],
-        ['Pro', '25', ['No limit', 'Tiada had', '不限'], '10,000', '500', '5 GB']),
+        ['Free', '1', '20', '100', '10', '100 MB'],
+        ['Lite', '3', ['No limit', 'Tiada had', '不限'], '800', '300', '1 GB'],
+        ['Standard', '10', ['No limit', 'Tiada had', '不限'], '3,000', '1,500', '3 GB'],
+        ['Pro', '25', ['No limit', 'Tiada had', '不限'], '10,000', '5,000', '5 GB']),
+      p('Photo reads are used in this order: the monthly number of your plan, then reads you saved, then reads you bought. What you do not use is saved at the end of the month, up to half of the monthly number. Bought reads stay until you use them.', 'Bacaan foto digunakan mengikut urutan ini: had bulanan pelan anda, kemudian bacaan yang disimpan, kemudian bacaan yang dibeli. Yang tidak digunakan disimpan pada akhir bulan, sehingga separuh had bulanan. Bacaan yang dibeli kekal sehingga anda menggunakannya.', '照片识别次数按以下顺序使用：先用套餐每月额度，再用已保留的次数，最后用购买的次数。月底未用完的会保留，最多为每月额度的一半。购买的次数在用完前一直有效。'),
+      p('Refunds: open Licence, then Bills, and press Get a refund. You see it on a bill that can be paid back: your first plan payment or unused bought photo reads within 7 days, or a yearly plan with whole months left. We pay by bank transfer within 14 days. All rules are in the terms of service.', 'Bayaran balik: buka Licence, kemudian Bil, dan tekan Dapatkan bayaran balik. Ia muncul pada bil yang boleh dibayar balik: bayaran pertama pelan anda atau bacaan foto dibeli yang belum digunakan dalam 7 hari, atau pelan tahunan yang masih ada bulan penuh. Kami membayar melalui pindahan bank dalam 14 hari. Semua peraturan ada dalam terma perkhidmatan.', '退款：打开"许可证"，再打开"账单"，点击"申请退款"。可退款的账单才会显示：7 天内的首次套餐付款或未使用的已购照片识别次数，或仍有整月未用的年付套餐。我们会在 14 天内通过银行转账付款。全部规则见服务条款。'),
       p('Advanced, Database and storage shows how much space you use.', 'Advanced, Pangkalan data dan storan menunjukkan ruang yang anda guna.', '"高级 > 数据库与存储"显示已用空间。'),
       p('Open Licence to see your plan, expiry and seats. To change plan, press Change plan there. If you only see Request a licence, send the request and we email you a key to paste.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Tukar pelan di situ. Jika anda hanya nampak Request a licence, hantar permohonan dan kami e-melkan kunci untuk ditampal.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，点击其中的更改套餐。如果只看到申请许可证，请提交申请，我们会把密钥发到邮箱，粘贴即可。'),
       note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),
-    ], ['pay-your-plan', 'licence', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|quota|ai limit|storage|disk space|database size', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
+    ], ['pay-your-plan', 'licence', 'invite-your-team'], 'plan|price|cost|how much|upgrade|seat|limit|free|billing|cancel|subscription|refund|money back|quota|ai limit|storage|disk space|database size', 'pelan|harga|naik taraf|tempat|had|percuma', '套餐|价格|升级|席位|限额|免费'),
 
   // ---- desktop app
   art('desktop-install', ['Install the desktop app', 'Pasang aplikasi desktop', '安装桌面版'],

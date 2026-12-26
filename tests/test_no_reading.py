@@ -45,3 +45,14 @@ def test_the_promise_is_on_the_legal_pages():
     assert "We have no permission to read your Content" in terms("h") and "no permission to read what a business keeps" in privacy("h")
     assert "Kami tiada kebenaran untuk membaca kandungan anda" in terms("h", "ms") and "tiada kebenaran untuk membaca" in privacy("h", "ms")
     assert "could technically open the database" in privacy("h")  # a rule, and we say it is not a lock
+
+
+def test_the_agreements_of_the_programs_open_in_both_languages(env, monkeypatch):
+    for p, name in (("enterprise", "LARIS Enterprise"), ("desktop", "LARIS Desktop")):
+        en, ms = (env.c.get(f"/terms/{p}{q}").text for q in ("", "?lang=ms"))
+        assert f"{name} licence agreement" in en and f"Perjanjian lesen {name}" in ms and '<html lang="ms">' in ms
+        assert en.count("<h2") == ms.count("<h2") and f'href="/terms/{p}?lang=ms"' in en
+    assert env.c.get("/terms/other").status_code == 404
+    monkeypatch.setenv("SIGNUP_OFF", "1")
+    monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
+    assert env.c.get("/terms/enterprise", follow_redirects=False).headers["location"] == "https://larisniaga.com/terms/enterprise"

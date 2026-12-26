@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta
 
 from psycopg.types.json import Jsonb
 
-from . import cloud, db, fx, mailer, pipeline, snapshots, stores
+from . import ai_quota, cloud, db, fx, mailer, pipeline, snapshots, stores
 from . import license as lic
 from .templates import load_template
 
@@ -364,7 +364,7 @@ def _run() -> dict:
         log.warning("scheduler: business deletion failed: %s %s", type(e).__name__, getattr(getattr(e, "diag", None), "message_primary", "") or "")
     for t in tenants:
         for key, step in (("purged", lambda c: purge_old_chats(c)), ("expired", lambda c: expire_quotes(c, t["id"])),
-                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("rate", lambda c: fx.refresh(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
+                          ("followups", lambda c: queue_followups(c, t["id"], t["trade_template"])), ("webhooks", lambda c: deliver_webhooks(c, t["id"])), ("rate", lambda c: fx.refresh(c, t["id"])), ("photos", lambda c: ai_quota.roll(c, t["id"])), ("snapshots", lambda c: snapshots.step(c, t["id"])), # one transaction each: a step that fails must not undo the record of what another already sent
                           *(("reminders", lambda c, f=f: f(c, t["id"])) for f in (remind_jobs, remind_payments, remind_permits, remind_imports, remind_sst, plan_bills, send_briefing, auto_followups, ask_reviews, recurring, owner_report, workflows))):
             try:
                 with db.tx("owner", "system:scheduler", tenant=str(t["id"])) as c:  # its own transaction, scoped to the tenant
@@ -389,14 +389,18 @@ def start():
     global started_at
     started_at = datetime.now(pipeline.MY)
     s = BackgroundScheduler()
-    s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
+
+    def every(fn, **kw):  # name: in a compiled release every function would be called "cython_function_or_method" in the log
+        s.add_job(fn, "interval", max_instances=1, name=f"{fn.__module__}.{fn.__name__}", **kw)
+
+    every(run_once, minutes=minutes())
     from . import statuspage  # local: statuspage imports this module
     from . import download_notify, downloadpage, own, ticket_mail, watch
-    s.add_job(downloadpage.safe_sync, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(seconds=30))
-    s.add_job(download_notify.safe_run, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(minutes=5))
-    s.add_job(ticket_mail.safe_collect, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=45))
+    every(downloadpage.safe_sync, minutes=15, next_run_time=started_at + timedelta(seconds=30))
+    every(download_notify.safe_run, minutes=15, next_run_time=started_at + timedelta(minutes=5))
+    every(ticket_mail.safe_collect, minutes=1, next_run_time=started_at + timedelta(seconds=45))
     if own.own():
-        s.add_job(watch.safe_look, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=20))
-    s.add_job(statuspage.sample, "interval", minutes=1, max_instances=1, next_run_time=started_at)
+        every(watch.safe_look, minutes=1, next_run_time=started_at + timedelta(seconds=20))
+    every(statuspage.sample, minutes=1, next_run_time=started_at)
     s.start()
     return s

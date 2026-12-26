@@ -1,5 +1,6 @@
 """Public /download: the desktop client builds, read from the project's GitHub releases (cached 10 minutes), and /download/android: the Android test app,
 put on this server by hand (mobile/release.sh), never from GitHub.
+GitHub shows releases only while the repository is public. When it is private, what is on this server stays, and a new version is put here by hand (docs/deploy.md).
 Only github.com addresses are ever linked. With no release yet, the page says so."""
 import hashlib
 import json
@@ -197,7 +198,7 @@ def _ask(note: str, bad: str, email: str) -> str:
     if note:
         return f'<p class="note" role="status">{escape(note)}</p>'
     if not download_notify.on():
-        return '<p>New versions are listed at <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>.</p>'
+        return '<p>New versions are listed at <a href="https://larisniaga.com/download">larisniaga.com/download</a>.</p>'
     err = f'<p class="bad" id="email-bad" role="alert">{escape(bad)}</p>' if bad else ""
     return (f'<form method="post" action="/download/notify"><label for="email">Your email address</label>{err}<div class="ask">'
             f'<input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{escape(email)}"{" aria-invalid=true aria-describedby=email-bad" if bad else ""}>'
@@ -257,15 +258,15 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     if m or os_ == "phone":
         hero = _hero(os_, title, by, ask)
     else:
-        hero = f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
+        hero = f'<p><a class="get" href="https://larisniaga.com/download">Get it from larisniaga.com</a></p>{ask}' if own_server() else f'<p class="note"><b>No download is published yet.</b> Until then, {BROWSER.replace("Use", "use")}: it has every feature.</p>{ask}'
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
     body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>Download LARIS Desktop</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
-<section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
+<section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">By installing it you agree to the <a href="/terms/desktop">licence agreement</a>.</p><p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
 {_builds(m["version"], by) if m else ""}
-<p>Source code and older versions: <a href="https://github.com/lkaixian/laris/releases">github.com/lkaixian/laris/releases</a>. Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
+<p>Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
     return shell("Download LARIS Desktop", body, css=CSS, path="/download")
 
 
@@ -294,7 +295,7 @@ def enterprise_page(desk: bool) -> str:
     body = f"""<img class="tile" src="/brand/laris-enterprise.png" alt="" width="72" height="72"><h1>LARIS Enterprise</h1>
 <p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
 <p class="note">{needs} <a href="/#/enterprise">Ask for Enterprise</a>.</p>
-<section class="panel hero"><h2>Download the setup file</h2>{get}</section>
+<section class="panel hero"><h2>Download the setup file</h2>{get}<p class="meta">By installing it you agree to the <a href="/terms/enterprise">licence agreement</a>.</p></section>
 <h2>Install it{" on Windows" if linux else ""}</h2><ol class="steps">
 <li>Use a 64-bit computer with Windows 10 (version 1809 or later) or 11, 4 GB of memory and 3 GB of free disk. It has to stay on and signed in: LARIS runs only then.</li>
 <li>Open the file. It is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>. Go on only if you got the file from this page.</li>

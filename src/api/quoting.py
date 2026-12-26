@@ -122,7 +122,7 @@ def preview(body: Preview, ctx: Ctx = Depends(write_ctx)):
     except pricing.MissingCost as e:
         raise ApiError(422, "missing_cost", f"no current supplier cost for {e.args[0]}")
     except (KeyError, ValueError) as e:
-        raise ApiError(422, "bad_items", str(e))
+        raise ApiError(422, "bad_items", str(e.args[0]))  # str() of a KeyError adds quotes
     return reply(ctx, {"lines": [{"description": x["description"] or tpl["recipes"][x["item_key"]].get("description", x["item_key"]),
                                   "qty": x["qty"], "unit_price": x["unit_price"], "line_total": x["line_total"]} for x in q["lines"]],
                        "total": q["subtotal"],

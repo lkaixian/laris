@@ -196,6 +196,8 @@ RETRY_AFTER = {429: 60, 502: 10, 503: 10, 504: 10}  # seconds a client (curl scr
 def _err(status, code, msg, headers=None, **extra):
     """The one error envelope. `retryable` says whether asking again unchanged can work; Retry-After (header and `retry_after`) says when."""
     wait = RETRY_AFTER.get(status)
+    if msg == "not found":  # nobody was told what was looked for: say what a person can do
+        msg = "This is not here. It may have been removed, or the link is old. Go back and open it again."
     msg = say(msg, mailer.LANG.get())
     body = {"code": code, "message": msg, "request_id": logsetup.request_id.get(), "retryable": wait is not None, **({"retry_after": wait} if wait else {}), **extra}
     if wait and not any(k.lower() == "retry-after" for k in (headers or {})):

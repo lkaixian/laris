@@ -827,3 +827,7 @@ Only RM{} is still owed on this bill.	Hanya RM{} masih terhutang untuk bil ini.	
 This bill has payments. Take those back first.	Bil ini ada bayaran. Tarik balik bayaran itu dahulu.	此账单已有付款记录，请先撤回付款。	இந்தப் பில்லுக்குப் பணம் செலுத்தப்பட்டுள்ளது. முதலில் அவற்றைத் திரும்பப் பெறுங்கள்.
 supplier order not found	pesanan pembekal tidak dijumpai	找不到供应商订单	சப்ளையர் ஆர்டர் கிடைக்கவில்லை
 bill not found	bil tidak dijumpai	找不到账单	பில் கிடைக்கவில்லை
+LARIS has no price rule for {}. Type this quote by hand, or ask the customer for something from your list.	LARIS tiada peraturan harga untuk {}. Taip sebut harga ini sendiri, atau minta pelanggan pilih daripada senarai anda.	LARIS 没有 {} 的定价规则。请自己输入这份报价，或请客户从您的清单中选择。	{}-க்கு LARIS-இல் விலை விதி இல்லை. இந்த மேற்கோளை நீங்களே உள்ளிடுங்கள், அல்லது உங்கள் பட்டியலிலிருந்து ஒன்றைத் தேர்வு செய்யும்படி வாடிக்கையாளரிடம் கேளுங்கள்.
+check the item and the quantity on each line	semak item dan kuantiti pada setiap baris	请检查每行的项目和数量	ஒவ்வொரு வரியிலும் பொருளையும் அளவையும் சரிபாருங்கள்
+width, height and their unit (mm, cm, m, in or ft) are needed for {}	lebar, tinggi dan unitnya (mm, cm, m, in atau ft) diperlukan untuk {}	{} 需要宽度、高度和单位（mm、cm、m、in 或 ft）	{}-க்கு அகலம், உயரம், அலகு (mm, cm, m, in அல்லது ft) தேவை
+This is not here. It may have been removed, or the link is old. Go back and open it again.	Ini tiada di sini. Ia mungkin telah dibuang, atau pautannya lama. Kembali dan buka semula.	这里没有此内容。它可能已被删除，或链接已过时。请返回后重新打开。	இது இங்கே இல்லை. நீக்கப்பட்டிருக்கலாம், அல்லது இணைப்பு பழையதாக இருக்கலாம். திரும்பிச் சென்று மீண்டும் திறங்கள்.

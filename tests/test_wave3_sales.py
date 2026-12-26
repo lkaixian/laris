@@ -226,6 +226,17 @@ def test_price_suggestion_is_rules_only(env):
     assert x["won"] == 5 and D(x["suggested"]) == D(x["current"]).quantize(D("0.01")) and e.ai.calls == calls
 
 
+def test_messages_say_what_to_do_not_what_broke(env):
+    e = env
+    e.stock_costs()
+    r = e.c.post("/api/price-preview", json={"items": [{"key": "flying_car", "qty": 1}]}, headers=e.O)
+    err(r, 422, "bad_items")
+    said = r.json()["error"]["message"]
+    assert "no price rule for flying car" in said and "recipe" not in said and "'" not in said
+    from src.app import _err
+    assert b"may have been removed" in _err(404, "not_found", "not found").body
+
+
 def test_quote_in_another_currency_at_a_typed_rate(env, monkeypatch):
     from decimal import Decimal as D
     from io import BytesIO

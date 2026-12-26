@@ -44,7 +44,7 @@ function AddBill({ po, onDone }: { po?: Order; onDone: () => void }) {
     const v = (k: string) => String(f.get(k) ?? '').trim() || null
     try {
       const r = await api<{ more_than_ordered: string | null }>('POST', '/bills', { ...(po ? { po_id: po.po_id } : { supplier_id: v('supplier') }), bill_no: v('no'), amount: v('amount'), billed_on: v('billed'), due_on: v('due'), note: v('note') })
-      toast(t(S.saved)); if (Number(r.more_than_ordered) > 0) toast.error(put(S.more, rm(r.more_than_ordered)))
+      toast(t(S.saved)); if (Number(r.more_than_ordered) > 0) toast.warn(put(S.more, rm(r.more_than_ordered)))
       onDone()
     } catch (e) { toast.error(msg(e)) } finally { setBusy(false) }
   }

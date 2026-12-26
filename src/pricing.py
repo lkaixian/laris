@@ -10,6 +10,10 @@ class PriceInjection(ValueError):
     pass
 
 
+class NoRule(KeyError):
+    """The template has no recipe for this item. args[0] is the sentence to show."""
+
+
 class MissingCost(KeyError):
     pass
 
@@ -149,10 +153,10 @@ def price_quote(items, cost_lookup, template, tenant, owner_overrides=None, rush
         _reject_price_keys(it)
         recipe = resolve(template, it["item_key"])
         if recipe is None:
-            raise KeyError(f"unknown recipe {it['item_key']}")
+            raise NoRule(f"LARIS has no price rule for {str(it['item_key']).replace('_', ' ')}. Type this quote by hand, or ask the customer for something from your list.")
         qty = D(it["qty"])
         if qty <= 0:
-            raise ValueError("qty must be > 0")
+            raise ValueError("the quantity must be above zero")
         basis, cost, below = [], None, []
         attrs, description = it.get("attrs") or {}, None
         if "area" in recipe:

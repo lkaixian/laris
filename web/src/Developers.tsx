@@ -183,10 +183,10 @@ const PAGES: Page[] = [
     <Part id="build" h={S.build}><DocTable head={[t(S.setting), t(S.what)]} rows={[[t(S.w1), t(S.w1p)], [t(S.w2), '2025-06-18, 2025-03-26, 2024-11-05'], [t(S.w3), t(S.w3p)], [t(S.w4), <C>/.well-known/oauth-protected-resource/api/mcp</C>], [t(S.w5), t(S.w5p)]]} /></Part>
   </>) },
   { id: 'plugin', name: S.plugin, lead: S.pluginP, body: ({ host }) => (<>
-    <Part id="install" h={S.install} side={<><Code name="Claude Code">{'/plugin marketplace add lkaixian/laris\n/plugin install laris@laris'}</Code><p>{t(S.cc)}</p><Code name="Antigravity">{'git clone https://github.com/lkaixian/laris\nagy plugin install laris/plugins/laris'}</Code><p>{t(S.pl2)}</p><Code name="Claude">{`${host}/api/mcp`}</Code></>}>
+    <Part id="install" h={S.install} side={<><Code name="Claude Code">{'/plugin marketplace add larisniaga/laris-plugin\n/plugin install laris@laris'}</Code><p>{t(S.cc)}</p><Code name="Antigravity">{'git clone https://github.com/larisniaga/laris-plugin\nagy plugin install laris-plugin'}</Code><p>{t(S.pl2)}</p><Code name="Claude">{`${host}/api/mcp`}</Code></>}>
       <p>{t(S.pl1)}</p><p>{t(S.ai1)}</p>
       <h3>{t(S.asks)}</h3><List of={[S.s1, S.s2, S.s3]} />
-      <p><a className="btn min-h-11" href="https://github.com/lkaixian/laris/tree/master/plugins/laris" target="_blank" rel="noreferrer">{t(S.src)}</a></p>
+      <p><a className="btn min-h-11" href="https://github.com/larisniaga/laris-plugin" target="_blank" rel="noreferrer">{t(S.src)}</a></p>
     </Part>
     <Part id="mine" h={S.mine}><p>{t(S.mine1)}</p><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.my1, S.my1p], [S.my2, S.my2p], [S.my3, S.my3p], [S.my4, S.my4p]].map(r => r.map(x => t(x)))} />
       <p><a className="btn min-h-11" href="#/api-access">{t(S.open)}</a></p></Part>

@@ -2,6 +2,13 @@
 
 ## 2026.0.4.ALPHA
 
+### Licence
+
+- A server without internet no longer pauses after 7 days because it cannot reach a time server. Setting its clock back still pauses changes
+- Only a LARIS Enterprise key goes into your own server. A key bought for the website is refused, with the reason
+- The licence check still gets its answer when our address moves
+- A release that carries our public key uses that one, whatever the settings say
+
 ### Sign in instead of copying keys
 
 - Setting up starts with Sign in or register: your browser opens our website, you press Allow, and your licence, name and business are filled in here

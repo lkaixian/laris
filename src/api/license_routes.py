@@ -82,6 +82,8 @@ def _activate(ctx: Ctx, key: str):
         _bad("not for this email")
     if lic.revoked(ctx.conn, p["lid"]):
         _bad("withdrawn")
+    if lic.on_own_server() and not lic.own_server(p):
+        raise ApiError(422, "website_license", "This licence key is for LARIS on our website. A server of your own needs a LARIS Enterprise key.")
     clk = clock.trusted_now(ctx.conn)
     if p["expires_at"] <= clk["now"]:
         _bad("expired")

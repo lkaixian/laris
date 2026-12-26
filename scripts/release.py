@@ -69,7 +69,8 @@ def pack(out: Path, public_key: str = "") -> Path:
     with tempfile.TemporaryDirectory() as d:
         key = Path(d) / "license_public.key"
         key.write_text(public_key)
-        extra = [f"--prefix=laris-{version}/enterprise/", f"--add-file={key}"] if public_key else []
+        # src/: what the program itself trusts, before any setting. enterprise/: what the installers read
+        extra = [x for where in ("src", "enterprise") for x in (f"--prefix=laris-{version}/{where}/", f"--add-file={key}")] if public_key else []
         # LF in every file, also when this runs on Windows
         subprocess.run(["git", "-c", "core.autocrlf=false", "archive", "--format=tar.gz", *extra, f"--prefix=laris-{version}/", "-o", str(tar.resolve()), "HEAD", *PARTS], cwd=ROOT, check=True)
     return tar
@@ -77,8 +78,9 @@ def pack(out: Path, public_key: str = "") -> Path:
 
 def make(out: Path, key_path) -> Path:
     from issue_license import DEFAULT_KEY, load_private
-    tar = pack(out)
-    (out / (tar.name + ".sig")).write_text(json.dumps(sign_file(load_private(key_path or DEFAULT_KEY), tar, (ROOT / "VERSION").read_text().strip())))
+    private = load_private(key_path or DEFAULT_KEY)
+    tar = pack(out, base64.b64encode(private.public_key().public_bytes_raw()).decode())  # an update stays locked to the key that signed it
+    (out / (tar.name + ".sig")).write_text(json.dumps(sign_file(private, tar, (ROOT / "VERSION").read_text().strip())))
     return tar
 
 

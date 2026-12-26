@@ -10,6 +10,14 @@ from . import db, license as lic
 
 log = logging.getLogger("laris")
 WHY = "withdrawn by LARIS"
+OURS = ("https://larisniaga.com/", "https://laris.larmkx.com/")  # one address may send us on to the other: the key goes to these and nowhere else
+
+
+def _ask(url: str, key: str) -> httpx.Response:
+    send = {"headers": {"Authorization": f"Bearer {key}"}, "timeout": 15}
+    res = httpx.get(url, **send)
+    to = res.headers.get("location", "")
+    return httpx.get(to, **send) if res.is_redirect and url.startswith(OURS) and to.startswith(OURS) else res
 
 
 def check_licences() -> None:
@@ -20,7 +28,7 @@ def check_licences() -> None:
         rows = c.execute("select id, license_token, license_id from tenants where license_token is not null").fetchall()
     for t in rows:
         try:
-            res = httpx.get(base + "/api/cloud/license", headers={"Authorization": f"Bearer {t['license_token']}"}, timeout=15)
+            res = _ask(base + "/api/cloud/license", t["license_token"])
             res.raise_for_status()
             withdrawn = res.json()["revoked"] is True
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:

@@ -11,7 +11,7 @@ operator's browser (web page)          customer's LARIS server                  
 -----------------------------          -----------------------                      --------------
 private key (kept in the browser,
   signs with WebCrypto)
-public key -> POST /license/admin/public-key -> license_config row (or env LICENSE_PUBLIC_KEY; env wins)
+public key -> POST /license/admin/public-key -> license_config row (or env LICENSE_PUBLIC_KEY; env wins over the row)
                                                                                   <- POST /api/license/request {plan, seats}
 GET /license/admin/requests <------------ license_requests row + email to LICENSE_ISSUER_EMAIL
 sign payload in the browser
@@ -69,6 +69,10 @@ The public key shown on the page is the base64 (standard alphabet, with padding)
 
 ## Trusted time
 
+`src/license_public.key`, present in every release we make (`scripts/release.py`, `enterprise/windows/build.ps1`), wins over the env and the row.
+
+Which key goes where: an own server (`SIGNUP_OFF=1` and no `LICENSE_ISSUER_EMAIL`) takes only an Enterprise key or a custom key with `own_server`. There is no Free plan on an own server, and LARIS Cloud AI serves only own-server keys.
+
 `src/clock.py` asks NTP (`pool.ntp.org`, then `time.google.com`, 2 s each, in a background thread; a request waits at most 2 s; an answer is reused 6 h, a failure is retried after 5 min). The table `license_clock` holds one row: the highest trusted time ever seen (the watermark). A trigger stops the watermark moving back and the row being deleted by the app. Trusted now = NTP time, else the system clock, and never below the watermark. If the system clock is more than 5 minutes behind the watermark with no NTP, `rollback` is set and the status is `clock_unverified` until real time passes the watermark or NTP returns. No NTP for more than `LICENSE_OFFLINE_GRACE_DAYS` (default 7) also gives `clock_unverified`.
 
 Clock write rules: the request only READS the watermark (no row lock, so a slow request in one tenant cannot block the licence check of another). The watermark and `last_ntp_ok` are written in a short separate transaction, only when the trusted time has moved on by 60 s or more, or a rollback is seen for the first time; a failed write is logged and retried on a later call. An NTP answer more than 2 days from the system clock is ignored with one warning (treated as NTP unavailable), so a forged reply cannot ratchet every licence into expiry; the cost is that a system clock that is genuinely more than 2 days wrong can no longer be corrected by NTP. Activating a valid key works while `clock_unverified` is only due to blocked NTP (UDP/123) as long as the system clock is not behind the watermark: the key's expiry is judged against max(system clock, watermark), so this cannot extend a key. The status stays `clock_unverified` (read-only) until NTP answers. With the system clock behind the watermark, activation is still refused with 409 `clock_unverified`.
@@ -80,7 +84,7 @@ Clock write rules: the request only READS the watermark (no row lock, so a slow 
 3. Sharing one key between organisations: refused (unique licence id), and the key is bound to the activating owner's verified email.
 4. Using more seats than paid: new users and reactivations stop at the seat limit; activation needs seats >= active users.
 5. Setting the clock back to dodge expiry: see below.
-6. Blocking NTP: after the grace period writes pause (`clock_unverified`); data capture does not.
+6. Blocking NTP: on our service, writes pause after the grace period (`clock_unverified`); data capture does not. An own server may have no internet, so there only a clock set back pauses it.
 7. Not covered: anyone who can edit the code or use the database owner role (remove the check, rewrite `license_clock`), run a copy with no key set, or hand a leaked key to a second licensed email.
 8. Customers are never locked out of their data: reads, inbound webhooks and sign-in keep working; only writes and outbound sends pause.
 9. A public key set on an existing deployment stops writes (402) until each owner activates a key: issue keys first.
@@ -88,7 +92,7 @@ Clock write rules: the request only READS the watermark (no row lock, so a slow 
 
 ## What clock rollback protection does and does not stop
 
-Does: stop a licence outliving its expiry by setting the system clock back (time cannot go below the watermark, and writes pause while the clock is behind it); stop "unplug the network forever" past the grace period; ignore an NTP answer older than the watermark.
+Does: stop a licence outliving its expiry by setting the system clock back (time cannot go below the watermark, and writes pause while the clock is behind it); stop "unplug the network forever" past the grace period (our service; an own server has the licence service's 14 days instead); ignore an NTP answer older than the watermark.
 
 Does not: stop someone who restores an old database backup (the watermark goes back with it), resets the row as the schema owner, starts on a fresh empty database, or feeds a forged NTP answer that is later than real time (that only shortens their own licence). NTP over UDP is unauthenticated; the echoed originate timestamp only blocks off-path forgers.
 
@@ -112,7 +116,7 @@ RUNPOD_VISION_URL=https://larisniaga.com/api/cloud/v1
 RUNPOD_API_KEY=<the same licence key>
 ```
 
-Calls count against the plan's monthly AI and photo numbers, per licence id. No answer from LARIS changes nothing: a key works offline until it expires. Customer text passes through the LARIS server (masked by the sending copy, not stored), so say so in that business's privacy notice.
+Calls count against the plan's monthly AI and photo numbers, per licence id, and only an own-server key (Enterprise, or custom with `own_server`) may make them. No answer from LARIS changes nothing: a key works offline until it expires. Customer text passes through the LARIS server (masked by the sending copy, not stored), so say so in that business's privacy notice.
 
 ## Enterprise: the licence service link and its 14 days
 

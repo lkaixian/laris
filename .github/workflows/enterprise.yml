@@ -443,6 +443,7 @@ jobs:
           path: |
             out
             next
+            publish
           key: laris-exe-${{ hashFiles('enterprise/**', 'src/**', 'db/**', 'scripts/**', 'config/**', 'knowledge/**', 'web/src/**', 'web/public/**', 'web/*.*', 'requirements.txt', 'VERSION') }}-${{ vars.LARIS_LICENSE_PUBLIC_KEY }}
       - name: The web pages
         if: steps.exe.outputs.cache-hit != 'true'
@@ -455,13 +456,17 @@ jobs:
       - name: Build LARIS-Enterprise.exe
         if: steps.exe.outputs.cache-hit != 'true'
         shell: pwsh
+        run: enterprise/windows/build.ps1 -Parts parts  # no key inside: the tests below sign their own licences and releases
+      - name: The one to hand out, which answers only to our licence key
+        if: steps.exe.outputs.cache-hit != 'true' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        shell: pwsh
         env:
-          PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # optional repository variable: with it, customers do not have to paste the key
-        run: enterprise/windows/build.ps1 -Parts parts
+          PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # repository variable: with it, customers do not have to paste the key
+        run: enterprise/windows/build.ps1 -Parts parts -Out publish
       - uses: actions/upload-artifact@v4
         with:
           name: LARIS-Enterprise
-          path: out/*.exe
+          path: ${{ vars.LARIS_LICENSE_PUBLIC_KEY != '' && 'publish/*.exe' || 'out/*.exe' }}
           compression-level: 0
           if-no-files-found: error
       - name: A newer one, to update to
@@ -474,6 +479,7 @@ jobs:
           path: |
             out
             next
+            publish
           key: ${{ steps.exe.outputs.cache-primary-key }}
       - name: Ports 80 and 443 free, as on a normal computer
         shell: pwsh
@@ -545,6 +551,8 @@ jobs:
         run: |
           Start-Process (Get-ChildItem out\*.exe).FullName '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           Set-Location "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
+          # the released copy answers only to our licence key; this test signs its own licence and releases
+          Remove-Item src\license_public.key, enterprise\license_public.key -ErrorAction SilentlyContinue
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\enterprise_lifecycle.ps1" -Release $env:FX_RELEASE -PublicKey $env:FX_PUBLIC_KEY -Licence $env:FX_LICENCE -Quick
           exit $LASTEXITCODE
       - name: logs when something failed

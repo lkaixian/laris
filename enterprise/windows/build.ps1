@@ -34,7 +34,8 @@ Remove-Item "$S.tar", "$S\enterprise\laris.sh", "$S\enterprise\laris.ps1", "$S\e
 [IO.File]::WriteAllText("$S\VERSION", "$Version`n")
 if (-not (Test-Path web\dist\index.html)) { throw 'web/dist is missing: npm ci, npm run build in web/' }
 New-Item -ItemType Directory "$S\web" | Out-Null; Copy-Item web\dist "$S\web\dist" -Recurse
-if ($env:PUBLIC_KEY) { [IO.File]::WriteAllText("$S\enterprise\license_public.key", $env:PUBLIC_KEY.Trim()) }
+# src\: the program trusts this key before any setting. enterprise\: the setup reads it, so nobody has to paste it
+if ($env:PUBLIC_KEY) { foreach ($d in 'src', 'enterprise') { [IO.File]::WriteAllText("$S\$d\license_public.key", $env:PUBLIC_KEY.Trim()) } }
 # its own Python (3.14: python.org makes no Windows build of 3.13 any more): the ._pth file keeps it apart from any other Python on the computer
 Expand-Archive "$Parts\python.zip" "$S\runtime"
 $pth = (Get-Item "$S\runtime\python3*._pth").FullName

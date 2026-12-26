@@ -56,6 +56,25 @@ def test_a_withdrawn_enterprise_key_is_invalid_at_once(env, on, monkeypatch):
     assert status(env)["status"] == "invalid"
 
 
+def test_the_licence_check_follows_our_own_move_and_nowhere_else(monkeypatch):
+    seen = []
+
+    def moved_to(where):
+        def get(url, **kw):
+            seen.append(url)
+            if len(seen) == 1:
+                return httpx.Response(302, headers={"location": where}, request=httpx.Request("GET", url))
+            return httpx.Response(200, json={"revoked": False}, request=httpx.Request("GET", url))
+        monkeypatch.setattr(cloud.httpx, "get", get)
+
+    asked = "https://larisniaga.com/api/cloud/license"
+    moved_to("https://laris.larmkx.com/api/cloud/license")
+    assert cloud._ask(asked, "key").json() == {"revoked": False} and len(seen) == 2
+    seen.clear()
+    moved_to("https://elsewhere.example/api/cloud/license")
+    assert cloud._ask(asked, "key").status_code == 302 and seen == [asked]  # the key is not sent on
+
+
 def test_other_plans_never_wait_for_the_service(env, on, monkeypatch):
     monkeypatch.setenv("LARIS_CLOUD_URL", "https://licence.example")
     verified_owner(env)

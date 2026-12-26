@@ -45,6 +45,8 @@ def _spend(request: Request, kind: str) -> None:
     p, withdrawn = _licence(request)
     if withdrawn or p["expires_at"] <= time.time():
         raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
+    if not lic.own_server(p):  # a website plan has its AI there; its key is not a second allowance
+        raise ApiError(403, "not_own_server", "This licence is not for an own server.")
     throttle(f"cloud:{p['lid']}", 30, 60, "Too many requests. Slow down.")
     cap = (lic.limits(p) or {}).get("ai_month" if kind == "ai" else "photos_month", 0)
     cap = 10**9 if cap is None else cap  # a custom key without a limit

@@ -50,7 +50,7 @@ def run_file(tmp_path_factory):
             (root / p).mkdir(parents=True)
             (root / p / "f").write_text("x\n")
     (root / "VERSION").write_text("2026.9.9\n")
-    (root / "enterprise" / "laris.sh").write_bytes(b'echo "STARTED $*"; cat "$(dirname "$0")/license_public.key"; exit 5\n')
+    (root / "enterprise" / "laris.sh").write_bytes(b'echo "STARTED $*"; cat "$(dirname "$0")/license_public.key"; echo; cat "$(dirname "$0")/../src/license_public.key"; exit 5\n')
     shutil.copy(release.ROOT / "enterprise" / "run-head.sh", root / "enterprise" / "run-head.sh")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.autocrlf=false"]
     for c in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "x"]):
@@ -69,7 +69,7 @@ def test_the_one_file_for_linux(run_file, tmp_path):
     assert run_file.name == "LARIS-Enterprise-2026.9.9-linux.run"
     assert "is whole: LARIS Enterprise 2026.9.9" in run(run_file, "--check").stdout
     p = run(run_file, "--folder", "/srv/laris")
-    assert p.stdout.splitlines() == ["STARTED setup --folder /srv/laris", "A" * 43 + "="] and p.returncode == 5
+    assert p.stdout.splitlines() == ["STARTED setup --folder /srv/laris", "A" * 43 + "=", "A" * 43 + "="]  # the setup's copy and the one the program trusts and p.returncode == 5
     raw = run_file.read_bytes()
     for name, bad in {"cut.run": raw[:-20], "changed.run": raw[:-300] + b"\0" + raw[-299:]}.items():  # half a download, one other byte
         (tmp_path / name).write_bytes(bad)

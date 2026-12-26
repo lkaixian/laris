@@ -87,7 +87,8 @@ jobs:
         run: |
           L=./enterprise/laris.sh
           pid="$(docker compose exec -T app python -c "import sys; sys.path.insert(0,'scripts'); import healthy; print(healthy.laris()[0])")"
-          for i in $(seq 40); do docker compose exec -T app grep -q " 1 0" /tmp/laris-health && break; sleep 3; done
+          docker compose exec -T app rm -f /tmp/laris-health  # written by the LARIS from before the last restart; the new one has to answer once first
+          for i in $(seq 40); do docker compose exec -T app grep -qs " 1 0" /tmp/laris-health && break; sleep 3; done
           docker compose exec -T app python -c "import os, signal; os.kill($pid, signal.SIGSTOP)"
           for i in $(seq 90); do [ "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q app)")" = 1 ] && break; sleep 3; done
           test "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q app)")" = 1

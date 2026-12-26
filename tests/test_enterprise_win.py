@@ -26,6 +26,7 @@ windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def home(tmp_path, monkeypatch):
     for n, v in {"HOME": "", "ENV": ".env", "DONE": ".installed", "CURRENT": "current", "PREVIOUS": "previous", "DATA": "pgdata", "BACKUPS": "backups", "CONFIG": "backup-config", "LOGS": "logs", "RUN": "run"}.items():
         monkeypatch.setattr(win, n, tmp_path / v if v else tmp_path)
+    monkeypatch.setattr(win, "schtasks", lambda *a, admin=False: False)  # never the tasks of the computer the tests run on; GitHub's Linux has none
     return tmp_path
 
 
@@ -647,6 +648,7 @@ def tasks(home, monkeypatch):
     monkeypatch.setattr(win, "schtasks", fake)
     monkeypatch.setattr(win, "_sid", lambda: "S-1-5-21-1")
     monkeypatch.setattr(win, "_until", lambda what, s: what())
+    monkeypatch.setattr(win, "_lock", lambda: open(home / "lock", "a+b"))  # LARIS is not running
     monkeypatch.setattr(win, "live", lambda: home)
     monkeypatch.setattr(win, "autostart", lambda on: fake.asked.append(("autostart", on)))
     win.RUN.mkdir()

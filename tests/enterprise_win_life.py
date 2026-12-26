@@ -204,7 +204,7 @@ def main():
     def ps(code):
         return subprocess.run(["powershell", "-NoProfile", "-Command", code], capture_output=True, text=True).stdout.strip()
     laris("stop")
-    must("stopped by the owner, the task leaves it off", subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise"]).returncode == 0 and not until(ready, 12))
+    must("stopped by the owner, nothing brings it back", not task("LARIS Enterprise") and autostart() == "" and not until(ready, 8))
     laris("start", env={"LARIS_BEAT": "1"})
     app = procs(" app")
     ps("Add-Type -Name N -Namespace W -MemberDefinition '[DllImport(\"ntdll.dll\")] public static extern int NtSuspendProcess(System.IntPtr h);'; " + f"[W.N]::NtSuspendProcess((Get-Process -Id {app[0]}).Handle)")
@@ -219,6 +219,9 @@ def main():
     laris("startup", "boot")
     must("it can start with the computer", task("LARIS Enterprise with the computer") and "with the computer" in laris("startup") and until(ready, 120))
     must("and then does not belong to the person who is signed in", ps("(Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -like '*serve --watch*').SessionId") == "0")
+    laris("stop")
+    must("stopped by the owner, that task leaves it off", subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise with the computer"]).returncode == 0 and not until(ready, 12))
+    laris("start")
     laris("startup", "signin")
     must("and back again", not task("LARIS Enterprise with the computer") and until(ready, 120))
     try:

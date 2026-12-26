@@ -159,21 +159,21 @@ jobs:
           docker compose logs backup --tail 20; docker compose top backup | grep -q "backups.py loop"
           $L places remove "My bucket"; ! grep -q s31 backup-config/rclone.conf; docker rm -f s3
           test "$(stat -c %U backup-config/places.json)" = "$(id -un)"
-          # LARIS Cloud: this LARIS plays our server, MinIO the storage behind it, which checks every signed link itself
-          docker run -d --name minio --network laris_default -e MINIO_ROOT_USER=ciid -e MINIO_ROOT_PASSWORD=cisecretcisecret minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
-          sleep 4; docker exec minio sh -c 'mc alias set l http://127.0.0.1:9000 ciid cisecretcisecret && mc mb l/cloud' >/dev/null
+          # LARIS Cloud: this LARIS plays our server, a Versity S3 gateway the storage behind it, which checks every signed link itself
+          G="$RUNNER_TEMP/gw"; mkdir -p "$G/cloud"; docker run -d --name gw --network laris_default -p 127.0.0.1:7070:7070 -v "$G:/data" -e ROOT_ACCESS_KEY=ciid -e ROOT_SECRET_KEY=cisecretcisecret versity/versitygw:v1.9.0 --port :7070 posix /data
+          sleep 4; [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7070/cloud)" = 403 ] || { docker logs gw; exit 1; }  # it refuses who has no signature
           cp .env "$RUNNER_TEMP/env"
           sed -i '/^LARIS_CLOUD/d' .env
-          printf "%s\n" "LARIS_CLOUD='1'" "LARIS_CLOUD_URL='http://app:5000'" "CLOUD_BACKUP_ENDPOINT='http://minio:9000'" "CLOUD_BACKUP_BUCKET='cloud'" "CLOUD_BACKUP_REGION='us-east-1'" "CLOUD_BACKUP_KEY_ID='ciid'" "CLOUD_BACKUP_SECRET='cisecretcisecret'" >> .env
+          printf "%s\n" "LARIS_CLOUD='1'" "LARIS_CLOUD_URL='http://app:5000'" "CLOUD_BACKUP_ENDPOINT='http://gw:7070'" "CLOUD_BACKUP_BUCKET='cloud'" "CLOUD_BACKUP_REGION='us-east-1'" "CLOUD_BACKUP_KEY_ID='ciid'" "CLOUD_BACKUP_SECRET='cisecretcisecret'" >> .env
           docker compose up -d app
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           $L places add cloud --what records | tee "$RUNNER_TEMP/cloud"; grep -q "LARIS Cloud gets a copy once a day" "$RUNNER_TEMP/cloud"
           $L places run "LARIS Cloud"; $L places test "LARIS Cloud" | grep "restores."
           $L places --json | python -c "import sys,json; p=json.load(sys.stdin)['places'][-1]; assert p['kind']=='cloud' and p['copies']==2 and 0<p['bytes']<p['limit']==1024**3, p"
-          docker exec minio mc cat "l/cloud/$(docker exec minio mc ls -r --json l/cloud | head -1 | python -c "import sys,json; print(json.load(sys.stdin)['key'])")" > "$RUNNER_TEMP/one.enc"; head -c 8 "$RUNNER_TEMP/one.enc" | grep -q Salted__
-          docker exec minio mc ls -r l/cloud | tee "$RUNNER_TEMP/kept"; if grep -q "ci.example" "$RUNNER_TEMP/kept"; then exit 1; fi
+          sudo find "$G/cloud" -type f | tee "$RUNNER_TEMP/kept"; sudo head -c 8 "$(sudo find "$G/cloud" -type f -size +0 | head -1)" | grep -q Salted__
+          if grep -q "ci.example" "$RUNNER_TEMP/kept"; then exit 1; fi
           $L places get "LARIS Cloud"; sudo ls backups | grep -q '^laris-from-cloud1-.*sql.gz$'
-          $L places remove "LARIS Cloud"; docker rm -f minio; cp "$RUNNER_TEMP/env" .env; chmod 600 .env; docker compose up -d app
+          $L places remove "LARIS Cloud"; docker rm -f gw; cp "$RUNNER_TEMP/env" .env; chmod 600 .env; docker compose up -d app
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           if $L places change "This computer" --off; then exit 1; fi
           sudo rm "$U/.laris-backups"; if $L places run "Shop USB"; then exit 1; fi

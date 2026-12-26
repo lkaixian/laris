@@ -59,7 +59,7 @@ GRACE_DAYS = 7                       # a renewal bill may be overdue this long b
 LEAD_DAYS = {"month": 7, "year": 14}  # days before the end the next bill is made
 MY = timezone(timedelta(hours=8))
 BLOCKING = ("missing", "expired", "invalid", "clock_unverified", "check_required")  # statuses that put an enforced installation into read-only mode
-ALLOWED = ("/api/license", "/api/admin/tickets", "/api/admin/ticket-answers", "/api/admin/two-step-resets", "/api/me/sessions", "/api/me/password", "/api/me/2fa", "/api/me/app", "/api/me/passkeys",
+ALLOWED = ("/api/license", "/api/admin/tickets", "/api/admin/ticket-answers", "/api/admin/two-step-resets", "/api/me/sessions", "/api/me/password", "/api/me/2fa", "/api/me/app", "/api/me/passkeys", "/api/settings/devices",
            "/api/me/business/deletion")  # writes that stay open: licensing itself, and keeping one's own account safe
 _CACHE: dict = {}
 

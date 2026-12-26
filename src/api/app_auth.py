@@ -14,6 +14,10 @@ person signs in there as usual and gives their password, and the page hands the 
 that catches the code gains nothing). Each sign-in after that is one request signed by the key behind the phone's fingerprint; the phone keeps
 no password and no long-lived token. A phone paired with the 9-digit code approves sign-ins only.
 
+With a QR code nothing is typed at all: the sign-in screen shows one, the phone's camera opens it (#/scan on the website, which hands the code to the
+app), the app shows which computer it is and the person confirms with their fingerprint. Only for a phone that can sign in by itself. A picture of
+the code sent by somebody else would sign that person's computer in, so the app says which computer it is and when it is on another internet connection.
+
 A lost phone: every method gives recovery codes, and one of them signs in instead of the phone."""
 import base64
 import hashlib
@@ -92,6 +96,15 @@ def _device(c, device_id: UUID, message: str, ts: int, sig: str, approving: bool
     return d
 
 
+def _scan(request: Request, what: str = "") -> str | None:
+    """A QR code for the phone's own camera: this LARIS's page #/scan, which opens the app. None when the app could not talk to this address anyway."""
+    from .invites import _base, page_qr
+    try:
+        return page_qr(request, f"/#/scan{what}") if _base(request).startswith("https://") else None
+    except ApiError:
+        return None
+
+
 # ---- the signed-in person: devices and the switch
 class Password(BaseModel, extra="forbid"):
     password: str = Field(min_length=1, max_length=200)
@@ -133,7 +146,16 @@ def pair_code(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("update app_pairings set used_at=now() where user_id=%s and used_at is null", (ctx.user_id,))  # one live code per person
     ctx.conn.execute("insert into app_pairings(tenant_id, user_id, code_hash, expires_at) values (%s,%s,%s, now() + %s * interval '1 minute')",
                      (ctx.tenant_id, ctx.user_id, auth.token_hash(code), PAIR_MINUTES))
-    return reply(ctx, {"code": code, "minutes": PAIR_MINUTES})
+    return reply(ctx, {"code": code, "minutes": PAIR_MINUTES, "qr": _scan(request, f"?p={code}")})
+
+
+@r.get("/me/app/qr")
+def open_on_phone(request: Request, ctx: Ctx = Depends(read_ctx)):
+    """Opens this LARIS in the app on a phone. It only holds the address; the person signs in on the phone."""
+    qr = _scan(request)
+    if not qr:
+        raise ApiError(409, "no_https", "The phone app needs this LARIS to have an https address.")
+    return reply(ctx, {"qr": qr})
 
 
 class Connect(BaseModel, extra="forbid"):
@@ -168,25 +190,21 @@ def remove_device(did: UUID, body: Proof, request: Request, ctx: Ctx = Depends(w
 
 
 @r.post("/me/app/enable")
-def enable(body: Password, request: Request, ctx: Ctx = Depends(write_ctx)):
-    from .auth_routes import _bearer_hash, _check_password, new_recovery
-    u = _check_password(ctx, body.password)
-    if u["totp_secret_enc"] or ctx.conn.execute("select email_2fa from users where id=%s", (ctx.user_id,)).fetchone()["email_2fa"]:
-        raise ApiError(409, "other_method_on", "Switch off the other two-step method first.")
+def enable(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
+    from .auth_routes import switched_on
+    prove(ctx, body, request)  # with another way on, a new one must not be a way round it
     if not ctx.conn.execute("select 1 from app_devices where user_id=%s", (ctx.user_id,)).fetchone():
         raise ApiError(409, "no_phone", "Pair a phone first.")
     ctx.conn.execute("update users set app_2fa=true where id=%s", (ctx.user_id,))
-    auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in by phone app switched on")
-    return reply(ctx, {"enabled": True, "recovery_codes": new_recovery(ctx.conn, ctx.user_id)})
+    return reply(ctx, switched_on(ctx, request, "two-step sign-in by phone app"))
 
 
 @r.post("/me/app/disable")
 def disable(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
+    from .auth_routes import switched_off
     prove(ctx, body, request)
-    ctx.conn.execute("update users set app_2fa=false, totp_recovery=null where id=%s", (ctx.user_id,))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in by phone app switched off")
-    return reply(ctx, {"enabled": False})
+    ctx.conn.execute("update users set app_2fa=false where id=%s", (ctx.user_id,))
+    return reply(ctx, switched_off(ctx, "two-step sign-in by phone app"))
 
 
 # ---- the phone
@@ -250,8 +268,7 @@ def phone_session(body: Signed, request: Request):
         if not u or not c.execute("update app_devices set last_sign_in_ts=%s where id=%s and coalesce(last_sign_in_ts, 0) < %s returning id", (body.ts, d["id"], body.ts)).fetchone():
             raise ApiError(401, "bad_device", "This phone is not recognised. Pair it again.")
         c.execute("delete from sessions where device_id=%s", (d["id"],))  # one per phone: every unlock comes here, and past MAX_SESSIONS it would sign the person's computer out
-        tok, exp = auth.new_session(c, u["id"], request.headers.get("user-agent", ""))
-        c.execute("update sessions set device_id=%s where token_sha256=%s", (d["id"], auth.token_hash(tok)))
+        tok, exp = auth.new_session(c, u["id"], request, d["id"])
     return {"token": tok, "expires_at": exp.isoformat(), "user": {"id": str(u["id"]), "name": u["name"], "role": u["role"]}}
 
 
@@ -326,7 +343,53 @@ def answer(body: Answer):
     return {"status": "approved" if ok else "denied"}
 
 
+class Scan(BaseModel, extra="forbid"):
+    device_id: UUID
+    code: str = Field(pattern=r"^[A-Za-z0-9_-]{22}$")
+    approve: bool | None = None  # None: only look
+    ts: int
+    sig: str = Field(max_length=200)  # look: over "qr\n<device_id>\n<code>\n<ts>"; answer: by the approval key, over "qr-answer\n<code>\n<approve>\n<ts>"
+
+
+@r.post("/app/qr")
+def scanned(body: Scan, request: Request):
+    """The phone scanned a sign-in screen: which computer is it (approve left out), and then the person's answer."""
+    from .installer import _elsewhere
+    throttle(f"app-qr:{body.device_id}", 20, 600, "Slow down.")
+    look = body.approve is None
+    message = f"qr\n{body.device_id}\n{body.code}\n{body.ts}" if look else f"qr-answer\n{body.code}\n{str(body.approve).lower()}\n{body.ts}"
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        d = _device(c, body.device_id, message, body.ts, body.sig, approving=not look, model=_model(request), phone=_phone(request))
+        if not d["signs_in"]:
+            raise ApiError(403, "not_connected", "This phone can approve sign-ins but not sign in. Connect it from the app first.")
+        ch = c.execute("""select id, ip, agent, extract(epoch from expires_at - now())::int as seconds from app_challenges
+                          where code_hash=%s and user_id is null and status='pending' and expires_at > now() for update""", (auth.token_hash(body.code),)).fetchone()
+        if not ch or not c.execute("select 1 from users where id=%s and active", (d["user_id"],)).fetchone():
+            raise ApiError(404, "not_found", "That QR code is used up. Show a new one on the computer and scan it again.")
+        if look:
+            return {"ip": ch["ip"], "agent": ch["agent"], "seconds": ch["seconds"], "elsewhere": _elsewhere(ch["ip"] or "", auth.client_ip(request))}
+        c.execute("update app_challenges set status=%s, user_id=%s, tenant_id=%s, decided_by=%s where id=%s",
+                  ("approved" if body.approve else "denied", d["user_id"], d["tenant_id"], d["id"], ch["id"]))
+    return {"status": "approved" if body.approve else "denied"}
+
+
 # ---- the sign-in screen
+@r.post("/login/qr")
+def qr_start(request: Request):
+    """A QR code to sign in with. The screen then asks /login/approval, as after a password."""
+    ip = auth.client_ip(request)
+    throttle(f"login-qr:{ip}", 60, 600, "Too many sign-in attempts. Wait a few minutes and try again.")
+    code, secret = secrets.token_urlsafe(16), secrets.token_urlsafe(24)
+    qr = _scan(request, f"?s={code}")
+    if not qr:
+        raise ApiError(409, "no_https", "The phone app needs this LARIS to have an https address.")
+    with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
+        c.execute("delete from app_challenges where user_id is null and expires_at < now() - interval '1 hour'")
+        cid = c.execute("""insert into app_challenges(secret_hash, code_hash, ip, agent, expires_at) values (%s,%s,%s,%s, now() + %s * interval '1 second') returning id""",
+                        (auth.token_hash(secret), auth.token_hash(code), ip, request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
+    return {"challenge": str(cid), "secret": secret, "seconds": CHALLENGE_SECONDS, "qr": qr}
+
+
 def _push(tokens: list[str]) -> None:
     for tok in tokens:
         if fcm.send(tok, "LARIS", "A sign-in is waiting. Open the app to approve or refuse it.", {"kind": "signin"}) == "gone":
@@ -337,28 +400,18 @@ def _push(tokens: list[str]) -> None:
                 pass
 
 
-def app_step(c, user_id, request: Request, code: str | None, key: str, ip: str, account: str | None = None) -> dict | None:
-    """After the password: for an account with phone approval (and no authenticator app), a challenge to wait for, or a recovery code instead of
-    the phone. Same shape as email_step."""
-    u = c.execute("select app_2fa, tenant_id, totp_secret_enc from users where id=%s", (user_id,)).fetchone()
-    if u["totp_secret_enc"] or not u["app_2fa"]:
-        return None
-    if (code or "").strip():
-        from .auth_routes import use_recovery
-        if use_recovery(c, user_id, code):
-            return None
-        auth.failed(key, ip, account)
-        return {"error": ApiError(401, "bad_code", "That recovery code is not right.")}
+def challenge(c, user_id, tenant_id, request: Request, ways: list[str]) -> ApiError:
+    """After the password: a challenge for the phone, as the error the sign-in screen waits with."""
     throttle(f"app-challenge:{user_id}", 6, 600, "Too many sign-in requests. Wait a few minutes and try again.")
     secret, number = secrets.token_urlsafe(24), secrets.randbelow(90) + 10
     cid = c.execute("""insert into app_challenges(tenant_id, user_id, secret_hash, number, ip, agent, expires_at)
                        values (%s,%s,%s,%s,%s,%s, now() + %s * interval '1 second') returning id""",
-                    (u["tenant_id"], user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
+                    (tenant_id, user_id, auth.token_hash(secret), number, auth.client_ip(request), request.headers.get("user-agent", "")[:200], CHALLENGE_SECONDS)).fetchone()["id"]
     tokens = [x["push_token"] for x in c.execute("select push_token from app_devices where user_id=%s and push_token is not null", (user_id,)).fetchall()]
     if tokens and fcm.enabled():
         stores.thread(_push, tokens)  # after this answer, never holding up the sign-in
-    return {"error": ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
-                              challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS)}
+    return ApiError(401, "app_approval_required", f"Open the LARIS app on your phone and type {number}.",
+                    challenge=str(cid), secret=secret, number=number, seconds=CHALLENGE_SECONDS, methods=ways)
 
 
 class Poll(BaseModel, extra="forbid"):
@@ -371,8 +424,8 @@ def poll(body: Poll, request: Request):
     """The sign-in screen asks whether the phone has answered. A session is made once, for whoever holds the secret."""
     throttle(f"app-poll:{body.challenge}", 90, 120, "Slow down.")
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:
-        ch = c.execute("""select c.id, c.status, c.expires_at < now() as expired, u.id as user_id, u.name, u.role from app_challenges c join users u on u.id = c.user_id
-                          where c.id=%s and c.secret_hash=%s and u.active for update of c""", (body.challenge, auth.token_hash(body.secret))).fetchone()
+        ch = c.execute("""select c.id, c.status, c.expires_at < now() as expired, u.id as user_id, u.name, u.username, u.role from app_challenges c left join users u on u.id = c.user_id
+                          where c.id=%s and c.secret_hash=%s and (u.active or c.user_id is null) for update of c""", (body.challenge, auth.token_hash(body.secret))).fetchone()
         if not ch or ch["status"] == "used":
             raise ApiError(404, "not_found", "That sign-in request is gone. Sign in again.")
         if ch["status"] == "denied":
@@ -382,5 +435,5 @@ def poll(body: Poll, request: Request):
         if ch["status"] == "pending":
             return {"status": "pending"}
         c.execute("update app_challenges set status='used' where id=%s", (ch["id"],))
-        tok, exp = auth.new_session(c, ch["user_id"], request.headers.get("user-agent", ""))
-    return {"status": "approved", "token": tok, "expires_at": exp.isoformat(), "user": {"id": str(ch["user_id"]), "name": ch["name"], "role": ch["role"]}}
+        tok, exp = auth.new_session(c, ch["user_id"], request)
+    return {"status": "approved", "token": tok, "expires_at": exp.isoformat(), "username": ch["username"], "user": {"id": str(ch["user_id"]), "name": ch["name"], "role": ch["role"]}}

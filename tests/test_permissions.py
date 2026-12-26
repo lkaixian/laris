@@ -32,16 +32,20 @@ OPEN = {
     ("POST", "/api/signup"), ("POST", "/api/signup/verify"), ("POST", "/api/signup/resend"), ("POST", "/api/signup/check"),
     ("POST", "/api/password/forgot"), ("POST", "/api/password/reset"),
     ("POST", "/api/invites/preview"), ("POST", "/api/invites/accept"),
-    ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("PUT", "/api/me/home-layout"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
+    ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("PUT", "/api/me/photo"), ("PUT", "/api/me/home-layout"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
     ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"), ("PUT", "/api/cloud/address"), ("DELETE", "/api/cloud/address"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
     ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
+    ("POST", "/api/cloud/backups"), ("DELETE", "/api/cloud/backups/{box}/{name}"),  # the licence key is the way in, tests/test_cloud_backups.py
+    ("POST", "/api/cloud/signin"), ("POST", "/api/cloud/signin/answer"),  # the Enterprise setup asks to be let in; an owner decides in the browser, tests/test_installer.py
+    ("POST", "/api/license/installer/{code}"),  # 404 where LARIS_CLOUD is off, else owner only, tests/test_installer.py
     ("POST", "/api/store/recover"),  # nobody can sign in: the recovery code is the credential, throttled, tests/test_stores.py
     ("POST", "/api/me/onboarding"),  # a person's own tour progress, tests/test_onboarding.py
     ("POST", "/api/v1/quote-price"),  # no user session at all: an owner-issued API key (X-API-Key) is the credential; read-only pricing, tests/test_public_api.py
     ("POST", "/api/public/quote/{token}/accept"), ("POST", "/api/public/quote/{token}/decline"),  # the customer's own link, tests/test_accept.py
     ("POST", "/api/public/delivery/{token}/sign"),  # the customer's own link, tests/test_chain_delivery.py
     ("POST", "/api/public/delivery/{token}/feedback"),  # the customer's own link, tests/test_wave2_ops.py
+    ("POST", "/api/login/device"),  # the link in the owner's email is the credential, tests/test_devices.py
     ("POST", "/api/me/2fa/setup"), ("POST", "/api/me/2fa/enable"), ("POST", "/api/me/2fa/disable"),
     ("POST", "/api/me/2fa/email/send"), ("POST", "/api/me/2fa/email/enable"), ("POST", "/api/me/2fa/email/disable"),  # tests/test_email_2fa.py
     ("POST", "/api/me/app/pair"), ("POST", "/api/me/app/connect"), ("POST", "/api/me/app/enable"), ("POST", "/api/me/app/disable"), ("POST", "/api/app/push-token"), ("POST", "/api/me/app/devices/{did}/remove"), ("POST", "/api/me/2fa/recovery"),
@@ -49,7 +53,7 @@ OPEN = {
     ("POST", "/api/admin/two-step-resets"), ("POST", "/api/admin/two-step-resets/{rid}/stop"),  # platform admin only: 404 for everyone else, tests/test_two_step_reset.py
      # tests/test_app_approval.py
     ("POST", "/api/me/google/link"), ("DELETE", "/api/me/google"), ("POST", "/api/login/google"), ("POST", "/api/login/google/device"), ("POST", "/api/login/google/device/approve"),  # a person's own Google link and sign-in: password or Google token is the credential, tests/test_google_signin.py
-    ("POST", "/api/app/pair"), ("POST", "/api/app/session"), ("POST", "/api/app/leave"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
+    ("POST", "/api/app/pair"), ("POST", "/api/app/session"), ("POST", "/api/app/leave"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"), ("POST", "/api/login/qr"), ("POST", "/api/app/qr"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py
@@ -185,6 +189,8 @@ REQ = {
     ("POST", "/api/users"): {"json": {"name": "n", "username": "someone", "role": "staff", "password": "correct horse battery 1"}},
     ("POST", "/api/users/{uid}"): {"json": {"name": "n"}},
     ("POST", "/api/settings/channels"): {"json": {"wa_phone_number_id": "12345678"}},
+    ("POST", "/api/settings/whatsapp/disconnect"): {},
+    ("POST", "/api/settings/whatsapp/connect"): {"json": {"phone_number_id": "12345678", "token": "a" * 40, "app_secret": "b" * 32}},
     ("POST", "/api/settings/telegram/connect"): {"json": {"token": "123456:" + "a" * 35}},
     ("POST", "/api/settings/telegram/disconnect"): {},
     ("POST", "/api/settings/telegram/bot-settings"): {"json": {"reactions": True}},
@@ -234,9 +240,13 @@ REQ = {
     ("POST", "/api/settings/calendar-feed"): {},
     ("DELETE", "/api/settings/calendar-feed"): {},
     ("POST", "/api/webhooks-out"): {"json": {"url": "https://93.184.216.34/x"}},
-    ("DELETE", "/api/webhooks-out/{hook_id}"): {},
+    ("DELETE", "/api/webhooks-out/{hook_id}"): {}, ("POST", "/api/webhooks-out/{hook_id}/test"): {},
+    ("POST", "/api/settings/ai-commands"): {"json": {"name": "late", "description": "x", "body": "x"}},
+    ("PUT", "/api/settings/ai-commands/{cid}"): {"json": {"name": "late", "description": "x", "body": "x"}}, ("DELETE", "/api/settings/ai-commands/{cid}"): {},
     ("DELETE", "/api/users/{uid}/2fa"): {},
+    ("PUT", "/api/settings/two-step"): {"json": {"required": False}},
     ("PUT", "/api/settings/ip-allowlist"): {"json": {"addresses": []}},
+    ("PUT", "/api/settings/devices"): {"json": {"on": False}}, ("POST", "/api/settings/devices/{did}"): {"json": {"approve": True}}, ("DELETE", "/api/settings/devices/{did}"): {},
     ("POST", "/api/permits"): {"json": {"name": "x", "expires_on": "2026-01-01"}},
     ("DELETE", "/api/permits/{permit_id}"): {},
     ("POST", "/api/permits/{permit_id}/file"): {"files": {"file": ("a.png", b"x", "image/png")}},

@@ -16,7 +16,7 @@ import httpx
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from .. import ai_log, ilmu, tgbots
+from .. import ai_log, ai_services, ilmu, tgbots
 from ..errors import ApiError
 from ..parse_util import Mask, contact_names
 from .deps import Depends, Ctx, audit, read_ctx, require_owner, svc, throttle, write_ctx
@@ -38,6 +38,14 @@ RAG_DISCLOSURE = {"version": 2, "text": (
     "outside Malaysia. Each person only gets answers from records their role may see. LARIS keeps a count of each AI call, never the question, "
     "the extracts or the answer; the provider's own retention applies. Under the PDPA you must tell your customers and suppliers in your privacy notice "
     "that their details may be processed by an AI service. You can turn this off at any time, and your agreement and its date are recorded.")}
+
+
+def _notice(d: dict) -> dict:
+    """On a server with a list of its own the notice names the services on it, not ours."""
+    names = ", ".join(x["name"] for x in ai_services.listed() if x["on"] and x["text"])
+    return {**d, "text": d["text"].replace("hosted ILMU", f"the AI services this server is set to ask (now: {names or 'none'})")} if ai_services.own() else d
+
+
 LIMIT, WINDOW = 20, 60  # guide questions per user per minute
 _HITS = defaultdict(deque)  # ponytail: in-memory per process (single worker)
 MAX_BODY, MAX_REPLY, MAX_TIME = 8_192, 65_536, 15
@@ -157,7 +165,8 @@ def view(ctx: Ctx, row) -> dict:
             "custom": {"base_url": row["custom_base_url"] if row else None, "model": row["custom_model"] if row else None,
                        "has_key": bool(row and row["custom_key_enc"])},
             "consent": {"at": row["consent_at"] if row else None, "by": by["name"] if by else None, "version": row["consent_version"] if row else None},
-            "disclosure": AI_DISCLOSURE, "rag_disclosure": RAG_DISCLOSURE, "available": {"ilmu": bool(os.environ.get("ILMU_API_KEY", "").strip())},
+            "disclosure": _notice(AI_DISCLOSURE), "rag_disclosure": _notice(RAG_DISCLOSURE),
+            "available": {"ilmu": any(x["on"] and x["text"] for x in ai_services.listed()), "names": [x["name"] for x in ai_services.listed() if x["on"] and x["text"]] if ai_services.own() else []},
             "legacy_assistant": row is None}
 
 

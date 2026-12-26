@@ -88,7 +88,7 @@ pub fn icon_for(id: &str) -> Icon {
         "suppliers" | "buying" | "purchases" | "contracts" | "nudges" | "shop" | "scorecards" => Icon::Cart,
         "search" => Icon::Search,
         "reminders" | "briefing" | "review" | "alerts" | "breaches" | "anomalies" => Icon::Bell,
-        "privacy" | "erasure" | "ip-allowlist" | "activity" | "ai-activity" | "licence" => Icon::Shield,
+        "privacy" | "erasure" | "ip-allowlist" | "two-step" | "known-devices" | "activity" | "ai-activity" | "licence" => Icon::Shield,
         "api-keys" | "webhooks" | "web-form" | "buyer-link" | "status" | "usage" => Icon::Link,
         "settings" => Icon::Store,
         _ => Icon::Chart,

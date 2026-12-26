@@ -366,6 +366,23 @@ fn is_money(key: &str) -> bool {
     !key.ends_with("pct") && !key.ends_with("_id") && WORDS.iter().any(|w| key == *w || key.ends_with(&format!("_{w}")) || key.starts_with(&format!("{w}_")))
 }
 
+/// "Chrome on Windows" from the long text a browser sends about itself; anything else (a phone's model) as it is.
+fn device(ua: &str) -> String {
+    let first = |names: &[(&str, &'static str)]| names.iter().find(|(k, _)| ua.contains(k)).map(|n| n.1);
+    if ua.starts_with("laris-desktop/") {
+        return "LARIS Desktop".into();
+    }
+    if ua.starts_with("LARIS-Android") {
+        return format!("LARIS ({})", ua.split(['(', ',', ')']).nth(1).unwrap_or("Android"));
+    }
+    let browser = first(&[("Edg", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("FxiOS", "Firefox"), ("Chrome/", "Chrome"), ("CriOS", "Chrome"), ("Safari/", "Safari")]);
+    let os = first(&[("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iOS"), ("iPad", "iOS"), ("Mac OS X", "macOS"), ("CrOS", "ChromeOS"), ("Linux", "Linux")]);
+    match (browser, os) {
+        (Some(b), Some(o)) => format!("{b}, {o}"),
+        _ => ua.into(),
+    }
+}
+
 pub fn show(key: &str, v: &Value) -> String {
     const WORDS: &[&str] = &["status", "state", "role", "kind", "priority", "heat", "stage", "standing", "coverage", "base_uom", "method", "purpose", "what", "channel", "sending", "doc_type", "plan", "period", "source"];
     match v {
@@ -379,6 +396,7 @@ pub fn show(key: &str, v: &Value) -> String {
         Value::String(s) if s.is_empty() => "-".into(),
         Value::String(s) if is_money(key) => grouped(s).unwrap_or_else(|| local_time(s)),
         Value::String(s) if WORDS.contains(&key) => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
+        Value::String(s) if key == "user_agent" || key == "device" => device(s),
         Value::String(s) if key == "language" => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
         Value::String(s) => local_time(s),
         // days of the week (1 = Monday) and the briefing's lines, by name

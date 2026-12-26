@@ -2,6 +2,8 @@
 
 The `backup` service (docker-compose.yml) dumps the database once a day into `./backups`. Set `BACKUP_REMOTE` and it also sends an **encrypted** copy to a bucket you own, keeps old copies for as long as you choose, and once a month proves the newest off-site copy restores. `/status` and the owner's System status show the result.
 
+A LARIS Enterprise server can have several backup places, each with its own times and contents ([ENTERPRISE.md](ENTERPRISE.md), Backup places). Once it has a list of them, `enterprise/backups.py` does this work instead of `scripts/backup.sh`, with the same file names and the same encryption.
+
 What each state means:
 
 | /status Backups | Meaning | What to do |

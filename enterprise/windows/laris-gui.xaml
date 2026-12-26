@@ -74,7 +74,7 @@
     <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Margin" Value="0,-8,0,14"/></Style>
     <Style x:Key="Err" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
     <Style x:Key="Nav" TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,10"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,6"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
         <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
         <ControlTemplate.Triggers>
@@ -95,6 +95,7 @@
         <TextBlock Text="LARIS" Foreground="#FFFFFF" FontSize="26" FontWeight="Bold"/>
         <TextBlock Text="Enterprise" Foreground="#FFFFFF" FontSize="15"/>
         <TextBlock x:Name="VersionText" Foreground="#D5E7DF" FontSize="12" Margin="0,4,0,0"/>
+        <TextBlock x:Name="WhoseText" Foreground="#FFFFFF" FontWeight="SemiBold" Margin="0,10,0,0" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis" Visibility="Collapsed" AutomationProperties.Name="This LARIS belongs to"/>
       </StackPanel>
       <StackPanel DockPanel.Dock="Bottom" Margin="14,12,14,10">
         <Button x:Name="BtnRailReport" Style="{StaticResource Rail}" Content="Report a problem" Margin="0" ToolTip="Our report page, in your browser. Nothing is sent until you send it there."/>
@@ -102,9 +103,13 @@
       <StackPanel x:Name="StepList" Margin="24,0,12,0" Visibility="Collapsed"/>
       <ListBox x:Name="NavList" AutomationProperties.Name="Sections" Background="Transparent" BorderThickness="0" Margin="10,0" Visibility="Collapsed" ItemContainerStyle="{StaticResource Nav}">
         <ListBoxItem Tag="Home" Content="Overview"/>
+        <ListBoxItem Tag="Owner" Content="Licence and owner"/>
         <ListBoxItem Tag="Health" Content="Health check"/>
         <ListBoxItem Tag="Updates" Content="Updates"/>
+        <ListBoxItem Tag="Usage" Content="Usage and limits"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
+        <ListBoxItem Tag="Ai" Content="AI services"/>
+        <ListBoxItem Tag="Chats" Content="Telegram, WhatsApp"/>
         <ListBoxItem Tag="Settings" Content="Settings"/>
         <ListBoxItem Tag="Console" Content="Console"/>
         <ListBoxItem Tag="News" Content="What's new"/>
@@ -132,27 +137,34 @@
           </StackPanel>
 
           <StackPanel x:Name="PageLicence" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Your licence"/>
-            <Border Background="{StaticResource Soft}" Padding="18,14,18,8" CornerRadius="4" Margin="0,4,0,18"><StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="No licence yet?" Margin="0,0,0,4"/>
-              <TextBlock Style="{StaticResource P}" Margin="0,0,0,8" Text="LARIS Enterprise needs one from us. Tell us about your business and how many people will use it; we answer by email, agree the price with you and send the keys. You can close this window meanwhile: open the same file again when they arrive."/>
-              <WrapPanel><Button x:Name="BtnAskLicence" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/><Button x:Name="BtnMailLicence" Content="Write us an e_mail"/><TextBox x:Name="OutMail" Style="{StaticResource Plain}" AutomationProperties.Name="Our email address" IsReadOnly="True" Text="larismalaysiaofficial@gmail.com" Margin="4,8,0,8"/></WrapPanel>
+            <TextBlock Style="{StaticResource H1}" Text="Sign in to LARIS"/>
+            <TextBlock Style="{StaticResource P}" Text="Your browser opens our website. Sign in or register there and press Allow: your licence, your name and your business are then filled in here."/>
+            <WrapPanel><Button x:Name="BtnSignin" Style="{StaticResource Main}" Content="_Sign in or register"/><Button x:Name="BtnSigninStop" Content="S_top waiting" Visibility="Collapsed"/><Button x:Name="BtnSigninAgain" Content="Open the page a_gain" Visibility="Collapsed"/></WrapPanel>
+            <Border x:Name="SigninBox" Background="{StaticResource Soft}" Padding="18,14" CornerRadius="4" Margin="0,4,0,8" Visibility="Collapsed"><StackPanel>
+              <TextBlock x:Name="SigninTitle" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <TextBox x:Name="SigninCode" Style="{StaticResource Plain}" AutomationProperties.Name="Code" IsReadOnly="True" FontFamily="Consolas" FontSize="26" Margin="-2,6,0,2"/>
+              <TextBlock x:Name="SigninText" Style="{StaticResource P}" Margin="0,4,0,0"/>
+              <WrapPanel x:Name="AskBox" Margin="0,10,0,0" Visibility="Collapsed"><Button x:Name="BtnAskLicence" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/><Button x:Name="BtnMailLicence" Content="Write us an e_mail"/><TextBox x:Name="OutMail" Style="{StaticResource Plain}" AutomationProperties.Name="Our email address" IsReadOnly="True" Text="larismalaysiaofficial@gmail.com" Margin="4,8,0,8"/></WrapPanel>
             </StackPanel></Border>
-            <StackPanel x:Name="KeyBox">
-              <Label Target="{Binding ElementName=InKey}" Content="Licence _public key"/>
-              <TextBox x:Name="InKey" FontFamily="Consolas"/>
-              <TextBlock Style="{StaticResource Hint}" Text="44 characters ending in =. We sent it with your licence. It lets this server check your licence and every update."/>
-              <Button x:Name="BtnKeyFile" Content="Read it from a _file..." Margin="0,0,0,16"/>
-            </StackPanel>
-            <TextBlock x:Name="KeyShipped" Style="{StaticResource P}" Visibility="Collapsed" Text="The licence public key came with this installer."/>
-            <Label Target="{Binding ElementName=InEmail}" Content="Owner's _email"/>
-            <TextBox x:Name="InEmail"/>
-            <TextBlock Style="{StaticResource Hint}" Text="The address your licence key was issued to. The key works for this address only."/>
-            <TextBlock Style="{StaticResource H2}" Text="Licence check"/>
-            <RadioButton x:Name="RbCloud" GroupName="lic" IsChecked="True" Content="_Online: ask the LARIS licence service every 15 minutes"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="Needed for AI through LARIS Cloud. If the service cannot be reached for 14 days, changes pause until it can."/>
-            <RadioButton x:Name="RbOffline" GroupName="lic" Content="O_ffline: never contact the licence service"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="The key works until its own end date."/>
+            <Expander x:Name="ByHand" Header="I have a licence key, or this computer is offline" Margin="0,14,0,0"><StackPanel Margin="0,12,0,0">
+              <Label Target="{Binding ElementName=InFirstLicence}" Content="Licence _key"/>
+              <TextBox x:Name="InFirstLicence" FontFamily="Consolas" MaxLength="8000"/>
+              <TextBlock Style="{StaticResource Hint}" Text="From our email. It starts with LARIS1. You can also leave this empty and put it in later."/>
+              <Label Target="{Binding ElementName=InEmail}" Content="Owner's _email"/>
+              <TextBox x:Name="InEmail"/>
+              <TextBlock Style="{StaticResource Hint}" Text="The address the key was issued to. It is filled in from the key."/>
+              <StackPanel x:Name="KeyBox">
+                <Label Target="{Binding ElementName=InKey}" Content="Licence _public key"/>
+                <TextBox x:Name="InKey" FontFamily="Consolas"/>
+                <TextBlock Style="{StaticResource Hint}" Text="44 characters ending in =. We sent it with your licence. It lets this server check your licence and every update."/>
+                <Button x:Name="BtnKeyFile" Content="Read it from a _file..." Margin="0,0,0,16"/>
+              </StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Licence check"/>
+              <RadioButton x:Name="RbCloud" GroupName="lic" IsChecked="True" Content="_Online: ask the LARIS licence service every 15 minutes"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="Needed for AI through LARIS Cloud. If the service cannot be reached for 14 days, changes pause until it can."/>
+              <RadioButton x:Name="RbOffline" GroupName="lic" Content="O_ffline: never contact the licence service"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="The key works until its own end date."/>
+            </StackPanel></Expander>
           </StackPanel>
 
           <StackPanel x:Name="PageBusiness" Visibility="Collapsed">
@@ -203,8 +215,11 @@
               <Label Target="{Binding ElementName=OutPassword}" Content="Password"/><TextBox x:Name="OutPassword" IsReadOnly="True" FontFamily="Consolas"/>
               <Button x:Name="BtnCopyPassword" Content="_Copy password" Margin="0"/>
             </StackPanel></Border>
+            <StackPanel x:Name="DoneStart"><TextBlock Style="{StaticResource H2}" Text="Start with the computer"/>
+              <TextBlock x:Name="DoneStartText" Style="{StaticResource P}" Text="LARIS starts when you sign in to Windows. Does this computer serve the whole shop? Then let it start before anybody signs in. Windows asks for permission once."/>
+              <Button x:Name="BtnDoneStart" Content="Start _with the computer"/></StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="What to do next"/>
-            <TextBlock x:Name="NextText" Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: Settings turns on AI, Backups sends encrypted copies to storage you own.&#10;3. Keep this computer on and signed in to Windows: LARIS runs in the background and starts again when you sign in. In Windows Settings, System, Power, stop it from going to sleep."/>
+            <TextBlock x:Name="NextText" Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: AI services turns on AI, Backups sends encrypted copies to storage you own.&#10;3. Keep this computer on and signed in to Windows: LARIS runs in the background and starts again when you sign in. In Windows Settings, System, Power, stop it from going to sleep."/>
           </StackPanel>
 
           <StackPanel x:Name="PageHome" Visibility="Collapsed">
@@ -223,6 +238,21 @@
               <TextBlock Style="{StaticResource H2}" Text="Last lines that need a look"/>
               <TextBox x:Name="TroubleText" AutomationProperties.Name="Last warnings and errors" Style="{StaticResource Terminal}" Height="96"/>
             </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageOwner" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Licence and owner"/>
+            <TextBlock x:Name="OwnerNone" Style="{StaticResource P}" Text="Start LARIS once: then it says here whose it is."/>
+            <Border x:Name="OwnerBox" Background="{StaticResource Soft}" Padding="18,16" CornerRadius="4" Margin="0,4,0,8" Visibility="Collapsed"><Grid x:Name="OwnerGrid"/></Border>
+            <TextBlock Style="{StaticResource H2}" Text="Another licence or another account"/>
+            <TextBlock Style="{StaticResource P}" Text="LARIS then belongs to the address of that account. Your records, people and settings stay as they are."/>
+            <WrapPanel><Button x:Name="BtnOwnerSignin" Style="{StaticResource Main}" Content="_Sign in with a LARIS account"/><Button x:Name="BtnOwnerStop" Content="S_top waiting" Visibility="Collapsed"/><Button x:Name="BtnOwnerAgain" Content="Open the page a_gain" Visibility="Collapsed"/></WrapPanel>
+            <TextBlock x:Name="OwnerSignin" Style="{StaticResource P}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Style="{StaticResource H2}" Text="Or paste a key"/>
+            <Label Target="{Binding ElementName=InLicence}" Content="Licence _key"/>
+            <TextBox x:Name="InLicence" FontFamily="Consolas" MaxLength="8000"/>
+            <TextBlock Style="{StaticResource Hint}" Text="It starts with LARIS1. LARIS restarts, and people cannot use it for about a minute."/>
+            <WrapPanel><Button x:Name="BtnLicence" Content="_Use this key"/><Button x:Name="BtnAskAnother" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/></WrapPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageHealth" Visibility="Collapsed">
@@ -265,26 +295,167 @@
             <Button x:Name="BtnRollback" Content="_Rollback"/>
           </StackPanel>
 
+          <StackPanel x:Name="PageUsage" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Usage and limits"/>
+            <TextBlock x:Name="UsageText" Style="{StaticResource P}" Text="Measuring what LARIS uses..." AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="UsageBox" Visibility="Collapsed">
+              <TextBlock x:Name="DiskTitle" Style="{StaticResource H2}"/>
+              <Grid x:Name="DiskBar" Height="26" Margin="0,2,0,8"/>
+              <StackPanel x:Name="DiskList"/>
+              <TextBlock x:Name="DiskFree" Style="{StaticResource P}" Margin="0,8,0,0"/>
+              <TextBlock x:Name="DataTitle" Style="{StaticResource H2}"/>
+              <Grid x:Name="DataBar" Height="26" Margin="0,2,0,8"/>
+              <StackPanel x:Name="DataList"/>
+              <TextBlock Style="{StaticResource H2}" Text="Backup places"/>
+              <StackPanel x:Name="UsagePlaces"/>
+              <WrapPanel Margin="0,8,0,0"><Button x:Name="BtnUsagePlaces" Content="_Change backup places"/><Button x:Name="BtnUsageAgain" Content="_Measure again"/></WrapPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Limits"/>
+              <TextBlock Style="{StaticResource P}" Text="Keep room on this computer for your other programs. LARIS and its database together never use more processor cores and memory than you write here. Empty: no limit."/>
+              <StackPanel x:Name="LimitNow"/>
+              <TextBlock x:Name="LimitOpen" Style="{StaticResource P}" Foreground="#B3261E" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+              <Label Target="{Binding ElementName=InCores}" Content="_Processor cores"/><TextBox x:Name="InCores" MaxLength="4"/>
+              <Label Target="{Binding ElementName=InMemory}" Content="Mem_ory in GB, at least 1"/><TextBox x:Name="InMemory" MaxLength="6"/>
+              <TextBlock Style="{StaticResource Hint}" Text="When LARIS needs more memory than this it stops and is started again, so leave it some room: 2 GB suits a small shop."/>
+              <Label Target="{Binding ElementName=InDisk}" Content="_Storage in GB, for the database and the backups here"/><TextBox x:Name="InDisk" MaxLength="6"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Past this, new photos and files are refused. Quotes, orders and messages go on."/>
+              <Label Target="{Binding ElementName=InAlertAt}" Content="_Tell me from this percent of a limit, 50 to 99"/><TextBox x:Name="InAlertAt" MaxLength="2"/>
+              <WrapPanel><Button x:Name="BtnLimits" Style="{StaticResource Main}" Content="Sa_ve the limits"/></WrapPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Alerts"/>
+              <TextBlock Style="{StaticResource P}" Text="LARIS writes to you when it comes near a limit, when the disk is nearly full, when a backup fails, when an AI service stops working and before your licence ends. Once when it begins, and once when it is over."/>
+              <StackPanel x:Name="AlertList"/>
+              <Label Target="{Binding ElementName=AlertKind}" Content="Write to me _on"/>
+              <ComboBox x:Name="AlertKind" Height="34" Margin="0,0,0,8" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem Tag="telegram" Content="Telegram, from your own bot"/><ComboBoxItem Tag="whatsapp" Content="WhatsApp, from your own number"/><ComboBoxItem Tag="email" Content="Email"/><ComboBoxItem Tag="hook" Content="A chat channel: Slack, Discord, Google Chat, Mattermost"/></ComboBox>
+              <Label x:Name="AlertLabel" Content="Where" Target="{Binding ElementName=InAlertTo}" Visibility="Collapsed"/><TextBox x:Name="InAlertTo" MaxLength="1000" Visibility="Collapsed"/>
+              <TextBlock x:Name="AlertHint" Style="{StaticResource Hint}"/>
+              <WrapPanel><Button x:Name="BtnAlertAdd" Style="{StaticResource Main}" Content="_Add and send a message now"/><Button x:Name="BtnAlertTest" Content="Send a test to a_ll"/></WrapPanel>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageAi" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="AI services"/>
+            <TextBlock Style="{StaticResource P}" Text="AI reads messages, photos and voice notes for LARIS. It asks the first service in this list; the next one is asked when one fails or has reached your limit. Phone numbers, emails and ID numbers in messages are hidden before anything is sent. Photos and voice notes go as they are, so AI on your own computer is the most private."/>
+            <ListBox x:Name="AiList" AutomationProperties.Name="AI services" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"/>
+            <TextBlock x:Name="AiEmpty" Style="{StaticResource P}" Text="Looking at your AI services..." AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel><Button x:Name="BtnAiAdd" Style="{StaticResource Main}" Content="A_dd a service"/><Button x:Name="BtnAiCloud" Content="Ask _LARIS Cloud first"/><Button x:Name="BtnAiTestAll" Content="_Test them all"/></WrapPanel>
+            <TextBlock x:Name="AiCloudText" Style="{StaticResource Hint}" Margin="0,-2,0,14" Text="LARIS Cloud counts against your plan's monthly numbers, and your licence key opens it."/>
+            <WrapPanel x:Name="AiButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected service"><Button x:Name="BtnAiChange" Content="C_hange"/><Button x:Name="BtnAiUp" Content="Move _up"/><Button x:Name="BtnAiTest" Content="T_est it"/><Button x:Name="BtnAiOff" Content="Pau_se"/><Button x:Name="BtnAiRemove" Content="_Remove"/></WrapPanel>
+            <StackPanel x:Name="AiForm" Visibility="Collapsed">
+              <TextBlock x:Name="AiTitle" Style="{StaticResource H2}" Text="Add a service"/>
+              <StackPanel x:Name="AiKind">
+                <Label Target="{Binding ElementName=AiPreset}" Content="_Which one"/>
+                <ComboBox x:Name="AiPreset" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center">
+                  <ComboBoxItem Content="ILMU, made in Malaysia" Tag="https://api.ilmu.ai/v1|ILMU"/>
+                  <ComboBoxItem Content="OpenAI" Tag="https://api.openai.com/v1|OpenAI"/>
+                  <ComboBoxItem Content="OpenRouter" Tag="https://openrouter.ai/api/v1|OpenRouter"/>
+                  <ComboBoxItem Content="Ollama, on this computer" Tag="http://localhost:11434/v1|Ollama"/>
+                  <ComboBoxItem Content="LM Studio, on this computer" Tag="http://localhost:1234/v1|LM Studio"/>
+                  <ComboBoxItem Content="Another one that works like OpenAI" Tag="|"/>
+                </ComboBox>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InAiName}" Content="Na_me"/><TextBox x:Name="InAiName" MaxLength="60"/>
+              <Label Target="{Binding ElementName=InAiUrl}" Content="_Address"/><TextBox x:Name="InAiUrl"/>
+              <Label Target="{Binding ElementName=InAiKey}" Content="Its _key"/><PasswordBox x:Name="InAiKey"/>
+              <TextBlock x:Name="AiKeyText" Style="{StaticResource Hint}"/>
+              <WrapPanel><Button x:Name="BtnAiModels" Content="Ask which m_odels it has"/></WrapPanel>
+              <Label Target="{Binding ElementName=InAiText}" Content="Model for messages"/><ComboBox x:Name="InAiText" IsEditable="True" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/>
+              <Label Target="{Binding ElementName=InAiPhoto}" Content="Model for photos"/><ComboBox x:Name="InAiPhoto" IsEditable="True" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/>
+              <Label Target="{Binding ElementName=InAiVoice}" Content="Model for voice notes"/><ComboBox x:Name="InAiVoice" IsEditable="True" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Leave one empty when this service is not for that."/>
+              <Label Target="{Binding ElementName=InAiLimit}" Content="At most this many calls a month, then the next service"/><TextBox x:Name="InAiLimit" Width="120" HorizontalAlignment="Left"/>
+              <Label Target="{Binding ElementName=InAiWarn}" Content="Warn me from this many calls a month"/><TextBox x:Name="InAiWarn" Width="120" HorizontalAlignment="Left"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Empty is no limit and no warning. A warning is on this page and in LARIS under System status."/>
+              <CheckBox x:Name="CkAiAnyway" Content="Save it even if it does not answer now"/>
+              <WrapPanel><Button x:Name="BtnAiSave" Style="{StaticResource Main}" Content="Add thi_s service"/><Button x:Name="BtnAiCancel" Content="Cancel"/></WrapPanel>
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageChats" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Telegram and WhatsApp"/>
+            <TextBlock Style="{StaticResource P}" Text="Customers write to your own bot or your own number, and LARIS answers from it. Every business connects its own. Tokens are kept encrypted on this computer and are never shown again."/>
+            <StackPanel x:Name="ChatShopBox" Visibility="Collapsed"><Label Target="{Binding ElementName=ChatShop}" Content="For which _business"/><ComboBox x:Name="ChatShop" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/></StackPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Telegram"/>
+            <TextBlock x:Name="TgText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="TgForm" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Hint}" Text="In Telegram, open @BotFather, send /newbot and choose a name. It gives you a token: paste it here. This works without a web address and without opening a port."/>
+              <Label Target="{Binding ElementName=InTgToken}" Content="Bot _token"/><PasswordBox x:Name="InTgToken"/>
+              <WrapPanel><Button x:Name="BtnTgConnect" Style="{StaticResource Main}" Content="_Connect the bot"/><Button x:Name="BtnBotFather" Content="Open Bot_Father"/></WrapPanel>
+            </StackPanel>
+            <WrapPanel x:Name="TgButtons" Visibility="Collapsed"><Button x:Name="BtnTgOpen" Content="_Open the bot"/><Button x:Name="BtnTgOff" Style="{StaticResource Danger}" Content="_Disconnect the bot"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="WhatsApp Business"/>
+            <TextBlock x:Name="WaText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="WaForm" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Hint}" Text="At Meta, make an app for your business and add WhatsApp to it. Its WhatsApp page has the phone number ID. Make a permanent access token (a system user token): the one Meta shows first stops after a day."/>
+              <Label Target="{Binding ElementName=InWaNumber}" Content="Phone _number ID, digits only"/><TextBox x:Name="InWaNumber" MaxLength="32"/>
+              <Label Target="{Binding ElementName=InWaToken}" Content="_Access token"/><PasswordBox x:Name="InWaToken"/>
+              <Label Target="{Binding ElementName=InWaSecret}" Content="App _secret, from App settings, Basic"/><PasswordBox x:Name="InWaSecret"/>
+              <WrapPanel><Button x:Name="BtnWaConnect" Style="{StaticResource Main}" Content="Connect _WhatsApp"/><Button x:Name="BtnMeta" Content="Open _Meta for developers"/></WrapPanel>
+            </StackPanel>
+            <StackPanel x:Name="WaHook" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource P}" Text="At Meta, open your app, WhatsApp, Configuration. Enter these two, then subscribe to messages."/>
+              <Label Target="{Binding ElementName=WaCallback}" Content="Callback _URL"/><TextBox x:Name="WaCallback" IsReadOnly="True" FontFamily="Consolas"/>
+              <Label Target="{Binding ElementName=WaVerify}" Content="_Verify token"/><TextBox x:Name="WaVerify" IsReadOnly="True" FontFamily="Consolas"/>
+            </StackPanel>
+            <WrapPanel x:Name="WaButtons" Visibility="Collapsed"><Button x:Name="BtnWaAddress" Content="Give LARIS a web addr_ess"/><Button x:Name="BtnWaLook" Content="_Look again"/><Button x:Name="BtnWaOff" Style="{StaticResource Danger}" Content="D_isconnect WhatsApp"/></WrapPanel>
+          </StackPanel>
+
           <StackPanel x:Name="PageBackups" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Backups"/>
-            <TextBlock Style="{StaticResource P}" Text="LARIS backs up every day by itself to the backups folder on this computer."/>
-            <Button x:Name="BtnBackup" Style="{StaticResource Main}" Content="_Back up now"/>
+            <TextBlock Style="{StaticResource P}" Text="Everything in LARIS is copied to the places below, in this order. Copies outside this computer are encrypted first."/>
+            <ListBox x:Name="PlaceList" AutomationProperties.Name="Backup places" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            <TextBlock x:Name="PlaceEmpty" Style="{StaticResource P}" Text="Looking at your backup places..."/>
+            <WrapPanel><Button x:Name="BtnBackup" Style="{StaticResource Main}" Content="_Back up now, to all"/><Button x:Name="BtnPlaceAdd" Content="A_dd a place"/><Button x:Name="BtnShowKey" Content="Show the backup _key file"/></WrapPanel>
+            <WrapPanel x:Name="PlaceButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected place"><Button x:Name="BtnPlaceChange" Content="C_hange"/><Button x:Name="BtnPlaceUp" Content="Move _up"/><Button x:Name="BtnPlaceRun" Content="Copy to it no_w"/><Button x:Name="BtnPlaceTest" Content="_Test its newest copy"/><Button x:Name="BtnPlaceGet" Content="_Fetch its newest copy"/><Button x:Name="BtnPlaceOff" Content="Pau_se"/><Button x:Name="BtnPlaceRemove" Style="{StaticResource Danger}" Content="_Remove..."/></WrapPanel>
+            <StackPanel x:Name="PlaceForm" Visibility="Collapsed">
+              <TextBlock x:Name="PlaceTitle" Style="{StaticResource H2}" Text="Add a place"/>
+              <StackPanel x:Name="PlaceKind">
+                <RadioButton x:Name="RbFolder" GroupName="place" IsChecked="True" Content="A f_older: another disk, a USB disk or a network folder"/>
+                <RadioButton x:Name="RbPlaceCloud" GroupName="place" Content="LARIS Cloud, over the internet: _1 GB free, nothing to set up"/>
+                <RadioButton x:Name="RbStorage" GroupName="place" Content="O_nline storage you own: Cloudflare R2, Backblaze B2, AWS S3, MinIO"/>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InPlace}" Content="Na_me"/><TextBox x:Name="InPlace" MaxLength="60"/>
+              <StackPanel x:Name="PlaceFolderBox">
+                <Label Target="{Binding ElementName=InPlaceFolder}" Content="Fo_lder"/>
+                <DockPanel><Button x:Name="BtnPlaceFolder" DockPanel.Dock="Right" Content="Choose..." Margin="8,0,0,0"/><TextBox x:Name="InPlaceFolder"/></DockPanel>
+              </StackPanel>
+              <TextBlock x:Name="PlaceCloudText" Style="{StaticResource Hint}" Visibility="Collapsed" Text="Your licence key opens it. Copies are encrypted on this computer first, with a key only you have: we cannot read them. When it is full, the oldest copies make room for the new one."/>
+              <StackPanel x:Name="PlaceStorageBox" Visibility="Collapsed">
+                <Label Target="{Binding ElementName=InEndpoint}" Content="Storage _endpoint"/><TextBox x:Name="InEndpoint"/>
+                <TextBlock Style="{StaticResource Hint}" Text="Starts with https://. Make the bucket private first."/>
+                <Label Target="{Binding ElementName=InBucket}" Content="Bucket name"/><TextBox x:Name="InBucket"/>
+                <Label Target="{Binding ElementName=InAccess}" Content="_Access key id"/><TextBox x:Name="InAccess"/>
+                <Label Target="{Binding ElementName=InSecret}" Content="Secret access key"/><PasswordBox x:Name="InSecret"/>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InTimes}" Content="T_imes, for example 03:00, 15:30"/><TextBox x:Name="InTimes"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Leave it empty for once a day, at any time. This computer has to be on; a copy that was missed is made as soon as it is on again."/>
+              <WrapPanel x:Name="DayRow" AutomationProperties.Name="Days">
+                <CheckBox Tag="mon" Content="Monday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="tue" Content="Tuesday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="wed" Content="Wednesday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="thu" Content="Thursday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="fri" Content="Friday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="sat" Content="Saturday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="sun" Content="Sunday" Margin="0,0,16,12" IsChecked="True"/>
+              </WrapPanel>
+              <StackPanel x:Name="PlaceWhat">
+                <TextBlock Style="{StaticResource P}" Margin="0,4,0,8" Text="In the copy, beside all your records:"/>
+                <WrapPanel><CheckBox x:Name="CkFiles" IsChecked="True" Content="Photos and files" Margin="0,0,16,12"/><CheckBox x:Name="CkSettings" Content="Settings, with their keys" Margin="0,0,16,12"/><CheckBox x:Name="CkSite" Content="Your own home page" Margin="0,0,16,12"/></WrapPanel>
+                <TextBlock Style="{StaticResource Hint}" Text="Without photos and files a copy is much smaller, but they are gone when you put it back. Settings are needed to move LARIS to another computer."/>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InKeep}" Content="_Keep copies for this many days"/><TextBox x:Name="InKeep" Text="90" MaxLength="4" Width="90" HorizontalAlignment="Left"/>
+              <TextBlock Style="{StaticResource Hint}" Text="The newest seven always stay."/>
+              <WrapPanel><Button x:Name="BtnPlaceSave" Style="{StaticResource Main}" Content="Add thi_s place"/><Button x:Name="BtnPlaceCancel" Content="Cancel"/></WrapPanel>
+            </StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="Put a backup back"/>
             <TextBlock x:Name="DumpEmpty" Style="{StaticResource P}" Text="There are no backups yet."/>
             <ListBox x:Name="DumpList" AutomationProperties.Name="Backups on this computer" MaxHeight="170" BorderBrush="{StaticResource Edge}" Margin="0,4,0,12"/>
-            <WrapPanel><Button x:Name="BtnRestore" Style="{StaticResource Danger}" Content="_Put the selected backup back..." IsEnabled="False"/><Button x:Name="BtnRestoreFile" Style="{StaticResource Danger}" Content="_From another file..."/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="Copies outside this computer"/>
-            <TextBlock x:Name="OffsiteText" Style="{StaticResource P}"/>
-            <Label Target="{Binding ElementName=InEndpoint}" Content="Storage _endpoint"/><TextBox x:Name="InEndpoint"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Any S3-compatible storage: Cloudflare R2, Backblaze B2, AWS S3, MinIO. Starts with https://. Keep the bucket private."/>
-            <Label Target="{Binding ElementName=InBucket}" Content="B_ucket name"/><TextBox x:Name="InBucket"/>
-            <Label Target="{Binding ElementName=InAccess}" Content="_Access key id"/><TextBox x:Name="InAccess"/>
-            <Label Target="{Binding ElementName=InSecret}" Content="Sec_ret access key"/><PasswordBox x:Name="InSecret"/>
-            <WrapPanel><Button x:Name="BtnOffsite" Content="Turn _on encrypted copies"/><Button x:Name="BtnShowKey" Content="Show the backup _key file"/></WrapPanel>
+            <WrapPanel><Button x:Name="BtnRestore" Style="{StaticResource Danger}" Content="_Put the selected backup back..." IsEnabled="False"/><Button x:Name="BtnRestoreFile" Style="{StaticResource Danger}" Content="From another file..."/></WrapPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageSettings" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Settings"/>
+            <TextBlock Style="{StaticResource H2}" Text="Starting by itself"/>
+            <StackPanel x:Name="StartBox">
+              <RadioButton x:Name="RbStartBoot" GroupName="start" Content="With the _computer, before anybody signs in"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,8" Text="Best for a computer that serves the whole shop. LARIS also keeps running when you sign out. Windows asks an administrator once."/>
+              <RadioButton x:Name="RbStartSignin" GroupName="start" Content="When I s_ign in to Windows"/>
+              <RadioButton x:Name="RbStartOff" GroupName="start" Content="Not by itself"/>
+              <Button x:Name="BtnStartup" Content="Sa_ve"/>
+            </StackPanel>
+            <TextBlock x:Name="StartText" Style="{StaticResource Hint}" Text="If LARIS stops or hangs, it is started again within minutes. Overview shows when that happened. Stop on the Overview page keeps it off."/>
             <TextBlock Style="{StaticResource H2}" Text="Web address"/>
             <Label Target="{Binding ElementName=SetDomain}" Content="_Address, without https://"/><TextBox x:Name="SetDomain"/>
             <TextBlock Style="{StaticResource Hint}" Text="Leave it empty to serve LARIS on this computer only. The address must point here, with ports 80 and 443 open."/>
@@ -300,21 +471,20 @@
             <TextBlock Style="{StaticResource P}" x:Name="SiteText"/>
             <TextBlock Style="{StaticResource Hint}" Text="HTML, CSS, JavaScript, XML, pictures and, when you turn it on, PHP. Everything in the folder can be opened by anyone, so keep nothing private in it."/>
             <WrapPanel><Button x:Name="BtnSiteOn" Content="Turn on a _home page"/><Button x:Name="BtnSiteChoose" Content="Choose _its folder"/><Button x:Name="BtnSiteSee" Content="See the page"/><Button x:Name="BtnSiteFolder" Content="Open its folder"/><Button x:Name="BtnSitePhp" Content="Use PHP"/><Button x:Name="BtnSiteOff" Content="Turn it off"/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="AI features"/>
-            <TextBlock Style="{StaticResource P}" Text="Through LARIS Cloud, AI counts against your plan's monthly numbers. Activate your licence key in LARIS first."/>
-            <Button x:Name="BtnAiCloud" Content="Use the _LARIS Cloud"/>
-            <Label Target="{Binding ElementName=InAiKey}" Content="Or your own ILMU _key" Margin="0,8,0,0"/><PasswordBox x:Name="InAiKey"/>
-            <Button x:Name="BtnAiOwn" Content="Use _my own key"/>
             <TextBlock Style="{StaticResource H2}" Text="Forgotten password"/>
             <Label Target="{Binding ElementName=InResetUser}" Content="_Person's name, exactly as in LARIS"/><TextBox x:Name="InResetUser"/>
             <Label Target="{Binding ElementName=InResetSignin}" Content="_User name to sign in with"/><TextBox x:Name="InResetSignin"/>
             <Label Target="{Binding ElementName=InResetPassword}" Content="_New password (10 characters or more)"/><PasswordBox x:Name="InResetPassword"/>
             <WrapPanel><Button x:Name="BtnReset" Content="_Set new password"/><Button x:Name="BtnPeople" Content="Show _names"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Approved devices"/>
+            <TextBlock Style="{StaticResource P}" Text="LARIS can let only devices you approved sign in: switch it on in LARIS, Settings, Advanced. When none of your approved devices is left, approve one here."/>
+            <Label Target="{Binding ElementName=InDevice}" Content="Co_de of the device, from the list"/><TextBox x:Name="InDevice" MaxLength="36"/>
+            <WrapPanel><Button x:Name="BtnDevices" Content="Show de_vices"/><Button x:Name="BtnDeviceYes" Content="App_rove it"/><Button x:Name="BtnDevicesOff" Content="Let any device sign in"/></WrapPanel>
             <TextBlock Style="{StaticResource H2}" Text="The laris command"/>
             <CheckBox x:Name="CkPathNow" Margin="0,2,0,4" Content="Let me type _laris in every command window"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Adds LARIS to this Windows account's PATH. Then laris status, laris backup, laris logs and the rest work anywhere, and laris help says what each one does. Everything can be done in this window too."/>
             <TextBlock Style="{StaticResource H2}" Text="Other settings"/>
-            <TextBlock Style="{StaticResource P}" Text="Email, WhatsApp, Telegram and the rest, by name. The guide lists them. Secrets are never shown."/>
+            <TextBlock Style="{StaticResource P}" Text="Email and the rest, by name. The guide lists them. Secrets are never shown."/>
             <Label Target="{Binding ElementName=InSetName}" Content="Settin_g name"/><TextBox x:Name="InSetName" FontFamily="Consolas"/>
             <Label Target="{Binding ElementName=InSetValue}" Content="_Value"/><TextBox x:Name="InSetValue" FontFamily="Consolas" MaxLength="4000"/>
             <WrapPanel><Button x:Name="BtnSet" Content="Sa_ve setting"/><Button x:Name="BtnUnset" Content="_Remove setting"/><Button x:Name="BtnListSettings" Content="Show _all settings"/></WrapPanel>

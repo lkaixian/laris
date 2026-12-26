@@ -9,7 +9,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, Field
 
-from .. import auth, db, mailer, stores
+from .. import auth, db, duitnow, mailer, stores
 from .. import license as lic
 from ..errors import ApiError
 from ..invite_mail import invite_mail
@@ -42,6 +42,14 @@ def _base(request: Request) -> str:
         _WARNED.append(1)
         log.warning("APP_PUBLIC_URL is not set: invitation links use the request's Host header; set APP_PUBLIC_URL")
     return f"{request.url.scheme}://{host}"
+
+
+def page_qr(request: Request, page: str) -> str | None:
+    """The address of one of our pages as a QR code, or nothing when this server does not know its own address."""
+    try:
+        return duitnow.svg(_base(request) + page)
+    except ApiError:
+        return None
 
 
 def _mail(ctx: Ctx, request: Request, bg: BackgroundTasks, to: str, role_name: str, token: str):

@@ -13,14 +13,22 @@ on:
       - "VERSION"
       - "scripts/release.py"
       - "scripts/first_owner.py"
+      - "scripts/licence.py"
+      - "scripts/whose.sql"
+      - "scripts/overview.py"
       - "scripts/doctor.py"
       - "scripts/backup.sh"
+      - "scripts/backup.Dockerfile"
       - "scripts/restore.sh"
       - "scripts/create_token.py"
       - "tests/enterprise_*"
       - "tests/test_enterprise_*"
       - ".github/workflows/enterprise.yml"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "One job by name (and what it needs); empty: all of them"
+        default: ""
 
 permissions:
   contents: read
@@ -31,6 +39,7 @@ concurrency:
 
 jobs:
   lifecycle:
+    if: ${{ !inputs.only || inputs.only == 'lifecycle' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -70,14 +79,43 @@ jobs:
           pw="$(cat "$RUNNER_TEMP/pw")"
           tok="$(curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | python -c 'import sys,json; print(json.load(sys.stdin)["token"])')"
           echo "::add-mask::$tok"
-          curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' -d "{\"key\":\"$(cat "$RUNNER_TEMP/licence.txt")\"}" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
+          python tests/signin_site.py 8097 "$RUNNER_TEMP/licence.txt" owner@ci.example.test &
+          sleep 1; ./enterprise/laris.sh signin http://127.0.0.1:8097 | tee "$RUNNER_TEMP/signin"; kill %1
+          grep -q "now uses the Enterprise licence" "$RUNNER_TEMP/signin"; if grep -q LARIS1 "$RUNNER_TEMP/signin"; then exit 1; fi; test ! -e .env.account
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
+          PW="$pw" python tests/enterprise_2fa.py http://127.0.0.1:5000 ciowner
+          ./enterprise/laris.sh devices | tee "$RUNNER_TEMP/devices"
+          ./enterprise/laris.sh devices approve "$(sed -n 's/^  \([0-9a-f]\{8\}\)  waiting.*/\1/p' "$RUNNER_TEMP/devices" | head -n 1)"
+          ./enterprise/laris.sh devices off
           # a stranger cannot make a business here
           code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"Stranger Shop","owner_name":"Stranger Person","email":"stranger@example.com","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
           echo "signup answered $code"
           test "$code" = "403"
+      - name: starts by itself, and mends what hangs or is gone
+        run: |
+          L=./enterprise/laris.sh
+          pid="$(docker compose exec -T app python -c "import sys; sys.path.insert(0,'scripts'); import healthy; print(healthy.laris()[0])")"
+          docker compose exec -T app rm -f /tmp/laris-health  # written by the LARIS from before the last restart; the new one has to answer once first
+          for i in $(seq 40); do docker compose exec -T app grep -qs " 1 0" /tmp/laris-health && break; sleep 3; done
+          docker compose exec -T app python -c "import os, signal; os.kill($pid, signal.SIGSTOP)"
+          for i in $(seq 90); do [ "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q app)")" = 1 ] && break; sleep 3; done
+          test "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q app)")" = 1
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          $L startup | tee "$RUNNER_TEMP/startup"; grep -q "1 restart since.*did not answer for 2 minutes" "$RUNNER_TEMP/startup"
+          sudo $L startup on; systemctl is-active laris-watch.timer
+          docker compose rm -sf app; sudo systemctl start laris-watch.service
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:5000/ready; $L startup | grep "started again: app"
+          $L stop; sudo systemctl start laris-watch.service; if curl -fsS http://127.0.0.1:5000/ready; then exit 1; fi
+          $L start; sudo systemctl disable --now laris-watch.timer
       - name: status and doctor
         run: |
-          ./enterprise/laris.sh status
+          ./enterprise/laris.sh status | tee "$RUNNER_TEMP/status"
+          grep -q "Belongs to: .*key ending in $(tail -c 7 "$RUNNER_TEMP/licence.txt")" "$RUNNER_TEMP/status"
+          ./enterprise/laris.sh licence | grep "This LARIS belongs to"
+          ./enterprise/laris.sh licence "$(cat "$RUNNER_TEMP/licence.txt")" | grep "now uses the Enterprise licence"
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           ./enterprise/laris.sh doctor
           ./enterprise/laris.sh doctor --bundle
           ls laris-diagnostics-*.zip laris-diagnostics-*-log.txt
@@ -87,7 +125,7 @@ jobs:
         run: |
           ./enterprise/laris.sh config set LOG_LEVEL DEBUG
           test "$(./enterprise/laris.sh config get LOG_LEVEL)" = "DEBUG"
-          ./enterprise/laris.sh config list | grep -q "SECRET_KEY = (set, hidden)"
+          ./enterprise/laris.sh config list | grep "SECRET_KEY = (set, hidden)"
           ./enterprise/laris.sh config unset LOG_LEVEL
           curl -fsS http://127.0.0.1:5000/ready
       - name: a home page of its own, with PHP
@@ -107,6 +145,87 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/site/)" = "404"
       - name: backup
         run: ./enterprise/laris.sh backup
+      - name: more backup places, each with its own times and contents
+        run: |
+          set -euo pipefail
+          L=./enterprise/laris.sh; U="$RUNNER_TEMP/usb disk"; mkdir -p "$U"
+          $L places | grep "This computer: once a day"
+          $L places add folder "Shop USB" --path "$U" --what files,settings --at 03:00,15:30 --days mon,fri
+          $L places | tee "$RUNNER_TEMP/places"; grep -q "Shop USB (.*usb disk): on Mon, Fri at 03:00, 15:30, records, photos and files, settings" "$RUNNER_TEMP/places"
+          sudo ls -l "$U"; [ "$(sudo ls "$U" | grep -c '\.enc$')" = 2 ]
+          sudo cat "$U"/*.sql.gz.enc | head -c 8 | grep -q Salted__
+          docker run -d --name s3 --network laris_default rclone/rclone serve s3 --addr :9000 --auth-key ciid,cisecretcisecret /data
+          docker exec s3 mkdir -p /data/shop; sleep 2
+          OFFSITE_ENDPOINT=http://s3:9000 OFFSITE_BUCKET=shop OFFSITE_KEY_ID=ciid OFFSITE_SECRET=cisecretcisecret $L places add s3 "My bucket" --what records
+          $L places change "My bucket" --move first
+          $L places run
+          $L places --json | python -c "import sys,json; p=json.load(sys.stdin)['places']; assert [x['name'] for x in p]==['My bucket','This computer','Shop USB'] and all(x['ok'] for x in p), p"
+          $L places test "Shop USB" | grep "restores."
+          $L places test "My bucket" | grep "restores."
+          $L places get "My bucket"; sudo ls backups | grep -q '^laris-from-s31-.*sql.gz$'
+          curl -fsS -o /dev/null http://127.0.0.1:5000/ready
+          docker compose exec -T app python -c "from src import backup_state; s=backup_state.assess(); print(s); assert s['code']=='backup_ok'"
+          docker compose logs backup --tail 20; docker compose top backup | grep -q "backups.py loop"
+          $L places remove "My bucket"; ! grep -q s31 backup-config/rclone.conf; docker rm -f s3
+          test "$(stat -c %U backup-config/places.json)" = "$(id -un)"
+          # LARIS Cloud: this LARIS plays our server, a Versity S3 gateway the storage behind it, which checks every signed link itself
+          G="$RUNNER_TEMP/gw"; mkdir -p "$G/cloud"; docker run -d --name gw --network laris_default -p 127.0.0.1:7070:7070 -v "$G:/data" -e ROOT_ACCESS_KEY=ciid -e ROOT_SECRET_KEY=cisecretcisecret versity/versitygw:v1.9.0 --port :7070 posix /data
+          sleep 4; [ "$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7070/cloud)" = 403 ] || { docker logs gw; exit 1; }  # it refuses who has no signature
+          cp .env "$RUNNER_TEMP/env"
+          sed -i '/^LARIS_CLOUD/d' .env
+          printf "%s\n" "LARIS_CLOUD='1'" "LARIS_CLOUD_URL='http://app:5000'" "CLOUD_BACKUP_ENDPOINT='http://gw:7070'" "CLOUD_BACKUP_BUCKET='cloud'" "CLOUD_BACKUP_REGION='us-east-1'" "CLOUD_BACKUP_KEY_ID='ciid'" "CLOUD_BACKUP_SECRET='cisecretcisecret'" >> .env
+          docker compose up -d app
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          $L places add cloud --what records | tee "$RUNNER_TEMP/cloud"; grep -q "LARIS Cloud gets a copy once a day" "$RUNNER_TEMP/cloud"
+          $L places run "LARIS Cloud"; $L places test "LARIS Cloud" | grep "restores."
+          $L places --json | python -c "import sys,json; p=json.load(sys.stdin)['places'][-1]; assert p['kind']=='cloud' and p['copies']==2 and 0<p['bytes']<p['limit']==1024**3, p"
+          sudo find "$G/cloud" -type f | tee "$RUNNER_TEMP/kept"; sudo head -c 8 "$(sudo find "$G/cloud" -type f -size +0 | head -1)" | grep -q Salted__
+          if grep -q "ci.example" "$RUNNER_TEMP/kept"; then exit 1; fi
+          $L places get "LARIS Cloud"; sudo ls backups | grep -q '^laris-from-cloud1-.*sql.gz$'
+          $L places remove "LARIS Cloud"; docker rm -f gw; cp "$RUNNER_TEMP/env" .env; chmod 600 .env; docker compose up -d app
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          if $L places change "This computer" --off; then exit 1; fi
+          sudo rm "$U/.laris-backups"; if $L places run "Shop USB"; then exit 1; fi
+          $L places remove "Shop USB"; ! grep -q BACKUP_FOLDER .env
+      - name: AI services of the owner's own
+        run: |
+          set -euo pipefail
+          L=./enterprise/laris.sh; A=http://localhost:8901/v1
+          (python tests/ai_stand_in.py 8901 >/dev/null 2>&1 &); sleep 2
+          $L ai models "$A" | grep -x eyes
+          if LARIS_VALUE=wrongwrong $L ai add "Office AI" --url "$A" --text small; then echo "a refused key was accepted"; exit 1; fi
+          LARIS_VALUE=cikeycikey $L ai add "Office AI" --url "$A" --text small --photo eyes --limit 50 | tee "$RUNNER_TEMP/ai"
+          if grep -q "cikey\|SAVE=" "$RUNNER_TEMP/ai"; then exit 1; fi
+          LARIS_VALUE= $L ai add "Second AI" --url http://localhost:8902/v1 --text small --anyway
+          $L ai change "Second AI" --move up --warn 5
+          $L ai --json | tail -1 | python -c "import sys,json; s=json.load(sys.stdin)['services']; assert [(x['name'],x['limit'],x['warn'],x['has_key']) for x in s]==[('Second AI',0,5,False),('Office AI',50,0,True)], s"
+          if $L ai test; then echo "a service that is not there counted as working"; exit 1; fi
+          $L ai test "Office AI" | grep "messages: works (small)"
+          $L ai remove "Second AI"; $L ai remove "Office AI"; if $L ai | grep AI.*8901; then exit 1; fi
+      - name: Telegram and WhatsApp of the owner's own  # only what needs neither of them
+        run: |
+          set -euo pipefail
+          L=./enterprise/laris.sh
+          $L chats | tee "$RUNNER_TEMP/chats"; test "$(grep -c "not connected" "$RUNNER_TEMP/chats")" = 2
+          if LARIS_VALUE=nonsense $L chats telegram | tee "$RUNNER_TEMP/chats"; then echo "a bad token was accepted"; exit 1; fi
+          grep "does not look like a bot token" "$RUNNER_TEMP/chats"
+          if LARIS_VALUE=x LARIS_VALUE2=y $L chats whatsapp --number 12ab >/dev/null; then echo "a bad number was accepted"; exit 1; fi
+          $L chats telegram off; $L chats whatsapp off
+      - name: limits the owner chose, kept by Docker
+        run: |
+          set -euo pipefail
+          L=./enterprise/laris.sh
+          $L limits --cores 1 --memory 3 --disk 50 --at 80
+          for s in app db; do n="$(docker compose exec -T $s nproc)"; echo "$s gets $n core"; test "$n" = 1; done  # asked inside, where it counts
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q app)")" = 1610612736
+          # LARIS sets its owner login (DATABASE_URL_OWNER) for itself when it starts; a process beside it has to be given it
+          docker compose exec -T app sh -c 'DATABASE_URL_OWNER="$DATABASE_URL" exec python -c "$1"' - "from src import watch; a = watch.container(watch._file); b = watch.together(); print(a, b); assert b[0] > a[0] > 0 and b[1] > a[1] > 0 and 0 < b[2] < 1"
+          for i in $(seq 40); do $L limits --json | tail -1 > "$RUNNER_TEMP/limits"; python -c "import sys,json; n=json.load(open(sys.argv[1]))['now']; sys.exit(not (n.get('cpu') is not None and n.get('memory') and n.get('disk')))" "$RUNNER_TEMP/limits" && break; sleep 5; done
+          python -c "import sys,json; x=json.load(open(sys.argv[1])); print(x); assert x['now']['cpu'] <= 1.1 and x['limits']=={'cores':1,'memory':3,'disk':50,'at':80}" "$RUNNER_TEMP/limits"
+          if $L limits --cores 999; then echo "more cores than there are were accepted"; exit 1; fi
+          if LARIS_VALUE=http://127.0.0.1/x $L limits tell hook; then echo "an address inside was accepted"; exit 1; fi
+          $L limits --cores 0 --memory 0 --disk 0
+          test "$(docker compose exec -T app nproc)" -gt 1
       - name: a tampered release is refused, the signed one is installed
         run: |
           set -uo pipefail
@@ -140,7 +259,7 @@ jobs:
           test ! -e .env && test -f "$RUNNER_TEMP/moved/laris/.env" && ls "$RUNNER_TEMP"/moved/laris/backups/*.sql.gz
           curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$(cat "$RUNNER_TEMP/pw")\"}" | grep -q token
           docker inspect "$(docker compose -p laris ps -q app)" --format '{{range .Mounts}}{{println .Source}}{{end}}' | grep -q "/moved/laris/backups"
-          ./enterprise/laris.sh status | grep -q "The app answers"  # the old folder hands over to the new one
+          ./enterprise/laris.sh status | grep "The app answers"  # the old folder hands over to the new one
       - name: uninstall keeping the data, then removing everything
         run: |
           set -euo pipefail
@@ -158,6 +277,7 @@ jobs:
 
   # LARIS-Enterprise-<version>-linux.run: one file, on the systems people have
   linux-file:
+    if: ${{ !inputs.only || inputs.only == 'linux-file' }}
     strategy:
       fail-fast: false
       matrix:
@@ -198,6 +318,7 @@ jobs:
 
   # Docker from Docker's own address, on the other systems we name
   linux-docker:
+    if: ${{ !inputs.only || inputs.only == 'linux-docker' }}
     strategy:
       fail-fast: false
       matrix:
@@ -217,6 +338,7 @@ jobs:
 
   # the same life through the Windows tool (enterprise/laris.ps1), in PowerShell 7 against the runner's Docker
   windows-tool:
+    if: ${{ !inputs.only || inputs.only == 'windows-tool' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -234,6 +356,7 @@ jobs:
 
   # the window of both editions, and the program that installs the Docker edition
   windows:
+    if: ${{ !inputs.only || inputs.only == 'windows' || inputs.only == 'windows-docker' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -298,6 +421,7 @@ jobs:
 
   # LARIS-Enterprise.exe: one file, no Docker. Built, then its whole life on a Windows that has nothing of LARIS on it
   windows-exe:
+    if: ${{ !inputs.only || inputs.only == 'windows-exe' }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -368,6 +492,7 @@ jobs:
 
   # the same life on Windows itself: installed by Setup.exe, Windows PowerShell 5.1, with Docker in WSL2 as Docker Desktop has it
   windows-docker:
+    if: ${{ !inputs.only || inputs.only == 'windows-docker' }}
     needs: windows
     runs-on: windows-latest
     timeout-minutes: 60

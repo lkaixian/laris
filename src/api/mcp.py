@@ -18,6 +18,7 @@ from .. import ai_log, ai_quota, auth, db, perms, rag
 from ..errors import ApiError
 from ..parse_util import Mask, contact_names
 from ..pipeline import MAX_ITEMS
+from . import ai_commands, read_api
 from .ai_connect import challenge
 from .assistant import rag_on
 from .deps import Depends, JR, Ctx, check_ip, throttle
@@ -43,7 +44,16 @@ TOOLS = [{
     "inputSchema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "minItems": 1, "maxItems": MAX_ITEMS, "items": {
         "type": "object", "required": ["recipe_key", "qty"], "properties": {"recipe_key": {"type": "string"}, "qty": {"type": "number", "exclusiveMinimum": 0}}}}}},
     "annotations": {"readOnlyHint": True, "openWorldHint": False},
+}, {
+    "name": "list_orders",
+    "description": "List this business's orders, newest first: number, what it is, status, due date, total and what is still to pay. Without customer names. "
+                   "Use it for questions such as what is due this week, what is late, or what is not paid.",
+    "inputSchema": {"type": "object", "properties": {
+        "status": {"type": "string", "enum": ["todo", "doing", "done"]}, "late": {"type": "boolean", "description": "Only orders past their due date and not done"},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 50}}},
+    "annotations": {"readOnlyHint": True, "openWorldHint": False},
 }]
+ASKED = ("list_orders",)  # came later: a connection has it only when its owner ticked it, never because it has no limits
 
 
 LIST = {
@@ -77,7 +87,7 @@ class Access:
 
 
 def allows(row, tool: str) -> bool:
-    return row["tools"] is None or tool in row["tools"]
+    return tool not in ASKED if row["tools"] is None else tool in row["tools"]
 
 
 def blocked(row) -> str | None:
@@ -151,6 +161,35 @@ def about(a: Access) -> str:
     return "\n\n".join([ABOUT, *(f"The owner of {b} asks: {n}" for b, n in notes)])
 
 
+def own(a: Access) -> dict:
+    """name -> the owner's own command. Of several businesses each one says whose it is, and a name used twice gets a number."""
+    out = {}
+    for row in a.rows:
+        if blocked(row):
+            continue
+        a.conn.execute("select set_config('laris.tenant', %s, true)", (str(row["tenant_id"]),))
+        for x in ai_commands.of(a.conn, row["tenant_id"]):
+            name, n = x["name"], 2
+            while name in out:
+                name, n = f"{x['name']}-{n}", n + 1
+            out[name] = {**x, "description": f"{row['business']}: {x['description']}", "body": f"For the business {row['business']}. {x['body']}"} if a.many else x
+    return out
+
+
+def order_list(ctx: Ctx, args: dict, role: bool) -> dict:
+    """role: a key that acts as a staff role shows what is still to pay only when that role may see it."""
+    status, late, n = args.get("status"), args.get("late") is True, args.get("limit", 20)
+    if status not in (None, "todo", "doing", "done") or isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 50:
+        return text({"error": "status is todo, doing or done, and limit is 1 to 50"}, True)
+    started, mask = time.perf_counter(), Mask(contact_names(ctx.conn, ctx.tenant_id))
+    rows = read_api.orders_of(ctx.conn, ctx.tenant_id, n, "and (%(s)s::text is null or j.status = %(s)s) and (not %(late)s or (j.due_on < %(today)s and j.status <> 'done'))",
+                              {"s": status, "late": late, "today": read_api.jobs.pipeline.today_my()},
+                              perms=ctx.perms if role else frozenset({"record_payments"}))
+    ai_log.note("mcp", True, started, mask)
+    ai_log.record(ctx.conn, ctx.tenant_id, None, "mcp")
+    return text([{**x, "title": x["title"] and mask(x["title"]), "order_no": mask(x["order_no"])} for x in rows])
+
+
 def ok(i, result):
     return JR({"jsonrpc": "2.0", "id": i, "result": result})
 
@@ -193,18 +232,27 @@ def mcp(msg: dict = Body(...), a: Access = Depends(access)):
     p = p if isinstance(p, dict) else {}
     if method == "initialize":
         asked = p.get("protocolVersion")
-        return ok(i, {"protocolVersion": asked if asked in SUPPORTED else SUPPORTED[0], "capabilities": {"tools": {}},
+        return ok(i, {"protocolVersion": asked if asked in SUPPORTED else SUPPORTED[0], "capabilities": {"tools": {}, "prompts": {}},
                       "serverInfo": {"name": "laris", "version": "2"}, "instructions": about(a)})
     if method == "ping":
         return ok(i, {})
     if method == "tools/list":
         return ok(i, {"tools": a.tools()})
+    if method == "prompts/list":
+        return ok(i, {"prompts": [{"name": n, "description": x["description"], "arguments": [{"name": b, "required": True} for b in x["asks"]]} for n, x in own(a).items()]})
+    if method == "prompts/get":
+        x, given = own(a).get(p.get("name")), p.get("arguments")
+        if not x:
+            return err(i, -32602, "no such command")
+        if missing := [b for b in x["asks"] if b not in (given if isinstance(given, dict) else {})]:
+            return err(i, -32602, "say also: " + ", ".join(missing))
+        return ok(i, {"description": x["description"], "messages": [{"role": "user", "content": {"type": "text", "text": ai_commands.fill(x["body"], given or {})}}]})
     if method != "tools/call":
         return err(i, -32601, "method not found")
     name, args = p.get("name"), p.get("arguments")
     args = args if isinstance(args, dict) else {}
     if name == "list_businesses" and a.many:
-        return ok(i, text([{"business": row["business"], "tools": row["tools"] or [t["name"] for t in TOOLS], "records": row["sources"] or list(rag.SOURCES),
+        return ok(i, text([{"business": row["business"], "tools": [t["name"] for t in TOOLS if allows(row, t["name"])], "records": row["sources"] or list(rag.SOURCES),
                             **({"not_available": WHY[why]} if (why := blocked(row)) else {})} for row in a.rows]))
     if name not in [t["name"] for t in TOOLS]:
         return err(i, -32602, "no such tool")
@@ -225,10 +273,10 @@ def mcp(msg: dict = Body(...), a: Access = Depends(access)):
     if name == "price_items":
         return ok(i, price(ctx, args))
     q = args.get("query")
-    if not isinstance(q, str) or not 1 <= len(q.strip()) <= 200:
+    if name == "search" and not (isinstance(q, str) and 1 <= len(q.strip()) <= 200):
         return err(i, -32602, "call the search tool with a query of 1 to 200 characters")
     try:
         ai_quota.check(ctx.conn, ctx.tenant_id, "ai")
     except ApiError as e:  # the monthly allowance for AI messages is used up
         return err(i, -32000, e.message)
-    return ok(i, search(ctx, q.strip(), row["sources"]))
+    return ok(i, order_list(ctx, args, bool(row["role_id"])) if name == "list_orders" else search(ctx, q.strip(), row["sources"]))

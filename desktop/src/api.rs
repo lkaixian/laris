@@ -141,6 +141,12 @@ pub fn take_retry() -> bool {
 }
 
 /// The same reading of the error envelope as web/src/api.ts.
+/// In a refusal it is beside the error's code, in the answer to the switch it stands alone.
+fn device_key(body: &[u8]) -> Option<String> {
+    let v: Value = serde_json::from_slice(body).ok()?;
+    [&v["error"]["device_key"], &v["device_key"]].iter().find_map(|k| k.as_str()).filter(|k| !k.is_empty()).map(str::to_string)
+}
+
 pub fn parse_error(status: u16, header_id: Option<&str>, body: &[u8]) -> ApiError {
     let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let er = v.get("error").cloned().unwrap_or(Value::Null);
@@ -316,6 +322,11 @@ impl Client {
         if let Some(t) = &self.token {
             req = req.header("Authorization", format!("Bearer {t}"));
         }
+        // where a server with "only approved devices" asks which device this is; it answers with the key to keep
+        let asks = path.starts_with("/api/login") || (method == "PUT" && path == "/api/settings/devices");
+        if asks {
+            req = req.header("X-Laris-Device", crate::remember::device(&self.base).as_deref().unwrap_or("new"));
+        }
         if let Some(c) = ctype {
             req = req.header("Content-Type", c);
         }
@@ -339,6 +350,9 @@ impl Client {
             .limit(MAX_BYTES)
             .read_to_vec()
             .map_err(|_| ApiError::local("The answer from the server could not be read."))?;
+        if let Some(key) = asks.then(|| device_key(&bytes)).flatten() {
+            crate::remember::keep_device(&self.base, &key);
+        }
         if (200..300).contains(&status) {
             return Ok(Reply { bytes, filename });
         }

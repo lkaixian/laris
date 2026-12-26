@@ -391,10 +391,12 @@ def start():
     s = BackgroundScheduler()
     s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
     from . import statuspage  # local: statuspage imports this module
-    from . import download_notify, downloadpage, ticket_mail
+    from . import download_notify, downloadpage, own, ticket_mail, watch
     s.add_job(downloadpage.safe_sync, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(seconds=30))
     s.add_job(download_notify.safe_run, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(minutes=5))
     s.add_job(ticket_mail.safe_collect, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=45))
+    if own.own():
+        s.add_job(watch.safe_look, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=20))
     s.add_job(statuspage.sample, "interval", minutes=1, max_instances=1, next_run_time=started_at)
     s.start()
     return s

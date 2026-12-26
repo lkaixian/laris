@@ -136,6 +136,10 @@ def picture(name):
                     f"[Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save('{name}')"])
 
 
+def task(name):
+    return subprocess.run(["schtasks", "/query", "/tn", name], capture_output=True).returncode == 0
+
+
 def autostart():
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
@@ -173,15 +177,27 @@ def main():
     checks = json.loads(laris("check", "--json").strip().splitlines()[-1])
     must("this computer passes", not [c for c in checks if c["level"] == "FAIL"])
     shop, boss = "Kedai \u660e & Sons 100%", "Aminah O'Neil"
-    names = {"LARIS_BUSINESS": shop, "LARIS_OWNER_NAME": boss, "LARIS_OWNER_PASSWORD": PW}
+    names = {"LARIS_BUSINESS": shop, "LARIS_OWNER_NAME": boss, "LARIS_OWNER_PASSWORD": PW, "LARIS_LICENCE_KEY": licence}
     first = ["install", "--offline", "--public-key", public, "--owner-user", "ciowner", "--owner-email", "owner@ci.example.test"]
     out = laris(*first, env=names)
     must("the password is not in the output", PW not in out)
+    must("setup puts the licence in by itself", "Your licence is in use already" in out and licence not in out and until(ready, 90))
     laris(*first, env=names, good=False)
     tok = sign_in("ciowner", PW)
     must("the owner can sign in", tok)
-    got = call("/api/license", {"key": licence}, tok)
+    got = call("/api/license", token=tok)
     must("the Enterprise key is active", got["status"] == "active" and got["plan"] == "enterprise")
+    subprocess.run([sys.executable, str(ROOT / "tests" / "enterprise_2fa.py"), API, "ciowner"], env={**os.environ, "PW": PW}, check=True)
+    try:
+        call("/api/me", token=tok)
+        must("switching two-step on signs every other device out", False)
+    except urllib.error.HTTPError as err:
+        must("switching two-step on signs every other device out", err.code == 401)
+    must("the tool lists the device that waits, and lets any device in again", "waiting" in laris("devices") and "any device may sign in" in laris("devices", "off"))
+    tok = sign_in("ciowner", PW)
+    who = status()["whose"]
+    must("it says whose LARIS this is", who["business"] == shop and who["owner"] == boss and who["email"] == "owner@ci.example.test" and licence.endswith(who["key"]))
+    must("the same key goes in from here too", "Enterprise licence of owner@ci.example.test" in laris("licence", env={"LARIS_VALUE": licence}) and until(ready, 90))
     must("the shop builder is in this build", len(call("/api/shop", token=tok)["designs"]) >= 7)
     look = {"font": "classic", "corners": "square", "products": "list", "header": "centre"}
     call("/api/settings/shop-page", {"slug": "ci-shop", "show_logo": False, "colors": None, "blocks": [], "look": look, "tagline": "Signs since 1998"}, tok, "PUT")
@@ -190,7 +206,32 @@ def main():
     must("the business name arrived in its own alphabet", sql("select coalesce(display_name, name) from tenants") == shop)
     must("letters of other alphabets change case in the database", sql("select lower('\u00c9\u0416')") == "\u00e9\u0436")
     must("times are UTC, as on Linux", sql("show timezone") == "UTC")
-    must("it starts when you sign in", "serve" in autostart())
+    must("it starts when you sign in", "serve" in autostart() and task("LARIS Enterprise"))
+
+    # ---- it looks after itself
+    def ps(code):
+        return subprocess.run(["powershell", "-NoProfile", "-Command", code], capture_output=True, text=True).stdout.strip()
+    laris("stop")
+    must("stopped by the owner, nothing brings it back", not task("LARIS Enterprise") and autostart() == "" and not until(ready, 8))
+    laris("start", env={"LARIS_BEAT": "1"})
+    app = procs(" app")
+    ps("Add-Type -Name N -Namespace W -MemberDefinition '[DllImport(\"ntdll.dll\")] public static extern int NtSuspendProcess(System.IntPtr h);'; " + f"[W.N]::NtSuspendProcess((Get-Process -Id {app[0]}).Handle)")
+    must("LARIS hangs", not ready())
+    must("a LARIS that hangs is started again", until(lambda: ready() and procs(" app") != app, 150))
+    must("and the overview says so", "did not answer any more" in laris("overview"))
+    for p in procs(" serve"):
+        subprocess.run(["taskkill", "/F", "/PID", str(p)], capture_output=True)
+    must("without its keeper LARIS ends too", until(lambda: not ready(), 60))
+    subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise"])
+    must("and the task brings it back", until(ready, 120))
+    laris("startup", "boot")
+    must("it can start with the computer", task("LARIS Enterprise with the computer") and "with the computer" in laris("startup") and until(ready, 120))
+    must("and then does not belong to the person who is signed in", ps("(Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -like '*serve --watch*').SessionId") == "0")
+    laris("stop")
+    must("stopped by the owner, that task leaves it off", subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise with the computer"]).returncode == 0 and not until(ready, 12))
+    laris("start")
+    laris("startup", "signin")
+    must("and back again", not task("LARIS Enterprise with the computer") and until(ready, 120))
     try:
         call("/api/signup", {"business_name": "Stranger Shop", "owner_name": "Stranger Person", "email": "stranger@example.com", "password": PW, "trade_template": "made_to_order"})
         must("a stranger cannot make a business here", False)
@@ -250,15 +291,65 @@ def main():
     s3 = subprocess.Popen([v / "rclone.exe", "serve", "s3", "--addr", "127.0.0.1:9000", "--auth-key", "ciid,cisecretcisecret", str(store)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(3)
     off = {"OFFSITE_ENDPOINT": "http://127.0.0.1:9000", "OFFSITE_BUCKET": "shop", "OFFSITE_KEY_ID": "ciid", "OFFSITE_SECRET": "cisecretcisecret"}
-    out = laris("offsite", env=off)
-    must("the copy was sent and proven to restore", "restores." in out and "cisecret" not in out)
+    out = laris("offsite", "Shop bucket", env=off)
+    must("the copy was sent and proven to restore", "restores." in laris("drill") and "Shop bucket gets a copy" in out and "cisecret" not in out)
     enc = next(store.rglob("laris-*.enc"))
     must("no readable copy left the computer", not list(store.rglob("*.gz")) and b"CREATE TABLE" not in enc.read_bytes())
     ssl = r"C:\Program Files\Git\usr\bin\openssl.exe"
     subprocess.run([ssl, "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", f"file:{HOME / 'backup-config' / 'backup.key'}", "-in", enc, "-out", FX / "opened.gz"], check=True)
     must("a Linux server could open it", b"CREATE TABLE" in gzip.decompress((FX / "opened.gz").read_bytes()))
+    # ---- a second place, on another disk, with its own times and contents
+    usb = FX / "usb disk"
+    usb.mkdir()
+    laris("places", "add", "folder", "Shop USB", "--path", usb, "--what", "settings", "--at", "03:00,15:30", "--days", "mon,fri")
+    laris("places", "change", "Shop USB", "--move", "first")
+    laris("backup")
+    seen = json.loads(laris("places", "--json").strip().splitlines()[-1])["places"]
+    must("three places, in the owner's order, all with a copy", [p["name"] for p in seen] == ["Shop USB", "This computer", "Shop bucket"] and all(p["ok"] and p["copies"] for p in seen))
+    must("a copy without photos restores as well", "restores." in laris("places", "test", "Shop USB"))
+    laris("places", "get", "Shop USB")
+    laris("restore", next(HOME.glob("backups/laris-from-folder*.sql.gz")), "--confirm", "restore")
+    must("and LARIS runs on it", sign_in("boss", PW + "-new"))
     s3.terminate()
-    laris("config", "unset", "BACKUP_REMOTE")
+    s3.wait()
+    must("one place that fails does not stop the others", "Shop bucket: failed" in laris("backup", good=False) and json.loads(laris("places", "--json").strip().splitlines()[-1])["places"][1]["ok"])
+    laris("places", "remove", "Shop bucket")
+    must("its keys are gone", "cisecret" not in (HOME / "backup-config" / "rclone.conf").read_text())
+    laris("places", "remove", "Shop USB")
+
+    # ---- an AI service on this computer, with a name and a key of its own
+    ai = subprocess.Popen([sys.executable, Path(__file__).with_name("ai_stand_in.py"), "8901"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    at = "http://localhost:8901/v1"
+    laris("ai", "add", "Office AI", "--url", at, "--text", "small", env={"LARIS_VALUE": "wrongwrong"}, good=False)
+    out = laris("ai", "add", "Office AI", "--url", at, "--text", "small", "--photo", "eyes", "--voice", "none", "--limit", "50", env={"LARIS_VALUE": "cikeycikey"})
+    must("the key is not shown", "cikey" not in out and "SAVE=" not in out)
+    seen = json.loads(laris("ai", "--json").strip().splitlines()[-1])["services"]
+    must("it is in the list with its limit", [(x["name"], x["limit"], x["has_key"]) for x in seen] == [("Office AI", 50, True)])
+    must("and it answers", "messages: works (small)" in laris("ai", "test", "Office AI"))
+    must("LARIS runs with it", sign_in("boss", PW + "-new"))
+    laris("ai", "remove", "Office AI")
+    ai.terminate()
+
+    # ---- Telegram and WhatsApp: only what needs neither of them
+    must("neither is connected yet", laris("chats").count("not connected") == 2)
+    must("a bad bot token is refused", "does not look like a bot token" in laris("chats", "telegram", env={"LARIS_VALUE": "nonsense"}, good=False))
+    laris("chats", "whatsapp", "--number", "12ab", env={"LARIS_VALUE": "x", "LARIS_VALUE2": "y"}, good=False)
+    laris("chats", "telegram", "off")
+
+    # ---- limits, kept by Windows
+    laris("limits", "--cores", "1", "--memory", "3", "--disk", "50", "--at", "80")
+    must("LARIS runs within its limits", sign_in("boss", PW + "-new"))
+    seen = {}
+
+    def measured():
+        seen.update(json.loads(laris("limits", "--json").strip().splitlines()[-1]))
+        return seen["now"].get("cpu") is not None and seen["now"].get("memory")
+    must("what it uses is measured, with its database", until(measured, 200), str(seen))
+    must("the limits are kept", seen["limits"] == {"cores": 1, "memory": 3, "disk": 50, "at": 80} and seen["now"]["cpu"] <= 1.1 and 50 << 20 < seen["now"]["memory"] < 3 << 30, str(seen))
+    laris("limits", "--cores", "999", good=False)
+    laris("limits", "--cores", "0", "--memory", "0", "--disk", "0")
+    must("and it runs without them", sign_in("boss", PW + "-new"))
 
     # ---- HTTPS
     laris("domain", "laris.localhost")
@@ -346,7 +437,7 @@ def main():
     # ---- removing
     laris("uninstall", good=False)
     laris("uninstall", "--keep-data", "--confirm", "uninstall")
-    must("nothing runs or starts by itself, the data is kept", not ready() and not autostart() and not procs(" serve") and (HOME / "pgdata" / "PG_VERSION").exists())
+    must("nothing runs or starts by itself, the data is kept", not ready() and not autostart() and not procs("serve*") and (HOME / "pgdata" / "PG_VERSION").exists())
     r = subprocess.run(["cmd", "/c", HOME / "laris.cmd", "start"], capture_output=True, text=True)
     must("laris.cmd start brings everything back", r.returncode == 0 and sign_in("boss", PW + "-new"), r.stdout + r.stderr)
     laris("uninstall", "--confirm", "uninstall")

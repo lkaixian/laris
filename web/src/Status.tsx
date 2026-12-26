@@ -68,9 +68,15 @@ const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
   vision_not_set: [
     { ms: 'Pembacaan foto produk belum disediakan.', zh: '产品照片识别尚未设置。', ta: 'தயாரிப்புப் படங்களைப் படிப்பது அமைக்கப்படவில்லை.' },
     { ms: 'Tetapkan {v} dalam Secrets dan mulakan semula.', zh: '在 Secrets 中设置 {v}，然后重启。', ta: 'Secrets இல் {v} ஐ அமைத்து மீண்டும் தொடங்கவும்.' }],
+  ai_service: [
+    { ms: 'Satu perkhidmatan AI pelayan ini perlu dilihat: ia gagal, atau hampir atau sudah mencapai hadnya.', zh: '此服务器的一个 AI 服务需要查看：它出错了，或者快要达到或已达到上限。', ta: 'இந்தச் சேவையகத்தின் ஒரு AI சேவையைப் பார்க்க வேண்டும்: அது தோல்வியடைந்தது, அல்லது அதன் வரம்பை நெருங்கியது அல்லது அடைந்தது.' },
+    { ms: 'LARIS Enterprise, AI services: uji perkhidmatan itu, ubah hadnya, atau naikkan yang lain.', zh: '在 LARIS Enterprise 的 AI services 中：测试该服务、更改上限，或把另一个往上移。', ta: 'LARIS Enterprise, AI services: அந்தச் சேவையைச் சோதிக்கவும், வரம்பை மாற்றவும், அல்லது வேறொன்றை மேலே நகர்த்தவும்.' }],
+  limit_near: [
+    { ms: 'LARIS menghampiri atau melebihi had yang ditetapkan pemilik pelayan ini bagi pemproses, memori atau storan.', zh: 'LARIS 即将达到或已超过此服务器所有者设定的处理器、内存或存储上限。', ta: 'இந்தச் சர்வரின் உரிமையாளர் செயலி, நினைவகம் அல்லது சேமிப்பகத்துக்கு வைத்த வரம்பை LARIS நெருங்குகிறது அல்லது தாண்டிவிட்டது.' },
+    { ms: 'LARIS Enterprise, Usage and limits: naikkan had itu atau kosongkan ruang.', zh: '在 LARIS Enterprise 的 Usage and limits 中：提高上限或腾出空间。', ta: 'LARIS Enterprise, Usage and limits: வரம்பை உயர்த்தவும் அல்லது இடம் ஒதுக்கவும்.' }],
   whatsapp_not_set: [
     { ms: 'WhatsApp belum disambungkan.', zh: 'WhatsApp 尚未连接。', ta: 'WhatsApp இணைக்கப்படவில்லை.' },
-    { ms: 'Tetapkan WHATSAPP_TOKEN dan WHATSAPP_PHONE_NUMBER_ID dalam Secrets.', zh: '在 Secrets 中设置 WHATSAPP_TOKEN 和 WHATSAPP_PHONE_NUMBER_ID。', ta: 'Secrets இல் WHATSAPP_TOKEN மற்றும் WHATSAPP_PHONE_NUMBER_ID ஐ அமைக்கவும்.' }],
+    { ms: 'Sambungkan akaun WhatsApp Business anda di bawah Saluran.', zh: '在“渠道”下连接您的 WhatsApp Business 账户。', ta: 'சேனல்கள் பக்கத்தில் உங்கள் WhatsApp Business கணக்கை இணைக்கவும்.' }],
   telegram_not_set: [
     { ms: 'Telegram belum disambungkan.', zh: 'Telegram 尚未连接。', ta: 'Telegram இணைக்கப்படவில்லை.' },
     { ms: 'Sambungkan bot Telegram anda di bawah Saluran.', zh: '在“渠道”下连接您的 Telegram 机器人。', ta: 'சேனல்கள் பக்கத்தில் உங்கள் Telegram பாட்டை இணைக்கவும்.' }],
@@ -229,7 +235,7 @@ const FIX: Record<string, [string, string]> = {
   telegram_helper_not_set: ['#/settings/channels', '[data-guide=st-channels]'],
   privacy_dpo_missing: ['#/privacy', '[data-guide=pv-dpo]'], breach_overdue: ['#/privacy', '[data-guide=pv-breach]'],
   privacy_requests_waiting: ['#/privacy', '[data-guide=pv-requests]'], licence_expiring: ['#/licence', '[data-guide=lic-activate], [data-guide=lic-status]'],
-  telegram_not_set: ['#/settings/channels', '[data-guide=st-channels]'], ai_not_reviewed: ['#/ai-settings', '[data-guide=ai-mode]'],
+  whatsapp_not_set: ['#/settings/channels', '[data-guide=st-channels]'], telegram_not_set: ['#/settings/channels', '[data-guide=st-channels]'], ai_not_reviewed: ['#/ai-settings', '[data-guide=ai-mode]'],
   no_owner_email: ['#/team', '[data-guide=tm-list]'],
 }
 // #/status (owner only): what is not set up or not working, worst first, each with how to fix it.

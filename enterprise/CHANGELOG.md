@@ -2,12 +2,90 @@
 
 ## 2026.0.4.ALPHA
 
+### Sign in instead of copying keys
+
+- Setting up starts with Sign in or register: your browser opens our website, you press Allow, and your licence, name and business are filled in here
+- Your password stays in the browser. The window and the page show the same code, so you know it is your own setup
+- No licence yet? It says so, and you ask us for one on the same page. LARIS can be installed all the same
+- On a server without a screen: type laris signin, and open the page on your phone
+- Pasting a key still works, also without internet
+
+### Your own AI services
+
+- A new page, AI services: LARIS Cloud, ILMU, OpenAI, OpenRouter, or AI on your own computer such as Ollama. Anything that works like OpenAI will do
+- As many as you like, in your order. When one fails or has reached your limit, the next one is asked
+- Say which one reads messages, photos and voice notes, how many calls a month at most, and when to warn you
+- A new service is tried before it is saved. The list shows how often each was asked and what went wrong
+- With only an ILMU key, photos are now read too
+- In a command window: laris ai
+
+### Your own Telegram bot and WhatsApp number
+
+- A new page, Telegram, WhatsApp: connect your own bot and your own WhatsApp Business account
+- Telegram now works without a web address and without opening a port
+- One bot is enough: customers write to it, and your people link their own Telegram to it
+- WhatsApp is checked with Meta before it is saved, and the page gives you what Meta asks for
+- Tokens are kept encrypted. In a command window: laris chats
+
+### Limits and alerts
+
+- The Usage page is now Usage and limits: say how many processor cores, how much memory and how much storage LARIS may use, so your other programs keep their room
+- Windows or Docker keeps LARIS and its database within the cores and the memory. The page shows what they use now
+- LARIS writes to you when it comes near a limit, when the disk is nearly full, when a backup fails, when an AI service stops working and before your licence ends
+- On Telegram, on WhatsApp, by email, or in a channel of Slack, Discord, Google Chat or Mattermost. Choose one or all, and send a test
+- One message when something begins and one when it is over
+- In a command window: laris limits
+
+### QR codes and two-step sign-in
+
+- Sign in by scanning a QR code with the LARIS app, once your server has an https address
+- One QR code under Account opens your server in the app, so nobody types its address
+- A supplier link comes with a QR code: the other shop scans it and links yours in LARIS Connect
+- Two-step sign-in works with any authenticator app, also on a server without internet
+- Several ways of two-step sign-in can be on at once: authenticator app, the LARIS app, a code by email. Choose one when you sign in
+- An owner can ask everybody for two-step sign-in, under Settings, Advanced
+
+### Only devices you approved
+
+- Switch it on in LARIS under Settings, Advanced: a new computer, browser or phone then waits for your yes, even with the right password
+- You approve or refuse it in LARIS, in LARIS Desktop, from the email you get, or on the server itself
+- Lost every approved device? Settings, Approved devices in this window, or laris devices in a command window
+- With LARIS for Windows without Docker, the server's own computer can always sign in at http://127.0.0.1
+
+### Starts by itself, mends itself
+
+- On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out
+- When LARIS runs but does not answer for two minutes, it is started again. So is a database that hangs
+- When the whole of LARIS is gone, it is back within five minutes. Stop keeps it off until you press Start
+- Overview shows what was started again in the last 7 days, when, and why
+- On Linux: laris startup shows it, and sudo laris startup on makes sure LARIS starts with the computer
+
 ### Yours, not our website
 
 - An own server opens with its sign-in page and your business's name and logo. Our prices and plans are gone from it
 - Your own home page in front of it: start from a simple one, or use your own files in HTML, CSS, JavaScript, XML or PHP
 - Reach it from anywhere: an address of ours that leads straight to your computer, with no domain and no router settings. It works once we have switched the addresses on
 - No licence yet? Setting up now shows how to reach us
+
+### Whose LARIS is this
+
+- Your business's name stands beside every page of the window, in its title and in the question before an update
+- A new page, Licence and owner: who owns this LARIS, which address the licence was issued to, and the end of the key
+- Another licence or another account: paste the new key there, or type laris licence. Your records, people and settings stay
+
+### Backups in more than one place
+
+- Copies can go to as many places as you like: another disk, a USB disk, a network folder, storage you own online
+- LARIS Cloud is one of them: 1 GB free, opened by your licence key. Copies are encrypted on your computer with a key only you have, so we cannot read them. It works once we have switched it on
+- Every place has its own days and times, its own contents (photos and files, settings, your home page) and its own number of days to keep
+- You choose the order. One place that fails does not stop the others: it says why, and is tried again an hour later
+- Copies outside this computer are always encrypted, and each place is tested once a month by putting a copy back beside the real data
+- Fetch the newest copy back from any place with one button, or type laris places
+
+### Usage
+
+- A new page, Usage: what LARIS takes on this computer (program, database, backups, logs), what is in the database (photos and files, records, messages, activity log), and what is free
+- Every backup place with its size, its last copy, the next one, and why a copy failed. Database and storage in LARIS shows the places too
 
 ### Linux
 

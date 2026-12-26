@@ -17,14 +17,22 @@ function SignIn([string]$user, [string]$pw) { try { (Call '/api/login' @{ userna
 function Ver { (Get-Content VERSION -TotalCount 1).Trim() }
 
 $shop = "Kedai $([char]0x660E) & Sons"
-$env:LARIS_BUSINESS = $shop; $env:LARIS_OWNER_NAME = "Aminah O'Neil"; $env:LARIS_OWNER_PASSWORD = $Pw
+$env:LARIS_BUSINESS = $shop; $env:LARIS_OWNER_NAME = "Aminah O'Neil"; $env:LARIS_OWNER_PASSWORD = $Pw; $env:LARIS_LICENCE_KEY = (Get-Content $Licence -TotalCount 1).Trim()
 Good install -Yes -NoTls -Offline -PublicKey $PublicKey -OwnerUser ciowner -OwnerEmail owner@ci.example.test
-$env:LARIS_BUSINESS = $env:LARIS_OWNER_NAME = $env:LARIS_OWNER_PASSWORD = $null
+$env:LARIS_BUSINESS = $env:LARIS_OWNER_NAME = $env:LARIS_OWNER_PASSWORD = $env:LARIS_LICENCE_KEY = $null
 Refused install -Yes -NoTls -Offline -PublicKey $PublicKey -OwnerEmail owner@ci.example.test
 $t = SignIn 'ciowner' $Pw
 Must 'the owner can sign in' $t
-$l = Call '/api/license' @{ key = (Get-Content $Licence -TotalCount 1).Trim() } $t
-Must 'the Enterprise key is active' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
+$l = Invoke-RestMethod "$Api/api/license" -Headers @{ Authorization = "Bearer $t" } -TimeoutSec 60
+Must 'setup put the Enterprise key in by itself' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
+$env:PW = $Pw; python (Join-Path $PSScriptRoot enterprise_2fa.py) $Api ciowner; $e = $LASTEXITCODE; $env:PW = $null
+Must 'an authenticator app of any maker works here, and a new device waits' ($e -eq 0)
+Must 'nobody gets in from an unknown device' (-not (SignIn 'ciowner' $Pw))
+$l = & $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 devices; $l | Out-Host
+$id = [regex]::Match(($l -join "`n"), '(?m)^  ([0-9a-f]{8})  waiting').Groups[1].Value
+Good devices approve $id
+Good devices off
+Must 'any device may sign in again' (SignIn 'ciowner' $Pw)
 $name = & docker exec laris-db-1 psql -U laris -d laris -Atc "select encode(convert_to(coalesce(display_name, name), 'UTF8'), 'hex') from tenants"
 Must 'the business name arrived in its own alphabet' ("$name".Trim() -eq -join ([Text.Encoding]::UTF8.GetBytes($shop) | ForEach-Object { $_.ToString('x2') }))
 
@@ -47,7 +55,34 @@ Must 'the new password works and the old one does not' ((SignIn 'boss' "$Pw-new"
 # a backup, a change, and the backup put back
 Good backup
 if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }  # on Linux the dumps belong to the container's root
-$dump = (Get-ChildItem backups/laris-*.sql.gz | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+$usb = Join-Path ([IO.Path]::GetTempPath()) 'usb disk'; [void](New-Item -ItemType Directory -Force $usb)
+Good places add folder 'Shop USB' -Path $usb -What 'files,settings' -At '03:00,15:30' -Days 'mon,fri'
+Good places change 'Shop USB' -Move first
+Good places test 'Shop USB'
+Must 'an encrypted copy is in the folder' (@(Get-ChildItem $usb -Filter 'laris-*.enc').Count -ge 2)
+Good places remove 'Shop USB'
+Must 'the folder is free again' (-not (Select-String -LiteralPath .env -Pattern 'BACKUP_FOLDER' -Quiet))
+Good chats
+$env:LARIS_VALUE = 'nonsense'; Refused chats telegram; $env:LARIS_VALUE = $null
+Good chats whatsapp off
+Good limits -Cores 1 -Memory 3 -Disk 50 -At 80
+foreach ($s in 'app', 'db') { $n = docker compose exec -T $s nproc; Must "one core is all $s gets ($n)" ("$n".Trim() -eq '1') }  # asked inside, where it counts
+$n = docker inspect -f '{{.HostConfig.Memory}}' (docker compose ps -q app); Must "and its memory ($n)" ("$n" -eq '1610612736')
+Refused limits -Cores 999
+Good limits -Cores 0 -Memory 0 -Disk 0
+$n = docker compose exec -T app nproc; Must "all cores again ($n)" ([int]"$n" -gt 1)
+if (-not $Quick) {  # not in WSL, where the containers' "computer itself" is WSL and not Windows
+    $ai = Start-Process python -ArgumentList ('"' + (Join-Path $PSScriptRoot ai_stand_in.py) + '"'), '8901' -PassThru; Start-Sleep 2
+    $env:LARIS_VALUE = 'wrongwrong'; Refused ai add 'Office AI' -Url http://localhost:8901/v1 -Text small
+    $env:LARIS_VALUE = 'cikeycikey'; Good ai add 'Office AI' -Url http://localhost:8901/v1 -Text small -Photo eyes -Limit 50
+    $env:LARIS_VALUE = $null
+    Good ai test 'Office AI'
+    Must 'the AI service is in the list' ((& $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 ai -Json | Out-String) -match '"name": ?"Office AI"')
+    Good ai remove 'Office AI'
+    Stop-Process $ai -ErrorAction SilentlyContinue
+}
+if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }
+$dump = (Get-ChildItem backups/laris-2*.sql.gz | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
 [void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'changed' where username = 'boss'")
 Must 'the change is there' (SignIn 'changed' "$Pw-new")
 Refused restore $dump -Yes

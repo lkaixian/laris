@@ -79,8 +79,12 @@ def _client(client):
     return client or httpx.Client(timeout=20)
 
 
+def _token(token, phone_id):
+    return token or getattr(phone_id, "token", None) or os.environ["WHATSAPP_TOKEN"]  # a number with its own token: tgbots.Number
+
+
 def _post(body, client, token, phone_id):
-    token = token or os.environ["WHATSAPP_TOKEN"]
+    token = _token(token, phone_id)
     phone_id = phone_id or os.environ["WHATSAPP_PHONE_NUMBER_ID"]
     r = _client(client).post(
         f"{GRAPH}/{phone_id}/messages",
@@ -126,16 +130,16 @@ def upload_media(data: bytes, mime: str, *, client=None, token=None, phone_id=No
         f"{GRAPH}/{phone_id or os.environ['WHATSAPP_PHONE_NUMBER_ID']}/media",
         data={"messaging_product": "whatsapp", "type": mime},
         files={"file": ("item." + mime.split("/")[-1], data, mime)},
-        headers={"Authorization": f"Bearer {token or os.environ['WHATSAPP_TOKEN']}"},
+        headers={"Authorization": f"Bearer {_token(token, phone_id)}"},
     )
     r.raise_for_status()
     return r.json()["id"]
 
 
-def download_media(media_id, *, client=None, token=None) -> tuple[bytes, str]:
+def download_media(media_id, *, client=None, token=None, phone_id=None) -> tuple[bytes, str]:
     """Two steps: GET media metadata (url, mime_type), then GET url with auth."""
     c = _client(client)
-    h = {"Authorization": f"Bearer {token or os.environ['WHATSAPP_TOKEN']}"}
+    h = {"Authorization": f"Bearer {_token(token, phone_id)}"}
     r = c.get(f"{GRAPH}/{media_id}", headers=h)
     r.raise_for_status()
     meta = r.json()

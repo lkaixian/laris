@@ -1,4 +1,6 @@
 """Login, logout, password change and (owner) user management."""
+import base64
+import io
 import os
 import secrets
 import time
@@ -13,13 +15,13 @@ from .. import auth, db, duitnow, mailer, own, stores, tgbots, totp, two_step_re
 from .. import license as lic
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
-from .app_auth import app_step
+from .app_auth import challenge
 from .roles import find_role
 from .signup import _issue, _redeem
 
 r = APIRouter(prefix="/api")
 USERNAME = r"^[A-Za-z0-9._-]{3,40}$"
-USER = """select u.id, u.name, u.username, u.role, u.role_id, r.key as role_key, r.name as role_name, u.active"""
+USER = """select u.id, u.name, u.username, u.role, u.role_id, r.key as role_key, r.name as role_name, u.active, u.photo"""
 FROM = " from users u left join roles r on r.id = u.role_id"  # users.role is the class (owner|staff); role_key / role_name the role itself
 
 
@@ -51,11 +53,15 @@ def config():
     return need | {"business": own.business()} if own.own() else need
 
 
+Way = Literal["app", "totp", "email"]
+
+
 class Login(BaseModel, extra="forbid"):
     username: str = Field(min_length=1)  # a user name or an email (up to 254); longer or odd input is just a non-match (401), never a 422
     password: str = Field(min_length=1, max_length=200)
     business_id: UUID | None = None  # an email with accounts in several businesses: which one to sign in to
-    code: str | None = Field(None, max_length=20)  # two-step sign-in: authenticator or recovery code
+    code: str | None = Field(None, max_length=20)  # two-step sign-in: a code of any way that is on, or a recovery code
+    use: Way | None = None  # which way to ask, when several are on
 
 
 @r.post("/login")
@@ -90,13 +96,12 @@ def login(body: Login, request: Request, bg: BackgroundTasks):
                            businesses=[{"id": str(u["tenant_id"]), "name": u["business"]} for u in good])
         u = good[0]
         two_step_reset.due(c, u["id"])
-        second_step(c, u["id"], body.code, key, ip, name)
-        wait = app_step(c, u["id"], request, body.code, key, ip, name) or email_step(c, u["id"], body.code, key, ip, name)  # recorded (code issued, wrong tries counted) before the error below is raised
+        wait = second_step(c, u["id"], request, body.code, body.use, key, ip, name)  # recorded (code issued, wrong tries counted) before the error below is raised
         if not wait:
             auth.cleared(key)
             if auth.needs_rehash(u["password_hash"]):  # weaker scrypt parameters than today's: upgrade now that we hold the plaintext
                 c.execute("update users set password_hash=%s where id=%s", (auth.hash_password(body.password), u["id"]))
-            tok, exp = auth.new_session(c, u["id"], request.headers.get("user-agent", ""))
+            tok, exp = auth.new_session(c, u["id"], request)
     if wait:  # outside the transaction, so the code and the counted tries are kept
         if wait.get("send"):
             # sent now, not as a background task: those are dropped when the answer is an error, and this one is
@@ -125,6 +130,34 @@ class Language(BaseModel, extra="forbid"):
 def set_language(body: Language, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("update users set language=%s where id=%s", (body.language, ctx.user_id))
     return reply(ctx, {"language": body.language})
+
+
+class Picture(BaseModel, extra="forbid"):
+    photo: str | None = Field(max_length=2_800_000)  # a data URL; null takes it away
+
+
+@r.put("/me/photo")
+def set_photo(body: Picture, ctx: Ctx = Depends(write_ctx)):
+    """One's own picture, drawn again as a small square: whatever else was in the file (a phone's location) is gone."""
+    from PIL import Image, ImageOps
+    from .routes import logo_ok  # local: routes imports this module's neighbours
+    url = None
+    if body.photo:
+        data = base64.b64decode(logo_ok(body.photo, 2_000_000, "picture").partition(",")[2])
+        try:
+            im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+            if im.width * im.height > 40_000_000:
+                raise OSError
+            im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGBA"), (192, 192))
+            flat = Image.new("RGB", im.size, "white")
+            flat.paste(im, mask=im.getchannel("A"))
+            out = io.BytesIO()
+            flat.save(out, "JPEG", quality=82)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            raise ApiError(415, "unsupported_media", "send a PNG, JPEG or WebP picture") from None
+        url = "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+    ctx.conn.execute("update users set photo=%s where id=%s", (url, ctx.user_id))
+    return reply(ctx, {"photo": url})
 
 
 class NewPassword(BaseModel, extra="forbid"):
@@ -270,40 +303,58 @@ def use_recovery(c, user_id, code: str) -> bool:
 FRESH_MINUTES = 10
 
 
+ON = "app_2fa or email_2fa or totp_secret_enc is not null"  # any way at all, in users
+
+
+def any_on(c, user_id) -> bool:
+    return c.execute(f"select {ON} as x from users where id=%s", (user_id,)).fetchone()["x"]
+
+
+def code_ok(c, user_id, code: str) -> bool:
+    """A code of any way that is on: the authenticator app, a live one we e-mailed, or a recovery code (used up). A wrong try counts against the
+    e-mailed code, so callers commit before they raise."""
+    u = c.execute("select totp_secret_enc, totp_last_step, email_2fa from users where id=%s for update", (user_id,)).fetchone()
+    if u["totp_secret_enc"] and (step := totp.match(tgbots.decrypt(u["totp_secret_enc"]), code, time.time(), u["totp_last_step"])) is not None:
+        c.execute("update users set totp_last_step=%s where id=%s", (step, user_id))
+        return True
+    return use_recovery(c, user_id, code) or bool(u["email_2fa"] and _redeem(c, [{"id": user_id}], "login", code.strip()))
+
+
 def prove_again(ctx: Ctx, request: Request, code: str | None = None) -> None:
     """Before a change that would weaken two-step sign-in. The password is not enough (that is what the second step is for), so also: a sign-in
-    of the last few minutes, which passed the second step, or a recovery code. Nothing to prove while no method is on."""
-    if not ctx.conn.execute("select app_2fa or email_2fa or totp_secret_enc is not null as x from users where id=%s", (ctx.user_id,)).fetchone()["x"]:
+    of the last few minutes, which passed the second step, or a code. Nothing to prove while no method is on."""
+    if not any_on(ctx.conn, ctx.user_id):
         return
     key = f"2fa:{ctx.user_id}"
     if auth.throttled(key):
         raise ApiError(429, "too_many_attempts", "Too many wrong codes. Wait a few minutes and try again.")
     if (code or "").strip():
-        if use_recovery(ctx.conn, ctx.user_id, code):
+        if code_ok(ctx.conn, ctx.user_id, code):
             return
+        ctx.conn.commit()
         auth.failed(key)
-        raise ApiError(403, "bad_code", "That recovery code is not right.")
+        raise ApiError(403, "bad_code", "That code is not right.")
     if not ctx.conn.execute("select 1 from sessions where token_sha256=%s and user_id=%s and created_at > now() - %s * interval '1 minute'",
                             (_bearer_hash(request), ctx.user_id, FRESH_MINUTES)).fetchone():
         raise ApiError(403, "sign_in_again", f"To change this, type a recovery code, or sign out, sign in again and do it within {FRESH_MINUTES} minutes.")
 
 
-# ---- two-step sign-in (TOTP)
-def second_step(c, user_id, code: str | None, key: str, ip: str, account: str | None = None) -> None:
-    """Call after the password is right. Nothing for accounts without two-step sign-in; otherwise a current app code or an unused recovery code."""
-    u = c.execute("select totp_secret_enc, totp_last_step from users where id=%s for update", (user_id,)).fetchone()
-    if not u["totp_secret_enc"]:
-        return
-    if not (code or "").strip():
-        raise ApiError(401, "totp_required", "Enter the code from your authenticator app.")
-    step = totp.match(tgbots.decrypt(u["totp_secret_enc"]), code, time.time(), u["totp_last_step"])
-    if step is not None:
-        c.execute("update users set totp_last_step=%s where id=%s", (step, user_id))
-        return
-    if use_recovery(c, user_id, code):
-        return
-    auth.failed(key, ip, account)
-    raise ApiError(401, "bad_code", "That code is not right.")
+def switched_on(ctx: Ctx, request: Request, what: str) -> dict:
+    """The answer after a way was switched on. The first one brings the recovery codes; a second one leaves the codes the person has already kept."""
+    auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))
+    audit(ctx, "users", ctx.user_id, what + " switched on")
+    have = ctx.conn.execute("select totp_recovery from users where id=%s", (ctx.user_id,)).fetchone()["totp_recovery"]
+    return {"enabled": True, "recovery_codes": [] if have else new_recovery(ctx.conn, ctx.user_id)}
+
+
+def switched_off(ctx: Ctx, what: str) -> dict:
+    """After a way was switched off: the recovery codes go with the last one, which the owner may ask everybody to keep."""
+    if not any_on(ctx.conn, ctx.user_id):
+        if ctx.conn.execute("select two_step_required from tenants where id=%s", (ctx.tenant_id,)).fetchone()["two_step_required"]:
+            raise ApiError(409, "two_step_required", "Your business asks for two-step sign-in. Switch another way on first, then this one off.")
+        ctx.conn.execute("update users set totp_recovery=null where id=%s", (ctx.user_id,))
+    audit(ctx, "users", ctx.user_id, what + " switched off")
+    return {"enabled": False}
 
 
 def mask(email: str) -> str:
@@ -311,32 +362,39 @@ def mask(email: str) -> str:
     return f"{name[:1]}***@{domain}"
 
 
-def email_step(c, user_id, code: str | None, key: str, ip: str, account: str | None = None) -> dict | None:
-    """After the password and after second_step: for an account that uses e-mailed codes (and has no authenticator app), none yet means one is
-    sent and the sign-in asks for it; a code must match a live one. Returns None when all is well, else {"error": ApiError, "send": (to, code, language)?}.
-    It returns instead of raising so the caller can commit the issued code and the counted wrong tries."""
-    u = c.execute("select email_2fa, email, language, tenant_id, totp_secret_enc from users where id=%s", (user_id,)).fetchone()
-    if u["totp_secret_enc"] or not (u["email_2fa"] and u["email"]):
+def second_step(c, user_id, request: Request, code: str | None, use: str | None, key: str, ip: str, account: str | None = None) -> dict | None:
+    """Call after the password is right. None when nothing (more) is needed; else {"error": ApiError, "send": (to, code, language)?}: returned, not
+    raised, so the caller can commit the challenge, the issued code and the counted wrong tries first. Several ways can be on: `use` says which
+    one to ask, else the strongest, and the error lists them all. A code of any of them will do."""
+    u = c.execute("select app_2fa, email_2fa, email, language, tenant_id, totp_secret_enc is not null as totp from users where id=%s", (user_id,)).fetchone()
+    ways = [w for w, on in (("app", u["app_2fa"]), ("totp", u["totp"]), ("email", u["email_2fa"] and u["email"])) if on]
+    if not ways:
         return None
-    if not (code or "").strip():
-        throttle(f"login-code:{user_id}", 3, 600, "Too many codes asked for. Wait a few minutes and try again.")
-        new = _issue(c, user_id, u["tenant_id"], "login")
-        return {"send": (u["email"], new, u["language"]), "error": ApiError(401, "email_code_required", f"We e-mailed a code to {mask(u['email'])}. Enter it to sign in.", to=mask(u["email"]))}
-    if use_recovery(c, user_id, code) or _redeem(c, [{"id": user_id}], "login", code.strip()):
-        return None
-    auth.failed(key, ip, account)
-    return {"error": ApiError(401, "bad_code", "That code is not right or has expired.")}
+    if (code or "").strip():
+        if code_ok(c, user_id, code):
+            return None
+        auth.failed(key, ip, account)
+        return {"error": ApiError(401, "bad_code", "That code is not right or has expired.", methods=ways)}
+    way = use if use in ways else ways[0]
+    if way == "app":
+        return {"error": challenge(c, user_id, u["tenant_id"], request, ways)}
+    if way == "totp":
+        return {"error": ApiError(401, "totp_required", "Enter the code from your authenticator app.", methods=ways)}
+    throttle(f"login-code:{user_id}", 3, 600, "Too many codes asked for. Wait a few minutes and try again.")
+    new = _issue(c, user_id, u["tenant_id"], "login")
+    return {"send": (u["email"], new, u["language"]),
+            "error": ApiError(401, "email_code_required", f"We e-mailed a code to {mask(u['email'])}. Enter it to sign in.", to=mask(u["email"]), methods=ways)}
 
 
 class Password(BaseModel, extra="forbid"):
     password: str = Field(min_length=1, max_length=200)
 
 
+class Proof(Password):
+    code: str | None = Field(None, max_length=20)  # a code, when the sign-in is older than a few minutes
+
+
 class Code(BaseModel, extra="forbid"):
-    code: str = Field(min_length=6, max_length=20)
-
-
-class PasswordCode(Password):
     code: str = Field(min_length=6, max_length=20)
 
 
@@ -356,17 +414,16 @@ def _check_password(ctx: Ctx, password: str) -> dict:
 @r.get("/me/2fa")
 def two_factor_state(ctx: Ctx = Depends(read_ctx)):
     u = ctx.conn.execute("""select totp_secret_enc is not null as enabled, coalesce(array_length(totp_recovery, 1), 0) as recovery_left,
-                         email_2fa as email_enabled, app_2fa as app_enabled, email is not null and email_verified_at is not null as email_usable, email from users where id=%s""", (ctx.user_id,)).fetchone()
+                         email_2fa as email_enabled, app_2fa as app_enabled, (select two_step_required from tenants t where t.id = users.tenant_id) as required, email is not null and email_verified_at is not null as email_usable, email from users where id=%s""", (ctx.user_id,)).fetchone()
     return reply(ctx, {**u, "email": mask(u["email"]) if u["email"] else None})
 
 
 @r.post("/me/2fa/setup")
-def two_factor_setup(body: Password, ctx: Ctx = Depends(write_ctx)):
+def two_factor_setup(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
     u = _check_password(ctx, body.password)
     if u["totp_secret_enc"]:
         raise ApiError(409, "already_on", "Two-step sign-in is already on. Switch it off first.")
-    if ctx.conn.execute("select email_2fa or app_2fa as other from users where id=%s", (ctx.user_id,)).fetchone()["other"]:
-        raise ApiError(409, "already_on", "Another two-step method is on. Switch it off first.")
+    prove_again(ctx, request, body.code)  # another way is on: a new one must not be a way round it
     secret = totp.new_secret()
     ctx.conn.execute("update users set totp_pending_enc=%s where id=%s", (tgbots.encrypt(secret), ctx.user_id))
     return reply(ctx, {"secret": secret, "svg": duitnow.svg(totp.uri(secret, u["username"] or u["email"] or "account"))})
@@ -386,14 +443,7 @@ def two_factor_enable(body: Code, request: Request, ctx: Ctx = Depends(write_ctx
         auth.failed(key)
         raise ApiError(403, "bad_code", "That code is not right. Check the time on your phone.")
     ctx.conn.execute("update users set totp_secret_enc=totp_pending_enc, totp_pending_enc=null, totp_last_step=%s where id=%s", (step, ctx.user_id))
-    codes = new_recovery(ctx.conn, ctx.user_id)
-    auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in switched on")
-    return reply(ctx, {"recovery_codes": codes})
-
-
-class Proof(Password):
-    code: str | None = Field(None, max_length=20)  # a recovery code, when the sign-in is older than a few minutes
+    return reply(ctx, switched_on(ctx, request, "two-step sign-in"))
 
 
 @r.post("/me/2fa/recovery")
@@ -401,7 +451,7 @@ def fresh_recovery_codes(body: Proof, request: Request, ctx: Ctx = Depends(write
     """New recovery codes for whichever method is on; the old ones stop working."""
     _check_password(ctx, body.password)
     prove_again(ctx, request, body.code)
-    if not ctx.conn.execute("select app_2fa or email_2fa or totp_secret_enc is not null as x from users where id=%s", (ctx.user_id,)).fetchone()["x"]:
+    if not any_on(ctx.conn, ctx.user_id):
         raise ApiError(409, "not_on", "Switch on two-step sign-in first.")
     audit(ctx, "users", ctx.user_id, "new recovery codes made")
     return reply(ctx, {"recovery_codes": new_recovery(ctx.conn, ctx.user_id)})
@@ -410,24 +460,24 @@ def fresh_recovery_codes(body: Proof, request: Request, ctx: Ctx = Depends(write
 
 
 @r.post("/me/2fa/disable")
-def two_factor_disable(body: PasswordCode, request: Request, ctx: Ctx = Depends(write_ctx)):
+def two_factor_disable(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """The authenticator app only; other ways stay on."""
     _check_password(ctx, body.password)
-    second_step(ctx.conn, ctx.user_id, body.code, f"2fa:{ctx.user_id}", auth.client_ip(request))
-    ctx.conn.execute(two_step_reset.OFF, (ctx.user_id, ctx.tenant_id))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in switched off")
-    return reply(ctx, {"enabled": False})
+    prove_again(ctx, request, body.code)
+    ctx.conn.execute("update users set totp_secret_enc=null, totp_pending_enc=null, totp_last_step=null where id=%s", (ctx.user_id,))
+    return reply(ctx, switched_off(ctx, "two-step sign-in"))
 
 
 # ---- two-step sign-in by e-mailed code
 @r.post("/me/2fa/email/send")
-def email_two_factor_send(body: Password, request: Request, bg: BackgroundTasks, ctx: Ctx = Depends(write_ctx)):
+def email_two_factor_send(body: Proof, request: Request, bg: BackgroundTasks, ctx: Ctx = Depends(write_ctx)):
     """A code to the account's verified address: to switch the method on, or (with it on) to switch it off."""
     u = _check_password(ctx, body.password)
-    row = ctx.conn.execute("select email, language, email_verified_at is not null as verified, totp_secret_enc is not null or app_2fa as app from users where id=%s", (ctx.user_id,)).fetchone()
-    if row["app"]:
-        raise ApiError(409, "app_in_use", "Another two-step method is on. Switch it off first.")
+    row = ctx.conn.execute("select email, language, email_verified_at is not null as verified, email_2fa from users where id=%s", (ctx.user_id,)).fetchone()
     if not (row["email"] and row["verified"]):
         raise ApiError(409, "no_verified_email", "Add and verify an e-mail address first.")
+    if not row["email_2fa"]:
+        prove_again(ctx, request, body.code)  # another way is on: a new one must not be a way round it
     throttle(f"login-code:{ctx.user_id}", 3, 600, "Too many codes asked for. Wait a few minutes and try again.")
     code = _issue(ctx.conn, ctx.user_id, ctx.tenant_id, "login")
     bg.add_task(svc(request).mail, row["email"], *mailer.login_code_mail(code, row["language"]), category="login-code")
@@ -442,21 +492,39 @@ def email_two_factor_enable(body: Code, request: Request, ctx: Ctx = Depends(wri
         ctx.conn.commit()
         raise ApiError(403, "bad_code", "That code is not right or has expired.")
     ctx.conn.execute("update users set email_2fa=true where id=%s", (ctx.user_id,))
-    auth.revoke_credentials(ctx.conn, ctx.user_id, _bearer_hash(request))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in by e-mailed code switched on")
-    return reply(ctx, {"enabled": True, "recovery_codes": new_recovery(ctx.conn, ctx.user_id)})
+    return reply(ctx, switched_on(ctx, request, "two-step sign-in by e-mailed code"))
 
 
 @r.post("/me/2fa/email/disable")
-def email_two_factor_disable(body: PasswordCode, request: Request, ctx: Ctx = Depends(write_ctx)):
+def email_two_factor_disable(body: Proof, request: Request, ctx: Ctx = Depends(write_ctx)):
     _check_password(ctx, body.password)
-    throttle(f"login-try:{ctx.user_id}", 8, 900, "Too many attempts. Wait a few minutes and try again.")
-    if not _redeem(ctx.conn, [{"id": ctx.user_id}], "login", body.code.strip()):
-        ctx.conn.commit()
-        raise ApiError(403, "bad_code", "That code is not right or has expired.")
-    ctx.conn.execute("update users set email_2fa=false, totp_recovery=null where id=%s", (ctx.user_id,))
-    audit(ctx, "users", ctx.user_id, "two-step sign-in by e-mailed code switched off")
-    return reply(ctx, {"enabled": False})
+    prove_again(ctx, request, body.code)
+    ctx.conn.execute("update users set email_2fa=false where id=%s", (ctx.user_id,))
+    return reply(ctx, switched_off(ctx, "two-step sign-in by e-mailed code"))
+
+
+# ---- two-step sign-in for everybody (owner)
+class ForAll(BaseModel, extra="forbid"):
+    required: bool
+
+
+@r.get("/settings/two-step")
+def two_step_for_all(ctx: Ctx = Depends(read_ctx)):
+    require_owner(ctx)
+    rows = ctx.conn.execute(f"select name, ({ON}) as on from users where tenant_id=%s and active and password_hash is not null order by name", (ctx.tenant_id,)).fetchall()
+    return reply(ctx, {"required": ctx.conn.execute("select two_step_required from tenants where id=%s", (ctx.tenant_id,)).fetchone()["two_step_required"],
+                       "mine": any_on(ctx.conn, ctx.user_id), "people": len(rows), "without": [x["name"] for x in rows if not x["on"]]})
+
+
+@r.put("/settings/two-step")
+def set_two_step_for_all(body: ForAll, ctx: Ctx = Depends(write_ctx)):
+    """Whoever has no way on can open only the pages that set one up, from now (src/api/deps.py). Nobody is signed out."""
+    require_owner(ctx)
+    if body.required and not any_on(ctx.conn, ctx.user_id):
+        raise ApiError(409, "own_first", "Switch on two-step sign-in for yourself first, under Account.")
+    ctx.conn.execute("update tenants set two_step_required=%s where id=%s", (body.required, ctx.tenant_id))
+    audit(ctx, "tenants", ctx.tenant_id, "two-step sign-in for everybody: on" if body.required else "two-step sign-in for everybody: off")
+    return two_step_for_all(ctx)
 
 
 @r.delete("/users/{uid}/2fa")

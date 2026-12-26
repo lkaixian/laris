@@ -46,7 +46,7 @@ const requests = RQ === 'none' ? [] : [rq('r1', 'SAMPLE Customer', 'erase', 'pen
 // Returns undefined when the path is not one of ours.
 export function mockPrivacy(method: string, p: string, owner: boolean, body: any): unknown {
   let m: RegExpMatchArray | null
-  if (!/^\/(settings\/(privacy|api-keys)|privacy\/|usage|parties\/[^/]+\/(export|erase))/.test(p)) return undefined
+  if (!/^\/(settings\/(privacy|api-keys|ai-commands)|privacy\/|usage|parties\/[^/]+\/(export|erase))/.test(p)) return undefined
   if (!owner) throw new ApiError(403, 'owner_only', 'owner role required')
   if (p === '/settings/privacy') {
     if (method === 'POST') dpo = { ...dpo, dpo_name: body.dpo_name?.trim() || null, dpo_email: body.dpo_email?.trim() || null, dpo_phone: body.dpo_phone?.trim() || null, require_optin: body.require_optin ?? dpo.require_optin }
@@ -72,6 +72,7 @@ export function mockPrivacy(method: string, p: string, owner: boolean, body: any
     const over = Q.get('api') === 'over'
     return { period: new Date().toISOString().slice(0, 7), approved_quotes: over ? 27 : 14, quotes_sent: over ? 25 : 12, api_calls: Q.get('api') === 'none' ? 0 : 63, free_allowance: 20, over_allowance: over, note: 'Shown for planning. LARIS does not bill anything yet.' }
   }
+  if (p === '/settings/ai-commands' && method === 'GET') return []
   if (p === '/settings/api-keys' && method === 'GET') return keys
   if (p === '/settings/api-keys' && method === 'POST') {
     const k = { id: 'k' + (keys.length + 1), name: String(body.name).trim(), key_prefix: 'lar_Zt8w', created_at: new Date().toISOString(), last_used_at: null, revoked: false, mcp_role: body.mcp_role_id ? 'Staff' : null, ...PLAIN }

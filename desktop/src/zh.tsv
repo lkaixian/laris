@@ -2092,3 +2092,44 @@ Words and names	文字与名称
 Error messages from the server come in Malay and Chinese too	服务器的错误信息也有马来文和中文
 Customer papers follow the language you choose, quotes included	客户单据会使用您选择的语言，包括报价单
 The products are now called LARIS Cloud, LARIS Enterprise, LARIS Desktop and LARIS Mobile	产品现在称为 LARIS Cloud、LARIS Enterprise、LARIS Desktop 和 LARIS Mobile
+AI service of your LARIS	您的 LARIS 的 AI 服务
+Connect WhatsApp	连接 WhatsApp
+Your WhatsApp is connected	您的 WhatsApp 已连接
+Messages can come in	可以接收消息
+Last heard from Meta	Meta 上次联系
+Callback URL, for Meta	Callback URL（填到 Meta）
+Verify token, for Meta	Verify token（填到 Meta）
+App secret	应用密钥
+Token	令牌
+Scan with your phone	用手机扫描
+Point your phone's camera at the code, open the page it finds, and press Open the LARIS app. Then confirm with your fingerprint or screen lock.	将手机相机对准二维码，打开识别出的页面，点击“打开 LARIS 应用”，再用指纹或屏幕锁确认。
+QR code to sign in	登录二维码
+The code works for two minutes.	二维码两分钟内有效。
+Scan with the LARIS app	用 LARIS 应用扫码登录
+The server did not answer as expected. Check the server address.	服务器的回应不符合预期，请检查服务器地址。
+Sign in by scanning a QR code with the LARIS app	用 LARIS 应用扫描二维码登录
+Approved devices	已批准的设备
+Let only approved devices sign in	只允许已批准的设备登录
+Let any device sign in	允许任何设备登录
+Devices	设备
+Refuse	拒绝
+Refused	已拒绝
+Only approved devices may sign in	只允许已批准的设备登录
+A new computer or phone waits for your yes, even with the right password. Switching this on signs everyone else out.	即使密码正确，新的电脑或手机也要等您批准。开启后，其他所有人都会被退出登录。
+Network address	网络地址
+Person	人员
+Let only devices you approved sign in, and approve or refuse them from here	只允许您批准的设备登录，并可在这里批准或拒绝
+Your picture. The people of your business see it, customers do not.	您的头像。您公司的人可以看到，客户看不到。
+Add your own picture on the Account page	在账户页面添加自己的头像
+Approve on my phone instead	改为在手机上批准
+Use my authenticator app instead	改用验证器应用
+E-mail me a code instead	改为发送邮箱验证码
+Your business asks everybody for two-step sign-in. Set it up here, under Account, to open the rest.	您的公司要求所有人使用两步登录。请在此处（账户）设置，之后才能打开其他页面。
+Two-step for everybody	所有人都用两步登录
+Ask everybody for it	要求所有人使用
+Leave it to each person	由每个人自己决定
+Whoever has no second step yet must set it up before LARIS opens for them. Switch on your own first, under Account.	还没有第二步验证的人，必须先设置好才能使用 LARIS。请先在“账户”中为自己开启。
+Asked of everybody	要求所有人
+You have it on	您已开启
+People who sign in with a password	用密码登录的人数
+Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it	可同时使用多种两步登录方式，登录时任选一种，并可要求全公司使用

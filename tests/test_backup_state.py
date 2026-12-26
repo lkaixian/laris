@@ -36,6 +36,21 @@ def lvl(d):
     return backup_state.assess(d, NOW)["level"], backup_state.assess(d, NOW)["code"]
 
 
+def test_a_server_with_its_own_places(tmp_path):
+    def with_(*places, drill=None):
+        d = folder(tmp_path, drill=drill)
+        (tmp_path / ".places.json").write_text(json.dumps({"places": places}))
+        return lvl(d)
+    here = {"id": "here", "name": "This computer", "on": True, "ok": True, "late_after": iso(-3)}
+    usb = {**here, "id": "folder1", "name": "Shop USB"}
+    assert with_(here) == ("warn", "backup_offsite_off") and with_(here, {**usb, "on": False, "ok": False}) == ("warn", "backup_offsite_off")
+    assert with_(here, usb) == ("ok", "backup_ok")
+    assert with_(here, {**usb, "late_after": iso(1)}) == ("warn", "backup_offsite_old")
+    assert with_({**here, "late_after": iso(1)}, usb) == ("bad", "backup_stale")
+    assert with_(here, {**usb, "ok": False, "error": "x"}) == ("bad", "backup_failed") and "Shop USB" in backup_state.assess(str(tmp_path), NOW)["message"]
+    assert with_(here, usb, drill={"ok": False, "at": iso(1)}) == ("bad", "restore_drill_failed")
+
+
 def test_no_folder_means_no_opinion(tmp_path):
     assert backup_state.assess("", NOW) is None
 

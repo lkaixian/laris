@@ -6,7 +6,7 @@ import type { Text } from './i18n'
 
 /* What the AI did (src/api/ai_activity.py). The owner sees every call in the business, anyone else only their own.
    Counts and timings only: the question, the answer and the hidden values are never stored. */
-interface Call { at: string; kind: string; provider: 'ilmu' | 'custom'; ok: boolean; ms: number; masked: Record<string, number>; person: string | null }
+interface Call { at: string; kind: string; provider: string; ok: boolean; ms: number; masked: Record<string, number>; person: string | null }
 interface Activity {
   scope: 'all' | 'own'; days: number
   totals: { calls: number; failed: number; median_ms: number; masked: Record<string, number> }

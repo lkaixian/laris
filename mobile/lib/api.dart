@@ -168,6 +168,19 @@ class Api {
         .toList();
   }
 
+  /// Which computer shows the QR code this phone scanned.
+  Future<({String ip, String agent, bool elsewhere})> scanned(String code) async {
+    final ts = _ts;
+    final d = await _post('/api/app/qr', {'device_id': deviceId, 'code': code, 'ts': ts, 'sig': await PhoneKeys.signList(server, 'qr\n$deviceId\n$code\n$ts')});
+    return (ip: '${d['ip'] ?? ''}', agent: '${d['agent'] ?? ''}', elsewhere: d['elsewhere'] == true);
+  }
+
+  Future<bool> answerScan(String code, bool approve, {required String title, required String subtitle}) async {
+    final ts = _ts;
+    final sig = await PhoneKeys.signApproval(server, 'qr-answer\n$code\n$approve\n$ts', title: title, subtitle: subtitle);
+    return (await _post('/api/app/qr', {'device_id': deviceId, 'code': code, 'approve': approve, 'ts': ts, 'sig': sig}))['status'] == 'approved';
+  }
+
   /// `choice` is the number the person typed; the server never sends it here. approve=false is the "it was not me" button.
   Future<bool> answer(String challenge, int choice, bool approve, {required String title, required String subtitle}) async {
     final ts = _ts;

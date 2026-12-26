@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from './api'
-import { EndsAfter, FRESH, LimitsFields, SOURCES, TOOLS } from './aiLimits'
+import { EndsAfter, FRESH, LimitsFields, READS, ReadsFields, SOURCES, TOOLS } from './aiLimits'
 import type { Limits } from './aiLimits'
 import { useToast } from './Toast'
 import { Async, msg } from './ui'
@@ -11,7 +11,7 @@ import type { Text } from './i18n'
 // The owner's AI tools and keys: how to connect one, and what each may do (src/api/ai_connect.py, src/api/public_api.py).
 export interface Key {
   id: string; name: string; key_prefix: string; created_at: string; last_used_at: string | null; revoked: boolean; mcp_role: string | null
-  linked: boolean; tools: string[] | null; sources: string[] | null; note: string | null; paused: boolean; expires_at: string | null; expired: boolean; allowed_by: string | null
+  linked: boolean; tools: string[] | null; sources: string[] | null; reads?: string[] | null; note: string | null; paused: boolean; expires_at: string | null; expired: boolean; allowed_by: string | null
 }
 export type Keys = ReturnType<typeof useFetch<Key[]>>
 export const isAi = (k: Key) => k.linked || !!k.mcp_role
@@ -47,7 +47,7 @@ const S = {
 }
 const day = (s: string) => new Date(s).toLocaleDateString(locale())
 
-function Copy({ label, text }: { label: string; text: string }) {
+export function Copy({ label, text }: { label: string; text: string }) {
   const toast = useToast()
   return (
     <div className="grid gap-1"><span className="text-sm font-semibold">{label}</span>
@@ -63,16 +63,17 @@ export function KeyCard({ k, reload }: { k: Key; reload: () => void }) {
   const [open, setOpen] = useState<'edit' | 'stop'>()
   const [v, setV] = useState<Limits>(FRESH)
   const [name, setName] = useState('')
+  const [reads, setReads] = useState<string[]>([])
   const [err, setErr] = useState('')
   const ai = isAi(k)
   const send = async (body?: object, ok = S.saved) => {
     setErr('')
     try { await api(body ? 'PATCH' : 'DELETE', `/settings/api-keys/${k.id}`, body); toast(t(ok).replace('{0}', k.name)); setOpen(undefined); reload() } catch (e) { setErr(msg(e)) }
   }
-  const edit = () => { setName(k.name); setV({ tools: k.tools ?? TOOLS.map(x => x[0]), sources: k.sources ?? SOURCES.map(x => x[0]), days: -1, note: k.note ?? '' }); setErr(''); setOpen(open === 'edit' ? undefined : 'edit') }
+  const edit = () => { setName(k.name); setReads(k.reads ?? []); setV({ tools: k.tools ?? FRESH.tools, sources: k.sources ?? SOURCES.map(x => x[0]), days: -1, note: k.note ?? '' }); setErr(''); setOpen(open === 'edit' ? undefined : 'edit') }
   const save = () => {
     if (ai && !v.tools.length) return setErr(t(S.one))
-    void send({ name, ...(v.days >= 0 ? { days: v.days } : {}), ...(ai ? { tools: v.tools, sources: v.sources, note: v.note } : {}) })
+    void send({ name, ...(v.days >= 0 ? { days: v.days } : {}), ...(ai ? { tools: v.tools, sources: v.sources, note: v.note } : { reads }) })
   }
   const state = k.revoked ? S.off : k.expired ? S.ended : k.paused ? S.paused : S.on
   const words = (all: [string, Text][], has: string[] | null) => all.filter(([id]) => !has || has.includes(id)).map(([, l]) => t(l)).join(', ')
@@ -81,7 +82,8 @@ export function KeyCard({ k, reload }: { k: Key; reload: () => void }) {
       <p className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words font-semibold">{k.name}</span><span className={`badge ${state === S.on ? '' : 'text-warn'}`}>{t(state)}</span>
         {k.mcp_role && <span className="text-sm text-muted">{t(S.key).replace('{0}', k.mcp_role)}</span>}</p>
       {k.key_prefix && <p className="break-all font-mono text-sm">{k.key_prefix}...</p>}
-      {ai && !k.revoked && <p className="mt-1 text-sm">{words(TOOLS, k.tools)}{(!k.tools || k.tools.includes('search')) && <><br />{t(x('Searches', 'Mencari dalam', '搜索', 'தேடுவது'))}: {words(SOURCES, k.sources) || t(x('nothing', 'tiada', '无', 'எதுவுமில்லை'))}</>}</p>}
+      {ai && !k.revoked && <p className="mt-1 text-sm">{words(TOOLS, k.tools ?? FRESH.tools)}{(!k.tools || k.tools.includes('search')) && <><br />{t(x('Searches', 'Mencari dalam', '搜索', 'தேடுவது'))}: {words(SOURCES, k.sources) || t(x('nothing', 'tiada', '无', 'எதுவுமில்லை'))}</>}</p>}
+      {!ai && !k.revoked && <p className="mt-1 text-sm">{t(x('Reads', 'Membaca', '读取', 'படிப்பது'))}: {[t(x('prices', 'harga', '价格', 'விலைகள்')), words(READS, k.reads ?? [])].filter(Boolean).join(', ')}</p>}
       <p className="text-sm text-muted">{t(k.linked && k.allowed_by ? S.by : S.made).replace('{0}', k.allowed_by ?? '').replace('{1}', day(k.created_at))} {k.last_used_at ? t(S.used).replace('{0}', day(k.last_used_at)) : t(S.unused)}{k.expires_at && !k.revoked && !k.expired && ` ${t(S.ends).replace('{0}', day(k.expires_at))}`}</p>
       {!k.revoked && open !== 'stop' && <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className="btn" aria-expanded={open === 'edit'} onClick={edit}>{t(S.change)}<span className="sr-only"> {k.name}</span></button>
@@ -93,7 +95,7 @@ export function KeyCard({ k, reload }: { k: Key; reload: () => void }) {
         <button type="button" className="btn" onClick={() => setOpen(undefined)}>{t(S.cancel)}</button></div>}
       {open === 'edit' && <form className="mt-3 grid gap-4 border-t border-soft pt-3" onSubmit={e => { e.preventDefault(); save() }}>
         <label className="grid max-w-sm gap-1 text-sm font-semibold">{t(S.name)}<input className="input font-normal" required maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>
-        {ai ? <LimitsFields v={v} set={setV} changing /> : <EndsAfter days={v.days} set={days => setV({ ...v, days })} changing />}
+        {ai ? <LimitsFields v={v} set={setV} changing /> : <><ReadsFields v={reads} set={setReads} /><EndsAfter days={v.days} set={days => setV({ ...v, days })} changing /></>}
         {k.mcp_role && <p className="text-sm text-muted">{t(S.role)}</p>}
         <div className="flex flex-wrap gap-2"><button type="submit" className="btn btn-primary">{t(S.save)}</button><button type="button" className="btn" onClick={() => setOpen(undefined)}>{t(S.cancel)}</button></div>
       </form>}

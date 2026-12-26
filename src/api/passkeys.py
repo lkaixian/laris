@@ -217,7 +217,7 @@ def login(body: Answer, request: Request):
             if not _signed(_key(bytes(p["public_key"]))[0], unb64(body.sig), data + hashlib.sha256(client).digest()) or (p["uses"] and uses <= p["uses"]):
                 raise ApiError(*BAD)  # a counter that goes back means a second copy of the key
             c.execute("update passkeys set uses=%s, last_used_at=now() where id=%s", (uses, p["pid"]))
-            tok, exp = auth.new_session(c, p["id"], request.headers.get("user-agent", ""))
+            tok, exp = auth.new_session(c, p["id"], request)
     except ApiError as e:
         if e.status == 401:
             auth.failed(key, ip)

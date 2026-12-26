@@ -114,12 +114,15 @@ def forget_unproven(conn, user_id):
                     and not (u.app_2fa or u.email_2fa or u.totp_secret_enc is not null)""", (user_id,))
 
 
-def new_session(conn, user_id, agent: str = "") -> tuple[str, object]:
+def new_session(conn, user_id, request=None, phone=None) -> tuple[str, object]:
+    """phone: the paired phone (app_devices) that signs in by itself. 403 when the business lets only approved devices in and this is none of them."""
+    from .devices import check  # local: it imports auth
     from .two_step_reset import stop  # local: it imports auth
     stop(conn, "user_id", user_id, "a two-step reset was stopped: the person signed in")  # the second step was passed, so nobody is locked out
+    known = check(conn, user_id, request, phone)
     tok = secrets.token_urlsafe(32)
-    exp = conn.execute("insert into sessions(token_sha256, user_id, expires_at, user_agent) values (%s, %s, now() + %s * interval '1 hour', %s) returning expires_at",
-                       (token_hash(tok), user_id, session_hours(), agent[:200])).fetchone()["expires_at"]
+    exp = conn.execute("insert into sessions(token_sha256, user_id, expires_at, user_agent, device_id, known_device_id) values (%s, %s, now() + %s * interval '1 hour', %s, %s, %s) returning expires_at",
+                       (token_hash(tok), user_id, session_hours(), request.headers.get("user-agent", "")[:200] if request else "", phone, known)).fetchone()["expires_at"]
     conn.execute("delete from sessions where expires_at < now()")
     conn.execute("""delete from sessions where user_id=%(u)s and token_sha256 not in
                     (select token_sha256 from sessions where user_id=%(u)s order by created_at desc, id desc limit %(n)s)""",

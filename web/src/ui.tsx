@@ -259,6 +259,13 @@ export function Brand({ dark }: { dark: boolean }) {
     : <strong className="text-xl font-semibold tracking-[0.2em]">LARIS</strong>
 }
 
+// A person's own picture, else the initials. Always beside the name, so it is hidden from screen readers.
+export function Avatar({ name, photo, className = '' }: { name: string; photo?: string | null; className?: string }) {
+  const initials = name.replace(/^SAMPLE\s+/i, '').split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase()).join('')
+  return photo ? <img src={photo} alt="" className={`me-avatar object-cover ${className}`} />
+    : <span aria-hidden="true" className={`me-avatar ${className}`}>{initials || <Icon name="user" className="size-4" />}</span>
+}
+
 export function OrgMark({ org }: { org: Me['org'] }) {
   const [broken, setBroken] = useState(false)
   const initials = org.name.replace(/^SAMPLE\s+/i, '').split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase()).join('')

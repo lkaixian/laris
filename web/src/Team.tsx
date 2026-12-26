@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { TwoFactor, GoogleLink, Passkeys } from './TwoFactor'
+import { OnPhone, TwoFactor, GoogleLink, Passkeys } from './TwoFactor'
 import type { ReactNode } from 'react'
 import { api, ApiError, getAccount, MOCK } from './api'
-import { ActionError, Async, EmptyState, PageHeader, msg, useAction, useFetch } from './ui'
+import { ActionError, Async, Avatar, EmptyState, PageHeader, msg, useAction, useFetch } from './ui'
 import { ConfirmDialog, DataTable, FilterBar, FilterSelect, MoreMenu, Tabs, ToggleChip } from './kit'
 import type { Col } from './kit'
+import { shrinkLogo } from './App'
 import { useToast } from './Toast'
 import { TelegramLinkControls } from './TelegramLink'
 import { locale, t, useLang } from './i18n'
@@ -36,7 +37,7 @@ const S = {
   you: { en: 'You', ms: 'Anda', zh: '你', ta: 'நீங்கள்' },
 }  satisfies Record<string, Text>
 
-interface Member { id: string; name: string; username: string | null; role: 'owner' | 'staff'; role_key?: string; role_name?: string; active: boolean; has_password: boolean; sessions: number; telegram_linked?: boolean }
+interface Member { id: string; name: string; username: string | null; photo?: string | null; role: 'owner' | 'staff'; role_key?: string; role_name?: string; active: boolean; has_password: boolean; sessions: number; telegram_linked?: boolean }
 
 interface Invite { id: string; email: string; role_key: string; role_name: string; status: 'pending' | 'accepted' | 'revoked' | 'expired'; invited_by_name?: string; created_at: string; expires_at: string }
 
@@ -191,7 +192,7 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
   const members = s.data ?? []
   const activeOwners = members.filter(m => m.active && (m.role_key ?? m.role) === 'owner').length
   const rows: Row[] = [
-    ...members.map((m): Row => ({ id: m.id, invite: false, name: m.name, sub: m.username ?? t({ en: 'No sign-in account yet', ms: 'Belum ada akaun log masuk', zh: '还没有登录账户', ta: 'உள்நுழைவு கணக்கு இன்னும் இல்லை' }), roleKey: m.role_key ?? m.role, roleName: m.role_name ?? m.role, status: m.active ? 'active' : 'inactive', linked: !!m.telegram_linked, sessions: m.sessions, m })),
+    ...members.map((m): Row => ({ id: m.id, invite: false, name: m.name, sub: m.username ?? (m.has_password ? t({ en: 'Signs in by e-mail', ms: 'Log masuk dengan e-mel', zh: '用邮箱登录', ta: 'மின்னஞ்சல் மூலம் உள்நுழைகிறார்' }) : t({ en: 'No sign-in account yet', ms: 'Belum ada akaun log masuk', zh: '还没有登录账户', ta: 'உள்நுழைவு கணக்கு இன்னும் இல்லை' })), roleKey: m.role_key ?? m.role, roleName: m.role_name ?? m.role, status: m.active ? 'active' : 'inactive', linked: !!m.telegram_linked, sessions: m.sessions, m })),
     ...(inv.data ?? []).filter(i => i.status === 'pending' || i.status === 'expired').map((i): Row => ({ id: i.id, invite: true, name: i.email, sub: t({ en: `Sent ${relTime(i.created_at)}.`, ms: `Dihantar ${relTime(i.created_at)}.`, zh: `发送于${relTime(i.created_at)}。`, ta: `அனுப்பியது: ${relTime(i.created_at)}.` }) + ' ' + (i.status === 'expired' ? t({ en: `Expired ${relTime(i.expires_at)}.`, ms: `Tamat tempoh ${relTime(i.expires_at)}.`, zh: `过期于${relTime(i.expires_at)}。`, ta: `காலாவதியானது: ${relTime(i.expires_at)}.` }) : t({ en: `Expires ${relTime(i.expires_at)}.`, ms: `Tamat tempoh ${relTime(i.expires_at)}.`, zh: `将于${relTime(i.expires_at)}过期。`, ta: `காலாவதியாகும்: ${relTime(i.expires_at)}.` })), roleKey: i.role_key, roleName: i.role_name, status: i.status === 'expired' ? 'expired' : 'invited', linked: false, sessions: 0, i })),
   ]
   const rank = (r: Row) => r.status === 'invited' ? 3 : r.status === 'expired' ? 4 : r.status === 'inactive' ? 2 : r.roleKey === 'owner' ? 0 : 1  // owners, active people, deactivated, invitations
@@ -212,9 +213,12 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
 
   const cols: Col<Row>[] = [
     { key: 'name', head: t(S.name), mobile: 'title', cell: r => (
-      <div className="min-w-0" data-guide={r.id === firstInvite ? 'tm-pending' : undefined}>
-        <span className="break-all">{r.name}</span>{r.id === meId && <> <span className="badge">{t(S.you)}</span></>}
-        <span className="block break-all text-sm font-normal text-muted">{r.sub}</span>
+      <div className="flex min-w-0 items-center gap-3" data-guide={r.id === firstInvite ? 'tm-pending' : undefined}>
+        {r.m && <Avatar name={r.name} photo={r.m.photo} className="size-9! text-xs!" />}
+        <div className="min-w-0">
+          <span className="break-all">{r.name}</span>{r.id === meId && <> <span className="badge">{t(S.you)}</span></>}
+          <span className="block break-all text-sm font-normal text-muted">{r.sub}</span>
+        </div>
       </div>) },
     { key: 'role', head: t(S.role), mobile: 'sub', cell: r => <span className="badge">{r.roleName}</span> },
     { key: 'status', head: t(S.status), mobile: 'badge', cell: r => <span className={r.status === 'active' || r.status === 'invited' ? 'badge' : 'badge badge-warn'}>{statusText(r.status)}</span> },
@@ -373,7 +377,42 @@ function Sessions() {
 }
 
 // Everyone: change own password, then see and end own sessions.
-export function AccountView({ name, role, linked, onChange }: { name: string; role: string; linked?: boolean; onChange?: () => void }) {
+// One's own picture: made small in the browser, then drawn again by the server.
+function MyPicture({ name, photo, onChange }: { name: string; photo?: string | null; onChange?: () => void }) {
+  const toast = useToast()
+  const file = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const save = async (make: () => Promise<string | null>) => {
+    if (busy) return
+    setBusy(true); setErr('')
+    let url: string | null
+    try { url = await make() } catch { setBusy(false); return setErr(t({ en: 'This file cannot be read as a picture. Use a PNG, JPEG or WebP picture.', ms: 'Fail ini tidak dapat dibaca sebagai gambar. Guna gambar PNG, JPEG atau WebP.', zh: '无法将此文件读取为图片。请使用 PNG、JPEG 或 WebP 图片。', ta: 'இந்தக் கோப்பைப் படமாகப் படிக்க முடியவில்லை. PNG, JPEG அல்லது WebP படத்தைப் பயன்படுத்துங்கள்.' })) }
+    try {
+      await api('PUT', '/me/photo', { photo: url })
+      toast(url ? t({ en: 'Picture saved.', ms: 'Gambar disimpan.', zh: '图片已保存。', ta: 'படம் சேமிக்கப்பட்டது.' }) : t({ en: 'Picture removed.', ms: 'Gambar dibuang.', zh: '图片已移除。', ta: 'படம் அகற்றப்பட்டது.' }))
+      onChange?.()
+    } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+  }
+  return (
+    <section className="mb-8 flex max-w-xl flex-wrap items-center gap-4" aria-labelledby="mypic">
+      <Avatar name={name} photo={photo} className="size-20! text-2xl!" />
+      <div className="grid min-w-0 flex-1 basis-60 gap-2">
+        <h2 id="mypic" className="text-base font-semibold">{t({ en: 'Your picture', ms: 'Gambar anda', zh: '您的头像', ta: 'உங்கள் படம்' })}</h2>
+        <p className="text-sm text-muted">{t({ en: 'The people of your business see it. Customers do not.', ms: 'Orang dalam perniagaan anda melihatnya. Pelanggan tidak.', zh: '您公司的人可以看到，客户看不到。', ta: 'உங்கள் வணிகத்தில் உள்ளவர்கள் இதைப் பார்ப்பார்கள். வாடிக்கையாளர்கள் பார்க்க மாட்டார்கள்.' })}</p>
+        <div className="flex flex-wrap gap-2">
+          <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label={t({ en: 'Your picture', ms: 'Gambar anda', zh: '您的头像', ta: 'உங்கள் படம்' })}
+            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void save(() => shrinkLogo(f)) }} />
+          <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => !busy && file.current?.click()}>{busy ? t({ en: 'Saving...', ms: 'Menyimpan...', zh: '保存中...', ta: 'சேமிக்கிறது...' }) : photo ? t({ en: 'Change picture', ms: 'Tukar gambar', zh: '更换图片', ta: 'படத்தை மாற்று' }) : t({ en: 'Add picture', ms: 'Tambah gambar', zh: '添加图片', ta: 'படத்தைச் சேர்' })}</button>
+          {photo && <button type="button" className="btn" aria-disabled={busy || undefined} onClick={() => void save(async () => null)}>{t({ en: 'Remove picture', ms: 'Buang gambar', zh: '移除图片', ta: 'படத்தை அகற்று' })}</button>}
+        </div>
+        {err && <p role="alert" className="text-sm text-warn">{err}</p>}
+      </div>
+    </section>
+  )
+}
+
+export function AccountView({ name, photo, role, linked, onChange }: { name: string; photo?: string | null; role: string; linked?: boolean; onChange?: () => void }) {
   useLang()
   const [cur, setCur] = useState('')
   const [nw, setNw] = useState('')
@@ -399,6 +438,7 @@ export function AccountView({ name, role, linked, onChange }: { name: string; ro
   return (
     <>
       <PageHeader title={t({ en: 'Account', ms: 'Akaun', zh: '账户', ta: 'கணக்கு' })} description={t({ en: `Signed in as ${name} (${role}).`, ms: `Log masuk sebagai ${name} (${role}).`, zh: `已登录为 ${name}（${role}）。`, ta: `${name} (${role}) ஆக உள்நுழைந்துள்ளீர்கள்.` })} />
+      <MyPicture name={name} photo={photo} onChange={onChange} />
       <form className="grid max-w-sm gap-3" onSubmit={e => { e.preventDefault(); save() }}>
         <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Current password', ms: 'Kata laluan semasa', zh: '当前密码', ta: 'தற்போதைய கடவுச்சொல்' })}
           <input className="input font-normal" type="password" autoComplete="current-password" value={cur} onChange={e => setCur(e.target.value)} /></label>
@@ -421,7 +461,7 @@ export function AccountView({ name, role, linked, onChange }: { name: string; ro
         </div>
       </section>
       {(MOCK || getAccount()) && <Sessions />}
-      {getAccount() && <><Passkeys /><TwoFactor /><GoogleLink /></>}
+      {getAccount() && <><OnPhone /><Passkeys /><TwoFactor /><GoogleLink /></>}
     </>
   )
 }

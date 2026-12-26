@@ -8,19 +8,21 @@ const PartnerRoute = lazyNamed(() => import('./Partner').then(m => ({ PartnerRou
 const Accept = lazyNamed(() => import('./Accept').then(m => ({ Accept: m.default })), 'Accept')
 const DeliverySign = lazyNamed(() => import('./DeliverySign').then(m => ({ DeliverySign: m.default })), 'DeliverySign')
 const SupplierPortal = lazyNamed(() => import('./SupplierPortal').then(m => ({ SupplierPortal: m.default })), 'SupplierPortal')
+const ScanPage = lazyNamed(() => import('./ScanPage').then(m => ({ ScanPage: m.default })), 'ScanPage')
+const DevicePage = lazyNamed(() => import('./DevicePage').then(m => ({ DevicePage: m.default })), 'DevicePage')
 const BookingPage = lazyNamed(() => import('./CustomerPages'), 'BookingPage')
 const CustomerAccount = lazyNamed(() => import('./CustomerPages'), 'CustomerAccount')
 const OrderTrack = lazyNamed(() => import('./CustomerOrder'), 'OrderTrack')
 const ShopPage = lazyNamed(() => import('./ShopView'), 'ShopPage')
 const BuyerProfile = lazyNamed(() => import('./Passport').then(m => ({ BuyerProfile: m.default })), 'BuyerProfile')
 
-const PAGES = { q: Accept, d: DeliverySign, s: SupplierPortal, o: OrderTrack, c: CustomerAccount, b: BookingPage, p: BuyerProfile, passport: BuyerProfile, shop: ShopPage }
+const PAGES = { q: Accept, d: DeliverySign, s: SupplierPortal, o: OrderTrack, c: CustomerAccount, b: BookingPage, p: BuyerProfile, passport: BuyerProfile, shop: ShopPage, scan: ScanPage, device: DevicePage }
 const part = (hash: string, n: number) => hash.split('/')[n]?.split('?')[0] ?? ''
 export const isPublicPage = (hash: string) => part(hash, 1) in PAGES || ['partner', 'partner-invite'].includes(part(hash, 1))
 
 export function PublicPage({ hash }: { hash: string }) {
   const Page = PAGES[part(hash, 1) as keyof typeof PAGES]
-  return Page ? <Page token={part(hash, 2)} /> : <PartnerRoute hash={hash} />
+  return Page ? <Page key={Page === ScanPage ? hash : undefined} token={part(hash, 2)} /> : <PartnerRoute hash={hash} />
 }
 
 export function PublicRoot() {

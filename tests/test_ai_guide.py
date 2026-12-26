@@ -63,7 +63,7 @@ def test_default_off_and_legacy_assistant(env, p):
     e = env
     assert ask(e).json()["error"]["code"] == "ai_off" and ask(e).status_code == 403
     v = e.c.get("/api/settings/ai", headers=e.O).json()
-    assert v["mode"] == "off" and v["legacy_assistant"] is True and v["available"] == {"ilmu": True}
+    assert v["mode"] == "off" and v["legacy_assistant"] is True and v["available"] == {"ilmu": True, "names": []}
     assert v["disclosure"]["version"] == 1 and v["custom"] == {"base_url": None, "model": None, "has_key": False}
     assert e.c.post("/api/assistant", json={"message": "jobs?"}, headers=e.O).status_code == 200  # legacy
     assert "ai_not_reviewed" in [i["code"] for i in e.c.get("/api/system/health", headers=e.O).json()["items"]]

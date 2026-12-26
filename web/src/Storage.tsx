@@ -7,7 +7,9 @@ import type { Text } from './i18n'
 
 // #/storage (owner only): is the database well, how much this business uses and what the plan includes (src/api/storage.py). Nothing stops working when it is full.
 type Part = 'files' | 'chats' | 'records' | 'history'
-interface Data { rows: number; parts: Record<Part, number>; used: number; limit: number | null; plan: string | null; measured_at: number; answer_ms: number; backup: { level: 'ok' | 'warn' | 'bad'; message: string } | null }
+interface Data { rows: number; parts: Record<Part, number>; used: number; limit: number | null; plan: string | null; measured_at: number; answer_ms: number; backup: { level: 'ok' | 'warn' | 'bad'; message: string; places?: Place[] } | null }
+/** Only on an own server: how each backup place is doing (enterprise/backups.py). */
+interface Place { name: string; on: boolean; ok: boolean | null; error: string | null; last_ok: string | null; next: string | null; bytes: number | null; copies: number | null; limit: number | null }
 const S = {
   title: { en: 'Database and storage', ms: 'Pangkalan data dan storan', zh: '数据库与存储', ta: 'தரவுத்தளமும் சேமிப்பகமும்' },
   desc: { en: 'Whether your database is working, and how much of your plan\'s storage you use.', ms: 'Sama ada pangkalan data anda berfungsi, dan berapa banyak storan pelan yang anda guna.', zh: '数据库是否正常，以及您已使用多少套餐存储空间。', ta: 'உங்கள் தரவுத்தளம் இயங்குகிறதா, திட்டத்தின் சேமிப்பகத்தில் எவ்வளவு பயன்படுத்துகிறீர்கள்.' },
@@ -27,6 +29,13 @@ const S = {
   rows: { en: '{0} records belong to your business.', ms: '{0} rekod milik perniagaan anda.', zh: '您的企业共有 {0} 条记录。', ta: '{0} பதிவுகள் உங்கள் வணிகத்தைச் சேர்ந்தவை.' },
   backup: { en: 'Backups', ms: 'Sandaran', zh: '备份', ta: 'காப்புப்பிரதிகள்' },
   noBackup: { en: 'This server does not report its backups here.', ms: 'Pelayan ini tidak melaporkan sandarannya di sini.', zh: '此服务器未在这里报告备份情况。', ta: 'இந்தச் சர்வர் காப்புப்பிரதிகளை இங்கே தெரிவிக்கவில்லை.' },
+  copies: { en: '{0}, {1} copies', ms: '{0}, {1} salinan', zh: '{0}，{1} 份副本', ta: '{0}, {1} பிரதிகள்' },
+  last: { en: 'Last copy {0}.', ms: 'Salinan terakhir {0}.', zh: '最近一份：{0}。', ta: 'கடைசி பிரதி {0}.' },
+  noCopy: { en: 'No copy yet.', ms: 'Belum ada salinan.', zh: '还没有副本。', ta: 'இன்னும் பிரதி இல்லை.' },
+  next: { en: 'Next one {0}.', ms: 'Seterusnya {0}.', zh: '下一份：{0}。', ta: 'அடுத்தது {0}.' },
+  paused: { en: 'Paused.', ms: 'Dijeda.', zh: '已暂停。', ta: 'இடைநிறுத்தப்பட்டது.' },
+  failed: { en: 'The last try failed: {0}', ms: 'Percubaan terakhir gagal: {0}', zh: '最近一次失败：{0}', ta: 'கடைசி முயற்சி தோல்வி: {0}' },
+  change: { en: 'Change them in LARIS Enterprise on that computer, under Backups.', ms: 'Ubah dalam LARIS Enterprise pada komputer itu, di bawah Backups.', zh: '请在那台电脑的 LARIS Enterprise 中的 Backups 页面更改。', ta: 'அந்தக் கணினியில் LARIS Enterprise இல், Backups பகுதியில் மாற்றவும்.' },
   who: { en: 'Who can open your data', ms: 'Siapa boleh membuka data anda', zh: '谁可以打开您的数据', ta: 'உங்கள் தரவை யார் திறக்க முடியும்' },
   whoOwn: { en: 'This is your own server: your records are on it and the LARIS team cannot reach them. Whoever can sign in to that computer could open the database, so keep its accounts to people you trust.', ms: 'Ini pelayan anda sendiri: rekod anda ada di situ dan pasukan LARIS tidak dapat mencapainya. Sesiapa yang boleh log masuk ke komputer itu boleh membuka pangkalan data, jadi hadkan akaunnya kepada orang yang anda percayai.', zh: '这是您自己的服务器：记录保存在这里，LARIS 团队无法接触。能登录这台电脑的人都可能打开数据库，所以请只把账户给您信任的人。', ta: 'இது உங்கள் சொந்த சேவையகம்: உங்கள் பதிவுகள் இதில் உள்ளன, LARIS குழுவால் அவற்றை அணுக முடியாது. அந்தக் கணினியில் உள்நுழையக்கூடிய எவரும் தரவுத்தளத்தைத் திறக்க முடியும், எனவே நம்பகமானவர்களுக்கு மட்டும் கணக்கு கொடுங்கள்.' },
   who1: { en: 'Other businesses cannot. The database itself refuses to show one business the rows of another.', ms: 'Perniagaan lain tidak boleh. Pangkalan data sendiri menolak untuk menunjukkan rekod satu perniagaan kepada yang lain.', zh: '其他企业不能。数据库本身会拒绝向一家企业显示另一家的记录。', ta: 'பிற வணிகங்களால் முடியாது. ஒரு வணிகத்தின் பதிவுகளை மற்றொன்றுக்குக் காட்டத் தரவுத்தளமே மறுக்கும்.' },
@@ -39,6 +48,8 @@ const PARTS: Part[] = ['files', 'records', 'chats', 'history']
 
 /** 1024 based, as the plans are. */
 export const size = (n: number) => { const f = (x: number, d: number) => x.toLocaleString(locale(), { maximumFractionDigits: d }); return n < 1024 ** 2 ? `${f(n / 1024, 0)} KB` : n < 1024 ** 3 ? `${f(n / 1024 ** 2, 1)} MB` : `${f(n / 1024 ** 3, 2)} GB` }
+
+const when = (iso: string) => new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 // One bar, a piece for each kind of data and the free space after them, as a phone or computer shows its disk. Over the limit the pieces fill it all.
 function Bar({ d }: { d: Data }) {
@@ -78,6 +89,11 @@ export function StorageView() {
               <p className="flex gap-2.5"><Icon name="check" className="mt-0.5 size-5 shrink-0" /><span>{t(S.ok).replace('{0}', String(d.answer_ms))} {t(S.rows).replace('{0}', d.rows.toLocaleString(locale()))}</span></p>
               <h3 className="font-semibold">{t(S.backup)}</h3>
               <p className="flex gap-2.5">{d.backup && <Icon name={d.backup.level === 'ok' ? 'check' : 'warn'} className="mt-0.5 size-5 shrink-0" />}<span>{d.backup?.message ?? t(S.noBackup)}</span></p>
+              {!!d.backup?.places?.length && <><ul className="grid">{d.backup.places.map(p => <li key={p.name} className="border-t border-hairline py-2.5">
+                <p className="flex justify-between gap-6"><span className="font-semibold">{p.name}</span>{p.copies ? <span className="shrink-0 tabular-nums">{t(S.copies).replace('{0}', p.limit ? t(S.of).replace('{0}', size(p.bytes ?? 0)).replace('{1}', size(p.limit)) : size(p.bytes ?? 0)).replace('{1}', String(p.copies))}</span> : null}</p>
+                <p className="text-sm text-muted">{p.last_ok ? t(S.last).replace('{0}', when(p.last_ok)) : t(S.noCopy)} {!p.on ? t(S.paused) : p.next ? t(S.next).replace('{0}', when(p.next)) : ''}</p>
+                {p.ok === false && <p className="text-sm text-warn">{t(S.failed).replace('{0}', p.error ?? '')}</p>}
+              </li>)}</ul><p className="text-sm text-muted">{t(S.change)}</p></>}
             </section>
             <section className="card grid gap-3" aria-labelledby="sto-who">
               <h2 id="sto-who" className="text-md font-semibold">{t(S.who)}</h2>

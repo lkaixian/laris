@@ -37,6 +37,10 @@ class PhoneKeys {
 
   /// The one-time code the website's Connect page handed over, once. `onLink` runs when one arrives while the app is open.
   static Future<String?> takeLink() => _ch.invokeMethod<String>('takeLink');
+  /// What a QR code asked for, once: the server's address (at) and at most one of s (sign in), p (pairing code), l (another shop's link).
+  static Future<Map<String, String>?> takeScan() => _ch.invokeMapMethod<String, String>('takeScan');
+  /// Opens the phone's own camera app, which reads QR codes.
+  static Future<void> camera() => _ch.invokeMethod('camera');
   static void onLink(void Function() f) => _ch.setMethodCallHandler((c) async { if (c.method == 'link') f(); });
 
   static Future<void> reset(String server) => _ch.invokeMethod('reset', {'server': _tag(server)});

@@ -117,3 +117,13 @@ Calls count against the plan's monthly AI and photo numbers, per licence id. No 
 ## Enterprise: the licence service link and its 14 days
 
 `plan: "enterprise"` is a normal key for a customer who runs their own server (docs/ENTERPRISE.md). With `LARIS_CLOUD_URL` set (https only) the scheduler asks our licence service every 15 minutes whether the key was withdrawn (`GET /api/cloud/license`, `src/cloud.py`); the last answer is kept in `license_link`. If no answer comes for `LINK_GRACE_DAYS` (14) the status becomes `check_required` and changes pause (read-only) until one does. A banner warns for the last 7 days; the owner can press Check now (`POST /api/license/check`). A withdrawn key is `invalid` at once. Without `LARIS_CLOUD_URL` an Enterprise key is fully offline and only its own expiry applies, like every other plan. Only Enterprise keys wait for the service; no other plan does.
+
+## LARIS Cloud backups (on our own server)
+
+Off until these are in `.env`: `CLOUD_BACKUP_ENDPOINT` (for example `https://<account>.r2.cloudflarestorage.com`), `CLOUD_BACKUP_BUCKET`, `CLOUD_BACKUP_KEY_ID`, `CLOUD_BACKUP_SECRET`; `CLOUD_BACKUP_GB` (1) is what one customer may keep, `CLOUD_BACKUP_REGION` is `auto` for Cloudflare R2.
+
+1. Make a private bucket used for nothing else, and an access key that may read and write only that bucket.
+2. Give the bucket a rule that deletes files after 400 days, so the copies of customers who left do not stay.
+3. Name the storage company in the privacy notice before switching it on.
+
+Files never pass through our server: `src/bucket.py` signs a link for one file of one size, good for 15 minutes. The folder is a hash of the licence's email address, and every copy is encrypted by the customer's server with a key we never get.

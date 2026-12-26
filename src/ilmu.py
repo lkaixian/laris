@@ -6,58 +6,49 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from . import ai_log
+from . import ai_log, ai_services
+from .ai_services import LLM_MODEL  # noqa: F401  used by callers
 from .parse_util import Mask
 
-BASE_URL = "https://api.ilmu.ai/v1"
 ASR_PATH = "/audio/transcriptions"  # unverified; override with ILMU_ASR_PATH
-ASR_MODEL = "ilmu-asr-v4.2"
-LLM_MODEL = "ilmu-mini-v3.3"
 
 
 class IlmuError(RuntimeError):
-    pass
+    """An AI service did not give what was asked, or none is set up. The name is from when ILMU was the only one."""
 
 
 def _client(client):
     return client or httpx.Client(timeout=httpx.Timeout(60, connect=10))
 
 
-def _key():
-    k = os.environ.get("ILMU_API_KEY")
-    if not k:
-        raise IlmuError("ILMU_API_KEY is not set")
-    return k
-
-
-def _base():
-    return os.environ.get("ILMU_BASE_URL", BASE_URL).rstrip("/")
-
-
-def auth(key: str) -> dict:
-    """Headers for ILMU, and for any provider our AI calls may go to: ILMU keeps request content for up to 30 days unless this asks it not to."""
-    return {"Authorization": f"Bearer {key}", "X-ILMU-No-Capture": "true"}
-
-
-def _post(client, url, **kw):
+def _post(client, service, path, **kw):
+    url = ai_services.address(service) + path
     try:
-        r = _client(client).post(url, headers=auth(_key()), **kw)
+        r = _client(client).post(url, headers=ai_services.headers(service), **kw)
+        if r.status_code == 400 and "response_format" in kw.get("json", {}):  # some local services do not know this way of asking for JSON; the text asks for it too
+            r = _client(client).post(url, headers=ai_services.headers(service), json={k: v for k, v in kw["json"].items() if k != "response_format"})
     except httpx.HTTPError as e:
-        raise IlmuError(f"ILMU request failed: {e!r}") from e
+        raise IlmuError(f"{service['name']} request failed: {e!r}") from e
     if r.status_code >= 400:
-        raise IlmuError(f"ILMU {r.status_code} at {url}: {r.text[:300]}")
-    return r.json()
+        raise ai_services.failed(IlmuError(f"{service['name']} {r.status_code} at {url}: {r.text[:300]}"), r.status_code)
+    try:
+        return r.json()
+    except ValueError:
+        raise IlmuError(f"{service['name']} did not answer with JSON") from None
 
 
 def transcribe(audio_bytes: bytes, mime: str = "audio/ogg", *, client=None, language: str | None = None) -> str:
     ext = {"mpeg": "mp3", "x-m4a": "m4a", "x-wav": "wav", "wave": "wav", "opus": "ogg"}.get(e := mime.split("/")[-1].split(";")[0].strip(), e) or "ogg"  # ILMU reads the format from the file name
     client = client or httpx.Client(timeout=httpx.Timeout(180, connect=10))  # ILMU: a transcript can take up to 120 s
-    data = {"model": os.environ.get("ILMU_ASR_MODEL") or ASR_MODEL, **({"language": language} if language else {})}
-    j = _post(
-        client, _base() + os.environ.get("ILMU_ASR_PATH", ASR_PATH),
-        data=data, files={"file": (f"audio.{ext}", audio_bytes, mime)},
-    )
-    return j["text"]
+
+
+    def ask(x):
+        j = _post(client, x, os.environ.get("ILMU_ASR_PATH", ASR_PATH), data={"model": x["voice"], **({"language": language} if language else {})},
+                  files={"file": (f"audio.{ext}", audio_bytes, mime)})
+        if not isinstance(j.get("text") if isinstance(j, dict) else None, str):
+            raise IlmuError(f"{x['name']} did not answer with JSON that has a text")
+        return j["text"]
+    return ai_services.each("voice", ask, IlmuError)
 
 
 def extract_json(text: str, json_schema: dict, few_shot=(), *, client=None, names=()) -> dict:
@@ -73,20 +64,25 @@ def extract_json(text: str, json_schema: dict, few_shot=(), *, client=None, name
         msgs += [{"role": "user", "content": u}, {"role": "assistant", "content": json.dumps(a)}]
     mask = Mask(names)  # every model call is masked here, so no caller can forget; the reply is unmasked before it is returned
     msgs.append({"role": "user", "content": mask(text)})
-    started, ok = time.perf_counter(), False
+    started, ok, who = time.perf_counter(), False, "ilmu"
+
+    def ask(x):
+        nonlocal who
+        who = x["name"][:60] if ai_services.own() else "ilmu"
+        return _extract_loop(x, list(msgs), mask, client)
     try:
-        out = _extract_loop(msgs, mask, client)
+        out = ai_services.each("text", ask, IlmuError)
         ok = True
         return out
     finally:
-        ai_log.note("ilmu", ok, started, mask)
+        ai_log.note(who, ok, started, mask)  # one row however many services were asked: it is what the plan counts
 
 
-def _extract_loop(msgs, mask, client):
+def _extract_loop(service, msgs, mask, client):
     err = None
     for _ in range(2):
-        j = _post(client, _base() + "/chat/completions", json={
-            "model": os.environ.get("ILMU_MODEL") or LLM_MODEL, "messages": msgs, "temperature": 0,
+        j = _post(client, service, "/chat/completions", json={
+            "model": service["text"], "messages": msgs, "temperature": 0,
             "response_format": {"type": "json_object"},
         })
         content = ""
@@ -98,13 +94,13 @@ def _extract_loop(msgs, mask, client):
             if isinstance(out, dict):
                 return mask.unmask(out)
             err = "not a JSON object"
-        except (KeyError, IndexError, ValueError) as e:
+        except (KeyError, IndexError, TypeError, AttributeError, ValueError) as e:
             err = repr(e)
         msgs += [
             {"role": "assistant", "content": content},
             {"role": "user", "content": "Invalid JSON. Reply with ONLY the JSON object."},
         ]
-    raise IlmuError(f"ILMU returned invalid JSON twice: {err}")
+    raise IlmuError(f"{service['name']} returned invalid JSON twice: {err}")
 
 
 def transcribe_runpod(audio_bytes: bytes, mime: str = "audio/ogg", *, client=None) -> dict:

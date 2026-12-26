@@ -23,6 +23,7 @@ from ..email_layout import contrast
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
 from .inbox import EMAIL, PHONE
+from .invites import page_qr
 from .routes import logo_ok, read_capped
 
 r = APIRouter(prefix="/api")
@@ -51,7 +52,7 @@ def _revoke(ctx: Ctx, col: str, rid: UUID, made_here: bool = False) -> int:
                             (rid, ctx.tenant_id)).rowcount
 
 
-def _new_link(ctx: Ctx, col: str, rid: UUID, page: str, entity: str, documents: bool = False):
+def _new_link(ctx: Ctx, request: Request, col: str, rid: UUID, page: str, entity: str, documents: bool = False):
     """A new link; the one made before stops working (the customer's own, from accepting, does not). The address is shown once: only its hash is stored. LARIS sends nothing."""
     require_perm(ctx, "manage_contacts")
     _target(ctx, col, rid)
@@ -61,7 +62,7 @@ def _new_link(ctx: Ctx, col: str, rid: UUID, page: str, entity: str, documents: 
     ctx.conn.execute(f"insert into customer_links(tenant_id,{col},token_hash,expires_at,created_by,with_documents) values (%s,%s,%s,%s,%s,%s)",
                      (ctx.tenant_id, rid, auth.token_hash(tok), expires, ctx.user_id, documents))
     audit(ctx, entity, rid, "customer link created" + (" (with prices and documents)" if documents else ""))
-    return reply(ctx, {"path": f"/#/{page}/{tok}", "expires_at": expires}, 201)
+    return reply(ctx, {"path": f"/#/{page}/{tok}", "expires_at": expires, "qr": page_qr(request, f"/#/{page}/{tok}")}, 201)
 
 
 def _drop_link(ctx: Ctx, col: str, rid: UUID, entity: str):
@@ -78,10 +79,10 @@ def track_link(job_id: UUID, ctx: Ctx = Depends(read_ctx)):
 
 
 @r.post("/jobs/{job_id}/track-link")
-def new_track_link(job_id: UUID, documents: bool = False, ctx: Ctx = Depends(write_ctx)):
+def new_track_link(job_id: UUID, request: Request, documents: bool = False, ctx: Ctx = Depends(write_ctx)):
     if documents:
         require_perm(ctx, "record_payments")  # it shows money
-    return _new_link(ctx, "job_id", job_id, "o", "jobs", documents)
+    return _new_link(ctx, request, "job_id", job_id, "o", "jobs", documents)
 
 
 @r.delete("/jobs/{job_id}/track-link")
@@ -215,8 +216,8 @@ def account_link(pid: UUID, ctx: Ctx = Depends(read_ctx)):
 
 
 @r.post("/contacts/{pid}/account-link")
-def new_account_link(pid: UUID, ctx: Ctx = Depends(write_ctx)):
-    return _new_link(ctx, "party_id", pid, "c", "parties")
+def new_account_link(pid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
+    return _new_link(ctx, request, "party_id", pid, "c", "parties")
 
 
 @r.delete("/contacts/{pid}/account-link")

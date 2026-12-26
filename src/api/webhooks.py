@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import ai_quota, availability, db, pipeline, push, tgbots
+from .. import ai_quota, availability, db, pipeline, push, tgbots, tgpoll
 from .. import license as lic
 from ..channels import telegram, whatsapp
 from ..errors import ApiError
@@ -217,7 +217,7 @@ def resolve_tenant(conn, m, digits):
 
 def _dl(s, m):
     """Download the message's media; a Telegram message from a business or helper bot is fetched with that bot's token."""
-    return s.download(m.channel, m.media_ref, m.media_kind, *((m.to,) if m.channel == "telegram" and m.to else ()))
+    return s.download(m.channel, m.media_ref, m.media_kind, *((m.to,) if m.to and (m.channel == "telegram" or getattr(m.to, "token", None)) else ()))
 
 
 def _hold(conn, tid, p, m):
@@ -429,15 +429,15 @@ def _sorry(conn, m) -> str:
         return SORRY
 
 
-def _process(s, msgs, statuses=()):
+def _process(s, msgs, statuses=(), only=None):
     replies, later, outcomes = [], [], []  # outcomes: (message, ok) for the Telegram reaction; WhatsApp ignores it
     with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
         for wamid, st, at in statuses:
             if st == "read":  # sent -> read is the only status move; read_at is set either way
                 conn.execute("""update documents d set read_at = coalesce(d.read_at, %s),
                                   status = case when d.status = 'sent' then 'read'::doc_status else d.status end
-                                from messages m where m.document_id = d.id and m.external_id = %s and m.direction = 'out'""",
-                             (at, wamid))
+                                from messages m where m.document_id = d.id and m.external_id = %s and m.direction = 'out' and (%s::uuid is null or d.tenant_id = %s)""",
+                             (at, wamid, only, only))
         for m in msgs:
             failed, note = False, None
             try:
@@ -500,9 +500,15 @@ def wa_verify(request: Request):
 
 @r.post("/whatsapp")
 async def wa_inbound(request: Request):
+    payload = await _wa_payload(request, os.environ.get("WHATSAPP_APP_SECRET", ""))
+    await run_in_threadpool(_process, request.app.state.svc, whatsapp.parse_inbound(payload), whatsapp.parse_status(payload))
+    return JR({"ok": True})
+
+
+async def _wa_payload(request: Request, secret: str) -> dict:
     _cap(request)
     raw = await request.body()  # signature is over the exact bytes: check before any parsing
-    if not whatsapp.verify_signature(raw, request.headers.get("x-hub-signature-256"), os.environ.get("WHATSAPP_APP_SECRET", "")):
+    if not whatsapp.verify_signature(raw, request.headers.get("x-hub-signature-256"), secret):
         raise ApiError(403, "bad_signature", "invalid signature")
     try:
         payload = json.loads(raw)
@@ -510,7 +516,44 @@ async def wa_inbound(request: Request):
         raise ApiError(400, "bad_json", "body is not JSON")
     if len(raw) > MAX_BODY:  # chunked bodies carry no Content-Length
         raise ApiError(413, "too_large", "payload too large")
-    await run_in_threadpool(_process, request.app.state.svc, whatsapp.parse_inbound(payload), whatsapp.parse_status(payload))
+    return payload
+
+
+def _account(key):
+    with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
+        a = conn.execute("select tenant_id, phone_number_id, secret_enc, verify_enc from tenant_whatsapp where hook_key=%s", (key,)).fetchone()
+        return a and {**a, "number": tgbots.number_for(conn, a["tenant_id"])}
+
+
+def _heard(tid):
+    with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
+        conn.execute("update tenant_whatsapp set heard_at=now() where tenant_id=%s", (tid,))
+
+
+async def _own_account(key):
+    if not (a := await run_in_threadpool(_account, key)):
+        raise ApiError(404, "not_found", "not found")
+    return a
+
+
+@r.get("/whatsapp/b/{hook_key}")
+async def wa_own_verify(hook_key: str, request: Request):
+    a = await _own_account(hook_key)
+    if (c := whatsapp.verify_challenge(dict(request.query_params), tgbots.decrypt(a["verify_enc"]))) is None:
+        raise ApiError(403, "bad_verify_token", "verification failed")
+    return PlainTextResponse(c)
+
+
+@r.post("/whatsapp/b/{hook_key}")
+async def wa_own_inbound(hook_key: str, request: Request):
+    """A business's own WhatsApp Business account (src/api/whatsapp_account.py). Every message is for that business, answered from that number."""
+    a = await _own_account(hook_key)
+    payload = await _wa_payload(request, tgbots.decrypt(a["secret_enc"]))
+    msgs = [m for m in whatsapp.parse_inbound(payload) if m.to == a["phone_number_id"]]  # one app at Meta can hold several numbers
+    for m in msgs:
+        m.tenant_id, m.to = a["tenant_id"], a["number"]
+    await run_in_threadpool(_heard, a["tenant_id"])
+    await run_in_threadpool(_process, request.app.state.svc, msgs, whatsapp.parse_status(payload), a["tenant_id"])
     return JR({"ok": True})
 
 
@@ -527,10 +570,10 @@ async def _json(request: Request):
         raise ApiError(400, "bad_update", "unparseable update")
 
 
-async def _tg_update(request: Request):
+def _tg_message(upd):
     try:
-        return telegram.parse_update(await request.json())
-    except (ValueError, KeyError, TypeError):
+        return telegram.parse_update(upd)
+    except (ValueError, KeyError, TypeError, AttributeError):
         raise ApiError(400, "bad_update", "unparseable update")
 
 
@@ -546,13 +589,13 @@ def _reactions(m) -> bool:
         return True
 
 
-async def _tg_run(request: Request, m, token, run, ack=True):
+async def _tg_run(s, m, token, run, ack=True):
     """Received (eyes), typing, then thumbs up or sad face around `run` (sync, returns [(message, ok)]). token None = the env bot."""
     if not (TG_ACK and ack):
         await run_in_threadpool(run)
         return
     kw = {"token": token} if token else {}
-    http, mid = request.app.state.svc.http, m.external_id.rpartition(":")[2]
+    http, mid = s.http, m.external_id.rpartition(":")[2]
 
     async def ack(fn, *a):  # blocking httpx off the event loop; an ack must never break message handling
         try:
@@ -577,8 +620,7 @@ async def _tg_run(request: Request, m, token, run, ack=True):
 @r.post("/telegram")
 async def tg_inbound(request: Request):
     _tg_check(request, os.environ.get("TELEGRAM_WEBHOOK_SECRET", ""))
-    if m := await _tg_update(request):
-        await _tg_run(request, m, None, lambda: _process(request.app.state.svc, [m]), await run_in_threadpool(_reactions, m))
+    await telegram_update(request.app.state.svc, await _json(request), "env")
     return JR({"ok": True})
 
 
@@ -594,11 +636,23 @@ async def tg_business(bot_key: str, request: Request):
     if not bot:
         raise ApiError(404, "not_found", "not found")
     _tg_check(request, tgbots.decrypt(bot["secret_enc"]))
-    if m := await _tg_update(request):
-        m.tenant_id, m.to, m.bot_id = bot["tenant_id"], tgbots.decrypt(bot["token_enc"]), bot["bot_id"]
-        m.external_id = f"b{bot['bot_id']}:{m.external_id}"  # another bot's chat with the same person reuses chat and message numbers
-        await _tg_run(request, m, m.to, lambda: _process(request.app.state.svc, [m]), await run_in_threadpool(_reactions, m))
+    await telegram_update(request.app.state.svc, await _json(request), "business", bot, tgbots.decrypt(bot["token_enc"]))
     return JR({"ok": True})
+
+
+async def telegram_update(s, upd, kind: str, bot=None, token: str | None = None):
+    """One update of a bot, called by Telegram (above) or fetched by us (src/tgpoll.py)."""
+    from . import helper_bot  # here, not at the top: helper_bot imports this module
+    if kind == "helper" and isinstance(upd, dict) and "managed_bot" in upd:
+        return await run_in_threadpool(helper_bot._managed_bot, s, upd["managed_bot"], token)
+    if not (m := _tg_message(upd)):
+        return
+    if kind == "helper" or bot and tgpoll.on() and (LINK_CMD.match(m.text or "") or UNLINK_CMD.match(m.text or "")):  # an own server's one bot links its staff too
+        return await _tg_run(s, m, token, lambda: helper_bot._helper(s, m, token))
+    if bot:
+        m.tenant_id, m.to, m.bot_id = bot["tenant_id"], token, bot["bot_id"]
+        m.external_id = f"b{bot['bot_id']}:{m.external_id}"  # another bot's chat with the same person reuses chat and message numbers
+    await _tg_run(s, m, m.to, lambda: _process(s, [m]), await run_in_threadpool(_reactions, m))
 
 
 # ---- the LARIS helper bot: owners and staff link their Telegram account here and send /catalog photos and supplier documents
@@ -623,11 +677,8 @@ NOT_OWNER = ("We could not connect your new bot. Link your Telegram as the busin
 
 @r.post("/telegram/helper")
 async def tg_helper(request: Request):
-    from . import helper_bot  # here, not at the top: helper_bot imports this module
     _tg_check(request, os.environ.get("LARIS_HELPER_WEBHOOK_SECRET", ""))
     token = os.environ.get("LARIS_HELPER_BOT_TOKEN", "")
-    if token and isinstance(upd := await _json(request), dict) and "managed_bot" in upd:
-        await run_in_threadpool(helper_bot._managed_bot, request.app.state.svc, upd["managed_bot"], token)
-    elif token and (m := await _tg_update(request)):
-        await _tg_run(request, m, token, lambda: helper_bot._helper(request.app.state.svc, m, token))
+    if token:
+        await telegram_update(request.app.state.svc, await _json(request), "helper", token=token)
     return JR({"ok": True})

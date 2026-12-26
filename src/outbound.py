@@ -63,6 +63,11 @@ select * from (
 """
 
 
+def signed(secret: str, event: dict) -> tuple[bytes, dict]:
+    body = json.dumps(event).encode()
+    return body, {"Content-Type": "application/json", "X-Laris-Signature": "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()}
+
+
 def deliver(conn, tenant_id, decrypt, send=post) -> int:
     """Send each hook the events it has not had, oldest first; stop at the first failure and try again next pass. -> events delivered."""
     upto, sent = datetime.now(timezone.utc) - LAG, 0
@@ -71,10 +76,9 @@ def deliver(conn, tenant_id, decrypt, send=post) -> int:
     for h in hooks:
         done, error = h["sent_upto"], None
         try:
-            key = decrypt(h["secret_enc"]).encode()
+            key = decrypt(h["secret_enc"])
             for e in conn.execute(EVENTS, {"t": tenant_id, "after": h["sent_upto"], "upto": upto, "n": BATCH}).fetchall():
-                body = json.dumps({"event": e["event"], "id": str(e["id"]), "ref": e["ref"], "at": e["at"].isoformat()}).encode()
-                send(h["url"], body, {"Content-Type": "application/json", "X-Laris-Signature": "sha256=" + hmac.new(key, body, hashlib.sha256).hexdigest()})
+                send(h["url"], *signed(key, {"event": e["event"], "id": str(e["id"]), "ref": e["ref"], "at": e["at"].isoformat()}))
                 done, sent = e["at"], sent + 1
         except Exception as ex:
             error = str(ex)[:200] if isinstance(ex, (ValueError, RuntimeError)) else type(ex).__name__  # never a library message: it can echo the address

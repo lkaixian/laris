@@ -1033,16 +1033,16 @@ pub static SCREENS: &[Screen] = &[
             post(("Change password", "Tukar kata laluan"), "/api/me/password", "current*:pw new*:pw"),
             post(("Sign out other devices", "Log keluar peranti lain"), "/api/me/sessions/revoke-others", "").confirm(),
             act(("Two-step status", "Status dua langkah"), "GET", "/api/me/2fa", ""),
-            post(("Set up two-step", "Sediakan dua langkah"), "/api/me/2fa/setup", "password*:pw"),
+            post(("Set up two-step", "Sediakan dua langkah"), "/api/me/2fa/setup", "password*:pw code"),
             post(("Switch two-step on", "Hidupkan dua langkah"), "/api/me/2fa/enable", "code*"),
             post(("Switch two-step off", "Matikan dua langkah"), "/api/me/2fa/disable", "password*:pw code*").confirm(),
-            post(("E-mail me a sign-in code", "E-melkan kod log masuk kepada saya"), "/api/me/2fa/email/send", "password*:pw"),
+            post(("E-mail me a sign-in code", "E-melkan kod log masuk kepada saya"), "/api/me/2fa/email/send", "password*:pw code"),
             post(("Switch e-mailed code on", "Hidupkan kod e-mel"), "/api/me/2fa/email/enable", "code*"),
             post(("Switch e-mailed code off", "Matikan kod e-mel"), "/api/me/2fa/email/disable", "password*:pw code*").confirm(),
             post(("New recovery codes", "Kod pemulihan baharu"), "/api/me/2fa/recovery", "password*:pw code").confirm(),
             act(("Paired phones", "Telefon dipasangkan"), "GET", "/api/me/app", ""),
             post(("Pair a phone", "Pasangkan telefon"), "/api/me/app/pair", "password*:pw code"),
-            post(("Switch phone approval on", "Hidupkan kelulusan telefon"), "/api/me/app/enable", "password*:pw"),
+            post(("Switch phone approval on", "Hidupkan kelulusan telefon"), "/api/me/app/enable", "password*:pw code"),
             post(("Switch phone approval off", "Matikan kelulusan telefon"), "/api/me/app/disable", "password*:pw code").confirm(),
             post(("Link my Telegram", "Pautkan Telegram saya"), "/api/me/telegram-link", ""),
             del(("Unlink my Telegram", "Nyahpaut Telegram saya"), "/api/me/telegram-link"),
@@ -1247,7 +1247,10 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen { id: "storage", group: 4, title: ("Storage", "Storan"), perm: "owner", get: "/api/storage", rows: ".", ..SCREEN },
-    Screen { id: "channels", group: 5, title: ("WhatsApp", "WhatsApp"), perm: "owner", get: "/api/settings/channels", rows: ".", top: &[post(SAVE_CHANGES, "/api/settings/channels", "wa_phone_number_id").edit()], ..SCREEN },
+    Screen { id: "channels", group: 5, title: ("WhatsApp", "WhatsApp"), perm: "owner", get: "/api/settings/whatsapp", rows: ".", top: &[
+            post(("Connect WhatsApp", "Sambung WhatsApp"), "/api/settings/whatsapp/connect", "phone_number_id* token*:pw app_secret*:pw"),
+            post(("Disconnect", "Putuskan"), "/api/settings/whatsapp/disconnect", "").when("connected=true").confirm(),
+        ], ..SCREEN },
     Screen {
         id: "telegram",
         group: 5,
@@ -1326,6 +1329,43 @@ pub static SCREENS: &[Screen] = &[
         get: "/api/settings/ip-allowlist",
         rows: ".",
         top: &[put(SAVE_CHANGES, "/api/settings/ip-allowlist", "addresses:list").edit()],
+        ..SCREEN
+    },
+    Screen {
+        id: "two-step",
+        group: 5,
+        title: ("Two-step for everybody", "Dua langkah untuk semua"),
+        perm: "owner",
+        get: "/api/settings/two-step",
+        rows: ".",
+        top: &[
+            put(("Ask everybody for it", "Minta daripada semua orang"), "/api/settings/two-step", "required:const~true").when("required=false").confirm(),
+            put(("Leave it to each person", "Biar setiap orang memilih"), "/api/settings/two-step", "required:const~false").when("required=true").confirm(),
+        ],
+        ..SCREEN
+    },
+    Screen {
+        id: "known-devices",
+        group: 5,
+        title: ("Approved devices", "Peranti diluluskan"),
+        perm: "owner",
+        get: "/api/settings/devices",
+        rows: ".",
+        top: &[
+            put(("Let only approved devices sign in", "Benarkan hanya peranti yang diluluskan"), "/api/settings/devices", "on:const~true").when("on=false").confirm(),
+            put(("Let any device sign in", "Benarkan mana-mana peranti"), "/api/settings/devices", "on:const~false").when("on=true").confirm(),
+        ],
+        subs: &[Sub {
+            title: ("Devices", "Peranti"),
+            rows: "devices",
+            cols: "device person status ip created_at",
+            actions: &[
+                post(("Approve", "Luluskan"), "/api/settings/devices/{id}", "approve:const~true").when("status=waiting|refused"),
+                post(("Refuse", "Tolak"), "/api/settings/devices/{id}", "approve:const~false").when("status=waiting|approved&current=false").confirm(),
+                del(REMOVE, "/api/settings/devices/{id}").when("current=false"),
+            ],
+            ..SUB
+        }],
         ..SCREEN
     },
     Screen {

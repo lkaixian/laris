@@ -9,7 +9,7 @@ $script:Ui = @{}
 $script:Job = $null
 $script:Page = ''
 $script:Status = $null
-$script:Steps = @(@('Check', 'This computer'), @('Licence', 'Your licence'), @('Business', 'Your business'), @('Address', 'Web address'), @('Review', 'Ready to install'), @('Work', 'Installing'), @('Done', 'Finished'))
+$script:Steps = @(@('Check', 'This computer'), @('Licence', 'Sign in'), @('Business', 'Your business'), @('Address', 'Web address'), @('Review', 'Ready to install'), @('Work', 'Installing'), @('Done', 'Finished'))
 $script:Password = ''
 $script:UpdateOffered = $false
 
@@ -42,7 +42,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
             @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('site( [a-z]+)*', 'Settings, Your own home page'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
-            @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
+            @('chats( [a-z]+)*', 'Telegram, WhatsApp'), @('devices( [a-z]+)*', 'Settings, Approved devices'), @('limits( tell [a-z]+)?', 'Usage and limits'), @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
     $t
@@ -73,8 +73,9 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p.StandardInput.Close()
     $p
 }
+function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json', 'ai --json', 'chats --json') }  # only reading for the page that is open, or waiting for the browser
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
-    if ($Job -and $Job.Args[0] -eq 'overview' -and $Job.Quiet) { try { $Job.Process.Kill() } catch { }; $script:Job = $null }  # only looking: what the person wants goes first
+    if (Test-Looking) { if ($Job.Args[0] -eq 'signin') { Stop-Signin } else { try { $Job.Process.Kill() } catch { }; $script:Job = $null } }  # only looking: what the person wants goes first
     if ($Job) { return }
     $p = New-Engine $arguments $vars
     $script:Job = @{ Process = $p; Title = $title; Args = $arguments; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
@@ -109,6 +110,8 @@ function Add-Step([string]$name) {
 function Add-JobLine([string]$raw) {
     $t = Remove-Color $raw
     $Job.Lines.Add($t)
+    if ($t -cmatch '^OPEN (https?://[A-Za-z0-9.:-]+/#/installer\?code=([A-Z]{4}-[A-Z]{4}))$') { Show-Waiting $Matches[1] $Matches[2] }
+    if ($t -like 'SIGNED {*') { $Job.Busy = $true; Update-Enabled }  # from here on it may be changing the licence: not to be stopped half way
     if ($t.StartsWith('ERROR: ')) { $Job.Error = ConvertTo-WindowWords $t.Substring(7) }
     if ($Job.Quiet) { return }
     if ($t -match '^== (?:(\d+)/(\d+) )?(.+)$') {
@@ -243,7 +246,7 @@ $Timer.Add_Tick({ Step-Job })
 
 # ---------------------------------------------------------------- pages
 function Update-Enabled {
-    $idle = -not $Job -or ($Job.Quiet -and $Job.Args[0] -eq 'overview')
+    $idle = -not $Job -or (Test-Looking)
     $Ui.Pages.IsEnabled = $idle -or $Page -eq 'Console'  # the console can be read while something runs
     $Ui.BtnRun.IsEnabled = $idle
     $Ui.BtnBack.IsEnabled = $idle
@@ -280,10 +283,12 @@ function Show-Page([string]$name) {
         Show-If $Ui.BtnBack ($at -ge 1 -and $name -ne 'Done')
         $Ui.BtnNext.Content = @{ Review = '_Install LARIS'; Done = '_Open LARIS' }[$name]
         if (-not $Ui.BtnNext.Content) { $Ui.BtnNext.Content = '_Next' }
-        $first = @{ Licence = $(if ($KeyShipped) { 'InEmail' } else { 'InKey' }); Business = 'InBusiness'; Address = 'RbLocal' }[$name]
+        $first = @{ Licence = 'BtnSignin'; Business = 'InBusiness'; Address = 'RbLocal' }[$name]
         if ($first) { [void]$Ui[$first].Focus() }
     }
-    if ($name -eq 'Backups') { Update-Dumps }
+    if ($name -eq 'Backups') { Update-Dumps; Update-Places }
+    if ($name -eq 'Usage') { Update-Usage }
+    if ($name -eq 'Ai') { Update-Ai }; if ($name -eq 'Chats') { Update-Chats }
     if ($name -eq 'Review') { Update-Review }
     if ($name -eq 'News') { Update-News }
     Update-Live
@@ -333,8 +338,11 @@ function Show-Checks($j) {
 function Test-Page([string]$name) {  # what is wrong with this page, or nothing
     switch ($name) {
         'Licence' {
+            if (-not $Account -and -not $Ui.ByHand.IsExpanded) { [void]$Ui.BtnSignin.Focus(); return 'Sign in first. Do you have a licence key already, or no internet here? Open the part at the bottom.' }
+            if ($Account) { return }
             if (-not $KeyShipped -and ($Ui.InKey.Text -replace '\s', '') -notmatch '^[A-Za-z0-9+/]{43}=$') { [void]$Ui.InKey.Focus(); return 'The licence public key is 44 characters and ends in =. Copy it again from our message.' }
             if ($Ui.InEmail.Text.Trim() -notmatch '^[^@\s"]+@[^@\s"]+\.[^@\s"]+$') { [void]$Ui.InEmail.Focus(); return "Enter the owner's email address, the one your licence key was issued to." }
+            if ($Ui.InFirstLicence.Text.Trim() -and -not (Get-KeyEmail $Ui.InFirstLicence.Text)) { [void]$Ui.InFirstLicence.Focus(); return 'That is not a whole licence key. Copy it again from our email: it starts with LARIS1.' }
         }
         'Business' {
             foreach ($f in @(@('InBusiness', 'the business name'), @('InOwner', "the owner's name"), @('InUser', 'a user name'))) {
@@ -348,17 +356,19 @@ function Test-Page([string]$name) {  # what is wrong with this page, or nothing
         }
     }
 }
-function Update-Review {
-    $g = $Ui.ReviewGrid; $g.Children.Clear(); $g.RowDefinitions.Clear(); $g.ColumnDefinitions.Clear()
+function Set-Rows($g, $rows) {  # name and value, one row each
+    $g.Children.Clear(); $g.RowDefinitions.Clear(); $g.ColumnDefinitions.Clear()
     foreach ($w in '130', '*') { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = $w; $g.ColumnDefinitions.Add($c) }
-    $rows = @(
-        @('Business', $Ui.InBusiness.Text.Trim()), @('Owner', "$($Ui.InOwner.Text.Trim()) ($($Ui.InEmail.Text.Trim()))"), @('User name', $Ui.InUser.Text.Trim()),
-        @('Address', $(if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000 (this computer only)' })),
-        @('Licence check', $(if ($Ui.RbOffline.IsChecked) { 'Offline' } else { 'Online, every 15 minutes' })), @('Folder', $Root))
     for ($i = 0; $i -lt $rows.Count; $i++) {
         $g.RowDefinitions.Add((New-Object Windows.Controls.RowDefinition))
         foreach ($k in 0, 1) { $t = New-Text $rows[$i][$k] $(if ($k) { '#1B2B25' } else { '#52635C' }); $t.Margin = '0,4,8,4'; [Windows.Controls.Grid]::SetRow($t, $i); [Windows.Controls.Grid]::SetColumn($t, $k); [void]$g.Children.Add($t) }
     }
+}
+function Update-Review {
+    Set-Rows $Ui.ReviewGrid @(
+        @('Business', $Ui.InBusiness.Text.Trim()), @('Owner', "$($Ui.InOwner.Text.Trim()) ($($Ui.InEmail.Text.Trim()))"), @('User name', $Ui.InUser.Text.Trim()),
+        @('Address', $(if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000 (this computer only)' })),
+        @('Licence', $(if ($Account.found) { "$($Account.plan), $($Account.seats) people" } elseif (-not $Account -and $Ui.InFirstLicence.Text.Trim()) { 'The key you pasted' } else { 'None yet: LARIS opens for reading only until there is one' })), @('Licence check', $(if ($Ui.RbOffline.IsChecked) { 'Offline' } else { 'Online, every 15 minutes' })), @('Folder', $Root))
 }
 function New-Password {  # easy to type: no look-alike characters, in groups of five (about 98 bits)
     $abc = 'abcdefghjkmnpqrstuvwxyz23456789'; $b = New-Object byte[] 1; $out = ''
@@ -371,19 +381,20 @@ function Start-Install {
     if (-not $Password) { $script:Password = New-Password }
     $a = @('install', '--owner-user', $Ui.InUser.Text.Trim(), '--owner-email', $Ui.InEmail.Text.Trim())
     if (Test-Path (Join-Path $Root '.env')) { $a += '--force' }  # an install that stopped halfway: go on with it
-    if (-not $KeyShipped) { $a += '--public-key', ($Ui.InKey.Text -replace '\s', '') }
+    if (-not $KeyShipped -and -not $Account) { $a += '--public-key', ($Ui.InKey.Text -replace '\s', '') }
     if ($Ui.RbDomain.IsChecked) { $a += '--domain', $Ui.InDomain.Text.Trim() }
     if ($Ui.RbOffline.IsChecked) { $a += '--offline' }
     if ($Ui.CkPath.IsChecked) { $a += '--add-path' }
     Show-Page 'Work'
     $Ui.WorkTitle.Text = 'Installing LARIS'; Show-If $Ui.WorkText $true; Show-If $Ui.WorkError $false
     Show-Log $true
-    Start-Job2 'Installing LARIS' $a @{ LARIS_BUSINESS = $Ui.InBusiness.Text.Trim(); LARIS_OWNER_NAME = $Ui.InOwner.Text.Trim(); LARIS_OWNER_PASSWORD = $Password } {
+    Start-Job2 'Installing LARIS' $a @{ LARIS_LICENCE_KEY = $(if ($Account) { '' } else { $Ui.InFirstLicence.Text -replace '\s', '' }); LARIS_BUSINESS = $Ui.InBusiness.Text.Trim(); LARIS_OWNER_NAME = $Ui.InOwner.Text.Trim(); LARIS_OWNER_PASSWORD = $Password } {
         param($j)
         if ($j.Ok) {
             $Ui.OutUrl.Text = if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000' }
             $Ui.OutUser.Text = $Ui.InUser.Text.Trim(); $Ui.OutPassword.Text = $Password
             Show-If $Ui.JobPanel $false
+            $Ui.NextText.Text = "1. $(if ($j.Lines -match 'licence is in use already') { 'Open LARIS and sign in. Your licence is in use already.' } else { 'Open LARIS and sign in. Your licence comes next: Licence and owner, in this window.' })" + ($Ui.NextText.Text -replace '^[^\n]*')
             Show-Page 'Done'
         } else {
             $Ui.WorkTitle.Text = 'Setup stopped'; Show-If $Ui.WorkText $false
@@ -394,7 +405,7 @@ function Start-Install {
     }
 }
 function Move-Next {
-    if ($Job) { return }
+    if ($Job -and -not (Test-Looking)) { return }
     $why = Test-Page $Page
     if ($why) { $Ui.FormError.Text = $why; Show-If $Ui.FormError $true; return }
     switch ($Page) {
@@ -404,22 +415,83 @@ function Move-Next {
     }
 }
 function Move-Back {
-    if ($Job) { return }
+    if ($Job -and -not (Test-Looking)) { return }
     if ($Page -eq 'Work') { Show-If $Ui.JobPanel $false }
     $to = @{ Licence = 'Check'; Business = 'Licence'; Address = 'Business'; Review = 'Address'; Work = 'Review' }[$Page]
     if ($to) { Show-Page $to }
 }
 
+# ---------------------------------------------------------------- signing in with a LARIS account, in the browser
+$script:Account = $null  # who signed in during the setup: email, name, business, plan, seats, found
+function Get-KeyEmail([string]$k) {  # the address inside a licence key, or nothing
+    try {
+        $p = ($k -replace '\s', '').Split('.'); if ($p.Count -ne 3 -or $p[0] -ne 'LARIS1') { return }
+        $b = $p[1].Replace('-', '+').Replace('_', '/'); $b += '=' * ((4 - $b.Length % 4) % 4)
+        "$(([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) | ConvertFrom-Json).email)"
+    } catch { }
+}
+function Start-Signin {
+    $script:Account = $null; Show-If $Ui.FormError $false
+    $Ui.SigninTitle.Text = 'Opening our website...'; $Ui.SigninCode.Text = ''; $Ui.SigninText.Text = ''; Show-If $Ui.SigninCode $false; Show-If $Ui.AskBox $false; Show-If $Ui.SigninBox $true
+    $Ui.OwnerSignin.Text = 'Opening our website...'; Show-If $Ui.OwnerSignin $true
+    Start-Job2 'Signing in' @('signin', '--json') @{} { param($j) Show-Signin $j } $true
+}
+function Show-Waiting([string]$url, [string]$code) {
+    $script:SigninUrl = $url
+    $Ui.SigninTitle.Text = 'Waiting for you in the browser'; $Ui.SigninCode.Text = $code; Show-If $Ui.SigninCode $true
+    $Ui.SigninText.Text = 'The page shows this same code. Press Allow there, then come back here.'
+    $Ui.OwnerSignin.Text = "Waiting for you in the browser. The page shows the code $code. Press Allow there."
+    foreach ($b in 'BtnSigninStop', 'BtnSigninAgain', 'BtnOwnerStop', 'BtnOwnerAgain') { Show-If $Ui[$b] $true }
+    Open-Site $url
+}
+function Stop-Waiting { foreach ($b in 'BtnSigninStop', 'BtnSigninAgain', 'BtnOwnerStop', 'BtnOwnerAgain') { Show-If $Ui[$b] $false }; Show-If $Ui.SigninCode $false }
+function Show-Signin($j) {
+    Stop-Waiting
+    [void]$Window.Activate()  # the person comes from the browser
+    $got = $null
+    try { $got = ($j.Lines | Where-Object { $_ -like 'SIGNED {*' } | Select-Object -Last 1).Substring(7) | ConvertFrom-Json } catch { }
+    if ($got -and $Status -and $Status.finished) {  # LARIS is here already: the key is in use now, or an owner has to get that address first
+        if ($j.Error -match '^this key was issued to (\S+), and no owner' -and $Status.whose.owner) {
+            if (Ask-YesNo "This licence belongs to $($Matches[1]), and no owner here has that address.`n`nMake it the address of $($Status.whose.owner)? They sign in with it from now on, and get LARIS's emails there.") { Set-Licence '' @('licence', '--owner', $Status.whose.owner) }
+            Show-If $Ui.OwnerSignin $false; return
+        }
+        $Ui.OwnerSignin.Text = if ($j.Error) { $j.Error } elseif ($got.found) { "Signed in as $($got.name) ($($got.email)). The licence $($got.plan), $($got.seats) people, is in use." } else { "No licence key found for $($got.email). Ask us for one, then sign in here again." }
+        Update-Status; return
+    }
+    if (-not $got) {
+        $Ui.SigninTitle.Text = 'Not signed in'; $Ui.SigninText.Text = $(if ($j.Error) { $j.Error } else { 'Press Sign in to try again.' }); $Ui.OwnerSignin.Text = $Ui.SigninText.Text; Show-If $Ui.AskBox $true
+        return
+    }
+    $script:Account = $got
+    $Ui.InEmail.Text = $got.email; if (-not $Ui.InBusiness.Text) { $Ui.InBusiness.Text = $got.business }; if (-not $Ui.InOwner.Text) { $Ui.InOwner.Text = $got.name }
+    $Ui.BtnSignin.Content = 'Use another _account'
+    if ($got.found) { $Ui.SigninTitle.Text = "Signed in as $($got.name)"; $Ui.SigninText.Text = "$($got.email)`nLicence found: $($got.plan), $($got.seats) people$(if ($got.until) { ", until $(([datetime]$got.until).ToString('d MMM yyyy'))" }).`nPress Next." }
+    else { $Ui.SigninTitle.Text = "No licence key found for $($got.email)"; $Ui.SigninText.Text = 'Ask us for one. You can install LARIS now all the same: it opens for reading only until the licence is there, and Licence and owner in this window fetches it then.'; Show-If $Ui.AskBox $true }
+    [void]$Ui.BtnNext.Focus()
+}
+function Stop-Signin { if ($Job -and $Job.Args[0] -eq 'signin') { try { $Job.Process.Kill() } catch { }; $script:Job = $null }; Stop-Waiting; Show-If $Ui.SigninBox $false; Show-If $Ui.OwnerSignin $false; Update-Enabled }
+
 # ---------------------------------------------------------------- the control panel
 function Open-Laris([string]$url) { if ($url -match '^https?://[A-Za-z0-9.:-]+$') { Start-Process $url } }
 function Show-Log([bool]$on) { Show-If $Ui.LogBox $on; $Ui.BtnDetails.Content = if ($on) { 'Hide _details' } else { 'Show _details' } }
 function Update-Status { Start-Job2 'Looking at LARIS' @('status', '--json') @{} { param($j) Show-Status $j } $true }
+function Show-Whose($w) {  # whose LARIS this is: beside every page, in the title bar, and in full under Licence and owner
+    Show-If $Ui.WhoseText ([bool]$w); Show-If $Ui.OwnerBox ([bool]$w); Show-If $Ui.OwnerNone (-not $w)
+    $Window.Title = if ($w) { "LARIS Enterprise - $($w.business)" } else { 'LARIS Enterprise' }
+    if (-not $w) { return }
+    $Ui.WhoseText.Text = $w.business; $Ui.WhoseText.ToolTip = $w.text
+    Set-Rows $Ui.OwnerGrid @(
+        @('Business', "$($w.business)$(if ($w.more) { " and $($w.more) more" })"), @('Owner', $(if ($w.owner) { $w.owner } else { 'Nobody' })),
+        @('Licence', $(if ($w.key) { "$(if ($w.plan) { $w.plan.Substring(0, 1).ToUpper() + $w.plan.Substring(1) }), key ending in $($w.key)" } else { 'No key yet' })), @($(if ($w.key) { 'Issued to' } else { 'Address' }), $(if ($w.email) { $w.email } else { 'None' })),
+        @('This computer', $env:COMPUTERNAME), @('Folder', $Root))
+}
 function Show-Status($j) {
     $s = $null
     try { $s = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
     if (-not $s) { $Ui.HomeTitle.Text = 'LARIS could not be checked'; $Ui.HomeText.Text = $j.Error; return }
     $script:Status = $s
     $Ui.VersionText.Text = "Build $($s.version)"
+    Show-Whose $s.whose
     if ($s.ready) { $Ui.HomeTitle.Text = 'LARIS is running'; $Ui.HomeText.Text = "People open it at $($s.url)" }
     elseif ($Docker -and -not $s.docker) { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Docker Desktop is not running. Start it from the Windows Start menu, wait until it says it is running, then press Start.' }
     elseif ($s.running) { $Ui.HomeTitle.Text = 'LARIS is not answering'; $Ui.HomeText.Text = 'It is on, but it does not answer yet. Wait a minute and press Refresh, or run the health check.' }
@@ -433,19 +505,20 @@ function Show-Status($j) {
     foreach ($b in 'BtnSiteSee', 'BtnSiteFolder', 'BtnSitePhp', 'BtnSiteOff') { Show-If $Ui[$b] $site }
     Show-If $Ui.BtnSiteOn (-not $site); Show-If $Ui.BtnSiteChoose (-not $Docker)
     $Ui.BtnSitePhp.Content = if ($s.php) { 'Stop using PHP' } else { 'Use PHP' }
+    foreach ($w in 'Boot', 'Signin', 'Off') { $Ui["RbStart$w"].IsChecked = "$($s.startup)" -eq $w }
     $Ui.CkAuto.IsChecked = [bool]$s.auto; $Ui.CkPathNow.IsChecked = [bool]$s.path
     Show-If $Ui.BtnNetInstall ([bool]$s.newest)
     if ($s.newest) { $Ui.NetText.Text = "Version $($s.newest) is out. You run $($s.version)."; $Ui.BtnNetInstall.Content = "_Download and install $($s.newest)" }
     else { $Ui.NetText.Text = "You run $($s.version).$(if ($s.looked) { " Last checked $(([datetime]$s.looked).ToString('d MMM yyyy, HH:mm')): no newer version." })" }
-    $env = Join-Path $Root '.env'
-    $on = (Test-Path $env) -and [bool](Select-String -LiteralPath $env -Pattern '^BACKUP_REMOTE=.\S' -Quiet)
-    $Ui.OffsiteText.Text = if ($on) { 'On: an encrypted copy goes to your storage after every backup. Fill in the form to change where.' } else { 'Off: if this computer is lost or broken, the backups on it are lost too. Send encrypted copies to storage you own.' }
     Show-If $Ui.BtnShowKey (Test-Path (Join-Path $Root 'backup-config\backup.key'))
     Update-Enabled
     if ($Page -eq 'Home' -and $s.finished) { Update-Facts }
+    if ($Page -eq 'Backups') { Update-Places }
+    if ($Page -eq 'Usage') { Update-Usage }
+    if ($Page -eq 'Ai') { Update-Ai }; if ($Page -eq 'Chats') { Update-Chats }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
-        if (Ask-YesNo "Update LARIS from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
+        if (Ask-YesNo "Update the LARIS$(if ($s.whose) { " of $($s.whose.business)" }) from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
     }
 }
 function Update-Facts { Start-Job2 'Looking at this server' @('overview', '--json') @{} { param($j) Show-Facts $j } $true }
@@ -458,7 +531,7 @@ function Show-Facts($j) {
         $d = New-Object Windows.Controls.DockPanel; $d.Margin = '0,7,0,7'
         $n = New-Text $r.name '#52635C'; $n.Width = 130; $n.Margin = '0,0,10,0'; [void]$d.Children.Add($n)
         if ($r.go) {
-            $b = New-Object Windows.Controls.Button; $b.Content = "Open $(@{ Health = 'Health check'; Console = 'the log' }[$r.go])"; if ($b.Content -eq 'Open ') { $b.Content = "Open $($r.go)" }
+            $b = New-Object Windows.Controls.Button; $b.Content = "Open $(@{ Health = 'Health check'; Console = 'the log'; Owner = 'Licence and owner' }[$r.go])"; if ($b.Content -eq 'Open ') { $b.Content = "Open $($r.go)" }
             $b.Tag = $r.go; $b.Margin = '12,0,0,0'; $b.VerticalAlignment = 'Top'; [Windows.Controls.DockPanel]::SetDock($b, 'Right')
             $b.Add_Click({ param($s, $e) Open-Page $s.Tag })
             [void]$d.Children.Add($b)
@@ -485,12 +558,319 @@ function Update-Dumps {
     foreach ($f in $files) {
         $i = New-Object Windows.Controls.ListBoxItem
         $size = if ($f.Length -ge 1MB) { '{0:N1} MB' -f ($f.Length / 1MB) } else { '{0:N0} KB' -f [math]::Ceiling($f.Length / 1KB) }
-        $i.Content = '{0:d MMM yyyy, HH:mm}   {1}{2}' -f $f.LastWriteTime, $size, $(if ($f.Name -like '*before-restore*') { '   (saved before a restore)' })
+        $i.Content = '{0:d MMM yyyy, HH:mm}   {1}{2}' -f $f.LastWriteTime, $size, $(if ($f.Name -like '*before-restore*') { '   (saved before a restore)' } elseif ($f.Name -like 'laris-from-*') { '   (fetched from a backup place)' })
         $i.Tag = $f.FullName; $i.Padding = '8,6'
         [void]$Ui.DumpList.Items.Add($i)
     }
     Show-If $Ui.DumpList ($files.Count -gt 0); Show-If $Ui.DumpEmpty ($files.Count -eq 0)
     $Ui.BtnRestore.IsEnabled = $false
+}
+function Update-Usage { $Ui.UsageText.Text = 'Measuring what LARIS uses...'; Show-If $Ui.UsageText $true; Start-Job2 'Measuring what LARIS uses' @('usage', '--json') @{} { param($j) Show-Usage $j } $true }
+function Set-Bar($bar, $list, $items, $colors) {  # one bar, a piece for each kind, and under it what each piece is
+    $bar.Children.Clear(); $bar.ColumnDefinitions.Clear(); $list.Children.Clear(); $n = 0
+    foreach ($x in $items) {
+        if ($x.bytes -gt 0) {
+            $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = New-Object Windows.GridLength ([double]$x.bytes), 'Star'; $c.MinWidth = 5; $bar.ColumnDefinitions.Add($c)
+            $b = New-Object Windows.Controls.Border; $b.Background = $colors[$n]; $b.CornerRadius = 3; $b.Margin = '0,0,2,0'; $b.ToolTip = "$($x.name): $(Get-Size $x.bytes)"
+            [Windows.Controls.Grid]::SetColumn($b, $bar.ColumnDefinitions.Count - 1); [void]$bar.Children.Add($b)
+        }
+        $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,3,0,3'
+        $dot = New-Object Windows.Controls.Border; $dot.Width = 12; $dot.Height = 12; $dot.CornerRadius = 3; $dot.Background = $colors[$n]; $dot.Margin = '0,0,10,0'; [void]$row.Children.Add($dot)
+        $v = New-Text $(if ($x.bytes) { Get-Size $x.bytes } else { 'nothing yet' }) '#1B2B25' $true; [Windows.Controls.DockPanel]::SetDock($v, 'Right'); [void]$row.Children.Add($v)
+        [void]$row.Children.Add((New-Text $x.name)); [void]$list.Children.Add($row); $n++
+    }
+    [Windows.Automation.AutomationProperties]::SetName($bar, (($items | ForEach-Object { "$($_.name) $(Get-Size $_.bytes)" }) -join ', '))
+}
+function Show-Usage($j) {
+    $u = $null
+    try { $u = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    Show-If $Ui.UsageBox ([bool]$u); Show-If $Ui.UsageText (-not $u)
+    if (-not $u) { $Ui.UsageText.Text = "What LARIS uses could not be measured. $($j.Error)"; return }
+    $Ui.DiskTitle.Text = "On this computer: $(Get-Size (($u.disk | Measure-Object bytes -Sum).Sum))"
+    Set-Bar $Ui.DiskBar $Ui.DiskList $u.disk @('#00563F', '#3E8E75', '#8CBFAE', '#B4C4BC')
+    $Ui.DiskFree.Text = "$(Get-Size $u.free) of $(Get-Size $u.total) is free on this disk."
+    $Ui.DataTitle.Text = "In the database: $($u.rows.ToString('N0')) records"
+    Set-Bar $Ui.DataBar $Ui.DataList $u.data @('#257DE0', '#F47230', '#00B894', '#F2A600')
+    if ($u.limits) { Show-Limits $u.limits }
+    $Ui.UsagePlaces.Children.Clear()
+    if (-not $u.places) { [void]$Ui.UsagePlaces.Children.Add((New-Text 'No copy has been made yet.' '#52635C')) }
+    foreach ($p in $u.places) {
+        $box = New-Object Windows.Controls.StackPanel; $box.Margin = '0,4,0,10'
+        [void]$box.Children.Add((New-Text "$($p.name)$(if ($p.copies) { ": $(Get-Size $p.bytes)$(if ($p.limit) { " of $(Get-Size $p.limit)" }), $($p.copies) copies" })" '#1B2B25' $true))
+        if ($p.limit) { $b = New-Object Windows.Controls.ProgressBar; $b.Height = 10; $b.Maximum = $p.limit; $b.Value = [math]::Min([double]$p.bytes, $p.limit); $b.Margin = '0,4,0,4'; $b.Foreground = '#00563F'; [Windows.Automation.AutomationProperties]::SetName($b, "$($p.name), space used"); [void]$box.Children.Add($b) }
+        $when = "$(if ($p.last_ok) { "Last copy $(([datetime]$p.last_ok).ToString('d MMM yyyy, HH:mm'))." } else { 'No copy yet.' }) $(if (-not $p.on) { 'Paused.' } elseif ($p.next) { "Next one $(([datetime]$p.next).ToString('d MMM, HH:mm'))." })"
+        [void]$box.Children.Add((New-Text $when '#52635C'))
+        if ($p.ok -eq $false) { [void]$box.Children.Add((New-Text "The last try failed: $($p.error)" '#B3261E')) }
+        [void]$Ui.UsagePlaces.Children.Add($box)
+    }
+}
+# ---- limits and alerts (scripts/limits.py)
+$AlertWords = @{
+    telegram = @('', 'It goes to every owner who has linked their Telegram: in LARIS, Account, Link my Telegram. Connect your bot first, under Telegram, WhatsApp.')
+    whatsapp = @('WhatsApp _number, with the country code', 'Connect your WhatsApp Business account first. WhatsApp lets a business write only within 24 hours after you wrote to it, or with an approved template, so Telegram or email is surer.')
+    email    = @('Email _address, or up to five with commas', 'Email must be set up on this server.')
+    hook     = @('Web address _of the channel', 'Make an incoming webhook in the channel and paste its address. Whoever has it can write there, so it is kept encrypted.')
+}
+function Show-AlertKind { $k = $AlertWords[$Ui.AlertKind.SelectedItem.Tag]; if ($k[0]) { $Ui.AlertLabel.Content = $k[0] }; Show-If $Ui.AlertLabel ([bool]$k[0]); Show-If $Ui.InAlertTo ([bool]$k[0]); $Ui.AlertHint.Text = $k[1]; $Ui.InAlertTo.Clear() }
+function Show-Limits($l) {
+    $n = $l.now; $k = $l.limits; $m = $l.machine
+    $Ui.LimitNow.Children.Clear()
+    foreach ($x in @(
+            @('Processor', $n.cpu, $(if ($k.cores) { $k.cores } else { $m.cores }), $(if ($null -ne $n.cpu) { "{0:0.0} of {1} cores{2}" -f $n.cpu, $(if ($k.cores) { $k.cores } else { $m.cores }), $(if (-not $k.cores) { ', no limit' }) })),
+            @('Memory', $n.memory, $(if ($k.memory) { $k.memory * 1GB } else { $m.memory }), $(if ($null -ne $n.memory) { "$(Get-Size $n.memory) of $(Get-Size $(if ($k.memory) { $k.memory * 1GB } else { $m.memory }))$(if (-not $k.memory) { ', no limit of yours' })" })),
+            @('Storage', $n.disk, $(if ($k.disk) { $k.disk * 1GB } else { $m.disk }), $(if ($null -ne $n.disk) { "$(Get-Size $n.disk) of $(Get-Size $(if ($k.disk) { $k.disk * 1GB } else { $m.disk }))$(if (-not $k.disk) { ', no limit' })" })))) {
+        $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,4,0,3'
+        $t = if ($x[3]) { $x[3] } else { 'measured a minute after LARIS starts' }
+        $v = New-Text $t '#1B2B25' $true; [Windows.Controls.DockPanel]::SetDock($v, 'Right'); [void]$row.Children.Add($v); [void]$row.Children.Add((New-Text $x[0])); [void]$Ui.LimitNow.Children.Add($row)
+        if ($x[3]) {
+            $b = New-Object Windows.Controls.ProgressBar; $b.Height = 8; $b.Maximum = [double]$x[2]; $b.Value = [math]::Min([double]$x[1], [double]$x[2]); $b.Margin = '0,0,0,6'
+            $b.Foreground = if ([double]$x[1] -ge [double]$x[2] * $k.at / 100) { '#B3261E' } else { '#00563F' }; [Windows.Automation.AutomationProperties]::SetName($b, "$($x[0]): $t"); [void]$Ui.LimitNow.Children.Add($b)
+        }
+    }
+    $Ui.LimitOpen.Text = (@($l.open | Where-Object { $_ }) | ForEach-Object { $_.text }) -join "`n"; Show-If $Ui.LimitOpen ([bool]$Ui.LimitOpen.Text)
+    $Ui.InCores.Text = if ($k.cores) { "$($k.cores)" } else { '' }; $Ui.InMemory.Text = if ($k.memory) { "$($k.memory)" } else { '' }; $Ui.InDisk.Text = if ($k.disk) { "$($k.disk)" } else { '' }; $Ui.InAlertAt.Text = "$($k.at)"
+    $script:LimitsWere = $k
+    $Ui.AlertList.Children.Clear(); $to = $l.to
+    foreach ($x in @(@('telegram', $(if ($to.telegram) { 'Telegram' })), @('whatsapp', $(if ($to.whatsapp) { "WhatsApp $($to.whatsapp)" })), @('email', (@($to.email) -join ', ')), @('hook', $(if ($to.hook) { "Channel at $($to.hook)" })))) {
+        if (-not $x[1]) { continue }
+        $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,2,0,6'
+        $b = New-Object Windows.Controls.Button; $b.Content = 'Stop'; $b.Tag = $x[0]; $b.Margin = '10,0,0,0'; [Windows.Automation.AutomationProperties]::SetName($b, "Stop writing to $($x[1])"); [Windows.Controls.DockPanel]::SetDock($b, 'Right')
+        $b.Add_Click({ param($s) Start-Limits 'Stopping these alerts' @('tell', $s.Tag, 'off') }); [void]$row.Children.Add($b)
+        $w = New-Text $x[1] '#1B2B25' $true; $w.VerticalAlignment = 'Center'; [void]$row.Children.Add($w); [void]$Ui.AlertList.Children.Add($row)
+    }
+    if (-not $Ui.AlertList.Children.Count) { [void]$Ui.AlertList.Children.Add((New-Text 'Nobody is told yet. What is wrong is then shown only here and in LARIS.' '#52635C')) }
+    Show-If $Ui.BtnAlertTest ($Ui.AlertList.Children[0] -is [Windows.Controls.DockPanel])
+}
+function Start-Limits([string]$title, [string[]]$a, [hashtable]$vars = @{}) { Show-Log $false; Start-Job2 $title (@('limits') + $a) $vars { param($j) if ($j.Ok) { $Ui.InAlertTo.Clear() }; Update-Status } }
+function Save-Limits {
+    $a = @(); $was = $LimitsWere
+    foreach ($x in @(@('InCores', '--cores', $was.cores, 'Processor cores'), @('InMemory', '--memory', $was.memory, 'Memory'), @('InDisk', '--disk', $was.disk, 'Storage'), @('InAlertAt', '--at', $was.at, 'The percent'))) {
+        $v = $Ui[$x[0]].Text.Trim() -replace ',', '.'; if (-not $v) { $v = '0' }
+        if ($v -notmatch '^\d{1,6}(\.\d{1,2})?$') { Say-Wrong "$($x[3]): write a number, or leave it empty."; return }
+        if ([double]$v -ne [double]$x[2]) { $a += $x[1], $v }
+    }
+    if (-not $a) { Say-Wrong 'Nothing was changed yet.'; return }
+    if (($a -contains '--cores' -or $a -contains '--memory') -and -not (Ask-YesNo "Save these limits?`n`nLARIS starts again with them. People cannot use it for about a minute.")) { return }
+    Start-Limits 'Saving the limits' $a
+}
+function Add-Alert {
+    $k = $Ui.AlertKind.SelectedItem.Tag; $v = $Ui.InAlertTo.Text.Trim()
+    if ($k -ne 'telegram' -and -not $v) { Say-Wrong 'Write where it should go first.'; return }
+    $a = @('tell', $k); $vars = @{}
+    switch ($k) { 'whatsapp' { $a += '--number', ($v -replace '[^\d]', '') } 'email' { $a += '--to', ($v -replace '\s', '') } 'hook' { $vars.LARIS_VALUE = $v } }
+    Start-Limits 'Sending a first message there' $a $vars
+}
+# ---- AI services (scripts/ai.py)
+function Update-Ai { Start-Job2 'Looking at your AI services' @('ai', '--json') @{} { param($j) Show-Ai $j } $true }
+function Show-Ai($j) {
+    $o = $null
+    try { $o = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    $was = if ($Ui.AiList.SelectedItem) { $Ui.AiList.SelectedItem.Tag.id }
+    $Ui.AiList.Items.Clear()
+    $all = @($o.services | Where-Object { $_ }); Show-If $Ui.AiList ([bool]$all); Show-If $Ui.AiEmpty (-not $all); Show-If $Ui.BtnAiTestAll ($all.Count -gt 1)
+    $Ui.AiEmpty.Text = if ($o) { 'No AI service yet, so nothing is sent anywhere and LARIS works without AI.' } else { "Your AI services could not be read. Is LARIS running? $($j.Error)" }
+    $cloud = [bool]($all | Where-Object { $_.url -like '*/api/cloud/v1' }); Show-If $Ui.BtnAiCloud (-not $cloud); Show-If $Ui.AiCloudText (-not $cloud)
+    foreach ($x in $all) {
+        $for = @(if ($x.text) { "Messages: $($x.text)" }; if ($x.photo) { "photos: $($x.photo)" }; if ($x.voice) { "voice notes: $($x.voice)" }) -join ', '
+        $n = "$(if (-not $x.on) { 'Paused. ' })$($x.used) call$(if ($x.used -ne 1) { 's' }) this month$(if ($x.limit) { " of at most $($x.limit)" })."
+        $say = if ($x.error) { "Did not work the last time: $($x.error)." } elseif ($x.limit -and $x.used -ge $x.limit) { 'Your limit is reached; the next service is asked.' } elseif ($x.warn -and $x.used -ge $x.warn) { "You wanted to know from $($x.warn) calls." }
+        $box = New-Object Windows.Controls.StackPanel; $box.Margin = '4,6,4,6'
+        [void]$box.Children.Add((New-Text "$($Ui.AiList.Items.Count + 1). $($x.name)  -  $($x.url -replace '^https?://', '')" '#1B2B25' $true))
+        [void]$box.Children.Add((New-Text $for '#52635C'))
+        [void]$box.Children.Add((New-Text $n '#52635C'))
+        if ($say) { [void]$box.Children.Add((New-Text $say '#B3261E')) }
+        $i = New-Object Windows.Controls.ListBoxItem; $i.Content = $box; $i.Tag = $x
+        [Windows.Automation.AutomationProperties]::SetName($i, "$($x.name). $for. $n $say")
+        [void]$Ui.AiList.Items.Add($i)
+        if ($x.id -eq $was) { $Ui.AiList.SelectedItem = $i }
+    }
+    Update-AiButtons
+}
+function Update-AiButtons {
+    $i = $Ui.AiList.SelectedItem; Show-If $Ui.AiButtons ([bool]$i)
+    if (-not $i) { return }
+    Show-If $Ui.BtnAiUp ($Ui.AiList.SelectedIndex -gt 0)
+    $Ui.BtnAiOff.Content = if ($i.Tag.on) { 'Pau_se' } else { '_Start again' }
+}
+function Show-AiForm($x) {  # $null: a new service
+    Show-Log $false
+    $script:ChangingAi = $x; $cloud = $x -and $x.url -like '*/api/cloud/v1'
+    $Ui.AiTitle.Text = if ($x) { "Change $($x.name)" } else { 'Add a service' }
+    $Ui.BtnAiSave.Content = if ($x) { '_Save changes' } else { 'Add thi_s service' }
+    Show-If $Ui.AiKind (-not $x)
+    foreach ($b in 'InAiUrl', 'InAiKey', 'InAiText', 'InAiPhoto', 'InAiVoice', 'BtnAiModels') { $Ui[$b].IsEnabled = -not $cloud }  # LARIS chooses these
+    foreach ($b in 'InAiText', 'InAiPhoto', 'InAiVoice') { $Ui[$b].Items.Clear() }
+    $Ui.InAiName.Text = "$($x.name)"; $Ui.InAiUrl.Text = "$($x.url)"; $Ui.InAiText.Text = "$($x.text)"; $Ui.InAiPhoto.Text = "$($x.photo)"; $Ui.InAiVoice.Text = "$($x.voice)"
+    $Ui.InAiKey.Clear(); $Ui.CkAiAnyway.IsChecked = $false
+    $Ui.InAiLimit.Text = if ($x.limit) { "$($x.limit)" } else { '' }; $Ui.InAiWarn.Text = if ($x.warn) { "$($x.warn)" } else { '' }
+    $Ui.AiKeyText.Text = if ($cloud) { 'Your licence key opens it.' } elseif ($x.has_key) { 'A key is saved. Leave this empty to keep it.' } else { 'From your account at the service. AI on this computer needs none.' }
+    if (-not $x) { $Ui.AiPreset.SelectedIndex = -1; $Ui.AiPreset.SelectedIndex = 0 }
+    Show-If $Ui.AiForm $true; $Ui.AiForm.UpdateLayout(); $Ui.AiForm.BringIntoView(); [void]$(if ($x) { $Ui.InAiName } else { $Ui.AiPreset }).Focus()
+}
+function Set-AiPreset {
+    if (-not $Ui.AiPreset.SelectedItem) { return }
+    $url, $name = "$($Ui.AiPreset.SelectedItem.Tag)" -split '\|'
+    $Ui.InAiUrl.Text = $url; $Ui.InAiName.Text = $name
+    $m = if ($name -eq 'ILMU') { 'ilmu-mini-v3.3', 'ilmu-vision-v1.3', 'ilmu-asr-v4.2' } else { '', '', '' }
+    foreach ($i in 0..2) { $b = $Ui[@('InAiText', 'InAiPhoto', 'InAiVoice')[$i]]; $b.Items.Clear(); $b.Text = $m[$i] }
+}
+function Find-AiModels {
+    $u = $Ui.InAiUrl.Text.Trim(); $k = $Ui.InAiKey.Password.Trim()
+    if ($u -notmatch '^https?://\S+$') { Say-Wrong 'Write the address first. It starts with https://, or http:// for one on this computer.'; return }
+    Start-Job2 'Asking the service which models it has' @('ai', 'models', $u) $(if ($k) { @{ LARIS_VALUE = $k } } else { @{} }) {
+        param($j)
+        if (-not $j.Ok) { return }
+        $names = @($j.Lines | Where-Object { $_ -match '^\S+$' })
+        foreach ($b in 'InAiText', 'InAiPhoto', 'InAiVoice') { $t = $Ui[$b].Text; $Ui[$b].Items.Clear(); foreach ($n in $names) { [void]$Ui[$b].Items.Add($n) }; $Ui[$b].Text = $t }
+        $Ui.JobText.Text = "It has $($names.Count) model$(if ($names.Count -ne 1) { 's' }). Choose them from the lists below."
+    }
+}
+function Save-Ai {
+    $x = $script:ChangingAi; $n = $Ui.InAiName.Text.Trim() -replace '"', ''; $u = $Ui.InAiUrl.Text.Trim(); $k = $Ui.InAiKey.Password.Trim(); $cloud = $x -and $x.url -like '*/api/cloud/v1'
+    if (-not $n) { Say-Wrong 'Give the service a name, like My Ollama.'; return }
+    if ($u -notmatch '^https?://[^\s"]+$') { Say-Wrong 'Write the address. It starts with https://, or http:// for one on this computer.'; return }
+    foreach ($b in 'InAiLimit', 'InAiWarn') { if ($Ui[$b].Text.Trim() -notmatch '^\d{0,6}$') { Say-Wrong 'A number of calls is a whole number, or empty.'; return } }
+    $m = @{}; foreach ($w in 'Text', 'Photo', 'Voice') { $m[$w] = $Ui["InAi$w"].Text.Trim() }
+    if (-not $cloud -and -not ($m.Values | Where-Object { $_ })) { Say-Wrong 'Choose at least one model, for messages, photos or voice notes.'; return }
+    if ($m.Values | Where-Object { $_ -match '[\s"]' -and -not $cloud }) { Say-Wrong 'The name of a model has no spaces.'; return }
+    $a = @(if ($cloud) { } else { '--url', $u; foreach ($w in 'Text', 'Photo', 'Voice') { "--$($w.ToLower())"; if ($m[$w]) { $m[$w] } else { 'none' } } })
+    $a += '--limit', "0$($Ui.InAiLimit.Text.Trim())", '--warn', "0$($Ui.InAiWarn.Text.Trim())"
+    if ($Ui.CkAiAnyway.IsChecked) { $a += '--anyway' }
+    if ($x) { $a = @('ai', 'change', $x.name) + $a; if ($n -ne $x.name) { $a += '--name', $n } } else { $a = @('ai', 'add', $n) + $a }
+    Show-Log $false
+    Start-Job2 $(if ($x) { "Changing $($x.name)" } else { "Trying $n, then adding it" }) $a $(if ($k) { @{ LARIS_VALUE = $k } } else { @{} }) {
+        param($j)
+        if (-not $j.Ok) { $Ui.JobText.Text = $Ui.JobText.Text -replace 'Save it all the same with --anyway\.', "Tick `"$($Ui.CkAiAnyway.Content)`" to save it all the same."; return }
+        $Ui.InAiKey.Clear(); Show-If $Ui.AiForm $false
+        Update-Status
+    }
+}
+# ---- the business's own Telegram bot and WhatsApp Business account (scripts/chats.py)
+function Update-Chats { Start-Job2 'Looking at what is connected' @('chats', '--json') @{} { param($j) Show-Chats $j } $true }
+function Show-Chats($j) {
+    $o = $null
+    try { $o = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    $script:Shops = @($o.businesses | Where-Object { $_ })
+    if (-not $Shops) {
+        $Ui.TgText.Text = $Ui.WaText.Text = "This could not be read. Is LARIS running? $($j.Error)"
+        foreach ($b in 'TgForm', 'TgButtons', 'WaForm', 'WaHook', 'WaButtons', 'ChatShopBox') { Show-If $Ui[$b] $false }
+        return
+    }
+    $was = $Ui.ChatShop.SelectedIndex
+    $Ui.ChatShop.Items.Clear(); foreach ($s in $Shops) { [void]$Ui.ChatShop.Items.Add($s.name) }
+    Show-If $Ui.ChatShopBox ($Shops.Count -gt 1)
+    $Ui.ChatShop.SelectedIndex = if ($was -ge 0 -and $was -lt $Shops.Count) { $was } else { 0 }
+    Show-Shop
+}
+function Show-Shop {
+    if ($Ui.ChatShop.SelectedIndex -lt 0) { return }
+    $s = $Shops[$Ui.ChatShop.SelectedIndex]; $t = $s.telegram; $w = $s.whatsapp
+    $Ui.TgText.Text = if (-not $t.connected) { 'Not connected.' } elseif ($t.works) { "Connected: @$($t.username). Customers can write to it now, also when this computer has no web address." } else { "@$($t.username) does not work. $($t.error)" }
+    $Ui.TgText.Foreground = if ($t.connected -and -not $t.works) { '#B3261E' } else { '#1B2B25' }
+    Show-If $Ui.TgForm (-not $t.connected -or $t.error -like '*again*'); Show-If $Ui.TgButtons $t.connected
+    $bad = $w.connected -and -not $w.readable; $name = "$($w.number)$(if ($w.name) { ", $($w.name)" })"
+    $Ui.WaText.Text = if (-not $w.connected) { 'Not connected.' } elseif ($bad) { 'The saved token cannot be read any more. Connect the account again.' }
+        elseif (-not $w.can_receive) { "Connected: $name. LARIS can send, but messages cannot come in yet: Meta delivers them only to a public web address, and this LARIS has none." }
+        elseif ($w.heard_at) { "Connected: $name. Messages come in; Meta last called on $($w.heard_at)." } else { "Connected: $name. One step is left before messages come in." }
+    $Ui.WaText.Foreground = if ($bad) { '#B3261E' } else { '#1B2B25' }
+    Show-If $Ui.WaForm ($bad -or -not $w.connected); Show-If $Ui.WaButtons $w.connected
+    Show-If $Ui.WaHook ($w.connected -and $w.callback -and -not $bad); $Ui.WaCallback.Text = "$($w.callback)"; $Ui.WaVerify.Text = "$($w.verify_token)"
+    Show-If $Ui.BtnWaAddress ($w.connected -and -not $w.can_receive)
+}
+function Start-Chat([string]$title, [string[]]$a, [hashtable]$vars = @{}, [string[]]$clear = @()) {
+    if ($Shops.Count -gt 1) { $a += '--business', "$($Ui.ChatShop.SelectedItem)" }
+    $script:ClearChat = $clear
+    Show-Log $false
+    Start-Job2 $title (@('chats') + $a) $vars { param($j) if ($j.Ok) { foreach ($b in $ClearChat) { $Ui[$b].Clear() } }; Update-Status }
+}
+function Connect-Tg {
+    $k = $Ui.InTgToken.Password.Trim()
+    if ($k -notmatch '^\d{5,}:[\w-]{30,}$') { Say-Wrong 'That is not a whole bot token. Copy it from BotFather: numbers, a colon, then letters.'; return }
+    Start-Chat 'Asking Telegram, then connecting the bot' @('telegram') @{ LARIS_VALUE = $k } @('InTgToken')
+}
+function Connect-Wa {
+    $n = $Ui.InWaNumber.Text.Trim(); $k = $Ui.InWaToken.Password.Trim(); $s = $Ui.InWaSecret.Password.Trim()
+    if ($n -notmatch '^\d{5,32}$') { Say-Wrong 'The phone number ID has digits only. It is not the phone number itself.'; return }
+    if (-not $k -or -not $s) { Say-Wrong 'WhatsApp needs both: the access token and the app secret.'; return }
+    Start-Chat 'Asking WhatsApp, then connecting the number' @('whatsapp', '--number', $n) @{ LARIS_VALUE = $k; LARIS_VALUE2 = $s } @('InWaNumber', 'InWaToken', 'InWaSecret')
+}
+function Update-Places { Start-Job2 'Looking at your backup places' @('places', '--json') @{} { param($j) Show-Places $j } $true }
+function Get-Size($n) { if ($n -ge 1GB) { '{0:N1} GB' -f ($n / 1GB) } elseif ($n -ge 1MB) { '{0:N0} MB' -f ($n / 1MB) } else { '{0:N0} KB' -f [math]::Ceiling($n / 1KB) } }
+function Show-Places($j) {
+    $o = $null
+    try { $o = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    $was = if ($Ui.PlaceList.SelectedItem) { $Ui.PlaceList.SelectedItem.Tag.id }
+    $Ui.PlaceList.Items.Clear()
+    Show-If $Ui.PlaceList ([bool]$o); Show-If $Ui.PlaceEmpty (-not $o)
+    if (-not $o) { $Ui.PlaceEmpty.Text = "Your backup places could not be read. $($j.Error)"; Update-PlaceButtons; return }
+    $words = @{ files = 'photos and files'; settings = 'settings'; site = 'home page' }
+    foreach ($p in $o.places) {
+        $plan = if (-not $p.on) { 'Paused' } else {
+            $d = if ($p.days) { "On $((@($p.days) | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join ', ')" } else { 'Every day' }
+            if ($p.at) { "$d at $(@($p.at) -join ', ')" } else { 'Once a day' }
+        }
+        $last = if ($p.last_ok) { "Last copy $(([datetime]$p.last_ok).ToString('d MMM yyyy, HH:mm')).$(if ($p.copies) { " $($p.copies) copies, $(Get-Size $p.bytes)." })" } else { 'No copy yet.' }
+        $box = New-Object Windows.Controls.StackPanel; $box.Margin = '4,6,4,6'
+        [void]$box.Children.Add((New-Text "$($p.name)$(if ($p.where) { "  -  $($p.where)" })" '#1B2B25' $true))
+        [void]$box.Children.Add((New-Text "$plan. $((@('Records') + @($p.what | ForEach-Object { $words[$_] })) -join ', '). Kept $($p.keep) days." '#52635C'))
+        [void]$box.Children.Add((New-Text $(if ($p.ok -eq $false) { "The last try failed: $($p.error)$(if ($p.error -notmatch '[.?!]$') { '.' }) $last" } else { $last }) $(if ($p.ok -eq $false) { '#B3261E' } else { '#52635C' })))
+        $i = New-Object Windows.Controls.ListBoxItem; $i.Content = $box; $i.Tag = $p
+        [Windows.Automation.AutomationProperties]::SetName($i, "$($p.name). $plan. $last$(if ($p.ok -eq $false) { ' The last try failed.' })")
+        [void]$Ui.PlaceList.Items.Add($i)
+        if ($p.id -eq $was) { $Ui.PlaceList.SelectedItem = $i }
+    }
+    Update-PlaceButtons
+}
+function Update-PlaceButtons {
+    $i = $Ui.PlaceList.SelectedItem; Show-If $Ui.PlaceButtons ([bool]$i)
+    if (-not $i) { return }
+    $here = $i.Tag.kind -eq 'here'
+    foreach ($b in 'BtnPlaceTest', 'BtnPlaceGet', 'BtnPlaceOff', 'BtnPlaceRemove') { Show-If $Ui[$b] (-not $here) }
+    Show-If $Ui.BtnPlaceUp ($Ui.PlaceList.SelectedIndex -gt 0)
+    $Ui.BtnPlaceOff.Content = if ($i.Tag.on) { 'Pau_se' } else { '_Start again' }
+}
+function Update-PlaceKind { Show-If $Ui.PlaceFolderBox ([bool]$Ui.RbFolder.IsChecked); Show-If $Ui.PlaceStorageBox ([bool]$Ui.RbStorage.IsChecked); Show-If $Ui.PlaceCloudText ([bool]$Ui.RbPlaceCloud.IsChecked)
+    if ($Ui.RbPlaceCloud.IsChecked -and -not $Ui.InPlace.Text) { $Ui.InPlace.Text = 'LARIS Cloud' } elseif (-not $Ui.RbPlaceCloud.IsChecked -and $Ui.InPlace.Text -eq 'LARIS Cloud') { $Ui.InPlace.Text = '' }
+}
+function Show-PlaceForm($p) {  # $null: a new place
+    $script:Changing = $p
+    $Ui.PlaceTitle.Text = if ($p) { "Change $($p.name)" } else { 'Add a place' }
+    $Ui.BtnPlaceSave.Content = if ($p) { '_Save changes' } else { 'Add thi_s place' }
+    $Ui.InPlace.Text = "$($p.name)"; $Ui.InTimes.Text = @($p.at) -join ', '; $Ui.InKeep.Text = if ($p) { "$($p.keep)" } else { '90' }
+    foreach ($c in $Ui.DayRow.Children) { $c.IsChecked = -not $p.days -or @($p.days) -contains $c.Tag }
+    $Ui.CkFiles.IsChecked = -not $p -or @($p.what) -contains 'files'; $Ui.CkSettings.IsChecked = @($p.what) -contains 'settings'; $Ui.CkSite.IsChecked = @($p.what) -contains 'site'
+    Show-If $Ui.PlaceKind (-not $p); Show-If $Ui.PlaceWhat ($p.kind -ne 'here')
+    if ($p) { Show-If $Ui.PlaceFolderBox $false; Show-If $Ui.PlaceStorageBox $false; Show-If $Ui.PlaceCloudText $false } else { Update-PlaceKind }
+    Show-If $Ui.PlaceForm $true; $Ui.PlaceForm.UpdateLayout(); $Ui.PlaceForm.BringIntoView(); [void]$Ui.InPlace.Focus()
+}
+function Save-Place {
+    $p = $script:Changing; $n = $Ui.InPlace.Text.Trim() -replace '"', ''; $times = $Ui.InTimes.Text.Trim() -replace '[\s,;]+', ','; $v = @{}
+    if (-not $n) { Say-Wrong 'Give the place a name, like Shop USB.'; return }
+    if ($times -and @($times.Trim(',') -split ',' | Where-Object { $_ -notmatch '^([01]?\d|2[0-3]):[0-5]\d$' })) { Say-Wrong 'Write the times like 03:00, 15:30.'; return }
+    if ($Ui.InKeep.Text -notmatch '^\d{1,4}$' -or [int]$Ui.InKeep.Text -lt 1) { Say-Wrong 'Copies are kept for a number of days, 1 or more.'; return }
+    $days = @($Ui.DayRow.Children | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag })
+    if (-not $days) { Say-Wrong 'Choose at least one day.'; return }
+    $what = @(if ($Ui.CkFiles.IsChecked) { 'files' }; if ($Ui.CkSettings.IsChecked) { 'settings' }; if ($Ui.CkSite.IsChecked) { 'site' })
+    $a = @('--at', $(if ($times) { $times.Trim(',') } else { 'daily' }), '--days', $(if ($days.Count -eq 7) { 'every' } else { $days -join ',' }), '--keep', $Ui.InKeep.Text)
+    if ($p.kind -ne 'here') { $a += '--what', $(if ($what) { $what -join ',' } else { 'records' }) }
+    if ($p) { $a = @('places', 'change', $p.name) + $a; if ($n -ne $p.name) { $a += '--name', $n } }
+    elseif ($Ui.RbFolder.IsChecked) {
+        $f = $Ui.InPlaceFolder.Text.Trim(' "'); if ($f.Length -gt 3) { $f = $f.TrimEnd('\') }
+        if (-not $f -or -not (Test-Path -LiteralPath $f -PathType Container)) { Say-Wrong 'Choose a folder that exists, best on another disk.'; return }
+        $a = @('places', 'add', 'folder', $n, '--path', $f) + $a
+    } elseif ($Ui.RbPlaceCloud.IsChecked) { $a = @('places', 'add', 'cloud', $n) + $a
+    } else {
+        $v = @{ OFFSITE_ENDPOINT = $Ui.InEndpoint.Text.Trim(); OFFSITE_BUCKET = $Ui.InBucket.Text.Trim(); OFFSITE_KEY_ID = $Ui.InAccess.Text.Trim(); OFFSITE_SECRET = $Ui.InSecret.Password }
+        if ($v.Values -contains '') { Say-Wrong 'Fill in all four boxes about the storage.'; return }
+        if ($v.OFFSITE_ENDPOINT -notmatch '^https?://') { Say-Wrong 'The storage endpoint starts with https://'; return }
+        $a = @('places', 'add', 's3', $n) + $a
+    }
+    Show-Log $false
+    Start-Job2 $(if ($p) { "Changing $($p.name)" } else { "Adding $n and sending a first copy" }) $a $v {
+        param($j)
+        if ($j.Ok) { $Ui.InSecret.Clear(); Show-If $Ui.PlaceForm $false; if ($j.Args[1] -eq 'add') { $Ui.JobText.Text = 'Done. Now save the backup key file somewhere outside this computer: without it the copies cannot be opened.'; $o = $j.Lines | Where-Object { $_ -like 'LARIS Cloud also holds*' } | Select-Object -First 1; if ($o) { $Ui.JobText.Text += "`n$o" } } }
+        Update-Status
+    }
 }
 function Show-Health($j) {
     $Ui.HealthList.Children.Clear()
@@ -511,6 +891,11 @@ function Start-Restore([string]$file) {
 function Select-File([string]$filter, [string]$title) {
     $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Filter = $filter; $d.Title = $title
     if ($d.ShowDialog($Window)) { $d.FileName }
+}
+function Select-Folder([string]$title) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = $title
+    if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }
 }
 function Say-Wrong([string]$t) { $Ui.JobText.Text = $t; $Ui.JobText.Foreground = '#B3261E'; Show-If $Ui.JobBar $false; $Ui.LogBox.Clear(); Show-If $Ui.JobPanel $true }
 
@@ -542,11 +927,35 @@ $Ui.BtnDoctor.Add_Click({ $Ui.HealthList.Children.Clear(); Show-Log $false; Star
 $Ui.BtnGuides.Add_Click({ Start-Process 'https://larisniaga.com/#/support/enterprise' })
 function Open-Site([string]$u) { try { Start-Process $u } catch { Say-Wrong 'Windows has no program for this. Copy the email address and write to us from your own mail.' } }
 function Open-Report { Start-Process "https://larisniaga.com/#/report?app=enterprise&v=$([Uri]::EscapeDataString(($Ui.VersionText.Text -replace '^Build ', '')))" }
+$Ui.BtnSignin.Add_Click({ Start-Signin }); $Ui.BtnOwnerSignin.Add_Click({ Start-Signin })
+$Ui.BtnSigninStop.Add_Click({ Stop-Signin }); $Ui.BtnOwnerStop.Add_Click({ Stop-Signin })
+$Ui.BtnSigninAgain.Add_Click({ Open-Site $SigninUrl }); $Ui.BtnOwnerAgain.Add_Click({ Open-Site $SigninUrl })
+$Ui.InFirstLicence.Add_TextChanged({ $m = Get-KeyEmail $Ui.InFirstLicence.Text; if ($m) { $Ui.InEmail.Text = $m } })
 $Ui.BtnAskLicence.Add_Click({ Open-Site 'https://larisniaga.com/#/enterprise/ask' })
 $Ui.BtnMailLicence.Add_Click({
     $text = "Business:`r`nSSM number:`r`nHow many people will use LARIS:`r`nWindows or Linux:`r`nPhone number (optional):`r`n"
     Open-Site "mailto:$($Ui.OutMail.Text)?subject=$([Uri]::EscapeDataString('LARIS Enterprise licence'))&body=$([Uri]::EscapeDataString($text))"
 })
+$Ui.BtnAskAnother.Add_Click({ Open-Site 'https://larisniaga.com/#/enterprise/ask' })
+$Ui.BtnLicence.Add_Click({
+    $k = $Ui.InLicence.Text -replace '\s', ''
+    if ($k -notlike 'LARIS1.*') { Say-Wrong 'Paste the whole key from our email. It starts with LARIS1.'; return }
+    if (-not (Ask-YesNo "Use this key$(if ($Status.whose) { " for $($Status.whose.business)" })?`n`nLARIS then belongs to the address the key was issued to. Your records, people and settings stay.")) { return }
+    Set-Licence $k @('licence')
+})
+function Set-Licence([string]$k, [string[]]$a) {
+    $script:NewKey = $k
+    Show-Log $false
+    Start-Job2 'Changing the licence' $a @{ LARIS_VALUE = $k } {
+        param($j)
+        $k = $NewKey; $script:NewKey = ''
+        if ($j.Ok) { $Ui.InLicence.Clear() }
+        elseif ($j.Error -match '^this key was issued to (\S+), and no owner' -and $j.Args -notcontains '--owner' -and $Status.whose.owner) {
+            if (Ask-YesNo "This key was issued to $($Matches[1]), and no owner here has that address.`n`nMake it the address of $($Status.whose.owner)? They sign in with it from now on, and get LARIS's emails there.") { Set-Licence $k @('licence', '--owner', $Status.whose.owner); return }
+        }
+        Update-Status
+    }
+}
 $Ui.BtnReport.Add_Click({ Open-Report })
 $Ui.BtnRailReport.Add_Click({ Open-Report })
 $Ui.BtnRun.Add_Click({ Start-Typed })
@@ -586,17 +995,20 @@ $Ui.BtnBackup.Add_Click({ Start-Action 'Backing up' @('backup') })
 $Ui.DumpList.Add_SelectionChanged({ $Ui.BtnRestore.IsEnabled = [bool]$Ui.DumpList.SelectedItem })
 $Ui.BtnRestore.Add_Click({ if ($Ui.DumpList.SelectedItem) { Start-Restore $Ui.DumpList.SelectedItem.Tag } })
 $Ui.BtnRestoreFile.Add_Click({ $f = Select-File 'LARIS backup|*.sql.gz' 'Choose a backup'; if ($f) { Start-Restore $f } })
-$Ui.BtnOffsite.Add_Click({
-    $v = @{ OFFSITE_ENDPOINT = $Ui.InEndpoint.Text.Trim(); OFFSITE_BUCKET = $Ui.InBucket.Text.Trim(); OFFSITE_KEY_ID = $Ui.InAccess.Text.Trim(); OFFSITE_SECRET = $Ui.InSecret.Password }
-    if ($v.Values -contains '') { Say-Wrong 'Fill in all four boxes to turn on encrypted copies.'; return }
-    if ($v.OFFSITE_ENDPOINT -notmatch '^https?://') { Say-Wrong 'The storage endpoint starts with https://'; return }
-    Show-Log $false
-    Start-Job2 'Turning on encrypted copies' @('offsite') $v {
-        param($j)
-        if ($j.Ok) { $Ui.InSecret.Clear(); $Ui.JobText.Text = 'Encrypted copies are on. Now save the backup key file somewhere outside this computer: without it the copies cannot be opened.' }
-        Update-Status
-    }
-})
+$Ui.BtnUsagePlaces.Add_Click({ Open-Page 'Backups' }); $Ui.BtnUsageAgain.Add_Click({ Update-Usage })
+$Ui.PlaceList.Add_SelectionChanged({ Update-PlaceButtons })
+$Ui.BtnPlaceAdd.Add_Click({ Show-PlaceForm $null })
+$Ui.BtnPlaceChange.Add_Click({ Show-PlaceForm $Ui.PlaceList.SelectedItem.Tag })
+$Ui.BtnPlaceCancel.Add_Click({ Show-If $Ui.PlaceForm $false; [void]$Ui.PlaceList.Focus() })
+$Ui.RbFolder.Add_Checked({ Update-PlaceKind }); $Ui.RbStorage.Add_Checked({ Update-PlaceKind }); $Ui.RbPlaceCloud.Add_Checked({ Update-PlaceKind })
+$Ui.BtnPlaceFolder.Add_Click({ $f = Select-Folder 'The folder for the copies, best on another disk'; if ($f) { $Ui.InPlaceFolder.Text = $f } })
+$Ui.BtnPlaceSave.Add_Click({ Save-Place })
+$Ui.BtnPlaceUp.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Moving $n up" @('places', 'change', $n, '--move', 'up') })
+$Ui.BtnPlaceRun.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Copying to $n" @('places', 'run', $n) })
+$Ui.BtnPlaceTest.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Testing the newest copy in $n, without touching your data" @('places', 'test', $n) })
+$Ui.BtnPlaceGet.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Fetching the newest copy from $n. After that it is in the list below" @('places', 'get', $n) })
+$Ui.BtnPlaceOff.Add_Click({ $p = $Ui.PlaceList.SelectedItem.Tag; Start-Action "$(if ($p.on) { 'Pausing' } else { 'Starting' }) copies to $($p.name)" @('places', 'change', $p.name, $(if ($p.on) { '--off' } else { '--on' })) })
+$Ui.BtnPlaceRemove.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; if (Ask-YesNo "Stop sending copies to $($n)?`n`nThe copies that are there stay until you delete them yourself.") { Start-Action "Removing $n from the list" @('places', 'remove', $n) } })
 $Ui.BtnShowKey.Add_Click({ Start-Process explorer.exe "/select,`"$(Join-Path $Root 'backup-config\backup.key')`"" })
 $Ui.BtnDomain.Add_Click({
     $d = $Ui.SetDomain.Text.Trim()
@@ -610,11 +1022,7 @@ $Ui.BtnAnywhere.Add_Click({
 })
 $Ui.BtnAnywhereOff.Add_Click({ if (Ask-YesNo "Close https://$($Status.anywhere)?`n`nNobody can reach LARIS from outside any more, and links you sent to customers stop working. The address becomes free for others.") { Start-Action 'Closing the way in from anywhere' @('anywhere', 'off') } })
 $Ui.BtnSiteOn.Add_Click({ if (Ask-YesNo 'Open LARIS with a home page of your own?`n`nLARIS restarts, and people cannot use it for about a minute.'.Replace('`n', "`n")) { Start-Action 'Turning on your home page' @('site', 'on') } })
-$Ui.BtnSiteChoose.Add_Click({
-    Add-Type -AssemblyName System.Windows.Forms
-    $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = 'The folder with your index.html or index.php'
-    if ($d.ShowDialog() -eq 'OK') { Start-Action 'Turning on your home page' @('site', 'on', $d.SelectedPath) }
-})
+$Ui.BtnSiteChoose.Add_Click({ $f = Select-Folder 'The folder with your index.html or index.php'; if ($f) { Start-Action 'Turning on your home page' @('site', 'on', $f) } })
 $Ui.BtnSiteSee.Add_Click({ Start-Process 'http://127.0.0.1:5000/site/' })
 $Ui.BtnSiteFolder.Add_Click({ if (Test-Path -LiteralPath $Status.site -PathType Container) { Start-Process explorer.exe "`"$($Status.site)`"" } else { Say-Wrong 'That folder is gone. Choose another one.' } })
 $Ui.BtnSiteOff.Add_Click({ if (Ask-YesNo 'Show the sign-in page first again? Your files stay where they are.') { Start-Action 'Turning off your home page' @('site', 'off') } })
@@ -623,8 +1031,32 @@ $Ui.BtnSitePhp.Add_Click({
     elseif ($Docker) { if (Ask-YesNo 'Build LARIS with PHP? This takes a few minutes.') { Start-Action 'Building LARIS with PHP' @('site', 'php', 'on') } }
     else { $f = Select-File 'PHP|php-cgi.exe' 'Choose php-cgi.exe in the folder of PHP'; if ($f) { Start-Action 'Turning on PHP' @('site', 'php', $f) } }
 })
+$Ui.ChatShop.Add_SelectionChanged({ Show-Shop })
+$Ui.BtnLimits.Add_Click({ Save-Limits })
+$Ui.AlertKind.Add_SelectionChanged({ Show-AlertKind }); Show-AlertKind
+$Ui.BtnAlertAdd.Add_Click({ Add-Alert })
+$Ui.BtnAlertTest.Add_Click({ Start-Limits 'Sending a test' @('test') })
+$Ui.BtnTgConnect.Add_Click({ Connect-Tg })
+$Ui.BtnBotFather.Add_Click({ Open-Site 'https://t.me/BotFather' })
+$Ui.BtnTgOpen.Add_Click({ Open-Site "https://t.me/$($Shops[$Ui.ChatShop.SelectedIndex].telegram.username)" })
+$Ui.BtnTgOff.Add_Click({ if (Ask-YesNo "Disconnect the Telegram bot?`n`nCustomers who write to it get no answer, and its token is deleted from this computer.") { Start-Chat 'Disconnecting the bot' @('telegram', 'off') } })
+$Ui.BtnWaConnect.Add_Click({ Connect-Wa })
+$Ui.BtnMeta.Add_Click({ Open-Site 'https://developers.facebook.com/apps' })
+$Ui.BtnWaAddress.Add_Click({ $Ui.NavList.SelectedItem = @($Ui.NavList.Items | Where-Object { $_.Tag -eq 'Settings' })[0]; $Ui.InAnywhere.BringIntoView() })
+$Ui.BtnWaLook.Add_Click({ Update-Status })
+$Ui.BtnWaOff.Add_Click({ if (Ask-YesNo "Disconnect WhatsApp?`n`nCustomers who write to this number get no answer from LARIS, and its token is deleted from this computer. Your account at Meta stays.") { Start-Chat 'Disconnecting WhatsApp' @('whatsapp', 'off') } })
 $Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through LARIS Cloud' @('ai', 'cloud') })
-$Ui.BtnAiOwn.Add_Click({ $k = $Ui.InAiKey.Password.Trim(); if (-not $k) { Say-Wrong 'Enter your ILMU key first.'; return }; $Ui.InAiKey.Clear(); Start-Action 'Saving your AI key' @('ai', 'own') @{ LARIS_VALUE = $k } })
+$Ui.AiList.Add_SelectionChanged({ Update-AiButtons }); $Ui.AiPreset.Add_SelectionChanged({ Set-AiPreset })
+$Ui.BtnAiAdd.Add_Click({ Show-AiForm $null })
+$Ui.BtnAiChange.Add_Click({ Show-AiForm $Ui.AiList.SelectedItem.Tag })
+$Ui.BtnAiCancel.Add_Click({ $Ui.InAiKey.Clear(); Show-If $Ui.AiForm $false; [void]$Ui.BtnAiAdd.Focus() })
+$Ui.BtnAiModels.Add_Click({ Find-AiModels })
+$Ui.BtnAiSave.Add_Click({ Save-Ai })
+$Ui.BtnAiTestAll.Add_Click({ Start-Action 'Asking every service something small' @('ai', 'test') @{} $true })
+$Ui.BtnAiTest.Add_Click({ $n = $Ui.AiList.SelectedItem.Tag.name; Start-Action "Asking $n something small" @('ai', 'test', $n) @{} $true })
+$Ui.BtnAiUp.Add_Click({ $n = $Ui.AiList.SelectedItem.Tag.name; Start-Action "Moving $n up" @('ai', 'change', $n, '--move', 'up') })
+$Ui.BtnAiOff.Add_Click({ $x = $Ui.AiList.SelectedItem.Tag; Start-Action "$(if ($x.on) { 'Pausing' } else { 'Starting' }) $($x.name)" @('ai', 'change', $x.name, $(if ($x.on) { '--off' } else { '--on' })) })
+$Ui.BtnAiRemove.Add_Click({ $n = $Ui.AiList.SelectedItem.Tag.name; if (Ask-YesNo "Take $n out of the list?`n`nIts key is deleted from this computer.") { Start-Action "Removing $n" @('ai', 'remove', $n) } })
 $Ui.BtnPeople.Add_Click({ Start-Action 'Names in LARIS' @('reset-owner', '--list') @{} $true })
 $Ui.BtnReset.Add_Click({
     $who = $Ui.InResetUser.Text.Trim(); $as = $Ui.InResetSignin.Text.Trim(); $pw = $Ui.InResetPassword.Password
@@ -632,6 +1064,13 @@ $Ui.BtnReset.Add_Click({
     if ($pw.Length -lt 10) { Say-Wrong 'The new password needs 10 characters or more.'; return }
     if (Ask-YesNo "Set a new password for $who? They are signed out everywhere.") { $Ui.InResetPassword.Clear(); Start-Action 'Setting a new password' @('reset-owner') @{ LARIS_USER = $who; LARIS_SIGNIN = $as; LARIS_NEW_PASSWORD = $pw } }
 })
+$Ui.BtnDevices.Add_Click({ Start-Action 'Devices that may sign in' @('devices') @{} $true })
+$Ui.BtnDeviceYes.Add_Click({
+    $k = $Ui.InDevice.Text.Trim().ToLower()
+    if ($k -notmatch '^[0-9a-f][0-9a-f-]{3,35}$') { Say-Wrong 'Enter the code in front of the device. Show devices lists them.'; return }
+    $Ui.InDevice.Clear(); Start-Action "Approving device $k" @('devices', 'approve', $k) @{} $true
+})
+$Ui.BtnDevicesOff.Add_Click({ if (Ask-YesNo 'Let any device sign in again? The right password is then enough. The list of devices stays.') { Start-Action 'Letting any device sign in' @('devices', 'off') @{} $true } })
 $Ui.BtnSet.Add_Click({
     $n = $Ui.InSetName.Text.Trim().ToUpper(); $v = $Ui.InSetValue.Text.Trim()
     if ($n -notmatch '^[A-Z][A-Z0-9_]*$' -or -not $v) { Say-Wrong 'Enter a setting name (letters, digits and underscores) and a value.'; return }
@@ -643,6 +1082,8 @@ $Ui.BtnUnset.Add_Click({
     if ($n -in 'POSTGRES_PASSWORD', 'SECRET_KEY', 'LARIS_APP_PASSWORD', 'LICENSE_PUBLIC_KEY') { Say-Wrong "$n cannot be removed: LARIS does not start without it."; return }
     if (Ask-YesNo "Remove the setting $n?") { Start-Action "Removing $n" @('config', 'unset', $n) }
 })
+$Ui.BtnStartup.Add_Click({ Start-Action 'Saving when LARIS starts' @('startup', $(if ($Ui.RbStartBoot.IsChecked) { 'boot' } elseif ($Ui.RbStartOff.IsChecked) { 'off' } else { 'signin' })) })
+$Ui.BtnDoneStart.Add_Click({ Start-Job2 'Starting with the computer' @('startup', 'boot') @{} { param($j) $Ui.DoneStartText.Text = if ($j.Ok) { 'Done: LARIS starts with this computer and keeps running when you sign out.' } else { $j.Error }; Show-If $Ui.BtnDoneStart (-not $j.Ok) } })
 $Ui.CkPathNow.Add_Click({ Start-Action 'Saving your choice' @('path', $(if ($Ui.CkPathNow.IsChecked) { 'on' } else { 'off' })) })
 $Ui.BtnListSettings.Add_Click({ Start-Action 'All settings' @('config', 'list') @{} $true })
 $Ui.BtnRepair.Add_Click({ if (Ask-YesNo 'Repair LARIS now? People cannot use it for a few minutes.') { Start-Action 'Repairing LARIS' @('repair') @{} $true } })
@@ -684,7 +1125,9 @@ function Start-Window {
         $Ui.UpdateText.Text = 'Keep the two files we send (.tar.gz and .tar.gz.sig) in the same folder. A file that is damaged or not from us is refused.'
         $Ui.NextText.Text = $Ui.NextText.Text -replace '(?s)3\. .*$', '3. In Docker Desktop, under Settings, General, turn on "Start Docker Desktop when you sign in", so LARIS comes back after a restart.'
     }
-    Show-If $Ui.KeyBox (-not $KeyShipped); Show-If $Ui.KeyShipped $KeyShipped
+    Show-If $Ui.KeyBox (-not $KeyShipped)
+    Show-If $Ui.StartBox (-not $Docker); Show-If $Ui.DoneStart (-not $Docker)
+    if ($Docker) { $Ui.StartText.Text = 'LARIS starts when Docker Desktop does. In Docker Desktop, Settings, General, turn on "Start Docker Desktop when you sign in". If LARIS ends or hangs, it is started again within minutes, and Overview shows it.' }
     if (Test-Path (Join-Path $Root '.installed')) { Show-Panel } else { Show-Page 'Check'; Start-Checks }
 }
 if ($env:LARIS_PS_SOURCE_ONLY -eq '1') { return }

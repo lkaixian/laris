@@ -105,7 +105,7 @@ def test_the_windows_tool_has_every_command_of_the_linux_one():
     linux = set(re.findall(r"(?:^\s+|;; )([a-z-]+)\) cmd_", sh[sh.index("main() {"):], re.M)) | {"version"}
     ps = (ENT / "laris.ps1").read_text(encoding="utf8")
     windows = names(ps[ps.index("switch ($Command)"):])
-    assert len(linux) >= 17 and linux - {"setup", "move", "menu"} <= windows, linux - windows  # on Windows: Setup.exe asks for the folder, and the window is the menu
+    assert len(linux) >= 17 and linux - {"setup", "move", "menu", "watch"} <= windows, linux - windows  # on Windows: Setup.exe asks for the folder, the window is the menu, and Docker Desktop looks after LARIS
 
 
 def test_scripts_are_plain_ascii():
@@ -173,3 +173,49 @@ def test_a_home_page_of_your_own(run):
     assert "SITE_DIR='/site'" in env and "SITE_FOLDER='./site'" in env and "Kedai" in (run.root / "site" / "info.xml").read_text() and (run.root / "site" / "index.html").exists()
     run(fake + "$A1 = 'php'; $A2 = 'on'; Invoke-Site; $A1 = 'off'; $A2 = ''; Invoke-Site")
     assert (run.root / ".env").read_text() == "A='1'\nSITE_PHP='php-cgi'\n"
+
+
+def test_the_ai_services_of_the_owner(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; function Invoke-Apply { 'applied' }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|') [$env:LARIS_VALUE] [$env:AI_SERVICES_KEYS]`n"); if ($env:BAD) { 'ERROR: it refused the key'; $global:LASTEXITCODE = 1 } else { 'Mine is number 1.'; if ($args -contains 'add') { 'SAVE=bmV3PT0=' } } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; Set-Setting AI_SERVICES_KEYS 'old='; """
+    p = run(fake + "$A1='add'; $A2='My AI'; $Url='http://localhost:11434/v1'; $Text='small'; $Limit='9'; Invoke-Ai", LARIS_VALUE="top-secret")
+    assert p.stdout.split("\n")[0].strip() == "Mine is number 1." and "applied" in p.stdout and "SAVE" not in p.stdout and "secret" not in p.stdout
+    call = (run.root / "calls.txt").read_text().strip()
+    assert call == "exec|-e|AI_SERVICES_KEYS|-e|LARIS_VALUE|box-app|python|scripts/ai.py|add|My AI|--url|http://localhost:11434/v1|--text|small|--limit|9 [top-secret] [old=]"
+    assert "AI_SERVICES_KEYS='bmV3PT0='" in (run.root / ".env").read_text()
+    p = run(fake + "$A1='change'; $A2='X'; $Off=$true; Invoke-Ai; \"exit $Exit\"", BAD="1")
+    assert "refused the key" in p.stdout and "exit 1" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (run.root / ".env").read_text()
+
+
+def test_devices_go_to_their_script(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|')`n"); if ($env:BAD) { $global:LASTEXITCODE = 1 } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; """
+    run(fake + "$A1='approve'; $A2='3fa9c1d2'; $Business='Kedai Ali'; Invoke-Devices")
+    assert (run.root / "calls.txt").read_text().strip() == "exec|box-app|python|scripts/devices.py|approve|3fa9c1d2|--business|Kedai Ali"
+    assert "exit 1" in run(fake + "$A1='off'; Invoke-Devices; \"exit $Exit\"", BAD="1").stdout
+
+
+def test_telegram_and_whatsapp_of_the_owner(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|') [$env:LARIS_VALUE] [$env:LARIS_VALUE2]`n"); if ($env:BAD) { 'ERROR: refused'; $global:LASTEXITCODE = 1 } else { 'done' } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; """
+    p = run(fake + "$A1='whatsapp'; $Number='12345'; $Business='Kedai Ali'; Invoke-Chats; \"left [$env:LARIS_VALUE$env:LARIS_VALUE2]\"", LARIS_VALUE="one-secret", LARIS_VALUE2="two")
+    assert "done" in p.stdout and "left []" in p.stdout and "secret" not in p.stdout
+    assert (run.root / "calls.txt").read_text().strip() == "exec|-e|LARIS_VALUE|-e|LARIS_VALUE2|box-app|python|scripts/chats.py|whatsapp|--number|12345|--business|Kedai Ali [one-secret] [two]"
+    p = run(fake + "$A1='telegram'; $A2='off'; Invoke-Chats; \"exit $Exit\"", BAD="1")
+    assert "refused" in p.stdout and "exit 1" in p.stdout
+
+
+def test_limits_go_into_the_settings_and_docker_takes_them_up(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; function Invoke-Apply { 'applied' }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|') [$env:LARIS_VALUE]`n"); if ($env:BAD) { 'ERROR: no'; $global:LASTEXITCODE = 1 } elseif ($args -contains '--cores') { 'Saved.'; 'SET CPU_SET=0-1'; 'SET APP_MEM=' } else { 'shown' } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; Set-Setting APP_MEM '2g'; """
+    p = run(fake + "$Cores='2'; $Memory='0'; $At=@('80'); Invoke-Limits")
+    assert p.stdout.split() == ["Saved.", "applied"]
+    env = (run.root / ".env").read_text()
+    assert "CPU_SET='0-1'" in env and "APP_MEM" not in env
+    assert (run.root / "calls.txt").read_text().strip() == "exec|-e|LARIS_VALUE|box-app|python|scripts/limits.py|--cores|2|--memory|0|--at|80 []"
+    p = run(fake + "$A1='tell'; $A2='hook'; Invoke-Limits; \"exit $Exit\"", BAD="1", LARIS_VALUE="https://x.test/secret")
+    assert "ERROR: no" in p.stdout and "exit 1" in p.stdout and "applied" not in p.stdout and "tell|hook [https://x.test/secret]" in (run.root / "calls.txt").read_text()

@@ -1,12 +1,15 @@
-"""LARIS Enterprise for Windows (enterprise/win.py, win_backup.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
+"""LARIS Enterprise for Windows (enterprise/win.py, backups.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
 import contextlib
 import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import time
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -15,7 +18,7 @@ import pytest
 ENT = Path(__file__).resolve().parent.parent / "enterprise"
 sys.path.insert(0, str(ENT))
 import win  # noqa: E402
-import win_backup as wb  # noqa: E402
+import backups as wb  # noqa: E402
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 
@@ -24,6 +27,7 @@ windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def home(tmp_path, monkeypatch):
     for n, v in {"HOME": "", "ENV": ".env", "DONE": ".installed", "CURRENT": "current", "PREVIOUS": "previous", "DATA": "pgdata", "BACKUPS": "backups", "CONFIG": "backup-config", "LOGS": "logs", "RUN": "run"}.items():
         monkeypatch.setattr(win, n, tmp_path / v if v else tmp_path)
+    monkeypatch.setattr(win, "schtasks", lambda *a, admin=False: False)  # never the tasks of the computer the tests run on; GitHub's Linux has none
     return tmp_path
 
 
@@ -275,7 +279,7 @@ def test_repair_replaces_only_what_is_damaged(home, shop, monkeypatch, capsys):
         def sql(self, q):
             did.append(q)
     monkeypatch.setattr(win, "database", lambda: contextlib.nullcontext(Pg()))
-    monkeypatch.setattr(win, "backups", lambda pg: type("B", (), {"run": lambda s: "dump"})())
+    monkeypatch.setattr(win, "backups", lambda pg: type("B", (), {"local": lambda s: "dump"})())
     assert win.damaged(code) == []
     (code / "src/app.py").write_bytes(b"xxx")
     (code / "web/dist/index.html").unlink()
@@ -389,22 +393,143 @@ def test_old_backups_go_but_never_the_newest_seven():
     assert wb.prune(old + ["laris-20270101-010203.sql.gz"], 90, wb.LOCAL_NAME, now) == []  # a clock that was wrong once: touch nothing
 
 
-def test_a_failed_backup_is_written_down_for_the_health_check(tmp_path, monkeypatch):
-    from src import backup_state
-    b = wb.Backups(None, tmp_path, tmp_path, "offsite:b/laris", tmp_path / "no.exe")
+class FakePg:
+    flags = 0
+
+
+def _places(tmp_path, monkeypatch, remote=""):
+    """Backup places without PostgreSQL: a dump is a small file that says which one it is."""
+    n = [0]
 
     def fake(pg, out):
-        out.write_bytes(b"x" * 2000)
+        n[0] += 1
+        out.write_bytes(gzip.compress(f"CREATE TABLE a (b text); -- {n[0]}\n".encode() + os.urandom(1500)))
         return out
     monkeypatch.setattr(wb, "dump", fake)
-    with pytest.raises(wb.Problem, match="no backup key"):
-        b.run()
-    m = json.loads((tmp_path / ".last-run.json").read_text())
-    assert m["ok"] is False and m["local_ok"] and m["step"] == "encrypt"
-    assert backup_state.assess(str(tmp_path))["code"] == "backup_failed"
-    b.remote = ""
-    b.run()
-    assert backup_state.assess(str(tmp_path))["code"] == "backup_offsite_off" and not b.due()
+    (tmp_path / "b").mkdir(exist_ok=True)
+    (tmp_path / ".env").write_text("A='1'\n")
+    return wb.Places(FakePg(), tmp_path / "b", tmp_path / "c", remote, tmp_path / "no.exe", settings=tmp_path / ".env"), n
+
+
+def test_a_failed_backup_is_written_down_for_the_health_check(tmp_path, monkeypatch):
+    from src import backup_state
+    b, _ = _places(tmp_path, monkeypatch, "offsite:b/laris")
+    got = b.run()
+    assert [p["id"] for p, _ in got] == ["here", "offsite"] and got[0][1] is None and "no backup key" in got[1][1]
+    m = json.loads((tmp_path / "b" / ".last-run.json").read_text())
+    assert m["ok"] is False and m["local_ok"] and "no backup key" in m["error"]
+    assert backup_state.assess(str(tmp_path / "b"))["code"] == "backup_failed"
+    assert b.run() == []  # the good one is done for today, the bad one waits an hour
+    b.save([b.find("here")])
+    b.run(["here"])
+    assert backup_state.assess(str(tmp_path / "b"))["code"] == "backup_offsite_off"
+
+
+def test_backup_places_have_their_own_times_contents_and_turn(tmp_path, monkeypatch, capsys):
+    from src import backup_state
+    b, dumps = _places(tmp_path, monkeypatch)
+    usb, nas = tmp_path / "usb", tmp_path / "nas"
+    usb.mkdir(), nas.mkdir()
+    assert wb.cli(b, ["add", "folder", "Shop USB", "--path", str(usb), "--what", "settings", "--at", "3:00,15:30", "--days", "mon,fri"]) == 0
+    assert wb.cli(b, ["add", "folder", "Office", "--path", str(nas)]) == 0
+    assert "backup.key" in capsys.readouterr().out and dumps[0] == 2  # each got its first copy at once
+    for bad in (["add", "folder", "Office", "--path", str(nas)], ["add", "folder", "X", "--path", str(tmp_path / "b")], ["add", "folder", "X", "--path", str(tmp_path / "none")], ["change", "Office", "--at", "25:00"],
+                ["change", "Office", "--days", "someday"], ["change", "Office", "--keep", "0"], ["change", "here", "--off"], ["remove", "here"], ["test", "nobody"]):
+        with pytest.raises(wb.Problem):
+            wb.cli(b, bad)
+    monkeypatch.setattr(wb.Places, "put", lambda *a: (_ for _ in ()).throw(wb.Problem("the disk is full")))
+    with pytest.raises(wb.Problem, match="was not added.*disk is full"):
+        wb.cli(b, ["add", "folder", "Full", "--path", str(tmp_path)])
+    monkeypatch.undo()
+    dumps[0], n = 2, dumps
+    monkeypatch.setattr(wb, "dump", lambda pg, out: (n.__setitem__(0, n[0] + 1), out.write_bytes(gzip.compress(b"CREATE TABLE a (b text);\n" + os.urandom(1500))), out)[2])
+    assert len(b.load()) == 3
+    # what is in a copy: encrypted, and the settings only where they were asked for
+    assert not [f for f in [*usb.iterdir(), *nas.iterdir()] if b"CREATE TABLE" in f.read_bytes()] and not list(nas.glob("*.zip*"))
+    wb.decrypt(next(usb.glob("*.extra.zip.enc")), tmp_path / "x.zip", b.key)
+    with zipfile.ZipFile(tmp_path / "x.zip") as z:
+        assert z.namelist() == ["settings.env"]
+    # the owner's order, and a missing disk does not hold up the others
+    b.save([p for p in b.load()])
+    wb.cli(b, ["change", "office", "--move", "first"])
+    (usb / wb.SEAL).unlink()
+    got = b.run(["here", "folder1", "folder2"])
+    assert [p["name"] for p, _ in got] == ["Office", "This computer", "Shop USB"] and dumps[0] == 3  # one dump for all three
+    assert [bool(why) for _, why in got] == [False, False, True] and "plugged in" in got[2][1]
+    assert backup_state.assess(str(tmp_path / "b"))["code"] == "backup_failed"
+    (usb / wb.SEAL).write_text("")
+    assert not any(why for _, why in b.run(["folder1"]))
+    assert wb.cli(b, ["get", "Office"]) == 0
+    assert gzip.decompress(next((tmp_path / "b").glob("laris-from-folder2-*.sql.gz")).read_bytes()).startswith(b"CREATE TABLE")
+    wb.cli(b, ["remove", "Office"])
+    assert list(nas.glob("*.enc")) and len(b.load()) == 2
+    capsys.readouterr()
+    wb.cli(b, ["--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["key"] and out["places"][1]["copies"] >= 1 and out["places"][1]["at"] == ["03:00", "15:30"] and "path" not in out["places"][1]
+
+
+def test_two_restore_tests_at_the_same_time_do_not_meet(tmp_path, monkeypatch):
+    b, _ = _places(tmp_path, monkeypatch)
+    usb = tmp_path / "usb"
+    usb.mkdir()
+    b.add("folder", "Shop USB", str(usb))
+    p = b.find("Shop USB")
+    assert not b.run([p["id"]])[0][1]
+    now, used, there = int(time.time()), [], set()
+    old, young = f"laris_drill_{now - 2 * 86400}_7", f"laris_drill_{now - 60}_8"
+    there |= {old, young}
+
+    class Pg(FakePg):
+        def sql(self, q, database="laris"):
+            if "pg_database" in q:
+                return "\n".join(sorted(there))
+            if q.startswith("drop"):
+                there.discard(q.split()[4])
+            return "20"
+
+    def load(pg, path, database):
+        assert database not in there, "being accessed by other users"
+        there.add(database)
+        used.append(database)
+        if len(used) == 1:  # the monthly test starts while the owner's is loading
+            with monkeypatch.context() as m:
+                m.setattr(wb.os, "getpid", lambda: 4242)
+                assert "restores" in b.drill(p)
+    b.pg = Pg()
+    monkeypatch.setattr(wb, "load", load)
+    assert "restores" in b.drill(p)
+    assert len(set(used)) == 2 and there == {young}  # both cleaned up, and the one from two days ago as well
+
+
+def test_when_a_place_is_due():
+    now = datetime(2026, 12, 26, 12, 0)  # a Saturday
+    p = {"id": "x", "on": True, "at": ["03:00", "15:30"], "days": []}
+    due = lambda x, p=p, now=now: wb.Places.due(None, p, x, now)  # noqa: E731
+    at = lambda *a: datetime(*a).astimezone().isoformat()  # noqa: E731
+    ok = lambda *a: {"at": at(*a), "last_ok": at(*a), "ok": True}  # noqa: E731
+    assert due({}) and not due(ok(2026, 12, 26, 3, 1)) and due(ok(2026, 12, 25, 15, 31)) and due(ok(2026, 12, 26, 3, 1), now=datetime(2026, 12, 26, 15, 30))
+    assert not due({}, {**p, "on": False}) and due(ok(2027, 1, 9, 1, 0))  # off; a clock that was wrong
+    week = {**p, "days": ["mon", "fri"], "at": ["03:00"]}
+    assert not due(ok(2026, 12, 25, 3, 5), week) and due(ok(2026, 12, 24, 3, 5), week)
+    assert wb.slot(week, now, 1) == datetime(2026, 12, 28, 3, 0) and wb.slot(week, now, -1) == datetime(2026, 12, 25, 3, 0)
+    fail = {"at": at(2026, 12, 26, 11, 30), "last_ok": at(2026, 12, 25, 15, 31), "ok": False}
+    assert not due(fail) and due({**fail, "at": at(2026, 12, 26, 10, 59)})  # tried again after an hour
+    daily = {**p, "at": []}
+    assert due(ok(2026, 12, 25, 11, 0), daily) and not due(ok(2026, 12, 25, 13, 0), daily)
+
+
+def test_a_copy_without_files_keeps_every_row(tmp_path):
+    big = b"\\\\x" + b"ab" * 4000
+    src, out = tmp_path / "a", tmp_path / "b"
+    src.write_bytes(gzip.compress(b"COPY public.listings (id, image, note) FROM stdin;\n1\t" + big + b"\tmy note\n2\t\\N\tno picture\n\\.\nCOPY public.keys (id, image_text, public_key) FROM stdin;\n1\tx\t" + big + b"\n\\.\n"))
+    wb.without_files(src, out)
+    rows = gzip.decompress(out.read_bytes()).split(b"\n")
+    assert rows[1].split(b"\t") == [b"1", wb.TINY, b"my note"] and rows[2] == b"2\t\\N\tno picture"
+    assert rows[5].endswith(big)  # a key is not a picture
+    sql = "".join(p.read_text(encoding="utf-8") for p in Path("db").rglob("*.sql"))
+    known = {b.decode() for b in wb.BLOBS} | {"content", "public_key", "approval_key", "credential_id", "salt", "sealed"}  # a new column with files in it belongs in BLOBS, or here
+    assert set(re.findall(r"(?m)^\s*(?:alter table .*?add column (?:if not exists )?)?(\w+)\s+bytea", sql)) <= known
 
 
 def test_reach_it_from_anywhere(home, monkeypatch, capsys):
@@ -464,3 +589,215 @@ def test_a_home_page_of_your_own(home, monkeypatch, capsys):
     assert win.settings()["SITE_DIR"] == str(home / "site")
     capsys.readouterr()
     assert win.main(["site", "php", str(home / "php-cgi.exe")]) == 1 and "windows.php.net" in capsys.readouterr().out
+
+
+def test_whose_laris_this_is_and_another_licence(home, monkeypatch, capsys):
+    (home / ".env").write_text("ILMU_BASE_URL='https://x.test/api/cloud/v1'\nILMU_API_KEY='old'\nRUNPOD_API_KEY='old'\n", encoding="utf-8")
+    assert win.main(["licence"]) == 0 and "Start LARIS once" in capsys.readouterr().out
+    win.RUN.mkdir()
+    monkeypatch.setattr(win, "running", lambda: False)
+    (win.RUN / "whose.json").write_text('{"business": "Kedai Ali", "text": "Kedai Ali, owner Ali. No licence key yet."}', encoding="utf-8")  # as it was when the database last ran
+    assert win.main(["status", "--json"]) == 0 and json.loads(capsys.readouterr().out)["whose"]["business"] == "Kedai Ali"
+    assert win.main(["licence"]) == 0 and "belongs to Kedai Ali, owner Ali" in capsys.readouterr().out
+    calls, reply = [], [(False, "ERROR: this key was issued to b@x.test")]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append("restart"))
+    monkeypatch.setattr(win, "script", lambda *a, env=None, **k: calls.append((a, env)) or reply[-1])
+    assert win.main(["licence", "LARIS1.new"]) == 1 and "restart" not in calls and win.settings()["ILMU_API_KEY"] == "old"
+    reply.append((True, "noise\nKedai Ali now uses the Enterprise licence of b@x.test."))
+    assert win.main(["licence", "LARIS1.new", "--owner", "Ali B"]) == 0
+    assert calls[-2:] == [(("scripts/licence.py", "use", "Ali B"), {"LARIS_LICENCE_KEY": "LARIS1.new"}), "restart"]
+    assert win.settings()["ILMU_API_KEY"] == win.settings()["RUNPOD_API_KEY"] == "LARIS1.new" and "LARIS1.new" not in capsys.readouterr().out
+    win.save({"ANYWHERE": "ali.laris.test"})
+    assert win.main(["licence", "LARIS1.new"]) == 1 and "anywhere off" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- starting by itself, and mending what hangs
+def test_the_heart_ends_only_what_really_hangs():
+    h, one, two = win.Heart(), object(), object()
+    assert [h.look(one, False, False, 0) for _ in range(39)] == [""] * 39  # a long first start, with a big update of the database
+    assert h.look(one, True, True, 0) == ""
+    assert [h.look(one, False, False, 0) for _ in range(4)] == ["", "", "", "app"]
+    assert h.look(two, False, False, 0) == ""  # the new one starts with a clean sheet
+    h.look(two, True, True, 0)
+    assert [h.look(two, False, False, 0) for _ in range(3)] == [""] * 3 and h.look(two, True, True, 0) == "" and h.look(two, False, False, 0) == ""
+    h.look(two, True, True, 0)
+    looks = [h.look(two, True, False, 100.0) for _ in range(25)]
+    assert looks.index("db") == 9 and looks.count("db") == 1  # not again and again
+    assert "db" in [h.look(two, True, False, 4000.0) for _ in range(10)]
+
+
+def test_what_was_mended_is_written_down(home, monkeypatch):
+    monkeypatch.setattr(win, "live", lambda: home)
+    win.RUN.mkdir()
+    p = win.Part("app", lambda: [sys.executable, "-c", "raise SystemExit(3)"], lambda: None)
+    p.keep()
+    p.p.wait(20)
+    p.keep()
+    p.next, p.why = 1.0, "LARIS ran but did not answer any more."
+    p.keep()
+    p.p.wait(20)
+    p.keep()
+    assert [w for _, w in win.restarts()] == ["LARIS ended by itself (code 3).", "LARIS ran but did not answer any more."] and not p.why
+
+
+@windows
+def test_what_is_off_on_purpose_stays_off(home, monkeypatch):
+    started = []
+    monkeypatch.setattr(win, "serve", lambda: started.append(1) or 0)
+    win.RUN.mkdir()
+    look = lambda: win.main(["serve", "--watch"])  # noqa: E731
+    look()
+    assert not started  # not set up yet
+    win.DONE.write_text("x")
+    for who in ("owner", str(os.getpid())):
+        (win.RUN / "off").write_text(who)
+        look()
+        assert not started
+    done = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True).stdout.strip()
+    (win.RUN / "off").write_text(done)  # an update that broke off: its program is gone
+    look()
+    assert started == [1]
+    lock = win._lock()
+    look()
+    lock.close()
+    assert started == [1]
+
+
+@pytest.fixture
+def tasks(home, monkeypatch):
+    """Windows' task list, as a set of names; nothing on this computer is changed."""
+    have, asked = set(), []
+
+    def fake(*a, admin=False):
+        what, name = a[0], a[2]
+        if what in ("/create", "/delete"):
+            asked.append((what, name, admin))
+            if admin and fake.no:
+                return False
+            (have.add if what == "/create" else have.discard)(name)
+        return what in ("/create", "/delete") or name in have
+    fake.no, fake.have, fake.asked = False, have, asked
+    monkeypatch.setattr(win, "protect", lambda p: None)  # Windows only
+    monkeypatch.setattr(win, "schtasks", fake)
+    monkeypatch.setattr(win, "_sid", lambda: "S-1-5-21-1")
+    monkeypatch.setattr(win, "_until", lambda what, s: what())
+    monkeypatch.setattr(win, "_lock", lambda: open(home / "lock", "a+b"))  # LARIS is not running
+    monkeypatch.setattr(win, "live", lambda: home)
+    monkeypatch.setattr(win, "autostart", lambda on: fake.asked.append(("autostart", on)))
+    win.RUN.mkdir()
+    win.ENV.write_text("A='1'\n")
+    return fake
+
+
+def test_the_owner_chooses_when_it_starts(tasks, capsys):
+    assert win.startup() == "signin" and win.main(["startup", "boot"]) == 0 and win.startup() == "boot"
+    assert ("/create", win.EARLY, True) in tasks.asked
+    win.main(["startup", "off"])
+    assert win.startup() == "off" and win.settings()["AUTOSTART"] == "off" and win.EARLY not in tasks.have
+    win.main(["startup", "signin"])
+    assert win.startup() == "signin" and "AUTOSTART" not in win.settings()
+    tasks.no = True
+    capsys.readouterr()
+    assert win.main(["startup", "boot"]) == 1 and "nothing was changed" in capsys.readouterr().out and win.startup() == "signin"
+
+
+@windows
+def test_the_tasks_windows_gets(home, monkeypatch):
+    import xml.etree.ElementTree as X
+    monkeypatch.setattr(win, "HOME", home / "a & b")
+    monkeypatch.setattr(win, "live", lambda: home / "a & b" / "versions" / "2026.0.4")
+    q = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+    for early in (False, True):
+        t = X.fromstring(win.task_xml(early, "S-1-5-21-1").replace('encoding="UTF-16"', ""))
+        get = lambda p, t=t: (t.find(f".//t:{p}", q) if t.find(f".//t:{p}", q) is not None else None)  # noqa: E731
+        assert get("Interval").text == "PT5M" and get("ExecutionTimeLimit").text == "PT0S" and get("MultipleInstancesPolicy").text == "IgnoreNew"
+        assert get("RunLevel").text == "LeastPrivilege" and get("LogonType").text == ("S4U" if early else "InteractiveToken") and (get("BootTrigger") is not None) == early
+        assert get("Arguments").text.endswith('serve --watch"' if early else "serve --watch") and "a & b" in get("Arguments").text
+        assert (get("SecurityDescriptor") is not None) == early
+        assert get("Command").text.lower().endswith("cmd.exe" if early else "pythonw.exe")
+
+
+def test_docker_ends_a_laris_that_hangs(tmp_path):
+    sys.path.insert(0, str(ENT.parent / "scripts"))
+    import healthy
+    s, seen = "", []
+    for alive in [False] * 5 + [True] + [False] * 4:
+        s, stuck = healthy.judge(s, "7-100", alive)
+        seen.append(stuck)
+    assert seen == [False] * 9 + [True]
+    assert healthy.judge(s, "7-200", False) == ("7-200 0 1", False)  # another start
+    for n, cmd in (("1", b"docker-init\0--\0python\0-m\0uvicorn\0src.app:app"), ("7", b"python\0-m\0uvicorn\0src.app:app"), ("90", b"python\0scripts/healthy.py")):
+        (tmp_path / n).mkdir()
+        (tmp_path / n / "cmdline").write_bytes(cmd)
+        (tmp_path / n / "stat").write_text(f"{n} (py thon) S " + " ".join(str(i) for i in range(4, 40)))
+    assert healthy.laris(tmp_path) == (7, "22")
+
+
+def test_the_ai_services_of_the_owner(home, monkeypatch, capsys):
+    (home / ".env").write_text("AI_SERVICES_KEYS='old='\n", encoding="utf-8")
+    calls, reply = [], [(True, "Mine is number 1.\nSAVE=bmV3PT0=")]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "running", lambda: True)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append("restart"))
+    monkeypatch.setattr(win, "script", lambda *a, env=None, **k: calls.append((a, env, win.os.environ.get("LARIS_VALUE"))) or reply[-1])
+    monkeypatch.setenv("LARIS_VALUE", "top-secret")
+    assert win.main(["ai", "add", "My AI", "--url", "http://localhost:11434/v1", "--text", "small"]) == 0
+    out = capsys.readouterr().out
+    assert "Mine is number 1." in out and "SAVE" not in out and "secret" not in out and win.settings()["AI_SERVICES_KEYS"] == "bmV3PT0="
+    assert calls == [(("scripts/ai.py", "add", "My AI", "--url", "http://localhost:11434/v1", "--text", "small"), {"AI_SERVICES_KEYS": "old="}, "top-secret"), "restart"]
+    assert win.main(["ai", "own", "key-2"]) == 0 and calls[-2][0] == ("scripts/ai.py", "own") and calls[-2][2] == "key-2"
+    reply.append((False, "ERROR: it refused the key"))
+    assert win.main(["ai", "change", "Mine", "--off"]) == 1 and calls[-1] != "restart" and "refused the key" in capsys.readouterr().out
+
+
+def test_devices_go_to_their_script(home, monkeypatch):
+    calls = []
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append(a) or ("off" not in a, ""))
+    assert win.main(["devices"]) == win.main(["devices", "approve", "3fa9c1d2", "--business", "Kedai Ali"]) == 0 and win.main(["devices", "off"]) == 1
+    assert [c[1:] for c in calls] == [(), ("approve", "3fa9c1d2", "--business", "Kedai Ali"), ("off",)] and {c[0] for c in calls} == {"scripts/devices.py"}
+
+
+def test_telegram_and_whatsapp_of_the_owner(home, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append((a, win.os.environ.get("LARIS_VALUE"), win.os.environ.get("LARIS_VALUE2"))) or ("off" not in a, ""))
+    monkeypatch.setenv("LARIS_VALUE", "one-secret"), monkeypatch.setenv("LARIS_VALUE2", "two-secret")
+    assert win.main(["chats"]) == 0 and calls[-1][0] == ("scripts/chats.py",)
+    assert win.main(["chats", "telegram"]) == 0 and calls[-1][:2] == (("scripts/chats.py", "telegram"), "one-secret")
+    assert win.main(["chats", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"]) == 0
+    assert calls[-1] == (("scripts/chats.py", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"), "one-secret", "two-secret")
+    assert win.main(["chats", "telegram", "off"]) == 1 and "secret" not in capsys.readouterr().out
+
+
+def test_limits_are_saved_and_kept_by_windows(home, monkeypatch, capsys):
+    (home / ".env").write_text("LIMIT_MEMORY='4'\n", encoding="utf-8")
+    calls, reply = [], ["Saved.\nSET LIMIT_CORES=2\nSET LIMIT_MEMORY="]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "running", lambda: True)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append("restart"))
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append((a, win.os.environ.get("LARIS_VALUE"))) or (reply[-1][:5] != "ERROR", reply[-1]))
+    assert win.main(["limits", "--cores", "2", "--memory", "0"]) == 0
+    assert calls == [(("scripts/limits.py", "--cores", "2", "--memory", "0"), None), "restart"] and capsys.readouterr().out.strip() == "Saved."
+    assert win.settings()["LIMIT_CORES"] == "2" and "LIMIT_MEMORY" not in win.settings()
+    reply.append("ERROR: no")
+    monkeypatch.setenv("LARIS_VALUE", "https://hooks.test/secret")
+    assert win.main(["limits", "tell", "hook"]) == 1 and calls[-1] == (("scripts/limits.py", "tell", "hook"), "https://hooks.test/secret")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_windows_holds_a_program_to_its_limits():
+    child = """import ctypes, sys; from src import watch
+a = watch.windows_job(); m, s = ctypes.c_size_t(), ctypes.c_size_t(); k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p
+k.GetProcessAffinityMask(ctypes.c_void_p(k.GetCurrentProcess()), ctypes.byref(m), ctypes.byref(s))
+try: x = bytearray(1200 << 20); got = 'got it'
+except MemoryError: got = 'refused'
+print(bin(m.value).count('1'), got, a[0] > 0, 5 << 20 < a[1] < 1 << 30)"""
+    code = f"import subprocess, sys; sys.path.insert(0, 'enterprise'); import win; assert win.box_in(1, 1); subprocess.run([sys.executable, '-c', {child!r}])"
+    r = subprocess.run([sys.executable, "-c", code], cwd=Path(win.__file__).parent.parent, env={**os.environ, "PYTHONPATH": "."}, capture_output=True, text=True)
+    assert r.stdout.split() == ["1", "refused", "True", "True"], r.stdout + r.stderr

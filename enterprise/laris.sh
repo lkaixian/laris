@@ -175,7 +175,7 @@ public_url() { local d; d="$(env_get DOMAIN)"; [ -n "$d" ] || d="$(env_get ANYWH
 
 # ---------------------------------------------------------------- install
 cmd_install() {
-  local domain="" tls=1 pubkey="" cloud="https://larisniaga.com" offline=0 owner_user="owner" biz="" owner_name="" owner_email="" force=0
+  local domain="" tls=1 pubkey="" cloud="https://larisniaga.com" offline=0 owner_user="owner" biz="" owner_name="" owner_email="" force=0 signin=0 used=0
   while [ $# -gt 0 ]; do case "$1" in
     --domain) domain="$2"; shift 2 ;;
     --no-tls) tls=0; shift ;;
@@ -187,6 +187,7 @@ cmd_install() {
     --owner-name) owner_name="$2"; shift 2 ;;
     --owner-user) owner_user="$2"; shift 2 ;;
     --owner-email) owner_email="$2"; shift 2 ;;
+    --signin) signin=1; shift ;;
     --force) force=1; shift ;;
     --yes) YES=1; shift ;;
     --install-docker) INSTALL_DOCKER=1; shift ;;
@@ -200,6 +201,10 @@ cmd_install() {
   say "${B}LARIS Enterprise $(version): install${N}"
 
   [ -n "$pubkey" ] || { [ -f "$ROOT/enterprise/license_public.key" ] && pubkey="$(tr -d ' \r\n' < "$ROOT/enterprise/license_public.key")"; } || true
+  if [ "$signin" = 1 ] || { [ -z "$owner_email" ] && [ -z "$(signed email)" ] && [ "$offline" = 0 ] && [ "$YES" != 1 ] && [ -t 0 ] &&
+      [[ "$(ask "Sign in with your LARIS account in a browser? The rest is then filled in (y/n)" y)" =~ ^[Yy] ]]; }; then ( cmd_signin "$cloud" ) || say "Going on without signing in."; fi
+  if [ -n "$owner_email" ] && [ "$(signed email)" != "$(tr '[:upper:]' '[:lower:]' <<< "$owner_email")" ]; then rm -f "$ACCOUNT"; fi  # that sign-in was somebody else's
+  owner_email="${owner_email:-$(signed email)}"; biz="${biz:-$(signed business)}"; owner_name="${owner_name:-$(signed name)}"; pubkey="${pubkey:-$(signed public_key)}"
   [ -n "$pubkey" ] || pubkey="$(ask "Licence public key (the text we sent with your licence)" "")"
   [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
   [[ "$pubkey" =~ ^[A-Za-z0-9+/=]{40,48}$ ]] || die "That does not look like a licence public key (it is 44 letters and digits ending in =)."
@@ -238,6 +243,7 @@ cmd_install() {
   fi
   ok "Settings saved in .env (readable by you only)."
 
+  mkdir -p backup-config; chmod 700 backup-config
   say "Building and starting LARIS. The first time this takes several minutes."
   dc build --pull app backup 2>&1 | tail -n 3
   dc up -d
@@ -247,7 +253,8 @@ cmd_install() {
 
   dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: $ME logs backup"
 
-  rm -f "$ROOT/.setup"; write_timer
+  rm -f "$ROOT/.setup"; write_timer; write_watch
+  if [ -n "$(signed key)" ]; then ( cmd_licence "$(signed key)" ) && { used=1; wait_ready 120 || true; } || warn "The licence was not put in. Try again: $ME signin"; fi
   if [ ! -e "$(path_file)" ]; then
     say ""; say "Add the laris command to your terminal? $PATH_TEXT"
     if confirm "Add it?"; then cmd_path on; ME=laris; fi
@@ -258,9 +265,9 @@ cmd_install() {
   say "${B}Sign in:${N}   user name ${B}$owner_user${N}   password ${B}$owner_pw${N}   (shown once: change it under Account, and keep it safe)"
   say ""
   say "Next:"
-  say "  1. Sign in, open Licence, and activate your licence key (it is bound to $owner_email)."
-  say "  2. $ME ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $ME ai own <key>"
-  say "  3. $ME offsite      (encrypted backups to a bucket you own: strongly recommended)"
+  if [ "$used" = 1 ]; then say "  1. Sign in. Your licence is in use already."; else say "  1. $ME signin   (fetches your licence from your LARIS account)  or sign in to LARIS, open Licence and paste the key (it is bound to $owner_email)."; fi
+  say "  2. $ME ai cloud     (AI features through LARIS Cloud, after the key is activated), or another service: $ME ai add --help"
+  say "  3. $ME places       (a second place for backups, on another disk or online: strongly recommended)"
   say "  4. $ME doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
 }
@@ -336,7 +343,7 @@ cmd_move() {  # the whole installation to another folder; the database is in Doc
     local f; for f in /usr/local/bin/laris "$HOME/.local/bin/laris" "$(getent passwd "${SUDO_USER:-root}" 2>/dev/null | cut -d: -f6)/.local/bin/laris"; do
       if grep -qsF "$from/enterprise/laris.sh" "$f"; then write_command "$f"; fi
     done
-    write_timer; ok "LARIS now lives in $to."
+    write_timer; write_watch; ok "LARIS now lives in $to."
     say "The old folder $from is not used any more. It still holds your settings and older backups: delete it once you have seen that all is well."
   else
     warn "LARIS did not start in $to, so it goes back to $from."
@@ -350,8 +357,17 @@ cmd_status() {
   need_installed
   say "${B}LARIS Enterprise $(version)${N}  at  $(public_url)"
   dc ps --format 'table {{.Service}}\t{{.Status}}' || true
-  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; else warn "The app does not answer on /ready: $ME doctor"; fi
+  if curl -fsS -o /dev/null --max-time 5 http://127.0.0.1:5000/ready 2>/dev/null; then ok "The app answers and the database is reachable."; dc exec -T app python scripts/overview.py 2>/dev/null || true; mended; else warn "The app does not answer on /ready: $ME doctor"; fi
   tell_newer
+}
+
+cmd_usage() {  # what takes the space, and how every backup place is doing (scripts/usage.py)
+  need_installed
+  local disk image kb
+  disk="$(df -Pk "$ROOT" | awk 'NR==2{printf "%.0f %.0f", $4*1024, $2*1024}')"
+  image="$(docker image inspect --format '{{.Size}}' $(dc images -q 2>/dev/null) 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s}')"
+  kb="$(du -sk backups 2>/dev/null | cut -f1)" || true
+  dc exec -T app python scripts/usage.py --part "program=${image:-0}" --part "backups=$((${kb:-0} * 1024))" --free "${disk% *}" --total "${disk#* }" "$@"
 }
 
 cmd_doctor() {
@@ -360,7 +376,7 @@ cmd_doctor() {
   local bad=0
   say "${B}Host checks${N}"
   docker info >/dev/null 2>&1 && ok "[PASS] Docker is running" || { warn "[FAIL] Docker is not running"; bad=1; }
-  if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "[WARN] Docker does not start with this computer, so after a restart LARIS stays off. Mend it: sudo systemctl enable docker"; fi
+  if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "[WARN] Docker does not start with this computer, so after a restart LARIS stays off. Mend it: sudo $ME startup on"; fi
   local svc
   for svc in db app backup; do
     if dc ps --status running --services 2>/dev/null | grep -qx "$svc"; then ok "[PASS] $svc is running"; else warn "[FAIL] $svc is not running. Try: $ME start, then $ME logs $svc"; bad=1; fi
@@ -418,9 +434,45 @@ cmd_logs() {
   say "The log of ${part:-all parts}${want:+, only $want}. Ctrl+C ends it."
   if [ -z "$want" ]; then dc logs --tail 200 -f ${part:+"$part"}; else dc logs --no-color --tail 2000 -f ${part:+"$part"} | only_levels "$want"; fi
 }
-cmd_start() { need_installed; dc up -d; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
-cmd_stop() { need_installed; dc stop; ok "Stopped. Your data is kept. Start again with: $ME start"; }
-cmd_restart() { need_installed; dc up -d --force-recreate app; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
+# Starting by itself: Docker starts LARIS with the computer and starts again what ends; scripts/healthy.py ends what hangs; and on a server with systemd a look every
+# five minutes brings back what is gone altogether. .off = stopped by the owner, so it stays off.
+WATCH=/etc/systemd/system/laris-watch
+write_watch() {
+  { has_systemd && [ "$(id -u)" = 0 ]; } || return 0
+  if [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then systemctl enable docker >/dev/null 2>&1 && ok "Docker now starts with this computer, and LARIS with it."; fi
+  printf '[Unit]\nDescription=LARIS Enterprise: start again what is gone\nAfter=docker.service\n\n[Service]\nType=oneshot\nEnvironment=HOME=/root LARIS_YES=1\nExecStart=/bin/bash "%s/enterprise/laris.sh" watch\n' "$ROOT" > "$WATCH.service"
+  printf '[Unit]\nDescription=LARIS Enterprise: look every five minutes\n\n[Timer]\nOnBootSec=3min\nOnUnitActiveSec=5min\n\n[Install]\nWantedBy=timers.target\n' > "$WATCH.timer"
+  systemctl daemon-reload && systemctl enable --now laris-watch.timer >/dev/null 2>&1 || warn "The look every five minutes could not be switched on."
+}
+no_watch() { if [ -f "$WATCH.timer" ] && [ "$(id -u)" = 0 ]; then systemctl disable --now laris-watch.timer >/dev/null 2>&1 || true; rm -f "$WATCH.timer" "$WATCH.service"; systemctl daemon-reload || true; fi; }
+busy() { ! command -v pgrep >/dev/null || pgrep -af 'enterprise/laris\.sh' 2>/dev/null | grep -vE 'laris\.sh( (menu|logs|watch|status|usage|doctor)( .*)?)?$' | grep -q .; }  # an update, a restore or the like is at work; without pgrep nobody can tell
+cmd_watch() {
+  if ! installed || [ -f .off ] || [ -f .setup ] || busy; then return 0; fi
+  local on gone="" s; on="$(dc ps --status running --services 2>/dev/null)" || return 0
+  for s in db app backup; do grep -qx "$s" <<< "$on" || gone="$gone $s"; done
+  [ -n "$gone" ] || return 0
+  dc up -d && printf '%s Not running, so it was started again:%s.\n' "$(date +%Y-%m-%dT%H:%M:%S)" "$gone" | tee -a .restarts
+}
+mended() {  # what LARIS mended by itself: how often Docker started a part again, and the last reason that was written down
+  local n last; n="$(docker inspect -f '{{.RestartCount}}' $(dc ps -aq db app backup 2>/dev/null) 2>/dev/null | awk '{s+=$1} END {print s+0}')"
+  last="$({ cat .restarts 2>/dev/null; dc exec -T app cat /tmp/laris-restarts 2>/dev/null; } | sort | tail -1)" || true
+  [ "$n" = 0 ] && [ -z "$last" ] || say "Mended by itself: $n restart$([ "$n" = 1 ] || echo s) since the last update.${last:+ The last one written down: $last}"
+}
+cmd_startup() {
+  need_installed
+  case "${1:-}" in
+    "") if has_systemd && [ "$(systemctl is-enabled docker 2>/dev/null)" = disabled ]; then warn "LARIS does not start with this computer, because Docker does not. Mend it: sudo $ME startup on"; else say "LARIS starts with this computer, before anybody signs in. What ends or hangs is started again."; fi
+      if [ -f "$WATCH.timer" ]; then say "Every five minutes a look brings back what is gone altogether."; elif has_systemd; then say "Not on: the look every five minutes that brings back what is gone altogether. Turn it on: sudo $ME startup on"; fi
+      if [ -f .off ]; then say "You stopped LARIS, so it stays off until: $ME start"; fi; mended ;;
+    on) has_systemd || die "This computer has no systemd. Let its own way of starting programs start Docker; LARIS then starts with it."
+      [ "$(id -u)" = 0 ] || die "This needs administrator rights: sudo $ME startup on"
+      write_watch; ok "LARIS starts with this computer, and is looked after every five minutes." ;;
+    *) die "usage: startup | startup on" ;;
+  esac
+}
+cmd_start() { need_installed; rm -f .off; dc up -d; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
+cmd_stop() { need_installed; touch .off; dc stop; ok "Stopped. Your data is kept. Start again with: $ME start"; }
+cmd_restart() { need_installed; rm -f .off; dc up -d --force-recreate app; wait_ready 240 && ok "LARIS is running." || warn "Not ready yet: $ME doctor"; }
 
 # ---------------------------------------------------------------- change
 apply() { dc up -d >/dev/null; wait_ready 240 && ok "Applied." || warn "Applied, but LARIS is not answering yet: $ME doctor"; }  # restart what changed and wait until it answers
@@ -504,41 +556,152 @@ cmd_site() {  # the business's own home page, served at /site/ (src/homepage.py)
   esac
 }
 
-cmd_ai() {
+# Signing in with a LARIS account (src/api/installer.py on our website): the person allows it in the browser, and this file gets what it needs, once.
+ACCOUNT=.env.account  # name=value lines, readable by you only, until the licence is in use; never in git nor in the images (.env.*)
+signed() { [ ! -f "$ACCOUNT" ] || sed -n "s/^$1=//p" "$ACCOUNT" | head -1; }
+ask_site() { curl -sS --max-time 20 -H 'Content-Type: application/json' -d "$3" "$1/api/cloud/signin$2?plain=1"; }
+cmd_signin() {
+  local base="" got url code device every end; base="${1:-$(env_get LARIS_CLOUD_URL)}"; base="${base:-https://larisniaga.com}"
+  [[ "$base" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$|^http://(127\.0\.0\.1|localhost)(:[0-9]+)?$ ]] || die "The licence service address must start with https:// and have no path."
+  said() { sed -n "s/^$1=//p" <<< "$got" | head -1; }
+  got="$(ask_site "$base" "" "{\"computer\":\"$(uname -n | tr -cd 'A-Za-z0-9.-' | cut -c1-60)\",\"system\":\"Linux\"}")" || die "The LARIS website could not be reached. Is this computer online?"
+  url="$(said url)"; code="$(said code)"; device="$(said device)"; every="$(said every)"; end=$((SECONDS + $(said seconds | tr -cd 0-9 | sed 's/^$/0/')))
+  [ -n "$device" ] || die "The LARIS website cannot do this yet. Use the licence key from our email instead."
+  [[ "$url" =~ ^https?://[A-Za-z0-9.:-]+/#/installer\?code=[A-Z]{4}-[A-Z]{4}$ ]] || die "The LARIS website gave an address that is not ours. Nothing was opened."
+  say ""; say "Open this page on any computer or phone:"; say "  ${B}$url${N}"
+  say "It shows the code ${B}$code${N}. Sign in or register there, then press Allow. Waiting..."
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ "$(id -u)" != 0 ] && command -v xdg-open >/dev/null; then xdg-open "$url" >/dev/null 2>&1 & fi
+  while [ "$SECONDS" -lt "$end" ]; do
+    sleep "${every:-3}"
+    got="$(ask_site "$base" /answer "{\"device\":\"$device\"}" 2>/dev/null)" || continue
+    case "$(said state)" in
+      refused) die "You pressed No in the browser, so nothing was changed." ;;
+      gone) break ;;
+      done)
+        ( umask 077; printf '%s\n' "$got" > "$ACCOUNT" )
+        ok "Signed in as $(said name) ($(said email))."
+        if [ -z "$(said key)" ]; then
+          warn "No licence key found for $(said email). Ask us for one: https://larisniaga.com/#/enterprise/ask"
+          if installed && [ ! -f .setup ]; then rm -f "$ACCOUNT"; fi
+          return 0
+        fi
+        ok "Licence found: $(said plan), $(said seats) people$([ -z "$(said until)" ] || echo ", until $(said until)")."
+        if installed && [ ! -f .setup ]; then cmd_licence "$(said key)"; fi
+        return 0 ;;
+    esac
+  done
+  die "Nobody pressed Allow in time. Run it again: $ME signin"
+}
+
+cmd_licence() {  # whose LARIS this is; another key, and with --owner another address for that owner
   need_installed
-  case "${1:-}" in
-    cloud)
-      local base tok; base="$(env_get LARIS_CLOUD_URL)"
-      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: $ME config set LARIS_CLOUD_URL https://larisniaga.com"
-      tok="$(dc exec -T db psql -U laris -d laris -Atc "select license_token from tenants where license_token is not null order by name limit 1" | tr -d '\r\n')"
-      [ -n "$tok" ] || die "Activate your licence key in the app first (Licence page), then run this again."
-      env_set ILMU_BASE_URL "$base/api/cloud/v1"; env_set ILMU_API_KEY "$tok"
-      env_set RUNPOD_VISION_URL "$base/api/cloud/v1"; env_set RUNPOD_API_KEY "$tok"
-      dc up -d >/dev/null; ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers." ;;
-    own)
-      [ -n "${2:-}" ] || die "usage: ai own <your ILMU API key>"
-      env_unset ILMU_BASE_URL; env_unset RUNPOD_VISION_URL; env_unset RUNPOD_API_KEY; env_set ILMU_API_KEY "$2"
-      dc up -d >/dev/null; ok "AI now uses your own key." ;;
-    *) die "usage: ai cloud | ai own <key>" ;;
-  esac
+  local key="" owner="" out
+  while [ $# -gt 0 ]; do case "$1" in --owner) owner="${2:-}"; shift 2 || die "--owner needs a name" ;; -*) die "usage: licence [KEY [--owner NAME]]" ;; *) key="$1"; shift ;; esac; done
+  [ -n "$key" ] || [ -z "$owner" ] || key="$(signed key)"  # the key of the sign-in just now, and which owner gets its address
+  if [ -z "$key" ]; then dc exec -T app python scripts/licence.py || die "Start LARIS first: $ME start"; say "Another licence or another account: $ME signin   or   $ME licence KEY"; return 0; fi
+  [ -z "$(env_get ANYWHERE)" ] || die "The address $(env_get ANYWHERE) belongs to the licence in use now. First: $ME anywhere off. Then change the licence, and turn the address on again."
+  out="$(LARIS_LICENCE_KEY="$key" dc exec -T -e LARIS_LICENCE_KEY app python scripts/licence.py use ${owner:+"$owner"} | tr -d '\r')" || die "${out#ERROR: }"
+  [[ "$out" != ERROR:* ]] || die "${out#ERROR: }"
+  rm -f "$ACCOUNT"
+  # AI through LARIS Cloud signs in with the licence key; and LARIS remembers the licence for a minute
+  if [[ "$(env_get ILMU_BASE_URL)" == */api/cloud/v1 ]]; then env_set ILMU_API_KEY "$key"; env_set RUNPOD_API_KEY "$key"; apply; else dc restart app >/dev/null; fi
+  ok "$out"
+}
+
+cmd_chats() {  # the business's own Telegram bot and WhatsApp Business account: scripts/chats.py, inside the app container
+  need_installed
+  local -a a=("$@"); local s=0; [ -t 0 ] && [ "$YES" = 0 ] && s=1
+  case " $* " in *" off "* | *" --help "* | *" -h "*) s=0 ;; esac
+  if [ "$s" = 1 ] && [ "${1:-}" = whatsapp ] && [[ " $* " != *" --number "* ]]; then local n; read -r -p "The phone number ID (digits), from the WhatsApp page of your app at Meta: " n </dev/tty; a+=(--number "$n"); fi
+  if [ "$s" = 1 ] && [ -n "${1:-}" ] && [ -z "${LARIS_VALUE:-}" ]; then
+    case "$1" in telegram) read -r -s -p "The token @BotFather gave you (it stays hidden): " LARIS_VALUE </dev/tty; echo ;;
+      whatsapp) read -r -s -p "The access token of your app at Meta (it stays hidden): " LARIS_VALUE </dev/tty; echo
+        read -r -s -p "The app secret, from App settings, Basic (it stays hidden): " LARIS_VALUE2 </dev/tty; echo ;; esac
+  fi
+  export LARIS_VALUE="${LARIS_VALUE:-}" LARIS_VALUE2="${LARIS_VALUE2:-}"
+  dc exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py ${a[@]+"${a[@]}"}
+}
+cmd_devices() {  # which devices may sign in, when only approved ones may: scripts/devices.py, inside the app container
+  need_installed
+  dc exec -T app python scripts/devices.py "$@"
+}
+cmd_limits() {  # what LARIS may use of this computer, and whom it tells: scripts/limits.py, inside the app container. Docker keeps the limits, so what changed is started again
+  need_installed
+  local out rc=0 x new=''
+  case " $* " in *" off "* | *" --help "* | *" -h "*) ;; " tell hook "*)
+    if [ -z "${LARIS_VALUE:-}" ] && [ -t 0 ] && [ "$YES" = 0 ]; then read -r -s -p "The address of the channel, an incoming webhook (it stays hidden): " LARIS_VALUE </dev/tty; echo; fi ;; esac
+  export LARIS_VALUE="${LARIS_VALUE:-}"
+  out="$(dc exec -T -e LARIS_VALUE app python scripts/limits.py "$@" | tr -d '\r')" || rc=$?
+  while IFS= read -r x; do
+    case "$x" in 'SET '*) x="${x#SET }"; new=1; if [ -n "${x#*=}" ]; then env_set "${x%%=*}" "${x#*=}"; else env_unset "${x%%=*}"; fi ;; *) say "$x" ;; esac
+  done <<< "$out"
+  [ "$rc" = 0 ] || return "$rc"
+  [ -z "$new" ] || apply
+}
+
+cmd_ai() {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
+  need_installed
+  local out new rc=0 x ask=0; local -a a=()
+  for x in "$@"; do if [ "$x" = --key ]; then ask=1; else a+=("$x"); fi; done
+  if [ "${1:-}" = own ]; then [ -z "${2:-}" ] || export LARIS_VALUE="$2"; a=(own); fi
+  case "${1:-}" in add | own) ask=1 ;; esac
+  case " $* " in *" --help "* | *" -h "*) ask=0 ;; esac
+  if [ "$ask" = 1 ] && [ -z "${LARIS_VALUE:-}" ] && [ -t 0 ] && [ "$YES" = 0 ]; then read -r -s -p "The key of this AI service (empty when it needs none): " LARIS_VALUE </dev/tty; echo; fi
+  export LARIS_VALUE="${LARIS_VALUE:-}" AI_SERVICES_KEYS; AI_SERVICES_KEYS="$(env_get AI_SERVICES_KEYS)"
+  out="$(dc exec -T -e AI_SERVICES_KEYS -e LARIS_VALUE app python scripts/ai.py ${a[@]+"${a[@]}"} | tr -d '\r')" || rc=$?
+  unset AI_SERVICES_KEYS  # compose would take it instead of the new one
+  new="$(sed -n 's/^SAVE=//p' <<< "$out")"
+  sed '/^SAVE=/d' <<< "$out"
+  [ "$rc" = 0 ] || return "$rc"
+  if [ -n "$new" ]; then env_set AI_SERVICES_KEYS "$new"; apply; fi
 }
 
 cmd_offsite() {
   need_installed
   say "Encrypted backups to an S3-compatible bucket you own (Cloudflare R2, Backblaze B2, AWS S3, MinIO). Make the bucket private first."
   local ep bucket ak sk
-  ep="$(ask "Endpoint (for example https://<account>.r2.cloudflarestorage.com)" "")"; [ -n "$ep" ] || die "An endpoint is needed."
-  bucket="$(ask "Bucket name" "")"; [ -n "$bucket" ] || die "A bucket name is needed."
-  ak="$(ask "Access key id" "")"; [ -n "$ak" ] || die "An access key id is needed."
+  ep="$(ask "Endpoint (for example https://<account>.r2.cloudflarestorage.com)" "${OFFSITE_ENDPOINT:-}")"; [ -n "$ep" ] || die "An endpoint is needed."
+  bucket="$(ask "Bucket name" "${OFFSITE_BUCKET:-}")"; [ -n "$bucket" ] || die "A bucket name is needed."
+  ak="$(ask "Access key id" "${OFFSITE_KEY_ID:-}")"; [ -n "$ak" ] || die "An access key id is needed."
   if [ -t 0 ] && [ "$YES" = 0 ]; then read -r -s -p "Secret access key: " sk </dev/tty; echo; else sk="${OFFSITE_SECRET:-}"; fi
   [ -n "$sk" ] || die "A secret access key is needed."
-  mkdir -p backup-config; chmod 700 backup-config
-  ( umask 077; printf '[offsite]\ntype = s3\nprovider = Other\naccess_key_id = %s\nsecret_access_key = %s\nendpoint = %s\n' "$ak" "$sk" "$ep" > backup-config/rclone.conf )
-  [ -f backup-config/backup.key ] || ( umask 077; secret > backup-config/backup.key; secret >> backup-config/backup.key )
-  env_set BACKUP_REMOTE "offsite:$bucket/laris"
-  dc up -d --force-recreate backup >/dev/null
-  ok "Off-site backups are on. Copies are encrypted with backup-config/backup.key."
-  warn "COPY backup-config/backup.key somewhere safe OUTSIDE this machine now (a password manager). Without it the off-site copies cannot be opened."
+  export OFFSITE_ENDPOINT="$ep" OFFSITE_BUCKET="$bucket" OFFSITE_KEY_ID="$ak" OFFSITE_SECRET="$sk"
+  cmd_places add s3 "$@"
+}
+
+PLACES=backup-config/places.json
+own_config() {  # Docker makes this folder itself, as root, when it is not there yet
+  mkdir -p backup-config
+  [ -O backup-config ] || BACKUP_CONFIG_MODE=rw dc run --rm --no-deps -T --entrypoint chown backup -R "$(id -u):$(id -g)" /config >/dev/null 2>&1 || die "The folder $ROOT/backup-config belongs to another user. Mend it: sudo chown -R $(id -un) $ROOT/backup-config"
+  chmod 700 backup-config
+}
+free_folders() { local n; for n in 1 2 3; do grep -qs "\"/folder$n\"" "$PLACES" || env_unset "BACKUP_FOLDER$n"; done; }
+cmd_places() {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
+  need_installed
+  local had=0 rc=0 i n folder="" at; local -a a=("$@") e=()
+  [ -s "$PLACES" ] && had=1
+  case "${1:-}" in
+    "" | --json | -h | --help) ;;
+    *)
+      own_config
+      env_set LARIS_FOLDER .; env_set BACKUP_CONFIG_MODE rw
+      if [ "${1:-} ${2:-}" = "add folder" ]; then
+        for ((i = 2; i < ${#a[@]}; i++)); do [ "${a[i]}" != --path ] || { at=$((i + 1)); folder="${a[at]:-}"; }; done
+        case "$folder" in "" | /*) ;; *) folder="$FROM/$folder" ;; esac
+        [ -d "$folder" ] || die "Give the folder with --path; it has to exist already, best on another disk."
+        folder="$(cd "$folder" && pwd)"; free_folders
+        for n in 1 2 3; do i="$(env_get "BACKUP_FOLDER$n")"; [ -n "$i" ] && [ "$i" != "$folder" ] || break; [ "$n" != 3 ] || die "Copies already go to three folders. Remove one first."; done
+        env_set "BACKUP_FOLDER$n" "$folder"; a[at]="/folder$n"; e=(-e "LARIS_PLACE_SHOWN=$folder")
+      elif [ "${1:-} ${2:-}" = "add s3" ]; then
+        [ -n "${OFFSITE_SECRET:-}" ] || { cmd_offsite "${@:3}"; return; }
+        e=(-e OFFSITE_ENDPOINT -e OFFSITE_BUCKET -e OFFSITE_KEY_ID -e OFFSITE_SECRET)
+      fi
+      dc up -d backup >/dev/null ;;
+  esac
+  docker exec ${e[@]+"${e[@]}"} "$(dc ps -q backup)" python3 /backups.py ${a[@]+"${a[@]}"} || rc=$?
+  if [ "${1:-}" = remove ]; then free_folders; fi
+  if [ "$had" = 0 ] && [ -s "$PLACES" ]; then dc up -d --force-recreate backup >/dev/null; fi  # from now on it follows the list
+  return "$rc"
 }
 
 cmd_reset_owner() {
@@ -553,6 +716,7 @@ cmd_reset_owner() {
 # ---------------------------------------------------------------- backup and restore
 cmd_backup() {
   need_installed
+  if [ -s "$PLACES" ]; then cmd_places run; return; fi
   dc exec -T backup bash /backup.sh /backups
   ok "Backup done: $(ls -t backups/*.sql.gz 2>/dev/null | head -1)"
 }
@@ -579,9 +743,10 @@ rollback_code() {
 }
 
 fresh_dump() {  # a backup right now; prints the file name
-  dc exec -T backup bash /backup.sh /backups >/dev/null || die "The backup before the change failed, so nothing was changed. Fix it ($ME logs backup) and try again."
+  if [ -s "$PLACES" ]; then set -- python3 /backups.py local; else set -- bash /backup.sh /backups; fi
+  dc exec -T backup "$@" >/dev/null || die "The backup before the change failed, so nothing was changed. Fix it ($ME logs backup) and try again."
   local f newest=""
-  for f in backups/laris-*.sql.gz; do [ -e "$f" ] || continue; case "$f" in *before-restore*|*final*) ;; *) newest="$f" ;; esac; done  # names carry the time, so the last one is the newest
+  for f in backups/laris-*.sql.gz; do [ -e "$f" ] || continue; case "$f" in *before-restore*|*final*|*laris-from-*) ;; *) newest="$f" ;; esac; done  # names carry the time, so the last one is the newest
   [ -n "$newest" ] || die "The backup ran but no dump file was found in ./backups."
   echo "$newest"
 }
@@ -602,7 +767,7 @@ put_version() {  # put_version folder: the unpacked, trusted release takes the p
   keep_previous "$old" "$dump"
   copy_code "$1" "$ROOT"
   if dc build --pull app backup 2>&1 | tail -n 3 && dc up -d && wait_ready 420; then
-    write_timer; ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
+    write_timer; write_watch; ok "LARIS is now $new."; say "If something looks wrong: $ME rollback"
   else
     warn "The new version did not start. Going back to $old automatically."
     rollback_code; wait_ready 240 && ok "Back on $old. Your data was not changed." || warn "Still not ready: $ME doctor"
@@ -770,7 +935,7 @@ cmd_uninstall() {
     if [ -d site ]; then cp -r site "$final/"; fi
     ok "Final backup (database, settings and backup key): $final  (it holds secrets: keep it private)"
   fi
-  no_timer
+  no_timer; no_watch
   if [ "$keep" = 1 ]; then dc --profile tls down --remove-orphans; else dc --profile tls down --remove-orphans -v; fi
   docker image rm laris-app:current laris-app:previous laris-backup:local >/dev/null 2>&1 || true
   if [ "$keep" = 1 ]; then ok "LARIS is removed and your data is kept. To use it again: $ME start"; return 0; fi
@@ -789,18 +954,25 @@ cmd_uninstall() {
 MENU=(  # group | what it says | command
   "Look|Status: does it run, licence, people, backups|status"
   "|Health check: what is wrong and how to mend it|doctor"
+  "|Usage: what takes the space, and the backup places|usage"
+  "|Limits: what LARIS may use, and whom it tells|limits"
   "|Log: what LARIS wrote down|logs"
   "Your data|Back up now|backup"
   "|Put a backup back|restore"
-  "|Send every backup to storage you own, encrypted|offsite"
+  "|Backup places: where copies go, and how it went|places"
+  "|Add storage you own as a backup place|offsite"
   "Versions|Update LARIS|update"
   "|Refresh the system parts under LARIS|security"
   "|Go back to the version before|rollback"
-  "Settings|Web address|domain"
+  "Settings|Sign in with your LARIS account: finds your licence|signin"
+  "|Licence: whose LARIS this is, and another key|licence"
+  "|Web address|domain"
   "|Reach LARIS from anywhere|anywhere"
   "|A home page of your own|site"
   "|AI|ai"
+  "|Telegram and WhatsApp|chats"
   "|New password for somebody|reset-owner"
+  "|Devices that may sign in|devices"
   "Run|Start|start"
   "|Stop|stop"
   "|Start again|restart"
@@ -827,12 +999,27 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
         Look*) ;; *night) printf -- '--auto\non\n' ;; *so) printf -- '--auto\noff\n' ;;
         *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#\~/$HOME}" ;;
       esac ;;
+    licence) cmd_licence >&2 || true; read -r -p "Another licence key (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     domain) read -r -p "Web address, for example laris.yourcompany.com, or none for this computer only (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#none/--none}" ;;
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
       case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
-    ai) a="$(pick "AI" "Through LARIS Cloud, counted in your plan" "With your own ILMU key")" || return 1
-      case "$a" in Through*) echo cloud ;; *) read -r -s -p "The key (it stays hidden): " a </dev/tty; echo >&2; [ -n "$a" ] || return 1; printf 'own\n%s\n' "$a" ;; esac ;;
+    chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Connect a Telegram bot" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
+      case "$a" in Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
+    devices) a="$(pick "Devices that may sign in" "See the list" "Approve a device" "Refuse a device" "Remove a device" "Let any device sign in")" || return 1
+      case "$a" in See*) ;; Let*) echo off ;; *) cmd_devices >&2 || true; local w="${a%% *}"; read -r -p "Its code, from the list (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n%s\n' "${w,,}" "$a" ;; esac ;;
+    limits) a="$(pick "Limits and alerts" "See them" "Change a limit" "Tell me on Telegram" "Tell me by email" "Send a test")" || return 1
+      case "$a" in Change*) a="$(pick "Which limit?" "Processor cores" "Memory in GB" "Storage in GB")" || return 1
+          local n; read -r -p "$a, or 0 for no limit (empty to go back): " n </dev/tty; [ -n "$n" ] || return 1
+          case "$a" in Pro*) echo --cores ;; Mem*) echo --memory ;; *) echo --disk ;; esac; printf '%s\n' "$n" ;;
+        *Telegram) printf 'tell\ntelegram\n' ;; *email) read -r -p "Email address: " a </dev/tty; [ -n "$a" ] || return 1; printf 'tell\nemail\n--to\n%s\n' "$a" ;; Send*) echo test ;; esac ;;
+    ai) a="$(pick "AI" "See the list" "Ask LARIS Cloud first, counted in your plan" "Ask ILMU first, with my own key" "Add another service, or AI on this computer")" || return 1
+      case "$a" in See*) ;; Ask\ LARIS*) echo cloud ;; Add*)
+          local u m; read -r -p "A name for it, like My Ollama: " a </dev/tty; [ -n "$a" ] || return 1
+          read -r -p "Its address, like http://localhost:11434/v1: " u </dev/tty; [ -n "$u" ] || return 1
+          read -r -p "The model for messages (empty: not for messages): " m </dev/tty
+          printf 'add\n%s\n--url\n%s\n--text\n%s\n' "$a" "$u" "${m:--}" ;;
+        *) read -r -s -p "The key (it stays hidden): " a </dev/tty; echo >&2; [ -n "$a" ] || return 1; printf 'own\n%s\n' "$a" ;; esac ;;
     move) read -r -p "The new folder, starting with / (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     uninstall) a="$(pick "What about the data?" "Keep it, to use LARIS again later" "Remove it too, after a last backup")" || return 1
       case "$a" in Keep*) echo --keep-data ;; esac ;;
@@ -868,23 +1055,38 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    move FOLDER   move LARIS with its settings and backups to another folder
  Look
    status        say whether LARIS is running, which version and at which address
+   usage         what takes the space on this computer and in the database, and how every backup place is doing
+   limits        what LARIS may use of this computer: limits --cores 2 --memory 4 --disk 50 --at 80 (GB and percent; 0 takes a limit away).
+                 limits tell telegram, tell whatsapp --number N, tell email --to ADDRESS, tell hook (Slack, Discord and others), off after any
+                 of them stops it; limits test
    doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
    logs [part]   follow the log of app, db, backup, caddy, anywhere or all; --level WARNING,ERROR shows only those lines
  Run
    start         start LARIS
    stop          stop LARIS until you start it again; your data stays
    restart       stop and start again
+   startup       whether LARIS starts with this computer and what was started again; startup on turns it on (with sudo)
  Change
+   signin        sign in with your LARIS account in a browser: finds your licence key and puts it in
+   licence KEY   put in another licence key; --owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is
    config        show or change a setting: list, get NAME, set NAME value, unset NAME
    domain NAME   set the web address people use, with HTTPS; --none serves this computer only
    anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it
    site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP
-   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)
+   ai            the AI services LARIS asks, in your order; the next one when one fails or its limit is reached.
+                 ai cloud, ai own KEY (ILMU), ai add NAME --url ADDRESS --text MODEL --photo MODEL --voice MODEL --limit CALLS --warn CALLS,
+                 ai change NAME (the same, or --move up, --off, --on, --key), ai remove NAME, ai test NAME, ai models ADDRESS
+   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp --number ID,
+                 and off after either one takes it away
    reset-owner   give someone a new password when they cannot sign in
+   devices       the devices that may sign in, when only approved ones may: devices approve CODE, refuse CODE, remove CODE;
+                 devices off lets any device in
  Data
-   backup        save a copy of the database now, on top of the daily one
+   backup        send a copy to every backup place now, on top of the planned ones
+   places        where copies go, and how it went. places add folder NAME --path FOLDER, places add s3 NAME, places add cloud (1 GB free), places change NAME --at 03:00,15:30 --days mon,fri
+                 --what files,settings,site --keep 90 --move up, places remove NAME, places test NAME, places get NAME; places add --help says more
    restore FILE  replace all data with a backup (the data of now is saved first)
-   offsite       send an encrypted copy of every backup to storage you own
+   offsite       add storage you own as a backup place; asks for its address and keys (the same as places add s3)
  Versions
    update        get the newest version over the internet and install it: checks our signature, backs up first, undoes itself if it does not start
                  --check only looks; --auto on installs new versions at night, --auto off does not (that is how it starts); update FILE takes a file you have
@@ -908,9 +1110,9 @@ main() {
   local c="${1:-}"; shift || true
   if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in
-    menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
-    start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
-    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
+    menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; limits) cmd_limits "$@" ;; logs) cmd_logs "$@" ;;
+    start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
+    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; devices) cmd_devices "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

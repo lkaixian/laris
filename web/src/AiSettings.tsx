@@ -15,7 +15,7 @@ type Mode = 'off' | 'guide' | 'guide_data' | 'rag'
 interface View {
   mode: Mode; provider: 'ilmu' | 'custom'; custom: { base_url: string; model: string; has_key: boolean }
   consent: { at: string | null; by: string | null; version: number | null }; disclosure: { version: number; text: string }; rag_disclosure: { version: number; text: string }
-  available: { ilmu: boolean }; legacy_assistant: boolean
+  available: { ilmu: boolean; names?: string[] }; legacy_assistant: boolean
 }
 
 const S = {
@@ -32,6 +32,7 @@ const S = {
   ragH: { en: 'The Assistant can answer from short extracts of your quotes, contacts and catalog. Emails, phone numbers, ID and card numbers and the names in your contact book are hidden first; addresses are not. Each person only gets what their role may see. Needs its own agreement below.', ms: 'Pembantu boleh menjawab daripada petikan ringkas sebut harga, kenalan dan katalog anda. Emel, nombor telefon, nombor ID dan kad serta nama dalam buku kenalan disembunyikan dahulu; alamat tidak. Setiap orang hanya mendapat apa yang dibenarkan oleh peranan mereka. Memerlukan persetujuan tersendiri di bawah.', zh: '助手可根据您的报价、联系人和目录的简短摘录来回答。电邮、电话号码、身份证和卡号以及联系簿中的姓名会先被隐藏；地址不会。每个人只能获得其角色可查看的内容。需要在下方另行同意。', ta: 'உதவியாளர் உங்கள் மேற்கோள்கள், தொடர்புகள், பட்டியலின் சிறு பகுதிகளிலிருந்து பதிலளிக்கலாம். மின்னஞ்சல்கள், தொலைபேசி எண்கள், அடையாள மற்றும் அட்டை எண்கள், தொடர்புப் புத்தகப் பெயர்கள் முதலில் மறைக்கப்படும்; முகவரிகள் மறைக்கப்படாது. ஒவ்வொருவரும் தங்கள் பங்கு காணக்கூடியதை மட்டுமே பெறுவர். கீழே தனி ஒப்புதல் தேவை.' },
   prov: { en: 'Which AI service', ms: 'Perkhidmatan AI yang mana', zh: '使用哪个 AI 服务', ta: 'எந்த AI சேவை' },
   ilmu: { en: 'LARIS hosted ILMU', ms: 'ILMU yang dihoskan LARIS', zh: 'LARIS 托管的 ILMU', ta: 'LARIS வழங்கும் ILMU' },
+  here: { en: 'The AI services of this server: {0}', ms: 'Perkhidmatan AI pelayan ini: {0}', zh: '本服务器的 AI 服务：{0}', ta: 'இந்தச் சேவையகத்தின் AI சேவைகள்: {0}' },
   noIlmu: { en: 'Not available on this server. Choose your own AI server.', ms: 'Tidak tersedia pada pelayan ini. Pilih pelayan AI anda sendiri.', zh: '此服务器不提供。请选择您自己的 AI 服务器。', ta: 'இந்தச் சேவையகத்தில் கிடைக்காது. உங்கள் சொந்த AI சேவையகத்தைத் தேர்ந்தெடுக்கவும்.' },
   own: { en: 'My own AI server', ms: 'Pelayan AI saya sendiri', zh: '我自己的 AI 服务器', ta: 'என் சொந்த AI சேவையகம்' },
   ownNote: { en: 'It must be an https server that speaks the OpenAI format, on port 443 or 8443. Private network addresses are refused.', ms: 'Ia mesti pelayan https yang menggunakan format OpenAI, pada port 443 atau 8443. Alamat rangkaian peribadi ditolak.', zh: '必须是使用 OpenAI 格式的 https 服务器，端口为 443 或 8443。私有网络地址会被拒绝。', ta: 'OpenAI வடிவத்தைப் பயன்படுத்தும் https சேவையகமாக, போர்ட் 443 அல்லது 8443 இல் இருக்க வேண்டும். தனியார் வலைப்பின்னல் முகவரிகள் நிராகரிக்கப்படும்.' },
@@ -121,7 +122,7 @@ export function AiSettingsView() {
             {mode !== 'off' && <>
               <fieldset className="grid gap-1" data-guide="ai-provider">
                 <legend className="mb-1 text-sm font-semibold">{t(S.prov, lang)}</legend>
-                {radio('ai-prov', prov === 'ilmu', () => { setProv('ilmu'); setTick(undefined) }, t(S.ilmu, lang), d.available.ilmu ? undefined : t(S.noIlmu, lang), !d.available.ilmu)}
+                {radio('ai-prov', prov === 'ilmu', () => { setProv('ilmu'); setTick(undefined) }, d.available.names?.length ? t(S.here, lang).replace('{0}', d.available.names.join(', ')) : t(S.ilmu, lang), d.available.ilmu ? undefined : t(S.noIlmu, lang), !d.available.ilmu)}
                 {radio('ai-prov', prov === 'custom', () => { setProv('custom'); setTick(undefined) }, t(S.own, lang))}
                 {prov === 'custom' && (
                   <div className="grid gap-3 border-l-4 border-soft pl-3">

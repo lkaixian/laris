@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from . import ilmu, mailer, rag, tgbots
+from . import ai_services, mailer, rag, tgbots, tgpoll
 from .channels import telegram, whatsapp
 
 log = logging.getLogger("laris")
@@ -48,6 +48,8 @@ def _telegram(c, token):
     me = _call(c, "GET", telegram._api("getMe", token), None)
     if me["state"] != "ok":
         return me
+    if tgpoll.on():  # no web address: LARIS fetches the messages itself
+        return me if tgpoll.state(token)[0] is not False else _down("webhook_error", me["ms"])
     t = time.perf_counter()
     try:
         info = c.get(telegram._api("getWebhookInfo", token)).json()["result"]
@@ -89,6 +91,10 @@ def run(ctx, base: list[dict], force: bool = False) -> tuple[dict, str]:
     live = {s["key"] for s in base if s["state"] in ("set", "warn")}
     env = os.environ.get
     jobs = {}  # key -> function(client); everything read from the database happens here, on this thread, before the pool starts
+
+    def ask(kind, c, **kw):  # the first in the owner's list
+        x = (ai_services.use(kind) or [x for x in ai_services.listed() if x.get(kind)])[0]
+        return _call(c, "GET", ai_services.address(x) + "/models", ai_services.headers(x), **kw)
     if "telegram" in live:
         try:
             tok = tgbots.token_for(ctx.conn, ctx.tenant_id) or env("TELEGRAM_BOT_TOKEN")
@@ -98,11 +104,16 @@ def run(ctx, base: list[dict], force: bool = False) -> tuple[dict, str]:
     if "telegram_helper" in live:
         jobs["telegram_helper"] = lambda c: _telegram(c, env("LARIS_HELPER_BOT_TOKEN"))
     if "whatsapp" in live:
-        jobs["whatsapp"] = lambda c: _call(c, "GET", f"{whatsapp.GRAPH}/{env('WHATSAPP_PHONE_NUMBER_ID')}?fields=id", {"Authorization": "Bearer " + env("WHATSAPP_TOKEN")})
+        try:
+            n = tgbots.number_for(ctx.conn, ctx.tenant_id)
+            pid, wtok = (n, n.token) if n else (env("WHATSAPP_PHONE_NUMBER_ID"), env("WHATSAPP_TOKEN"))
+            jobs["whatsapp"] = lambda c: _call(c, "GET", f"{whatsapp.GRAPH}/{pid}?fields=id", {"Authorization": f"Bearer {wtok}"})
+        except RuntimeError:
+            jobs["whatsapp"] = lambda c: _down("key_rejected")
     if "ilmu" in live:  # the API route list is not documented to us: any answer but a rejected key means the service is there
-        jobs["ilmu"] = lambda c: _call(c, "GET", ilmu._base() + "/models", {"Authorization": "Bearer " + env("ILMU_API_KEY")}, ok_below=500)
+        jobs["ilmu"] = lambda c: ask("text", c, ok_below=500)
     if "vision" in live:  # a stopped RunPod pod answers 5xx or times out: down is the truth
-        jobs["vision"] = lambda c: _call(c, "GET", (env("RUNPOD_VISION_URL") or "").rstrip("/") + "/models", {"Authorization": "Bearer " + env("RUNPOD_API_KEY")})
+        jobs["vision"] = lambda c: ask("photo", c)
     if "email" in live:
         jobs["email"] = _mailtrap
     out = {}

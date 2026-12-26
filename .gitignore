@@ -38,6 +38,8 @@ laris-diagnostics-*
 .setup
 .moved
 .update
+.off
+.restarts
 .update-tried
 .lock
 updates/

@@ -5,6 +5,9 @@ import { ConfirmDialog } from './kit'
 import { Icon } from './icons'
 import { useToast } from './Toast'
 import { BotSettings } from './BotSettings'
+import { OWN } from './own'
+import { WhatsAppCard } from './WhatsAppCard'
+import type { WhatsApp } from './WhatsAppCard'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -14,6 +17,7 @@ interface Channels { wa_phone_number_id: string | null; whatsapp_mapped: boolean
 export function ChannelsCard() {
   useLang()
   const s = useFetch<Channels>('/settings/channels')
+  const own = useFetch<WhatsApp>('/settings/whatsapp')
   const [wa, setWa] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -38,7 +42,9 @@ export function ChannelsCard() {
   return (
     <>
     <TelegramCards />
-    <section className="card mt-8 max-w-xl" aria-labelledby="ch" data-guide="st-channels">
+    <WhatsAppCard s={own} />
+    {/* the number on our shared WhatsApp account: nothing to choose on an own server, or once the business has its own */}
+    {!OWN && own.data?.connected === false && <section className="card mt-8 max-w-xl" aria-labelledby="ch">
       <h2 id="ch" className="text-md font-semibold">{t({ en: 'Channels', ms: 'Saluran', zh: '渠道', ta: 'சேனல்கள்' })}</h2>
       <p className="mb-3 text-sm text-muted">{t({ en: 'Tell LARIS which chat number is yours, so customer messages reach your business.', ms: 'Beritahu LARIS nombor sembang mana milik anda, supaya mesej pelanggan sampai kepada perniagaan anda.', zh: '告诉 LARIS 哪个聊天号码是你的，这样客户消息才能送达你的生意。', ta: 'எந்த அரட்டை எண் உங்களுடையது என்று LARIS க்குச் சொல்லுங்கள், அப்போதுதான் வாடிக்கையாளர் செய்திகள் உங்கள் வணிகத்தை அடையும்.' })}</p>
       {s.error ? <div role="alert" className="text-sm text-warn"><p>{s.error}</p><button type="button" className="btn mt-2" onClick={s.reload}>{t({ en: 'Retry loading', ms: 'Cuba muat semula', zh: '重新加载', ta: 'மீண்டும் ஏற்று' })}</button></div>
@@ -70,7 +76,7 @@ export function ChannelsCard() {
             <div className="flex justify-end border-t border-hairline pt-3"><button type="submit" className="btn btn-primary" aria-disabled={busy || undefined}>{busy ? t({ en: 'Saving...', ms: 'Menyimpan...', zh: '保存中...', ta: 'சேமிக்கிறது...' }) : t({ en: 'Save channels', ms: 'Simpan saluran', zh: '保存渠道', ta: 'சேனல்களைச் சேமி' })}</button></div>
           </form>
           <ConfirmDialog open={ask} danger title={t({ en: 'Disconnect WhatsApp?', ms: 'Putuskan sambungan WhatsApp?', zh: '断开 WhatsApp 连接？', ta: 'WhatsApp ஐத் துண்டிக்கவா?' })} confirmLabel={t(DISC)} body={t({ en: 'The number will be removed. Customers will no longer get replies on WhatsApp until you connect one again.', ms: 'Nombor akan dibuang. Pelanggan tidak lagi mendapat balasan di WhatsApp sehingga anda menyambungkan satu lagi.', zh: '该号码将被移除。在你重新连接之前，客户将无法在 WhatsApp 上收到回复。', ta: 'எண் நீக்கப்படும். நீங்கள் மீண்டும் ஒன்றை இணைக்கும் வரை வாடிக்கையாளர்களுக்கு WhatsApp இல் பதில் கிடைக்காது.' })} onCancel={() => setAsk(false)} onConfirm={() => save(true)} /></>}
-    </section>
+    </section>}
     </>
   )
 }

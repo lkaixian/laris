@@ -17,7 +17,7 @@ from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, BeforeValidator, Field
 
-from .. import mailer, probe, tgbots
+from .. import mailer, probe, tgbots, tgpoll
 from ..channels import telegram
 from ..errors import ApiError
 from . import channel_settings, webhooks
@@ -55,9 +55,12 @@ def _username(tok, request):
     return _me(tok, request).get("username")
 
 
-def _helper(request) -> dict:
+def _helper(ctx: Ctx, request) -> dict:
     tok = os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
     name = _username(tok, request) if tok else None
+    if not tok and tgpoll.on():  # an own server needs one bot only: the business's own links its staff as well
+        row = ctx.conn.execute("select username from tenant_telegram_bots where tenant_id=%s", (ctx.tenant_id,)).fetchone()
+        tok = name = row and row["username"]
     return {"configured": bool(tok), "username": name, "link": f"https://t.me/{name}" if name else None}
 
 
@@ -77,7 +80,9 @@ def _create(ctx: Ctx, request) -> dict:
 
 
 def _live(tid, token, request) -> tuple:
-    """(webhook_ok, last_error) from Telegram's getWebhookInfo, cached 30 s; (None, None) when Telegram cannot be asked."""
+    """(messages arrive, last_error) from Telegram's getWebhookInfo, cached 30 s; (None, None) when Telegram cannot be asked."""
+    if tgpoll.on():
+        return tgpoll.state(token)
     at, val = _LIVE.get(tid, (0, None))
     if val is None or time.monotonic() - at > 30:
         try:
@@ -113,7 +118,7 @@ def get_telegram(request: Request, ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
     staff = ctx.conn.execute("""select id as user_id, name, role, coalesce(channel_handle,'') ~* %s as linked from users
                                 where tenant_id=%s and active order by name, id""", (TG_HANDLE, ctx.tenant_id)).fetchall()
-    return reply(ctx, {"helper": _helper(request), "bot": {**_bot_view(ctx, request), **_create(ctx, request)}, "staff": staff})
+    return reply(ctx, {"helper": _helper(ctx, request), "bot": {**_bot_view(ctx, request), **_create(ctx, request)}, "staff": staff})
 
 
 class Connect(BaseModel, extra="forbid"):
@@ -135,7 +140,7 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
         raise ApiError(422, "bad_token", "That does not look like a bot token. Copy the whole token from BotFather.")
     tgbots.encrypt("x")  # raises 422 secret_key_unset before any network call
     base = mailer.base_url()
-    if not base:
+    if not base and not tgpoll.on():
         raise ApiError(422, "public_url_unset", "This server does not know its public web address yet, so Telegram cannot be told where to send messages. Ask whoever runs this server to set APP_PUBLIC_URL.")
     try:
         me = telegram.get_me(token, client=http)
@@ -149,7 +154,10 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
         raise ApiError(409, "bot_in_use", "That bot is already connected to a business. Make a new bot in BotFather for this one.")
     key, secret = secrets.token_urlsafe(18), secrets.token_urlsafe(32)
     try:
-        telegram.set_webhook(f"{base}/webhooks/telegram/b/{key}", secret, client=http, token=token)
+        if tgpoll.on():
+            telegram.delete_webhook(token, client=http)  # Telegram answers no questions while an address is set
+        else:
+            telegram.set_webhook(f"{base}/webhooks/telegram/b/{key}", secret, client=http, token=token)
     except (RuntimeError, httpx.HTTPError, OSError) as e:
         log.warning("telegram setWebhook failed: %s", type(e).__name__)
         raise ApiError(502, "telegram_unreachable", "Telegram did not accept the webhook address. Check the server's public address and try again.") from None
@@ -176,6 +184,7 @@ def connect_bot(ctx: Ctx, token: str, http) -> dict:
             log.warning("telegram deleteWebhook failed: %s", type(e).__name__)
     _LIVE.pop(ctx.tenant_id, None); probe.forget(ctx.tenant_id, "telegram")
     audit(ctx, "tenants", ctx.tenant_id, "telegram bot connected", None, {"bot": me.get("username")})
+    tgpoll.look()
     return me
 
 
@@ -186,17 +195,22 @@ def connect(body: Connect, request: Request, ctx: Ctx = Depends(write_ctx)):
     return reply(ctx, _bot_view(ctx, request))
 
 
-@r.post("/settings/telegram/disconnect")
-def disconnect(request: Request, ctx: Ctx = Depends(write_ctx)):
-    require_owner(ctx)
+def drop_bot(ctx: Ctx, http) -> None:
     old = ctx.conn.execute("delete from tenant_telegram_bots where tenant_id=%s returning username, token_enc", (ctx.tenant_id,)).fetchone()
     if old:
         try:
-            telegram.delete_webhook(tgbots.decrypt(old["token_enc"]), client=_http(request))
+            telegram.delete_webhook(tgbots.decrypt(old["token_enc"]), client=http)
         except Exception as e:
             log.warning("telegram deleteWebhook failed: %s", type(e).__name__)
         _LIVE.pop(ctx.tenant_id, None); probe.forget(ctx.tenant_id, "telegram")
         audit(ctx, "tenants", ctx.tenant_id, "telegram bot disconnected", {"bot": old["username"]}, None)
+        tgpoll.look()
+
+
+@r.post("/settings/telegram/disconnect")
+def disconnect(request: Request, ctx: Ctx = Depends(write_ctx)):
+    require_owner(ctx)
+    drop_bot(ctx, _http(request))
     return reply(ctx, _bot_view(ctx, request))
 
 
@@ -207,7 +221,7 @@ def _member(ctx: Ctx, uid):
 
 def _link(ctx: Ctx, request, uid) -> dict:
     _member(ctx, uid)
-    h = _helper(request)
+    h = _helper(ctx, request)
     if not h["link"]:
         raise ApiError(409, "helper_not_configured", "The LARIS helper bot is not set up on this server yet, so Telegram accounts cannot be linked.")
     code = "".join(secrets.choice(ALPHABET) for _ in range(8))

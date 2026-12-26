@@ -115,6 +115,7 @@ def test_5xx_retried_once_4xx_not_and_no_url_or_key_in_errors():
 def test_unreadable_image_and_not_configured(monkeypatch):
     with pytest.raises(vision.VisionError, match="cannot be read"):
         vision.describe_listing(b"RIFFnotanimage", "image/webp", base_url=URL, api_key=KEY)
+    monkeypatch.delenv("ILMU_API_KEY", raising=False)
     monkeypatch.delenv("RUNPOD_VISION_URL", raising=False)
     monkeypatch.delenv("RUNPOD_API_KEY", raising=False)
     with pytest.raises(vision.VisionError, match="RUNPOD_VISION_URL, RUNPOD_API_KEY"):
@@ -197,6 +198,7 @@ def test_upload_validation_supplier_and_media(lenv):
 
 def test_not_configured_503_names_only(env, monkeypatch):
     monkeypatch.delenv("RUNPOD_VISION_URL", raising=False)
+    monkeypatch.delenv("ILMU_API_KEY", raising=False)  # with it, ILMU reads the photos
     monkeypatch.setenv("RUNPOD_API_KEY", "secret-value")
     r = up(env)
     assert r.status_code == 503 and r.json()["error"]["message"] == "vision not configured: set RUNPOD_VISION_URL"

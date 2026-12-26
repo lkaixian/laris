@@ -235,6 +235,7 @@ const roles = [
 const Q = new URLSearchParams(location.search)
 const permsOf = (r: { key: string; permissions: string[] }) => (Q.get('perms') === 'none' && r.key !== 'owner' ? [] : r.permissions)
 const channels = { wa: Q.get('wa') === '1' ? '60123456789' : null as string | null }
+let waOn: boolean | null = null
 const tg = { on: null as boolean | null, linked: new Set(['sample-owner']), gets: 0 }
 const BOT_DEFAULTS = { welcome: 'Hi! Thanks for messaging us. Tell us what you need and we will get back to you.', help: 'Send us a message, a photo or a voice note. We will reply as soon as we can.', after_hours_message: 'We are closed right now. We will reply when we open.' }
 const botSettings = { welcome: BOT_DEFAULTS.welcome, help: BOT_DEFAULTS.help, language: 'auto', quick_replies: ['Get a quote', 'Opening hours'], reactions: true,
@@ -251,6 +252,7 @@ const checkRole = (name: string, perms: unknown) => {
   }
 }
 const roleOf = (key: string) => roles.find(r => r.key === key)
+let myPhoto: string | null = null
 const branding = { display_name: null as string | null, brand_color: null as string | null, logo_data_url: null as string | null }
 const setting = { min_margin_pct: '25.00', ssm_no: null as string | null, address: null as string | null, bank_details: null as string | null, sst_registered: false, sst_no: null as string | null,
   quote_validity_days: 30 as number | null, quote_prefix: 'QT' as string | null, quote_payment_terms: null as string | null, quote_terms_text: null as string | null, issuer_email: null as string | null, issuer_phone: null as string | null }
@@ -307,6 +309,11 @@ function mockLicense(method: string, p: string, owner: boolean, body: any): unkn
     if (!key.startsWith('LARIS1.') || key.length < 14) throw new ApiError(422, 'invalid_license', 'That licence key is not valid. (not for this email)')
     Object.assign(lic, { status: 'active', plan: 'standard', seats: 10, expires_at: ago(-365), days_left: 365 })
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: false, clock: { source: 'system', trusted_at: null, rollback: false } }
+  }
+  if (p.startsWith('/license/installer/')) {  // ?licence=noemail and ?nokey=1 show the other states
+    if (!owner) throw new ApiError(403, 'owner_only', 'owner role required')
+    if (method === 'POST') return { ok: true, found: true }
+    return { computer: 'SAMPLE-SERVER', system: 'Windows', elsewhere: false, email: flag === 'noemail' ? null : 'owner@demo.test', licences: new URLSearchParams(location.search).has('nokey') ? [] : [{ id: 'l1', name: 'Enterprise', org: 'SAMPLE Signage Works', seats: 50, expires_at: ago(-365) }] }
   }
   if (method === 'POST' && p === '/license/request') {
     if (!owner) throw new ApiError(403, 'owner_only', 'owner role required')
@@ -413,9 +420,10 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   { const r = mockAi(method, p, owner, body); if (r !== undefined) return r }
   if (p === '/me') {
     const r = roleOf(role)!
-    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, ai_guide: mockAiOn,
+    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, photo: myPhoto, ai_guide: mockAiOn,
       org: { name: branding.display_name || 'SAMPLE Signage Works (synthetic)', brand_color: branding.brand_color, logo_url: branding.logo_data_url } }
   }
+  if (p === '/me/photo' && method === 'PUT') { myPhoto = body.photo; return { photo: myPhoto } }
   if (p === '/me/password' && method === 'POST') return { ok: true }
   if (p === '/me/sessions' && method === 'GET') return sessions
   if (p === '/me/sessions/revoke-others' && method === 'POST') {
@@ -695,6 +703,13 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   }
   if (p === '/settings/billplz') { need(); return { configured: false } }  // demo: not connected
   if (p === '/settings/stripe') { need(); return { configured: false, paused: true } }  // demo: not connected
+  if (p.startsWith('/settings/whatsapp')) {  // ?wab=1 connected and heard from, ?wab=new connected, ?wab=local no public address
+    need()
+    if (p.endsWith('/disconnect')) waOn = false
+    else if (p.endsWith('/connect')) waOn = true
+    const on = waOn ?? !!Q.get('wab'), local = Q.get('wab') === 'local'
+    return on ? { connected: true, can_receive: !local, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: Q.get('wab') === '1' ? new Date().toISOString() : null, callback: local ? null : 'https://example.com/webhooks/whatsapp/b/sample', verify_token: 'sample-verify-token' } : { connected: false, can_receive: !local }
+  }
   if (p === '/settings/channels') {
     need()
     if (method === 'POST') {

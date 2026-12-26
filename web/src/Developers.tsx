@@ -8,7 +8,7 @@ import { DocTable } from './DocTable'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 import { S } from './developers/text'
-import { ANSWER, ASK, FIRST, FOUND, JS, LANGUAGES, MESSAGE, PRICE_SERVER, PY, RECEIVER, RECIPES, SEARCH } from './developers/code'
+import { ANSWER, ASK, FIRST, FOUND, JS, LANGUAGES, LISTS, MESSAGE, ORDERS, PRICE_SERVER, PY, RECEIVER, RECIPES, SEARCH } from './developers/code'
 import { OWN } from './own'
 import type { Language } from './developers/code'
 
@@ -82,6 +82,7 @@ const Call = ({ how, path }: { how: 'GET' | 'POST'; path: string }) => <p classN
 const LARIS: [null, string] = [null, 'LARIS']
 const WAYS = (): [string, Text, Text, [IconName | null, string][]][] => [
   ['prices', S.calls, S.p1, [['settings', t(S.nYou)], LARIS, ['revenue', t(S.nPrice)]]],
+  ['read', S.read, S.p4, [['settings', t(S.nYou)], ['check', t(S.nOwner)], LARIS]],
   ['events', S.events, S.p2, [LARIS, ['lock', t(S.nSigned)], ['bell', t(S.nSrv)]]],
   ['ai', S.ai, S.p3, [['ask', t(S.nAi)], ['check', t(S.nOwner)], LARIS]],
 ]
@@ -89,11 +90,11 @@ const Go = ({ to, children }: { to: string; children: ReactNode }) => <a classNa
 
 const Overview = () => (<>
   <Part id="need" h={S.need}>
-    <DocTable head={[t(S.want), t(S.use), t(S.bring)]} rows={[[t(S.p1), <Go to="prices">{t(S.calls)}</Go>, t(S.b1)], [t(S.p2), <Go to="events">{t(S.events)}</Go>, t(S.b2)], [t(S.p3), <Go to="ai">{t(S.ai)}</Go>, t(S.b3)]]} />
+    <DocTable head={[t(S.want), t(S.use), t(S.bring)]} rows={[[t(S.p1), <Go to="prices">{t(S.calls)}</Go>, t(S.b1)], [t(S.p4), <Go to="read">{t(S.read)}</Go>, t(S.b4)], [t(S.p2), <Go to="events">{t(S.events)}</Go>, t(S.b2)], [t(S.p3), <Go to="ai">{t(S.ai)}</Go>, t(S.b3)]]} />
   </Part>
   <Part id="leaves" h={S.leaves}>
     <p>{t(S.leaves1)}</p>
-    <DocTable head={[t(S.way), t(S.gives), t(S.never)]} rows={[[t(S.calls), t(S.g1), t(S.n1)], [t(S.events), t(S.g2), t(S.n2)], [t(S.ai), t(S.g3), t(S.n3)]]} />
+    <DocTable head={[t(S.way), t(S.gives), t(S.never)]} rows={[[t(S.calls), t(S.g1), t(S.n1)], [t(S.read), t(S.g4), t(S.n4)], [t(S.events), t(S.g2), t(S.n2)], [t(S.ai), t(S.g3), t(S.n3)]]} />
   </Part>
   <Part id="all" h={S.all}>
     <ul className="dev-index">{PAGES.map(p => <li key={p.id}><a href={`#/developers/${p.id}`}><span className="font-semibold">{t(p.name)}</span><span className="text-muted">{t(p.lead)}</span></a></li>)}</ul>
@@ -142,6 +143,15 @@ const PAGES: Page[] = [
     </Part>
     <Part id="good" h={S.good}><List of={[S.h1, S.h2, S.h3]} /></Part>
   </>) },
+  { id: 'read', name: S.read, lead: S.p4, body: ({ host, languages, code }) => (<>
+    <Part id="lists" h={S.lists} side={<>{languages}<Code name={code}>{LISTS(host)[code]}</Code><Code name={t(S.answer)}>{ORDERS}</Code></>}>
+      <p>{t(S.read1)}</p>
+      <DocTable head={[t(S.lists), t(S.back), t(S.filter)]} rows={[[<C>/api/v1/orders</C>, t(S.rOrd), <C>status, since</C>], [<C>/api/v1/papers</C>, t(S.rPap), <C>kind, order_id, since</C>], [<C>/api/v1/customers</C>, t(S.rCus), <C>q</C>], [<C>/api/v1/key</C>, t(S.rKey), '']]} />
+      <p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.care2)}</span></p>
+    </Part>
+    <Part id="more" h={S.more}><p>{t(S.more1)}</p><p>{t(S.more2)}</p><p><Go to="events">{t(S.events)}</Go></p></Part>
+    <Part id="map" h={S.map} side={<Code name="OpenAPI">{`${host}/api/v1/openapi.json`}</Code>}><p>{t(S.map1)}</p></Part>
+  </>) },
   { id: 'events', name: S.events, lead: S.p2, body: ({ code, setCode }) => (<>
     <Part id="list" h={S.ev}>
       <p>{t(S.events1)}</p>
@@ -153,6 +163,7 @@ const PAGES: Page[] = [
     <Part id="sent" h={S.sent} side={<Code name={t(S.sent)}>{`POST\nX-Laris-Signature: sha256=<hex>\nContent-Type: application/json\n\n${MESSAGE.replace(/, /g, ',\n ')}`}</Code>}>
       <Fields rows={[['event', S.m1], ['id', S.m2], ['ref', S.m3], ['at', S.m4]]} />
     </Part>
+    <Part id="try" h={S.try}><p>{t(S.try1)}</p></Part>
     <Part id="rules" h={S.rules}><List of={[S.r1, S.r2, S.r3, S.r4, S.r5]} /></Part>
     <Part id="sign" h={S.nSigned} side={'subtle' in crypto ? <SignatureTest /> : undefined}>
       <p>{t(S.events3)}</p>
@@ -166,17 +177,19 @@ const PAGES: Page[] = [
       <p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.safe)}</span></p>
     </Part>
     <Part id="tools" h={S.toolsH} side={<><Code name="search">{SEARCH}</Code><Code name={t(S.answer)}>{FOUND}</Code></>}>
-      <DocTable head={[t(S.tool), t(S.send), t(S.back)]} rows={[[<C>search</C>, t(S.z1), t(S.tSearch)], [<C>list_products</C>, t(S.z0), t(S.tList)], [<C>price_items</C>, t(S.z2), t(S.tPrice)], [<C>list_businesses</C>, t(S.z0), t(S.tMany)]]} />
+      <DocTable head={[t(S.tool), t(S.send), t(S.back)]} rows={[[<C>search</C>, t(S.z1), t(S.tSearch)], [<C>list_products</C>, t(S.z0), t(S.tList)], [<C>price_items</C>, t(S.z2), t(S.tPrice)], [<C>list_orders</C>, t(S.z3), t(S.tOrders)], [<C>list_businesses</C>, t(S.z0), t(S.tMany)]]} />
     </Part>
     <Part id="owner" h={S.decide}><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.o1, S.o1p], [S.o2, S.o2p], [S.o3, S.o3p], [S.o4, S.o4p]].map(r => r.map(x => t(x)))} /></Part>
     <Part id="build" h={S.build}><DocTable head={[t(S.setting), t(S.what)]} rows={[[t(S.w1), t(S.w1p)], [t(S.w2), '2025-06-18, 2025-03-26, 2024-11-05'], [t(S.w3), t(S.w3p)], [t(S.w4), <C>/.well-known/oauth-protected-resource/api/mcp</C>], [t(S.w5), t(S.w5p)]]} /></Part>
   </>) },
   { id: 'plugin', name: S.plugin, lead: S.pluginP, body: ({ host }) => (<>
-    <Part id="install" h={S.install} side={<><Code name="Claude Code">{'/plugin marketplace add lkaixian/laris\n/plugin install laris@laris'}</Code><p>{t(S.cc)}</p><Code name="Antigravity">{'git clone https://github.com/lkaixian/laris\nagy plugin install laris/plugins/laris'}</Code><p>{t(S.pl2)}</p><Code name="Claude">{`${host}/api/mcp`}</Code></>}>
+    <Part id="install" h={S.install} side={<><Code name="Claude Code">{'/plugin marketplace add larisniaga/laris-plugin\n/plugin install laris@laris'}</Code><p>{t(S.cc)}</p><Code name="Antigravity">{'git clone https://github.com/larisniaga/laris-plugin\nagy plugin install laris-plugin'}</Code><p>{t(S.pl2)}</p><Code name="Claude">{`${host}/api/mcp`}</Code></>}>
       <p>{t(S.pl1)}</p><p>{t(S.ai1)}</p>
       <h3>{t(S.asks)}</h3><List of={[S.s1, S.s2, S.s3]} />
-      <p><a className="btn min-h-11" href="https://github.com/lkaixian/laris/tree/master/plugins/laris" target="_blank" rel="noreferrer">{t(S.src)}</a></p>
+      <p><a className="btn min-h-11" href="https://github.com/larisniaga/laris-plugin" target="_blank" rel="noreferrer">{t(S.src)}</a></p>
     </Part>
+    <Part id="mine" h={S.mine}><p>{t(S.mine1)}</p><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.my1, S.my1p], [S.my2, S.my2p], [S.my3, S.my3p], [S.my4, S.my4p]].map(r => r.map(x => t(x)))} />
+      <p><a className="btn min-h-11" href="#/api-access">{t(S.open)}</a></p></Part>
     <Part id="own" h={S.own}><p>{t(S.pl3)}</p><p><Go to="ai">{t(S.ai)}</Go></p></Part>
   </>) },
   { id: 'examples', name: S.examples, lead: S.examplesP, body: ({ host }) => (<>
@@ -194,7 +207,7 @@ const PAGES: Page[] = [
       <p>{t(S.shape)}</p>
       <Fields rows={[['code', S.y1], ['message', S.y2], ['request_id', S.y3], ['retryable', S.y4], ['retry_after', S.y5]]} />
     </Part>
-    <Part id="codes" h={S.codes}><DocTable head={[t(S.code), t(S.mean)]} rows={([['401 bad_key', S.xKey], ['403 ip_blocked', S.xIp], ['403 not_an_mcp_key', S.xMcp], ['403 ai_consent_required', S.xAi], ['403 paused, expired', S.xOff], ['413 too_large', S.xBig], ['422 unknown_recipe', S.xRec], ['422 invalid_request', S.xBad], ['429 slow_down', S.xSlow], ['5xx', S.x5]] as [string, Text][]).map(([c, m]) => [<C>{c}</C>, t(m)])} /></Part>
+    <Part id="codes" h={S.codes}><DocTable head={[t(S.code), t(S.mean)]} rows={([['401 bad_key', S.xKey], ['403 not_allowed', S.xNot], ['403 ip_blocked', S.xIp], ['403 not_an_mcp_key', S.xMcp], ['403 ai_consent_required', S.xAi], ['403 paused, expired', S.xOff], ['413 too_large', S.xBig], ['422 unknown_recipe', S.xRec], ['422 invalid_request', S.xBad], ['429 slow_down', S.xSlow], ['5xx', S.x5]] as [string, Text][]).map(([c, m]) => [<C>{c}</C>, t(m)])} /></Part>
     <Part id="limits" h={S.lim}><DocTable head={[t(S.limit), t(S.what)]} rows={[[t(S.l1), t(S.l1v)], [t(S.l2), '16 KB'], [t(S.l3), '50'], [t(S.l4), t(S.l4v)], [t(S.l5), t(S.l5v)], [t(S.l6), '20']]} /></Part>
   </>) },
   { id: 'rely', name: S.rest, lead: S.restP, body: () => (<>

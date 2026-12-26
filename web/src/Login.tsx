@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { login, loginGoogle, hostBusiness, door, takeNotice, takePrefill, checkApproval, ApiError } from './api'
+import { login, loginGoogle, hostBusiness, door, takeNotice, takePrefill, checkApproval, startQr, ApiError, MOCK } from './api'
 import { googleConfig, googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import { canPasskey, loginPasskey, passkeyClosed } from './passkey'
-import type { Business } from './api'
+import type { Business, Way } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
+import { svgSrc } from './payPng'
 import { LangSelect } from './SiteChrome'
 import { HOME, OWN, STORE, HOUSE } from './own'
 import { Icon } from './icons'
@@ -124,6 +125,24 @@ export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }
   )
 }
 
+const WAY: Record<Way, Text> = {
+  app: { en: 'Approve on my phone instead', ms: 'Luluskan pada telefon saya', zh: '改为在手机上批准', ta: 'என் தொலைபேசியில் அனுமதிக்கிறேன்' },
+  totp: { en: 'Use my authenticator app instead', ms: 'Guna aplikasi pengesah saya', zh: '改用验证器应用', ta: 'என் authenticator செயலியைப் பயன்படுத்துகிறேன்' },
+  email: { en: 'E-mail me a code instead', ms: 'E-melkan kod kepada saya', zh: '改为发送邮箱验证码', ta: 'குறியீட்டை மின்னஞ்சலில் அனுப்பு' },
+}
+
+const Q = {
+  h: { en: 'Scan with your phone', ms: 'Imbas dengan telefon anda', zh: '用手机扫描', ta: 'உங்கள் தொலைபேசியால் ஸ்கேன் செய்யவும்' },
+  a: { en: 'Point your phone\'s camera at the code.', ms: 'Halakan kamera telefon anda pada kod.', zh: '将手机相机对准二维码。', ta: 'தொலைபேசி கேமராவைக் குறியீட்டின் மீது காட்டவும்.' },
+  b: { en: 'Open the page it finds, and press Open the LARIS app.', ms: 'Buka halaman yang ditemui, dan tekan Buka aplikasi LARIS.', zh: '打开识别出的页面，点击“打开 LARIS 应用”。', ta: 'அது காட்டும் பக்கத்தைத் திறந்து, LARIS செயலியைத் திற என்பதை அழுத்தவும்.' },
+  c: { en: 'Confirm with your fingerprint or screen lock.', ms: 'Sahkan dengan cap jari atau kunci skrin.', zh: '用指纹或屏幕锁确认。', ta: 'கைரேகை அல்லது திரைப் பூட்டால் உறுதிசெய்யவும்.' },
+  alt: { en: 'QR code to sign in', ms: 'Kod QR untuk log masuk', zh: '登录二维码', ta: 'உள்நுழைவுக்கான QR குறியீடு' },
+  wait: { en: 'Waiting for your phone. The code works for two minutes.', ms: 'Menunggu telefon anda. Kod sah selama dua minit.', zh: '正在等待您的手机，二维码两分钟内有效。', ta: 'உங்கள் தொலைபேசிக்காகக் காத்திருக்கிறது. குறியீடு இரண்டு நிமிடங்கள் செல்லும்.' },
+  btn: { en: 'Scan with the LARIS app', ms: 'Imbas dengan aplikasi LARIS', zh: '用 LARIS 应用扫码登录', ta: 'LARIS செயலியால் ஸ்கேன் செய்யவும்' },
+} satisfies Record<string, Text>
+// The app only talks to an https address, and a phone cannot scan its own screen.
+const canScan = !MOCK && (location.protocol === 'https:' || location.hostname === 'localhost') && !/Android|iPhone|iPad/.test(navigator.userAgent)
+
 // Sign-in screen. Accounts come from self-service sign-up (#/register), an owner (Team page) or `scripts/create_token.py account`.
 export default function Login({ dark, setDark, onDone }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void; demo?: boolean }) {
   const [lang] = useLang()
@@ -132,6 +151,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   const [code, setCode] = useState('')
   const [needCode, setNeedCode] = useState(false)
   const [approval, setApproval] = useState<NonNullable<ApiError['approval']>>()  // waiting for the phone
+  const [ways, setWays] = useState<Way[]>([])  // the ways this person has on, when the second step was asked for
   const [byEmail, setByEmail] = useState(false)  // the code is one we e-mailed, not one from an app
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
@@ -149,17 +169,18 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
   useEffect(() => { document.title = `${t(S.title)} · ${hostBusiness()?.name ?? 'LARIS'}`; (username ? pw : first).current?.focus() }, [lang])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (choices) document.getElementById('biz-' + biz)?.focus() }, [choices])  // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async (businessId?: string, newCode = false, fresh?: string) => {
+  const submit = async (businessId?: string, newCode = false, fresh?: string, use?: Way) => {
     if (busy || cooling) return
     const g = fresh ?? gtok
     if (!g && (!username.trim() || !password)) { setErr(t(S.need)); (username.trim() ? pw : first).current?.focus(); return }
     setBusy(true); setErr('')
     try {
-      if (g) await loginGoogle(g, businessId, newCode ? undefined : code.trim() || undefined)
-      else { await login(username.trim(), password, businessId, newCode ? undefined : code.trim() || undefined); if (businessId) rememberBiz(username.trim(), businessId) }
+      if (g) await loginGoogle(g, businessId, newCode ? undefined : code.trim() || undefined, use)
+      else { await login(username.trim(), password, businessId, newCode ? undefined : code.trim() || undefined, use); if (businessId) rememberBiz(username.trim(), businessId) }
       onDone()
     }
     catch (e) {
+      if (e instanceof ApiError && e.methods) setWays(e.methods)
       if (e instanceof ApiError && e.code === 'choose_business' && e.businesses?.length) {
         const l = lastBiz(username.trim())
         setBiz(e.businesses.some(b => b.id === l) ? l : e.businesses[0].id); setChoices(e.businesses); setBusy(false); return
@@ -175,6 +196,10 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
       pw.current?.focus()
     } finally { setBusy(false) }
   }
+
+  // The other ways this person has on: LARIS is asked again, for that one.
+  const others = (now: Way) => ways.filter(w => w !== now).map(w => (
+    <button key={w} type="button" className="btn text-sm" disabled={busy || cooling} onClick={() => { setApproval(undefined); setNeedCode(false); setCode(''); void submit(biz || undefined, true, undefined, w) }}>{t(WAY[w])}</button>))
 
   const google = async () => {
     if (busy || cooling) return
@@ -201,6 +226,25 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
     return () => { stop = true; clearInterval(timer) }
   }, [approval])  // eslint-disable-line react-hooks/exhaustive-deps
 
+  const scan = async () => {
+    if (busy || cooling) return
+    setBusy(true); setErr('')
+    try { setUsername(''); setPassword(''); setApproval(await startQr()) }
+    catch (e) { setErr(e instanceof ApiError ? e.message : t(S.fail)) }
+    finally { setBusy(false) }
+  }
+
+  if (approval?.qr) return (
+    <AuthPage dark={dark} setDark={setDark} busy={false} oops={false}>
+      <div className="card grid justify-items-start gap-4">
+        <h1 className="text-lg font-semibold">{t(Q.h)}</h1>
+        <ol className="grid list-decimal gap-1 pl-5 text-sm"><li>{t(Q.a)}</li><li>{t(Q.b)}</li><li>{t(Q.c)}</li></ol>
+        <img className="size-60 bg-white p-2" alt={t(Q.alt)} src={svgSrc(approval.qr)} />
+        <p role="status" className="text-sm text-muted">{t(Q.wait)}</p>
+        <button type="button" className="btn" onClick={() => setApproval(undefined)}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' })}</button>
+      </div>
+    </AuthPage>)
+
   if (approval) return (
     <AuthPage dark={dark} setDark={setDark} busy={false} oops={false}>
       <div className="card grid gap-4" role="status" aria-live="polite">
@@ -209,6 +253,7 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         <p className="text-5xl font-semibold tabular-nums" aria-label={String(approval.number)}>{approval.number}</p>
         <p className="text-sm text-muted">{t({ en: 'If you did not just try to sign in, choose No in the app.', ms: 'Jika bukan anda yang cuba log masuk, pilih Tidak dalam aplikasi.', zh: '如果不是您本人在登录，请在应用中选择“否”。', ta: 'நீங்கள் உள்நுழைய முயலவில்லை எனில், செயலியில் இல்லை என்பதைத் தேர்ந்தெடுக்கவும்.' })}</p>
         <div className="flex flex-wrap gap-2">
+          {others('app')}
           <button type="button" className="btn" onClick={() => { setApproval(undefined); setByEmail(false); setCode(''); setNeedCode(true) }}>{t({ en: 'No phone? Use a recovery code', ms: 'Tiada telefon? Guna kod pemulihan', zh: '手机不在身边？使用恢复码', ta: 'தொலைபேசி இல்லையா? மீட்புக் குறியீட்டைப் பயன்படுத்தவும்' })}</button>
           <button type="button" className="btn" onClick={() => { setApproval(undefined); setPassword(''); setGtok('') }}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' })}</button>
         </div>
@@ -266,13 +311,15 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
           ? t({ en: 'The 6-digit code we e-mailed you, or a recovery code', ms: 'Kod 6 digit yang kami e-melkan kepada anda, atau kod pemulihan', zh: '我们发到您邮箱的 6 位验证码，或恢复码', ta: 'நாங்கள் மின்னஞ்சலில் அனுப்பிய 6 இலக்கக் குறியீடு அல்லது மீட்புக் குறியீடு' })
           : t({ en: 'Code from your authenticator app, or a recovery code', ms: 'Kod daripada aplikasi pengesah, atau kod pemulihan', zh: '验证器应用中的验证码，或恢复码', ta: 'Authenticator செயலிக் குறியீடு அல்லது மீட்புக் குறியீடு' })}
           <input autoFocus className="input font-normal" autoComplete="one-time-code" maxLength={20} value={code} onChange={e => setCode(e.target.value)} /></label>}
-        {needCode && byEmail && <button type="button" className="btn w-fit text-sm" disabled={busy || cooling} onClick={() => void submit(biz || undefined, true)}>{t({ en: 'E-mail me a new code', ms: 'E-melkan kod baharu kepada saya', zh: '重新发送验证码', ta: 'புதிய குறியீட்டை மின்னஞ்சலில் அனுப்பு' })}</button>}
+        {needCode && byEmail && <button type="button" className="btn w-fit text-sm" disabled={busy || cooling} onClick={() => void submit(biz || undefined, true, undefined, 'email')}>{t({ en: 'E-mail me a new code', ms: 'E-melkan kod baharu kepada saya', zh: '重新发送验证码', ta: 'புதிய குறியீட்டை மின்னஞ்சலில் அனுப்பு' })}</button>}
+        {needCode && ways.length > 1 && <div className="flex flex-wrap gap-2">{others(byEmail ? 'email' : 'totp')}</div>}
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>
-        {(!OWN || canPasskey || gOn) && !door.locked && <div className="grid gap-2">
+        {(!OWN || canPasskey || canScan || gOn) && !door.locked && <div className="grid gap-2">
           <p className="flex items-center gap-3 text-sm text-muted" aria-hidden="true"><span className="h-px flex-1 bg-soft" />{t(S.or)}<span className="h-px flex-1 bg-soft" /></p>
           {canPasskey && <button type="button" className="btn" aria-disabled={busy || cooling || undefined} onClick={() => void passkey()}>{t(S.passkey)}</button>}
+          {canScan && <button type="button" className="btn" aria-disabled={busy || cooling || undefined} onClick={() => void scan()}>{t(Q.btn)}</button>}
           {(!OWN || gOn) && <><button type="button" className="btn" disabled={!gOn || busy || cooling} aria-describedby="google-note" onClick={() => void google()}>{t(S.google)}</button>
           <p id="google-note" className="text-xs text-muted">{t(gOn === false ? GOOGLE_OFF : S.googleNote)}</p></>}
         </div>}

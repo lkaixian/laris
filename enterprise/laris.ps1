@@ -9,9 +9,13 @@ param(
     [Parameter(Position = 3)][string]$A3 = '',
     [string]$Domain = '', [switch]$NoTls, [string]$PublicKey = '', [string]$PublicKeyFile = '',
     [string]$CloudUrl = 'https://larisniaga.com', [switch]$Offline,
-    [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '',
+    [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '', [string]$Owner = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
-    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath
+    [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places, ai
+    [string]$Url = '', [string]$Text = '', [string]$Photo = '', [string]$Voice = '', [string]$Limit = '', [string]$Warn = '', [switch]$Anyway, [switch]$AskKey,  # ai
+    [string]$Number = '',  # chats, limits
+    [string]$Cores = '', [string]$Memory = '', [string]$Disk = '', [string]$To = '',  # limits, with -At
+    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath, [switch]$Signin
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -192,9 +196,18 @@ function Invoke-Install {
     if ((Test-Installed) -and -not $Force) { Die "LARIS is already installed here (.env exists). To change a setting: $Tool config set NAME value. To finish an install that stopped halfway, add -Force." }
     if (Test-Path $DoneFile) { Die "LARIS is already installed here. Start it with: $Tool start" }
 
+    if ($Signin -or -not ($OwnerEmail -or (Get-Account) -or $Offline -or $Yes -or [Console]::IsInputRedirected)) {
+        Say 'Sign in with your LARIS account, and the rest is filled in.'
+        if ($Signin -or (Read-Host 'Open the browser? (Y/n)') -match '^([Yy].*)?$') { try { Invoke-Signin $CloudUrl } catch { Warn ("$_" -replace '^LARIS: ', ''); Say 'Going on without signing in.' } }
+    }
+    $me = Get-Account
+    if ($OwnerEmail -and "$($me.email)" -ne $OwnerEmail.Trim()) { $me = $null }  # that sign-in was somebody else's
+    if ($me) { if (-not $OwnerEmail) { $OwnerEmail = $me.email }; if (-not $Business) { $Business = $me.business }; if (-not $OwnerName) { $OwnerName = $me.name } }
+    $licence = if ($env:LARIS_LICENCE_KEY) { $env:LARIS_LICENCE_KEY -replace '\s', '' } else { "$($me.key)" }
     $shipped = Join-Path $PSScriptRoot 'license_public.key'
     if (-not $PublicKey -and $PublicKeyFile) { $PublicKey = [IO.File]::ReadAllText($PublicKeyFile) }
     if (-not $PublicKey -and (Test-Path $shipped)) { $PublicKey = [IO.File]::ReadAllText($shipped) }
+    if (-not $PublicKey) { $PublicKey = "$($me.public_key)" }
     if (-not $PublicKey) { $PublicKey = Ask 'Licence public key (the text we sent with your licence)' }
     $PublicKey = $PublicKey -replace '\s', ''
     if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com' }
@@ -241,6 +254,8 @@ function Invoke-Install {
     $env:FIRST_OWNER_PASSWORD = $null
     if (-not $made) { Die 'The first owner could not be created: see the message above.' }
     [IO.File]::WriteAllText($DoneFile, (Get-LarisVersion))
+    $used = $false
+    if ($licence) { try { $Owner = ''; Use-Licence $licence; $used = $true; [void](Wait-Ready 120) } catch { Warn "The licence was not put in: $("$_" -replace '^LARIS: ', '')" } }  # LARIS is installed all the same
     if (BoxQuiet backup bash /backup.sh /backups) { Ok 'First backup taken.' } else { Warn "The first backup did not run: $Tool logs backup" }
 
     Ok 'LARIS is running.'
@@ -249,9 +264,9 @@ function Invoke-Install {
     if (-not $given) { Say "Sign in:   user name $OwnerUser   password $pw   (shown once: change it under Account, and keep it safe)" }
     Say ''
     Say 'Next:'
-    Say "  1. Sign in, open Licence, and activate your licence key (it is bound to $OwnerEmail)."
-    Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $Tool ai own <key>"
-    Say "  3. $Tool offsite      (encrypted backups to a bucket you own: strongly recommended)"
+    if ($used) { Say '  1. Sign in. Your licence is in use already.' } else { Say "  1. $Tool signin   (fetches your licence from your LARIS account)  or sign in to LARIS, open Licence and paste the key (it is bound to $OwnerEmail)." }
+    Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated), or another service: $Tool help"
+    Say "  3. $Tool places       (a second place for backups, on another disk or online: strongly recommended)"
     Say "  4. $Tool doctor       (checks everything and says how to fix what is wrong)"
     if (-not $AddPath -and -not $Yes -and $OnWindows -and -not [Console]::IsInputRedirected -and -not (Test-OnPath)) {
         Say ''; Say 'Add the laris command to your PATH?'; Say $PathText
@@ -263,6 +278,70 @@ function Invoke-Install {
 
 # ---------------------------------------------------------------- everyday
 function Get-Running { $ErrorActionPreference = 'Continue'; @(& docker compose ps --status running --services 2>$null) }
+function Get-Whose {  # whose LARIS this is; nothing while the database is off
+    try { (Box db psql -U laris -d laris -Atc ([IO.File]::ReadAllText((Join-Path $Root 'scripts/whose.sql')) -replace '\s+', ' ') | Out-String).Trim() | ConvertFrom-Json } catch { $null }
+}
+# Signing in with a LARIS account (src/api/installer.py on our website): the person allows it in the browser, and this file gets what it needs, once.
+$AccountFile = Join-Path $Root '.env.account'  # until the licence is in use; never in git nor in the images (.env.*)
+function Get-Account { if (Test-Path $AccountFile) { try { [IO.File]::ReadAllText($AccountFile) | ConvertFrom-Json } catch { } } }
+function Get-SiteAnswer([string]$base, [string]$path, $body) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $r = Invoke-WebRequest "$base/api/cloud/signin$path" -Method Post -UseBasicParsing -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress $body))) -TimeoutSec 20
+    [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json  # 5.1 would read it in the local code page
+}
+function Invoke-Signin([string]$base = '') {
+    if (-not $base) { $base = "$(Get-Setting 'LARIS_CLOUD_URL')" }; if (-not $base) { $base = $CloudUrl }
+    if ($base -notmatch '^(https://[A-Za-z0-9.-]+|http://(127\.0\.0\.1|localhost))(:[0-9]+)?$') { Die 'The licence service address must start with https:// and have no path.' }
+    try { $d = Get-SiteAnswer $base '' @{ computer = "$([Environment]::MachineName)"; system = $(if ($OnWindows) { 'Windows, with Docker' } else { 'Linux' }) } }
+    catch { if ($_.Exception.Response) { Die 'The LARIS website cannot do this yet. Use the licence key from our email instead.' } else { Die 'The LARIS website could not be reached. Is this computer online?' } }
+    if ("$($d.url)" -cnotmatch '^https?://[A-Za-z0-9.:-]+/#/installer\?code=[A-Z]{4}-[A-Z]{4}$') { Die 'The LARIS website gave an address that is not ours. Nothing was opened.' }
+    Say "OPEN $($d.url)"
+    Say "Your browser shows the code $($d.code). Sign in or register there, then press Allow."
+    if (-not $Json -and $OnWindows) { Start-Process $d.url }
+    $end = (Get-Date).AddSeconds([int]$d.seconds); $got = $null
+    while ((Get-Date) -lt $end) {
+        Start-Sleep ([math]::Max(2, [int]$d.every))
+        try { $got = Get-SiteAnswer $base '/answer' @{ device = $d.device } } catch { continue }  # the connection was away for a moment
+        if ($got.state -eq 'refused') { Die 'You pressed No in the browser, so nothing was changed.' }
+        if ($got.state -ne 'waiting') { break }
+    }
+    if ("$($got.state)" -ne 'done') { Die 'Nobody pressed Allow in time. Press Sign in again.' }
+    [IO.File]::WriteAllText($AccountFile, '', $Utf8); Protect-Path $AccountFile; [IO.File]::WriteAllText($AccountFile, (ConvertTo-Json -Compress $got), $Utf8)
+    if ($Json) { Say "SIGNED $(ConvertTo-Json -Compress ([ordered]@{ email = $got.email; name = $got.name; business = $got.business; plan = $got.plan; seats = $got.seats; until = $got.until; found = [bool]$got.key }))" }
+    Say "Signed in as $($got.name) ($($got.email))."
+    $there = Test-Path $DoneFile
+    if (-not $got.key) {
+        Say "No licence key found for $($got.email). Ask us for one: https://larisniaga.com/#/enterprise/ask"
+        if ($there) { Remove-Item $AccountFile -Force }
+        return
+    }
+    Say "Licence found: $($got.plan), $($got.seats) people$(if ($got.until) { ", until $($got.until)" })."
+    if ($there) { Use-Licence $got.key }
+}
+function Invoke-Licence {  # another key, and with -Owner another address for that owner
+    Assert-Installed
+    $key = if ($A1) { $A1 } elseif ($env:LARIS_VALUE) { $env:LARIS_VALUE } elseif ($Owner) { (Get-Account).key }  # with -Owner: the key of the sign-in just now
+    if (-not $key) {
+        $w = Get-Whose
+        Say $(if ($w) { "This LARIS belongs to $($w.text)" } else { 'Start LARIS once, then ask again.' })
+        Say "Another licence or another account: $Tool signin   or   $Tool licence KEY"
+        return
+    }
+    Use-Licence $key
+}
+function Use-Licence([string]$key) {
+    $d = Get-Setting 'ANYWHERE'  # that address was given to the key in use, and only that key can give it back
+    if ($d) { Die "The address $d belongs to the licence in use now. First: $Tool anywhere off. Then change the licence, and turn the address on again." }
+    $env:LARIS_LICENCE_KEY = $key
+    $got = @(if ($Owner) { Box app -e LARIS_LICENCE_KEY python scripts/licence.py use $Owner } else { Box app -e LARIS_LICENCE_KEY python scripts/licence.py use })
+    $env:LARIS_LICENCE_KEY = $null
+    $last = "$(if ($got) { $got[-1] } else { 'LARIS did not answer. Is it running?' })"
+    if (-not $got -or $last -like 'ERROR: *') { Die ($last -replace '^ERROR: ', '') }
+    Remove-Item $AccountFile -Force -ErrorAction SilentlyContinue
+    if ("$(Get-Setting 'ILMU_BASE_URL')" -like '*/api/cloud/v1') { Set-Setting 'ILMU_API_KEY' $key; Set-Setting 'RUNPOD_API_KEY' $key; Invoke-Apply }  # AI through LARIS Cloud signs in with the licence key
+    else { [void](DcOk restart app) }  # LARIS remembers the licence for a minute
+    Ok $last
+}
 function Invoke-Status {
     Add-DockerPath
     if ($Json) {
@@ -271,7 +350,7 @@ function Invoke-Status {
         [pscustomobject]@{
             version = Get-LarisVersion; installed = $in; finished = (Test-Path $DoneFile); docker = $daemon; url = $(if ($in) { Get-PublicUrl } else { '' })
             services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready")); path = (Test-OnPath); anywhere = "$(Get-Setting 'ANYWHERE')"
-            site = $(if (Get-Setting 'SITE_DIR') { "$(Join-Path $Root 'site')" } else { '' }); php = "$(Get-Setting 'SITE_PHP')"
+            site = $(if (Get-Setting 'SITE_DIR') { "$(Join-Path $Root 'site')" } else { '' }); php = "$(Get-Setting 'SITE_PHP')"; whose = $(if ($in -and $daemon) { Get-Whose })
             running = ($in -and $daemon -and @(Get-Running).Count -gt 0); update = ''; previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
         } | ConvertTo-Json -Compress
         return
@@ -279,11 +358,23 @@ function Invoke-Status {
     Assert-Installed
     Say "LARIS Enterprise $(Get-LarisVersion)  at  $(Get-PublicUrl)"
     Dc ps --format 'table {{.Service}}\t{{.Status}}'
+    $w = Get-Whose
+    if ($w) { Say "It belongs to $($w.text)" }
     if (Test-Url "$Local/ready") { Ok 'The app answers and the database is reachable.' } else { Warn "The app does not answer on /ready: $Tool doctor" }
 }
 function Test-DockerAutoStart {
     $f = Join-Path $env:APPDATA 'Docker\settings-store.json'
     try { [bool]((Get-Content $f -Raw | ConvertFrom-Json).AutoStart) } catch { $false }
+}
+function Get-Mended {  # how often Docker started a part again, and the last reason scripts/healthy.py wrote down
+    $n = 0; foreach ($i in @(Dc ps -aq db app backup)) { $n += [int](DockerText inspect -f '{{.RestartCount}}' $i) }
+    if ($n) { $id = @(Dc ps -q app)[0]; $last = if ($id) { (DockerText exec $id cat /tmp/laris-restarts) -split "`n" | Select-Object -Last 1 }; "LARIS mended itself: $n restart$(if ($n -ne 1) { 's' }) since the last update.$(if ($last) { " The last one written down: $last" })" }
+}
+function Invoke-Startup {
+    Assert-Installed
+    if (-not $OnWindows -or (Test-DockerAutoStart)) { Say 'LARIS starts when Docker does. What ends or hangs is started again.' }
+    else { Say 'LARIS starts when Docker Desktop does, and Docker Desktop does not start by itself: turn on "Start Docker Desktop when you sign in" (Docker Desktop, Settings, General).' }
+    if ($m = Get-Mended) { Say $m }
 }
 function Invoke-Overview {
     Assert-Installed
@@ -291,8 +382,18 @@ function Invoke-Overview {
     if (Test-Url "$Local/ready") { try { $rows += @((Box app python scripts/overview.py --json) -join '' | ConvertFrom-Json | ForEach-Object { $_ }) } catch { $rows += [pscustomobject]@{ level = 'warn'; name = 'Licence'; text = 'Could not be read. The health check says why.'; go = 'Health' } } }
     $rows += [pscustomobject]@{ level = 'ok'; name = 'Version'; text = "$(Get-LarisVersion)."; go = '' }
     $free = [math]::Round((Get-PSDrive -Name (Split-Path -Qualifier $Root).TrimEnd(':')).Free / 1GB)
-    $rows += [pscustomobject]@{ level = $(if ($free -lt 5) { 'warn' } else { 'ok' }); name = 'Disk'; text = "$free GB free on this disk."; go = '' }
+    $rows += [pscustomobject]@{ level = $(if ($free -lt 5) { 'warn' } else { 'ok' }); name = 'Disk'; text = "$free GB free on this disk."; go = 'Usage' }
+    if ($OnWindows) { $rows += [pscustomobject]@{ level = $(if (Test-DockerAutoStart) { 'ok' } else { 'warn' }); name = 'Starts'; text = $(if (Test-DockerAutoStart) { 'By itself when you sign in to Windows, with Docker Desktop.' } else { 'Not by itself: turn on "Start Docker Desktop when you sign in" in Docker Desktop, Settings, General.' }); go = '' } }
+    if ($m = Get-Mended) { $rows += [pscustomobject]@{ level = 'warn'; name = 'Restarts'; text = $m; go = 'Console' } }
     if ($Json) { ConvertTo-Json -Compress -Depth 4 -InputObject @{ rows = $rows; log = @() } } else { $rows | ForEach-Object { '  {0,-14} {1}' -f $_.name, $_.text } }
+}
+function Invoke-Usage {  # what takes the space, and how every backup place is doing (scripts/usage.py)
+    Assert-Installed
+    $image = 0; foreach ($i in @(Dc images -q | Select-Object -Unique)) { $image += [long](DockerText image inspect --format '{{.Size}}' $i) }
+    $dumps = [long](Get-ChildItem (Join-Path $Root 'backups') -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+    $d = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root))
+    $a = @('python', 'scripts/usage.py', '--part', "program=$image", '--part', "backups=$dumps", '--free', "$($d.AvailableFreeSpace)", '--total', "$($d.TotalSize)"); if ($Json) { $a += '--json' }
+    if (-not (BoxOk app @a)) { Die 'What LARIS uses could not be measured. The health check says why.' }
 }
 function Invoke-Doctor {
     Assert-Installed
@@ -427,23 +528,68 @@ function Invoke-Site {  # the business's own home page, served at /site/ (src/ho
         default { Die 'usage: site on | site off | site php on | site php off' }
     }
 }
-function Invoke-Ai {
+function Read-Hidden([string]$q) { (New-Object Net.NetworkCredential '', (Read-Host $q -AsSecureString)).Password }
+function Invoke-Chats {  # the business's own Telegram bot and WhatsApp Business account: scripts/chats.py, inside the app container
     Assert-Installed
-    if ($A1 -eq 'cloud') {
-        $base = Get-Setting 'LARIS_CLOUD_URL'
-        if (-not $base) { Die "AI through LARIS Cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://larisniaga.com" }
-        $tok = (Box db psql -U laris -d laris -Atc 'select license_token from tenants where license_token is not null order by name limit 1' | Out-String).Trim()
-        if (-not $tok) { Die 'Activate your licence key in the app first (Licence page), then do this again.' }
-        Set-Setting 'ILMU_BASE_URL' "$base/api/cloud/v1"; Set-Setting 'ILMU_API_KEY' $tok
-        Set-Setting 'RUNPOD_VISION_URL' "$base/api/cloud/v1"; Set-Setting 'RUNPOD_API_KEY' $tok
-        Invoke-Apply; Ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers."
-    } elseif ($A1 -eq 'own') {
-        $key = if ($A2) { $A2 } else { $env:LARIS_VALUE }
-        if (-not $key) { Die 'usage: ai own <your ILMU API key>' }
-        Set-Setting 'ILMU_API_KEY' $key
-        foreach ($n in 'ILMU_BASE_URL', 'RUNPOD_VISION_URL', 'RUNPOD_API_KEY') { Remove-Setting $n }
-        Invoke-Apply; Ok 'AI now uses your own key.'
-    } else { Die 'usage: ai cloud | ai own <key>' }
+    $a = @($A1, $A2 | Where-Object { $_ })
+    if ($A1 -and -not $A2 -and -not [Console]::IsInputRedirected) {
+        if ($A1 -eq 'whatsapp' -and -not $Number) { $script:Number = Read-Host 'The phone number ID (digits), from the WhatsApp page of your app at Meta' }
+        if (-not $env:LARIS_VALUE) {
+            $env:LARIS_VALUE = Read-Hidden $(if ($A1 -eq 'telegram') { 'The token @BotFather gave you' } else { 'The access token of your app at Meta' })
+            if ($A1 -eq 'whatsapp') { $env:LARIS_VALUE2 = Read-Hidden 'The app secret, from App settings, Basic' }
+        }
+    }
+    if ($Number) { $a += '--number', $Number }; if ($Business) { $a += '--business', $Business }; if ($Json) { $a += '--json' }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $id = Get-Box app
+    & { $ErrorActionPreference = 'Continue'; & docker exec -e LARIS_VALUE -e LARIS_VALUE2 $id python scripts/chats.py @a }
+    $good = $LASTEXITCODE -eq 0
+    $env:LARIS_VALUE = $null; $env:LARIS_VALUE2 = $null
+    if (-not $good) { $script:Exit = 1 }
+}
+function Invoke-Devices {  # which devices may sign in, when only approved ones may: scripts/devices.py, inside the app container
+    Assert-Installed
+    $a = @($A1, $A2 | Where-Object { $_ }); if ($Business) { $a += '--business', $Business }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $id = Get-Box app
+    & { $ErrorActionPreference = 'Continue'; & docker exec $id python scripts/devices.py @a }
+    if ($LASTEXITCODE -ne 0) { $script:Exit = 1 }
+}
+function Invoke-Limits {  # what LARIS may use of this computer, and whom it tells: scripts/limits.py, inside the app container. Docker keeps the limits, so what changed is started again
+    Assert-Installed
+    $a = @($A1, $A2, $A3 | Where-Object { $_ })
+    foreach ($k in 'Cores', 'Memory', 'Disk', 'Number', 'To', 'Business') { $v = Get-Variable $k -ValueOnly; if ($v) { $a += "--$($k.ToLower())", $v } }
+    if ($At) { $a += '--at', "$At" }; if ($Json) { $a += '--json' }
+    if ($A1 -eq 'tell' -and $A2 -eq 'hook' -and -not $A3 -and -not $env:LARIS_VALUE -and -not [Console]::IsInputRedirected) { $env:LARIS_VALUE = Read-Hidden 'The address of the channel (an incoming webhook)' }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $id = Get-Box app
+    $got = @(& { $ErrorActionPreference = 'Continue'; & docker exec -e LARIS_VALUE $id python scripts/limits.py @a })
+    $good = $LASTEXITCODE -eq 0
+    $env:LARIS_VALUE = $null
+    $got | Where-Object { $_ -cnotlike 'SET *' }
+    if (-not $good) { $script:Exit = 1; return }
+    $new = @($got | Where-Object { $_ -clike 'SET *' })
+    foreach ($x in $new) { $n, $v = $x.Substring(4).Trim() -split '=', 2; if ($v) { Set-Setting $n $v } else { Remove-Setting $n } }
+    if ($new) { Invoke-Apply }
+}
+function Invoke-Ai {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
+    Assert-Installed
+    if ($A1 -eq 'own' -and $A2) { $env:LARIS_VALUE = $A2; $script:A2 = ''; $a = @('own') } else { $a = @($A1, $A2 | Where-Object { $_ }) }
+    foreach ($k in 'Url', 'Text', 'Photo', 'Voice', 'Limit', 'Warn', 'Name', 'Move') { $v = Get-Variable $k -ValueOnly; if ($v) { $a += "--$($k.ToLower())", $v } }
+    if ($On) { $a += '--on' }; if ($Off) { $a += '--off' }; if ($Anyway) { $a += '--anyway' }; if ($Json) { $a = @('--json') + $a }
+    if (-not $env:LARIS_VALUE -and ($AskKey -or $A1 -in 'add', 'own') -and -not [Console]::IsInputRedirected) {
+        $env:LARIS_VALUE = Read-Hidden 'The key of this AI service (empty when it needs none)'
+    }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $env:AI_SERVICES_KEYS = Get-Setting 'AI_SERVICES_KEYS'
+    $id = Get-Box app
+    $got = @(& { $ErrorActionPreference = 'Continue'; & docker exec -e AI_SERVICES_KEYS -e LARIS_VALUE $id python scripts/ai.py @a })
+    $good = $LASTEXITCODE -eq 0
+    $env:AI_SERVICES_KEYS = $null; $env:LARIS_VALUE = $null
+    $new = @($got | Where-Object { $_ -clike 'SAVE=*' })
+    $got | Where-Object { $_ -cnotlike 'SAVE=*' }
+    if (-not $good) { $script:Exit = 1; return }
+    if ($new) { Set-Setting 'AI_SERVICES_KEYS' $new[-1].Substring(5).Trim(); Invoke-Apply }
 }
 function Invoke-Offsite {
     Assert-Installed
@@ -455,17 +601,39 @@ function Invoke-Offsite {
     }
     if (-not ($ep -and $bucket -and $ak -and $sk)) { Die 'The endpoint, bucket name, access key id and secret access key are all needed.' }
     if ("$ep$bucket$ak$sk" -match '[\s'']') { Die 'These values cannot contain spaces, line breaks or single quotes.' }
-    $dir = Join-Path $Root 'backup-config'
-    New-Item -ItemType Directory -Force $dir | Out-Null
-    Protect-Path $dir
-    [IO.File]::WriteAllText("$dir/rclone.conf", "[offsite]`ntype = s3`nprovider = Other`naccess_key_id = $ak`nsecret_access_key = $sk`nendpoint = $ep`n", $Utf8)
-    if (-not (Test-Path "$dir/backup.key")) { [IO.File]::WriteAllText("$dir/backup.key", (New-Secret) + (New-Secret), $Utf8) }
-    Set-Setting 'BACKUP_REMOTE' "offsite:$bucket/laris"
-    Step 'Sending a first encrypted copy'
-    if (-not (DcOk up -d --force-recreate backup)) { Die 'The backup service could not be restarted: the lines above say why.' }
-    if (-not (BoxOk backup bash /backup.sh /backups)) { Die 'The settings are saved, but the first copy could not be sent: check the endpoint, bucket and keys, then do this again.' }
-    Ok 'Off-site backups are on. Copies are encrypted with backup-config\backup.key.'
-    Warn "COPY $(Join-Path $dir 'backup.key') somewhere safe OUTSIDE this computer now (a password manager). Without it the off-site copies cannot be opened."
+    $env:OFFSITE_ENDPOINT = $ep; $env:OFFSITE_BUCKET = $bucket; $env:OFFSITE_KEY_ID = $ak; $env:OFFSITE_SECRET = $sk
+    $script:A3 = if ($Command -eq 'places') { $A3 } else { $A1 }; $script:A1 = 'add'; $script:A2 = 's3'
+    Invoke-Places
+}
+$PlacesFile = Join-Path $Root 'backup-config/places.json'
+function Clear-Folders { foreach ($n in 1, 2, 3) { if (-not ((Test-Path $PlacesFile) -and (Select-String -LiteralPath $PlacesFile -Pattern "`"/folder$n`"" -SimpleMatch -Quiet))) { Remove-Setting "BACKUP_FOLDER$n" } } }
+function Invoke-Places {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
+    Assert-Installed
+    $a = @($A1, $A2, $A3 | Where-Object { $_ }); $had = Test-Path $PlacesFile; $names = @()
+    foreach ($k in 'At', 'Days', 'What', 'Keep', 'Name', 'Move') { $v = (Get-Variable $k -ValueOnly) -join ','; if ($v) { $a += "--$($k.ToLower())", $v } }
+    if ($On) { $a += '--on' }; if ($Off) { $a += '--off' }; if ($Json) { $a += '--json' }
+    if ($A1) {
+        New-Item -ItemType Directory -Force (Join-Path $Root 'backup-config') | Out-Null
+        Protect-Path (Join-Path $Root 'backup-config')
+        Set-Setting 'LARIS_FOLDER' '.'; Set-Setting 'BACKUP_CONFIG_MODE' 'rw'
+        if ("$A1 $A2" -eq 'add folder') {
+            if (-not ($Path -and (Test-Path -LiteralPath $Path -PathType Container))) { Die 'Give the folder with -Path; it has to exist already, best on another disk.' }
+            $env:LARIS_PLACE_SHOWN = (Resolve-Path -LiteralPath $Path).ProviderPath; Clear-Folders
+            $n = 1, 2, 3 | Where-Object { (Get-Setting "BACKUP_FOLDER$_") -in '', $null, $env:LARIS_PLACE_SHOWN } | Select-Object -First 1
+            if (-not $n) { Die 'Copies already go to three folders. Remove one first.' }
+            Set-Setting "BACKUP_FOLDER$n" $env:LARIS_PLACE_SHOWN; $a += '--path', "/folder$n"; $names = @('LARIS_PLACE_SHOWN')
+        } elseif ("$A1 $A2" -eq 'add s3') {
+            if (-not $env:OFFSITE_SECRET) { Invoke-Offsite; return }
+            $names = 'OFFSITE_ENDPOINT', 'OFFSITE_BUCKET', 'OFFSITE_KEY_ID', 'OFFSITE_SECRET'
+        }
+        if (-not (DcQuiet up -d backup)) { Die "The backup service could not be started: $Tool logs backup" }
+    }
+    $id = Get-Box backup; $e = @($names | ForEach-Object { '-e'; $_ })
+    & { $ErrorActionPreference = 'Continue'; & docker exec @e $id python3 /backups.py @a | Out-Host }
+    $good = $LASTEXITCODE -eq 0
+    if ($A1 -eq 'remove') { Clear-Folders }
+    if (-not $had -and (Test-Path $PlacesFile)) { [void](DcQuiet up -d --force-recreate backup) }  # from now on it follows the list
+    if (-not $good) { $script:Exit = 1 }
 }
 function Reset-Owner {
     Assert-Installed
@@ -482,7 +650,8 @@ function Reset-Owner {
 # ---------------------------------------------------------------- backup and restore
 function Get-Dumps { @(Get-ChildItem (Join-Path $Root 'backups') -Filter 'laris-*.sql.gz' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending) }
 function New-Dump {  # a backup right now; returns its path
-    if (-not (BoxQuiet backup bash /backup.sh /backups)) { Die "The backup failed, so nothing was changed. Look at: $Tool logs backup" }
+    $good = if (Test-Path $PlacesFile) { BoxQuiet backup python3 /backups.py local } else { BoxQuiet backup bash /backup.sh /backups }
+    if (-not $good) { Die "The backup failed, so nothing was changed. Look at: $Tool logs backup" }
     $f = Get-Dumps | Where-Object { $_.Name -match '^laris-\d{8}-\d{6}\.sql\.gz$' } | Select-Object -First 1
     if (-not $f) { Die 'The backup ran but no dump file was found in the backups folder.' }
     $f.FullName
@@ -507,7 +676,11 @@ function Restore-Dump([string]$dump) {
     if (-not (DcOk up -d)) { Die 'The data is back, but LARIS could not be started: the lines above say why.' }
     Ok "Restored from $dump"
 }
-function Invoke-Backup { Assert-Installed; Step 'Backing up'; Ok "Backup done: $(New-Dump)" }
+function Invoke-Backup {
+    Assert-Installed
+    if (Test-Path $PlacesFile) { $script:A1 = 'run'; Invoke-Places; return }
+    Step 'Backing up'; Ok "Backup done: $(New-Dump)"
+}
 function Invoke-Restore {
     Assert-Installed
     if ($List -or -not $A1) { foreach ($f in Get-Dumps) { '{0:yyyy-MM-dd HH:mm}  {1,8:N1} MB  {2}' -f $f.LastWriteTime, ($f.Length / 1MB), $f.FullName }; if (-not $List) { Die 'usage: restore <file from the list>' }; return }
@@ -719,23 +892,39 @@ function Show-Help {
     Say ' Look'
     Say '   status        say whether LARIS is running, which version and at which address'
     Say '   overview      say everything about this server on one page: licence, version, disk, backups'
+    Say '   usage         what takes the space on this computer and in the database, and how every backup place is doing'
+    Say '   limits        what LARIS may use of this computer: limits -Cores 2 -Memory 4 -Disk 50 -At 80 (GB and percent; 0 takes a limit away).'
+    Say '                 limits tell telegram, tell whatsapp -Number N, tell email -To ADDRESS, tell hook (Slack, Discord and others), off after any'
+    Say '                 of them stops it; limits test'
     Say '   doctor        check everything, name what is wrong and how to fix it; -Bundle makes two files for support'
     Say '   logs [part]   follow the log of app, db, backup, caddy, anywhere or all; -NoFollow shows the last lines only'
     Say ' Run'
     Say '   start         start LARIS'
     Say '   stop          stop LARIS until you start it again; your data stays'
     Say '   restart       stop and start again'
+    Say '   startup       whether LARIS starts by itself, and what was started again'
     Say ' Change'
+    Say '   signin        sign in with your LARIS account in the browser: finds your licence key and puts it in'
+    Say '   licence KEY   put in another licence key; -Owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is'
     Say '   config        show or change a setting: list, get NAME, set NAME value, unset NAME'
     Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
     Say '   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it'
     Say '   site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP'
-    Say '   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)'
+    Say '   ai            the AI services LARIS asks, in your order; the next one when one fails or its limit is reached.'
+    Say '                 ai cloud, ai own KEY (ILMU), ai add NAME -Url ADDRESS -Text MODEL -Photo MODEL -Voice MODEL -Limit CALLS -Warn CALLS,'
+    Say '                 ai change NAME (the same, or -Move up, -Off, -On, -AskKey), ai remove NAME, ai test NAME, ai models ADDRESS'
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
+    Say '   devices       the devices that may sign in, when only approved ones may: devices approve CODE, refuse CODE, remove CODE;'
+    Say '                 devices off lets any device in'
     Say ' Data'
-    Say '   backup        save a copy of the database now, on top of the daily one'
+    Say '   backup        send a copy to every backup place now, on top of the planned ones'
+    Say '   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp -Number ID,'
+    Say '                 and off after either one takes it away'
+    Say '   places        where copies go, and how it went. places add folder NAME -Path FOLDER, places add s3 NAME, places add cloud (1 GB free),'
+    Say '                 places change NAME -At 03:00,15:30 -Days mon,fri -What files,settings,site -Keep 90 -Move up (or -Off, -On, -Name NEW),'
+    Say '                 places remove NAME, places run NAME, places test NAME, places get NAME'
     Say '   restore FILE  replace all data with a backup (the data of now is saved first); -List shows them'
-    Say '   offsite       send an encrypted copy of every backup to storage you own'
+    Say '   offsite       add storage you own as a backup place; asks for its address and keys (the same as places add s3)'
     Say ' Versions'
     Say '   update FILE   install a signed laris-<version>.tar.gz; backs up first, undoes itself if it does not start'
     Say '   security      refresh the system parts under LARIS; do it about once a month'
@@ -760,17 +949,25 @@ try {
         'status' { Invoke-Status }
         'doctor' { Invoke-Doctor }
         'overview' { Invoke-Overview }
+        'usage' { Invoke-Usage }
+        'limits' { Invoke-Limits }
         'logs' { Invoke-Logs }
         'start' { Start-Laris }
         'stop' { Stop-Laris }
         'restart' { Restart-Laris }
+        'startup' { Invoke-Startup }
         'config' { Invoke-Config }
+        'signin' { Invoke-Signin }
+        'licence' { Invoke-Licence }
         'domain' { Invoke-Domain }
         'anywhere' { Invoke-Anywhere }
         'site' { Invoke-Site }
         'ai' { Invoke-Ai }
+        'chats' { Invoke-Chats }
         'offsite' { Invoke-Offsite }
+        'places' { Invoke-Places }
         'reset-owner' { Reset-Owner }
+        'devices' { Invoke-Devices }
         'backup' { Invoke-Backup }
         'restore' { Invoke-Restore }
         'update' { Invoke-Update }

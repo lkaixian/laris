@@ -277,7 +277,8 @@ def test_a_paper_goes_by_email_in_the_shops_look_and_whatsapp_gets_a_ready_messa
     # the receipt, the delivery order and its confirm page
     assert pay(e, j, d["extra"]["deposit_amount"]).status_code == 201 and "Terima kasih" in e.svc.outbox[-1][2]
     did = e.c.post(f"/api/jobs/{j}/delivery-orders", json={}, headers=e.O).json()["id"]
-    assert "RM" not in e.svc.outbox[-1][2] and "MYR" not in e.svc.outbox[-1][3]
+    said = [re.sub(r'https?://[^\s"<]+', "", x) for x in e.svc.outbox[-1][2:4]]  # a customer link is random letters: "RM" can be among them
+    assert "RM" not in said[0] and "MYR" not in said[1]
     out = e.c.post(f"/api/deal-docs/{did}/delivery-link?send=1", headers=e.O).json()
     assert out["sent"]["status"] == "sent" and out["url"] in e.svc.outbox[-1][2] and e.svc.attached[-1] == []
     out = e.c.post(f"/api/deal-docs/{did}/delivery-link?send=1&channel=whatsapp", headers=e.O).json()

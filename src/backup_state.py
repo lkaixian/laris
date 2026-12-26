@@ -1,4 +1,4 @@
-"""How healthy the backups are, from what scripts/backup.sh and scripts/restore_drill.sh leave in BACKUP_DIR (.last-run.json, .last-drill.json).
+"""How healthy the backups are, from what scripts/backup.sh, scripts/restore_drill.sh and enterprise/backups.py leave in BACKUP_DIR (.last-run.json, .last-drill.json, .places.json).
 Pure rules over those files and a clock; used by /status and the owner's System status. Nothing here has a secret in it."""
 import json
 import os
@@ -28,6 +28,34 @@ def _age(iso, now: float):
     return age if age > -3600 else None  # a time in the future (a wrong clock) proves nothing
 
 
+def places(folder: str | None = None) -> list[dict]:
+    """How each backup place of an own server is doing: names, sizes and times. Empty when it has no list of them (yet)."""
+    folder = (folder if folder is not None else os.environ.get("BACKUP_DIR", "")).strip()
+    keep = ("name", "kind", "on", "ok", "error", "last_ok", "next", "bytes", "copies", "limit")
+    return [{k: p.get(k) for k in keep} for p in (_json(Path(folder) / ".places.json") or {}).get("places", [])] if folder else []
+
+
+def _places(places: list[dict], drill: dict | None, now: float) -> dict:
+    """An own server with a list of backup places, each with its own times (enterprise/backups.py)."""
+    def out(level, code, message, fix=""):
+        return {"level": level, "code": code, "message": message, "fix": fix}
+    look = "Open LARIS Enterprise, Backups (or type: laris places)."
+    on = [p for p in places if p.get("on")]
+    for p in on:
+        if p.get("ok") is False:
+            return out("bad", "backup_failed", f"The last backup to {p.get('name')} failed ({str(p.get('error') or 'no reason recorded')[:160]}).", look)
+    late = [p for p in on if (_age(p.get("late_after"), now) or 0) > 0]
+    if any(p["id"] == "here" for p in late):
+        return out("bad", "backup_stale", "The backup on this computer is late.", "Check that LARIS runs all the time, and look at its backup log.")
+    if drill and drill.get("ok") is False:
+        return out("bad", "restore_drill_failed", f"A copy could not be put back in a test ({str(drill.get('error') or 'no reason recorded')[:160]}).", look)
+    if late:
+        return out("warn", "backup_offsite_old", f"The backup to {late[0].get('name')} is late.", look)
+    if not any(p["id"] != "here" for p in on):
+        return out("warn", "backup_offsite_off", "Backups stay on this machine only.", "Add a second place: LARIS Enterprise, Backups, Add a place. LARIS Cloud keeps 1 GB for nothing.")
+    return out("ok", "backup_ok", "Every backup place has its newest copy.")
+
+
 def assess(folder: str | None = None, now: float | None = None) -> dict | None:
     """None when no backup folder is configured. Otherwise {level: ok|warn|bad, code, message, fix}."""
     folder = (folder if folder is not None else os.environ.get("BACKUP_DIR", "")).strip()
@@ -35,6 +63,8 @@ def assess(folder: str | None = None, now: float | None = None) -> dict | None:
         return None
     now = time.time() if now is None else now
     d = Path(folder)
+    if places := (_json(d / ".places.json") or {}).get("places"):
+        return _places(places, _json(d / ".last-drill.json"), now)
     run, drill = _json(d / ".last-run.json"), _json(d / ".last-drill.json")
     try:
         newest = max((e.stat().st_mtime for e in os.scandir(d) if e.name.endswith(".sql.gz") and e.stat().st_size > 1024), default=0)  # a failed dump leaves a tiny file

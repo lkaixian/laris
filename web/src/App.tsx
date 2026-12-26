@@ -1,3 +1,4 @@
+import { codeIn, keepCode, keptCode } from './installerCode'
 import { HelloBanner } from './HelloBanner'
 import { Suspense, lazy, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -47,6 +48,7 @@ const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
 const Connect = lazyNamed(() => import('./Connect'), 'Connect')
 const AiConnect = lazyNamed(() => import('./AiConnect'), 'AiConnect')
+const Installer = lazyNamed(() => import('./Installer'), 'Installer')
 const DeskView = lazyNamed(() => import('./Desk'), 'DeskView')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
@@ -115,6 +117,9 @@ const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudi
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
 const Reprice = lazyNamed(() => import('./Reprice'), 'Reprice')
 const IpAllowlist = lazyNamed(() => import('./IpAllowlist'), 'IpAllowlist')
+const TwoStepForAll = lazyNamed(() => import('./TwoFactor'), 'TwoStepForAll')
+const TwoStepNeeded = lazyNamed(() => import('./TwoFactor'), 'TwoStepNeeded')
+const Devices = lazyNamed(() => import('./Devices'), 'Devices')
 const BriefingCard = lazyNamed(() => import('./Briefing'), 'BriefingCard')
 const PaperImages = lazyNamed(() => import('./PaperImages'), 'PaperImages')
 const CalendarFeed = lazyNamed(() => import('./CalendarFeed'), 'CalendarFeed')
@@ -410,7 +415,7 @@ function SettingsView({ owner }: { owner: boolean }) {
           {tab === 'payments' && <GettingPaid />}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><PushCard /><BriefingCard /></>}
           {tab === 'customers' && <><ShopCard /><LoyaltyRulesCard /><ReviewRequestCard /></>}
-          {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><IpAllowlist /></>}
+          {tab === 'advanced' && <><FeaturesCard /><CalendarFeed /><WebhooksCard /><Devices /><TwoStepForAll /><IpAllowlist /></>}
         </div>
       </Suspense>
     </>
@@ -588,7 +593,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
-  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
+  account: { render: c => <><AccountView name={c.me.name} photo={c.me.photo} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   storage: { render: () => <StorageView /> },
@@ -673,6 +678,8 @@ function AppShell() {
   useEffect(() => { const h = () => setDark(document.documentElement.dataset.theme === 'dark'); addEventListener('laris:theme', h); return () => removeEventListener('laris:theme', h) }, [])  // the device switched between light and dark
   // The user id comes from GET /api/me (X-Role only). Re-resolved whenever the simulated role changes; nothing renders before it.
   const [me, setMe] = useState<Me>()
+  const [setUp, setSetUp] = useState(false)  // two-step sign-in is asked for and missing: that page stays until the person leaves it, so the recovery codes stay readable
+  useEffect(() => { if (me?.two_step_needed) setSetUp(true) }, [me])
   const [meErr, setMeErr] = useState('')
   const [down, setDown] = useState(false)  // api.ts: LARIS is not answering at all
   useEffect(() => { const h = (e: Event) => setDown(!(e as CustomEvent<boolean>).detail); addEventListener('laris:reach', h); return () => removeEventListener('laris:reach', h) }, [])
@@ -687,7 +694,7 @@ function AppShell() {
   const licRetried = useRef(false)
   useEffect(() => {
     if (!MOCK) authConfig().then(c => { setDemo(!c.login_required); setGate(c.login_required && !getToken() ? 'login' : 'ready') }, () => setGate('ready'))
-    const out = () => { setMe(undefined); setLic(undefined); setRoOk(false); setGate('login') }
+    const out = () => { setMe(undefined); setSetUp(false); setLic(undefined); setRoOk(false); setGate('login') }
     addEventListener('laris:signedout', out)
     const l402 = () => { toast.error(t(S.lic402), { href: '#/licence', label: t(S.openLic) }); setLicTries(t => t + 1) }
     addEventListener('laris:license402', l402)
@@ -782,11 +789,14 @@ function AppShell() {
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
     if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />
     if (route === 'recover') return <Recover dark={dark} setDark={setDark} />
-    return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { if (route === 'login') location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
+    if (route === 'installer') keepCode(codeIn(hash))  // registering, or a link in an email, leads away from here and back
+    return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { const held = keptCode(); if (route === 'login') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   }
   const orgName = me?.org.name ?? 'LARIS'
+  if (me && (setUp || me.two_step_needed)) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><TwoStepNeeded org={orgName} onDone={() => { setSetUp(false); setTries(t => t + 1) }} /></Suspense></Frame></OrgCtx>
   if (route === 'connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><Connect name={me.name} org={orgName} /></Suspense></Frame></OrgCtx>  // opened by the Android app
   if (route === 'ai-connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><AiConnect key={orgName} org={orgName} owner={owner} /></Suspense></Frame></OrgCtx>  // opened by an AI tool
+  if (route === 'installer' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><Installer org={orgName} owner={owner} hash={hash} /></Suspense></Frame></OrgCtx>  // opened by the LARIS Enterprise setup
   if (me && lic && blocked(lic) && !roOk) {
     // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>
@@ -795,6 +805,7 @@ function AppShell() {
     if (route === 'start' && owner) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><FindPlan onReadOnly={() => setRoOk(true)} /></Frame></OrgCtx>
     return <LicenceGate lic={lic} owner={owner} org={orgName} dark={dark} setDark={setDark} reload={() => setLicTries(t => t + 1)} onReadOnly={() => setRoOk(true)} />
   }
+  if (me && ['login', 'register', 'forgot'].includes(route)) { location.replace('#/home'); return null }  // a saved sign-in link, opened while signed in
   const entry = PAGES[route]
   if (down && !me) return <ServerDown onRetry={() => setTries(t => t + 1)} />  // nothing to show yet and no answer: the whole page says so
   return (

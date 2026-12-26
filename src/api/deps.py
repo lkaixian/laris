@@ -68,6 +68,7 @@ class Ctx:
     tenant_id: UUID
     name: str
     perms: frozenset = frozenset()  # what this user's role grants (src/perms.py); owner = all
+    set_up_first: bool = False  # the owner asks everybody for two-step sign-in and this person has none
 
     @property
     def owner(self) -> bool:  # the class, which the DB guard keys on
@@ -93,6 +94,11 @@ def require_perm(ctx: Ctx, key: str):
         raise ApiError(403, "permission_required", f"your role lacks the '{key}' permission")
 
 
+# What a person without two-step sign-in may still open when the owner asks everybody for it: enough to set it up. (A paired phone and a personal
+# API token are let through: the phone's key is a second thing already, and a token never signed in.)
+SET_UP = re.compile(r"/api/me(/(2fa|app|passkeys|sessions)(/.*)?|/password|/language)?")
+
+
 def _open(request: Request, write: bool, seen: list | None = None):
     """Identity, strongest first:
     1. a per-user API token (`Authorization: Bearer <token>`, stored only as SHA-256): user, role and tenant come from the DB row,
@@ -107,7 +113,10 @@ def _open(request: Request, write: bool, seen: list | None = None):
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as conn:
         if seen is not None:
             seen.append(ai_log.defer_failures(conn))
-        u = conn.execute("""select u.id, u.tenant_id, u.name, u.role, r.permissions from users u left join roles r on r.id = u.role_id
+        u = conn.execute("""select u.id, u.tenant_id, u.name, u.role, r.permissions,
+                                   t.two_step_required and s.device_id is null and s.token_sha256 is not null
+                                     and not (u.app_2fa or u.email_2fa or u.totp_secret_enc is not null) as set_up_first
+                            from users u join tenants t on t.id = u.tenant_id left join roles r on r.id = u.role_id
                             left join sessions s on s.user_id = u.id and s.token_sha256 = %(h)s and s.expires_at > now()
                             where u.active and (s.token_sha256 is not null
                                   or (u.token_sha256 = %(h)s and (u.token_expires_at is null or u.token_expires_at > now())))""",
@@ -148,9 +157,11 @@ def _open(request: Request, write: bool, seen: list | None = None):
         conn.execute("select set_config('laris.role', %s, true), set_config('laris.actor', %s, true), set_config('laris.tenant', %s, true)",
                      (role, str(u["id"]), str(u["tenant_id"])))  # from here the database only shows this tenant's rows
         check_ip(conn, u["tenant_id"], request)
+        if u.get("set_up_first") and not SET_UP.fullmatch(request.url.path):  # the owner asks everybody for two-step sign-in, and this person has none
+            raise ApiError(403, "two_step_needed", "Your business asks for two-step sign-in. Set it up first, under Account.")
         # demo header "staff" on an owner's id acts with the staff defaults, never the owner's everything
         granted = perms.ALL if role == "owner" else perms.grant(u["permissions"]) if u["role"] == "staff" else perms.DEFAULT_STAFF
-        ctx = Ctx(conn, role, u["id"], u["tenant_id"], u["name"], granted)
+        ctx = Ctx(conn, role, u["id"], u["tenant_id"], u["name"], granted, bool(u.get("set_up_first")))
         request.state.tenant_id, request.state.user_id = u["tenant_id"], u["id"]  # only for the error log line
         if write:
             lic.gate(request.url.path, ctx)  # 402 while an enforced installation has no usable licence (reads stay open)
@@ -308,7 +319,7 @@ class Services:
 
     def download(self, channel: str, ref: str, kind: str, token: str | None = None) -> tuple[bytes, str]:
         if channel == "whatsapp":
-            return whatsapp.download_media(ref, client=self.http)
+            return whatsapp.download_media(ref, client=self.http, phone_id=token)
         data = telegram.get_file(ref, client=self.http, token=token)  # telegram gives no mime: sniff
         return data, "application/pdf" if data[:4] == b"%PDF" else {"audio": "audio/ogg"}.get(kind, "image/jpeg")
 

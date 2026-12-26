@@ -237,3 +237,72 @@ def test_a_file_is_found_in_the_folder_the_person_is_in(box):
     script = f'cd "{(box / "Downloads").as_posix()}"; export LARIS_SH_SOURCE_ONLY=1; source "{(box / "enterprise" / "laris.sh").as_posix()}"; cmd_update() {{ printf "%s;" "$@"; }}; main update "new file.run" --force; main update other.run'
     out = subprocess.run([BASH, "-c", script], capture_output=True, text=True).stdout
     assert re.fullmatch(r"/?.*/Downloads/new file\.run;--force;other\.run;", out)
+
+
+# ---------------------------------------------------------------- starting by itself
+DOWN = """env_set A 1; busy() { false; }; dc() { case "$*" in "ps --status running --services") printf 'db\\nbackup\\n' ;; "up -d") echo UP ;; esac; }; """
+
+
+def test_the_look_every_five_minutes_brings_back_what_is_gone(box):
+    p = sh(box, DOWN + "cmd_watch")
+    assert "UP" in p.stdout and "started again: app." in (box / ".restarts").read_text()
+    assert "UP" not in sh(box, DOWN + "cmd_stop >/dev/null; cmd_watch").stdout  # stopped by the owner
+    assert "UP" in sh(box, DOWN + "wait_ready() { true; }; cmd_start >/dev/null; cmd_watch").stdout
+    assert "UP" not in sh(box, DOWN + "busy() { true; }; cmd_watch").stdout  # an update is at work
+    assert "UP" not in sh(box, DOWN + "touch .setup; cmd_watch").stdout
+
+
+def test_only_work_that_changes_something_counts_as_busy(box):
+    for line, yes in (("1 bash /opt/laris/enterprise/laris.sh", False), ("1 bash /opt/laris/enterprise/laris.sh logs app", False), ("1 /bin/bash /opt/laris/enterprise/laris.sh watch", False),
+                      ("1 bash /opt/laris/enterprise/laris.sh restore x.sql.gz", True), ("1 bash /opt/laris/enterprise/laris.sh update --night", True)):
+        assert sh(box, f"pgrep() {{ echo '{line}'; }}; if busy; then echo YES; fi").stdout.strip() == ("YES" if yes else ""), line
+
+
+def test_startup_says_what_is_missing(box):
+    p = sh(box, 'env_set A 1; has_systemd() { true; }; systemctl() { echo disabled; }; mended() { :; }; WATCH=/nowhere/x; cmd_startup 2>&1')
+    assert "does not start with this computer" in p.stdout and "startup on" in p.stdout
+
+def test_the_ai_services_of_the_owner(box):
+    fake = """
+apply() { echo applied; }
+dc() { echo "$* [$LARIS_VALUE] [$AI_SERVICES_KEYS]" >> calls; [ "${BAD:-}" ] && { echo "ERROR: it refused the key"; return 1; }; echo "Mine is number 1 in the list."; case "$*" in *" add "* | *" own"*) echo "SAVE=bmV3PT0=" ;; esac; }
+env_set A 1; env_set AI_SERVICES_KEYS old=
+"""
+    p = sh(box, fake + "LARIS_VALUE=top-secret cmd_ai add 'My AI' --url http://localhost:11434/v1 --text small")
+    assert "number 1" in p.stdout and "applied" in p.stdout and "SAVE" not in p.stdout and "secret" not in p.stdout
+    assert "AI_SERVICES_KEYS='bmV3PT0='" in (box / ".env").read_text()
+    [call] = (box / "calls").read_text().splitlines()
+    assert call == "exec -T -e AI_SERVICES_KEYS -e LARIS_VALUE app python scripts/ai.py add My AI --url http://localhost:11434/v1 --text small [top-secret] [old=]"
+    p = sh(box, fake + "cmd_ai own key-2; cmd_ai")
+    assert p.stdout.count("applied") == 1 and "ai.py own [key-2]" in (box / "calls").read_text()
+    p = sh(box, fake + "BAD=1 cmd_ai add X", check=False)
+    assert p.returncode != 0 and "refused the key" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (box / ".env").read_text()
+
+
+def test_devices_go_to_their_script(box):
+    sh(box, 'env_set A 1; dc() { echo "$*" >> calls; }\ncmd_devices; cmd_devices approve 3fa9c1d2 --business "Kedai Ali"')
+    assert (box / "calls").read_text().splitlines() == ["exec -T app python scripts/devices.py", "exec -T app python scripts/devices.py approve 3fa9c1d2 --business Kedai Ali"]
+
+
+def test_telegram_and_whatsapp_of_the_owner(box):
+    fake = 'env_set A 1; dc() { echo "$* [$LARIS_VALUE] [$LARIS_VALUE2]" >> calls; echo done; }\n'
+    p = sh(box, fake + "cmd_chats; LARIS_VALUE=one-secret cmd_chats telegram; LARIS_VALUE=a LARIS_VALUE2=b cmd_chats whatsapp --number 12345 --business 'Kedai Ali'; cmd_chats telegram off")
+    head = "exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py"
+    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["[] []", "telegram [one-secret] []", "whatsapp --number 12345 --business Kedai Ali [a] [b]", "telegram off [] []"]
+    assert "secret" not in p.stdout
+
+
+def test_limits_go_into_the_settings_and_docker_takes_them_up(box):
+    fake = """
+apply() { echo applied; }
+dc() { echo "$* [$LARIS_VALUE]" >> calls; [ -z "${BAD:-}" ] || { echo "ERROR: no"; return 1; }; case "$*" in *--cores*) printf 'Saved.\\nSET CPU_SET=0-1\\nSET APP_MEM=\\n' ;; *) echo shown ;; esac; }
+env_set A 1; env_set APP_MEM 2g
+"""
+    p = sh(box, fake + "cmd_limits --cores 2 --memory 0; cmd_limits; LARIS_VALUE=https://x.test/secret cmd_limits tell hook")
+    assert p.stdout.split() == ["Saved.", "applied", "shown", "shown"]
+    env = (box / ".env").read_text()
+    assert "CPU_SET='0-1'" in env and "APP_MEM" not in env
+    head = "exec -T -e LARIS_VALUE app python scripts/limits.py"
+    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["--cores 2 --memory 0 []", "[]", "tell hook [https://x.test/secret]"]
+    p = sh(box, fake + "BAD=1 cmd_limits --cores 99", check=False)
+    assert p.returncode != 0 and "ERROR: no" in p.stdout and "applied" not in p.stdout

@@ -32,7 +32,9 @@ String needsLock() => tr('This phone needs a screen lock (PIN, pattern or finger
 
 /// The first screen: which LARIS, then sign in on its website.
 class StartPage extends StatefulWidget {
-  const StartPage({super.key, required this.prefs, required this.onPaired, this.message = '', this.adding = false});
+  const StartPage({super.key, required this.prefs, required this.onPaired, this.message = '', this.adding = false, this.server, this.onBack});
+  final VoidCallback? onBack; // set when nothing is underneath to go back to
+  final String? server; // from a QR code
   final SharedPreferences prefs;
   final Future<void> Function(Account) onPaired;
   final bool adding;
@@ -42,8 +44,9 @@ class StartPage extends StatefulWidget {
 }
 
 class _StartPageState extends State<StartPage> {
-  final _server = TextEditingController();
-  bool _own = false, _busy = false;
+  late final _server = TextEditingController(text: widget.server);
+  late bool _own = widget.server != null && widget.server != defaultServer;
+  bool _busy = false;
   String _error = '';
 
   @override
@@ -65,7 +68,7 @@ class _StartPageState extends State<StartPage> {
     final t = Theme.of(context);
     final error = _error.isNotEmpty ? _error : widget.message;
     return Scaffold(
-      appBar: widget.adding ? AppBar(title: Text(tr('Add another account', 'Tambah akaun lain'))) : null,
+      appBar: widget.adding ? AppBar(leading: widget.onBack == null ? null : BackButton(onPressed: widget.onBack), title: Text(tr('Add another account', 'Tambah akaun lain'))) : null,
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 36, 20, 20), children: [
           Align(alignment: Alignment.centerLeft, child: Image.asset('assets/laris-mark.png', height: 56, semanticLabel: 'LARIS')),
@@ -93,6 +96,13 @@ class _StartPageState extends State<StartPage> {
           if (error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: t.colorScheme.error)))),
           const SizedBox(height: 20),
           FilledButton(onPressed: _busy ? null : _go, child: Padding(padding: const EdgeInsets.all(10), child: Text(_busy ? tr('Opening...', 'Membuka...') : tr('Sign in', 'Log masuk')))),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => PhoneKeys.camera().catchError((_) { if (mounted) setState(() => _error = tr('Open the camera app yourself and point it at the QR code.', 'Buka aplikasi kamera sendiri dan halakan pada kod QR.')); }),
+            icon: const Icon(Icons.qr_code_scanner),
+            label: Padding(padding: const EdgeInsets.all(10), child: Text(tr('Scan the QR code on your computer', 'Imbas kod QR pada komputer anda'))),
+          ),
+          Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr('On the computer: Account, LARIS on your phone, Show the QR code.', 'Pada komputer: Akaun, LARIS pada telefon anda, Tunjukkan kod QR.'), style: t.textTheme.bodySmall)),
           const SizedBox(height: 10),
           TextButton(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PairPage(server: _own ? _server.text : defaultServer, onPaired: widget.onPaired))),

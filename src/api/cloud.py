@@ -2,19 +2,21 @@
   GET  /api/cloud/license              is this key still good (or withdrawn)?
   POST /api/cloud/v1/chat/completions  AI, forwarded to our providers with our keys, counted against the plan's monthly numbers
   POST /api/cloud/v1/audio/transcriptions, GET /api/cloud/v1/models
+  GET, POST /api/cloud/backups, GET, DELETE /api/cloud/backups/{box}/{name}  its encrypted backup copies, 1 GB for nothing (src/bucket.py)
   GET, PUT, DELETE /api/cloud/address  an address of ours that leads to that own server from anywhere (src/tunnels.py)
 The self-hosted copy needs no special code for AI: it sets ILMU_BASE_URL / RUNPOD_VISION_URL to .../api/cloud/v1 and uses the licence key as the API key.
 Text it sends is already masked by its own src/ilmu.py. Nothing sent here is stored or logged; only a count."""
+import hashlib
 import json
 import os
 import time
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, File, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Path, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import db, ilmu, license as lic, stores, tunnels
+from .. import ai_services, bucket, db, ilmu, license as lic, stores, tunnels
 from ..errors import ApiError
 from .deps import throttle
 
@@ -54,9 +56,15 @@ def _spend(request: Request, kind: str) -> None:
         raise ApiError(429, "cloud_quota", "This month's cloud AI allowance for the licence is used up.")
 
 
-def _forward(url: str, key: str, **kw) -> Response:
+def _service(kind: str) -> dict:
+    if not (able := ai_services.use(kind)):
+        raise ApiError(503, "cloud_unavailable", "This kind of AI is not switched on.")
+    return able[0]
+
+
+def _forward(x: dict, path: str, **kw) -> Response:
     try:
-        res = httpx.post(url, headers=ilmu.auth(key), timeout=httpx.Timeout(150, connect=15), **kw)
+        res = httpx.post(ai_services.address(x) + path, headers=ai_services.headers(x), timeout=httpx.Timeout(150, connect=15), **kw)
     except httpx.HTTPError:
         raise ApiError(502, "cloud_unavailable", "The AI service did not answer. Try again in a minute.")
     if res.status_code >= 400:  # their error text can name our account: not passed on
@@ -107,6 +115,58 @@ def address_back(request: Request):
     return {"ok": tunnels.on() and tunnels.take_back(p["lid"])}
 
 
+# ---- backup copies of an own server. They belong to the address of the licence, not to the licence: a renewal has a new number and must find the old copies.
+BOX, COPY = r"^[0-9a-f]{12}$", r"^laris-\d{8}-\d{6}\.(sql\.gz|extra\.zip)\.enc$"  # box = one server's copies, named after its backup key, which we never see
+
+
+def _keeper(request: Request, sending=False) -> str:
+    """The folder of whoever holds this licence. A licence that has ended still opens and deletes what is there; it only sends nothing new."""
+    p, withdrawn = _licence(request)
+    if not bucket.on():
+        raise ApiError(409, "backups_off", "LARIS Cloud does not keep backups yet. Choose a folder, another disk or storage you own.")
+    if sending and (withdrawn or p["expires_at"] <= time.time()):
+        raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
+    if sending and not lic.own_server(p):
+        raise ApiError(403, "not_own_server", "This licence is not for an own server.")
+    who = hashlib.sha256(p["email"].strip().lower().encode()).hexdigest()[:32]  # no address in the names of our storage
+    throttle(f"cloudcopies:{who}", 300, 3600, "Too many requests. Wait an hour and try again.")
+    return f"enterprise/{who}"
+
+
+class Copy(BaseModel, extra="forbid"):
+    box: str = Field(pattern=BOX)
+    name: str = Field(pattern=COPY)
+    size: int = Field(gt=0)
+
+
+@r.get("/backups")
+def copies(request: Request):
+    got = bucket.files(_keeper(request))
+    return {"limit": bucket.limit(), "used": sum(got.values()), "files": [{"box": n.partition("/")[0], "name": n.partition("/")[2], "size": s} for n, s in sorted(got.items())]}
+
+
+@r.post("/backups")
+def copy_send(body: Copy, request: Request):
+    me = _keeper(request, sending=True)
+    throttle(f"cloudsend:{me}", 60, 3600, "Too many copies in an hour. Wait a while.")
+    got, name = bucket.files(me), f"{body.box}/{body.name}"
+    # ponytail: links given out in the same quarter of an hour do not see each other, so a licence can go over once; it is then refused until it is under again
+    if sum(s for n, s in got.items() if n != name) + body.size > bucket.limit():
+        raise ApiError(413, "cloud_full", "There is no room for this copy in LARIS Cloud.")
+    return {"url": bucket.link("PUT", f"{me}/{name}", size=body.size)}
+
+
+@r.get("/backups/{box}/{name}")
+def copy_fetch(request: Request, box: str = Path(pattern=BOX), name: str = Path(pattern=COPY)):
+    return {"url": bucket.link("GET", f"{_keeper(request)}/{box}/{name}")}
+
+
+@r.delete("/backups/{box}/{name}")
+def copy_delete(request: Request, box: str = Path(pattern=BOX), name: str = Path(pattern=COPY)):
+    bucket.delete(f"{_keeper(request)}/{box}/{name}")
+    return {"ok": True}
+
+
 @r.get("/v1/models")
 def models(request: Request):
     _licence(request)
@@ -119,28 +179,18 @@ def chat(body: dict, request: Request):
     if not isinstance(msgs, list) or not 0 < len(msgs) <= 40:
         raise ApiError(422, "bad_request", "messages is required")
     photo = any(isinstance(m, dict) and isinstance(m.get("content"), list) and any(isinstance(x, dict) and x.get("type") == "image_url" for x in m["content"]) for m in msgs)
-    if photo:
-        base, key = os.environ.get("RUNPOD_VISION_URL", "").rstrip("/"), os.environ.get("RUNPOD_API_KEY", "")
-        model = os.environ.get("RUNPOD_VISION_MODEL")
-        from ..vision import DEFAULT_MODEL
-        model = model or DEFAULT_MODEL
-    else:
-        base, key, model = ilmu._base(), os.environ.get("ILMU_API_KEY", ""), os.environ.get("ILMU_MODEL") or ilmu.LLM_MODEL
-    if not base or not key:
-        raise ApiError(503, "cloud_unavailable", "This kind of AI is not switched on.")
+    x = _service("photo" if photo else "text")
     _spend(request, "photo" if photo else "ai")
     asked = body.get("max_tokens")
-    send = {"model": model, "messages": msgs, "temperature": 0, "max_tokens": min(asked, 6000) if isinstance(asked, int) and asked > 0 else 6000}
+    send = {"model": x["photo" if photo else "text"], "messages": msgs, "temperature": 0, "max_tokens": min(asked, 6000) if isinstance(asked, int) and asked > 0 else 6000}
     if body.get("response_format") == {"type": "json_object"}:
         send["response_format"] = body["response_format"]
-    return _forward(base + "/chat/completions", key, json=send)  # only these fields: the caller picks no model and no stream
+    return _forward(x, "/chat/completions", json=send)  # only these fields: the caller picks no model and no stream
 
 
 @r.post("/v1/audio/transcriptions")
 def transcriptions(request: Request, file: UploadFile = File(...)):
-    key = os.environ.get("ILMU_API_KEY", "")
-    if not key:
-        raise ApiError(503, "cloud_unavailable", "This kind of AI is not switched on.")
+    x = _service("voice")
     _spend(request, "ai")
-    return _forward(ilmu._base() + os.environ.get("ILMU_ASR_PATH", ilmu.ASR_PATH), key, data={"model": os.environ.get("ILMU_ASR_MODEL") or ilmu.ASR_MODEL},
+    return _forward(x, os.environ.get("ILMU_ASR_PATH", ilmu.ASR_PATH), data={"model": x["voice"]},
                     files={"file": (file.filename or "audio.ogg", file.file.read(), file.content_type or "audio/ogg")})

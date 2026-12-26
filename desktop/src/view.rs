@@ -360,6 +360,8 @@ fn is_money(key: &str) -> bool {
         "owed",
         "cash_on_hand",
         "current",
+        "margin",
+        "closing",
     ];
     !key.ends_with("pct") && !key.ends_with("_id") && WORDS.iter().any(|w| key == *w || key.ends_with(&format!("_{w}")) || key.starts_with(&format!("{w}_")))
 }
@@ -370,7 +372,10 @@ pub fn show(key: &str, v: &Value) -> String {
         Value::Null => "-".into(),
         Value::Bool(b) => t(if *b { ("Yes", "Ya") } else { ("No", "Tidak") }).into(),
         Value::Number(n) if key.ends_with("_sen") => grouped(&format!("{:.2}", n.as_f64().unwrap_or(0.0) / 100.0)).map_or_else(|| n.to_string(), |s| format!("RM {s}")),
+        // a whole amount without its cents reads "322.0"
+        Value::Number(n) if n.is_f64() && is_money(key) => grouped(&format!("{:.2}", n.as_f64().unwrap_or(0.0))).unwrap_or_else(|| n.to_string()),
         Value::Number(n) => n.to_string(),
+        Value::String(s) if i18n::word(key, s).is_some() => i18n::word(key, s).unwrap_or("").into(),
         Value::String(s) if s.is_empty() => "-".into(),
         Value::String(s) if is_money(key) => grouped(s).unwrap_or_else(|| local_time(s)),
         Value::String(s) if WORDS.contains(&key) => i18n::status(s).map_or_else(|| s.clone(), str::to_string),
@@ -406,8 +411,8 @@ pub fn show(key: &str, v: &Value) -> String {
     }
 }
 
-fn hidden(key: &str) -> bool {
-    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "qr", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key"].contains(&key)
+pub fn hidden(key: &str) -> bool {
+    key == "id" || key == "item_key" || key.ends_with("_id") || key.ends_with("_url") || ["logo_data_url", "svg", "qr", "sparkline", "radar", "bbox", "photo", "has_mark", "idempotency_key", "me", "today", "scope", "white_label", "app_backdrop", "app_glass", "has_more", "known_keys", "is_system", "class", "key"].contains(&key)
 }
 
 /// Declared columns that some row actually has (cost fields may be absent); otherwise whatever the rows hold.
@@ -590,7 +595,7 @@ pub fn table(
     clicks: &mut Vec<Click>,
 ) -> Option<usize> {
     if rows.is_empty() {
-        crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), t(("New entries will appear here.", "Rekod baharu akan muncul di sini.")));
+        crate::style::empty(ui, crate::style::Icon::Box, t(("Nothing here yet", "Belum ada apa-apa")), i18n::filled_by(id).unwrap_or(t(("New entries will appear here.", "Rekod baharu akan muncul di sini."))));
         return None;
     }
     let cols = columns(rows, cols);
@@ -611,7 +616,7 @@ pub fn table(
             let weight: Vec<f32> = cols.iter().map(|c| shown.iter().take(40).map(|&i| show(c, &rows[i][c.as_str()]).chars().count()).max().unwrap_or(0).clamp(9, 44) as f32).collect();
             let free = (ui.available_width() - room - 16.0).max(0.0);
             // amounts and counts stand under each other at the right of their column
-            let right: Vec<bool> = cols.iter().map(|c| is_money(c) || c == "qty" || shown.iter().take(40).any(|&i| rows[i][c.as_str()].is_number())).collect();
+            let right: Vec<bool> = cols.iter().map(|c| is_money(c) || c == "qty" || c.ends_with("pct") || shown.iter().take(40).any(|&i| rows[i][c.as_str()].is_number())).collect();
             let widths: Vec<f32> = weight.iter().enumerate().map(|(n, w)| (free * w / weight.iter().sum::<f32>()).max(if n == 0 && !right[0] { 170.0 } else if right[n] { 84.0 } else { 112.0 })).collect();
             // beside an open record the list keeps only the columns that fit; the record shows the rest
             let mut fits = cols.len();
@@ -830,12 +835,36 @@ pub fn same(a: &Value, b: &Value) -> bool {
 }
 
 /// A number worth showing large on a report.
-fn figure(v: &Value) -> bool {
+pub fn figure(v: &Value) -> bool {
     match v {
         Value::Number(_) => true,
         Value::String(s) => s.parse::<f64>().is_ok(),
         _ => false,
     }
+}
+
+/// Facts one under the other: (name, key, value).
+pub fn lines(ui: &mut egui::Ui, rows: &[(String, &str, &Value)]) {
+    crate::style::card(ui, |ui| {
+        ui.set_width(ui.available_width().min(760.0));
+        ui.spacing_mut().item_spacing.y = 14.0;
+        for (name, k, v) in rows {
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(egui::vec2(180.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_width(180.0);
+                    ui.add(egui::Label::new(egui::RichText::new(name).weak()).wrap());
+                });
+                ui.vertical(|ui| match v {
+                    Value::String(s) if s.starts_with("https://") => {
+                        ui.hyperlink(s);
+                    }
+                    _ => {
+                        ui.add(egui::Label::new(show(k, v)).wrap());
+                    }
+                });
+            });
+        }
+    });
 }
 
 /// Any JSON object or list, readable. Keys the server did not send are simply not there.
@@ -851,29 +880,7 @@ pub fn value(ui: &mut egui::Ui, id: &str, v: &Value) {
                 crate::style::stats(ui, &figures.iter().map(|(k, v)| (label(k), show(k, v))).collect::<Vec<_>>());
             }
             if !rest.is_empty() {
-                crate::style::card(ui, |ui| {
-                    ui.set_width(ui.available_width().min(760.0));
-                    ui.spacing_mut().item_spacing.y = 14.0;
-                    for (k, v) in rest {
-                        ui.horizontal_top(|ui| {
-                            ui.allocate_ui_with_layout(egui::vec2(180.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                                ui.set_width(180.0);
-                                ui.add(egui::Label::new(egui::RichText::new(label(k)).weak()).wrap());
-                            });
-                            ui.vertical(|ui| match v {
-                                Value::Bool(b) => {
-                                    crate::style::chip(ui, &show(k, v), if *b { crate::style::GREEN } else { crate::style::ORANGE });
-                                }
-                                Value::String(s) if s.starts_with("https://") => {
-                                    ui.hyperlink(s);
-                                }
-                                _ => {
-                                    ui.add(egui::Label::new(show(k, v)).wrap());
-                                }
-                            });
-                        });
-                    }
-                });
+                lines(ui, &rest.iter().map(|(k, v)| (label(k), k.as_str(), *v)).collect::<Vec<_>>());
             }
             for (k, v) in o.iter().filter(|(k, v)| !hidden(k) && nested(v)) {
                 ui.add_space(12.0);

@@ -7,6 +7,7 @@ mod api;
 mod chat;
 mod compare;
 mod export;
+mod facts;
 mod form;
 mod i18n;
 mod remember;
@@ -1359,8 +1360,10 @@ impl Session {
             reload |= style::header(ui, t(s.title), count, i18n::hint(s.id), s.id);
         }
         let mut save_csv = std::mem::take(&mut self.want_csv) && (is_list || s.group == 2);
-        let object = if s.rows == "." { self.page.list.ok().cloned().unwrap_or(Value::Null) } else { Value::Null };
-        let offered: Vec<&'static screens::Action> = s.top.iter().filter(|a| view::offered(a, &self.me, &object, &Value::Null)).collect();
+        let object = if s.rows == "." { self.page.list.ok().map_or(Value::Null, |v| facts::for_buttons(s.id, v)) } else { Value::Null };
+        // not an error: this shop has never connected its Bukku account
+        let unconnected = matches!(&self.page.list.val, Some(Err(e)) if e.code == "bukku_off");
+        let offered: Vec<&'static screens::Action> = s.top.iter().filter(|a| !unconnected && view::offered(a, &self.me, &object, &Value::Null)).collect();
         // every report can be taken away as a spreadsheet
         let report = s.group == 2 && s.id != "sst-return" && self.page.list.ok().is_some();
         if s.id != "home" && s.id != "assistant" && (is_list || report || !offered.is_empty()) {
@@ -1433,7 +1436,7 @@ impl Session {
                         let r = ui.add(egui::TextEdit::singleline(v).align(egui::Align2::LEFT_CENTER).desired_width(120.0));
                         reload |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     } else {
-                        let shown = |o: &str| i18n::status(o).map_or_else(|| o.replace('_', " "), str::to_string);
+                        let shown = |o: &str| i18n::choice(f.key, o).map_or_else(|| o.replace('_', " "), str::to_string);
                         egui::ComboBox::from_id_salt(f.key).selected_text(shown(v)).show_ui(ui, |ui| {
                             for o in &f.options {
                                 reload |= ui.selectable_value(v, o.to_string(), shown(o)).changed();
@@ -1455,6 +1458,16 @@ impl Session {
         }
         if !self.page.list.busy() && self.page.list.val.is_none() {
             style::empty(ui, style::Icon::Search, t(("Nothing to show yet", "Belum ada apa-apa")), t(("Fill in the boxes above, then press Show.", "Isi kotak di atas, kemudian tekan Papar.")));
+            return;
+        }
+        if unconnected {
+            style::empty(ui, style::Icon::Money, t(("Not connected yet", "Belum disambung")), t(("Connect your Bukku company once in the browser, under Money owed. Then come back here.", "Sambungkan syarikat Bukku anda sekali dalam pelayar, di bawah Wang tertunggak. Kemudian kembali ke sini.")));
+            ui.add_space(12.0);
+            ui.vertical_centered(|ui| {
+                if ui.add(style::primary(t(("Open it in the browser", "Buka dalam pelayar")))).clicked() {
+                    open(ui.ctx(), format!("{}/#/receivables", self.client.base));
+                }
+            });
             return;
         }
         if s.id == "assistant" {
@@ -1497,7 +1510,7 @@ impl Session {
                     home(ui, v, &self.me, events);
                 } else if s.rows == "." {
                     // lists shown below as their own tables are not repeated here
-                    let mut v = v.clone();
+                    let mut v = facts::tidy(s.id, v);
                     if let Some(o) = v.as_object_mut() {
                         s.subs.iter().for_each(|x| {
                             o.remove(x.rows);
@@ -1512,6 +1525,7 @@ impl Session {
                             }
                             view::nested_parts(ui, s.id, &v);
                         }
+                        None if facts::show(ui, s.id, &v) => {}
                         None => view::value(ui, s.id, &v),
                     }
                     if let Some(subs) = &self.page.subs {
@@ -1522,7 +1536,7 @@ impl Session {
                 } else {
                     // totals that came with the list (money owed)
                     if let Some(o) = v.as_object() {
-                        let totals: Vec<_> = o.iter().filter(|(k, x)| k.as_str() != s.rows && x.is_string()).map(|(k, x)| (i18n::label(k), view::show(k, x))).collect();
+                        let totals: Vec<_> = o.iter().filter(|(k, x)| k.as_str() != s.rows && x.is_string() && !view::hidden(k)).map(|(k, x)| (i18n::label(k), view::show(k, x))).collect();
                         style::stats(ui, &totals);
                     }
                     // revoked entries leave the list; a tick box brings them back
@@ -1600,7 +1614,7 @@ impl Session {
         let s = self.page.screen;
         let merged = r.merged();
         let mut close = false;
-        let title = ["name", "label", "doc_no", "title", "customer", "email", "product_name"].into_iter().find(|k| merged[*k].is_string() || merged[*k].as_object().is_some_and(view::two));
+        let title = ["name", "label", "doc_no", "bill_no", "title", "customer", "email", "product_name"].into_iter().find(|k| merged[*k].is_string() || merged[*k].as_object().is_some_and(view::two));
         let name = title.map_or_else(|| t(s.title).to_string(), |k| view::plain(&merged[k]));
         let name = name.as_str();
         ui.horizontal(|ui| {
@@ -1908,6 +1922,27 @@ fn home(ui: &mut egui::Ui, v: &Value, me: &Value, events: &mut Vec<Ev>) {
         });
     });
     ui.add_space(12.0);
+    // a shop with no customer or no quote yet: the first steps, one press each
+    let customers = v.pointer("/contacts/customers").and_then(Value::as_u64);
+    let quoted = v["recent_documents"].as_array().is_some_and(|d| !d.is_empty());
+    if me["role"] == "owner" && customers.is_some() && (customers == Some(0) || !quoted) {
+        let steps: [(i18n::L, &'static str, bool); 3] = [
+            (("Write your business details", "Tulis butiran perniagaan anda"), "settings", false),
+            (("Add your first customer", "Tambah pelanggan pertama anda"), "customers", customers != Some(0)),
+            (("Make your first quote", "Buat sebut harga pertama anda"), "tracker", quoted),
+        ];
+        style::section(ui, t(("Start here", "Mula di sini")));
+        style::card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (i, (title, go, _)) in steps.iter().filter(|s| !s.2 && can(s.1).is_some()).enumerate() {
+                if style::count_row(ui, i as u64 + 1, false, t(*title), i > 0) {
+                    events.push(Ev::Go(go));
+                }
+            }
+        });
+        ui.add_space(16.0);
+    }
     // only what has something in it, and only what this person may open (a count the server left out is not drawn)
     let due: Vec<_> = WAITING.iter().filter_map(|w| Some((v.pointer(w.1)?.as_u64().filter(|n| *n > 0)?, w))).filter(|(_, w)| can(w.2).is_some()).collect();
     let today = |ui: &mut egui::Ui, events: &mut Vec<Ev>| {
@@ -3274,6 +3309,84 @@ mod tests {
         for s in SCREENS.iter().filter(|s| s.group >= 3) {
             assert_eq!(hub::SECTIONS.iter().flat_map(|x| x.1).chain(hub::GROUPS.iter().flat_map(|g| g.2)).filter(|id| **id == s.id).count(), 1, "{}", s.id);
             assert!(i18n::hint(s.id).is_some(), "{}", s.id);
+        }
+    }
+
+    /// Every screen against a real test server, as whoever holds LARIS_WALK_TOKEN: a picture of each, and what the server refused.
+    /// LARIS_WALK_PART=0/4 does a quarter of the screens, so four can run side by side.
+    #[test]
+    #[ignore]
+    fn walk() {
+        use std::{cell::RefCell, rc::Rc, time::Duration};
+        let dir = std::path::PathBuf::from(std::env::var("LARIS_SHOTS").unwrap_or_else(|_| "target/walk".into()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut client = Client::new(std::env::var("LARIS_SHOT_SERVER").unwrap());
+        client.set_token(&std::env::var("LARIS_WALK_TOKEN").unwrap());
+        let me = client.call("GET", "/api/me", api::Body::None).unwrap().json();
+        let part = std::env::var("LARIS_WALK_PART").unwrap_or_else(|_| "0/1".into());
+        let (part, of) = part.split_once('/').map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())).unwrap();
+        let only = std::env::var("LARIS_SHOT_ONLY").ok();
+        for sc in visible(&me).enumerate().filter(|(i, s)| i % of == part && only.as_ref().is_none_or(|o| o.split(',').any(|x| x == s.id))).map(|(_, s)| s) {
+            let app: Rc<RefCell<Option<App>>> = Rc::default();
+            let (held, me, asked, owner) = (app.clone(), me.clone(), client.clone(), me.clone());
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_accessibility_check(false).wgpu().build_ui(move |ui| {
+                let ctx = ui.ctx().clone();
+                let mut held = held.borrow_mut();
+                let a = held.get_or_insert_with(|| {
+                    add_system_fonts(&ctx);
+                    let mut a = App::new(&ctx);
+                    i18n::set_code(&std::env::var("LARIS_SHOT_LANG").unwrap_or_else(|_| "en".into()));
+                    theme::set(&ctx, theme::Theme::from_key(&std::env::var("LARIS_SHOT_THEME").unwrap_or_default()));
+                    ctx.set_zoom_factor(1.0);
+                    let mut s = Session::new(&ctx, asked.clone(), me.clone());
+                    s.go(&ctx, sc.id);
+                    a.sessions.push(Box::new(s));
+                    toast::clear();
+                    pins::load("");
+                    a
+                });
+                eframe::App::ui(a, ui, &mut eframe::Frame::_new_kittest());
+            });
+            let mut settle = || {
+                for i in 0..60 {
+                    h.run_steps(1);
+                    if i > 5 && !app.borrow().as_ref().unwrap().sessions[0].page.list.busy() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                for _ in 0..12 {
+                    std::thread::sleep(Duration::from_millis(50)); // the lists under a row, and pictures
+                    h.run_steps(1);
+                }
+                h.render().unwrap()
+            };
+            settle().save(dir.join(format!("{}.png", sc.id))).unwrap();
+            let first = {
+                let held = app.borrow();
+                let p = &held.as_ref().unwrap().sessions[0].page;
+                match &p.list.val {
+                    Some(Err(e)) => println!("REFUSED {} {}: {}", sc.id, p.path, e.text()),
+                    None if !p.path.is_empty() => println!("NO ANSWER {} {}", sc.id, p.path),
+                    _ => {}
+                }
+                p.rows().first().cloned()
+            };
+            if let Some(row) = first {
+                {
+                    let mut held = app.borrow_mut();
+                    let s = &mut held.as_mut().unwrap().sessions[0];
+                    s.page.select(&egui::Context::default(), &client, &owner, row);
+                }
+                settle().save(dir.join(format!("{}-row.png", sc.id))).unwrap();
+                let held = app.borrow();
+                if let Some(Some(Err(e))) = held.as_ref().unwrap().sessions[0].page.selected.as_ref().map(|r| &r.detail.val) {
+                    println!("REFUSED {} row: {}", sc.id, e.text());
+                }
+            }
+        }
+        for line in api::log().iter().filter(|l| l.status != "ok") {
+            println!("LOG {} {} {}", line.status, line.method, line.path);
         }
     }
 

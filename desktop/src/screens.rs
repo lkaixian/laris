@@ -630,7 +630,7 @@ pub static SCREENS: &[Screen] = &[
         ],
         ..SCREEN
     },
-    Screen { id: "forecast", group: 1, title: ("Stock forecast", "Ramalan stok"), perm: "manage_contacts", get: "/api/stock/forecast", ..SCREEN },
+    Screen { id: "forecast", group: 1, title: ("Stock forecast", "Ramalan stok"), perm: "manage_contacts", get: "/api/stock/forecast", cols: "name uom available per_week weeks_left lead_days suggested_point", ..SCREEN },
     Screen {
         id: "catalog",
         group: 1,
@@ -833,9 +833,10 @@ pub static SCREENS: &[Screen] = &[
         perm: "view_revenue+view_costs",
         get: "/api/cashflow",
         rows: "weeks",
+        cols: "from in out closing",
         ..SCREEN
     },
-    Screen { id: "profit", group: 2, title: ("Job profit", "Untung kerja"), perm: "view_revenue+view_costs", get: "/api/profitability", ..SCREEN },
+    Screen { id: "profit", group: 2, title: ("Job profit", "Untung kerja"), perm: "view_revenue+view_costs", get: "/api/profitability", cols: "ref customer status sales materials expenses actual_cost actual_profit materials_missing", ..SCREEN },
     Screen {
         id: "reports",
         group: 2,
@@ -858,11 +859,11 @@ pub static SCREENS: &[Screen] = &[
     },
     Screen { id: "margin", group: 2, title: ("Margin report", "Laporan margin"), perm: "view_reports", get: "/api/reports/margin", rows: ".", filters: "days~7", ..SCREEN },
     Screen { id: "health", group: 2, title: ("Business health", "Kesihatan perniagaan"), perm: "view_business_report+view_revenue", get: "/api/insights/health", rows: ".", ..SCREEN },
-    Screen { id: "staff", group: 2, title: ("Staff activity", "Aktiviti staf"), perm: "owner", get: "/api/insights/staff", rows: "people", filters: "days~30", ..SCREEN },
-    Screen { id: "outcomes", group: 2, title: ("Won and lost", "Menang dan kalah"), perm: "manage_followups", get: "/api/insights/outcomes", rows: "quotes", filters: "days~90", doc: "id", row: &[put(("Set reason", "Tetapkan sebab"), "/api/documents/{id}/outcome-reason", "category*=price|timing|competitor|product|relationship|no_reply|other")], ..SCREEN },
-    Screen { id: "repeat", group: 2, title: ("Due to order again", "Patut pesan semula"), perm: "manage_contacts", get: "/api/insights/repeat", ..SCREEN },
-    Screen { id: "quiet", group: 2, title: ("Quiet customers", "Pelanggan senyap"), perm: "manage_contacts", get: "/api/insights/quiet", filters: "days~90", ..SCREEN },
-    Screen { id: "leads", group: 2, title: ("Best leads", "Prospek terbaik"), perm: "manage_followups", get: "/api/insights/leads", ..SCREEN },
+    Screen { id: "staff", group: 2, title: ("Staff activity", "Aktiviti staf"), perm: "owner", get: "/api/insights/staff", rows: "people", cols: "name open overdue done on_time enquiries_answered first_answer_minutes quotes_sent quotes_won", filters: "days~30", ..SCREEN },
+    Screen { id: "outcomes", group: 2, title: ("Won and lost", "Menang dan kalah"), perm: "manage_followups", get: "/api/insights/outcomes", cols: "doc_no customer status value category", rows: "quotes", filters: "days~90", doc: "id", row: &[put(("Set reason", "Tetapkan sebab"), "/api/documents/{id}/outcome-reason", "category*=price|timing|competitor|product|relationship|no_reply|other")], ..SCREEN },
+    Screen { id: "repeat", group: 2, title: ("Due to order again", "Patut pesan semula"), perm: "manage_contacts", get: "/api/insights/repeat", cols: "name last_on days_between days_since_last orders value", ..SCREEN },
+    Screen { id: "quiet", group: 2, title: ("Quiet customers", "Pelanggan senyap"), perm: "manage_contacts", get: "/api/insights/quiet", cols: "name last_on days_since_last orders value", filters: "days~90", ..SCREEN },
+    Screen { id: "leads", group: 2, title: ("Best leads", "Prospek terbaik"), perm: "manage_followups", get: "/api/insights/leads", cols: "doc_no customer value sent_on read earlier_orders score", ..SCREEN },
     Screen { id: "anomalies", group: 2, title: ("Unusual items", "Item luar biasa"), perm: "view_costs", get: "/api/insights/anomalies", rows: ".", filters: "days~90", ..SCREEN },
     Screen {
         id: "accounting",
@@ -870,6 +871,7 @@ pub static SCREENS: &[Screen] = &[
         title: ("Accounting export", "Eksport perakaunan"),
         perm: "record_payments",
         get: "/api/accounting/formats",
+        cols: "label mapped",
         top: &[file(("Export", "Eksport"), "/api/accounting/export", "kind*=invoices|payments~invoices format*=generic|xero|quickbooks~generic from*:date~month to*:date~today account_code tax_label")],
         ..SCREEN
     },
@@ -953,7 +955,7 @@ pub static SCREENS: &[Screen] = &[
         perm: "owner",
         get: "/api/roles",
         rows: "roles",
-        cols: "name class users permissions",
+        cols: "name users",
         row: &[
             act(SAVE_CHANGES, "PATCH", "/api/roles/{id}", "name permissions:multi>/api/roles#catalog@key,label").edit(),
             del(DELETE, "/api/roles/{id}").when("is_system=false"),
@@ -1078,7 +1080,7 @@ pub static SCREENS: &[Screen] = &[
         top: &[
             post(("Enter licence key", "Masukkan kunci lesen"), "/api/license", "key*:long").perm("owner"),
             post(("Ask for a licence", "Minta lesen"), "/api/license/request", "plan*=starter|standard|pro seats*~3 note:long").perm("owner"),
-            post(("Use the offered licence", "Guna lesen yang ditawarkan"), "/api/license/accept-offer", "").perm("owner").confirm(),
+            post(("Use the offered licence", "Guna lesen yang ditawarkan"), "/api/license/accept-offer", "").perm("owner").when("has_offer=true").confirm(),
         ],
         ..SCREEN
     },
@@ -1255,7 +1257,7 @@ pub static SCREENS: &[Screen] = &[
         rows: ".",
         top: &[
             post(("Connect a bot", "Sambung bot"), "/api/settings/telegram/connect", "token*:pw"),
-            post(("Disconnect", "Putuskan"), "/api/settings/telegram/disconnect", "").confirm(),
+            post(("Disconnect", "Putuskan"), "/api/settings/telegram/disconnect", "").when("has_bot=true").confirm(),
         ],
         ..SCREEN
     },
@@ -1367,9 +1369,9 @@ pub static SCREENS: &[Screen] = &[
         ],
         ..SCREEN
     },
-    Screen { id: "scorecards", group: 1, title: ("Supplier scorecards", "Kad skor pembekal"), get: "/api/suppliers/scorecards", ..SCREEN },
+    Screen { id: "scorecards", group: 1, title: ("Supplier scorecards", "Kad skor pembekal"), get: "/api/suppliers/scorecards", cols: "name orders on_time_pct defective_lines price_changes price_change_pct", ..SCREEN },
     Screen { id: "supplier-summary", group: 1, title: ("Spending and contracts", "Perbelanjaan dan kontrak"), get: "/api/suppliers/summary", rows: ".", ..SCREEN },
-    Screen { id: "nudges", group: 1, title: ("Worth a contract", "Berbaloi dikontrak"), get: "/api/purchases/nudges", ..SCREEN },
+    Screen { id: "nudges", group: 1, title: ("Worth a contract", "Berbaloi dikontrak"), get: "/api/purchases/nudges", cols: "product_name count spend est_saving", ..SCREEN },
     Screen { id: "value", group: 2, title: ("What LARIS saved you", "Apa yang LARIS jimatkan"), perm: "view_business_report", get: "/api/insights/value", rows: ".", ..SCREEN },
     Screen {
         id: "readiness",

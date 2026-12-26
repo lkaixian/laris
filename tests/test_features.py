@@ -9,9 +9,9 @@ def test_switching_a_part_off_hides_its_screens_and_refuses_changes(env):
     url = "/api/settings/features"
     assert e.c.get(url, headers=e.S).status_code == 403
     assert e.c.put(url, json={"off": ["nope"]}, headers=e.O).status_code == 422
-    assert "hidden_screens" not in e.c.get("/api/me", headers=e.O).json()
+    assert e.c.get("/api/me", headers=e.O).json()["hidden_screens"] == ["shipping"]  # its switch is off on this server
     assert e.c.put(url, json={"off": ["jobs"]}, headers=e.O).json()["off"] == ["jobs"]
-    assert e.c.get("/api/me", headers=e.S).json()["hidden_screens"] == ["jobs", "route", "track"]
+    assert e.c.get("/api/me", headers=e.S).json()["hidden_screens"] == ["jobs", "route", "track", "shipping"]
     r = e.c.post("/api/jobs", json={}, headers=e.O)
     assert r.status_code == 403 and r.json()["error"]["code"] == "feature_off"
     assert e.c.get("/api/jobs", headers=e.O).status_code == 200  # reading stays open

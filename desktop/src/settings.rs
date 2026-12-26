@@ -790,6 +790,7 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
         ("Home shows a new shop its first three steps: business details, first customer, first quote", "Utama menunjukkan tiga langkah pertama kepada kedai baharu: butiran perniagaan, pelanggan pertama, sebut harga pertama"),
         ("An empty list says how it gets filled, and reports use plain words in a sensible order", "Senarai kosong menyatakan cara ia diisi, dan laporan menggunakan perkataan mudah dalam susunan yang teratur"),
         ("The sign-in screen helps when you forget your password", "Skrin log masuk membantu apabila anda terlupa kata laluan"),
+        ("Sign in by scanning a QR code with the LARIS app", "Log masuk dengan mengimbas kod QR menggunakan aplikasi LARIS"),
     ]),
     (("Quotes and orders", "Sebut harga dan pesanan"), &[
         ("An order shows its next step with one main button", "Pesanan menunjukkan langkah seterusnya dengan satu butang utama"),

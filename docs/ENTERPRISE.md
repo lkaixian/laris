@@ -282,6 +282,18 @@ The business stands beside every page of the Windows window. **Licence and owner
 
 To change it, sign in there with the other LARIS account (`signin`), or put in another key: `licence KEY`. Records, people and settings stay. A key works for the owner whose address it was issued to. When nobody here has that address, `licence KEY --owner "Owner's name"` gives it to that owner, who signs in with it from then on; whoever sits at the server may do that, as with `reset-owner`. An address from `anywhere` belongs to one key: turn it off first, and on again afterwards.
 
+## Two-step sign-in and QR codes
+
+Each person switches it on for themselves: Account, Two-step sign-in. Pick one:
+
+| Way | Needs |
+|---|---|
+| Any authenticator app: Google Authenticator, Microsoft Authenticator, Aegis and others | Nothing: works without internet and without a web address. The server's clock must be right |
+| Approve on the phone with the LARIS app | An https address for your server (Reach it from anywhere, or your own domain) |
+| A code by email | Email set up on your server |
+
+With an https address people can also sign in by scanning the QR code on the sign-in screen, and Account, LARIS on your phone shows a QR code that opens your server in the app. Somebody lost the phone and the recovery codes: `reset-owner` for the owner; the owner does it for the others.
+
 ## The licence and the 14 days
 
 An Enterprise key is checked offline against the public key; seats and expiry come from the key.

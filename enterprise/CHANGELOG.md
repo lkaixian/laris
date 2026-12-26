@@ -36,6 +36,13 @@
 - One message when something begins and one when it is over
 - In a command window: laris limits
 
+### QR codes and two-step sign-in
+
+- Sign in by scanning a QR code with the LARIS app, once your server has an https address
+- One QR code under Account opens your server in the app, so nobody types its address
+- A supplier link comes with a QR code: the other shop scans it and links yours in LARIS Connect
+- Two-step sign-in works with any authenticator app, also on a server without internet
+
 ### Starts by itself, mends itself
 
 - On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out

@@ -261,6 +261,7 @@ struct Login {
     forget_me: bool,
     /// The password was right and the sign-in waits for a tap on the paired phone.
     approval: Option<Approval>,
+    qr_start: Load<Approval>,
     /// "Sign in with Google": the code is being asked for, or the browser has it and we wait for the answer.
     google_start: Load<(String, String)>,
     google: Option<GoogleFlow>,
@@ -286,6 +287,8 @@ struct Approval {
     challenge: String,
     secret: String,
     number: u64,
+    /// A QR code to scan, when nobody has said who they are yet; then there is no number.
+    qr: Option<String>,
     next: std::time::Instant,
     check: Load<Option<(Client, Value)>>,
 }
@@ -314,13 +317,24 @@ fn sign_in(server: &str, mut body: Value, business: &str, code: &str) -> Result<
     Ok((client, me))
 }
 
+/// Asks the server for a QR code to sign in with.
+fn qr_start(server: &str) -> Result<Approval, ApiError> {
+    let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
+    let reply = Client::new(base).call("POST", "/api/login/qr", Body::Json(json!({})))?.json();
+    match (reply["challenge"].as_str(), reply["secret"].as_str(), reply["qr"].as_str()) {
+        (Some(c), Some(s), Some(q)) => Ok(Approval { challenge: c.into(), secret: s.into(), number: 0, qr: Some(q.into()), next: std::time::Instant::now() + std::time::Duration::from_secs(2), check: Load::default() }),
+        _ => Err(ApiError::local(t(("The server did not answer as expected. Check the server address.", "Pelayan tidak menjawab seperti dijangka. Semak alamat pelayan.")))),
+    }
+}
+
 /// Has the phone answered? None while it has not; a refusal or a timeout is an error.
 fn approval_check(server: &str, user: &str, challenge: &str, secret: &str) -> Result<Option<(Client, Value)>, ApiError> {
     let base = api::base_url(server).map_err(|_| ApiError::local(t(("That server address is not valid.", "Alamat pelayan itu tidak sah."))))?;
     let mut client = Client::new(base);
     let reply = client.call("POST", "/api/login/approval", Body::Json(json!({ "challenge": challenge, "secret": secret })))?.json();
     let Some(token) = reply["token"].as_str().filter(|_| reply["status"] == "approved") else { return Ok(None) };
-    client.user = user.to_string();
+    // after a QR code only the server knows whose phone it was
+    client.user = if user.is_empty() { reply["username"].as_str().unwrap_or("").to_string() } else { user.to_string() };
     client.set_token(token);
     let me = client.call("GET", "/api/me", Body::None)?.json();
     Ok(Some((client, me)))
@@ -2468,11 +2482,19 @@ impl App {
     /// While the sign-in waits for the phone: ask every two seconds, show the number to type. True when this drew the screen.
     fn approval_screen(&mut self, ui: &mut egui::Ui) -> bool {
         let ctx = ui.ctx().clone();
-        let (server, user) = (self.server.clone(), self.login.username.trim().to_string());
+        if self.login.qr_start.poll() {
+            match self.login.qr_start.val.take() {
+                Some(Ok(ap)) => self.login.approval = Some(ap),
+                Some(Err(e)) => self.login.notice = e.text(),
+                None => {}
+            }
+        }
         let Some(ap) = &mut self.login.approval else { return false };
+        let (server, user) = (self.server.clone(), if ap.qr.is_some() { String::new() } else { self.login.username.trim().to_string() });
         if ap.check.poll() {
             match ap.check.val.take() {
                 Some(Ok(Some((client, me)))) => {
+                    self.login.username = client.user.clone();
                     self.finish_login(&ctx, client, me);
                     return true;
                 }
@@ -2491,10 +2513,23 @@ impl App {
             ap.check = Load::start(&ctx, move || approval_check(&server, &user, &c, &s));
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(500));
-        let number = ap.number;
+        let (number, qr) = (ap.number, ap.qr.clone());
         let (mut cancel, mut recover) = (false, false);
         ui.vertical_centered(|ui| {
             ui.set_max_width(380.0);
+            if let Some(svg) = &qr {
+                ui.add_space(60.0);
+                ui.label(egui::RichText::new(t(("Scan with your phone", "Imbas dengan telefon anda"))).font(style::bold(24.0)));
+                ui.add_space(8.0);
+                ui.label(t(("Point your phone's camera at the code, open the page it finds, and press Open the LARIS app. Then confirm with your fingerprint or screen lock.", "Halakan kamera telefon pada kod, buka halaman yang ditemui, dan tekan Buka aplikasi LARIS. Kemudian sahkan dengan cap jari atau kunci skrin.")));
+                ui.add_space(12.0);
+                shop::qr(ui, svg, 260.0, t(("QR code to sign in", "Kod QR untuk log masuk")));
+                ui.add_space(12.0);
+                ui.weak(t(("The code works for two minutes.", "Kod sah selama dua minit.")));
+                ui.add_space(10.0);
+                cancel = ui.button(t(("Cancel", "Batal"))).clicked();
+                return;
+            }
             ui.add_space(110.0);
             ui.label(egui::RichText::new(t(("Approve this sign-in on your phone", "Luluskan log masuk ini pada telefon anda"))).font(style::bold(24.0)));
             ui.add_space(8.0);
@@ -2557,6 +2592,7 @@ impl App {
                             challenge: e.extra["challenge"].as_str().unwrap_or("").into(),
                             secret: e.extra["secret"].as_str().unwrap_or("").into(),
                             number: e.extra["number"].as_u64().unwrap_or(0),
+                            qr: None,
                             next: std::time::Instant::now() + std::time::Duration::from_secs(1),
                             check: Load::default(),
                         });
@@ -2640,6 +2676,7 @@ impl App {
                                 challenge: e.extra["challenge"].as_str().unwrap_or("").into(),
                                 secret: e.extra["secret"].as_str().unwrap_or("").into(),
                                 number: e.extra["number"].as_u64().unwrap_or(0),
+                                qr: None,
                                 next: std::time::Instant::now() + std::time::Duration::from_secs(1),
                                 check: Load::default(),
                             });
@@ -2773,7 +2810,12 @@ impl App {
                     }
                     None => false,
                 };
-                let waiting = l.google_start.busy();
+                let waiting = l.google_start.busy() || l.qr_start.busy();
+                if ui.add_enabled(!busy && !waiting, egui::Button::new(t(("Scan with the LARIS app", "Imbas dengan aplikasi LARIS"))).min_size(egui::vec2(380.0, 42.0))).clicked() {
+                    l.notice.clear();
+                    let server = self.server.clone();
+                    l.qr_start = Load::start(&ctx, move || qr_start(&server));
+                }
                 let r = ui.add_enabled(on && !busy && !waiting, egui::Button::new(t(("Sign in with Google", "Log masuk dengan Google"))).min_size(egui::vec2(380.0, 42.0)));
                 let r = if on { r } else { r.on_disabled_hover_text(t(("This server has Google sign-in switched off.", "Pelayan ini tidak menghidupkan log masuk Google."))) };
                 if r.clicked() {
@@ -3255,6 +3297,22 @@ mod tests {
     }
 
     #[test]
+    fn a_scanned_code_signs_in_whoever_scanned_it() {
+        let (url, seen) = mock(vec![
+            (200, r#"{"challenge":"c9","secret":"s9","seconds":120,"qr":"<svg/>"}"#),
+            (200, r#"{"status":"approved","token":"tok-qr","username":"siti"}"#),
+            (200, r#"{"role":"staff","permissions":[]}"#),
+            (409, r#"{"error":{"code":"no_https","message":"The phone app needs this LARIS to have an https address."}}"#),
+        ]);
+        let ap = qr_start(&url).ok().unwrap();
+        assert_eq!((ap.challenge.as_str(), ap.qr.as_deref()), ("c9", Some("<svg/>")));
+        let (client, _) = approval_check(&url, "", &ap.challenge, &ap.secret).unwrap().unwrap();
+        assert_eq!((client.user.as_str(), client.token()), ("siti", Some("tok-qr")));
+        assert_eq!(qr_start(&url).err().unwrap().code, "no_https");
+        assert!(seen.join().unwrap()[0].starts_with("POST /api/login/qr "));
+    }
+
+    #[test]
     fn a_google_sign_in_is_started_in_the_browser_and_collected_here() {
         let (url, seen) = mock(vec![
             (200, r#"{"code":"ABCD2345","secret":"s-secret-1","minutes":5}"#),
@@ -3404,7 +3462,7 @@ mod tests {
             {"id": "2", "doc_no": "QT-2026-0040", "party": "Kafe Seri", "status": "draft", "total": "320.50", "updated_at": "2026-12-10T15:30:00+08:00"}]);
         let customers = json!([{"id": "1", "name": "Syarikat Bina Jaya", "contact": "012-345 6789", "email": "bina@example.test", "attention": "En. Ali"},
             {"id": "2", "name": "Kafe Seri", "contact": "017-222 1111", "email": "seri@example.test", "attention": "Cik Mei"}]);
-        for name in ["form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "arrange", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "quotes-compared", "catalog-products", "sectors", "target-sectors", "plans", "bills", "currency", "lock", "approval", "login-email", "google"] {
+        for name in ["scan", "form-edit", "form-lines", "form-bad", "confirm", "home", "claims", "order", "revise", "options", "storage", "words", "bank", "import", "prices", "sst", "sst-sheet", "features", "layout", "shortcuts", "keyboard-add", "appearance", "arrange", "closing", "closing-set", "customers", "tracker", "hub", "settings", "form", "device", "keyboard", "login", "report", "jobs", "record", "document", "empty", "finder", "toasts", "notify", "status", "breaches", "keys", "bot", "briefing", "shop", "whatsnew", "aboutpage", "chat", "talk", "compare", "quotes-compared", "catalog-products", "sectors", "target-sectors", "plans", "bills", "currency", "lock", "approval", "login-email", "google"] {
             if std::env::var("LARIS_SHOT_ONLY").is_ok_and(|only| !only.split(',').any(|x| x == name)) {
                 continue;
             }
@@ -3421,8 +3479,9 @@ mod tests {
                     theme::set_look_quiet(theme::read_look(&std::env::var("LARIS_SHOT_LOOK").unwrap_or_default()));
                     theme::set(&ctx, theme::Theme::from_key(&std::env::var("LARIS_SHOT_THEME").unwrap_or_default()));
                     ctx.set_zoom_factor(1.0);
-                    if name == "approval" {
-                        a.login.approval = Some(Approval { challenge: "c".into(), secret: "s".into(), number: 47, next: std::time::Instant::now() + std::time::Duration::from_secs(3600), check: Load::default() });
+                    if name == "approval" || name == "scan" {
+                        let qr = (name == "scan").then(|| std::fs::read_to_string(std::env::var("LARIS_SHOT_QR").unwrap_or_default()).unwrap_or_default()); // a drawing the server made
+                        a.login.approval = Some(Approval { challenge: "c".into(), secret: "s".into(), number: 47, qr, next: std::time::Instant::now() + std::time::Duration::from_secs(3600), check: Load::default() });
                     }
                     if name == "google" {
                         a.login.google = Some(GoogleFlow { device: "ABCD2345".into(), secret: "s".into(), next: std::time::Instant::now() + std::time::Duration::from_secs(3600), check: Load::default(), need_code: false, email_to: String::new(), code: String::new(), send_code: false });
@@ -3431,7 +3490,7 @@ mod tests {
                         a.login.need_code = true;
                         a.login.email_to = "a***@example.test".into();
                     }
-                    if !name.starts_with("login") && name != "approval" && name != "google" {
+                    if !name.starts_with("login") && name != "approval" && name != "scan" && name != "google" {
                         let mut s = Session::new(&ctx, client.clone(), ctx_me.clone());
                         match name {
                             "home" => s.page.list = ready(json!({"payments_to_check": 2, "needs_review": 2, "open_quotes": 5, "jobs_overdue": 1, "jobs_due_today": 3, "followups_pending": 4, "stale_quotes": 0, "jobs": {"todo": 6, "doing": 3, "done": 41}, "recent_documents": docs.clone(), "customer_replies": [], "waiting_for_info": [{"party_id": "2", "customer": "Kafe Seri", "text": "What size is the banner?", "at": "2026-12-11T10:00:00+08:00"}],

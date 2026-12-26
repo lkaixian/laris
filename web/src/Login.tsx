@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { login, loginGoogle, hostBusiness, door, takeNotice, takePrefill, checkApproval, ApiError } from './api'
+import { login, loginGoogle, hostBusiness, door, takeNotice, takePrefill, checkApproval, startQr, ApiError, MOCK } from './api'
 import { googleConfig, googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import { canPasskey, loginPasskey, passkeyClosed } from './passkey'
 import type { Business } from './api'
 import type { CSSProperties, ReactNode } from 'react'
 import { Brand } from './ui'
+import { svgSrc } from './payPng'
 import { LangSelect } from './SiteChrome'
 import { HOME, OWN, STORE, HOUSE } from './own'
 import { Icon } from './icons'
@@ -124,6 +125,18 @@ export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }
   )
 }
 
+const Q = {
+  h: { en: 'Scan with your phone', ms: 'Imbas dengan telefon anda', zh: '用手机扫描', ta: 'உங்கள் தொலைபேசியால் ஸ்கேன் செய்யவும்' },
+  a: { en: 'Point your phone\'s camera at the code.', ms: 'Halakan kamera telefon anda pada kod.', zh: '将手机相机对准二维码。', ta: 'தொலைபேசி கேமராவைக் குறியீட்டின் மீது காட்டவும்.' },
+  b: { en: 'Open the page it finds, and press Open the LARIS app.', ms: 'Buka halaman yang ditemui, dan tekan Buka aplikasi LARIS.', zh: '打开识别出的页面，点击“打开 LARIS 应用”。', ta: 'அது காட்டும் பக்கத்தைத் திறந்து, LARIS செயலியைத் திற என்பதை அழுத்தவும்.' },
+  c: { en: 'Confirm with your fingerprint or screen lock.', ms: 'Sahkan dengan cap jari atau kunci skrin.', zh: '用指纹或屏幕锁确认。', ta: 'கைரேகை அல்லது திரைப் பூட்டால் உறுதிசெய்யவும்.' },
+  alt: { en: 'QR code to sign in', ms: 'Kod QR untuk log masuk', zh: '登录二维码', ta: 'உள்நுழைவுக்கான QR குறியீடு' },
+  wait: { en: 'Waiting for your phone. The code works for two minutes.', ms: 'Menunggu telefon anda. Kod sah selama dua minit.', zh: '正在等待您的手机，二维码两分钟内有效。', ta: 'உங்கள் தொலைபேசிக்காகக் காத்திருக்கிறது. குறியீடு இரண்டு நிமிடங்கள் செல்லும்.' },
+  btn: { en: 'Scan with the LARIS app', ms: 'Imbas dengan aplikasi LARIS', zh: '用 LARIS 应用扫码登录', ta: 'LARIS செயலியால் ஸ்கேன் செய்யவும்' },
+} satisfies Record<string, Text>
+// The app only talks to an https address, and a phone cannot scan its own screen.
+const canScan = !MOCK && (location.protocol === 'https:' || location.hostname === 'localhost') && !/Android|iPhone|iPad/.test(navigator.userAgent)
+
 // Sign-in screen. Accounts come from self-service sign-up (#/register), an owner (Team page) or `scripts/create_token.py account`.
 export default function Login({ dark, setDark, onDone }: { dark: boolean; setDark: (d: boolean) => void; onDone: () => void; demo?: boolean }) {
   const [lang] = useLang()
@@ -201,6 +214,25 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
     return () => { stop = true; clearInterval(timer) }
   }, [approval])  // eslint-disable-line react-hooks/exhaustive-deps
 
+  const scan = async () => {
+    if (busy || cooling) return
+    setBusy(true); setErr('')
+    try { setUsername(''); setPassword(''); setApproval(await startQr()) }
+    catch (e) { setErr(e instanceof ApiError ? e.message : t(S.fail)) }
+    finally { setBusy(false) }
+  }
+
+  if (approval?.qr) return (
+    <AuthPage dark={dark} setDark={setDark} busy={false} oops={false}>
+      <div className="card grid justify-items-start gap-4">
+        <h1 className="text-lg font-semibold">{t(Q.h)}</h1>
+        <ol className="grid list-decimal gap-1 pl-5 text-sm"><li>{t(Q.a)}</li><li>{t(Q.b)}</li><li>{t(Q.c)}</li></ol>
+        <img className="size-60 bg-white p-2" alt={t(Q.alt)} src={svgSrc(approval.qr)} />
+        <p role="status" className="text-sm text-muted">{t(Q.wait)}</p>
+        <button type="button" className="btn" onClick={() => setApproval(undefined)}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து' })}</button>
+      </div>
+    </AuthPage>)
+
   if (approval) return (
     <AuthPage dark={dark} setDark={setDark} busy={false} oops={false}>
       <div className="card grid gap-4" role="status" aria-live="polite">
@@ -270,9 +302,10 @@ export default function Login({ dark, setDark, onDone }: { dark: boolean; setDar
         {caps && <p id="signin-caps" role="status" className="text-sm text-muted">{t(S.caps)}</p>}
         {err && <p id="signin-err" role="alert" className="text-sm text-warn">{err}</p>}
         <button type="submit" className="btn btn-primary" aria-disabled={busy || cooling || undefined}>{busy ? t(S.signingIn) : cooling ? t(S.wait) : t(S.title)}</button>
-        {(!OWN || canPasskey || gOn) && !door.locked && <div className="grid gap-2">
+        {(!OWN || canPasskey || canScan || gOn) && !door.locked && <div className="grid gap-2">
           <p className="flex items-center gap-3 text-sm text-muted" aria-hidden="true"><span className="h-px flex-1 bg-soft" />{t(S.or)}<span className="h-px flex-1 bg-soft" /></p>
           {canPasskey && <button type="button" className="btn" aria-disabled={busy || cooling || undefined} onClick={() => void passkey()}>{t(S.passkey)}</button>}
+          {canScan && <button type="button" className="btn" aria-disabled={busy || cooling || undefined} onClick={() => void scan()}>{t(Q.btn)}</button>}
           {(!OWN || gOn) && <><button type="button" className="btn" disabled={!gOn || busy || cooling} aria-describedby="google-note" onClick={() => void google()}>{t(S.google)}</button>
           <p id="google-note" className="text-xs text-muted">{t(gOn === false ? GOOGLE_OFF : S.googleNote)}</p></>}
         </div>}

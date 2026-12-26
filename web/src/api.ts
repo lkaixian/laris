@@ -231,6 +231,8 @@ export async function loginGoogle(idToken: string, businessId?: string, code?: s
   signedIn(data)
 }
 
+// Sign in by scanning: the code to show, then the same questions as after a password (checkApproval).
+export const startQr = () => publicApi<NonNullable<ApiError['approval']>>('POST', '/login/qr', {})
 // Has the phone answered? 'pending' until it has; approved signs in; a refusal, a timeout or a used request throws.
 export async function checkApproval(challenge: string, secret: string, typed?: string): Promise<'pending' | 'approved'> {
   const data = await publicApi<{ status: 'pending' | 'approved' } & Partial<SignedIn>>('POST', '/login/approval', { challenge, secret })
@@ -255,7 +257,7 @@ export class ApiError extends Error {
   fields?: { field: string; message: string }[]
   details?: { licences?: number }
   /** After the password, when the sign-in waits for approval on the paired phone (src/api/app_auth.py). */
-  approval?: { challenge: string; secret: string; number: number; seconds: number }
+  approval?: { challenge: string; secret: string; number?: number; qr?: string; seconds: number }
   shown = false
   toasted = false
   constructor(public status: number, public code: string, message: string, public businesses?: Business[]) { super(message) }

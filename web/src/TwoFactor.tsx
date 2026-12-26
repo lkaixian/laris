@@ -7,6 +7,7 @@ import type { PasskeyOptions } from './passkey'
 import { deviceLabel, relTime } from './Team'
 import { googleToken, GoogleCancelled, GOOGLE_OFF } from './google'
 import { useToast } from './Toast'
+import { svgSrc } from './payPng'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -38,6 +39,7 @@ const S = {
   another: { en: 'Pair another phone', ms: 'Pasangkan telefon lain', zh: '配对另一部手机', ta: 'வேறொரு தொலைபேசியை இணை' },
   pair: { en: 'Pair a phone', ms: 'Pasangkan telefon', zh: '配对手机', ta: 'தொலைபேசியை இணை' },
   pairCode: { en: 'In the app choose Pair, then type this code and this server address. It works once, for {0} minutes.', ms: 'Dalam aplikasi pilih Pasangkan, kemudian taip kod ini dan alamat pelayan ini. Ia sah sekali, selama {0} minit.', zh: '在应用中选择“配对”，然后输入此代码和本服务器地址。仅可使用一次，{0} 分钟内有效。', ta: 'செயலியில் இணை என்பதைத் தேர்ந்தெடுத்து, இந்தக் குறியீட்டையும் சேவையக முகவரியையும் உள்ளிடவும். ஒருமுறை மட்டும், {0} நிமிடங்கள்.' },
+  pairScan: { en: 'Scan this with the phone\'s camera, then open the LARIS app.', ms: 'Imbas ini dengan kamera telefon, kemudian buka aplikasi LARIS.', zh: '用手机相机扫描，然后打开 LARIS 应用。', ta: 'இதைத் தொலைபேசி கேமராவால் ஸ்கேன் செய்து, LARIS செயலியைத் திறக்கவும்.' },
   copy: { en: 'Copy code', ms: 'Salin kod', zh: '复制代码', ta: 'குறியீட்டை நகலெடு' }, copied: { en: 'Code copied.', ms: 'Kod disalin.', zh: '代码已复制。', ta: 'குறியீடு நகலெடுக்கப்பட்டது.' },
   noCopy: { en: 'Your browser did not allow copying. Type the code into the app instead.', ms: 'Pelayar anda tidak membenarkan salinan. Taip kod itu dalam aplikasi.', zh: '浏览器不允许复制，请在应用中手动输入代码。', ta: 'உங்கள் உலாவி நகலெடுக்க அனுமதிக்கவில்லை. குறியீட்டைச் செயலியில் உள்ளிடவும்.' },
   waiting: { en: 'Waiting for your phone. This page updates by itself.', ms: 'Menunggu telefon anda. Halaman ini dikemas kini sendiri.', zh: '正在等待您的手机，此页面会自动更新。', ta: 'உங்கள் தொலைபேசிக்காகக் காத்திருக்கிறது. இந்தப் பக்கம் தானாகப் புதுப்பிக்கப்படும்.' },
@@ -119,7 +121,7 @@ function PhoneApp({ other, onCodes }: { other: boolean; onCodes: (c?: string[]) 
   const p = useFetch<Phone>('/me/app')
   const toast = useToast()
   const proof = useProof(toast)
-  const [pairing, setPairing] = useState<{ code: string; minutes: number }>()
+  const [pairing, setPairing] = useState<{ code: string; minutes: number; qr?: string | null }>()
   const d = p.data
   useEffect(() => {  // while a code shows, look every three seconds whether a phone has used it
     if (!pairing) return
@@ -137,14 +139,14 @@ function PhoneApp({ other, onCodes }: { other: boolean; onCodes: (c?: string[]) 
   if (!d || (other && !d.enabled && d.devices.length === 0)) return null
   const act = (path: string, then?: (r: never) => void) => void proof.run(path, (r: never) => { then?.(r); p.reload() })
   const todo = !pairing && !d.enabled && d.devices.length > 0  // a phone is connected but sign-in does not ask it yet: that is the next thing to do
-  const pair = () => act('/me/app/pair', r => setPairing(r as { code: string; minutes: number }))
+  const pair = () => act('/me/app/pair', r => setPairing(r as { code: string; minutes: number; qr?: string | null }))
   const flip = () => act(d.enabled ? '/me/app/disable' : '/me/app/enable', (r: Made) => { setPairing(undefined); onCodes(r.recovery_codes) })
   const code = pairing ? `${pairing.code.slice(0, 3)} ${pairing.code.slice(3, 6)} ${pairing.code.slice(6)}` : ''
   return (
     <div className="mt-4 grid gap-2 border-t border-soft pt-4" role="group" aria-labelledby="tfa-phone">
       <h3 id="tfa-phone" className="flex flex-wrap items-center gap-2 text-sm font-semibold">{t(S.phone)} <span className="badge">{t(d.enabled ? S.isOn : S.isOff)}</span></h3>
       <p className="text-sm text-muted">{t(d.enabled ? S.phoneOn : S.phoneHint)} <a className="link" href="/download/android" target="_blank" rel="noreferrer">{t({ en: 'Get the Android app', ms: 'Dapatkan aplikasi Android', zh: '获取安卓应用', ta: 'Android செயலியைப் பெறு' })}</a></p>
-      {pairing && <div className="card"><p className="text-sm">{t(S.pairCode).replace('{0}', String(pairing.minutes))}</p><div className="mt-1 flex flex-wrap items-center gap-3"><p className="font-mono text-2xl tracking-widest">{code}</p>
+      {pairing && <div className="card">{pairing.qr && <><p className="text-sm font-semibold">{t(S.pairScan)}</p><img className="my-2 size-48 bg-white p-2" alt={t(S.pairScan)} src={svgSrc(pairing.qr)} /></>}<p className="text-sm">{t(S.pairCode).replace('{0}', String(pairing.minutes))}</p><div className="mt-1 flex flex-wrap items-center gap-3"><p className="font-mono text-2xl tracking-widest">{code}</p>
         {'clipboard' in navigator && <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(pairing.code).then(() => toast(t(S.copied)), () => toast.error(t(S.noCopy)))}>{t(S.copy)}</button>}</div>
         <p className="mt-1 break-all text-sm">{location.origin}</p><p role="status" className="mt-2 text-sm text-muted">{t(S.waiting)}</p></div>}
       {todo && <p className="card text-sm font-semibold text-warn">{t(S.next)}</p>}
@@ -244,6 +246,28 @@ export function Passkeys() {
             <button type="submit" className="btn" disabled={busy}>{t(K.add)}</button></div>
           : <><p className="text-sm">{t(K.no)}</p>{s.data.rows.length > 0 && <div className="flex flex-wrap items-end gap-2">{proof.fields}</div>}</>}
       </form>}</Async>
+    </section>)
+}
+
+// A QR code that opens this LARIS in the app: no address to type. It holds the address only, so the person still signs in on the phone.
+const O = {
+  h: { en: 'LARIS on your phone', ms: 'LARIS pada telefon anda', zh: '手机上的 LARIS', ta: 'உங்கள் தொலைபேசியில் LARIS' },
+  hint: { en: 'See your customers, jobs and deliveries in the LARIS Android app, and sign in to computers by scanning a code. Install the app first.', ms: 'Lihat pelanggan, kerja dan penghantaran dalam aplikasi LARIS Android, dan log masuk ke komputer dengan mengimbas kod. Pasang aplikasi itu dahulu.', zh: '在 LARIS 安卓应用中查看客户、工作和送货，并可扫码登录电脑。请先安装应用。', ta: 'LARIS Android செயலியில் வாடிக்கையாளர்கள், வேலைகள், டெலிவரிகளைப் பார்க்கவும்; குறியீட்டை ஸ்கேன் செய்து கணினிகளில் உள்நுழையவும். முதலில் செயலியை நிறுவவும்.' },
+  show: { en: 'Show the QR code', ms: 'Tunjukkan kod QR', zh: '显示二维码', ta: 'QR குறியீட்டைக் காட்டு' },
+  scan: { en: 'Scan it with the phone\'s camera, open the LARIS app, and sign in once.', ms: 'Imbas dengan kamera telefon, buka aplikasi LARIS, dan log masuk sekali.', zh: '用手机相机扫描，打开 LARIS 应用，登录一次即可。', ta: 'தொலைபேசி கேமராவால் ஸ்கேன் செய்து, LARIS செயலியைத் திறந்து, ஒருமுறை உள்நுழையவும்.' },
+} satisfies Record<string, Text>
+export function OnPhone() {
+  useLang()
+  const toast = useToast()
+  const [qr, setQr] = useState('')
+  if (MOCK) return null
+  return (
+    <section className="mt-8 grid max-w-xl gap-3 border-t border-soft pt-6" aria-labelledby="on-phone">
+      <h2 id="on-phone" className="text-base font-semibold">{t(O.h)}</h2>
+      <p className="text-sm text-muted">{t(O.hint)}</p>
+      {qr ? <><img className="size-48 bg-white p-2" alt={t(O.h)} src={svgSrc(qr)} /><p role="status" className="text-sm">{t(O.scan)}</p></>
+        : <div className="flex flex-wrap items-center gap-2"><button type="button" className="btn" onClick={() => void api<{ qr: string }>('GET', '/me/app/qr').then(r => setQr(r.qr), e => toast.error(msg(e)))}>{t(O.show)}</button>
+          <a className="link inline-flex min-h-11 items-center" href="/download/android" target="_blank" rel="noreferrer">{t({ en: 'Get the Android app', ms: 'Dapatkan aplikasi Android', zh: '获取安卓应用', ta: 'Android செயலியைப் பெறு' })}</a></div>}
     </section>)
 }
 

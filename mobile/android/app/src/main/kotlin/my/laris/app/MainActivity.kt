@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.security.keystore.KeyGenParameterSpec
+import android.provider.MediaStore
 import android.provider.Settings
 import android.security.keystore.KeyProperties
 import android.security.keystore.UserNotAuthenticatedException
@@ -50,6 +51,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
     private var channel: MethodChannel? = null
     private var code: String? = null
+    private var scan: Map<String, String>? = null
 
     // Photos: the phone's own camera app and picker, so LARIS needs no permission for the camera or the gallery.
     // ponytail: a photo is lost if Android closes LARIS while the camera is open; keep it in saved state if that turns out to happen
@@ -94,7 +96,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     /** The website's Connect page came back: my.laris.app://connected?code=... */
     private fun take(i: Intent): Boolean {
-        val u = i.data?.takeIf { it.scheme == "my.laris.app" && it.host == "connected" } ?: return false
+        val u = i.data?.takeIf { it.scheme == "my.laris.app" } ?: return false
+        if (u.host == "scan") {  // a QR code, by way of the website's #/scan page: my.laris.app://scan?at=https://...&s=...
+            val rules = mapOf("at" to "https?://[A-Za-z0-9.:-]{1,253}", "s" to "[A-Za-z0-9_-]{22}", "p" to "[0-9]{9}", "l" to "[A-Za-z0-9_-]{20,64}")
+            scan = rules.mapNotNull { (k, rule) -> u.getQueryParameter(k)?.takeIf { it.matches(Regex(rule)) }?.let { k to it } }.toMap()
+            return true
+        }
+        if (u.host != "connected") return false
         code = u.getQueryParameter("code")?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }
         return code != null
     }
@@ -114,6 +122,8 @@ class MainActivity : FlutterFragmentActivity() {
                         if (call.argument<Boolean>("camera") == true) camera.launch(FileProvider.getUriForFile(this, "my.laris.app.photos", shot))
                         else gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                     }
+                    "takeScan" -> { result.success(scan); scan = null }
+                    "camera" -> { startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); result.success(null) }
                     "takeLink" -> { result.success(code); code = null }
                     "sign" -> {
                         val message = call.argument<String>("message") ?: return@setMethodCallHandler result.error("args", "no message", null)

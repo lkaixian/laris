@@ -2101,3 +2101,10 @@ Callback URL, for Meta	Callback URL（填到 Meta）
 Verify token, for Meta	Verify token（填到 Meta）
 App secret	应用密钥
 Token	令牌
+Scan with your phone	用手机扫描
+Point your phone's camera at the code, open the page it finds, and press Open the LARIS app. Then confirm with your fingerprint or screen lock.	将手机相机对准二维码，打开识别出的页面，点击“打开 LARIS 应用”，再用指纹或屏幕锁确认。
+QR code to sign in	登录二维码
+The code works for two minutes.	二维码两分钟内有效。
+Scan with the LARIS app	用 LARIS 应用扫码登录
+The server did not answer as expected. Check the server address.	服务器的回应不符合预期，请检查服务器地址。
+Sign in by scanning a QR code with the LARIS app	用 LARIS 应用扫描二维码登录

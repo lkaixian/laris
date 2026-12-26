@@ -52,7 +52,7 @@ OPEN = {
     ("POST", "/api/admin/two-step-resets"), ("POST", "/api/admin/two-step-resets/{rid}/stop"),  # platform admin only: 404 for everyone else, tests/test_two_step_reset.py
      # tests/test_app_approval.py
     ("POST", "/api/me/google/link"), ("DELETE", "/api/me/google"), ("POST", "/api/login/google"), ("POST", "/api/login/google/device"), ("POST", "/api/login/google/device/approve"),  # a person's own Google link and sign-in: password or Google token is the credential, tests/test_google_signin.py
-    ("POST", "/api/app/pair"), ("POST", "/api/app/session"), ("POST", "/api/app/leave"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
+    ("POST", "/api/app/pair"), ("POST", "/api/app/session"), ("POST", "/api/app/leave"), ("POST", "/api/app/challenges"), ("POST", "/api/app/challenges/answer"), ("POST", "/api/login/approval"), ("POST", "/api/login/qr"), ("POST", "/api/app/qr"),  # the phone proves itself by signature, the sign-in screen by its secret  # a person's own sign-in, password checked, tests/test_wave2_ops.py
     ("POST", "/api/assistant/guide"),  # navigation help for any signed-in user; 403 ai_off unless the owner turned it on, tests/test_ai_guide.py
     ("POST", "/api/public/enquire/{token}"),  # the public enquiry form, tests/test_wave3_sales.py
     ("POST", "/api/public/account/{token}/orders/{job_id}/reorder"),  # the customer's own link, tests/test_batch_c.py

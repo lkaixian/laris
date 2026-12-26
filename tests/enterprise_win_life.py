@@ -187,6 +187,7 @@ def main():
     must("the owner can sign in", tok)
     got = call("/api/license", token=tok)
     must("the Enterprise key is active", got["status"] == "active" and got["plan"] == "enterprise")
+    subprocess.run([sys.executable, str(ROOT / "tests" / "enterprise_2fa.py"), API, "ciowner"], env={**os.environ, "PW": PW}, check=True)
     who = status()["whose"]
     must("it says whose LARIS this is", who["business"] == shop and who["owner"] == boss and who["email"] == "owner@ci.example.test" and licence.endswith(who["key"]))
     must("the same key goes in from here too", "Enterprise licence of owner@ci.example.test" in laris("licence", env={"LARIS_VALUE": licence}) and until(ready, 90))

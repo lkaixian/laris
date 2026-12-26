@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from .. import auth, db, pipeline
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
+from .invites import page_qr
 
 r = APIRouter(prefix="/api")
 LINK_DAYS = 90
@@ -43,7 +44,7 @@ def link_status(sid: UUID, ctx: Ctx = Depends(read_ctx)):
 
 
 @r.post("/suppliers/{sid}/portal-link")
-def new_link(sid: UUID, ctx: Ctx = Depends(write_ctx)):
+def new_link(sid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     """A new link for this supplier (owner); the old one stops working. The address is shown once: only its hash is stored. LARIS sends nothing."""
     require_owner(ctx)
     _supplier(ctx, sid)
@@ -53,7 +54,7 @@ def new_link(sid: UUID, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("insert into supplier_links(tenant_id,supplier_id,token_hash,expires_at,created_by) values (%s,%s,%s,%s,%s)",
                      (ctx.tenant_id, sid, auth.token_hash(tok), expires, ctx.user_id))
     audit(ctx, "parties", sid, "supplier portal link created")
-    return reply(ctx, {"path": f"/#/s/{tok}", "expires_at": expires}, 201)
+    return reply(ctx, {"path": f"/#/s/{tok}", "expires_at": expires, "qr": page_qr(request, f"/#/s/{tok}")}, 201)
 
 
 @r.delete("/suppliers/{sid}/portal-link")

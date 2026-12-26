@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, can } from './api'
 import { Async, msg, rm, useFetch, PageSetup } from './ui'
+import { svgSrc } from './payPng'
 import { useToast } from './Toast'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
@@ -13,6 +14,7 @@ const S = {
   active: { en: 'A link is active until', ms: 'Pautan aktif sehingga', zh: '链接有效期至', ta: 'இணைப்பு செல்லுபடியாகும் வரை' }, none: { en: 'No active link.', ms: 'Tiada pautan aktif.', zh: '没有有效链接。', ta: 'செயலில் இணைப்பு இல்லை.' },
   updates: { en: 'Price updates from suppliers', ms: 'Kemas kini harga daripada pembekal', zh: '供应商提交的价格更新', ta: 'சப்ளையர் விலைப் புதுப்பிப்புகள்' },
   after: { en: 'Approving changes the offer. To price new quotes with it, write the offer to the cost book.', ms: 'Kelulusan mengubah tawaran. Untuk menggunakannya dalam sebut harga baharu, tulis tawaran itu ke buku kos.', zh: '批准后更新报价。要用于新报价单，请将该报价写入成本簿。', ta: 'ஒப்புதல் சலுகையை மாற்றும். புதிய மேற்கோள்களுக்கு, சலுகையைச் செலவுப் புத்தகத்தில் எழுதவும்.' },
+  qr: { en: 'QR code of this link', ms: 'Kod QR pautan ini', zh: '此链接的二维码', ta: 'இந்த இணைப்பின் QR குறியீடு' }, qrHow: { en: 'They can scan it with their phone\'s camera.', ms: 'Mereka boleh mengimbasnya dengan kamera telefon.', zh: '对方可用手机相机扫描。', ta: 'அவர்கள் தங்கள் தொலைபேசி கேமராவால் ஸ்கேன் செய்யலாம்.' },
   approve: { en: 'Approve', ms: 'Lulus', zh: '批准', ta: 'ஒப்புக்கொள்' }, reject: { en: 'Reject', ms: 'Tolak', zh: '拒绝', ta: 'நிராகரி' },
 } satisfies Record<string, Text>
 
@@ -22,15 +24,17 @@ export function LinkCard({ path, title, hint, option }: { path: string; title: T
   const s = useFetch<{ link: { expires_at: string } | null }>(path)
   const toast = useToast()
   const [url, setUrl] = useState('')
+  const [qr, setQr] = useState<string | null>()
   const [opt, setOpt] = useState(false)
   const go = (p: Promise<unknown>) => p.then(s.reload).catch(e => toast.error(msg(e)))
   return (
     <PageSetup title={t(title)} icon="key"><p className="text-muted text-sm">{t(hint)}</p>
       <Async s={s}><p className="text-sm">{s.data?.link ? `${t(S.active)} ${new Date(s.data.link.expires_at).toLocaleDateString(locale())}` : t(S.none)}</p></Async>
       {url && <input className="input" readOnly value={url} aria-label={t(title)} onFocus={e => e.target.select()} />}
+      {url && qr && <figure className="grid justify-items-start gap-1"><img className="size-48 bg-white p-2" alt={t(S.qr)} src={svgSrc(qr)} /><figcaption className="text-sm text-muted">{t(S.qrHow)}</figcaption></figure>}
       {option && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-(--accent)" checked={opt} onChange={e => setOpt(e.target.checked)} />{t(option.label)}</label>}
       <div className="flex gap-2">
-        <button type="button" className="btn" onClick={() => void go(api<{ path: string }>('POST', opt && option ? `${path}?${option.query}` : path).then(x => setUrl(location.origin + x.path)))}>{t(S.make)}</button>
+        <button type="button" className="btn" onClick={() => void go(api<{ path: string; qr?: string | null }>('POST', opt && option ? `${path}?${option.query}` : path).then(x => { setUrl(location.origin + x.path); setQr(x.qr) }))}>{t(S.make)}</button>
         {s.data?.link && <button type="button" className="btn" onClick={() => void go(api('DELETE', path).then(() => setUrl('')))}>{t(S.revoke)}</button>}
       </div>
     </PageSetup>

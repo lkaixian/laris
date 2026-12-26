@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { TwoFactor, GoogleLink, Passkeys } from './TwoFactor'
+import { OnPhone, TwoFactor, GoogleLink, Passkeys } from './TwoFactor'
 import type { ReactNode } from 'react'
 import { api, ApiError, getAccount, MOCK } from './api'
 import { ActionError, Async, EmptyState, PageHeader, msg, useAction, useFetch } from './ui'
@@ -421,7 +421,7 @@ export function AccountView({ name, role, linked, onChange }: { name: string; ro
         </div>
       </section>
       {(MOCK || getAccount()) && <Sessions />}
-      {getAccount() && <><Passkeys /><TwoFactor /><GoogleLink /></>}
+      {getAccount() && <><OnPhone /><Passkeys /><TwoFactor /><GoogleLink /></>}
     </>
   )
 }

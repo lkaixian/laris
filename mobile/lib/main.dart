@@ -15,6 +15,7 @@ import 'deliveries.dart';
 import 'desk.dart';
 import 'jobs.dart';
 import 'keys.dart';
+import 'scan.dart';
 import 'start.dart';
 
 /// The language kept with the person's account (they pick it on the website or the desktop app); empty until they have signed in here.
@@ -83,13 +84,43 @@ class _RootState extends State<Root> {
   late final _accounts = Accounts(_p);
   String _message = '';
   bool _joining = false;
+  bool _looking = true; // was the app opened by a QR code? Until that is known nothing asks for a fingerprint
+  Widget? _over; // what a QR code opened, in place of the board: the board would ask for a fingerprint of its own underneath
 
   @override
   void initState() {
     super.initState();
     _accounts.all; // reads them, and with them which keys belong to which server, before any key is used
-    PhoneKeys.onLink(_link);
-    _link();
+    PhoneKeys.onLink(_arrived);
+    _arrived().whenComplete(() { if (mounted) setState(() => _looking = false); });
+  }
+
+  Future<void> _arrived() async {
+    await _link();
+    Map<String, String>? m;
+    try { m = await PhoneKeys.takeScan(); } on MissingPluginException catch (_) {}
+    if (m == null || !mounted) return;
+    final s = Scan.read(m);
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    final able = s == null ? <Account>[] : _able(s);
+    final asks = s != null && (s.signIn != null || s.shop != null);
+    final key = UniqueKey(); // a second scan starts over
+    setState(() => _over = s?.pair != null
+        ? PairPage(key: key, server: s!.server, code: s.pair!, onPaired: _paired, onBack: _back)
+        : asks && able.isNotEmpty
+            ? ScanPage(key: key, scan: s, accounts: able, onDone: _back)
+            : StartPage(key: key, prefs: _p, onPaired: _paired, adding: _accounts.all.isNotEmpty, onBack: _back, server: s?.shop == null ? s?.server : null, message: s == null
+                ? tr('That QR code is from a LARIS without a secure (https) address, so this app cannot use it.', 'Kod QR itu daripada LARIS tanpa alamat selamat (https), jadi aplikasi ini tidak dapat menggunakannya.')
+                : asks ? tr('Sign in on this phone first. Then scan the code again.', 'Log masuk pada telefon ini dahulu. Kemudian imbas kod itu semula.') : ''));
+  }
+
+  void _back() => setState(() => _over = null);
+
+  /// A computer is signed in at the server that showed the code; a shop can be linked to any account. The one in use comes first.
+  List<Account> _able(Scan s) {
+    final l = [for (final a in _accounts.all) if (a.signsIn && (s.shop != null || a.server == s.server)) a];
+    final now = _accounts.current;
+    return l.contains(now) ? [now!, ...l.where((a) => a != now)] : l;
   }
 
   /// The website's Connect page came back with a one-time code: only good for this phone's key, and only when this app asked.
@@ -118,7 +149,7 @@ class _RootState extends State<Root> {
     await _accounts.add(a);
     if (!mounted) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
-    setState(() => _message = '');
+    setState(() { _message = ''; _over = null; });
   }
 
   Future<void> _unpair(Account a) async {
@@ -141,6 +172,8 @@ class _RootState extends State<Root> {
   @override
   Widget build(BuildContext context) {
     if (_joining) return Scaffold(body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 16), Text(tr('Connecting this phone...', 'Menyambungkan telefon ini...'))])));
+    if (_looking) return const Scaffold();
+    if (_over case final o?) return PopScope(canPop: false, onPopInvokedWithResult: (done, _) { if (!done) _back(); }, child: o);
     final a = _accounts.current;
     if (a == null) return StartPage(prefs: _p, onPaired: _paired, message: _message);
     // a new page for each account: the one before is locked and forgotten
@@ -151,8 +184,9 @@ class _RootState extends State<Root> {
 // ------------------------------------------------------------------ pairing
 
 class PairPage extends StatefulWidget {
-  const PairPage({super.key, required this.onPaired, this.server = defaultServer});
-  final String server;
+  const PairPage({super.key, required this.onPaired, this.server = defaultServer, this.code = '', this.onBack});
+  final VoidCallback? onBack; // set when nothing is underneath to go back to
+  final String server, code;
   final Future<void> Function(Account) onPaired;
   @override
   State<PairPage> createState() => _PairPageState();
@@ -160,7 +194,7 @@ class PairPage extends StatefulWidget {
 
 class _PairPageState extends State<PairPage> {
   late final _server = TextEditingController(text: widget.server);
-  final _code = TextEditingController();
+  late final _code = TextEditingController(text: widget.code);
   final _name = TextEditingController(text: phoneName.isEmpty ? tr('My phone', 'Telefon saya') : phoneName);
   String _error = '';
   bool _busy = false;
@@ -188,7 +222,7 @@ class _PairPageState extends State<PairPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Pairing code', 'Kod pemasangan'))),
+      appBar: AppBar(leading: widget.onBack == null ? null : BackButton(onPressed: widget.onBack), title: Text(tr('Pairing code', 'Kod pemasangan'))),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(20), children: [
           Text(tr('Pair this phone', 'Pasangkan telefon ini'), style: t.textTheme.headlineSmall),
@@ -511,7 +545,7 @@ class _SignInCardState extends State<SignInCard> {
           if (widget.who.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(widget.who, style: t.textTheme.titleMedium)),
           const SizedBox(height: 4),
           Text(tr('From ${c.ip}', 'Dari ${c.ip}')),
-          if (c.agent.isNotEmpty) Text(c.agent, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+          if (c.agent.isNotEmpty) Text(browser(c.agent), maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
           const SizedBox(height: 14),
           TextField(
             controller: _number,

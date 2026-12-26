@@ -8,6 +8,17 @@ Signs in to LARIS cloud or a company's own server with the phone's fingerprint. 
 2. The page hands a one-time code to the app on the same phone (`my.laris.app://connected`, by package name). Only this phone's key can use it, for two minutes.
 3. From then on each sign-in is one request signed by the key behind the fingerprint. The session stays in memory; after five minutes away the app asks for the fingerprint again. No password or long-lived token is stored.
 
+## QR codes
+
+The phone's own camera reads them, so the app needs no camera permission and no scanner library. Each opens `#/scan` on the server that made it, and that page hands it to the app (`my.laris.app://scan`, by package name; without the app, the download page opens).
+
+| QR code | Where | What the app does |
+|---|---|---|
+| Sign in a computer | Sign-in screen of the website and LARIS Desktop: Scan with the LARIS app | Shows which computer it is, warns when it is on another internet connection, then signs it in after the fingerprint. Works once, for two minutes |
+| Open this LARIS | Account, LARIS on your phone | Fills in the server's address. Holds nothing secret |
+| Pair a phone | Account, Approve sign-ins on your phone | Fills in the address and the 9-digit code |
+| Supplier link | A supplier's page, Supplier link | Links that shop in LARIS Connect, for an owner |
+
 A debug build may talk to a server on this computer: `flutter run --dart-define=LARIS_SERVER=http://localhost:5177` after `adb reverse tcp:5177 tcp:5177`.
 
 ## Approving sign-ins, with a 9-digit code

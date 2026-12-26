@@ -69,7 +69,7 @@ The public key shown on the page is the base64 (standard alphabet, with padding)
 
 ## Trusted time
 
-`src/license_public.key`, present in every release we make (`scripts/release.py`), wins over the env and the row. LARIS-Enterprise.exe goes further: `enterprise/windows/build.ps1` writes our key into `BUILT_IN` in `src/license.py` and compiles all of `src/` with Cython (Python 3.14, the runtime it ships), so the key cannot be swapped by editing a file and the check cannot be edited out. Machine code can still be patched: a deterrent, the contract is the protection. The Linux and Docker editions still ship source.
+`src/license_public.key`, present in every release we make (`scripts/release.py`), wins over the env and the row. LARIS-Enterprise.exe goes further: `enterprise/windows/build.ps1` writes our key into `BUILT_IN` in `src/license.py` and compiles all of `src/` with Cython (Python 3.14, the runtime it ships), so the key cannot be swapped by editing a file and the check cannot be edited out. Machine code can still be patched: a deterrent, the contract is the protection. The Linux file and LARIS-Enterprise-Docker.exe ship `src/` compiled too: `scripts/release.py compile` makes it inside the Python image the Dockerfile names, once on x86_64 and once on arm64 (CI job `compiled`), and `linux`/`pack`/`make --compiled <file> --publish` put it in place of `src/*.py` and refuse files without the release's key inside.
 
 Which key goes where: an own server (`SIGNUP_OFF=1` and no `LICENSE_ISSUER_EMAIL`) takes only an Enterprise key or a custom key with `own_server`. There is no Free plan on an own server, and LARIS Cloud AI serves only own-server keys.
 

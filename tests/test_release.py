@@ -108,3 +108,53 @@ def test_newest_lets_only_well_formed_facts_through(tmp_path):
     finally:
         web.shutdown()
         web.server_close()
+
+
+def test_compiled_files_take_the_place_of_the_source(tmp_path):
+    import io
+    import tarfile
+    root = tmp_path / "repo"
+    for p in release.PARTS:
+        (root / p).parent.mkdir(parents=True, exist_ok=True)
+        if "." in p or p.isupper() or p == "Dockerfile":
+            (root / p).write_text("x\n")
+        else:
+            (root / p).mkdir()
+            (root / p / "f").write_text("x\n")
+    for f in ("src/__init__.py", "src/license.py", "src/api/__init__.py", "src/api/a.py"):
+        (root / f).parent.mkdir(exist_ok=True)
+        (root / f).write_text("x = 1\n")
+    (root / "enterprise" / "laris.sh").write_text("echo\n")
+    (root / "VERSION").write_text("2026.9.9\n")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.autocrlf=false"]
+    for c in (["init", "-q"], ["add", "-A"], ["update-index", "--chmod=+x", "enterprise/laris.sh"], ["commit", "-qm", "x"]):
+        subprocess.run([*git, *c], cwd=root, check=True, capture_output=True)
+
+    def built(name, suffix, key, mods=("src/license", "src/api/a")):
+        f = tmp_path / name
+        with tarfile.open(f, "w:gz") as t:
+            for n, data in [(release.COMPILED, json.dumps({"suffix": suffix, "key": key}).encode()), *[(m + suffix, b"\x7fELF") for m in mods]]:
+                i = tarfile.TarInfo(n)
+                i.size = len(data)
+                t.addfile(i, io.BytesIO(data))
+        return f
+
+    pub, other = "A" * 43 + "=", "B" * 43 + "="
+    x86, arm = built("x.tar.gz", ".cpython-313-x86_64-linux-gnu.so", pub), built("a.tar.gz", ".cpython-313-aarch64-linux-gnu.so", pub)
+    old, release.ROOT = release.ROOT, root
+    try:
+        tar = release.pack(tmp_path / "out", pub, [x86, arm], publish=True)
+        with tarfile.open(tar) as t:
+            names = {m.name: m for m in t.getmembers()}
+        top = "laris-2026.9.9/"
+        assert top + "src/license.py" not in names and top + "src/api/a.py" not in names and top + "src/__init__.py" in names
+        assert {top + "src/license.cpython-313-x86_64-linux-gnu.so", top + "src/api/a.cpython-313-aarch64-linux-gnu.so", top + "src/license_public.key"} <= set(names)
+        assert names[top + "enterprise/laris.sh"].mode & 0o111  # git's modes stay
+        for bad in ([built("o.tar.gz", ".cpython-313-x86_64-linux-gnu.so", other)],  # another key built in
+                    [built("n.tar.gz", ".cpython-313-x86_64-linux-gnu.so", "")],  # none, for a release to hand out
+                    [built("m.tar.gz", ".cpython-313-x86_64-linux-gnu.so", pub, ("src/license",))]):  # a module left as source
+            with pytest.raises(SystemExit):
+                release.pack(tmp_path / "bad", pub, bad, publish=True)
+        assert release.pack(tmp_path / "test", pub, [built("t.tar.gz", ".cpython-313-x86_64-linux-gnu.so", "")])  # a test build: no key built in, the file is read
+    finally:
+        release.ROOT = old

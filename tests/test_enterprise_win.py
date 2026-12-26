@@ -645,6 +645,7 @@ def tasks(home, monkeypatch):
             (have.add if what == "/create" else have.discard)(name)
         return what in ("/create", "/delete") or name in have
     fake.no, fake.have, fake.asked = False, have, asked
+    monkeypatch.setattr(win, "protect", lambda p: None)  # Windows only
     monkeypatch.setattr(win, "schtasks", fake)
     monkeypatch.setattr(win, "_sid", lambda: "S-1-5-21-1")
     monkeypatch.setattr(win, "_until", lambda what, s: what())

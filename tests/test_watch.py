@@ -108,7 +108,8 @@ def test_past_the_storage_limit_new_files_are_refused_and_the_rest_works(own, ca
     r = own.c.post("/api/listings", files={"file": ("a.jpg", b"x", "image/jpeg")}, headers=own.O)
     assert r.status_code == 413 and r.json()["error"]["code"] == "server_full"
     assert own.c.get("/api/storage", headers=own.O).status_code == 200
-    with db.tx("owner", "x", tenant=db.ALL_TENANTS) as c:
+    with db.tx("owner", "x", tenant=str(own.seed_t)) as c:  # as a request does: it sees one business and not the server's own table
+        assert c.execute("select count(*) n from server_watch").fetchone()["n"] == 0
         it = health.limit_near(Ctx(conn=c, role="owner", user_id=None, tenant_id=own.seed_t, name="x"))
     assert it["code"] == "limit_near" and "11.0 GB" in it["message"]
     run(capsys, "--disk", "0")

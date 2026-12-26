@@ -25,7 +25,7 @@ $t = SignIn 'ciowner' $Pw
 Must 'the owner can sign in' $t
 $l = Invoke-RestMethod "$Api/api/license" -Headers @{ Authorization = "Bearer $t" } -TimeoutSec 60
 Must 'setup put the Enterprise key in by itself' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
-$env:PW = $Pw; python tests/enterprise_2fa.py $Api ciowner; $e = $LASTEXITCODE; $env:PW = $null
+$env:PW = $Pw; python (Join-Path $PSScriptRoot enterprise_2fa.py) $Api ciowner; $e = $LASTEXITCODE; $env:PW = $null
 Must 'an authenticator app of any maker works here' ($e -eq 0)
 $name = & docker exec laris-db-1 psql -U laris -d laris -Atc "select encode(convert_to(coalesce(display_name, name), 'UTF8'), 'hex') from tenants"
 Must 'the business name arrived in its own alphabet' ("$name".Trim() -eq -join ([Text.Encoding]::UTF8.GetBytes($shop) | ForEach-Object { $_.ToString('x2') }))
@@ -60,11 +60,13 @@ Good chats
 $env:LARIS_VALUE = 'nonsense'; Refused chats telegram; $env:LARIS_VALUE = $null
 Good chats whatsapp off
 Good limits -Cores 1 -Memory 3 -Disk 50 -At 80
-Must 'Docker keeps LARIS to one core and its memory' ((docker inspect -f '{{.HostConfig.CpusetCpus}} {{.HostConfig.Memory}}' (docker compose ps -q app)) -eq '0 1610612736')
+foreach ($s in 'app', 'db') { $n = docker compose exec -T $s nproc; Must "one core is all $s gets ($n)" ("$n".Trim() -eq '1') }  # asked inside, where it counts
+$n = docker inspect -f '{{.HostConfig.Memory}}' (docker compose ps -q app); Must "and its memory ($n)" ("$n" -eq '1610612736')
 Refused limits -Cores 999
 Good limits -Cores 0 -Memory 0 -Disk 0
+$n = docker compose exec -T app nproc; Must "all cores again ($n)" ([int]"$n" -gt 1)
 if (-not $Quick) {  # not in WSL, where the containers' "computer itself" is WSL and not Windows
-    $ai = Start-Process python -ArgumentList 'tests/ai_stand_in.py', '8901' -PassThru; Start-Sleep 2
+    $ai = Start-Process python -ArgumentList ('"' + (Join-Path $PSScriptRoot ai_stand_in.py) + '"'), '8901' -PassThru; Start-Sleep 2
     $env:LARIS_VALUE = 'wrongwrong'; Refused ai add 'Office AI' -Url http://localhost:8901/v1 -Text small
     $env:LARIS_VALUE = 'cikeycikey'; Good ai add 'Office AI' -Url http://localhost:8901/v1 -Text small -Photo eyes -Limit 50
     $env:LARIS_VALUE = $null

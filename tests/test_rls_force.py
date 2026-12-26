@@ -7,6 +7,7 @@ import pytest
 from src import db
 from src.app import lifespan, app
 
+from support.fixtures import env  # noqa: F401
 from support.pg import pg_url  # noqa: F401
 
 
@@ -52,6 +53,13 @@ def test_owner_obeys_rls_and_apply_schema_twice(owner_url, monkeypatch):
     with db.tx(tenant="*") as c:
         assert n(c, "where name='B cust'") == 1
         assert db.rls_status(c) == (False, True)  # owner: no bypass, but owns audit_log
+
+
+def test_every_table_is_closed(env):
+    """A new table without row protection is open to every session, a partner's too. These may be: shared rules, the list of migrations, the public status page,
+    and the public licence key with its clock. Anything else belongs behind a policy."""
+    open_ = env.sql("""select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not (relrowsecurity and relforcerowsecurity) order by 1""")
+    assert {t["relname"] for t in open_} == {"doc_transitions", "schema_migrations", "status_beat", "status_days", "status_incidents", "license_clock", "license_config"}
 
 
 def test_rls_status_superuser(pg_url):

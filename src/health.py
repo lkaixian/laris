@@ -92,7 +92,7 @@ def ai_trouble(ctx):
 def limit_near(ctx):
     """An own server's processor, memory or storage near the limit its owner set (src/watch.py looks every minute)."""
     from . import watch
-    if own.own() and (t := [x["text"] for k, x in watch.row(ctx.conn)["open"].items() if k in ("cpu", "memory", "disk", "disk_full", "free")]):
+    if own.own() and (t := [x["text"] for k, x in watch.troubles.items() if k in ("cpu", "memory", "disk", "disk_full", "free")]):
         return _item("warn", "limit_near", " ".join(t), "LARIS Enterprise, Usage and limits: raise the limit or make room.")
 
 

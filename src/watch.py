@@ -25,6 +25,7 @@ GB = 1024 ** 3
 AT = 90  # percent of a limit from which the owner is told
 OVER, UNDER = 5, 30  # looks (one a minute) in a row before something counts as wrong, and before it counts as well again
 full = False  # read by app.py for every upload
+troubles: dict = {}  # what is wrong now, for System status: a request may see one business only, and the table belongs to the server
 _past: deque = deque(maxlen=OVER + 1)  # (time, processor seconds, bytes of memory)
 _streak: dict[str, int] = {}
 _slow: dict = {"n": 0, "disk": 0, "health": {}}
@@ -236,7 +237,7 @@ def _health(b: dict) -> dict[str, tuple[str, int]]:
 
 def look(svc=None, now: datetime | None = None) -> dict:
     """Once a minute, on an own server (scheduler.start): measure, compare, and tell the owner once when something begins and once when it is over."""
-    global full
+    global full, troubles
     now = now or datetime.now(timezone.utc)
     who = businesses()
     with db.tx("owner", "system:watch", tenant=db.ALL_TENANTS) as c:
@@ -278,6 +279,7 @@ def look(svc=None, now: datetime | None = None) -> dict:
     seen = {"at": now.isoformat(timespec="seconds"), "cpu": None if cpu is None else round(cpu, 2), "memory": mem, "disk": disk}
     with db.tx("owner", "system:watch", tenant=db.ALL_TENANTS) as c:
         save(c, open=opened, seen=seen)
+    troubles = opened
     return opened
 
 

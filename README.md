@@ -41,19 +41,19 @@ LARIS lets a small made-to-order business quote from the chat apps it already us
 
 ## Desktop app (beta)
 
-A native Rust client (not a browser wrapper) for Windows and Linux, English and Bahasa Malaysia, 64-bit x86 only. Built by [`desktop.yml`](.github/workflows/desktop.yml) on every change; download the build from the workflow run's artifacts. See [`desktop/README.md`](desktop/README.md).
+A native Rust client (not a browser wrapper) for Windows and Linux, in English, Bahasa Malaysia and Chinese, 64-bit x86 only. Built by [`desktop.yml`](.github/workflows/desktop.yml) on every change; download the build from the workflow run's artifacts. See [`desktop/README.md`](desktop/README.md).
 
 ## Tests
 
-About **1,800 automated tests** (1,834 backend plus 38 web unit tests at the last full run) run on every push in GitHub Actions: backend tests against a real PostgreSQL database in parallel groups, a row-level-security and roles check, the web tests and type check, and the desktop build. One box per area, sized by test count, one square per test:
+About **2,300 automated tests** (2,186 for the server, 82 for the desktop app, 53 for the website, 14 for the Android app) run in GitHub Actions: the server tests against a real PostgreSQL database in parallel groups, a row-level-security and roles check, the website tests and type check, and the desktop and Android builds. One box per part of LARIS, one square per test:
 
-![Automated tests per area of the app: one box per area sized by test count, one square per test](docs/tests.svg)
+![Automated tests per part of LARIS: one box per part, sized by test count, one square per test](docs/tests.svg)
 
 Regenerate with `python scripts/tests_map.py`.
 
 ## Feature progress
 
-![How far each feature got: one box per area sized by feature count, one coloured cell per feature](docs/features.svg)
+![How far each feature got: one box per part of LARIS sized by feature count, one coloured cell per feature](docs/features.svg)
 
 Regenerate with `python scripts/features_map.py` (statuses are kept by hand in that file).
 

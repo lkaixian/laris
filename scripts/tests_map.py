@@ -1,12 +1,49 @@
-"""Write docs/tests.svg: one treemap. Each bordered box is a test file (an area of the app), sized by its test count;
-each green square inside is one pytest test. Run: python scripts/tests_map.py   (re-run after adding tests)"""
-import collections, math, re, subprocess, sys
+"""Write docs/tests.svg: one treemap. Each bordered box is a part of LARIS, sized by its test count; each green square inside is one automated test
+(hold the mouse over it for its file). The areas are the first match in AREAS; a test file that matches none lands in "Running and support".
+Run: python scripts/tests_map.py   (re-run after adding tests)"""
+import collections, math, pathlib, re, subprocess, sys
+
+AREAS = [(name, re.compile(rule)) for name, rule in (
+    ("3D printing", "print3d|seed_3dprint"),
+    ("Own server", "enterprise|release|own_server|overview|doctor|first_owner|stores|cloud"),
+    ("Plans and licences", "license|plan_finder|badge|billing|free_tier"),
+    ("Privacy", "privacy|pii|retention|consent|delete_business|no_reading|audit|log_hygiene"),
+    ("AI and connections", "ai_|mcp|rag|ilmu|eval|connect$|public_api|missing_info|developer"),
+    ("Security and sign-in", "security|hardening|dos_|auth|app_approval|app_role|email_2fa|google|passkeys|two_step|signup|invites|perm|role|rls|webhook_t|bootstrap|step5"),
+    ("Documents", "chain_db|doc_|layout|paper|accept|mail_templates|import_sent"),
+    ("Money", "receivables|duitnow|billplz|payment|deposits|bills|bukku|accounting|revenue|insights|reports|fx|finpack"),
+    ("Tax and e-Invoice", "myinvois|einvoice|tin_|sst"),
+    ("Orders and delivery", "chain|jobs|whole_order|flow|track|batch_b|wave2"),
+    ("Chat", "telegram|channels|chat_check|bot_"),
+    ("New markets", "jssez|opportun|readiness|cohorts|crossborder|shipping|landed|import_guide|passport|packs"),
+    ("Buying, stock, catalogue", "suppliers|buyside|ocr|tabular|catalog|listings|availability|rfq"),
+    ("Quotes and prices", "pricing|quotes|tiers|line_unit|ask_defaults|templates|validate|wave3|^api$"),
+    ("Customers and shop", "customers|contact_import|shop|batch_|features|samples"),
+    ("Email, alerts", "mail|push|fcm"),
+    ("Running and support", "."),
+)]
+
+
+def lines(folder, ending, rule):
+    """How many lines of a program's own tests match, without running its tools."""
+    return sum(len(re.findall(rule, f.read_text(encoding="utf-8"), re.M)) for f in pathlib.Path(folder).rglob(ending) if not {"node_modules", "target", "dist", "build"} & set(f.parts))
+
 
 out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q"], capture_output=True, text=True).stdout
 files = collections.Counter(m.group(1) for l in out.splitlines() if (m := re.match(r"(tests/[^:]+)::", l)))
-total = sum(files.values())
+if not files:
+    sys.exit("pytest found no tests:\n" + out[-800:])
+areas = collections.defaultdict(list)
+for f, n in sorted(files.items()):
+    name = f.removeprefix("tests/test_").removesuffix(".py")
+    areas[next(a for a, rule in AREAS if rule.search(name))].append((f, n))
+areas["Website"].append(("web: npm test", lines("web", "*.test.*", r"^\s*(?:test|it)\(")))
+areas["Desktop app"].append(("desktop: cargo test", lines("desktop", "*.rs", r"^\s*#\[test\]") - lines("desktop", "*.rs", r"^\s*#\[ignore")))
+areas["Android app"].append(("mobile: flutter test", lines("mobile/test", "*_test.dart", r"^\s*(?:test|testWidgets)\(")))
+size = {a: sum(n for _, n in fs) for a, fs in areas.items()}
+total = sum(size.values())
 
-W, H, PAD, HEAD, TOP, EXTRA = 1000, 1000, 5, 16, 62, 3  # EXTRA: header cost in test-squares, so tiny areas still fit a label
+W, H, PAD, HEAD, TOP, EXTRA = 1000, 900, 5, 19, 62, 14  # EXTRA: header cost in test-squares, so small areas still fit a label
 FONT = 'font-family="sans-serif"'
 
 
@@ -24,28 +61,27 @@ def tile(items, x, y, w, h):
     return tile(items[:k], x, y, w, h * f) + tile(items[k:], x, y + h * f, w, h * (1 - f))
 
 
-items = sorted(((f, n + EXTRA) for f, n in files.items()), key=lambda i: -i[1])
+items = sorted(((a, n + EXTRA) for a, n in size.items()), key=lambda i: -i[1])
 body = []
-for f, x, y, w, h in tile(items, 0, 0, W - 2 * PAD, H):
-    n, x, y = files[f], x + PAD, y + TOP
-    name = f.removeprefix("tests/test_").removesuffix(".py").replace("_", " ")
+for a, x, y, w, h in tile(items, 0, 0, W - 2 * PAD, H):
+    n, x, y = size[a], x + PAD, y + TOP
     bw, bh = w - 2 * PAD, h - HEAD - PAD
     cols = max(1, min(n, round(math.sqrt(n * bw / bh))))
     rows = math.ceil(n / cols)
     cw, ch = bw / cols, bh / rows
-    label = f"{name} ({n})"
-    cap = max(3, int((w - 10) / 6.2))
-    if len(label) > cap: label = label[:cap - 1] + "…"
-    rects = "".join(f'<rect x="{x + PAD + (i % cols) * cw + 1:.1f}" y="{y + HEAD + (i // cols) * ch + 1:.1f}" '
-                    f'width="{cw - 2:.1f}" height="{ch - 2:.1f}" rx="2" fill="#2ea043"/>' for i in range(n))
-    body.append(f'<g><title>{f}: {n} tests</title>'
-                f'<rect x="{x + 1:.1f}" y="{y + 1:.1f}" width="{w - 2:.1f}" height="{h - 2:.1f}" rx="4" fill="none" stroke="#8b949e" stroke-width="1.5"/>'
-                f'<text x="{x + 6:.1f}" y="{y + 13:.1f}" fill="#fff" {FONT} font-size="10.5" font-weight="bold">{label}</text>{rects}</g>')
+    i, squares = 0, ""
+    for f, k in areas[a]:
+        squares += f"<g><title>{f}: {k} tests</title>" + "".join(
+            f'<rect x="{x + PAD + (j % cols) * cw + 1:.1f}" y="{y + HEAD + (j // cols) * ch + 1:.1f}" width="{cw - 2:.1f}" height="{ch - 2:.1f}" rx="2" fill="#2ea043"/>'
+            for j in range(i, i + k)) + "</g>"
+        i += k
+    body.append(f'<g><rect x="{x + 1:.1f}" y="{y + 1:.1f}" width="{w - 2:.1f}" height="{h - 2:.1f}" rx="4" fill="none" stroke="#8b949e" stroke-width="1.5"/>'
+                f'<text x="{x + 7:.1f}" y="{y + 15:.1f}" fill="#fff" {FONT} font-size="12" font-weight="bold">{a} ({n})</text>{squares}</g>')
 
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{TOP + H + 6}" viewBox="0 0 {W} {TOP + H + 6}">'
        f'<rect width="100%" height="100%" fill="#0d1117"/>'
-       f'<text x="10" y="24" fill="#fff" {FONT} font-size="16">{total} automated tests across {len(files)} areas</text>'
-       f'<text x="10" y="44" fill="#8b949e" {FONT} font-size="12">Each bordered box is one area of the app; the bigger the box, the more tests it has. Each green square is one automated check.</text>'
+       f'<text x="10" y="24" fill="#fff" {FONT} font-size="16">{total:,} automated tests in {len(size)} parts of LARIS</text>'
+       f'<text x="10" y="44" fill="#8b949e" {FONT} font-size="12">Each bordered box is one part of LARIS; the bigger the box, the more tests it has. Each green square is one automated test.</text>'
        + "".join(body) + "</svg>")
 open("docs/tests.svg", "w", encoding="utf-8").write(svg)
-print(total, len(files))
+print(total, dict(size), "from", len(files), "test files; everything else:", *(f[11:-3] for f, _ in areas["Running and support"]))

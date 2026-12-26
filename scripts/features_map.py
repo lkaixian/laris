@@ -1,43 +1,47 @@
-"""Write docs/features.svg: one treemap. Each bordered box is an area of the app, sized by how many features it has;
-each cell inside is one feature, coloured by how far it got. Status is hand-kept below from README limits and docs/teammate-handoff.md.
-Run: python scripts/features_map.py   (edit FEATURES when a feature changes status)"""
-import math
+"""Write docs/features.svg: one treemap. Each bordered box is an area of LARIS, sized by how many features it has;
+each cell inside is one feature, coloured by how far it got. The statuses are kept by hand below, from docs/BUILD_LOG.md.
+Run: python scripts/features_map.py   (after the live site is updated, move what was under N to G)"""
+import html, math
 
-G, A, R = "g", "a", "r"  # G built+tested+in the deployed demo, A built+tested but outside service only run against fakes/mocks, R not built or not connected
-COLOR = {G: "#2ea043", A: "#d29922", R: "#da3633"}
-LEGEND = {G: "Built, tested, in the demo", A: "Built and tested, but the outside part only against fakes", R: "Not built or not connected"}
+G, N, A, R = "g", "n", "a", "r"
+COLOR = {G: "#23803a", N: "#1f6feb", A: "#9a6700", R: "#6e7681"}
+LEGEND = {G: "Live now", N: "Built and tested, comes with the next update", A: "Built and tested, not switched on yet (needs an account, a service or a decision)", R: "Not built or not done yet"}
+
+
+def area(live="", new="", waits="", no=""):
+    return [(f.strip(), s) for s, text in ((G, live), (N, new), (A, waits), (R, no)) for f in text.split(";") if f.strip()]
+
+
 FEATURES = {
-    "Pricing and quotes": [("Cost book", G), ("Margin guard", G), ("Discount guard", G), ("Stale-cost alert", G), ("Supplier price tiers", G),
-        ("Min order qty", G), ("Extraction check", G), ("AI never prices", G), ("Quote PDF", G), ("XLSX / CSV export", G),
-        ("Trade templates", G), ("Per-size, qty tiers", G), ("Quote settings", G)],
-    "Owner control and security": [("Owner approval", G), ("Custom roles", G), ("Activity log", G), ("Log CSV / PDF", G), ("Multi-business RLS", A),
-        ("Sign-in, sessions", G), ("Email invites", A), ("Signed licence", G), ("Sign-up", G), ("API keys", G)],
-    "Tracking and jobs": [("Tracker, overdue", G), ("Age colours", G), ("Follow-ups", G), ("Job board", G), ("Jobs from quotes", G),
-        ("New job form", G), ("Speed to quote", G), ("Accept link", G), ("E-signature (simulated)", A), ("Chase scheduler", A)],
-    "Chat channels": [("Telegram text", G), ("Voice note to text", G), ("Own bot per business", G), ("One-tap bot", G),
-        ("Reactions, typing", G), ("Staff linking", G), ("/catalog photo import", G), ("WhatsApp", R)],
-    "Help and assistant": [("Guided tour", G), ("Ctrl+K palette", G), ("17 help articles", G), ("AI guide", G),
-        ("Assistant lookups", G), ("Assistant actions", G), ("Floating Ask", G), ("Ask Laris robot", G)],
-    "Supplier work": [("XLSX / CSV prices", G), ("DOCX prices", G), ("PDF prices", G), ("Photo prices (OCR)", A),
-        ("Ask suppliers", A), ("Marked-up photo", G), ("Reply comparison", G)],
-    "Languages and UI": [("English", G), ("Malay", A), ("Chinese", A), ("Tamil", A), ("All pages translated", G), ("UI polish 2-4", A), ("Mock mode", G)],
-    "Privacy (PDPA)": [("Consent notice", A), ("/privacy /mydata /forget", A), ("Export person", G), ("Erase person", G),
-        ("Breach register", G), ("DPO contact", G), ("Retention purge", G), ("Lawyer review", R)],
-    "Catalog and stock": [("Photo to items", A), ("OCR cross-check", A), ("Availability reply", G), ("Stock count", G),
-        ("Quote from chat", G), ("Owner review", G), ("Raw-material match", A)],
-    "Order chain": [("Proforma, deposit", G), ("Payments ledger", A), ("Payment slip reader (AI)", G), ("Deposit receipt", G), ("Delivery order", G),
-        ("Tap-to-sign delivery", G), ("Invoice", A), ("Balance receipt, PAID", G), ("Customer PO, sales order", G), ("Supplier PO", A),
-        ("Billplz deposit link", A), ("Documents sent on Telegram", A), ("Overdue rules", A), ("Per-type PDF layouts", A), ("Document language", A), ("Layout editor", R), ("Letterhead, chop upload", R),
-        ("Match my paper (AI)", R), ("One link for the whole deal", R), ("QR for delivery link", R), ("5-sen rounding, discount", R)],
-    "Look and Home": [("Dark mode", G), ("Glass skin", G), ("Bento Home", G), ("Trade Orbit", A), ("Needs-you strip", A), ("Business report", G)],
-    "3D printing": [("STL analysis", A), ("3D price engine", A), ("Wired into quotes", R)],
-    "LARIS 2.0 additions": [("30/60/90 aging report", G), ("Overdue reminders", A), ("DuitNow QR", A), ("LHDN MyInvois e-invoice", A), ("Consolidated e-invoice", A),
-        ("Accounting CSV export", A), ("Signage, printing, fabrication, 3D templates", G), ("Free plan", G), ("FPX, cards, BNPL links", R), ("Live accounting sync", R), ("e-invoice digital signature", R)],
-    "JS-SEZ supplier readiness": [("Readiness checks", A), ("Supplier Passport link and PDF", A), ("SGD quote to receipt", A), ("ESG starter report", A)],
-    "Integration": [("Recipes API", G), ("Price check API", G), ("Usage metering", G), ("Monthly AI limits", G), ("Read-only MCP", G), ("Other-system API", A)],
+    "Enquiries and chat": area("Telegram bot for each shop; Voice notes to text; AI turns a message into lines; Answers 'do you have it?'; Enquiry form and shop QR; Inbox, who answers how fast; "
+        "Customers book a visit; Staff linked by Telegram", "", "WhatsApp chat straight in"),
+    "Quotes": area("Prices by rules, not by AI; Lowest margin guard; Discount limits; Owner approves; PDF, Excel and CSV; Customer accepts online; Versions, options, add-ons; Price lists, quantity prices; "
+        "Other currencies, daily rates; 3D print quote from the file; Follow-ups; Trade templates", "Quote typed by hand; Quote by WhatsApp link; Papers in the shop's language"),
+    "Orders and jobs": area("Job board; Late and on-track; Deposit before work; Materials leave stock; Machine and staff bookings; Comments and photos; Customer purchase order", "The next step on every order"),
+    "Delivery": area("Delivery order; Signature, photo, place; QR to sign a delivery; Driver's route; Returns and rework; Tracking page"),
+    "Papers": area("Your look for each paper; Letterhead and chop", "Your own wording; Email in the shop's look; One link from quote to receipt; Tells you when an email failed", "Copy your look from a photo"),
+    "Getting paid": area("Proforma, invoice, receipt; Credit notes; DuitNow QR; Up to 5 own QR codes; Reads the payment slip; Money owed by age; Payment reminders; Matches the bank statement; Repeating invoices; Credit limits",
+        "Cash, TNG, cheque by hand; Customer says 'I have paid'; Money given back", "Online payment, Billplz", "Card charged by itself"),
+    "Tax and accounting": area("SST sheet; Xero and QuickBooks files", "", "Financing pack; e-Invoice to LHDN; Monthly e-Invoice; Send to Bukku", "e-Invoice digital signature; Supplier bills to Bukku"),
+    "Buying and stock": area("Ask suppliers by chat; Prices from Excel, Word, PDF; Compare their answers; Cost rise alerts; Supplier orders, goods in; Supplier scorecards; A page for each supplier; Stock by place and batch; "
+        "Barcodes, when to reorder", "Bills to pay; LARIS Connect: orders between shops", "Prices from a photo", "Connect: delivery and invoice too"),
+    "Catalogue and shop": area("Online shop, your design; Price tiers by size; Categories and search", "", "Catalogue from one photo; Clean product pictures", "Shopee, Lazada, TikTok Shop"),
+    "Customers": area("Everything on one customer; Customer's own page; Loyalty points; Asks for a review; Finds quiet customers; Import from Excel or phone"),
+    "Your numbers": area("Business report, targets; Profit on each job; Cash and demand forecast; Business health score; Odd prices, double invoices; Morning briefing"),
+    "New markets": area("Checks by kind of buyer; JS-SEZ readiness; Supplier Passport; Energy and carbon record", "", "Opportunity board; Import guide, full cost; Shipping companies"),
+    "Sign-in and roles": area("Own roles; Invitations; Several businesses; Two-step sign-in; Passkeys; Approve on your phone; Recovery codes; Allowed networks; Activity log", "", "Sign in with Google", "Sign in with Apple"),
+    "Privacy and data": area("Each business sees its own; Consent and breach records; Export or erase a person; Delete the business; Storage bar; Daily backup; Admin pages hide your records", "",
+        "A database for each business", "Checked by a lawyer"),
+    "AI and connections": area("Ask LARIS, from your records; AI usage limits; Plugin for AI tools; Price API; Event messages; Calendar feed", "AI search understands questions"),
+    "Help and support": area("Guides with pictures; Help desk; Guided tour; Status page; System check; Developer pages", "Shorter menu, clearer Support", "Help desk by email"),
+    "Plans and licences": area("Free to Pro plans; Plan finder; Signed licence keys; Custom licences", "Gradient badges", "Pay the plan online, Billplz"),
+    "Desktop app (beta)": area("Windows and Linux; Quotes, orders, records; Shop editor; Last data shown offline; English, Malay, Chinese", "Own shortcuts and menu; Your look and Home; Payments, SST, e-Invoice check", "", "Tamil on the desktop"),
+    "Android app (beta)": area("Approve sign-ins; Phone alerts; Enquiries, jobs, deliveries; Sign for a delivery", "Several accounts", "", "Chinese and Tamil on the phone; iPhone app"),
+    "Own server (alpha)": area("Windows, one file; Docker; Setup window and console; Health check, backup, go back", "Linux, one file; Updates over the internet; Repair; Your own home page", "Reach it from anywhere"),
+    "Languages and look": area("English; Malay; Chinese; Tamil; Dark mode; Choice of backgrounds", "Your own colours; Each person's own Home; Errors in 4 languages", "", "Checked by native speakers"),
 }
 
-W, PAD, HEAD, TOP = 1000, 6, 20, 96
+W, PAD, HEAD, TOP = 1000, 6, 20, 116
 FONT = 'font-family="sans-serif"'
 
 
@@ -71,7 +75,7 @@ def wrap(s, w):
 
 total = sum(len(v) for v in FEATURES.values())
 count = {s: sum(1 for v in FEATURES.values() for _, t in v if t == s) for s in COLOR}
-H = 560
+H = 1240
 items = sorted(((k, len(v)) for k, v in FEATURES.items()), key=lambda i: -i[1])
 body = []
 for name, x, y, w, h in tile(items, 0, 0, W - 2 * PAD, H):
@@ -83,20 +87,17 @@ for name, x, y, w, h in tile(items, 0, 0, W - 2 * PAD, H):
          f'<text x="{x + 8:.1f}" y="{y + 15:.1f}" fill="#fff" {FONT} font-size="12" font-weight="bold">{name} ({len(feats)})</text>']
     for i, (f, st) in enumerate(feats):
         cx, cy = x + PAD + (i % cols) * cw, y + HEAD + (i // cols) * ch
-        lines = wrap(f, cw - 8)[:3]
-        txt = "".join(f'<text x="{cx + 5:.1f}" y="{cy + 14 + j * 12:.1f}" fill="#fff" {FONT} font-size="10.5">{l}</text>' for j, l in enumerate(lines))
-        g.append(f'<g><title>{f}: {LEGEND[st]}</title><rect x="{cx + 1:.1f}" y="{cy + 1:.1f}" width="{cw - 2:.1f}" height="{ch - 2:.1f}" rx="2" fill="{COLOR[st]}"/>{txt}</g>')
+        lines = wrap(f, cw - 8)[:int((ch - 6) / 12)]
+        txt = "".join(f'<text x="{cx + 5:.1f}" y="{cy + 14 + j * 12:.1f}" fill="#fff" {FONT} font-size="10.5">{html.escape(l)}</text>' for j, l in enumerate(lines))
+        g.append(f'<g><title>{html.escape(f)}: {LEGEND[st]}</title><rect x="{cx + 1:.1f}" y="{cy + 1:.1f}" width="{cw - 2:.1f}" height="{ch - 2:.1f}" rx="2" fill="{COLOR[st]}"/>{txt}</g>')
     body.append("".join(g))
 
-lx, leg = 10, []
-for s in (G, A, R):
-    leg.append(f'<rect x="{lx}" y="62" width="12" height="12" rx="2" fill="{COLOR[s]}"/>'
-               f'<text x="{lx + 18}" y="72" fill="#c9d1d9" {FONT} font-size="12">{LEGEND[s]}: {count[s]}</text>')
-    lx += 18 + 7 * len(LEGEND[s]) + 40
+leg = [f'<rect x="{10 + i % 2 * 540}" y="{58 + i // 2 * 22}" width="12" height="12" rx="2" fill="{COLOR[s]}"/>'
+       f'<text x="{28 + i % 2 * 540}" y="{68 + i // 2 * 22}" fill="#c9d1d9" {FONT} font-size="12">{LEGEND[s]}: {count[s]}</text>' for i, s in enumerate(COLOR)]
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{TOP + H + 6}" viewBox="0 0 {W} {TOP + H + 6}">'
        f'<rect width="100%" height="100%" fill="#0d1117"/>'
-       f'<text x="10" y="24" fill="#fff" {FONT} font-size="16">{total} features in {len(FEATURES)} areas, and how far each one got</text>'
-       f'<text x="10" y="44" fill="#8b949e" {FONT} font-size="12">Each bordered box is an area of the app; the bigger the box, the more features it has. Each coloured cell is one feature.</text>'
+       f'<text x="10" y="24" fill="#fff" {FONT} font-size="16">{total} features in {len(FEATURES)} parts of LARIS, and how far each one got</text>'
+       f'<text x="10" y="44" fill="#8b949e" {FONT} font-size="12">Each bordered box is a part of LARIS; the bigger the box, the more features it has. Each coloured cell is one feature.</text>'
        + "".join(leg) + "".join(body) + "</svg>")
 open("docs/features.svg", "w", encoding="utf-8").write(svg)
 print(total, count)

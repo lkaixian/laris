@@ -130,7 +130,7 @@ class HomeCard(BaseModel, extra="forbid"):
     hidden: bool
 
 
-class HomeLayout(BaseModel, extra="forbid"):
+class HomeLayout(BaseModel, extra="forbid", ignored_types=(type(lambda: 0),)):  # a compiled release (enterprise/windows/build.ps1): its methods are not FunctionType
     layout: list[HomeCard] | None = Field(max_length=len(TILES))  # null = back to the built-in layout (a person: to their role's)
 
     def cards(self) -> list | None:

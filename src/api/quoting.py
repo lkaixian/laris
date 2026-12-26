@@ -472,7 +472,7 @@ def price_suggestions(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
 Code = Literal["SGD", "USD", "EUR", "GBP", "AUD", "NZD", "CNY", "JPY", "KRW", "TWD", "HKD", "THB", "IDR", "BND", "VND", "PHP", "INR", "AED", "SAR", "CHF", "CAD"]
 
 
-class Currency(BaseModel, extra="forbid"):
+class Currency(BaseModel, extra="forbid", ignored_types=(type(lambda: 0),)):  # a compiled release (enterprise/windows/build.ps1): its methods are not FunctionType
     currency: Code | None = None  # none: the business's own currency
     rate: Decimal | None = Field(None, gt=0, lt=BIG, decimal_places=6)  # business currency per 1 unit of `currency`
 

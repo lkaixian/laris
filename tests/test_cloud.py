@@ -31,18 +31,19 @@ def test_off_unless_switched_on(env, on):
 def test_only_a_live_licence_gets_ai_with_our_model_and_key(up):
     e = up
     assert ask(e, "nonsense").status_code == 401 and not e.sent
-    assert ask(e, token(days=1, now=1000)).status_code == 402 and not e.sent
-    assert ask(e, token()).status_code == 200
+    assert ask(e, token(days=1, now=1000, plan="enterprise")).status_code == 402 and not e.sent
+    assert ask(e, token()).status_code == 403 and not e.sent  # a website plan has its AI on the website
+    assert ask(e, token(plan="enterprise")).status_code == 200
     url, kw = e.sent[0]
     assert kw["headers"] == {"Authorization": "Bearer ours", "X-ILMU-No-Capture": "true"} and kw["json"]["model"] != "expensive" and "stream" not in kw["json"] and kw["json"]["max_tokens"] == 6000
 
 
 def test_the_monthly_number_and_a_withdrawn_key_stop_it(up, monkeypatch):
     e = up
-    monkeypatch.setitem(lic.PLANS["standard"], "ai_month", 1)
-    tok = token()
+    monkeypatch.setitem(lic.PLANS["enterprise"], "ai_month", 1)
+    tok = token(plan="enterprise")
     assert ask(e, tok).status_code == 200 and ask(e, tok).status_code == 429
-    other = token()
+    other = token(plan="enterprise")
     lid = lic.inspect(other)[0]["lid"]
     e.sql("insert into license_revocations(license_id, tenant_id, reason) select %s, id, 'x' from tenants limit 1", (lid,))
     assert ask(e, other).status_code == 402

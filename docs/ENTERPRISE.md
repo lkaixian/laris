@@ -312,7 +312,7 @@ Approve or refuse in LARIS, in LARIS Desktop, from the link in the owner's email
 
 ## The licence and the 14 days
 
-An Enterprise key is checked offline against the public key; seats and expiry come from the key.
+An Enterprise key is checked offline against the public key; seats and expiry come from the key. Your server takes only a LARIS Enterprise key: a key for a plan on our website is refused.
 
 With the licence service on (the default; `--offline` at install turns it off), the server asks `LARIS_CLOUD_URL` every 15 minutes whether the key was withdrawn. **If it cannot get an answer for 14 days, changes pause** (the app turns read-only; nothing is lost) until it can: the owner sees a banner for the last 7 days and a **Check now** button once paused. A withdrawn key stops working at once. With `--offline` there is no check at all and only the key's own expiry applies (ask us for such a key).
 
@@ -321,7 +321,7 @@ With the licence service on (the default; `--offline` at install turns it off), 
 - The licence check (if on): the key's id, every 15 minutes, to `LARIS_CLOUD_URL`. Nothing else.
 - With AI services in your list: the text, audio or photo of a request that uses AI, to the first one that works (details in text are masked first; audio and photos are not). One on your own computer or network: nothing leaves. An empty list: nothing, and the AI features are off.
 - With `anywhere`: what people do in LARIS from outside, through Cloudflare. Without it: nothing.
-- Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock.
+- Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock. A server that cannot reach one keeps working; setting its clock back pauses changes.
 - Email, WhatsApp and Telegram only if you set them up. Alerts (which limit, how much is used; nothing about your customers): only to the places you chose.
 - Docker image downloads when you install or update.
 

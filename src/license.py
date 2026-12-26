@@ -21,6 +21,7 @@ from psycopg.rows import dict_row
 
 from . import clock, db
 from .errors import ApiError
+from .own import own as on_own_server
 
 log = logging.getLogger("laris")
 PREFIX, KEYFILE = "LARIS1", Path(__file__).resolve().parent / "license_public.key"
@@ -95,8 +96,12 @@ def _unb64(s: str) -> bytes:
 _DB: dict = {"raw": "", "at": None, "badges": {}}  # the dashboard key, cached CACHE_SECONDS; set() and invalidate() reset it
 
 
+BUILT_IN = ""  # LARIS-Enterprise.exe: enterprise/windows/build.ps1 writes our key here, then compiles this file. Beats the file, the setting and the dashboard
+
+
 def _env_raw() -> str:
-    return os.environ.get("LICENSE_PUBLIC_KEY", "").strip() or (KEYFILE.read_text(encoding="utf-8").strip() if KEYFILE.is_file() else "")
+    """A program that carries our key (every release we make) answers only to it: a setting must not be able to put another key in its place."""
+    return BUILT_IN or (KEYFILE.read_text(encoding="utf-8").strip() if KEYFILE.is_file() else "") or os.environ.get("LICENSE_PUBLIC_KEY", "").strip()
 
 
 def refresh(conn) -> None:
@@ -140,7 +145,7 @@ def fingerprint(key: Ed25519PublicKey) -> str:
 def free_tier() -> bool:
     """FREE_TIER=1: on an enforced installation a business with no licence key runs on the Free plan (1 user, 20 quotes sent a month) instead of read-only.
     Off by default, so existing installations keep today's behaviour until the owner of the product turns it on. An expired or invalid licence is never downgraded to free."""
-    return os.environ.get("FREE_TIER") == "1"
+    return os.environ.get("FREE_TIER") == "1" and not on_own_server()  # Free is for our website: an own server needs its key
 
 
 def configured() -> bool:

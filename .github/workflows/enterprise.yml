@@ -12,6 +12,7 @@ on:
       - ".dockerignore"
       - "VERSION"
       - "scripts/release.py"
+      - "src/license.py"
       - "scripts/first_owner.py"
       - "scripts/licence.py"
       - "scripts/whose.sql"
@@ -276,8 +277,30 @@ jobs:
           docker compose logs --tail 120 app db backup || true
 
   # LARIS-Enterprise-<version>-linux.run: one file, on the systems people have
+  # src/ as machine code for the Linux and Docker editions, on each processor they run on: test files (no key inside) and, with the repository variable, the ones to hand out
+  compiled:
+    if: ${{ !inputs.only || contains(fromJSON('["compiled", "linux-file", "windows", "windows-docker"]'), inputs.only) }}
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile src/
+        run: python3 scripts/release.py compile --out compiled/test --public-key ""
+      - name: Compile src/ with our licence key inside
+        if: vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        run: python3 scripts/release.py compile --out compiled/publish --public-key "${{ vars.LARIS_LICENSE_PUBLIC_KEY }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-${{ matrix.os }}
+          path: compiled
+          if-no-files-found: error
+
   linux-file:
     if: ${{ !inputs.only || inputs.only == 'linux-file' }}
+    needs: compiled
     strategy:
       fail-fast: false
       matrix:
@@ -293,10 +316,15 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: compiled-*
+          path: compiled
+          merge-multiple: true
       - name: The file, a newer signed one and a licence
         run: |
           python tests/enterprise_fixtures.py "$RUNNER_TEMP/fx" >> "$GITHUB_ENV"
-          python scripts/release.py linux --out "$RUNNER_TEMP/out" --public-key "$(grep -o 'FX_PUBLIC_KEY=.*' "$GITHUB_ENV" | cut -d= -f2-)"
+          python scripts/release.py linux --out "$RUNNER_TEMP/out" --public-key "$(grep -o 'FX_PUBLIC_KEY=.*' "$GITHUB_ENV" | cut -d= -f2-)" $(printf -- '--compiled %s ' compiled/test/*)
           ls -l "$RUNNER_TEMP/out"
       - name: The whole life
         env:
@@ -308,7 +336,7 @@ jobs:
       # the file for the download page: only with the real public key in it (repository variable)
       - name: Build the file to publish
         if: matrix.os == 'ubuntu-24.04' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
-        run: python scripts/release.py linux --out publish --public-key "${{ vars.LARIS_LICENSE_PUBLIC_KEY }}" && sha256sum publish/*
+        run: python scripts/release.py linux --out publish --public-key "${{ vars.LARIS_LICENSE_PUBLIC_KEY }}" --publish $(printf -- '--compiled %s ' compiled/publish/*) && sha256sum publish/*
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-24.04' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
         with:
@@ -357,6 +385,7 @@ jobs:
   # the window of both editions, and the program that installs the Docker edition
   windows:
     if: ${{ !inputs.only || inputs.only == 'windows' || inputs.only == 'windows-docker' }}
+    needs: compiled
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -380,6 +409,11 @@ jobs:
         with:
           name: window-pictures
           path: shots
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: compiled-*
+          path: compiled
+          merge-multiple: true
       - name: Build LARIS-Enterprise-Docker.exe
         shell: pwsh
         env:
@@ -387,16 +421,26 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit 1 } }
-          git archive --format=tar -o "$env:RUNNER_TEMP\s.tar" HEAD
-          mkdir stage | Out-Null; & "$env:SystemRoot\System32\tar.exe" -xf "$env:RUNNER_TEMP\s.tar" -C stage
-          if ($env:PUBLIC_KEY) { [IO.File]::WriteAllText("$pwd\stage\enterprise\license_public.key", $env:PUBLIC_KEY.Trim()) }
-          & $iscc /Qp "/DStage=$pwd\stage" "/DVersion=$((Get-Content VERSION).Trim())" "/O$pwd\out" enterprise\windows\setup-docker.iss
-          if ($LASTEXITCODE) { exit 1 }
+          # the files of the Linux edition, src\ compiled: one for the tests below (no key inside) and, with the key, the one to hand out
+          foreach ($b in @(@{ Out = 'out'; Key = ''; Args = @(Get-ChildItem compiled\test | ForEach-Object { '--compiled', $_.FullName }) }) + @(if ($env:PUBLIC_KEY) { @{ Out = 'publish'; Key = $env:PUBLIC_KEY.Trim(); Args = @('--publish') + @(Get-ChildItem compiled\publish | ForEach-Object { '--compiled', $_.FullName }) } })) {
+            $tar = (python scripts/release.py pack --out "$env:RUNNER_TEMP\$($b.Out)" --public-key $b.Key @($b.Args) | Select-Object -Last 1) -replace '^wrote ', ''
+            if ($LASTEXITCODE) { exit 1 }
+            $stage = "$env:RUNNER_TEMP\stage-$($b.Out)"; mkdir $stage | Out-Null; & "$env:SystemRoot\System32\tar.exe" -xzf $tar -C $stage --strip-components=1
+            if ($LASTEXITCODE) { exit 1 }
+            & $iscc /Qp "/DStage=$stage" "/DVersion=$((Get-Content VERSION).Trim())" "/O$pwd\$($b.Out)" enterprise\windows\setup-docker.iss
+            if ($LASTEXITCODE) { exit 1 }
+          }
           Get-ChildItem out | ForEach-Object { "$($_.Name) $([math]::Round($_.Length/1MB,1)) MB  $((Get-FileHash $_).Hash)" }
       - uses: actions/upload-artifact@v4
         with:
           name: LARIS-Enterprise-Docker
           path: out/*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        with:
+          name: LARIS-Enterprise-Docker-publish
+          path: publish/*.exe
           if-no-files-found: error
       - name: Install, refuse to write over a working install, uninstall and keep the data
         shell: powershell
@@ -423,13 +467,13 @@ jobs:
   windows-exe:
     if: ${{ !inputs.only || inputs.only == 'windows-exe' }}
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.14"  # build.ps1 compiles src/ for the Python 3.14 it ships
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -443,6 +487,7 @@ jobs:
           path: |
             out
             next
+            publish
           key: laris-exe-${{ hashFiles('enterprise/**', 'src/**', 'db/**', 'scripts/**', 'config/**', 'knowledge/**', 'web/src/**', 'web/public/**', 'web/*.*', 'requirements.txt', 'VERSION') }}-${{ vars.LARIS_LICENSE_PUBLIC_KEY }}
       - name: The web pages
         if: steps.exe.outputs.cache-hit != 'true'
@@ -455,13 +500,17 @@ jobs:
       - name: Build LARIS-Enterprise.exe
         if: steps.exe.outputs.cache-hit != 'true'
         shell: pwsh
+        run: enterprise/windows/build.ps1 -Parts parts  # no key inside: the tests below sign their own licences and releases
+      - name: The one to hand out, which answers only to our licence key
+        if: steps.exe.outputs.cache-hit != 'true' && vars.LARIS_LICENSE_PUBLIC_KEY != ''
+        shell: pwsh
         env:
-          PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # optional repository variable: with it, customers do not have to paste the key
-        run: enterprise/windows/build.ps1 -Parts parts
+          PUBLIC_KEY: ${{ vars.LARIS_LICENSE_PUBLIC_KEY }}  # repository variable: with it, customers do not have to paste the key
+        run: enterprise/windows/build.ps1 -Parts parts -Out publish
       - uses: actions/upload-artifact@v4
         with:
           name: LARIS-Enterprise
-          path: out/*.exe
+          path: ${{ vars.LARIS_LICENSE_PUBLIC_KEY != '' && 'publish/*.exe' || 'out/*.exe' }}
           compression-level: 0
           if-no-files-found: error
       - name: A newer one, to update to
@@ -474,6 +523,7 @@ jobs:
           path: |
             out
             next
+            publish
           key: ${{ steps.exe.outputs.cache-primary-key }}
       - name: Ports 80 and 443 free, as on a normal computer
         shell: pwsh
@@ -545,6 +595,8 @@ jobs:
         run: |
           Start-Process (Get-ChildItem out\*.exe).FullName '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           Set-Location "$env:LOCALAPPDATA\LARIS Enterprise (Docker)"
+          # the released copy answers only to our licence key; this test signs its own licence and releases
+          Remove-Item src\license_public.key, enterprise\license_public.key -ErrorAction SilentlyContinue
           powershell -NoProfile -ExecutionPolicy Bypass -File "$env:GITHUB_WORKSPACE\tests\enterprise_lifecycle.ps1" -Release $env:FX_RELEASE -PublicKey $env:FX_PUBLIC_KEY -Licence $env:FX_LICENCE -Quick
           exit $LASTEXITCODE
       - name: logs when something failed

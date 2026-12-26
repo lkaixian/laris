@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import psycopg
 
 from . import db
+from .own import own as on_own_server
 
 log = logging.getLogger("laris")
 HOSTS = ("pool.ntp.org", "time.google.com")
@@ -134,6 +135,7 @@ def trusted_now(conn) -> dict:
             _store(conn, now, ntp, behind)
         except psycopg.Error as e:  # the answer below does not depend on it; the next call tries again
             log.warning("licence clock write failed: %s", type(e).__name__)
-    unverified = now - ref > grace_days() * 86400 or (behind and ntp is None)
+    # an own server may have no internet at all, or a firewall that stops NTP: only a clock set back pauses it (and the licence service has its own 14 days)
+    unverified = (behind and ntp is None) or (not on_own_server() and now - ref > grace_days() * 86400)
     return {"now": now, "source": "ntp" if ntp is not None else "system", "unverified": unverified, "behind": behind, "rollback": flag,
             "trusted_at": datetime.fromtimestamp(now, timezone.utc).isoformat()}

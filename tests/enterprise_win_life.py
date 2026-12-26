@@ -395,7 +395,7 @@ def main():
     code = HOME / "versions" / ver()
     must("nothing is damaged", "as it should be" in laris("repair", "--check"))
     (code / "tesseract" / "tesseract.exe").unlink()
-    (code / "src" / "app.py").write_text("broken")
+    next(f for f in (code / "src").iterdir() if f.stem.split(".")[0] == "app" and f.suffix in (".py", ".pyd")).write_bytes(b"broken")  # compiled (.pyd) or, -Fast, source
     lnk = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/LARIS Enterprise.lnk"
     lnk.unlink()
     must("it finds the damage", "2 damaged" in laris("repair", "--check"))

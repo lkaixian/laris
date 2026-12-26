@@ -389,14 +389,18 @@ def start():
     global started_at
     started_at = datetime.now(pipeline.MY)
     s = BackgroundScheduler()
-    s.add_job(run_once, "interval", minutes=minutes(), max_instances=1)
+
+    def every(fn, **kw):  # name: in a compiled release every function would be called "cython_function_or_method" in the log
+        s.add_job(fn, "interval", max_instances=1, name=f"{fn.__module__}.{fn.__name__}", **kw)
+
+    every(run_once, minutes=minutes())
     from . import statuspage  # local: statuspage imports this module
     from . import download_notify, downloadpage, own, ticket_mail, watch
-    s.add_job(downloadpage.safe_sync, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(seconds=30))
-    s.add_job(download_notify.safe_run, "interval", minutes=15, max_instances=1, next_run_time=started_at + timedelta(minutes=5))
-    s.add_job(ticket_mail.safe_collect, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=45))
+    every(downloadpage.safe_sync, minutes=15, next_run_time=started_at + timedelta(seconds=30))
+    every(download_notify.safe_run, minutes=15, next_run_time=started_at + timedelta(minutes=5))
+    every(ticket_mail.safe_collect, minutes=1, next_run_time=started_at + timedelta(seconds=45))
     if own.own():
-        s.add_job(watch.safe_look, "interval", minutes=1, max_instances=1, next_run_time=started_at + timedelta(seconds=20))
-    s.add_job(statuspage.sample, "interval", minutes=1, max_instances=1, next_run_time=started_at)
+        every(watch.safe_look, minutes=1, next_run_time=started_at + timedelta(seconds=20))
+    every(statuspage.sample, minutes=1, next_run_time=started_at)
     s.start()
     return s

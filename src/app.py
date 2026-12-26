@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
+from . import ai_services, auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -88,6 +88,7 @@ async def lifespan(app):
                 log.warning("bootstrap owner: %s", note)  # never logs the password
         db.reuse(True)
         stores.open_kept()
+        ai_services.start()
     else:
         log.error("DATABASE_URL is not set: the API cannot serve database requests")
     if (os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT")) and os.environ.get("TRUST_PROXY") != "1":

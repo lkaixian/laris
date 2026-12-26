@@ -178,6 +178,21 @@ jobs:
           if $L places change "This computer" --off; then exit 1; fi
           sudo rm "$U/.laris-backups"; if $L places run "Shop USB"; then exit 1; fi
           $L places remove "Shop USB"; ! grep -q BACKUP_FOLDER .env
+      - name: AI services of the owner's own
+        run: |
+          set -euo pipefail
+          L=./enterprise/laris.sh; A=http://localhost:8901/v1
+          (python tests/ai_stand_in.py 8901 >/dev/null 2>&1 &); sleep 2
+          $L ai models "$A" | grep -qx eyes
+          if LARIS_VALUE=wrongwrong $L ai add "Office AI" --url "$A" --text small; then echo "a refused key was accepted"; exit 1; fi
+          LARIS_VALUE=cikeycikey $L ai add "Office AI" --url "$A" --text small --photo eyes --limit 50 | tee "$RUNNER_TEMP/ai"
+          if grep -q "cikey\|SAVE=" "$RUNNER_TEMP/ai"; then exit 1; fi
+          LARIS_VALUE= $L ai add "Second AI" --url http://localhost:8902/v1 --text small --anyway
+          $L ai change "Second AI" --move up --warn 5
+          $L ai --json | tail -1 | python -c "import sys,json; s=json.load(sys.stdin)['services']; assert [(x['name'],x['limit'],x['warn'],x['has_key']) for x in s]==[('Second AI',0,5,False),('Office AI',50,0,True)], s"
+          if $L ai test; then echo "a service that is not there counted as working"; exit 1; fi
+          $L ai test "Office AI" | grep "messages: works (small)"
+          $L ai remove "Second AI"; $L ai remove "Office AI"; if $L ai | grep AI.*8901; then exit 1; fi
       - name: a tampered release is refused, the signed one is installed
         run: |
           set -uo pipefail

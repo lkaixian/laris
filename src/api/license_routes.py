@@ -11,7 +11,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, Field
 
-from .. import db, features, clock, cloud, license as lic, mailer
+from .. import ai_services, db, features, clock, cloud, license as lic, mailer
 from ..error_words import say
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
@@ -101,6 +101,7 @@ def _activate(ctx: Ctx, key: str):
     audit(ctx, "tenants", ctx.tenant_id, "license activated", None,
           {"license_id": p["lid"], "plan": p["plan"], "seats": p["seats"], "expires_at": datetime.fromtimestamp(p["expires_at"], timezone.utc).isoformat()})  # never the token
     lic.invalidate(ctx.tenant_id)
+    ai_services.set_licence(key.strip())  # what opens LARIS Cloud, on an own server that uses it
     return reply(ctx, lic.status(ctx.conn, ctx.tenant_id))
 
 

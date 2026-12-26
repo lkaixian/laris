@@ -74,7 +74,7 @@
     <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Margin" Value="0,-8,0,14"/></Style>
     <Style x:Key="Err" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
     <Style x:Key="Nav" TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,10"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,8"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
         <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
         <ControlTemplate.Triggers>
@@ -108,6 +108,7 @@
         <ListBoxItem Tag="Updates" Content="Updates"/>
         <ListBoxItem Tag="Usage" Content="Usage"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
+        <ListBoxItem Tag="Ai" Content="AI services"/>
         <ListBoxItem Tag="Settings" Content="Settings"/>
         <ListBoxItem Tag="Console" Content="Console"/>
         <ListBoxItem Tag="News" Content="What's new"/>
@@ -217,7 +218,7 @@
               <TextBlock x:Name="DoneStartText" Style="{StaticResource P}" Text="LARIS starts when you sign in to Windows. Does this computer serve the whole shop? Then let it start before anybody signs in. Windows asks for permission once."/>
               <Button x:Name="BtnDoneStart" Content="Start _with the computer"/></StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="What to do next"/>
-            <TextBlock x:Name="NextText" Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: Settings turns on AI, Backups sends encrypted copies to storage you own.&#10;3. Keep this computer on and signed in to Windows: LARIS runs in the background and starts again when you sign in. In Windows Settings, System, Power, stop it from going to sleep."/>
+            <TextBlock x:Name="NextText" Style="{StaticResource P}" Text="1. Open LARIS, sign in, open Licence and activate your licence key.&#10;2. Come back here: AI services turns on AI, Backups sends encrypted copies to storage you own.&#10;3. Keep this computer on and signed in to Windows: LARIS runs in the background and starts again when you sign in. In Windows Settings, System, Power, stop it from going to sleep."/>
           </StackPanel>
 
           <StackPanel x:Name="PageHome" Visibility="Collapsed">
@@ -310,6 +311,44 @@
             </StackPanel>
           </StackPanel>
 
+          <StackPanel x:Name="PageAi" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="AI services"/>
+            <TextBlock Style="{StaticResource P}" Text="AI reads messages, photos and voice notes for LARIS. It asks the first service in this list; the next one is asked when one fails or has reached your limit. Phone numbers, emails and ID numbers in messages are hidden before anything is sent. Photos and voice notes go as they are, so AI on your own computer is the most private."/>
+            <ListBox x:Name="AiList" AutomationProperties.Name="AI services" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"/>
+            <TextBlock x:Name="AiEmpty" Style="{StaticResource P}" Text="Looking at your AI services..." AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel><Button x:Name="BtnAiAdd" Style="{StaticResource Main}" Content="A_dd a service"/><Button x:Name="BtnAiCloud" Content="Ask _LARIS Cloud first"/><Button x:Name="BtnAiTestAll" Content="_Test them all"/></WrapPanel>
+            <TextBlock x:Name="AiCloudText" Style="{StaticResource Hint}" Margin="0,-2,0,14" Text="LARIS Cloud counts against your plan's monthly numbers, and your licence key opens it."/>
+            <WrapPanel x:Name="AiButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected service"><Button x:Name="BtnAiChange" Content="C_hange"/><Button x:Name="BtnAiUp" Content="Move _up"/><Button x:Name="BtnAiTest" Content="T_est it"/><Button x:Name="BtnAiOff" Content="Pau_se"/><Button x:Name="BtnAiRemove" Content="_Remove"/></WrapPanel>
+            <StackPanel x:Name="AiForm" Visibility="Collapsed">
+              <TextBlock x:Name="AiTitle" Style="{StaticResource H2}" Text="Add a service"/>
+              <StackPanel x:Name="AiKind">
+                <Label Target="{Binding ElementName=AiPreset}" Content="_Which one"/>
+                <ComboBox x:Name="AiPreset" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center">
+                  <ComboBoxItem Content="ILMU, made in Malaysia" Tag="https://api.ilmu.ai/v1|ILMU"/>
+                  <ComboBoxItem Content="OpenAI" Tag="https://api.openai.com/v1|OpenAI"/>
+                  <ComboBoxItem Content="OpenRouter" Tag="https://openrouter.ai/api/v1|OpenRouter"/>
+                  <ComboBoxItem Content="Ollama, on this computer" Tag="http://localhost:11434/v1|Ollama"/>
+                  <ComboBoxItem Content="LM Studio, on this computer" Tag="http://localhost:1234/v1|LM Studio"/>
+                  <ComboBoxItem Content="Another one that works like OpenAI" Tag="|"/>
+                </ComboBox>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InAiName}" Content="Na_me"/><TextBox x:Name="InAiName" MaxLength="60"/>
+              <Label Target="{Binding ElementName=InAiUrl}" Content="_Address"/><TextBox x:Name="InAiUrl"/>
+              <Label Target="{Binding ElementName=InAiKey}" Content="Its _key"/><PasswordBox x:Name="InAiKey"/>
+              <TextBlock x:Name="AiKeyText" Style="{StaticResource Hint}"/>
+              <WrapPanel><Button x:Name="BtnAiModels" Content="Ask which m_odels it has"/></WrapPanel>
+              <Label Target="{Binding ElementName=InAiText}" Content="Model for messages"/><ComboBox x:Name="InAiText" IsEditable="True" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/>
+              <Label Target="{Binding ElementName=InAiPhoto}" Content="Model for photos"/><ComboBox x:Name="InAiPhoto" IsEditable="True" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/>
+              <Label Target="{Binding ElementName=InAiVoice}" Content="Model for voice notes"/><ComboBox x:Name="InAiVoice" IsEditable="True" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Leave one empty when this service is not for that."/>
+              <Label Target="{Binding ElementName=InAiLimit}" Content="At most this many calls a month, then the next service"/><TextBox x:Name="InAiLimit" Width="120" HorizontalAlignment="Left"/>
+              <Label Target="{Binding ElementName=InAiWarn}" Content="Warn me from this many calls a month"/><TextBox x:Name="InAiWarn" Width="120" HorizontalAlignment="Left"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Empty is no limit and no warning. A warning is on this page and in LARIS under System status."/>
+              <CheckBox x:Name="CkAiAnyway" Content="Save it even if it does not answer now"/>
+              <WrapPanel><Button x:Name="BtnAiSave" Style="{StaticResource Main}" Content="Add thi_s service"/><Button x:Name="BtnAiCancel" Content="Cancel"/></WrapPanel>
+            </StackPanel>
+          </StackPanel>
+
           <StackPanel x:Name="PageBackups" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Backups"/>
             <TextBlock Style="{StaticResource P}" Text="Everything in LARIS is copied to the places below, in this order. Copies outside this computer are encrypted first."/>
@@ -383,11 +422,6 @@
             <TextBlock Style="{StaticResource P}" x:Name="SiteText"/>
             <TextBlock Style="{StaticResource Hint}" Text="HTML, CSS, JavaScript, XML, pictures and, when you turn it on, PHP. Everything in the folder can be opened by anyone, so keep nothing private in it."/>
             <WrapPanel><Button x:Name="BtnSiteOn" Content="Turn on a _home page"/><Button x:Name="BtnSiteChoose" Content="Choose _its folder"/><Button x:Name="BtnSiteSee" Content="See the page"/><Button x:Name="BtnSiteFolder" Content="Open its folder"/><Button x:Name="BtnSitePhp" Content="Use PHP"/><Button x:Name="BtnSiteOff" Content="Turn it off"/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="AI features"/>
-            <TextBlock Style="{StaticResource P}" Text="Through LARIS Cloud, AI counts against your plan's monthly numbers. Activate your licence key in LARIS first."/>
-            <Button x:Name="BtnAiCloud" Content="Use the _LARIS Cloud"/>
-            <Label Target="{Binding ElementName=InAiKey}" Content="Or your own ILMU _key" Margin="0,8,0,0"/><PasswordBox x:Name="InAiKey"/>
-            <Button x:Name="BtnAiOwn" Content="Use _my own key"/>
             <TextBlock Style="{StaticResource H2}" Text="Forgotten password"/>
             <Label Target="{Binding ElementName=InResetUser}" Content="_Person's name, exactly as in LARIS"/><TextBox x:Name="InResetUser"/>
             <Label Target="{Binding ElementName=InResetSignin}" Content="_User name to sign in with"/><TextBox x:Name="InResetSignin"/>

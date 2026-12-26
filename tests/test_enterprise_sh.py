@@ -261,3 +261,19 @@ def test_only_work_that_changes_something_counts_as_busy(box):
 def test_startup_says_what_is_missing(box):
     p = sh(box, 'env_set A 1; has_systemd() { true; }; systemctl() { echo disabled; }; mended() { :; }; WATCH=/nowhere/x; cmd_startup 2>&1')
     assert "does not start with this computer" in p.stdout and "startup on" in p.stdout
+
+def test_the_ai_services_of_the_owner(box):
+    fake = """
+apply() { echo applied; }
+dc() { echo "$* [$LARIS_VALUE] [$AI_SERVICES_KEYS]" >> calls; [ "${BAD:-}" ] && { echo "ERROR: it refused the key"; return 1; }; echo "Mine is number 1 in the list."; case "$*" in *" add "* | *" own"*) echo "SAVE=bmV3PT0=" ;; esac; }
+env_set A 1; env_set AI_SERVICES_KEYS old=
+"""
+    p = sh(box, fake + "LARIS_VALUE=top-secret cmd_ai add 'My AI' --url http://localhost:11434/v1 --text small")
+    assert "number 1" in p.stdout and "applied" in p.stdout and "SAVE" not in p.stdout and "secret" not in p.stdout
+    assert "AI_SERVICES_KEYS='bmV3PT0='" in (box / ".env").read_text()
+    [call] = (box / "calls").read_text().splitlines()
+    assert call == "exec -T -e AI_SERVICES_KEYS -e LARIS_VALUE app python scripts/ai.py add My AI --url http://localhost:11434/v1 --text small [top-secret] [old=]"
+    p = sh(box, fake + "cmd_ai own key-2; cmd_ai")
+    assert p.stdout.count("applied") == 1 and "ai.py own [key-2]" in (box / "calls").read_text()
+    p = sh(box, fake + "BAD=1 cmd_ai add X", check=False)
+    assert p.returncode != 0 and "refused the key" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (box / ".env").read_text()

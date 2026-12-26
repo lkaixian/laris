@@ -197,6 +197,7 @@ def test_upload_validation_supplier_and_media(lenv):
 
 def test_not_configured_503_names_only(env, monkeypatch):
     monkeypatch.delenv("RUNPOD_VISION_URL", raising=False)
+    monkeypatch.delenv("ILMU_API_KEY", raising=False)  # with it, ILMU reads the photos
     monkeypatch.setenv("RUNPOD_API_KEY", "secret-value")
     r = up(env)
     assert r.status_code == 503 and r.json()["error"]["message"] == "vision not configured: set RUNPOD_VISION_URL"

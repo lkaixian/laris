@@ -173,3 +173,16 @@ def test_a_home_page_of_your_own(run):
     assert "SITE_DIR='/site'" in env and "SITE_FOLDER='./site'" in env and "Kedai" in (run.root / "site" / "info.xml").read_text() and (run.root / "site" / "index.html").exists()
     run(fake + "$A1 = 'php'; $A2 = 'on'; Invoke-Site; $A1 = 'off'; $A2 = ''; Invoke-Site")
     assert (run.root / ".env").read_text() == "A='1'\nSITE_PHP='php-cgi'\n"
+
+
+def test_the_ai_services_of_the_owner(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; function Invoke-Apply { 'applied' }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|') [$env:LARIS_VALUE] [$env:AI_SERVICES_KEYS]`n"); if ($env:BAD) { 'ERROR: it refused the key'; $global:LASTEXITCODE = 1 } else { 'Mine is number 1.'; if ($args -contains 'add') { 'SAVE=bmV3PT0=' } } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; Set-Setting AI_SERVICES_KEYS 'old='; """
+    p = run(fake + "$A1='add'; $A2='My AI'; $Url='http://localhost:11434/v1'; $Text='small'; $Limit='9'; Invoke-Ai", LARIS_VALUE="top-secret")
+    assert p.stdout.split("\n")[0].strip() == "Mine is number 1." and "applied" in p.stdout and "SAVE" not in p.stdout and "secret" not in p.stdout
+    call = (run.root / "calls.txt").read_text().strip()
+    assert call == "exec|-e|AI_SERVICES_KEYS|-e|LARIS_VALUE|box-app|python|scripts/ai.py|add|My AI|--url|http://localhost:11434/v1|--text|small|--limit|9 [top-secret] [old=]"
+    assert "AI_SERVICES_KEYS='bmV3PT0='" in (run.root / ".env").read_text()
+    p = run(fake + "$A1='change'; $A2='X'; $Off=$true; Invoke-Ai; \"exit $Exit\"", BAD="1")
+    assert "refused the key" in p.stdout and "exit 1" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (run.root / ".env").read_text()

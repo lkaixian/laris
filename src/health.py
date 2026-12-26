@@ -4,7 +4,7 @@ import os
 import shutil
 import time
 
-from . import auth, backup_state, db, mailer, ocr, probe, scheduler, vision
+from . import ai_services, auth, backup_state, db, mailer, ocr, own, probe, scheduler, vision
 from . import license as lic
 
 log = logging.getLogger("laris")
@@ -74,13 +74,19 @@ def licence(ctx):
 
 
 def ilmu_not_set(ctx):
-    if not _set("ILMU_API_KEY"):
-        return _item("info", "ilmu_not_set", "The AI that reads customer messages is not set up.", "Set ILMU_API_KEY in Secrets and restart.")
+    if not any(x.get("text") for x in ai_services.listed()):
+        return _item("info", "ilmu_not_set", "The AI that reads customer messages is not set up.", "Add a service: LARIS Enterprise, AI services." if own.own() else "Set ILMU_API_KEY in Secrets and restart.")
 
 
 def vision_not_set(ctx):
     if vision.missing_env():
         return _item("info", "vision_not_set", "Reading product photos is not set up.", "Set " + " and ".join(vision.missing_env()) + " in Secrets and restart.")
+
+
+def ai_trouble(ctx):
+    """An own server's AI services: one that fails, a limit that is reached, a number the owner wanted to hear about."""
+    if ai_services.own() and (w := ai_services.warnings()):
+        return _item("warn", "ai_service", " ".join(w), "LARIS Enterprise, AI services: test the service, change its limit, or move another one up.")
 
 
 def whatsapp_not_set(ctx):
@@ -167,7 +173,7 @@ def backup_offsite(ctx):
         return _item("warn", st["code"], st["message"], st["fix"])
 
 
-CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set,
+CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set, ai_trouble,
           whatsapp_not_set, telegram_not_set, telegram_helper_not_set, ocr_missing, public_url_unset, secret_key_unset, proxy_not_trusted, no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed)
 
 
@@ -227,7 +233,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     add("scheduler", scheduler_state)
     add("rag", lambda: "set" if rag else "off")
     add("mcp", mcp_state)
-    add("ilmu", lambda: "set" if _set("ILMU_API_KEY") else "off")
+    add("ilmu", lambda: "set" if any(x.get("text") for x in ai_services.listed()) else "off")
     add("vision", lambda: "off" if vision.missing_env() else "set")
     add("ocr", lambda: "ok" if shutil.which("tesseract") or os.path.isdir(ocr.TESS_DIR) else "off")
     add("email", lambda: "off" if not mailer.enabled() else "warn" if _set("MAILTRAP_INBOX_ID") else "set")

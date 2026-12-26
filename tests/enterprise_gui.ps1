@@ -33,6 +33,11 @@ switch ($args[0]) {
   }
   'usage' { '{"disk":[{"key":"program","name":"Program","bytes":1181116006},{"key":"database","name":"Database","bytes":50331648},{"key":"backups","name":"Backups on this computer","bytes":60000000},{"key":"logs","name":"Logs and the rest","bytes":3145728}],"free":442381631488,"total":1023279099904,"rows":18240,"data":[{"key":"files","name":"Photos and files","bytes":31457280},{"key":"records","name":"Quotes, orders, customers and other records","bytes":9437184},{"key":"chats","name":"Customer messages","bytes":0},{"key":"history","name":"Activity log","bytes":5242880}],"places":[{"name":"This computer","kind":"here","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":60000000,"copies":12,"limit":null},{"name":"Shop USB","kind":"folder","on":true,"ok":false,"error":"the folder is not there","last_ok":null,"next":"2026-12-28T03:00","bytes":null,"copies":null,"limit":null},{"name":"SAMPLE bucket","kind":"s3","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":408944640,"copies":31,"limit":1073741824}]}' }
   'places' { if ($args[1] -like '-*json') { '{"key":true,"places":[{"id":"here","kind":"here","name":"This computer","where":"","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12},{"id":"folder1","kind":"folder","name":"Shop USB","where":"E:\\laris","on":true,"at":["03:00","15:30"],"days":["mon","fri"],"what":["settings"],"keep":30,"ok":false,"error":"the folder E:\\laris is not there. Is the disk plugged in, or the network drive connected?","last_ok":"2026-12-25T15:30:05","bytes":1200000,"copies":9},{"id":"s31","kind":"s3","name":"SAMPLE bucket","where":"sample-shop/laris","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12}]}' } else { 'done' } }
+  'ai' {
+    if ($args[1] -like '-*json') { if ($mode -eq 'noai') { '{"services":[],"warnings":[]}' } else { '{"services":[{"id":"laris-cloud","name":"LARIS Cloud","url":"https://larisniaga.com/api/cloud/v1","has_key":true,"on":true,"near":false,"text":"chosen by LARIS","photo":"chosen by LARIS","voice":"chosen by LARIS","limit":500,"warn":400,"used":500,"failed":0,"error":null},{"id":"ollama","name":"Office AI","url":"http://localhost:11434/v1","has_key":false,"on":true,"near":true,"text":"qwen3:8b","photo":"","voice":"","limit":0,"warn":0,"used":12,"failed":3,"error":"it could not be reached"}],"warnings":[]}' } }
+    elseif ($args[1] -eq 'models') { 'gemma3:12b'; 'qwen3:8b' }
+    elseif ($args[1] -eq 'add' -and $mode -eq 'badkey') { 'Trying it:'; 'ERROR: Nothing was changed: messages with x: it refused the key. Save it all the same with --anyway.'; exit 1 }
+  }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
 }
 exit 0
@@ -151,7 +156,7 @@ try {
     $Ui.NavList.SelectedIndex = 0; Wait-Idle
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
-    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
+    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Ai', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
     Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.4.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
@@ -209,6 +214,42 @@ try {
     $Ui.InEndpoint.Text = 'https://s3.example.com'; $Ui.InBucket.Text = 'b'; $Ui.InAccess.Text = 'id'; $Ui.InSecret.Password = 'topsecret'; Press $Ui.BtnPlaceSave
     $c = Calls | Where-Object { $_.args[2] -eq 's3' } | Select-Object -Last 1
     Check 'the storage secret is not on the command line' ($c.OFFSITE_SECRET -eq 'topsecret' -and ($c.args -join ' ') -notlike '*topsecret*' -and -not $Ui.InSecret.Password)
+    # AI services
+    'noai' | Set-Content "$tmp\mode.txt"; Go 'Ai'; Wait-Idle; Shot 'ai-none'
+    Check 'without AI services it says that nothing is sent' ((Shown $Ui.AiEmpty) -and $Ui.AiEmpty.Text -like '*nothing is sent anywhere*' -and -not (Shown $Ui.AiList) -and (Shown $Ui.BtnAiCloud))
+    '' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnAiCloud
+    Check 'LARIS Cloud is one click, and then the list shows' (@(Calls | Where-Object { ($_.args -join ' ') -like 'ai cloud*' }).Count -eq 1 -and $Ui.AiList.Items.Count -eq 2 -and -not (Shown $Ui.BtnAiCloud) -and -not (Shown $Ui.AiButtons))
+    $t = $Ui.AiList.Items | ForEach-Object { Texts $_.Content }
+    Check 'the list tells the order, the use, the limit and what is wrong' ($t -contains '1. LARIS Cloud  -  larisniaga.com/api/cloud/v1' -and $t -contains '500 calls this month of at most 500.' -and $t -contains 'Messages: qwen3:8b' -and $t -contains 'Did not work the last time: it could not be reached.')
+    $Ui.AiList.SelectedIndex = 1; Shot 'ai-services'
+    Press $Ui.BtnAiUp; Press $Ui.BtnAiTest; Press $Ui.BtnAiOff; Press $Ui.BtnAiTestAll
+    $done = Calls | ForEach-Object { ($_.args -join ' ') -replace ' -Yes$', '' -replace ' --?(\w)', ' -$1' }
+    Check 'its buttons do what they say' (@('ai change Office AI -move up', 'ai test Office AI', 'ai change Office AI -off', 'ai test' | Where-Object { $done -notcontains $_ }).Count -eq 0)
+    Press $Ui.BtnAiChange; Shot 'ai-change'
+    Check 'changing starts from what it is now' ($Ui.InAiName.Text -eq 'Office AI' -and $Ui.InAiText.Text -eq 'qwen3:8b' -and -not $Ui.InAiLimit.Text -and -not (Shown $Ui.AiKind))
+    $Ui.InAiLimit.Text = 'many'; Press $Ui.BtnAiSave
+    Check 'a limit that is no number is refused' ($Ui.JobText.Text -like 'A number of calls*' -and (Shown $Ui.AiForm))
+    $Ui.InAiLimit.Text = '300'; $Ui.InAiName.Text = 'Back office'; Press $Ui.BtnAiSave
+    $a = (Calls | Where-Object { $_.args[0] -eq 'ai' -and $_.args[1] -eq 'change' } | Select-Object -Last 1).args -join ' ' -replace ' --?(\w)', ' -$1'
+    Check 'changes are sent, and the form closes' ($a -like 'ai change Office AI -url http://localhost:11434/v1 -text qwen3:8b -photo none -voice none -limit 0300 -warn 0 -name Back office*' -and -not (Shown $Ui.AiForm))
+    Press $Ui.BtnAiAdd
+    Check 'a new one starts with ILMU and its models' ($Ui.InAiName.Text -eq 'ILMU' -and $Ui.InAiPhoto.Text -eq 'ilmu-vision-v1.3' -and (Shown $Ui.AiKind))
+    $Ui.AiPreset.SelectedIndex = 3; Press $Ui.BtnAiSave
+    Check 'a service without a model is refused' ($Ui.InAiUrl.Text -eq 'http://localhost:11434/v1' -and $Ui.JobText.Text -like 'Choose at least one model*')
+    Press $Ui.BtnAiModels
+    Check 'it lists the models the service has' ($Ui.InAiText.Items.Count -eq 2 -and $Ui.JobText.Text -like 'It has 2 models*')
+    $Ui.InAiText.Text = 'gemma3:12b'; $Ui.InAiKey.Password = 'topsecret'; Shot 'ai-add'
+    'badkey' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnAiSave
+    Check 'a refused key keeps the form open and says why' ((Shown $Ui.AiForm) -and $Ui.JobText.Text -like '*it refused the key. Tick "Save it even*' -and $Ui.InAiKey.Password); Shot 'ai-refused'
+    '' | Set-Content "$tmp\mode.txt"; $Ui.CkAiAnyway.IsChecked = $true; Press $Ui.BtnAiSave
+    $c = Calls | Where-Object { $_.args[0] -eq 'ai' -and $_.args[1] -eq 'add' } | Select-Object -Last 1
+    Check 'the key is not on the command line' ($c.LARIS_VALUE -eq 'topsecret' -and ($c.args -join ' ') -notlike '*topsecret*' -and ($c.args -join ' ') -like '*anyway*' -and -not $Ui.InAiKey.Password -and -not (Shown $Ui.AiForm))
+    $Ui.AiList.SelectedIndex = 0; Press $Ui.BtnAiChange
+    Check 'what LARIS chooses for LARIS Cloud cannot be changed' (-not $Ui.InAiUrl.IsEnabled -and -not $Ui.InAiText.IsEnabled -and $Ui.InAiLimit.IsEnabled)
+    $Ui.InAiLimit.Text = ''; Press $Ui.BtnAiSave
+    Check 'but its limit can' (((Calls | Where-Object { $_.args[0] -eq 'ai' -and $_.args[1] -eq 'change' } | Select-Object -Last 1).args -join ' ') -match '^ai change LARIS Cloud --?limit 0 --?warn 0400')
+    $Ui.AiList.SelectedIndex = 1; Press $Ui.BtnAiRemove
+    Check 'removing one asks first' ($Said[-1] -like 'Take Office AI out of the list?*key is deleted*')
     $Ui.InSetName.Text = 'mailtrap_api_token'; $Ui.InSetValue.Text = 'a b"c'; Press $Ui.BtnSet
     Check 'a setting is saved through the environment' (((Last 'config').args -join ' ') -like 'config set MAILTRAP_API_TOKEN*' -and (Last 'config').LARIS_VALUE -eq 'a b"c')
     $Ui.InSetName.Text = 'SECRET_KEY'; Press $Ui.BtnUnset
@@ -220,7 +261,7 @@ try {
     $Ui.InAnywhere.Text = 'Kedai-Ali'; Press $Ui.BtnAnywhere
     Check 'opening the way in asks first' ($Said[-1] -like 'Let people open this server from anywhere*' -and ((Last 'anywhere').args -join ' ') -like 'anywhere kedai-ali*')
     Check 'without a home page there is nothing to open or turn off' ((Shown $Ui.BtnSiteOn) -and -not (Shown $Ui.BtnSiteOff) -and -not (Shown $Ui.BtnSitePhp))
-    Go 'Settings'; $Ui.BtnAiCloud.BringIntoView(); Shot 'home-page'
+    Go 'Settings'; $Ui.BtnSiteOn.BringIntoView(); Shot 'home-page'
     Press $Ui.BtnSiteOn
     Check 'turning on a home page asks first' ($Said[-1] -like 'Open LARIS with a home page*' -and ((Last 'site').args -join ' ') -like 'site on*')
     if (-not $TestDocker) {
@@ -234,8 +275,8 @@ try {
         Check 'installing by itself can be turned on' (((Last 'update').args -join ' ') -eq 'update --auto on')
         '' | Set-Content "$tmp\mode.txt"
     } else { Check 'the Docker edition updates from a file' (-not (Shown $Ui.NetBox)) }
-    Press $Ui.BtnRollback; if ($TestDocker) { Press $Ui.BtnSecurity }; Press $Ui.BtnStop; Press $Ui.BtnRestart; Press $Ui.BtnBackup; Press $Ui.BtnAiCloud; Press $Ui.BtnLogs; Press $Ui.BtnPeople
-    Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'ai', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
+    Press $Ui.BtnRollback; if ($TestDocker) { Press $Ui.BtnSecurity }; Press $Ui.BtnStop; Press $Ui.BtnRestart; Press $Ui.BtnBackup; Press $Ui.BtnLogs; Press $Ui.BtnPeople
+    Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
     # the console
     Go 'Console'
     Check 'the console has what the buttons did' ($Ui.ConsoleBox.Text -like "*  $Tool backup*" -and $Ui.ConsoleBox.Text -like '*an old line*')

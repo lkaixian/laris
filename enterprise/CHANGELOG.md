@@ -10,6 +10,15 @@
 - On a server without a screen: type laris signin, and open the page on your phone
 - Pasting a key still works, also without internet
 
+### Your own AI services
+
+- A new page, AI services: LARIS Cloud, ILMU, OpenAI, OpenRouter, or AI on your own computer such as Ollama. Anything that works like OpenAI will do
+- As many as you like, in your order. When one fails or has reached your limit, the next one is asked
+- Say which one reads messages, photos and voice notes, how many calls a month at most, and when to warn you
+- A new service is tried before it is saved. The list shows how often each was asked and what went wrong
+- With only an ILMU key, photos are now read too
+- In a command window: laris ai
+
 ### Starts by itself, mends itself
 
 - On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out

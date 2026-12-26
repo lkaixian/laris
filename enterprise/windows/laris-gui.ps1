@@ -73,7 +73,7 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p.StandardInput.Close()
     $p
 }
-function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json') }  # only reading for the page that is open, or waiting for the browser
+function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json', 'ai --json') }  # only reading for the page that is open, or waiting for the browser
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
     if (Test-Looking) { if ($Job.Args[0] -eq 'signin') { Stop-Signin } else { try { $Job.Process.Kill() } catch { }; $script:Job = $null } }  # only looking: what the person wants goes first
     if ($Job) { return }
@@ -288,6 +288,7 @@ function Show-Page([string]$name) {
     }
     if ($name -eq 'Backups') { Update-Dumps; Update-Places }
     if ($name -eq 'Usage') { Update-Usage }
+    if ($name -eq 'Ai') { Update-Ai }
     if ($name -eq 'Review') { Update-Review }
     if ($name -eq 'News') { Update-News }
     Update-Live
@@ -513,6 +514,7 @@ function Show-Status($j) {
     Update-Enabled
     if ($Page -eq 'Home' -and $s.finished) { Update-Facts }
     if ($Page -eq 'Backups') { Update-Places }
+    if ($Page -eq 'Ai') { Update-Ai }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
         if (Ask-YesNo "Update the LARIS$(if ($s.whose) { " of $($s.whose.business)" }) from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
@@ -598,6 +600,91 @@ function Show-Usage($j) {
         [void]$box.Children.Add((New-Text $when '#52635C'))
         if ($p.ok -eq $false) { [void]$box.Children.Add((New-Text "The last try failed: $($p.error)" '#B3261E')) }
         [void]$Ui.UsagePlaces.Children.Add($box)
+    }
+}
+# ---- AI services (scripts/ai.py)
+function Update-Ai { Start-Job2 'Looking at your AI services' @('ai', '--json') @{} { param($j) Show-Ai $j } $true }
+function Show-Ai($j) {
+    $o = $null
+    try { $o = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    $was = if ($Ui.AiList.SelectedItem) { $Ui.AiList.SelectedItem.Tag.id }
+    $Ui.AiList.Items.Clear()
+    $all = @($o.services | Where-Object { $_ }); Show-If $Ui.AiList ([bool]$all); Show-If $Ui.AiEmpty (-not $all); Show-If $Ui.BtnAiTestAll ($all.Count -gt 1)
+    $Ui.AiEmpty.Text = if ($o) { 'No AI service yet, so nothing is sent anywhere and LARIS works without AI.' } else { "Your AI services could not be read. Is LARIS running? $($j.Error)" }
+    $cloud = [bool]($all | Where-Object { $_.url -like '*/api/cloud/v1' }); Show-If $Ui.BtnAiCloud (-not $cloud); Show-If $Ui.AiCloudText (-not $cloud)
+    foreach ($x in $all) {
+        $for = @(if ($x.text) { "Messages: $($x.text)" }; if ($x.photo) { "photos: $($x.photo)" }; if ($x.voice) { "voice notes: $($x.voice)" }) -join ', '
+        $n = "$(if (-not $x.on) { 'Paused. ' })$($x.used) call$(if ($x.used -ne 1) { 's' }) this month$(if ($x.limit) { " of at most $($x.limit)" })."
+        $say = if ($x.error) { "Did not work the last time: $($x.error)." } elseif ($x.limit -and $x.used -ge $x.limit) { 'Your limit is reached; the next service is asked.' } elseif ($x.warn -and $x.used -ge $x.warn) { "You wanted to know from $($x.warn) calls." }
+        $box = New-Object Windows.Controls.StackPanel; $box.Margin = '4,6,4,6'
+        [void]$box.Children.Add((New-Text "$($Ui.AiList.Items.Count + 1). $($x.name)  -  $($x.url -replace '^https?://', '')" '#1B2B25' $true))
+        [void]$box.Children.Add((New-Text $for '#52635C'))
+        [void]$box.Children.Add((New-Text $n '#52635C'))
+        if ($say) { [void]$box.Children.Add((New-Text $say '#B3261E')) }
+        $i = New-Object Windows.Controls.ListBoxItem; $i.Content = $box; $i.Tag = $x
+        [Windows.Automation.AutomationProperties]::SetName($i, "$($x.name). $for. $n $say")
+        [void]$Ui.AiList.Items.Add($i)
+        if ($x.id -eq $was) { $Ui.AiList.SelectedItem = $i }
+    }
+    Update-AiButtons
+}
+function Update-AiButtons {
+    $i = $Ui.AiList.SelectedItem; Show-If $Ui.AiButtons ([bool]$i)
+    if (-not $i) { return }
+    Show-If $Ui.BtnAiUp ($Ui.AiList.SelectedIndex -gt 0)
+    $Ui.BtnAiOff.Content = if ($i.Tag.on) { 'Pau_se' } else { '_Start again' }
+}
+function Show-AiForm($x) {  # $null: a new service
+    Show-Log $false
+    $script:ChangingAi = $x; $cloud = $x -and $x.url -like '*/api/cloud/v1'
+    $Ui.AiTitle.Text = if ($x) { "Change $($x.name)" } else { 'Add a service' }
+    $Ui.BtnAiSave.Content = if ($x) { '_Save changes' } else { 'Add thi_s service' }
+    Show-If $Ui.AiKind (-not $x)
+    foreach ($b in 'InAiUrl', 'InAiKey', 'InAiText', 'InAiPhoto', 'InAiVoice', 'BtnAiModels') { $Ui[$b].IsEnabled = -not $cloud }  # LARIS chooses these
+    foreach ($b in 'InAiText', 'InAiPhoto', 'InAiVoice') { $Ui[$b].Items.Clear() }
+    $Ui.InAiName.Text = "$($x.name)"; $Ui.InAiUrl.Text = "$($x.url)"; $Ui.InAiText.Text = "$($x.text)"; $Ui.InAiPhoto.Text = "$($x.photo)"; $Ui.InAiVoice.Text = "$($x.voice)"
+    $Ui.InAiKey.Clear(); $Ui.CkAiAnyway.IsChecked = $false
+    $Ui.InAiLimit.Text = if ($x.limit) { "$($x.limit)" } else { '' }; $Ui.InAiWarn.Text = if ($x.warn) { "$($x.warn)" } else { '' }
+    $Ui.AiKeyText.Text = if ($cloud) { 'Your licence key opens it.' } elseif ($x.has_key) { 'A key is saved. Leave this empty to keep it.' } else { 'From your account at the service. AI on this computer needs none.' }
+    if (-not $x) { $Ui.AiPreset.SelectedIndex = -1; $Ui.AiPreset.SelectedIndex = 0 }
+    Show-If $Ui.AiForm $true; $Ui.AiForm.UpdateLayout(); $Ui.AiForm.BringIntoView(); [void]$(if ($x) { $Ui.InAiName } else { $Ui.AiPreset }).Focus()
+}
+function Set-AiPreset {
+    if (-not $Ui.AiPreset.SelectedItem) { return }
+    $url, $name = "$($Ui.AiPreset.SelectedItem.Tag)" -split '\|'
+    $Ui.InAiUrl.Text = $url; $Ui.InAiName.Text = $name
+    $m = if ($name -eq 'ILMU') { 'ilmu-mini-v3.3', 'ilmu-vision-v1.3', 'ilmu-asr-v4.2' } else { '', '', '' }
+    foreach ($i in 0..2) { $b = $Ui[@('InAiText', 'InAiPhoto', 'InAiVoice')[$i]]; $b.Items.Clear(); $b.Text = $m[$i] }
+}
+function Find-AiModels {
+    $u = $Ui.InAiUrl.Text.Trim(); $k = $Ui.InAiKey.Password.Trim()
+    if ($u -notmatch '^https?://\S+$') { Say-Wrong 'Write the address first. It starts with https://, or http:// for one on this computer.'; return }
+    Start-Job2 'Asking the service which models it has' @('ai', 'models', $u) $(if ($k) { @{ LARIS_VALUE = $k } } else { @{} }) {
+        param($j)
+        if (-not $j.Ok) { return }
+        $names = @($j.Lines | Where-Object { $_ -match '^\S+$' })
+        foreach ($b in 'InAiText', 'InAiPhoto', 'InAiVoice') { $t = $Ui[$b].Text; $Ui[$b].Items.Clear(); foreach ($n in $names) { [void]$Ui[$b].Items.Add($n) }; $Ui[$b].Text = $t }
+        $Ui.JobText.Text = "It has $($names.Count) model$(if ($names.Count -ne 1) { 's' }). Choose them from the lists below."
+    }
+}
+function Save-Ai {
+    $x = $script:ChangingAi; $n = $Ui.InAiName.Text.Trim() -replace '"', ''; $u = $Ui.InAiUrl.Text.Trim(); $k = $Ui.InAiKey.Password.Trim(); $cloud = $x -and $x.url -like '*/api/cloud/v1'
+    if (-not $n) { Say-Wrong 'Give the service a name, like My Ollama.'; return }
+    if ($u -notmatch '^https?://[^\s"]+$') { Say-Wrong 'Write the address. It starts with https://, or http:// for one on this computer.'; return }
+    foreach ($b in 'InAiLimit', 'InAiWarn') { if ($Ui[$b].Text.Trim() -notmatch '^\d{0,6}$') { Say-Wrong 'A number of calls is a whole number, or empty.'; return } }
+    $m = @{}; foreach ($w in 'Text', 'Photo', 'Voice') { $m[$w] = $Ui["InAi$w"].Text.Trim() }
+    if (-not $cloud -and -not ($m.Values | Where-Object { $_ })) { Say-Wrong 'Choose at least one model, for messages, photos or voice notes.'; return }
+    if ($m.Values | Where-Object { $_ -match '[\s"]' -and -not $cloud }) { Say-Wrong 'The name of a model has no spaces.'; return }
+    $a = @(if ($cloud) { } else { '--url', $u; foreach ($w in 'Text', 'Photo', 'Voice') { "--$($w.ToLower())"; if ($m[$w]) { $m[$w] } else { 'none' } } })
+    $a += '--limit', "0$($Ui.InAiLimit.Text.Trim())", '--warn', "0$($Ui.InAiWarn.Text.Trim())"
+    if ($Ui.CkAiAnyway.IsChecked) { $a += '--anyway' }
+    if ($x) { $a = @('ai', 'change', $x.name) + $a; if ($n -ne $x.name) { $a += '--name', $n } } else { $a = @('ai', 'add', $n) + $a }
+    Show-Log $false
+    Start-Job2 $(if ($x) { "Changing $($x.name)" } else { "Trying $n, then adding it" }) $a $(if ($k) { @{ LARIS_VALUE = $k } } else { @{} }) {
+        param($j)
+        if (-not $j.Ok) { $Ui.JobText.Text = $Ui.JobText.Text -replace 'Save it all the same with --anyway\.', "Tick `"$($Ui.CkAiAnyway.Content)`" to save it all the same."; return }
+        $Ui.InAiKey.Clear(); Show-If $Ui.AiForm $false
+        Update-Status
     }
 }
 function Update-Places { Start-Job2 'Looking at your backup places' @('places', '--json') @{} { param($j) Show-Places $j } $true }
@@ -838,7 +925,17 @@ $Ui.BtnSitePhp.Add_Click({
     else { $f = Select-File 'PHP|php-cgi.exe' 'Choose php-cgi.exe in the folder of PHP'; if ($f) { Start-Action 'Turning on PHP' @('site', 'php', $f) } }
 })
 $Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through LARIS Cloud' @('ai', 'cloud') })
-$Ui.BtnAiOwn.Add_Click({ $k = $Ui.InAiKey.Password.Trim(); if (-not $k) { Say-Wrong 'Enter your ILMU key first.'; return }; $Ui.InAiKey.Clear(); Start-Action 'Saving your AI key' @('ai', 'own') @{ LARIS_VALUE = $k } })
+$Ui.AiList.Add_SelectionChanged({ Update-AiButtons }); $Ui.AiPreset.Add_SelectionChanged({ Set-AiPreset })
+$Ui.BtnAiAdd.Add_Click({ Show-AiForm $null })
+$Ui.BtnAiChange.Add_Click({ Show-AiForm $Ui.AiList.SelectedItem.Tag })
+$Ui.BtnAiCancel.Add_Click({ $Ui.InAiKey.Clear(); Show-If $Ui.AiForm $false; [void]$Ui.BtnAiAdd.Focus() })
+$Ui.BtnAiModels.Add_Click({ Find-AiModels })
+$Ui.BtnAiSave.Add_Click({ Save-Ai })
+$Ui.BtnAiTestAll.Add_Click({ Start-Action 'Asking every service something small' @('ai', 'test') @{} $true })
+$Ui.BtnAiTest.Add_Click({ $n = $Ui.AiList.SelectedItem.Tag.name; Start-Action "Asking $n something small" @('ai', 'test', $n) @{} $true })
+$Ui.BtnAiUp.Add_Click({ $n = $Ui.AiList.SelectedItem.Tag.name; Start-Action "Moving $n up" @('ai', 'change', $n, '--move', 'up') })
+$Ui.BtnAiOff.Add_Click({ $x = $Ui.AiList.SelectedItem.Tag; Start-Action "$(if ($x.on) { 'Pausing' } else { 'Starting' }) $($x.name)" @('ai', 'change', $x.name, $(if ($x.on) { '--off' } else { '--on' })) })
+$Ui.BtnAiRemove.Add_Click({ $n = $Ui.AiList.SelectedItem.Tag.name; if (Ask-YesNo "Take $n out of the list?`n`nIts key is deleted from this computer.") { Start-Action "Removing $n" @('ai', 'remove', $n) } })
 $Ui.BtnPeople.Add_Click({ Start-Action 'Names in LARIS' @('reset-owner', '--list') @{} $true })
 $Ui.BtnReset.Add_Click({
     $who = $Ui.InResetUser.Text.Trim(); $as = $Ui.InResetSignin.Text.Trim(); $pw = $Ui.InResetPassword.Password

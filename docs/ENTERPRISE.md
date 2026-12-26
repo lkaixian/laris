@@ -34,7 +34,8 @@ To move a LARIS that is set up already: uninstall it without keeping the data (i
 | Health check | Says what is wrong and how to fix it; makes the files for support; shows the log |
 | Updates | Installs a new version from our site or from a file, by itself at night if you want; Rollback to Previous Version |
 | Backups | Backs up now, puts a backup back, turns on encrypted copies in storage you own |
-| Settings | Web address, AI, a forgotten password, any other setting |
+| AI services | Which AI answers, in your order: LARIS Cloud, ILMU, OpenAI or another like it, or one on your own computer; limits and warnings |
+| Settings | Web address, a forgotten password, any other setting |
 | What's new | What each version brought |
 | Repair and Uninstall | Repairs a damaged installation; or uninstalls, keeping the data or not |
 
@@ -98,9 +99,28 @@ Leave an option out and it asks. The tool checks Docker, disk and memory first a
 Then:
 
 1. Sign in, open **Licence**, and activate the key we sent (it only works for the email you gave).
-2. `laris ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `laris ai own <key>` to use your own AI key.
+2. `laris ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or services of your own: see AI services below.
 3. A second backup place: `laris places add folder "Shop USB" --path /media/usb`, or `laris offsite` for storage you own online. Copy `backup-config/backup.key` somewhere safe outside the machine.
 4. `laris doctor`.
+
+### AI services
+
+LARIS asks the first service in your list. The next one is asked when one fails or has reached the limit you set. Any service that speaks the OpenAI way will do.
+
+```
+laris ai                                   the list, this month's calls, warnings
+laris ai cloud                             LARIS Cloud first (counted in your plan)
+laris ai own KEY                           ILMU first, with your own key
+laris ai models http://localhost:11434/v1  which models a service has
+laris ai add "Office AI" --url http://localhost:11434/v1 --text qwen3:8b --limit 3000 --warn 2500
+laris ai change "Office AI" --move up      also --name, --url, --key, --text, --photo, --voice, --limit, --warn, --off, --on
+laris ai test                              asks each one something small
+laris ai remove "Office AI"
+```
+
+With `laris.ps1` (Windows with Docker) the options are written `-Url`, `-Text`, `-Limit` and so on. A key is asked for and never shown again. An address with `http://` is accepted only on your own computer or network.
+
+In Docker, `localhost` means the container, so LARIS reaches the computer as `host.docker.internal`. Ollama listens to its own computer only: on Linux set `OLLAMA_HOST=0.0.0.0` for it and keep port 11434 closed to others in your firewall. Docker Desktop on Windows needs no change.
 
 **Move it.** `laris move /the/new/folder` backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
 
@@ -226,7 +246,7 @@ With the licence service on (the default; `--offline` at install turns it off), 
 ## What leaves your server
 
 - The licence check (if on): the key's id, every 15 minutes, to `LARIS_CLOUD_URL`. Nothing else.
-- With `ai cloud`: the text, audio or photo of a request that uses AI, to LARIS Cloud (customer text is masked first). With `ai own`: the same to the AI provider you chose. With neither: nothing, and the AI features are off.
+- With AI services in your list: the text, audio or photo of a request that uses AI, to the first one that works (details in text are masked first; audio and photos are not). One on your own computer or network: nothing leaves. An empty list: nothing, and the AI features are off.
 - With `anywhere`: what people do in LARIS from outside, through Cloudflare. Without it: nothing.
 - Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock.
 - Email, WhatsApp and Telegram only if you set them up.

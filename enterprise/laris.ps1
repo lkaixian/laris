@@ -11,7 +11,8 @@ param(
     [string]$CloudUrl = 'https://larisniaga.com', [switch]$Offline,
     [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '', [string]$Owner = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
-    [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places
+    [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places, ai
+    [string]$Url = '', [string]$Text = '', [string]$Photo = '', [string]$Voice = '', [string]$Limit = '', [string]$Warn = '', [switch]$Anyway, [switch]$AskKey,  # ai
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath, [switch]$Signin
 )
 $ErrorActionPreference = 'Stop'
@@ -262,7 +263,7 @@ function Invoke-Install {
     Say ''
     Say 'Next:'
     if ($used) { Say '  1. Sign in. Your licence is in use already.' } else { Say "  1. $Tool signin   (fetches your licence from your LARIS account)  or sign in to LARIS, open Licence and paste the key (it is bound to $OwnerEmail)." }
-    Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $Tool ai own <key>"
+    Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated), or another service: $Tool help"
     Say "  3. $Tool places       (a second place for backups, on another disk or online: strongly recommended)"
     Say "  4. $Tool doctor       (checks everything and says how to fix what is wrong)"
     if (-not $AddPath -and -not $Yes -and $OnWindows -and -not [Console]::IsInputRedirected -and -not (Test-OnPath)) {
@@ -525,23 +526,24 @@ function Invoke-Site {  # the business's own home page, served at /site/ (src/ho
         default { Die 'usage: site on | site off | site php on | site php off' }
     }
 }
-function Invoke-Ai {
+function Invoke-Ai {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
     Assert-Installed
-    if ($A1 -eq 'cloud') {
-        $base = Get-Setting 'LARIS_CLOUD_URL'
-        if (-not $base) { Die "AI through LARIS Cloud needs the licence service: $Tool config set LARIS_CLOUD_URL https://larisniaga.com" }
-        $tok = (Box db psql -U laris -d laris -Atc 'select license_token from tenants where license_token is not null order by name limit 1' | Out-String).Trim()
-        if (-not $tok) { Die 'Activate your licence key in the app first (Licence page), then do this again.' }
-        Set-Setting 'ILMU_BASE_URL' "$base/api/cloud/v1"; Set-Setting 'ILMU_API_KEY' $tok
-        Set-Setting 'RUNPOD_VISION_URL' "$base/api/cloud/v1"; Set-Setting 'RUNPOD_API_KEY' $tok
-        Invoke-Apply; Ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers."
-    } elseif ($A1 -eq 'own') {
-        $key = if ($A2) { $A2 } else { $env:LARIS_VALUE }
-        if (-not $key) { Die 'usage: ai own <your ILMU API key>' }
-        Set-Setting 'ILMU_API_KEY' $key
-        foreach ($n in 'ILMU_BASE_URL', 'RUNPOD_VISION_URL', 'RUNPOD_API_KEY') { Remove-Setting $n }
-        Invoke-Apply; Ok 'AI now uses your own key.'
-    } else { Die 'usage: ai cloud | ai own <key>' }
+    if ($A1 -eq 'own' -and $A2) { $env:LARIS_VALUE = $A2; $script:A2 = ''; $a = @('own') } else { $a = @($A1, $A2 | Where-Object { $_ }) }
+    foreach ($k in 'Url', 'Text', 'Photo', 'Voice', 'Limit', 'Warn', 'Name', 'Move') { $v = Get-Variable $k -ValueOnly; if ($v) { $a += "--$($k.ToLower())", $v } }
+    if ($On) { $a += '--on' }; if ($Off) { $a += '--off' }; if ($Anyway) { $a += '--anyway' }; if ($Json) { $a = @('--json') + $a }
+    if (-not $env:LARIS_VALUE -and ($AskKey -or $A1 -in 'add', 'own') -and -not [Console]::IsInputRedirected) {
+        $env:LARIS_VALUE = (New-Object Net.NetworkCredential '', (Read-Host 'The key of this AI service (empty when it needs none)' -AsSecureString)).Password
+    }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $env:AI_SERVICES_KEYS = Get-Setting 'AI_SERVICES_KEYS'
+    $id = Get-Box app
+    $got = @(& { $ErrorActionPreference = 'Continue'; & docker exec -e AI_SERVICES_KEYS -e LARIS_VALUE $id python scripts/ai.py @a })
+    $good = $LASTEXITCODE -eq 0
+    $env:AI_SERVICES_KEYS = $null; $env:LARIS_VALUE = $null
+    $new = @($got | Where-Object { $_ -clike 'SAVE=*' })
+    $got | Where-Object { $_ -cnotlike 'SAVE=*' }
+    if (-not $good) { $script:Exit = 1; return }
+    if ($new) { Set-Setting 'AI_SERVICES_KEYS' $new[-1].Substring(5).Trim(); Invoke-Apply }
 }
 function Invoke-Offsite {
     Assert-Installed
@@ -859,7 +861,9 @@ function Show-Help {
     Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
     Say '   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it'
     Say '   site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP'
-    Say '   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)'
+    Say '   ai            the AI services LARIS asks, in your order; the next one when one fails or its limit is reached.'
+    Say '                 ai cloud, ai own KEY (ILMU), ai add NAME -Url ADDRESS -Text MODEL -Photo MODEL -Voice MODEL -Limit CALLS -Warn CALLS,'
+    Say '                 ai change NAME (the same, or -Move up, -Off, -On, -AskKey), ai remove NAME, ai test NAME, ai models ADDRESS'
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
     Say ' Data'
     Say '   backup        send a copy to every backup place now, on top of the planned ones'

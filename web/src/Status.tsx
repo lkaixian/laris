@@ -68,6 +68,9 @@ const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
   vision_not_set: [
     { ms: 'Pembacaan foto produk belum disediakan.', zh: '产品照片识别尚未设置。', ta: 'தயாரிப்புப் படங்களைப் படிப்பது அமைக்கப்படவில்லை.' },
     { ms: 'Tetapkan {v} dalam Secrets dan mulakan semula.', zh: '在 Secrets 中设置 {v}，然后重启。', ta: 'Secrets இல் {v} ஐ அமைத்து மீண்டும் தொடங்கவும்.' }],
+  ai_service: [
+    { ms: 'Satu perkhidmatan AI pelayan ini perlu dilihat: ia gagal, atau hampir atau sudah mencapai hadnya.', zh: '此服务器的一个 AI 服务需要查看：它出错了，或者快要达到或已达到上限。', ta: 'இந்தச் சேவையகத்தின் ஒரு AI சேவையைப் பார்க்க வேண்டும்: அது தோல்வியடைந்தது, அல்லது அதன் வரம்பை நெருங்கியது அல்லது அடைந்தது.' },
+    { ms: 'LARIS Enterprise, AI services: uji perkhidmatan itu, ubah hadnya, atau naikkan yang lain.', zh: '在 LARIS Enterprise 的 AI services 中：测试该服务、更改上限，或把另一个往上移。', ta: 'LARIS Enterprise, AI services: அந்தச் சேவையைச் சோதிக்கவும், வரம்பை மாற்றவும், அல்லது வேறொன்றை மேலே நகர்த்தவும்.' }],
   whatsapp_not_set: [
     { ms: 'WhatsApp belum disambungkan.', zh: 'WhatsApp 尚未连接。', ta: 'WhatsApp இணைக்கப்படவில்லை.' },
     { ms: 'Tetapkan WHATSAPP_TOKEN dan WHATSAPP_PHONE_NUMBER_ID dalam Secrets.', zh: '在 Secrets 中设置 WHATSAPP_TOKEN 和 WHATSAPP_PHONE_NUMBER_ID。', ta: 'Secrets இல் WHATSAPP_TOKEN மற்றும் WHATSAPP_PHONE_NUMBER_ID ஐ அமைக்கவும்.' }],

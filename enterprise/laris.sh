@@ -266,7 +266,7 @@ cmd_install() {
   say ""
   say "Next:"
   if [ "$used" = 1 ]; then say "  1. Sign in. Your licence is in use already."; else say "  1. $ME signin   (fetches your licence from your LARIS account)  or sign in to LARIS, open Licence and paste the key (it is bound to $owner_email)."; fi
-  say "  2. $ME ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $ME ai own <key>"
+  say "  2. $ME ai cloud     (AI features through LARIS Cloud, after the key is activated), or another service: $ME ai add --help"
   say "  3. $ME places       (a second place for backups, on another disk or online: strongly recommended)"
   say "  4. $ME doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
@@ -608,23 +608,21 @@ cmd_licence() {  # whose LARIS this is; another key, and with --owner another ad
   ok "$out"
 }
 
-cmd_ai() {
+cmd_ai() {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
   need_installed
-  case "${1:-}" in
-    cloud)
-      local base tok; base="$(env_get LARIS_CLOUD_URL)"
-      [ -n "$base" ] || die "AI through LARIS Cloud needs the licence service: $ME config set LARIS_CLOUD_URL https://larisniaga.com"
-      tok="$(dc exec -T db psql -U laris -d laris -Atc "select license_token from tenants where license_token is not null order by name limit 1" | tr -d '\r\n')"
-      [ -n "$tok" ] || die "Activate your licence key in the app first (Licence page), then run this again."
-      env_set ILMU_BASE_URL "$base/api/cloud/v1"; env_set ILMU_API_KEY "$tok"
-      env_set RUNPOD_VISION_URL "$base/api/cloud/v1"; env_set RUNPOD_API_KEY "$tok"
-      dc up -d >/dev/null; ok "AI messages, voice and photo reading now go through LARIS Cloud, counted against your plan's monthly numbers." ;;
-    own)
-      [ -n "${2:-}" ] || die "usage: ai own <your ILMU API key>"
-      env_unset ILMU_BASE_URL; env_unset RUNPOD_VISION_URL; env_unset RUNPOD_API_KEY; env_set ILMU_API_KEY "$2"
-      dc up -d >/dev/null; ok "AI now uses your own key." ;;
-    *) die "usage: ai cloud | ai own <key>" ;;
-  esac
+  local out new rc=0 x ask=0; local -a a=()
+  for x in "$@"; do if [ "$x" = --key ]; then ask=1; else a+=("$x"); fi; done
+  if [ "${1:-}" = own ]; then [ -z "${2:-}" ] || export LARIS_VALUE="$2"; a=(own); fi
+  case "${1:-}" in add | own) ask=1 ;; esac
+  case " $* " in *" --help "* | *" -h "*) ask=0 ;; esac
+  if [ "$ask" = 1 ] && [ -z "${LARIS_VALUE:-}" ] && [ -t 0 ] && [ "$YES" = 0 ]; then read -r -s -p "The key of this AI service (empty when it needs none): " LARIS_VALUE </dev/tty; echo; fi
+  export LARIS_VALUE="${LARIS_VALUE:-}" AI_SERVICES_KEYS; AI_SERVICES_KEYS="$(env_get AI_SERVICES_KEYS)"
+  out="$(dc exec -T -e AI_SERVICES_KEYS -e LARIS_VALUE app python scripts/ai.py ${a[@]+"${a[@]}"} | tr -d '\r')" || rc=$?
+  unset AI_SERVICES_KEYS  # compose would take it instead of the new one
+  new="$(sed -n 's/^SAVE=//p' <<< "$out")"
+  sed '/^SAVE=/d' <<< "$out"
+  [ "$rc" = 0 ] || return "$rc"
+  if [ -n "$new" ]; then env_set AI_SERVICES_KEYS "$new"; apply; fi
 }
 
 cmd_offsite() {
@@ -972,8 +970,13 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
       case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
-    ai) a="$(pick "AI" "Through LARIS Cloud, counted in your plan" "With your own ILMU key")" || return 1
-      case "$a" in Through*) echo cloud ;; *) read -r -s -p "The key (it stays hidden): " a </dev/tty; echo >&2; [ -n "$a" ] || return 1; printf 'own\n%s\n' "$a" ;; esac ;;
+    ai) a="$(pick "AI" "See the list" "Ask LARIS Cloud first, counted in your plan" "Ask ILMU first, with my own key" "Add another service, or AI on this computer")" || return 1
+      case "$a" in See*) ;; Ask\ LARIS*) echo cloud ;; Add*)
+          local u m; read -r -p "A name for it, like My Ollama: " a </dev/tty; [ -n "$a" ] || return 1
+          read -r -p "Its address, like http://localhost:11434/v1: " u </dev/tty; [ -n "$u" ] || return 1
+          read -r -p "The model for messages (empty: not for messages): " m </dev/tty
+          printf 'add\n%s\n--url\n%s\n--text\n%s\n' "$a" "$u" "${m:--}" ;;
+        *) read -r -s -p "The key (it stays hidden): " a </dev/tty; echo >&2; [ -n "$a" ] || return 1; printf 'own\n%s\n' "$a" ;; esac ;;
     move) read -r -p "The new folder, starting with / (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     uninstall) a="$(pick "What about the data?" "Keep it, to use LARIS again later" "Remove it too, after a last backup")" || return 1
       case "$a" in Keep*) echo --keep-data ;; esac ;;
@@ -1024,7 +1027,9 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    domain NAME   set the web address people use, with HTTPS; --none serves this computer only
    anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it
    site on|off   open LARIS with a home page of your own, from the folder site; site php on lets it use PHP
-   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)
+   ai            the AI services LARIS asks, in your order; the next one when one fails or its limit is reached.
+                 ai cloud, ai own KEY (ILMU), ai add NAME --url ADDRESS --text MODEL --photo MODEL --voice MODEL --limit CALLS --warn CALLS,
+                 ai change NAME (the same, or --move up, --off, --on, --key), ai remove NAME, ai test NAME, ai models ADDRESS
    reset-owner   give someone a new password when they cannot sign in
  Data
    backup        send a copy to every backup place now, on top of the planned ones

@@ -309,6 +309,20 @@ def main():
     must("its keys are gone", "cisecret" not in (HOME / "backup-config" / "rclone.conf").read_text())
     laris("places", "remove", "Shop USB")
 
+    # ---- an AI service on this computer, with a name and a key of its own
+    ai = subprocess.Popen([sys.executable, Path(__file__).with_name("ai_stand_in.py"), "8901"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
+    at = "http://localhost:8901/v1"
+    laris("ai", "add", "Office AI", "--url", at, "--text", "small", env={"LARIS_VALUE": "wrongwrong"}, good=False)
+    out = laris("ai", "add", "Office AI", "--url", at, "--text", "small", "--photo", "eyes", "--voice", "none", "--limit", "50", env={"LARIS_VALUE": "cikeycikey"})
+    must("the key is not shown", "cikey" not in out and "SAVE=" not in out)
+    seen = json.loads(laris("ai", "--json").strip().splitlines()[-1])["services"]
+    must("it is in the list with its limit", [(x["name"], x["limit"], x["has_key"]) for x in seen] == [("Office AI", 50, True)])
+    must("and it answers", "messages: works (small)" in laris("ai", "test", "Office AI"))
+    must("LARIS runs with it", sign_in("boss", PW + "-new"))
+    laris("ai", "remove", "Office AI")
+    ai.terminate()
+
     # ---- HTTPS
     laris("domain", "laris.localhost")
     seen = until(lambda: subprocess.run(["curl.exe", "-sk", "--noproxy", "*", "--resolve", "laris.localhost:443:127.0.0.1", "-o", "NUL", "-w", "%{http_code}", "https://laris.localhost/ready"], capture_output=True, text=True).stdout == "200", 60)

@@ -11,7 +11,7 @@ from statistics import mean
 
 from psycopg.types.json import Jsonb
 
-from . import ai_log, ilmu, ocr as ocr_mod, pricing, tabular, validate
+from . import ai_log, ai_services, ilmu, ocr as ocr_mod, pricing, tabular, validate
 from .errors import ApiError
 from .templates import load_template
 from .quote_send import (_record_message, _target, deliver_quote, followup_text, new_link, recipient,  # noqa: F401  re-exported
@@ -151,7 +151,7 @@ def propose(conn, tenant_id, unmapped: dict, line_id):
 def _log_ai(conn, tenant_id, action, input_ref, payload, confidence=None):
     """Every model call that fed a document is recorded (suggestions only; the DB rejects price keys in payload)."""
     conn.execute("insert into ai_actions(tenant_id,action,input_ref,payload,model,confidence) values (%s,%s,%s,%s,%s,%s)",
-                 (tenant_id, action, input_ref, Jsonb(payload), ilmu.LLM_MODEL, confidence))
+                 (tenant_id, action, input_ref, Jsonb(payload), ai_services.answered.get(), confidence))
 
 
 # ---------------------------------------------------------------- (a) supplier document in

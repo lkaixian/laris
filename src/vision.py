@@ -1,5 +1,5 @@
 """Catalog-photo understanding: ONE photo with MANY labelled products -> a list of candidate items for a human to review.
-A vision-language model on RunPod (vLLM worker, OpenAI-compatible route) only READS the photo. Everything it returns is
+A vision-language model behind an OpenAI-compatible address (the services in ai_services.py) only READS the photo. Everything it returns is
 validated here, sku/price must be backed by OCR or they are dropped, and nothing is trusted or acted on (it is data)."""
 import base64
 import io
@@ -11,8 +11,8 @@ from decimal import Decimal, InvalidOperation
 
 import httpx
 
+from . import ai_services
 from . import ocr as ocr_mod
-from .ilmu import auth
 
 DEFAULT_MODEL = "Qwen/Qwen2.5-VL-7B-Instruct"
 ENV_NAMES = ("RUNPOD_VISION_URL", "RUNPOD_API_KEY")  # RUNPOD_VISION_MODEL is optional
@@ -40,7 +40,16 @@ class VisionError(RuntimeError):
 
 
 def missing_env() -> list[str]:
-    return [n for n in ENV_NAMES if not os.environ.get(n)]
+    """Empty when a service that reads photos is set up; it may still be at its limit, which describe_* then says."""
+    if any(x.get("photo") and x.get("on", True) for x in ai_services.listed()):
+        return []
+    return [n for n in ENV_NAMES if not os.environ.get(n)] or ["AI_SERVICES_KEYS"]
+
+
+def _each(ask, base_url=None, api_key=None, model=None):
+    if base_url:  # a try-out of one address (scripts/eval_photos.py), not one of the services
+        return ask({"name": "given", "url": base_url, "key": api_key, "photo": model or DEFAULT_MODEL})
+    return ai_services.each("photo", ask, VisionError)
 
 
 def _prep(image_bytes: bytes):
@@ -183,42 +192,45 @@ def describe_listing(image_bytes: bytes, mime: str, *, client=None, base_url=Non
                      ocr=ocr_mod) -> list[dict]:
     """-> items [{description, labels, sku, sizes, price, currency, bbox, status:'needs_review', reasons}].
     Raises VisionError (safe message). `mime` is the upload's type; the model is sent the normalised JPEG."""
-    base = (base_url or os.environ.get("RUNPOD_VISION_URL") or "").rstrip("/")
-    key = api_key or os.environ.get("RUNPOD_API_KEY")
-    if not base or not key:
-        raise VisionError("vision is not configured: set " + ", ".join(ENV_NAMES))
+    if not base_url and (miss := missing_env()):
+        raise VisionError("vision is not configured: set " + ", ".join(miss))
     im = _prep(image_bytes)
-    body = {"model": model or os.environ.get("RUNPOD_VISION_MODEL") or DEFAULT_MODEL, "temperature": 0, "max_tokens": 6000,
+    body = {"temperature": 0, "max_tokens": 6000,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": PROMPT},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(_jpeg(im)).decode()}}]}]}
     if not _SLOTS.acquire(timeout=60):  # each call can hold a GPU worker for minutes: queue a few, refuse the rest
         raise VisionError("the vision service is busy, try again in a minute")
-    err, c = "no answer", client or httpx.Client(timeout=httpx.Timeout(150, connect=15))  # a cold RunPod worker takes minutes
-    try:
+    c = client or httpx.Client(timeout=httpx.Timeout(150, connect=15))  # a cold RunPod worker takes minutes
+
+    def ask(x):
+        err, said = "no answer", 0
         for _ in range(2):  # one retry: 5xx / timeout / invalid JSON
             try:
-                r = c.post(base + "/chat/completions", json=body, headers=auth(key))
+                r = c.post(ai_services.address(x) + "/chat/completions", json={"model": x["photo"], **body}, headers=ai_services.headers(x))
             except httpx.HTTPError as e:
-                err = f"the vision endpoint could not be reached ({type(e).__name__})"
+                err, said = f"the vision endpoint could not be reached ({type(e).__name__})", 0
                 continue
             if r.status_code >= 500:
-                err = f"the vision endpoint failed (HTTP {r.status_code})"
+                err, said = f"the vision endpoint failed (HTTP {r.status_code})", r.status_code
                 continue
             if r.status_code >= 400:
-                raise VisionError(f"the vision endpoint refused the request (HTTP {r.status_code})")
+                raise ai_services.failed(VisionError(f"the vision endpoint refused the request (HTTP {r.status_code})"), r.status_code)
             try:
                 items = parse_items(r.json()["choices"][0]["message"]["content"], *im.size)
             except (KeyError, IndexError, TypeError, ValueError, AttributeError):
-                err = "the vision model did not return valid JSON"
+                err, said = "the vision model did not return valid JSON", 0
                 continue
-            _verify(items, im, ocr)
             return items
+        raise ai_services.failed(VisionError(err), said)
+    try:
+        items = _each(ask, base_url, api_key, model)
+        _verify(items, im, ocr)
+        return items
     finally:
         _SLOTS.release()
         if client is None:
             c.close()
-    raise VisionError(err)
 
 
 LAYOUT_PROMPT = (
@@ -234,34 +246,37 @@ LAYOUT_PROMPT = (
 
 def describe_layout(image_bytes: bytes, *, blocks, columns, styles, client=None) -> dict:
     """-> a layout override holding only allowed names (the caller still validates it with doc_layout.merge). Raises VisionError."""
-    base, key = (os.environ.get("RUNPOD_VISION_URL") or "").rstrip("/"), os.environ.get("RUNPOD_API_KEY")
-    if not base or not key:
-        raise VisionError("vision is not configured: set " + ", ".join(ENV_NAMES))
-    body = {"model": os.environ.get("RUNPOD_VISION_MODEL") or DEFAULT_MODEL, "temperature": 0, "max_tokens": 800,
+    if miss := missing_env():
+        raise VisionError("vision is not configured: set " + ", ".join(miss))
+    body = {"temperature": 0, "max_tokens": 800,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": LAYOUT_PROMPT},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(_jpeg(_prep(image_bytes))).decode()}}]}]}
+
+    def ask(x):
+        try:
+            r = (client or httpx.Client(timeout=httpx.Timeout(150, connect=15))).post(ai_services.address(x) + "/chat/completions", json={"model": x["photo"], **body}, headers=ai_services.headers(x))
+            r.raise_for_status()
+            text = r.json()["choices"][0]["message"]["content"].strip()
+            if text.startswith("```"):
+                text = text.strip("`").removeprefix("json").strip()
+            j = json.loads(text)
+            names = lambda v, allowed: list(dict.fromkeys(x for x in v if x in allowed)) if isinstance(v, list) else []  # noqa: E731
+            out = {"blocks": names(j.get("blocks"), blocks), "columns": names(j.get("columns"), columns)}
+            if not out["blocks"] or not out["columns"]:
+                raise ValueError("nothing usable")
+            if j.get("style") in styles:
+                out["style"] = j["style"]
+            if isinstance(j.get("show_prices"), bool):
+                out["show_prices"] = j["show_prices"]
+            if foot := _str(j.get("footer_text"), 300):
+                out["footer_text"] = foot
+            return out
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, AttributeError, ValueError) as e:
+            raise VisionError("the paper could not be read; try a flat, well-lit photo of the whole page") from e
     if not _SLOTS.acquire(timeout=60):
         raise VisionError("the vision service is busy, try again in a minute")
     try:
-        r = (client or httpx.Client(timeout=httpx.Timeout(150, connect=15))).post(base + "/chat/completions", json=body, headers=auth(key))
-        r.raise_for_status()
-        text = r.json()["choices"][0]["message"]["content"].strip()
-        if text.startswith("```"):
-            text = text.strip("`").removeprefix("json").strip()
-        j = json.loads(text)
-        names = lambda v, allowed: list(dict.fromkeys(x for x in v if x in allowed)) if isinstance(v, list) else []
-        out = {"blocks": names(j.get("blocks"), blocks), "columns": names(j.get("columns"), columns)}
-        if not out["blocks"] or not out["columns"]:
-            raise ValueError("nothing usable")
-        if j.get("style") in styles:
-            out["style"] = j["style"]
-        if isinstance(j.get("show_prices"), bool):
-            out["show_prices"] = j["show_prices"]
-        if foot := _str(j.get("footer_text"), 300):
-            out["footer_text"] = foot
-        return out
-    except (httpx.HTTPError, KeyError, IndexError, TypeError, AttributeError, ValueError) as e:
-        raise VisionError("the paper could not be read; try a flat, well-lit photo of the whole page") from e
+        return _each(ask)
     finally:
         _SLOTS.release()

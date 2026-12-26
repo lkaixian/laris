@@ -54,6 +54,16 @@ Good places test 'Shop USB'
 Must 'an encrypted copy is in the folder' (@(Get-ChildItem $usb -Filter 'laris-*.enc').Count -ge 2)
 Good places remove 'Shop USB'
 Must 'the folder is free again' (-not (Select-String -LiteralPath .env -Pattern 'BACKUP_FOLDER' -Quiet))
+if (-not $Quick) {  # not in WSL, where the containers' "computer itself" is WSL and not Windows
+    $ai = Start-Process python -ArgumentList 'tests/ai_stand_in.py', '8901' -PassThru; Start-Sleep 2
+    $env:LARIS_VALUE = 'wrongwrong'; Refused ai add 'Office AI' -Url http://localhost:8901/v1 -Text small
+    $env:LARIS_VALUE = 'cikeycikey'; Good ai add 'Office AI' -Url http://localhost:8901/v1 -Text small -Photo eyes -Limit 50
+    $env:LARIS_VALUE = $null
+    Good ai test 'Office AI'
+    Must 'the AI service is in the list' ((& $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File enterprise/laris.ps1 ai -Json | Out-String) -match '"name": ?"Office AI"')
+    Good ai remove 'Office AI'
+    Stop-Process $ai -ErrorAction SilentlyContinue
+}
 if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }
 $dump = (Get-ChildItem backups/laris-2*.sql.gz | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
 [void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'changed' where username = 'boss'")

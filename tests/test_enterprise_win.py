@@ -699,3 +699,21 @@ def test_docker_ends_a_laris_that_hangs(tmp_path):
         (tmp_path / n / "cmdline").write_bytes(cmd)
         (tmp_path / n / "stat").write_text(f"{n} (py thon) S " + " ".join(str(i) for i in range(4, 40)))
     assert healthy.laris(tmp_path) == (7, "22")
+
+
+def test_the_ai_services_of_the_owner(home, monkeypatch, capsys):
+    (home / ".env").write_text("AI_SERVICES_KEYS='old='\n", encoding="utf-8")
+    calls, reply = [], [(True, "Mine is number 1.\nSAVE=bmV3PT0=")]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "running", lambda: True)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append("restart"))
+    monkeypatch.setattr(win, "script", lambda *a, env=None, **k: calls.append((a, env, win.os.environ.get("LARIS_VALUE"))) or reply[-1])
+    monkeypatch.setenv("LARIS_VALUE", "top-secret")
+    assert win.main(["ai", "add", "My AI", "--url", "http://localhost:11434/v1", "--text", "small"]) == 0
+    out = capsys.readouterr().out
+    assert "Mine is number 1." in out and "SAVE" not in out and "secret" not in out and win.settings()["AI_SERVICES_KEYS"] == "bmV3PT0="
+    assert calls == [(("scripts/ai.py", "add", "My AI", "--url", "http://localhost:11434/v1", "--text", "small"), {"AI_SERVICES_KEYS": "old="}, "top-secret"), "restart"]
+    assert win.main(["ai", "own", "key-2"]) == 0 and calls[-2][0] == ("scripts/ai.py", "own") and calls[-2][2] == "key-2"
+    reply.append((False, "ERROR: it refused the key"))
+    assert win.main(["ai", "change", "Mine", "--off"]) == 1 and calls[-1] != "restart" and "refused the key" in capsys.readouterr().out

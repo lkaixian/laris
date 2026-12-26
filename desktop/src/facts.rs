@@ -268,7 +268,7 @@ pub fn tidy(id: &str, v: &Value) -> Value {
         "ai-setup" => {
             // the longer text only matters to a business that has not switched it on or lets the AI read its data
             v["mode"] = crate::i18n::word("ai_mode", v["mode"].as_str().unwrap_or("")).map_or_else(|| v["mode"].clone(), Value::from);
-            v["provider"] = if v["provider"] == "ilmu" { "ILMU".into() } else { v["provider"].clone() };
+            v["provider"] = if v["provider"] == "ilmu" { t(("AI service of your LARIS", "Perkhidmatan AI LARIS anda")).into() } else { v["provider"].clone() };
         }
         _ => {}
     }

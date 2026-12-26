@@ -1270,24 +1270,26 @@ def cmd_site(a) -> None:
         raise Problem("usage: site on [FOLDER] | site off | site php FOLDER_OF_PHP | site php off")
 
 
-def cmd_ai(a) -> None:
+def cmd_ai(a) -> int:
+    """Which AI services LARIS asks, for what, in which order (scripts/ai.py)."""
     assert_installed()
-    if a.how == "cloud":
-        base = settings().get("LARIS_CLOUD_URL")
-        if not base:
-            raise Problem(f"AI through LARIS Cloud needs the licence service: {TOOL} config set LARIS_CLOUD_URL https://larisniaga.com")
-        with database() as pg:
-            key = pg.sql("select license_token from tenants where license_token is not null order by name limit 1")
-        if not key:
-            raise Problem("Activate your licence key in LARIS first (Licence page), then do this again.")
-        save({"ILMU_BASE_URL": f"{base}/api/cloud/v1", "ILMU_API_KEY": key, "RUNPOD_VISION_URL": f"{base}/api/cloud/v1", "RUNPOD_API_KEY": key})
-    else:
-        key = a.key or os.environ.get("LARIS_VALUE")
-        if not key:
-            raise Problem("usage: ai own <your ILMU API key>")
-        save({"ILMU_API_KEY": key, "ILMU_BASE_URL": None, "RUNPOD_VISION_URL": None, "RUNPOD_API_KEY": None})
-    cmd_restart()
-    say("AI now goes through LARIS Cloud, counted against your plan's monthly numbers." if a.how == "cloud" else "AI now uses your own key.")
+    w = list(a.words)
+    if w[:1] == ["own"] and len(w) > 1:
+        os.environ["LARIS_VALUE"] = w[1]
+        w = w[:1]
+    if w[:1] in (["add"], ["own"]) or "--key" in w:  # typed, or from the window: never in the arguments
+        w = [x for x in w if x != "--key"]
+        os.environ["LARIS_VALUE"] = "" if {"-h", "--help"} & set(w) else asked("LARIS_VALUE", "The key of this AI service (empty when it needs none)", hide=True)
+    good, text = script("scripts/ai.py", *w, env={"AI_SERVICES_KEYS": settings().get("AI_SERVICES_KEYS", "")}, quiet=True)
+    lines = text.splitlines()
+    new = lines.pop()[5:] if lines and lines[-1].startswith("SAVE=") else ""
+    if lines:
+        say("\n".join(lines))
+    if good and new:
+        save({"AI_SERVICES_KEYS": new})
+        if running():
+            cmd_restart()
+    return 0 if good else 1
 
 
 def cmd_offsite(a) -> None:
@@ -1774,11 +1776,11 @@ def keyboard() -> bool:
     return bool(ctypes.windll.kernel32.GetConsoleMode(ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdin.fileno())), ctypes.byref(ctypes.c_ulong())))
 
 
-def asked(name: str, what: str) -> str:
+def asked(name: str, what: str, hide: bool = False) -> str:
     """From the environment (the window, scripts), or typed by a person; what is secret stays invisible."""
     if (v := os.environ.get(name, "")) or not keyboard():
         return v
-    return (getpass.getpass if SECRET.search(name) and name != "OFFSITE_KEY_ID" else input)(f"{what}: ").strip()
+    return (getpass.getpass if hide or SECRET.search(name) and name != "OFFSITE_KEY_ID" else input)(f"{what}: ").strip()
 
 
 def typed(a, word: str, what: str) -> None:
@@ -1827,7 +1829,7 @@ def parser() -> argparse.ArgumentParser:
     add("site", cmd_site, "open LARIS with a home page of your own: on [FOLDER], off, php FOLDER_OF_PHP, php off", ("how", {"nargs": "?", "default": "", "choices": ["", "on", "off", "php"]}), ("what", maybe))
     add("signin", cmd_signin, "sign in with your LARIS account in the browser: finds your licence key and puts it in", "--json", ("--site", opt))
     add("licence", cmd_licence, "say whose LARIS this is; licence KEY puts in another key, --owner NAME also gives that owner the address the key was issued to", ("key", maybe), ("--owner", opt))
-    add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
+    add("ai", cmd_ai, "the AI services LARIS asks, in your order: list them, or cloud, own KEY (ILMU), add, change, remove, test, models; ai add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys (the same as places add s3)", ("name", maybe))
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
@@ -1873,7 +1875,7 @@ def main(argv=None) -> int:
         near = difflib.get_close_matches(argv[0], p.commands, 1)
         say(f'ERROR: There is no command "{argv[0]}".' + (f' Did you mean "{near[0]}"?' if near else "") + f" {TOOL} help lists them all.")
         return 2
-    if argv[0] == "places" and not {"-h", "--help"} & set(argv):  # its words are read by backups.py; argparse would stop at one that starts with a hyphen
+    if argv[0] in ("places", "ai") and not {"-h", "--help"} & set(argv):  # its words are read by backups.py and ai.py; argparse would stop at one that starts with a hyphen
         a = p.parse_args(argv[:1])
         a.words = argv[1:]
     else:

@@ -108,6 +108,7 @@ def test_owner_only_and_plain_health_makes_no_call(env, calls, monkeypatch):
 
 def test_cache_and_force(env, calls, monkeypatch):
     monkeypatch.setenv("ILMU_API_KEY", "sekret-ilmu")
+    monkeypatch.setenv("ILMU_BASE_URL", "https://other.test/v1")  # not ILMU itself, so it is asked for text only: one call
     svc(env)
     assert len(calls) == 1
     svc(env)

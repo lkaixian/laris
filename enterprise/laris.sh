@@ -260,7 +260,7 @@ cmd_install() {
   say "Next:"
   say "  1. Sign in, open Licence, and activate your licence key (it is bound to $owner_email)."
   say "  2. $ME ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $ME ai own <key>"
-  say "  3. $ME offsite      (encrypted backups to a bucket you own: strongly recommended)"
+  say "  3. $ME places       (a second place for backups, on another disk or online: strongly recommended)"
   say "  4. $ME doctor       (checks everything and says how to fix what is wrong)"
   if [ "$tls" = 1 ]; then say "  HTTPS needs $domain to point at this machine and ports 80 and 443 to reach it; Caddy then gets the certificate by itself."; fi
 }
@@ -540,18 +540,43 @@ cmd_offsite() {
   need_installed
   say "Encrypted backups to an S3-compatible bucket you own (Cloudflare R2, Backblaze B2, AWS S3, MinIO). Make the bucket private first."
   local ep bucket ak sk
-  ep="$(ask "Endpoint (for example https://<account>.r2.cloudflarestorage.com)" "")"; [ -n "$ep" ] || die "An endpoint is needed."
-  bucket="$(ask "Bucket name" "")"; [ -n "$bucket" ] || die "A bucket name is needed."
-  ak="$(ask "Access key id" "")"; [ -n "$ak" ] || die "An access key id is needed."
+  ep="$(ask "Endpoint (for example https://<account>.r2.cloudflarestorage.com)" "${OFFSITE_ENDPOINT:-}")"; [ -n "$ep" ] || die "An endpoint is needed."
+  bucket="$(ask "Bucket name" "${OFFSITE_BUCKET:-}")"; [ -n "$bucket" ] || die "A bucket name is needed."
+  ak="$(ask "Access key id" "${OFFSITE_KEY_ID:-}")"; [ -n "$ak" ] || die "An access key id is needed."
   if [ -t 0 ] && [ "$YES" = 0 ]; then read -r -s -p "Secret access key: " sk </dev/tty; echo; else sk="${OFFSITE_SECRET:-}"; fi
   [ -n "$sk" ] || die "A secret access key is needed."
-  mkdir -p backup-config; chmod 700 backup-config
-  ( umask 077; printf '[offsite]\ntype = s3\nprovider = Other\naccess_key_id = %s\nsecret_access_key = %s\nendpoint = %s\n' "$ak" "$sk" "$ep" > backup-config/rclone.conf )
-  [ -f backup-config/backup.key ] || ( umask 077; secret > backup-config/backup.key; secret >> backup-config/backup.key )
-  env_set BACKUP_REMOTE "offsite:$bucket/laris"
-  dc up -d --force-recreate backup >/dev/null
-  ok "Off-site backups are on. Copies are encrypted with backup-config/backup.key."
-  warn "COPY backup-config/backup.key somewhere safe OUTSIDE this machine now (a password manager). Without it the off-site copies cannot be opened."
+  export OFFSITE_ENDPOINT="$ep" OFFSITE_BUCKET="$bucket" OFFSITE_KEY_ID="$ak" OFFSITE_SECRET="$sk"
+  cmd_places add s3 "$@"
+}
+
+PLACES=backup-config/places.json
+free_folders() { local n; for n in 1 2 3; do grep -qs "\"/folder$n\"" "$PLACES" || env_unset "BACKUP_FOLDER$n"; done; }
+cmd_places() {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
+  need_installed
+  local had=0 rc=0 i n folder="" at; local -a a=("$@") e=()
+  [ -s "$PLACES" ] && had=1
+  case "${1:-}" in
+    "" | --json | -h | --help) ;;
+    *)
+      mkdir -p backup-config; chmod 700 backup-config
+      env_set LARIS_FOLDER .; env_set BACKUP_CONFIG_MODE rw
+      if [ "${1:-} ${2:-}" = "add folder" ]; then
+        for ((i = 2; i < ${#a[@]}; i++)); do [ "${a[i]}" != --path ] || { at=$((i + 1)); folder="${a[at]:-}"; }; done
+        case "$folder" in "" | /*) ;; *) folder="$FROM/$folder" ;; esac
+        [ -d "$folder" ] || die "Give the folder with --path; it has to exist already, best on another disk."
+        folder="$(cd "$folder" && pwd)"; free_folders
+        for n in 1 2 3; do i="$(env_get "BACKUP_FOLDER$n")"; [ -n "$i" ] && [ "$i" != "$folder" ] || break; [ "$n" != 3 ] || die "Copies already go to three folders. Remove one first."; done
+        env_set "BACKUP_FOLDER$n" "$folder"; a[at]="/folder$n"; e=(-e "LARIS_PLACE_SHOWN=$folder")
+      elif [ "${1:-} ${2:-}" = "add s3" ]; then
+        [ -n "${OFFSITE_SECRET:-}" ] || { cmd_offsite "${@:3}"; return; }
+        e=(-e OFFSITE_ENDPOINT -e OFFSITE_BUCKET -e OFFSITE_KEY_ID -e OFFSITE_SECRET)
+      fi
+      dc up -d backup >/dev/null ;;
+  esac
+  docker exec ${e[@]+"${e[@]}"} "$(dc ps -q backup)" python3 /backups.py ${a[@]+"${a[@]}"} || rc=$?
+  if [ "${1:-}" = remove ]; then free_folders; fi
+  if [ "$had" = 0 ] && [ -s "$PLACES" ]; then dc up -d --force-recreate backup >/dev/null; fi  # from now on it follows the list
+  return "$rc"
 }
 
 cmd_reset_owner() {
@@ -566,6 +591,7 @@ cmd_reset_owner() {
 # ---------------------------------------------------------------- backup and restore
 cmd_backup() {
   need_installed
+  if [ -s "$PLACES" ]; then cmd_places run; return; fi
   dc exec -T backup bash /backup.sh /backups
   ok "Backup done: $(ls -t backups/*.sql.gz 2>/dev/null | head -1)"
 }
@@ -592,9 +618,10 @@ rollback_code() {
 }
 
 fresh_dump() {  # a backup right now; prints the file name
-  dc exec -T backup bash /backup.sh /backups >/dev/null || die "The backup before the change failed, so nothing was changed. Fix it ($ME logs backup) and try again."
+  if [ -s "$PLACES" ]; then set -- python3 /backups.py local; else set -- bash /backup.sh /backups; fi
+  dc exec -T backup "$@" >/dev/null || die "The backup before the change failed, so nothing was changed. Fix it ($ME logs backup) and try again."
   local f newest=""
-  for f in backups/laris-*.sql.gz; do [ -e "$f" ] || continue; case "$f" in *before-restore*|*final*) ;; *) newest="$f" ;; esac; done  # names carry the time, so the last one is the newest
+  for f in backups/laris-*.sql.gz; do [ -e "$f" ] || continue; case "$f" in *before-restore*|*final*|*laris-from-*) ;; *) newest="$f" ;; esac; done  # names carry the time, so the last one is the newest
   [ -n "$newest" ] || die "The backup ran but no dump file was found in ./backups."
   echo "$newest"
 }
@@ -805,7 +832,8 @@ MENU=(  # group | what it says | command
   "|Log: what LARIS wrote down|logs"
   "Your data|Back up now|backup"
   "|Put a backup back|restore"
-  "|Send every backup to storage you own, encrypted|offsite"
+  "|Backup places: where copies go, and how it went|places"
+  "|Add storage you own as a backup place|offsite"
   "Versions|Update LARIS|update"
   "|Refresh the system parts under LARIS|security"
   "|Go back to the version before|rollback"
@@ -898,9 +926,11 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)
    reset-owner   give someone a new password when they cannot sign in
  Data
-   backup        save a copy of the database now, on top of the daily one
+   backup        send a copy to every backup place now, on top of the planned ones
+   places        where copies go, and how it went. places add folder NAME --path FOLDER, places add s3 NAME, places change NAME --at 03:00,15:30 --days mon,fri
+                 --what files,settings,site --keep 90 --move up, places remove NAME, places test NAME, places get NAME; places add --help says more
    restore FILE  replace all data with a backup (the data of now is saved first)
-   offsite       send an encrypted copy of every backup to storage you own
+   offsite       add storage you own as a backup place; asks for its address and keys (the same as places add s3)
  Versions
    update        get the newest version over the internet and install it: checks our signature, backs up first, undoes itself if it does not start
                  --check only looks; --auto on installs new versions at night, --auto off does not (that is how it starts); update FILE takes a file you have
@@ -926,7 +956,7 @@ main() {
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
-    licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
+    licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

@@ -23,6 +23,7 @@ switch ($args[0]) {
   'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.4.ALPHA. Version 2026.0.9 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.4.ALPHA') }
   'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'INFO:     GET /ready 200'; 'ERROR:    it broke'; '  File "x.py"'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
+  'places' { if ($args[1] -like '-*json') { '{"key":true,"places":[{"id":"here","kind":"here","name":"This computer","where":"","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05+08:00","bytes":60000000,"copies":12},{"id":"folder1","kind":"folder","name":"Shop USB","where":"E:\\laris","on":true,"at":["03:00","15:30"],"days":["mon","fri"],"what":["settings"],"keep":30,"ok":false,"error":"the folder E:\\laris is not there. Is the disk plugged in, or the network drive connected?","last_ok":"2026-12-25T15:30:05+08:00","bytes":1200000,"copies":9},{"id":"s31","kind":"s3","name":"SAMPLE bucket","where":"sample-shop/laris","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05+08:00","bytes":60000000,"copies":12}]}' } else { 'done' } }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
 }
 exit 0
@@ -135,10 +136,32 @@ try {
     Check 'backups are listed' ($Ui.DumpList.Items.Count -eq 1 -and -not $Ui.BtnRestore.IsEnabled)
     $Ui.DumpList.SelectedIndex = 0; Press $Ui.BtnRestore
     Check 'restore asks first and passes a path with spaces' ($Said[-1] -like 'Put this backup back?*' -and (Last 'restore').args[1] -eq "$tmp\backups\laris-20261223-010203.sql.gz")
-    Press $Ui.BtnOffsite
-    Check 'an empty storage form is refused' (-not (Last 'offsite') -and $Ui.JobText.Text -like 'Fill in*')
-    $Ui.InEndpoint.Text = 'https://s3.example.com'; $Ui.InBucket.Text = 'b'; $Ui.InAccess.Text = 'id'; $Ui.InSecret.Password = 'topsecret'; Press $Ui.BtnOffsite
-    Check 'the storage secret is not on the command line' ((Last 'offsite').OFFSITE_SECRET -eq 'topsecret' -and ((Last 'offsite').args -join ' ') -notlike '*topsecret*' -and -not $Ui.InSecret.Password)
+    $rows = @($Ui.PlaceList.Items | ForEach-Object { (Texts $_.Content) -join ' | ' })
+    Check 'every backup place is listed with its times, contents and last copy' ($rows.Count -eq 3 -and $rows[1] -like 'Shop USB  -  E:\laris | On Mon, Fri at 03:00, 15:30. Records, settings. Kept 30 days. | The last try failed: *plugged in*' -and $rows[2] -like '*Once a day. Records, photos and files.*Last copy 26 Dec 2026, 03:00. 12 copies, 57 MB.')
+    Check 'nothing to do to a place until one is chosen' (-not (Shown $Ui.PlaceButtons))
+    $Ui.PlaceList.SelectedIndex = 0; Shot 'backup-places'
+    Check 'this computer cannot be removed or paused' ((Shown $Ui.PlaceButtons) -and -not (Shown $Ui.BtnPlaceRemove) -and -not (Shown $Ui.BtnPlaceOff) -and -not (Shown $Ui.BtnPlaceUp))
+    $Ui.PlaceList.SelectedIndex = 1; Press $Ui.BtnPlaceUp
+    Check 'a place moves up, and stays chosen' (((Last 'places').args -join ' ') -notlike '*change*' -and @(Calls | Where-Object { ($_.args -join ' ') -match '^places change Shop USB --?move up' }).Count -eq 1 -and $Ui.PlaceList.SelectedItem.Tag.name -eq 'Shop USB')
+    Press $Ui.BtnPlaceChange; Shot 'backup-change'
+    Check 'changing starts from what it is now' ($Ui.InTimes.Text -eq '03:00, 15:30' -and @($Ui.DayRow.Children | Where-Object { $_.IsChecked }).Count -eq 2 -and $Ui.CkSettings.IsChecked -and -not $Ui.CkFiles.IsChecked -and $Ui.InKeep.Text -eq '30' -and -not (Shown $Ui.PlaceKind))
+    $Ui.InTimes.Text = '25:00'; Press $Ui.BtnPlaceSave
+    Check 'a time that does not exist is refused' ($Ui.JobText.Text -like 'Write the times*' -and (Shown $Ui.PlaceForm))
+    $Ui.InTimes.Text = ''; $Ui.InPlace.Text = 'Office disk'; Press $Ui.BtnPlaceSave
+    Check 'changes are sent, and the form closes' (@(Calls | Where-Object { ($_.args -join ' ') -match '^places change Shop USB --?at daily --?days mon,fri --?keep 30 --?what settings --?name Office disk' }).Count -eq 1 -and -not (Shown $Ui.PlaceForm))
+    Press $Ui.BtnPlaceRemove
+    Check 'removing asks first' ($Said[-1] -like 'Stop sending copies to Shop USB?*stay*')
+    Press $Ui.BtnPlaceAdd
+    Check 'a new place starts empty: every day, with photos' (-not $Ui.InPlace.Text -and $Ui.CkFiles.IsChecked -and @($Ui.DayRow.Children | Where-Object { $_.IsChecked }).Count -eq 7)
+    $Ui.InPlace.Text = 'Office PC'; $Ui.InPlaceFolder.Text = 'Q:\no\such'; Press $Ui.BtnPlaceSave
+    Check 'a folder that is not there is refused' ($Ui.JobText.Text -like 'Choose a folder*')
+    $Ui.InPlaceFolder.Text = "$tmp\"; Press $Ui.BtnPlaceSave
+    Check 'a folder with spaces arrives whole' (@(Calls | Where-Object { $_.args[1] -eq 'add' -and $_.args[2] -eq 'folder' -and $_.args[3] -eq 'Office PC' -and $_.args[5] -eq $tmp }).Count -eq 1)
+    Press $Ui.BtnPlaceAdd; $Ui.InPlace.Text = 'My bucket'; $Ui.RbStorage.IsChecked = $true; Shot 'backup-storage'; Press $Ui.BtnPlaceSave
+    Check 'an empty storage form is refused' ($Ui.JobText.Text -like 'Fill in*')
+    $Ui.InEndpoint.Text = 'https://s3.example.com'; $Ui.InBucket.Text = 'b'; $Ui.InAccess.Text = 'id'; $Ui.InSecret.Password = 'topsecret'; Press $Ui.BtnPlaceSave
+    $c = Calls | Where-Object { $_.args[2] -eq 's3' } | Select-Object -Last 1
+    Check 'the storage secret is not on the command line' ($c.OFFSITE_SECRET -eq 'topsecret' -and ($c.args -join ' ') -notlike '*topsecret*' -and -not $Ui.InSecret.Password)
     $Ui.InSetName.Text = 'mailtrap_api_token'; $Ui.InSetValue.Text = 'a b"c'; Press $Ui.BtnSet
     Check 'a setting is saved through the environment' (((Last 'config').args -join ' ') -like 'config set MAILTRAP_API_TOKEN*' -and (Last 'config').LARIS_VALUE -eq 'a b"c')
     $Ui.InSetName.Text = 'SECRET_KEY'; Press $Ui.BtnUnset

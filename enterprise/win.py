@@ -31,8 +31,8 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import win_backup  # noqa: E402
-from win_backup import Problem  # noqa: E402
+import backups as places  # noqa: E402
+from backups import Problem  # noqa: E402
 
 CODE = Path(__file__).resolve().parent.parent  # the version this file belongs to; not always the one that runs
 HOME = Path(os.environ.get("LARIS_HOME") or CODE.parent.parent)
@@ -239,12 +239,12 @@ def database():
             pg.stop()
 
 
-def backups(pg: Pg) -> win_backup.Backups:
+def backups(pg: Pg) -> places.Places:
     s = settings()
 
     def days(k):
         return int(s[k]) if s.get(k, "").isdigit() else 90
-    return win_backup.Backups(pg, BACKUPS, CONFIG, s.get("BACKUP_REMOTE", ""), live() / "rclone.exe", days("BACKUP_KEEP_LOCAL_DAYS"), days("BACKUP_KEEP_REMOTE_DAYS"))
+    return places.Places(pg, BACKUPS, CONFIG, s.get("BACKUP_REMOTE", ""), live() / "rclone.exe", days("BACKUP_KEEP_LOCAL_DAYS"), days("BACKUP_KEEP_REMOTE_DAYS"), ENV, Path(s["SITE_DIR"]) if s.get("SITE_DIR") else None)
 
 
 # ---------------------------------------------------------------- checks
@@ -408,13 +408,10 @@ def serve() -> int:
             time.sleep(60)
             if not DONE.exists() or not answers(f"{LOCAL}/ready"):
                 continue
-            b = backups(pg)
-            for due, work, name in ((b.due, b.run, "backup"), (b.drill_due, b.drill, "restore test")):
-                if due():
-                    try:
-                        blog.info("%s %s: %s", datetime.now().isoformat(timespec="seconds"), name, work())
-                    except Exception as e:  # tried again later; the health check shows it
-                        blog.info("%s %s failed: %s", datetime.now().isoformat(timespec="seconds"), name, e)
+            try:
+                places.tick(backups(pg), lambda t: blog.info("%s %s", datetime.now().isoformat(timespec="seconds"), t))
+            except Exception as e:  # tried again in an hour; the health check shows it
+                blog.info("%s backup failed: %s", datetime.now().isoformat(timespec="seconds"), e)
             try:
                 look_for_update()
             except Exception as e:
@@ -558,7 +555,7 @@ def cmd_install(a) -> None:
         raise Problem("The first owner could not be created: see the message above.")
     DONE.write_text(version_of(CODE), encoding="utf-8")
     try:
-        backups(Pg()).run()
+        backups(Pg()).local()
         say("First backup taken.")
     except Problem as e:
         say(f"The first backup did not run: {e}")
@@ -963,22 +960,24 @@ def cmd_offsite(a) -> None:
     ep, bucket, kid, sk = (asked(f"OFFSITE_{k}", what) for k, what in (("ENDPOINT", "Storage endpoint (https://...)"), ("BUCKET", "Bucket name"), ("KEY_ID", "Access key id"), ("SECRET", "Secret access key")))
     if not (ep and bucket and kid and sk):
         raise Problem("OFFSITE_ENDPOINT, OFFSITE_BUCKET, OFFSITE_KEY_ID and OFFSITE_SECRET are all needed.")
-    if re.search(r"[\s']", ep + bucket + kid + sk):
-        raise Problem("These values cannot contain spaces, line breaks or single quotes.")
+    os.environ.update(OFFSITE_ENDPOINT=ep, OFFSITE_BUCKET=bucket, OFFSITE_KEY_ID=kid, OFFSITE_SECRET=sk)
+    a.words = ["add", "s3", a.name]
+    cmd_places(a)
+
+
+def cmd_places(a) -> int:
+    """Where copies go, when, with what in them, and in which order (backups.py)."""
+    assert_installed()
     CONFIG.mkdir(exist_ok=True)
     protect(CONFIG)
-    (CONFIG / "rclone.conf").write_text(f"[offsite]\ntype = s3\nprovider = Other\naccess_key_id = {kid}\nsecret_access_key = {sk}\nendpoint = {ep}\n", encoding="utf-8")
-    key = CONFIG / "backup.key"
-    if not key.exists():
-        key.write_text(secrets.token_hex(48), encoding="utf-8")
-    save({"BACKUP_REMOTE": f"offsite:{bucket}/laris"})
-    step("Sending a first encrypted copy")
+    w = a.words
+    if w[:2] == ["add", "s3"] and not os.environ.get("OFFSITE_SECRET"):
+        for k, what in (("ENDPOINT", "Storage endpoint (https://...)"), ("BUCKET", "Bucket name"), ("KEY_ID", "Access key id"), ("SECRET", "Secret access key")):
+            os.environ[f"OFFSITE_{k}"] = asked(f"OFFSITE_{k}", what)
+    if (w or ["list"])[0] in ("list", "--json", "change", "remove"):  # no database needed
+        return places.cli(backups(Pg()), [x for x in w if x != "list"], TOOL, say)
     with database() as pg:
-        backups(pg).run()
-        step("Testing that the copy restores")
-        say(backups(pg).drill())
-    say("Off-site backups are on. Copies are encrypted with backup-config\\backup.key.")
-    say(f"COPY {key} somewhere safe OUTSIDE this computer now (a password manager). Without it the off-site copies cannot be opened.")
+        return places.cli(backups(pg), w, TOOL, say)
 
 
 def cmd_reset_owner(a) -> None:
@@ -997,26 +996,30 @@ def cmd_reset_owner(a) -> None:
 
 
 # ---------------------------------------------------------------- backup and restore
-def cmd_backup(a) -> None:
+def cmd_backup(a) -> int:
     assert_installed()
-    step("Backing up")
-    with database() as pg:
-        say(f"Backup done: {backups(pg).run()}")
+    a.words = ["run"]
+    return cmd_places(a)
 
 
 def cmd_drill(a) -> None:
     assert_installed()
-    step("Testing the off-site copy")
     with database() as pg:
-        say(backups(pg).drill())
+        b = backups(pg)
+        there = [p for p in b.load() if p["kind"] != "here" and p["on"]]
+        if not there:
+            raise Problem(f"Copies stay on this computer only, so there is nothing to test. Add a place first: {TOOL} places add")
+        for p in there:
+            step(f"Testing the newest copy in {p['name']}")
+            say(b.drill(p))
 
 
 def put_back(file: Path) -> None:
     """LARIS must be off. The backup is loaded beside the live data, which is replaced only when all of it has loaded."""
     with database() as pg:
-        safety = win_backup.dump(pg, BACKUPS / f"laris-before-restore-{datetime.now():%Y%m%d-%H%M%S}.sql.gz")
+        safety = places.dump(pg, BACKUPS / f"laris-before-restore-{datetime.now():%Y%m%d-%H%M%S}.sql.gz")
         say(f"The data as it is now was saved to {safety}")
-        win_backup.load(pg, file, "laris_new")
+        places.load(pg, file, "laris_new")
         pg.sql("drop database if exists laris_old", "postgres")
         pg.sql("alter database laris rename to laris_old", "postgres")
         pg.sql("alter database laris_new rename to laris", "postgres")
@@ -1035,7 +1038,7 @@ def cmd_restore(a) -> None:
         raise Problem(f"no such file: {file}")
     typed(a, "restore", f"This replaces ALL current data with {file}. The current data is saved first.")
     step("Checking the backup")
-    win_backup.check_dump(file)
+    places.check_dump(file)
     step("Putting the backup back")
     stop()
     try:
@@ -1202,7 +1205,7 @@ def switch(new: str, done: int) -> None:
     old = current()
     step(f"{done + 1}/{done + 2} Backing up")
     with database() as pg:
-        dump = backups(pg).run()
+        dump = backups(pg).local()
     say(f"Backed up to {dump}")
     step(f"{done + 2}/{done + 2} Starting version {new}")
     stop()
@@ -1233,7 +1236,7 @@ def cmd_rollback(a) -> None:
         raise Problem(f"The backup taken before the update ({dump}) is missing, so nothing was changed.")
     step(f"Rolling back from {current()} to {p['version']}")
     if a.with_data:
-        win_backup.check_dump(dump)
+        places.check_dump(dump)
     now = current()
     stop()
     try:
@@ -1386,7 +1389,7 @@ def cmd_repair(a) -> None:
         say("The Start menu entry is back.")
     step("3/4 Backing up and refreshing the database")
     with database() as pg:
-        say(f"Backed up to {backups(pg).run()}")  # a copy that works has read every row
+        say(f"Backed up to {backups(pg).local()}")  # a copy that works has read every row
         pg.sql("reindex database laris")
         pg.sql("analyze")
     step("4/4 Starting LARIS")
@@ -1407,7 +1410,7 @@ def cmd_uninstall(a) -> None:
     protect(final)
     if (DATA / "PG_VERSION").exists():
         with database() as pg:
-            win_backup.dump(pg, final / "laris.sql.gz")
+            places.dump(pg, final / "laris.sql.gz")
     shutil.copy(ENV, final / "env")
     if CONFIG.exists():
         shutil.copytree(CONFIG, final / "backup-config")
@@ -1486,9 +1489,10 @@ def parser() -> argparse.ArgumentParser:
     add("site", cmd_site, "open LARIS with a home page of your own: on [FOLDER], off, php FOLDER_OF_PHP, php off", ("how", {"nargs": "?", "default": "", "choices": ["", "on", "off", "php"]}), ("what", maybe))
     add("licence", cmd_licence, "say whose LARIS this is; licence KEY puts in another key, --owner NAME also gives that owner the address the key was issued to", ("key", maybe), ("--owner", opt))
     add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
-    add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys")
+    add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))
+    add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys (the same as places add s3)", ("name", maybe))
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
-    add("backup", cmd_backup, "save a copy of the database now, on top of the daily one")
+    add("backup", cmd_backup, "send a copy to every backup place now, on top of the planned ones")
     add("restore", cmd_restore, "replace all data with a backup (the data of now is saved first); --list shows them", ("file", maybe), "--list", ("--confirm", opt))
     add("drill", cmd_drill, "prove that the newest encrypted copy can be put back, without touching your data")
     add("update", cmd_update, "install the newest version from our site, or from a file; backs up first, undoes itself if it does not start", ("file", maybe), ("--sig", opt),
@@ -1506,7 +1510,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "licence config domain anywhere site ai reset-owner", "Data": "backup restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "licence config domain anywhere site ai reset-owner", "Data": "backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

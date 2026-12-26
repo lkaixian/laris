@@ -11,6 +11,7 @@ param(
     [string]$CloudUrl = 'https://larisniaga.com', [switch]$Offline,
     [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '', [string]$Owner = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
+    [string]$Path = '', [string]$At = '', [string]$Days = '', [string]$What = '', [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath
 )
 $ErrorActionPreference = 'Stop'
@@ -251,7 +252,7 @@ function Invoke-Install {
     Say 'Next:'
     Say "  1. Sign in, open Licence, and activate your licence key (it is bound to $OwnerEmail)."
     Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $Tool ai own <key>"
-    Say "  3. $Tool offsite      (encrypted backups to a bucket you own: strongly recommended)"
+    Say "  3. $Tool places       (a second place for backups, on another disk or online: strongly recommended)"
     Say "  4. $Tool doctor       (checks everything and says how to fix what is wrong)"
     if (-not $AddPath -and -not $Yes -and $OnWindows -and -not [Console]::IsInputRedirected -and -not (Test-OnPath)) {
         Say ''; Say 'Add the laris command to your PATH?'; Say $PathText
@@ -480,17 +481,39 @@ function Invoke-Offsite {
     }
     if (-not ($ep -and $bucket -and $ak -and $sk)) { Die 'The endpoint, bucket name, access key id and secret access key are all needed.' }
     if ("$ep$bucket$ak$sk" -match '[\s'']') { Die 'These values cannot contain spaces, line breaks or single quotes.' }
-    $dir = Join-Path $Root 'backup-config'
-    New-Item -ItemType Directory -Force $dir | Out-Null
-    Protect-Path $dir
-    [IO.File]::WriteAllText("$dir/rclone.conf", "[offsite]`ntype = s3`nprovider = Other`naccess_key_id = $ak`nsecret_access_key = $sk`nendpoint = $ep`n", $Utf8)
-    if (-not (Test-Path "$dir/backup.key")) { [IO.File]::WriteAllText("$dir/backup.key", (New-Secret) + (New-Secret), $Utf8) }
-    Set-Setting 'BACKUP_REMOTE' "offsite:$bucket/laris"
-    Step 'Sending a first encrypted copy'
-    if (-not (DcOk up -d --force-recreate backup)) { Die 'The backup service could not be restarted: the lines above say why.' }
-    if (-not (BoxOk backup bash /backup.sh /backups)) { Die 'The settings are saved, but the first copy could not be sent: check the endpoint, bucket and keys, then do this again.' }
-    Ok 'Off-site backups are on. Copies are encrypted with backup-config\backup.key.'
-    Warn "COPY $(Join-Path $dir 'backup.key') somewhere safe OUTSIDE this computer now (a password manager). Without it the off-site copies cannot be opened."
+    $env:OFFSITE_ENDPOINT = $ep; $env:OFFSITE_BUCKET = $bucket; $env:OFFSITE_KEY_ID = $ak; $env:OFFSITE_SECRET = $sk
+    $script:A3 = if ($Command -eq 'places') { $A3 } else { $A1 }; $script:A1 = 'add'; $script:A2 = 's3'
+    Invoke-Places
+}
+$PlacesFile = Join-Path $Root 'backup-config/places.json'
+function Clear-Folders { foreach ($n in 1, 2, 3) { if (-not ((Test-Path $PlacesFile) -and (Select-String -LiteralPath $PlacesFile -Pattern "`"/folder$n`"" -SimpleMatch -Quiet))) { Remove-Setting "BACKUP_FOLDER$n" } } }
+function Invoke-Places {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
+    Assert-Installed
+    $a = @($A1, $A2, $A3 | Where-Object { $_ }); $had = Test-Path $PlacesFile; $names = @()
+    foreach ($k in 'At', 'Days', 'What', 'Keep', 'Name', 'Move') { $v = Get-Variable $k -ValueOnly; if ($v) { $a += "--$($k.ToLower())", $v } }
+    if ($On) { $a += '--on' }; if ($Off) { $a += '--off' }; if ($Json) { $a += '--json' }
+    if ($A1) {
+        New-Item -ItemType Directory -Force (Join-Path $Root 'backup-config') | Out-Null
+        Protect-Path (Join-Path $Root 'backup-config')
+        Set-Setting 'LARIS_FOLDER' '.'; Set-Setting 'BACKUP_CONFIG_MODE' 'rw'
+        if ("$A1 $A2" -eq 'add folder') {
+            if (-not ($Path -and (Test-Path -LiteralPath $Path -PathType Container))) { Die 'Give the folder with -Path; it has to exist already, best on another disk.' }
+            $env:LARIS_PLACE_SHOWN = (Resolve-Path -LiteralPath $Path).ProviderPath; Clear-Folders
+            $n = 1, 2, 3 | Where-Object { (Get-Setting "BACKUP_FOLDER$_") -in '', $null, $env:LARIS_PLACE_SHOWN } | Select-Object -First 1
+            if (-not $n) { Die 'Copies already go to three folders. Remove one first.' }
+            Set-Setting "BACKUP_FOLDER$n" $env:LARIS_PLACE_SHOWN; $a += '--path', "/folder$n"; $names = @('LARIS_PLACE_SHOWN')
+        } elseif ("$A1 $A2" -eq 'add s3') {
+            if (-not $env:OFFSITE_SECRET) { Invoke-Offsite; return }
+            $names = 'OFFSITE_ENDPOINT', 'OFFSITE_BUCKET', 'OFFSITE_KEY_ID', 'OFFSITE_SECRET'
+        }
+        if (-not (DcQuiet up -d backup)) { Die "The backup service could not be started: $Tool logs backup" }
+    }
+    $id = Get-Box backup; $e = @($names | ForEach-Object { '-e'; $_ })
+    & { $ErrorActionPreference = 'Continue'; & docker exec @e $id python3 /backups.py @a | Out-Host }
+    $good = $LASTEXITCODE -eq 0
+    if ($A1 -eq 'remove') { Clear-Folders }
+    if (-not $had -and (Test-Path $PlacesFile)) { [void](DcQuiet up -d --force-recreate backup) }  # from now on it follows the list
+    if (-not $good) { $script:Exit = 1 }
 }
 function Reset-Owner {
     Assert-Installed
@@ -507,7 +530,8 @@ function Reset-Owner {
 # ---------------------------------------------------------------- backup and restore
 function Get-Dumps { @(Get-ChildItem (Join-Path $Root 'backups') -Filter 'laris-*.sql.gz' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending) }
 function New-Dump {  # a backup right now; returns its path
-    if (-not (BoxQuiet backup bash /backup.sh /backups)) { Die "The backup failed, so nothing was changed. Look at: $Tool logs backup" }
+    $good = if (Test-Path $PlacesFile) { BoxQuiet backup python3 /backups.py local } else { BoxQuiet backup bash /backup.sh /backups }
+    if (-not $good) { Die "The backup failed, so nothing was changed. Look at: $Tool logs backup" }
     $f = Get-Dumps | Where-Object { $_.Name -match '^laris-\d{8}-\d{6}\.sql\.gz$' } | Select-Object -First 1
     if (-not $f) { Die 'The backup ran but no dump file was found in the backups folder.' }
     $f.FullName
@@ -532,7 +556,11 @@ function Restore-Dump([string]$dump) {
     if (-not (DcOk up -d)) { Die 'The data is back, but LARIS could not be started: the lines above say why.' }
     Ok "Restored from $dump"
 }
-function Invoke-Backup { Assert-Installed; Step 'Backing up'; Ok "Backup done: $(New-Dump)" }
+function Invoke-Backup {
+    Assert-Installed
+    if (Test-Path $PlacesFile) { $script:A1 = 'run'; Invoke-Places; return }
+    Step 'Backing up'; Ok "Backup done: $(New-Dump)"
+}
 function Invoke-Restore {
     Assert-Installed
     if ($List -or -not $A1) { foreach ($f in Get-Dumps) { '{0:yyyy-MM-dd HH:mm}  {1,8:N1} MB  {2}' -f $f.LastWriteTime, ($f.Length / 1MB), $f.FullName }; if (-not $List) { Die 'usage: restore <file from the list>' }; return }
@@ -759,9 +787,12 @@ function Show-Help {
     Say '   ai            turn AI on: cloud (counted in your plan), or own KEY (your ILMU key)'
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
     Say ' Data'
-    Say '   backup        save a copy of the database now, on top of the daily one'
+    Say '   backup        send a copy to every backup place now, on top of the planned ones'
+    Say '   places        where copies go, and how it went. places add folder NAME -Path FOLDER, places add s3 NAME,'
+    Say '                 places change NAME -At 03:00,15:30 -Days mon,fri -What files,settings,site -Keep 90 -Move up (or -Off, -On, -Name NEW),'
+    Say '                 places remove NAME, places run NAME, places test NAME, places get NAME'
     Say '   restore FILE  replace all data with a backup (the data of now is saved first); -List shows them'
-    Say '   offsite       send an encrypted copy of every backup to storage you own'
+    Say '   offsite       add storage you own as a backup place; asks for its address and keys (the same as places add s3)'
     Say ' Versions'
     Say '   update FILE   install a signed laris-<version>.tar.gz; backs up first, undoes itself if it does not start'
     Say '   security      refresh the system parts under LARIS; do it about once a month'
@@ -797,6 +828,7 @@ try {
         'site' { Invoke-Site }
         'ai' { Invoke-Ai }
         'offsite' { Invoke-Offsite }
+        'places' { Invoke-Places }
         'reset-owner' { Reset-Owner }
         'backup' { Invoke-Backup }
         'restore' { Invoke-Restore }

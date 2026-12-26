@@ -281,20 +281,47 @@
 
           <StackPanel x:Name="PageBackups" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Backups"/>
-            <TextBlock Style="{StaticResource P}" Text="LARIS backs up every day by itself to the backups folder on this computer."/>
-            <Button x:Name="BtnBackup" Style="{StaticResource Main}" Content="_Back up now"/>
+            <TextBlock Style="{StaticResource P}" Text="Everything in LARIS is copied to the places below, in this order. Copies outside this computer are encrypted first."/>
+            <ListBox x:Name="PlaceList" AutomationProperties.Name="Backup places" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            <TextBlock x:Name="PlaceEmpty" Style="{StaticResource P}" Text="Looking at your backup places..."/>
+            <WrapPanel><Button x:Name="BtnBackup" Style="{StaticResource Main}" Content="_Back up now, to all"/><Button x:Name="BtnPlaceAdd" Content="A_dd a place"/><Button x:Name="BtnShowKey" Content="Show the backup _key file"/></WrapPanel>
+            <WrapPanel x:Name="PlaceButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected place"><Button x:Name="BtnPlaceChange" Content="C_hange"/><Button x:Name="BtnPlaceUp" Content="Move _up"/><Button x:Name="BtnPlaceRun" Content="Copy to it no_w"/><Button x:Name="BtnPlaceTest" Content="_Test its newest copy"/><Button x:Name="BtnPlaceGet" Content="_Fetch its newest copy"/><Button x:Name="BtnPlaceOff" Content="Pau_se"/><Button x:Name="BtnPlaceRemove" Style="{StaticResource Danger}" Content="_Remove..."/></WrapPanel>
+            <StackPanel x:Name="PlaceForm" Visibility="Collapsed">
+              <TextBlock x:Name="PlaceTitle" Style="{StaticResource H2}" Text="Add a place"/>
+              <StackPanel x:Name="PlaceKind">
+                <RadioButton x:Name="RbFolder" GroupName="place" IsChecked="True" Content="A f_older: another disk, a USB disk or a network folder"/>
+                <RadioButton x:Name="RbStorage" GroupName="place" Content="O_nline storage you own: Cloudflare R2, Backblaze B2, AWS S3, MinIO"/>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InPlace}" Content="Na_me"/><TextBox x:Name="InPlace" MaxLength="60"/>
+              <StackPanel x:Name="PlaceFolderBox">
+                <Label Target="{Binding ElementName=InPlaceFolder}" Content="Fo_lder"/>
+                <DockPanel><Button x:Name="BtnPlaceFolder" DockPanel.Dock="Right" Content="Choose..." Margin="8,0,0,0"/><TextBox x:Name="InPlaceFolder"/></DockPanel>
+              </StackPanel>
+              <StackPanel x:Name="PlaceStorageBox" Visibility="Collapsed">
+                <Label Target="{Binding ElementName=InEndpoint}" Content="Storage _endpoint"/><TextBox x:Name="InEndpoint"/>
+                <TextBlock Style="{StaticResource Hint}" Text="Starts with https://. Make the bucket private first."/>
+                <Label Target="{Binding ElementName=InBucket}" Content="Bucket name"/><TextBox x:Name="InBucket"/>
+                <Label Target="{Binding ElementName=InAccess}" Content="_Access key id"/><TextBox x:Name="InAccess"/>
+                <Label Target="{Binding ElementName=InSecret}" Content="Secret access key"/><PasswordBox x:Name="InSecret"/>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InTimes}" Content="T_imes, for example 03:00, 15:30"/><TextBox x:Name="InTimes"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Leave it empty for once a day, at any time. This computer has to be on; a copy that was missed is made as soon as it is on again."/>
+              <WrapPanel x:Name="DayRow" AutomationProperties.Name="Days">
+                <CheckBox Tag="mon" Content="Monday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="tue" Content="Tuesday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="wed" Content="Wednesday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="thu" Content="Thursday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="fri" Content="Friday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="sat" Content="Saturday" Margin="0,0,16,12" IsChecked="True"/><CheckBox Tag="sun" Content="Sunday" Margin="0,0,16,12" IsChecked="True"/>
+              </WrapPanel>
+              <StackPanel x:Name="PlaceWhat">
+                <TextBlock Style="{StaticResource P}" Margin="0,4,0,8" Text="In the copy, beside all your records:"/>
+                <WrapPanel><CheckBox x:Name="CkFiles" IsChecked="True" Content="Photos and files" Margin="0,0,16,12"/><CheckBox x:Name="CkSettings" Content="Settings, with their keys" Margin="0,0,16,12"/><CheckBox x:Name="CkSite" Content="Your own home page" Margin="0,0,16,12"/></WrapPanel>
+                <TextBlock Style="{StaticResource Hint}" Text="Without photos and files a copy is much smaller, but they are gone when you put it back. Settings are needed to move LARIS to another computer."/>
+              </StackPanel>
+              <Label Target="{Binding ElementName=InKeep}" Content="_Keep copies for this many days"/><TextBox x:Name="InKeep" Text="90" MaxLength="4" Width="90" HorizontalAlignment="Left"/>
+              <TextBlock Style="{StaticResource Hint}" Text="The newest seven always stay."/>
+              <WrapPanel><Button x:Name="BtnPlaceSave" Style="{StaticResource Main}" Content="Add thi_s place"/><Button x:Name="BtnPlaceCancel" Content="Cancel"/></WrapPanel>
+            </StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="Put a backup back"/>
             <TextBlock x:Name="DumpEmpty" Style="{StaticResource P}" Text="There are no backups yet."/>
             <ListBox x:Name="DumpList" AutomationProperties.Name="Backups on this computer" MaxHeight="170" BorderBrush="{StaticResource Edge}" Margin="0,4,0,12"/>
-            <WrapPanel><Button x:Name="BtnRestore" Style="{StaticResource Danger}" Content="_Put the selected backup back..." IsEnabled="False"/><Button x:Name="BtnRestoreFile" Style="{StaticResource Danger}" Content="_From another file..."/></WrapPanel>
-            <TextBlock Style="{StaticResource H2}" Text="Copies outside this computer"/>
-            <TextBlock x:Name="OffsiteText" Style="{StaticResource P}"/>
-            <Label Target="{Binding ElementName=InEndpoint}" Content="Storage _endpoint"/><TextBox x:Name="InEndpoint"/>
-            <TextBlock Style="{StaticResource Hint}" Text="Any S3-compatible storage: Cloudflare R2, Backblaze B2, AWS S3, MinIO. Starts with https://. Keep the bucket private."/>
-            <Label Target="{Binding ElementName=InBucket}" Content="B_ucket name"/><TextBox x:Name="InBucket"/>
-            <Label Target="{Binding ElementName=InAccess}" Content="_Access key id"/><TextBox x:Name="InAccess"/>
-            <Label Target="{Binding ElementName=InSecret}" Content="Sec_ret access key"/><PasswordBox x:Name="InSecret"/>
-            <WrapPanel><Button x:Name="BtnOffsite" Content="Turn _on encrypted copies"/><Button x:Name="BtnShowKey" Content="Show the backup _key file"/></WrapPanel>
+            <WrapPanel><Button x:Name="BtnRestore" Style="{StaticResource Danger}" Content="_Put the selected backup back..." IsEnabled="False"/><Button x:Name="BtnRestoreFile" Style="{StaticResource Danger}" Content="From another file..."/></WrapPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageSettings" Visibility="Collapsed">

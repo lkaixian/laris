@@ -65,7 +65,7 @@ services:
   backup:
     <<: *hardening
     mem_limit: ${BACKUP_MEM:-256m}
-    cap_add: [DAC_OVERRIDE]  # runs as root and writes into ./backups, which belongs to the host user
+    cap_add: [DAC_OVERRIDE, CHOWN]  # runs as root and writes into ./backups, which belongs to the host user; the list of backup places stays theirs
     logging: *logging
     build:
       context: .
@@ -87,13 +87,19 @@ services:
       BACKUP_KEEP_LOCAL_DAYS: ${BACKUP_KEEP_LOCAL_DAYS:-90}
       BACKUP_KEEP_REMOTE_DAYS: ${BACKUP_KEEP_REMOTE_DAYS:-90}
       RCLONE_CONFIG: /config/rclone.conf
+      LARIS_TZ: ${LARIS_TZ:-Asia/Kuala_Lumpur}  # the clock for backup times (enterprise/backups.py)
     volumes:
+      - ${LARIS_FOLDER:-./enterprise}:/laris:ro  # LARIS Enterprise sets it to the whole folder, so that settings and the home page can be in a copy
+      - ${BACKUP_FOLDER1:-./enterprise/site}:/folder1  # folders or disks of this computer that get copies: enterprise/laris.sh places add folder NAME --path FOLDER
+      - ${BACKUP_FOLDER2:-./enterprise/site}:/folder2
+      - ${BACKUP_FOLDER3:-./enterprise/site}:/folder3
+      - ./enterprise/backups.py:/backups.py:ro
       - ./backups:/backups
-      - ./backup-config:/config:ro
+      - ./backup-config:/config:${BACKUP_CONFIG_MODE:-ro}
       - ./scripts/backup.sh:/backup.sh:ro
       - ./scripts/restore_drill.sh:/restore_drill.sh:ro
     init: true  # so stop and restart do not wait for the sleeping loop
-    command: ["bash", "-c", "umask 077; while true; do if bash /backup.sh /backups; then bash /restore_drill.sh /backups --if-due || echo restore drill failed; sleep 86400; else echo backup failed; sleep 3600; fi; done"]
+    command: ["bash", "-c", "umask 077; if [ -s /config/places.json ]; then exec python3 /backups.py loop; fi; while true; do if bash /backup.sh /backups; then bash /restore_drill.sh /backups --if-due || echo restore drill failed; sleep 86400; else echo backup failed; sleep 3600; fi; done"]
 
   # public HTTPS: set COMPOSE_PROFILES=tunnel, TUNNEL_ID and TUNNEL_CREDENTIALS (the json from `cloudflared tunnel create`) in .env
   tunnel:

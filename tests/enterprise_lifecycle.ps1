@@ -47,7 +47,15 @@ Must 'the new password works and the old one does not' ((SignIn 'boss' "$Pw-new"
 # a backup, a change, and the backup put back
 Good backup
 if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }  # on Linux the dumps belong to the container's root
-$dump = (Get-ChildItem backups/laris-*.sql.gz | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+$usb = Join-Path ([IO.Path]::GetTempPath()) 'usb disk'; [void](New-Item -ItemType Directory -Force $usb)
+Good places add folder 'Shop USB' -Path $usb -What files,settings -At '03:00,15:30' -Days 'mon,fri'
+Good places change 'Shop USB' -Move first
+Good places test 'Shop USB'
+Must 'an encrypted copy is in the folder' (@(Get-ChildItem $usb -Filter 'laris-*.enc').Count -ge 2)
+Good places remove 'Shop USB'
+Must 'the folder is free again' (-not (Select-String -LiteralPath .env -Pattern 'BACKUP_FOLDER' -Quiet))
+if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }
+$dump = (Get-ChildItem backups/laris-2*.sql.gz | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
 [void](& docker exec laris-db-1 psql -U laris -d laris -c "update users set username = 'changed' where username = 'boss'")
 Must 'the change is there' (SignIn 'changed' "$Pw-new")
 Refused restore $dump -Yes

@@ -15,6 +15,14 @@
 - A new page, Licence and owner: who owns this LARIS, which address the licence was issued to, and the end of the key
 - Another licence or another account: paste the new key there, or type laris licence. Your records, people and settings stay
 
+### Backups in more than one place
+
+- Copies can go to as many places as you like: another disk, a USB disk, a network folder, storage you own online
+- Every place has its own days and times, its own contents (photos and files, settings, your home page) and its own number of days to keep
+- You choose the order. One place that fails does not stop the others: it says why, and is tried again an hour later
+- Copies outside this computer are always encrypted, and each place is tested once a month by putting a copy back beside the real data
+- Fetch the newest copy back from any place with one button, or type laris places
+
 ### Linux
 
 - One setup file. It checks itself for damage, asks a few questions and does the rest; the same file also updates

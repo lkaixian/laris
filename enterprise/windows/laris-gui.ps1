@@ -73,8 +73,9 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p.StandardInput.Close()
     $p
 }
+function Test-Looking { $Job -and $Job.Quiet -and ($Job.Args[0] -eq 'overview' -or ($Job.Args -join ' ') -eq 'places --json') }  # only reading, for the page that is open
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
-    if ($Job -and $Job.Args[0] -eq 'overview' -and $Job.Quiet) { try { $Job.Process.Kill() } catch { }; $script:Job = $null }  # only looking: what the person wants goes first
+    if (Test-Looking) { try { $Job.Process.Kill() } catch { }; $script:Job = $null }  # only looking: what the person wants goes first
     if ($Job) { return }
     $p = New-Engine $arguments $vars
     $script:Job = @{ Process = $p; Title = $title; Args = $arguments; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
@@ -243,7 +244,7 @@ $Timer.Add_Tick({ Step-Job })
 
 # ---------------------------------------------------------------- pages
 function Update-Enabled {
-    $idle = -not $Job -or ($Job.Quiet -and $Job.Args[0] -eq 'overview')
+    $idle = -not $Job -or (Test-Looking)
     $Ui.Pages.IsEnabled = $idle -or $Page -eq 'Console'  # the console can be read while something runs
     $Ui.BtnRun.IsEnabled = $idle
     $Ui.BtnBack.IsEnabled = $idle
@@ -283,7 +284,7 @@ function Show-Page([string]$name) {
         $first = @{ Licence = $(if ($KeyShipped) { 'InEmail' } else { 'InKey' }); Business = 'InBusiness'; Address = 'RbLocal' }[$name]
         if ($first) { [void]$Ui[$first].Focus() }
     }
-    if ($name -eq 'Backups') { Update-Dumps }
+    if ($name -eq 'Backups') { Update-Dumps; Update-Places }
     if ($name -eq 'Review') { Update-Review }
     if ($name -eq 'News') { Update-News }
     Update-Live
@@ -450,12 +451,10 @@ function Show-Status($j) {
     Show-If $Ui.BtnNetInstall ([bool]$s.newest)
     if ($s.newest) { $Ui.NetText.Text = "Version $($s.newest) is out. You run $($s.version)."; $Ui.BtnNetInstall.Content = "_Download and install $($s.newest)" }
     else { $Ui.NetText.Text = "You run $($s.version).$(if ($s.looked) { " Last checked $(([datetime]$s.looked).ToString('d MMM yyyy, HH:mm')): no newer version." })" }
-    $env = Join-Path $Root '.env'
-    $on = (Test-Path $env) -and [bool](Select-String -LiteralPath $env -Pattern '^BACKUP_REMOTE=.\S' -Quiet)
-    $Ui.OffsiteText.Text = if ($on) { 'On: an encrypted copy goes to your storage after every backup. Fill in the form to change where.' } else { 'Off: if this computer is lost or broken, the backups on it are lost too. Send encrypted copies to storage you own.' }
     Show-If $Ui.BtnShowKey (Test-Path (Join-Path $Root 'backup-config\backup.key'))
     Update-Enabled
     if ($Page -eq 'Home' -and $s.finished) { Update-Facts }
+    if ($Page -eq 'Backups') { Update-Places }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
         if (Ask-YesNo "Update the LARIS$(if ($s.whose) { " of $($s.whose.business)" }) from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
@@ -498,12 +497,87 @@ function Update-Dumps {
     foreach ($f in $files) {
         $i = New-Object Windows.Controls.ListBoxItem
         $size = if ($f.Length -ge 1MB) { '{0:N1} MB' -f ($f.Length / 1MB) } else { '{0:N0} KB' -f [math]::Ceiling($f.Length / 1KB) }
-        $i.Content = '{0:d MMM yyyy, HH:mm}   {1}{2}' -f $f.LastWriteTime, $size, $(if ($f.Name -like '*before-restore*') { '   (saved before a restore)' })
+        $i.Content = '{0:d MMM yyyy, HH:mm}   {1}{2}' -f $f.LastWriteTime, $size, $(if ($f.Name -like '*before-restore*') { '   (saved before a restore)' } elseif ($f.Name -like 'laris-from-*') { '   (fetched from a backup place)' })
         $i.Tag = $f.FullName; $i.Padding = '8,6'
         [void]$Ui.DumpList.Items.Add($i)
     }
     Show-If $Ui.DumpList ($files.Count -gt 0); Show-If $Ui.DumpEmpty ($files.Count -eq 0)
     $Ui.BtnRestore.IsEnabled = $false
+}
+function Update-Places { Start-Job2 'Looking at your backup places' @('places', '--json') @{} { param($j) Show-Places $j } $true }
+function Get-Size($n) { if ($n -ge 1GB) { '{0:N1} GB' -f ($n / 1GB) } elseif ($n -ge 1MB) { '{0:N0} MB' -f ($n / 1MB) } else { '{0:N0} KB' -f [math]::Ceiling($n / 1KB) } }
+function Show-Places($j) {
+    $o = $null
+    try { $o = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    $was = if ($Ui.PlaceList.SelectedItem) { $Ui.PlaceList.SelectedItem.Tag.id }
+    $Ui.PlaceList.Items.Clear()
+    Show-If $Ui.PlaceList ([bool]$o); Show-If $Ui.PlaceEmpty (-not $o)
+    if (-not $o) { $Ui.PlaceEmpty.Text = "Your backup places could not be read. $($j.Error)"; Update-PlaceButtons; return }
+    $words = @{ files = 'photos and files'; settings = 'settings'; site = 'home page' }
+    foreach ($p in $o.places) {
+        $plan = if (-not $p.on) { 'Paused' } else {
+            $d = if ($p.days) { "On $((@($p.days) | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join ', ')" } else { 'Every day' }
+            if ($p.at) { "$d at $(@($p.at) -join ', ')" } else { 'Once a day' }
+        }
+        $last = if ($p.last_ok) { "Last copy $(([datetime]$p.last_ok).ToString('d MMM yyyy, HH:mm')).$(if ($p.copies) { " $($p.copies) copies, $(Get-Size $p.bytes)." })" } else { 'No copy yet.' }
+        $box = New-Object Windows.Controls.StackPanel; $box.Margin = '4,6,4,6'
+        [void]$box.Children.Add((New-Text "$($p.name)$(if ($p.where) { "  -  $($p.where)" })" '#1B2B25' $true))
+        [void]$box.Children.Add((New-Text "$plan. $((@('Records') + @($p.what | ForEach-Object { $words[$_] })) -join ', '). Kept $($p.keep) days." '#52635C'))
+        [void]$box.Children.Add((New-Text $(if ($p.ok -eq $false) { "The last try failed: $($p.error)$(if ($p.error -notmatch '[.?!]$') { '.' }) $last" } else { $last }) $(if ($p.ok -eq $false) { '#B3261E' } else { '#52635C' })))
+        $i = New-Object Windows.Controls.ListBoxItem; $i.Content = $box; $i.Tag = $p
+        [Windows.Automation.AutomationProperties]::SetName($i, "$($p.name). $plan. $last$(if ($p.ok -eq $false) { ' The last try failed.' })")
+        [void]$Ui.PlaceList.Items.Add($i)
+        if ($p.id -eq $was) { $Ui.PlaceList.SelectedItem = $i }
+    }
+    Update-PlaceButtons
+}
+function Update-PlaceButtons {
+    $i = $Ui.PlaceList.SelectedItem; Show-If $Ui.PlaceButtons ([bool]$i)
+    if (-not $i) { return }
+    $here = $i.Tag.kind -eq 'here'
+    foreach ($b in 'BtnPlaceTest', 'BtnPlaceGet', 'BtnPlaceOff', 'BtnPlaceRemove') { Show-If $Ui[$b] (-not $here) }
+    Show-If $Ui.BtnPlaceUp ($Ui.PlaceList.SelectedIndex -gt 0)
+    $Ui.BtnPlaceOff.Content = if ($i.Tag.on) { 'Pau_se' } else { '_Start again' }
+}
+function Update-PlaceKind { Show-If $Ui.PlaceFolderBox ([bool]$Ui.RbFolder.IsChecked); Show-If $Ui.PlaceStorageBox ([bool]$Ui.RbStorage.IsChecked) }
+function Show-PlaceForm($p) {  # $null: a new place
+    $script:Changing = $p
+    $Ui.PlaceTitle.Text = if ($p) { "Change $($p.name)" } else { 'Add a place' }
+    $Ui.BtnPlaceSave.Content = if ($p) { '_Save changes' } else { 'Add thi_s place' }
+    $Ui.InPlace.Text = "$($p.name)"; $Ui.InTimes.Text = @($p.at) -join ', '; $Ui.InKeep.Text = if ($p) { "$($p.keep)" } else { '90' }
+    foreach ($c in $Ui.DayRow.Children) { $c.IsChecked = -not $p.days -or @($p.days) -contains $c.Tag }
+    $Ui.CkFiles.IsChecked = -not $p -or @($p.what) -contains 'files'; $Ui.CkSettings.IsChecked = @($p.what) -contains 'settings'; $Ui.CkSite.IsChecked = @($p.what) -contains 'site'
+    Show-If $Ui.PlaceKind (-not $p); Show-If $Ui.PlaceWhat ($p.kind -ne 'here')
+    if ($p) { Show-If $Ui.PlaceFolderBox $false; Show-If $Ui.PlaceStorageBox $false } else { Update-PlaceKind }
+    Show-If $Ui.PlaceForm $true; $Ui.PlaceForm.UpdateLayout(); $Ui.PlaceForm.BringIntoView(); [void]$Ui.InPlace.Focus()
+}
+function Save-Place {
+    $p = $script:Changing; $n = $Ui.InPlace.Text.Trim() -replace '"', ''; $times = $Ui.InTimes.Text.Trim() -replace '[\s,;]+', ','; $v = @{}
+    if (-not $n) { Say-Wrong 'Give the place a name, like Shop USB.'; return }
+    if ($times -and @($times.Trim(',') -split ',' | Where-Object { $_ -notmatch '^([01]?\d|2[0-3]):[0-5]\d$' })) { Say-Wrong 'Write the times like 03:00, 15:30.'; return }
+    if ($Ui.InKeep.Text -notmatch '^\d{1,4}$' -or [int]$Ui.InKeep.Text -lt 1) { Say-Wrong 'Copies are kept for a number of days, 1 or more.'; return }
+    $days = @($Ui.DayRow.Children | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag })
+    if (-not $days) { Say-Wrong 'Choose at least one day.'; return }
+    $what = @(if ($Ui.CkFiles.IsChecked) { 'files' }; if ($Ui.CkSettings.IsChecked) { 'settings' }; if ($Ui.CkSite.IsChecked) { 'site' })
+    $a = @('--at', $(if ($times) { $times.Trim(',') } else { 'daily' }), '--days', $(if ($days.Count -eq 7) { 'every' } else { $days -join ',' }), '--keep', $Ui.InKeep.Text)
+    if ($p.kind -ne 'here') { $a += '--what', $(if ($what) { $what -join ',' } else { 'records' }) }
+    if ($p) { $a = @('places', 'change', $p.name) + $a; if ($n -ne $p.name) { $a += '--name', $n } }
+    elseif ($Ui.RbFolder.IsChecked) {
+        $f = $Ui.InPlaceFolder.Text.Trim(' "'); if ($f.Length -gt 3) { $f = $f.TrimEnd('\') }
+        if (-not $f -or -not (Test-Path -LiteralPath $f -PathType Container)) { Say-Wrong 'Choose a folder that exists, best on another disk.'; return }
+        $a = @('places', 'add', 'folder', $n, '--path', $f) + $a
+    } else {
+        $v = @{ OFFSITE_ENDPOINT = $Ui.InEndpoint.Text.Trim(); OFFSITE_BUCKET = $Ui.InBucket.Text.Trim(); OFFSITE_KEY_ID = $Ui.InAccess.Text.Trim(); OFFSITE_SECRET = $Ui.InSecret.Password }
+        if ($v.Values -contains '') { Say-Wrong 'Fill in all four boxes about the storage.'; return }
+        if ($v.OFFSITE_ENDPOINT -notmatch '^https?://') { Say-Wrong 'The storage endpoint starts with https://'; return }
+        $a = @('places', 'add', 's3', $n) + $a
+    }
+    Show-Log $false
+    Start-Job2 $(if ($p) { "Changing $($p.name)" } else { "Adding $n and sending a first copy" }) $a $v {
+        param($j)
+        if ($j.Ok) { $Ui.InSecret.Clear(); Show-If $Ui.PlaceForm $false; if ($j.Args[1] -eq 'add') { $Ui.JobText.Text = 'Done. Now save the backup key file somewhere outside this computer: without it the copies cannot be opened.' } }
+        Update-Status
+    }
 }
 function Show-Health($j) {
     $Ui.HealthList.Children.Clear()
@@ -524,6 +598,11 @@ function Start-Restore([string]$file) {
 function Select-File([string]$filter, [string]$title) {
     $d = New-Object Microsoft.Win32.OpenFileDialog; $d.Filter = $filter; $d.Title = $title
     if ($d.ShowDialog($Window)) { $d.FileName }
+}
+function Select-Folder([string]$title) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = $title
+    if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }
 }
 function Say-Wrong([string]$t) { $Ui.JobText.Text = $t; $Ui.JobText.Foreground = '#B3261E'; Show-If $Ui.JobBar $false; $Ui.LogBox.Clear(); Show-If $Ui.JobPanel $true }
 
@@ -619,17 +698,19 @@ $Ui.BtnBackup.Add_Click({ Start-Action 'Backing up' @('backup') })
 $Ui.DumpList.Add_SelectionChanged({ $Ui.BtnRestore.IsEnabled = [bool]$Ui.DumpList.SelectedItem })
 $Ui.BtnRestore.Add_Click({ if ($Ui.DumpList.SelectedItem) { Start-Restore $Ui.DumpList.SelectedItem.Tag } })
 $Ui.BtnRestoreFile.Add_Click({ $f = Select-File 'LARIS backup|*.sql.gz' 'Choose a backup'; if ($f) { Start-Restore $f } })
-$Ui.BtnOffsite.Add_Click({
-    $v = @{ OFFSITE_ENDPOINT = $Ui.InEndpoint.Text.Trim(); OFFSITE_BUCKET = $Ui.InBucket.Text.Trim(); OFFSITE_KEY_ID = $Ui.InAccess.Text.Trim(); OFFSITE_SECRET = $Ui.InSecret.Password }
-    if ($v.Values -contains '') { Say-Wrong 'Fill in all four boxes to turn on encrypted copies.'; return }
-    if ($v.OFFSITE_ENDPOINT -notmatch '^https?://') { Say-Wrong 'The storage endpoint starts with https://'; return }
-    Show-Log $false
-    Start-Job2 'Turning on encrypted copies' @('offsite') $v {
-        param($j)
-        if ($j.Ok) { $Ui.InSecret.Clear(); $Ui.JobText.Text = 'Encrypted copies are on. Now save the backup key file somewhere outside this computer: without it the copies cannot be opened.' }
-        Update-Status
-    }
-})
+$Ui.PlaceList.Add_SelectionChanged({ Update-PlaceButtons })
+$Ui.BtnPlaceAdd.Add_Click({ Show-PlaceForm $null })
+$Ui.BtnPlaceChange.Add_Click({ Show-PlaceForm $Ui.PlaceList.SelectedItem.Tag })
+$Ui.BtnPlaceCancel.Add_Click({ Show-If $Ui.PlaceForm $false; [void]$Ui.PlaceList.Focus() })
+$Ui.RbFolder.Add_Checked({ Update-PlaceKind }); $Ui.RbStorage.Add_Checked({ Update-PlaceKind })
+$Ui.BtnPlaceFolder.Add_Click({ $f = Select-Folder 'The folder for the copies, best on another disk'; if ($f) { $Ui.InPlaceFolder.Text = $f } })
+$Ui.BtnPlaceSave.Add_Click({ Save-Place })
+$Ui.BtnPlaceUp.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Moving $n up" @('places', 'change', $n, '--move', 'up') })
+$Ui.BtnPlaceRun.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Copying to $n" @('places', 'run', $n) })
+$Ui.BtnPlaceTest.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Testing the newest copy in $n, without touching your data" @('places', 'test', $n) })
+$Ui.BtnPlaceGet.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Fetching the newest copy from $n. After that it is in the list below" @('places', 'get', $n) })
+$Ui.BtnPlaceOff.Add_Click({ $p = $Ui.PlaceList.SelectedItem.Tag; Start-Action "$(if ($p.on) { 'Pausing' } else { 'Starting' }) copies to $($p.name)" @('places', 'change', $p.name, $(if ($p.on) { '--off' } else { '--on' })) })
+$Ui.BtnPlaceRemove.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; if (Ask-YesNo "Stop sending copies to $($n)?`n`nThe copies that are there stay until you delete them yourself.") { Start-Action "Removing $n from the list" @('places', 'remove', $n) } })
 $Ui.BtnShowKey.Add_Click({ Start-Process explorer.exe "/select,`"$(Join-Path $Root 'backup-config\backup.key')`"" })
 $Ui.BtnDomain.Add_Click({
     $d = $Ui.SetDomain.Text.Trim()
@@ -643,11 +724,7 @@ $Ui.BtnAnywhere.Add_Click({
 })
 $Ui.BtnAnywhereOff.Add_Click({ if (Ask-YesNo "Close https://$($Status.anywhere)?`n`nNobody can reach LARIS from outside any more, and links you sent to customers stop working. The address becomes free for others.") { Start-Action 'Closing the way in from anywhere' @('anywhere', 'off') } })
 $Ui.BtnSiteOn.Add_Click({ if (Ask-YesNo 'Open LARIS with a home page of your own?`n`nLARIS restarts, and people cannot use it for about a minute.'.Replace('`n', "`n")) { Start-Action 'Turning on your home page' @('site', 'on') } })
-$Ui.BtnSiteChoose.Add_Click({
-    Add-Type -AssemblyName System.Windows.Forms
-    $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = 'The folder with your index.html or index.php'
-    if ($d.ShowDialog() -eq 'OK') { Start-Action 'Turning on your home page' @('site', 'on', $d.SelectedPath) }
-})
+$Ui.BtnSiteChoose.Add_Click({ $f = Select-Folder 'The folder with your index.html or index.php'; if ($f) { Start-Action 'Turning on your home page' @('site', 'on', $f) } })
 $Ui.BtnSiteSee.Add_Click({ Start-Process 'http://127.0.0.1:5000/site/' })
 $Ui.BtnSiteFolder.Add_Click({ if (Test-Path -LiteralPath $Status.site -PathType Container) { Start-Process explorer.exe "`"$($Status.site)`"" } else { Say-Wrong 'That folder is gone. Choose another one.' } })
 $Ui.BtnSiteOff.Add_Click({ if (Ask-YesNo 'Show the sign-in page first again? Your files stay where they are.') { Start-Action 'Turning off your home page' @('site', 'off') } })

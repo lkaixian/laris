@@ -85,7 +85,7 @@ Then:
 
 1. Sign in, open **Licence**, and activate the key we sent (it only works for the email you gave).
 2. `laris ai cloud` to keep every AI feature (chat, voice notes, photo reading) through LARIS Cloud under your plan's monthly numbers, or `laris ai own <key>` to use your own AI key.
-3. `laris offsite` for encrypted backups to a bucket you own. Copy `backup-config/backup.key` somewhere safe outside the machine.
+3. A second backup place: `laris places add folder "Shop USB" --path /media/usb`, or `laris offsite` for storage you own online. Copy `backup-config/backup.key` somewhere safe outside the machine.
 4. `laris doctor`.
 
 **Move it.** `laris move /the/new/folder` backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
@@ -108,8 +108,27 @@ Type `laris` alone for a menu with everything below, or give the command: `laris
 | Open LARIS with a home page of our own | `site on`, `site off`, `site php on` |
 | Forgot the owner's password, or lost the phone and the recovery codes | `reset-owner` (it also switches two-step sign-in off for that person) |
 | Back up now / put a backup back | `backup`, `restore backups/<file>.sql.gz` |
+| Choose where copies go, when, and what is in them | `places` (below: Backup places) |
 
-Backups run every day by themselves into `./backups` (and to your bucket after `offsite`), and once a month the tool proves the newest off-site copy can be restored (docs/backups.md).
+Backups run every day by themselves into `./backups`. That does not survive a broken disk, so add a second place.
+
+### Backup places
+
+Any number of places (three folders at most with Docker), each with its own times, contents and turn. In the window: **Backups**. As commands, the same on every system (with `laris.ps1` write `-At` instead of `--at`, and so on):
+
+| I want to | Command |
+|---|---|
+| See the places and how the last copies went | `places` |
+| Add another disk, a USB disk or a network folder | `places add folder "Shop USB" --path E:\laris` |
+| Add storage we own online (Cloudflare R2, Backblaze B2, AWS S3, MinIO) | `places add s3 "My bucket"`, or `offsite`: it asks for the address and the keys |
+| Choose the times and days | `places change "Shop USB" --at 03:00,15:30 --days mon,fri` (`--at daily`: once a day at any time) |
+| Choose what is in it, beside the records | `places change "Shop USB" --what files,settings,site` (`--what records`: nothing else) |
+| Choose the order, and how long copies stay | `--move up`, `--keep 30` (the newest seven always stay) |
+| Pause or stop | `places change "Shop USB" --off`, `places remove "Shop USB"` (the copies there stay) |
+| Prove that a copy works | `places test "Shop USB"`: puts it back beside the real data and compares. Runs by itself once a month for each place |
+| Get a copy back | `places get "Shop USB"`, then `restore` the file it names |
+
+All places get the same moment: LARIS copies the database once and sends it in your order. A place that fails does not hold up the others, says why, and is tried again after an hour. A copy that was missed because the computer was off is made when it is on again. Everything that leaves this computer is encrypted with `backup-config/backup.key` first; without that file nobody can open the copies, us included. A folder you add gets a small file named `.laris-backups`: it tells LARIS that the disk is really there. A copy without photos and files restores with an empty dot in place of every picture.
 
 ## Updating
 

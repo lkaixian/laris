@@ -253,15 +253,31 @@ def main():
     s3 = subprocess.Popen([v / "rclone.exe", "serve", "s3", "--addr", "127.0.0.1:9000", "--auth-key", "ciid,cisecretcisecret", str(store)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(3)
     off = {"OFFSITE_ENDPOINT": "http://127.0.0.1:9000", "OFFSITE_BUCKET": "shop", "OFFSITE_KEY_ID": "ciid", "OFFSITE_SECRET": "cisecretcisecret"}
-    out = laris("offsite", env=off)
-    must("the copy was sent and proven to restore", "restores." in out and "cisecret" not in out)
+    out = laris("offsite", "Shop bucket", env=off)
+    must("the copy was sent and proven to restore", "restores." in laris("drill") and "Shop bucket gets a copy" in out and "cisecret" not in out)
     enc = next(store.rglob("laris-*.enc"))
     must("no readable copy left the computer", not list(store.rglob("*.gz")) and b"CREATE TABLE" not in enc.read_bytes())
     ssl = r"C:\Program Files\Git\usr\bin\openssl.exe"
     subprocess.run([ssl, "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", f"file:{HOME / 'backup-config' / 'backup.key'}", "-in", enc, "-out", FX / "opened.gz"], check=True)
     must("a Linux server could open it", b"CREATE TABLE" in gzip.decompress((FX / "opened.gz").read_bytes()))
+    # ---- a second place, on another disk, with its own times and contents
+    usb = FX / "usb disk"
+    usb.mkdir()
+    laris("places", "add", "folder", "Shop USB", "--path", usb, "--what", "settings", "--at", "03:00,15:30", "--days", "mon,fri")
+    laris("places", "change", "Shop USB", "--move", "first")
+    laris("backup")
+    seen = json.loads(laris("places", "--json").strip().splitlines()[-1])["places"]
+    must("three places, in the owner's order, all with a copy", [p["name"] for p in seen] == ["Shop USB", "This computer", "Shop bucket"] and all(p["ok"] and p["copies"] for p in seen))
+    must("a copy without photos restores as well", "restores." in laris("places", "test", "Shop USB"))
+    laris("places", "get", "Shop USB")
+    laris("restore", next(HOME.glob("backups/laris-from-folder*.sql.gz")), "--confirm", "restore")
+    must("and LARIS runs on it", sign_in("boss", PW + "-new"))
     s3.terminate()
-    laris("config", "unset", "BACKUP_REMOTE")
+    s3.wait()
+    must("one place that fails does not stop the others", "Shop bucket: failed" in laris("backup", good=False) and json.loads(laris("places", "--json").strip().splitlines()[-1])["places"][1]["ok"])
+    laris("places", "remove", "Shop bucket")
+    must("its keys are gone", "cisecret" not in (HOME / "backup-config" / "rclone.conf").read_text())
+    laris("places", "remove", "Shop USB")
 
     # ---- HTTPS
     laris("domain", "laris.localhost")

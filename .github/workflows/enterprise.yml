@@ -18,6 +18,7 @@ on:
       - "scripts/overview.py"
       - "scripts/doctor.py"
       - "scripts/backup.sh"
+      - "scripts/backup.Dockerfile"
       - "scripts/restore.sh"
       - "scripts/create_token.py"
       - "tests/enterprise_*"
@@ -81,7 +82,7 @@ jobs:
       - name: status and doctor
         run: |
           ./enterprise/laris.sh status | tee "$RUNNER_TEMP/status"
-          grep -q "Belongs to: .*key ending in $(tail -c 6 "$RUNNER_TEMP/licence.txt")" "$RUNNER_TEMP/status"
+          grep -q "Belongs to: .*key ending in $(tail -c 7 "$RUNNER_TEMP/licence.txt")" "$RUNNER_TEMP/status"
           ./enterprise/laris.sh licence | grep -q "This LARIS belongs to"
           ./enterprise/laris.sh licence "$(cat "$RUNNER_TEMP/licence.txt")" | grep -q "now uses the Enterprise licence"
           for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
@@ -114,6 +115,32 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/site/)" = "404"
       - name: backup
         run: ./enterprise/laris.sh backup
+      - name: more backup places, each with its own times and contents
+        run: |
+          set -euo pipefail
+          L=./enterprise/laris.sh; U="$RUNNER_TEMP/usb disk"; mkdir -p "$U"
+          $L places | grep -q "This computer: once a day"
+          $L places add folder "Shop USB" --path "$U" --what files,settings --at 03:00,15:30 --days mon,fri
+          $L places | tee "$RUNNER_TEMP/places"; grep -q "Shop USB (.*usb disk): on Mon, Fri at 03:00, 15:30, records, photos and files, settings" "$RUNNER_TEMP/places"
+          sudo ls -l "$U"; [ "$(sudo ls "$U" | grep -c '\.enc$')" = 2 ]
+          sudo cat "$U"/*.sql.gz.enc | head -c 8 | grep -q Salted__
+          docker run -d --name s3 --network laris_default rclone/rclone serve s3 --addr :9000 --auth-key ciid,cisecretcisecret /data
+          docker exec s3 mkdir -p /data/shop; sleep 2
+          OFFSITE_ENDPOINT=http://s3:9000 OFFSITE_BUCKET=shop OFFSITE_KEY_ID=ciid OFFSITE_SECRET=cisecretcisecret $L places add s3 "My bucket" --what records
+          $L places change "My bucket" --move first
+          $L places run
+          $L places --json | python -c "import sys,json; p=json.load(sys.stdin)['places']; assert [x['name'] for x in p]==['My bucket','This computer','Shop USB'] and all(x['ok'] for x in p), p"
+          $L places test "Shop USB" | grep "restores."
+          $L places test "My bucket" | grep "restores."
+          $L places get "My bucket"; sudo ls backups | grep -q '^laris-from-s31-.*sql.gz$'
+          curl -fsS -o /dev/null http://127.0.0.1:5000/ready
+          docker compose exec -T app python -c "from src import backup_state; s=backup_state.assess(); print(s); assert s['code']=='backup_ok'"
+          docker compose logs backup --tail 20; docker compose top backup | grep -q "backups.py loop"
+          $L places remove "My bucket"; ! grep -q s31 backup-config/rclone.conf; docker rm -f s3
+          test "$(stat -c %U backup-config/places.json)" = "$(id -un)"
+          if $L places change "This computer" --off; then exit 1; fi
+          sudo rm "$U/.laris-backups"; if $L places run "Shop USB"; then exit 1; fi
+          $L places remove "Shop USB"; ! grep -q BACKUP_FOLDER .env
       - name: a tampered release is refused, the signed one is installed
         run: |
           set -uo pipefail

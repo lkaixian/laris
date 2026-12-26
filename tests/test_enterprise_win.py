@@ -1,12 +1,14 @@
-"""LARIS Enterprise for Windows (enterprise/win.py, win_backup.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
+"""LARIS Enterprise for Windows (enterprise/win.py, backups.py): what can be checked without PostgreSQL. The whole life runs in tests/enterprise_win_life.py."""
 import contextlib
 import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -15,7 +17,7 @@ import pytest
 ENT = Path(__file__).resolve().parent.parent / "enterprise"
 sys.path.insert(0, str(ENT))
 import win  # noqa: E402
-import win_backup as wb  # noqa: E402
+import backups as wb  # noqa: E402
 
 windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 
@@ -275,7 +277,7 @@ def test_repair_replaces_only_what_is_damaged(home, shop, monkeypatch, capsys):
         def sql(self, q):
             did.append(q)
     monkeypatch.setattr(win, "database", lambda: contextlib.nullcontext(Pg()))
-    monkeypatch.setattr(win, "backups", lambda pg: type("B", (), {"run": lambda s: "dump"})())
+    monkeypatch.setattr(win, "backups", lambda pg: type("B", (), {"local": lambda s: "dump"})())
     assert win.damaged(code) == []
     (code / "src/app.py").write_bytes(b"xxx")
     (code / "web/dist/index.html").unlink()
@@ -389,22 +391,110 @@ def test_old_backups_go_but_never_the_newest_seven():
     assert wb.prune(old + ["laris-20270101-010203.sql.gz"], 90, wb.LOCAL_NAME, now) == []  # a clock that was wrong once: touch nothing
 
 
-def test_a_failed_backup_is_written_down_for_the_health_check(tmp_path, monkeypatch):
-    from src import backup_state
-    b = wb.Backups(None, tmp_path, tmp_path, "offsite:b/laris", tmp_path / "no.exe")
+class FakePg:
+    flags = 0
+
+
+def _places(tmp_path, monkeypatch, remote=""):
+    """Backup places without PostgreSQL: a dump is a small file that says which one it is."""
+    n = [0]
 
     def fake(pg, out):
-        out.write_bytes(b"x" * 2000)
+        n[0] += 1
+        out.write_bytes(gzip.compress(f"CREATE TABLE a (b text); -- {n[0]}\n".encode() + os.urandom(1500)))
         return out
     monkeypatch.setattr(wb, "dump", fake)
-    with pytest.raises(wb.Problem, match="no backup key"):
-        b.run()
-    m = json.loads((tmp_path / ".last-run.json").read_text())
-    assert m["ok"] is False and m["local_ok"] and m["step"] == "encrypt"
-    assert backup_state.assess(str(tmp_path))["code"] == "backup_failed"
-    b.remote = ""
-    b.run()
-    assert backup_state.assess(str(tmp_path))["code"] == "backup_offsite_off" and not b.due()
+    (tmp_path / "b").mkdir(exist_ok=True)
+    (tmp_path / ".env").write_text("A='1'\n")
+    return wb.Places(FakePg(), tmp_path / "b", tmp_path / "c", remote, tmp_path / "no.exe", settings=tmp_path / ".env"), n
+
+
+def test_a_failed_backup_is_written_down_for_the_health_check(tmp_path, monkeypatch):
+    from src import backup_state
+    b, _ = _places(tmp_path, monkeypatch, "offsite:b/laris")
+    got = b.run()
+    assert [p["id"] for p, _ in got] == ["here", "offsite"] and got[0][1] is None and "no backup key" in got[1][1]
+    m = json.loads((tmp_path / "b" / ".last-run.json").read_text())
+    assert m["ok"] is False and m["local_ok"] and "no backup key" in m["error"]
+    assert backup_state.assess(str(tmp_path / "b"))["code"] == "backup_failed"
+    assert b.run() == []  # the good one is done for today, the bad one waits an hour
+    b.save([b.find("here")])
+    b.run(["here"])
+    assert backup_state.assess(str(tmp_path / "b"))["code"] == "backup_offsite_off"
+
+
+def test_backup_places_have_their_own_times_contents_and_turn(tmp_path, monkeypatch, capsys):
+    from src import backup_state
+    b, dumps = _places(tmp_path, monkeypatch)
+    usb, nas = tmp_path / "usb", tmp_path / "nas"
+    usb.mkdir(), nas.mkdir()
+    assert wb.cli(b, ["add", "folder", "Shop USB", "--path", str(usb), "--what", "settings", "--at", "3:00,15:30", "--days", "mon,fri"]) == 0
+    assert wb.cli(b, ["add", "folder", "Office", "--path", str(nas)]) == 0
+    assert "backup.key" in capsys.readouterr().out and dumps[0] == 2  # each got its first copy at once
+    for bad in (["add", "folder", "Office", "--path", str(nas)], ["add", "folder", "X", "--path", str(tmp_path / "b")], ["add", "folder", "X", "--path", str(tmp_path / "none")], ["change", "Office", "--at", "25:00"],
+                ["change", "Office", "--days", "someday"], ["change", "Office", "--keep", "0"], ["change", "here", "--off"], ["remove", "here"], ["test", "nobody"]):
+        with pytest.raises(wb.Problem):
+            wb.cli(b, bad)
+    monkeypatch.setattr(wb.Places, "put", lambda *a: (_ for _ in ()).throw(wb.Problem("the disk is full")))
+    with pytest.raises(wb.Problem, match="was not added.*disk is full"):
+        wb.cli(b, ["add", "folder", "Full", "--path", str(tmp_path)])
+    monkeypatch.undo()
+    dumps[0], n = 2, dumps
+    monkeypatch.setattr(wb, "dump", lambda pg, out: (n.__setitem__(0, n[0] + 1), out.write_bytes(gzip.compress(b"CREATE TABLE a (b text);\n" + os.urandom(1500))), out)[2])
+    assert len(b.load()) == 3
+    # what is in a copy: encrypted, and the settings only where they were asked for
+    assert not [f for f in [*usb.iterdir(), *nas.iterdir()] if b"CREATE TABLE" in f.read_bytes()] and not list(nas.glob("*.zip*"))
+    wb.decrypt(next(usb.glob("*.extra.zip.enc")), tmp_path / "x.zip", b.key)
+    with zipfile.ZipFile(tmp_path / "x.zip") as z:
+        assert z.namelist() == ["settings.env"]
+    # the owner's order, and a missing disk does not hold up the others
+    b.save([p for p in b.load()])
+    wb.cli(b, ["change", "office", "--move", "first"])
+    (usb / wb.SEAL).unlink()
+    got = b.run(["here", "folder1", "folder2"])
+    assert [p["name"] for p, _ in got] == ["Office", "This computer", "Shop USB"] and dumps[0] == 3  # one dump for all three
+    assert [bool(why) for _, why in got] == [False, False, True] and "plugged in" in got[2][1]
+    assert backup_state.assess(str(tmp_path / "b"))["code"] == "backup_failed"
+    (usb / wb.SEAL).write_text("")
+    assert not any(why for _, why in b.run(["folder1"]))
+    assert wb.cli(b, ["get", "Office"]) == 0
+    assert gzip.decompress(next((tmp_path / "b").glob("laris-from-folder2-*.sql.gz")).read_bytes()).startswith(b"CREATE TABLE")
+    wb.cli(b, ["remove", "Office"])
+    assert list(nas.glob("*.enc")) and len(b.load()) == 2
+    capsys.readouterr()
+    wb.cli(b, ["--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["key"] and out["places"][1]["copies"] >= 1 and out["places"][1]["at"] == ["03:00", "15:30"] and "path" not in out["places"][1]
+
+
+def test_when_a_place_is_due():
+    now = datetime(2026, 12, 26, 12, 0)  # a Saturday
+    p = {"id": "x", "on": True, "at": ["03:00", "15:30"], "days": []}
+    due = lambda x, p=p, now=now: wb.Places.due(None, p, x, now)  # noqa: E731
+    at = lambda *a: datetime(*a).astimezone().isoformat()  # noqa: E731
+    ok = lambda *a: {"at": at(*a), "last_ok": at(*a), "ok": True}  # noqa: E731
+    assert due({}) and not due(ok(2026, 12, 26, 3, 1)) and due(ok(2026, 12, 25, 15, 31)) and due(ok(2026, 12, 26, 3, 1), now=datetime(2026, 12, 26, 15, 30))
+    assert not due({}, {**p, "on": False}) and due(ok(2027, 1, 9, 1, 0))  # off; a clock that was wrong
+    week = {**p, "days": ["mon", "fri"], "at": ["03:00"]}
+    assert not due(ok(2026, 12, 25, 3, 5), week) and due(ok(2026, 12, 24, 3, 5), week)
+    assert wb.slot(week, now, 1) == datetime(2026, 12, 28, 3, 0) and wb.slot(week, now, -1) == datetime(2026, 12, 25, 3, 0)
+    fail = {"at": at(2026, 12, 26, 11, 30), "last_ok": at(2026, 12, 25, 15, 31), "ok": False}
+    assert not due(fail) and due({**fail, "at": at(2026, 12, 26, 10, 59)})  # tried again after an hour
+    daily = {**p, "at": []}
+    assert due(ok(2026, 12, 25, 11, 0), daily) and not due(ok(2026, 12, 25, 13, 0), daily)
+
+
+def test_a_copy_without_files_keeps_every_row(tmp_path):
+    big = b"\\\\x" + b"ab" * 4000
+    src, out = tmp_path / "a", tmp_path / "b"
+    src.write_bytes(gzip.compress(b"COPY public.listings (id, image, note) FROM stdin;\n1\t" + big + b"\tmy note\n2\t\\N\tno picture\n\\.\nCOPY public.keys (id, image_text, public_key) FROM stdin;\n1\tx\t" + big + b"\n\\.\n"))
+    wb.without_files(src, out)
+    rows = gzip.decompress(out.read_bytes()).split(b"\n")
+    assert rows[1].split(b"\t") == [b"1", wb.TINY, b"my note"] and rows[2] == b"2\t\\N\tno picture"
+    assert rows[5].endswith(big)  # a key is not a picture
+    sql = "".join(p.read_text(encoding="utf-8") for p in Path("db").rglob("*.sql"))
+    known = {b.decode() for b in wb.BLOBS} | {"content", "public_key", "approval_key", "credential_id", "salt", "sealed"}  # a new column with files in it belongs in BLOBS, or here
+    assert set(re.findall(r"(?m)^\s*(?:alter table .*?add column (?:if not exists )?)?(\w+)\s+bytea", sql)) <= known
 
 
 def test_reach_it_from_anywhere(home, monkeypatch, capsys):
@@ -470,6 +560,7 @@ def test_whose_laris_this_is_and_another_licence(home, monkeypatch, capsys):
     (home / ".env").write_text("ILMU_BASE_URL='https://x.test/api/cloud/v1'\nILMU_API_KEY='old'\nRUNPOD_API_KEY='old'\n", encoding="utf-8")
     assert win.main(["licence"]) == 0 and "Start LARIS once" in capsys.readouterr().out
     win.RUN.mkdir()
+    monkeypatch.setattr(win, "running", lambda: False)
     (win.RUN / "whose.json").write_text('{"business": "Kedai Ali", "text": "Kedai Ali, owner Ali. No licence key yet."}', encoding="utf-8")  # as it was when the database last ran
     assert win.main(["status", "--json"]) == 0 and json.loads(capsys.readouterr().out)["whose"]["business"] == "Kedai Ali"
     assert win.main(["licence"]) == 0 and "belongs to Kedai Ali, owner Ali" in capsys.readouterr().out

@@ -45,7 +45,16 @@ A native Rust client (not a browser wrapper) for Windows and Linux, in English, 
 
 ## Tests
 
-About **2,300 automated tests** (2,186 for the server, 82 for the desktop app, 53 for the website, 14 for the Android app) run in GitHub Actions: the server tests against a real PostgreSQL database in parallel groups, a row-level-security and roles check, the website tests and type check, and the desktop and Android builds. One box per part of LARIS, one square per test:
+**2,335 automated tests** check LARIS. GitHub runs them by itself when the code changes.
+
+| Part | Tests | When they run |
+|---|---|---|
+| Server | 2,186 | Every push, against a real PostgreSQL database |
+| Website | 53 | Every push |
+| Desktop app | 82 | When the desktop app or the server's API changes |
+| Android app | 14 | When the Android app changes |
+
+In the picture, each box is one part of LARIS and each green square is one test:
 
 ![Automated tests per part of LARIS: one box per part, sized by test count, one square per test](docs/tests.svg)
 
@@ -217,7 +226,9 @@ python -m pytest -q
 npm ci && node tests/schema_check.mjs && node tests/db_check.mjs && node tests/roles_check.mjs
 ```
 
-The backend suite has about 1,800 tests (1,834 passed, 2 skipped at the last full run; 38 web unit tests run by `npm test`). GitHub Actions runs them on every push as parallel jobs: the backend tests in four file groups (a-c, d-l, m-r, s-z) on PGlite, the same four groups again against a real Postgres 16 service (`backend-pg`), a `checks` job (schema, db and roles checks, pip-audit) and the web build. Each group has its own runner, so no single process holds every test (one run of all of them was killed for memory). The web job runs on Node 24 (it runs the TypeScript unit tests); the backend jobs stay on Node 20. The last full run was green apart from a GitGuardian scan that flags public RFC 8291 test vectors in the web push tests (false positive).
+Without a `DATABASE_URL_TEST`, the server tests use PGlite, a small built-in database, so nothing needs to be installed. The website's own tests: `cd web && npm test`.
+
+On every push GitHub runs these jobs side by side: the server tests in five groups by file name (a-b, c, d-l, m-r, s-z), each on its own machine with PostgreSQL 16; `checks` (database schema, roles, known holes in packages); and the website's tests, type check and build. The numbers are under [Tests](#tests).
 
 ## Challenges & Learnings
 

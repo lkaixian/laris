@@ -11,6 +11,7 @@ Beta. Compared with 2026.3.3.BETA.
 - The sign-in screen helps when you forget your password
 - Sign in by scanning a QR code with the LARIS app
 - Let only devices you approved sign in, and approve or refuse them from here
+- Add your own picture on the Account page
 
 ### Quotes and orders
 

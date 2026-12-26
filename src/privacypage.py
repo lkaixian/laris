@@ -48,7 +48,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Customer and enquirer details</td><td>Name, phone number, WhatsApp or Telegram identifier, email, delivery address, company name, tax or registration number you give a business</td><td>You, when you contact a business or fill in its form</td></tr>
 <tr><td>Messages and files</td><td>Text, voice notes, photos, documents and locations you send in a chat or form; transcripts and text read from them</td><td>You</td></tr>
 <tr><td>Transaction records</td><td>Quotes, orders, jobs, delivery sign-offs and proof photos, invoices, payments, reviews and feedback</td><td>The business, and you when you approve, sign or pay</td></tr>
-<tr><td>Account data</td><td>Name, email, username, role, a salted password hash, two-step sign-in settings, sign-in history</td><td>The person who signs in to LARIS</td></tr>
+<tr><td>Account data</td><td>Name, email, username, role, a picture if you add one, a salted password hash, two-step sign-in settings, sign-in history</td><td>The person who signs in to LARIS</td></tr>
 <tr><td>Technical data</td><td>IP address, browser and device type, time of each request, error records, security logs</td><td>Automatically, when you use LARIS</td></tr>
 <tr><td>Payment data</td><td>Whether a payment succeeded, its amount, and the name, email and phone number put on the bill. Bank sign-ins and card numbers are entered with Billplz or your bank and never reach us.</td><td>Billplz, for LARIS plans and where a business takes deposits online</td></tr></table>
 <p>We do not ask for, and ask businesses not to record, sensitive personal data (health, political opinions, religious beliefs, criminal records) unless the law allows it and you have given explicit consent. We do not knowingly collect data from children under 18 without a parent or guardian.</p>"""),
@@ -194,7 +194,7 @@ def _privacy_ms(host: str) -> str:
         ("Data peribadi yang dikendalikan dan sumbernya", """<ul><li><b>Pelanggan dan penanya:</b> nama, nombor telefon, pengenal WhatsApp atau Telegram, e-mel, alamat, nama syarikat, nombor cukai atau pendaftaran (daripada anda).</li>
 <li><b>Mesej dan fail:</b> teks, nota suara, gambar, dokumen, lokasi serta transkripnya (daripada anda).</li>
 <li><b>Rekod urus niaga:</b> sebut harga, pesanan, kerja, tandatangan penghantaran, invois, bayaran, ulasan (daripada perniagaan dan anda).</li>
-<li><b>Data akaun:</b> nama, e-mel, peranan, cincangan kata laluan, sejarah log masuk (daripada orang yang log masuk).</li>
+<li><b>Data akaun:</b> nama, e-mel, peranan, gambar jika anda menambahnya, cincangan kata laluan, sejarah log masuk (daripada orang yang log masuk).</li>
 <li><b>Data teknikal:</b> alamat IP, jenis pelayar, masa permintaan, log ralat dan keselamatan (secara automatik).</li>
 <li><b>Data bayaran:</b> status dan jumlah bayaran daripada Billplz, serta nama, e-mel dan nombor telefon pada bil. Butiran bank dan nombor kad tidak sampai kepada kami.</li></ul>
 <p>Kami tidak meminta data peribadi sensitif dan meminta perniagaan tidak merekodkannya kecuali dibenarkan undang-undang dengan persetujuan jelas anda.</p>"""),

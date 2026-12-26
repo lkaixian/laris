@@ -93,6 +93,23 @@ pub fn shows(bytes: &[u8]) -> bool {
     matches!(image::guess_format(bytes), Ok(image::ImageFormat::Png | image::ImageFormat::Jpeg))
 }
 
+/// Buttons to add, change or remove a picture. Some(null) = take it away.
+pub fn choose(ui: &mut egui::Ui, has: bool) -> Option<serde_json::Value> {
+    use crate::i18n::t;
+    let mut new = None;
+    if ui.button(if has { t(("Change picture", "Tukar gambar")) } else { t(("Add picture", "Tambah gambar")) }).clicked() {
+        match pick() {
+            Some(Ok(url)) => new = Some(url.into()),
+            Some(Err(())) => crate::toast::push(crate::toast::Kind::Error, t(("That file is not a JPEG or PNG picture, or it is over 15 MB.", "Fail itu bukan gambar JPEG atau PNG, atau melebihi 15 MB."))),
+            None => {}
+        }
+    }
+    if has && ui.button(t(("Remove picture", "Buang gambar"))).clicked() {
+        new = Some(serde_json::Value::Null);
+    }
+    new
+}
+
 /// The picture if there is one, else the initials.
 pub fn avatar(p: &egui::Painter, center: Pos2, r: f32, name: &str, photo: Option<&str>) {
     match photo.and_then(|u| texture(p.ctx(), u, SIDE)) {

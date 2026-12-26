@@ -591,7 +591,7 @@ const PAGES: Record<string, { render: (c: PageCtx) => ReactNode }> = {
   'api-access': { render: () => <ApiAccessView /> },
   'ai-settings': { render: () => <AiSettingsView /> },
   roles: { render: c => <RolesView owner={c.owner} /> },
-  account: { render: c => <><AccountView name={c.me.name} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
+  account: { render: c => <><AccountView name={c.me.name} photo={c.me.photo} role={c.me.role_name ?? c.me.role} linked={c.me.telegram_linked} onChange={() => window.dispatchEvent(new Event('laris:branding'))} /><SandboxEntry />{c.owner && <DeleteBusiness />}</> },
   activity: { render: () => <ActivityView /> },
   status: { render: () => <StatusView /> },
   storage: { render: () => <StorageView /> },

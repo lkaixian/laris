@@ -792,6 +792,7 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
         ("The sign-in screen helps when you forget your password", "Skrin log masuk membantu apabila anda terlupa kata laluan"),
         ("Sign in by scanning a QR code with the LARIS app", "Log masuk dengan mengimbas kod QR menggunakan aplikasi LARIS"),
         ("Let only devices you approved sign in, and approve or refuse them from here", "Benarkan hanya peranti yang anda luluskan log masuk, dan luluskan atau tolaknya dari sini"),
+        ("Add your own picture on the Account page", "Tambah gambar anda sendiri pada halaman Akaun"),
     ]),
     (("Quotes and orders", "Sebut harga dan pesanan"), &[
         ("An order shows its next step with one main button", "Pesanan menunjukkan langkah seterusnya dengan satu butang utama"),

@@ -11,7 +11,7 @@ import { tx, txOr } from './strings'
 import { hasGuide, startGuide } from './guideOpen'
 import { useShowTutorialButton } from './helpPrefs'
 import type { Me, Role } from './api'
-import { Brand, OrgMark, Skeleton, focusTop, useFetch } from './ui'
+import { Avatar, Brand, OrgMark, Skeleton, focusTop, useFetch } from './ui'
 import { Icon } from './icons'
 import { PlanBadge, planName } from './PlanBadge'
 import type { IconName } from './icons'
@@ -232,11 +232,10 @@ function UserMenu({ me, signedIn, loc }: { me?: Me; signedIn: boolean; loc: stri
     return () => { removeEventListener('mousedown', down); removeEventListener('keydown', key) }
   }, [open])
   if (!me || !(MOCK || signedIn)) return null
-  const initials = me.name.replace(/^SAMPLE\s+/i, '').split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase()).join('')
   return (
     <div ref={box} className="relative" onBlur={e => { if (e.relatedTarget && !box.current?.contains(e.relatedTarget as Node)) setOpen(false) }}>
       <button ref={btn} type="button" className="inline-flex min-h-(--control-h) items-center gap-2 rounded-ui px-1.5 hover:bg-surface-2" aria-expanded={open} aria-controls="user-panel" aria-label={tx('user.menu', me.name)} onClick={() => setOpen(!open)}>
-        <span aria-hidden="true" className="me-avatar">{initials || <Icon name="user" className="size-4" />}</span>
+        <Avatar name={me.name} photo={me.photo} />
         <span aria-hidden="true" className="me-name hidden max-w-60 xl:grid"><span className="flex min-w-0 items-center gap-1.5"><b className="truncate">{me.name}</b><PlanBadge look={me.plan_badge} /></span><small className="truncate">{me.role_name ?? me.role}</small></span>
         <Icon name="down" className="size-4 text-muted" />
       </button>

@@ -98,7 +98,7 @@ def line_json(ctx: Ctx, l: dict, doc: dict, hide: set) -> dict:
 @r.get("/me")
 def me(ctx: Ctx = Depends(read_ctx)):
     t = ctx.conn.execute("select coalesce(display_name, name) as name, brand_color, app_backdrop, app_glass, logo_data_url, trade_template, white_label, features_off from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg, u.language from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
+    ro = ctx.conn.execute("select r.key, r.name, coalesce(u.channel_handle,'') ~* '^\\s*(tg|telegram):' as tg, u.language, u.photo from users u left join roles r on r.id = u.role_id where u.id=%s", (ctx.user_id,)).fetchone()
     ai = ctx.conn.execute("select mode from tenant_ai where tenant_id=%s", (ctx.tenant_id,)).fetchone()  # the guide chat shows only when the owner switched it on
     # role = the class (owner|staff) for older UI code; role_key / role_name / permissions drive the new UI. logo_url is a data URL
     # (usable as <img src>), else the ORG_LOGO_URL env, else null (UI shows initials)
@@ -107,7 +107,7 @@ def me(ctx: Ctx = Depends(read_ctx)):
     if lic.configured() and (b := lic.badge(lic.status(ctx.conn, ctx.tenant_id))):
         off["plan_badge"] = b  # beside the account name
     return reply(ctx, {**off, "role": ctx.role, "role_key": ro["key"] or ctx.role, "role_name": ro["name"] or ctx.role.title(),
-                       "permissions": sorted(ctx.perms), "name": ctx.name, "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
+                       "permissions": sorted(ctx.perms), "name": ctx.name, "photo": ro["photo"], "trade": t["trade_template"], "id": ctx.user_id, "language": ro["language"], "telegram_linked": bool(ro["tg"]), "ai_guide": bool(ai and ai["mode"] != "off"),
                        "org": {"name": t["name"], "brand_color": t["brand_color"], **({"white_label": True} if t["white_label"] else {}),  # only said when on
                                **{k: t[k] for k in ("app_backdrop", "app_glass") if t[k]},
                                "logo_url": t["logo_data_url"] or os.environ.get("ORG_LOGO_URL") or None}})

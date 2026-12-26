@@ -231,6 +231,11 @@ fn newer_version(latest: &Value, server: &str, current: &str) -> Option<(String,
 }
 
 /// The help desk on our website, not on the chosen server. Carries the app version and operating system, nothing about the person or their data.
+fn save_photo(ctx: &egui::Context, client: &Client, path: String, photo: Value) -> Load<Value> {
+    let client = client.clone();
+    Load::start(ctx, move || client.call("PUT", &path, api::Body::Json(json!({ "photo": photo }))).map(|r| r.json()))
+}
+
 fn feedback_url() -> String {
     let version = format!("{VERSION}, {} {}", std::env::consts::OS, std::env::consts::ARCH);
     format!("{}/#/report?app=desktop&v={}", api::DEFAULT_SERVER, api::encode(&version))
@@ -1021,8 +1026,11 @@ impl Session {
             return;
         }
         match self.saving_photo.val.take() {
-            Some(Ok(_)) => {
+            Some(Ok(saved)) => {
                 toast::push(toast::Kind::Success, t(("Picture saved", "Gambar disimpan")));
+                if self.page.screen.id == "account" {
+                    self.me["photo"] = saved["photo"].clone();
+                }
                 self.reload(ctx);
             }
             Some(Err(e)) => toast::push(toast::Kind::Error, e.text()),
@@ -1493,6 +1501,24 @@ impl Session {
             }
             return;
         }
+        if s.id == "account" && self.me.get("photo").is_some() {
+            let new_photo = ui
+                .horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(56.0), egui::Sense::hover());
+                    photo::avatar(ui.painter(), rect.center(), 28.0, self.me["name"].as_str().unwrap_or("?"), self.me["photo"].as_str());
+                    ui.vertical(|ui| {
+                        let new = ui.horizontal(|ui| photo::choose(ui, self.me["photo"].is_string())).inner;
+                        ui.weak(t(("Your picture. The people of your business see it, customers do not.", "Gambar anda. Orang dalam perniagaan anda melihatnya, pelanggan tidak.")));
+                        new
+                    })
+                    .inner
+                })
+                .inner;
+            if let Some(photo) = new_photo {
+                self.saving_photo = save_photo(ui.ctx(), &self.client, "/api/me/photo".into(), photo);
+            }
+            ui.add_space(10.0);
+        }
         if s.id == "shop" {
             // two panes that scroll on their own
             view::loaded(ui, &self.page.list, |ui, v| self.shop.show(ui, &self.client, v));
@@ -1673,25 +1699,11 @@ impl Session {
             events.push(Ev::Do(Click::new(a, merged.clone())));
         }
         // a server that keeps pictures sends the field, even when it is empty
-        let mut new_photo = None;
         if s.id == "suppliers" && merged.get("photo").is_some() && s.row.iter().any(|a| a.path.ends_with("/profile") && view::offered(a, &self.me, &merged, &Value::Null)) {
-            ui.horizontal_wrapped(|ui| {
-                let has = merged["photo"].is_string();
-                if ui.button(if has { t(("Change picture", "Tukar gambar")) } else { t(("Add picture", "Tambah gambar")) }).clicked() {
-                    match photo::pick() {
-                        Some(Ok(url)) => new_photo = Some(Value::String(url)),
-                        Some(Err(())) => toast::push(toast::Kind::Error, t(("That file is not a JPEG or PNG picture, or it is over 15 MB.", "Fail itu bukan gambar JPEG atau PNG, atau melebihi 15 MB."))),
-                        None => {}
-                    }
-                }
-                if has && ui.button(t(("Remove picture", "Buang gambar"))).clicked() {
-                    new_photo = Some(Value::Null);
-                }
-            });
-        }
-        if let (Some(photo), Some(id)) = (new_photo, merged["id"].as_str()) {
-            let (client, path) = (self.client.clone(), format!("/api/suppliers/{id}/profile"));
-            self.saving_photo = Load::start(ui.ctx(), move || client.call("PUT", &path, api::Body::Json(json!({ "photo": photo }))).map(|r| r.json()));
+            let new_photo = ui.horizontal_wrapped(|ui| photo::choose(ui, merged["photo"].is_string())).inner;
+            if let (Some(photo), Some(id)) = (new_photo, merged["id"].as_str()) {
+                self.saving_photo = save_photo(ui.ctx(), &self.client, format!("/api/suppliers/{id}/profile"), photo);
+            }
         }
         ui.add_space(8.0);
         let mut shown = merged.clone();
@@ -2390,7 +2402,7 @@ impl App {
                             style::plan_badge(ui, name, color, s.me["plan_badge"]["to"].as_str());
                         }
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                        style::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"));
+                        photo::avatar(ui.painter(), rect.center(), 17.0, s.me["name"].as_str().unwrap_or("?"), s.me["photo"].as_str());
                     }
                 }
                 if let Some((tag, url)) = self.update.ok().and_then(|r| newer_version(r, &self.update_server, BUILD)) {

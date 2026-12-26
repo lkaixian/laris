@@ -89,6 +89,14 @@ export const SUPPORT: Article[] = [
       p('All three give you 8 recovery codes when you switch them on. Save them somewhere other than your phone: each signs you in once if the phone or mailbox is gone, and they are shown only then. You can make new ones on the same page.', 'Ketiga-tiga cara memberikan 8 kod pemulihan apabila dihidupkan. Simpan di tempat lain selain telefon: setiap satu membolehkan anda log masuk sekali jika telefon atau e-mel hilang, dan hanya dipaparkan ketika itu. Anda boleh membuat kod baharu di halaman yang sama.', '三种方式在开启时都会给您 8 个恢复码。请存放在手机以外的地方：手机或邮箱丢失时，每个可登录一次，且只显示这一次。可在同一页面生成新的恢复码。'),
       note('Text messages (SMS) are not offered.', 'Mesej teks (SMS) tidak ditawarkan.', '不提供短信验证码。'),
     ], ['android-pair', 'lost-phone', 'account-and-password'], '2fa|two factor|two step|authenticator|otp|code|security|recovery code', '2fa|dua langkah|pengesah|kod|keselamatan', '两步|双重验证|验证器|代码|安全'),
+  art('profile-picture', ['Add your picture', 'Tambah gambar anda', '添加您的头像'],
+    ['Your colleagues see who did what at a glance.', 'Rakan sekerja anda nampak siapa yang buat apa dengan sekali pandang.', '同事一眼就能看出是谁。'], [
+      steps(
+        ['Open your avatar, then Account.', 'Buka avatar anda, kemudian Akaun.', '点击头像，再点"账户"。'],
+        ['Press Add picture and choose a PNG, JPEG or WebP file.', 'Tekan Tambah gambar dan pilih fail PNG, JPEG atau WebP.', '点击"添加图片"，选择 PNG、JPEG 或 WebP 文件。'],
+        ['The middle of the picture is kept as a small square. Press Remove picture to go back to your initials.', 'Bahagian tengah gambar disimpan sebagai segi empat kecil. Tekan Buang gambar untuk kembali kepada huruf awal nama.', '系统会保留图片中间部分，存成小方图。点击"移除图片"即可恢复显示姓名首字母。']),
+      p('It shows at the top of LARIS and on the Team page, on the website and in the desktop app. Customers do not see it, and details hidden in the file, such as where a photo was taken, are not kept.', 'Ia dipaparkan di bahagian atas LARIS dan pada halaman Pasukan, di laman web dan aplikasi desktop. Pelanggan tidak melihatnya, dan butiran tersembunyi dalam fail, seperti lokasi gambar diambil, tidak disimpan.', '头像会显示在 LARIS 顶部和"团队"页面，网站和桌面应用都有。客户看不到；文件里隐藏的信息（例如拍摄地点）不会保留。'),
+    ], ['account-and-password', 'two-step-sign-in'], 'profile picture|avatar|photo|face|initials', 'gambar profil|avatar|foto|muka', '头像|照片|图片'),
   art('approved-devices', ['Let only approved devices sign in', 'Benarkan hanya peranti yang diluluskan', '只允许已批准的设备登录'],
     ['Even with the right password, a new device waits for the owner.', 'Walaupun kata laluan betul, peranti baharu menunggu pemilik.', '即使密码正确，新设备也要等负责人批准。'], [
       steps(
@@ -585,7 +593,7 @@ export const TOPICS: Topic[] = [
     'create-an-account first-things-to-set-up which-laris laris-on-a-phone invite-your-team language-and-look take-the-tour keyboard-shortcuts'),
   topic('sign-in', 'lock', { en: 'Signing in and security', ms: 'Log masuk dan keselamatan', zh: '登录与安全', ta: 'உள்நுழைவும் பாதுகாப்பும்' },
     { en: 'Passwords, two-step sign-in, a lost phone.', ms: 'Kata laluan, log masuk dua langkah, telefon hilang.', zh: '密码、两步登录、手机丢失。', ta: 'கடவுச்சொல், இரு படி உள்நுழைவு, தொலைந்த தொலைபேசி.' },
-    'sign-in-problems account-and-password passkeys scan-qr two-step-sign-in approved-devices lost-phone google-sign-in'),
+    'sign-in-problems account-and-password profile-picture passkeys scan-qr two-step-sign-in approved-devices lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
     'approve-send-export-quote how-a-quote-is-priced connect-customer-bot link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board get-paid-by-qr take-deposits-billplz invoices-and-myinvois send-to-bukku online-shop'),

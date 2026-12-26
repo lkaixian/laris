@@ -252,6 +252,7 @@ const checkRole = (name: string, perms: unknown) => {
   }
 }
 const roleOf = (key: string) => roles.find(r => r.key === key)
+let myPhoto: string | null = null
 const branding = { display_name: null as string | null, brand_color: null as string | null, logo_data_url: null as string | null }
 const setting = { min_margin_pct: '25.00', ssm_no: null as string | null, address: null as string | null, bank_details: null as string | null, sst_registered: false, sst_no: null as string | null,
   quote_validity_days: 30 as number | null, quote_prefix: 'QT' as string | null, quote_payment_terms: null as string | null, quote_terms_text: null as string | null, issuer_email: null as string | null, issuer_phone: null as string | null }
@@ -419,9 +420,10 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   { const r = mockAi(method, p, owner, body); if (r !== undefined) return r }
   if (p === '/me') {
     const r = roleOf(role)!
-    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, ai_guide: mockAiOn,
+    return { id: owner ? 'sample-owner' : 'sample-staff', role, role_key: r.key, role_name: r.name, permissions: permsOf(r), telegram_linked: tg.linked.has(owner ? 'sample-owner' : 'sample-staff'), name: who, photo: myPhoto, ai_guide: mockAiOn,
       org: { name: branding.display_name || 'SAMPLE Signage Works (synthetic)', brand_color: branding.brand_color, logo_url: branding.logo_data_url } }
   }
+  if (p === '/me/photo' && method === 'PUT') { myPhoto = body.photo; return { photo: myPhoto } }
   if (p === '/me/password' && method === 'POST') return { ok: true }
   if (p === '/me/sessions' && method === 'GET') return sessions
   if (p === '/me/sessions/revoke-others' && method === 'POST') {

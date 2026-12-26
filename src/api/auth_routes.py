@@ -1,4 +1,6 @@
 """Login, logout, password change and (owner) user management."""
+import base64
+import io
 import os
 import secrets
 import time
@@ -19,7 +21,7 @@ from .signup import _issue, _redeem
 
 r = APIRouter(prefix="/api")
 USERNAME = r"^[A-Za-z0-9._-]{3,40}$"
-USER = """select u.id, u.name, u.username, u.role, u.role_id, r.key as role_key, r.name as role_name, u.active"""
+USER = """select u.id, u.name, u.username, u.role, u.role_id, r.key as role_key, r.name as role_name, u.active, u.photo"""
 FROM = " from users u left join roles r on r.id = u.role_id"  # users.role is the class (owner|staff); role_key / role_name the role itself
 
 
@@ -125,6 +127,34 @@ class Language(BaseModel, extra="forbid"):
 def set_language(body: Language, ctx: Ctx = Depends(write_ctx)):
     ctx.conn.execute("update users set language=%s where id=%s", (body.language, ctx.user_id))
     return reply(ctx, {"language": body.language})
+
+
+class Picture(BaseModel, extra="forbid"):
+    photo: str | None = Field(max_length=2_800_000)  # a data URL; null takes it away
+
+
+@r.put("/me/photo")
+def set_photo(body: Picture, ctx: Ctx = Depends(write_ctx)):
+    """One's own picture, drawn again as a small square: whatever else was in the file (a phone's location) is gone."""
+    from PIL import Image, ImageOps
+    from .routes import logo_ok  # local: routes imports this module's neighbours
+    url = None
+    if body.photo:
+        data = base64.b64decode(logo_ok(body.photo, 2_000_000, "picture").partition(",")[2])
+        try:
+            im = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP"))
+            if im.width * im.height > 40_000_000:
+                raise OSError
+            im = ImageOps.fit(ImageOps.exif_transpose(im).convert("RGBA"), (192, 192))
+            flat = Image.new("RGB", im.size, "white")
+            flat.paste(im, mask=im.getchannel("A"))
+            out = io.BytesIO()
+            flat.save(out, "JPEG", quality=82)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            raise ApiError(415, "unsupported_media", "send a PNG, JPEG or WebP picture") from None
+        url = "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+    ctx.conn.execute("update users set photo=%s where id=%s", (url, ctx.user_id))
+    return reply(ctx, {"photo": url})
 
 
 class NewPassword(BaseModel, extra="forbid"):

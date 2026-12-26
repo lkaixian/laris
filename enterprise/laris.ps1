@@ -9,7 +9,7 @@ param(
     [Parameter(Position = 3)][string]$A3 = '',
     [string]$Domain = '', [switch]$NoTls, [string]$PublicKey = '', [string]$PublicKeyFile = '',
     [string]$CloudUrl = 'https://larisniaga.com', [switch]$Offline,
-    [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '',
+    [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '', [string]$Owner = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath
 )
@@ -263,6 +263,29 @@ function Invoke-Install {
 
 # ---------------------------------------------------------------- everyday
 function Get-Running { $ErrorActionPreference = 'Continue'; @(& docker compose ps --status running --services 2>$null) }
+function Get-Whose {  # whose LARIS this is; nothing while the database is off
+    try { (Box db psql -U laris -d laris -Atc ([IO.File]::ReadAllText((Join-Path $Root 'scripts/whose.sql')) -replace '\s+', ' ') | Out-String).Trim() | ConvertFrom-Json } catch { $null }
+}
+function Invoke-Licence {  # another key, and with -Owner another address for that owner
+    Assert-Installed
+    $key = if ($A1) { $A1 } else { $env:LARIS_VALUE }
+    if (-not $key) {
+        $w = Get-Whose
+        Say $(if ($w) { "This LARIS belongs to $($w.text)" } else { 'Start LARIS once, then ask again.' })
+        Say "Another licence or another account: $Tool licence KEY"
+        return
+    }
+    $d = Get-Setting 'ANYWHERE'  # that address was given to the key in use, and only that key can give it back
+    if ($d) { Die "The address $d belongs to the licence in use now. First: $Tool anywhere off. Then change the licence, and turn the address on again." }
+    $env:LARIS_LICENCE_KEY = $key
+    $got = @(if ($Owner) { Box app -e LARIS_LICENCE_KEY python scripts/licence.py use $Owner } else { Box app -e LARIS_LICENCE_KEY python scripts/licence.py use })
+    $env:LARIS_LICENCE_KEY = $null
+    $last = "$(if ($got) { $got[-1] } else { 'LARIS did not answer. Is it running?' })"
+    if (-not $got -or $last -like 'ERROR: *') { Die ($last -replace '^ERROR: ', '') }
+    if ("$(Get-Setting 'ILMU_BASE_URL')" -like '*/api/cloud/v1') { Set-Setting 'ILMU_API_KEY' $key; Set-Setting 'RUNPOD_API_KEY' $key; Invoke-Apply }  # AI through LARIS Cloud signs in with the licence key
+    else { [void](DcOk restart app) }  # LARIS remembers the licence for a minute
+    Ok $last
+}
 function Invoke-Status {
     Add-DockerPath
     if ($Json) {
@@ -271,7 +294,7 @@ function Invoke-Status {
         [pscustomobject]@{
             version = Get-LarisVersion; installed = $in; finished = (Test-Path $DoneFile); docker = $daemon; url = $(if ($in) { Get-PublicUrl } else { '' })
             services = @(if ($in -and $daemon) { Get-Running }); ready = ($in -and (Test-Url "$Local/ready")); path = (Test-OnPath); anywhere = "$(Get-Setting 'ANYWHERE')"
-            site = $(if (Get-Setting 'SITE_DIR') { "$(Join-Path $Root 'site')" } else { '' }); php = "$(Get-Setting 'SITE_PHP')"
+            site = $(if (Get-Setting 'SITE_DIR') { "$(Join-Path $Root 'site')" } else { '' }); php = "$(Get-Setting 'SITE_PHP')"; whose = $(if ($in -and $daemon) { Get-Whose })
             running = ($in -and $daemon -and @(Get-Running).Count -gt 0); update = ''; previous = $(if (Test-Path "$Prev/version") { (Get-Content "$Prev/version" -TotalCount 1) } else { '' })
         } | ConvertTo-Json -Compress
         return
@@ -279,6 +302,8 @@ function Invoke-Status {
     Assert-Installed
     Say "LARIS Enterprise $(Get-LarisVersion)  at  $(Get-PublicUrl)"
     Dc ps --format 'table {{.Service}}\t{{.Status}}'
+    $w = Get-Whose
+    if ($w) { Say "It belongs to $($w.text)" }
     if (Test-Url "$Local/ready") { Ok 'The app answers and the database is reachable.' } else { Warn "The app does not answer on /ready: $Tool doctor" }
 }
 function Test-DockerAutoStart {
@@ -726,6 +751,7 @@ function Show-Help {
     Say '   stop          stop LARIS until you start it again; your data stays'
     Say '   restart       stop and start again'
     Say ' Change'
+    Say '   licence KEY   put in another licence key; -Owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is'
     Say '   config        show or change a setting: list, get NAME, set NAME value, unset NAME'
     Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
     Say '   anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it'
@@ -765,6 +791,7 @@ try {
         'stop' { Stop-Laris }
         'restart' { Restart-Laris }
         'config' { Invoke-Config }
+        'licence' { Invoke-Licence }
         'domain' { Invoke-Domain }
         'anywhere' { Invoke-Anywhere }
         'site' { Invoke-Site }

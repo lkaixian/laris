@@ -464,3 +464,24 @@ def test_a_home_page_of_your_own(home, monkeypatch, capsys):
     assert win.settings()["SITE_DIR"] == str(home / "site")
     capsys.readouterr()
     assert win.main(["site", "php", str(home / "php-cgi.exe")]) == 1 and "windows.php.net" in capsys.readouterr().out
+
+
+def test_whose_laris_this_is_and_another_licence(home, monkeypatch, capsys):
+    (home / ".env").write_text("ILMU_BASE_URL='https://x.test/api/cloud/v1'\nILMU_API_KEY='old'\nRUNPOD_API_KEY='old'\n", encoding="utf-8")
+    assert win.main(["licence"]) == 0 and "Start LARIS once" in capsys.readouterr().out
+    win.RUN.mkdir()
+    (win.RUN / "whose.json").write_text('{"business": "Kedai Ali", "text": "Kedai Ali, owner Ali. No licence key yet."}', encoding="utf-8")  # as it was when the database last ran
+    assert win.main(["status", "--json"]) == 0 and json.loads(capsys.readouterr().out)["whose"]["business"] == "Kedai Ali"
+    assert win.main(["licence"]) == 0 and "belongs to Kedai Ali, owner Ali" in capsys.readouterr().out
+    calls, reply = [], [(False, "ERROR: this key was issued to b@x.test")]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append("restart"))
+    monkeypatch.setattr(win, "script", lambda *a, env=None, **k: calls.append((a, env)) or reply[-1])
+    assert win.main(["licence", "LARIS1.new"]) == 1 and "restart" not in calls and win.settings()["ILMU_API_KEY"] == "old"
+    reply.append((True, "noise\nKedai Ali now uses the Enterprise licence of b@x.test."))
+    assert win.main(["licence", "LARIS1.new", "--owner", "Ali B"]) == 0
+    assert calls[-2:] == [(("scripts/licence.py", "use", "Ali B"), {"LARIS_LICENCE_KEY": "LARIS1.new"}), "restart"]
+    assert win.settings()["ILMU_API_KEY"] == win.settings()["RUNPOD_API_KEY"] == "LARIS1.new" and "LARIS1.new" not in capsys.readouterr().out
+    win.save({"ANYWHERE": "ali.laris.test"})
+    assert win.main(["licence", "LARIS1.new"]) == 1 and "anywhere off" in capsys.readouterr().out

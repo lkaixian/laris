@@ -504,6 +504,19 @@ cmd_site() {  # the business's own home page, served at /site/ (src/homepage.py)
   esac
 }
 
+cmd_licence() {  # whose LARIS this is; another key, and with --owner another address for that owner
+  need_installed
+  local key="" owner="" out
+  while [ $# -gt 0 ]; do case "$1" in --owner) owner="${2:-}"; shift 2 || die "--owner needs a name" ;; -*) die "usage: licence [KEY [--owner NAME]]" ;; *) key="$1"; shift ;; esac; done
+  if [ -z "$key" ]; then dc exec -T app python scripts/licence.py || die "Start LARIS first: $ME start"; say "Another licence or another account: $ME licence KEY"; return 0; fi
+  [ -z "$(env_get ANYWHERE)" ] || die "The address $(env_get ANYWHERE) belongs to the licence in use now. First: $ME anywhere off. Then change the licence, and turn the address on again."
+  out="$(LARIS_LICENCE_KEY="$key" dc exec -T -e LARIS_LICENCE_KEY app python scripts/licence.py use ${owner:+"$owner"} | tr -d '\r')" || die "${out#ERROR: }"
+  [[ "$out" != ERROR:* ]] || die "${out#ERROR: }"
+  # AI through LARIS Cloud signs in with the licence key; and LARIS remembers the licence for a minute
+  if [[ "$(env_get ILMU_BASE_URL)" == */api/cloud/v1 ]]; then env_set ILMU_API_KEY "$key"; env_set RUNPOD_API_KEY "$key"; apply; else dc restart app >/dev/null; fi
+  ok "$out"
+}
+
 cmd_ai() {
   need_installed
   case "${1:-}" in
@@ -796,7 +809,8 @@ MENU=(  # group | what it says | command
   "Versions|Update LARIS|update"
   "|Refresh the system parts under LARIS|security"
   "|Go back to the version before|rollback"
-  "Settings|Web address|domain"
+  "Settings|Licence: whose LARIS this is, and another key|licence"
+  "|Web address|domain"
   "|Reach LARIS from anywhere|anywhere"
   "|A home page of your own|site"
   "|AI|ai"
@@ -827,6 +841,7 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
         Look*) ;; *night) printf -- '--auto\non\n' ;; *so) printf -- '--auto\noff\n' ;;
         *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#\~/$HOME}" ;;
       esac ;;
+    licence) cmd_licence >&2 || true; read -r -p "Another licence key (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     domain) read -r -p "Web address, for example laris.yourcompany.com, or none for this computer only (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#none/--none}" ;;
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
@@ -875,6 +890,7 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    stop          stop LARIS until you start it again; your data stays
    restart       stop and start again
  Change
+   licence KEY   put in another licence key; --owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is
    config        show or change a setting: list, get NAME, set NAME value, unset NAME
    domain NAME   set the web address people use, with HTTPS; --none serves this computer only
    anywhere NAME let people reach this server from anywhere at an address of ours; anywhere off ends it
@@ -910,7 +926,7 @@ main() {
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
-    config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
+    licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

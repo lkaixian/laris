@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src import backup_state, db  # noqa: E402
@@ -40,6 +41,8 @@ def licence(s: dict) -> tuple[str, str]:
 def rows() -> list[dict]:
     out = []
     with db.tx("owner", "system:doctor", tenant=db.ALL_TENANTS) as c:
+        if w := c.execute(Path(__file__).with_name("whose.sql").read_text(encoding="utf-8")).fetchone():
+            out.append(row("ok", "Belongs to", next(iter(w.values()))["text"], "Owner"))
         tenants = c.execute("select id, coalesce(display_name, name) name from tenants order by name, id").fetchall()
         for t in tenants[:5]:
             s = lic.status(c, t["id"])

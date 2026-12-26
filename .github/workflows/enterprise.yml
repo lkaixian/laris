@@ -13,6 +13,9 @@ on:
       - "VERSION"
       - "scripts/release.py"
       - "scripts/first_owner.py"
+      - "scripts/licence.py"
+      - "scripts/whose.sql"
+      - "scripts/overview.py"
       - "scripts/doctor.py"
       - "scripts/backup.sh"
       - "scripts/restore.sh"
@@ -77,7 +80,11 @@ jobs:
           test "$code" = "403"
       - name: status and doctor
         run: |
-          ./enterprise/laris.sh status
+          ./enterprise/laris.sh status | tee "$RUNNER_TEMP/status"
+          grep -q "Belongs to: .*key ending in $(tail -c 6 "$RUNNER_TEMP/licence.txt")" "$RUNNER_TEMP/status"
+          ./enterprise/laris.sh licence | grep -q "This LARIS belongs to"
+          ./enterprise/laris.sh licence "$(cat "$RUNNER_TEMP/licence.txt")" | grep -q "now uses the Enterprise licence"
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
           ./enterprise/laris.sh doctor
           ./enterprise/laris.sh doctor --bundle
           ls laris-diagnostics-*.zip laris-diagnostics-*-log.txt

@@ -9,6 +9,12 @@
 - Reach it from anywhere: an address of ours that leads straight to your computer, with no domain and no router settings. It works once we have switched the addresses on
 - No licence yet? Setting up now shows how to reach us
 
+### Whose LARIS is this
+
+- Your business's name stands beside every page of the window, in its title and in the question before an update
+- A new page, Licence and owner: who owns this LARIS, which address the licence was issued to, and the end of the key
+- Another licence or another account: paste the new key there, or type laris licence. Your records, people and settings stay
+
 ### Linux
 
 - One setup file. It checks itself for damage, asks a few questions and does the rest; the same file also updates

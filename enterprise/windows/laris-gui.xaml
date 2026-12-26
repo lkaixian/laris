@@ -95,6 +95,7 @@
         <TextBlock Text="LARIS" Foreground="#FFFFFF" FontSize="26" FontWeight="Bold"/>
         <TextBlock Text="Enterprise" Foreground="#FFFFFF" FontSize="15"/>
         <TextBlock x:Name="VersionText" Foreground="#D5E7DF" FontSize="12" Margin="0,4,0,0"/>
+        <TextBlock x:Name="WhoseText" Foreground="#FFFFFF" FontWeight="SemiBold" Margin="0,10,0,0" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis" Visibility="Collapsed" AutomationProperties.Name="This LARIS belongs to"/>
       </StackPanel>
       <StackPanel DockPanel.Dock="Bottom" Margin="14,12,14,10">
         <Button x:Name="BtnRailReport" Style="{StaticResource Rail}" Content="Report a problem" Margin="0" ToolTip="Our report page, in your browser. Nothing is sent until you send it there."/>
@@ -102,6 +103,7 @@
       <StackPanel x:Name="StepList" Margin="24,0,12,0" Visibility="Collapsed"/>
       <ListBox x:Name="NavList" AutomationProperties.Name="Sections" Background="Transparent" BorderThickness="0" Margin="10,0" Visibility="Collapsed" ItemContainerStyle="{StaticResource Nav}">
         <ListBoxItem Tag="Home" Content="Overview"/>
+        <ListBoxItem Tag="Owner" Content="Licence and owner"/>
         <ListBoxItem Tag="Health" Content="Health check"/>
         <ListBoxItem Tag="Updates" Content="Updates"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
@@ -223,6 +225,18 @@
               <TextBlock Style="{StaticResource H2}" Text="Last lines that need a look"/>
               <TextBox x:Name="TroubleText" AutomationProperties.Name="Last warnings and errors" Style="{StaticResource Terminal}" Height="96"/>
             </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageOwner" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Licence and owner"/>
+            <TextBlock x:Name="OwnerNone" Style="{StaticResource P}" Text="Start LARIS once: then it says here whose it is."/>
+            <Border x:Name="OwnerBox" Background="{StaticResource Soft}" Padding="18,16" CornerRadius="4" Margin="0,4,0,8" Visibility="Collapsed"><Grid x:Name="OwnerGrid"/></Border>
+            <TextBlock Style="{StaticResource H2}" Text="Another licence or another account"/>
+            <TextBlock Style="{StaticResource P}" Text="Paste the key from our email. LARIS then belongs to the address that key was issued to. Your records, people and settings stay as they are."/>
+            <Label Target="{Binding ElementName=InLicence}" Content="Licence _key"/>
+            <TextBox x:Name="InLicence" FontFamily="Consolas" MaxLength="8000"/>
+            <TextBlock Style="{StaticResource Hint}" Text="It starts with LARIS1. LARIS restarts, and people cannot use it for about a minute."/>
+            <WrapPanel><Button x:Name="BtnLicence" Style="{StaticResource Main}" Content="_Use this key"/><Button x:Name="BtnAskAnother" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/></WrapPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageHealth" Visibility="Collapsed">

@@ -101,6 +101,7 @@ Type `laris` alone for a menu with everything below, or give the command: `laris
 | Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://larisniaga.com/#/report?app=enterprise |
 | Read the log | `logs [app\|db\|backup\|caddy\|anywhere\|all]`, only some lines with `--level WARNING,ERROR` |
 | Stop, start, restart | `stop`, `start`, `restart` |
+| See whose LARIS this is, or put in another licence key | `licence`, `licence KEY` (below: Whose LARIS is this) |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |
 | Let people reach it from anywhere, without a domain or router settings | `anywhere kedai-ali` (or `anywhere off`) |
@@ -170,6 +171,12 @@ What to know:
 - The pages are sealed off from LARIS in the browser, because they share its address: their scripts cannot read a LARIS sign-in, its records, or use `localStorage` and cookies.
 - PHP pages reach only the files in this folder, start no other programs, take no uploads, send no mail and stop after 15 seconds. It is a fence, not a wall: use only PHP you trust.
 - The daily backup does not include the folder: keep a copy.
+
+## Whose LARIS is this
+
+The business stands beside every page of the Windows window. **Licence and owner** (or the command `licence`) also shows the owner, the address the licence was issued to and the end of the key.
+
+To change it, put in another key there: `licence KEY`. Records, people and settings stay. A key works for the owner whose address it was issued to. When nobody here has that address, `licence KEY --owner "Owner's name"` gives it to that owner, who signs in with it from then on; whoever sits at the server may do that, as with `reset-owner`. An address from `anywhere` belongs to one key: turn it off first, and on again afterwards.
 
 ## The licence and the 14 days
 

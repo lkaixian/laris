@@ -585,17 +585,57 @@ def cmd_check(a) -> None:
     say(json.dumps(c) if a.json else "\n".join(f"[{x['level']}] {x['name']}: {x['message']} {x['fix']}".rstrip() for x in c))
 
 
+def whose() -> dict:
+    """Whose LARIS this is: business, owner, address the licence was issued to, plan, end of the key. Asked of the database directly (an older LARIS may be running that has no script for it),
+    and kept for when it is off. {} when nobody knows yet."""
+    kept = RUN / "whose.json"
+    try:
+        pg = Pg()
+        if DONE.exists() and pg.up() and (got := pg.sql((CODE / "scripts" / "whose.sql").read_text(encoding="utf-8"))):
+            RUN.mkdir(exist_ok=True)
+            kept.write_text(got, encoding="utf-8")
+            return json.loads(got)
+        return json.loads(kept.read_text(encoding="utf-8"))
+    except (Problem, OSError, ValueError):
+        return {}
+
+
+def cmd_licence(a) -> None:
+    """Whose LARIS is this, and a way to change it: another key, and with --owner another address for the owner."""
+    assert_installed()
+    key = a.key or os.environ.get("LARIS_VALUE", "")
+    if not key:
+        w = whose()
+        say(f"This LARIS belongs to {w['text']}" if w else "Start LARIS once, then ask again.")
+        say(f"Another licence or another account: {TOOL} licence KEY")
+        return
+    if d := settings().get("ANYWHERE"):  # that address was given to the key in use, and only that key can give it back
+        raise Problem(f"The address {d} belongs to the licence in use now. First: {TOOL} anywhere off. Then change the licence, and turn the address on again.")
+    with database():
+        good, text = script("scripts/licence.py", "use", *([a.owner] if a.owner else []), env={"LARIS_LICENCE_KEY": key}, quiet=True)
+    last = (text.splitlines() or ["nothing came back"])[-1]
+    if not good:
+        raise Problem(last.removeprefix("ERROR: "))
+    s = settings()
+    if s.get("ILMU_BASE_URL", "").endswith("/api/cloud/v1"):  # AI through LARIS Cloud signs in with the licence key
+        save({"ILMU_API_KEY": key, "RUNPOD_API_KEY": key})
+    cmd_restart()  # LARIS remembers the licence for a minute
+    say(last)
+
+
 def cmd_status(a) -> None:
     s = {"version": current(), "installed": ENV.exists(), "finished": DONE.exists(), "url": public_url(), "running": running(), "ready": answers(f"{LOCAL}/ready"), "previous": previous().get("version", "")}
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
     n = noted()
-    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", "")}
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", ""), "whose": whose()}
     if a.json:
         say(json.dumps(s))
         return
     assert_installed()
     say(f"LARIS Enterprise {s['version']} at {s['url']}: " + ("running" if s["ready"] else "starting, or not answering" if s["running"] else "off"))
+    if s["whose"]:
+        say(f"It belongs to {s['whose']['text']}")
 
 
 def weight(p: Path) -> int:
@@ -1444,6 +1484,7 @@ def parser() -> argparse.ArgumentParser:
     add("domain", cmd_domain, "set the web address people use, with HTTPS; none serves this computer only", "name")
     add("anywhere", cmd_anywhere, "let people reach this server from anywhere at an address of ours: anywhere NAME, or anywhere off", "name")
     add("site", cmd_site, "open LARIS with a home page of your own: on [FOLDER], off, php FOLDER_OF_PHP, php off", ("how", {"nargs": "?", "default": "", "choices": ["", "on", "off", "php"]}), ("what", maybe))
+    add("licence", cmd_licence, "say whose LARIS this is; licence KEY puts in another key, --owner NAME also gives that owner the address the key was issued to", ("key", maybe), ("--owner", opt))
     add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys")
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
@@ -1465,7 +1506,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "config domain anywhere site ai reset-owner", "Data": "backup restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "licence config domain anywhere site ai reset-owner", "Data": "backup restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

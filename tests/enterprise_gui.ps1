@@ -18,7 +18,8 @@ foreach ($k in 'LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
 switch ($args[0]) {
   'check' { if ($mode -eq 'nodocker') { '[{"level":"FAIL","name":"Docker","message":"Docker Desktop is not installed.","fix":"Install it.","action":"get-docker"}]' } elseif ($mode -eq 'busy') { '[{"level": "FAIL", "name": "Port 5000", "message": "Another program on this computer already uses port 5000.", "fix": "Close that program."}]' } else { '[{"level": "PASS", "name": "Disk", "message": "80 GB free.", "fix": ""}, {"level": "WARN", "name": "Memory", "message": "This computer has 3.2 GB of memory.", "fix": "LARIS will be slow."}]' } }
-  'status' { $u = if ($mode -eq 'newer') { '2026.0.4.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.9' } else { '' }; "{`"version`": `"2026.0.4.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`"}" }
+  'status' { $u = if ($mode -eq 'newer') { '2026.0.4.BETA' } else { '' }; $w = if ($mode -eq 'online') { '2026.0.9' } else { '' }; "{`"version`": `"2026.0.4.ALPHA`", `"installed`": true, `"newest`": `"$w`", `"looked`": `"2026-12-25T10:00`", `"auto`": false, `"finished`": true, `"url`": `"https://laris.example.com`", `"docker`": true, `"running`": true, `"ready`": true, `"previous`": `"1.9.0`", `"update`": `"$u`", `"whose`": {`"business`": `"SAMPLE Kedai Ali`", `"owner`": `"Ali O'Neil`", `"email`": `"ali@example.com`", `"plan`": `"enterprise`", `"key`": `"Ab12x_`", `"more`": 0, `"text`": `"SAMPLE Kedai Ali`"}}" }
+  'licence' { if ($args -notcontains '--owner' -and $args -notcontains '-Owner') { 'ERROR: this key was issued to siti@example.com, and no owner here has that address. The owners here: Ali.'; exit 1 }; 'SAMPLE Kedai Ali now uses the Enterprise licence of siti@example.com.' }
   'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.4.ALPHA. Version 2026.0.9 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.4.ALPHA') }
   'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'INFO:     GET /ready 200'; 'ERROR:    it broke'; '  File "x.py"'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
@@ -39,6 +40,7 @@ function Press($b) { $b.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows
 function Calls { @([IO.File]::ReadAllLines("$tmp\calls.txt") | ForEach-Object { $_ | ConvertFrom-Json }) }
 function Last([string]$cmd) { Calls | Where-Object { $_.args[0] -eq $cmd } | Select-Object -Last 1 }
 function Shown($e) { $e.Visibility -eq 'Visible' }
+function Go([string]$tag) { $Ui.NavList.SelectedItem = $Ui.NavList.Items | Where-Object { $_.Tag -eq $tag } }
 function Texts($p) { foreach ($c in $p.Children) { if ($c -is [Windows.Controls.TextBlock]) { $c.Text } elseif ($c.Children) { Texts $c } } }
 $n = 0
 function Shot([string]$name) {
@@ -112,17 +114,24 @@ try {
     $Ui.NavList.SelectedIndex = 0; Wait-Idle
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
-    foreach ($p in 'Home', 'Health', 'Updates', 'Backups', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
+    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Backups', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
     Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.4.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
     Press $Ui.BtnRefresh
-    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update LARIS from 2026.0.4.ALPHA to 2026.0.4.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
+    Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update the LARIS of SAMPLE Kedai Ali from 2026.0.4.ALPHA to 2026.0.4.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
     '' | Set-Content "$tmp\mode.txt"
-    $Ui.NavList.SelectedIndex = 1; Press $Ui.BtnDoctor; Shot 'health'
+    Go 'Owner'; $who = @(Texts $Ui.OwnerGrid)
+    Check 'whose LARIS this is stands beside every page and in the title' ($Ui.WhoseText.Text -eq 'SAMPLE Kedai Ali' -and $Window.Title -like '*SAMPLE Kedai Ali' -and $who -contains 'ali@example.com' -and $who -contains 'Enterprise, key ending in Ab12x_')
+    $Ui.InLicence.Text = 'hello'; Press $Ui.BtnLicence
+    Check 'what is not a key is refused' (-not (Last 'licence') -and $Ui.JobText.Text -like '*LARIS1.*')
+    $Ui.InLicence.Text = " LARIS1.abc`n.def "; Press $Ui.BtnLicence
+    $c = Last 'licence'
+    Check 'a key for another address asks, then gives the owner that address' ($Said[-1] -like '*siti@example.com*Ali O''Neil*' -and $c.LARIS_VALUE -ceq 'LARIS1.abc.def' -and ($c.args -join ' ') -like "licence *wner Ali O'Neil*" -and ($c.args -join ' ') -notlike '*LARIS1*' -and -not $Ui.InLicence.Text)
+    Go 'Health'; Press $Ui.BtnDoctor; Shot 'health'
     Check 'problems are listed with their fix' ((Texts $Ui.HealthList) -contains 'Health check, Show recent log' -and (Texts $Ui.HealthList) -contains 'Fix')
     Check 'a setting to change is named' ((Texts $Ui.HealthList) -contains 'Settings, Other settings, MAILTRAP_API_TOKEN')
-    $Ui.NavList.SelectedIndex = 3
+    Go 'Backups'
     Check 'backups are listed' ($Ui.DumpList.Items.Count -eq 1 -and -not $Ui.BtnRestore.IsEnabled)
     $Ui.DumpList.SelectedIndex = 0; Press $Ui.BtnRestore
     Check 'restore asks first and passes a path with spaces' ($Said[-1] -like 'Put this backup back?*' -and (Last 'restore').args[1] -eq "$tmp\backups\laris-20261223-010203.sql.gz")
@@ -141,11 +150,11 @@ try {
     $Ui.InAnywhere.Text = 'Kedai-Ali'; Press $Ui.BtnAnywhere
     Check 'opening the way in asks first' ($Said[-1] -like 'Let people open this server from anywhere*' -and ((Last 'anywhere').args -join ' ') -like 'anywhere kedai-ali*')
     Check 'without a home page there is nothing to open or turn off' ((Shown $Ui.BtnSiteOn) -and -not (Shown $Ui.BtnSiteOff) -and -not (Shown $Ui.BtnSitePhp))
-    $Ui.NavList.SelectedIndex = 4; $Ui.BtnAiCloud.BringIntoView(); Shot 'home-page'
+    Go 'Settings'; $Ui.BtnAiCloud.BringIntoView(); Shot 'home-page'
     Press $Ui.BtnSiteOn
     Check 'turning on a home page asks first' ($Said[-1] -like 'Open LARIS with a home page*' -and ((Last 'site').args -join ' ') -like 'site on*')
     if (-not $TestDocker) {
-        $Ui.NavList.SelectedIndex = 2
+        Go 'Updates'
         Check 'no newer version: nothing to install' (-not (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'You run 2026*no newer version.')
         'online' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnNetCheck; Shot 'update-online'
         Check 'a newer version on our site is offered' (((Last 'update').args -join ' ') -eq 'update --check' -and (Shown $Ui.BtnNetInstall) -and $Ui.NetText.Text -like 'Version 2026.0.9 is out*')
@@ -158,7 +167,7 @@ try {
     Press $Ui.BtnRollback; if ($TestDocker) { Press $Ui.BtnSecurity }; Press $Ui.BtnStop; Press $Ui.BtnRestart; Press $Ui.BtnBackup; Press $Ui.BtnAiCloud; Press $Ui.BtnLogs; Press $Ui.BtnPeople
     Check 'every other button runs its command' (@(@('rollback', 'stop', 'restart', 'backup', 'ai', 'logs', 'reset-owner') + @(if ($TestDocker) { 'security' }) | Where-Object { -not (Last $_) }).Count -eq 0)
     # the console
-    $Ui.NavList.SelectedIndex = 5
+    Go 'Console'
     Check 'the console has what the buttons did' ($Ui.ConsoleBox.Text -like "*  $Tool backup*" -and $Ui.ConsoleBox.Text -like '*an old line*')
     $Ui.InCommand.Text = 'laris.cmd config set SMTP_PASSWORD "very secret"'; Press $Ui.BtnRun
     Check 'a typed command runs; its value is not on the screen or the command line' (((Last 'config').args -join ' ') -like 'config set SMTP_PASSWORD*' -and (Last 'config').LARIS_VALUE -ceq 'very secret' -and ((Last 'config').args -join ' ') -notlike '*secret"*' -and $Ui.ConsoleBox.Text -notlike '*very secret*' -and $Typed[-1] -notlike '*very*')
@@ -180,7 +189,7 @@ try {
     $Ui.CkAll.IsChecked = $true; Update-Levels
     Check 'Everything brings the full log back' ($Ui.LiveBox.Text -eq $all)
     $logger = [int]($Ui.LiveBox.Text -replace '(?s).*pid (\d+).*', '$1')
-    $Ui.NavList.SelectedIndex = 7; Start-Sleep -Milliseconds 300
+    Go 'Remove'; Start-Sleep -Milliseconds 300
     Check 'and stops when you leave the page' (-not $Live -and -not (Get-Process -Id $logger -ErrorAction SilentlyContinue))
     $Ui.RbCommands.IsChecked = $true
     Check 'Remove stays off until the word is typed' (-not $Ui.BtnRemove.IsEnabled)

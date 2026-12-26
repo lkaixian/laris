@@ -182,6 +182,9 @@ def main():
     must("the owner can sign in", tok)
     got = call("/api/license", {"key": licence}, tok)
     must("the Enterprise key is active", got["status"] == "active" and got["plan"] == "enterprise")
+    who = status()["whose"]
+    must("it says whose LARIS this is", who["business"] == shop and who["owner"] == boss and who["email"] == "owner@ci.example.test" and licence.endswith(who["key"]))
+    must("the same key goes in from here too", "Enterprise licence of owner@ci.example.test" in laris("licence", env={"LARIS_VALUE": licence}) and until(ready, 90))
     must("the shop builder is in this build", len(call("/api/shop", token=tok)["designs"]) >= 7)
     look = {"font": "classic", "corners": "square", "products": "list", "header": "centre"}
     call("/api/settings/shop-page", {"slug": "ci-shop", "show_logo": False, "colors": None, "blocks": [], "look": look, "tagline": "Signs since 1998"}, tok, "PUT")

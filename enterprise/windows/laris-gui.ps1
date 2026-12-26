@@ -348,17 +348,19 @@ function Test-Page([string]$name) {  # what is wrong with this page, or nothing
         }
     }
 }
-function Update-Review {
-    $g = $Ui.ReviewGrid; $g.Children.Clear(); $g.RowDefinitions.Clear(); $g.ColumnDefinitions.Clear()
+function Set-Rows($g, $rows) {  # name and value, one row each
+    $g.Children.Clear(); $g.RowDefinitions.Clear(); $g.ColumnDefinitions.Clear()
     foreach ($w in '130', '*') { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = $w; $g.ColumnDefinitions.Add($c) }
-    $rows = @(
-        @('Business', $Ui.InBusiness.Text.Trim()), @('Owner', "$($Ui.InOwner.Text.Trim()) ($($Ui.InEmail.Text.Trim()))"), @('User name', $Ui.InUser.Text.Trim()),
-        @('Address', $(if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000 (this computer only)' })),
-        @('Licence check', $(if ($Ui.RbOffline.IsChecked) { 'Offline' } else { 'Online, every 15 minutes' })), @('Folder', $Root))
     for ($i = 0; $i -lt $rows.Count; $i++) {
         $g.RowDefinitions.Add((New-Object Windows.Controls.RowDefinition))
         foreach ($k in 0, 1) { $t = New-Text $rows[$i][$k] $(if ($k) { '#1B2B25' } else { '#52635C' }); $t.Margin = '0,4,8,4'; [Windows.Controls.Grid]::SetRow($t, $i); [Windows.Controls.Grid]::SetColumn($t, $k); [void]$g.Children.Add($t) }
     }
+}
+function Update-Review {
+    Set-Rows $Ui.ReviewGrid @(
+        @('Business', $Ui.InBusiness.Text.Trim()), @('Owner', "$($Ui.InOwner.Text.Trim()) ($($Ui.InEmail.Text.Trim()))"), @('User name', $Ui.InUser.Text.Trim()),
+        @('Address', $(if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000 (this computer only)' })),
+        @('Licence check', $(if ($Ui.RbOffline.IsChecked) { 'Offline' } else { 'Online, every 15 minutes' })), @('Folder', $Root))
 }
 function New-Password {  # easy to type: no look-alike characters, in groups of five (about 98 bits)
     $abc = 'abcdefghjkmnpqrstuvwxyz23456789'; $b = New-Object byte[] 1; $out = ''
@@ -414,12 +416,23 @@ function Move-Back {
 function Open-Laris([string]$url) { if ($url -match '^https?://[A-Za-z0-9.:-]+$') { Start-Process $url } }
 function Show-Log([bool]$on) { Show-If $Ui.LogBox $on; $Ui.BtnDetails.Content = if ($on) { 'Hide _details' } else { 'Show _details' } }
 function Update-Status { Start-Job2 'Looking at LARIS' @('status', '--json') @{} { param($j) Show-Status $j } $true }
+function Show-Whose($w) {  # whose LARIS this is: beside every page, in the title bar, and in full under Licence and owner
+    Show-If $Ui.WhoseText ([bool]$w); Show-If $Ui.OwnerBox ([bool]$w); Show-If $Ui.OwnerNone (-not $w)
+    $Window.Title = if ($w) { "LARIS Enterprise - $($w.business)" } else { 'LARIS Enterprise' }
+    if (-not $w) { return }
+    $Ui.WhoseText.Text = $w.business; $Ui.WhoseText.ToolTip = $w.text
+    Set-Rows $Ui.OwnerGrid @(
+        @('Business', "$($w.business)$(if ($w.more) { " and $($w.more) more" })"), @('Owner', $(if ($w.owner) { $w.owner } else { 'Nobody' })),
+        @('Licence', $(if ($w.key) { "$(if ($w.plan) { $w.plan.Substring(0, 1).ToUpper() + $w.plan.Substring(1) }), key ending in $($w.key)" } else { 'No key yet' })), @($(if ($w.key) { 'Issued to' } else { 'Address' }), $(if ($w.email) { $w.email } else { 'None' })),
+        @('This computer', $env:COMPUTERNAME), @('Folder', $Root))
+}
 function Show-Status($j) {
     $s = $null
     try { $s = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
     if (-not $s) { $Ui.HomeTitle.Text = 'LARIS could not be checked'; $Ui.HomeText.Text = $j.Error; return }
     $script:Status = $s
     $Ui.VersionText.Text = "Build $($s.version)"
+    Show-Whose $s.whose
     if ($s.ready) { $Ui.HomeTitle.Text = 'LARIS is running'; $Ui.HomeText.Text = "People open it at $($s.url)" }
     elseif ($Docker -and -not $s.docker) { $Ui.HomeTitle.Text = 'LARIS is off'; $Ui.HomeText.Text = 'Docker Desktop is not running. Start it from the Windows Start menu, wait until it says it is running, then press Start.' }
     elseif ($s.running) { $Ui.HomeTitle.Text = 'LARIS is not answering'; $Ui.HomeText.Text = 'It is on, but it does not answer yet. Wait a minute and press Refresh, or run the health check.' }
@@ -445,7 +458,7 @@ function Show-Status($j) {
     if ($Page -eq 'Home' -and $s.finished) { Update-Facts }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
-        if (Ask-YesNo "Update LARIS from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
+        if (Ask-YesNo "Update the LARIS$(if ($s.whose) { " of $($s.whose.business)" }) from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
     }
 }
 function Update-Facts { Start-Job2 'Looking at this server' @('overview', '--json') @{} { param($j) Show-Facts $j } $true }
@@ -458,7 +471,7 @@ function Show-Facts($j) {
         $d = New-Object Windows.Controls.DockPanel; $d.Margin = '0,7,0,7'
         $n = New-Text $r.name '#52635C'; $n.Width = 130; $n.Margin = '0,0,10,0'; [void]$d.Children.Add($n)
         if ($r.go) {
-            $b = New-Object Windows.Controls.Button; $b.Content = "Open $(@{ Health = 'Health check'; Console = 'the log' }[$r.go])"; if ($b.Content -eq 'Open ') { $b.Content = "Open $($r.go)" }
+            $b = New-Object Windows.Controls.Button; $b.Content = "Open $(@{ Health = 'Health check'; Console = 'the log'; Owner = 'Licence and owner' }[$r.go])"; if ($b.Content -eq 'Open ') { $b.Content = "Open $($r.go)" }
             $b.Tag = $r.go; $b.Margin = '12,0,0,0'; $b.VerticalAlignment = 'Top'; [Windows.Controls.DockPanel]::SetDock($b, 'Right')
             $b.Add_Click({ param($s, $e) Open-Page $s.Tag })
             [void]$d.Children.Add($b)
@@ -547,6 +560,26 @@ $Ui.BtnMailLicence.Add_Click({
     $text = "Business:`r`nSSM number:`r`nHow many people will use LARIS:`r`nWindows or Linux:`r`nPhone number (optional):`r`n"
     Open-Site "mailto:$($Ui.OutMail.Text)?subject=$([Uri]::EscapeDataString('LARIS Enterprise licence'))&body=$([Uri]::EscapeDataString($text))"
 })
+$Ui.BtnAskAnother.Add_Click({ Open-Site 'https://larisniaga.com/#/enterprise/ask' })
+$Ui.BtnLicence.Add_Click({
+    $k = $Ui.InLicence.Text -replace '\s', ''
+    if ($k -notlike 'LARIS1.*') { Say-Wrong 'Paste the whole key from our email. It starts with LARIS1.'; return }
+    if (-not (Ask-YesNo "Use this key$(if ($Status.whose) { " for $($Status.whose.business)" })?`n`nLARIS then belongs to the address the key was issued to. Your records, people and settings stay.")) { return }
+    Set-Licence $k @('licence')
+})
+function Set-Licence([string]$k, [string[]]$a) {
+    $script:NewKey = $k
+    Show-Log $false
+    Start-Job2 'Changing the licence' $a @{ LARIS_VALUE = $k } {
+        param($j)
+        $k = $NewKey; $script:NewKey = ''
+        if ($j.Ok) { $Ui.InLicence.Clear() }
+        elseif ($j.Error -match '^this key was issued to (\S+), and no owner' -and $j.Args -notcontains '--owner' -and $Status.whose.owner) {
+            if (Ask-YesNo "This key was issued to $($Matches[1]), and no owner here has that address.`n`nMake it the address of $($Status.whose.owner)? They sign in with it from now on, and get LARIS's emails there.") { Set-Licence $k @('licence', '--owner', $Status.whose.owner); return }
+        }
+        Update-Status
+    }
+}
 $Ui.BtnReport.Add_Click({ Open-Report })
 $Ui.BtnRailReport.Add_Click({ Open-Report })
 $Ui.BtnRun.Add_Click({ Start-Typed })

@@ -1,5 +1,5 @@
 """Error messages in the reader's language. The words live in error_words.tsv, keyed by the English text; {} stands for a value.
-A message that is not in the list stays in English (so does everything in Tamil, which the list does not have yet)."""
+A message that is not in the list stays in English."""
 import csv
 import re
 from functools import cache
@@ -17,7 +17,7 @@ def _table():
 
 
 def say(text: str, lang: str) -> str:
-    if lang not in ("ms", "zh") or not text:
+    if lang not in ("ms", "zh", "ta") or not text:
         return text
     whole, shapes = _table()
     if text in whole:

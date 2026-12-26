@@ -763,6 +763,7 @@ impl App {
                     ("Status", "/status".into()),
                     (t(("Privacy", "Privasi")), "/privacy".into()),
                     (t(("Terms", "Terma")), "/terms".into()),
+                    (t(("Licence", "Lesen")), "/terms/desktop".into()),
                     (t(("Download", "Muat turun")), "/download".into()),
                 ] {
                     if ui.link(name).clicked() {

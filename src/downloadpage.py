@@ -261,7 +261,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
     others = ", ".join(f'<a href="/download?os={k}">{v}</a>' for k, v in NAMES.items() if k != os_)
     body = f"""<img class="tile" src="/brand/laris-app-icon.png" alt="" width="72" height="72"><h1>Download LARIS Desktop</h1>
 <p class="meta">The desktop app, for people who work in LARIS all day. It is a beta. Most people do not need it: LARIS works in any browser.</p>
-<section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
+<section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">By installing it you agree to the <a href="/terms/desktop">licence agreement</a>.</p><p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
 {_builds(m["version"], by) if m else ""}
@@ -294,7 +294,7 @@ def enterprise_page(desk: bool) -> str:
     body = f"""<img class="tile" src="/brand/laris-enterprise.png" alt="" width="72" height="72"><h1>LARIS Enterprise</h1>
 <p class="meta">All of LARIS on a computer you own: your data, your web address and your backups stay with you. If nobody in your business looks after computers, <a href="/#/welcome">LARIS Cloud</a> suits you better.</p>
 <p class="note">{needs} <a href="/#/enterprise">Ask for Enterprise</a>.</p>
-<section class="panel hero"><h2>Download the setup file</h2>{get}</section>
+<section class="panel hero"><h2>Download the setup file</h2>{get}<p class="meta">By installing it you agree to the <a href="/terms/enterprise">licence agreement</a>.</p></section>
 <h2>Install it{" on Windows" if linux else ""}</h2><ol class="steps">
 <li>Use a 64-bit computer with Windows 10 (version 1809 or later) or 11, 4 GB of memory and 3 GB of free disk. It has to stay on and signed in: LARIS runs only then.</li>
 <li>Open the file. It is not code-signed yet, so Windows may warn you: choose <b>More info</b>, then <b>Run anyway</b>. Go on only if you got the file from this page.</li>

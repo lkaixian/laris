@@ -90,9 +90,14 @@ def roll(conn, tid) -> int:
     return 0
 
 
-def add_photos(conn, tid, n: int) -> None:
-    """Bought photo reads, once their bill is paid (src/api/billing.py)."""
+def bought_left(conn, tid) -> int:
+    """Bought photo reads not used yet; closes the months before this one first."""
     _, plan = _plan(conn, tid)
     x = conn.execute("select cap from photo_credit where tenant_id=%s", (tid,)).fetchone()
-    _photos(conn, tid, (plan or {}).get("photos_month") or (x["cap"] if x else 0))  # close the months before this one first
+    return _photos(conn, tid, (plan or {}).get("photos_month") or (x["cap"] if x else 0))["bought"]
+
+
+def add_photos(conn, tid, n: int) -> None:
+    """Bought photo reads, once their bill is paid; n < 0 takes unused ones back for a refund (src/api/billing.py)."""
+    bought_left(conn, tid)
     conn.execute("update photo_credit set bought=bought+%s where tenant_id=%s", (n, tid))

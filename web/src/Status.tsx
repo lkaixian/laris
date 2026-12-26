@@ -8,7 +8,7 @@ import type { Text } from './i18n'
 export type Level = 'ok' | 'info' | 'warn' | 'critical'
 export interface HealthItem { level: Exclude<Level, 'ok'>; code: string; message: string; fix: string }
 export type SvcState = 'ok' | 'set' | 'warn' | 'down' | 'off'
-export interface Service { key: string; state: SvcState; why?: string; ms?: number }
+export interface Service { key: string; state: SvcState; by?: string; why?: string; ms?: number }
 export interface Health { level: Level; items: HealthItem[]; services?: Service[]; checked_at?: string }
 
 // Server health text, translated here by code ([message, fix]; {n} = the first number in the server message, {v} = the setting names in a "Set ... in Secrets" fix).
@@ -128,8 +128,8 @@ const SVC: Record<string, Text> = {
   scheduler: { en: 'Background runner', ms: 'Penjalan latar belakang', zh: '后台任务', ta: 'பின்னணி இயக்கி' },
   rag: { en: 'Record search (RAG)', ms: 'Carian rekod (RAG)', zh: '记录检索 (RAG)', ta: 'பதிவுத் தேடல் (RAG)' },
   mcp: { en: 'MCP server', ms: 'Pelayan MCP', zh: 'MCP 服务器', ta: 'MCP சேவையகம்' },
-  ilmu: { en: 'ILMU (messages, voice)', ms: 'ILMU (mesej, suara)', zh: 'ILMU（消息、语音）', ta: 'ILMU (செய்திகள், குரல்)' },
-  vision: { en: 'Photo reading (RunPod)', ms: 'Bacaan foto (RunPod)', zh: '照片识别 (RunPod)', ta: 'படம் வாசிப்பு (RunPod)' },
+  ilmu: { en: 'Reading messages and voice', ms: 'Bacaan mesej dan suara', zh: '消息和语音识别', ta: 'செய்தி, குரல் வாசிப்பு' },
+  vision: { en: 'Photo reading', ms: 'Bacaan foto', zh: '照片识别', ta: 'படம் வாசிப்பு' },
   ocr: { en: 'Document OCR (Tesseract)', ms: 'OCR dokumen (Tesseract)', zh: '文档 OCR (Tesseract)', ta: 'ஆவண OCR (Tesseract)' },
   email: { en: 'Email (Mailtrap)', ms: 'E-mel (Mailtrap)', zh: '电子邮件 (Mailtrap)', ta: 'மின்னஞ்சல் (Mailtrap)' },
   telegram: { en: 'Telegram bot', ms: 'Bot Telegram', zh: 'Telegram 机器人', ta: 'Telegram பாட்' },
@@ -199,7 +199,7 @@ function Services({ list, at, busy, onCheck }: { list: Service[]; at?: string; b
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {sorted.map(v => (
           <li key={v.key} className={`card flex items-center justify-between gap-2 ${bad(v.state) ? 'border-l-4 border-l-amber' : ''}`}>
-            <span className="font-semibold">{SVC[v.key] ? t(SVC[v.key]) : v.key}</span>
+            <span className="font-semibold">{SVC[v.key] ? t(SVC[v.key]) : v.key}{v.by && ` (${v.by})`}</span>
             <SvcDot v={v} />
           </li>
         ))}

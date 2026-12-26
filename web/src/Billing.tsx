@@ -3,6 +3,8 @@ import { api } from './api'
 import { ActionError, msg, useAction, useFetch } from './ui'
 import { useToast } from './Toast'
 import { PLANS } from './Pricing'
+import { RefundLine } from './Refund'
+import type { RefundState } from './Refund'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -10,7 +12,7 @@ import type { Text } from './i18n'
 type Period = 'month' | 'year'
 type PlanKey = 'starter' | 'standard' | 'pro'
 interface Choice { plan: PlanKey; period: Period; addons: Record<string, number> }
-interface Bill extends Choice { no: string; status: 'open' | 'paid'; kind: string; amount_sen: number; url: string; due_at: string; covers_from: string; covers_to: string; paid_at: string | null }
+interface Bill extends Choice { no: string; status: 'open' | 'paid'; kind: string; amount_sen: number; url: string; due_at: string; covers_from: string; covers_to: string; paid_at: string | null; refund?: RefundState | null }
 export interface BillingData {
   available: boolean; sandbox: boolean; grace_days: number; prices: Record<Period, Record<PlanKey, number>>
   addons: Record<string, { unit: number; month: number; year: number }>
@@ -116,6 +118,7 @@ export function BillingCard({ s, onPaid, halted, due }: { s: ReturnType<typeof u
           <li key={b.no} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
             <span><span className="font-semibold">{b.no}</span> <span className="text-muted">{b.kind === 'photos' ? `${t(reads(b.addons.photos))}, ${day(b.covers_from)}` : `${name(b.plan)}, ${day(b.covers_from)} – ${day(b.covers_to)}`}</span></span>
             <span className="flex gap-3"><span className="tabular-nums">{rm(b.amount_sen)}</span><a className="link" href={b.url} target="_blank" rel="noreferrer">{t(S.receipt)}<span className="sr-only"> {b.no}</span></a></span>
+            {b.refund && <RefundLine no={b.no} r={b.refund} onDone={() => { s.reload(); onPaid() }} />}
           </li>))}</ul></details>}
     </section>
   )

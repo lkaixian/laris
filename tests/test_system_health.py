@@ -93,6 +93,14 @@ def test_services_list_shape_and_states(env, monkeypatch):
     sv = {s["key"]: s["state"] for s in get(env).json()["services"]}
     assert sv["ilmu"] == "set" and sv["scheduler"] in ("ok", "warn")
     assert "sekret-ilmu" not in get(env).text
+    monkeypatch.setenv("AI_SERVICES_KEYS", "")
+    by = lambda: {s["key"]: s.get("by") for s in get(env).json()["services"]}  # noqa: E731
+    for k in ("RUNPOD_VISION_URL", "RUNPOD_API_KEY", "ILMU_BASE_URL"):
+        monkeypatch.delenv(k, raising=False)
+    assert by()["ilmu"] == by()["vision"] == "ILMU" and by()["email"] is None
+    monkeypatch.setenv("RUNPOD_VISION_URL", "https://pod.example/v1")
+    monkeypatch.setenv("RUNPOD_API_KEY", "sekret-rp")
+    assert by()["vision"] == "Photo reader" and "pod.example" not in get(env).text
 
 
 def test_a_test_may_leave_the_scheduler_state_dirty():

@@ -298,3 +298,99 @@ def test_an_open_photo_bill_does_not_stop_the_renewal_and_check_finds_it(shop, m
     assert post(e, "billing/check").json()["result"] == "paid" and bill(e)["photos"]["bought"] == 500
     go(e, 20)                                                                       # halted
     assert post(e, "photos", packs=1).json()["error"]["code"] == "photos_off"
+
+
+# ---------------------------------------------------------------- refunds: the rules on /terms
+def back(e, n=0, **over):
+    """Ask bill n of the list back (0 = the newest) for the amount it offers."""
+    b = bill(e)["bills"][n]
+    return post(e, "refund", **{"bill": b["no"], "sen": (b["refund"] or {}).get("sen") or 1, "pay_to": "Maybank 5140 1234 5678, Kedai Ali", **over})
+
+
+def test_the_first_plan_payment_comes_back_within_seven_days(shop, monkeypatch):
+    e = shop
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "desk@laris.test")
+    buy(e), pay(e)
+    assert bill(e)["bills"][0]["refund"]["sen"] == 5900 and bill(e)["bills"][0]["refund"]["state"] == "can"
+    assert back(e, sen=5899).json()["error"]["code"] == "refund_changed" and can_write(e)
+    assert e.c.post("/api/license/refund", json={"bill": bill(e)["bills"][0]["no"], "sen": 5900, "pay_to": "Maybank 514012345678"}, headers=e.S).status_code == 403
+    e.mail.clear()
+    r = back(e)
+    assert r.status_code == 200 and r.json()["sen"] == 5900
+    assert status(e)["status"] == "missing" and not can_write(e) and not bill(e)["subscription"]          # ends at once, no more bills
+    assert back(e).status_code == 409 and bill(e)["bills"][0]["refund"]["state"] == "asked"
+    assert {m[0] for m in e.mail} == {MAIL, "desk@laris.test"} and "5140" not in str(e.mail)
+    buy(e), pay(e)
+    assert bill(e)["bills"][0]["refund"] is None                                                   # once for each business
+
+
+def test_a_monthly_plan_is_not_paid_back_after_seven_days(shop):
+    e = shop
+    buy(e), pay(e)
+    go(e, 6.9)
+    assert bill(e)["bills"][0]["refund"]["sen"] == 5900
+    go(e, 0.2)
+    assert bill(e)["bills"][0]["refund"] is None and back(e).json()["error"]["code"] == "not_refundable" and can_write(e)
+
+
+def test_a_yearly_plan_pays_back_the_months_not_begun(shop):
+    e = shop
+    buy(e, "starter", "year"), pay(e)
+    assert bill(e)["bills"][0]["refund"]["sen"] == 59000
+    go(e, 70)                                                                                       # the third month: RM590 - 3 x RM59, the example on /terms
+    assert bill(e)["bills"][0]["refund"]["sen"] == 41300
+    assert back(e).status_code == 200
+    s = status(e)
+    assert s["status"] in ("active", "expiring") and 15 <= s["days_left"] <= 25 and can_write(e)    # to the end of that month
+    assert bill(e)["bills"][0]["refund"]["state"] == "asked" and back(e).status_code == 409
+    go(e, 30)
+    assert not can_write(e) and tick(e) == 0
+
+
+def test_a_year_has_nothing_left_to_pay_back_from_the_tenth_month(shop):
+    e = shop
+    buy(e, "starter", "year"), pay(e)
+    go(e, 280)
+    assert bill(e)["bills"][0]["refund"] is None
+
+
+def test_unused_photo_reads_come_back_and_used_ones_do_not(shop, monkeypatch):
+    from src import ai_quota
+    e = shop
+    monkeypatch.setenv("PHOTO_PACK_RM", "15")
+    tid = e.sql("select tenant_id::text t from users where id=%s", (e.owner,))[0]["t"]
+
+    def left():
+        with db.tx("owner", "test", tenant=tid) as c:
+            return ai_quota.bought_left(c, tid)
+    buy(e), pay(e)
+    for _ in range(2):
+        assert post(e, "photos", packs=1).status_code == 200 and pay(e).status_code == 200
+    assert left() == 1000 and [b["refund"]["sen"] for b in bill(e)["bills"][:2]] == [1500, 1500]
+    with db.tx("owner", "test", tenant=tid) as c:
+        ai_quota.add_photos(c, tid, -1)                                                            # one read used: it comes off the older pack
+    assert [bool(b["refund"]) for b in bill(e)["bills"][:2]] == [True, False]
+    assert back(e).status_code == 200 and left() == 499 and can_write(e)
+    assert back(e, 1).status_code == 409
+    assert post(e, "photos", packs=1).status_code == 200 and pay(e).status_code == 200
+    go(e, 7.1)
+    assert back(e).status_code == 409 and left() == 999
+
+
+def test_the_team_pays_a_refund_and_the_bank_account_goes(shop, monkeypatch):
+    e = shop
+    buy(e), pay(e)
+    assert back(e).status_code == 200
+    no = bill(e)["bills"][0]["no"]
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "someone@else.test")
+    assert e.c.get("/api/license/admin/refunds", headers=e.O).status_code == 404
+    assert post(e, f"admin/refunds/{no}/paid", reference="MBB 1").status_code == 404
+    monkeypatch.setenv("LICENSE_ISSUER_EMAIL", MAIL)
+    x = e.c.get("/api/license/admin/refunds", headers=e.O).json()
+    assert [(b["bill"], b["sen"]) for b in x] == [(no, 5900)] and "5140" in x[0]["pay_to"]
+    e.mail.clear()
+    assert post(e, f"admin/refunds/{no}/paid", reference="MBB 12345").status_code == 200
+    assert post(e, f"admin/refunds/{no}/paid", reference="MBB 12345").status_code == 404 and e.c.get("/api/license/admin/refunds", headers=e.O).json() == []
+    assert bill(e)["bills"][0]["refund"]["state"] == "paid" and len(e.mail) == 1
+    assert e.sql("select refund_to from plan_bills where refund_sen is not null")[0]["refund_to"] is None
+    assert "5140" not in str(e.sql("select * from audit_log"))

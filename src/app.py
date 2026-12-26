@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, tgpoll, two_step_reset, watch
+from . import ai_services, auth, db, devices, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, programterms, sitepage, downloadpage, tgpoll, two_step_reset, watch
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -533,6 +533,16 @@ def public_terms(request: Request, lang: str = "en"):
     if own.own():  # our terms and our deletion steps are for our own service
         return RedirectResponse("/privacy")
     return HTMLResponse(privacypage.terms(request.url.hostname or "", lang), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/terms/{program}", response_class=HTMLResponse)
+def program_terms(program: str, lang: str = "en"):
+    page = {"enterprise": programterms.enterprise, "desktop": programterms.desktop}.get(program)
+    if not page:
+        raise StarletteHTTPException(404, "Not Found")
+    if own.own():  # the text belongs to us: one copy, on our own site
+        return RedirectResponse(f"https://larisniaga.com/terms/{program}{'?lang=ms' if lang == 'ms' else ''}")
+    return HTMLResponse(page(lang), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/data-deletion", response_class=HTMLResponse)

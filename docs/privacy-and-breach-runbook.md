@@ -9,7 +9,7 @@ Applies once LARIS holds real customer or supplier data. The demo uses synthetic
 | Data protection officer (DPO) | set in the app under Settings, Privacy (`POST /api/settings/privacy`); health warns `privacy_dpo_missing` until set | [REAL DATA] |
 | Shop owner (tenant) | [REAL DATA] | [REAL DATA] |
 | Hosting: our own server (Raspberry Pi, Malaysia) behind a Cloudflare tunnel | [REAL DATA: who holds the SSH key] | SSH; Cloudflare dashboard |
-| Vendors: ILMU, RunPod, Meta, Telegram, Mailtrap, Billplz, Stripe (paused) | list in `src/privacypage.py` ("Who we share data with") | vendor consoles |
+| Vendors: ILMU (also photos; RunPod is not in use since 2026-12-26), Meta, Telegram, Mailtrap, Billplz, Stripe (paused) | list in `src/privacypage.py` ("Who we share data with") | vendor consoles |
 
 ## What personal data is held and where
 

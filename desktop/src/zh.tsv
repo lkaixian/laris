@@ -381,7 +381,6 @@ How to fix:	解决方法：
 How your quotes and invoices look.	你的报价单和发票的样式。
 I agree my questions go to the AI provider	我同意把我的提问发送给 AI 服务商
 ID	编号
-ILMU (messages, voice)	ILMU（消息、语音）
 If you did not just try to sign in, choose No in the app.	如果不是您本人在登录，请在应用中选择“否”。
 Import a sent quote	导入已发送的报价
 In cost book	已在成本册
@@ -604,7 +603,8 @@ Phone / chat	电话 / 聊天
 Phone on quotes	报价单上的电话
 Photo	照片
 Photo or image file	照片或图片文件
-Photo reading (RunPod)	照片识别 (RunPod)
+Photo reading	照片识别
+Reading messages and voice	消息和语音识别
 Picture saved	图片已保存
 Pictures printed on your quotes and invoices.	印在报价单和发票上的图片。
 Piece	件

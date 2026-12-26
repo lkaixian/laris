@@ -132,6 +132,8 @@ Enforcement is ON only when `LICENSE_PUBLIC_KEY` (or `src/license_public.key`) i
 | `POST /api/license/quote` | owner | `{plan, period: month\|year, addons:{seats?, storage?, ai?}}` -> `{kind: start\|renew\|change\|later\|same, amount_sen, credit_sen, covers_from, covers_to}` |
 | `POST /api/license/checkout` | owner | same body -> `{url}` (the Billplz page) or `{later: date}`. 409 `same_plan`, `too_many_users`, `payment_off`, `licence_withdrawn`; 422 `bad_addon`, `email_needed` |
 | `POST /api/license/photos` | owner | `{packs: 1..20}` (500 photo reads each, bought once, used last, never expire) -> `{url}`. 409 `photos_off`, `payment_off`, `licence_withdrawn`; 422 `email_needed` |
+| `POST /api/license/refund` | owner | `{bill, sen, pay_to}`: ask back the bill whose `refund.state` is `can`, for the amount shown. The reads or the plan end at once, a yearly plan at the end of its month -> `{sen, pay_by}`. 409 `not_refundable`, `refund_changed` |
+| `GET /api/license/admin/refunds`, `POST /api/license/admin/refunds/{bill}/paid` | LARIS team (else 404) | refunds waiting, with the bank account; `{reference}` marks one paid and deletes the account |
 | `POST /api/license/renewal` | owner | `{on}`: false cancels at the end of the paid period, true takes that (or a waiting plan change) back |
 | `POST /api/license/billing/check` | owner | asks Billplz about the open bill -> `{result: none\|open\|paid\|...}` |
 

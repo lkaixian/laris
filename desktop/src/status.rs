@@ -86,7 +86,8 @@ pub fn page(ui: &mut egui::Ui, v: &Value) -> bool {
                     ui.vertical(|ui| {
                         ui.set_width(250.0);
                         ui.set_min_height(86.0);
-                        ui.label(egui::RichText::new(name(SERVICES, s["key"].as_str().unwrap_or(""))).font(style::bold(15.0)));
+                        let by = s["by"].as_str().map(|b| format!(" ({b})")).unwrap_or_default();
+                        ui.label(egui::RichText::new(format!("{}{by}", name(SERVICES, s["key"].as_str().unwrap_or("")))).font(style::bold(15.0)));
                         style::chip(ui, &name(STATES, state), hue(state));
                         ui.add(egui::Label::new(egui::RichText::new(meaning(s)).weak()).wrap());
                     });

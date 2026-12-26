@@ -35,7 +35,7 @@ OPEN = {
     ("POST", "/api/me/password"), ("PUT", "/api/me/language"), ("PUT", "/api/me/photo"), ("PUT", "/api/me/home-layout"), ("POST", "/api/me/sessions/revoke-others"), ("DELETE", "/api/me/sessions/{sid}"),
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
     ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"), ("PUT", "/api/cloud/address"), ("DELETE", "/api/cloud/address"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
-    ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
+    ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/refunds/{bill}/paid"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
     ("POST", "/api/cloud/backups"), ("DELETE", "/api/cloud/backups/{box}/{name}"),  # the licence key is the way in, tests/test_cloud_backups.py
     ("POST", "/api/cloud/signin"), ("POST", "/api/cloud/signin/answer"),  # the Enterprise setup asks to be let in; an owner decides in the browser, tests/test_installer.py
     ("POST", "/api/license/installer/{code}"),  # 404 where LARIS_CLOUD is off, else owner only, tests/test_installer.py
@@ -214,7 +214,7 @@ REQ = {
     ("PUT", "/api/license/profile"): {"json": {"chosen": "free"}},
     ("POST", "/api/license/checkout"): {"json": {"plan": "starter"}},
     ("POST", "/api/license/checkout/stripe"): {"json": {"plan": "starter"}}, ("POST", "/api/license/quote"): {"json": {"plan": "starter"}},
-    ("POST", "/api/license/renewal"): {"json": {"on": False}}, ("POST", "/api/license/photos"): {"json": {"packs": 1}}, ("POST", "/api/license/billing/check"): {},
+    ("POST", "/api/license/renewal"): {"json": {"on": False}}, ("POST", "/api/license/photos"): {"json": {"packs": 1}}, ("POST", "/api/license/refund"): {"json": {"bill": "LARIS-2026-00001", "sen": 1, "pay_to": "Maybank 1234"}}, ("POST", "/api/license/billing/check"): {},
     ("PUT", "/api/suppliers/{sid}/profile"): {"json": {}},
     ("POST", "/api/products"): {"json": {"name": "x", "base_uom": "kg"}},
     ("PUT", "/api/offers"): {"json": {"supplier_id": ID, "product_id": ID, "tiers": [[1, "1.00"]]}},

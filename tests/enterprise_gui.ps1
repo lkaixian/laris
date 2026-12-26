@@ -200,6 +200,10 @@ try {
     Check 'a folder that is not there is refused' ($Ui.JobText.Text -like 'Choose a folder*')
     $Ui.InPlaceFolder.Text = "$tmp\"; Press $Ui.BtnPlaceSave
     Check 'a folder with spaces arrives whole' (@(Calls | Where-Object { $_.args[1] -eq 'add' -and $_.args[2] -eq 'folder' -and $_.args[3] -eq 'Office PC' -and $_.args[5] -eq $tmp }).Count -eq 1)
+    Press $Ui.BtnPlaceAdd; $Ui.RbPlaceCloud.IsChecked = $true; Shot 'backup-cloud'
+    Check 'LARIS Cloud asks for nothing' ($Ui.InPlace.Text -eq 'LARIS Cloud' -and (Shown $Ui.PlaceCloudText) -and -not (Shown $Ui.PlaceFolderBox) -and -not (Shown $Ui.PlaceStorageBox))
+    Press $Ui.BtnPlaceSave
+    Check 'LARIS Cloud is added' (@(Calls | Where-Object { $_.args[1] -eq 'add' -and $_.args[2] -eq 'cloud' -and $_.args[3] -eq 'LARIS Cloud' }).Count -eq 1 -and -not (Shown $Ui.PlaceForm))
     Press $Ui.BtnPlaceAdd; $Ui.InPlace.Text = 'My bucket'; $Ui.RbStorage.IsChecked = $true; Shot 'backup-storage'; Press $Ui.BtnPlaceSave
     Check 'an empty storage form is refused' ($Ui.JobText.Text -like 'Fill in*')
     $Ui.InEndpoint.Text = 'https://s3.example.com'; $Ui.InBucket.Text = 'b'; $Ui.InAccess.Text = 'id'; $Ui.InSecret.Password = 'topsecret'; Press $Ui.BtnPlaceSave

@@ -36,6 +36,7 @@ OPEN = {
     ("POST", "/api/me/telegram-link"), ("DELETE", "/api/me/telegram-link"),  # a person links or unlinks their own Telegram
     ("POST", "/api/cloud/v1/chat/completions"), ("POST", "/api/cloud/v1/audio/transcriptions"), ("PUT", "/api/cloud/address"), ("DELETE", "/api/cloud/address"),  # another installation, its signed licence key is the credential, tests/test_cloud.py
     ("POST", "/api/license/admin/public-key"), ("PUT", "/api/license/admin/badges"), ("POST", "/api/license/admin/issue"), ("POST", "/api/license/admin/licences/{tenant_id}/request"), ("POST", "/api/license/admin/licences/{tenant_id}/revoke"), ("POST", "/api/license/admin/licences/{tenant_id}/restore"),  # platform admin only: 404 (not 403) for everyone else, tests/test_license_admin.py
+    ("POST", "/api/cloud/backups"), ("DELETE", "/api/cloud/backups/{box}/{name}"),  # the licence key is the way in, tests/test_cloud_backups.py
     ("POST", "/api/cloud/signin"), ("POST", "/api/cloud/signin/answer"),  # the Enterprise setup asks to be let in; an owner decides in the browser, tests/test_installer.py
     ("POST", "/api/license/installer/{code}"),  # 404 where LARIS_CLOUD is off, else owner only, tests/test_installer.py
     ("POST", "/api/store/recover"),  # nobody can sign in: the recovery code is the credential, throttled, tests/test_stores.py

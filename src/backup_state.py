@@ -52,7 +52,7 @@ def _places(places: list[dict], drill: dict | None, now: float) -> dict:
     if late:
         return out("warn", "backup_offsite_old", f"The backup to {late[0].get('name')} is late.", look)
     if not any(p["id"] != "here" for p in on):
-        return out("warn", "backup_offsite_off", "Backups stay on this machine only.", "Add a second place: LARIS Enterprise, Backups, Add a place.")
+        return out("warn", "backup_offsite_off", "Backups stay on this machine only.", "Add a second place: LARIS Enterprise, Backups, Add a place. LARIS Cloud keeps 1 GB for nothing.")
     return out("ok", "backup_ok", "Every backup place has its newest copy.")
 
 

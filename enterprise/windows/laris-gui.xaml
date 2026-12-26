@@ -321,6 +321,7 @@
               <TextBlock x:Name="PlaceTitle" Style="{StaticResource H2}" Text="Add a place"/>
               <StackPanel x:Name="PlaceKind">
                 <RadioButton x:Name="RbFolder" GroupName="place" IsChecked="True" Content="A f_older: another disk, a USB disk or a network folder"/>
+                <RadioButton x:Name="RbPlaceCloud" GroupName="place" Content="LARIS Cloud, over the internet: _1 GB free, nothing to set up"/>
                 <RadioButton x:Name="RbStorage" GroupName="place" Content="O_nline storage you own: Cloudflare R2, Backblaze B2, AWS S3, MinIO"/>
               </StackPanel>
               <Label Target="{Binding ElementName=InPlace}" Content="Na_me"/><TextBox x:Name="InPlace" MaxLength="60"/>
@@ -328,6 +329,7 @@
                 <Label Target="{Binding ElementName=InPlaceFolder}" Content="Fo_lder"/>
                 <DockPanel><Button x:Name="BtnPlaceFolder" DockPanel.Dock="Right" Content="Choose..." Margin="8,0,0,0"/><TextBox x:Name="InPlaceFolder"/></DockPanel>
               </StackPanel>
+              <TextBlock x:Name="PlaceCloudText" Style="{StaticResource Hint}" Visibility="Collapsed" Text="Your licence key opens it. Copies are encrypted on this computer first, with a key only you have: we cannot read them. When it is full, the oldest copies make room for the new one."/>
               <StackPanel x:Name="PlaceStorageBox" Visibility="Collapsed">
                 <Label Target="{Binding ElementName=InEndpoint}" Content="Storage _endpoint"/><TextBox x:Name="InEndpoint"/>
                 <TextBlock Style="{StaticResource Hint}" Text="Starts with https://. Make the bucket private first."/>

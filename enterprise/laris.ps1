@@ -863,7 +863,7 @@ function Show-Help {
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
     Say ' Data'
     Say '   backup        send a copy to every backup place now, on top of the planned ones'
-    Say '   places        where copies go, and how it went. places add folder NAME -Path FOLDER, places add s3 NAME,'
+    Say '   places        where copies go, and how it went. places add folder NAME -Path FOLDER, places add s3 NAME, places add cloud (1 GB free),'
     Say '                 places change NAME -At 03:00,15:30 -Days mon,fri -What files,settings,site -Keep 90 -Move up (or -Off, -On, -Name NEW),'
     Say '                 places remove NAME, places run NAME, places test NAME, places get NAME'
     Say '   restore FILE  replace all data with a backup (the data of now is saved first); -List shows them'

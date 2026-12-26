@@ -2,19 +2,21 @@
   GET  /api/cloud/license              is this key still good (or withdrawn)?
   POST /api/cloud/v1/chat/completions  AI, forwarded to our providers with our keys, counted against the plan's monthly numbers
   POST /api/cloud/v1/audio/transcriptions, GET /api/cloud/v1/models
+  GET, POST /api/cloud/backups, GET, DELETE /api/cloud/backups/{box}/{name}  its encrypted backup copies, 1 GB for nothing (src/bucket.py)
   GET, PUT, DELETE /api/cloud/address  an address of ours that leads to that own server from anywhere (src/tunnels.py)
 The self-hosted copy needs no special code for AI: it sets ILMU_BASE_URL / RUNPOD_VISION_URL to .../api/cloud/v1 and uses the licence key as the API key.
 Text it sends is already masked by its own src/ilmu.py. Nothing sent here is stored or logged; only a count."""
+import hashlib
 import json
 import os
 import time
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, File, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Path, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import db, ilmu, license as lic, stores, tunnels
+from .. import bucket, db, ilmu, license as lic, stores, tunnels
 from ..errors import ApiError
 from .deps import throttle
 
@@ -105,6 +107,58 @@ def address_take(body: Address, request: Request):
 def address_back(request: Request):
     p, _ = _licence(request)  # giving it back works with an expired licence too
     return {"ok": tunnels.on() and tunnels.take_back(p["lid"])}
+
+
+# ---- backup copies of an own server. They belong to the address of the licence, not to the licence: a renewal has a new number and must find the old copies.
+BOX, COPY = r"^[0-9a-f]{12}$", r"^laris-\d{8}-\d{6}\.(sql\.gz|extra\.zip)\.enc$"  # box = one server's copies, named after its backup key, which we never see
+
+
+def _keeper(request: Request, sending=False) -> str:
+    """The folder of whoever holds this licence. A licence that has ended still opens and deletes what is there; it only sends nothing new."""
+    p, withdrawn = _licence(request)
+    if not bucket.on():
+        raise ApiError(409, "backups_off", "LARIS Cloud does not keep backups yet. Choose a folder, another disk or storage you own.")
+    if sending and (withdrawn or p["expires_at"] <= time.time()):
+        raise ApiError(402, "license_required", "This licence has expired or was withdrawn.")
+    if sending and not lic.own_server(p):
+        raise ApiError(403, "not_own_server", "This licence is not for an own server.")
+    who = hashlib.sha256(p["email"].strip().lower().encode()).hexdigest()[:32]  # no address in the names of our storage
+    throttle(f"cloudcopies:{who}", 300, 3600, "Too many requests. Wait an hour and try again.")
+    return f"enterprise/{who}"
+
+
+class Copy(BaseModel, extra="forbid"):
+    box: str = Field(pattern=BOX)
+    name: str = Field(pattern=COPY)
+    size: int = Field(gt=0)
+
+
+@r.get("/backups")
+def copies(request: Request):
+    got = bucket.files(_keeper(request))
+    return {"limit": bucket.limit(), "used": sum(got.values()), "files": [{"box": n.partition("/")[0], "name": n.partition("/")[2], "size": s} for n, s in sorted(got.items())]}
+
+
+@r.post("/backups")
+def copy_send(body: Copy, request: Request):
+    me = _keeper(request, sending=True)
+    throttle(f"cloudsend:{me}", 60, 3600, "Too many copies in an hour. Wait a while.")
+    got, name = bucket.files(me), f"{body.box}/{body.name}"
+    # ponytail: links given out in the same quarter of an hour do not see each other, so a licence can go over once; it is then refused until it is under again
+    if sum(s for n, s in got.items() if n != name) + body.size > bucket.limit():
+        raise ApiError(413, "cloud_full", "There is no room for this copy in LARIS Cloud.")
+    return {"url": bucket.link("PUT", f"{me}/{name}", size=body.size)}
+
+
+@r.get("/backups/{box}/{name}")
+def copy_fetch(request: Request, box: str = Path(pattern=BOX), name: str = Path(pattern=COPY)):
+    return {"url": bucket.link("GET", f"{_keeper(request)}/{box}/{name}")}
+
+
+@r.delete("/backups/{box}/{name}")
+def copy_delete(request: Request, box: str = Path(pattern=BOX), name: str = Path(pattern=COPY)):
+    bucket.delete(f"{_keeper(request)}/{box}/{name}")
+    return {"ok": True}
 
 
 @r.get("/v1/models")

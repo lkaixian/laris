@@ -1028,7 +1028,7 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    reset-owner   give someone a new password when they cannot sign in
  Data
    backup        send a copy to every backup place now, on top of the planned ones
-   places        where copies go, and how it went. places add folder NAME --path FOLDER, places add s3 NAME, places change NAME --at 03:00,15:30 --days mon,fri
+   places        where copies go, and how it went. places add folder NAME --path FOLDER, places add s3 NAME, places add cloud (1 GB free), places change NAME --at 03:00,15:30 --days mon,fri
                  --what files,settings,site --keep 90 --move up, places remove NAME, places test NAME, places get NAME; places add --help says more
    restore FILE  replace all data with a backup (the data of now is saved first)
    offsite       add storage you own as a backup place; asks for its address and keys (the same as places add s3)

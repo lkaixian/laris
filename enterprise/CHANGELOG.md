@@ -34,6 +34,7 @@
 ### Backups in more than one place
 
 - Copies can go to as many places as you like: another disk, a USB disk, a network folder, storage you own online
+- LARIS Cloud is one of them: 1 GB free, opened by your licence key. Copies are encrypted on your computer with a key only you have, so we cannot read them. It works once we have switched it on
 - Every place has its own days and times, its own contents (photos and files, settings, your home page) and its own number of days to keep
 - You choose the order. One place that fails does not stop the others: it says why, and is tried again an hour later
 - Copies outside this computer are always encrypted, and each place is tested once a month by putting a copy back beside the real data

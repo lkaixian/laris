@@ -1,4 +1,4 @@
-"""Backups for LARIS Enterprise: any number of places (this computer, a folder or disk, storage you own), each with its own times, contents and turn. The same file names, encryption
+"""Backups for LARIS Enterprise: any number of places (this computer, a folder or disk, storage you own, LARIS Cloud), each with its own times, contents and turn. The same file names, encryption
 (openssl enc -aes-256-cbc -pbkdf2) and marker files as scripts/backup.sh and scripts/restore_drill.sh, so a copy made by one opens with the other.
 On Windows enterprise/win.py uses it and hands over a `Pg` (how to run the PostgreSQL programs). In the Docker edition it runs in the backup container (docker-compose.yml) once
 there is a list of places; until then backup.sh does the work there, as on our own server."""
@@ -14,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -155,13 +157,14 @@ def prune(names, days: int, ending: str, now: datetime | None = None) -> list[st
 
 
 # ---- places: where copies go, when, with what in them, and in which order
-KINDS = {"here": "This computer", "folder": "A folder or disk", "s3": "Storage you own"}
+KINDS = {"here": "This computer", "folder": "A folder or disk", "s3": "Storage you own", "cloud": "LARIS Cloud"}
 WHAT = {"files": "photos and files", "settings": "settings", "site": "home page"}  # beside the records, which are in every copy
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 SEAL = ".laris-backups"  # in a folder we send to: without it the disk is not plugged in, and copies would fill the empty mount point
 LATE = 6 * 3600
 BLOBS = {b"image", b"crop", b"cutout", b"photo", b"file_data", b"data", b"slip"}  # columns that hold pictures and files (db/*.sql)
 TINY = rb"\\x89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360606060000000050001a5f645400000000049454e44ae426082"
+CLOUD = "https://larisniaga.com"
 NAME = re.compile(r"laris-\d{8}-\d{6}")
 
 
@@ -296,6 +299,55 @@ class Places:
             raise Problem("the storage did not accept the request: " + (r.stderr.strip().splitlines() or ["no reason given"])[-1][:160])
         return r.stdout
 
+    def cloud(self, method: str, path: str = "", body: dict | None = None) -> dict:
+        """LARIS Cloud (src/api/cloud.py): the licence key opens it. It says what is there and gives a link for one file; what is in the file it cannot read, the key for that never leaves here."""
+        env = self.settings.read_text(encoding="utf-8", errors="replace") if self.settings and self.settings.is_file() else ""
+        base = (m := re.search(r"(?m)^LARIS_CLOUD_URL=['\"]?([^'\"\s]+)", env)) and m[1] or CLOUD
+        key = self.pg.sql("select license_token from tenants where license_token is not null order by name limit 1")
+        if not key:
+            raise Problem("LARIS Cloud opens with your licence key. Activate it in LARIS first (Licence page)")
+        q = urllib.request.Request(f"{base.rstrip('/')}/api/cloud/backups{path}", json.dumps(body).encode() if body else None, method=method,
+                                   headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "laris-enterprise"})
+        try:
+            with urllib.request.urlopen(q, timeout=60) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                raise Problem(str(json.loads(e.read())["error"]["message"])) from None
+            except (ValueError, KeyError, TypeError):
+                raise Problem(f"LARIS Cloud answered with an error ({e.code})") from None
+        except (OSError, ValueError):
+            raise Problem("LARIS Cloud did not answer. Is there internet here?") from None
+
+    def box(self) -> str:
+        """Copies that open with the same key belong together: a new computer with the old backup.key finds them again."""
+        return hashlib.sha256(b"laris-backup-box:" + self.key.read_bytes().strip()).hexdigest()[:12]
+
+    def room(self, name: str, need: int) -> None:
+        """LARIS Cloud keeps a fixed amount: our oldest copies go to make place, never the newest one that is whole."""
+        j = self.cloud("GET")
+        free, mine = j["limit"] - j["used"], [f for f in j["files"] if f["box"] == self.box() and f["name"][:21] != name[:21]]
+        for stamp in sorted({f["name"][:21] for f in mine})[:-1]:
+            if free >= need:
+                break
+            for f in mine:
+                if f["name"].startswith(stamp):
+                    self.cloud("DELETE", f"/{f['box']}/{f['name']}")
+                    free += f["size"]
+        if free < need:
+            raise Problem(f"there is no room: this copy is {size(need)}, LARIS Cloud keeps {size(j['limit'])}, and the newest copy there stays until the next one has arrived. "
+                          "Leave photos and files out of this place, or choose another one for them")
+
+    def fetch(self, url: str, method: str, f: Path) -> None:
+        try:
+            if method == "PUT":
+                with open(f, "rb") as i, urllib.request.urlopen(urllib.request.Request(url, i, {"Content-Length": str(f.stat().st_size), "Content-Type": "application/octet-stream"}, method="PUT"), timeout=600):
+                    return
+            with urllib.request.urlopen(url, timeout=600) as r, open(f, "wb") as o:
+                shutil.copyfileobj(r, o, 1 << 20)
+        except OSError as e:
+            raise Problem(f"the copy did not get through to LARIS Cloud ({getattr(e, 'code', '') or type(e).__name__})") from None  # not the link: whoever has it can use it
+
     def folder(self, p: dict) -> Path:
         if not (Path(p["path"]) / SEAL).is_file():
             raise Problem(f"the folder {p.get('shown') or p['path']} is not there. Is the disk plugged in, or the network drive connected?")
@@ -304,6 +356,9 @@ class Places:
     def names(self, p: dict) -> dict[str, int]:
         if p["kind"] == "folder":
             got = {f.name: f.stat().st_size for f in self.folder(p).iterdir() if f.is_file()}
+        elif p["kind"] == "cloud":
+            box = self.box()
+            got = {f["name"]: f["size"] for f in self.cloud("GET")["files"] if f["box"] == box}
         else:
             got = {x["Name"]: x["Size"] for x in json.loads(self.rclone("lsjson", p["path"], "--files-only", "--no-modtime", "--no-mimetype") or "[]")}
         return {n: s for n, s in got.items() if NAME.match(n) and n.endswith(".enc")}
@@ -313,14 +368,24 @@ class Places:
             part = self.folder(p) / (f.name + ".part")
             shutil.copyfile(f, part)
             part.replace(part.with_name(f.name))
+        elif p["kind"] == "cloud":
+            n = f.stat().st_size
+            self.room(f.name, n)
+            self.fetch(self.cloud("POST", "", {"box": self.box(), "name": f.name, "size": n})["url"], "PUT", f)
         else:
             self.rclone("copyto", str(f), f"{p['path']}/{f.name}")
 
     def drop(self, p: dict, name: str) -> None:
-        self.folder(p).joinpath(name).unlink(missing_ok=True) if p["kind"] == "folder" else self.rclone("deletefile", f"{p['path']}/{name}")
+        if p["kind"] == "cloud":
+            self.cloud("DELETE", f"/{self.box()}/{name}")
+        else:
+            self.folder(p).joinpath(name).unlink(missing_ok=True) if p["kind"] == "folder" else self.rclone("deletefile", f"{p['path']}/{name}")
 
     def take(self, p: dict, name: str, to: Path) -> None:
-        shutil.copyfile(self.folder(p) / name, to) if p["kind"] == "folder" else self.rclone("copyto", f"{p['path']}/{name}", str(to))
+        if p["kind"] == "cloud":
+            self.fetch(self.cloud("GET", f"/{self.box()}/{name}")["url"], "GET", to)
+        else:
+            shutil.copyfile(self.folder(p) / name, to) if p["kind"] == "folder" else self.rclone("copyto", f"{p['path']}/{name}", str(to))
 
     # -- sending
     def extra(self, what: list[str], out: Path) -> bool:
@@ -356,7 +421,8 @@ class Places:
             for n in prune(there, p["keep"], ending):
                 self.drop(p, n)
                 there.pop(n)
-        return {"bytes": sum(there.values()), "copies": sum(n.endswith(".sql.gz.enc") for n in there)}
+        c = self.cloud("GET") if p["kind"] == "cloud" else {}  # the space is for all copies of this customer, also those of another computer
+        return {"bytes": c.get("used", sum(there.values())), "copies": sum(n.endswith(".sql.gz.enc") for n in there), "limit": c.get("limit")}
 
     def run(self, which: list[str] | None = None) -> list[tuple[dict, str | None]]:
         """One dump for all, sent in the owner's order; a place that fails does not hold up the next. which: ids; None: what is due. -> [(place, what went wrong)]"""
@@ -487,6 +553,8 @@ class Places:
     def add(self, kind: str, name: str, path: str, secret: dict | None = None, **choices) -> dict:
         places = self.load()
         name = (name or KINDS[kind]).strip()[:60]
+        if kind == "cloud" and (p := next((p for p in places if p["kind"] == "cloud"), None)):
+            raise Problem(f"{p['name']} is in your list already.")
         if any(p["name"].lower() == name.lower() for p in places):
             raise Problem(f"There is a place called {name} already. Give this one another name.")
         pid = next(f"{kind}{n}" for n in range(1, 99) if f"{kind}{n}" not in {p["id"] for p in places})
@@ -577,7 +645,7 @@ def cli(b: Places, argv: list[str], tool: str = "laris", say=print) -> int:
     p = argparse.ArgumentParser(prog=f"{tool} places", allow_abbrev=False, description="Where copies of your data go, when, with what in them, and in which order. Copies outside this computer are encrypted first.")
     p.add_argument("--json", action="store_true")
     sub = p.add_subparsers(dest="do", metavar="what")
-    for name, text in {"add": "add a place: add folder NAME --path FOLDER, or add s3 NAME (asks for the storage's address and keys)", "change": "change its times, what is in the copies, how long they stay, its name or its turn",
+    for name, text in {"add": "add a place: add folder NAME --path FOLDER, add s3 NAME (asks for the storage's address and keys), or add cloud (LARIS Cloud, 1 GB for nothing; your licence key opens it)", "change": "change its times, what is in the copies, how long they stay, its name or its turn",
                        "remove": "stop sending copies there; the ones that are there stay", "run": "send a copy now, to one place or to all", "test": "prove that the newest copy there can be put back, without touching your data",
                        "get": "fetch the newest copy from there into the backups folder, to put it back"}.items():
         c = sub.add_parser(name, help=text, description=text, allow_abbrev=False)
@@ -628,6 +696,11 @@ def cli(b: Places, argv: list[str], tool: str = "laris", say=print) -> int:
             if re.search(r"[\s'\[\]]", "".join(v)) or not re.match(r"https?://", v[0]):
                 raise Problem("The storage's address starts with https://, and none of these values can contain spaces or quotes.")
             new = b.add("s3", a.name, v[1].strip("/"), {"endpoint": v[0], "id": v[2], "key": v[3]}, **choices)
+        elif a.kind == "cloud":
+            new = b.add("cloud", a.name, "", **choices)
+            if old := sum(f["box"] != b.box() and f["name"].endswith(".sql.gz.enc") for f in b.cloud("GET")["files"]):
+                say(f"LARIS Cloud also holds {old} {'copy' if old == 1 else 'copies'} made with another backup key: another computer of yours, or this one before it was set up again. "
+                    "To open those, put that backup.key file into backup-config first.")
         else:
             if e("LARIS_PLACE_SHOWN"):
                 shown = {"shown": e("LARIS_PLACE_SHOWN")}  # Docker: the folder of this computer has another name inside

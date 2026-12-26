@@ -635,7 +635,9 @@ function Update-PlaceButtons {
     Show-If $Ui.BtnPlaceUp ($Ui.PlaceList.SelectedIndex -gt 0)
     $Ui.BtnPlaceOff.Content = if ($i.Tag.on) { 'Pau_se' } else { '_Start again' }
 }
-function Update-PlaceKind { Show-If $Ui.PlaceFolderBox ([bool]$Ui.RbFolder.IsChecked); Show-If $Ui.PlaceStorageBox ([bool]$Ui.RbStorage.IsChecked) }
+function Update-PlaceKind { Show-If $Ui.PlaceFolderBox ([bool]$Ui.RbFolder.IsChecked); Show-If $Ui.PlaceStorageBox ([bool]$Ui.RbStorage.IsChecked); Show-If $Ui.PlaceCloudText ([bool]$Ui.RbPlaceCloud.IsChecked)
+    if ($Ui.RbPlaceCloud.IsChecked -and -not $Ui.InPlace.Text) { $Ui.InPlace.Text = 'LARIS Cloud' } elseif (-not $Ui.RbPlaceCloud.IsChecked -and $Ui.InPlace.Text -eq 'LARIS Cloud') { $Ui.InPlace.Text = '' }
+}
 function Show-PlaceForm($p) {  # $null: a new place
     $script:Changing = $p
     $Ui.PlaceTitle.Text = if ($p) { "Change $($p.name)" } else { 'Add a place' }
@@ -644,7 +646,7 @@ function Show-PlaceForm($p) {  # $null: a new place
     foreach ($c in $Ui.DayRow.Children) { $c.IsChecked = -not $p.days -or @($p.days) -contains $c.Tag }
     $Ui.CkFiles.IsChecked = -not $p -or @($p.what) -contains 'files'; $Ui.CkSettings.IsChecked = @($p.what) -contains 'settings'; $Ui.CkSite.IsChecked = @($p.what) -contains 'site'
     Show-If $Ui.PlaceKind (-not $p); Show-If $Ui.PlaceWhat ($p.kind -ne 'here')
-    if ($p) { Show-If $Ui.PlaceFolderBox $false; Show-If $Ui.PlaceStorageBox $false } else { Update-PlaceKind }
+    if ($p) { Show-If $Ui.PlaceFolderBox $false; Show-If $Ui.PlaceStorageBox $false; Show-If $Ui.PlaceCloudText $false } else { Update-PlaceKind }
     Show-If $Ui.PlaceForm $true; $Ui.PlaceForm.UpdateLayout(); $Ui.PlaceForm.BringIntoView(); [void]$Ui.InPlace.Focus()
 }
 function Save-Place {
@@ -662,6 +664,7 @@ function Save-Place {
         $f = $Ui.InPlaceFolder.Text.Trim(' "'); if ($f.Length -gt 3) { $f = $f.TrimEnd('\') }
         if (-not $f -or -not (Test-Path -LiteralPath $f -PathType Container)) { Say-Wrong 'Choose a folder that exists, best on another disk.'; return }
         $a = @('places', 'add', 'folder', $n, '--path', $f) + $a
+    } elseif ($Ui.RbPlaceCloud.IsChecked) { $a = @('places', 'add', 'cloud', $n) + $a
     } else {
         $v = @{ OFFSITE_ENDPOINT = $Ui.InEndpoint.Text.Trim(); OFFSITE_BUCKET = $Ui.InBucket.Text.Trim(); OFFSITE_KEY_ID = $Ui.InAccess.Text.Trim(); OFFSITE_SECRET = $Ui.InSecret.Password }
         if ($v.Values -contains '') { Say-Wrong 'Fill in all four boxes about the storage.'; return }
@@ -671,7 +674,7 @@ function Save-Place {
     Show-Log $false
     Start-Job2 $(if ($p) { "Changing $($p.name)" } else { "Adding $n and sending a first copy" }) $a $v {
         param($j)
-        if ($j.Ok) { $Ui.InSecret.Clear(); Show-If $Ui.PlaceForm $false; if ($j.Args[1] -eq 'add') { $Ui.JobText.Text = 'Done. Now save the backup key file somewhere outside this computer: without it the copies cannot be opened.' } }
+        if ($j.Ok) { $Ui.InSecret.Clear(); Show-If $Ui.PlaceForm $false; if ($j.Args[1] -eq 'add') { $Ui.JobText.Text = 'Done. Now save the backup key file somewhere outside this computer: without it the copies cannot be opened.'; $o = $j.Lines | Where-Object { $_ -like 'LARIS Cloud also holds*' } | Select-Object -First 1; if ($o) { $Ui.JobText.Text += "`n$o" } } }
         Update-Status
     }
 }
@@ -803,7 +806,7 @@ $Ui.PlaceList.Add_SelectionChanged({ Update-PlaceButtons })
 $Ui.BtnPlaceAdd.Add_Click({ Show-PlaceForm $null })
 $Ui.BtnPlaceChange.Add_Click({ Show-PlaceForm $Ui.PlaceList.SelectedItem.Tag })
 $Ui.BtnPlaceCancel.Add_Click({ Show-If $Ui.PlaceForm $false; [void]$Ui.PlaceList.Focus() })
-$Ui.RbFolder.Add_Checked({ Update-PlaceKind }); $Ui.RbStorage.Add_Checked({ Update-PlaceKind })
+$Ui.RbFolder.Add_Checked({ Update-PlaceKind }); $Ui.RbStorage.Add_Checked({ Update-PlaceKind }); $Ui.RbPlaceCloud.Add_Checked({ Update-PlaceKind })
 $Ui.BtnPlaceFolder.Add_Click({ $f = Select-Folder 'The folder for the copies, best on another disk'; if ($f) { $Ui.InPlaceFolder.Text = $f } })
 $Ui.BtnPlaceSave.Add_Click({ Save-Place })
 $Ui.BtnPlaceUp.Add_Click({ $n = $Ui.PlaceList.SelectedItem.Tag.name; Start-Action "Moving $n up" @('places', 'change', $n, '--move', 'up') })

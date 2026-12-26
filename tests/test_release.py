@@ -125,6 +125,7 @@ def test_compiled_files_take_the_place_of_the_source(tmp_path):
         (root / f).parent.mkdir(exist_ok=True)
         (root / f).write_text("x = 1\n")
     (root / "enterprise" / "laris.sh").write_text("echo\n")
+    (root / "enterprise" / "laris.sh").chmod(0o755)  # as git records it below, or Linux calls the checkout changed (Windows ignores modes)
     (root / "VERSION").write_text("2026.9.9\n")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "core.autocrlf=false"]
     for c in (["init", "-q"], ["add", "-A"], ["update-index", "--chmod=+x", "enterprise/laris.sh"], ["commit", "-qm", "x"]):

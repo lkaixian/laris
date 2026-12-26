@@ -42,14 +42,17 @@ SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filte
     f':root[data-glass="{k}"] .sc-bar,:root[data-glass="{k}"] main{{background:rgb({v}/.88)}}' for k, v in TINTS.items())
 
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
-NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Status"), ("/download", "Downloads"), ("/#/developers", "Developers"), ("/#/support", "Support"), ("/privacy", "Privacy"))
-FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/#/report", "Report a problem"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
+NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Status"), ("/download", "Downloads"), ("/#/support", "Support"))
+PAPERS = ("/privacy", "/terms", "/data-deletion")  # part of Support: it is lit in the menu, and each page starts with the way back
+FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/#/developers", "Developers"), ("/#/report", "Report a problem"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
 
 SOLD = ("/#/welcome", "/#/pricing", "/#/enterprise", "/#/developers", "/terms", "/data-deletion")  # not on a business's own server (src/own.py)
 
 
 def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "") -> str:
-    cur = lambda h: ' aria-current="page"' if h == path else ""  # noqa: E731
+    cur = lambda h: ' aria-current="page"' if h == path else ' aria-current="true"' if h == "/#/support" and path in PAPERS else ""  # noqa: E731
+    if path in PAPERS:
+        body = '<p><a class="chip" href="/#/support?at=legal">&larr; Support</a></p>' + body
     kept = lambda links: [x for x in links if not (own() and x[0] in SOLD)]  # noqa: E731
     nav = "".join(f'<a href="{h}"{cur(h)}>{l}</a>' for h, l in kept(NAV))
     rows = "".join(f'<a class="sc-row" href="{h}"{cur(h)}>{l}</a>' for h, l in kept(NAV))

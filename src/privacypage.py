@@ -156,7 +156,7 @@ def terms(host: str, lang: str = "en") -> str:
         ("General", """<p>If a part of these terms is found unenforceable, the rest stays in force. Failure to enforce a right is not a waiver of it. You may not assign these terms without our consent; we may assign them to a successor of the Service. These terms, the privacy policy and any plan terms we give you are the whole agreement about the Service. These terms are also published in <a href="/terms?lang=ms">Bahasa Malaysia</a>. If the versions differ, the English version applies, except where the law says otherwise.</p>"""),
         ("Contact", """<p>Questions about these terms: """ + _mail() + ".</p>"),
     ]
-    return shell("LARIS terms of service", _page("LARIS terms of service", "<p>Please read these terms before you use LARIS.</p>", S, "/terms"))
+    return shell("LARIS terms of service", _page("LARIS terms of service", "<p>Please read these terms before you use LARIS.</p>", S, "/terms"), path="/terms")
 
 
 def deletion(lang: str = "en") -> str:
@@ -178,7 +178,7 @@ def deletion(lang: str = "en") -> str:
         ("What may be kept", """<p>Where the law requires a business to keep a record, for example invoices and payment records for tax (generally seven years in Malaysia), or where it is needed for a legal claim, that record is kept, but we remove or anonymise your personal details from it wherever the law allows. We tell you if we cannot erase something, and why.</p>"""),
         ("If you are not satisfied", """<p>Write to us again at the same address. You may also complain to the Personal Data Protection Commissioner of Malaysia at <a href="https://www.pdp.gov.my">www.pdp.gov.my</a>.</p>"""),
     ]
-    return shell("Delete your data from LARIS", _page("Delete your data from LARIS", "<p>How to ask for your personal data to be deleted from LARIS, and what happens when you do.</p>", S, "/data-deletion"))
+    return shell("Delete your data from LARIS", _page("Delete your data from LARIS", "<p>How to ask for your personal data to be deleted from LARIS, and what happens when you do.</p>", S, "/data-deletion"), path="/data-deletion")
 
 
 # ---- Bahasa Malaysia (PDPA s.7: the notice must be in both languages). Keep the meaning in step with the English above.

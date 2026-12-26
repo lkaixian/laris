@@ -4,6 +4,7 @@ const x = (en: string, ms: string, zh: string, ta: string): Text => ({ en, ms, z
 // Every address, event, limit and tool named here exists in src/api/public_api.py, src/outbound.py, src/api/mcp.py and src/api/ai_connect.py: change them together
 // (tests/test_developer_pages.py). The words are in four languages; code and names on the wire are not translated.
 export const S = {
+  support: x('Support', 'Sokongan', '支持', 'ஆதரவு'),
   title: x('For developers', 'Untuk pembangun', '开发者', 'உருவாக்குநர்களுக்கு'),
   lead: x('Let your own program ask LARIS for prices, hear about new orders and payments, or connect an AI tool.', 'Benarkan program anda bertanya harga kepada LARIS, menerima makluman pesanan dan bayaran baharu, atau sambungkan alat AI.', '让您自己的程序向 LARIS 查询价格、接收新订单和付款通知，或连接 AI 工具。', 'உங்கள் நிரல் LARIS இடம் விலை கேட்கவும், புதிய ஆர்டர், கட்டணங்களை அறியவும், AI கருவியை இணைக்கவும்.'),
   p1: x('Ask for prices from your website or order form', 'Minta harga dari laman web atau borang pesanan anda', '从您的网站或订单表单查询价格', 'உங்கள் இணையதளம் அல்லது ஆர்டர் படிவத்திலிருந்து விலை கேட்க'),

@@ -748,6 +748,7 @@ function AppShell() {
   const firstNav = useRef(true)
   useEffect(() => {
     if (firstNav.current) { firstNav.current = false; return }
+    if (hash.includes('?at=')) return  // the Support page goes to that part itself
     const to = routeOf(hash), from = routeOf(prev.current.from)
     const y = (from === 'doc' || from === 'contact') && to !== from ? seen.current.get(to) : undefined
     if (!y && to !== from) scrollTo(0, 0)

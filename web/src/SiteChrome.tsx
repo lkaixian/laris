@@ -44,16 +44,15 @@ function Account() {
 }
 
 const SOLD = ['#/welcome', '#/pricing', '#/enterprise', '#/developers', '/terms', '/data-deletion']  // not on a business's own server; the same list is in src/sitepage.py
-const kept = (href: string) => !(OWN && SOLD.includes(href))
+export const kept = (href: string) => !(OWN && SOLD.includes(href))
+// developers, privacy, terms and data deletion are sections of the Support page (Support.tsx) and stay in the footer
 export const SITE_NAV: NavItem[] = [
   { id: 'home', label: { en: 'Home', ms: 'Utama', zh: '首页', ta: 'முகப்பு' }, href: '#/welcome' },
   { id: 'pricing', label: C.pricing, href: '#/pricing' },
   { id: 'enterprise', label: { en: 'Enterprise', ms: 'Enterprise' }, href: '#/enterprise' },
   { id: 'status', label: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }, href: '/status' },
   { id: 'download', label: { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }, href: '/download' },
-  { id: 'developers', label: { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }, href: '#/developers' },
   { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
-  { id: 'privacy', label: { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }, href: '/privacy' },
 ].filter(x => kept(x.href))
 
 export function LangSelect() {

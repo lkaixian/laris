@@ -124,3 +124,17 @@ def test_the_price_server_gives_a_total_or_says_ask(tmp_path):
         run.kill()
         run.wait()
         fake.shutdown()
+
+
+def test_the_two_copies_of_the_site_menu_agree_and_support_leads_to_the_rest():
+    from src import privacypage, sitepage
+    chrome, support = ((WEB / n).read_text(encoding="utf-8") for n in ("SiteChrome.tsx", "Support.tsx"))
+    nav = re.findall(r"href: '([^']+)' \}", chrome.split("SITE_NAV", 1)[1].split("].filter", 1)[0])
+    server = [h.removeprefix("/") if h.startswith("/#") else h for h, _ in sitepage.NAV]
+    assert nav == server and not {"#/developers", "/privacy"} & set(nav)
+    foot = re.findall(r"\['([#/][^']+)', ", chrome.split("const FOOT", 1)[1].split("] as [", 1)[0])
+    assert foot + ["#/login"] == [h.removeprefix("/") if h.startswith("/#") else h for h, _ in sitepage.FOOT]
+    for href in ("#/developers/start", *sitepage.PAPERS):  # what left the menu has its own part on the Support page
+        assert f"['{href}'," in support, href
+    for page in (privacypage.privacy("x.test"), privacypage.terms("x.test"), privacypage.deletion()):
+        assert 'href="/#/support" aria-current="true"' in page and 'href="/#/support?at=legal"' in page

@@ -1,5 +1,59 @@
 # LARIS desktop: what changed
 
+## 2026.3.4.BETA
+
+Beta. Compared with 2026.3.3.BETA.
+
+### Getting started
+
+- Home shows a new shop its first three steps: business details, first customer, first quote
+- An empty list says how it gets filled, and reports use plain words in a sensible order
+- The sign-in screen helps when you forget your password
+
+### Quotes and orders
+
+- An order shows its next step with one main button
+- Type a quote by hand with your own prices, make a new version, and offer upgrades and add-ons
+- Go from a quote to its order in one press
+- Send a paper by email or Telegram, and be told when one was not sent
+- Choose what each paper shows, and see a sample PDF first
+- A purchase order from another LARIS shop arrives as an order, ready for you to accept
+
+### Money
+
+- Record any payment by hand: bank transfer, e-wallet, cash or cheque
+- When a customer says they paid, see their slip and record it in one press
+- Record money given back to a customer, with the credit note
+- Bills to pay lists what you owe your suppliers, with due dates and payments
+- Take a photo of a slip or receipt and the form opens already filled, for you to check
+- Bank statements and customer lists are checked first, then saved
+- Send invoices, payments and credit notes to your own Bukku account. This has not been tried with a real Bukku account yet
+- SST filing dates and figures have their own screen
+- Margin counts only sales whose cost is known, and job profit counts supplier bills
+
+### Make it yours
+
+- Choose your own colours, corners, spacing and animations, or follow Windows
+- Arrange your own menu and your own Home
+- Set your own keyboard shortcuts
+- Lists do more: right-click a row, choose the columns, move with J and K, edit with F2
+- Switch off the parts of LARIS your shop does not use
+- Write your own words for the emails LARIS sends
+
+### Business and plan
+
+- See how much storage you use, by kind, and your limit
+- Plans, plan bills, sectors and daily exchange rates are in the app
+- A changed plan shows at once, without signing out. Badges can have two colours
+- Browse your catalogue, compare supplier quotes, and check an invoice before e-invoicing
+- Delete the business from the app. You have 7 days to stop it
+
+### Words and names
+
+- Error messages from the server come in Malay and Chinese too
+- Customer papers follow the language you choose, quotes included
+- The products are now called LARIS Cloud, LARIS Enterprise, LARIS Desktop and LARIS Mobile
+
 ## 2026.3.3.BETA
 
 Beta. Compared with 2026.3.2.BETA.

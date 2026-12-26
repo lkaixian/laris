@@ -786,6 +786,50 @@ impl App {
 
 /// The changes in this version. Update it with the version number, together with CHANGELOG.md (a test compares them).
 const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
+    (("Getting started", "Bermula"), &[
+        ("Home shows a new shop its first three steps: business details, first customer, first quote", "Utama menunjukkan tiga langkah pertama kepada kedai baharu: butiran perniagaan, pelanggan pertama, sebut harga pertama"),
+        ("An empty list says how it gets filled, and reports use plain words in a sensible order", "Senarai kosong menyatakan cara ia diisi, dan laporan menggunakan perkataan mudah dalam susunan yang teratur"),
+        ("The sign-in screen helps when you forget your password", "Skrin log masuk membantu apabila anda terlupa kata laluan"),
+    ]),
+    (("Quotes and orders", "Sebut harga dan pesanan"), &[
+        ("An order shows its next step with one main button", "Pesanan menunjukkan langkah seterusnya dengan satu butang utama"),
+        ("Type a quote by hand with your own prices, make a new version, and offer upgrades and add-ons", "Taip sebut harga sendiri dengan harga anda, buat versi baharu, dan tawarkan naik taraf serta tambahan"),
+        ("Go from a quote to its order in one press", "Pergi dari sebut harga ke pesanannya dengan satu tekan"),
+        ("Send a paper by email or Telegram, and be told when one was not sent", "Hantar dokumen melalui e-mel atau Telegram, dan diberitahu apabila ada yang tidak dihantar"),
+        ("Choose what each paper shows, and see a sample PDF first", "Pilih apa yang dipaparkan pada setiap dokumen, dan lihat contoh PDF dahulu"),
+        ("A purchase order from another LARIS shop arrives as an order, ready for you to accept", "Pesanan belian daripada kedai LARIS lain tiba sebagai pesanan, sedia untuk anda terima"),
+    ]),
+    (("Money", "Wang"), &[
+        ("Record any payment by hand: bank transfer, e-wallet, cash or cheque", "Rekod sebarang bayaran sendiri: pindahan bank, e-dompet, tunai atau cek"),
+        ("When a customer says they paid, see their slip and record it in one press", "Apabila pelanggan berkata sudah membayar, lihat slip mereka dan rekodkan dengan satu tekan"),
+        ("Record money given back to a customer, with the credit note", "Rekod wang yang dipulangkan kepada pelanggan, bersama nota kredit"),
+        ("Bills to pay lists what you owe your suppliers, with due dates and payments", "Bil perlu dibayar menyenaraikan hutang anda kepada pembekal, dengan tarikh akhir dan bayaran"),
+        ("Take a photo of a slip or receipt and the form opens already filled, for you to check", "Ambil gambar slip atau resit dan borang dibuka siap diisi untuk anda semak"),
+        ("Bank statements and customer lists are checked first, then saved", "Penyata bank dan senarai pelanggan disemak dahulu, kemudian disimpan"),
+        ("Send invoices, payments and credit notes to your own Bukku account. This has not been tried with a real Bukku account yet", "Hantar invois, bayaran dan nota kredit ke akaun Bukku anda sendiri. Ini belum dicuba dengan akaun Bukku sebenar"),
+        ("SST filing dates and figures have their own screen", "Tarikh dan angka penyata SST mempunyai skrin sendiri"),
+        ("Margin counts only sales whose cost is known, and job profit counts supplier bills", "Margin hanya mengira jualan yang kosnya diketahui, dan untung kerja mengira bil pembekal"),
+    ]),
+    (("Make it yours", "Jadikan milik anda"), &[
+        ("Choose your own colours, corners, spacing and animations, or follow Windows", "Pilih warna, bucu, jarak dan animasi anda sendiri, atau ikut Windows"),
+        ("Arrange your own menu and your own Home", "Susun menu dan halaman Utama anda sendiri"),
+        ("Set your own keyboard shortcuts", "Tetapkan pintasan papan kekunci anda sendiri"),
+        ("Lists do more: right-click a row, choose the columns, move with J and K, edit with F2", "Senarai boleh buat lebih banyak: klik kanan pada baris, pilih lajur, bergerak dengan J dan K, sunting dengan F2"),
+        ("Switch off the parts of LARIS your shop does not use", "Matikan bahagian LARIS yang tidak digunakan oleh kedai anda"),
+        ("Write your own words for the emails LARIS sends", "Tulis kata-kata anda sendiri untuk e-mel yang dihantar oleh LARIS"),
+    ]),
+    (("Business and plan", "Perniagaan dan pelan"), &[
+        ("See how much storage you use, by kind, and your limit", "Lihat berapa banyak storan yang digunakan mengikut jenis, dan had anda"),
+        ("Plans, plan bills, sectors and daily exchange rates are in the app", "Pelan, bil pelan, sektor dan kadar pertukaran harian ada dalam aplikasi"),
+        ("A changed plan shows at once, without signing out. Badges can have two colours", "Pelan yang berubah dipaparkan serta-merta tanpa log keluar. Lencana boleh mempunyai dua warna"),
+        ("Browse your catalogue, compare supplier quotes, and check an invoice before e-invoicing", "Semak imbas katalog anda, bandingkan sebut harga pembekal, dan semak invois sebelum e-invois"),
+        ("Delete the business from the app. You have 7 days to stop it", "Padam perniagaan dari aplikasi. Anda ada 7 hari untuk menghentikannya"),
+    ]),
+    (("Words and names", "Perkataan dan nama"), &[
+        ("Error messages from the server come in Malay and Chinese too", "Mesej ralat daripada pelayan turut tersedia dalam bahasa Melayu dan Cina"),
+        ("Customer papers follow the language you choose, quotes included", "Dokumen pelanggan mengikut bahasa pilihan anda, termasuk sebut harga"),
+        ("The products are now called LARIS Cloud, LARIS Enterprise, LARIS Desktop and LARIS Mobile", "Produk kini dinamakan LARIS Cloud, LARIS Enterprise, LARIS Desktop dan LARIS Mobile"),
+    ]),
     (("Your account", "Akaun anda"), &[
         ("Your plan is shown beside your name, in its own colour", "Pelan anda ditunjukkan di sebelah nama anda, dengan warnanya sendiri"),
     ]),

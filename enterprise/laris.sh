@@ -354,6 +354,15 @@ cmd_status() {
   tell_newer
 }
 
+cmd_usage() {  # what takes the space, and how every backup place is doing (scripts/usage.py)
+  need_installed
+  local disk image kb
+  disk="$(df -Pk "$ROOT" | awk 'NR==2{printf "%.0f %.0f", $4*1024, $2*1024}')"
+  image="$(docker image inspect --format '{{.Size}}' $(dc images -q 2>/dev/null) 2>/dev/null | awk '{s+=$1} END {printf "%.0f", s}')"
+  kb="$(du -sk backups 2>/dev/null | cut -f1)" || true
+  dc exec -T app python scripts/usage.py --part "program=${image:-0}" --part "backups=$((${kb:-0} * 1024))" --free "${disk% *}" --total "${disk#* }" "$@"
+}
+
 cmd_doctor() {
   need_installed
   local bundle=0; [ "${1:-}" = "--bundle" ] && bundle=1
@@ -829,6 +838,7 @@ cmd_uninstall() {
 MENU=(  # group | what it says | command
   "Look|Status: does it run, licence, people, backups|status"
   "|Health check: what is wrong and how to mend it|doctor"
+  "|Usage: what takes the space, and the backup places|usage"
   "|Log: what LARIS wrote down|logs"
   "Your data|Back up now|backup"
   "|Put a backup back|restore"
@@ -911,6 +921,7 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    move FOLDER   move LARIS with its settings and backups to another folder
  Look
    status        say whether LARIS is running, which version and at which address
+   usage         what takes the space on this computer and in the database, and how every backup place is doing
    doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
    logs [part]   follow the log of app, db, backup, caddy, anywhere or all; --level WARNING,ERROR shows only those lines
  Run
@@ -954,7 +965,7 @@ main() {
   local c="${1:-}"; shift || true
   if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in
-    menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; logs) cmd_logs "$@" ;;
+    menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
     licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;

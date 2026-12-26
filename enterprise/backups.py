@@ -564,7 +564,7 @@ def _words(v: str, known, none: str) -> list[str]:
 
 
 def size(n) -> str:
-    return "" if n is None else f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB" if n >= 1e6 else f"{max(1, round(n / 1e3))} KB"
+    return "" if n is None else f"{n / 1024 ** 3:.1f} GB" if n >= 1024 ** 3 else f"{n / 1024 ** 2:.0f} MB" if n >= 1024 ** 2 else f"{max(1, round(n / 1024))} KB"
 
 
 def plan(p: dict) -> str:

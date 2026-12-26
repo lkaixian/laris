@@ -73,7 +73,7 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p.StandardInput.Close()
     $p
 }
-function Test-Looking { $Job -and $Job.Quiet -and ($Job.Args[0] -eq 'overview' -or ($Job.Args -join ' ') -eq 'places --json') }  # only reading, for the page that is open
+function Test-Looking { $Job -and $Job.Quiet -and ($Job.Args[0] -eq 'overview' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json') }  # only reading, for the page that is open
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
     if (Test-Looking) { try { $Job.Process.Kill() } catch { }; $script:Job = $null }  # only looking: what the person wants goes first
     if ($Job) { return }
@@ -285,6 +285,7 @@ function Show-Page([string]$name) {
         if ($first) { [void]$Ui[$first].Focus() }
     }
     if ($name -eq 'Backups') { Update-Dumps; Update-Places }
+    if ($name -eq 'Usage') { Update-Usage }
     if ($name -eq 'Review') { Update-Review }
     if ($name -eq 'News') { Update-News }
     Update-Live
@@ -504,6 +505,44 @@ function Update-Dumps {
     Show-If $Ui.DumpList ($files.Count -gt 0); Show-If $Ui.DumpEmpty ($files.Count -eq 0)
     $Ui.BtnRestore.IsEnabled = $false
 }
+function Update-Usage { $Ui.UsageText.Text = 'Measuring what LARIS uses...'; Show-If $Ui.UsageText $true; Start-Job2 'Measuring what LARIS uses' @('usage', '--json') @{} { param($j) Show-Usage $j } $true }
+function Set-Bar($bar, $list, $items, $colors) {  # one bar, a piece for each kind, and under it what each piece is
+    $bar.Children.Clear(); $bar.ColumnDefinitions.Clear(); $list.Children.Clear(); $n = 0
+    foreach ($x in $items) {
+        if ($x.bytes -gt 0) {
+            $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = New-Object Windows.GridLength ([double]$x.bytes), 'Star'; $c.MinWidth = 5; $bar.ColumnDefinitions.Add($c)
+            $b = New-Object Windows.Controls.Border; $b.Background = $colors[$n]; $b.CornerRadius = 3; $b.Margin = '0,0,2,0'; $b.ToolTip = "$($x.name): $(Get-Size $x.bytes)"
+            [Windows.Controls.Grid]::SetColumn($b, $bar.ColumnDefinitions.Count - 1); [void]$bar.Children.Add($b)
+        }
+        $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,3,0,3'
+        $dot = New-Object Windows.Controls.Border; $dot.Width = 12; $dot.Height = 12; $dot.CornerRadius = 3; $dot.Background = $colors[$n]; $dot.Margin = '0,0,10,0'; [void]$row.Children.Add($dot)
+        $v = New-Text $(if ($x.bytes) { Get-Size $x.bytes } else { 'nothing yet' }) '#1B2B25' $true; [Windows.Controls.DockPanel]::SetDock($v, 'Right'); [void]$row.Children.Add($v)
+        [void]$row.Children.Add((New-Text $x.name)); [void]$list.Children.Add($row); $n++
+    }
+    [Windows.Automation.AutomationProperties]::SetName($bar, (($items | ForEach-Object { "$($_.name) $(Get-Size $_.bytes)" }) -join ', '))
+}
+function Show-Usage($j) {
+    $u = $null
+    try { $u = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    Show-If $Ui.UsageBox ([bool]$u); Show-If $Ui.UsageText (-not $u)
+    if (-not $u) { $Ui.UsageText.Text = "What LARIS uses could not be measured. $($j.Error)"; return }
+    $Ui.DiskTitle.Text = "On this computer: $(Get-Size (($u.disk | Measure-Object bytes -Sum).Sum))"
+    Set-Bar $Ui.DiskBar $Ui.DiskList $u.disk @('#00563F', '#3E8E75', '#8CBFAE', '#B4C4BC')
+    $Ui.DiskFree.Text = "$(Get-Size $u.free) of $(Get-Size $u.total) is free on this disk."
+    $Ui.DataTitle.Text = "In the database: $($u.rows.ToString('N0')) records"
+    Set-Bar $Ui.DataBar $Ui.DataList $u.data @('#257DE0', '#F47230', '#00B894', '#F2A600')
+    $Ui.UsagePlaces.Children.Clear()
+    if (-not $u.places) { [void]$Ui.UsagePlaces.Children.Add((New-Text 'No copy has been made yet.' '#52635C')) }
+    foreach ($p in $u.places) {
+        $box = New-Object Windows.Controls.StackPanel; $box.Margin = '0,4,0,10'
+        [void]$box.Children.Add((New-Text "$($p.name)$(if ($p.copies) { ": $(Get-Size $p.bytes)$(if ($p.limit) { " of $(Get-Size $p.limit)" }), $($p.copies) copies" })" '#1B2B25' $true))
+        if ($p.limit) { $b = New-Object Windows.Controls.ProgressBar; $b.Height = 10; $b.Maximum = $p.limit; $b.Value = [math]::Min([double]$p.bytes, $p.limit); $b.Margin = '0,4,0,4'; $b.Foreground = '#00563F'; [Windows.Automation.AutomationProperties]::SetName($b, "$($p.name), space used"); [void]$box.Children.Add($b) }
+        $when = "$(if ($p.last_ok) { "Last copy $(([datetime]$p.last_ok).ToString('d MMM yyyy, HH:mm'))." } else { 'No copy yet.' }) $(if (-not $p.on) { 'Paused.' } elseif ($p.next) { "Next one $(([datetime]$p.next).ToString('d MMM, HH:mm'))." })"
+        [void]$box.Children.Add((New-Text $when '#52635C'))
+        if ($p.ok -eq $false) { [void]$box.Children.Add((New-Text "The last try failed: $($p.error)" '#B3261E')) }
+        [void]$Ui.UsagePlaces.Children.Add($box)
+    }
+}
 function Update-Places { Start-Job2 'Looking at your backup places' @('places', '--json') @{} { param($j) Show-Places $j } $true }
 function Get-Size($n) { if ($n -ge 1GB) { '{0:N1} GB' -f ($n / 1GB) } elseif ($n -ge 1MB) { '{0:N0} MB' -f ($n / 1MB) } else { '{0:N0} KB' -f [math]::Ceiling($n / 1KB) } }
 function Show-Places($j) {
@@ -698,6 +737,7 @@ $Ui.BtnBackup.Add_Click({ Start-Action 'Backing up' @('backup') })
 $Ui.DumpList.Add_SelectionChanged({ $Ui.BtnRestore.IsEnabled = [bool]$Ui.DumpList.SelectedItem })
 $Ui.BtnRestore.Add_Click({ if ($Ui.DumpList.SelectedItem) { Start-Restore $Ui.DumpList.SelectedItem.Tag } })
 $Ui.BtnRestoreFile.Add_Click({ $f = Select-File 'LARIS backup|*.sql.gz' 'Choose a backup'; if ($f) { Start-Restore $f } })
+$Ui.BtnUsagePlaces.Add_Click({ Open-Page 'Backups' }); $Ui.BtnUsageAgain.Add_Click({ Update-Usage })
 $Ui.PlaceList.Add_SelectionChanged({ Update-PlaceButtons })
 $Ui.BtnPlaceAdd.Add_Click({ Show-PlaceForm $null })
 $Ui.BtnPlaceChange.Add_Click({ Show-PlaceForm $Ui.PlaceList.SelectedItem.Tag })

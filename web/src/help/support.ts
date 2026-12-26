@@ -425,6 +425,7 @@ export const SUPPORT: Article[] = [
       steps(
         ['The easiest place on Windows: the Console page of the LARIS Enterprise window. Type a command there, or press Open a command window.', 'Tempat paling mudah pada Windows: halaman Console dalam tetingkap LARIS Enterprise. Taip arahan di situ, atau tekan Open a command window.', 'Windows 上最方便的地方：LARIS Enterprise 窗口的 Console 页面。可直接输入命令，或点击 Open a command window。'],
         ['status, doctor, logs: see that it runs, what is wrong, and why.', 'status, doctor, logs: lihat ia berjalan, apa yang tidak kena, dan sebabnya.', 'status、doctor、logs：查看运行状态、问题和原因。'],
+        ['usage: what takes the space, and how every backup place is doing.', 'usage: apa yang mengambil ruang, dan keadaan setiap tempat sandaran.', 'usage：查看空间占用和每个备份位置的情况。'],
         ['start, stop, restart.', 'start, stop, restart.', 'start、stop、restart：启动、停止、重启。'],
         ['licence: whose LARIS this is. licence KEY puts in another key.', 'licence: LARIS ini milik siapa. licence KEY memasukkan kunci lain.', 'licence：查看这台 LARIS 属于谁。licence KEY：换用另一个密钥。'],
         ['config list, config set NAME value: settings. Secrets are hidden.', 'config list, config set NAME value: tetapan. Rahsia disembunyikan.', 'config list、config set NAME value：设置，敏感信息会隐藏。'],

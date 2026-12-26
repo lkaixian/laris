@@ -106,6 +106,7 @@
         <ListBoxItem Tag="Owner" Content="Licence and owner"/>
         <ListBoxItem Tag="Health" Content="Health check"/>
         <ListBoxItem Tag="Updates" Content="Updates"/>
+        <ListBoxItem Tag="Usage" Content="Usage"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
         <ListBoxItem Tag="Settings" Content="Settings"/>
         <ListBoxItem Tag="Console" Content="Console"/>
@@ -277,6 +278,23 @@
             <TextBlock x:Name="RollbackText" Style="{StaticResource P}"/>
             <CheckBox x:Name="CkWithData" Content="Also put the _data back as it was before the update (newer entries are lost)"/>
             <Button x:Name="BtnRollback" Content="_Rollback"/>
+          </StackPanel>
+
+          <StackPanel x:Name="PageUsage" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Usage"/>
+            <TextBlock x:Name="UsageText" Style="{StaticResource P}" Text="Measuring what LARIS uses..." AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="UsageBox" Visibility="Collapsed">
+              <TextBlock x:Name="DiskTitle" Style="{StaticResource H2}"/>
+              <Grid x:Name="DiskBar" Height="26" Margin="0,2,0,8"/>
+              <StackPanel x:Name="DiskList"/>
+              <TextBlock x:Name="DiskFree" Style="{StaticResource P}" Margin="0,8,0,0"/>
+              <TextBlock x:Name="DataTitle" Style="{StaticResource H2}"/>
+              <Grid x:Name="DataBar" Height="26" Margin="0,2,0,8"/>
+              <StackPanel x:Name="DataList"/>
+              <TextBlock Style="{StaticResource H2}" Text="Backup places"/>
+              <StackPanel x:Name="UsagePlaces"/>
+              <WrapPanel Margin="0,8,0,0"><Button x:Name="BtnUsagePlaces" Content="_Change backup places"/><Button x:Name="BtnUsageAgain" Content="_Measure again"/></WrapPanel>
+            </StackPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageBackups" Visibility="Collapsed">

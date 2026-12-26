@@ -4,7 +4,7 @@ import time
 from fastapi import APIRouter
 from psycopg import sql
 
-from .. import backup_state, license as lic
+from .. import backup_state, license as lic, own
 from .. import db
 from .deps import Depends, Ctx, read_ctx, reply, require_owner
 
@@ -58,4 +58,4 @@ def storage(ctx: Ctx = Depends(read_ctx)):
     mb = mb and mb + s.get("addons", {}).get("storage", 0) * 1024
     b = backup_state.assess()
     return reply(ctx, {**m, "used": sum(m["parts"].values()), "limit": mb * 1024 * 1024 if mb else None, "plan": plan, "measured_at": int(at),
-                       "answer_ms": ms, "backup": b and {"level": b["level"], "message": b["message"]}})
+                       "answer_ms": ms, "backup": b and {"level": b["level"], "message": b["message"], **({"places": backup_state.places()} if own.own() else {})}})

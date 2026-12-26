@@ -99,6 +99,7 @@ Type `laris` alone for a menu with everything below, or give the command: `laris
 | See that it is running | `status` |
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
 | Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://larisniaga.com/#/report?app=enterprise |
+| See what takes the space, and how every backup place is doing | `usage` |
 | Read the log | `logs [app\|db\|backup\|caddy\|anywhere\|all]`, only some lines with `--level WARNING,ERROR` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | See whose LARIS this is, or put in another licence key | `licence`, `licence KEY` (below: Whose LARIS is this) |

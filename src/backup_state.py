@@ -28,6 +28,13 @@ def _age(iso, now: float):
     return age if age > -3600 else None  # a time in the future (a wrong clock) proves nothing
 
 
+def places(folder: str | None = None) -> list[dict]:
+    """How each backup place of an own server is doing: names, sizes and times. Empty when it has no list of them (yet)."""
+    folder = (folder if folder is not None else os.environ.get("BACKUP_DIR", "")).strip()
+    keep = ("name", "kind", "on", "ok", "error", "last_ok", "next", "bytes", "copies", "limit")
+    return [{k: p.get(k) for k in keep} for p in (_json(Path(folder) / ".places.json") or {}).get("places", [])] if folder else []
+
+
 def _places(places: list[dict], drill: dict | None, now: float) -> dict:
     """An own server with a list of backup places, each with its own times (enterprise/backups.py)."""
     def out(level, code, message, fix=""):

@@ -21,7 +21,7 @@ def day(iso: str | None, hour: bool = False) -> str:
 
 
 def size(n: int) -> str:
-    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{max(1, round(n / 1e6))} MB"
+    return f"{n / 1024 ** 3:.1f} GB" if n >= 1024 ** 3 else f"{max(1, round(n / 1024 ** 2))} MB"
 
 
 def licence(s: dict) -> tuple[str, str]:

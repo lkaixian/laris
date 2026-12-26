@@ -655,6 +655,18 @@ def troubles() -> list[tuple[str, str]]:
     return out
 
 
+def cmd_usage(a) -> None:
+    """What takes the space, and how every backup place is doing (scripts/usage.py says it in words)."""
+    assert_installed()
+    d, known = shutil.disk_usage(HOME), {"program": weight(HOME / "versions"), "backups": weight(BACKUPS)}
+    known["logs"] = sum(weight(p) for p in HOME.iterdir() if p.is_dir() and p not in (HOME / "versions", BACKUPS, DATA))
+    with database():
+        good, text = script("scripts/usage.py", *(x for k, v in known.items() for x in ("--part", f"{k}={v}")), "--free", str(d.free), "--total", str(d.total), *(["--json"] if a.json else []), quiet=True)
+    if not good:
+        raise Problem("What LARIS uses could not be measured. The health check says why.")
+    say(text.strip().splitlines()[-1] if a.json else text.strip())
+
+
 def cmd_overview(a) -> None:
     assert_installed()
     out = []
@@ -673,8 +685,7 @@ def cmd_overview(a) -> None:
     else:
         row("ok", "Version", v + (f", the newest when we looked on {datetime.fromisoformat(n['at']):%d %b %Y}" if n.get("at") and n.get("version") else "") + ".")
     free, used = shutil.disk_usage(HOME).free, {"program": weight(HOME / "versions"), "database": weight(DATA), "backups": weight(BACKUPS)}
-    mb = lambda b: f"{b / 1e9:.1f} GB" if b >= 1e9 else f"{b / 1e6:.0f} MB"  # noqa: E731
-    row("bad" if free < 2e9 else "warn" if free < 5e9 else "ok", "Disk", f"LARIS uses {mb(sum(used.values()))} (" + ", ".join(f"{k} {mb(b)}" for k, b in used.items()) + f"). {mb(free)} free on this disk.")
+    row("bad" if free < 2e9 else "warn" if free < 5e9 else "ok", "Disk", f"LARIS uses {places.size(sum(used.values()))} (" + ", ".join(f"{k} {places.size(b)}" for k, b in used.items()) + f"). {places.size(free)} free on this disk.", "Usage")
     if up and (RUN / "started").exists():
         t = datetime.fromisoformat((RUN / "started").read_text(encoding="utf-8"))
         h = int((datetime.now() - t).total_seconds() // 3600)
@@ -1476,6 +1487,7 @@ def parser() -> argparse.ArgumentParser:
         ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force", ("--add-path", {"action": "store_true", "help": "also make laris a command in every command window"}))
     add("check", cmd_check, "look whether this computer is good enough for LARIS; changes nothing", "--json")
     add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")
+    add("usage", cmd_usage, "what takes the space on this computer and in the database, and how every backup place is doing", "--json")
     add("overview", cmd_overview, "say everything about this server on one page: licence, version, disk, backups, warnings", "--json")
     add("doctor", cmd_doctor, "check everything, name what is wrong and how to fix it; --bundle makes two files for support", "--bundle")
     add("logs", cmd_logs, "show the last log lines of one part: app (LARIS), db, backup, https, anywhere, update, or all; -f goes on live", ("part", {"nargs": "?", "default": "app"}), "-f --follow",
@@ -1510,7 +1522,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "licence config domain anywhere site ai reset-owner", "Data": "backup places restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "licence config domain anywhere site ai reset-owner", "Data": "usage backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

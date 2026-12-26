@@ -23,6 +23,11 @@
 - Copies outside this computer are always encrypted, and each place is tested once a month by putting a copy back beside the real data
 - Fetch the newest copy back from any place with one button, or type laris places
 
+### Usage
+
+- A new page, Usage: what LARIS takes on this computer (program, database, backups, logs), what is in the database (photos and files, records, messages, activity log), and what is free
+- Every backup place with its size, its last copy, the next one, and why a copy failed. Database and storage in LARIS shows the places too
+
 ### Linux
 
 - One setup file. It checks itself for damage, asks a few questions and does the rest; the same file also updates

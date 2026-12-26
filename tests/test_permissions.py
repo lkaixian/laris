@@ -214,7 +214,7 @@ REQ = {
     ("PUT", "/api/license/profile"): {"json": {"chosen": "free"}},
     ("POST", "/api/license/checkout"): {"json": {"plan": "starter"}},
     ("POST", "/api/license/checkout/stripe"): {"json": {"plan": "starter"}}, ("POST", "/api/license/quote"): {"json": {"plan": "starter"}},
-    ("POST", "/api/license/renewal"): {"json": {"on": False}}, ("POST", "/api/license/billing/check"): {},
+    ("POST", "/api/license/renewal"): {"json": {"on": False}}, ("POST", "/api/license/photos"): {"json": {"packs": 1}}, ("POST", "/api/license/billing/check"): {},
     ("PUT", "/api/suppliers/{sid}/profile"): {"json": {}},
     ("POST", "/api/products"): {"json": {"name": "x", "base_uom": "kg"}},
     ("PUT", "/api/offers"): {"json": {"supplier_id": ID, "product_id": ID, "tiers": [[1, "1.00"]]}},

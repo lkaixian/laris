@@ -210,8 +210,9 @@ export const SUPPORT: Article[] = [
       table([['Plan', 'Pelan', '套餐'], ['Seats', 'Tempat', '席位'], ['Quotes a month', 'Sebut harga sebulan', '每月报价'], ['AI requests a month', 'Permintaan AI sebulan', '每月 AI 请求'], ['Photo readings a month', 'Bacaan gambar sebulan', '每月图片识别'], ['Storage', 'Storan', '存储空间']],  // checked against src/license.py in tests/test_license_admin.py
         ['Free', '1', '20', '100', '10', '100 MB'],
         ['Lite', '3', ['No limit', 'Tiada had', '不限'], '800', '300', '1 GB'],
-        ['Standard', '10', ['No limit', 'Tiada had', '不限'], '3,000', '1,000', '3 GB'],
-        ['Pro', '25', ['No limit', 'Tiada had', '不限'], '10,000', '3,000', '5 GB']),
+        ['Standard', '10', ['No limit', 'Tiada had', '不限'], '3,000', '1,500', '3 GB'],
+        ['Pro', '25', ['No limit', 'Tiada had', '不限'], '10,000', '5,000', '5 GB']),
+      p('Photo reads are used in this order: the monthly number of your plan, then reads you saved, then reads you bought. What you do not use is saved at the end of the month, up to half of the monthly number. Bought reads stay until you use them.', 'Bacaan foto digunakan mengikut urutan ini: had bulanan pelan anda, kemudian bacaan yang disimpan, kemudian bacaan yang dibeli. Yang tidak digunakan disimpan pada akhir bulan, sehingga separuh had bulanan. Bacaan yang dibeli kekal sehingga anda menggunakannya.', '照片识别次数按以下顺序使用：先用套餐每月额度，再用已保留的次数，最后用购买的次数。月底未用完的会保留，最多为每月额度的一半。购买的次数在用完前一直有效。'),
       p('Advanced, Database and storage shows how much space you use.', 'Advanced, Pangkalan data dan storan menunjukkan ruang yang anda guna.', '"高级 > 数据库与存储"显示已用空间。'),
       p('Open Licence to see your plan, expiry and seats. To change plan, press Change plan there. If you only see Request a licence, send the request and we email you a key to paste.', 'Buka Licence untuk melihat pelan, tarikh luput dan tempat. Untuk menukar pelan, tekan Tukar pelan di situ. Jika anda hanya nampak Request a licence, hantar permohonan dan kami e-melkan kunci untuk ditampal.', '打开"许可证"查看套餐、到期日和席位。要更换套餐，点击其中的更改套餐。如果只看到申请许可证，请提交申请，我们会把密钥发到邮箱，粘贴即可。'),
       note('A licence that ended makes LARIS read-only. Everything you saved stays and can still be opened.', 'Lesen yang tamat menjadikan LARIS baca sahaja. Semua yang anda simpan kekal dan masih boleh dibuka.', '许可证到期后 LARIS 变为只读。已保存的内容都会保留并可查看。'),

@@ -223,10 +223,11 @@ def job_reminder_mail(name: str, jobs: list[dict], link: str | None = None, lang
 
 
 def plan_mail(stage: str, plan: str, sen: int, when, url: str, no: str, lang: str | None = None) -> tuple[str, str, str]:
-    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid. `when`: the day the paid time ends, or when changes pause."""
+    """LARIS's bill for a business's plan. stage: bill | soon | last | overdue | halted | paid, or photos: `plan` is how many photo reads were
+    bought. `when`: the day the paid time ends, or when changes pause."""
     lang = lang or LANG.get()
     lang, say = words("plan", lang, rm=f"RM{sen / 100:,.2f}", plan=plan, d=day(when, lang), no=no)
-    paid = stage == "paid"
+    paid = stage in ("paid", "photos")
     return _mail(f"{say(stage)} ({no})", say(stage), say(f"{stage}_a"), [("p", say(f"{stage}_a")), ("button", say("see" if paid else "go"), url), ("note", say("rc" if paid else "n"))], say("f"), lang=lang)
 
 

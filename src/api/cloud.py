@@ -16,7 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Path, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import ai_services, bucket, db, ilmu, license as lic, stores, tunnels
+from .. import ai_quota, ai_services, bucket, db, ilmu, license as lic, stores, tunnels
 from ..errors import ApiError
 from .deps import throttle
 
@@ -40,6 +40,15 @@ def _licence(request: Request) -> tuple[dict, bool]:
         return p, lic.revoked(c, p["lid"])
 
 
+def _saved(c, p: dict, cap: int) -> int:
+    """Photo reads this licence did not use in its earlier months, up to half the monthly number (as on the website, src/ai_quota.py)."""
+    saved = 0
+    for x in c.execute("""select coalesce(u.calls, 0) n from generate_series(date_trunc('month', to_timestamp(%s)), date_trunc('month', now()) - interval '1 month', interval '1 month') g
+                          left join cloud_usage u on u.license_id=%s and u.kind='photo' and u.month=g::date order by g""", (p["issued_at"], p["lid"])).fetchall():
+        saved, _ = ai_quota.close_month(cap, saved, 0, x["n"])
+    return saved
+
+
 def _spend(request: Request, kind: str) -> None:
     """Refuse a withdrawn or expired key, then count one call of this kind against this month. kind: ai | photo."""
     p, withdrawn = _licence(request)
@@ -51,6 +60,8 @@ def _spend(request: Request, kind: str) -> None:
     cap = (lic.limits(p) or {}).get("ai_month" if kind == "ai" else "photos_month", 0)
     cap = 10**9 if cap is None else cap  # a custom key without a limit
     with db.tx(tenant=db.ALL_TENANTS) as c:
+        if kind == "photo":
+            cap += _saved(c, p, cap)
         got = cap and c.execute("""insert into cloud_usage(license_id, month, kind, calls) values (%s, date_trunc('month', now())::date, %s, 1)
                                    on conflict (license_id, month, kind) do update set calls = cloud_usage.calls + 1 where cloud_usage.calls < %s
                                    returning calls""", (p["lid"], kind, cap)).fetchone()

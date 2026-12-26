@@ -52,7 +52,7 @@ def test_with_the_flag_a_business_without_a_licence_is_free_and_can_work(env, fr
     with db.tx("owner", e.owner, tenant=db.ALL_TENANTS) as c:
         tid = c.execute("select id from tenants").fetchone()["id"]
         u = ai_quota.usage(c, tid)
-    assert u["limited"] and u["ai"]["limit"] == 100 and u["photos"]["limit"] == 5
+    assert u["limited"] and u["ai"]["limit"] == 100 and u["photos"]["limit"] == 10
 
 
 def test_the_free_plan_stops_at_its_quotes_then_a_paid_licence_lifts_it(env, free, monkeypatch):

@@ -298,7 +298,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
   return undefined
 }
 function mockLicense(method: string, p: string, owner: boolean, body: any): unknown {
-  if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, subscription: null, bills: [] }  // demo: no payments
+  if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: null, subscription: null, bills: [] }  // demo: no payments
   if (method === 'GET' && p === '/license/plans') return { plans: PLANS }
   if (method === 'GET' && p === '/license') {
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: licBlocked(), clock: flag ? { source: 'system', trusted_at: null, rollback: flag === 'expired' } : null }

@@ -260,3 +260,41 @@ def test_a_withdrawn_licence_cannot_be_bought_back(shop):
 @pytest.mark.parametrize("left,lead,want", [(20, 14, None), (14, 14, "bill"), (8, 7, None), (3, 7, "soon"), (1, 7, "last"), (0, 7, "overdue"), (-6.9, 7, "overdue"), (-7, 7, "halted")])
 def test_which_reminder(left, lead, want):
     assert billing.stage_of(left, lead) == want
+
+
+def test_photo_reads_are_bought_once_and_leave_the_plan_alone(shop, monkeypatch):
+    e = shop
+    assert post(e, "photos", packs=1).json()["error"]["code"] == "photos_off" and bill(e)["photos"] is None   # no price set
+    monkeypatch.setenv("PHOTO_PACK_RM", "15")
+    buy(e)
+    pay(e)
+    until, base = bill(e)["subscription"]["paid_until"], e.c.get("/api/ai/usage", headers=e.O).json()["photos"]
+    assert bill(e)["photos"] == {"unit": 500, "max": 20, "sen": 1500, "bought": 0}
+    buy(e, plan="pro")                                                              # a plan bill waits, bill 2
+    url = post(e, "photos", packs=2).json()["url"]
+    assert amount(e, 3) == 3000 and post(e, "photos", packs=2).json()["url"] == url and len(e.bp.bills) == 3   # two taps, one bill
+    assert e.bp.bills["bill2"]["state"] == "due", "the plan's bill is not taken back"
+    assert pay(e, 3).status_code == 200 and pay(e, 3).status_code == 200            # told twice, given once
+    now = e.c.get("/api/ai/usage", headers=e.O).json()["photos"]
+    assert now["bought"] == 1000 and now["limit"] == base["limit"] + 1000 and "photo reads" in e.mail[-1][1]
+    b = bill(e)
+    assert b["subscription"]["paid_until"] == until and b["subscription"]["plan"] == "starter" and [x["kind"] for x in b["bills"] if x["status"] == "open"] == ["change"]
+    pay(e, 2)
+    assert bill(e)["subscription"]["plan"] == "pro" and bill(e)["photos"]["bought"] == 1000
+    assert post(e, "photos", packs=0).status_code == 422 and post(e, "photos", packs=21).status_code == 422
+    assert e.c.post("/api/license/photos", json={"packs": 1}, headers=e.S).status_code == 403
+
+
+def test_an_open_photo_bill_does_not_stop_the_renewal_and_check_finds_it(shop, monkeypatch):
+    e = shop
+    monkeypatch.setenv("PHOTO_PACK_RM", "15")
+    buy(e)
+    pay(e)
+    go(e, 25)
+    post(e, "photos", packs=1)
+    tick(e)
+    assert sorted(x["kind"] for x in bill(e)["bills"] if x["status"] == "open") == ["photos", "renew"]
+    e.bp.pay("bill2")                                                               # paid, and the notice never came
+    assert post(e, "billing/check").json()["result"] == "paid" and bill(e)["photos"]["bought"] == 500
+    go(e, 20)                                                                       # halted
+    assert post(e, "photos", packs=1).json()["error"]["code"] == "photos_off"

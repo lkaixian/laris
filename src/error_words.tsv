@@ -24,6 +24,8 @@ Billplz only sends payment notices to an https address, and this server has none
 Billplz refused the API key. Check the key, and whether it is a sandbox or a live key.	Billplz menolak kunci API. Semak kunci itu, dan sama ada ia kunci sandbox atau kunci sebenar.	Billplz 拒绝了 API 密钥。请检查密钥，以及它是测试还是正式密钥。	Billplz அந்த API விசையை ஏற்கவில்லை. விசையைச் சரிபாருங்கள்; அது சோதனை விசையா உண்மை விசையா என்றும் பாருங்கள்.
 Choose a needed-by date from today to 60 days ahead.	Pilih tarikh diperlukan antara hari ini dan 60 hari akan datang.	请选择今天起 60 天内的需要日期。	தேவைப்படும் தேதியை இன்றிலிருந்து 60 நாட்களுக்குள் தேர்ந்தெடுங்கள்.
 Choose add-ons from the list, up to {} of each.	Pilih tambahan daripada senarai, paling banyak {} setiap satu.	请从列表中选择附加项，每项最多 {} 个。	பட்டியலிலிருந்து கூடுதல் சேவைகளைத் தேர்ந்தெடுங்கள், ஒவ்வொன்றிலும் {} வரை.
+Extra photo reads are not for sale yet.	Bacaan foto tambahan belum dijual.	照片识别次数暂未开放购买。	கூடுதல் படம் வாசிப்புகள் இன்னும் விற்பனைக்கு இல்லை.
+Extra photo reads need an active plan.	Bacaan foto tambahan memerlukan pelan yang aktif.	购买照片识别次数需要有效的套餐。	கூடுதல் படம் வாசிப்புகளுக்குச் செயலில் உள்ள திட்டம் தேவை.
 Choose at least one category.	Pilih sekurang-kurangnya satu kategori.	请至少选择一个类别。	குறைந்தது ஒரு வகையைத் தேர்ந்தெடுங்கள்.
 Choose which business to sign in to	Pilih perniagaan untuk log masuk	请选择要登录的商户	எந்த வணிகத்தில் உள்நுழைவது என்பதைத் தேர்ந்தெடுங்கள்
 Choose your SST taxable period first (January-February or February-March cycle).	Pilih tempoh bercukai SST anda dahulu (kitaran Januari-Februari atau Februari-Mac).	请先选择您的 SST 应税期（一月至二月或二月至三月周期）。	முதலில் உங்கள் SST வரிக் காலத்தைத் தேர்ந்தெடுங்கள் (ஜனவரி-பிப்ரவரி அல்லது பிப்ரவரி-மார்ச் சுழற்சி).

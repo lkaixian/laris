@@ -89,7 +89,7 @@ Billplz has no subscriptions, so `src/api/billing.py` makes each bill, sends the
 1. Start with a Billplz sandbox account (separate from the live one). Create a collection, and turn on X Signature under Settings, Keys & Integration. LARIS sets the callback address on every bill, so there is no webhook to register.
 2. Set on the vendor deployment: `BILLPLZ_API_KEY`, `BILLPLZ_X_SIGNATURE`, `BILLPLZ_COLLECTION_ID`, `BILLPLZ_SANDBOX=1` (remove it for the live account), `LICENSE_PRIVATE_KEY` (the PEM text from keygen; this server can then mint keys, see docs/licensing.md threat model 1) and an https `APP_PUBLIC_URL`. With any missing, the plan page falls back to the request form.
 3. In sandbox mode only the owner whose email is `LICENSE_ISSUER_EMAIL` can pay, so test money never opens a real account.
-4. Plan prices are `PRICE` in `src/license.py`; a test compares them with the Pricing page. Add-ons are offered only when their monthly price is set: `ADDON_SEAT_RM` (one user), `ADDON_STORAGE_RM` (1 GB), `ADDON_AI_RM` (1,000 AI messages). A year costs ten months.
+4. Plan prices are `PRICE` in `src/license.py`; a test compares them with the Pricing page. Add-ons are offered only when their monthly price is set: `ADDON_SEAT_RM` (one user), `ADDON_STORAGE_RM` (1 GB), `ADDON_AI_RM` (1,000 AI messages). A year costs ten months. Extra photo reads are bought once and do not expire: `PHOTO_PACK_RM` is the price of 500.
 5. `SCHEDULER=1` must be on: it makes the bills (7 days ahead for a month, 14 for a year), sends reminders 3 days before and on the last day, and marks them overdue. Changes pause 7 days after an unpaid period ends.
 6. Refunds are made by hand; Billplz has no refund call. No SST is added.
 

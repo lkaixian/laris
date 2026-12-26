@@ -31,16 +31,17 @@ LINK_GRACE_DAYS = 14  # Enterprise with the licence service switched on (LARIS_C
 B64 = re.compile(r"^[A-Za-z0-9_-]+$")
 # ponytail: static catalog in code.
 # ai_month: model calls (customer chat, assistant, document reading) per calendar month; photos_month: catalog photos read by the vision model per month.
-# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 300 / 1,000 / 3,000 (2026-12-27: ILMU reads a photo for about RM0.004). The Pricing page (web/src/Pricing.tsx) repeats them.
+# Both are the owner's: ai_month 800 / 3,000 / 10,000 and photos_month 300 / 1,500 / 5,000 (2026-12-27: a photo costs about RM0.004). The Pricing page (web/src/Pricing.tsx) repeats them.
+# Unused photo reads are saved, up to half of photos_month (src/ai_quota.py).
 # quotes_month: quotes SENT to customers per calendar month (None = no limit). Only the free plan has one; the owner's number is "20 a month" (LARIS 2.0 list).
 # storage_mb: what the plan includes in the database (the owner's numbers: 100 MB, 1, 3 and 5 GB). Shown under Database and storage, never enforced. None = the customer's own disk.
 PLANS = {"free": {"name": "Free", "seats": 1, "ai_month": 100, "photos_month": 10, "quotes_month": 20, "storage_mb": 100},
          "starter": {"name": "Lite", "seats": 3, "ai_month": 800, "photos_month": 300, "quotes_month": None, "storage_mb": 1024},
-         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1000, "quotes_month": None, "storage_mb": 3072},
-         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 3000, "quotes_month": None, "storage_mb": 5120},
+         "standard": {"name": "Standard", "seats": 10, "ai_month": 3000, "photos_month": 1500, "quotes_month": None, "storage_mb": 3072},
+         "pro": {"name": "Pro", "seats": 25, "ai_month": 10000, "photos_month": 5000, "quotes_month": None, "storage_mb": 5120},
          # Enterprise: the customer runs the server, the web page and the backups themselves (docs/ENTERPRISE.md); seats come from the key. REAL DATA needed:
-         # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 30,000 and 5,000 are placeholders until it is set.
-         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 5000, "quotes_month": None, "storage_mb": None}}
+         # the owner's AI allowance for the cloud AI route (src/api/cloud.py); 20,000 photo reads are the owner's, the 30,000 messages are a placeholder until set.
+         "enterprise": {"name": "Enterprise", "seats": 100, "ai_month": 30000, "photos_month": 20000, "quotes_month": None, "storage_mb": None}}
 # A licence outside the catalogue: plan "custom" with its own name, badge colour, limits (None = no limit) and the parts of LARIS it leaves out
 # (src/features.py). All of it is in the signed key, so nobody but the issuer can change it.
 CUSTOM_SINCE = "2026.0.3"  # the first LARIS Enterprise that reads them (repeated in web/src/IssuerLicences.tsx)
@@ -56,6 +57,8 @@ PRICE = {"month": {"starter": 59, "standard": 189, "pro": 499}, "year": {"starte
 # Extras a paid plan can add, sold in these units. REAL DATA needed: the owner sets each monthly price (RM) in the environment; no price = not offered.
 ADDONS = {"seats": ("ADDON_SEAT_RM", 1), "storage": ("ADDON_STORAGE_RM", 1), "ai": ("ADDON_AI_RM", 1000)}  # one user; 1 GB; 1,000 AI messages a month
 ADDON_MAX = 100
+# Photo reads bought once, used last and kept until used. REAL DATA needed: the owner sets the price of a pack (RM) in PHOTO_PACK_RM; no price = not offered.
+PHOTO_PACK, PHOTO_PACKS_MAX = 500, 20
 GRACE_DAYS = 7                       # a renewal bill may be overdue this long before changes pause (src/api/billing.py)
 LEAD_DAYS = {"month": 7, "year": 14}  # days before the end the next bill is made
 MY = timezone(timedelta(hours=8))
@@ -65,16 +68,24 @@ ALLOWED = ("/api/license", "/api/admin/tickets", "/api/admin/ticket-answers", "/
 _CACHE: dict = {}
 
 
+def _env_sen(env: str) -> int:
+    """A price in RM from the environment, in sen; 0 = none set, so not offered."""
+    try:
+        return max(0, round(float(os.environ.get(env, "").strip() or 0) * 100))
+    except ValueError:
+        log.error("%s is not a number: that add-on is not offered", env)
+        return 0
+
+
+def photo_pack_sen() -> int:
+    return _env_sen("PHOTO_PACK_RM")
+
+
 def addon_prices() -> dict:
     """{key: {unit, month, year}} in sen, only the add-ons the owner has priced."""
     out = {}
     for k, (env, unit) in ADDONS.items():
-        try:
-            sen = round(float(os.environ.get(env, "").strip() or 0) * 100)
-        except ValueError:
-            log.error("%s is not a number: that add-on is not offered", env)
-            continue
-        if sen > 0:
+        if sen := _env_sen(env):
             out[k] = {"unit": unit, "month": sen, "year": sen * 10}
     return out
 

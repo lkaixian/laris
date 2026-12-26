@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -466,6 +467,39 @@ def test_backup_places_have_their_own_times_contents_and_turn(tmp_path, monkeypa
     wb.cli(b, ["--json"])
     out = json.loads(capsys.readouterr().out)
     assert out["key"] and out["places"][1]["copies"] >= 1 and out["places"][1]["at"] == ["03:00", "15:30"] and "path" not in out["places"][1]
+
+
+def test_two_restore_tests_at_the_same_time_do_not_meet(tmp_path, monkeypatch):
+    b, _ = _places(tmp_path, monkeypatch)
+    usb = tmp_path / "usb"
+    usb.mkdir()
+    b.add("folder", "Shop USB", str(usb))
+    p = b.find("Shop USB")
+    assert not b.run([p["id"]])[0][1]
+    now, used, there = int(time.time()), [], set()
+    old, young = f"laris_drill_{now - 2 * 86400}_7", f"laris_drill_{now - 60}_8"
+    there |= {old, young}
+
+    class Pg(FakePg):
+        def sql(self, q, database="laris"):
+            if "pg_database" in q:
+                return "\n".join(sorted(there))
+            if q.startswith("drop"):
+                there.discard(q.split()[4])
+            return "20"
+
+    def load(pg, path, database):
+        assert database not in there, "being accessed by other users"
+        there.add(database)
+        used.append(database)
+        if len(used) == 1:  # the monthly test starts while the owner's is loading
+            with monkeypatch.context() as m:
+                m.setattr(wb.os, "getpid", lambda: 4242)
+                assert "restores" in b.drill(p)
+    b.pg = Pg()
+    monkeypatch.setattr(wb, "load", load)
+    assert "restores" in b.drill(p)
+    assert len(set(used)) == 2 and there == {young}  # both cleaned up, and the one from two days ago as well
 
 
 def test_when_a_place_is_due():

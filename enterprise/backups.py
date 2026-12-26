@@ -500,6 +500,7 @@ class Places:
     def drill(self, p: dict) -> str:
         """Proof that the copies in a place restore: fetch the newest, open it, load it into a scratch database and compare the row counts with the live one."""
         t0, copy, error = time.time(), "", None
+        scratch = f"laris_drill_{int(t0)}_{os.getpid()}"  # its own: the monthly test and the owner's Test button can run at the same time
         try:
             if p["kind"] == "here":
                 raise Problem("this tests a copy outside this computer")
@@ -509,11 +510,12 @@ class Places:
                 self.take(p, copy, a)
                 decrypt(a, b, self.key)
                 check_dump(b)
-                load(self.pg, b, "laris_drill")
+                self._sweep(t0)
+                load(self.pg, b, scratch)
             try:
-                self._compare()
+                self._compare(scratch)
             finally:
-                self.pg.sql("drop database if exists laris_drill", "postgres")
+                self.pg.sql(f"drop database if exists {scratch}", "postgres")
             return f"The copy {copy} in {p['name']} restores."
         except Exception as e:
             error = _short(e)
@@ -522,13 +524,19 @@ class Places:
             _write(self.dir / ".last-drill.json", {"at": _iso(), "ok": error is None, "error": error, "seconds": round(time.time() - t0), "copy": copy})
             self.note(**{p["id"]: {"drill_at": _iso(), "drill_ok": error is None}})
 
-    def _compare(self) -> None:
+    def _sweep(self, now: float) -> None:
+        """Scratch databases of tests that were cut off, for example by a power cut. A younger one may still be in use."""
+        for name in self.pg.sql("select datname from pg_database where datname ~ '^laris_drill_[0-9]+_[0-9]+$'", "postgres").split():
+            if now - int(name.split("_")[2]) > DAY:
+                self.pg.sql(f"drop database if exists {name} with (force)", "postgres")
+
+    def _compare(self, scratch: str) -> None:
         q = "select count(*) from information_schema.tables where table_schema = 'public'"
-        live, copy = int(self.pg.sql(q)), int(self.pg.sql(q, "laris_drill"))
+        live, copy = int(self.pg.sql(q)), int(self.pg.sql(q, scratch))
         if copy < 1 or copy < live * 9 // 10:
             raise Problem(f"the copy has {copy} tables, LARIS has {live}")
         for t in "tenants", "users", "parties", "documents":  # the live data moves on after the copy: within a tenth is fine
-            live, copy = int(self.pg.sql(f"select count(*) from {t}")), int(self.pg.sql(f"select count(*) from {t}", "laris_drill"))
+            live, copy = int(self.pg.sql(f"select count(*) from {t}")), int(self.pg.sql(f"select count(*) from {t}", scratch))
             if not live * 9 // 10 <= copy <= live * 11 // 10 + 5:
                 raise Problem(f"{t}: {copy} rows in the copy, {live} in LARIS")
 

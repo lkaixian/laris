@@ -110,6 +110,16 @@ def test_key_from_file(monkeypatch, tmp_path):
     assert lic.configured() and lic.inspect(token())[1] is None
 
 
+def test_built_in_key_beats_file_and_setting(monkeypatch, tmp_path):
+    other = base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes_raw()).decode()
+    f = tmp_path / "theirs.key"
+    f.write_text(other)
+    monkeypatch.setattr(lic, "KEYFILE", f)
+    monkeypatch.setenv("LICENSE_PUBLIC_KEY", other)
+    monkeypatch.setattr(lic, "BUILT_IN", PUB)
+    assert lic.raw_key() == PUB and lic.inspect(token())[1] is None
+
+
 def test_off_means_everything_as_before(env):
     e = env
     s = status(e)

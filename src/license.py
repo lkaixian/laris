@@ -96,9 +96,12 @@ def _unb64(s: str) -> bytes:
 _DB: dict = {"raw": "", "at": None, "badges": {}}  # the dashboard key, cached CACHE_SECONDS; set() and invalidate() reset it
 
 
+BUILT_IN = ""  # LARIS-Enterprise.exe: enterprise/windows/build.ps1 writes our key here, then compiles this file. Beats the file, the setting and the dashboard
+
+
 def _env_raw() -> str:
     """A program that carries our key (every release we make) answers only to it: a setting must not be able to put another key in its place."""
-    return (KEYFILE.read_text(encoding="utf-8").strip() if KEYFILE.is_file() else "") or os.environ.get("LICENSE_PUBLIC_KEY", "").strip()
+    return BUILT_IN or (KEYFILE.read_text(encoding="utf-8").strip() if KEYFILE.is_file() else "") or os.environ.get("LICENSE_PUBLIC_KEY", "").strip()
 
 
 def refresh(conn) -> None:

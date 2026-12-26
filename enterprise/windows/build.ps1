@@ -1,5 +1,5 @@
 # Builds LARIS-Enterprise-<version>.exe from the committed files of this checkout (web/dist must have been built). Used by .github/workflows/enterprise.yml.
-#   pwsh enterprise/windows/build.ps1 [-Version 2026.0.0.BETA] [-Out out] [-Fast]   -Fast: a bigger file, for tests. Needs any Python with pip, 7-Zip and Inno Setup 6
+#   pwsh enterprise/windows/build.ps1 [-Version 2026.0.0.BETA] [-Out out] [-Fast]   -Fast: a bigger file with src\ not compiled, for tests. Needs Python 3.14 with pip, Visual C++ Build Tools, 7-Zip and Inno Setup 6
 # Raising a part: change its address and SHA-256 here. A security fix in any of them needs a new LARIS-Enterprise.exe.
 param([string]$Version = '', [string]$Out = 'out', [switch]$Fast, [string]$Parts = "$env:TEMP\laris-parts")
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
@@ -34,8 +34,28 @@ Remove-Item "$S.tar", "$S\enterprise\laris.sh", "$S\enterprise\laris.ps1", "$S\e
 [IO.File]::WriteAllText("$S\VERSION", "$Version`n")
 if (-not (Test-Path web\dist\index.html)) { throw 'web/dist is missing: npm ci, npm run build in web/' }
 New-Item -ItemType Directory "$S\web" | Out-Null; Copy-Item web\dist "$S\web\dist" -Recurse
-# src\: the program trusts this key before any setting. enterprise\: the setup reads it, so nobody has to paste it
-if ($env:PUBLIC_KEY) { foreach ($d in 'src', 'enterprise') { [IO.File]::WriteAllText("$S\$d\license_public.key", $env:PUBLIC_KEY.Trim()) } }
+# the key goes into src\license.py, which is compiled below: the program answers to it and to no other. enterprise\: the setup reads it, so nobody has to paste it
+if ($env:PUBLIC_KEY) {
+    if ($Fast) { throw 'a build to hand out (PUBLIC_KEY) is never -Fast: its src\ must be compiled' }
+    $k = $env:PUBLIC_KEY.Trim(); $f = "$S\src\license.py"; $t = [IO.File]::ReadAllText($f)
+    if ($k -notmatch '^[A-Za-z0-9+/_-]{43}=?$' -or -not $t.Contains('BUILT_IN = ""')) { throw 'PUBLIC_KEY is not a base64 key, or src/license.py has no BUILT_IN = ""' }
+    [IO.File]::WriteAllText($f, $t.Replace('BUILT_IN = ""', "BUILT_IN = `"$k`""))
+    [IO.File]::WriteAllText("$S\enterprise\license_public.key", $k)
+}
+# src\ compiled with Cython, so a customer cannot simply edit the licence check out: a deterrent, not a lock (docs/licensing.md). __init__.py files stay as they are.
+# annotation_typing=False: type hints stay hints, as in plain Python. Needs the Python of the runtime below and Visual C++ Build Tools
+if (-not $Fast) {
+    if ((python -c "import sys; print('%d.%d' % sys.version_info[:2])") -ne '3.14') { throw 'compiling needs Python 3.14, the version of the runtime it ships' }
+    python -m pip install -q cython==3.3.2 setuptools; Run 'pip install cython'
+    Push-Location $S
+    $py = @(Get-ChildItem src -Recurse -Filter *.py | Where-Object Name -ne '__init__.py' | Resolve-Path -Relative)
+    python -m Cython.Build.Cythonize -i -q "-j$([Environment]::ProcessorCount)" -X language_level=3 -X annotation_typing=False @py | Out-Null; Run 'Cython'
+    Pop-Location
+    $miss = @($py | Where-Object { -not (Test-Path "$S\$($_ -replace '\.py$', '.cp314-win_amd64.pyd')") })
+    if ($miss) { throw "not compiled: $miss" }
+    $py | ForEach-Object { Remove-Item "$S\$_", "$S\$($_ -replace '\.py$', '.c')" }
+    Remove-Item "$S\build" -Recurse -Force -ErrorAction SilentlyContinue
+}
 # its own Python (3.14: python.org makes no Windows build of 3.13 any more): the ._pth file keeps it apart from any other Python on the computer
 Expand-Archive "$Parts\python.zip" "$S\runtime"
 $pth = (Get-Item "$S\runtime\python3*._pth").FullName

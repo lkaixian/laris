@@ -329,6 +329,20 @@ def main():
     laris("chats", "whatsapp", "--number", "12ab", env={"LARIS_VALUE": "x", "LARIS_VALUE2": "y"}, good=False)
     laris("chats", "telegram", "off")
 
+    # ---- limits, kept by Windows
+    laris("limits", "--cores", "1", "--memory", "3", "--disk", "50", "--at", "80")
+    must("LARIS runs within its limits", sign_in("boss", PW + "-new"))
+    seen = {}
+
+    def measured():
+        seen.update(json.loads(laris("limits", "--json").strip().splitlines()[-1]))
+        return seen["now"].get("cpu") is not None and seen["now"].get("memory")
+    must("what it uses is measured, with its database", until(measured, 200), str(seen))
+    must("the limits are kept", seen["limits"] == {"cores": 1, "memory": 3, "disk": 50, "at": 80} and seen["now"]["cpu"] <= 1.1 and 50 << 20 < seen["now"]["memory"] < 3 << 30, str(seen))
+    laris("limits", "--cores", "999", good=False)
+    laris("limits", "--cores", "0", "--memory", "0", "--disk", "0")
+    must("and it runs without them", sign_in("boss", PW + "-new"))
+
     # ---- HTTPS
     laris("domain", "laris.localhost")
     seen = until(lambda: subprocess.run(["curl.exe", "-sk", "--noproxy", "*", "--resolve", "laris.localhost:443:127.0.0.1", "-o", "NUL", "-w", "%{http_code}", "https://laris.localhost/ready"], capture_output=True, text=True).stdout == "200", 60)

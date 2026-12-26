@@ -143,6 +143,31 @@ laris chats whatsapp off
 - LARIS can then send on WhatsApp. To receive, it needs a public web address with HTTPS, because Meta delivers messages nowhere else: use **Reach it from anywhere** or your own address. Then enter the Callback URL and the Verify token that LARIS shows at Meta, WhatsApp, Configuration, and subscribe to **messages**. After changing the web address, enter the new Callback URL at Meta; nothing else changes.
 - Tokens are kept encrypted with this server's `SECRET_KEY`. After moving to another computer without the old settings, connect both again.
 
+### Limits and alerts
+
+Keep room on the computer for other programs, and be told before something goes wrong. In the window: **Usage and limits**. Or:
+
+```
+laris limits                                     what LARIS uses, your limits, whom it tells
+laris limits --cores 2 --memory 4 --disk 50      memory and storage in GB; 0 takes a limit away
+laris limits --at 80                             tell me from 80 percent of a limit
+laris limits tell telegram
+laris limits tell whatsapp --number 60123456789
+laris limits tell email --to you@example.com
+laris limits tell hook                           asks for the address of a chat channel
+laris limits tell telegram off
+laris limits test                                sends a message to all of them now
+```
+
+(`laris.cmd limits` on Windows. With Docker on Windows: `-Cores 2 -Memory 4 -Disk 50 -At 80`, `-Number`, `-To`.)
+
+- **Processor cores and memory** are kept by Windows or by Docker, for LARIS and its database together. LARIS starts again when you change them. With Docker the memory is shared out: half for LARIS, a quarter for the database, the rest for backups and the web address.
+- When LARIS needs more memory than you allow, it stops and is started again. Start with 2 GB or more, and look at the measured use after a busy day.
+- **Storage** counts the database and the backups on this computer. Past the limit, photos and files that people add are refused. Everything else goes on, also photos that customers send in a chat, so make room soon.
+- **Alerts** come when LARIS is near a limit, the disk is nearly full, a backup failed or is late, an AI service stopped working, or the licence ends soon. One message when it begins and one when it is over, not one every minute.
+- **Telegram** goes through your own bot to every owner who linked their Telegram (Account, Link my Telegram). **WhatsApp** lets a business write first only within 24 hours after you wrote to that number, or with an approved template, so choose a second place too. **Email** needs email set up on this server. **A chat channel** is an incoming webhook of Slack, Discord, Google Chat or Mattermost; whoever has its address can write there, so it is kept encrypted.
+- The alerts come from LARIS itself. When the whole computer is off, nothing can be sent.
+
 ## Looking after it
 
 Type `laris` alone for a menu with everything below, or give the command: `laris status`.
@@ -153,6 +178,7 @@ Type `laris` alone for a menu with everything below, or give the command: `laris
 | Find out what is wrong, and how to fix it | `doctor` (plain words, one fix per problem) |
 | Get a file for support | `doctor --bundle` (two files; no passwords, keys or customer data), then send them at https://larisniaga.com/#/report?app=enterprise |
 | See what takes the space, and how every backup place is doing | `usage` |
+| Set how much of the computer LARIS may use, and be told on Telegram, WhatsApp, email or a chat channel | `limits` (above: Limits and alerts) |
 | Read the log | `logs [app\|db\|backup\|caddy\|anywhere\|all]`, only some lines with `--level WARNING,ERROR` |
 | Stop, start, restart | `stop`, `start`, `restart` |
 | See whether LARIS starts with the computer and what was started again; turn that on (with sudo) | `startup`, `startup on` |
@@ -268,7 +294,7 @@ With the licence service on (the default; `--offline` at install turns it off), 
 - With AI services in your list: the text, audio or photo of a request that uses AI, to the first one that works (details in text are masked first; audio and photos are not). One on your own computer or network: nothing leaves. An empty list: nothing, and the AI features are off.
 - With `anywhere`: what people do in LARIS from outside, through Cloudflare. Without it: nothing.
 - Time checks (UDP 123 to a public time service), used so the licence cannot be cheated with the clock.
-- Email, WhatsApp and Telegram only if you set them up.
+- Email, WhatsApp and Telegram only if you set them up. Alerts (which limit, how much is used; nothing about your customers): only to the places you chose.
 - Docker image downloads when you install or update.
 
 ## Your own proxy or certificate

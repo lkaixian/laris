@@ -7,7 +7,8 @@ import sys
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from src import backup_state, db  # noqa: E402
+from scripts import limits  # noqa: E402
+from src import backup_state, db, watch  # noqa: E402
 from src.api.storage import measure  # noqa: E402
 
 DATA = {"files": "Photos and files", "records": "Quotes, orders, customers and other records", "chats": "Customer messages", "history": "Activity log"}
@@ -23,6 +24,7 @@ def usage(parts: dict[str, int], free: int, total: int) -> dict:
     with db.tx("owner", "system:doctor", tenant=db.ALL_TENANTS) as c:
         parts["database"] = c.execute("select pg_database_size(current_database()) n").fetchone()["n"]
         ids = [t["id"] for t in c.execute("select id from tenants").fetchall()]
+        w = watch.row(c)
     for tid in ids:
         with db.tx("owner", "system:doctor", tenant=tid) as c:
             m = measure(c, tid)
@@ -30,7 +32,7 @@ def usage(parts: dict[str, int], free: int, total: int) -> dict:
         for k in data:
             data[k] += m["parts"][k]
     return {"disk": [{"key": k, "name": PART[k], "bytes": parts.get(k, 0)} for k in PART], "free": free, "total": total, "rows": rows,
-            "data": [{"key": k, "name": DATA[k], "bytes": data[k]} for k in DATA], "places": backup_state.places()}
+            "data": [{"key": k, "name": DATA[k], "bytes": data[k]} for k in DATA], "places": backup_state.places(), "limits": limits.view(w, watch.machine())}
 
 
 def day(iso: str) -> str:
@@ -47,7 +49,7 @@ def words(u: dict) -> list[str]:
     for p in u["places"]:
         out.append(f"  {p['name']}: " + (f"{size(p['bytes'])}" + (f" of {size(p['limit'])}" if p.get("limit") else "") + f" in {p['copies']} copies" if p.get("copies") else "no copy yet")
                    + (f", last {day(p['last_ok'])}" if p.get("last_ok") else "") + (f", next {day(p['next'])}" if p.get("next") else ", paused") + (f". PROBLEM: {p.get('error')}" if p.get("ok") is False else ""))
-    return out
+    return out + ["Limits and alerts:"] + ["  " + x for x in limits.words(u["limits"])]
 
 
 if __name__ == "__main__":

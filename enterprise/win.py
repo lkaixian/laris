@@ -441,6 +441,38 @@ def _alive(pid: int) -> bool:
     return code.value == 259
 
 
+_JOB = []  # Windows lets go of a job when nobody holds it
+
+
+def box_in(cores: float = 0, gb: float = 0) -> bool:
+    """Put this program and everything it starts from now on (LARIS, its database, the rest) in one Windows job, held to the owner's limits.
+    src/watch.py measures them there. More memory than gb is refused by Windows, and what then ends is started again."""
+    import ctypes
+    from ctypes import wintypes as w
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class Limits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("a", ctypes.c_int64), ("b", ctypes.c_int64), ("flags", w.DWORD), ("c", ctypes.c_size_t), ("d", ctypes.c_size_t), ("e", w.DWORD), ("affinity", ctypes.c_size_t),
+                    ("f", w.DWORD), ("g", w.DWORD), ("io", ctypes.c_uint64 * 6), ("h", ctypes.c_size_t), ("memory", ctypes.c_size_t), ("i", ctypes.c_size_t), ("j", ctypes.c_size_t)]
+    k.CreateJobObjectW.restype, k.CreateJobObjectW.argtypes = w.HANDLE, [ctypes.c_void_p, w.LPCWSTR]
+    k.GetCurrentProcess.restype = w.HANDLE
+    k.GetProcessAffinityMask.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p]
+    k.SetInformationJobObject.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD]
+    k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+    me, job, x = k.GetCurrentProcess(), k.CreateJobObjectW(None, None), Limits()
+    if cores:
+        mine, all_ = ctypes.c_size_t(), ctypes.c_size_t()
+        k.GetProcessAffinityMask(me, ctypes.byref(mine), ctypes.byref(all_))
+        x.flags |= 0x10
+        x.affinity = sum([b for i in range(64) if (b := 1 << i) & mine.value][: int(cores)])
+    if gb:
+        x.flags |= 0x200
+        x.memory = int(gb * 1024 ** 3)
+    ok = bool(job and k.SetInformationJobObject(job, 9, ctypes.byref(x), ctypes.sizeof(x)) and k.AssignProcessToJobObject(job, me))
+    _JOB.append(job)
+    return ok
+
+
 def resting() -> bool:
     """LARIS is off on purpose: the owner stopped it, or an update, a restore or the like is at work (its process id is in the file)."""
     f = RUN / "off"
@@ -468,6 +500,9 @@ def serve() -> int:
     (RUN / "started").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     log, blog, stop = _logger("app"), _logger("backup"), RUN / "stop"
     log.info("%s LARIS %s starts", datetime.now().isoformat(timespec="seconds"), current())
+    s = settings()
+    if not box_in(float(s.get("LIMIT_CORES") or 0), float(s.get("LIMIT_MEMORY") or 0)):
+        log.info("ERROR the limits on processor and memory could not be set, so LARIS runs without them")
     pg = Pg()
     parts = [Part("app", lambda: python("enterprise/win.py", "app"), app_env)]
     if settings().get("DOMAIN"):
@@ -1292,6 +1327,24 @@ def cmd_ai(a) -> int:
     return 0 if good else 1
 
 
+def cmd_limits(a) -> int:
+    """What LARIS may use on this computer, and whom it tells when it comes near (scripts/limits.py). Windows keeps the limits, so LARIS starts again with them."""
+    assert_installed()
+    w = list(a.words)
+    if w[:2] == ["tell", "hook"] and "off" not in w:
+        os.environ["LARIS_VALUE"] = asked("LARIS_VALUE", "The address of the channel (an incoming webhook)", hide=True)
+    with database():
+        good, text = script("scripts/limits.py", *w, quiet=True)
+    new = [x[4:].partition("=") for x in text.splitlines() if x.startswith("SET ")]
+    if rest := "\n".join(x for x in text.splitlines() if not x.startswith("SET ")):
+        say(rest)
+    if good and new:
+        save({k: v or None for k, _, v in new})
+        if running():
+            cmd_restart()
+    return 0 if good else 1
+
+
 def cmd_chats(a) -> int:
     """The business's own Telegram bot and WhatsApp Business account (scripts/chats.py). LARIS takes them up by itself: no restart."""
     assert_installed()
@@ -1831,6 +1884,7 @@ def parser() -> argparse.ArgumentParser:
     add("check", cmd_check, "look whether this computer is good enough for LARIS; changes nothing", "--json")
     add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")
     add("usage", cmd_usage, "what takes the space on this computer and in the database, and how every backup place is doing", "--json")
+    add("limits", cmd_limits, "what LARIS may use of this computer (--cores, --memory, --disk in GB) and whom it tells when it comes near: limits tell telegram; limits --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("overview", cmd_overview, "say everything about this server on one page: licence, version, disk, backups, warnings", "--json")
     add("doctor", cmd_doctor, "check everything, name what is wrong and how to fix it; --bundle makes two files for support", "--bundle")
     add("logs", cmd_logs, "show the last log lines of one part: app (LARIS), db, backup, https, anywhere, update, or all; -f goes on live", ("part", {"nargs": "?", "default": "app"}), "-f --follow",
@@ -1869,7 +1923,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai chats reset-owner", "Data": "usage backup places restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai chats limits reset-owner", "Data": "usage backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 
@@ -1892,7 +1946,7 @@ def main(argv=None) -> int:
         near = difflib.get_close_matches(argv[0], p.commands, 1)
         say(f'ERROR: There is no command "{argv[0]}".' + (f' Did you mean "{near[0]}"?' if near else "") + f" {TOOL} help lists them all.")
         return 2
-    if argv[0] in ("places", "ai") and not {"-h", "--help"} & set(argv):  # its words are read by backups.py and ai.py; argparse would stop at one that starts with a hyphen
+    if argv[0] in ("places", "ai", "limits") and not {"-h", "--help"} & set(argv):  # its words are read by backups.py, ai.py and limits.py; argparse would stop at one that starts with a hyphen
         a = p.parse_args(argv[:1])
         a.words = argv[1:]
     else:

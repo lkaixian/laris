@@ -13,7 +13,8 @@ param(
     [string]$Sig = '', [string]$ConfirmWord = '',
     [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places, ai
     [string]$Url = '', [string]$Text = '', [string]$Photo = '', [string]$Voice = '', [string]$Limit = '', [string]$Warn = '', [switch]$Anyway, [switch]$AskKey,  # ai
-    [string]$Number = '',  # chats
+    [string]$Number = '',  # chats, limits
+    [string]$Cores = '', [string]$Memory = '', [string]$Disk = '', [string]$To = '',  # limits, with -At
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath, [switch]$Signin
 )
 $ErrorActionPreference = 'Stop'
@@ -546,6 +547,23 @@ function Invoke-Chats {  # the business's own Telegram bot and WhatsApp Business
     $env:LARIS_VALUE = $null; $env:LARIS_VALUE2 = $null
     if (-not $good) { $script:Exit = 1 }
 }
+function Invoke-Limits {  # what LARIS may use of this computer, and whom it tells: scripts/limits.py, inside the app container. Docker keeps the limits, so what changed is started again
+    Assert-Installed
+    $a = @($A1, $A2, $A3 | Where-Object { $_ })
+    foreach ($k in 'Cores', 'Memory', 'Disk', 'Number', 'To', 'Business') { $v = Get-Variable $k -ValueOnly; if ($v) { $a += "--$($k.ToLower())", $v } }
+    if ($At) { $a += '--at', "$At" }; if ($Json) { $a += '--json' }
+    if ($A1 -eq 'tell' -and $A2 -eq 'hook' -and -not $A3 -and -not $env:LARIS_VALUE -and -not [Console]::IsInputRedirected) { $env:LARIS_VALUE = Read-Hidden 'The address of the channel (an incoming webhook)' }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $id = Get-Box app
+    $got = @(& { $ErrorActionPreference = 'Continue'; & docker exec -e LARIS_VALUE $id python scripts/limits.py @a })
+    $good = $LASTEXITCODE -eq 0
+    $env:LARIS_VALUE = $null
+    $got | Where-Object { $_ -cnotlike 'SET *' }
+    if (-not $good) { $script:Exit = 1; return }
+    $new = @($got | Where-Object { $_ -clike 'SET *' })
+    foreach ($x in $new) { $n, $v = $x.Substring(4).Trim() -split '=', 2; if ($v) { Set-Setting $n $v } else { Remove-Setting $n } }
+    if ($new) { Invoke-Apply }
+}
 function Invoke-Ai {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
     Assert-Installed
     if ($A1 -eq 'own' -and $A2) { $env:LARIS_VALUE = $A2; $script:A2 = ''; $a = @('own') } else { $a = @($A1, $A2 | Where-Object { $_ }) }
@@ -867,6 +885,9 @@ function Show-Help {
     Say '   status        say whether LARIS is running, which version and at which address'
     Say '   overview      say everything about this server on one page: licence, version, disk, backups'
     Say '   usage         what takes the space on this computer and in the database, and how every backup place is doing'
+    Say '   limits        what LARIS may use of this computer: limits -Cores 2 -Memory 4 -Disk 50 -At 80 (GB and percent; 0 takes a limit away).'
+    Say '                 limits tell telegram, tell whatsapp -Number N, tell email -To ADDRESS, tell hook (Slack, Discord and others), off after any'
+    Say '                 of them stops it; limits test'
     Say '   doctor        check everything, name what is wrong and how to fix it; -Bundle makes two files for support'
     Say '   logs [part]   follow the log of app, db, backup, caddy, anywhere or all; -NoFollow shows the last lines only'
     Say ' Run'
@@ -919,6 +940,7 @@ try {
         'doctor' { Invoke-Doctor }
         'overview' { Invoke-Overview }
         'usage' { Invoke-Usage }
+        'limits' { Invoke-Limits }
         'logs' { Invoke-Logs }
         'start' { Start-Laris }
         'stop' { Stop-Laris }

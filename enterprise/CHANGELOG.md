@@ -27,6 +27,15 @@
 - WhatsApp is checked with Meta before it is saved, and the page gives you what Meta asks for
 - Tokens are kept encrypted. In a command window: laris chats
 
+### Limits and alerts
+
+- The Usage page is now Usage and limits: say how many processor cores, how much memory and how much storage LARIS may use, so your other programs keep their room
+- Windows or Docker keeps LARIS and its database within the cores and the memory. The page shows what they use now
+- LARIS writes to you when it comes near a limit, when the disk is nearly full, when a backup fails, when an AI service stops working and before your licence ends
+- On Telegram, on WhatsApp, by email, or in a channel of Slack, Discord, Google Chat or Mattermost. Choose one or all, and send a test
+- One message when something begins and one when it is over
+- In a command window: laris limits
+
 ### Starts by itself, mends itself
 
 - On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out

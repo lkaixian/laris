@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import ai_services, auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, tgpoll, two_step_reset
+from . import ai_services, auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, tgpoll, two_step_reset, watch
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -228,6 +228,8 @@ async def _cap_body(request, call_next):
             return _err(411, "length_required", "send a Content-Length (chunked bodies are not accepted)")
         if not (cl.isascii() and cl.isdigit()) or len(cl) > 12 or int(cl) > (portal_routes.MAX_BODY if p.startswith("/api/public/supplier/") else payment_claims.MAX_BODY if p.startswith("/api/public/order/") and p.endswith("/paid") else customer_routes.MAX_BODY if p.startswith(("/api/public/order/", "/api/public/account/", "/api/public/shop/", "/api/public/book/", "/api/public/profile/")) else inbox_routes.MAX_FORM if p.startswith("/api/public/enquire/") else routes.MAX_UPLOAD + 100_000 if p.startswith("/api/") else webhooks.MAX_BODY):
             return _err(413, "too_large", "request body too large")
+        if watch.full and "multipart/" in request.headers.get("content-type", ""):  # the limit the owner of this server set
+            return _err(413, "server_full", "This server has reached its storage limit, so new photos and files are refused. Its owner can raise the limit in LARIS Enterprise, Usage and limits.")
     return await call_next(request)
 
 

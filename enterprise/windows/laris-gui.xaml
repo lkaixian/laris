@@ -106,7 +106,7 @@
         <ListBoxItem Tag="Owner" Content="Licence and owner"/>
         <ListBoxItem Tag="Health" Content="Health check"/>
         <ListBoxItem Tag="Updates" Content="Updates"/>
-        <ListBoxItem Tag="Usage" Content="Usage"/>
+        <ListBoxItem Tag="Usage" Content="Usage and limits"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
         <ListBoxItem Tag="Ai" Content="AI services"/>
         <ListBoxItem Tag="Chats" Content="Telegram, WhatsApp"/>
@@ -296,7 +296,7 @@
           </StackPanel>
 
           <StackPanel x:Name="PageUsage" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Usage"/>
+            <TextBlock Style="{StaticResource H1}" Text="Usage and limits"/>
             <TextBlock x:Name="UsageText" Style="{StaticResource P}" Text="Measuring what LARIS uses..." AutomationProperties.LiveSetting="Polite"/>
             <StackPanel x:Name="UsageBox" Visibility="Collapsed">
               <TextBlock x:Name="DiskTitle" Style="{StaticResource H2}"/>
@@ -309,6 +309,25 @@
               <TextBlock Style="{StaticResource H2}" Text="Backup places"/>
               <StackPanel x:Name="UsagePlaces"/>
               <WrapPanel Margin="0,8,0,0"><Button x:Name="BtnUsagePlaces" Content="_Change backup places"/><Button x:Name="BtnUsageAgain" Content="_Measure again"/></WrapPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Limits"/>
+              <TextBlock Style="{StaticResource P}" Text="Keep room on this computer for your other programs. LARIS and its database together never use more processor cores and memory than you write here. Empty: no limit."/>
+              <StackPanel x:Name="LimitNow"/>
+              <TextBlock x:Name="LimitOpen" Style="{StaticResource P}" Foreground="#B3261E" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+              <Label Target="{Binding ElementName=InCores}" Content="_Processor cores"/><TextBox x:Name="InCores" MaxLength="4"/>
+              <Label Target="{Binding ElementName=InMemory}" Content="Mem_ory in GB, at least 1"/><TextBox x:Name="InMemory" MaxLength="6"/>
+              <TextBlock Style="{StaticResource Hint}" Text="When LARIS needs more memory than this it stops and is started again, so leave it some room: 2 GB suits a small shop."/>
+              <Label Target="{Binding ElementName=InDisk}" Content="_Storage in GB, for the database and the backups here"/><TextBox x:Name="InDisk" MaxLength="6"/>
+              <TextBlock Style="{StaticResource Hint}" Text="Past this, new photos and files are refused. Quotes, orders and messages go on."/>
+              <Label Target="{Binding ElementName=InAlertAt}" Content="_Tell me from this percent of a limit, 50 to 99"/><TextBox x:Name="InAlertAt" MaxLength="2"/>
+              <WrapPanel><Button x:Name="BtnLimits" Style="{StaticResource Main}" Content="Sa_ve the limits"/></WrapPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Alerts"/>
+              <TextBlock Style="{StaticResource P}" Text="LARIS writes to you when it comes near a limit, when the disk is nearly full, when a backup fails, when an AI service stops working and before your licence ends. Once when it begins, and once when it is over."/>
+              <StackPanel x:Name="AlertList"/>
+              <Label Target="{Binding ElementName=AlertKind}" Content="Write to me _on"/>
+              <ComboBox x:Name="AlertKind" Height="34" Margin="0,0,0,8" VerticalContentAlignment="Center" SelectedIndex="0"><ComboBoxItem Tag="telegram" Content="Telegram, from your own bot"/><ComboBoxItem Tag="whatsapp" Content="WhatsApp, from your own number"/><ComboBoxItem Tag="email" Content="Email"/><ComboBoxItem Tag="hook" Content="A chat channel: Slack, Discord, Google Chat, Mattermost"/></ComboBox>
+              <Label x:Name="AlertLabel" Content="Where" Target="{Binding ElementName=InAlertTo}" Visibility="Collapsed"/><TextBox x:Name="InAlertTo" MaxLength="1000" Visibility="Collapsed"/>
+              <TextBlock x:Name="AlertHint" Style="{StaticResource Hint}"/>
+              <WrapPanel><Button x:Name="BtnAlertAdd" Style="{StaticResource Main}" Content="_Add and send a message now"/><Button x:Name="BtnAlertTest" Content="Send a test to a_ll"/></WrapPanel>
             </StackPanel>
           </StackPanel>
 

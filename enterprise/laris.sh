@@ -621,6 +621,20 @@ cmd_chats() {  # the business's own Telegram bot and WhatsApp Business account: 
   export LARIS_VALUE="${LARIS_VALUE:-}" LARIS_VALUE2="${LARIS_VALUE2:-}"
   dc exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py ${a[@]+"${a[@]}"}
 }
+cmd_limits() {  # what LARIS may use of this computer, and whom it tells: scripts/limits.py, inside the app container. Docker keeps the limits, so what changed is started again
+  need_installed
+  local out rc=0 x new=''
+  case " $* " in *" off "* | *" --help "* | *" -h "*) ;; " tell hook "*)
+    if [ -z "${LARIS_VALUE:-}" ] && [ -t 0 ] && [ "$YES" = 0 ]; then read -r -s -p "The address of the channel, an incoming webhook (it stays hidden): " LARIS_VALUE </dev/tty; echo; fi ;; esac
+  export LARIS_VALUE="${LARIS_VALUE:-}"
+  out="$(dc exec -T -e LARIS_VALUE app python scripts/limits.py "$@" | tr -d '\r')" || rc=$?
+  while IFS= read -r x; do
+    case "$x" in 'SET '*) x="${x#SET }"; new=1; if [ -n "${x#*=}" ]; then env_set "${x%%=*}" "${x#*=}"; else env_unset "${x%%=*}"; fi ;; *) say "$x" ;; esac
+  done <<< "$out"
+  [ "$rc" = 0 ] || return "$rc"
+  [ -z "$new" ] || apply
+}
+
 cmd_ai() {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
   need_installed
   local out new rc=0 x ask=0; local -a a=()
@@ -937,6 +951,7 @@ MENU=(  # group | what it says | command
   "Look|Status: does it run, licence, people, backups|status"
   "|Health check: what is wrong and how to mend it|doctor"
   "|Usage: what takes the space, and the backup places|usage"
+  "|Limits: what LARIS may use, and whom it tells|limits"
   "|Log: what LARIS wrote down|logs"
   "Your data|Back up now|backup"
   "|Put a backup back|restore"
@@ -986,6 +1001,11 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
       case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
     chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Connect a Telegram bot" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
       case "$a" in Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
+    limits) a="$(pick "Limits and alerts" "See them" "Change a limit" "Tell me on Telegram" "Tell me by email" "Send a test")" || return 1
+      case "$a" in Change*) a="$(pick "Which limit?" "Processor cores" "Memory in GB" "Storage in GB")" || return 1
+          local n; read -r -p "$a, or 0 for no limit (empty to go back): " n </dev/tty; [ -n "$n" ] || return 1
+          case "$a" in Pro*) echo --cores ;; Mem*) echo --memory ;; *) echo --disk ;; esac; printf '%s\n' "$n" ;;
+        *Telegram) printf 'tell\ntelegram\n' ;; *email) read -r -p "Email address: " a </dev/tty; [ -n "$a" ] || return 1; printf 'tell\nemail\n--to\n%s\n' "$a" ;; Send*) echo test ;; esac ;;
     ai) a="$(pick "AI" "See the list" "Ask LARIS Cloud first, counted in your plan" "Ask ILMU first, with my own key" "Add another service, or AI on this computer")" || return 1
       case "$a" in See*) ;; Ask\ LARIS*) echo cloud ;; Add*)
           local u m; read -r -p "A name for it, like My Ollama: " a </dev/tty; [ -n "$a" ] || return 1
@@ -1029,6 +1049,9 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
  Look
    status        say whether LARIS is running, which version and at which address
    usage         what takes the space on this computer and in the database, and how every backup place is doing
+   limits        what LARIS may use of this computer: limits --cores 2 --memory 4 --disk 50 --at 80 (GB and percent; 0 takes a limit away).
+                 limits tell telegram, tell whatsapp --number N, tell email --to ADDRESS, tell hook (Slack, Discord and others), off after any
+                 of them stops it; limits test
    doctor        check everything, name what is wrong and how to fix it; --bundle makes two files for support
    logs [part]   follow the log of app, db, backup, caddy, anywhere or all; --level WARNING,ERROR shows only those lines
  Run
@@ -1078,7 +1101,7 @@ main() {
   local c="${1:-}"; shift || true
   if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in
-    menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; logs) cmd_logs "$@" ;;
+    menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; limits) cmd_limits "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
     signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;

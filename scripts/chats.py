@@ -15,12 +15,7 @@ from src.api import telegram_bots, whatsapp_account  # noqa: E402
 from src.api.deps import Ctx  # noqa: E402
 from src.channels import telegram  # noqa: E402
 from src.errors import ApiError  # noqa: E402
-
-
-def businesses() -> list[dict]:
-    with db.tx("owner", "system:chats", tenant=db.ALL_TENANTS) as c:  # its first owner acts for it, as in licence.py
-        return c.execute("""select distinct on (t.id) t.id as tenant_id, coalesce(t.display_name, t.name) as name, u.id as user_id, u.name as owner
-                            from tenants t join users u on u.tenant_id = t.id and u.role = 'owner' and u.active order by t.id, u.created_at""").fetchall()
+from src.own import businesses  # noqa: E402
 
 
 def look(c, b: dict) -> dict:

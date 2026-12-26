@@ -285,3 +285,19 @@ def test_telegram_and_whatsapp_of_the_owner(box):
     head = "exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py"
     assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["[] []", "telegram [one-secret] []", "whatsapp --number 12345 --business Kedai Ali [a] [b]", "telegram off [] []"]
     assert "secret" not in p.stdout
+
+
+def test_limits_go_into_the_settings_and_docker_takes_them_up(box):
+    fake = """
+apply() { echo applied; }
+dc() { echo "$* [$LARIS_VALUE]" >> calls; [ -z "${BAD:-}" ] || { echo "ERROR: no"; return 1; }; case "$*" in *--cores*) printf 'Saved.\\nSET CPU_SET=0-1\\nSET APP_MEM=\\n' ;; *) echo shown ;; esac; }
+env_set A 1; env_set APP_MEM 2g
+"""
+    p = sh(box, fake + "cmd_limits --cores 2 --memory 0; cmd_limits; LARIS_VALUE=https://x.test/secret cmd_limits tell hook")
+    assert p.stdout.split() == ["Saved.", "applied", "shown", "shown"]
+    env = (box / ".env").read_text()
+    assert "CPU_SET='0-1'" in env and "APP_MEM" not in env
+    head = "exec -T -e LARIS_VALUE app python scripts/limits.py"
+    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["--cores 2 --memory 0 []", "[]", "tell hook [https://x.test/secret]"]
+    p = sh(box, fake + "BAD=1 cmd_limits --cores 99", check=False)
+    assert p.returncode != 0 and "ERROR: no" in p.stdout and "applied" not in p.stdout

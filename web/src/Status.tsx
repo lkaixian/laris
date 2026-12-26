@@ -71,6 +71,9 @@ const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
   ai_service: [
     { ms: 'Satu perkhidmatan AI pelayan ini perlu dilihat: ia gagal, atau hampir atau sudah mencapai hadnya.', zh: '此服务器的一个 AI 服务需要查看：它出错了，或者快要达到或已达到上限。', ta: 'இந்தச் சேவையகத்தின் ஒரு AI சேவையைப் பார்க்க வேண்டும்: அது தோல்வியடைந்தது, அல்லது அதன் வரம்பை நெருங்கியது அல்லது அடைந்தது.' },
     { ms: 'LARIS Enterprise, AI services: uji perkhidmatan itu, ubah hadnya, atau naikkan yang lain.', zh: '在 LARIS Enterprise 的 AI services 中：测试该服务、更改上限，或把另一个往上移。', ta: 'LARIS Enterprise, AI services: அந்தச் சேவையைச் சோதிக்கவும், வரம்பை மாற்றவும், அல்லது வேறொன்றை மேலே நகர்த்தவும்.' }],
+  limit_near: [
+    { ms: 'LARIS menghampiri atau melebihi had yang ditetapkan pemilik pelayan ini bagi pemproses, memori atau storan.', zh: 'LARIS 即将达到或已超过此服务器所有者设定的处理器、内存或存储上限。', ta: 'இந்தச் சர்வரின் உரிமையாளர் செயலி, நினைவகம் அல்லது சேமிப்பகத்துக்கு வைத்த வரம்பை LARIS நெருங்குகிறது அல்லது தாண்டிவிட்டது.' },
+    { ms: 'LARIS Enterprise, Usage and limits: naikkan had itu atau kosongkan ruang.', zh: '在 LARIS Enterprise 的 Usage and limits 中：提高上限或腾出空间。', ta: 'LARIS Enterprise, Usage and limits: வரம்பை உயர்த்தவும் அல்லது இடம் ஒதுக்கவும்.' }],
   whatsapp_not_set: [
     { ms: 'WhatsApp belum disambungkan.', zh: 'WhatsApp 尚未连接。', ta: 'WhatsApp இணைக்கப்படவில்லை.' },
     { ms: 'Sambungkan akaun WhatsApp Business anda di bawah Saluran.', zh: '在“渠道”下连接您的 WhatsApp Business 账户。', ta: 'சேனல்கள் பக்கத்தில் உங்கள் WhatsApp Business கணக்கை இணைக்கவும்.' }],

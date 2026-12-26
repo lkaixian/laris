@@ -10,6 +10,13 @@ def own() -> bool:
     return os.environ.get("SIGNUP_OFF") == "1" and not os.environ.get("LICENSE_ISSUER_EMAIL", "").strip()
 
 
+def businesses() -> list[dict]:
+    """Each business on this server with its first owner, who acts for it in the tools (scripts/chats.py, limits.py)."""
+    with db.tx("owner", "system:own", tenant=db.ALL_TENANTS) as c:
+        return c.execute("""select distinct on (t.id) t.id as tenant_id, coalesce(t.display_name, t.name) as name, u.id as user_id, u.name as owner, u.language
+                            from tenants t join users u on u.tenant_id = t.id and u.role = 'owner' and u.active order by t.id, u.created_at""").fetchall()
+
+
 def business() -> dict | None:
     """Name and logo for the sign-in page. None with several businesses on one server: which one it is, is not for a stranger to read."""
     with db.tx("staff", "", tenant=db.ALL_TENANTS) as c:

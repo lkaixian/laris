@@ -197,3 +197,16 @@ Set-Location $Root; [Environment]::CurrentDirectory = $Root; """
     assert (run.root / "calls.txt").read_text().strip() == "exec|-e|LARIS_VALUE|-e|LARIS_VALUE2|box-app|python|scripts/chats.py|whatsapp|--number|12345|--business|Kedai Ali [one-secret] [two]"
     p = run(fake + "$A1='telegram'; $A2='off'; Invoke-Chats; \"exit $Exit\"", BAD="1")
     assert "refused" in p.stdout and "exit 1" in p.stdout
+
+
+def test_limits_go_into_the_settings_and_docker_takes_them_up(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; function Invoke-Apply { 'applied' }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|') [$env:LARIS_VALUE]`n"); if ($env:BAD) { 'ERROR: no'; $global:LASTEXITCODE = 1 } elseif ($args -contains '--cores') { 'Saved.'; 'SET CPU_SET=0-1'; 'SET APP_MEM=' } else { 'shown' } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; Set-Setting APP_MEM '2g'; """
+    p = run(fake + "$Cores='2'; $Memory='0'; $At=@('80'); Invoke-Limits")
+    assert p.stdout.split() == ["Saved.", "applied"]
+    env = (run.root / ".env").read_text()
+    assert "CPU_SET='0-1'" in env and "APP_MEM" not in env
+    assert (run.root / "calls.txt").read_text().strip() == "exec|-e|LARIS_VALUE|box-app|python|scripts/limits.py|--cores|2|--memory|0|--at|80 []"
+    p = run(fake + "$A1='tell'; $A2='hook'; Invoke-Limits; \"exit $Exit\"", BAD="1", LARIS_VALUE="https://x.test/secret")
+    assert "ERROR: no" in p.stdout and "exit 1" in p.stdout and "applied" not in p.stdout and "tell|hook [https://x.test/secret]" in (run.root / "calls.txt").read_text()

@@ -20,6 +20,7 @@ pub const CODES: &[(&str, &str, &str)] = &[
     ("ilmu_not_set", "AI yang membaca mesej pelanggan belum disediakan.", "Tetapkan ILMU_API_KEY dalam Secrets dan mulakan semula."),
     ("vision_not_set", "Pembacaan foto produk belum disediakan.", "Tetapkan {v} dalam Secrets dan mulakan semula."),
     ("ai_service", "Satu perkhidmatan AI pelayan ini perlu dilihat: ia gagal, atau hampir atau sudah mencapai hadnya.", "LARIS Enterprise, AI services: uji perkhidmatan itu, ubah hadnya, atau naikkan yang lain."),
+    ("limit_near", "LARIS menghampiri atau melebihi had yang ditetapkan pemilik pelayan ini bagi pemproses, memori atau storan.", "LARIS Enterprise, Usage and limits: naikkan had itu atau kosongkan ruang."),
     ("whatsapp_not_set", "WhatsApp belum disambungkan.", "Sambungkan akaun WhatsApp Business anda di bawah Saluran."),
     ("telegram_not_set", "Telegram belum disambungkan.", "Sambungkan bot Telegram anda di bawah Saluran."),
     ("telegram_helper_not_set", "Bot pembantu LARIS belum disediakan, jadi pemilik dan kakitangan tidak dapat memautkan akaun Telegram mereka.", "Tetapkan LARIS_HELPER_BOT_TOKEN dan LARIS_HELPER_WEBHOOK_SECRET dalam Secrets, kemudian daftarkan webhook-nya."),

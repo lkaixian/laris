@@ -729,3 +729,33 @@ def test_telegram_and_whatsapp_of_the_owner(home, monkeypatch, capsys):
     assert win.main(["chats", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"]) == 0
     assert calls[-1] == (("scripts/chats.py", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"), "one-secret", "two-secret")
     assert win.main(["chats", "telegram", "off"]) == 1 and "secret" not in capsys.readouterr().out
+
+
+def test_limits_are_saved_and_kept_by_windows(home, monkeypatch, capsys):
+    (home / ".env").write_text("LIMIT_MEMORY='4'\n", encoding="utf-8")
+    calls, reply = [], ["Saved.\nSET LIMIT_CORES=2\nSET LIMIT_MEMORY="]
+    monkeypatch.setattr(win, "protect", lambda p: None)
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "running", lambda: True)
+    monkeypatch.setattr(win, "database", contextlib.nullcontext)
+    monkeypatch.setattr(win, "cmd_restart", lambda a=None: calls.append("restart"))
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append((a, win.os.environ.get("LARIS_VALUE"))) or (reply[-1][:5] != "ERROR", reply[-1]))
+    assert win.main(["limits", "--cores", "2", "--memory", "0"]) == 0
+    assert calls == [(("scripts/limits.py", "--cores", "2", "--memory", "0"), None), "restart"] and capsys.readouterr().out.strip() == "Saved."
+    assert win.settings()["LIMIT_CORES"] == "2" and "LIMIT_MEMORY" not in win.settings()
+    reply.append("ERROR: no")
+    monkeypatch.setenv("LARIS_VALUE", "https://hooks.test/secret")
+    assert win.main(["limits", "tell", "hook"]) == 1 and calls[-1] == (("scripts/limits.py", "tell", "hook"), "https://hooks.test/secret")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows only")
+def test_windows_holds_a_program_to_its_limits():
+    child = """import ctypes, sys; from src import watch
+a = watch.windows_job(); m, s = ctypes.c_size_t(), ctypes.c_size_t(); k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p
+k.GetProcessAffinityMask(ctypes.c_void_p(k.GetCurrentProcess()), ctypes.byref(m), ctypes.byref(s))
+try: x = bytearray(1200 << 20); got = 'got it'
+except MemoryError: got = 'refused'
+print(bin(m.value).count('1'), got, a[0] > 0, 5 << 20 < a[1] < 1 << 30)"""
+    code = f"import subprocess, sys; sys.path.insert(0, 'enterprise'); import win; assert win.box_in(1, 1); subprocess.run([sys.executable, '-c', {child!r}])"
+    r = subprocess.run([sys.executable, "-c", code], cwd=Path(win.__file__).parent.parent, env={**os.environ, "PYTHONPATH": "."}, capture_output=True, text=True)
+    assert r.stdout.split() == ["1", "refused", "True", "True"], r.stdout + r.stderr

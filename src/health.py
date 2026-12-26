@@ -89,6 +89,13 @@ def ai_trouble(ctx):
         return _item("warn", "ai_service", " ".join(w), "LARIS Enterprise, AI services: test the service, change its limit, or move another one up.")
 
 
+def limit_near(ctx):
+    """An own server's processor, memory or storage near the limit its owner set (src/watch.py looks every minute)."""
+    from . import watch
+    if own.own() and (t := [x["text"] for k, x in watch.row(ctx.conn)["open"].items() if k in ("cpu", "memory", "disk", "disk_full", "free")]):
+        return _item("warn", "limit_near", " ".join(t), "LARIS Enterprise, Usage and limits: raise the limit or make room.")
+
+
 def whatsapp_not_set(ctx):
     if not (_set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID")) and not tgbots.has_number(ctx.conn, ctx.tenant_id):
         return _item("info", "whatsapp_not_set", "WhatsApp is not connected.", "Connect your WhatsApp Business account under Channels.")
@@ -173,7 +180,7 @@ def backup_offsite(ctx):
         return _item("warn", st["code"], st["message"], st["fix"])
 
 
-CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set, ai_trouble,
+CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, demo_mode, scheduler_off, scheduler_failing, ntp_offline, licence, ilmu_not_set, vision_not_set, ai_trouble, limit_near,
           whatsapp_not_set, telegram_not_set, telegram_helper_not_set, ocr_missing, public_url_unset, secret_key_unset, proxy_not_trusted, no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed)
 
 

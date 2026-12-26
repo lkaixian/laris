@@ -42,7 +42,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
             @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('site( [a-z]+)*', 'Settings, Your own home page'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
-            @('chats( [a-z]+)*', 'Telegram, WhatsApp'), @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
+            @('chats( [a-z]+)*', 'Telegram, WhatsApp'), @('limits( tell [a-z]+)?', 'Usage and limits'), @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
     $t
@@ -514,6 +514,7 @@ function Show-Status($j) {
     Update-Enabled
     if ($Page -eq 'Home' -and $s.finished) { Update-Facts }
     if ($Page -eq 'Backups') { Update-Places }
+    if ($Page -eq 'Usage') { Update-Usage }
     if ($Page -eq 'Ai') { Update-Ai }; if ($Page -eq 'Chats') { Update-Chats }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
@@ -590,6 +591,7 @@ function Show-Usage($j) {
     $Ui.DiskFree.Text = "$(Get-Size $u.free) of $(Get-Size $u.total) is free on this disk."
     $Ui.DataTitle.Text = "In the database: $($u.rows.ToString('N0')) records"
     Set-Bar $Ui.DataBar $Ui.DataList $u.data @('#257DE0', '#F47230', '#00B894', '#F2A600')
+    if ($u.limits) { Show-Limits $u.limits }
     $Ui.UsagePlaces.Children.Clear()
     if (-not $u.places) { [void]$Ui.UsagePlaces.Children.Add((New-Text 'No copy has been made yet.' '#52635C')) }
     foreach ($p in $u.places) {
@@ -601,6 +603,62 @@ function Show-Usage($j) {
         if ($p.ok -eq $false) { [void]$box.Children.Add((New-Text "The last try failed: $($p.error)" '#B3261E')) }
         [void]$Ui.UsagePlaces.Children.Add($box)
     }
+}
+# ---- limits and alerts (scripts/limits.py)
+$AlertWords = @{
+    telegram = @('', 'It goes to every owner who has linked their Telegram: in LARIS, Account, Link my Telegram. Connect your bot first, under Telegram, WhatsApp.')
+    whatsapp = @('WhatsApp _number, with the country code', 'Connect your WhatsApp Business account first. WhatsApp lets a business write only within 24 hours after you wrote to it, or with an approved template, so Telegram or email is surer.')
+    email    = @('Email _address, or up to five with commas', 'Email must be set up on this server.')
+    hook     = @('Web address _of the channel', 'Make an incoming webhook in the channel and paste its address. Whoever has it can write there, so it is kept encrypted.')
+}
+function Show-AlertKind { $k = $AlertWords[$Ui.AlertKind.SelectedItem.Tag]; if ($k[0]) { $Ui.AlertLabel.Content = $k[0] }; Show-If $Ui.AlertLabel ([bool]$k[0]); Show-If $Ui.InAlertTo ([bool]$k[0]); $Ui.AlertHint.Text = $k[1]; $Ui.InAlertTo.Clear() }
+function Show-Limits($l) {
+    $n = $l.now; $k = $l.limits; $m = $l.machine
+    $Ui.LimitNow.Children.Clear()
+    foreach ($x in @(
+            @('Processor', $n.cpu, $(if ($k.cores) { $k.cores } else { $m.cores }), $(if ($null -ne $n.cpu) { "{0:0.0} of {1} cores{2}" -f $n.cpu, $(if ($k.cores) { $k.cores } else { $m.cores }), $(if (-not $k.cores) { ', no limit' }) })),
+            @('Memory', $n.memory, $(if ($k.memory) { $k.memory * 1GB } else { $m.memory }), $(if ($null -ne $n.memory) { "$(Get-Size $n.memory) of $(Get-Size $(if ($k.memory) { $k.memory * 1GB } else { $m.memory }))$(if (-not $k.memory) { ', no limit of yours' })" })),
+            @('Storage', $n.disk, $(if ($k.disk) { $k.disk * 1GB } else { $m.disk }), $(if ($null -ne $n.disk) { "$(Get-Size $n.disk) of $(Get-Size $(if ($k.disk) { $k.disk * 1GB } else { $m.disk }))$(if (-not $k.disk) { ', no limit' })" })))) {
+        $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,4,0,3'
+        $t = if ($x[3]) { $x[3] } else { 'measured a minute after LARIS starts' }
+        $v = New-Text $t '#1B2B25' $true; [Windows.Controls.DockPanel]::SetDock($v, 'Right'); [void]$row.Children.Add($v); [void]$row.Children.Add((New-Text $x[0])); [void]$Ui.LimitNow.Children.Add($row)
+        if ($x[3]) {
+            $b = New-Object Windows.Controls.ProgressBar; $b.Height = 8; $b.Maximum = [double]$x[2]; $b.Value = [math]::Min([double]$x[1], [double]$x[2]); $b.Margin = '0,0,0,6'
+            $b.Foreground = if ([double]$x[1] -ge [double]$x[2] * $k.at / 100) { '#B3261E' } else { '#00563F' }; [Windows.Automation.AutomationProperties]::SetName($b, "$($x[0]): $t"); [void]$Ui.LimitNow.Children.Add($b)
+        }
+    }
+    $Ui.LimitOpen.Text = (@($l.open | Where-Object { $_ }) | ForEach-Object { $_.text }) -join "`n"; Show-If $Ui.LimitOpen ([bool]$Ui.LimitOpen.Text)
+    $Ui.InCores.Text = if ($k.cores) { "$($k.cores)" } else { '' }; $Ui.InMemory.Text = if ($k.memory) { "$($k.memory)" } else { '' }; $Ui.InDisk.Text = if ($k.disk) { "$($k.disk)" } else { '' }; $Ui.InAlertAt.Text = "$($k.at)"
+    $script:LimitsWere = $k
+    $Ui.AlertList.Children.Clear(); $to = $l.to
+    foreach ($x in @(@('telegram', $(if ($to.telegram) { 'Telegram' })), @('whatsapp', $(if ($to.whatsapp) { "WhatsApp $($to.whatsapp)" })), @('email', (@($to.email) -join ', ')), @('hook', $(if ($to.hook) { "Channel at $($to.hook)" })))) {
+        if (-not $x[1]) { continue }
+        $row = New-Object Windows.Controls.DockPanel; $row.Margin = '0,2,0,6'
+        $b = New-Object Windows.Controls.Button; $b.Content = 'Stop'; $b.Tag = $x[0]; $b.Margin = '10,0,0,0'; [Windows.Automation.AutomationProperties]::SetName($b, "Stop writing to $($x[1])"); [Windows.Controls.DockPanel]::SetDock($b, 'Right')
+        $b.Add_Click({ param($s) Start-Limits 'Stopping these alerts' @('tell', $s.Tag, 'off') }); [void]$row.Children.Add($b)
+        $w = New-Text $x[1] '#1B2B25' $true; $w.VerticalAlignment = 'Center'; [void]$row.Children.Add($w); [void]$Ui.AlertList.Children.Add($row)
+    }
+    if (-not $Ui.AlertList.Children.Count) { [void]$Ui.AlertList.Children.Add((New-Text 'Nobody is told yet. What is wrong is then shown only here and in LARIS.' '#52635C')) }
+    Show-If $Ui.BtnAlertTest ($Ui.AlertList.Children[0] -is [Windows.Controls.DockPanel])
+}
+function Start-Limits([string]$title, [string[]]$a, [hashtable]$vars = @{}) { Show-Log $false; Start-Job2 $title (@('limits') + $a) $vars { param($j) if ($j.Ok) { $Ui.InAlertTo.Clear() }; Update-Status } }
+function Save-Limits {
+    $a = @(); $was = $LimitsWere
+    foreach ($x in @(@('InCores', '--cores', $was.cores, 'Processor cores'), @('InMemory', '--memory', $was.memory, 'Memory'), @('InDisk', '--disk', $was.disk, 'Storage'), @('InAlertAt', '--at', $was.at, 'The percent'))) {
+        $v = $Ui[$x[0]].Text.Trim() -replace ',', '.'; if (-not $v) { $v = '0' }
+        if ($v -notmatch '^\d{1,6}(\.\d{1,2})?$') { Say-Wrong "$($x[3]): write a number, or leave it empty."; return }
+        if ([double]$v -ne [double]$x[2]) { $a += $x[1], $v }
+    }
+    if (-not $a) { Say-Wrong 'Nothing was changed yet.'; return }
+    if (($a -contains '--cores' -or $a -contains '--memory') -and -not (Ask-YesNo "Save these limits?`n`nLARIS starts again with them. People cannot use it for about a minute.")) { return }
+    Start-Limits 'Saving the limits' $a
+}
+function Add-Alert {
+    $k = $Ui.AlertKind.SelectedItem.Tag; $v = $Ui.InAlertTo.Text.Trim()
+    if ($k -ne 'telegram' -and -not $v) { Say-Wrong 'Write where it should go first.'; return }
+    $a = @('tell', $k); $vars = @{}
+    switch ($k) { 'whatsapp' { $a += '--number', ($v -replace '[^\d]', '') } 'email' { $a += '--to', ($v -replace '\s', '') } 'hook' { $vars.LARIS_VALUE = $v } }
+    Start-Limits 'Sending a first message there' $a $vars
 }
 # ---- AI services (scripts/ai.py)
 function Update-Ai { Start-Job2 'Looking at your AI services' @('ai', '--json') @{} { param($j) Show-Ai $j } $true }
@@ -974,6 +1032,10 @@ $Ui.BtnSitePhp.Add_Click({
     else { $f = Select-File 'PHP|php-cgi.exe' 'Choose php-cgi.exe in the folder of PHP'; if ($f) { Start-Action 'Turning on PHP' @('site', 'php', $f) } }
 })
 $Ui.ChatShop.Add_SelectionChanged({ Show-Shop })
+$Ui.BtnLimits.Add_Click({ Save-Limits })
+$Ui.AlertKind.Add_SelectionChanged({ Show-AlertKind }); Show-AlertKind
+$Ui.BtnAlertAdd.Add_Click({ Add-Alert })
+$Ui.BtnAlertTest.Add_Click({ Start-Limits 'Sending a test' @('test') })
 $Ui.BtnTgConnect.Add_Click({ Connect-Tg })
 $Ui.BtnBotFather.Add_Click({ Open-Site 'https://t.me/BotFather' })
 $Ui.BtnTgOpen.Add_Click({ Open-Site "https://t.me/$($Shops[$Ui.ChatShop.SelectedIndex].telegram.username)" })

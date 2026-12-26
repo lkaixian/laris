@@ -1,7 +1,7 @@
 """Day-to-day operations records (LARIS 2.0 wave 2). Licence and permit renewals: the owner lists them; the scheduler emails the owner before each expires."""
 import ipaddress
 import secrets
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 from urllib.parse import quote
@@ -383,6 +383,24 @@ def add_hook(body: HookIn, ctx: Ctx = Depends(write_ctx)):
                            (ctx.tenant_id, body.url, tgbots.encrypt(secret), ctx.user_id)).fetchone()["id"]
     audit(ctx, "outbound_webhooks", hid, "webhook added")
     return reply(ctx, {"id": hid, "secret": secret}, 201)
+
+
+@r.post("/webhooks-out/{hook_id}/test")
+def test_hook(hook_id: UUID, ctx: Ctx = Depends(write_ctx)):
+    """One signed message with the event `test`, now, so that a developer sees at once whether their side answers and the signature fits."""
+    require_owner(ctx)
+    throttle(f"hooktest:{ctx.tenant_id}", 20, 3600, "Too many tests in an hour. Wait a while.")
+    h = ctx.conn.execute("select url, secret_enc from outbound_webhooks where id=%s and tenant_id=%s", (hook_id, ctx.tenant_id)).fetchone()
+    if not h:
+        raise ApiError(404, "not_found", "not found")
+    body, headers = outbound.signed(tgbots.decrypt(h["secret_enc"]), {"event": "test", "id": str(hook_id), "ref": "Test from LARIS", "at": datetime.now(timezone.utc).isoformat()})
+    try:
+        outbound.post(h["url"], body, headers)
+    except (ValueError, RuntimeError) as ex:
+        return reply(ctx, {"ok": False, "why": str(ex)[:200]})
+    except Exception as ex:  # never a library message: it can echo the address
+        return reply(ctx, {"ok": False, "why": f"no answer ({type(ex).__name__})"})
+    return reply(ctx, {"ok": True})
 
 
 @r.delete("/webhooks-out/{hook_id}")

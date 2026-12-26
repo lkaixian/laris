@@ -35,4 +35,18 @@ Then type `/mcp`, choose laris and Authenticate, the same as above. You sign in 
 
 **A tool that cannot open a browser**: in LARIS, Connect to external platforms, create a key with "This key is for an AI tool (MCP)" ticked, and send it as `Authorization: Bearer lar_...`.
 
+## Make it your own
+
+Most of it needs no file. In LARIS, open **Connect to external platforms**:
+
+| You want | Where |
+|---|---|
+| Your own commands, for example `/week-plan` or `/price-reply` | Your own commands. Write what the tool should do; a word in curly brackets such as `{product}` is asked for each time. In Claude Code type `/` and the name |
+| Only some tools or kinds of records | AI tools, Change |
+| Your own instructions, for example "answer in Malay" | AI tools, Change, Your own instructions |
+
+A change there reaches every connected tool at once. `list_orders` (what is due, late or unpaid, without customer names) is off until the owner ticks it.
+
+To go further, copy this folder: change `skills/laris/SKILL.md`, or add a folder with its own `SKILL.md` beside it. It is open source (Apache-2.0).
+
 To change, pause or stop a tool: LARIS, Connect to external platforms, AI tools.

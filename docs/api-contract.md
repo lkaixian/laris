@@ -179,6 +179,8 @@ Health adds `privacy_dpo_missing` (warn) and `breach_overdue` (critical).
 | `GET /api/settings/api-keys` | owner. `[{id, name, key_prefix, created_at, last_used_at, revoked}]`, never the key |
 | `POST /api/settings/api-keys` | owner, audited. `{name 1-60}` returns 201 `{id, name, key: "lar_...", note}`; the key is shown once, only its SHA-256 and an 8-character prefix are stored |
 | `DELETE /api/settings/api-keys/{id}` | owner, audited. Revokes (the row stays); 404 `not_found` |
+| `GET/POST /api/settings/ai-commands`, `PUT/DELETE .../{id}` | owner, audited. `{name, description, body}`; at most 20 |
+| `GET /api/v1/orders`, `/papers`, `/customers`, `/key` | API key whose `reads` allows it (see reusable-api.md); `GET /api/v1/openapi.json` is public |
 | `GET /api/v1/recipes` | API key (`X-API-Key` or Bearer), not a session. `[{recipe_key, description, uom, fixed_rate?}]` |
 | `POST /api/v1/quote-price` | API key. `{items: [{recipe_key, qty}] (1-50), customer?}` returns `{lines: [{recipe_key, description, qty, uom, unit_price, line_total}], total, below_margin_floor, needs_review, ai_used: false, currency: "RM"}`. Read-only, no cost or margin. 401 `bad_key`, 413, 422 `unknown_recipe` (`error.unknown`), 429 (60 a minute per key) |
 
@@ -348,7 +350,7 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 - `GET/POST /api/jobs/{job_id}/returns {kind, reason}`, `POST /api/returns/{id}/close {resolution}` (writes need manage_contacts).
 - `POST /api/public/delivery/{token}/feedback {rating 1-5, comment?}` (409 `not_signed`; rate limited), `GET /api/feedback` (manage_contacts).
 - `POST/DELETE /api/settings/calendar-feed` (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).
-- `GET/POST /api/webhooks-out {url}`, `DELETE /api/webhooks-out/{id}` (owner). Body `{event, id, ref, at}`, header `X-Laris-Signature: sha256=<hex>`; the secret is returned once.
+- `GET/POST /api/webhooks-out {url}`, `DELETE /api/webhooks-out/{id}`, `POST /api/webhooks-out/{id}/test` -> `{ok, why?}` (owner). Body `{event, id, ref, at}`, header `X-Laris-Signature: sha256=<hex>`; the secret is returned once.
 - `GET /api/system/health` may report, when `BACKUP_DIR` is set, `backup_stale` and `backup_failed` and `restore_drill_failed` (critical), and `backup_offsite_off`, `backup_offsite_old` and `restore_drill_due` (warn); its `services` list has a `backups` row (`ok`, `warn`, `down` or `off`). The public `/status` Backups card is amber for the warn states. Rules: `src/backup_state.py`, files: `docs/backups.md`.
 - `GET /status` (public HTML).
 - `POST /api/login` takes `code`; 401 `totp_required` / `bad_code`. `GET /api/me/2fa`, `POST /api/me/2fa/setup {password}`, `/enable {code}`, `/disable {password, code}`; `DELETE /api/users/{id}/2fa` (owner, not self).

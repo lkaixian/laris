@@ -1,6 +1,6 @@
 ---
 name: laris
-description: Use when the user asks about their LARIS business records (quotes, customers, suppliers, catalog, costs) or wants a selling price worked out from their LARIS price rules.
+description: Use when the user asks about their LARIS business records (quotes, orders, customers, suppliers, catalog, costs), asks what is due, late or unpaid, or wants a selling price worked out from their LARIS price rules.
 ---
 
 # LARIS
@@ -13,6 +13,11 @@ LARIS is the user's quoting and order system. The `laris` MCP server reads the b
 | `search` | Finding quotes, contacts, catalog items; costs and supplier prices only when the owner allowed them |
 | `list_products` | The products that can be priced by rule, each with its `recipe_key` |
 | `price_items` | Selling prices for `recipe_key` and `qty`, from the business's own rules |
+| `list_orders` | What is due, late or unpaid: `status` (`todo`, `doing`, `done`), `late`, `limit`. Only there when the owner ticked it; if it is missing, say so |
+
+## The owner's own commands
+
+The server also has prompts: jobs the owner wrote in LARIS. Follow the words of the one the user picked. To add or change one, the owner opens Connect to external platforms, Your own commands.
 
 ## Several businesses
 

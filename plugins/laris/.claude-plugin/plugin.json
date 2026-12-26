@@ -1,6 +1,6 @@
 {
   "name": "laris",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Search your LARIS records and work out prices with your own price rules. Read-only.",
   "author": {
     "name": "SPARK SURGE"

@@ -1,6 +1,7 @@
 """The developer pages (web/src/developers) say what the server really does, and the samples on them run."""
 import hashlib
 import hmac
+import importlib.util
 import json
 import os
 import re
@@ -18,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from src import outbound, pipeline
-from src.api import ai_connect, mcp, public_api
+from src.api import ai_commands, ai_connect, mcp, public_api, read_api
 
 WEB = Path(__file__).parent.parent / "web/src"
 PAGE, TEXT, CODE = ((WEB / n).read_text(encoding="utf-8") for n in ("Developers.tsx", "developers/text.ts", "developers/code.ts"))
@@ -56,6 +57,10 @@ def test_the_numbers_and_names_are_the_real_ones():
     assert outbound.MAX_FAILURES == 20 and "[t(S.l6), '20']" in PAGE and "After 20 failures" in TEXT
     for event in ("job.created", "job.done", "payment.recorded", "delivery.signed"):
         assert f"'{event}'" in outbound.EVENTS and f"<C>{event}</C>" in PAGE
+    for x in read_api.r.routes:
+        assert x.path == "/api/v1/openapi.json" or f"<C>{x.path}</C>" in PAGE
+        assert set(re.findall(r"\w+", (re.search(rf"<C>{x.path}</C>.*?(?:, <C>([\w, ]+)</C>\]|, ''\])", PAGE) or [0, ""])[1] or "")) == {q.name for q in x.dependant.query_params} - {"limit", "cursor", "offset"}
+    assert f"Up to {ai_commands.MOST} ready-made jobs" in TEXT and "50 records, or up to 200 with limit" in TEXT
     fields = set(public_api.PriceIn.model_fields) | {"items[]." + f for f in public_api.PriceItem.model_fields}
     assert all(f"['{f}'," in PAGE for f in fields)
 
@@ -138,3 +143,36 @@ def test_the_two_copies_of_the_site_menu_agree_and_support_leads_to_the_rest():
         assert f"['{href}'," in support, href
     for page in (privacypage.privacy("x.test"), privacypage.terms("x.test"), privacypage.deletion()):
         assert 'href="/#/support" aria-current="true"' in page and 'href="/#/support?at=legal"' in page
+
+
+def test_the_samples_walk_through_every_page_of_a_list(tmp_path):
+    asked = []
+
+    class Laris(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append((self.path, self.headers["X-API-Key"]))
+            last = "cursor=two" in self.path
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"orders": [{"order_no": "B" if last else "A", "due_on": None, "balance": "1.00"}], "next": None if last else "two"}).encode())
+
+        def log_message(self, *a):
+            pass
+
+    fake = HTTPServer(("127.0.0.1", 0), Laris)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    lists = CODE[CODE.index("export const LISTS"):]
+    code = {lang: re.search(rf"  '?{re.escape(lang)}'?: `((?:[^`\\]|\\.)*)`", lists, re.S)[1].replace("${host}", f"http://127.0.0.1:{fake.server_port}") for lang in ("Python", "Node.js")}
+    (tmp_path / "a.py").write_text(code["Python"], encoding="utf-8")
+    (tmp_path / "a.mjs").write_text(code["Node.js"], encoding="utf-8")
+    runs = [[shutil.which("node"), "a.mjs"]] if shutil.which("node") else []
+    if importlib.util.find_spec("requests"):
+        runs.append([sys.executable, "a.py"])
+    try:
+        for run in runs:
+            asked.clear()
+            out = subprocess.run(run, cwd=tmp_path, env={**os.environ, "LARIS_API_KEY": "lar_test"}, capture_output=True, text=True, timeout=30)
+            assert [x.split()[0] for x in out.stdout.splitlines()] == ["A", "B"], out.stderr
+            assert len(asked) == 2 and all("status=todo" in p and k == "lar_test" for p, k in asked)
+    finally:
+        fake.shutdown()

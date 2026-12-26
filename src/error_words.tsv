@@ -461,7 +461,6 @@ the supplier PO has no line {}	PO pembekal itu tiada baris {}	供应商采购单
 the text and button colours must each stand out from the background (contrast at least 4.5 to 1)	warna teks dan butang mesti jelas berbeza daripada latar (kontras sekurang-kurangnya 4.5 kepada 1)	文字和按钮颜色须与背景有明显区别（对比度至少 4.5 比 1）	எழுத்து நிறமும் பொத்தான் நிறமும் பின்னணியிலிருந்து தெளிவாகத் தெரிய வேண்டும் (வேறுபாடு குறைந்தது 4.5 : 1)
 the unit cannot be empty (for example kg, 100g or pcs)	unit tidak boleh kosong (contohnya kg, 100g atau pcs)	单位不能为空（例如 kg、100g 或 pcs）	அலகு காலியாக இருக்க முடியாது (எடுத்துக்காட்டு kg, 100g அல்லது pcs)
 there is already a newer version; revise that one	sudah ada versi lebih baharu; semak semula yang itu	已有更新的版本；请修订该版本	ஏற்கனவே புதிய பதிப்பு உள்ளது; அதைத் திருத்துங்கள்
-these limits are for AI tools; this key only reads prices	had ini untuk alat AI; kunci ini hanya membaca harga	这些限制用于 AI 工具；此密钥只读取价格	இந்த வரம்புகள் AI கருவிகளுக்கானவை; இந்த விசை விலைகளை மட்டுமே படிக்கும்
 this QR is saved already	QR ini sudah disimpan	此二维码已保存	இந்த QR ஏற்கனவே சேமிக்கப்பட்டுள்ளது
 this contract needs the owner	kontrak ini memerlukan pemilik	此合同需要负责人处理	இந்த ஒப்பந்தத்திற்கு உரிமையாளர் தேவை
 this customer has no phone number on file	pelanggan ini tiada nombor telefon	此客户没有电话号码	இந்த வாடிக்கையாளருக்குத் தொலைபேசி எண் பதிவில் இல்லை
@@ -836,3 +835,13 @@ Too many people are signing in right now. Try again in a few minutes.	Terlalu ra
 This code is not in use any more. Press Sign in again in the LARIS Enterprise setup.	Kod ini tidak lagi digunakan. Tekan Sign in sekali lagi dalam pemasang LARIS Enterprise.	此代码已失效。请在 LARIS Enterprise 安装程序中重新点击 Sign in。	இந்தக் குறியீடு இனி பயன்பாட்டில் இல்லை. LARIS Enterprise நிறுவியில் Sign in ஐ மீண்டும் அழுத்துங்கள்.
 Confirm your email address first: a licence belongs to an address.	Sahkan alamat e-mel anda dahulu: lesen dimiliki oleh sesuatu alamat.	请先确认您的邮箱：许可证归属于邮箱地址。	முதலில் உங்கள் மின்னஞ்சல் முகவரியை உறுதிசெய்யுங்கள்: உரிமம் ஒரு முகவரிக்கு உரியது.
 That licence is not available any more. Reload this page.	Lesen itu tidak lagi tersedia. Muat semula halaman ini.	该许可证已不可用。请重新加载此页面。	அந்த உரிமம் இனி கிடைக்காது. இந்தப் பக்கத்தை மீண்டும் ஏற்றுங்கள்.
+Say what the command is for, and write its words.	Nyatakan kegunaan arahan itu dan tulis kandungannya.	请说明命令的用途并填写内容。	கட்டளை எதற்காக என்று சொல்லி, அதன் சொற்களை எழுதுங்கள்.
+A command can ask for at most 10 things.	Satu arahan boleh bertanya paling banyak 10 perkara.	一个命令最多可询问 10 项。	ஒரு கட்டளை அதிகபட்சம் 10 விவரங்களைக் கேட்கலாம்.
+You already have a command with this name.	Anda sudah ada arahan dengan nama ini.	您已有同名命令。	இந்தப் பெயரில் ஏற்கனவே ஒரு கட்டளை உள்ளது.
+At most {} commands. Remove one first.	Paling banyak {} arahan. Buang satu dahulu.	最多 {} 个命令。请先删除一个。	அதிகபட்சம் {} கட்டளைகள். முதலில் ஒன்றை நீக்கவும்.
+no such command	tiada arahan sedemikian	没有此命令	அப்படி ஒரு கட்டளை இல்லை
+An AI tool has its own limits. Choose what it may read under AI tools.	Alat AI mempunyai hadnya sendiri. Pilih apa yang boleh dibacanya di bawah Alat AI.	AI 工具有自己的限制。请在“AI 工具”中选择它可读取的内容。	AI கருவிக்கு அதன் சொந்த வரம்புகள் உள்ளன. அது எதைப் படிக்கலாம் என்பதை AI கருவிகள் பகுதியில் தேர்ந்தெடுக்கவும்.
+This key may not read {}. The owner can allow it in LARIS: Connect to external platforms, API keys, Change.	Kunci ini tidak boleh membaca {}. Pemilik boleh membenarkannya dalam LARIS: Sambung ke platform luar, Kunci API, Ubah.	此密钥不能读取 {}。负责人可在 LARIS 中允许：连接外部平台、API 密钥、更改。	இந்த விசை {} ஐப் படிக்க முடியாது. உரிமையாளர் LARIS இல் அனுமதிக்கலாம்: வெளி தளங்களுடன் இணைக்கவும், API விசைகள், மாற்று.
+Too many tests in an hour. Wait a while.	Terlalu banyak ujian dalam sejam. Tunggu sebentar.	一小时内测试次数过多，请稍后再试。	ஒரு மணி நேரத்தில் அதிக சோதனைகள். சிறிது நேரம் காத்திருக்கவும்.
+cursor is the `next` of the page before, unchanged	cursor ialah `next` daripada halaman sebelumnya, tanpa diubah	cursor 是上一页的 `next`，请勿更改	cursor என்பது முந்தைய பக்கத்தின் `next`, மாற்றாமல்
+these limits are for AI tools; this key is for your own programs	had ini untuk alat AI; kunci ini untuk program anda sendiri	这些限制适用于 AI 工具；此密钥用于您自己的程序	இந்த வரம்புகள் AI கருவிகளுக்கானவை; இந்த விசை உங்கள் சொந்த நிரல்களுக்கானது

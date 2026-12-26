@@ -172,3 +172,49 @@ export const FOUND = `{ "passages": [
       "path": "#/doc/3f0c..." } ],
   "denied_sources": ["costs"],
   "truncated_sources": [] }`
+
+export const LISTS = (host: string): Record<Language, string> => ({
+  curl: `curl "${host}/api/v1/orders?status=todo&limit=50" \\
+  -H "X-API-Key: YOUR_API_KEY"`,
+  Python: `import os, requests
+
+at = "${host}/api/v1/orders"
+key = {"X-API-Key": os.environ["LARIS_API_KEY"]}
+cursor = None
+while True:
+    r = requests.get(at, headers=key, timeout=10,
+                     params={"status": "todo", "cursor": cursor})
+    r.raise_for_status()
+    for order in r.json()["orders"]:
+        print(order["order_no"], order["due_on"], order["balance"])
+    cursor = r.json()["next"]
+    if not cursor:
+        break`,
+  'Node.js': `const at = '${host}/api/v1/orders'
+const headers = { 'X-API-Key': process.env.LARIS_API_KEY }
+let cursor = ''
+do {
+  const r = await fetch(at + '?status=todo&cursor=' + cursor, { headers })
+  if (!r.ok) throw new Error((await r.json()).error.code)
+  const { orders, next } = await r.json()
+  for (const o of orders) console.log(o.order_no, o.due_on, o.balance)
+  cursor = next
+} while (cursor)`,
+})
+export const ORDERS = `{
+  "orders": [ {
+    "id": "7b1e...",
+    "order_no": "QT-2026-0012",
+    "title": null,
+    "status": "todo",
+    "stage": "awaiting_deposit",
+    "priority": "normal",
+    "created_at": "2026-12-20T10:15:00+08:00",
+    "due_on": "2026-12-30",
+    "overdue": false,
+    "done_at": null,
+    "total": "480.00",
+    "balance": "480.00"
+  } ],
+  "next": null
+}`

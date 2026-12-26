@@ -47,7 +47,7 @@ def test_protocol_basics_and_a_plain_key_is_refused(env):
     opt_in(e)
     k = mcp_key(e, str(staff_role_id(e)))["key"]
     j = call(e, k, "initialize", {"protocolVersion": "2025-03-26"}).json()["result"]
-    assert j["protocolVersion"] == "2025-03-26" and j["capabilities"] == {"tools": {}} and j["serverInfo"]["name"] == "laris"
+    assert j["protocolVersion"] == "2025-03-26" and j["capabilities"] == {"tools": {}, "prompts": {}} and j["serverInfo"]["name"] == "laris"
     assert call(e, k, "initialize", {"protocolVersion": "1999-01-01"}).json()["result"]["protocolVersion"] == "2025-06-18"
     assert call(e, k, "ping").json()["result"] == {}
     tools = call(e, k, "tools/list").json()["result"]["tools"]

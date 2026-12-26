@@ -1,4 +1,4 @@
-"""Usage counter (owner) and a small key-protected, read-only price API for other modules. AI never sets a price here and no cost,
+"""Usage counter (owner), API keys, and the key-protected, read-only price API for other programs (its other calls: src/api/read_api.py). AI never sets a price here and no cost,
 margin or supplier data leaves: the lines come from the same pricing.price_quote the dashboard uses, then are cut down to selling figures."""
 import hashlib
 import hmac
@@ -40,7 +40,7 @@ def usage(ctx: Ctx = Depends(read_ctx)):
     one = lambda q: ctx.conn.execute(q, p).fetchone()["n"]
     docs = "select count(*) n from documents where tenant_id=%(t)s and direction='out' and kind='quotation' and {c} >= %(a)s and {c} < %(b)s"
     approved, sent = one(docs.format(c="approved_at")), one(docs.format(c="sent_at"))
-    calls = one("select count(*) n from usage_events where tenant_id=%(t)s and kind='price' and at >= %(a)s and at < %(b)s")
+    calls = one("select count(*) n from usage_events where tenant_id=%(t)s and kind in ('price','read') and at >= %(a)s and at < %(b)s")
     try:
         free = int(os.environ.get("USAGE_FREE_QUOTES", "20"))
     except ValueError:
@@ -50,9 +50,13 @@ def usage(ctx: Ctx = Depends(read_ctx)):
 
 
 # ---- API keys (owner) ----------------------------------------------------------------------------------------------
+Read = Literal["orders", "papers", "customers"]
+
+
 class KeyIn(BaseModel, extra="forbid"):
     name: str = Field(min_length=1, max_length=60)
     mcp_role_id: UUID | None = None  # set: an MCP key for an AI tool, limited to what this staff role may read (src/api/mcp.py)
+    reads: list[Read] = Field([], max_length=3)  # what the business's own program may read besides prices
 
 
 def _sha(k: str) -> str:
@@ -63,7 +67,7 @@ def _sha(k: str) -> str:
 def list_keys(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
     rows = ctx.conn.execute("""select k.id, k.name, k.key_prefix, k.created_at, k.last_used_at, k.revoked_at is not null as revoked, r.name as mcp_role, k.link_id is not null as linked,
-                               k.tools, k.sources, k.note, k.paused, k.expires_at, coalesce(k.expires_at < now(), false) as expired, u.name as allowed_by
+                               k.tools, k.sources, k.reads, k.note, k.paused, k.expires_at, coalesce(k.expires_at < now(), false) as expired, u.name as allowed_by
                                from api_keys k left join roles r on r.id = k.role_id left join users u on u.id = k.created_by
                                where k.tenant_id=%s and k.link_ready order by k.created_at, k.id""", (ctx.tenant_id,)).fetchall()
     return reply(ctx, rows)
@@ -75,6 +79,8 @@ def create_key(body: KeyIn, ctx: Ctx = Depends(write_ctx)):
     name = body.name.strip()
     if not name:
         raise ApiError(422, "bad_name", "give the key a name")
+    if body.mcp_role_id and body.reads:
+        raise ApiError(422, "not_for_ai", "An AI tool has its own limits. Choose what it may read under AI tools.")
     if body.mcp_role_id:
         from .assistant import rag_on  # the same consent gate as the Assistant reading records
         if not rag_on(ai_row(ctx)):
@@ -83,9 +89,9 @@ def create_key(body: KeyIn, ctx: Ctx = Depends(write_ctx)):
             raise ApiError(422, "bad_role", "choose one of your staff roles; an AI tool can never act as the owner")
     key = "lar_" + secrets.token_urlsafe(24)  # 32 url-safe characters
     with guarded():
-        kid = ctx.conn.execute("insert into api_keys(tenant_id, name, key_prefix, key_hash, created_by, role_id) values (%s,%s,%s,%s,%s,%s) returning id",
-                               (ctx.tenant_id, name, key[:8], _sha(key), ctx.user_id, body.mcp_role_id)).fetchone()["id"]
-    audit(ctx, "api_keys", kid, "api key created", None, {"name": name, "key_prefix": key[:8], **({"mcp_role_id": str(body.mcp_role_id)} if body.mcp_role_id else {})})
+        kid = ctx.conn.execute("insert into api_keys(tenant_id, name, key_prefix, key_hash, created_by, role_id, reads) values (%s,%s,%s,%s,%s,%s,%s) returning id",
+                               (ctx.tenant_id, name, key[:8], _sha(key), ctx.user_id, body.mcp_role_id, sorted(set(body.reads)) or None)).fetchone()["id"]
+    audit(ctx, "api_keys", kid, "api key created", None, {"name": name, "key_prefix": key[:8], "reads": body.reads, **({"mcp_role_id": str(body.mcp_role_id)} if body.mcp_role_id else {})})
     return reply(ctx, {"id": kid, "name": name, "key": key, "note": "Copy it now, it is shown once."}, 201)
 
 
@@ -94,7 +100,8 @@ class KeyEdit(BaseModel, extra="forbid"):
     name: str | None = Field(None, min_length=1, max_length=60)
     paused: bool | None = None
     days: Literal[0, 30, 90, 365] | None = None  # from today; 0 = no end date
-    tools: list[Literal["search", "list_products", "price_items"]] | None = Field(None, min_length=1, max_length=3)
+    tools: list[Literal["search", "list_products", "price_items", "list_orders"]] | None = Field(None, min_length=1, max_length=4)
+    reads: list[Read] | None = Field(None, max_length=3)  # keys of the business's own programs only
     sources: list[Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]] | None = Field(None, max_length=5)
     note: str | None = Field(None, max_length=500)
 
@@ -103,17 +110,20 @@ class KeyEdit(BaseModel, extra="forbid"):
 def edit_key(kid: UUID, body: KeyEdit, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
     new = body.model_dump(exclude_none=True)
-    old = ctx.conn.execute("""select name, paused, expires_at, tools, sources, note, role_id is not null or link_id is not null as ai from api_keys
+    old = ctx.conn.execute("""select name, paused, expires_at, tools, sources, reads, note, role_id is not null or link_id is not null as ai from api_keys
                               where id=%s and tenant_id=%s and revoked_at is null and link_ready for update""", (kid, ctx.tenant_id)).fetchone()
     if not old:
         raise ApiError(404, "not_found", "no such key")
-    if not old.pop("ai") and {"tools", "sources", "note"} & set(new):
-        raise ApiError(422, "not_an_mcp_key", "these limits are for AI tools; this key only reads prices")
+    ai = old.pop("ai")
+    if not ai and {"tools", "sources", "note"} & set(new):
+        raise ApiError(422, "not_an_mcp_key", "these limits are for AI tools; this key is for your own programs")
+    if ai and "reads" in new:
+        raise ApiError(422, "not_for_ai", "An AI tool has its own limits. Choose what it may read under AI tools.")
     if "name" in new:
         new["name"] = new["name"].strip()
         if not new["name"]:
             raise ApiError(422, "bad_name", "give the key a name")
-    ctx.conn.execute("""update api_keys set name=coalesce(%(name)s, name), paused=coalesce(%(paused)s, paused), tools=coalesce(%(tools)s, tools), sources=coalesce(%(sources)s, sources),
+    ctx.conn.execute("""update api_keys set name=coalesce(%(name)s, name), paused=coalesce(%(paused)s, paused), tools=coalesce(%(tools)s, tools), sources=coalesce(%(sources)s, sources), reads=coalesce(%(reads)s, reads),
                           note=case when %(note)s::text is null then note else nullif(trim(%(note)s), '') end,
                           expires_at=case when %(days)s::int is null then expires_at when %(days)s = 0 then null else now() + %(days)s * interval '1 day' end
                         where id=%(id)s""", {"id": kid, **{f: new.get(f) for f in KeyEdit.model_fields}})

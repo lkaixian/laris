@@ -22,6 +22,17 @@ curl -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" https://HO
  "total":"120.00","below_margin_floor":false,"needs_review":[],"ai_used":false,"currency":"RM"}
 ```
 
+Lists for your own system (`src/api/read_api.py`), each only when the owner ticked it for the key (`reads`: `orders`, `papers`, `customers`; without it 403 `not_allowed`):
+
+| Call | Filters | Pages |
+|---|---|---|
+| `GET /api/v1/orders` | `status`, `since` | `limit` (50, at most 200), `cursor` = the `next` of the page before |
+| `GET /api/v1/papers` | `kind`, `order_id`, `since` | the same |
+| `GET /api/v1/customers` | `q` | `limit`, `offset` = the `next_offset` |
+| `GET /api/v1/key` | | what the key may do |
+
+`GET /api/v1/openapi.json` is public: the map of these calls for Postman and code generators.
+
 `items`: 1 to 50 entries, `qty` greater than 0 and at most 1,000,000. Money is a string rounded to the cent, like the dashboard.
 `needs_review` lists recipe keys that could not be priced (no current supplier cost on file); they are left out of `lines` and `total`.
 
@@ -57,5 +68,7 @@ Interactive docs for every route are at `/docs` (FastAPI).
 - **Key:** the owner creates it in API access with "This key is for an AI tool" ticked and picks a staff role. The key acts as that role: it can search only the sources the role may read (costs and supplier prices need `view_costs`). It can never act as the owner.
 - **Consent:** it works only while the owner has agreed to "Guide plus my data, read by the AI" in AI settings (disclosure version 2). Turning that mode off stops every MCP key at once (403 `ai_consent_required`).
 - **Tool:** `search(query)`: short passages from quotes, contacts and catalog, with a link path. Names from the contact book, emails, phone, ID and card numbers are replaced by placeholders that the tool cannot reverse; addresses are not hidden.
+- **`list_orders(status, late, limit)`:** orders with status, due date and what is still to pay, names masked. Off until the owner ticks it, also for connections without limits.
+- **The owner's own commands** (`/api/settings/ai-commands`, up to 20) are offered as MCP prompts (`prompts/list`, `prompts/get`); `{word}` in the text is an argument.
 - **Tools:** `list_products()` and `price_items(items)`: the same answers as `/api/v1/recipes` and `/api/v1/quote-price`. They save nothing; costs and margins are never in them.
 - **Not exposed:** any write, any owner-only section, other businesses' data. Each call is counted on the AI activity table (kind MCP) without its text. 60 requests a minute per key.

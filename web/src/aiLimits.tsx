@@ -11,6 +11,13 @@ export const TOOLS: [string, Text][] = [
   ['search', x('Search my records', 'Cari dalam rekod saya', '搜索我的记录', 'என் பதிவுகளில் தேடு')],
   ['list_products', x('See which products can be priced', 'Lihat produk yang boleh dinilai harganya', '查看可计价的产品', 'விலை கணக்கிடக்கூடிய பொருட்களைப் பார்')],
   ['price_items', x('Work out selling prices with my price rules', 'Kira harga jualan dengan peraturan harga saya', '用我的定价规则计算售价', 'என் விலை விதிகளைக் கொண்டு விற்பனை விலையைக் கணக்கிடு')],
+  ['list_orders', x('See my orders and what is still to pay, without customer names', 'Lihat pesanan saya dan baki belum dibayar, tanpa nama pelanggan', '查看我的订单和未付余额，不含客户姓名', 'என் ஆர்டர்களையும் மீதிக் கட்டணத்தையும் பார்க்க, வாடிக்கையாளர் பெயர்கள் இல்லாமல்')],
+]
+// What a key for the business's own programs may read besides prices (src/api/read_api.py).
+export const READS: [string, Text][] = [
+  ['orders', x('Orders, with what is still to pay', 'Pesanan, dengan baki yang belum dibayar', '订单及未付余额', 'ஆர்டர்கள், மீதிக் கட்டணத்துடன்')],
+  ['papers', x('Invoices, delivery orders, receipts and other papers', 'Invois, pesanan penghantaran, resit dan dokumen lain', '发票、送货单、收据和其他单据', 'இன்வாய்ஸ், டெலிவரி ஆணை, ரசீது மற்றும் பிற ஆவணங்கள்')],
+  ['customers', x('Customers, with phone and address', 'Pelanggan, dengan telefon dan alamat', '客户及电话和地址', 'வாடிக்கையாளர்கள், தொலைபேசி மற்றும் முகவரியுடன்')],
 ]
 export const SOURCES: [string, Text][] = [
   ['quotes', x('Quotes I sent', 'Sebut harga yang saya hantar', '我发出的报价单', 'நான் அனுப்பிய மேற்கோள்கள்')],
@@ -20,6 +27,8 @@ export const SOURCES: [string, Text][] = [
   ['supplier_docs', x('Supplier quotes and prices', 'Sebut harga dan harga pembekal', '供应商报价单和价格', 'வழங்குநர் மேற்கோள்களும் விலைகளும்')],
 ]
 const S = {
+  reads: x('Besides prices, it may read', 'Selain harga, ia boleh membaca', '除价格外，还可以读取', 'விலைகள் தவிர, இது படிக்கலாம்'),
+  readsH: x('Tick only what the program needs. It can never change anything, and never sees costs or margins.', 'Tandakan hanya yang diperlukan oleh program itu. Ia tidak boleh mengubah apa-apa dan tidak pernah nampak kos atau margin.', '只勾选程序需要的内容。它不能更改任何内容，也看不到成本或利润。', 'நிரலுக்குத் தேவையானதை மட்டும் குறிக்கவும். இது எதையும் மாற்றாது; செலவு அல்லது லாபத்தை ஒருபோதும் பார்க்காது.'),
   tools: x('What it can do', 'Apa yang boleh dilakukannya', '它可以做什么', 'அது என்ன செய்யலாம்'),
   src: x('Records it can search', 'Rekod yang boleh dicarinya', '它可以搜索的记录', 'அது தேடக்கூடிய பதிவுகள்'),
   days: x('Stops by itself after', 'Berhenti sendiri selepas', '自动停止时间', 'தானாக நிற்கும் காலம்'),
@@ -27,6 +36,15 @@ const S = {
   n: x('{0} days', '{0} hari', '{0} 天', '{0} நாட்கள்'),
   note: x('Your own instructions (optional)', 'Arahan anda sendiri (pilihan)', '您自己的说明（可选）', 'உங்கள் சொந்த அறிவுறுத்தல்கள் (விருப்பம்)'),
   noteH: x('The tool reads this each time it starts. For example: Answer in Malay. Always say how long delivery takes.', 'Alat membaca ini setiap kali ia bermula. Contohnya: Jawab dalam Bahasa Melayu. Sentiasa nyatakan tempoh penghantaran.', '工具每次启动时都会读取。例如：用中文回答。始终说明送货需要多久。', 'கருவி ஒவ்வொரு முறை தொடங்கும்போதும் இதைப் படிக்கும். எ.கா: தமிழில் பதிலளி. விநியோக காலத்தை எப்போதும் சொல்.'),
+}
+
+export function ReadsFields({ v, set }: { v: string[]; set: (r: string[]) => void }) {
+  useLang()
+  return (
+    <div role="group" aria-label={t(S.reads)} className="mb-3"><p className="text-sm font-semibold">{t(S.reads)}</p>
+      {READS.map(([id, l]) => <label key={id} className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" className="size-5 shrink-0" checked={v.includes(id)} onChange={e => set(e.target.checked ? [...v, id] : v.filter(k => k !== id))} />{t(l)}</label>)}
+      <p className="text-sm text-muted">{t(S.readsH)}</p></div>)
 }
 
 /** days -1 = leave the end date as it is (only offered when changing). */

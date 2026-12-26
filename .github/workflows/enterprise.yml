@@ -25,6 +25,10 @@ on:
       - "tests/test_enterprise_*"
       - ".github/workflows/enterprise.yml"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "One job by name (and what it needs); empty: all of them"
+        default: ""
 
 permissions:
   contents: read
@@ -35,6 +39,7 @@ concurrency:
 
 jobs:
   lifecycle:
+    if: ${{ !inputs.only || inputs.only == 'lifecycle' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -272,6 +277,7 @@ jobs:
 
   # LARIS-Enterprise-<version>-linux.run: one file, on the systems people have
   linux-file:
+    if: ${{ !inputs.only || inputs.only == 'linux-file' }}
     strategy:
       fail-fast: false
       matrix:
@@ -312,6 +318,7 @@ jobs:
 
   # Docker from Docker's own address, on the other systems we name
   linux-docker:
+    if: ${{ !inputs.only || inputs.only == 'linux-docker' }}
     strategy:
       fail-fast: false
       matrix:
@@ -331,6 +338,7 @@ jobs:
 
   # the same life through the Windows tool (enterprise/laris.ps1), in PowerShell 7 against the runner's Docker
   windows-tool:
+    if: ${{ !inputs.only || inputs.only == 'windows-tool' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -348,6 +356,7 @@ jobs:
 
   # the window of both editions, and the program that installs the Docker edition
   windows:
+    if: ${{ !inputs.only || inputs.only == 'windows' || inputs.only == 'windows-docker' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -412,6 +421,7 @@ jobs:
 
   # LARIS-Enterprise.exe: one file, no Docker. Built, then its whole life on a Windows that has nothing of LARIS on it
   windows-exe:
+    if: ${{ !inputs.only || inputs.only == 'windows-exe' }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -482,6 +492,7 @@ jobs:
 
   # the same life on Windows itself: installed by Setup.exe, Windows PowerShell 5.1, with Docker in WSL2 as Docker Desktop has it
   windows-docker:
+    if: ${{ !inputs.only || inputs.only == 'windows-docker' }}
     needs: windows
     runs-on: windows-latest
     timeout-minutes: 60

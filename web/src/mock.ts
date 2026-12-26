@@ -308,6 +308,11 @@ function mockLicense(method: string, p: string, owner: boolean, body: any): unkn
     Object.assign(lic, { status: 'active', plan: 'standard', seats: 10, expires_at: ago(-365), days_left: 365 })
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: false, clock: { source: 'system', trusted_at: null, rollback: false } }
   }
+  if (p.startsWith('/license/installer/')) {  // ?licence=noemail and ?nokey=1 show the other states
+    if (!owner) throw new ApiError(403, 'owner_only', 'owner role required')
+    if (method === 'POST') return { ok: true, found: true }
+    return { computer: 'SAMPLE-SERVER', system: 'Windows', elsewhere: false, email: flag === 'noemail' ? null : 'owner@demo.test', licences: new URLSearchParams(location.search).has('nokey') ? [] : [{ id: 'l1', name: 'Enterprise', org: 'SAMPLE Signage Works', seats: 50, expires_at: ago(-365) }] }
+  }
   if (method === 'POST' && p === '/license/request') {
     if (!owner) throw new ApiError(403, 'owner_only', 'owner role required')
     if (flag === 'noemail') throw new ApiError(422, 'email_needed', 'The owner account needs a verified email.')

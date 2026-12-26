@@ -11,8 +11,8 @@ param(
     [string]$CloudUrl = 'https://larisniaga.com', [switch]$Offline,
     [string]$Business = '', [string]$OwnerName = '', [string]$OwnerUser = 'owner', [string]$OwnerEmail = '', [string]$Owner = '',
     [string]$Sig = '', [string]$ConfirmWord = '',
-    [string]$Path = '', [string]$At = '', [string]$Days = '', [string]$What = '', [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places
-    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath
+    [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places
+    [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath, [switch]$Signin
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -193,9 +193,18 @@ function Invoke-Install {
     if ((Test-Installed) -and -not $Force) { Die "LARIS is already installed here (.env exists). To change a setting: $Tool config set NAME value. To finish an install that stopped halfway, add -Force." }
     if (Test-Path $DoneFile) { Die "LARIS is already installed here. Start it with: $Tool start" }
 
+    if ($Signin -or -not ($OwnerEmail -or (Get-Account) -or $Offline -or $Yes -or [Console]::IsInputRedirected)) {
+        Say 'Sign in with your LARIS account, and the rest is filled in.'
+        if ($Signin -or (Read-Host 'Open the browser? (Y/n)') -match '^([Yy].*)?$') { try { Invoke-Signin $CloudUrl } catch { Warn ("$_" -replace '^LARIS: ', ''); Say 'Going on without signing in.' } }
+    }
+    $me = Get-Account
+    if ($OwnerEmail -and "$($me.email)" -ne $OwnerEmail.Trim()) { $me = $null }  # that sign-in was somebody else's
+    if ($me) { if (-not $OwnerEmail) { $OwnerEmail = $me.email }; if (-not $Business) { $Business = $me.business }; if (-not $OwnerName) { $OwnerName = $me.name } }
+    $licence = if ($env:LARIS_LICENCE_KEY) { $env:LARIS_LICENCE_KEY -replace '\s', '' } else { "$($me.key)" }
     $shipped = Join-Path $PSScriptRoot 'license_public.key'
     if (-not $PublicKey -and $PublicKeyFile) { $PublicKey = [IO.File]::ReadAllText($PublicKeyFile) }
     if (-not $PublicKey -and (Test-Path $shipped)) { $PublicKey = [IO.File]::ReadAllText($shipped) }
+    if (-not $PublicKey) { $PublicKey = "$($me.public_key)" }
     if (-not $PublicKey) { $PublicKey = Ask 'Licence public key (the text we sent with your licence)' }
     $PublicKey = $PublicKey -replace '\s', ''
     if ($PublicKey -notmatch '^[A-Za-z0-9+/]{43}=$') { Die 'A licence public key is needed (44 characters ending in =). Pass -PublicKey <text> or -PublicKeyFile <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com' }
@@ -242,6 +251,8 @@ function Invoke-Install {
     $env:FIRST_OWNER_PASSWORD = $null
     if (-not $made) { Die 'The first owner could not be created: see the message above.' }
     [IO.File]::WriteAllText($DoneFile, (Get-LarisVersion))
+    $used = $false
+    if ($licence) { try { $Owner = ''; Use-Licence $licence; $used = $true; [void](Wait-Ready 120) } catch { Warn "The licence was not put in: $("$_" -replace '^LARIS: ', '')" } }  # LARIS is installed all the same
     if (BoxQuiet backup bash /backup.sh /backups) { Ok 'First backup taken.' } else { Warn "The first backup did not run: $Tool logs backup" }
 
     Ok 'LARIS is running.'
@@ -250,7 +261,7 @@ function Invoke-Install {
     if (-not $given) { Say "Sign in:   user name $OwnerUser   password $pw   (shown once: change it under Account, and keep it safe)" }
     Say ''
     Say 'Next:'
-    Say "  1. Sign in, open Licence, and activate your licence key (it is bound to $OwnerEmail)."
+    if ($used) { Say '  1. Sign in. Your licence is in use already.' } else { Say "  1. $Tool signin   (fetches your licence from your LARIS account)  or sign in to LARIS, open Licence and paste the key (it is bound to $OwnerEmail)." }
     Say "  2. $Tool ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $Tool ai own <key>"
     Say "  3. $Tool places       (a second place for backups, on another disk or online: strongly recommended)"
     Say "  4. $Tool doctor       (checks everything and says how to fix what is wrong)"
@@ -267,15 +278,55 @@ function Get-Running { $ErrorActionPreference = 'Continue'; @(& docker compose p
 function Get-Whose {  # whose LARIS this is; nothing while the database is off
     try { (Box db psql -U laris -d laris -Atc ([IO.File]::ReadAllText((Join-Path $Root 'scripts/whose.sql')) -replace '\s+', ' ') | Out-String).Trim() | ConvertFrom-Json } catch { $null }
 }
+# Signing in with a LARIS account (src/api/installer.py on our website): the person allows it in the browser, and this file gets what it needs, once.
+$AccountFile = Join-Path $Root '.env.account'  # until the licence is in use; never in git nor in the images (.env.*)
+function Get-Account { if (Test-Path $AccountFile) { try { [IO.File]::ReadAllText($AccountFile) | ConvertFrom-Json } catch { } } }
+function Get-SiteAnswer([string]$base, [string]$path, $body) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $r = Invoke-WebRequest "$base/api/cloud/signin$path" -Method Post -UseBasicParsing -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -Compress $body))) -TimeoutSec 20
+    [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json  # 5.1 would read it in the local code page
+}
+function Invoke-Signin([string]$base = '') {
+    if (-not $base) { $base = "$(Get-Setting 'LARIS_CLOUD_URL')" }; if (-not $base) { $base = $CloudUrl }
+    if ($base -notmatch '^(https://[A-Za-z0-9.-]+|http://(127\.0\.0\.1|localhost))(:[0-9]+)?$') { Die 'The licence service address must start with https:// and have no path.' }
+    try { $d = Get-SiteAnswer $base '' @{ computer = "$([Environment]::MachineName)"; system = $(if ($OnWindows) { 'Windows, with Docker' } else { 'Linux' }) } }
+    catch { if ($_.Exception.Response) { Die 'The LARIS website cannot do this yet. Use the licence key from our email instead.' } else { Die 'The LARIS website could not be reached. Is this computer online?' } }
+    if ("$($d.url)" -cnotmatch '^https?://[A-Za-z0-9.:-]+/#/installer\?code=[A-Z]{4}-[A-Z]{4}$') { Die 'The LARIS website gave an address that is not ours. Nothing was opened.' }
+    Say "OPEN $($d.url)"
+    Say "Your browser shows the code $($d.code). Sign in or register there, then press Allow."
+    if (-not $Json -and $OnWindows) { Start-Process $d.url }
+    $end = (Get-Date).AddSeconds([int]$d.seconds); $got = $null
+    while ((Get-Date) -lt $end) {
+        Start-Sleep ([math]::Max(2, [int]$d.every))
+        try { $got = Get-SiteAnswer $base '/answer' @{ device = $d.device } } catch { continue }  # the connection was away for a moment
+        if ($got.state -eq 'refused') { Die 'You pressed No in the browser, so nothing was changed.' }
+        if ($got.state -ne 'waiting') { break }
+    }
+    if ("$($got.state)" -ne 'done') { Die 'Nobody pressed Allow in time. Press Sign in again.' }
+    [IO.File]::WriteAllText($AccountFile, '', $Utf8); Protect-Path $AccountFile; [IO.File]::WriteAllText($AccountFile, (ConvertTo-Json -Compress $got), $Utf8)
+    if ($Json) { Say "SIGNED $(ConvertTo-Json -Compress ([ordered]@{ email = $got.email; name = $got.name; business = $got.business; plan = $got.plan; seats = $got.seats; until = $got.until; found = [bool]$got.key }))" }
+    Say "Signed in as $($got.name) ($($got.email))."
+    $there = Test-Path $DoneFile
+    if (-not $got.key) {
+        Say "No licence key found for $($got.email). Ask us for one: https://larisniaga.com/#/enterprise/ask"
+        if ($there) { Remove-Item $AccountFile -Force }
+        return
+    }
+    Say "Licence found: $($got.plan), $($got.seats) people$(if ($got.until) { ", until $($got.until)" })."
+    if ($there) { Use-Licence $got.key }
+}
 function Invoke-Licence {  # another key, and with -Owner another address for that owner
     Assert-Installed
-    $key = if ($A1) { $A1 } else { $env:LARIS_VALUE }
+    $key = if ($A1) { $A1 } elseif ($env:LARIS_VALUE) { $env:LARIS_VALUE } elseif ($Owner) { (Get-Account).key }  # with -Owner: the key of the sign-in just now
     if (-not $key) {
         $w = Get-Whose
         Say $(if ($w) { "This LARIS belongs to $($w.text)" } else { 'Start LARIS once, then ask again.' })
-        Say "Another licence or another account: $Tool licence KEY"
+        Say "Another licence or another account: $Tool signin   or   $Tool licence KEY"
         return
     }
+    Use-Licence $key
+}
+function Use-Licence([string]$key) {
     $d = Get-Setting 'ANYWHERE'  # that address was given to the key in use, and only that key can give it back
     if ($d) { Die "The address $d belongs to the licence in use now. First: $Tool anywhere off. Then change the licence, and turn the address on again." }
     $env:LARIS_LICENCE_KEY = $key
@@ -283,6 +334,7 @@ function Invoke-Licence {  # another key, and with -Owner another address for th
     $env:LARIS_LICENCE_KEY = $null
     $last = "$(if ($got) { $got[-1] } else { 'LARIS did not answer. Is it running?' })"
     if (-not $got -or $last -like 'ERROR: *') { Die ($last -replace '^ERROR: ', '') }
+    Remove-Item $AccountFile -Force -ErrorAction SilentlyContinue
     if ("$(Get-Setting 'ILMU_BASE_URL')" -like '*/api/cloud/v1') { Set-Setting 'ILMU_API_KEY' $key; Set-Setting 'RUNPOD_API_KEY' $key; Invoke-Apply }  # AI through LARIS Cloud signs in with the licence key
     else { [void](DcOk restart app) }  # LARIS remembers the licence for a minute
     Ok $last
@@ -498,7 +550,7 @@ function Clear-Folders { foreach ($n in 1, 2, 3) { if (-not ((Test-Path $PlacesF
 function Invoke-Places {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
     Assert-Installed
     $a = @($A1, $A2, $A3 | Where-Object { $_ }); $had = Test-Path $PlacesFile; $names = @()
-    foreach ($k in 'At', 'Days', 'What', 'Keep', 'Name', 'Move') { $v = Get-Variable $k -ValueOnly; if ($v) { $a += "--$($k.ToLower())", $v } }
+    foreach ($k in 'At', 'Days', 'What', 'Keep', 'Name', 'Move') { $v = (Get-Variable $k -ValueOnly) -join ','; if ($v) { $a += "--$($k.ToLower())", $v } }
     if ($On) { $a += '--on' }; if ($Off) { $a += '--off' }; if ($Json) { $a += '--json' }
     if ($A1) {
         New-Item -ItemType Directory -Force (Join-Path $Root 'backup-config') | Out-Null
@@ -788,6 +840,7 @@ function Show-Help {
     Say '   stop          stop LARIS until you start it again; your data stays'
     Say '   restart       stop and start again'
     Say ' Change'
+    Say '   signin        sign in with your LARIS account in the browser: finds your licence key and puts it in'
     Say '   licence KEY   put in another licence key; -Owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is'
     Say '   config        show or change a setting: list, get NAME, set NAME value, unset NAME'
     Say '   domain NAME   set the web address people use, with HTTPS; none serves this computer only'
@@ -832,6 +885,7 @@ try {
         'stop' { Stop-Laris }
         'restart' { Restart-Laris }
         'config' { Invoke-Config }
+        'signin' { Invoke-Signin }
         'licence' { Invoke-Licence }
         'domain' { Invoke-Domain }
         'anywhere' { Invoke-Anywhere }

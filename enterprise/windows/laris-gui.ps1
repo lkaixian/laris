@@ -9,7 +9,7 @@ $script:Ui = @{}
 $script:Job = $null
 $script:Page = ''
 $script:Status = $null
-$script:Steps = @(@('Check', 'This computer'), @('Licence', 'Your licence'), @('Business', 'Your business'), @('Address', 'Web address'), @('Review', 'Ready to install'), @('Work', 'Installing'), @('Done', 'Finished'))
+$script:Steps = @(@('Check', 'This computer'), @('Licence', 'Sign in'), @('Business', 'Your business'), @('Address', 'Web address'), @('Review', 'Ready to install'), @('Work', 'Installing'), @('Done', 'Finished'))
 $script:Password = ''
 $script:UpdateOffered = $false
 
@@ -73,9 +73,9 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p.StandardInput.Close()
     $p
 }
-function Test-Looking { $Job -and $Job.Quiet -and ($Job.Args[0] -eq 'overview' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json') }  # only reading, for the page that is open
+function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json') }  # only reading for the page that is open, or waiting for the browser
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
-    if (Test-Looking) { try { $Job.Process.Kill() } catch { }; $script:Job = $null }  # only looking: what the person wants goes first
+    if (Test-Looking) { if ($Job.Args[0] -eq 'signin') { Stop-Signin } else { try { $Job.Process.Kill() } catch { }; $script:Job = $null } }  # only looking: what the person wants goes first
     if ($Job) { return }
     $p = New-Engine $arguments $vars
     $script:Job = @{ Process = $p; Title = $title; Args = $arguments; Done = $done; Quiet = $quiet; Lines = New-Object Collections.Generic.List[string]; Error = ''; Out = $p.StandardOutput.ReadLineAsync(); Err = $p.StandardError.ReadLineAsync() }
@@ -110,6 +110,8 @@ function Add-Step([string]$name) {
 function Add-JobLine([string]$raw) {
     $t = Remove-Color $raw
     $Job.Lines.Add($t)
+    if ($t -cmatch '^OPEN (https?://[A-Za-z0-9.:-]+/#/installer\?code=([A-Z]{4}-[A-Z]{4}))$') { Show-Waiting $Matches[1] $Matches[2] }
+    if ($t -like 'SIGNED {*') { $Job.Busy = $true; Update-Enabled }  # from here on it may be changing the licence: not to be stopped half way
     if ($t.StartsWith('ERROR: ')) { $Job.Error = ConvertTo-WindowWords $t.Substring(7) }
     if ($Job.Quiet) { return }
     if ($t -match '^== (?:(\d+)/(\d+) )?(.+)$') {
@@ -281,7 +283,7 @@ function Show-Page([string]$name) {
         Show-If $Ui.BtnBack ($at -ge 1 -and $name -ne 'Done')
         $Ui.BtnNext.Content = @{ Review = '_Install LARIS'; Done = '_Open LARIS' }[$name]
         if (-not $Ui.BtnNext.Content) { $Ui.BtnNext.Content = '_Next' }
-        $first = @{ Licence = $(if ($KeyShipped) { 'InEmail' } else { 'InKey' }); Business = 'InBusiness'; Address = 'RbLocal' }[$name]
+        $first = @{ Licence = 'BtnSignin'; Business = 'InBusiness'; Address = 'RbLocal' }[$name]
         if ($first) { [void]$Ui[$first].Focus() }
     }
     if ($name -eq 'Backups') { Update-Dumps; Update-Places }
@@ -335,8 +337,11 @@ function Show-Checks($j) {
 function Test-Page([string]$name) {  # what is wrong with this page, or nothing
     switch ($name) {
         'Licence' {
+            if (-not $Account -and -not $Ui.ByHand.IsExpanded) { [void]$Ui.BtnSignin.Focus(); return 'Sign in first. Do you have a licence key already, or no internet here? Open the part at the bottom.' }
+            if ($Account) { return }
             if (-not $KeyShipped -and ($Ui.InKey.Text -replace '\s', '') -notmatch '^[A-Za-z0-9+/]{43}=$') { [void]$Ui.InKey.Focus(); return 'The licence public key is 44 characters and ends in =. Copy it again from our message.' }
             if ($Ui.InEmail.Text.Trim() -notmatch '^[^@\s"]+@[^@\s"]+\.[^@\s"]+$') { [void]$Ui.InEmail.Focus(); return "Enter the owner's email address, the one your licence key was issued to." }
+            if ($Ui.InFirstLicence.Text.Trim() -and -not (Get-KeyEmail $Ui.InFirstLicence.Text)) { [void]$Ui.InFirstLicence.Focus(); return 'That is not a whole licence key. Copy it again from our email: it starts with LARIS1.' }
         }
         'Business' {
             foreach ($f in @(@('InBusiness', 'the business name'), @('InOwner', "the owner's name"), @('InUser', 'a user name'))) {
@@ -362,7 +367,7 @@ function Update-Review {
     Set-Rows $Ui.ReviewGrid @(
         @('Business', $Ui.InBusiness.Text.Trim()), @('Owner', "$($Ui.InOwner.Text.Trim()) ($($Ui.InEmail.Text.Trim()))"), @('User name', $Ui.InUser.Text.Trim()),
         @('Address', $(if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000 (this computer only)' })),
-        @('Licence check', $(if ($Ui.RbOffline.IsChecked) { 'Offline' } else { 'Online, every 15 minutes' })), @('Folder', $Root))
+        @('Licence', $(if ($Account.found) { "$($Account.plan), $($Account.seats) people" } elseif (-not $Account -and $Ui.InFirstLicence.Text.Trim()) { 'The key you pasted' } else { 'None yet: LARIS opens for reading only until there is one' })), @('Licence check', $(if ($Ui.RbOffline.IsChecked) { 'Offline' } else { 'Online, every 15 minutes' })), @('Folder', $Root))
 }
 function New-Password {  # easy to type: no look-alike characters, in groups of five (about 98 bits)
     $abc = 'abcdefghjkmnpqrstuvwxyz23456789'; $b = New-Object byte[] 1; $out = ''
@@ -375,19 +380,20 @@ function Start-Install {
     if (-not $Password) { $script:Password = New-Password }
     $a = @('install', '--owner-user', $Ui.InUser.Text.Trim(), '--owner-email', $Ui.InEmail.Text.Trim())
     if (Test-Path (Join-Path $Root '.env')) { $a += '--force' }  # an install that stopped halfway: go on with it
-    if (-not $KeyShipped) { $a += '--public-key', ($Ui.InKey.Text -replace '\s', '') }
+    if (-not $KeyShipped -and -not $Account) { $a += '--public-key', ($Ui.InKey.Text -replace '\s', '') }
     if ($Ui.RbDomain.IsChecked) { $a += '--domain', $Ui.InDomain.Text.Trim() }
     if ($Ui.RbOffline.IsChecked) { $a += '--offline' }
     if ($Ui.CkPath.IsChecked) { $a += '--add-path' }
     Show-Page 'Work'
     $Ui.WorkTitle.Text = 'Installing LARIS'; Show-If $Ui.WorkText $true; Show-If $Ui.WorkError $false
     Show-Log $true
-    Start-Job2 'Installing LARIS' $a @{ LARIS_BUSINESS = $Ui.InBusiness.Text.Trim(); LARIS_OWNER_NAME = $Ui.InOwner.Text.Trim(); LARIS_OWNER_PASSWORD = $Password } {
+    Start-Job2 'Installing LARIS' $a @{ LARIS_LICENCE_KEY = $(if ($Account) { '' } else { $Ui.InFirstLicence.Text -replace '\s', '' }); LARIS_BUSINESS = $Ui.InBusiness.Text.Trim(); LARIS_OWNER_NAME = $Ui.InOwner.Text.Trim(); LARIS_OWNER_PASSWORD = $Password } {
         param($j)
         if ($j.Ok) {
             $Ui.OutUrl.Text = if ($Ui.RbDomain.IsChecked) { "https://$($Ui.InDomain.Text.Trim())" } else { 'http://127.0.0.1:5000' }
             $Ui.OutUser.Text = $Ui.InUser.Text.Trim(); $Ui.OutPassword.Text = $Password
             Show-If $Ui.JobPanel $false
+            $Ui.NextText.Text = "1. $(if ($j.Lines -match 'licence is in use already') { 'Open LARIS and sign in. Your licence is in use already.' } else { 'Open LARIS and sign in. Your licence comes next: Licence and owner, in this window.' })" + ($Ui.NextText.Text -replace '^[^\n]*')
             Show-Page 'Done'
         } else {
             $Ui.WorkTitle.Text = 'Setup stopped'; Show-If $Ui.WorkText $false
@@ -398,7 +404,7 @@ function Start-Install {
     }
 }
 function Move-Next {
-    if ($Job) { return }
+    if ($Job -and -not (Test-Looking)) { return }
     $why = Test-Page $Page
     if ($why) { $Ui.FormError.Text = $why; Show-If $Ui.FormError $true; return }
     switch ($Page) {
@@ -408,11 +414,61 @@ function Move-Next {
     }
 }
 function Move-Back {
-    if ($Job) { return }
+    if ($Job -and -not (Test-Looking)) { return }
     if ($Page -eq 'Work') { Show-If $Ui.JobPanel $false }
     $to = @{ Licence = 'Check'; Business = 'Licence'; Address = 'Business'; Review = 'Address'; Work = 'Review' }[$Page]
     if ($to) { Show-Page $to }
 }
+
+# ---------------------------------------------------------------- signing in with a LARIS account, in the browser
+$script:Account = $null  # who signed in during the setup: email, name, business, plan, seats, found
+function Get-KeyEmail([string]$k) {  # the address inside a licence key, or nothing
+    try {
+        $p = ($k -replace '\s', '').Split('.'); if ($p.Count -ne 3 -or $p[0] -ne 'LARIS1') { return }
+        $b = $p[1].Replace('-', '+').Replace('_', '/'); $b += '=' * ((4 - $b.Length % 4) % 4)
+        "$(([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) | ConvertFrom-Json).email)"
+    } catch { }
+}
+function Start-Signin {
+    $script:Account = $null; Show-If $Ui.FormError $false
+    $Ui.SigninTitle.Text = 'Opening our website...'; $Ui.SigninCode.Text = ''; $Ui.SigninText.Text = ''; Show-If $Ui.SigninCode $false; Show-If $Ui.AskBox $false; Show-If $Ui.SigninBox $true
+    $Ui.OwnerSignin.Text = 'Opening our website...'; Show-If $Ui.OwnerSignin $true
+    Start-Job2 'Signing in' @('signin', '--json') @{} { param($j) Show-Signin $j } $true
+}
+function Show-Waiting([string]$url, [string]$code) {
+    $script:SigninUrl = $url
+    $Ui.SigninTitle.Text = 'Waiting for you in the browser'; $Ui.SigninCode.Text = $code; Show-If $Ui.SigninCode $true
+    $Ui.SigninText.Text = 'The page shows this same code. Press Allow there, then come back here.'
+    $Ui.OwnerSignin.Text = "Waiting for you in the browser. The page shows the code $code. Press Allow there."
+    foreach ($b in 'BtnSigninStop', 'BtnSigninAgain', 'BtnOwnerStop', 'BtnOwnerAgain') { Show-If $Ui[$b] $true }
+    Open-Site $url
+}
+function Stop-Waiting { foreach ($b in 'BtnSigninStop', 'BtnSigninAgain', 'BtnOwnerStop', 'BtnOwnerAgain') { Show-If $Ui[$b] $false }; Show-If $Ui.SigninCode $false }
+function Show-Signin($j) {
+    Stop-Waiting
+    [void]$Window.Activate()  # the person comes from the browser
+    $got = $null
+    try { $got = ($j.Lines | Where-Object { $_ -like 'SIGNED {*' } | Select-Object -Last 1).Substring(7) | ConvertFrom-Json } catch { }
+    if ($got -and $Status -and $Status.finished) {  # LARIS is here already: the key is in use now, or an owner has to get that address first
+        if ($j.Error -match '^this key was issued to (\S+), and no owner' -and $Status.whose.owner) {
+            if (Ask-YesNo "This licence belongs to $($Matches[1]), and no owner here has that address.`n`nMake it the address of $($Status.whose.owner)? They sign in with it from now on, and get LARIS's emails there.") { Set-Licence '' @('licence', '--owner', $Status.whose.owner) }
+            Show-If $Ui.OwnerSignin $false; return
+        }
+        $Ui.OwnerSignin.Text = if ($j.Error) { $j.Error } elseif ($got.found) { "Signed in as $($got.name) ($($got.email)). The licence $($got.plan), $($got.seats) people, is in use." } else { "No licence key found for $($got.email). Ask us for one, then sign in here again." }
+        Update-Status; return
+    }
+    if (-not $got) {
+        $Ui.SigninTitle.Text = 'Not signed in'; $Ui.SigninText.Text = $(if ($j.Error) { $j.Error } else { 'Press Sign in to try again.' }); $Ui.OwnerSignin.Text = $Ui.SigninText.Text; Show-If $Ui.AskBox $true
+        return
+    }
+    $script:Account = $got
+    $Ui.InEmail.Text = $got.email; if (-not $Ui.InBusiness.Text) { $Ui.InBusiness.Text = $got.business }; if (-not $Ui.InOwner.Text) { $Ui.InOwner.Text = $got.name }
+    $Ui.BtnSignin.Content = 'Use another _account'
+    if ($got.found) { $Ui.SigninTitle.Text = "Signed in as $($got.name)"; $Ui.SigninText.Text = "$($got.email)`nLicence found: $($got.plan), $($got.seats) people$(if ($got.until) { ", until $(([datetime]$got.until).ToString('d MMM yyyy'))" }).`nPress Next." }
+    else { $Ui.SigninTitle.Text = "No licence key found for $($got.email)"; $Ui.SigninText.Text = 'Ask us for one. You can install LARIS now all the same: it opens for reading only until the licence is there, and Licence and owner in this window fetches it then.'; Show-If $Ui.AskBox $true }
+    [void]$Ui.BtnNext.Focus()
+}
+function Stop-Signin { if ($Job -and $Job.Args[0] -eq 'signin') { try { $Job.Process.Kill() } catch { }; $script:Job = $null }; Stop-Waiting; Show-If $Ui.SigninBox $false; Show-If $Ui.OwnerSignin $false; Update-Enabled }
 
 # ---------------------------------------------------------------- the control panel
 function Open-Laris([string]$url) { if ($url -match '^https?://[A-Za-z0-9.:-]+$') { Start-Process $url } }
@@ -673,6 +729,10 @@ $Ui.BtnDoctor.Add_Click({ $Ui.HealthList.Children.Clear(); Show-Log $false; Star
 $Ui.BtnGuides.Add_Click({ Start-Process 'https://larisniaga.com/#/support/enterprise' })
 function Open-Site([string]$u) { try { Start-Process $u } catch { Say-Wrong 'Windows has no program for this. Copy the email address and write to us from your own mail.' } }
 function Open-Report { Start-Process "https://larisniaga.com/#/report?app=enterprise&v=$([Uri]::EscapeDataString(($Ui.VersionText.Text -replace '^Build ', '')))" }
+$Ui.BtnSignin.Add_Click({ Start-Signin }); $Ui.BtnOwnerSignin.Add_Click({ Start-Signin })
+$Ui.BtnSigninStop.Add_Click({ Stop-Signin }); $Ui.BtnOwnerStop.Add_Click({ Stop-Signin })
+$Ui.BtnSigninAgain.Add_Click({ Open-Site $SigninUrl }); $Ui.BtnOwnerAgain.Add_Click({ Open-Site $SigninUrl })
+$Ui.InFirstLicence.Add_TextChanged({ $m = Get-KeyEmail $Ui.InFirstLicence.Text; if ($m) { $Ui.InEmail.Text = $m } })
 $Ui.BtnAskLicence.Add_Click({ Open-Site 'https://larisniaga.com/#/enterprise/ask' })
 $Ui.BtnMailLicence.Add_Click({
     $text = "Business:`r`nSSM number:`r`nHow many people will use LARIS:`r`nWindows or Linux:`r`nPhone number (optional):`r`n"
@@ -834,7 +894,7 @@ function Start-Window {
         $Ui.UpdateText.Text = 'Keep the two files we send (.tar.gz and .tar.gz.sig) in the same folder. A file that is damaged or not from us is refused.'
         $Ui.NextText.Text = $Ui.NextText.Text -replace '(?s)3\. .*$', '3. In Docker Desktop, under Settings, General, turn on "Start Docker Desktop when you sign in", so LARIS comes back after a restart.'
     }
-    Show-If $Ui.KeyBox (-not $KeyShipped); Show-If $Ui.KeyShipped $KeyShipped
+    Show-If $Ui.KeyBox (-not $KeyShipped)
     if (Test-Path (Join-Path $Root '.installed')) { Show-Panel } else { Show-Page 'Check'; Start-Checks }
 }
 if ($env:LARIS_PS_SOURCE_ONLY -eq '1') { return }

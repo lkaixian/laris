@@ -175,7 +175,7 @@ public_url() { local d; d="$(env_get DOMAIN)"; [ -n "$d" ] || d="$(env_get ANYWH
 
 # ---------------------------------------------------------------- install
 cmd_install() {
-  local domain="" tls=1 pubkey="" cloud="https://larisniaga.com" offline=0 owner_user="owner" biz="" owner_name="" owner_email="" force=0
+  local domain="" tls=1 pubkey="" cloud="https://larisniaga.com" offline=0 owner_user="owner" biz="" owner_name="" owner_email="" force=0 signin=0 used=0
   while [ $# -gt 0 ]; do case "$1" in
     --domain) domain="$2"; shift 2 ;;
     --no-tls) tls=0; shift ;;
@@ -187,6 +187,7 @@ cmd_install() {
     --owner-name) owner_name="$2"; shift 2 ;;
     --owner-user) owner_user="$2"; shift 2 ;;
     --owner-email) owner_email="$2"; shift 2 ;;
+    --signin) signin=1; shift ;;
     --force) force=1; shift ;;
     --yes) YES=1; shift ;;
     --install-docker) INSTALL_DOCKER=1; shift ;;
@@ -200,6 +201,10 @@ cmd_install() {
   say "${B}LARIS Enterprise $(version): install${N}"
 
   [ -n "$pubkey" ] || { [ -f "$ROOT/enterprise/license_public.key" ] && pubkey="$(tr -d ' \r\n' < "$ROOT/enterprise/license_public.key")"; } || true
+  if [ "$signin" = 1 ] || { [ -z "$owner_email" ] && [ -z "$(signed email)" ] && [ "$offline" = 0 ] && [ "$YES" != 1 ] && [ -t 0 ] &&
+      [[ "$(ask "Sign in with your LARIS account in a browser? The rest is then filled in (y/n)" y)" =~ ^[Yy] ]]; }; then ( cmd_signin "$cloud" ) || say "Going on without signing in."; fi
+  if [ -n "$owner_email" ] && [ "$(signed email)" != "$(tr '[:upper:]' '[:lower:]' <<< "$owner_email")" ]; then rm -f "$ACCOUNT"; fi  # that sign-in was somebody else's
+  owner_email="${owner_email:-$(signed email)}"; biz="${biz:-$(signed business)}"; owner_name="${owner_name:-$(signed name)}"; pubkey="${pubkey:-$(signed public_key)}"
   [ -n "$pubkey" ] || pubkey="$(ask "Licence public key (the text we sent with your licence)" "")"
   [ -n "$pubkey" ] || die "A licence public key is needed: it is how this server checks your licence. Pass --public-key <text> or --public-key-file <file>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com"
   [[ "$pubkey" =~ ^[A-Za-z0-9+/=]{40,48}$ ]] || die "That does not look like a licence public key (it is 44 letters and digits ending in =)."
@@ -238,6 +243,7 @@ cmd_install() {
   fi
   ok "Settings saved in .env (readable by you only)."
 
+  mkdir -p backup-config; chmod 700 backup-config
   say "Building and starting LARIS. The first time this takes several minutes."
   dc build --pull app backup 2>&1 | tail -n 3
   dc up -d
@@ -248,6 +254,7 @@ cmd_install() {
   dc exec -T backup bash /backup.sh /backups >/dev/null 2>&1 && ok "First backup taken." || warn "The first backup did not run: $ME logs backup"
 
   rm -f "$ROOT/.setup"; write_timer
+  if [ -n "$(signed key)" ]; then ( cmd_licence "$(signed key)" ) && { used=1; wait_ready 120 || true; } || warn "The licence was not put in. Try again: $ME signin"; fi
   if [ ! -e "$(path_file)" ]; then
     say ""; say "Add the laris command to your terminal? $PATH_TEXT"
     if confirm "Add it?"; then cmd_path on; ME=laris; fi
@@ -258,7 +265,7 @@ cmd_install() {
   say "${B}Sign in:${N}   user name ${B}$owner_user${N}   password ${B}$owner_pw${N}   (shown once: change it under Account, and keep it safe)"
   say ""
   say "Next:"
-  say "  1. Sign in, open Licence, and activate your licence key (it is bound to $owner_email)."
+  if [ "$used" = 1 ]; then say "  1. Sign in. Your licence is in use already."; else say "  1. $ME signin   (fetches your licence from your LARIS account)  or sign in to LARIS, open Licence and paste the key (it is bound to $owner_email)."; fi
   say "  2. $ME ai cloud     (AI features through LARIS Cloud, after the key is activated)  or  $ME ai own <key>"
   say "  3. $ME places       (a second place for backups, on another disk or online: strongly recommended)"
   say "  4. $ME doctor       (checks everything and says how to fix what is wrong)"
@@ -513,14 +520,53 @@ cmd_site() {  # the business's own home page, served at /site/ (src/homepage.py)
   esac
 }
 
+# Signing in with a LARIS account (src/api/installer.py on our website): the person allows it in the browser, and this file gets what it needs, once.
+ACCOUNT=.env.account  # name=value lines, readable by you only, until the licence is in use; never in git nor in the images (.env.*)
+signed() { [ ! -f "$ACCOUNT" ] || sed -n "s/^$1=//p" "$ACCOUNT" | head -1; }
+ask_site() { curl -sS --max-time 20 -H 'Content-Type: application/json' -d "$3" "$1/api/cloud/signin$2?plain=1"; }
+cmd_signin() {
+  local base="" got url code device every end; base="${1:-$(env_get LARIS_CLOUD_URL)}"; base="${base:-https://larisniaga.com}"
+  [[ "$base" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$|^http://(127\.0\.0\.1|localhost)(:[0-9]+)?$ ]] || die "The licence service address must start with https:// and have no path."
+  said() { sed -n "s/^$1=//p" <<< "$got" | head -1; }
+  got="$(ask_site "$base" "" "{\"computer\":\"$(uname -n | tr -cd 'A-Za-z0-9.-' | cut -c1-60)\",\"system\":\"Linux\"}")" || die "The LARIS website could not be reached. Is this computer online?"
+  url="$(said url)"; code="$(said code)"; device="$(said device)"; every="$(said every)"; end=$((SECONDS + $(said seconds | tr -cd 0-9 | sed 's/^$/0/')))
+  [ -n "$device" ] || die "The LARIS website cannot do this yet. Use the licence key from our email instead."
+  [[ "$url" =~ ^https?://[A-Za-z0-9.:-]+/#/installer\?code=[A-Z]{4}-[A-Z]{4}$ ]] || die "The LARIS website gave an address that is not ours. Nothing was opened."
+  say ""; say "Open this page on any computer or phone:"; say "  ${B}$url${N}"
+  say "It shows the code ${B}$code${N}. Sign in or register there, then press Allow. Waiting..."
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && [ "$(id -u)" != 0 ] && command -v xdg-open >/dev/null; then xdg-open "$url" >/dev/null 2>&1 & fi
+  while [ "$SECONDS" -lt "$end" ]; do
+    sleep "${every:-3}"
+    got="$(ask_site "$base" /answer "{\"device\":\"$device\"}" 2>/dev/null)" || continue
+    case "$(said state)" in
+      refused) die "You pressed No in the browser, so nothing was changed." ;;
+      gone) break ;;
+      done)
+        ( umask 077; printf '%s\n' "$got" > "$ACCOUNT" )
+        ok "Signed in as $(said name) ($(said email))."
+        if [ -z "$(said key)" ]; then
+          warn "No licence key found for $(said email). Ask us for one: https://larisniaga.com/#/enterprise/ask"
+          if installed && [ ! -f .setup ]; then rm -f "$ACCOUNT"; fi
+          return 0
+        fi
+        ok "Licence found: $(said plan), $(said seats) people$([ -z "$(said until)" ] || echo ", until $(said until)")."
+        if installed && [ ! -f .setup ]; then cmd_licence "$(said key)"; fi
+        return 0 ;;
+    esac
+  done
+  die "Nobody pressed Allow in time. Run it again: $ME signin"
+}
+
 cmd_licence() {  # whose LARIS this is; another key, and with --owner another address for that owner
   need_installed
   local key="" owner="" out
   while [ $# -gt 0 ]; do case "$1" in --owner) owner="${2:-}"; shift 2 || die "--owner needs a name" ;; -*) die "usage: licence [KEY [--owner NAME]]" ;; *) key="$1"; shift ;; esac; done
-  if [ -z "$key" ]; then dc exec -T app python scripts/licence.py || die "Start LARIS first: $ME start"; say "Another licence or another account: $ME licence KEY"; return 0; fi
+  [ -n "$key" ] || [ -z "$owner" ] || key="$(signed key)"  # the key of the sign-in just now, and which owner gets its address
+  if [ -z "$key" ]; then dc exec -T app python scripts/licence.py || die "Start LARIS first: $ME start"; say "Another licence or another account: $ME signin   or   $ME licence KEY"; return 0; fi
   [ -z "$(env_get ANYWHERE)" ] || die "The address $(env_get ANYWHERE) belongs to the licence in use now. First: $ME anywhere off. Then change the licence, and turn the address on again."
   out="$(LARIS_LICENCE_KEY="$key" dc exec -T -e LARIS_LICENCE_KEY app python scripts/licence.py use ${owner:+"$owner"} | tr -d '\r')" || die "${out#ERROR: }"
   [[ "$out" != ERROR:* ]] || die "${out#ERROR: }"
+  rm -f "$ACCOUNT"
   # AI through LARIS Cloud signs in with the licence key; and LARIS remembers the licence for a minute
   if [[ "$(env_get ILMU_BASE_URL)" == */api/cloud/v1 ]]; then env_set ILMU_API_KEY "$key"; env_set RUNPOD_API_KEY "$key"; apply; else dc restart app >/dev/null; fi
   ok "$out"
@@ -559,6 +605,11 @@ cmd_offsite() {
 }
 
 PLACES=backup-config/places.json
+own_config() {  # Docker makes this folder itself, as root, when it is not there yet
+  mkdir -p backup-config
+  [ -O backup-config ] || BACKUP_CONFIG_MODE=rw dc run --rm --no-deps -T --entrypoint chown backup -R "$(id -u):$(id -g)" /config >/dev/null 2>&1 || die "The folder $ROOT/backup-config belongs to another user. Mend it: sudo chown -R $(id -un) $ROOT/backup-config"
+  chmod 700 backup-config
+}
 free_folders() { local n; for n in 1 2 3; do grep -qs "\"/folder$n\"" "$PLACES" || env_unset "BACKUP_FOLDER$n"; done; }
 cmd_places() {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
   need_installed
@@ -567,7 +618,7 @@ cmd_places() {  # where copies go, when, with what in them, in which order: ente
   case "${1:-}" in
     "" | --json | -h | --help) ;;
     *)
-      mkdir -p backup-config; chmod 700 backup-config
+      own_config
       env_set LARIS_FOLDER .; env_set BACKUP_CONFIG_MODE rw
       if [ "${1:-} ${2:-}" = "add folder" ]; then
         for ((i = 2; i < ${#a[@]}; i++)); do [ "${a[i]}" != --path ] || { at=$((i + 1)); folder="${a[at]:-}"; }; done
@@ -847,7 +898,8 @@ MENU=(  # group | what it says | command
   "Versions|Update LARIS|update"
   "|Refresh the system parts under LARIS|security"
   "|Go back to the version before|rollback"
-  "Settings|Licence: whose LARIS this is, and another key|licence"
+  "Settings|Sign in with your LARIS account: finds your licence|signin"
+  "|Licence: whose LARIS this is, and another key|licence"
   "|Web address|domain"
   "|Reach LARIS from anywhere|anywhere"
   "|A home page of your own|site"
@@ -929,6 +981,7 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    stop          stop LARIS until you start it again; your data stays
    restart       stop and start again
  Change
+   signin        sign in with your LARIS account in a browser: finds your licence key and puts it in
    licence KEY   put in another licence key; --owner NAME also gives that owner the address it was issued to. Without KEY: whose LARIS this is
    config        show or change a setting: list, get NAME, set NAME value, unset NAME
    domain NAME   set the web address people use, with HTTPS; --none serves this computer only
@@ -967,7 +1020,7 @@ main() {
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;;
-    licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
+    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

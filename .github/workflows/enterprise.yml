@@ -74,7 +74,11 @@ jobs:
           pw="$(cat "$RUNNER_TEMP/pw")"
           tok="$(curl -fsS http://127.0.0.1:5000/api/login -H 'Content-Type: application/json' -d "{\"username\":\"ciowner\",\"password\":\"$pw\"}" | python -c 'import sys,json; print(json.load(sys.stdin)["token"])')"
           echo "::add-mask::$tok"
-          curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" -H 'Content-Type: application/json' -d "{\"key\":\"$(cat "$RUNNER_TEMP/licence.txt")\"}" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
+          python tests/signin_site.py 8097 "$RUNNER_TEMP/licence.txt" owner@ci.example.test &
+          sleep 1; ./enterprise/laris.sh signin http://127.0.0.1:8097 | tee "$RUNNER_TEMP/signin"; kill %1
+          grep -q "now uses the Enterprise licence" "$RUNNER_TEMP/signin"; if grep -q LARIS1 "$RUNNER_TEMP/signin"; then exit 1; fi; test ! -e .env.account
+          for i in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:5000/ready && break; sleep 2; done
+          curl -fsS http://127.0.0.1:5000/api/license -H "Authorization: Bearer $tok" | python -c 'import sys,json; d=json.load(sys.stdin); assert d["status"]=="active" and d["plan"]=="enterprise", d'
           # a stranger cannot make a business here
           code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/api/signup -H 'Content-Type: application/json' -d '{"business_name":"Stranger Shop","owner_name":"Stranger Person","email":"stranger@example.com","password":"a-long-unusual-passphrase-42","trade_template":"made_to_order"}')"
           echo "signup answered $code"

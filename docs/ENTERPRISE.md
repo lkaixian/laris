@@ -12,9 +12,13 @@ There are three ways to run it. All hold the same LARIS, and a backup made in on
 
 ## Windows
 
-**What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; 4 GB of memory and 3 GB of free disk; your licence public key and licence key. No administrator rights, and nothing to install first.
+**What you need:** Windows 10 (version 1809 or later) or Windows 11, 64-bit; 4 GB of memory and 3 GB of free disk; your LARIS account (you can make one during setup). No administrator rights, and nothing to install first.
 
-**Install.** Get the file from https://larisniaga.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, asks for the licence, the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
+**Install.** Get the file from https://larisniaga.com/download/enterprise and double-click `LARIS-Enterprise-<version>.exe`. It asks which folder to use and unpacks itself, then a window checks the computer, lets you sign in, asks for the business and the address, sets LARIS up and shows the owner's password once. If something stops it, press **Try again**: what is done is kept.
+
+**Signing in.** Press **Sign in or register**. Your browser opens our website and shows the same code as the window. Sign in there, or make an account, and press **Allow**: the window then fills in your name, your business and your licence by itself. Your password stays in the browser. If it says "No licence key found", ask us for one on that page; you can install LARIS all the same, and it opens for reading only until the licence is there. Then use **Licence and owner**, **Sign in with a LARIS account**.
+
+Do you have a key already, or is this computer offline? Open **I have a licence key, or this computer is offline** and paste the licence key (and the public key, if it asks for it) from our email.
 
 The program is not code-signed yet, so Windows may say "Windows protected your PC". Compare the file's SHA-256 with the one we sent (`Get-FileHash LARIS-Enterprise-<version>.exe` in PowerShell) before choosing **More info**, **Run anyway**.
 
@@ -102,6 +106,7 @@ Type `laris` alone for a menu with everything below, or give the command: `laris
 | See what takes the space, and how every backup place is doing | `usage` |
 | Read the log | `logs [app\|db\|backup\|caddy\|anywhere\|all]`, only some lines with `--level WARNING,ERROR` |
 | Stop, start, restart | `stop`, `start`, `restart` |
+| Fetch your licence by signing in with your LARIS account in a browser, on this or any other device | `signin` |
 | See whose LARIS this is, or put in another licence key | `licence`, `licence KEY` (below: Whose LARIS is this) |
 | Change a setting | `config set NAME value` (`config list` hides secrets) |
 | Change the web address | `domain new.address.example` (or `domain --none`) |
@@ -196,7 +201,7 @@ What to know:
 
 The business stands beside every page of the Windows window. **Licence and owner** (or the command `licence`) also shows the owner, the address the licence was issued to and the end of the key.
 
-To change it, put in another key there: `licence KEY`. Records, people and settings stay. A key works for the owner whose address it was issued to. When nobody here has that address, `licence KEY --owner "Owner's name"` gives it to that owner, who signs in with it from then on; whoever sits at the server may do that, as with `reset-owner`. An address from `anywhere` belongs to one key: turn it off first, and on again afterwards.
+To change it, sign in there with the other LARIS account (`signin`), or put in another key: `licence KEY`. Records, people and settings stay. A key works for the owner whose address it was issued to. When nobody here has that address, `licence KEY --owner "Owner's name"` gives it to that owner, who signs in with it from then on; whoever sits at the server may do that, as with `reset-owner`. An address from `anywhere` belongs to one key: turn it off first, and on again afterwards.
 
 ## The licence and the 14 days
 

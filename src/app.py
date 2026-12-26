@@ -26,7 +26,7 @@ from . import logsetup
 logsetup.setup()  # before the modules below log anything
 
 from . import auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
-from .api import cloud as cloud_routes
+from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
 from .api import features as feature_routes
@@ -115,6 +115,7 @@ app.include_router(google_auth.r)
 app.include_router(catalog.r)
 app.include_router(feature_routes.r)
 app.include_router(cloud_routes.r)
+app.include_router(installer.r)
 app.include_router(plan_finder.r)
 app.include_router(closing.r)
 app.include_router(reports_routes.r)

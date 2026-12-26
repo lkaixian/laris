@@ -1,3 +1,4 @@
+import { codeIn, keepCode, keptCode } from './installerCode'
 import { HelloBanner } from './HelloBanner'
 import { Suspense, lazy, startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -47,6 +48,7 @@ const ReportPage = lazyNamed(() => import('./Report'), 'ReportPage')
 const TicketPage = lazyNamed(() => import('./Report'), 'TicketPage')
 const Connect = lazyNamed(() => import('./Connect'), 'Connect')
 const AiConnect = lazyNamed(() => import('./AiConnect'), 'AiConnect')
+const Installer = lazyNamed(() => import('./Installer'), 'Installer')
 const DeskView = lazyNamed(() => import('./Desk'), 'DeskView')
 const Support = lazyNamed(() => import('./Support'), 'Support')
 const Register = lazyNamed(() => import('./Signup'), 'Register')
@@ -782,11 +784,13 @@ function AppShell() {
     if (route === 'forgot') return <Forgot dark={dark} setDark={setDark} />
     if (route === 'open') return <OpenPlace dark={dark} setDark={setDark} missing={hash.includes('missing=1')} />
     if (route === 'recover') return <Recover dark={dark} setDark={setDark} />
-    return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { if (route === 'login') location.hash = '#/home'; setGate('ready'); setTries(t => t + 1) }} />
+    if (route === 'installer') keepCode(codeIn(hash))  // registering, or a link in an email, leads away from here and back
+    return <Login dark={dark} setDark={setDark} demo={demo} onDone={() => { const held = keptCode(); if (route === 'login') location.hash = held ? `#/installer?code=${held}` : '#/home'; setGate('ready'); setTries(t => t + 1) }} />
   }
   const orgName = me?.org.name ?? 'LARIS'
   if (route === 'connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><Connect name={me.name} org={orgName} /></Suspense></Frame></OrgCtx>  // opened by the Android app
   if (route === 'ai-connect' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><AiConnect key={orgName} org={orgName} owner={owner} /></Suspense></Frame></OrgCtx>  // opened by an AI tool
+  if (route === 'installer' && me) return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark}><Suspense fallback={<PageWait />}><Installer org={orgName} owner={owner} hash={hash} /></Suspense></Frame></OrgCtx>  // opened by the LARIS Enterprise setup
   if (me && lic && blocked(lic) && !roOk) {
     // Enforced and unusable: activation instead of the app (the purchase and issuer pages are the other screens).
     if (route === 'issuer') return <OrgCtx value={orgName}><Frame org={orgName} dark={dark} setDark={setDark} wide><Suspense fallback={<PageWait />}><IssuerView /></Suspense></Frame></OrgCtx>

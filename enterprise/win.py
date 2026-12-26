@@ -16,6 +16,7 @@ import json
 import logging
 import logging.handlers
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -26,6 +27,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import webbrowser
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -509,8 +511,21 @@ def cmd_install(a) -> None:
     if DONE.exists() or (ENV.exists() and not a.force):
         raise Problem("LARIS is already installed here.")
     assert_host()
+    if a.signin or not (a.owner_email or account() or a.offline or not sys.stdin or not sys.stdin.isatty()):
+        say("Sign in with your LARIS account, and the rest is filled in. (Ctrl+C to go without.)")
+        try:
+            cmd_signin(argparse.Namespace(site="" if a.offline else a.cloud_url, json=False))
+        except KeyboardInterrupt:
+            say("Going on without signing in.")
+        except Problem as e:
+            say(f"{e} Going on without signing in.")
+    me, licence = account(), "".join(os.environ.get("LARIS_LICENCE_KEY", "").split())
+    if a.owner_email and me.get("email") != a.owner_email.strip().lower():
+        me = {}  # that sign-in was somebody else's
+    a.owner_email = a.owner_email or me.get("email", "")
+    licence = licence or me.get("key") or ""
     shipped = CODE / "enterprise" / "license_public.key"
-    key = a.public_key or (Path(a.public_key_file).read_text() if a.public_key_file else "") or (shipped.read_text() if shipped.exists() else "")
+    key = a.public_key or (Path(a.public_key_file).read_text() if a.public_key_file else "") or (shipped.read_text() if shipped.exists() else "") or me.get("public_key") or ""
     key = "".join(key.split())
     if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
         raise Problem("A licence public key is needed (44 characters ending in =): --public-key <text>. No licence yet? Ask us: https://larisniaga.com/#/enterprise/ask or larismalaysiaofficial@gmail.com")
@@ -520,7 +535,7 @@ def cmd_install(a) -> None:
         for p in 80, 443:
             if not port_free(p):
                 raise Problem(f"Port {p} is used by another program (often IIS). HTTPS needs ports 80 and 443: stop that program first.")
-    business, owner = a.business or os.environ.get("LARIS_BUSINESS", ""), a.owner_name or os.environ.get("LARIS_OWNER_NAME", "")
+    business, owner = a.business or os.environ.get("LARIS_BUSINESS", "") or me.get("business", ""), a.owner_name or os.environ.get("LARIS_OWNER_NAME", "") or me.get("name", "")
     if not business or not owner:
         raise Problem("The business name and the owner's name are needed.")
     if not re.fullmatch(r'[^@\s"]+@[^@\s"]+\.[^@\s"]+', a.owner_email or ""):
@@ -554,6 +569,13 @@ def cmd_install(a) -> None:
     if not script("scripts/first_owner.py", business, owner, a.owner_user, "--email", a.owner_email, env={"FIRST_OWNER_PASSWORD": pw})[0]:
         raise Problem("The first owner could not be created: see the message above.")
     DONE.write_text(version_of(CODE), encoding="utf-8")
+    used = False
+    if licence:
+        try:
+            use_licence(licence)
+            used = True
+        except Problem as e:  # LARIS is installed all the same: the key can be put in later
+            say(f"WARNING: the licence was not put in: {e}")
     try:
         backups(Pg()).local()
         say("First backup taken.")
@@ -563,7 +585,7 @@ def cmd_install(a) -> None:
     say(f"Open:      {public_url()}")
     if not given:
         say(f"Sign in:   user name {a.owner_user}   password {pw}   (shown once: change it under Account, and keep it safe)")
-    say(f"Next: sign in, open Licence, and activate your licence key (it is bound to {a.owner_email}).")
+    say("Next: sign in. Your licence is in use already." if used else f"Next: your licence. {TOOL} signin   fetches it from your LARIS account, or sign in to LARIS, open Licence and paste the key (it is bound to {a.owner_email}).")
     offer_path(a)
 
 
@@ -597,22 +619,104 @@ def whose() -> dict:
         return {}
 
 
+# ---------------------------------------------------------------- signing in with a LARIS account (src/api/installer.py on our website)
+def kept_account() -> Path:
+    return RUN / "account.json"
+
+
+def account() -> dict:
+    """What the last sign-in in the browser gave: email, name, business, key. Kept until LARIS uses it. {} when nobody signed in."""
+    try:
+        return json.loads(kept_account().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def ask_site(base: str, path: str, body: dict) -> dict:
+    q = urllib.request.Request(f"{base}/api/cloud/signin{path}", json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "laris-enterprise"})
+    try:
+        with urllib.request.urlopen(q, timeout=20) as r:
+            return json.loads(r.read(20_000))
+    except urllib.error.HTTPError as e:
+        try:
+            said = json.loads(e.read(20_000))["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            said = ""
+        raise Problem(said if said and e.code != 404 else "The LARIS website cannot do this yet. Use the licence key from our email instead.") from None
+    except ValueError:
+        raise Problem("The LARIS website gave an answer that makes no sense. Try again later, or use the licence key from our email.") from None
+
+
+def signin(base: str, show: bool) -> dict:
+    """The person allows it in the browser, where they sign in or register; this waits for the answer and keeps it."""
+    base = base.rstrip("/")
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?|http://(127\.0\.0\.1|localhost)(:[0-9]+)?", base):
+        raise Problem("The licence service address must start with https:// and have no path.")
+    try:
+        d = ask_site(base, "", {"computer": platform.node()[:100], "system": f"Windows {platform.release()}"})
+    except OSError:
+        raise Problem("The LARIS website could not be reached. Is this computer online?") from None
+    if not re.fullmatch(r"https?://[A-Za-z0-9.:-]+/#/installer\?code=[A-Z]{4}-[A-Z]{4}", d["url"]) or (d["url"].startswith("http:") and base.startswith("https:")):
+        raise Problem("The LARIS website gave an address that is not ours. Nothing was opened.")
+    say(f"OPEN {d['url']}")
+    say(f"Your browser shows the code {d['code']}. Sign in or register there, then press Allow.")
+    if show:
+        webbrowser.open(d["url"])
+    end = time.monotonic() + int(d["seconds"])
+    while time.monotonic() < end:
+        time.sleep(max(2, int(d["every"])))
+        try:
+            got = ask_site(base, "/answer", {"device": d["device"]})
+        except OSError:
+            continue  # the connection was away for a moment
+        if got["state"] == "refused":
+            raise Problem("You pressed No in the browser, so nothing was changed.")
+        if got["state"] == "gone":
+            break
+        if got["state"] == "done":
+            RUN.mkdir(exist_ok=True)
+            protect(RUN)
+            kept_account().write_text(json.dumps(got), encoding="utf-8")
+            return got
+    raise Problem("Nobody pressed Allow in time. Press Sign in again.")
+
+
+def cmd_signin(a) -> None:
+    got = signin(a.site or settings().get("LARIS_CLOUD_URL") or SITE, not a.json)
+    if a.json:
+        say("SIGNED " + json.dumps({k: got.get(k) for k in ("email", "name", "business", "plan", "seats", "until")} | {"found": bool(got.get("key"))}))
+    say(f"Signed in as {got['name']} ({got['email']}).")
+    if not got.get("key"):
+        say(f"No licence key found for {got['email']}. Ask us for one: {SITE}/#/enterprise/ask" + (". Then sign in here again." if DONE.exists() else ". You can install LARIS now and sign in again when you have it."))
+        if DONE.exists():
+            kept_account().unlink(missing_ok=True)
+        return
+    say(f"Licence found: {got['plan']}, {got['seats']} people" + (f", until {got['until']}." if got.get("until") else ", with no end date."))
+    if DONE.exists():
+        use_licence(got["key"])
+
+
 def cmd_licence(a) -> None:
     """Whose LARIS is this, and a way to change it: another key, and with --owner another address for the owner."""
     assert_installed()
-    key = a.key or os.environ.get("LARIS_VALUE", "")
+    key = a.key or os.environ.get("LARIS_VALUE", "") or (account().get("key") or "" if a.owner else "")
     if not key:
         w = whose()
         say(f"This LARIS belongs to {w['text']}" if w else "Start LARIS once, then ask again.")
-        say(f"Another licence or another account: {TOOL} licence KEY")
+        say(f"Another licence or another account: {TOOL} signin   or   {TOOL} licence KEY")
         return
+    use_licence(key, a.owner)
+
+
+def use_licence(key: str, owner: str = "") -> None:
     if d := settings().get("ANYWHERE"):  # that address was given to the key in use, and only that key can give it back
         raise Problem(f"The address {d} belongs to the licence in use now. First: {TOOL} anywhere off. Then change the licence, and turn the address on again.")
     with database():
-        good, text = script("scripts/licence.py", "use", *([a.owner] if a.owner else []), env={"LARIS_LICENCE_KEY": key}, quiet=True)
+        good, text = script("scripts/licence.py", "use", *([owner] if owner else []), env={"LARIS_LICENCE_KEY": key}, quiet=True)
     last = (text.splitlines() or ["nothing came back"])[-1]
     if not good:
         raise Problem(last.removeprefix("ERROR: "))
+    kept_account().unlink(missing_ok=True)
     s = settings()
     if s.get("ILMU_BASE_URL", "").endswith("/api/cloud/v1"):  # AI through LARIS Cloud signs in with the licence key
         save({"ILMU_API_KEY": key, "RUNPOD_API_KEY": key})
@@ -1483,7 +1587,7 @@ def parser() -> argparse.ArgumentParser:
             names, kw = (x if isinstance(x, tuple) else (x, {}))
             c.add_argument(*names.split(), **(kw or ({"action": "store_true"} if names.startswith("-") else {})))
     opt, maybe = {"default": ""}, {"nargs": "?", "default": ""}
-    add("install", cmd_install, "set LARIS up on this computer", ("--public-key", opt), ("--public-key-file", opt), ("--domain", opt), "--offline", ("--cloud-url", {"default": "https://larisniaga.com"}),
+    add("install", cmd_install, "set LARIS up on this computer", ("--public-key", opt), ("--public-key-file", opt), ("--domain", opt), "--offline", "--signin", ("--cloud-url", {"default": "https://larisniaga.com"}),
         ("--business", opt), ("--owner-name", opt), ("--owner-user", {"default": "owner"}), ("--owner-email", opt), "--force", ("--add-path", {"action": "store_true", "help": "also make laris a command in every command window"}))
     add("check", cmd_check, "look whether this computer is good enough for LARIS; changes nothing", "--json")
     add("status", cmd_status, "say whether LARIS is running, which version and at which address", "--json")
@@ -1499,6 +1603,7 @@ def parser() -> argparse.ArgumentParser:
     add("domain", cmd_domain, "set the web address people use, with HTTPS; none serves this computer only", "name")
     add("anywhere", cmd_anywhere, "let people reach this server from anywhere at an address of ours: anywhere NAME, or anywhere off", "name")
     add("site", cmd_site, "open LARIS with a home page of your own: on [FOLDER], off, php FOLDER_OF_PHP, php off", ("how", {"nargs": "?", "default": "", "choices": ["", "on", "off", "php"]}), ("what", maybe))
+    add("signin", cmd_signin, "sign in with your LARIS account in the browser: finds your licence key and puts it in", "--json", ("--site", opt))
     add("licence", cmd_licence, "say whose LARIS this is; licence KEY puts in another key, --owner NAME also gives that owner the address the key was issued to", ("key", maybe), ("--owner", opt))
     add("ai", cmd_ai, "turn AI on: cloud (through LARIS, counted in your plan), or own KEY (your ILMU key)", ("how", {"choices": ["cloud", "own"]}), ("key", maybe))
     add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))
@@ -1522,7 +1627,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "licence config domain anywhere site ai reset-owner", "Data": "usage backup places restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart", "Change": "signin licence config domain anywhere site ai reset-owner", "Data": "usage backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 
@@ -1545,7 +1650,11 @@ def main(argv=None) -> int:
         near = difflib.get_close_matches(argv[0], p.commands, 1)
         say(f'ERROR: There is no command "{argv[0]}".' + (f' Did you mean "{near[0]}"?' if near else "") + f" {TOOL} help lists them all.")
         return 2
-    a = p.parse_args(argv)
+    if argv[0] == "places" and not {"-h", "--help"} & set(argv):  # its words are read by backups.py; argparse would stop at one that starts with a hyphen
+        a = p.parse_args(argv[:1])
+        a.words = argv[1:]
+    else:
+        a = p.parse_args(argv)
     try:
         return a.run(a) or 0
     except KeyboardInterrupt:

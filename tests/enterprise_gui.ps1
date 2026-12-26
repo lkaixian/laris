@@ -12,7 +12,7 @@ if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.4.A
 # the stand-in records its arguments and the environment it was given, then answers like the real tool
 [IO.File]::WriteAllText("$tmp\fake.ps1", @'
 $e = [ordered]@{ args = $args }
-foreach ($k in 'LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS_VALUE','LARIS_NEW_PASSWORD','OFFSITE_SECRET') { $e[$k] = [Environment]::GetEnvironmentVariable($k) }
+foreach ($k in 'LARIS_LICENCE_KEY','LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS_VALUE','LARIS_NEW_PASSWORD','OFFSITE_SECRET') { $e[$k] = [Environment]::GetEnvironmentVariable($k) }
 [IO.File]::AppendAllText("$PSScriptRoot\calls.txt", (ConvertTo-Json -Compress $e) + "`n")
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
@@ -23,8 +23,16 @@ switch ($args[0]) {
   'overview' { '{"rows":[{"level":"ok","name":"Licence","text":"Enterprise, until 3 Jan 2028, 739 days left. 3 of 50 people.","go":""},{"level":"ok","name":"Database","text":"48 MB","go":""},{"level":"warn","name":"Backups","text":"Last one 25 Dec 2026, 03:00. They stay on this computer only: if it breaks, they are lost with it.","go":"Backups"},{"level":"warn","name":"Version","text":"2026.0.4.ALPHA. Version 2026.0.9 is out.","go":"Updates"},{"level":"ok","name":"Disk","text":"LARIS uses 1.1 GB (program 610 MB, database 480 MB, backups 9 MB). 120.4 GB free on this disk.","go":""},{"level":"ok","name":"Running since","text":"24 Dec 2026, 09:12 (25 hours). It starts again when you sign in to Windows.","go":""},{"level":"warn","name":"Log","text":"1 error and 1 warning since LARIS started.","go":"Console"}],"log":["2026-12-25 10:01:07 WARNING laris: slow answer","2026-12-25 10:02:11 ERROR laris: it broke"]}' }
   'install' { '== 1/5 Checking this computer'; '== 3/5 Creating the database'; if ($mode -eq 'fail') { 'ERROR: The database could not be created.'; exit 1 }; [IO.File]::WriteAllText("$PSScriptRoot\.installed", '2026.0.4.ALPHA') }
   'logs' { if ($args -contains '--follow' -or ($args -contains '-Yes' -and $args -notcontains '-NoFollow')) { 'INFO:     GET /ready 200'; 'ERROR:    it broke'; '  File "x.py"'; Start-Sleep -Milliseconds 600; "and one more, pid $PID"; Start-Sleep 60 } else { 'an old line' } }
-  'usage' { '{"disk":[{"key":"program","name":"Program","bytes":1181116006},{"key":"database","name":"Database","bytes":50331648},{"key":"backups","name":"Backups on this computer","bytes":60000000},{"key":"logs","name":"Logs and the rest","bytes":3145728}],"free":442381631488,"total":1023279099904,"rows":18240,"data":[{"key":"files","name":"Photos and files","bytes":31457280},{"key":"records","name":"Quotes, orders, customers and other records","bytes":9437184},{"key":"chats","name":"Customer messages","bytes":0},{"key":"history","name":"Activity log","bytes":5242880}],"places":[{"name":"This computer","kind":"here","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05+08:00","next":"2026-12-27T03:00+08:00","bytes":60000000,"copies":12,"limit":null},{"name":"Shop USB","kind":"folder","on":true,"ok":false,"error":"the folder is not there","last_ok":null,"next":"2026-12-28T03:00+08:00","bytes":null,"copies":null,"limit":null},{"name":"SAMPLE bucket","kind":"s3","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05+08:00","next":"2026-12-27T03:00+08:00","bytes":408944640,"copies":31,"limit":1073741824}]}' }
-  'places' { if ($args[1] -like '-*json') { '{"key":true,"places":[{"id":"here","kind":"here","name":"This computer","where":"","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05+08:00","bytes":60000000,"copies":12},{"id":"folder1","kind":"folder","name":"Shop USB","where":"E:\\laris","on":true,"at":["03:00","15:30"],"days":["mon","fri"],"what":["settings"],"keep":30,"ok":false,"error":"the folder E:\\laris is not there. Is the disk plugged in, or the network drive connected?","last_ok":"2026-12-25T15:30:05+08:00","bytes":1200000,"copies":9},{"id":"s31","kind":"s3","name":"SAMPLE bucket","where":"sample-shop/laris","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05+08:00","bytes":60000000,"copies":12}]}' } else { 'done' } }
+  'signin' {
+    'OPEN https://laris.test/#/installer?code=BCDF-GHJK'
+    if ($mode -eq 'waiting') { Start-Sleep 60 }
+    if ($mode -eq 'refused') { 'ERROR: You pressed No in the browser, so nothing was changed.'; exit 1 }
+    $key = $mode -ne 'nokey'
+    'SIGNED {"email":"siti@example.com","name":"Siti","business":"SAMPLE Kedai Siti","plan":' + $(if ($key) { '"Enterprise","seats":50,"until":"2028-01-03"' } else { 'null,"seats":null,"until":null' }) + ',"found":' + "$key".ToLower() + '}'
+    if ($mode -eq 'installed') { 'ERROR: this key was issued to siti@example.com, and no owner here has that address. The owners here: Ali.'; exit 1 }
+  }
+  'usage' { '{"disk":[{"key":"program","name":"Program","bytes":1181116006},{"key":"database","name":"Database","bytes":50331648},{"key":"backups","name":"Backups on this computer","bytes":60000000},{"key":"logs","name":"Logs and the rest","bytes":3145728}],"free":442381631488,"total":1023279099904,"rows":18240,"data":[{"key":"files","name":"Photos and files","bytes":31457280},{"key":"records","name":"Quotes, orders, customers and other records","bytes":9437184},{"key":"chats","name":"Customer messages","bytes":0},{"key":"history","name":"Activity log","bytes":5242880}],"places":[{"name":"This computer","kind":"here","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":60000000,"copies":12,"limit":null},{"name":"Shop USB","kind":"folder","on":true,"ok":false,"error":"the folder is not there","last_ok":null,"next":"2026-12-28T03:00","bytes":null,"copies":null,"limit":null},{"name":"SAMPLE bucket","kind":"s3","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":408944640,"copies":31,"limit":1073741824}]}' }
+  'places' { if ($args[1] -like '-*json') { '{"key":true,"places":[{"id":"here","kind":"here","name":"This computer","where":"","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12},{"id":"folder1","kind":"folder","name":"Shop USB","where":"E:\\laris","on":true,"at":["03:00","15:30"],"days":["mon","fri"],"what":["settings"],"keep":30,"ok":false,"error":"the folder E:\\laris is not there. Is the disk plugged in, or the network drive connected?","last_ok":"2026-12-25T15:30:05","bytes":1200000,"copies":9},{"id":"s31","kind":"s3","name":"SAMPLE bucket","where":"sample-shop/laris","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12}]}' } else { 'done' } }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
 }
 exit 0
@@ -71,7 +79,25 @@ try {
     '' | Set-Content "$tmp\mode.txt"
     Press $Ui.BtnRecheck; Shot 'check-ok'
     Check 'a warning does not block' ($Ui.BtnNext.IsEnabled -and -not (Shown $Ui.BtnGetDocker))
-    Press $Ui.BtnNext; Press $Ui.BtnNext; Shot 'licence-error'
+    Press $Ui.BtnNext; Shot 'signin'; Press $Ui.BtnNext
+    Check 'Next without signing in says so' ($Page -eq 'Licence' -and $Ui.FormError.Text -like 'Sign in first*')
+    'waiting' | Set-Content "$tmp\mode.txt"
+    $Ui.BtnSignin.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+    $end = (Get-Date).AddSeconds(20); while (-not $Ui.SigninCode.Text -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 100; Step-Job }
+    Shot 'signin-waiting'
+    Check 'signing in opens the browser and shows the same code' ($script:Opened -ceq 'https://laris.test/#/installer?code=BCDF-GHJK' -and $Ui.SigninCode.Text -ceq 'BCDF-GHJK' -and $Ui.Pages.IsEnabled)
+    Press $Ui.BtnSigninStop
+    Check 'waiting can be stopped' (-not $Job -and -not (Shown $Ui.SigninBox) -and -not (Shown $Ui.BtnSigninStop))
+    'refused' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnSignin
+    Check 'a No in the browser is said here' ($Ui.SigninText.Text -like 'You pressed No*' -and -not $Account)
+    'nokey' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnSignin; Shot 'signin-no-key'
+    Check 'an account without a key: No licence key found' ($Ui.SigninTitle.Text -ceq 'No licence key found for siti@example.com' -and (Shown $Ui.AskBox))
+    '' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnSignin; Shot 'signin-done'
+    Check 'an account with a key fills in the rest' ($Ui.SigninText.Text -like '*Enterprise, 50 people, until 3 Jan 2028*' -and $Ui.InBusiness.Text -eq 'SAMPLE Kedai Siti' -and $Ui.InOwner.Text -eq 'Siti')
+    Press $Ui.BtnNext
+    Check 'and nothing more is asked about the licence' ($Page -eq 'Business')
+    Press $Ui.BtnBack; $script:Account = $null; $Ui.InBusiness.Text = ''; $Ui.InOwner.Text = ''; $Ui.InEmail.Text = ''; Show-If $Ui.AskBox $true; Show-If $Ui.SigninBox $true
+    $Ui.ByHand.IsExpanded = $true; Press $Ui.BtnNext; Shot 'licence-error'
     Press $Ui.BtnAskLicence
     Check 'without a licence there is a way to ask for one' ($script:Opened -like 'https://*#/enterprise/ask')
     Press $Ui.BtnMailLicence
@@ -80,7 +106,12 @@ try {
     $Ui.InKey.Text = " MEBZAE5Ws5WJi1u/W2KsMIZ0kGPxMJjP3fFhFDnbQwY= "; $Ui.InEmail.Text = 'nobody'
     Press $Ui.BtnNext
     Check 'a bad email is refused' ($Page -eq 'Licence')
-    $Ui.InEmail.Text = 'owner@example.com'; Press $Ui.BtnNext
+    $Ui.InFirstLicence.Text = 'LARIS1.abc'; $Ui.InEmail.Text = 'owner@example.com'; Press $Ui.BtnNext
+    Check 'half a licence key is refused' ($Page -eq 'Licence')
+    $k = 'LARIS1.' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"email":"owner@example.com"}')).TrimEnd('=').Replace('+', '-').Replace('/', '_') + '.sig'
+    $Ui.InEmail.Text = ''; $Ui.InFirstLicence.Text = $k
+    Check 'the address is read from the key' ($Ui.InEmail.Text -ceq 'owner@example.com')
+    Press $Ui.BtnNext
     Press $Ui.BtnNext
     Check 'an empty business name is refused' ($Page -eq 'Business')
     $shop = "Kedai $([char]0x660E) & Sons 100%"  # another alphabet and characters a command line would trip over
@@ -123,10 +154,14 @@ try {
     Press $Ui.BtnRefresh
     Check 'a newer LARIS-Enterprise.exe asks, then updates, once' ($Said[-1] -like 'Update the LARIS of SAMPLE Kedai Ali from 2026.0.4.ALPHA to 2026.0.4.BETA?*' -and @(Calls | Where-Object { $_.args[0] -eq 'switch' }).Count -eq 1)
     '' | Set-Content "$tmp\mode.txt"
+    'installed' | Set-Content "$tmp\mode.txt"; Go 'Owner'; Press $Ui.BtnOwnerSignin; Shot 'owner-signin'
+    Check 'signing in later: the owner here gets the address of that licence' ($Said[-1] -like '*siti@example.com*Ali O''Neil*' -and ((Calls)[-2].args -join ' ') -like "licence *wner Ali O'Neil*")
+    '' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnOwnerSignin
+    Check 'and a sign-in that fits says which licence is in use' ($Ui.OwnerSignin.Text -like '*Enterprise, 50 people, is in use.')
     Go 'Owner'; $who = @(Texts $Ui.OwnerGrid)
     Check 'whose LARIS this is stands beside every page and in the title' ($Ui.WhoseText.Text -eq 'SAMPLE Kedai Ali' -and $Window.Title -like '*SAMPLE Kedai Ali' -and $who -contains 'ali@example.com' -and $who -contains 'Enterprise, key ending in Ab12x_')
-    $Ui.InLicence.Text = 'hello'; Press $Ui.BtnLicence
-    Check 'what is not a key is refused' (-not (Last 'licence') -and $Ui.JobText.Text -like '*LARIS1.*')
+    $Ui.InLicence.Text = 'hello'; $before = @(Calls).Count; Press $Ui.BtnLicence
+    Check 'what is not a key is refused' (-not (@(Calls) | Select-Object -Skip $before | Where-Object { $_.args[0] -eq 'licence' }) -and $Ui.JobText.Text -like '*LARIS1.*')
     $Ui.InLicence.Text = " LARIS1.abc`n.def "; Press $Ui.BtnLicence
     $c = Last 'licence'
     Check 'a key for another address asks, then gives the owner that address' ($Said[-1] -like '*siti@example.com*Ali O''Neil*' -and $c.LARIS_VALUE -ceq 'LARIS1.abc.def' -and ($c.args -join ' ') -like "licence *wner Ali O'Neil*" -and ($c.args -join ' ') -notlike '*LARIS1*' -and -not $Ui.InLicence.Text)

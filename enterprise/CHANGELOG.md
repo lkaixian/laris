@@ -2,6 +2,14 @@
 
 ## 2026.0.4.ALPHA
 
+### Sign in instead of copying keys
+
+- Setting up starts with Sign in or register: your browser opens our website, you press Allow, and your licence, name and business are filled in here
+- Your password stays in the browser. The window and the page show the same code, so you know it is your own setup
+- No licence yet? It says so, and you ask us for one on the same page. LARIS can be installed all the same
+- On a server without a screen: type laris signin, and open the page on your phone
+- Pasting a key still works, also without internet
+
 ### Yours, not our website
 
 - An own server opens with its sign-in page and your business's name and logo. Our prices and plans are gone from it

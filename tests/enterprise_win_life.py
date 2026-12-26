@@ -173,14 +173,15 @@ def main():
     checks = json.loads(laris("check", "--json").strip().splitlines()[-1])
     must("this computer passes", not [c for c in checks if c["level"] == "FAIL"])
     shop, boss = "Kedai \u660e & Sons 100%", "Aminah O'Neil"
-    names = {"LARIS_BUSINESS": shop, "LARIS_OWNER_NAME": boss, "LARIS_OWNER_PASSWORD": PW}
+    names = {"LARIS_BUSINESS": shop, "LARIS_OWNER_NAME": boss, "LARIS_OWNER_PASSWORD": PW, "LARIS_LICENCE_KEY": licence}
     first = ["install", "--offline", "--public-key", public, "--owner-user", "ciowner", "--owner-email", "owner@ci.example.test"]
     out = laris(*first, env=names)
     must("the password is not in the output", PW not in out)
+    must("setup puts the licence in by itself", "Your licence is in use already" in out and licence not in out and until(ready, 90))
     laris(*first, env=names, good=False)
     tok = sign_in("ciowner", PW)
     must("the owner can sign in", tok)
-    got = call("/api/license", {"key": licence}, tok)
+    got = call("/api/license", token=tok)
     must("the Enterprise key is active", got["status"] == "active" and got["plan"] == "enterprise")
     who = status()["whose"]
     must("it says whose LARIS this is", who["business"] == shop and who["owner"] == boss and who["email"] == "owner@ci.example.test" and licence.endswith(who["key"]))

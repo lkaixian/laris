@@ -135,27 +135,34 @@
           </StackPanel>
 
           <StackPanel x:Name="PageLicence" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Your licence"/>
-            <Border Background="{StaticResource Soft}" Padding="18,14,18,8" CornerRadius="4" Margin="0,4,0,18"><StackPanel>
-              <TextBlock FontWeight="SemiBold" Text="No licence yet?" Margin="0,0,0,4"/>
-              <TextBlock Style="{StaticResource P}" Margin="0,0,0,8" Text="LARIS Enterprise needs one from us. Tell us about your business and how many people will use it; we answer by email, agree the price with you and send the keys. You can close this window meanwhile: open the same file again when they arrive."/>
-              <WrapPanel><Button x:Name="BtnAskLicence" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/><Button x:Name="BtnMailLicence" Content="Write us an e_mail"/><TextBox x:Name="OutMail" Style="{StaticResource Plain}" AutomationProperties.Name="Our email address" IsReadOnly="True" Text="larismalaysiaofficial@gmail.com" Margin="4,8,0,8"/></WrapPanel>
+            <TextBlock Style="{StaticResource H1}" Text="Sign in to LARIS"/>
+            <TextBlock Style="{StaticResource P}" Text="Your browser opens our website. Sign in or register there and press Allow: your licence, your name and your business are then filled in here."/>
+            <WrapPanel><Button x:Name="BtnSignin" Style="{StaticResource Main}" Content="_Sign in or register"/><Button x:Name="BtnSigninStop" Content="S_top waiting" Visibility="Collapsed"/><Button x:Name="BtnSigninAgain" Content="Open the page a_gain" Visibility="Collapsed"/></WrapPanel>
+            <Border x:Name="SigninBox" Background="{StaticResource Soft}" Padding="18,14" CornerRadius="4" Margin="0,4,0,8" Visibility="Collapsed"><StackPanel>
+              <TextBlock x:Name="SigninTitle" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <TextBox x:Name="SigninCode" Style="{StaticResource Plain}" AutomationProperties.Name="Code" IsReadOnly="True" FontFamily="Consolas" FontSize="26" Margin="-2,6,0,2"/>
+              <TextBlock x:Name="SigninText" Style="{StaticResource P}" Margin="0,4,0,0"/>
+              <WrapPanel x:Name="AskBox" Margin="0,10,0,0" Visibility="Collapsed"><Button x:Name="BtnAskLicence" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/><Button x:Name="BtnMailLicence" Content="Write us an e_mail"/><TextBox x:Name="OutMail" Style="{StaticResource Plain}" AutomationProperties.Name="Our email address" IsReadOnly="True" Text="larismalaysiaofficial@gmail.com" Margin="4,8,0,8"/></WrapPanel>
             </StackPanel></Border>
-            <StackPanel x:Name="KeyBox">
-              <Label Target="{Binding ElementName=InKey}" Content="Licence _public key"/>
-              <TextBox x:Name="InKey" FontFamily="Consolas"/>
-              <TextBlock Style="{StaticResource Hint}" Text="44 characters ending in =. We sent it with your licence. It lets this server check your licence and every update."/>
-              <Button x:Name="BtnKeyFile" Content="Read it from a _file..." Margin="0,0,0,16"/>
-            </StackPanel>
-            <TextBlock x:Name="KeyShipped" Style="{StaticResource P}" Visibility="Collapsed" Text="The licence public key came with this installer."/>
-            <Label Target="{Binding ElementName=InEmail}" Content="Owner's _email"/>
-            <TextBox x:Name="InEmail"/>
-            <TextBlock Style="{StaticResource Hint}" Text="The address your licence key was issued to. The key works for this address only."/>
-            <TextBlock Style="{StaticResource H2}" Text="Licence check"/>
-            <RadioButton x:Name="RbCloud" GroupName="lic" IsChecked="True" Content="_Online: ask the LARIS licence service every 15 minutes"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="Needed for AI through LARIS Cloud. If the service cannot be reached for 14 days, changes pause until it can."/>
-            <RadioButton x:Name="RbOffline" GroupName="lic" Content="O_ffline: never contact the licence service"/>
-            <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="The key works until its own end date."/>
+            <Expander x:Name="ByHand" Header="I have a licence key, or this computer is offline" Margin="0,14,0,0"><StackPanel Margin="0,12,0,0">
+              <Label Target="{Binding ElementName=InFirstLicence}" Content="Licence _key"/>
+              <TextBox x:Name="InFirstLicence" FontFamily="Consolas" MaxLength="8000"/>
+              <TextBlock Style="{StaticResource Hint}" Text="From our email. It starts with LARIS1. You can also leave this empty and put it in later."/>
+              <Label Target="{Binding ElementName=InEmail}" Content="Owner's _email"/>
+              <TextBox x:Name="InEmail"/>
+              <TextBlock Style="{StaticResource Hint}" Text="The address the key was issued to. It is filled in from the key."/>
+              <StackPanel x:Name="KeyBox">
+                <Label Target="{Binding ElementName=InKey}" Content="Licence _public key"/>
+                <TextBox x:Name="InKey" FontFamily="Consolas"/>
+                <TextBlock Style="{StaticResource Hint}" Text="44 characters ending in =. We sent it with your licence. It lets this server check your licence and every update."/>
+                <Button x:Name="BtnKeyFile" Content="Read it from a _file..." Margin="0,0,0,16"/>
+              </StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="Licence check"/>
+              <RadioButton x:Name="RbCloud" GroupName="lic" IsChecked="True" Content="_Online: ask the LARIS licence service every 15 minutes"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="Needed for AI through LARIS Cloud. If the service cannot be reached for 14 days, changes pause until it can."/>
+              <RadioButton x:Name="RbOffline" GroupName="lic" Content="O_ffline: never contact the licence service"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,-6,0,12" Text="The key works until its own end date."/>
+            </StackPanel></Expander>
           </StackPanel>
 
           <StackPanel x:Name="PageBusiness" Visibility="Collapsed">
@@ -233,11 +240,14 @@
             <TextBlock x:Name="OwnerNone" Style="{StaticResource P}" Text="Start LARIS once: then it says here whose it is."/>
             <Border x:Name="OwnerBox" Background="{StaticResource Soft}" Padding="18,16" CornerRadius="4" Margin="0,4,0,8" Visibility="Collapsed"><Grid x:Name="OwnerGrid"/></Border>
             <TextBlock Style="{StaticResource H2}" Text="Another licence or another account"/>
-            <TextBlock Style="{StaticResource P}" Text="Paste the key from our email. LARIS then belongs to the address that key was issued to. Your records, people and settings stay as they are."/>
+            <TextBlock Style="{StaticResource P}" Text="LARIS then belongs to the address of that account. Your records, people and settings stay as they are."/>
+            <WrapPanel><Button x:Name="BtnOwnerSignin" Style="{StaticResource Main}" Content="_Sign in with a LARIS account"/><Button x:Name="BtnOwnerStop" Content="S_top waiting" Visibility="Collapsed"/><Button x:Name="BtnOwnerAgain" Content="Open the page a_gain" Visibility="Collapsed"/></WrapPanel>
+            <TextBlock x:Name="OwnerSignin" Style="{StaticResource P}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Style="{StaticResource H2}" Text="Or paste a key"/>
             <Label Target="{Binding ElementName=InLicence}" Content="Licence _key"/>
             <TextBox x:Name="InLicence" FontFamily="Consolas" MaxLength="8000"/>
             <TextBlock Style="{StaticResource Hint}" Text="It starts with LARIS1. LARIS restarts, and people cannot use it for about a minute."/>
-            <WrapPanel><Button x:Name="BtnLicence" Style="{StaticResource Main}" Content="_Use this key"/><Button x:Name="BtnAskAnother" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/></WrapPanel>
+            <WrapPanel><Button x:Name="BtnLicence" Content="_Use this key"/><Button x:Name="BtnAskAnother" Content="Ask for a _licence" ToolTip="Our Enterprise page, in your browser"/></WrapPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageHealth" Visibility="Collapsed">

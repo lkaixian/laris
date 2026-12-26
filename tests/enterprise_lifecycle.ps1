@@ -17,14 +17,14 @@ function SignIn([string]$user, [string]$pw) { try { (Call '/api/login' @{ userna
 function Ver { (Get-Content VERSION -TotalCount 1).Trim() }
 
 $shop = "Kedai $([char]0x660E) & Sons"
-$env:LARIS_BUSINESS = $shop; $env:LARIS_OWNER_NAME = "Aminah O'Neil"; $env:LARIS_OWNER_PASSWORD = $Pw
+$env:LARIS_BUSINESS = $shop; $env:LARIS_OWNER_NAME = "Aminah O'Neil"; $env:LARIS_OWNER_PASSWORD = $Pw; $env:LARIS_LICENCE_KEY = (Get-Content $Licence -TotalCount 1).Trim()
 Good install -Yes -NoTls -Offline -PublicKey $PublicKey -OwnerUser ciowner -OwnerEmail owner@ci.example.test
-$env:LARIS_BUSINESS = $env:LARIS_OWNER_NAME = $env:LARIS_OWNER_PASSWORD = $null
+$env:LARIS_BUSINESS = $env:LARIS_OWNER_NAME = $env:LARIS_OWNER_PASSWORD = $env:LARIS_LICENCE_KEY = $null
 Refused install -Yes -NoTls -Offline -PublicKey $PublicKey -OwnerEmail owner@ci.example.test
 $t = SignIn 'ciowner' $Pw
 Must 'the owner can sign in' $t
-$l = Call '/api/license' @{ key = (Get-Content $Licence -TotalCount 1).Trim() } $t
-Must 'the Enterprise key is active' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
+$l = Invoke-RestMethod "$Api/api/license" -Headers @{ Authorization = "Bearer $t" } -TimeoutSec 60
+Must 'setup put the Enterprise key in by itself' ($l.status -eq 'active' -and $l.plan -eq 'enterprise')
 $name = & docker exec laris-db-1 psql -U laris -d laris -Atc "select encode(convert_to(coalesce(display_name, name), 'UTF8'), 'hex') from tenants"
 Must 'the business name arrived in its own alphabet' ("$name".Trim() -eq -join ([Text.Encoding]::UTF8.GetBytes($shop) | ForEach-Object { $_.ToString('x2') }))
 
@@ -48,7 +48,7 @@ Must 'the new password works and the old one does not' ((SignIn 'boss' "$Pw-new"
 Good backup
 if ($env:OS -ne 'Windows_NT') { & sudo chmod -R a+rwX backups }  # on Linux the dumps belong to the container's root
 $usb = Join-Path ([IO.Path]::GetTempPath()) 'usb disk'; [void](New-Item -ItemType Directory -Force $usb)
-Good places add folder 'Shop USB' -Path $usb -What files,settings -At '03:00,15:30' -Days 'mon,fri'
+Good places add folder 'Shop USB' -Path $usb -What 'files,settings' -At '03:00,15:30' -Days 'mon,fri'
 Good places change 'Shop USB' -Move first
 Good places test 'Shop USB'
 Must 'an encrypted copy is in the folder' (@(Get-ChildItem $usb -Filter 'laris-*.enc').Count -ge 2)

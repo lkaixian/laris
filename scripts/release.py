@@ -87,7 +87,8 @@ def compile_src(out: Path, public_key: str = "") -> Path:
             sys.exit('src/license.py has no BUILT_IN = ""')
         lic.write_text(text.replace('BUILT_IN = ""', f'BUILT_IN = "{public_key}"'), encoding="utf-8", newline="\n")
         # annotation_typing=False: type hints stay hints, as in plain Python
-        script = ("pip install -q --target /tmp/cy cython==3.3.2 setuptools >&2 && PYTHONPATH=/tmp/cy python -m Cython.Build.Cythonize -i -q -j$(nproc) -X language_level=3"
+        # a venv, not pip --target: setuptools stands in for distutils (gone since Python 3.12) only through a .pth file, which a site folder reads
+        script = ("python -m venv /tmp/cy && /tmp/cy/bin/pip install -q --disable-pip-version-check cython==3.3.2 setuptools >&2 && /tmp/cy/bin/python -m Cython.Build.Cythonize -i -q -j$(nproc) -X language_level=3"
                   " -X annotation_typing=False $(find src -name '*.py' ! -name __init__.py) >&2 && python -c 'import sysconfig; print(sysconfig.get_config_var(\"EXT_SUFFIX\"))'")
         r = subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-v", f"{d}:/w", "-w", "/w", image, "sh", "-c", script],
                            stdout=subprocess.PIPE, text=True, check=True)

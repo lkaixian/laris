@@ -47,7 +47,7 @@ const S = {
 }
 const day = (s: string) => new Date(s).toLocaleDateString(locale())
 
-function Copy({ label, text }: { label: string; text: string }) {
+export function Copy({ label, text }: { label: string; text: string }) {
   const toast = useToast()
   return (
     <div className="grid gap-1"><span className="text-sm font-semibold">{label}</span>

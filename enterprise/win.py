@@ -1292,6 +1292,21 @@ def cmd_ai(a) -> int:
     return 0 if good else 1
 
 
+def cmd_chats(a) -> int:
+    """The business's own Telegram bot and WhatsApp Business account (scripts/chats.py). LARIS takes them up by itself: no restart."""
+    assert_installed()
+    w = [x for x in (a.what, a.off) if x]
+    if a.what and not a.off:
+        if a.what == "whatsapp" and not a.number:
+            a.number = asked("LARIS_NUMBER", "The phone number ID (digits), from the WhatsApp page of your app at Meta")
+        os.environ["LARIS_VALUE"] = asked("LARIS_VALUE", "The token @BotFather gave you" if a.what == "telegram" else "The access token of your app at Meta", hide=True)
+        if a.what == "whatsapp":
+            os.environ["LARIS_VALUE2"] = asked("LARIS_VALUE2", "The app secret, from App settings, Basic", hide=True)
+    for k in ("number", "business"):
+        w += [f"--{k}", getattr(a, k)] if getattr(a, k) else []
+    return 0 if script("scripts/chats.py", *w, *(["--json"] if a.json else []))[0] else 1
+
+
 def cmd_offsite(a) -> None:
     assert_installed()
     ep, bucket, kid, sk = (asked(f"OFFSITE_{k}", what) for k, what in (("ENDPOINT", "Storage endpoint (https://...)"), ("BUCKET", "Bucket name"), ("KEY_ID", "Access key id"), ("SECRET", "Secret access key")))
@@ -1830,6 +1845,8 @@ def parser() -> argparse.ArgumentParser:
     add("signin", cmd_signin, "sign in with your LARIS account in the browser: finds your licence key and puts it in", "--json", ("--site", opt))
     add("licence", cmd_licence, "say whose LARIS this is; licence KEY puts in another key, --owner NAME also gives that owner the address the key was issued to", ("key", maybe), ("--owner", opt))
     add("ai", cmd_ai, "the AI services LARIS asks, in your order: list them, or cloud, own KEY (ILMU), add, change, remove, test, models; ai add --help says more", ("words", {"nargs": argparse.REMAINDER}))
+    add("chats", cmd_chats, "your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp, and off after either one",
+        ("what", {"nargs": "?", "default": "", "choices": ["", "telegram", "whatsapp"]}), ("off", {"nargs": "?", "default": "", "choices": ["", "off"]}), ("--number", opt), ("--business", opt), "--json")
     add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys (the same as places add s3)", ("name", maybe))
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
@@ -1852,7 +1869,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai reset-owner", "Data": "usage backup places restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai chats reset-owner", "Data": "usage backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 

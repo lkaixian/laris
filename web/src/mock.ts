@@ -235,6 +235,7 @@ const roles = [
 const Q = new URLSearchParams(location.search)
 const permsOf = (r: { key: string; permissions: string[] }) => (Q.get('perms') === 'none' && r.key !== 'owner' ? [] : r.permissions)
 const channels = { wa: Q.get('wa') === '1' ? '60123456789' : null as string | null }
+let waOn: boolean | null = null
 const tg = { on: null as boolean | null, linked: new Set(['sample-owner']), gets: 0 }
 const BOT_DEFAULTS = { welcome: 'Hi! Thanks for messaging us. Tell us what you need and we will get back to you.', help: 'Send us a message, a photo or a voice note. We will reply as soon as we can.', after_hours_message: 'We are closed right now. We will reply when we open.' }
 const botSettings = { welcome: BOT_DEFAULTS.welcome, help: BOT_DEFAULTS.help, language: 'auto', quick_replies: ['Get a quote', 'Opening hours'], reactions: true,
@@ -700,6 +701,13 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   }
   if (p === '/settings/billplz') { need(); return { configured: false } }  // demo: not connected
   if (p === '/settings/stripe') { need(); return { configured: false, paused: true } }  // demo: not connected
+  if (p.startsWith('/settings/whatsapp')) {  // ?wab=1 connected and heard from, ?wab=new connected, ?wab=local no public address
+    need()
+    if (p.endsWith('/disconnect')) waOn = false
+    else if (p.endsWith('/connect')) waOn = true
+    const on = waOn ?? !!Q.get('wab'), local = Q.get('wab') === 'local'
+    return on ? { connected: true, can_receive: !local, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: Q.get('wab') === '1' ? new Date().toISOString() : null, callback: local ? null : 'https://example.com/webhooks/whatsapp/b/sample', verify_token: 'sample-verify-token' } : { connected: false, can_receive: !local }
+  }
   if (p === '/settings/channels') {
     need()
     if (method === 'POST') {

@@ -1247,7 +1247,10 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen { id: "storage", group: 4, title: ("Storage", "Storan"), perm: "owner", get: "/api/storage", rows: ".", ..SCREEN },
-    Screen { id: "channels", group: 5, title: ("WhatsApp", "WhatsApp"), perm: "owner", get: "/api/settings/channels", rows: ".", top: &[post(SAVE_CHANGES, "/api/settings/channels", "wa_phone_number_id").edit()], ..SCREEN },
+    Screen { id: "channels", group: 5, title: ("WhatsApp", "WhatsApp"), perm: "owner", get: "/api/settings/whatsapp", rows: ".", top: &[
+            post(("Connect WhatsApp", "Sambung WhatsApp"), "/api/settings/whatsapp/connect", "phone_number_id* token*:pw app_secret*:pw"),
+            post(("Disconnect", "Putuskan"), "/api/settings/whatsapp/disconnect", "").when("connected=true").confirm(),
+        ], ..SCREEN },
     Screen {
         id: "telegram",
         group: 5,

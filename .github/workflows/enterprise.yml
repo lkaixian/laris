@@ -193,6 +193,15 @@ jobs:
           if $L ai test; then echo "a service that is not there counted as working"; exit 1; fi
           $L ai test "Office AI" | grep "messages: works (small)"
           $L ai remove "Second AI"; $L ai remove "Office AI"; if $L ai | grep AI.*8901; then exit 1; fi
+      - name: Telegram and WhatsApp of the owner's own  # only what needs neither of them
+        run: |
+          set -euo pipefail
+          L=./enterprise/laris.sh
+          $L chats | tee "$RUNNER_TEMP/chats"; test "$(grep -c "not connected" "$RUNNER_TEMP/chats")" = 2
+          if LARIS_VALUE=nonsense $L chats telegram | tee "$RUNNER_TEMP/chats"; then echo "a bad token was accepted"; exit 1; fi
+          grep "does not look like a bot token" "$RUNNER_TEMP/chats"
+          if LARIS_VALUE=x LARIS_VALUE2=y $L chats whatsapp --number 12ab >/dev/null; then echo "a bad number was accepted"; exit 1; fi
+          $L chats telegram off; $L chats whatsapp off
       - name: a tampered release is refused, the signed one is installed
         run: |
           set -uo pipefail

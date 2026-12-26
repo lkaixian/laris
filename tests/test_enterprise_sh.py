@@ -277,3 +277,11 @@ env_set A 1; env_set AI_SERVICES_KEYS old=
     assert p.stdout.count("applied") == 1 and "ai.py own [key-2]" in (box / "calls").read_text()
     p = sh(box, fake + "BAD=1 cmd_ai add X", check=False)
     assert p.returncode != 0 and "refused the key" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (box / ".env").read_text()
+
+
+def test_telegram_and_whatsapp_of_the_owner(box):
+    fake = 'env_set A 1; dc() { echo "$* [$LARIS_VALUE] [$LARIS_VALUE2]" >> calls; echo done; }\n'
+    p = sh(box, fake + "cmd_chats; LARIS_VALUE=one-secret cmd_chats telegram; LARIS_VALUE=a LARIS_VALUE2=b cmd_chats whatsapp --number 12345 --business 'Kedai Ali'; cmd_chats telegram off")
+    head = "exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py"
+    assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["[] []", "telegram [one-secret] []", "whatsapp --number 12345 --business Kedai Ali [a] [b]", "telegram off [] []"]
+    assert "secret" not in p.stdout

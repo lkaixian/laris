@@ -54,6 +54,9 @@ Good places test 'Shop USB'
 Must 'an encrypted copy is in the folder' (@(Get-ChildItem $usb -Filter 'laris-*.enc').Count -ge 2)
 Good places remove 'Shop USB'
 Must 'the folder is free again' (-not (Select-String -LiteralPath .env -Pattern 'BACKUP_FOLDER' -Quiet))
+Good chats
+$env:LARIS_VALUE = 'nonsense'; Refused chats telegram; $env:LARIS_VALUE = $null
+Good chats whatsapp off
 if (-not $Quick) {  # not in WSL, where the containers' "computer itself" is WSL and not Windows
     $ai = Start-Process python -ArgumentList 'tests/ai_stand_in.py', '8901' -PassThru; Start-Sleep 2
     $env:LARIS_VALUE = 'wrongwrong'; Refused ai add 'Office AI' -Url http://localhost:8901/v1 -Text small

@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from datetime import datetime, timezone
@@ -103,10 +104,10 @@ def get_file(file_id, *, client=None, token=None) -> bytes:
         return read_capped(r, MAX_MEDIA)
 
 
-def get_updates(offset=None, timeout=25, *, client=None, token=None) -> list[dict]:
+def get_updates(offset=None, timeout=25, *, client=None, token=None, updates=("message",)) -> list[dict]:
     """Long-poll helper; caller passes offset=last update_id+1."""
-    params = {"timeout": timeout, **({"offset": offset} if offset is not None else {})}
-    r = (client or httpx.Client(timeout=timeout + 10)).get(_api("getUpdates", token), params=params)
+    params = {"timeout": timeout, "allowed_updates": json.dumps(list(updates)), **({"offset": offset} if offset is not None else {})}
+    r = (client or httpx.Client(timeout=timeout + 10)).get(_api("getUpdates", token), params=params, timeout=timeout + 10)
     _ok(r, "getUpdates")
     return r.json()["result"]
 
@@ -152,6 +153,6 @@ def managed_bot_token(bot_id, *, client=None, token=None) -> str:
     return r.json()["result"]
 
 
-def delete_webhook(token, *, client=None) -> None:
-    r = (client or httpx.Client(timeout=20)).post(_api("deleteWebhook", token), json={"drop_pending_updates": True})
+def delete_webhook(token, *, client=None, drop=True) -> None:
+    r = (client or httpx.Client(timeout=20)).post(_api("deleteWebhook", token), json={"drop_pending_updates": drop})
     _ok(r, "deleteWebhook")

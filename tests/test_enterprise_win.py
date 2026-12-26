@@ -717,3 +717,15 @@ def test_the_ai_services_of_the_owner(home, monkeypatch, capsys):
     assert win.main(["ai", "own", "key-2"]) == 0 and calls[-2][0] == ("scripts/ai.py", "own") and calls[-2][2] == "key-2"
     reply.append((False, "ERROR: it refused the key"))
     assert win.main(["ai", "change", "Mine", "--off"]) == 1 and calls[-1] != "restart" and "refused the key" in capsys.readouterr().out
+
+
+def test_telegram_and_whatsapp_of_the_owner(home, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    monkeypatch.setattr(win, "script", lambda *a, **k: calls.append((a, win.os.environ.get("LARIS_VALUE"), win.os.environ.get("LARIS_VALUE2"))) or ("off" not in a, ""))
+    monkeypatch.setenv("LARIS_VALUE", "one-secret"), monkeypatch.setenv("LARIS_VALUE2", "two-secret")
+    assert win.main(["chats"]) == 0 and calls[-1][0] == ("scripts/chats.py",)
+    assert win.main(["chats", "telegram"]) == 0 and calls[-1][:2] == (("scripts/chats.py", "telegram"), "one-secret")
+    assert win.main(["chats", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"]) == 0
+    assert calls[-1] == (("scripts/chats.py", "whatsapp", "--number", "12345", "--business", "Kedai Ali", "--json"), "one-secret", "two-secret")
+    assert win.main(["chats", "telegram", "off"]) == 1 and "secret" not in capsys.readouterr().out

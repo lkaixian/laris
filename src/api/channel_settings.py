@@ -23,7 +23,7 @@ def _view(ctx: Ctx) -> dict:
     set_scope(str(ctx.tenant_id))
     me = str(ctx.tenant_id).lower()
     env = lambda k: os.environ.get(k, "").strip().lower() == me
-    return {"wa_phone_number_id": pn, "whatsapp_mapped": bool(pn) or env("WHATSAPP_TENANT_ID"), "telegram_mapped": env("TELEGRAM_TENANT_ID"),
+    return {"wa_phone_number_id": pn, "whatsapp_mapped": bool(pn) or env("WHATSAPP_TENANT_ID"), "telegram_mapped": env("TELEGRAM_TENANT_ID") or bool(ctx.conn.execute("select 1 from tenant_telegram_bots where tenant_id=%s", (ctx.tenant_id,)).fetchone()),
             "tenants_total_hint": many}  # true = several businesses: an unmapped channel drops unknown senders
 
 

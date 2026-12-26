@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import doc_mail, features, flags, fx, license as lic
-from .. import pipeline, quote_doc, quote_pdf, quote_send
+from .. import pipeline, quote_doc, quote_pdf, quote_send, tgbots
 from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
@@ -180,7 +180,7 @@ def document_preview(doc_id: UUID, ctx: Ctx = Depends(read_ctx)):
     d = _out_doc(ctx, doc_id)
     p = ctx.conn.execute("select email, contact from parties where id=%s", (d["party_id"],)).fetchone()
     return reply(ctx, {**quote_doc.load(ctx.conn, doc_id, convert=True), "channels": _channels(p),
-                       "whatsapp_on": bool(os.environ.get("WHATSAPP_TOKEN")), "own_whatsapp": bool(_own_phone(ctx, doc_id))})
+                       "whatsapp_on": bool(os.environ.get("WHATSAPP_TOKEN") or tgbots.has_number(ctx.conn, ctx.tenant_id)), "own_whatsapp": bool(_own_phone(ctx, doc_id))})
 
 
 def _own_phone(ctx: Ctx, doc_id) -> str | None:

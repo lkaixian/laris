@@ -124,6 +124,25 @@ In Docker, `localhost` means the container, so LARIS reaches the computer as `ho
 
 **Move it.** `laris move /the/new/folder` backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
 
+### Telegram and WhatsApp
+
+Customers write to your own Telegram bot or your own WhatsApp Business number, and LARIS answers from it. In the window: **Telegram, WhatsApp**. In LARIS: Settings, Channels. Or:
+
+```
+laris chats                                what is connected
+laris chats telegram                       asks for the token @BotFather gave you
+laris chats whatsapp --number ID           asks for the access token and the app secret
+laris chats telegram off
+laris chats whatsapp off
+```
+
+(`laris.cmd chats` on Windows. With Docker on Windows: `-Number ID`.) With several businesses on one server, add `--business NAME`.
+
+- **Telegram** works at once, also on a computer without a web address: LARIS asks Telegram for new messages itself, so nothing outside has to reach your computer. What is sent while it is off is answered later, up to a day. Your people link their own Telegram to the same bot (Account, Link my Telegram). Use a bot that no other program reads.
+- **WhatsApp** needs an app at [Meta for developers](https://developers.facebook.com/apps) with WhatsApp added. Take the phone number ID and a permanent access token (a system user token; the one Meta shows first stops after a day) from there, and the app secret from App settings, Basic. LARIS checks all three with Meta before it saves them.
+- LARIS can then send on WhatsApp. To receive, it needs a public web address with HTTPS, because Meta delivers messages nowhere else: use **Reach it from anywhere** or your own address. Then enter the Callback URL and the Verify token that LARIS shows at Meta, WhatsApp, Configuration, and subscribe to **messages**. After changing the web address, enter the new Callback URL at Meta; nothing else changes.
+- Tokens are kept encrypted with this server's `SECRET_KEY`. After moving to another computer without the old settings, connect both again.
+
 ## Looking after it
 
 Type `laris` alone for a menu with everything below, or give the command: `laris status`.

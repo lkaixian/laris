@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from . import ai_services, mailer, rag, tgbots
+from . import ai_services, mailer, rag, tgbots, tgpoll
 from .channels import telegram, whatsapp
 
 log = logging.getLogger("laris")
@@ -48,6 +48,8 @@ def _telegram(c, token):
     me = _call(c, "GET", telegram._api("getMe", token), None)
     if me["state"] != "ok":
         return me
+    if tgpoll.on():  # no web address: LARIS fetches the messages itself
+        return me if tgpoll.state(token)[0] is not False else _down("webhook_error", me["ms"])
     t = time.perf_counter()
     try:
         info = c.get(telegram._api("getWebhookInfo", token)).json()["result"]
@@ -102,7 +104,12 @@ def run(ctx, base: list[dict], force: bool = False) -> tuple[dict, str]:
     if "telegram_helper" in live:
         jobs["telegram_helper"] = lambda c: _telegram(c, env("LARIS_HELPER_BOT_TOKEN"))
     if "whatsapp" in live:
-        jobs["whatsapp"] = lambda c: _call(c, "GET", f"{whatsapp.GRAPH}/{env('WHATSAPP_PHONE_NUMBER_ID')}?fields=id", {"Authorization": "Bearer " + env("WHATSAPP_TOKEN")})
+        try:
+            n = tgbots.number_for(ctx.conn, ctx.tenant_id)
+            pid, wtok = (n, n.token) if n else (env("WHATSAPP_PHONE_NUMBER_ID"), env("WHATSAPP_TOKEN"))
+            jobs["whatsapp"] = lambda c: _call(c, "GET", f"{whatsapp.GRAPH}/{pid}?fields=id", {"Authorization": f"Bearer {wtok}"})
+        except RuntimeError:
+            jobs["whatsapp"] = lambda c: _down("key_rejected")
     if "ilmu" in live:  # the API route list is not documented to us: any answer but a rejected key means the service is there
         jobs["ilmu"] = lambda c: ask("text", c, ok_below=500)
     if "vision" in live:  # a stopped RunPod pod answers 5xx or times out: down is the truth

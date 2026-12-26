@@ -25,7 +25,7 @@ from . import logsetup
 
 logsetup.setup()  # before the modules below log anything
 
-from . import ai_services, auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, two_step_reset
+from . import ai_services, auth, db, download_notify, homepage, mailer, own, pipeline, scheduler, stores, statuspage, privacypage, sitepage, downloadpage, tgpoll, two_step_reset
 from .api import cloud as cloud_routes, installer
 from .api import plan_finder
 from .api import closing
@@ -33,7 +33,7 @@ from .api import features as feature_routes
 from .api import push as push_routes
 from .api import contact_import as contact_import_routes
 from .api import funnel as funnel_routes
-from .api import accept, ai_activity, ai_commands, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, read_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks
+from .api import accept, ai_activity, ai_commands, ai_connect, app_auth, billing, ai_guide, assistant, audit, auth_routes, catalog, chain, cohorts, deals, gov, channel_settings, contacts, delivery, google_auth, import_guide, invites, jobs, license_pay, license_routes, listings, mail_events, mail_own, mcp, onboarding, opportunities, partner, passkeys, privacy, public_api, read_api, rfq, roles, routes, shipping_dir, shipping_outcomes, shipping_quotes, signup, suppliers, system, telegram_bots, track, webhooks, whatsapp_account
 from .api import customers as customers_routes
 from .api import revenue as revenue_routes
 from .api import reports as reports_routes
@@ -89,6 +89,7 @@ async def lifespan(app):
         db.reuse(True)
         stores.open_kept()
         ai_services.start()
+        tgpoll.start(app.state.svc)
     else:
         log.error("DATABASE_URL is not set: the API cannot serve database requests")
     if (os.environ.get("REPLIT_DEPLOYMENT") or os.environ.get("REPL_DEPLOYMENT")) and os.environ.get("TRUST_PROXY") != "1":
@@ -97,6 +98,7 @@ async def lifespan(app):
     if not sch:
         log.warning("SCHEDULER is not 1: follow-ups, expiry, retention and job reminders will not run")
     yield
+    tgpoll.stop()
     if sch:
         sch.shutdown(wait=False)
     db.reuse(False)
@@ -189,6 +191,7 @@ app.include_router(roles.r)
 app.include_router(assistant.r)
 app.include_router(channel_settings.r)
 app.include_router(telegram_bots.r)
+app.include_router(whatsapp_account.r)
 app.include_router(webhooks.r)
 app.include_router(mail_events.r)
 app.include_router(mail_own.r)

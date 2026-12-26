@@ -19,6 +19,14 @@
 - With only an ILMU key, photos are now read too
 - In a command window: laris ai
 
+### Your own Telegram bot and WhatsApp number
+
+- A new page, Telegram, WhatsApp: connect your own bot and your own WhatsApp Business account
+- Telegram now works without a web address and without opening a port
+- One bot is enough: customers write to it, and your people link their own Telegram to it
+- WhatsApp is checked with Meta before it is saved, and the page gives you what Meta asks for
+- Tokens are kept encrypted. In a command window: laris chats
+
 ### Starts by itself, mends itself
 
 - On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out

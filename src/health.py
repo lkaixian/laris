@@ -4,7 +4,7 @@ import os
 import shutil
 import time
 
-from . import ai_services, auth, backup_state, db, mailer, ocr, own, probe, scheduler, vision
+from . import ai_services, auth, backup_state, db, mailer, ocr, own, probe, scheduler, tgbots, vision
 from . import license as lic
 
 log = logging.getLogger("laris")
@@ -90,8 +90,8 @@ def ai_trouble(ctx):
 
 
 def whatsapp_not_set(ctx):
-    if not (_set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID")):
-        return _item("info", "whatsapp_not_set", "WhatsApp is not connected.", "Set WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID in Secrets.")
+    if not (_set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID")) and not tgbots.has_number(ctx.conn, ctx.tenant_id):
+        return _item("info", "whatsapp_not_set", "WhatsApp is not connected.", "Connect your WhatsApp Business account under Channels.")
 
 
 def _own_bot(ctx) -> bool:
@@ -104,7 +104,7 @@ def telegram_not_set(ctx):
 
 
 def telegram_helper_not_set(ctx):
-    if not (_set("LARIS_HELPER_BOT_TOKEN") and _set("LARIS_HELPER_WEBHOOK_SECRET")):
+    if not (_set("LARIS_HELPER_BOT_TOKEN") and _set("LARIS_HELPER_WEBHOOK_SECRET")) and not own.own():  # there the business's own bot does it
         return _item("info", "telegram_helper_not_set", "The LARIS helper bot is not set up, so owners and staff cannot link their Telegram accounts.",
                      "Set LARIS_HELPER_BOT_TOKEN and LARIS_HELPER_WEBHOOK_SECRET in Secrets, then register its webhook.")
 
@@ -178,7 +178,7 @@ CHECKS = (backup_stale, backup_offsite, email_off, email_sandbox, rls_bypass, de
 
 
 # What a shop owner can act on themselves. Everything else is about the server and is for whoever runs it.
-SHOP = {no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed, licence, telegram_not_set}
+SHOP = {no_owner_email, privacy_dpo_missing, breach_overdue, privacy_requests_waiting, ai_not_reviewed, licence, telegram_not_set, whatsapp_not_set}
 
 
 def runs_server(ctx) -> bool:
@@ -244,7 +244,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
         return "off" if not st else {"ok": "ok", "warn": "warn", "bad": "down"}[st["level"]]
 
     add("backups", backups_state)
-    add("whatsapp", lambda: "set" if _set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID") else "off")
+    add("whatsapp", lambda: "set" if _set("WHATSAPP_TOKEN") and _set("WHATSAPP_PHONE_NUMBER_ID") or tgbots.has_number(ctx.conn, ctx.tenant_id) else "off")
     found, at = probe.run(ctx, out, force) if live else probe.last(ctx.tenant_id)  # run is the only place this readout calls out to the network
     def shown(v):  # a remembered result never hides that the service was switched off or has a problem in its settings
         f = found.get(v["key"], {})

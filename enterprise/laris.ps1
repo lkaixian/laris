@@ -13,6 +13,7 @@ param(
     [string]$Sig = '', [string]$ConfirmWord = '',
     [string]$Path = '', [string[]]$At = @(), [string[]]$Days = @(), [string[]]$What = @(), [string]$Keep = '', [string]$Name = '', [string]$Move = '', [switch]$On, [switch]$Off,  # places, ai
     [string]$Url = '', [string]$Text = '', [string]$Photo = '', [string]$Voice = '', [string]$Limit = '', [string]$Warn = '', [switch]$Anyway, [switch]$AskKey,  # ai
+    [string]$Number = '',  # chats
     [switch]$Yes, [switch]$Force, [switch]$Json, [switch]$Bundle, [switch]$List, [switch]$NoFollow, [switch]$WithData, [switch]$KeepData, [switch]$Purge, [switch]$AddPath, [switch]$Signin
 )
 $ErrorActionPreference = 'Stop'
@@ -526,13 +527,32 @@ function Invoke-Site {  # the business's own home page, served at /site/ (src/ho
         default { Die 'usage: site on | site off | site php on | site php off' }
     }
 }
+function Read-Hidden([string]$q) { (New-Object Net.NetworkCredential '', (Read-Host $q -AsSecureString)).Password }
+function Invoke-Chats {  # the business's own Telegram bot and WhatsApp Business account: scripts/chats.py, inside the app container
+    Assert-Installed
+    $a = @($A1, $A2 | Where-Object { $_ })
+    if ($A1 -and -not $A2 -and -not [Console]::IsInputRedirected) {
+        if ($A1 -eq 'whatsapp' -and -not $Number) { $script:Number = Read-Host 'The phone number ID (digits), from the WhatsApp page of your app at Meta' }
+        if (-not $env:LARIS_VALUE) {
+            $env:LARIS_VALUE = Read-Hidden $(if ($A1 -eq 'telegram') { 'The token @BotFather gave you' } else { 'The access token of your app at Meta' })
+            if ($A1 -eq 'whatsapp') { $env:LARIS_VALUE2 = Read-Hidden 'The app secret, from App settings, Basic' }
+        }
+    }
+    if ($Number) { $a += '--number', $Number }; if ($Business) { $a += '--business', $Business }; if ($Json) { $a += '--json' }
+    if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
+    $id = Get-Box app
+    & { $ErrorActionPreference = 'Continue'; & docker exec -e LARIS_VALUE -e LARIS_VALUE2 $id python scripts/chats.py @a }
+    $good = $LASTEXITCODE -eq 0
+    $env:LARIS_VALUE = $null; $env:LARIS_VALUE2 = $null
+    if (-not $good) { $script:Exit = 1 }
+}
 function Invoke-Ai {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
     Assert-Installed
     if ($A1 -eq 'own' -and $A2) { $env:LARIS_VALUE = $A2; $script:A2 = ''; $a = @('own') } else { $a = @($A1, $A2 | Where-Object { $_ }) }
     foreach ($k in 'Url', 'Text', 'Photo', 'Voice', 'Limit', 'Warn', 'Name', 'Move') { $v = Get-Variable $k -ValueOnly; if ($v) { $a += "--$($k.ToLower())", $v } }
     if ($On) { $a += '--on' }; if ($Off) { $a += '--off' }; if ($Anyway) { $a += '--anyway' }; if ($Json) { $a = @('--json') + $a }
     if (-not $env:LARIS_VALUE -and ($AskKey -or $A1 -in 'add', 'own') -and -not [Console]::IsInputRedirected) {
-        $env:LARIS_VALUE = (New-Object Net.NetworkCredential '', (Read-Host 'The key of this AI service (empty when it needs none)' -AsSecureString)).Password
+        $env:LARIS_VALUE = Read-Hidden 'The key of this AI service (empty when it needs none)'
     }
     if ("$a" -match '"' -or @($a | Where-Object { $_ -match '\s.*\\$' })) { Die 'Leave out double quotes, and a backslash at the end.' }
     $env:AI_SERVICES_KEYS = Get-Setting 'AI_SERVICES_KEYS'
@@ -867,6 +887,8 @@ function Show-Help {
     Say '   reset-owner   give someone a new password when they cannot sign in; -List shows the names'
     Say ' Data'
     Say '   backup        send a copy to every backup place now, on top of the planned ones'
+    Say '   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp -Number ID,'
+    Say '                 and off after either one takes it away'
     Say '   places        where copies go, and how it went. places add folder NAME -Path FOLDER, places add s3 NAME, places add cloud (1 GB free),'
     Say '                 places change NAME -At 03:00,15:30 -Days mon,fri -What files,settings,site -Keep 90 -Move up (or -Off, -On, -Name NEW),'
     Say '                 places remove NAME, places run NAME, places test NAME, places get NAME'
@@ -909,6 +931,7 @@ try {
         'anywhere' { Invoke-Anywhere }
         'site' { Invoke-Site }
         'ai' { Invoke-Ai }
+        'chats' { Invoke-Chats }
         'offsite' { Invoke-Offsite }
         'places' { Invoke-Places }
         'reset-owner' { Reset-Owner }

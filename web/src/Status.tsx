@@ -73,7 +73,7 @@ const H: Record<string, [Omit<Text, 'en'>, Omit<Text, 'en'>]> = {
     { ms: 'LARIS Enterprise, AI services: uji perkhidmatan itu, ubah hadnya, atau naikkan yang lain.', zh: '在 LARIS Enterprise 的 AI services 中：测试该服务、更改上限，或把另一个往上移。', ta: 'LARIS Enterprise, AI services: அந்தச் சேவையைச் சோதிக்கவும், வரம்பை மாற்றவும், அல்லது வேறொன்றை மேலே நகர்த்தவும்.' }],
   whatsapp_not_set: [
     { ms: 'WhatsApp belum disambungkan.', zh: 'WhatsApp 尚未连接。', ta: 'WhatsApp இணைக்கப்படவில்லை.' },
-    { ms: 'Tetapkan WHATSAPP_TOKEN dan WHATSAPP_PHONE_NUMBER_ID dalam Secrets.', zh: '在 Secrets 中设置 WHATSAPP_TOKEN 和 WHATSAPP_PHONE_NUMBER_ID。', ta: 'Secrets இல் WHATSAPP_TOKEN மற்றும் WHATSAPP_PHONE_NUMBER_ID ஐ அமைக்கவும்.' }],
+    { ms: 'Sambungkan akaun WhatsApp Business anda di bawah Saluran.', zh: '在“渠道”下连接您的 WhatsApp Business 账户。', ta: 'சேனல்கள் பக்கத்தில் உங்கள் WhatsApp Business கணக்கை இணைக்கவும்.' }],
   telegram_not_set: [
     { ms: 'Telegram belum disambungkan.', zh: 'Telegram 尚未连接。', ta: 'Telegram இணைக்கப்படவில்லை.' },
     { ms: 'Sambungkan bot Telegram anda di bawah Saluran.', zh: '在“渠道”下连接您的 Telegram 机器人。', ta: 'சேனல்கள் பக்கத்தில் உங்கள் Telegram பாட்டை இணைக்கவும்.' }],
@@ -232,7 +232,7 @@ const FIX: Record<string, [string, string]> = {
   telegram_helper_not_set: ['#/settings/channels', '[data-guide=st-channels]'],
   privacy_dpo_missing: ['#/privacy', '[data-guide=pv-dpo]'], breach_overdue: ['#/privacy', '[data-guide=pv-breach]'],
   privacy_requests_waiting: ['#/privacy', '[data-guide=pv-requests]'], licence_expiring: ['#/licence', '[data-guide=lic-activate], [data-guide=lic-status]'],
-  telegram_not_set: ['#/settings/channels', '[data-guide=st-channels]'], ai_not_reviewed: ['#/ai-settings', '[data-guide=ai-mode]'],
+  whatsapp_not_set: ['#/settings/channels', '[data-guide=st-channels]'], telegram_not_set: ['#/settings/channels', '[data-guide=st-channels]'], ai_not_reviewed: ['#/ai-settings', '[data-guide=ai-mode]'],
   no_owner_email: ['#/team', '[data-guide=tm-list]'],
 }
 // #/status (owner only): what is not set up or not working, worst first, each with how to fix it.

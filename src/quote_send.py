@@ -103,7 +103,7 @@ def deliver_quote(conn, svc, doc_id, channel: str, to: str, note: str | None = N
     accept_url (a secret link) goes out with the message but is never written to the recorded note."""
     m = quote_doc.load(conn, doc_id, convert=True)
     pdf, name = quote_pdf.render_model(m), re.sub(r"[^A-Za-z0-9_-]", "_", m["doc_no"] or "quote") + ".pdf"
-    t = conn.execute("""select doc_language, white_label, wa_phone_number_id, mail_own ->> 'quote' as own from tenants
+    t = conn.execute("""select id, doc_language, white_label, wa_phone_number_id, mail_own ->> 'quote' as own from tenants
                         where id=(select tenant_id from documents where id=%s)""", (doc_id,)).fetchone()
     if channel == "email":
         logo = mailer.shop_logo(m["issuer"]["logo_url"])
@@ -115,7 +115,7 @@ def deliver_quote(conn, svc, doc_id, channel: str, to: str, note: str | None = N
     else:
         w = mailer.Q[t["doc_language"]]
         wid = svc.send_document(channel, to, pdf, name, w["quote"].format(no=m["doc_no"]) + (f"\n{note}" if note else "")
-                                + (f"\n{w['go']}: {accept_url}" if accept_url else ""), t["wa_phone_number_id"])
+                                + (f"\n{w['go']}: {accept_url}" if accept_url else ""), tgbots.via(conn, t["id"], channel, t["wa_phone_number_id"]))
     _record_message(conn, None, doc_id, "out", channel, f"Quotation {m['doc_no']} sent as a PDF" + (f": {note}" if note else ""), wid)
 
 

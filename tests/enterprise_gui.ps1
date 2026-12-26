@@ -12,7 +12,7 @@ if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.4.A
 # the stand-in records its arguments and the environment it was given, then answers like the real tool
 [IO.File]::WriteAllText("$tmp\fake.ps1", @'
 $e = [ordered]@{ args = $args }
-foreach ($k in 'LARIS_LICENCE_KEY','LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS_VALUE','LARIS_NEW_PASSWORD','OFFSITE_SECRET') { $e[$k] = [Environment]::GetEnvironmentVariable($k) }
+foreach ($k in 'LARIS_LICENCE_KEY','LARIS_BUSINESS','LARIS_OWNER_NAME','LARIS_OWNER_PASSWORD','LARIS_VALUE','LARIS_VALUE2','LARIS_NEW_PASSWORD','OFFSITE_SECRET') { $e[$k] = [Environment]::GetEnvironmentVariable($k) }
 [IO.File]::AppendAllText("$PSScriptRoot\calls.txt", (ConvertTo-Json -Compress $e) + "`n")
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 $mode = if (Test-Path "$PSScriptRoot\mode.txt") { Get-Content "$PSScriptRoot\mode.txt" } else { '' }
@@ -37,6 +37,14 @@ switch ($args[0]) {
     if ($args[1] -like '-*json') { if ($mode -eq 'noai') { '{"services":[],"warnings":[]}' } else { '{"services":[{"id":"laris-cloud","name":"LARIS Cloud","url":"https://larisniaga.com/api/cloud/v1","has_key":true,"on":true,"near":false,"text":"chosen by LARIS","photo":"chosen by LARIS","voice":"chosen by LARIS","limit":500,"warn":400,"used":500,"failed":0,"error":null},{"id":"ollama","name":"Office AI","url":"http://localhost:11434/v1","has_key":false,"on":true,"near":true,"text":"qwen3:8b","photo":"","voice":"","limit":0,"warn":0,"used":12,"failed":3,"error":"it could not be reached"}],"warnings":[]}' } }
     elseif ($args[1] -eq 'models') { 'gemma3:12b'; 'qwen3:8b' }
     elseif ($args[1] -eq 'add' -and $mode -eq 'badkey') { 'Trying it:'; 'ERROR: Nothing was changed: messages with x: it refused the key. Save it all the same with --anyway.'; exit 1 }
+  }
+  'chats' {
+    if ($args[1] -like '-*json') {
+      $wa = if ($mode -eq 'nochats') { '{"connected":false,"can_receive":false}' } else { '{"connected":true,"readable":true,"number":"+60 12-345 6789","name":"SAMPLE Kedai Ali","heard_at":null,"verify_token":"sample-verify",' + $(if ($mode -eq 'chathook') { '"can_receive":true,"callback":"https://kedai-ali.larisniaga.test/webhooks/whatsapp/b/sample"}' } else { '"can_receive":false,"callback":null}' }) }
+      $tg = if ($mode -eq 'nochats') { '{"connected":false,"username":null,"works":null,"error":null}' } elseif ($mode -eq 'chathook') { '{"connected":true,"username":"kedai_ali_bot","works":false,"error":"Telegram refused the token. Connect the bot again."}' } else { '{"connected":true,"username":"kedai_ali_bot","works":true,"error":null}' }
+      '{"businesses":[{"name":"SAMPLE Kedai Ali","telegram":' + $tg + ',"whatsapp":' + $wa + '}' + $(if ($mode -eq 'chathook') { ',{"name":"SAMPLE Kedai Siti","telegram":{"connected":false},"whatsapp":{"connected":false,"can_receive":true}}' }) + ']}'
+    }
+    elseif ($mode -eq 'badbot') { 'ERROR: Telegram does not accept that token. Check it in BotFather and try again.'; exit 1 }
   }
   'doctor' { '[PASS] LARIS: running.'; '[FAIL] backups: There is no database backup from the last 36 hours.'; '       fix: laris.cmd logs backup'; '[WARN] email: Email is off.'; '       fix: laris.cmd config set MAILTRAP_API_TOKEN <token>'; exit 1 }
 }
@@ -156,7 +164,7 @@ try {
     $Ui.NavList.SelectedIndex = 0; Wait-Idle
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
-    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Ai', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
+    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Ai', 'Chats', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
     Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.4.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
@@ -250,6 +258,35 @@ try {
     Check 'but its limit can' (((Calls | Where-Object { $_.args[0] -eq 'ai' -and $_.args[1] -eq 'change' } | Select-Object -Last 1).args -join ' ') -match '^ai change LARIS Cloud --?limit 0 --?warn 0400')
     $Ui.AiList.SelectedIndex = 1; Press $Ui.BtnAiRemove
     Check 'removing one asks first' ($Said[-1] -like 'Take Office AI out of the list?*key is deleted*')
+    'nochats' | Set-Content "$tmp\mode.txt"; Go 'Chats'; Wait-Idle; Shot 'chats-none'
+    Check 'Telegram and WhatsApp start with their forms' ((Shown $Ui.TgForm) -and (Shown $Ui.WaForm) -and -not (Shown $Ui.TgButtons) -and -not (Shown $Ui.WaButtons) -and -not (Shown $Ui.ChatShopBox))
+    Press $Ui.BtnBotFather
+    Check 'BotFather is one click away' ($script:Opened -eq 'https://t.me/BotFather')
+    $Ui.InTgToken.Password = 'hello'; Press $Ui.BtnTgConnect
+    Check 'half a token is refused here' ($Ui.JobText.Text -like 'That is not a whole bot token*' -and -not (Last 'chats').LARIS_VALUE)
+    $bot = '12345678:' + 'a' * 35; $Ui.InTgToken.Password = $bot
+    'badbot' | Set-Content "$tmp\mode.txt"; $j = $Ui.BtnTgConnect; Press $j
+    Check 'a token Telegram refuses stays in the form' ($Ui.JobText.Text -like '*does not accept that token*' -and $Ui.InTgToken.Password -eq $bot)
+    'nochats' | Set-Content "$tmp\mode.txt"; Go 'Home'; Wait-Idle; Go 'Chats'; Wait-Idle
+    $Ui.InWaNumber.Text = '+60 12'; Press $Ui.BtnWaConnect
+    Check 'the phone number itself is not its ID' ($Ui.JobText.Text -like 'The phone number ID has digits only*')
+    $Ui.InWaNumber.Text = '109876543210'; $Ui.InWaToken.Password = 'topsecret1'; $Ui.InWaSecret.Password = 'topsecret2'
+    '' | Set-Content "$tmp\mode.txt"; Press $Ui.BtnWaConnect
+    $c = Calls | Where-Object { $_.args[0] -eq 'chats' -and $_.args[1] -eq 'whatsapp' } | Select-Object -Last 1
+    Check 'both secrets go through the environment' ($c.LARIS_VALUE -eq 'topsecret1' -and $c.LARIS_VALUE2 -eq 'topsecret2' -and ($c.args -join ' ') -like '*109876543210*' -and ($c.args -join ' ') -notlike '*topsecret*' -and -not $Ui.InWaToken.Password)
+    Check 'connected without a web address: it says what works' ($Ui.TgText.Text -like 'Connected: @kedai_ali_bot*' -and $Ui.WaText.Text -like '*can send, but messages cannot come in yet*' -and (Shown $Ui.BtnWaAddress) -and -not (Shown $Ui.WaHook)); Shot 'chats-connected'
+    Press $Ui.BtnTgOpen
+    Check 'the bot opens' ($script:Opened -eq 'https://t.me/kedai_ali_bot')
+    Press $Ui.BtnWaAddress
+    Check 'the web address is one click away' ($Page -eq 'Settings')
+    'chathook' | Set-Content "$tmp\mode.txt"; Go 'Chats'; Wait-Idle; Press $Ui.BtnWaLook
+    Check 'with an address it gives what Meta wants' ((Shown $Ui.WaHook) -and $Ui.WaCallback.Text -like 'https://*/webhooks/whatsapp/b/sample' -and $Ui.WaVerify.Text -eq 'sample-verify' -and $Ui.TgText.Text -like '*does not work*' -and (Shown $Ui.TgForm) -and (Shown $Ui.ChatShopBox)); Shot 'chats-hook'
+    Press $Ui.BtnTgOff; Press $Ui.BtnWaOff
+    $a = Calls | Where-Object { $_.args[0] -eq 'chats' -and $_.args[2] -eq 'off' } | ForEach-Object { $_.args -join ' ' }
+    Check 'disconnecting asks first and names the business' ($Said[-1] -like 'Disconnect WhatsApp?*' -and @($a).Count -eq 2 -and $a[0] -like 'chats telegram off *usiness SAMPLE Kedai Ali*')
+    $Ui.ChatShop.SelectedIndex = 1
+    Check 'another business shows its own' ((Shown $Ui.TgForm) -and (Shown $Ui.WaForm) -and -not (Shown $Ui.WaHook))
+    '' | Set-Content "$tmp\mode.txt"; Go 'Settings'; Wait-Idle
     $Ui.InSetName.Text = 'mailtrap_api_token'; $Ui.InSetValue.Text = 'a b"c'; Press $Ui.BtnSet
     Check 'a setting is saved through the environment' (((Last 'config').args -join ' ') -like 'config set MAILTRAP_API_TOKEN*' -and (Last 'config').LARIS_VALUE -eq 'a b"c')
     $Ui.InSetName.Text = 'SECRET_KEY'; Press $Ui.BtnUnset

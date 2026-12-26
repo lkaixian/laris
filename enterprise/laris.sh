@@ -608,6 +608,19 @@ cmd_licence() {  # whose LARIS this is; another key, and with --owner another ad
   ok "$out"
 }
 
+cmd_chats() {  # the business's own Telegram bot and WhatsApp Business account: scripts/chats.py, inside the app container
+  need_installed
+  local -a a=("$@"); local s=0; [ -t 0 ] && [ "$YES" = 0 ] && s=1
+  case " $* " in *" off "* | *" --help "* | *" -h "*) s=0 ;; esac
+  if [ "$s" = 1 ] && [ "${1:-}" = whatsapp ] && [[ " $* " != *" --number "* ]]; then local n; read -r -p "The phone number ID (digits), from the WhatsApp page of your app at Meta: " n </dev/tty; a+=(--number "$n"); fi
+  if [ "$s" = 1 ] && [ -n "${1:-}" ] && [ -z "${LARIS_VALUE:-}" ]; then
+    case "$1" in telegram) read -r -s -p "The token @BotFather gave you (it stays hidden): " LARIS_VALUE </dev/tty; echo ;;
+      whatsapp) read -r -s -p "The access token of your app at Meta (it stays hidden): " LARIS_VALUE </dev/tty; echo
+        read -r -s -p "The app secret, from App settings, Basic (it stays hidden): " LARIS_VALUE2 </dev/tty; echo ;; esac
+  fi
+  export LARIS_VALUE="${LARIS_VALUE:-}" LARIS_VALUE2="${LARIS_VALUE2:-}"
+  dc exec -T -e LARIS_VALUE -e LARIS_VALUE2 app python scripts/chats.py ${a[@]+"${a[@]}"}
+}
 cmd_ai() {  # which AI services LARIS asks, for what, in which order: scripts/ai.py, inside the app container
   need_installed
   local out new rc=0 x ask=0; local -a a=()
@@ -938,6 +951,7 @@ MENU=(  # group | what it says | command
   "|Reach LARIS from anywhere|anywhere"
   "|A home page of your own|site"
   "|AI|ai"
+  "|Telegram and WhatsApp|chats"
   "|New password for somebody|reset-owner"
   "Run|Start|start"
   "|Stop|stop"
@@ -970,6 +984,8 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
     anywhere) read -r -p "The name you want in our address, for example kedai-ali, or off (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
     site) a="$(pick "Your home page" "Show it" "Do not show it" "Let it use PHP" "No PHP")" || return 1
       case "$a" in Show*) printf 'on\n' ;; Do*) printf 'off\n' ;; Let*) printf 'php\non\n' ;; *) printf 'php\noff\n' ;; esac ;;
+    chats) a="$(pick "Telegram and WhatsApp" "See what is connected" "Connect a Telegram bot" "Connect WhatsApp Business" "Disconnect the Telegram bot" "Disconnect WhatsApp")" || return 1
+      case "$a" in Connect*Tele*) echo telegram ;; Connect*) echo whatsapp ;; *bot) printf 'telegram\noff\n' ;; Disc*) printf 'whatsapp\noff\n' ;; esac ;;
     ai) a="$(pick "AI" "See the list" "Ask LARIS Cloud first, counted in your plan" "Ask ILMU first, with my own key" "Add another service, or AI on this computer")" || return 1
       case "$a" in See*) ;; Ask\ LARIS*) echo cloud ;; Add*)
           local u m; read -r -p "A name for it, like My Ollama: " a </dev/tty; [ -n "$a" ] || return 1
@@ -1030,6 +1046,8 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    ai            the AI services LARIS asks, in your order; the next one when one fails or its limit is reached.
                  ai cloud, ai own KEY (ILMU), ai add NAME --url ADDRESS --text MODEL --photo MODEL --voice MODEL --limit CALLS --warn CALLS,
                  ai change NAME (the same, or --move up, --off, --on, --key), ai remove NAME, ai test NAME, ai models ADDRESS
+   chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp --number ID,
+                 and off after either one takes it away
    reset-owner   give someone a new password when they cannot sign in
  Data
    backup        send a copy to every backup place now, on top of the planned ones
@@ -1062,7 +1080,7 @@ main() {
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
-    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
+    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

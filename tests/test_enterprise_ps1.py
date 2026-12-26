@@ -186,3 +186,14 @@ Set-Location $Root; [Environment]::CurrentDirectory = $Root; Set-Setting AI_SERV
     assert "AI_SERVICES_KEYS='bmV3PT0='" in (run.root / ".env").read_text()
     p = run(fake + "$A1='change'; $A2='X'; $Off=$true; Invoke-Ai; \"exit $Exit\"", BAD="1")
     assert "refused the key" in p.stdout and "exit 1" in p.stdout and "applied" not in p.stdout and "AI_SERVICES_KEYS='old='" in (run.root / ".env").read_text()
+
+
+def test_telegram_and_whatsapp_of_the_owner(run):
+    fake = """function Assert-Installed {}; function Get-Box($s) { "box-$s" }; $global:LASTEXITCODE = 0
+function docker { [IO.File]::AppendAllText('calls.txt', "$($args -join '|') [$env:LARIS_VALUE] [$env:LARIS_VALUE2]`n"); if ($env:BAD) { 'ERROR: refused'; $global:LASTEXITCODE = 1 } else { 'done' } }
+Set-Location $Root; [Environment]::CurrentDirectory = $Root; """
+    p = run(fake + "$A1='whatsapp'; $Number='12345'; $Business='Kedai Ali'; Invoke-Chats; \"left [$env:LARIS_VALUE$env:LARIS_VALUE2]\"", LARIS_VALUE="one-secret", LARIS_VALUE2="two")
+    assert "done" in p.stdout and "left []" in p.stdout and "secret" not in p.stdout
+    assert (run.root / "calls.txt").read_text().strip() == "exec|-e|LARIS_VALUE|-e|LARIS_VALUE2|box-app|python|scripts/chats.py|whatsapp|--number|12345|--business|Kedai Ali [one-secret] [two]"
+    p = run(fake + "$A1='telegram'; $A2='off'; Invoke-Chats; \"exit $Exit\"", BAD="1")
+    assert "refused" in p.stdout and "exit 1" in p.stdout

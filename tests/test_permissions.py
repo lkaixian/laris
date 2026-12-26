@@ -188,6 +188,8 @@ REQ = {
     ("POST", "/api/users"): {"json": {"name": "n", "username": "someone", "role": "staff", "password": "correct horse battery 1"}},
     ("POST", "/api/users/{uid}"): {"json": {"name": "n"}},
     ("POST", "/api/settings/channels"): {"json": {"wa_phone_number_id": "12345678"}},
+    ("POST", "/api/settings/whatsapp/disconnect"): {},
+    ("POST", "/api/settings/whatsapp/connect"): {"json": {"phone_number_id": "12345678", "token": "a" * 40, "app_secret": "b" * 32}},
     ("POST", "/api/settings/telegram/connect"): {"json": {"token": "123456:" + "a" * 35}},
     ("POST", "/api/settings/telegram/disconnect"): {},
     ("POST", "/api/settings/telegram/bot-settings"): {"json": {"reactions": True}},

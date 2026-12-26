@@ -138,6 +138,15 @@ const PAGES: &[(&str, &[Fact])] = &[
         ("disclosure.text", ("What is sent, guide only", "Apa yang dihantar, panduan sahaja"), ""),
         ("rag_disclosure.text", ("What is sent with your data", "Apa yang dihantar bersama data anda"), ""),
     ]),
+    ("channels", &[
+        ("connected", ("Your WhatsApp is connected", "WhatsApp anda disambung"), ""),
+        ("number", ("Number", "Nombor"), ""),
+        ("name", ("Name", "Nama"), ""),
+        ("can_receive", ("Messages can come in", "Mesej boleh masuk"), ""),
+        ("heard_at", ("Last heard from Meta", "Kali terakhir Meta menghubungi"), ""),
+        ("callback", ("Callback URL, for Meta", "Callback URL, untuk Meta"), ""),
+        ("verify_token", ("Verify token, for Meta", "Verify token, untuk Meta"), ""),
+    ]),
     ("telegram", &[
         ("bot.connected", ("Your bot is connected", "Bot anda disambung"), ""),
         ("bot.name", ("Bot name", "Nama bot"), ""),
@@ -177,7 +186,6 @@ const PAGES: &[(&str, &[Fact])] = &[
 /// Left out of a page that keeps its form's order (view::facts): for the server, not for a person.
 const SKIP: &[(&str, &str)] = &[
     ("privacy", "notice_version require_optin configured"),
-    ("channels", "telegram_mapped tenants_total_hint"),
     ("einvoice-settings", "states"),
     ("bot", "defaults"),
     ("loyalty", "points_per_order"),

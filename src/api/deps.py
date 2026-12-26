@@ -308,7 +308,7 @@ class Services:
 
     def download(self, channel: str, ref: str, kind: str, token: str | None = None) -> tuple[bytes, str]:
         if channel == "whatsapp":
-            return whatsapp.download_media(ref, client=self.http)
+            return whatsapp.download_media(ref, client=self.http, phone_id=token)
         data = telegram.get_file(ref, client=self.http, token=token)  # telegram gives no mime: sniff
         return data, "application/pdf" if data[:4] == b"%PDF" else {"audio": "audio/ogg"}.get(kind, "image/jpeg")
 

@@ -323,6 +323,12 @@ def main():
     laris("ai", "remove", "Office AI")
     ai.terminate()
 
+    # ---- Telegram and WhatsApp: only what needs neither of them
+    must("neither is connected yet", laris("chats").count("not connected") == 2)
+    must("a bad bot token is refused", "does not look like a bot token" in laris("chats", "telegram", env={"LARIS_VALUE": "nonsense"}, good=False))
+    laris("chats", "whatsapp", "--number", "12ab", env={"LARIS_VALUE": "x", "LARIS_VALUE2": "y"}, good=False)
+    laris("chats", "telegram", "off")
+
     # ---- HTTPS
     laris("domain", "laris.localhost")
     seen = until(lambda: subprocess.run(["curl.exe", "-sk", "--noproxy", "*", "--resolve", "laris.localhost:443:127.0.0.1", "-o", "NUL", "-w", "%{http_code}", "https://laris.localhost/ready"], capture_output=True, text=True).stdout == "200", 60)

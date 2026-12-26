@@ -74,7 +74,7 @@
     <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Margin" Value="0,-8,0,14"/></Style>
     <Style x:Key="Err" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
     <Style x:Key="Nav" TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,8"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,6"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
         <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
         <ControlTemplate.Triggers>
@@ -109,6 +109,7 @@
         <ListBoxItem Tag="Usage" Content="Usage"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
         <ListBoxItem Tag="Ai" Content="AI services"/>
+        <ListBoxItem Tag="Chats" Content="Telegram, WhatsApp"/>
         <ListBoxItem Tag="Settings" Content="Settings"/>
         <ListBoxItem Tag="Console" Content="Console"/>
         <ListBoxItem Tag="News" Content="What's new"/>
@@ -349,6 +350,35 @@
             </StackPanel>
           </StackPanel>
 
+          <StackPanel x:Name="PageChats" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Telegram and WhatsApp"/>
+            <TextBlock Style="{StaticResource P}" Text="Customers write to your own bot or your own number, and LARIS answers from it. Every business connects its own. Tokens are kept encrypted on this computer and are never shown again."/>
+            <StackPanel x:Name="ChatShopBox" Visibility="Collapsed"><Label Target="{Binding ElementName=ChatShop}" Content="For which _business"/><ComboBox x:Name="ChatShop" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center"/></StackPanel>
+            <TextBlock Style="{StaticResource H2}" Text="Telegram"/>
+            <TextBlock x:Name="TgText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="TgForm" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Hint}" Text="In Telegram, open @BotFather, send /newbot and choose a name. It gives you a token: paste it here. This works without a web address and without opening a port."/>
+              <Label Target="{Binding ElementName=InTgToken}" Content="Bot _token"/><PasswordBox x:Name="InTgToken"/>
+              <WrapPanel><Button x:Name="BtnTgConnect" Style="{StaticResource Main}" Content="_Connect the bot"/><Button x:Name="BtnBotFather" Content="Open Bot_Father"/></WrapPanel>
+            </StackPanel>
+            <WrapPanel x:Name="TgButtons" Visibility="Collapsed"><Button x:Name="BtnTgOpen" Content="_Open the bot"/><Button x:Name="BtnTgOff" Style="{StaticResource Danger}" Content="_Disconnect the bot"/></WrapPanel>
+            <TextBlock Style="{StaticResource H2}" Text="WhatsApp Business"/>
+            <TextBlock x:Name="WaText" Style="{StaticResource P}" Text="Looking at what is connected..." AutomationProperties.LiveSetting="Polite"/>
+            <StackPanel x:Name="WaForm" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Hint}" Text="At Meta, make an app for your business and add WhatsApp to it. Its WhatsApp page has the phone number ID. Make a permanent access token (a system user token): the one Meta shows first stops after a day."/>
+              <Label Target="{Binding ElementName=InWaNumber}" Content="Phone _number ID, digits only"/><TextBox x:Name="InWaNumber" MaxLength="32"/>
+              <Label Target="{Binding ElementName=InWaToken}" Content="_Access token"/><PasswordBox x:Name="InWaToken"/>
+              <Label Target="{Binding ElementName=InWaSecret}" Content="App _secret, from App settings, Basic"/><PasswordBox x:Name="InWaSecret"/>
+              <WrapPanel><Button x:Name="BtnWaConnect" Style="{StaticResource Main}" Content="Connect _WhatsApp"/><Button x:Name="BtnMeta" Content="Open _Meta for developers"/></WrapPanel>
+            </StackPanel>
+            <StackPanel x:Name="WaHook" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource P}" Text="At Meta, open your app, WhatsApp, Configuration. Enter these two, then subscribe to messages."/>
+              <Label Target="{Binding ElementName=WaCallback}" Content="Callback _URL"/><TextBox x:Name="WaCallback" IsReadOnly="True" FontFamily="Consolas"/>
+              <Label Target="{Binding ElementName=WaVerify}" Content="_Verify token"/><TextBox x:Name="WaVerify" IsReadOnly="True" FontFamily="Consolas"/>
+            </StackPanel>
+            <WrapPanel x:Name="WaButtons" Visibility="Collapsed"><Button x:Name="BtnWaAddress" Content="Give LARIS a web addr_ess"/><Button x:Name="BtnWaLook" Content="_Look again"/><Button x:Name="BtnWaOff" Style="{StaticResource Danger}" Content="D_isconnect WhatsApp"/></WrapPanel>
+          </StackPanel>
+
           <StackPanel x:Name="PageBackups" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Backups"/>
             <TextBlock Style="{StaticResource P}" Text="Everything in LARIS is copied to the places below, in this order. Copies outside this computer are encrypted first."/>
@@ -431,7 +461,7 @@
             <CheckBox x:Name="CkPathNow" Margin="0,2,0,4" Content="Let me type _laris in every command window"/>
             <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Adds LARIS to this Windows account's PATH. Then laris status, laris backup, laris logs and the rest work anywhere, and laris help says what each one does. Everything can be done in this window too."/>
             <TextBlock Style="{StaticResource H2}" Text="Other settings"/>
-            <TextBlock Style="{StaticResource P}" Text="Email, WhatsApp, Telegram and the rest, by name. The guide lists them. Secrets are never shown."/>
+            <TextBlock Style="{StaticResource P}" Text="Email and the rest, by name. The guide lists them. Secrets are never shown."/>
             <Label Target="{Binding ElementName=InSetName}" Content="Settin_g name"/><TextBox x:Name="InSetName" FontFamily="Consolas"/>
             <Label Target="{Binding ElementName=InSetValue}" Content="_Value"/><TextBox x:Name="InSetValue" FontFamily="Consolas" MaxLength="4000"/>
             <WrapPanel><Button x:Name="BtnSet" Content="Sa_ve setting"/><Button x:Name="BtnUnset" Content="_Remove setting"/><Button x:Name="BtnListSettings" Content="Show _all settings"/></WrapPanel>

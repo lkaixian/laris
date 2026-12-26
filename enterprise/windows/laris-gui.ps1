@@ -42,7 +42,7 @@ function Ask-YesNo([string]$t) { [Windows.MessageBox]::Show($Window, $t, 'LARIS 
 function ConvertTo-WindowWords([string]$t) {  # the tool names its own commands: say where the same thing is in this window
     foreach ($r in @(
             @('config set ([A-Z_]+)( <[^>]+>| \S+)?', 'Settings, Other settings, $1'), @('domain [^\s,)]+', 'Settings, Web address'), @('anywhere [^\s,)]+', 'Settings, Reach it from anywhere'), @('site( [a-z]+)*', 'Settings, Your own home page'), @('logs( [a-z]+)?', 'Health check, Show recent log'),
-            @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
+            @('chats( [a-z]+)*', 'Telegram, WhatsApp'), @('restart', 'Overview, Restart'), @('start', 'Overview, Start'), @('status', 'Overview'), @('doctor', 'Health check, Check now'), @('security', 'Updates, Install security update'), @('repair', 'Repair and Uninstall, Repair LARIS'), @('rollback', 'Updates, Rollback to Previous Version'))) {
         $t = $t -creplace "laris\.(?:cmd|ps1|sh) $($r[0])", $r[1]
     }
     $t
@@ -73,7 +73,7 @@ function New-Engine([string[]]$arguments, [hashtable]$vars = @{}) {  # starts th
     $p.StandardInput.Close()
     $p
 }
-function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json', 'ai --json') }  # only reading for the page that is open, or waiting for the browser
+function Test-Looking { $Job -and $Job.Quiet -and -not $Job.Busy -and ($Job.Args[0] -eq 'overview' -or $Job.Args[0] -eq 'signin' -or ($Job.Args -join ' ') -in 'places --json', 'usage --json', 'ai --json', 'chats --json') }  # only reading for the page that is open, or waiting for the browser
 function Start-Job2([string]$title, [string[]]$arguments, [hashtable]$vars = @{}, [scriptblock]$done = $null, [bool]$quiet = $false) {
     if (Test-Looking) { if ($Job.Args[0] -eq 'signin') { Stop-Signin } else { try { $Job.Process.Kill() } catch { }; $script:Job = $null } }  # only looking: what the person wants goes first
     if ($Job) { return }
@@ -288,7 +288,7 @@ function Show-Page([string]$name) {
     }
     if ($name -eq 'Backups') { Update-Dumps; Update-Places }
     if ($name -eq 'Usage') { Update-Usage }
-    if ($name -eq 'Ai') { Update-Ai }
+    if ($name -eq 'Ai') { Update-Ai }; if ($name -eq 'Chats') { Update-Chats }
     if ($name -eq 'Review') { Update-Review }
     if ($name -eq 'News') { Update-News }
     Update-Live
@@ -514,7 +514,7 @@ function Show-Status($j) {
     Update-Enabled
     if ($Page -eq 'Home' -and $s.finished) { Update-Facts }
     if ($Page -eq 'Backups') { Update-Places }
-    if ($Page -eq 'Ai') { Update-Ai }
+    if ($Page -eq 'Ai') { Update-Ai }; if ($Page -eq 'Chats') { Update-Chats }
     if ($s.update -and -not $script:UpdateOffered) {  # a newer LARIS-Enterprise.exe was opened
         $script:UpdateOffered = $true
         if (Ask-YesNo "Update the LARIS$(if ($s.whose) { " of $($s.whose.business)" }) from $($s.version) to $($s.update)?`n`nYour data is backed up first. People cannot use LARIS for about a minute.") { Start-Action 'Updating LARIS' @('switch') }
@@ -686,6 +686,55 @@ function Save-Ai {
         $Ui.InAiKey.Clear(); Show-If $Ui.AiForm $false
         Update-Status
     }
+}
+# ---- the business's own Telegram bot and WhatsApp Business account (scripts/chats.py)
+function Update-Chats { Start-Job2 'Looking at what is connected' @('chats', '--json') @{} { param($j) Show-Chats $j } $true }
+function Show-Chats($j) {
+    $o = $null
+    try { $o = ($j.Lines | Where-Object { $_.StartsWith('{') } | Select-Object -Last 1 | ConvertFrom-Json) } catch { }
+    $script:Shops = @($o.businesses | Where-Object { $_ })
+    if (-not $Shops) {
+        $Ui.TgText.Text = $Ui.WaText.Text = "This could not be read. Is LARIS running? $($j.Error)"
+        foreach ($b in 'TgForm', 'TgButtons', 'WaForm', 'WaHook', 'WaButtons', 'ChatShopBox') { Show-If $Ui[$b] $false }
+        return
+    }
+    $was = $Ui.ChatShop.SelectedIndex
+    $Ui.ChatShop.Items.Clear(); foreach ($s in $Shops) { [void]$Ui.ChatShop.Items.Add($s.name) }
+    Show-If $Ui.ChatShopBox ($Shops.Count -gt 1)
+    $Ui.ChatShop.SelectedIndex = if ($was -ge 0 -and $was -lt $Shops.Count) { $was } else { 0 }
+    Show-Shop
+}
+function Show-Shop {
+    if ($Ui.ChatShop.SelectedIndex -lt 0) { return }
+    $s = $Shops[$Ui.ChatShop.SelectedIndex]; $t = $s.telegram; $w = $s.whatsapp
+    $Ui.TgText.Text = if (-not $t.connected) { 'Not connected.' } elseif ($t.works) { "Connected: @$($t.username). Customers can write to it now, also when this computer has no web address." } else { "@$($t.username) does not work. $($t.error)" }
+    $Ui.TgText.Foreground = if ($t.connected -and -not $t.works) { '#B3261E' } else { '#1B2B25' }
+    Show-If $Ui.TgForm (-not $t.connected -or $t.error -like '*again*'); Show-If $Ui.TgButtons $t.connected
+    $bad = $w.connected -and -not $w.readable; $name = "$($w.number)$(if ($w.name) { ", $($w.name)" })"
+    $Ui.WaText.Text = if (-not $w.connected) { 'Not connected.' } elseif ($bad) { 'The saved token cannot be read any more. Connect the account again.' }
+        elseif (-not $w.can_receive) { "Connected: $name. LARIS can send, but messages cannot come in yet: Meta delivers them only to a public web address, and this LARIS has none." }
+        elseif ($w.heard_at) { "Connected: $name. Messages come in; Meta last called on $($w.heard_at)." } else { "Connected: $name. One step is left before messages come in." }
+    $Ui.WaText.Foreground = if ($bad) { '#B3261E' } else { '#1B2B25' }
+    Show-If $Ui.WaForm ($bad -or -not $w.connected); Show-If $Ui.WaButtons $w.connected
+    Show-If $Ui.WaHook ($w.connected -and $w.callback -and -not $bad); $Ui.WaCallback.Text = "$($w.callback)"; $Ui.WaVerify.Text = "$($w.verify_token)"
+    Show-If $Ui.BtnWaAddress ($w.connected -and -not $w.can_receive)
+}
+function Start-Chat([string]$title, [string[]]$a, [hashtable]$vars = @{}, [string[]]$clear = @()) {
+    if ($Shops.Count -gt 1) { $a += '--business', "$($Ui.ChatShop.SelectedItem)" }
+    $script:ClearChat = $clear
+    Show-Log $false
+    Start-Job2 $title (@('chats') + $a) $vars { param($j) if ($j.Ok) { foreach ($b in $ClearChat) { $Ui[$b].Clear() } }; Update-Status }
+}
+function Connect-Tg {
+    $k = $Ui.InTgToken.Password.Trim()
+    if ($k -notmatch '^\d{5,}:[\w-]{30,}$') { Say-Wrong 'That is not a whole bot token. Copy it from BotFather: numbers, a colon, then letters.'; return }
+    Start-Chat 'Asking Telegram, then connecting the bot' @('telegram') @{ LARIS_VALUE = $k } @('InTgToken')
+}
+function Connect-Wa {
+    $n = $Ui.InWaNumber.Text.Trim(); $k = $Ui.InWaToken.Password.Trim(); $s = $Ui.InWaSecret.Password.Trim()
+    if ($n -notmatch '^\d{5,32}$') { Say-Wrong 'The phone number ID has digits only. It is not the phone number itself.'; return }
+    if (-not $k -or -not $s) { Say-Wrong 'WhatsApp needs both: the access token and the app secret.'; return }
+    Start-Chat 'Asking WhatsApp, then connecting the number' @('whatsapp', '--number', $n) @{ LARIS_VALUE = $k; LARIS_VALUE2 = $s } @('InWaNumber', 'InWaToken', 'InWaSecret')
 }
 function Update-Places { Start-Job2 'Looking at your backup places' @('places', '--json') @{} { param($j) Show-Places $j } $true }
 function Get-Size($n) { if ($n -ge 1GB) { '{0:N1} GB' -f ($n / 1GB) } elseif ($n -ge 1MB) { '{0:N0} MB' -f ($n / 1MB) } else { '{0:N0} KB' -f [math]::Ceiling($n / 1KB) } }
@@ -924,6 +973,16 @@ $Ui.BtnSitePhp.Add_Click({
     elseif ($Docker) { if (Ask-YesNo 'Build LARIS with PHP? This takes a few minutes.') { Start-Action 'Building LARIS with PHP' @('site', 'php', 'on') } }
     else { $f = Select-File 'PHP|php-cgi.exe' 'Choose php-cgi.exe in the folder of PHP'; if ($f) { Start-Action 'Turning on PHP' @('site', 'php', $f) } }
 })
+$Ui.ChatShop.Add_SelectionChanged({ Show-Shop })
+$Ui.BtnTgConnect.Add_Click({ Connect-Tg })
+$Ui.BtnBotFather.Add_Click({ Open-Site 'https://t.me/BotFather' })
+$Ui.BtnTgOpen.Add_Click({ Open-Site "https://t.me/$($Shops[$Ui.ChatShop.SelectedIndex].telegram.username)" })
+$Ui.BtnTgOff.Add_Click({ if (Ask-YesNo "Disconnect the Telegram bot?`n`nCustomers who write to it get no answer, and its token is deleted from this computer.") { Start-Chat 'Disconnecting the bot' @('telegram', 'off') } })
+$Ui.BtnWaConnect.Add_Click({ Connect-Wa })
+$Ui.BtnMeta.Add_Click({ Open-Site 'https://developers.facebook.com/apps' })
+$Ui.BtnWaAddress.Add_Click({ $Ui.NavList.SelectedItem = @($Ui.NavList.Items | Where-Object { $_.Tag -eq 'Settings' })[0]; $Ui.InAnywhere.BringIntoView() })
+$Ui.BtnWaLook.Add_Click({ Update-Status })
+$Ui.BtnWaOff.Add_Click({ if (Ask-YesNo "Disconnect WhatsApp?`n`nCustomers who write to this number get no answer from LARIS, and its token is deleted from this computer. Your account at Meta stays.") { Start-Chat 'Disconnecting WhatsApp' @('whatsapp', 'off') } })
 $Ui.BtnAiCloud.Add_Click({ Start-Action 'Turning on AI through LARIS Cloud' @('ai', 'cloud') })
 $Ui.AiList.Add_SelectionChanged({ Update-AiButtons }); $Ui.AiPreset.Add_SelectionChanged({ Set-AiPreset })
 $Ui.BtnAiAdd.Add_Click({ Show-AiForm $null })

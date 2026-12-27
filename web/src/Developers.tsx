@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { SITE_NAV, SiteFooter, SiteHeader } from './SiteChrome'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
-import { useToast } from './Toast'
+import { Code, Segments } from './Code'
 import { DocTable } from './DocTable'
 import { Icon } from './icons'
 import type { IconName } from './icons'
@@ -18,21 +18,6 @@ import type { Language } from './developers/code'
 // Reading this as: a reference for the person a shop owner asks to connect something, in the ocean and white glass look, dial ENERGY 2 / RHYTHM 2 / MOTION 1.
 // The overview answers "which one do I need"; every other page does one job, with the words beside the code they explain.
 
-// Comments, text and keywords get a colour of their own; copying still copies the plain text.
-const TOKENS = /((?<=^|\s)(?:#|\/\/) .*)|("(?:[^"\\\n]|\\.)*"|'[^'\n]*')|\b(import|from|def|return|const|function|await|if|throw|curl|claude|true|false)\b/gm
-const painted = (code: string) => code.split(TOKENS).map((x, i) => x && (i % 4 ? <span key={i} className={['', 'tk-note', 'tk-text', 'tk-word'][i % 4]}>{x}</span> : <Fragment key={i}>{x}</Fragment>))
-
-function Code({ children, name }: { children: string; name: string }) {
-  const toast = useToast()
-  const copy = () => { try { void navigator.clipboard.writeText(children).then(() => toast(t(S.copied)), () => toast(t(S.noCopy))) } catch { toast(t(S.noCopy)) } }
-  return (
-    <div className="dev-code">
-      <div className="dev-code-top"><span>{name}</span><button type="button" onClick={copy} aria-label={`${t(S.copy)}: ${name}`}>{t(S.copy)}</button></div>
-      <pre tabIndex={0} aria-label={name}><code>{painted(children)}</code></pre>
-    </div>
-  )
-}
-
 const C = ({ children }: { children: string }) => <code>{children}</code>
 
 // Who talks to whom, left to right.
@@ -40,15 +25,6 @@ const Flow = ({ nodes }: { nodes: [IconName | null, string][] }) => (
   <ol className="dev-flow">{nodes.map(([icon, name]) => <li key={name}>{icon ? <Icon name={icon} className="size-4 shrink-0" /> : <img src="/brand/laris-mark.png" alt="" className="h-4 w-auto" />}{name}</li>)}</ol>
 )
 
-function Segments<V extends string>({ label, name, of, value, set }: { label: string; name: string; of: readonly (readonly [V, string])[]; value: V; set: (v: V) => void }) {
-  return (
-    <div className="ent-seg" role="radiogroup" aria-label={label}>
-      {of.map(([v, n]) => <label key={v}><input type="radio" name={name} checked={value === v} onChange={() => set(v)} /><span>{n}</span></label>)}
-    </div>
-  )
-}
-
-// The same sum the server does (src/outbound.py), so a developer can compare their own code with it. Browsers only offer it on https and localhost.
 function SignatureTest() {
   const [secret, setSecret] = useState('made-up-secret'), [body, setBody] = useState(MESSAGE), [out, setOut] = useState('')
   useEffect(() => {

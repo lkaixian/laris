@@ -822,3 +822,14 @@ print(bin(m.value).count('1'), got, a[0] > 0, 5 << 20 < a[1] < 1 << 30)"""
     code = f"import subprocess, sys; sys.path.insert(0, 'enterprise'); import win; assert win.box_in(1, 1); subprocess.run([sys.executable, '-c', {child!r}])"
     r = subprocess.run([sys.executable, "-c", code], cwd=Path(win.__file__).parent.parent, env={**os.environ, "PYTHONPATH": "."}, capture_output=True, text=True)
     assert r.stdout.split() == ["1", "refused", "True", "True"], r.stdout + r.stderr
+
+
+def test_every_command_in_the_support_guides_exists():
+    """The samples and tables of web/src/help/support.ts against both tools: the Windows one by its parser, the Linux one by its list."""
+    import re
+    root = Path(__file__).resolve().parent.parent
+    ts = (root / "web/src/help/support.ts").read_text(encoding="utf-8").replace("\\n", "\n").replace("\\\\", "\\")
+    linux = set(re.findall(r"(?:^|;;)\s*([a-z-]+)\)", (root / "enterprise/laris.sh").read_text(encoding="utf-8").partition('case "$c" in')[2], re.M))
+    subs = {c for a in win.parser()._actions if a.dest == "command" or getattr(a, "choices", None) for c in (a.choices or ())}
+    used = set(re.findall(r"(?:^|['\n]|sudo )laris ([a-z-]+)(?= [-a-zA-Z0-9]|['\n])", ts[ts.index("art('enterprise-choose'"):]))
+    assert len(used) > 20 and used - subs <= {"security", "help"} and used - linux <= {"help"}, (used - subs, used - linux)

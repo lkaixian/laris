@@ -52,8 +52,6 @@ export const S = {
   test1: x('Type a made-up secret and a message. Your code must give the same header. This is worked out in your browser and nothing is sent.', 'Taip rahsia rekaan dan satu mesej. Kod anda mesti memberi header yang sama. Ini dikira dalam pelayar anda dan tiada apa dihantar.', '输入一个虚构的密钥和一条消息，您的代码应得到相同的标头。计算在您的浏览器中完成，不会发送任何内容。', 'கற்பனையான ரகசியத்தையும் ஒரு செய்தியையும் உள்ளிடவும். உங்கள் குறியீடு அதே header ஐத் தர வேண்டும். இது உங்கள் உலாவியிலேயே கணக்கிடப்படுகிறது; எதுவும் அனுப்பப்படாது.'),
   secret: x('Made-up secret', 'Rahsia rekaan', '虚构的密钥', 'கற்பனை ரகசியம்'), body: x('Message', 'Mesej', '消息', 'செய்தி'),
   contents: x('Developer pages', 'Halaman pembangun', '开发者页面', 'உருவாக்குநர் பக்கங்கள்'),
-  copy: x('Copy', 'Salin', '复制', 'நகலெடு'), copied: x('Copied', 'Disalin', '已复制', 'நகலெடுக்கப்பட்டது'),
-  noCopy: x('Your browser did not allow copying. Select the text instead.', 'Pelayar anda tidak membenarkan salinan. Pilih teks itu.', '浏览器不允许复制，请手动选取文字。', 'உலாவி நகலெடுக்க அனுமதிக்கவில்லை. உரையைத் தேர்ந்தெடுக்கவும்.'),
   start: x('Get started', 'Mulakan', '开始使用', 'தொடங்குங்கள்'),
   start2: x('A key belongs to one business. Keep it on your server: never in a web page, an app you hand out, or a chat.', 'Satu kunci untuk satu perniagaan. Simpan di pelayan anda: jangan dalam halaman web, aplikasi yang diedarkan atau sembang.', '一个密钥只属于一家企业。请保存在您的服务器上，切勿放进网页、对外发布的应用或聊天中。', 'ஒரு விசை ஒரு வணிகத்திற்கு உரியது. அதை உங்கள் சேவையகத்தில் வைத்திருங்கள்: வலைப்பக்கம், பிறருக்குத் தரும் செயலி, அரட்டையில் வேண்டாம்.'),
   open: x('Open Connect to external platforms', 'Buka Sambung ke platform luar', '打开“连接外部平台”', 'வெளி தள இணைப்பைத் திற'),

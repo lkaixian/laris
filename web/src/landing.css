@@ -315,6 +315,7 @@ a.sup-row.flex { display: flex; }
 @media (pointer: coarse), (max-width: 767px) { .sup-link { min-height: 44px; } }
 .sup-art { font-size: 1rem; line-height: 1.625rem; }
 .sup-art > div { gap: 1.25rem; }
+.sup-code { --sheet: #fff; --panel: #fff; } :root[data-theme="dark"] .sup-code { --sheet: #10262f; --panel: #17323d; } .sup-code .ent-seg { justify-self: start; } .sup-art td code { font-family: ui-monospace, Consolas, monospace; font-size: .875rem; font-weight: 600; line-height: 1.35rem; overflow-wrap: anywhere; }
 .sup-art .bg-tint { border-color: transparent; }
 .sup-art .help-note { border-radius: 14px; padding: 14px 16px; font-size: .9375rem; line-height: 1.5rem; }
 

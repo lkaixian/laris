@@ -19,7 +19,7 @@ const S = {
   same: { en: 'Type the same number', ms: 'Taip nombor yang sama', zh: '输入相同的数字', ta: 'அதே எண்ணை உள்ளிடவும்' },
 } satisfies Record<string, Text>
 
-const SHOTS: Record<string, string> = { 'enterprise-windows-1-1': 'signin', 'enterprise-address-1-2': 'address', 'enterprise-backups-0-1': 'backups', 'enterprise-updates-0-0': 'updates', 'enterprise-problems-0-0': 'health', 'enterprise-problems-0-4': 'console', 'enterprise-ai-0-0': 'ai', 'enterprise-chats-1-1': 'chats', 'enterprise-limits-1-1': 'limits', 'enterprise-limits-1-2': 'alerts', 'enterprise-commands-2-0': 'console' }  // tests/enterprise_gui.ps1 -Shots <folder> draws them
+const SHOTS: Record<string, string> = { 'enterprise-windows-1-1': 'signin', 'enterprise-address-1-2': 'address', 'enterprise-backups-0-1': 'backups', 'enterprise-updates-0-0': 'updates', 'enterprise-problems-0-0': 'health', 'enterprise-problems-0-4': 'console', 'enterprise-ai-0-0': 'ai', 'enterprise-chats-1-1': 'chats', 'enterprise-limits-1-1': 'limits', 'enterprise-limits-1-2': 'alerts', 'enterprise-commands-2': 'console' }  // tests/enterprise_gui.ps1 -Shots <folder> draws them
 type Pic = { src: string; w: number; h: number }
 const pic = (key: string): Pic | undefined => PICTURES[key] ? { src: `/help/${key}.webp`, w: PICTURES[key][0], h: PICTURES[key][1] } : SHOTS[key] ? { src: `/shots/enterprise-${SHOTS[key]}.webp`, w: 1388, h: 994 } : undefined
 /** The first picture of a guide, for lists. */

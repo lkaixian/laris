@@ -1,6 +1,7 @@
-import { BillingCard, useBilling } from './Billing'
+import { BillingCard, per as perText, rm, useBilling } from './Billing'
+import { UsageBars } from './AiActivity'
 import { Checkout } from './Checkout'
-import { EveryPlan, PlanSwitches, PlanTiles, TALK, goLabel } from './Pricing'
+import { EveryPlan, PlanSwitches, PlanTiles, TALK, goLabel, planPts } from './Pricing'
 import type { Slots } from './Pricing'
 import { buying } from './planMove'
 import type { Per, Region } from './planMove'
@@ -13,7 +14,7 @@ import { Icon } from './icons'
 import { useToast } from './Toast'
 import { ContactUs } from './ContactUs'
 import { t, useLang, locale } from './i18n'
-import { planName } from './PlanBadge'
+import { NAMES as NAMED, planName } from './PlanBadge'
 import { OWN } from './own'
 import type { Text } from './i18n'
 
@@ -227,32 +228,51 @@ export function LicenceView({ owner }: { owner: boolean }) {
   const title = t({ en: 'Licence', ms: 'Lesen', zh: '许可证', ta: 'உரிமம்' })
   if (!lic) return <><PageHeader title={title} /><Skeleton rows={3} shape="text" /></>
   if (!lic.enforced) return <><PageHeader title={title} /><EmptyState title={t({ en: 'Licensing is not switched on here.', ms: 'Pelesenan tidak dihidupkan di sini.', zh: '此处未启用许可证。', ta: 'இங்கே உரிமம் இயக்கப்படவில்லை.' })} hint={t({ en: 'Nothing to activate. Every feature is available.', ms: 'Tiada apa yang perlu diaktifkan. Semua ciri tersedia.', zh: '无需激活。所有功能均可使用。', ta: 'செயல்படுத்த எதுவும் இல்லை. அனைத்து அம்சங்களும் கிடைக்கின்றன.' })} /></>
-  const dl = lic.days_left
-  const row = (k: string, v: ReactNode) => <><dt className="text-muted">{k}</dt><dd className="font-semibold">{v}</dd></>
+  const paid = !!lic.plan && lic.plan !== 'free', sub = bill.data?.subscription, ok = !lic.read_only && lic.status !== 'overdue' && lic.status !== 'expiring'
+  const dl = lic.days_left, known = !!lic.plan && lic.plan in NAMED
+  const when = !lic.expires_at ? paid ? t({ en: 'No end date', ms: 'Tiada tarikh tamat', zh: '永久有效', ta: 'முடிவு தேதி இல்லை' }) : ''
+    : `${dl !== null && dl < 0 ? t({ en: 'Ended', ms: 'Tamat', zh: '已于', ta: 'முடிந்தது' }) : t({ en: 'Runs until', ms: 'Sah hingga', zh: '有效期至', ta: 'செல்லுபடியாகும் வரை' })} ${fmtDate(lic.expires_at)}${dl === null ? '' : dl < 0 ? ` (${t({ en: `${days(-dl)} ago`, ms: `${days(-dl)} lalu`, zh: `${days(-dl)}前`, ta: `${days(-dl)} முன்பு` })})` : ` (${t({ en: `${days(dl)} left`, ms: `${days(dl)} lagi`, zh: `还剩 ${days(dl)}`, ta: `${days(dl)} மீதம்` })})`}`
   return (
     <>
       <PageHeader title={title} description={bill.data?.available ? t({ en: 'Your plan, seats and bills.', ms: 'Pelan, tempat dan bil anda.', zh: '您的套餐、席位和账单。', ta: 'உங்கள் திட்டம், இடங்கள் மற்றும் பில்கள்.' }) : owner ? t({ en: 'Your plan, seats and expiry. Activate a new key here to renew.', ms: 'Pelan, tempat dan tarikh tamat anda. Aktifkan kunci baharu di sini untuk memperbaharui.', zh: '您的套餐、席位和到期日。在此激活新密钥即可续期。', ta: 'உங்கள் திட்டம், இடங்கள் மற்றும் காலாவதி. புதுப்பிக்க இங்கே புதிய விசையைச் செயல்படுத்துங்கள்.' }) : t({ en: 'The licence status of your organisation. Only the owner can change it.', ms: 'Status lesen organisasi anda. Hanya pemilik boleh mengubahnya.', zh: '您所在组织的许可证状态。只有所有者可以更改。', ta: 'உங்கள் நிறுவனத்தின் உரிம நிலை. உரிமையாளர் மட்டுமே மாற்ற முடியும்.' })} />
-      {owner && lic.offer && <div className="max-w-xl" data-guide="lic-offer"><OfferCard offer={lic.offer} onDone={reload} /></div>}
       {lic.clock?.rollback && <p role="alert" className="card mb-4 border-warn bg-warn-bg text-warn">{t({ en: 'The computer clock appears to have been set back. Licence checks may be wrong until the date is corrected.', ms: 'Jam komputer nampaknya telah diundurkan. Semakan lesen mungkin tidak tepat sehingga tarikh dibetulkan.', zh: '电脑时钟似乎被调回过。在日期更正之前，许可证检查可能不准确。', ta: 'கணினி கடிகாரம் பின்னோக்கி அமைக்கப்பட்டதாகத் தெரிகிறது. தேதி சரிசெய்யப்படும் வரை உரிமச் சோதனைகள் தவறாக இருக்கலாம்.' })}</p>}
-      <section aria-labelledby="lic-s" className="card max-w-xl" data-guide="lic-status">
-        <h2 id="lic-s" className="sr-only">{t({ en: 'Licence status', ms: 'Status lesen', zh: '许可证状态', ta: 'உரிம நிலை' })}</h2>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-          {row(t({ en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }), <span className={`badge ${lic.read_only ? 'badge-warn' : ''}`}>{t(STATUS[lic.status])}</span>)}
-          {row(t({ en: 'Plan', ms: 'Pelan', zh: '套餐', ta: 'திட்டம்' }), lic.plan ? planName(lic.plan, lic.custom) : t({ en: 'None', ms: 'Tiada', zh: '无', ta: 'இல்லை' }))}
-          {row(t({ en: 'Seats', ms: 'Tempat', zh: '席位', ta: 'இடங்கள்' }), lic.seats === null ? t({ en: `${lic.seats_used} in use`, ms: `${lic.seats_used} digunakan`, zh: `已使用 ${lic.seats_used}`, ta: `${lic.seats_used} பயன்பாட்டில்` }) : t({ en: `${lic.seats_used} of ${lic.seats} in use`, ms: `${lic.seats_used} daripada ${lic.seats} digunakan`, zh: `已使用 ${lic.seats_used} / ${lic.seats}`, ta: `${lic.seats} இல் ${lic.seats_used} பயன்பாட்டில்` }))}
-          {row(t({ en: 'Expires', ms: 'Tamat tempoh', zh: '到期', ta: 'காலாவதி' }), lic.expires_at ? `${fmtDate(lic.expires_at)}${dl === null ? '' : dl < 0 ? ' ' + t({ en: `(${days(-dl)} ago)`, ms: `(${days(-dl)} lalu)`, zh: `（${days(-dl)}前）`, ta: `(${days(-dl)} முன்பு)` }) : ' ' + t({ en: `(${days(dl)} left)`, ms: `(${days(dl)} lagi)`, zh: `（还剩 ${days(dl)}）`, ta: `(${days(dl)} மீதம்)` })}` : lic.plan && lic.plan !== 'free' ? t({ en: 'No end date', ms: 'Tiada tarikh tamat', zh: '永久有效', ta: 'முடிவு தேதி இல்லை' }) : unset())}
-          {row(t({ en: 'Date checked by', ms: 'Tarikh disemak melalui', zh: '日期检查方式', ta: 'தேதி சரிபார்க்கப்பட்ட முறை' }), !lic.clock ? t({ en: 'Not checked', ms: 'Belum disemak', zh: '未检查', ta: 'சரிபார்க்கப்படவில்லை' }) : lic.clock.source === 'ntp' ? t({ en: 'Verified by internet time', ms: 'Disahkan melalui masa internet', zh: '通过网络时间验证', ta: 'இணைய நேரத்தால் சரிபார்க்கப்பட்டது' }) : t({ en: "This computer's clock", ms: 'Jam komputer ini', zh: '此电脑的时钟', ta: 'இந்தக் கணினியின் கடிகாரம்' }))}
-        </dl>
-        {lic.read_only && <p className="mt-3 text-sm text-warn">{t({ en: 'Read-only mode is on: you can look but changes are blocked.', ms: 'Mod baca sahaja dihidupkan: anda boleh melihat tetapi perubahan disekat.', zh: '只读模式已开启：您可以查看，但无法修改。', ta: 'படிக்க மட்டும் பயன்முறை இயக்கத்தில் உள்ளது: பார்க்கலாம் ஆனால் மாற்றங்கள் தடுக்கப்படும்.' })}</p>}
-      </section>
-      {owner && <BillingCard s={bill} due={lic.status === 'overdue' || lic.status === 'expired'} onPaid={reload} />}
-      {owner ? (
-        <section aria-labelledby="lic-a" className="card mt-4 max-w-xl" data-guide="lic-activate">
+      {owner && lic.offer && <div data-guide="lic-offer"><OfferCard offer={lic.offer} onDone={reload} /></div>}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+        <div className="grid gap-5">
+          <section aria-labelledby="lic-s" className={`card grid gap-3 ${ok && lic.plan ? 'plan-now' : ''}`} data-guide="lic-status">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="lic-s" className="text-sm font-semibold">{t({ en: 'Your plan', ms: 'Pelan anda', zh: '您的套餐', ta: 'உங்கள் திட்டம்' })}</h2>
+              <span className={ok && lic.plan ? 'plan-tag plan-tag-now' : 'badge badge-warn'}>{t(STATUS[lic.status])}</span></div>
+            <p className="text-3xl font-bold tracking-tight">{lic.plan ? `${known ? 'LARIS ' : ''}${planName(lic.plan, lic.custom)}` : t({ en: 'No plan yet', ms: 'Belum ada pelan', zh: '还没有套餐', ta: 'இன்னும் திட்டம் இல்லை' })}</p>
+            {sub && <p className="tabular-nums"><span className="text-lg font-semibold">{rm(sub.next_sen)}</span> {perText(sub.next?.period ?? sub.period)}</p>}
+            {when && <p className="text-sm">{when}</p>}
+            {lic.read_only && <p className="text-sm text-warn">{t({ en: 'Read-only mode is on: you can look but changes are blocked.', ms: 'Mod baca sahaja dihidupkan: anda boleh melihat tetapi perubahan disekat.', zh: '只读模式已开启：您可以查看，但无法修改。', ta: 'படிக்க மட்டும் பயன்முறை இயக்கத்தில் உள்ளது: பார்க்கலாம் ஆனால் மாற்றங்கள் தடுக்கப்படும்.' })}</p>}
+            {owner ? <div className="mt-2 flex flex-wrap gap-2">
+              <a className={`btn min-h-11 ${paid && ok ? '' : 'btn-primary'}`} data-guide="lic-request" href="#/purchase">{t(paid ? { en: 'Change plan', ms: 'Tukar pelan', zh: '更改套餐', ta: 'திட்டத்தை மாற்று' } : lic.plan ? { en: 'See bigger plans', ms: 'Lihat pelan lebih besar', zh: '查看更高套餐', ta: 'பெரிய திட்டங்களைப் பார்' } : { en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' })}</a>
+            </div> : <p className="text-sm text-muted">{t({ en: 'Ask the owner to activate or renew the licence.', ms: 'Minta pemilik mengaktifkan atau memperbaharui lesen.', zh: '请让所有者激活或续期许可证。', ta: 'உரிமத்தைச் செயல்படுத்த அல்லது புதுப்பிக்க உரிமையாளரிடம் கேளுங்கள்.' })}</p>}
+          </section>
+          {owner && <BillingCard s={bill} due={lic.status === 'overdue' || lic.status === 'expired'} onPaid={reload} />}
+          {owner && <section aria-labelledby="lic-a" className="card" data-guide="lic-activate">
           {lic.offer || bill.data?.available ? <details><summary id="lic-a" className="cursor-pointer font-semibold">{t({ en: 'Have a key instead?', ms: 'Ada kunci sebaliknya?', zh: '改用密钥？', ta: 'அதற்குப் பதிலாக விசை உள்ளதா?' })}</summary><div className="mt-3"><KeyForm onDone={reload} /></div></details>
             : <><h2 id="lic-a" className="mb-2 font-semibold">{t({ en: 'Activate or renew', ms: 'Aktifkan atau perbaharui', zh: '激活或续期', ta: 'செயல்படுத்து அல்லது புதுப்பி' })}</h2><KeyForm onDone={reload} /></>}
-          {!bill.data?.available && <p className="mt-3 text-sm">{t({ en: 'Need a new key?', ms: 'Perlukan kunci baharu?', zh: '需要新密钥？', ta: 'புதிய விசை தேவையா?' })} <a className="link" data-guide="lic-request" href="#/purchase">{t({ en: 'Request a licence', ms: 'Mohon lesen', zh: '申请许可证', ta: 'உரிமம் கோருங்கள்' })}</a></p>}
-        </section>
-      ) : <p className="mt-4 max-w-xl text-sm text-muted">{t({ en: 'Ask the owner to activate or renew the licence.', ms: 'Minta pemilik mengaktifkan atau memperbaharui lesen.', zh: '请让所有者激活或续期许可证。', ta: 'உரிமத்தைச் செயல்படுத்த அல்லது புதுப்பிக்க உரிமையாளரிடம் கேளுங்கள்.' })}</p>}
+          </section>}
+          <p className="text-sm text-muted">{t({ en: 'Date checked by', ms: 'Tarikh disemak melalui', zh: '日期检查方式', ta: 'தேதி சரிபார்க்கப்பட்ட முறை' })}: {!lic.clock ? t({ en: 'Not checked', ms: 'Belum disemak', zh: '未检查', ta: 'சரிபார்க்கப்படவில்லை' }) : lic.clock.source === 'ntp' ? t({ en: 'Verified by internet time', ms: 'Disahkan melalui masa internet', zh: '通过网络时间验证', ta: 'இணைய நேரத்தால் சரிபார்க்கப்பட்டது' }) : t({ en: "This computer's clock", ms: 'Jam komputer ini', zh: '此电脑的时钟', ta: 'இந்தக் கணினியின் கடிகாரம்' })}</p>
+        </div>
+        <div className="grid gap-5">
+          <section aria-labelledby="lic-u" className="card grid gap-3">
+            <h2 id="lic-u" className="font-semibold">{t({ en: 'What you use', ms: 'Penggunaan anda', zh: '您的用量', ta: 'உங்கள் பயன்பாடு' })}</h2>
+            <div className="px-3">
+              <p className="flex justify-between gap-3 text-sm"><a className="link" href="#/team">{t({ en: 'Seats', ms: 'Tempat', zh: '席位', ta: 'இடங்கள்' })}</a><span className="tabular-nums">{lic.seats === null ? t({ en: `${lic.seats_used} in use`, ms: `${lic.seats_used} digunakan`, zh: `已使用 ${lic.seats_used}`, ta: `${lic.seats_used} பயன்பாட்டில்` }) : t({ en: `${lic.seats_used} of ${lic.seats} in use`, ms: `${lic.seats_used} daripada ${lic.seats} digunakan`, zh: `已使用 ${lic.seats_used} / ${lic.seats}`, ta: `${lic.seats} இல் ${lic.seats_used} பயன்பாட்டில்` })}</span></p>
+              {!!lic.seats && <progress className="mt-1 h-2 w-full" value={Math.min(lic.seats_used, lic.seats)} max={lic.seats} aria-label={t({ en: 'Seats', ms: 'Tempat', zh: '席位', ta: 'இடங்கள்' })} />}
+            </div>
+            <UsageBars />
+          </section>
+          {known && <section aria-labelledby="lic-p" className="card">
+            <h2 id="lic-p" className="font-semibold">{t({ en: 'In your plan', ms: 'Dalam pelan anda', zh: '您的套餐包含', ta: 'உங்கள் திட்டத்தில்' })}</h2>
+            <ul className="mt-3 grid gap-2 text-sm">{planPts(lic.plan!).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 shrink-0 text-accent" />{t(x)}</li>)}</ul>
+          </section>}
+        </div>
+      </div>
     </>
   )
 }
@@ -283,7 +303,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
     <>
       <PageHeader back={plan ? { href: '#/purchase', label: t({ en: 'All plans', ms: 'Semua pelan', zh: '所有套餐', ta: 'எல்லாத் திட்டங்களும்' }) } : { href: backHref, label: t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' }) }}
         title={plan && !own ? t(plan === 'enterprise' || (from !== 'my' && plan !== 'free') ? TALK : goLabel(cur, plan)) : t({ en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' })}
-        description={plan || own ? undefined : t({ en: 'Press a plan to see its checkout. Nothing is charged before you confirm.', ms: 'Tekan satu pelan untuk melihat halaman bayarannya. Tiada caj sebelum anda sahkan.', zh: '点击套餐即可查看结账页。确认之前不会收费。', ta: 'ஒரு திட்டத்தை அழுத்தி அதன் கட்டணப் பக்கத்தைப் பாருங்கள். நீங்கள் உறுதிப்படுத்தும் முன் கட்டணம் இல்லை.' })} />
+        description={plan || own ? undefined : t({ en: 'Press a plan to select it, then continue to checkout. Nothing is charged before you confirm.', ms: 'Tekan satu pelan untuk memilihnya, kemudian teruskan ke pembayaran. Tiada caj sebelum anda sahkan.', zh: '点击套餐即可选中，然后前往结账。确认之前不会收费。', ta: 'ஒரு திட்டத்தை அழுத்தித் தேர்ந்தெடுத்து, கட்டணப் பக்கத்துக்குச் செல்லுங்கள். நீங்கள் உறுதிப்படுத்தும் முன் கட்டணம் இல்லை.' })} />
       {!owner ? <p role="alert" className="card max-w-xl text-muted">{t({ en: 'Only the owner can request a licence. Ask the owner.', ms: 'Hanya pemilik boleh memohon lesen. Minta pemilik.', zh: '只有所有者可以申请许可证。请联系所有者。', ta: 'உரிமையாளர் மட்டுமே உரிமம் கோர முடியும். உரிமையாளரிடம் கேளுங்கள்.' })}</p> : isSent ? (
         <div ref={done} tabIndex={-1} role="status" className="card max-w-xl border-l-4 border-l-accent">
           <h2 className="font-semibold">{t({ en: 'Request sent', ms: 'Permohonan dihantar', zh: '申请已发送', ta: 'கோரிக்கை அனுப்பப்பட்டது' })}</h2>
@@ -301,7 +321,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
           onSent={() => setSent(plan)} onFree={plan === 'free' && canFree ? takeFree : undefined} />
       ) : <>
         <PlanSwitches per={per} setPer={setPer} region={region} setRegion={setRegion} />
-        <PlanTiles per={per} region={region} cur={cur} live={!lic?.read_only} pick={lastPick || (cur && cur !== 'free' ? undefined : lic?.chosen_plan)} slots={Object.fromEntries(plans.flatMap(p => p.slots ? [[p.key, p.slots]] : []))} enterprise />
+        <PlanTiles per={per} region={region} cur={cur} live={!lic?.read_only} pick={lastPick || (cur && cur !== 'free' ? undefined : lic?.chosen_plan) || undefined} onPick={k => { lastPick = k }} slots={Object.fromEntries(plans.flatMap(p => p.slots ? [[p.key, p.slots]] : []))} enterprise />
         <EveryPlan />
       </>}
     </>

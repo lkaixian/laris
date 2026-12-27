@@ -65,7 +65,7 @@ export function UsageBars() {
       <h3 id="ai-use-h" className="flex flex-wrap items-center gap-2 font-semibold">{t(U.h, lang)}{d.plan && <span className="badge">{PLAN_NAME[d.plan] ?? d.plan}</span>}</h3>
       {rows.map(([label, m]) => m.limit === null ? null : (
         <div key={label.en}>
-          <div className="flex justify-between text-sm"><span>{t(label, lang)}</span><span className="tabular-nums">{m.used.toLocaleString()} / {m.limit.toLocaleString()}</span></div>
+          <div className="flex justify-between gap-3 text-sm"><span>{t(label, lang)}</span><span className="whitespace-nowrap tabular-nums">{m.used.toLocaleString()} / {m.limit.toLocaleString()}</span></div>
           <progress className="mt-1 h-2 w-full" value={Math.min(m.used, m.limit)} max={m.limit} aria-label={t(label, lang)} />
         </div>))}
       {(d.photos.saved || d.photos.bought) ? <p className="text-sm text-muted">{t(U.left, lang)} {([['saved', d.photos.saved], ['bought', d.photos.bought]] as const).filter(([, n]) => n).map(([k, n]) => `${n!.toLocaleString()} ${t(U[k], lang)}`).join(', ')}.</p> : null}

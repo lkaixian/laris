@@ -172,19 +172,25 @@ export function PlanSwitches({ per, setPer, region, setRegion }: { per: Per; set
 
 export const TALK: Text = { en: 'Talk to sales', ms: 'Bincang dengan jualan', zh: '联系销售', ta: 'விற்பனைக் குழுவிடம் பேசுங்கள்' }
 
-/** The plan cards of the pricing page and of Get a licence. A click anywhere on a card opens its checkout; the link inside is for the keyboard and screen readers. */
-export function PlanTiles({ per, region = 'my', cur, live = false, pick, slots, signedIn = true, enterprise }: { per: Per; region?: Region; cur?: string | null; live?: boolean; pick?: string; slots?: Record<string, Slots>; signedIn?: boolean; enterprise?: boolean }) {
+/** The plan cards of the pricing page and of Get a licence. Signed in, a click on a card selects it and the bar below goes on to its checkout; the link inside goes there at once. */
+export function PlanTiles({ per, region = 'my', cur, live = false, pick: first, onPick, slots, signedIn = true, enterprise }: { per: Per; region?: Region; cur?: string | null; live?: boolean; pick?: string; onPick?: (k: string) => void; slots?: Record<string, Slots>; signedIn?: boolean; enterprise?: boolean }) {
   useLang()
-  return (
+  const [pick, setPick] = useState(first)
+  const linkOf = (k: string) => {
+    const p = PLANS.find(x => x.key === k), talk = k === 'enterprise' || (!!p && region !== 'my')  // no price to show: agreed with us
+    if (!signedIn) return talk ? `mailto:${SALES}?subject=${encodeURIComponent(`LARIS ${SHORT[k]} (${region.toUpperCase()})`)}` : '#/register'
+    return (cur !== k && slots?.[k]?.left === 0) || (cur === k && k === 'free') ? null : buyLink(k, p && !talk ? per : 'month', p ? region : 'my')
+  }
+  const go = signedIn && pick ? linkOf(pick) : null, chosen = PLANS.find(p => p.key === pick)
+  return (<>
     <ul aria-label={t(S.plans)} className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
       {['free', ...PLANS.map(p => p.key), ...(enterprise ? ['enterprise'] : [])].map(k => {
         const p = PLANS.find(x => x.key === k), mine = cur === k, wide = k === 'enterprise', pop = !!p?.pop && pick !== k && !PLANS.some(x => x.key === cur)
         const talk = wide || (!!p && region !== 'my')  // no price to show: agreed with us
-        const full = !mine && slots?.[k]?.left === 0
-        const href = !signedIn ? talk ? `mailto:${SALES}?subject=${encodeURIComponent(`LARIS ${SHORT[k]} (${region.toUpperCase()})`)}` : '#/register' : full || (mine && k === 'free') ? null : buyLink(k, p && !talk ? per : 'month', p ? region : 'my')
+        const href = linkOf(k)
         return (
           <li key={k} className={`card relative flex flex-col ${planLook(mine, pick === k)} ${pop ? 'picked' : ''} ${href ? 'plan-tile' : ''} ${wide ? 'md:col-span-2 lg:col-span-4' : ''}`}
-            onClick={e => { if (href && !(e.target as HTMLElement).closest('a')) location.href = href }}>
+            onClick={e => { if (!href || (e.target as HTMLElement).closest('a')) return; if (signedIn) { setPick(k); onPick?.(k) } else location.href = href }}>
             {pop && <span className="badge absolute -top-3 right-4 bg-surface">{t(S.popular)}</span>}
             <PlanTags now={mine} live={live} pick={pick === k} />
             <h2 className="text-lg font-semibold">LARIS {SHORT[k]}</h2>
@@ -206,7 +212,11 @@ export function PlanTiles({ per, region = 'my', cur, live = false, pick, slots, 
           </li>)
       })}
     </ul>
-  )
+    <div role="status" className="sticky bottom-3 z-20 mt-4">{go && <div className="card plan-pick flex flex-wrap items-center justify-between gap-x-4 gap-y-2 max-sm:pr-20 sm:mr-24">
+      <p><span className="text-sm">{t({ en: 'Selected', ms: 'Dipilih', zh: '已选择', ta: 'தேர்ந்தெடுத்தது' })}:</span> <b>LARIS {SHORT[pick!]}</b>{chosen && region === 'my' && <span className="tabular-nums"> · RM {PRICE[per][chosen.key].toLocaleString('en-MY')} {t(per === 'month' ? S.month : S.year)}</span>}</p>
+      <a className="btn btn-primary min-h-11" href={go}>{pick === 'enterprise' || (chosen && region !== 'my') ? t(TALK) : t({ en: 'Continue to checkout', ms: 'Teruskan ke pembayaran', zh: '前往结账', ta: 'கட்டணப் பக்கத்துக்குச் செல்' })}</a>
+    </div>}</div>
+  </>)
 }
 
 // How many places each plan has left: GET /api/license/plans, open to everybody. Nothing shows until it answers.

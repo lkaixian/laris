@@ -232,7 +232,7 @@ export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean
   const links = [{ id: '', name: S.over }, ...PAGES].map(p => <a key={p.id} className="sup-link min-h-11" href={'#/developers' + (p.id && '/' + p.id)} aria-current={(page?.id ?? '') === p.id ? 'page' : undefined}>{t(p.name)}</a>)
   return (
     <div className="min-h-screen">
-      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="support" />
+      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="developers" />
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-8 outline-none md:py-10">
         {!page && <div className="pub-band mb-8 grid gap-10 p-6 md:p-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center">
           <div>

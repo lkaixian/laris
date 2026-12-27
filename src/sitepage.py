@@ -1,5 +1,5 @@
 """Shared frame for the server-rendered public pages (/status, /privacy, /terms, /data-deletion): the same floating glass header as the SPA (no-JS <details> menu on phones), footer links.
-One same-origin script (/skin.js) applies the saved background, so the Content-Security-Policy stays strict."""
+One same-origin script (/skin.js) applies the saved background and, when this tab is signed in, turns "Sign in" into "Open LARIS"; so the Content-Security-Policy stays strict."""
 from html import escape
 
 from .own import own
@@ -28,7 +28,7 @@ th{background:var(--tint);font-size:.75rem;font-weight:700;letter-spacing:.06em;
 a.chip{min-height:38px;padding:0 1rem;font-size:.88rem;background:#fff;color:var(--ink);border:1.5px solid var(--line);box-shadow:none}a.chip:hover{border-color:#121417;background:#fff;color:var(--ink)}
 a.dl{min-height:38px;padding:0 1rem;font-size:.88rem;font-weight:600}a.dl::before{content:"↓";font-weight:700}tr:has(.dl) td{vertical-align:middle}tr:has(.dl) td+td{white-space:nowrap}main td a.dl{color:#fff;text-decoration:none}
 .actions a:focus-visible,a.chip:focus-visible,a.dl:focus-visible,.toc a:focus-visible{outline:3px solid #0a4aa0;outline-offset:2px}
-.scroll{overflow-x:auto}.up{font-size:.85rem}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.toc a,.actions a,a.chip,a.dl{transition:none}}"""
+.who{display:inline-grid;place-items:center;width:28px;height:28px;margin-left:-8px;border-radius:999px;background:#fff;color:#121417;font-size:.75rem;font-weight:700}.sc-row .who{margin:0 8px 0 0}.scroll{overflow-x:auto}.up{font-size:.85rem}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.toc a,.actions a,a.chip,a.dl{transition:none}}"""
 
 # The backgrounds and light panel tints of web/src/ocean.css (ocean is the default above): change both together. Smoke needs light text, so it stays white here.
 BACKDROPS = {
@@ -42,15 +42,15 @@ SKIN = ":root[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filte
     f':root[data-glass="{k}"] .sc-bar,:root[data-glass="{k}"] main{{background:rgb({v}/.88)}}' for k, v in TINTS.items())
 
 # Same layout, items and order as the SPA header (web/src/SiteChrome.tsx SITE_NAV): change both together.
-NAV = (("/#/welcome", "Home"), ("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Status"), ("/download", "Downloads"), ("/#/support", "Support"))
+NAV = (("/#/welcome", "Product"), ("/#/pricing", "Pricing"), ("/#/developers", "Developers"), ("/download", "Downloads"), ("/#/support", "Support"))
 PAPERS = ("/privacy", "/terms", "/data-deletion")  # part of Support: it is lit in the menu, and each page starts with the way back
-FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/#/developers", "Developers"), ("/#/report", "Report a problem"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
+FOOT = (("/#/pricing", "Pricing"), ("/#/enterprise", "Enterprise"), ("/status", "Service status"), ("/download", "Download"), ("/#/support", "Support"), ("/#/developers", "Developers"), ("https://github.com/larisniaga", "GitHub"), ("/#/report", "Report a problem"), ("/privacy", "Privacy"), ("/terms", "Terms"), ("/data-deletion", "Delete my data"), ("/#/login", "Sign in"))
 
-SOLD = ("/#/welcome", "/#/pricing", "/#/enterprise", "/#/developers", "/terms", "/data-deletion")  # not on a business's own server (src/own.py)
+SOLD = ("/#/welcome", "/#/pricing", "/#/enterprise", "/#/developers", "https://github.com/larisniaga", "/terms", "/data-deletion")  # not on a business's own server (src/own.py)
 
 
 def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "") -> str:
-    cur = lambda h: ' aria-current="page"' if h == path else ' aria-current="true"' if h == "/#/support" and path in PAPERS else ""  # noqa: E731
+    cur = lambda h: ' aria-current="page"' if h == path else ' aria-current="true"' if h == "/#/support" and path in (*PAPERS, "/status") else ""  # noqa: E731
     if path in PAPERS:
         body = '<p><a class="chip" href="/#/support?at=legal">&larr; Support</a></p>' + body
     kept = lambda links: [x for x in links if not (own() and x[0] in SOLD)]  # noqa: E731
@@ -58,7 +58,7 @@ def shell(title: str, body: str, *, head: str = "", css: str = "", path: str = "
     rows = "".join(f'<a class="sc-row" href="{h}"{cur(h)}>{l}</a>' for h, l in kept(NAV))
     foot = "".join(f'<a href="{h}">{l}</a>' for h, l in kept(FOOT))
     return (f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="/brand/laris-{"enterprise" if own() else "mark"}.png">{head}'
-            f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><script src="/skin.js"></script>'
+            f'<title>{escape(title)}</title><style>{CSS}{SKIN}{css}</style><script src="/skin.js?v=2"></script>'
             f'<header><div class="sc-bar"><a class="brand" href="/#/welcome" aria-label="LARIS home"><img src="/brand/laris-logo.png" alt="LARIS" width="131" height="28"></a>'
             f'<nav class="sc-nav" aria-label="Pages">{nav}</nav><a class="sc-cta" href="/#/login">Sign in</a>'
             f'<details class="sc-menu"><summary>Menu</summary><nav class="sc-sheet" aria-label="Pages">{rows}<a class="sc-row sign" href="/#/login">Sign in</a></nav></details></div></header>'

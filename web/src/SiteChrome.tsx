@@ -43,14 +43,13 @@ function Account() {
   )
 }
 
-const SOLD = ['#/welcome', '#/pricing', '#/enterprise', '#/developers', '/terms', '/data-deletion']  // not on a business's own server; the same list is in src/sitepage.py
+const SOLD = ['#/welcome', '#/pricing', '#/enterprise', '#/developers', 'https://github.com/larisniaga', '/terms', '/data-deletion']  // not on a business's own server; the same list is in src/sitepage.py
 export const kept = (href: string) => !(OWN && SOLD.includes(href))
-// developers, privacy, terms and data deletion are sections of the Support page (Support.tsx) and stay in the footer
+// Five places only. The logo goes to the first; Enterprise is on the pricing page; status, privacy, terms and the rest stay in the footer.
 export const SITE_NAV: NavItem[] = [
-  { id: 'home', label: { en: 'Home', ms: 'Utama', zh: '首页', ta: 'முகப்பு' }, href: '#/welcome' },
+  { id: 'home', label: { en: 'Product', ms: 'Produk', zh: '产品', ta: 'தயாரிப்பு' }, href: '#/welcome' },
   { id: 'pricing', label: C.pricing, href: '#/pricing' },
-  { id: 'enterprise', label: { en: 'Enterprise', ms: 'Enterprise' }, href: '#/enterprise' },
-  { id: 'status', label: { en: 'Status', ms: 'Status', zh: '状态', ta: 'நிலை' }, href: '/status' },
+  { id: 'developers', label: { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }, href: '#/developers' },
   { id: 'download', label: { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }, href: '/download' },
   { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
 ].filter(x => kept(x.href))
@@ -100,6 +99,7 @@ const FOOT = ([
   ['/download', { en: 'Download', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }],
   ['#/support', { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }],
   ['#/developers', { en: 'Developers', ms: 'Pembangun', zh: '开发者', ta: 'உருவாக்குநர்கள்' }],
+  ['https://github.com/larisniaga', { en: 'GitHub', ms: 'GitHub' }],
   ['#/report', { en: 'Report a problem', ms: 'Lapor masalah', zh: '报告问题', ta: 'சிக்கலைத் தெரிவிக்கவும்' }],
   ['/privacy', { en: 'Privacy', ms: 'Privasi', zh: '隐私', ta: 'தனியுரிமை' }],
   ['/terms', { en: 'Terms', ms: 'Terma', zh: '条款', ta: 'விதிமுறைகள்' }],

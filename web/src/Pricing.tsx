@@ -5,6 +5,8 @@ import { Icon } from './icons'
 import { planName } from './PlanBadge'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
+import { buyLink, planMove } from './planMove'
+import type { Per, Region } from './planMove'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
 import { ContactUs, SALES } from './ContactUs'
 
@@ -13,7 +15,7 @@ import { ContactUs, SALES } from './ContactUs'
 // Yearly is the monthly price with a zero added (ten months' price for twelve). The server bills from PRICE in src/license.py: change both (tests/test_billing.py compares them).
 export const PRICE = { month: { starter: 59, standard: 189, pro: 499 }, year: { starter: 590, standard: 1890, pro: 4990 } } as const
 type Key = keyof typeof PRICE.month
-type Per = keyof typeof PRICE
+export interface Slots { left: number; of: number }  // places on a plan (src/slots.py)
 
 export const S = {
   navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
@@ -28,10 +30,11 @@ export const S = {
   free2: { en: '2 months free', ms: '2 bulan percuma', zh: '送 2 个月' }, yearNote: { en: 'Yearly is ten months’ price for twelve.', ms: 'Tahunan ialah harga sepuluh bulan untuk dua belas bulan.', zh: '按年付款：付 10 个月的钱，用 12 个月。' },
   seats: (n: number): Text => ({ en: `${n} seats`, ms: `${n} tempat`, zh: `${n} 个席位` }),
   current: { en: 'Your current plan', ms: 'Pelan semasa anda', zh: '您当前的套餐' },
-  upgrade: { en: 'Upgrade to this plan', ms: 'Naik taraf ke pelan ini', zh: '升级到此套餐' },
-  downgrade: { en: 'Switch to this plan', ms: 'Tukar ke pelan ini', zh: '改用此套餐' },
-  choose: { en: 'Choose this plan', ms: 'Pilih pelan ini', zh: '选择此套餐' },
+  active: { en: 'Active plan', ms: 'Pelan aktif', zh: '当前套餐', ta: 'செயலில் உள்ள திட்டம்' },
+  ended: { en: 'Your plan, not active', ms: 'Pelan anda, tidak aktif', zh: '您的套餐，未生效', ta: 'உங்கள் திட்டம், செயலில் இல்லை' },
   start: { en: 'Create an account', ms: 'Cipta akaun', zh: '创建账户' },
+  plans: { en: 'Plans', ms: 'Pelan', zh: '套餐', ta: 'திட்டங்கள்' },
+  byTalk: { en: 'On your own server. The price is agreed with you.', ms: 'Di pelayan anda sendiri. Harga dipersetujui bersama anda.', zh: '在您自己的服务器上运行，价格与您商定。', ta: 'உங்கள் சொந்தச் சேவையகத்தில். விலை உங்களுடன் பேசி முடிவு செய்யப்படும்.' },
   popular: { en: 'Most teams', ms: 'Kebanyakan pasukan', zh: '多数团队之选' },
   none: { en: 'Your business is not on a paid plan yet.', ms: 'Perniagaan anda belum mempunyai pelan berbayar.', zh: '您的企业尚未订阅付费套餐。' },
   more: { en: 'Need more than 25 seats, or several branches? Contact us for a custom plan.', ms: 'Perlukan lebih 25 tempat, atau beberapa cawangan? Hubungi kami untuk pelan khas.', zh: '需要超过 25 个席位或多家分店？联系我们定制套餐。' },
@@ -113,6 +116,106 @@ export const ENT = {
   cta: { en: 'See LARIS Enterprise', ms: 'Lihat LARIS Enterprise', zh: '了解 LARIS Enterprise', ta: 'LARIS Enterprise ஐப் பாருங்கள்' },
 }
 
+/** "3 of 16 places left", or that the plan is full. Nothing when the plan has no limit set. */
+export function Places({ s }: { s?: Slots }) {
+  useLang()
+  if (!s) return null
+  return <span className={`block text-sm font-semibold ${s.left ? 'text-accent' : 'text-warn'}`}>{s.left
+    ? t({ en: `${s.left} of ${s.of} places left`, ms: `${s.left} daripada ${s.of} tempat masih ada`, zh: `剩余 ${s.left} / ${s.of} 个名额`, ta: `${s.of} இடங்களில் ${s.left} மீதம்` })
+    : t({ en: `Full: all ${s.of} places are taken`, ms: `Penuh: semua ${s.of} tempat telah diambil`, zh: `已满：${s.of} 个名额均已用完`, ta: `நிரம்பியது: ${s.of} இடங்களும் எடுக்கப்பட்டன` })}</span>
+}
+
+// The plan you are on (green) and the one you are choosing (blue), in colour and in words. ocean.css .plan-now, .plan-pick
+export const planLook = (now: boolean, pick: boolean) => `${now ? 'plan-now' : ''} ${pick ? 'plan-pick' : ''}`
+export function PlanTags({ now, live, pick }: { now: boolean; live: boolean; pick: boolean }) {
+  return now || pick ? <span className="mb-2 flex flex-wrap gap-1.5">
+    {now && <span className="plan-tag plan-tag-now">{t(live ? S.active : S.ended)}</span>}
+    {pick && <span className="plan-tag plan-tag-pick">{t({ en: 'Selected', ms: 'Dipilih', zh: '已选', ta: 'தேர்ந்தெடுக்கப்பட்டது' })}</span>}
+  </span> : null
+}
+
+// The one label for the button on a card and the title of the checkout page.
+export const goLabel = (cur: string | null | undefined, key: string): Text => {
+  const n = SHORT[key] ?? key
+  return { now: { en: 'Renew or change', ms: 'Perbaharui atau ubah', zh: '续期或更改', ta: 'புதுப்பி அல்லது மாற்று' },
+    up: { en: `Upgrade to ${n}`, ms: `Naik taraf ke ${n}`, zh: `升级到 ${n}`, ta: `${n}-க்கு மேம்படுத்து` },
+    down: { en: `Downgrade to ${n}`, ms: `Turun taraf ke ${n}`, zh: `降级到 ${n}`, ta: `${n}-க்குத் தரமிறக்கு` },
+    choose: { en: `Choose ${n}`, ms: `Pilih ${n}`, zh: `选择 ${n}`, ta: `${n}-ஐத் தேர்ந்தெடு` } }[planMove(cur, key)]
+}
+const SHORT: Record<string, string> = { free: 'Free', starter: 'Lite', standard: 'Standard', pro: 'Pro', enterprise: 'Enterprise' }
+export const planPts = (k: string) => k === 'free' ? FREE_PTS : PLANS.find(p => p.key === k)?.pts ?? ENT.pts
+
+function Switch<K extends string>({ label, value, set, options }: { label: string; value: K; set: (k: K) => void; options: [K, Text, Text?][] }) {
+  const n = options.length
+  return (
+    <div role="radiogroup" aria-label={label} className="relative inline-grid rounded-full border border-hairline bg-surface p-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      <span aria-hidden className="absolute inset-y-1 left-1 rounded-full bg-accent shadow-1 transition-transform duration-300 ease-out" style={{ width: `calc((100% - 0.5rem) / ${n})`, transform: `translateX(${options.findIndex(o => o[0] === value) * 100}%)` }} />
+      {options.map(([k, name, extra]) => (
+        <button key={k} type="button" role="radio" aria-checked={value === k} onClick={() => set(k)}
+          className={`relative z-10 min-h-11 cursor-pointer whitespace-nowrap rounded-full px-4 text-sm font-semibold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-5 ${value === k ? 'text-on-accent' : 'text-muted hover:text-ink'}`}>
+          {t(name)}{extra && <span className={`ml-2 text-xs ${value === k ? 'opacity-90' : 'text-accent'}`}>{t(extra)}</span>}
+        </button>))}
+    </div>
+  )
+}
+const REGIONS: [Region, Text][] = [['my', { en: 'Malaysia', ms: 'Malaysia', zh: '马来西亚', ta: 'மலேசியா' }], ['sg', { en: 'Singapore', ms: 'Singapura', zh: '新加坡', ta: 'சிங்கப்பூர்' }], ['global', { en: 'Global', ms: 'Global', zh: '全球', ta: 'உலகளவில்' }]]
+export function PlanSwitches({ per, setPer, region, setRegion }: { per: Per; setPer: (p: Per) => void; region: Region; setRegion: (r: Region) => void }) {
+  useLang()
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Switch label={t({ en: 'Where your business is', ms: 'Lokasi perniagaan anda', zh: '您的企业所在地', ta: 'உங்கள் வணிகம் உள்ள இடம்' })} value={region} set={setRegion} options={REGIONS} />
+      {region === 'my' ? <Switch label={t(S.billing)} value={per} set={setPer} options={[['month', S.monthly], ['year', S.yearly, S.free2]]} />
+        : <p role="status" className="text-sm text-muted">{t({ en: 'Tell us about your business and we agree a price with you.', ms: 'Ceritakan tentang perniagaan anda dan kami persetujui harga bersama anda.', zh: '告诉我们您的企业情况，我们与您商定价格。', ta: 'உங்கள் வணிகத்தைப் பற்றிச் சொல்லுங்கள், விலையை உங்களுடன் பேசி முடிவு செய்வோம்.' })}</p>}
+    </div>
+  )
+}
+
+export const TALK: Text = { en: 'Talk to sales', ms: 'Bincang dengan jualan', zh: '联系销售', ta: 'விற்பனைக் குழுவிடம் பேசுங்கள்' }
+
+/** The plan cards of the pricing page and of Get a licence. A click anywhere on a card opens its checkout; the link inside is for the keyboard and screen readers. */
+export function PlanTiles({ per, region = 'my', cur, live = false, pick, slots, signedIn = true, enterprise }: { per: Per; region?: Region; cur?: string | null; live?: boolean; pick?: string; slots?: Record<string, Slots>; signedIn?: boolean; enterprise?: boolean }) {
+  useLang()
+  return (
+    <ul aria-label={t(S.plans)} className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {['free', ...PLANS.map(p => p.key), ...(enterprise ? ['enterprise'] : [])].map(k => {
+        const p = PLANS.find(x => x.key === k), mine = cur === k, wide = k === 'enterprise', pop = !!p?.pop && pick !== k && !PLANS.some(x => x.key === cur)
+        const talk = wide || (!!p && region !== 'my')  // no price to show: agreed with us
+        const full = !mine && slots?.[k]?.left === 0
+        const href = !signedIn ? talk ? `mailto:${SALES}?subject=${encodeURIComponent(`LARIS ${SHORT[k]} (${region.toUpperCase()})`)}` : '#/register' : full || (mine && k === 'free') ? null : buyLink(k, p && !talk ? per : 'month', p ? region : 'my')
+        return (
+          <li key={k} className={`card relative flex flex-col ${planLook(mine, pick === k)} ${pop ? 'picked' : ''} ${href ? 'plan-tile' : ''} ${wide ? 'md:col-span-2 lg:col-span-4' : ''}`}
+            onClick={e => { if (href && !(e.target as HTMLElement).closest('a')) location.href = href }}>
+            {pop && <span className="badge absolute -top-3 right-4 bg-surface">{t(S.popular)}</span>}
+            <PlanTags now={mine} live={live} pick={pick === k} />
+            <h2 className="text-lg font-semibold">LARIS {SHORT[k]}</h2>
+            {p && talk ? <p className="mt-2 text-xl font-semibold">{t({ en: 'Price on request', ms: 'Harga atas permintaan', zh: '价格面议', ta: 'விலை கேட்டறியவும்' })}</p>
+              : p ? <p className="mt-2"><span key={per} className="price-swap inline-block text-3xl font-bold tabular-nums">RM {PRICE[per][p.key].toLocaleString('en-MY')}</span> <span className="text-muted">{t(per === 'month' ? S.month : S.year)}</span></p>
+              : k === 'free' ? <p className="mt-2"><span className="inline-block text-3xl font-bold tabular-nums">RM 0</span> <span className="text-muted">{t(S.forever)}</span></p>
+              : <p className="mt-1 text-sm text-muted">{t(S.byTalk)}</p>}
+            {p && !talk && per === 'year' && <p className="mt-1 text-xs text-accent">{t(S.yearNote)}</p>}
+            {!wide && <p className="mt-1 text-sm font-semibold text-accent">{t(p ? S.seats(p.seats) : S.oneSeat)}</p>}
+            {slots?.[k] ? <Places s={slots[k]} /> : wide && slots && Object.keys(slots).length > 0 && <p className="text-sm font-semibold text-accent">{t({ en: 'No limit on places', ms: 'Tiada had tempat', zh: '名额不限', ta: 'இடங்களுக்கு வரம்பு இல்லை' })}</p>}
+            <ul className={`mt-4 grid gap-2 text-sm ${wide ? 'sm:grid-cols-2 lg:grid-cols-3' : ''}`}>
+              {planPts(k).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 shrink-0 text-accent" />{t(x)}</li>)}
+            </ul>
+            {(href || mine) && <div className="mt-auto pt-6">
+              {k === 'free' && !signedIn && <p className="mb-2 text-xs text-muted">{t(S.freeHow)}</p>}
+              {href ? <a className={`btn min-h-11 ${wide ? '' : 'w-full'} ${planMove(cur, k) === 'up' || !signedIn ? 'btn-primary' : ''}`} href={href}>{talk ? <>{t(TALK)}<span aria-hidden className="ml-1.5">›</span></> : t(!signedIn ? k === 'free' ? S.freeCta : S.start : goLabel(cur, k))}</a>
+                : <p className="flex min-h-11 items-center justify-center text-sm font-semibold">{t(live ? S.active : S.ended)}</p>}
+            </div>}
+          </li>)
+      })}
+    </ul>
+  )
+}
+
+// How many places each plan has left: GET /api/license/plans, open to everybody. Nothing shows until it answers.
+export function usePlaces() {
+  const [s, set] = useState<Record<string, Slots>>()
+  useEffect(() => { void api<{ plans: { key: string; slots?: Slots }[] }>('GET', '/license/plans', undefined, { quiet: true }).then(r => set(Object.fromEntries(r.plans.flatMap(p => p.slots ? [[p.key, p.slots]] : []))), () => undefined) }, [])
+  return s
+}
+
 type Props = { dark: boolean; setDark: (d: boolean) => void }
 
 export function Pricing({ dark, setDark }: Props) {
@@ -124,64 +227,21 @@ export function Pricing({ dark, setDark }: Props) {
     if (signedIn) api<License>('GET', '/license').then(setLic, () => setLic(null))
   }, [signedIn])
   const [per, setPer] = useState<Per>('month')
+  const [region, setRegion] = useState<Region>('my')
   const cur = lic?.plan ?? null
-  const curIdx = PLANS.findIndex(p => p.key === cur)
+  const slots = usePlaces()
   return (
     <div className="min-h-screen">
       <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="pricing" />
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-12 outline-none md:py-16">
         <h1 className="text-3xl font-bold md:text-4xl">{t(S.h1)}</h1>
         <p className="mt-4 max-w-2xl text-md text-muted">{t(S.lead)}</p>
-        <div role="radiogroup" aria-label={t(S.billing)} className="relative mt-6 inline-grid grid-cols-2 rounded-full border border-hairline bg-surface p-1">
-          <span aria-hidden className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-accent shadow-1 transition-transform duration-300 ease-out" style={{ transform: per === 'year' ? 'translateX(100%)' : 'none' }} />
-          {(['month', 'year'] as const).map(k => (
-            <button key={k} type="button" role="radio" aria-checked={per === k} onClick={() => setPer(k)}
-              className={`relative z-10 min-h-11 cursor-pointer whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${per === k ? 'text-on-accent' : 'text-muted hover:text-ink'}`}>
-              {t(k === 'month' ? S.monthly : S.yearly)}{k === 'year' && <span className={`ml-2 text-xs ${per === k ? 'opacity-90' : 'text-accent'}`}>{t(S.free2)}</span>}
-            </button>
-          ))}
-        </div>
-        {signedIn && lic && curIdx < 0 && <p role="status" className="card mt-6 text-sm">{cur && cur !== 'free' ? <>{t(S.current)}: <b>{planName(cur, lic.custom)}</b></> : t(S.none)}</p>}
-        <ul className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <li className={`card relative flex flex-col ${cur === 'free' ? 'picked' : ''}`}>
-            {cur === 'free' && <span className="badge absolute -top-3 right-4 bg-surface">{t(S.current)}</span>}
-            <h2 className="text-lg font-semibold">LARIS Free</h2>
-            <p className="mt-2"><span className="inline-block text-3xl font-bold tabular-nums">RM 0</span> <span className="text-muted">{t(S.forever)}</span></p>
-            <p className="mt-1 text-sm font-semibold text-accent">{t(S.oneSeat)}</p>
-            <ul className="mt-4 grid gap-2 text-sm">
-              {FREE_PTS.map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}
-            </ul>
-            <div className="mt-auto pt-6">
-              <p className="mb-2 text-xs text-muted">{t(S.freeHow)}</p>
-              {cur === 'free'
-                ? <a className="btn w-full" aria-disabled="true" href="#/licence">{t(S.current)}</a>
-                : <a className="btn btn-primary min-h-11 w-full" href={signedIn ? '#/purchase' : '#/register'}>{t(S.freeCta)}</a>}
-            </div>
-          </li>
-          {PLANS.map((p, i) => {
-            const mine = i === curIdx
-            const label = mine ? S.current : !signedIn ? S.start : curIdx < 0 ? S.choose : i > curIdx ? S.upgrade : S.downgrade
-            return (
-              <li key={p.key} className={`card relative flex flex-col ${mine || (p.pop && curIdx < 0) ? 'picked' : ''}`}>
-                {(mine || (p.pop && curIdx < 0)) && <span className="badge absolute -top-3 right-4 bg-surface">{t(mine ? S.current : S.popular)}</span>}
-                <h2 className="text-lg font-semibold">{p.name}</h2>
-                <p className="mt-2"><span key={per} className="price-swap inline-block text-3xl font-bold tabular-nums">RM {PRICE[per][p.key].toLocaleString('en-MY')}</span> <span className="text-muted">{t(per === 'month' ? S.month : S.year)}</span></p>
-                {per === 'year' && <p className="mt-1 text-xs text-accent">{t(S.yearNote)}</p>}
-                <p className="mt-1 text-sm font-semibold text-accent">{t(S.seats(p.seats))}</p>
-                <ul className="mt-4 grid gap-2 text-sm">
-                  {p.pts.map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}
-                </ul>
-                <div className="mt-auto pt-6">
-                  {mine
-                    ? <a className="btn w-full" aria-disabled="true" href="#/licence">{t(S.current)}</a>
-                    : <a className={`btn w-full min-h-11 ${i > curIdx ? 'btn-primary' : ''}`} href={signedIn ? '#/purchase' : '#/register'}>{t(label)}</a>}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <div className="mt-6"><PlanSwitches per={per} setPer={setPer} region={region} setRegion={setRegion} /></div>
+        {region !== 'my' && !signedIn && <div className="mt-4"><ContactUs subject={`LARIS (${region.toUpperCase()})`} label={TALK} wrap="flex flex-wrap items-center gap-x-5" /></div>}
+        {signedIn && lic && !PLANS.some(p => p.key === cur) && cur !== 'free' && <p role="status" className="card mt-6 text-sm">{cur ? <>{t(S.current)}: <b>{planName(cur, lic.custom)}</b></> : t(S.none)}</p>}
+        <PlanTiles per={per} region={region} cur={cur} live={!!lic && !lic.read_only} slots={slots} signedIn={signedIn} />
         <EveryPlan />
-        <p className="mt-6 text-sm text-muted">{t(S.indicative)}</p>
+        {region === 'my' && <p className="mt-6 text-sm text-muted">{t(S.indicative)}</p>}
         <section aria-labelledby="ent" className="card mt-8 grid gap-4 p-5 md:grid-cols-[1fr_auto] md:p-6">
           <div className="grid gap-2">
             <h2 id="ent" className="text-xl font-bold">{t(ENT.h)}</h2>

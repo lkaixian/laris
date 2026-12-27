@@ -1,30 +1,30 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
-import { ActionError, msg, useAction, useFetch } from './ui'
+import { ActionError, useAction, useFetch } from './ui'
 import { useToast } from './Toast'
 import { PLANS } from './Pricing'
+import type { Slots } from './Pricing'
+import type { Per } from './planMove'
 import { RefundLine } from './Refund'
 import type { RefundState } from './Refund'
 import { locale, t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 // LARIS's own plan bills (src/api/billing.py). The server works out every amount; this page only shows it.
-type Period = 'month' | 'year'
-type PlanKey = 'starter' | 'standard' | 'pro'
-interface Choice { plan: PlanKey; period: Period; addons: Record<string, number> }
+export type PlanKey = 'starter' | 'standard' | 'pro'
+export interface Choice { plan: PlanKey; period: Per; addons: Record<string, number> }
 interface Bill extends Choice { no: string; status: 'open' | 'paid'; kind: string; amount_sen: number; url: string; due_at: string; covers_from: string; covers_to: string; paid_at: string | null; refund?: RefundState | null }
-export interface Slots { left: number; of: number }  // places on a plan (src/slots.py)
 export interface BillingData {
   slots?: Record<string, Slots>
-  available: boolean; sandbox: boolean; grace_days: number; prices: Record<Period, Record<PlanKey, number>>
+  available: boolean; sandbox: boolean; grace_days: number; prices: Record<Per, Record<PlanKey, number>>
   addons: Record<string, { unit: number; month: number; year: number }>
   subscription: (Choice & { renew: boolean; next: Choice | null; paid_until: string; bills_from: string; next_sen: number }) | null
   photos: { unit: number; max: number; sen: number; bought: number } | null
   bills: Bill[]
 }
-interface Quote { kind: 'start' | 'renew' | 'change' | 'later' | 'same'; amount_sen: number; credit_sen: number; covers_from: string; covers_to: string }
+export interface Quote { kind: 'start' | 'renew' | 'change' | 'later' | 'same'; amount_sen: number; credit_sen: number; covers_from: string; covers_to: string }
 
-const S = {
+export const S = {
   h: { en: 'Plan and bills', ms: 'Pelan dan bil', zh: '套餐与账单', ta: 'திட்டமும் பில்களும்' },
   month: { en: 'Monthly', ms: 'Bulanan', zh: '按月', ta: 'மாதந்தோறும்' }, year: { en: 'Yearly', ms: 'Tahunan', zh: '按年', ta: 'ஆண்டுதோறும்' },
   period: { en: 'Pay every', ms: 'Bayar setiap', zh: '付款周期', ta: 'செலுத்தும் காலம்' },
@@ -48,17 +48,17 @@ const S = {
   noPay: { en: 'You were not charged. You can pay when you are ready.', ms: 'Anda tidak dicaj. Anda boleh bayar apabila bersedia.', zh: '您未被扣款，准备好后可再付款。', ta: 'உங்களிடம் கட்டணம் வசூலிக்கப்படவில்லை. தயாரானதும் செலுத்தலாம்.' },
   same: { en: 'This is what you have now.', ms: 'Ini pelan anda sekarang.', zh: '这是您当前的套餐。', ta: 'இதுவே உங்கள் தற்போதைய திட்டம்.' },
 } satisfies Record<string, Text>
-const EXTRA: Record<string, (n: number) => Text> = {
+export const EXTRA: Record<string, (n: number) => Text> = {
   seats: () => ({ en: 'Extra user', ms: 'Pengguna tambahan', zh: '额外用户', ta: 'கூடுதல் பயனர்' }),
   storage: n => ({ en: `Extra storage, ${n} GB each`, ms: `Storan tambahan, ${n} GB setiap satu`, zh: `额外存储，每份 ${n} GB`, ta: `கூடுதல் சேமிப்பகம், ஒவ்வொன்றும் ${n} GB` }),
   ai: n => ({ en: `Extra AI messages, ${n.toLocaleString()} a month each`, ms: `Mesej AI tambahan, ${n.toLocaleString()} sebulan setiap satu`, zh: `额外 AI 消息，每份每月 ${n.toLocaleString()} 次`, ta: `கூடுதல் AI செய்திகள், ஒவ்வொன்றும் மாதம் ${n.toLocaleString()}` }),
 }
-const rm = (sen: number) => `RM ${(sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
-const day = (s: string) => new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
-const name = (k: string) => PLANS.find(p => p.key === k)?.name ?? k
-const per = (p: Period) => t(p === 'month' ? { en: 'a month', ms: 'sebulan', zh: '每月', ta: 'மாதத்திற்கு' } : { en: 'a year', ms: 'setahun', zh: '每年', ta: 'ஆண்டுக்கு' })
-const payText = (sen: number) => t({ en: `Pay ${rm(sen)}`, ms: `Bayar ${rm(sen)}`, zh: `支付 ${rm(sen)}`, ta: `${rm(sen)} செலுத்து` })
-const pay = (url: string) => window.location.assign(url)
+export const rm = (sen: number) => `RM ${(sen / 100).toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
+export const day = (s: string) => new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+export const name = (k: string) => PLANS.find(p => p.key === k)?.name ?? k
+export const per = (p: Per) => t(p === 'month' ? { en: 'a month', ms: 'sebulan', zh: '每月', ta: 'மாதத்திற்கு' } : { en: 'a year', ms: 'setahun', zh: '每年', ta: 'ஆண்டுக்கு' })
+export const payText = (sen: number) => t({ en: `Pay ${rm(sen)}`, ms: `Bayar ${rm(sen)}`, zh: `支付 ${rm(sen)}`, ta: `${rm(sen)} செலுத்து` })
+export const pay = (url: string) => window.location.assign(url)
 
 // The Licence page and the halted screen: what is paid, what is due, and the one button that matters.
 export const useBilling = (owner: boolean) => useFetch<BillingData>(owner ? '/license/billing' : null)
@@ -143,91 +143,6 @@ function PhotoPacks({ x }: { x: NonNullable<BillingData['photos']> }) {
         <button type="submit" className="btn" aria-disabled={a.busy || undefined}>{payText(n * x.sen)}</button>
       </div>
       <ActionError err={a.err} onRetry={() => void go()} label={t(S.again)} />
-    </form>
-  )
-}
-
-/** "3 of 16 places left", or that the plan is full. Nothing when the plan has no limit set. */
-export function Places({ s }: { s?: Slots }) {
-  useLang()
-  if (!s) return null
-  return <span className={`block text-sm font-semibold ${s.left ? 'text-accent' : 'text-warn'}`}>{s.left
-    ? t({ en: `${s.left} of ${s.of} places left`, ms: `${s.left} daripada ${s.of} tempat masih ada`, zh: `剩余 ${s.left} / ${s.of} 个名额`, ta: `${s.of} இடங்களில் ${s.left} மீதம்` })
-    : t({ en: `Full: all ${s.of} places are taken`, ms: `Penuh: semua ${s.of} tempat telah diambil`, zh: `已满：${s.of} 个名额均已用完`, ta: `நிரம்பியது: ${s.of} இடங்களும் எடுக்கப்பட்டன` })}</span>
-}
-
-// The plan you are on (green) and the one you are choosing (blue), in colour and in words. ocean.css .plan-now, .plan-pick
-export const planLook = (now: boolean, pick: boolean) => `${now ? 'plan-now' : ''} ${pick ? 'plan-pick' : ''}`
-export function PlanTags({ now, pick }: { now: boolean; pick: boolean }) {
-  return now || pick ? <span className="mb-2 flex flex-wrap gap-1.5">
-    {now && <span className="plan-tag plan-tag-now">{t({ en: 'Your plan now', ms: 'Pelan anda sekarang', zh: '您当前的套餐', ta: 'உங்கள் தற்போதைய திட்டம்' })}</span>}
-    {pick && <span className="plan-tag plan-tag-pick">{t({ en: 'Selected', ms: 'Dipilih', zh: '已选', ta: 'தேர்ந்தெடுக்கப்பட்டது' })}</span>}
-  </span> : null
-}
-
-// Get a licence > choose and pay. Shown instead of the request form when this server can take payments.
-export function PlanPicker({ d, first, now }: { d: BillingData; first?: string; now?: string | null }) {
-  useLang()
-  const sub = d.subscription
-  const start = sub?.next ?? sub
-  const open = (k: string) => d.slots?.[k]?.left !== 0 || k === (sub?.plan ?? now)  // one's own plan stays open to it
-  const [c, setC] = useState<Choice>({ plan: start?.plan ?? (first && first in d.prices.month && open(first) ? first as PlanKey : PLANS.find(p => open(p.key))?.key ?? 'starter'), period: start?.period ?? 'month', addons: start?.addons ?? {} })
-  const [q, setQ] = useState<Quote>()
-  const [later, setLater] = useState('')
-  const [bad, setBad] = useState('')
-  const a = useAction()
-  useEffect(() => {
-    let live = true
-    setQ(undefined); setBad('')
-    const h = setTimeout(() => api<Quote>('POST', '/license/quote', c).then(r => { if (live) setQ(r) }, e => { if (live) setBad(msg(e)) }), 250)
-    return () => { live = false; clearTimeout(h) }
-  }, [c])
-  const go = () => a.run(async () => {
-    const r = await api<{ url?: string; later?: string }>('POST', '/license/checkout', c)
-    if (r.url) pay(r.url); else setLater(r.later ?? '')
-  })
-  if (later) return <div role="status" className="card max-w-xl border-l-4 border-l-accent"><p>{t({ en: `Done. ${name(c.plan)} starts on ${day(later)}. Until then nothing changes.`, ms: `Siap. ${name(c.plan)} bermula pada ${day(later)}. Sehingga itu tiada apa berubah.`, zh: `完成。${name(c.plan)} 将于 ${day(later)} 开始，在此之前一切不变。`, ta: `முடிந்தது. ${name(c.plan)} ${day(later)} அன்று தொடங்கும். அதுவரை எதுவும் மாறாது.` })}</p><p className="mt-3"><a className="link" href="#/licence">{t(S.back)}</a></p></div>
-  const why = q && (q.kind === 'same' ? t(S.same)
-    : q.kind === 'later' ? t({ en: `Nothing to pay now. Your current plan stays until ${day(q.covers_from)}, then this one starts.`, ms: `Tiada bayaran sekarang. Pelan semasa anda kekal hingga ${day(q.covers_from)}, kemudian pelan ini bermula.`, zh: `现在无需付款。当前套餐保留至 ${day(q.covers_from)}，之后开始使用此套餐。`, ta: `இப்போது எதுவும் செலுத்த வேண்டாம். தற்போதைய திட்டம் ${day(q.covers_from)} வரை இருக்கும், பிறகு இது தொடங்கும்.` })
-    : q.kind === 'change' && q.credit_sen > 0 ? t({ en: `Covers ${day(q.covers_from)} to ${day(q.covers_to)}. ${rm(q.credit_sen)} is taken off for the days you already paid for.`, ms: `Meliputi ${day(q.covers_from)} hingga ${day(q.covers_to)}. ${rm(q.credit_sen)} ditolak untuk hari yang telah anda bayar.`, zh: `涵盖 ${day(q.covers_from)} 至 ${day(q.covers_to)}。已扣除您已付天数的 ${rm(q.credit_sen)}。`, ta: `${day(q.covers_from)} முதல் ${day(q.covers_to)} வரை. நீங்கள் ஏற்கனவே செலுத்திய நாட்களுக்கு ${rm(q.credit_sen)} கழிக்கப்பட்டது.` })
-    : q.kind === 'change' ? t({ en: `The difference for the days left. Your plan still ends on ${day(q.covers_to)}.`, ms: `Beza harga untuk hari yang tinggal. Pelan anda masih tamat pada ${day(q.covers_to)}.`, zh: `只付剩余天数的差价。套餐仍于 ${day(q.covers_to)} 到期。`, ta: `மீதமுள்ள நாட்களுக்கான வித்தியாசம். உங்கள் திட்டம் ${day(q.covers_to)} அன்றே முடியும்.` })
-    : t({ en: `Covers ${day(q.covers_from)} to ${day(q.covers_to)}.`, ms: `Meliputi ${day(q.covers_from)} hingga ${day(q.covers_to)}.`, zh: `涵盖 ${day(q.covers_from)} 至 ${day(q.covers_to)}。`, ta: `${day(q.covers_from)} முதல் ${day(q.covers_to)} வரை.` }))
-  return (
-    <form className="grid max-w-3xl gap-6" onSubmit={e => { e.preventDefault(); if (q && q.kind !== 'same') go() }}>
-      {d.sandbox && <p className="text-sm text-warn">{t(S.sandbox)}</p>}
-      <fieldset><legend className="mb-2 font-semibold">{t(S.period)}</legend>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">{(['month', 'year'] as const).map(p => (
-          <label key={p} className="flex min-h-11 items-center gap-2"><input type="radio" name="per" className="size-5 shrink-0" checked={c.period === p} onChange={() => setC({ ...c, period: p })} />{t(S[p])}</label>))}
-          <span className="text-sm text-muted">{t(S.yearNote)}</span></div>
-      </fieldset>
-      <fieldset><legend className="mb-2 font-semibold">{t(S.plan)}</legend>
-        <div className="grid gap-3 md:grid-cols-3">{PLANS.map(p => (
-          <label key={p.key} className={`card flex items-start gap-3 ${open(p.key) ? 'cursor-pointer' : 'cursor-not-allowed'} ${planLook((sub?.plan ?? now) === p.key, c.plan === p.key)}`}>
-            <input type="radio" name="plan" className="mt-1 size-5 shrink-0" disabled={!open(p.key)} checked={c.plan === p.key} onChange={() => setC({ ...c, plan: p.key })} />
-            <span className="min-w-0"><PlanTags now={(sub?.plan ?? now) === p.key} pick={c.plan === p.key} /><span className="block font-semibold">{p.name}</span>
-              <span className="block tabular-nums">{rm(d.prices[c.period][p.key] * 100)} <span className="text-sm text-muted">{per(c.period)}</span></span>
-              <span className="block text-sm text-muted">{t({ en: `${p.seats} users`, ms: `${p.seats} pengguna`, zh: `${p.seats} 位用户`, ta: `${p.seats} பயனர்கள்` })}</span>
-              <Places s={d.slots?.[p.key]} />
-              {p.pts.map(x => <span key={x.en} className="block text-sm text-muted">{t(x)}</span>)}</span>
-          </label>))}</div>
-      </fieldset>
-      {Object.keys(d.addons).length > 0 && <fieldset><legend className="mb-2 font-semibold">{t(S.extras)}</legend>
-        <div className="grid gap-2">{Object.entries(d.addons).map(([k, x]) => (
-          <label key={k} className="flex flex-wrap items-center justify-between gap-2 border-b border-soft py-2">
-            <span>{t(EXTRA[k]?.(x.unit) ?? { en: k, ms: k })} <span className="text-sm text-muted tabular-nums">{rm(x[c.period])} {per(c.period)}</span></span>
-            <input className="input w-24" type="number" min={0} max={100} inputMode="numeric" value={c.addons[k] || ''} placeholder="0"
-              onChange={e => { const n = Math.min(100, Math.max(0, Math.trunc(Number(e.target.value)) || 0)), rest = { ...c.addons }; delete rest[k]; setC({ ...c, addons: n ? { ...rest, [k]: n } : rest }) }} />
-          </label>))}</div>
-      </fieldset>}
-      <div className="card" aria-live="polite">
-        {bad ? <p role="alert" className="text-warn">{bad}</p> : !q ? <p className="text-muted">{t({ en: 'Working out the price...', ms: 'Mengira harga...', zh: '正在计算价格...', ta: 'விலையைக் கணக்கிடுகிறது...' })}</p> : <>
-          {q.amount_sen > 0 && <p className="text-2xl font-semibold tabular-nums">{rm(q.amount_sen)}</p>}
-          <p className="mt-1 text-sm">{why}</p>
-          {q.kind !== 'same' && <button type="submit" className="btn btn-primary mt-3" aria-disabled={a.busy || undefined}>{q.kind === 'later' ? t({ en: 'Change at the next bill', ms: 'Tukar pada bil seterusnya', zh: '下一张账单起更改', ta: 'அடுத்த பில்லில் மாற்று' }) : payText(q.amount_sen)}</button>}
-          {q.amount_sen > 0 && <p className="mt-2 text-xs text-muted">{t(S.how)}</p>}
-        </>}
-        <ActionError err={a.err} onRetry={go} label={t(S.again)} />
-      </div>
     </form>
   )
 }

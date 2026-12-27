@@ -131,7 +131,7 @@ export function FindPlan({ onReadOnly }: { onReadOnly?: () => void }) {
               <ul className="grid gap-2">{(more?.pts ?? FREE_PTS).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 shrink-0" />{t(x)}</li>)}</ul></div>}
           {chosen === 'custom' ? <ContactUs subject="LARIS custom plan" />
             : chosen === 'free' && !onReadOnly ? <a className="btn btn-primary min-h-11 w-full" href="#/home">{t({ en: 'Start using LARIS', ms: 'Mula guna LARIS', zh: '开始使用 LARIS', ta: 'LARIS ஐப் பயன்படுத்தத் தொடங்கு' })}</a>
-            : <a className="btn btn-primary min-h-11 w-full" href="#/purchase">{chosen === 'free' ? t({ en: 'Request the Free plan', ms: 'Mohon pelan Percuma', zh: '申请免费套餐' }) : t({ en: `Get ${PLAN_NAME[chosen]}`, ms: `Dapatkan ${PLAN_NAME[chosen]}`, zh: `获取 ${PLAN_NAME[chosen]}` })}</a>}
+            : <a className="btn btn-primary min-h-11 w-full" href={`#/purchase?plan=${chosen}`}>{chosen === 'free' ? t({ en: 'Request the Free plan', ms: 'Mohon pelan Percuma', zh: '申请免费套餐' }) : t({ en: `Get ${PLAN_NAME[chosen]}`, ms: `Dapatkan ${PLAN_NAME[chosen]}`, zh: `获取 ${PLAN_NAME[chosen]}` })}</a>}
         </section>
       </div>
       <div className="mt-6 flex flex-wrap gap-2">

@@ -502,6 +502,9 @@ dialog.confirm-page { background: #eef5f8 !important; --ink: #121417; --ink-2: #
 :root:is([data-theme="dark"], [data-glass="smoke"]) #main .card.plan-now { background: #123c2b; border-color: #4ade80; }
 :root:is([data-theme="dark"], [data-glass="smoke"]) #main .card.plan-pick { background: #14345c; border-color: #7db4ff; }
 :root:is([data-theme="dark"], [data-glass="smoke"]) #main .card.plan-now.plan-pick { background: #123c2b; border-color: #4ade80; outline-color: #7db4ff; }
+.plan-tile { cursor: pointer; }
+:root[data-theme] #main .card.plan-tile:is(:hover, :focus-within) { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+:root:is([data-theme="dark"], [data-glass="smoke"]) #main .card.plan-tile:is(:hover, :focus-within) { outline-color: #7db4ff; }
 .plan-tag { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; color: #fff; }
 .plan-tag-now { background: #166534; }
 .plan-tag-pick { background: #1d4ed8; }

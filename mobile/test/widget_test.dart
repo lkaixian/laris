@@ -136,6 +136,31 @@ void workTests() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a customer who wrote in a chat is answered from the app, and what they write back shows', (tester) async {
+    tester.view.physicalSize = const Size(1200, 6000);
+    addTearDown(tester.view.reset);
+    final api = ChatApi(), desk = Desk(api);
+    await desk.unlock();
+    Map<String, dynamic> asked(bool chat) => {'id': 'q1', 'customer': 'Siti', 'channel': 'telegram', 'status': 'new', 'text': '5 signs?', 'responded_at': null, 'waiting_minutes': 5, 'can_reply': chat, 'with_person': true, 'thread': []};
+    await tester.pumpWidget(MaterialApp(home: EnquiryPage(desk: desk, e: asked(false))));
+    expect(find.byType(TextField), findsNothing); // a web form has no chat
+    await tester.pumpWidget(MaterialApp(home: EnquiryPage(key: UniqueKey(), desk: desk, e: asked(true))));
+    final send = find.widgetWithText(FilledButton, 'Send');
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), ' Ready on Friday. ');
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect((api.to, api.said), ('/api/inbox/q1/reply', 'Ready on Friday.'));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    expect(find.text('Ready on Friday.'), findsOneWidget);
+    api.back = 'Thank you';
+    await tester.pump(const Duration(seconds: 21));
+    await tester.pump();
+    expect(find.text('Thank you'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a delivery is only signed with a name, a signature and the tick', (tester) async {
     tester.view.physicalSize = const Size(1200, 6000);
     addTearDown(tester.view.reset);
@@ -173,6 +198,19 @@ class SlowInbox extends Api {
     '/api/inbox' => await inbox.future,
     _ => {'jobs_overdue': late},
   };
+}
+
+class ChatApi extends Api {
+  ChatApi() : super('https://x.test');
+  String? to, said, back;
+  @override
+  Future<String> signIn({required String title, required String subtitle}) async => 't';
+  @override
+  Future<Map<String, dynamic>> post(String path, String token, Map<String, dynamic> body) async { to = path; said = '${body['text']}'; return {'id': 'q1'}; }
+  @override
+  Future<Map<String, dynamic>> get(String path, String token) async => path == '/api/me' ? {'name': 'Aina', 'permissions': ['manage_contacts'], 'hidden_screens': []} : {'enquiries': [
+    if (said != null) {'id': 'q1', 'responded_at': 'x', 'waiting_minutes': 6, 'thread': [{'direction': 'out', 'text': said, 'created_at': '2026-12-28T01:00:00+08:00'}, if (back != null) {'direction': 'in', 'text': back, 'created_at': '2026-12-28T01:01:00+08:00'}]},
+  ]};
 }
 
 class FakeApi extends Api {

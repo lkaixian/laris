@@ -432,11 +432,12 @@ only_levels() {  # only_levels WARNING,ERROR: lets those lines of a log through
 cmd_logs() {
   need_installed
   local part=app want="" l
-  while [ $# -gt 0 ]; do case "$1" in --level) want="${2:-}"; want="${want^^}"; want="${want// /}"; shift 2 ;; *) part="$1"; shift ;; esac; done
+  local f=(-f)
+  while [ $# -gt 0 ]; do case "$1" in --level) want="${2:-}"; want="${want^^}"; want="${want// /}"; shift 2 ;; --no-follow) f=(); shift ;; *) part="$1"; shift ;; esac; done
   for l in ${want//,/ }; do case "$l" in DEBUG | INFO | WARNING | ERROR) ;; *) die "--level takes one or more of DEBUG, INFO, WARNING, ERROR, with commas between them" ;; esac; done
   if [ "$part" = all ]; then part=""; fi
   say "The log of ${part:-all parts}${want:+, only $want}. Ctrl+C ends it."
-  if [ -z "$want" ]; then dc logs --tail 200 -f ${part:+"$part"}; else dc logs --no-color --tail 2000 -f ${part:+"$part"} | only_levels "$want"; fi
+  if [ -z "$want" ]; then dc logs --tail 200 ${f[@]+"${f[@]}"} ${part:+"$part"}; else dc logs --no-color --tail 2000 ${f[@]+"${f[@]}"} ${part:+"$part"} | only_levels "$want"; fi
 }
 # Starting by itself: Docker starts LARIS with the computer and starts again what ends; scripts/healthy.py ends what hangs; and on a server with systemd a look every
 # five minutes brings back what is gone altogether. .off = stopped by the owner, so it stays off.
@@ -680,6 +681,11 @@ own_config() {  # Docker makes this folder itself, as root, when it is not there
   chmod 700 backup-config
 }
 free_folders() { local n; for n in 1 2 3; do grep -qs "\"/folder$n\"" "$PLACES" || env_unset "BACKUP_FOLDER$n"; done; }
+cmd_aitools() {  # AI control: what an AI tool may do with this server: enterprise/aitools.py, on this server itself, because it runs these commands
+  need_installed
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null || die "AI control needs Python 3.10 or newer on this server. For example: sudo apt install python3"
+  exec python3 "$ROOT/enterprise/aitools.py" "$@"
+}
 cmd_places() {  # where copies go, when, with what in them, in which order: enterprise/backups.py, inside the backup container
   need_installed
   local had=0 rc=0 i n folder="" at; local -a a=("$@") e=()
@@ -981,6 +987,7 @@ MENU=(  # group | what it says | command
   "|A home page of your own|site"
   "|AI|ai"
   "|Telegram and WhatsApp|chats"
+  "|AI control: what an AI tool may do here|aitools"
   "|New password for somebody|reset-owner"
   "|Devices that may sign in|devices"
   "Run|Start|start"
@@ -1088,6 +1095,8 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
                  ai change NAME (the same, or --move up, --off, --on, --key), ai remove NAME, ai test NAME, ai models ADDRESS
    chats         your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp --number ID,
                  and off after either one takes it away
+   aitools       AI control, what an AI tool may do with this server: on, off, add NAME --may look|care|full, change NAME, remove NAME, yes NUMBER, no NUMBER, log;
+                 aitools change --help says more
    reset-owner   give someone a new password when they cannot sign in
    devices       the devices that may sign in, when only approved ones may: devices approve CODE, refuse CODE, remove CODE;
                  devices off lets any device in
@@ -1116,13 +1125,14 @@ main() {
     set -- "${given[@]}"
   fi
   if [ -f "$ROOT/.moved" ] && [ -f "$(cat "$ROOT/.moved")/enterprise/laris.sh" ]; then exec bash "$(cat "$ROOT/.moved")/enterprise/laris.sh" "$@"; fi
+  if [ "${1:-}" = mcp ] && [ ! -r "$ENVF" ]; then die "AI control has to be started as root: $ME aitools says how."; fi
   if [ -e "$ENVF" ] && [ ! -r "$ENVF" ]; then with_root "$ROOT/enterprise/laris.sh" "$@"; fi
   local c="${1:-}"; shift || true
   if [ -z "$c" ]; then if installed && [ -t 0 ] && [ -t 1 ]; then c=menu; else c=help; fi; fi
   case "$c" in
     menu) cmd_menu ;; setup) cmd_setup "$@" ;; install) cmd_install "$@" ;; move) cmd_move "$@" ;; status) cmd_status ;; doctor) cmd_doctor "$@" ;; usage) cmd_usage "$@" ;; limits) cmd_limits "$@" ;; logs) cmd_logs "$@" ;;
     start) cmd_start ;; stop) cmd_stop ;; restart) cmd_restart ;; startup) cmd_startup "$@" ;; watch) cmd_watch ;;
-    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; devices) cmd_devices "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
+    signin) cmd_signin "$@" ;; licence) cmd_licence "$@" ;; config) cmd_config "$@" ;; domain) cmd_domain "$@" ;; anywhere) cmd_anywhere "$@" ;; site) cmd_site "$@" ;; ai) cmd_ai "$@" ;; chats) cmd_chats "$@" ;; aitools) cmd_aitools aitools "$@" ;; mcp) cmd_aitools mcp "$@" ;; devices) cmd_devices "$@" ;; offsite) cmd_offsite "$@" ;; places) cmd_places "$@" ;; reset-owner) cmd_reset_owner ;;
     update) cmd_update "$@" ;; security) cmd_security ;; rollback) cmd_rollback "$@" ;; repair) cmd_repair ;; path) cmd_path "$@" ;;
     backup) cmd_backup ;; restore) cmd_restore "$@" ;;
     uninstall) cmd_uninstall "$@" ;; version) version ;; help | -h | --help) cmd_help ;;

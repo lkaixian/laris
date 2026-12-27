@@ -124,6 +124,25 @@ In Docker, `localhost` means the container, so LARIS reaches the computer as `ho
 
 **Move it.** `laris move /the/new/folder` backs up, takes LARIS with its settings and backups to another folder, and goes back by itself if it does not start there. The database is in Docker and stays where it is. The old folder is left for you to delete.
 
+### AI control
+
+An AI tool (Claude Code, Claude Desktop, Antigravity, or any other that takes MCP servers) can look after the server. Page **AI control** in the window, or `laris aitools` on Linux. `enterprise/aitools.py` holds all of it.
+
+- **How it is reached**: the AI tool starts `laris mcp` and talks to it through a pipe (MCP over stdio). No port is opened. On Linux the AI tool is usually on another computer: it gets an SSH key whose line in `authorized_keys` starts with `restrict,command="..."`, so that key opens AI control and nothing else. `laris aitools add NAME` prints the ready lines.
+- **Off at first**. `laris aitools on` and `off` count for all connections at once, also for one that is already running: the choice is read again at every call.
+- **What it may do** is a fixed list of 21 tools, 9 for looking and 12 for changing. For each one: off, ask, on. Three starting points: `--may look`, `care`, `full`. The AI tool can only send values that were checked; it can never give a command, a file name or a setting of its own.
+- **Always asks**: stop, repair, install_update, roll_back. The answer to the AI tool is a number; you allow it in the window or with `laris aitools yes NUMBER`. One yes holds for the same tool with the same values, once, for 15 minutes.
+- **Never offered**: restore, uninstall, reset-owner, devices, licence, signin, domain, anywhere, site, chats, offsite, config set, and aitools itself.
+- **Hidden from it**: contacts, names, network addresses and folders (each can be switched off), and your own words (`--words "Projek A; Siti"`). The AI tool reads `[EMAIL_1]`; the same thing keeps the same word while it runs. Passwords and keys are always hidden.
+- **Also**: an end date (`--until`), the most changes an hour (`--per-hour`, 10 at first), a pause, a new key (`--new-key`), and a log of every call (`laris aitools log`): when, who, what, and how it ended, never what was read.
+- **Where it is kept**: `backup-config/ai-tools`, readable by you and the administrators only. Of a key only its hash.
+
+**What it cannot protect against**: an AI tool that may also type commands on the server computer, as the same user or as administrator, can do what that person can do. Do not give it a terminal there as well.
+
+**Records** (quotes, customers, prices, orders) are not part of this. They are opened inside LARIS, for each business: Settings, Connect to external platforms, with its own limits and masking. Reading of records by the assistant is under AI settings, and works with an AI on your own computer too.
+
+LARIS on Windows with Docker does not have AI control yet. On Linux it needs Python 3.10 or newer on the server itself.
+
 ### Telegram and WhatsApp
 
 Customers write to your own Telegram bot or your own WhatsApp Business number, and LARIS answers from it. In the window: **Telegram, WhatsApp**. In LARIS: Settings, Channels. Or:

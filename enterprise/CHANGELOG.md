@@ -8,6 +8,21 @@
 - On Linux: laris update --auto 03:30
 - With Docker, backup times follow the clock of your own server too. They followed Malaysian time
 
+### AI control
+
+- New page. An AI tool on your computer, such as Claude Code, can look after this server: read the health check and the log, make and test backups, set limits, restart, install an update
+- It is off until you turn it on. Every AI tool gets its own key, and for each of 21 things you choose no, ask me each time, or yes
+- Stopping LARIS, repairing it, installing an update and rolling back always wait for your yes. One yes is for that one thing, once, within 15 minutes
+- Give an AI tool an end date, a number of changes an hour, or a pause. One tick stops all of them at once, and a list shows what each one did
+- Email addresses, phone and card numbers, names, addresses and folders are hidden before the AI tool reads anything, and so are words of your own. Passwords and keys are always hidden
+- No AI tool can put a backup back, remove LARIS, or change passwords, the licence, devices or addresses
+- No port is opened. On Linux: laris aitools. LARIS on Windows with Docker does not have it yet
+- The page also leads to where you open your records to an AI tool, for each business
+
+### Mended
+
+- Two questions left out the name: before setting a new password, and before removing a setting
+
 ## 2026.0.9.ALPHA
 
 ### Licence

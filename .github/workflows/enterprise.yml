@@ -479,7 +479,7 @@ jobs:
           node-version: 24
       - run: pip install pytest -r requirements.txt
       - name: The tool without a database
-        run: python -m pytest -q --noconftest tests/test_enterprise_win.py
+        run: python -m pytest -q --noconftest tests/test_enterprise_win.py tests/test_aitools.py
       # a change to the test alone does not build the same file again
       - uses: actions/cache/restore@v4
         id: exe

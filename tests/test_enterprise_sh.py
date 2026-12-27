@@ -314,3 +314,19 @@ env_set A 1; env_set APP_MEM 2g
     assert [x.replace(head, "").strip() for x in (box / "calls").read_text().splitlines()] == ["--cores 2 --memory 0 []", "[]", "tell hook [https://x.test/secret]"]
     p = sh(box, fake + "BAD=1 cmd_limits --cores 99", check=False)
     assert p.returncode != 0 and "ERROR: no" in p.stdout and "applied" not in p.stdout
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="the AI control of Windows is in tests/test_aitools.py and tests/enterprise_gui.ps1")
+def test_ai_control_runs_on_the_server_itself(box):
+    shutil.copy(SRC.parent / "aitools.py", box / "enterprise")
+    shutil.copy(SRC.parent / "backups.py", box / "enterprise")
+    (box / ".env").write_text("POSTGRES_PASSWORD='hunter2hunter2'\n")
+    out = sh(box, "need_installed() { :; }; cmd_aitools aitools add Claude --may look").stdout
+    key = re.search(r"lai_[\w-]+", out)[0]
+    assert "restrict,command=" in out and f"LARIS_AI_KEY={key} bash {box}/enterprise/laris.sh mcp" in out  # over SSH that key opens AI control and nothing else
+    kept = box / "backup-config" / "ai-tools" / "control.json"
+    assert key not in kept.read_text() and oct(kept.stat().st_mode & 0o777) == "0o600" and oct(kept.parent.stat().st_mode & 0o777) == "0o700"
+    sh(box, "need_installed() { :; }; cmd_aitools aitools on")
+    ask = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    got = json.loads(sh(box, f"need_installed() {{ :; }}; export LARIS_AI_KEY={key}; cmd_aitools mcp <<<'{ask}'").stdout)
+    assert {t["name"] for t in got["result"]["tools"]} >= {"health", "log"} and "restart" not in str(got["result"])

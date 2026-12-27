@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "laris gui $([guid]::NewGuid().ToString('N').Substring(0,8))"  # with a space, as in a real install
 New-Item -ItemType Directory "$tmp\versions\2026.0.10.ALPHA\enterprise", "$tmp\backups" | Out-Null
 Copy-Item "$PSScriptRoot\..\enterprise\windows" "$tmp\versions\2026.0.10.ALPHA\enterprise" -Recurse
+Copy-Item "$PSScriptRoot\fixtures\ai_control.json" "$tmp\ai_control.json"
 Copy-Item "$PSScriptRoot\..\enterprise\CHANGELOG.md" "$tmp\versions\2026.0.10.ALPHA\enterprise"
 [IO.File]::WriteAllText("$tmp\versions\2026.0.10.ALPHA\VERSION", '2026.0.10.ALPHA')
 if (-not $TestDocker) { New-Item -ItemType File -Force "$tmp\versions\2026.0.10.ALPHA\runtime\python.exe" | Out-Null }  # what tells the editions apart
@@ -33,6 +34,10 @@ switch ($args[0]) {
   }
   'usage' { '{"disk":[{"key":"program","name":"Program","bytes":1181116006},{"key":"database","name":"Database","bytes":50331648},{"key":"backups","name":"Backups on this computer","bytes":60000000},{"key":"logs","name":"Logs and the rest","bytes":3145728}],"free":442381631488,"total":1023279099904,"rows":18240,"data":[{"key":"files","name":"Photos and files","bytes":31457280},{"key":"records","name":"Quotes, orders, customers and other records","bytes":9437184},{"key":"chats","name":"Customer messages","bytes":0},{"key":"history","name":"Activity log","bytes":5242880}],"places":[{"name":"This computer","kind":"here","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":60000000,"copies":12,"limit":null},{"name":"Shop USB","kind":"folder","on":true,"ok":false,"error":"the folder is not there","last_ok":null,"next":"2026-12-28T03:00","bytes":null,"copies":null,"limit":null},{"name":"SAMPLE bucket","kind":"s3","on":true,"ok":true,"last_ok":"2026-12-26T03:00:05","next":"2026-12-27T03:00","bytes":408944640,"copies":31,"limit":1073741824}],"limits":' + $(if ($mode -eq 'over') { '{"now":{"at":"2026-12-26T10:00:00+00:00","cpu":1.9,"memory":1181116006,"disk":60000000},"machine":{"cores":8,"memory":17179869184,"disk":1023279099904,"free":442381631488},"limits":{"cores":2,"memory":4,"disk":0,"at":80},"to":{"telegram":true,"whatsapp":"60123456789","email":["ali@example.com"],"hook":"hooks.slack.com"},"open":[{"what":"cpu","text":"LARIS has been using 1.9 of 2 processor cores for 5 minutes, so it may be slow.","since":"2026-12-26T10:00:00+00:00"}]}' } else { '{"now":{},"machine":{"cores":8,"memory":17179869184,"disk":1023279099904,"free":442381631488},"limits":{"cores":0,"memory":0,"disk":0,"at":90},"to":{"telegram":false,"whatsapp":null,"email":[],"hook":null},"open":[]}' }) + '}' }
   'places' { if ($args[1] -like '-*json') { '{"key":true,"places":[{"id":"here","kind":"here","name":"This computer","where":"","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12},{"id":"folder1","kind":"folder","name":"Shop USB","where":"E:\\laris","on":true,"at":["03:00","15:30"],"days":["mon","fri"],"what":["settings"],"keep":30,"ok":false,"error":"the folder E:\\laris is not there. Is the disk plugged in, or the network drive connected?","last_ok":"2026-12-25T15:30:05","bytes":1200000,"copies":9},{"id":"s31","kind":"s3","name":"SAMPLE bucket","where":"sample-shop/laris","on":true,"at":[],"days":[],"what":["files"],"keep":90,"ok":true,"error":null,"last_ok":"2026-12-26T03:00:05","bytes":60000000,"copies":12}]}' } else { 'done' } }
+  'aitools' {
+    if ($args[1] -like '-*json') { Get-Content "$PSScriptRoot\ai_control.json" -Raw -Encoding utf8 }
+    elseif ($args[1] -eq 'add') { 'Claude is added.'; ''; 'This key is shown once. Paste one of these into the AI tool:'; ''; 'Claude Code, in a command window:'; '  claude mcp add laris-server --scope user --env LARIS_AI_KEY=lai_sample -- cmd /c "C:\LARIS Enterprise\laris.cmd" mcp'; ''; 'Another AI tool that takes MCP servers, in its settings file:'; '  {"mcpServers":{"laris-server":{}}}' }
+  }
   'ai' {
     if ($args[1] -like '-*json') { if ($mode -eq 'noai') { '{"services":[],"warnings":[]}' } else { '{"services":[{"id":"laris-cloud","name":"LARIS Cloud","url":"https://larisniaga.com/api/cloud/v1","has_key":true,"on":true,"near":false,"text":"chosen by LARIS","photo":"chosen by LARIS","voice":"chosen by LARIS","limit":500,"warn":400,"used":500,"failed":0,"error":null},{"id":"ollama","name":"Office AI","url":"http://localhost:11434/v1","has_key":false,"on":true,"near":true,"text":"qwen3:8b","photo":"","voice":"","limit":0,"warn":0,"used":12,"failed":3,"error":"it could not be reached"}],"warnings":[]}' } }
     elseif ($args[1] -eq 'models') { 'gemma3:12b'; 'qwen3:8b' }
@@ -164,7 +169,7 @@ try {
     $Ui.NavList.SelectedIndex = 0; Wait-Idle
     Check 'running: Open and Stop, no Start' ((Shown $Ui.BtnOpen) -and -not (Shown $Ui.BtnStart) -and $Ui.BtnStop.IsEnabled)
     $i = 0
-    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Ai', 'Chats', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
+    foreach ($p in 'Home', 'Owner', 'Health', 'Updates', 'Usage', 'Backups', 'Ai', 'Control', 'Chats', 'Settings', 'Console', 'News', 'Remove') { $Ui.NavList.SelectedIndex = $i++; Check "the $p page opens" ($Page -eq $p -and (Shown $Ui["Page$p"])); if ($p -ne 'Home' -and $p -ne 'Health') { Shot $p.ToLower() } }
     Check 'What is new shows the version and its points' ((Texts $Ui.NewsList) -contains 'Build 2026.0.10.ALPHA' -and @(Texts $Ui.NewsList | Where-Object { $_[0] -eq [char]0x2022 }).Count -gt 20)
     Check 'no update is offered when there is none' (-not (Last 'switch'))
     'newer' | Set-Content "$tmp\mode.txt"
@@ -258,6 +263,28 @@ try {
     Check 'but its limit can' (((Calls | Where-Object { $_.args[0] -eq 'ai' -and $_.args[1] -eq 'change' } | Select-Object -Last 1).args -join ' ') -match '^ai change LARIS Cloud --?limit 0 --?warn 0400')
     $Ui.AiList.SelectedIndex = 1; Press $Ui.BtnAiRemove
     Check 'removing one asks first' ($Said[-1] -like 'Take Office AI out of the list?*key is deleted*')
+    if (-not $TestDocker) {
+        Go 'Control'; Wait-Idle; Shot 'control'
+        Check 'AI control shows the tools, what they did, and what waits for a yes' ($Ui.ControlList.Items.Count -eq 2 -and (Shown $Ui.WaitBox) -and $Ui.CkControl.IsChecked -and $Ui.ControlLog.Text -like '*Claude  Back up now  done*' -and (Texts $Ui.WaitList) -contains 'Claude wants to: Restart')
+        Press $Ui.WaitList.Children[1].Children[0]
+        Check 'a yes is sent for that one question' ((Last 'aitools').args -join ' ' -eq 'aitools --json' -and @(Calls | Where-Object { ($_.args -join ' ') -eq 'aitools yes 4821' }).Count -eq 1)
+        Press $Ui.BtnControlAdd
+        Check 'a new AI tool starts with looking only' (@($MayBoxes.Keys | Where-Object { $MayBoxes[$_].SelectedItem.Tag -ne 'off' }).Count -eq 9 -and $MayBoxes['restart'].SelectedItem.Tag -eq 'off' -and @($HideBoxes.Values | Where-Object { -not $_.IsChecked }).Count -eq 0)
+        $Ui.ControlPreset.SelectedIndex = 2; Shot 'control-add'
+        Check 'the heavy things can only be asked for' ($MayBoxes['install_update'].SelectedItem.Tag -eq 'ask' -and $MayBoxes['install_update'].Items.Count -eq 2 -and $MayBoxes['restart'].SelectedItem.Tag -eq 'on')
+        $Ui.InControlUntil.Text = 'soon'; Press $Ui.BtnControlSave
+        Check 'a day that is none is refused' ($Ui.JobText.Text -like 'Write the day like*' -and (Shown $Ui.ControlForm))
+        $Ui.InControlUntil.Text = '2027-01-31'; $Ui.InControlWords.Text = 'Projek Naga; Siti'; Press $Ui.BtnControlSave
+        $a = (Calls | Where-Object { $_.args[0] -eq 'aitools' -and $_.args[1] -eq 'add' } | Select-Object -Last 1).args -join ' '
+        Check 'it sends what may be done, what is hidden and until when' ($a -like 'aitools add Claude --on status,*restart* --ask stop,repair,install_update,roll_back --hide contacts,names,network,folders --words=Projek Naga; Siti --until 2027-01-31 --per-hour 10')
+        Check 'the line for the AI tool is shown once' ((Shown $Ui.ControlKeyBox) -and $ControlLine -like 'claude mcp add laris-server*mcp' -and -not (Shown $Ui.ControlForm)); Shot 'control-key'
+        Press $Ui.BtnControlKeyDone
+        Check 'and then it is gone' (-not (Shown $Ui.ControlKeyBox) -and -not $Ui.ControlKey.Text -and -not $ControlLine)
+        $Ui.ControlList.SelectedIndex = 0; Press $Ui.BtnControlChange
+        Check 'changing starts from what it may do now' ($MayBoxes['back_up'].SelectedItem.Tag -eq 'on' -and $MayBoxes['restart'].SelectedItem.Tag -eq 'ask' -and $MayBoxes['stop'].SelectedItem.Tag -eq 'off'); Press $Ui.BtnControlCancel
+        Press $Ui.BtnControlRemove
+        Check 'removing one asks first, with its key' ($Said[-1] -like 'Remove Claude?*key stops at once*')
+    } else { Check 'the Docker edition has no AI control yet' (-not (Shown $Ui.NavControl)) }
     Go 'Usage'; Wait-Idle; Shot 'limits-none'
     Check 'without limits the fields are empty and nobody is told' (-not $Ui.InCores.Text -and $Ui.InAlertAt.Text -eq '90' -and (Texts $Ui.AlertList) -like 'Nobody is told yet*' -and -not (Shown $Ui.BtnAlertTest) -and -not (Shown $Ui.LimitOpen))
     Press $Ui.BtnLimits

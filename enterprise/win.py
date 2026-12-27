@@ -34,6 +34,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aitools  # noqa: E402
 import backups as places  # noqa: E402
 from backups import Problem  # noqa: E402
 
@@ -1366,6 +1367,23 @@ def cmd_devices(a) -> int:
     return 0 if script("scripts/devices.py", *(x for x in (a.what, a.code) if x), *(["--business", a.business] if a.business else []))[0] else 1
 
 
+def ai_control() -> aitools.Control:
+    return aitools.Control(HOME, aitools.runner(lambda: python(str(live() / "enterprise" / "win.py"))), settings, TOOL)
+
+
+def cmd_aitools(a) -> int:
+    """What an AI tool on this computer may do with this server (aitools.py)."""
+    assert_installed()
+    CONFIG.mkdir(exist_ok=True)
+    protect(CONFIG)
+    return aitools.cli(ai_control(), a.words, ["cmd", "/c", str(HOME / TOOL), "mcp"], say)
+
+
+def cmd_mcp(a) -> int:
+    assert_installed()
+    return aitools.mcp(ai_control())
+
+
 def cmd_offsite(a) -> None:
     assert_installed()
     ep, bucket, kid, sk = (asked(f"OFFSITE_{k}", what) for k, what in (("ENDPOINT", "Storage endpoint (https://...)"), ("BUCKET", "Bucket name"), ("KEY_ID", "Access key id"), ("SECRET", "Secret access key")))
@@ -1939,6 +1957,8 @@ def parser() -> argparse.ArgumentParser:
     add("ai", cmd_ai, "the AI services LARIS asks, in your order: list them, or cloud, own KEY (ILMU), add, change, remove, test, models; ai add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("chats", cmd_chats, "your own Telegram bot and WhatsApp Business account: chats shows them; chats telegram, chats whatsapp, and off after either one",
         ("what", {"nargs": "?", "default": "", "choices": ["", "telegram", "whatsapp"]}), ("off", {"nargs": "?", "default": "", "choices": ["", "off"]}), ("--number", opt), ("--business", opt), "--json")
+    add("aitools", cmd_aitools, "AI control, what an AI tool on this computer may do with this server: on, off, add NAME, change, remove, yes NUMBER, no NUMBER, log; aitools add --help says more", ("words", {"nargs": argparse.REMAINDER}))
+    add("mcp", cmd_mcp, "(used by an AI tool) the program it talks to")
     add("places", cmd_places, "where copies of your data go: list them, or add, change, remove, run, test, get; places add --help says more", ("words", {"nargs": argparse.REMAINDER}))
     add("offsite", cmd_offsite, "send an encrypted copy of every backup to storage you own; asks for its address and keys (the same as places add s3)", ("name", maybe))
     add("reset-owner", cmd_reset_owner, "give someone a new password when they cannot sign in; --list shows the names", ("user", maybe), ("signin", maybe), "--list")
@@ -1963,7 +1983,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai chats limits reset-owner devices", "Data": "usage backup places restore offsite drill",
+GROUPS = {"Set up": "check install path", "Look": "status overview doctor logs version", "Run": "start stop restart startup", "Change": "signin licence config domain anywhere site ai aitools chats limits reset-owner devices", "Data": "usage backup places restore offsite drill",
           "Versions": "update rollback", "Mend or remove": "repair uninstall"}
 
 
@@ -1986,7 +2006,7 @@ def main(argv=None) -> int:
         near = difflib.get_close_matches(argv[0], p.commands, 1)
         say(f'ERROR: There is no command "{argv[0]}".' + (f' Did you mean "{near[0]}"?' if near else "") + f" {TOOL} help lists them all.")
         return 2
-    if argv[0] in ("places", "ai", "limits") and not {"-h", "--help"} & set(argv):  # its words are read by backups.py, ai.py and limits.py; argparse would stop at one that starts with a hyphen
+    if argv[0] in ("places", "ai", "limits", "aitools") and not {"-h", "--help"} & set(argv):  # its words are read by backups.py, ai.py and limits.py; argparse would stop at one that starts with a hyphen
         a = p.parse_args(argv[:1])
         a.words = argv[1:]
     else:

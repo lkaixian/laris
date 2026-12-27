@@ -228,6 +228,7 @@ def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monk
     assert not win.noted()  # offline: nobody is contacted
 
 
+@windows
 def test_the_owner_chooses_the_time_of_updates(home, monkeypatch, capsys):
     monkeypatch.setattr(win, "assert_installed", lambda: None)
     (home / ".env").write_text("A=1\n")

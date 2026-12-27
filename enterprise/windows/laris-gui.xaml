@@ -74,7 +74,7 @@
     <Style x:Key="Hint" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="Margin" Value="0,-8,0,14"/></Style>
     <Style x:Key="Err" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Bad}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
     <Style x:Key="Nav" TargetType="ListBoxItem">
-      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,6"/><Setter Property="Margin" Value="0,0,0,2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="Padding" Value="14,4"/><Setter Property="Margin" Value="0,0,0,1"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
         <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
         <ControlTemplate.Triggers>
@@ -109,6 +109,7 @@
         <ListBoxItem Tag="Usage" Content="Usage and limits"/>
         <ListBoxItem Tag="Backups" Content="Backups"/>
         <ListBoxItem Tag="Ai" Content="AI services"/>
+        <ListBoxItem x:Name="NavControl" Tag="Control" Content="AI control"/>
         <ListBoxItem Tag="Chats" Content="Telegram, WhatsApp"/>
         <ListBoxItem Tag="Settings" Content="Settings"/>
         <ListBoxItem Tag="Console" Content="Console"/>
@@ -369,6 +370,53 @@
               <CheckBox x:Name="CkAiAnyway" Content="Save it even if it does not answer now"/>
               <WrapPanel><Button x:Name="BtnAiSave" Style="{StaticResource Main}" Content="Add thi_s service"/><Button x:Name="BtnAiCancel" Content="Cancel"/></WrapPanel>
             </StackPanel>
+          </StackPanel>
+
+          <StackPanel x:Name="PageControl" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="AI control"/>
+            <TextBlock Style="{StaticResource P}" Text="An AI tool on this computer, such as Claude Code, can look after this server for you: read the health check, make a backup, install an update. You decide what each one may do, and what it has to ask first."/>
+            <CheckBox x:Name="CkControl" Content="_Let the AI tools below work with this server"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="22,-4,0,14" Text="Untick it and all of them stop at once. No port is opened: only a program on this computer can use it, with its own key."/>
+            <StackPanel x:Name="WaitBox" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H2}" Text="Waiting for your answer"/>
+              <StackPanel x:Name="WaitList" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource H2}" Text="AI tools"/>
+            <ListBox x:Name="ControlList" AutomationProperties.Name="AI tools" BorderBrush="{StaticResource Edge}" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"/>
+            <TextBlock x:Name="ControlEmpty" Style="{StaticResource P}" Text="Looking at your AI tools..." AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel><Button x:Name="BtnControlAdd" Style="{StaticResource Main}" Content="A_dd an AI tool"/></WrapPanel>
+            <WrapPanel x:Name="ControlButtons" Visibility="Collapsed" AutomationProperties.Name="For the selected AI tool"><Button x:Name="BtnControlChange" Content="C_hange what it may do"/><Button x:Name="BtnControlPause" Content="Pau_se"/><Button x:Name="BtnControlKey" Content="Make a new _key"/><Button x:Name="BtnControlRemove" Content="_Remove"/></WrapPanel>
+            <StackPanel x:Name="ControlKeyBox" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource H2}" Text="Paste this into the AI tool"/>
+              <TextBlock Style="{StaticResource P}" Text="It holds the key, which is shown only now. Whoever has it can do what you allow this AI tool."/>
+              <TextBox x:Name="ControlKey" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12.5" AutomationProperties.Name="Lines for the AI tool"/>
+              <WrapPanel><Button x:Name="BtnControlCopy" Style="{StaticResource Main}" Content="Copy the line for Claude Code"/><Button x:Name="BtnControlKeyDone" Content="I have pasted it"/></WrapPanel>
+            </StackPanel>
+            <StackPanel x:Name="ControlForm" Visibility="Collapsed">
+              <TextBlock x:Name="ControlTitle" Style="{StaticResource H2}" Text="Add an AI tool"/>
+              <StackPanel x:Name="ControlNew">
+                <Label Target="{Binding ElementName=InControlName}" Content="Na_me"/><TextBox x:Name="InControlName" MaxLength="40"/>
+                <Label Target="{Binding ElementName=ControlPreset}" Content="Start _with"/>
+                <ComboBox x:Name="ControlPreset" Height="34" Margin="0,0,0,14" VerticalContentAlignment="Center">
+                  <ComboBoxItem Content="Only look" Tag="look"/><ComboBoxItem Content="Look, make backups, and ask before a restart" Tag="care"/><ComboBoxItem Content="Everything, and ask before the heavy things" Tag="full"/>
+                </ComboBox>
+              </StackPanel>
+              <TextBlock Style="{StaticResource H2}" Text="It may look at"/><StackPanel x:Name="MayLook"/>
+              <TextBlock Style="{StaticResource H2}" Text="It may do"/><StackPanel x:Name="MayChange"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,14" Text="No AI tool can put a backup back, remove LARIS, change passwords, licence, devices or addresses, or read a key. That stays with you."/>
+              <TextBlock Style="{StaticResource H2}" Text="Hide from it"/><StackPanel x:Name="HideList"/>
+              <Label Target="{Binding ElementName=InControlWords}" Content="Other _words to hide, with ; between them"/><TextBox x:Name="InControlWords"/>
+              <TextBlock Style="{StaticResource Hint}" Text="The AI tool reads [NAME_1] in place of the real thing. Passwords and keys are always hidden."/>
+              <Label Target="{Binding ElementName=InControlHour}" Content="At most this many changes an _hour"/><TextBox x:Name="InControlHour" Width="120" HorizontalAlignment="Left" MaxLength="4"/>
+              <Label Target="{Binding ElementName=InControlUntil}" Content="Until this day, for example 2027-01-31. Empty: no _end"/><TextBox x:Name="InControlUntil" Width="160" HorizontalAlignment="Left" MaxLength="10"/>
+              <WrapPanel><Button x:Name="BtnControlSave" Style="{StaticResource Main}" Content="Add thi_s AI tool"/><Button x:Name="BtnControlCancel" Content="Cancel"/></WrapPanel>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="An AI tool that may also type commands on this computer can do what you can do, whatever you choose here. Do not give it a command window as well."/>
+            <TextBlock Style="{StaticResource H2}" Text="What they did"/>
+            <TextBox x:Name="ControlLog" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="220" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12.5" AutomationProperties.Name="What the AI tools did"/>
+            <TextBlock Style="{StaticResource H2}" Text="Your records"/>
+            <TextBlock Style="{StaticResource P}" Text="Quotes, customers, prices and orders are opened to an AI tool in LARIS itself, for each business: which records it may search, until when, and with names and numbers hidden. The AI you chose under AI services can answer questions from them too, also one that runs on this computer."/>
+            <WrapPanel><Button x:Name="BtnRecordsTools" Content="_Open records to an AI tool"/><Button x:Name="BtnRecordsAi" Content="Let the assistant read records"/></WrapPanel>
           </StackPanel>
 
           <StackPanel x:Name="PageChats" Visibility="Collapsed">

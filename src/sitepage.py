@@ -46,7 +46,7 @@ NAV = (("/#/welcome", "Product"), ("/#/pricing", "Pricing"), ("/#/developers", "
 # What the Product button opens; /skin.js opens and closes it. The same list as PRODUCTS in web/src/SiteChrome.tsx: change both together.
 PRODUCTS = (
     ("/#/welcome?at=features", "LARIS on the web", "Quotes, orders, invoices and payments in your browser", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18"),
-    ("/#/support/online-shop", "Online shop", "Your products on a page customers can order from", "M4 10v10h16V10 M3 10l2-6h14l2 6z M9 20v-5h6v5"),
+    ("/#/support/online-shop", "Online shop", "A page for your products, where customers ask for a price", "M4 10v10h16V10 M3 10l2-6h14l2 6z M9 20v-5h6v5"),
     ("/download", "LARIS Desktop", "The app for Windows and Linux", "M3 5h18v11H3z M9 20h6 M12 16v4"),
     ("/download/android", "LARIS for Android", "Jobs, deliveries and customers on your phone", "M7 3h10v18H7z M11 18h2"),
     ("/#/enterprise", "LARIS Enterprise", "All of LARIS on a server you own", "M4 4h16v7H4z M4 13h16v7H4z M8 7.5h.01 M8 16.5h.01"),

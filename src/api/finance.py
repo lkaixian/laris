@@ -13,7 +13,7 @@ from fastapi import APIRouter, File, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from . import bills
-from .. import ai_log, ilmu, perms, pipeline
+from .. import ai_log, ilmu, numbering, perms, pipeline
 from ..errors import ApiError
 from ..parse_util import _dec, contact_names
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
@@ -248,7 +248,7 @@ def bank_preview(file: UploadFile = File(...), ctx: Ctx = Depends(write_ctx)):
     by_hand = {(x["paid_on"], x["amount"]) for x in c.execute("""select paid_on, amount from payments where tenant_id=%s and reverses_payment_id is null
                                                                 and idempotency_key not like 'bank:%%'""", (t,)).fetchall()}
     for x in rows:
-        named = lambda o: any(n.lower() in x["text"].lower() for n in o["nos"])
+        named = lambda o: any(numbering.named_in(n, x["text"]) for n in o["nos"])
         found = sorted((o for o in open_ if o["balance"] >= x["amount"] and (o["balance"] == x["amount"] or named(o))), key=lambda o: not named(o))
         x["recorded"], x["maybe_recorded"] = x["key"] in done, (x["date"], x["amount"]) in by_hand
         x["matches"] = [{**{k: o[k] for k in ("job_id", "customer", "ref", "balance")}, "purpose": "balance" if x["amount"] >= o["balance"] else "deposit"} for o in found[:5]]

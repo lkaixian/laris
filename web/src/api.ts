@@ -409,7 +409,7 @@ const call = <T,>(method: Method, path: string, r: Role, body: unknown, withUser
 export async function download(path: string, filename: string, opts?: ReqOpts): Promise<void> {
   const url = URL.createObjectURL(await request<Blob>('GET', path, { ...opts, auth: true, user: true, as: 'blob' }))
   const a = document.createElement('a')
-  a.href = url; a.download = filename; a.click()
+  a.href = url; a.download = filename.replace(/[\\/:*?"<>|#]/g, '_'); a.click()  // INV/2612/0001.pdf
   URL.revokeObjectURL(url)
 }
 

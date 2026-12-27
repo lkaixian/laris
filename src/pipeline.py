@@ -11,7 +11,7 @@ from statistics import mean
 
 from psycopg.types.json import Jsonb
 
-from . import ai_log, ai_services, db, ilmu, ocr as ocr_mod, pricing, tabular, validate
+from . import ai_log, ai_services, db, ilmu, numbering, ocr as ocr_mod, pricing, tabular, validate
 from .errors import ApiError
 from .templates import load_template
 from .quote_send import (_record_message, _target, deliver_quote, followup_text, new_link, recipient,  # noqa: F401  re-exported
@@ -63,16 +63,6 @@ MY = db.HOME  # LARIS's own clock. A business has its own: db.tz()
 def today_my() -> date:
     """Today where the business is."""
     return datetime.now(db.tz()).date()
-
-
-def next_quote_no(conn, tenant_id, prefix="QT") -> str:
-    """<prefix>-<year>-NNNN, one counter per tenant and year whatever the prefix was (changing it mid-year carries on from the
-    highest number); the advisory lock serialises concurrent creates."""
-    conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"quote-no:{tenant_id}",))
-    year = today_my().year
-    n = conn.execute("""select coalesce(max(substring(doc_no from '[0-9]+$')::int), 0) n from documents
-                        where tenant_id=%s and direction='out' and doc_no ~ %s""", (tenant_id, f"-{year}-[0-9]+$")).fetchone()["n"]
-    return f"{prefix}-{year}-{n + 1:04d}"
 
 
 MAX_QTY, MAX_ITEMS, MAX_ATTRS = Decimal(1_000_000), 50, 20
@@ -332,7 +322,7 @@ def import_own_quote(conn, tenant_id, *, customer_name, data: bytes | None = Non
     if conn.execute("select 1 from documents where tenant_id=%s and direction='out' and extraction->>'source_sha256'=%s", (tenant_id, sha)).fetchone():
         raise ApiError(409, "duplicate", "this exact quotation was already added")
     party_id = party(conn, tenant_id, "customer", customer_name)
-    doc_no = str(raw["doc_no"])[:100] if raw.get("doc_no") else next_quote_no(conn, tenant_id, t["quote_prefix"])
+    doc_no = str(raw["doc_no"])[:100] if raw.get("doc_no") else numbering.next_no(conn, tenant_id, "quote")
     if conn.execute("select 1 from documents where tenant_id=%s and direction='out' and party_id=%s and doc_no=%s", (tenant_id, party_id, doc_no)).fetchone():
         raise ApiError(409, "duplicate", f"quotation {doc_no} already recorded for this customer")
     tot = raw.get("totals") if isinstance(raw.get("totals"), dict) else {}
@@ -457,7 +447,7 @@ def handle_enquiry(conn, tenant_id, party_id, channel, text, *, actor=None, exte
     else:
         enq = conn.execute("insert into enquiries(tenant_id,party_id,channel,status) values (%s,%s,%s,'quoted') returning id",
                            (tenant_id, party_id, channel)).fetchone()["id"]
-    doc_no = next_quote_no(conn, tenant_id, t["quote_prefix"])
+    doc_no = numbering.next_no(conn, tenant_id, "quote")
     doc_id = conn.execute(
         """insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,enquiry_id,source_channel,created_by,
                                  payment_terms,terms_text)

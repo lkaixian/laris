@@ -66,6 +66,7 @@ const IssuerView = lazyNamed(() => import('./Issuer'), 'IssuerView')
 const GettingPaid = lazyNamed(() => import('./DuitNow'), 'GettingPaid')
 const ChannelsCard = lazyNamed(() => import('./Channels'), 'ChannelsCard')
 const OwnWordsCard = lazyNamed(() => import('./OwnWords'), 'OwnWordsCard')
+const NumbersCard = lazyNamed(() => import('./NumbersCard'), 'NumbersCard')
 const QuoteSettingsCard = lazyNamed(() => import('./QuoteSettings'), 'QuoteSettingsCard')
 const ContactDetail = lazyNamed(() => import('./Contacts'), 'ContactDetail')
 const ContactsView = lazyNamed(() => import('./Contacts'), 'ContactsView')
@@ -113,7 +114,7 @@ const StorageView = lazyNamed(() => import('./Storage'), 'StorageView')
 const Appointments = lazyNamed(() => import('./CustomerPages'), 'Appointments')
 const LoyaltyRulesCard = lazyNamed(() => import('./CustomerPages'), 'LoyaltyRulesCard')
 const ReorderRequests = lazyNamed(() => import('./CustomerPages'), 'ReorderRequests')
-const ReviewRequestCard = lazyNamed(() => import('./CustomerPages'), 'ReviewRequestCard')
+const ReviewRequestCard = lazyNamed(() => import('./ReviewCard'), 'ReviewRequestCard')
 const ShopCard = lazyNamed(() => import('./CustomerPages'), 'ShopCard')
 const ShopStudio = lazyNamed(() => import('./ShopStudio').then(m => ({ ShopStudio: m.default })), 'ShopStudio')
 const PortalLink = lazyNamed(() => import('./PortalCards'), 'PortalLink')
@@ -416,7 +417,7 @@ function SettingsView({ owner }: { owner: boolean }) {
       <Suspense key={tab} fallback={<Skeleton rows={2} />}>
         <div className="mt-4 grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
           {tab === 'business' && <><PaperImages /><EinvoiceSettings /><SectorsCard /><PermitsCard />{flags.cohort && <CohortCard />}</>}
-          {tab === 'quotes' && <><QuoteSettingsCard /><OwnWordsCard /><CurrencySettings /></>}
+          {tab === 'quotes' && <><QuoteSettingsCard /><NumbersCard /><OwnWordsCard /><CurrencySettings /></>}
           {tab === 'pricing' && <><PriceRulesCard /><DiscountLimits /></>}
           {tab === 'payments' && <GettingPaid />}
           {tab === 'channels' && <><ChannelsCard /><WebFormCard /><PushCard /><BriefingCard /></>}

@@ -11,6 +11,7 @@ import { S } from './developers/text'
 import { APIS, errorBody, RECIPES, request } from './developers/api'
 import type { Api, Field } from './developers/api'
 import { FIRST, FOUND, JS, LANGUAGES, LISTS, MESSAGE, PRICE_SERVER, PY, RECEIVER, SEARCH } from './developers/code'
+import { WORDS } from './templateWords'
 import { OWN } from './own'
 import type { Language } from './developers/code'
 
@@ -129,6 +130,22 @@ function Connect({ host }: { host: string }) {
   </>)
 }
 
+// English on purpose: it is what the AI reads.
+const TEMPLATE_ASK = `Restyle the attached Word file to look like
+the attached picture of my paper.
+
+Rules:
+- Keep it a plain .docx under 2 MB. No macros,
+  embedded objects or links to other files.
+- LARIS fills in the text in double braces.
+  Use only these, spelled exactly like this:
+${WORDS.map((w, i) => `${i % 2 ? ' ' : '\n  '}{{${w[0]}}}`).join('').slice(1)}
+- Keep all {{line.…}} words in ONE table row.
+  That row repeats for every item.
+- Do not type sample names or amounts in place
+  of a word in double braces.
+- Tell me which of them you left out.`
+
 const START: Page[] = [
   { id: 'start', name: S.start, lead: S.startP, body: ({ host, languages, code }) => (<>
     <Part id="key" h={S.getKey} side={<><Code name={t(S.addr)}>{host}</Code><p className="text-sm text-muted">{t(S.addr1)}</p></>}>
@@ -222,6 +239,15 @@ const MORE: Page[] = [
     <Part id="mine" h={S.mine}><p>{t(S.mine1)}</p><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.my1, S.my1p], [S.my2, S.my2p], [S.my3, S.my3p], [S.my4, S.my4p]].map(r => r.map(x => t(x)))} />
       <p><a className="btn min-h-11" href="#/api-access">{t(S.open)}</a></p></Part>
     <Part id="own" h={S.own}><p>{t(S.pl3)}</p><p><Go to="ai">{t(S.ai)}</Go></p></Part>
+  </>) },
+  { id: 'templates', name: S.tpl, lead: S.tplP, body: () => (<>
+    <Part id="make" h={S.tplHow} side={<Code name={t(S.tplAsk)}>{TEMPLATE_ASK}</Code>}>
+      <ol className="dev-steps">{[S.tpl1, S.tpl2, S.tpl3].map(x => <li key={x.en}>{t(x)}</li>)}</ol>
+      <p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.tplMcp)}</span></p>
+      <p><a className="btn min-h-11" href="#/support/document-templates">{t(S.tplGuide)}</a></p>
+    </Part>
+    <Part id="rules" h={S.tplRules}><List of={[S.tplR1, S.tplR2, S.tplR3, S.tplR4]} /></Part>
+    <Part id="words" h={S.tplWord}><DocTable head={[t(S.tplWord), t(S.tplPrint)]} rows={WORDS.map(([k, what]) => [<C>{`{{${k}}}`}</C>, t(what)])} /></Part>
   </>) },
 ]
 const HELP: Page[] = [

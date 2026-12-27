@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import ai_log, ai_quota, db, doc_layout, ilmu, myinvois, pipeline, push, quote_doc, quote_pdf, vision
+from .. import ai_log, ai_quota, db, doc_layout, ilmu, myinvois, numbering, pipeline, push, quote_doc, quote_pdf, vision
 from .. import track_rules as tr
 from ..chain import DEFAULT_DEPOSIT_PCT
 from ..errors import ApiError
@@ -42,16 +42,6 @@ def money(x) -> Decimal:
 
 def _json(o) -> Jsonb:
     return Jsonb(o, dumps=lambda x: json.dumps(x, default=str))
-
-
-def next_doc_no(c, tenant_id, kind: str) -> str:
-    """<prefix>-<year>-NNNN, one counter per tenant, kind and year; the advisory lock serialises concurrent issues (unique index behind it)."""
-    c.execute("select pg_advisory_xact_lock(hashtext(%s))", (f"deal-no:{tenant_id}:{kind}",))
-    prefix = "CN" if kind == "credit_note" else c.execute(f"select {kind}_prefix as p from tenants where id=%s", (tenant_id,)).fetchone()["p"]  # kind is one of the five fixed names; credit notes use CN
-    year = pipeline.today_my().year
-    n = c.execute("""select coalesce(max(substring(doc_no from '[0-9]+$')::int), 0) as n from deal_docs
-                     where tenant_id=%s and kind=%s and doc_no ~ %s""", (tenant_id, kind, f"-{year}-[0-9]+$")).fetchone()["n"]
-    return f"{prefix}-{year}-{n + 1:04d}"
 
 
 def stage(total, paid, dep_due, dep_paid, invoice: bool, delivered: bool) -> str:
@@ -134,7 +124,7 @@ def _issue(ctx: Ctx, job_id, kind: str, m: dict, extra: dict, payment_id=None) -
         """insert into deal_docs(tenant_id, job_id, kind, doc_no, lines, subtotal, tax_total, total, extra, layout_snapshot, issued_by, payment_id)
            values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
            returning id, job_id, kind, doc_no, status, subtotal, tax_total, total, extra, issued_at, payment_id""",
-        (ctx.tenant_id, job_id, kind, next_doc_no(c, ctx.tenant_id, kind), _json(m["lines"]), m["subtotal"], m["tax_total"], m["total"], _json(extra),
+        (ctx.tenant_id, job_id, kind, numbering.next_no(c, ctx.tenant_id, kind), _json(m["lines"]), m["subtotal"], m["tax_total"], m["total"], _json(extra),
          _json(_spec(c, ctx.tenant_id, kind)), ctx.user_id, payment_id)).fetchone()
 
 

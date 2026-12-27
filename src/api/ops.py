@@ -321,12 +321,19 @@ def feedback_summary(ctx: Ctx = Depends(read_ctx)):
     return reply(ctx, {**s, "latest": rows})
 
 
+@r.get("/settings/calendar-feed")
+def calendar_feed_state(ctx: Ctx = Depends(read_ctx)):
+    """Is it on, since when, and when was it last read. Never the address: only its hash is stored."""
+    require_owner(ctx)
+    return reply(ctx, ctx.conn.execute("""select ics_token_hash is not null as "on", ics_made_at as made_at, ics_read_at as read_at from tenants where id=%s""", (ctx.tenant_id,)).fetchone())
+
+
 @r.post("/settings/calendar-feed")
 def new_calendar_feed(ctx: Ctx = Depends(write_ctx)):
     """A new secret calendar address (owner). The old one stops working. Shown once: only its hash is stored."""
     require_owner(ctx)
     tok = secrets.token_urlsafe(24)
-    ctx.conn.execute("update tenants set ics_token_hash=%s where id=%s", (auth.token_hash(tok), ctx.tenant_id))
+    ctx.conn.execute("update tenants set ics_token_hash=%s, ics_made_at=now(), ics_read_at=null where id=%s", (auth.token_hash(tok), ctx.tenant_id))
     audit(ctx, "tenants", ctx.tenant_id, "calendar feed address created")
     return reply(ctx, {"path": f"/api/public/calendar/{tok}.ics"}, 201)
 
@@ -334,7 +341,7 @@ def new_calendar_feed(ctx: Ctx = Depends(write_ctx)):
 @r.delete("/settings/calendar-feed")
 def stop_calendar_feed(ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    ctx.conn.execute("update tenants set ics_token_hash=null where id=%s", (ctx.tenant_id,))
+    ctx.conn.execute("update tenants set ics_token_hash=null, ics_made_at=null, ics_read_at=null where id=%s", (ctx.tenant_id,))
     audit(ctx, "tenants", ctx.tenant_id, "calendar feed switched off")
     return reply(ctx, {"ok": True})
 
@@ -349,6 +356,7 @@ def calendar_feed(token: str, request: Request):
         if not t:
             raise ApiError(404, "not_found", "no such calendar")
         db.enter(c, t["id"])
+        c.execute("update tenants set ics_read_at=now() where id=%s", (t["id"],))
         jobs = c.execute("""select j.id, j.due_on, coalesce(d.doc_no, j.title) as ref, p.name as customer from jobs j left join documents d on d.id = j.quote_id
                             left join parties p on p.id = coalesce(d.party_id, j.party_id) where j.tenant_id=%s and j.status <> 'done' and j.due_on is not null""", (t["id"],)).fetchall()
         permits = c.execute("select id, name, expires_on from permits where tenant_id=%s and expires_on is not null", (t["id"],)).fetchall()

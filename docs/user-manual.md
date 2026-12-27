@@ -261,6 +261,17 @@ The **AI guide** answers "where do I click?" from the Ctrl+K palette. **Ask Lari
 1. Open **Settings** and the **Business** tab, then choose a PNG, JPEG or WebP **Logo** up to 10 MB.
 2. LARIS shrinks it in your browser (longest side 512 pixels) so the saved logo stays under 200 KB. Select **Save**.
 
+### 6.3 Your own paper numbers (owner)
+
+1. Open **Settings**, **Quotes**, **Numbers on your papers**, and select **Change** beside a paper.
+2. Type the format. Letters, digits, spaces and `- / . _ # ( )` are allowed; the buttons add the running number, year, month and day.
+3. Enter the next running number and choose when it starts again at 1: every year, every month or never.
+4. Check the example and select **Save**. Papers already made keep their number.
+
+### 6.4 Your own Word paper (owner)
+
+Open **Document templates**. Get the starter file, change its look in Word, keep the words in double braces such as `{{customer_name}}`, and upload it. The list of words is on the same page and in the guide **Use your own Word paper for invoices and other documents** under Support.
+
 ## Chapter 7: The JS-SEZ readiness check in Telegram
 
 Firms that sell, or want to sell, to big buyers in the Johor-Singapore Special Economic Zone can check how ready they are from the chat app, with no account.

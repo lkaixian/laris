@@ -3,6 +3,8 @@
 // (40 signboards at RM60 = RM2,400, sent). Upload a newer acrylic quote (RM140), approve it and add it to the cost
 // book: the quote goes stale, margin down RM400. Staff never get cost, margin or owner_only attrs.
 import { applyOnb } from './tours'
+import { render } from './numbers'
+import { dayThere } from './zone'
 import type { Onb } from './tours'
 import { ApiError, NEXT } from './api'
 import type { Role, DocDetail, DocSummary, Line, Field, Proposal, AuditEvent, Alert, Provenance } from './api'
@@ -236,6 +238,10 @@ const Q = new URLSearchParams(location.search)
 const permsOf = (r: { key: string; permissions: string[] }) => (Q.get('perms') === 'none' && r.key !== 'owner' ? [] : r.permissions)
 const channels = { wa: Q.get('wa') === '1' ? '60123456789' : null as string | null }
 let waOn: boolean | null = null
+const cal = { on: false, made_at: null as string | null, read_at: null as string | null }
+const rev = { enabled: false, url: null as string | null, sent: 3, missed: 1, last_at: '2026-12-20T03:00:00Z' }
+const papers = [['quote', 'QT', 58], ['proforma', 'PF', 12], ['delivery_order', 'DO', 31], ['invoice', 'INV', 40], ['receipt', 'RC', 39], ['credit_note', 'CN', 2], ['cpo', 'CPO', 1], ['so', 'SO', 1], ['spo', 'SPO', 9], ['grn', 'GRN', 8]]
+  .map(([kind, std, next]) => ({ kind: String(kind), std, format: `${std}-{YYYY}-{0000}`, restart: 'year', next_number: Number(next), own: false }))
 const tg = { on: null as boolean | null, linked: new Set(['sample-owner']), gets: 0 }
 const BOT_DEFAULTS = { welcome: 'Hi! Thanks for messaging us. Tell us what you need and we will get back to you.', help: 'Send us a message, a photo or a voice note. We will reply as soon as we can.', after_hours_message: 'We are closed right now. We will reply when we open.' }
 const botSettings = { welcome: BOT_DEFAULTS.welcome, help: BOT_DEFAULTS.help, language: 'auto', quick_replies: ['Get a quote', 'Opening hours'], reactions: true,
@@ -275,6 +281,8 @@ function checkQuoteSettings(b: any) {
 // ---- onboarding and licence (step 97). Verify accepts 123456. Licence is off (enforced:false) unless the URL has ?licence=missing|expired|expiring.
 const flag = new URLSearchParams(location.search).get('licence') ?? ''
 const lic = { status: flag === 'expiring' ? 'expiring' : flag === 'expired' ? 'expired' : flag === 'missing' ? 'missing' : 'active', plan: null as string | null, seats: null as number | null, expires_at: null as string | null, days_left: null as number | null }
+if (flag === 'pro') Object.assign(lic, { plan: 'pro', seats: 10, expires_at: ago(-22), days_left: 22 })
+if (flag === 'free') Object.assign(lic, { status: 'free', plan: 'free', seats: 1 })
 if (flag === 'expiring') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(-9), days_left: 9 })
 if (flag === 'expired') Object.assign(lic, { plan: 'standard', seats: 10, expires_at: ago(3), days_left: -3 })
 const licBlocked = () => !!flag && !['active', 'expiring'].includes(lic.status)
@@ -299,6 +307,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
   return undefined
 }
 function mockLicense(method: string, p: string, owner: boolean, body: any): unknown {
+  if (method === 'GET' && p === '/license/billing' && flag === 'pro') return { available: true, sandbox: true, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: { unit: 500, max: 20, sen: 1500, bought: 0 }, subscription: { plan: 'pro', period: 'month', addons: {}, renew: true, next: null, paid_until: ago(-22), bills_from: ago(-15), next_sen: 49900 }, bills: [{ no: 'SAMPLE-0002', status: 'paid', kind: 'renew', plan: 'pro', period: 'month', addons: {}, amount_sen: 49900, url: '#', due_at: ago(8), covers_from: ago(8), covers_to: ago(-22), paid_at: ago(8) }] }
   if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: null, subscription: null, bills: [] }  // demo: no payments
   if (method === 'GET' && p === '/license/plans') return { plans: [{ key: 'free', name: 'Free', seats: 1, price: 'RM 0', slots: { left: 9, of: 16 } }, ...PLANS.map((x, i) => ({ ...x, slots: { left: [5, 1, 0][i], of: [16, 4, 4][i] } })), { key: 'enterprise', name: 'Enterprise', seats: 100, price: 'Contact us' }] }
   if (method === 'GET' && p === '/license') {
@@ -392,6 +401,7 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   const perm = (k: string) => { if (Q.get('deny') === '1' || !permsOf(roleOf(role)!).includes(k)) throw new ApiError(403, 'permission_required', `missing permission: ${k}`) }
   if (p.startsWith('/invites')) { const r = mockInvites(method, p, owner, body); if (r !== undefined) return r }
   if (/^\/(signup|password\/(forgot|reset))/.test(p)) { const r = mockPublic(method, p, body); if (r !== undefined) return r }
+  if (p === '/ai/usage') return { plan: lic.plan, limited: !!flag, resets_at: ago(-22), ai: { used: 1240, limit: 10000 }, tools: { used: 310, limit: 20000 }, photos: { used: 60, limit: 5000 } }
   if (p.startsWith('/license')) { const r = mockLicense(method, p, owner, body); if (r !== undefined) return r }
   if (p === '/storage' && method === 'GET') { const parts = { files: 61_400_000, records: 9_800_000, chats: 2_100_000, history: 5_300_000 }; return { rows: 18_240, parts, used: 78_600_000, limit: 3 * 1024 ** 3, plan: 'standard', measured_at: Date.now() / 1000, answer_ms: 1.2, backup: { level: 'warn', message: 'Backups stay on this machine only.' } } as never }
   if (method !== 'GET' && licBlocked() && !p.startsWith('/me')) throw new ApiError(402, 'license_required', 'Your licence is missing or expired, so changes are not allowed.')
@@ -702,6 +712,10 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
     if (Q.get('helper') === 'off') throw new ApiError(409, 'helper_not_configured', 'helper bot not configured')
     return { url: 'https://t.me/laris_helper_bot?start=7Hk2mQ9xPz', code: '7Hk2mQ9xPz', expires_at: new Date(Date.now() + 15 * 60_000).toISOString() }
   }
+  if (p === '/settings/calendar-feed') { need(); if (method !== 'GET') Object.assign(cal, { on: method === 'POST', made_at: method === 'POST' ? new Date().toISOString() : null, read_at: null }); return method === 'POST' ? { path: '/api/public/calendar/SAMPLE.ics' } : { ...cal } }
+  if (p === '/settings/review-request') { need(); if (method === 'PUT') Object.assign(rev, body); return { ...rev, message: 'Thank you for your order from SAMPLE Signage Works. If you have a minute, please leave us a review: {u}' } }
+  if (p === '/settings/numbers') { need(); return papers.map(x => ({ ...x, example: render(x.format, x.next_number, dayThere()) })) }
+  if (p.startsWith('/settings/numbers/')) { need(); const x = papers.find(y => p.endsWith('/' + y.kind))!; Object.assign(x, body, body.format === '' ? { format: `${x.std}-{YYYY}-{0000}`, own: false } : { own: true }); return papers }
   if (p === '/settings/billplz') { need(); return { configured: false } }  // demo: not connected
   if (p === '/settings/stripe') { need(); return { configured: false, paused: true } }  // demo: not connected
   if (p.startsWith('/settings/whatsapp')) {  // ?wab=1 connected and heard from, ?wab=new connected, ?wab=local no public address, ?wab=ours connected through LARIS, ?wab=easy with the button for it

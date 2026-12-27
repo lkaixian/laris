@@ -903,3 +903,10 @@ WhatsApp lets you answer only within 24 hours of the customer's last message. Ca
 The message was not sent. Try again in a minute.	Mesej tidak dihantar. Cuba lagi sebentar.	消息未发送，请稍后再试。	செய்தி அனுப்பப்படவில்லை. ஒரு நிமிடத்தில் மீண்டும் முயற்சிக்கவும்.
 We have not answered this report yet.	Kami belum menjawab laporan ini.	我们尚未答复此报告。	இந்த அறிக்கைக்கு நாங்கள் இன்னும் பதிலளிக்கவில்லை.
 Choose a time zone from the list.	Pilih zon waktu daripada senarai.	请从列表中选择时区。	பட்டியலிலிருந்து நேர மண்டலத்தைத் தேர்வுசெய்யவும்.
+Use letters, digits, spaces and - / . _ # ( ) only, and start with a letter, a digit, # or a bracket.	Gunakan huruf, digit, ruang dan - / . _ # ( ) sahaja, dan mulakan dengan huruf, digit, # atau kurungan.	只能使用字母、数字、空格和 - / . _ # ( )，并以字母、数字、# 或括号开头。	எழுத்துகள், இலக்கங்கள், இடைவெளி மற்றும் - / . _ # ( ) மட்டும் பயன்படுத்தவும்; எழுத்து, இலக்கம், # அல்லது அடைப்புக்குறியில் தொடங்கவும்.
+The format needs the running number, once.	Format memerlukan nombor berturutan, sekali sahaja.	格式中必须有且只有一个流水号。	வடிவத்தில் தொடர் எண் ஒருமுறை மட்டும் இருக்க வேண்டும்.
+To start again at 1, the format needs the year.	Untuk bermula semula pada 1, format memerlukan tahun.	要重新从 1 开始，格式中必须有年份。	மீண்டும் 1 இல் தொடங்க, வடிவத்தில் ஆண்டு வேண்டும்.
+To start again every month, the format needs the month.	Untuk bermula semula setiap bulan, format memerlukan bulan.	要每月重新开始，格式中必须有月份。	ஒவ்வொரு மாதமும் மீண்டும் தொடங்க, வடிவத்தில் மாதம் வேண்டும்.
+A number can have {} characters at most.	Nombor boleh mempunyai paling banyak {} aksara.	编号最多 {} 个字符。	ஒரு எண்ணில் அதிகபட்சம் {} எழுத்துகள் இருக்கலாம்.
+{} is already used. Choose another next number.	{} sudah digunakan. Pilih nombor seterusnya yang lain.	{} 已被使用。请选择另一个下一编号。	{} ஏற்கனவே பயன்படுத்தப்பட்டது. வேறு அடுத்த எண்ணைத் தேர்வுசெய்யவும்.
+This paper has its own number format. Change it under Settings, Quotes, Numbers.	Dokumen ini mempunyai format nombor sendiri. Ubah di Tetapan, Sebut harga, Nombor.	此单据有自己的编号格式。请在“设置 > 报价 > 编号”中更改。	இந்த ஆவணத்திற்குச் சொந்த எண் வடிவம் உள்ளது. அமைப்புகள், விலைப்பட்டியல்கள், எண்கள் என்பதில் மாற்றவும்.

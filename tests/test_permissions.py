@@ -299,6 +299,7 @@ REQ = {
     ("PUT", "/api/catalog/items/{item_id}/shop"): {"json": {"shown": True}},
     ("POST", "/api/shop/pictures"): {"files": {"file": ("p.png", b"x", "image/png")}},
     ("PUT", "/api/settings/review-request"): {"json": {"enabled": False}},
+    ("PUT", "/api/settings/numbers/{kind}"): {"json": {"next_number": 5}},
     ("PUT", "/api/settings/mail-words"): {"json": {"kind": "quote", "text": "x"}},
     ("POST", "/api/settings/mail-words/preview"): {"json": {"kind": "quote", "text": "x"}},
     ("PUT", "/api/settings/loyalty"): {"json": {"enabled": False, "points_per_rm": 1, "rm_per_point": "0.01", "min_redeem": 1}},
@@ -356,7 +357,7 @@ def test_every_write_route_refuses_a_role_with_no_permissions(env, monkeypatch):
         assert (m, path) in REQ, f"new write route {m} {path}: add a gate (require_perm / require_owner) and an entry in REQ"
         url = path
         for p in {x for x in path.split("/") if x.startswith("{")}:
-            url = url.replace(p, ID)
+            url = url.replace(p, "quote" if path.endswith("/numbers/{kind}") else ID)
         r = e.c.request(m, url, headers=who, **{k: v for k, v in REQ[(m, path)].items()})
         seen += 1
         if r.status_code != 403 or r.json()["error"]["code"] not in ("permission_required", "owner_only"):

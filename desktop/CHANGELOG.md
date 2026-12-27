@@ -21,6 +21,7 @@ Beta. Compared with 2026.3.3.BETA.
 - Go from a quote to its order in one press
 - Send a paper by email or Telegram, and be told when one was not sent
 - Choose what each paper shows, and see a sample PDF first
+- Number each paper your own way, and carry on from your last number
 - A purchase order from another LARIS shop arrives as an order, ready for you to accept
 
 ### Money

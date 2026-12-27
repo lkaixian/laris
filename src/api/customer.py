@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, pipeline, quote_doc, quote_pdf, shop_design
+from .. import auth, db, duitnow, mailer, numbering, pipeline, quote_doc, quote_pdf, shop_design
 from ..email_layout import contrast
 from ..errors import ApiError
 from .deps import Depends, JR, Ctx, audit, read_ctx, reply, require_owner, require_perm, throttle, write_ctx
@@ -273,12 +273,12 @@ def reorder(token: str, job_id: UUID, request: Request):
         old = old["quote_id"]
         if c.execute("select 1 from documents where reorder_of=%s and tenant_id=%s and status='draft'", (old, tid)).fetchone():
             return JR({"ok": True})
-        t = c.execute("select quote_prefix, quote_validity_days from tenants where id=%s", (tid,)).fetchone()
+        t = c.execute("select quote_validity_days from tenants where id=%s", (tid,)).fetchone()
         new = c.execute("""insert into documents(tenant_id,direction,kind,party_id,doc_no,status,valid_until,currency,source_channel,
                                                  payment_terms,terms_text,lead_time_days,deposit_pct,tax_inclusive,reorder_of)
                            select tenant_id,direction,kind,party_id,%s,'draft',%s,currency,'web',payment_terms,terms_text,lead_time_days,deposit_pct,tax_inclusive,id
                            from documents where id=%s returning id""",
-                        (pipeline.next_quote_no(c, tid, t["quote_prefix"]), pipeline.today_my() + timedelta(days=t["quote_validity_days"]), old)).fetchone()["id"]
+                        (numbering.next_no(c, tid, "quote"), pipeline.today_my() + timedelta(days=t["quote_validity_days"]), old)).fetchone()["id"]
         for line in c.execute("select id from document_lines where document_id=%s order by line_no", (old,)).fetchall():
             lid = c.execute("""insert into document_lines(document_id,line_no,description,item_key,qty,uom,unit_price,price_source,discount_pct,tax_rate,
                                                           section,is_header,is_provisional,attrs,other_cost_per_unit)
@@ -420,7 +420,10 @@ ASK = {"en": "Thank you for your order from {b}. If you have a minute, please le
 
 def _review(ctx: Ctx) -> dict:
     t = ctx.conn.execute("select review_url as url, review_since is not null as enabled from tenants where id=%s", (ctx.tenant_id,)).fetchone()
-    return {**t, "sent": ctx.conn.execute("select count(*) as n from review_requests where tenant_id=%s and status='sent'", (ctx.tenant_id,)).fetchone()["n"]}
+    n = ctx.conn.execute("""select count(*) filter (where status='sent') as sent, count(*) filter (where status<>'sent') as missed,
+                                   max(created_at) filter (where status='sent') as last_at from review_requests where tenant_id=%s""", (ctx.tenant_id,)).fetchone()
+    b = ctx.conn.execute("select coalesce(display_name, name) as b, doc_language as l from tenants where id=%s", (ctx.tenant_id,)).fetchone()
+    return {**t, **n, "message": ASK.get(b["l"], ASK["en"]).format(b=b["b"], u="{u}")}  # what the customer reads; {u} is where the address goes
 
 
 @r.get("/settings/review-request")
@@ -446,8 +449,8 @@ def put_review(body: ReviewIn, ctx: Ctx = Depends(write_ctx)):
 
 
 def ask_reviews(c, tid, svc=None) -> int:
-    """Scheduler step. Orders that are done, with a delivery signed since the switch went on and no problem reported on it: Telegram,
-    else email, once. A failed send is not repeated (better no request than two). Returns the number sent."""
+    """Scheduler step. Orders that are done, with a delivery signed since the switch went on and no problem reported on any: Telegram, else email.
+    A customer is asked once, not after every order. A failed send is not repeated (better no request than two). Returns the number sent."""
     from .. import scheduler, tgbots
     from .. import license as lic
     from .deposits import _target
@@ -457,14 +460,19 @@ def ask_reviews(c, tid, svc=None) -> int:
         return 0
     if not scheduler.followup_hours_ok(datetime.now(db.tz())):
         return 0
-    jobs = c.execute("""select j.id, p.email from jobs j left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
+    jobs = c.execute("""select j.id, p.id as party, p.email from jobs j left join documents q on q.id=j.quote_id left join parties p on p.id=coalesce(q.party_id, j.party_id)
                         where j.tenant_id=%s and j.status='done' and not exists (select 1 from review_requests x where x.job_id=j.id)
                           and exists (select 1 from deal_docs d join delivery_signatures s on s.deal_doc_id=d.id
-                                      where d.job_id=j.id and s.signed_at >= %s and s.problems_note is null)
+                                      where d.job_id=j.id and s.signed_at >= %s)
+                          and not exists (select 1 from deal_docs d join delivery_signatures s on s.deal_doc_id=d.id where d.job_id=j.id and s.problems_note is not null)
+                          and not exists (select 1 from review_requests x join jobs o on o.id=x.job_id left join documents oq on oq.id=o.quote_id
+                                          where x.tenant_id=j.tenant_id and x.status='sent' and coalesce(oq.party_id, o.party_id)=p.id)
                         order by j.id limit 20""", (tid, t["review_since"])).fetchall()
-    svc, sent = svc or Services(), 0
+    svc, sent, asked = svc or Services(), 0, set()
     text = ASK.get(t["doc_language"], ASK["en"]).format(b=t["b"], u=t["review_url"])
     for j in jobs:
+        if j["party"] in asked:  # two orders of one customer in this round
+            continue
         tgt, channel, ok = _target(c, j["id"]), None, False
         try:
             if tgt["telegram"]:
@@ -479,6 +487,8 @@ def ask_reviews(c, tid, svc=None) -> int:
         c.execute("insert into review_requests(job_id,tenant_id,channel,status) values (%s,%s,%s,%s) on conflict (job_id) do nothing",
                   (j["id"], tid, channel, "sent" if ok else "failed" if channel else "skipped"))
         sent += ok
+        if ok:
+            asked.add(j["party"])
     return sent
 
 

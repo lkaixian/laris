@@ -815,6 +815,7 @@ const WHATS_NEW: &[(i18n::L, &[i18n::L])] = &[
         ("Go from a quote to its order in one press", "Pergi dari sebut harga ke pesanannya dengan satu tekan"),
         ("Send a paper by email or Telegram, and be told when one was not sent", "Hantar dokumen melalui e-mel atau Telegram, dan diberitahu apabila ada yang tidak dihantar"),
         ("Choose what each paper shows, and see a sample PDF first", "Pilih apa yang dipaparkan pada setiap dokumen, dan lihat contoh PDF dahulu"),
+        ("Number each paper your own way, and carry on from your last number", "Nomborkan setiap dokumen mengikut cara anda, dan sambung dari nombor terakhir"),
         ("A purchase order from another LARIS shop arrives as an order, ready for you to accept", "Pesanan belian daripada kedai LARIS lain tiba sebagai pesanan, sedia untuk anda terima"),
     ]),
     (("Money", "Wang"), &[

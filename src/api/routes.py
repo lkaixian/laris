@@ -18,7 +18,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from .. import db, doc_mail, features, flags, fx, license as lic
-from .. import pipeline, quote_doc, quote_pdf, quote_send, tgbots
+from .. import numbering, pipeline, quote_doc, quote_pdf, quote_send, tgbots
 from .. import track_rules as tr
 from ..errors import ApiError
 from ..safe import safe
@@ -507,6 +507,9 @@ def edit_settings(body: SettingsEdit, request: Request, ctx: Ctx = Depends(write
         if sets.get(k):
             sets[k] = logo_ok(sets[k], limit, what)
     old = ctx.conn.execute(f"select {SEL} from tenants where id=%s for update", (ctx.tenant_id,)).fetchone()
+    own = numbering.own(ctx.conn, ctx.tenant_id)
+    if any(col in sets and sets[col] != old[col] and kind in own for kind, (_, col, _t) in numbering.KINDS.items()):
+        raise ApiError(409, "own_numbers", "This paper has its own number format. Change it under Settings, Quotes, Numbers.")
     if (sets.get("sst_registered") or (old["sst_registered"] and "sst_registered" not in sets)) and not (sets.get("sst_no") or old["sst_no"]):
         raise ApiError(422, "sst_no_needed", "an SST-registered business must give its SST number")
     # a form sends all its fields, so only a real change asks; filling in what was empty does not, except where the money goes
@@ -517,6 +520,33 @@ def edit_settings(body: SettingsEdit, request: Request, ctx: Ctx = Depends(write
     mask = lambda d: {k: "[image]" if k in IMAGES and v else v for k, v in d.items()}  # the audit log is append-only: no image bytes in it
     audit(ctx, "tenants", ctx.tenant_id, "settings changed: " + ",".join(sorted(sets)), mask({k: old[k] for k in sets}), mask({k: new[k] for k in sets}))
     return reply(ctx, new)
+
+
+@r.get("/settings/numbers")
+def numbers(ctx: Ctx = Depends(read_ctx)):
+    """The number format of every paper, the next number, and what it will look like."""
+    require_owner(ctx)
+    return reply(ctx, numbering.listed(ctx.conn, ctx.tenant_id))
+
+
+Paper = Literal["quote", "proforma", "delivery_order", "invoice", "receipt", "credit_note", "cpo", "so", "spo", "grn"]
+
+
+class NumbersEdit(BaseModel, extra="forbid"):
+    format: str | None = Field(None, max_length=60)  # empty = the standard one; the three below: left out = as it is
+    restart: Literal["year", "month", "never"] | None = None
+    next_number: int | None = Field(None, ge=1, le=99_999_999)
+
+
+@r.put("/settings/numbers/{kind}")
+def edit_numbers(kind: Paper, body: NumbersEdit, ctx: Ctx = Depends(write_ctx)):
+    """How one paper is numbered from now on. Papers already made keep their number. Owner only; the change is audited."""
+    require_owner(ctx)
+    pick = lambda: next({k: x[k] for k in ("kind", "format", "restart", "next_number")} for x in numbering.listed(ctx.conn, ctx.tenant_id) if x["kind"] == kind)
+    old = pick()
+    numbering.save(ctx.conn, ctx.tenant_id, kind, body.format, body.restart, body.next_number)
+    audit(ctx, "tenants", ctx.tenant_id, "settings changed: numbers", old, pick())
+    return reply(ctx, numbering.listed(ctx.conn, ctx.tenant_id))
 
 
 @r.get("/followups")

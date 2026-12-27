@@ -152,12 +152,16 @@ def test_calendar_feed_needs_the_secret_address(env):
     e = env
     j = hand_job(e, "10.00", title="Fit, sign")
     e.sql("update jobs set due_on='2026-03-05' where id=%s", (j,))
+    state = lambda: e.c.get("/api/settings/calendar-feed", headers=e.O).json()  # noqa: E731
+    assert state() == {"on": False, "made_at": None, "read_at": None} and e.c.get("/api/settings/calendar-feed", headers=e.S).status_code == 403
     path = e.c.post("/api/settings/calendar-feed", headers=e.O).json()["path"]
+    assert state()["on"] and state()["made_at"] and not state()["read_at"]
     r = e.c.get(path)
     assert r.status_code == 200 and "DTSTART;VALUE=DATE:20260305" in r.text and "Fit\\, sign" in r.text
+    assert state()["read_at"]
     assert e.c.get("/api/public/calendar/wrong.ics").status_code == 404
     assert e.c.delete("/api/settings/calendar-feed", headers=e.O).status_code == 200
-    assert e.c.get(path).status_code == 404
+    assert e.c.get(path).status_code == 404 and state() == {"on": False, "made_at": None, "read_at": None}
 
 
 def test_webhooks_refuse_private_addresses():

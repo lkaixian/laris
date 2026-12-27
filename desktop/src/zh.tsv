@@ -264,7 +264,6 @@ Decision	决定
 Defective	有缺陷
 Delete	删除
 Deliveries still waiting for a signature.	仍在等待签收的送货。
-Delivery order starts with	送货单编号开头
 Delivery route	送货路线
 Delivery sign link	送货签收链接
 Deposit (%)	订金 (%)
@@ -396,7 +395,6 @@ Invite by email	用电邮邀请
 Invite someone to join.	邀请他人加入。
 Invited by	邀请人
 Invoice	发票
-Invoice number starts with	发票编号开头
 Invoices overdue	逾期发票
 Is everything working.	一切是否正常。
 Issue invoice	开具发票
@@ -481,7 +479,6 @@ Margin change	利润率变化
 Margin floor (%)	最低利润率 (%)
 Margin report	利润率报表
 Margin you want %	期望利润率 %
-Margin, validity, wording and document numbers.	利润率、有效期、措辞和文件编号。
 Mark answered	标为已回复
 Mark done	标为完成
 Mark parsed	标为已读取
@@ -635,7 +632,6 @@ Problems	问题
 Product	产品
 Products	产品
 Profile	资料
-Proforma number starts with	形式发票编号开头
 Purchases	采购
 Put a shortcut on the desktop	在桌面创建快捷方式
 Quality check	质检
@@ -645,8 +641,6 @@ Quiet customers	久未联系的客户
 Quote	报价单
 Quote currency	报价货币
 Quote customers in another currency.	用另一种货币向客户报价。
-Quote number starts with	报价单编号开头
-Quote rules and numbering	报价规则与编号
 Quotes	报价
 Quotes and bills from suppliers. Check what was read before using it.	供应商的报价和账单。使用前请核对读取的内容。
 Quotes not finished	未完成的报价
@@ -663,7 +657,6 @@ Read a photo file	读取照片文件
 Ready	就绪
 Ready, but not tested yet. Press Check now.	已就绪，但还没测试。请按“立即检查”。
 Reason	原因
-Receipt number starts with	收据编号开头
 Receive goods	收货
 Receive, use, count or move	入库、领用、盘点或调拨
 Received	已收到
@@ -2138,3 +2131,16 @@ When you sign in to Windows	登录 Windows 时
 Let LARIS open by itself when you sign in to Windows (Settings, General). It is off until you turn it on	登录 Windows 时自动打开 LARIS（设置 > 通用）。默认关闭，由您开启
 Dates follow the time zone of your business	日期以您企业的时区为准
 Time zone, for example Asia/Singapore	时区，例如 Asia/Singapore
+Quote rules	报价规则
+Numbers on your papers	单据编号
+Margin, validity and wording.	利润率、有效期和措辞。
+Your own number format for every paper.	每种单据使用您自己的编号格式。
+Change how it is numbered	更改编号方式
+Format: {0000} is the running number, {YYYY} {YY} {MM} {DD} the date	格式：{0000} 是流水号，{YYYY} {YY} {MM} {DD} 是日期
+Start again at 1	重新从 1 开始
+Next running number	下一个流水号
+Next paper	下一张单据
+Could not be reached	未能送达
+Last asked	最近一次邀请
+Number each paper your own way, and carry on from your last number	按自己的方式给每种单据编号，并从上一个号码接着编
+Asked so far	已邀请

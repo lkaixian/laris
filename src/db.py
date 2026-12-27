@@ -61,7 +61,7 @@ def abroad() -> dict:
 
 def zone(conn, tenant) -> None:
     """Until this transaction ends, dates are the ones of this business: in the database (current_date, ::date) and in tz()."""
-    row = conn.execute("select time_zone from tenants where id=%s", (tenant,)).fetchone()
+    row = conn.execute("select time_zone from tenants where id::text=%s", (str(tenant),)).fetchone()  # text: a wrong id in a setting finds nothing, it does not fail
     if row and (box := _ZONE.get()):
         conn.execute("select set_config('timezone', %s, true)", (row["time_zone"],))
         box[0] = row["time_zone"]

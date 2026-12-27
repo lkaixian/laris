@@ -1170,12 +1170,22 @@ pub static SCREENS: &[Screen] = &[
     Screen {
         id: "quote-rules",
         group: 5,
-        title: ("Quote rules and numbering", "Peraturan dan nombor sebut harga"),
+        title: ("Quote rules", "Peraturan sebut harga"),
         perm: "owner",
         get: "/api/settings",
         rows: ".",
-        cols: "min_margin_pct quote_validity_days quote_payment_terms quote_terms_text doc_language quote_prefix proforma_prefix delivery_order_prefix invoice_prefix receipt_prefix",
-        top: &[post(SAVE_CHANGES, "/api/settings", "min_margin_pct quote_validity_days quote_payment_terms:long quote_terms_text:long doc_language=en|ms|zh|ta quote_prefix proforma_prefix delivery_order_prefix invoice_prefix receipt_prefix").edit()],
+        cols: "min_margin_pct quote_validity_days quote_payment_terms quote_terms_text doc_language",
+        top: &[post(SAVE_CHANGES, "/api/settings", "min_margin_pct quote_validity_days quote_payment_terms:long quote_terms_text:long doc_language=en|ms|zh|ta").edit()],
+        ..SCREEN
+    },
+    Screen {
+        id: "numbers",
+        group: 5,
+        title: ("Numbers on your papers", "Nombor pada dokumen anda"),
+        perm: "owner",
+        get: "/api/settings/numbers",
+        cols: "kind example format restart next_number",
+        row: &[put(("Change how it is numbered", "Ubah cara penomboran"), "/api/settings/numbers/{kind}", "format restart=year|month|never next_number").edit()],
         ..SCREEN
     },
     Screen {
@@ -1303,7 +1313,7 @@ pub static SCREENS: &[Screen] = &[
         ..SCREEN
     },
     Screen { id: "shop", group: 5, title: ("Online shop", "Kedai dalam talian"), perm: "owner", get: "/api/shop", rows: ".", ..SCREEN },
-    Screen { id: "review", group: 5, title: ("Review requests", "Permintaan ulasan"), perm: "owner", get: "/api/settings/review-request", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/review-request", "enabled:bool url").edit()], ..SCREEN },
+    Screen { id: "review", group: 5, title: ("Review requests", "Permintaan ulasan"), perm: "owner", get: "/api/settings/review-request", rows: ".", cols: "enabled url sent missed last_at", top: &[put(SAVE_CHANGES, "/api/settings/review-request", "enabled:bool url").edit()], ..SCREEN },
     Screen { id: "loyalty", group: 5, title: ("Loyalty points", "Mata kesetiaan"), perm: "owner", get: "/api/settings/loyalty", rows: ".", top: &[put(SAVE_CHANGES, "/api/settings/loyalty", "enabled:bool points_per_rm rm_per_point min_redeem").edit()], ..SCREEN },
     Screen { id: "duitnow", group: 5, title: ("Payment QR codes", "Kod QR bayaran"), perm: "owner", get: "/api/settings/duitnow", rows: "codes", cols: "label merchant bank as_is", top: &[
         post(("Add a payment QR", "Tambah QR bayaran"), "/api/settings/duitnow", "photo*:file label"),

@@ -13,7 +13,7 @@ import re
 
 from fastapi.responses import Response
 
-from .. import buyside, chain, flags, incoterms, mailer, pipeline, po_pdf
+from .. import buyside, chain, flags, incoterms, mailer, numbering, pipeline, po_pdf
 from ..error_words import say
 from .quoting import Code
 from ..errors import ApiError
@@ -42,19 +42,11 @@ def load(ctx: Ctx, doc_id: UUID, lock: bool = False) -> dict:
     return row
 
 
-def next_no(ctx: Ctx, kind: str) -> str:
-    year = pipeline.today_my().year
-    n = ctx.conn.execute("""insert into chain_counters(tenant_id, kind, yr, last) values (%s,%s,%s,1)
-                            on conflict (tenant_id, kind, yr) do update set last = chain_counters.last + 1 returning last""",
-                         (ctx.tenant_id, kind, year)).fetchone()["last"]
-    return f"{chain.KINDS[kind][0]}-{year}-{n:04d}"
-
-
 def make(ctx: Ctx, kind: str, *, deal_id: UUID | None = None, parent: UUID | None = None, quote_id: UUID | None = None, party_id: UUID,
          lines: list, discount_pct=0, sst_rate=0, round5=False, ref=None, note=None, job_id: UUID | None = None, new_job=False) -> dict:
     lines = chain.clean_lines(lines)
     t = chain.totals(lines, discount_pct, sst_rate, round5)
-    no = next_no(ctx, kind)
+    no = numbering.next_no(ctx.conn, ctx.tenant_id, kind)
     if new_job:  # a hand-typed customer PO or sales order IS an order: its jobs row is where the money, proforma and delivery will live
         # ponytail: the job carries the document total as one "lot" line (jobs.amount); the PDFs of such an order show that line, not the PO's lines
         title = f"{chain.KINDS[kind][1]} {no}"[:200]

@@ -362,7 +362,7 @@ Places (`PLAN_SLOTS`, docs/deploy.md): `GET /api/license/plans` adds `slots {lef
 - `POST /api/deal-docs/{id}/proof` multipart `photo` (JPEG/PNG <= 3 MB), `lat?`, `lng?`; `GET /api/jobs/{job_id}/proofs`; `GET /api/delivery-proofs/{id}/photo` (issue_delivery).
 - `GET/POST /api/jobs/{job_id}/returns {kind, reason}`, `POST /api/returns/{id}/close {resolution}` (writes need manage_contacts).
 - `POST /api/public/delivery/{token}/feedback {rating 1-5, comment?}` (409 `not_signed`; rate limited), `GET /api/feedback` (manage_contacts).
-- `POST/DELETE /api/settings/calendar-feed` (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).
+- `GET /api/settings/calendar-feed` -> `{on, made_at, read_at}` (`read_at`: when a calendar last downloaded it), `POST/DELETE` the same path to make a new address or switch it off (owner); `GET /api/public/calendar/{token}.ics` (no login, rate limited).
 - `GET/POST /api/webhooks-out {url}`, `DELETE /api/webhooks-out/{id}`, `POST /api/webhooks-out/{id}/test` -> `{ok, why?}` (owner). Body `{event, id, ref, at}`, header `X-Laris-Signature: sha256=<hex>`; the secret is returned once.
 - `GET /api/system/health` may report, when `BACKUP_DIR` is set, `backup_stale` and `backup_failed` and `restore_drill_failed` (critical), and `backup_offsite_off`, `backup_offsite_old` and `restore_drill_due` (warn); its `services` list has a `backups` row (`ok`, `warn`, `down` or `off`). The public `/status` Backups card is amber for the warn states. Rules: `src/backup_state.py`, files: `docs/backups.md`.
 - `GET /status` (public HTML).
@@ -450,7 +450,9 @@ Owner: `GET|POST|DELETE /api/suppliers/{sid}/portal-link`; `GET /api/portal-upda
 
 ## Review request after delivery
 
-`GET|PUT /api/settings/review-request {enabled, url}` (owner; url must be https, 422 `url_needed`).
+`GET|PUT /api/settings/review-request {enabled, url}` (owner; url must be https, 422 `url_needed`). The answer adds `sent`, `missed`, `last_at` and `message` (what the customer reads; `{u}` stands for the address).
+
+`GET /api/settings/numbers` (owner) lists every paper `{kind, format, restart, next_number, example, ...}`; `PUT /api/settings/numbers/{kind} {format?, restart?, next_number?}` changes one (`quote`, `proforma`, `delivery_order`, `invoice`, `receipt`, `credit_note`, `cpo`, `so`, `spo`, `grn`). `restart` is `year`, `month` or `never`. 422 `bad_format`, `no_counter`, `needs_year`, `needs_month`, `too_long`. `POST /api/settings` with a changed prefix answers 409 `own_numbers` once that paper has its own format.
 
 ## Loyalty points ledger
 

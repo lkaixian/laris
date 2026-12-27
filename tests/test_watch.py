@@ -20,7 +20,7 @@ HOOK = "https://hooks.slack.com/services/T0/B0/very-secret"
 def own(tge, monkeypatch):  # noqa: F811
     monkeypatch.setenv("SIGNUP_OFF", "1")
     monkeypatch.setenv("SECRET_KEY", "test-secret-key")
-    for k in ("LICENSE_ISSUER_EMAIL", "LIMIT_CORES", "LIMIT_MEMORY", "BACKUP_DIR", "MAILTRAP_API_TOKEN"):
+    for k in ("LICENSE_ISSUER_EMAIL", "LIMIT_CORES", "LIMIT_MEMORY", "BACKUP_DIR", "MAILTRAP_API_TOKEN", "LARIS_HELPER_BOT_TOKEN"):  # a company's own server has no helper bot
         monkeypatch.delenv(k, raising=False)
     tge.sql("delete from users where tenant_id=%s returning id", (tge.att,))
     now = {"cpu": 0.0, "mem": GB, "disk": GB, "free": 80 * GB, "t": 0.0, "health": {}, "share": 0}

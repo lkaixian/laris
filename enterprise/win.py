@@ -1432,8 +1432,9 @@ def put_back(file: Path) -> None:
         say(f"The data as it is now was saved to {safety}")
         places.load(pg, file, "laris_new")
         pg.sql("drop database if exists laris_old", "postgres")
-        pg.sql("alter database laris rename to laris_old", "postgres")
-        pg.sql("alter database laris_new rename to laris", "postgres")
+        # LARIS is off: a connection that is still there is a leftover, and would refuse the rename. Both renames in one go, or none
+        pg.sql("select pg_terminate_backend(pid) from pg_stat_activity where datname in ('laris', 'laris_new')", "postgres")
+        pg.sql("alter database laris rename to laris_old; alter database laris_new rename to laris", "postgres")
         pg.sql("drop database laris_old", "postgres")
     say(f"Restored from {file}")
 

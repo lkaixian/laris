@@ -1,6 +1,6 @@
 # LARIS Enterprise: what changed
 
-## 2026.0.4.ALPHA
+## 2026.0.5.ALPHA
 
 ### Licence
 

@@ -55,7 +55,7 @@ def test_config_list_and_get_never_show_secrets(box):
 def test_version_order(box):
     assert sh(box, "newer 2.0.9 2.0.10").stdout.strip() == "2.0.10"
     assert sh(box, "newer 2.1.0 2.0.10").stdout.strip() == "2.1.0"
-    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA", "2026.0.9.ALPHA", "2026.0.10.ALPHA"]
+    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA", "2026.0.9.ALPHA", "2026.0.10.ALPHA", "2026.0.11.ALPHA"]
     for a, b in zip(line, line[1:]):
         assert sh(box, f"newer {a} {b}; newer {b} {a}").stdout.split() == [b, b]
 

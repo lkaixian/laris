@@ -1,5 +1,39 @@
 # LARIS Enterprise: what changed
 
+## 2026.0.11.ALPHA
+
+### Your customers
+
+- A customer can ask for a person. The automatic answers stop in that chat, and you answer from Enquiries, in WhatsApp or Telegram
+- Set your own opening hours for each day, with breaks, nights past midnight and holidays with a message of their own. Or be open 24 hours
+- Asking for a review shows the message first, and nobody is asked after a delivery that had a problem
+
+### Your papers
+
+- Number quotes, invoices and other papers your own way, and carry on from your last number
+- An AI tool may suggest a new look for your papers, if you allow it. Nothing changes before you press Use it
+
+### Your shop page
+
+- Use your own website as the shop page: upload one zip, and LARIS fills in your products. A starter website is there to begin with
+- A shop link without its name now says what is wrong
+
+### People and safety
+
+- Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner. All are off until you turn them on
+- Your business has its own time zone, for due dates, reminders and reports
+- Tabs of the same browser share one sign-in
+- The activity log says what was changed by name
+
+### Mended
+
+- LARIS comes back by itself after Windows restarts, also on a server that was updated from an older version
+- Stop says that LARIS stays off after a restart too
+- Dates on papers made before 8 in the morning could be a day early, and a quote could end at 8 in the morning of its last day
+- Allowing an AI tool to see orders was refused while connecting it
+- Opening Settings no longer changes the theme you chose
+- When the AI messages of the month ran out, a customer who was promised a person was not kept in Enquiries
+
 ## 2026.0.10.ALPHA
 
 ### Updates when it suits you

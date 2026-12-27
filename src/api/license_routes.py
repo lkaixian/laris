@@ -11,7 +11,7 @@ import psycopg
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, Field
 
-from .. import ai_services, db, features, clock, cloud, license as lic, mailer
+from .. import ai_services, db, features, clock, cloud, license as lic, mailer, slots
 from ..error_words import say
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, svc, throttle, write_ctx
@@ -26,7 +26,11 @@ def _bad(hint: str = ""):
 
 @r.get("/license/plans")  # public: the sign-in / signup pages show it too
 def plans():
-    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"],
+    left = {}
+    if slots.caps():
+        with db.tx("staff", "plans", tenant=db.ALL_TENANTS, main=True) as c:
+            left = slots.places(c)
+    return {"plans": [{"key": k, "name": v["name"], "seats": v["seats"], "quotes_month": v["quotes_month"], **({"slots": left[k]} if k in left else {}),
                        "price": say("Free" if k == "free" else f"RM {lic.PRICE['month'][k]} / month" if k in lic.PRICE["month"] else "Contact us", mailer.LANG.get())} for k, v in lic.PLANS.items()]}
 
 
@@ -119,6 +123,7 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
     u = ctx.conn.execute("select lower(email) e, name, language from users where id=%s", (ctx.user_id,)).fetchone()
     if not u["e"]:
         raise ApiError(422, "email_needed", "Your account needs an email address so we can reply.")
+    slots.need(ctx.conn, ctx.tenant_id, body.plan)
     throttle(f"licreq:{ctx.tenant_id}", 3, 86400, "You can send 3 licence requests a day. We have your earlier ones.")
     org = ctx.conn.execute("select coalesce(display_name, name) n from tenants where id=%s", (ctx.tenant_id,)).fetchone()["n"]
     # one waiting request per business: asking again changes it (a checkout row is left alone, its plan is what gets paid for)
@@ -133,6 +138,20 @@ def request_license(body: Request_, request: Request, bg: BackgroundTasks, ctx: 
         bg.add_task(svc(request).mail, issuer, f"LARIS licence request: {org}", text, category="license-request")
     bg.add_task(svc(request).mail, u["e"], *mailer.licence_asked_mail(u["name"], body.plan, body.seats, rid, u["language"]), category="license-request")  # mail() never raises and is a no-op when email is off
     return reply(ctx, {"ok": True, "id": rid}, 202)
+
+
+@r.post("/license/free")
+def take_free(ctx: Ctx = Depends(write_ctx)):
+    """A business that signed up while the Free plan was full takes a place on it once there is one."""
+    require_owner(ctx)
+    lic.invalidate(ctx.tenant_id)
+    if not lic.free_tier() or lic.status(ctx.conn, ctx.tenant_id)["status"] != "missing":
+        raise ApiError(409, "not_for_free", "This business cannot change to the Free plan here. Write to us.")
+    slots.need(ctx.conn, ctx.tenant_id, "free")
+    ctx.conn.execute("update tenants set slot='free' where id=%s", (ctx.tenant_id,))
+    audit(ctx, "tenants", ctx.tenant_id, "Free plan taken")
+    lic.invalidate(ctx.tenant_id)
+    return reply(ctx, lic.status(ctx.conn, ctx.tenant_id))
 
 
 # ---- the platform operator's web page: the browser signs, the server only verifies (docs/licensing.md "Issuing from the web page")

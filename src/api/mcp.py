@@ -3,7 +3,7 @@ Two ways in. A connection made in the browser (src/api/ai_connect.py) covers one
 API key of one business bound to ONE staff-class role, whose permissions decide which sources the tool may search (src/rag.py). Either way the owner
 can switch off tools and kinds of records, pause it and give it an end date (api_keys). It works only while that business's `rag` consent
 (disclosure version 2) is on record, so turning that mode off stops every AI tool. One call reads one business. Output is masked the same way as the Assistant's, and each call is counted in
-ai_calls (kind `mcp`) without its text. No write tool exists. ponytail: a thin JSON-RPC route instead of the `mcp` SDK (single request and
+ai_calls (kind `mcp`, an allowance of its own beside AI messages: src/ai_quota.py) without its text. No write tool exists. ponytail: a thin JSON-RPC route instead of the `mcp` SDK (single request and
 reply, no streaming or sessions); swap in the SDK if a client needs resumable streams. The mask is per response, so a client cannot
 unmask a [NAME_1]."""
 import json
@@ -276,7 +276,7 @@ def mcp(msg: dict = Body(...), a: Access = Depends(access)):
     if name == "search" and not (isinstance(q, str) and 1 <= len(q.strip()) <= 200):
         return err(i, -32602, "call the search tool with a query of 1 to 200 characters")
     try:
-        ai_quota.check(ctx.conn, ctx.tenant_id, "ai")
-    except ApiError as e:  # the monthly allowance for AI messages is used up
+        ai_quota.check(ctx.conn, ctx.tenant_id, "tools")
+    except ApiError as e:  # the monthly allowance for lookups is used up
         return err(i, -32000, e.message)
     return ok(i, order_list(ctx, args, bool(row["role_id"])) if name == "list_orders" else search(ctx, q.strip(), row["sources"]))

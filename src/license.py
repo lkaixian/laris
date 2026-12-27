@@ -322,7 +322,7 @@ def status(conn, tenant_id) -> dict:
     if enforced:
         clk = clock.trusted_now(conn)
         out["clock"] = {"source": clk["source"], "trusted_at": clk["trusted_at"], "rollback": clk["rollback"]}
-        tok = conn.execute("select license_token from tenants where id=%s", (tenant_id,)).fetchone()
+        tok = conn.execute("select license_token, slot from tenants where id=%s", (tenant_id,)).fetchone()
         if tok and tok["license_token"]:
             p, _ = inspect(tok["license_token"])  # re-verified each time: a row edited by hand falls to 'invalid'
             if not p or revoked(conn, p["lid"]):
@@ -343,7 +343,7 @@ def status(conn, tenant_id) -> dict:
                     out["link"] = _link(conn, tenant_id, clk["now"])
                     if out["link"]["days_left"] <= 0 and out["status"] in ("active", "expiring"):
                         out["status"] = "check_required"
-        if out["status"] == "missing" and free_tier():
+        if out["status"] == "missing" and free_tier() and not (tok and tok["slot"] == "none"):  # none: it signed up while the Free plan was full (src/slots.py)
             out.update(status="free", plan="free", seats=PLANS["free"]["seats"])
         out["read_only"] = out["status"] in BLOCKING
     _CACHE[tenant_id] = (time.monotonic(), out)

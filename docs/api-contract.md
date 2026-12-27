@@ -331,6 +331,10 @@ Version 1.0, unsigned; the v1.1 digital signature is not built. Test against LHD
 | `GET/DELETE /api/settings/bukku`, `PUT /api/settings/bukku {subdomain, token, staging?}`, `GET /api/settings/bukku/choices`, `PUT /api/settings/bukku/choices {income, tax?, cash?, transfer?, duitnow?, cheque?, card?, other?, start_on}`, `GET /api/bukku`, `POST /api/bukku/send` | The business's own Bukku company, by its owner's token (tried once, kept encrypted, never shown). Settings: owner; the rest needs `record_payments`. `choices` lists Bukku's accounts and tax codes; the ids chosen are kept. `GET /api/bukku` -> `{waiting: {invoice, payment, credit_note, refund}, left, held, sent, last_at, problems: [{kind, doc_no, note}], drafts: [{doc_no, note}]}`. `send` sends the next 5 and answers `{sent, failed, left, stopped}`; ask again while `sent` and `left` are above 0. Each document keeps its LARIS number and is looked up by it first, so nothing goes twice. An invoice is opened only when the two totals are equal, and never causes an e-invoice. Codes: 409 `bukku_off`, `bukku_choices`, `bukku_myr`; 422 `bad_key`, `bukku_rejected`, `bad_choice`; 429 `bukku_busy`; 502 `bukku_unreachable`. |
 
 ### Free plan (`src/license.py`)
+Places (`PLAN_SLOTS`, docs/deploy.md): `GET /api/license/plans` adds `slots {left, of}` to a limited plan, `GET /api/license/billing` has `slots {plan: {left, of}}` without the business's own place. A full plan answers 409 `plan_full` to quote, checkout and request; `POST /api/signup` answers 409 `server_full` when every plan is full. A business that signed up while Free was full is read-only; `POST /api/license/free` (owner) takes a Free place once there is one.
+
+`GET /api/ai/usage` has `tools {used, limit}`: lookups by the AI tools a business connects itself (`/api/mcp`), twice the plan's AI messages and counted apart from them.
+
 `FREE_TIER=1` makes an enforced business with no licence a Free plan business (1 seat, 20 quotes sent a month). `GET /api/license` adds `quotes {plan, limit, used, resets_at}`; sending past the limit is 402 `quote_limit`.
 
 ## Wave 2 (LARIS 2.0)

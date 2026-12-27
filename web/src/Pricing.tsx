@@ -50,6 +50,9 @@ export const S = {
 const AI_MONTH = { starter: [800, 300], standard: [3000, 1500], pro: [10000, 5000] } as const
 const aiLine = (k: Key): Text => { const [m, p] = AI_MONTH[k]; return { en: `${m.toLocaleString()} AI messages and ${p.toLocaleString()} photo reads a month`, ms: `${m.toLocaleString()} mesej AI dan ${p.toLocaleString()} bacaan foto sebulan`, zh: `每月 ${m.toLocaleString()} 次 AI 消息和 ${p.toLocaleString()} 次照片识别` } }
 
+// TOOLS_TIMES in src/ai_quota.py: twice the AI messages.
+const tools = (ai: number): Text => { const n = (ai * 2).toLocaleString(); return { en: `${n} lookups a month by your own AI tools (Claude, ChatGPT)`, ms: `${n} carian sebulan oleh alat AI anda sendiri (Claude, ChatGPT)`, zh: `您自己的 AI 工具（Claude、ChatGPT）每月可查询 ${n} 次`, ta: `உங்கள் சொந்த AI கருவிகளால் (Claude, ChatGPT) மாதம் ${n} தேடல்கள்` } }
+
 // Half of the monthly number, as close_month in src/ai_quota.py.
 const kept = (photos: number): Text => { const n = Math.floor(photos / 2).toLocaleString(); return { en: `Unused photo reads are saved, up to ${n}`, ms: `Bacaan foto yang tidak digunakan disimpan, sehingga ${n}`, zh: `未用完的照片识别次数可保留，最多 ${n} 次`, ta: `பயன்படுத்தாத படம் வாசிப்புகள் சேமிக்கப்படும், ${n} வரை` } }
 // Keep in step with PLANS['free'] in src/license.py.
@@ -57,6 +60,7 @@ const room = (n: string): Text => ({ en: `${n} of storage for your records and p
 export const FREE_PTS: Text[] = [
   { en: '20 quotes sent a month', ms: '20 sebut harga dihantar sebulan', zh: '每月可发送 20 份报价' },
   { en: '100 AI messages and 10 photo reads a month', ms: '100 mesej AI dan 10 bacaan foto sebulan', zh: '每月 100 次 AI 消息和 10 次照片识别' },
+  tools(100),
   kept(10),
   room('100 MB'),
   { en: 'Quoting from chat with rules pricing', ms: 'Sebut harga dari sembang dengan harga ikut peraturan', zh: '聊天报价与规则定价' },
@@ -64,17 +68,17 @@ export const FREE_PTS: Text[] = [
 ]
 
 export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
-  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'), kept(AI_MONTH.starter[1]), room('1 GB'),
+  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'), tools(AI_MONTH.starter[0]), kept(AI_MONTH.starter[1]), room('1 GB'),
     { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
     { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
     { en: 'Quote tracker and follow-ups', ms: 'Penjejak sebut harga dan tindakan susulan', zh: '报价追踪与跟进' },
     { en: 'PDF, XLSX and CSV export', ms: 'Eksport PDF, XLSX dan CSV', zh: '导出 PDF、XLSX、CSV' }] },
-  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: [aiLine('standard'), kept(AI_MONTH.standard[1]), room('3 GB'),
+  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: [aiLine('standard'), tools(AI_MONTH.standard[0]), kept(AI_MONTH.standard[1]), room('3 GB'),
     { en: 'Roles and permissions per staff member', ms: 'Peranan dan kebenaran bagi setiap staf', zh: '按员工设定角色与权限' },
     { en: 'Activity log with CSV and PDF download', ms: 'Log aktiviti dengan muat turun CSV dan PDF', zh: '活动记录，可下载 CSV 与 PDF' },
     { en: 'Job board from accepted quotes', ms: 'Papan kerja daripada sebut harga diterima', zh: '由已接受报价生成工作看板' },
     { en: 'Catalog photos and price list import', ms: 'Foto katalog dan import senarai harga', zh: '目录照片与价目表导入' }] },
-  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [aiLine('pro'), kept(AI_MONTH.pro[1]), room('5 GB'),
+  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [aiLine('pro'), tools(AI_MONTH.pro[0]), kept(AI_MONTH.pro[1]), room('5 GB'),
     { en: 'Suppliers: directory, price comparison, contracts', ms: 'Pembekal: direktori, perbandingan harga, kontrak', zh: '供应商：名录、比价、合同' },
     { en: 'API access for your own systems', ms: 'Akses API untuk sistem anda sendiri', zh: '为您自己的系统开放 API' },
     { en: 'Ask LARIS assistant', ms: 'Pembantu Tanya LARIS', zh: '问 LARIS 助手' },
@@ -83,7 +87,7 @@ export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts:
 
 
 // LARIS Enterprise: the customer runs the server, the web page and the backups (docs/ENTERPRISE.md). No price is shown: it is by agreement.
-const ENT = {
+export const ENT = {
   h: { en: 'LARIS Enterprise: run it on your own server', ms: 'LARIS Enterprise: jalankan di pelayan anda sendiri', zh: 'LARIS Enterprise：在您自己的服务器上运行', ta: 'LARIS Enterprise: உங்கள் சொந்த சேவையகத்தில் இயக்குங்கள்' },
   lead: { en: 'For a business that wants its own server, its own web address and its own backups. It is the same LARIS, installed with one file or one command; only the licence check talks to us.', ms: 'Untuk perniagaan yang mahu pelayan, alamat web dan sandaran sendiri. Ia LARIS yang sama, dipasang dengan satu fail atau satu arahan; hanya semakan lesen yang berhubung dengan kami.', zh: '适合想要自己的服务器、自己的网址和自己的备份的企业。它就是同一个 LARIS，一个文件或一条命令即可安装；只有许可证检查会与我们联系。', ta: 'தங்கள் சொந்த சேவையகம், சொந்த இணைய முகவரி, சொந்த காப்புப்பிரதி வேண்டும் வணிகங்களுக்கு. இது அதே LARIS, ஒரே கோப்பிலோ ஒரே கட்டளையிலோ நிறுவப்படும்; உரிமச் சரிபார்ப்பு மட்டுமே எங்களுடன் தொடர்புகொள்ளும்.' },
   pts: [

@@ -150,6 +150,7 @@ def terms(host: str, lang: str = "en") -> str:
 <p><b>Price changes.</b> We tell you at least 30 days before a new price applies. It never changes a period you have already paid for.</p>
 <p>Payments are handled by Billplz under its own terms. The Free plan has no fee.</p>"""),
         ("AI messages and photo reads", """<p>Each plan includes a number of AI messages and photo reads a month. A month here is a calendar month in Malaysia time. When a number is used up, that feature waits until the 1st, a bigger plan or, for photos, extra reads.</p>
+<p><b>Your own AI tools.</b> When you connect an AI tool of your own, such as Claude or ChatGPT, its lookups in LARIS have a monthly number of their own: twice the plan's AI messages. They do not use up your AI messages. What that AI tool costs is between you and its provider.</p>
 <ul><li><b>Order of use.</b> Photo reads are taken first from the plan's monthly number, then from the reads you saved, and last from the reads you bought.</li>
 <li><b>Saved reads.</b> Monthly photo reads you do not use are saved, up to half of the monthly number. If you move to a smaller plan, only half of its number is kept. AI messages are not saved.</li>
 <li><b>Bought reads.</b> They are bought once, at the price shown, and do not expire while your business has a LARIS account.</li>
@@ -288,6 +289,7 @@ def _terms_ms(host: str) -> str:
 <p><b>Perubahan harga.</b> Kami memaklumkan anda sekurang-kurangnya 30 hari sebelum harga baharu terpakai. Ia tidak mengubah tempoh yang telah anda bayar.</p>
 <p>Bayaran dikendalikan oleh Billplz di bawah termanya sendiri. Pelan Percuma tiada bayaran.</p>"""),
         ("Mesej AI dan bacaan foto", """<p>Setiap pelan termasuk sejumlah mesej AI dan bacaan foto sebulan. Sebulan di sini ialah bulan kalendar mengikut waktu Malaysia. Apabila jumlah itu habis, ciri itu menunggu sehingga 1 hari bulan, pelan yang lebih besar atau, untuk foto, bacaan tambahan.</p>
+<p><b>Alat AI anda sendiri.</b> Apabila anda menyambungkan alat AI anda sendiri, seperti Claude atau ChatGPT, carian alat itu dalam LARIS mempunyai jumlah bulanan tersendiri: dua kali ganda mesej AI pelan anda. Ia tidak menggunakan mesej AI anda. Kos alat AI itu adalah antara anda dengan penyedianya.</p>
 <ul><li><b>Urutan penggunaan.</b> Bacaan foto diambil dahulu daripada jumlah bulanan pelan, kemudian daripada bacaan yang anda simpan, dan akhir sekali daripada bacaan yang anda beli.</li>
 <li><b>Bacaan disimpan.</b> Bacaan foto bulanan yang tidak digunakan disimpan, sehingga separuh jumlah bulanan. Jika anda bertukar ke pelan yang lebih kecil, hanya separuh jumlah pelan itu dikekalkan. Mesej AI tidak disimpan.</li>
 <li><b>Bacaan dibeli.</b> Ia dibeli sekali, pada harga yang ditunjukkan, dan tidak tamat tempoh selagi perniagaan anda mempunyai akaun LARIS.</li>

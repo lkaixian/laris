@@ -299,7 +299,7 @@ function mockPublic(method: string, p: string, body: any): unknown {
 }
 function mockLicense(method: string, p: string, owner: boolean, body: any): unknown {
   if (method === 'GET' && p === '/license/billing') return { available: false, sandbox: false, grace_days: 7, prices: { month: {}, year: {} }, addons: {}, photos: null, subscription: null, bills: [] }  // demo: no payments
-  if (method === 'GET' && p === '/license/plans') return { plans: PLANS }
+  if (method === 'GET' && p === '/license/plans') return { plans: [{ key: 'free', name: 'Free', seats: 1, price: 'RM 0', slots: { left: 9, of: 16 } }, ...PLANS.map((x, i) => ({ ...x, slots: { left: [5, 1, 0][i], of: [16, 4, 4][i] } })), { key: 'enterprise', name: 'Enterprise', seats: 100, price: 'Contact us' }] }
   if (method === 'GET' && p === '/license') {
     return { ...lic, seats_used: 2, enforced: !!flag, read_only: licBlocked(), clock: flag ? { source: 'system', trusted_at: null, rollback: flag === 'expired' } : null }
   }

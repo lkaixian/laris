@@ -229,6 +229,8 @@ const isFree = async (name: string) => (await publicApi<{ available: boolean }>(
 
 export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
   useLang()
+  const [freeFull, setFreeFull] = useState(false)  // said before anyone makes an account (src/slots.py)
+  useEffect(() => { publicApi<{ plans: { key: string; slots?: { left: number } }[] }>('GET', '/license/plans').then(r => setFreeFull(r.plans.some(p => p.key === 'free' && p.slots?.left === 0)), () => undefined) }, [])
   const toast = useToast()
   const [pending, setPending] = useState(() => readPending('signup'))
   const [step, setStep] = useState(pending ? 3 : 1)
@@ -349,6 +351,7 @@ export function Register({ dark, setDark }: { dark: boolean; setDark: (d: boolea
       {bar}
       <a className="auth-back" href="#/login">{t(S.backSignIn)}</a>
       <Card title={t(S.createBiz)} lead={t(S.createLead)} focusKey="business" onSubmit={step1}>
+        {freeFull && <p role="status" className="text-sm text-warn">{t({ en: 'All places on the Free plan are taken. You can still make an account, but it is read-only until you choose a paid plan.', ms: 'Semua tempat pada pelan Percuma telah diambil. Anda masih boleh membuat akaun, tetapi ia baca sahaja sehingga anda memilih pelan berbayar.', zh: '免费套餐的名额已用完。您仍可注册账户，但在选择付费套餐之前只能查看，不能更改。', ta: 'இலவசத் திட்டத்தின் எல்லா இடங்களும் எடுக்கப்பட்டன. நீங்கள் கணக்கை உருவாக்கலாம், ஆனால் கட்டணத் திட்டத்தைத் தேர்ந்தெடுக்கும் வரை அது படிக்க மட்டுமே.' })}</p>}
         <Field label={t(S.bizName)} name="business_name" autoComplete="organization" minLength={2} maxLength={80} value={f.business_name} onChange={set('business_name')} error={errs.business_name} />
         <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.bizType)}
           <select name="trade_template" className="input font-normal" value={f.trade_template} onChange={set('trade_template')} aria-invalid={errs.trade_template ? true : undefined}>

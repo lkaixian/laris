@@ -16,7 +16,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from .. import ai_quota, billplz, clock, db, license as lic, mailer
+from .. import ai_quota, billplz, clock, db, license as lic, mailer, slots
 from ..errors import ApiError
 from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, throttle, write_ctx
 from .license_pay import private_key
@@ -267,7 +267,7 @@ def billing(ctx: Ctx = Depends(read_ctx)):
     left = ai_quota.usage(c, tid)["photos"] if on and pack else {"limit": None}
     return reply(ctx, {
         "photos": None if left["limit"] is None else {"unit": lic.PHOTO_PACK, "max": lic.PHOTO_PACKS_MAX, "sen": pack, "bought": left["bought"]},
-        "available": on, "sandbox": bool((_conf() or {}).get("sandbox")), "prices": lic.PRICE, "addons": lic.addon_prices(), "grace_days": lic.GRACE_DAYS,
+        "slots": slots.places(c, tid), "available": on, "sandbox": bool((_conf() or {}).get("sandbox")), "prices": lic.PRICE, "addons": lic.addon_prices(), "grace_days": lic.GRACE_DAYS,
         "subscription": s and {**{k: s[k] for k in ("plan", "period", "addons", "renew", "next")}, "paid_until": s["paid_until"].isoformat(), "bills_from": (s["paid_until"] - timedelta(days=lic.LEAD_DAYS[s["period"]])).isoformat(),
                                "next_sen": lic.price_sen(**(s["next"] or {k: s[k] for k in ("plan", "period", "addons")}))},
         "bills": [{"no": no(b), "status": b["status"], "kind": b["kind"], "plan": b["plan"], "period": b["period"], "addons": b["addons"], "amount_sen": b["amount_sen"], "url": b["url"],
@@ -280,7 +280,9 @@ def billing(ctx: Ctx = Depends(read_ctx)):
 def quote(body: Want, ctx: Ctx = Depends(write_ctx)):
     """What this choice costs today. Changes nothing."""
     _ready(ctx)
-    return reply(ctx, _q_out(work_out(ctx.conn, ctx.tenant_id, _want(body))))
+    want = _want(body)
+    slots.need(ctx.conn, ctx.tenant_id, want["plan"])
+    return reply(ctx, _q_out(work_out(ctx.conn, ctx.tenant_id, want)))
 
 
 @r.post("/api/license/checkout")
@@ -291,6 +293,7 @@ def checkout(body: Want, ctx: Ctx = Depends(write_ctx)):
     _fits(ctx, want)
     throttle(f"licpay:{tid}", 10, 3600, "Too many checkout attempts. Wait a while.")
     c.execute("select 1 from tenants where id=%s for update", (tid,))  # two taps make one bill
+    slots.need(c, tid, want["plan"])
     q = work_out(c, tid, want)
     if q["kind"] == "same":
         raise ApiError(409, "same_plan", "You are already on this plan.")

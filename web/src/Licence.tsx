@@ -1,5 +1,6 @@
-import { BillingCard, PlanPicker, useBilling } from './Billing'
-import { FREE_PTS, PLANS, PRICE } from './Pricing'
+import { BillingCard, Places, PlanPicker, useBilling } from './Billing'
+import type { Slots } from './Billing'
+import { ENT, FREE_PTS, PLANS, PRICE } from './Pricing'
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, getAccount, logout, ApiError } from './api'
@@ -261,7 +262,8 @@ export function LicenceView({ owner }: { owner: boolean }) {
   )
 }
 
-interface Plan { key: string; name: string; seats: number; price: string }
+const USE_FREE = { en: 'Use the Free plan', ms: 'Guna pelan Percuma', zh: '使用免费套餐', ta: 'இலவசத் திட்டத்தைப் பயன்படுத்து' }
+interface Plan { key: string; name: string; seats: number; price: string; slots?: Slots }
 export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: string }) {
   useLang()
   const org = useContext(OrgCtx)
@@ -278,8 +280,14 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
   const [sent, setSent] = useState(false)
   const done = useRef<HTMLDivElement>(null)
   const plans = s.data?.plans ?? []
-  const picked = useLicense().lic?.chosen_plan
-  useEffect(() => { if (plans.length && !plan) { const p = plans.find(x => x.key === picked) ?? plans[0]; setPlan(p.key); setSeats(String(p.seats)) } }, [plans, plan, picked])
+  const { lic, reload } = useLicense()
+  const picked = lic?.chosen_plan
+  const isOpen = (p: Plan) => p.slots?.left !== 0 || p.key === lic?.plan  // one's own plan stays open to it
+  const free = plans.find(p => p.key === 'free')
+  const canFree = lic?.status === 'missing' && !!free?.slots?.left  // it signed up while Free was full; now there is a place
+  const act = useAction()
+  const takeFree = () => act.run(async () => { await api('POST', '/license/free'); reload(); location.hash = '#/licence' })
+  useEffect(() => { if (plans.length && !plan) { const p = plans.find(x => x.key === picked && isOpen(x)) ?? plans.find(isOpen) ?? plans[0]; setPlan(p.key); setSeats(String(p.seats)) } }, [plans, plan, picked])
   useEffect(() => { if (sent) done.current?.focus() }, [sent])
   const email = (getAccount() ?? '').includes('@') ? getAccount() : t({ en: 'the email address on your account', ms: 'alamat e-mel pada akaun anda', zh: '您账户上的邮箱地址', ta: 'உங்கள் கணக்கில் உள்ள மின்னஞ்சல் முகவரி' })
   const submit = async () => {
@@ -295,7 +303,7 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
   }
   return (
     <>
-      <PageHeader back={{ href: backHref, label: t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' }) }} title={pays ? t({ en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' }) : t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' })} description={desk.data?.here === false ? undefined : pays ? t({ en: 'Pick a plan and pay for a month or a year. Your account opens as soon as the payment is confirmed.', ms: 'Pilih pelan dan bayar untuk sebulan atau setahun. Akaun anda dibuka sebaik sahaja bayaran disahkan.', zh: '选择套餐，按月或按年付款。付款确认后账户立即开通。', ta: 'திட்டத்தைத் தேர்ந்தெடுத்து ஒரு மாதம் அல்லது ஆண்டுக்குச் செலுத்துங்கள். கட்டணம் உறுதியானதும் உங்கள் கணக்கு திறக்கும்.' }) : t({ en: 'Pick a plan and tell us how many people will sign in. Prices are agreed with our team, there is no card payment here.', ms: 'Pilih pelan dan beritahu kami berapa orang yang akan log masuk. Harga dipersetujui dengan pasukan kami, tiada pembayaran kad di sini.', zh: '选择套餐并告诉我们有多少人会登录。价格与我们的团队商定，此处不支持刷卡付款。', ta: 'ஒரு திட்டத்தைத் தேர்ந்தெடுத்து எத்தனை பேர் உள்நுழைவார்கள் என்று சொல்லுங்கள். விலைகள் எங்கள் குழுவுடன் ஒப்புக்கொள்ளப்படும்; இங்கே அட்டைக் கட்டணம் இல்லை.' })} />
+      <PageHeader back={{ href: backHref, label: t({ en: 'Back', ms: 'Kembali', zh: '返回', ta: 'பின்' }) }} title={pays ? t({ en: 'Choose a plan', ms: 'Pilih pelan', zh: '选择套餐', ta: 'திட்டத்தைத் தேர்ந்தெடு' }) : t({ en: 'Get a licence', ms: 'Dapatkan lesen', zh: '获取许可证', ta: 'உரிமம் பெறுங்கள்' })} description={desk.data?.here === false ? undefined : pays ? t({ en: 'Pick a plan and pay for a month or a year. Your account opens as soon as the payment is confirmed.', ms: 'Pilih pelan dan bayar untuk sebulan atau setahun. Akaun anda dibuka sebaik sahaja bayaran disahkan.', zh: '选择套餐，按月或按年付款。付款确认后账户立即开通。', ta: 'திட்டத்தைத் தேர்ந்தெடுத்து ஒரு மாதம் அல்லது ஆண்டுக்குச் செலுத்துங்கள். கட்டணம் உறுதியானதும் உங்கள் கணக்கு திறக்கும்.' }) : t({ en: 'Choose a plan and send it to us. Online payment is not open yet, so we email you how to pay and open the plan after that.', ms: 'Pilih pelan dan hantarkan kepada kami. Bayaran dalam talian belum dibuka, jadi kami akan e-mel cara membayar dan membuka pelan selepas itu.', zh: '选择套餐并提交给我们。在线付款尚未开放，我们会通过邮件告诉您付款方式，之后开通套餐。', ta: 'திட்டத்தைத் தேர்ந்தெடுத்து எங்களுக்கு அனுப்புங்கள். இணையவழிக் கட்டணம் இன்னும் திறக்கப்படவில்லை; எப்படிச் செலுத்துவது என்று மின்னஞ்சல் அனுப்பி, பிறகு திட்டத்தைத் திறப்போம்.' })} />
       {!owner ? <p role="alert" className="card max-w-xl text-muted">{t({ en: 'Only the owner can request a licence. Ask the owner.', ms: 'Hanya pemilik boleh memohon lesen. Minta pemilik.', zh: '只有所有者可以申请许可证。请联系所有者。', ta: 'உரிமையாளர் மட்டுமே உரிமம் கோர முடியும். உரிமையாளரிடம் கேளுங்கள்.' })}</p> : sent ? (
         <div ref={done} tabIndex={-1} role="status" className="card max-w-xl border-l-4 border-l-accent">
           <h2 className="font-semibold">{t({ en: 'Request sent', ms: 'Permohonan dihantar', zh: '申请已发送', ta: 'கோரிக்கை அனுப்பப்பட்டது' })}</h2>
@@ -310,6 +318,8 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
         </div>
       ) : pays && !ask ? <>
         <PlanPicker d={bill.data!} first={picked} />
+        {free?.slots && <p className="mt-6">LARIS Free <Places s={free.slots} /></p>}
+        {canFree && <div className="mt-2"><button type="button" className="btn" aria-disabled={act.busy || undefined} onClick={() => void takeFree()}>{t(USE_FREE)}</button><ActionError err={act.err} onRetry={() => void takeFree()} label={t(USE_FREE)} /></div>}
         <p className="mt-6 text-sm text-muted">{t({ en: 'Want the Free plan, or LARIS Enterprise on your own server?', ms: 'Mahu pelan Percuma, atau LARIS Enterprise di pelayan anda sendiri?', zh: '想要免费套餐，或在自己服务器上运行 LARIS Enterprise？', ta: 'இலவசத் திட்டமா, அல்லது உங்கள் சொந்தச் சேவையகத்தில் LARIS Enterprise வேண்டுமா?' })} <button type="button" className="link" onClick={() => setAsk(true)}>{t({ en: 'Send us a request', ms: 'Hantar permohonan', zh: '向我们提交申请', ta: 'கோரிக்கை அனுப்பு' })}</button></p>
       </> : (
         <>
@@ -318,19 +328,21 @@ export function PurchaseView({ owner, backHref }: { owner: boolean; backHref: st
           {plans.length > 0 && <>
             <ul aria-label={t({ en: 'Plans', ms: 'Pelan', zh: '套餐', ta: 'திட்டங்கள்' })} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {plans.map(p => (
-                <li key={p.key} className={`card ${p.key === plan ? 'border-accent' : ''}`}>
+                <li key={p.key} className={`card ${p.key === plan ? 'border-accent' : ''} ${p.key === 'enterprise' ? 'sm:col-span-2 lg:col-span-4' : ''}`}>
                   <h2 className="text-lg font-semibold">{p.name}</h2>
                   {p.key === plan && <p className="text-sm font-semibold text-accent">{t({ en: 'Selected', ms: 'Dipilih', zh: '已选', ta: 'தேர்ந்தெடுக்கப்பட்டது' })}</p>}
-                  <p className="text-sm text-muted">{t({ en: `${p.seats} seats`, ms: `${p.seats} tempat`, zh: `${p.seats} 个席位`, ta: `${p.seats} இடங்கள்` })}</p>
-                  <p className="mt-2 font-semibold">{p.key in PRICE.month ? `RM ${PRICE.month[p.key as keyof typeof PRICE.month]} ${t({ en: '/ month', ms: '/ bulan', zh: '/ 月' })}` : 'RM 0'}</p>
-                  <ul className="mt-2 grid gap-1 text-sm">{(PLANS.find(x => x.key === p.key)?.pts ?? FREE_PTS).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}</ul>
+                  <p className="text-sm text-muted">{t({ en: `${p.seats} ${p.seats === 1 ? 'seat' : 'seats'}`, ms: `${p.seats} tempat`, zh: `${p.seats} 个席位`, ta: `${p.seats} இடங்கள்` })}</p>
+                  {p.slots ? <Places s={p.slots} /> : p.key === 'enterprise' && plans.some(x => x.slots) && <p className="text-sm font-semibold text-accent">{t({ en: 'No limit on places', ms: 'Tiada had tempat', zh: '名额不限', ta: 'இடங்களுக்கு வரம்பு இல்லை' })}</p>}
+                  <p className="mt-2 font-semibold">{p.key in PRICE.month ? `RM ${PRICE.month[p.key as keyof typeof PRICE.month]} ${t({ en: '/ month', ms: '/ bulan', zh: '/ 月' })}` : p.key === 'free' ? 'RM 0' : p.price}</p>
+                  <ul className={`mt-2 grid gap-1 text-sm ${p.key === 'enterprise' ? 'sm:grid-cols-2 lg:grid-cols-3' : ''}`}>{(PLANS.find(x => x.key === p.key)?.pts ?? (p.key === 'free' ? FREE_PTS : ENT.pts)).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}</ul>
                 </li>
               ))}
             </ul>
+            {canFree && <div className="mb-4"><button type="button" className="btn btn-primary" aria-disabled={act.busy || undefined} onClick={() => void takeFree()}>{t(USE_FREE)}</button><ActionError err={act.err} onRetry={() => void takeFree()} label={t(USE_FREE)} /></div>}
             <form className="card grid max-w-xl gap-3" onSubmit={e => { e.preventDefault(); submit() }} aria-label={t({ en: 'Licence request', ms: 'Permohonan lesen', zh: '许可证申请', ta: 'உரிமக் கோரிக்கை' })}>
               <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Plan', ms: 'Pelan', zh: '套餐', ta: 'திட்டம்' })}
                 <select className="input font-normal" value={plan} onChange={e => { setPlan(e.target.value); setSeats(String(plans.find(p => p.key === e.target.value)?.seats ?? seats)) }}>
-                  {plans.map(p => <option key={p.key} value={p.key}>{`${p.name} (${t({ en: `${p.seats} seats`, ms: `${p.seats} tempat`, zh: `${p.seats} 个席位`, ta: `${p.seats} இடங்கள்` })})`}</option>)}
+                  {plans.map(p => <option key={p.key} value={p.key} disabled={!isOpen(p)}>{`${p.name} (${t({ en: `${p.seats} ${p.seats === 1 ? 'seat' : 'seats'}`, ms: `${p.seats} tempat`, zh: `${p.seats} 个席位`, ta: `${p.seats} இடங்கள்` })})`}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1 text-sm font-semibold">{t({ en: 'Seats', ms: 'Tempat', zh: '席位', ta: 'இடங்கள்' })}

@@ -16,8 +16,8 @@ def tid(e):
     return e.sql("select id from tenants limit 1")[0]["id"]
 
 
-def calls(e, n):
-    e.sql("insert into ai_calls (tenant_id, kind, provider, ok, ms) select %s, 'enquiry', 'ilmu', true, 10 from generate_series(1, %s)", (tid(e), n))
+def calls(e, n, kind="enquiry"):
+    e.sql("insert into ai_calls (tenant_id, kind, provider, ok, ms) select %s, %s, 'ilmu', true, 10 from generate_series(1, %s)", (tid(e), kind, n))
 
 
 def test_plans_rise_with_the_tier():
@@ -62,10 +62,15 @@ def test_mcp_search_stops_at_the_allowance(env, monkeypatch):
     e = env
     opt_in(e)
     key = mcp_key(e, str(staff_role_id(e)))["key"]
-    calls(e, lic.PLANS["starter"]["ai_month"])
+    calls(e, lic.PLANS["starter"]["ai_month"])  # AI messages used up: the tools people connect themselves go on working
     licensed(monkeypatch, "starter")
+    ask = {"name": "search", "arguments": {"query": "filament"}}
+    assert "result" in call(e, key, "tools/call", ask).json()
+    u = e.c.get("/api/ai/usage", headers=e.O).json()
+    assert u["tools"] == {"used": 1, "limit": 1600} and u["ai"] == {"used": 800, "limit": 800}  # twice the messages, and counted apart
+    calls(e, 1599, "mcp")
     r = call(e, key, "tools/call", {"name": "search", "arguments": {"query": "filament"}}).json()
-    assert r["error"]["code"] == -32000 and "allowance" in r["error"]["message"]
+    assert r["error"]["code"] == -32000 and "AI tool lookups allowance on your plan (1600)" in r["error"]["message"]
     licensed(monkeypatch, "pro")  # the same usage is inside a higher plan
     assert "result" in call(e, key, "tools/call", {"name": "search", "arguments": {"query": "filament"}}).json()
 

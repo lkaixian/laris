@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 
-from .. import auth, db, mailer, stores
+from .. import auth, db, mailer, slots, stores
 from ..errors import ApiError
 from ..templates import KEY_RE, TemplateError
 from .deps import svc, throttle
@@ -149,6 +149,8 @@ def signup(body: Signup, request: Request, bg: BackgroundTasks):
     _quota(body.email)
     pw = auth.hash_password(body.password)
     with db.tx("owner", "signup", tenant=db.ALL_TENANTS) as c:
+        if slots.full(c):
+            raise ApiError(409, "server_full", "LARIS is full right now: every place on every plan is taken. Write to us and we will tell you when one opens.")
         # the same email may own other businesses; only an earlier unverified attempt (alone in its own tenant) is replaced
         for u in c.execute("""select id, tenant_id from users u where lower(email)=%s and not active and email_verified_at is null
                               and not exists (select 1 from users o where o.tenant_id=u.tenant_id and o.id<>u.id) for update""", (body.email,)).fetchall():
@@ -175,7 +177,11 @@ def verify(body: Verify, request: Request):
         us = c.execute("select id from users where lower(email)=%s and not active and email_verified_at is null for update", (body.email,)).fetchall()
         hit = _redeem(c, us, "verify", body.code)  # bound to its own user: another pending account of this email stays pending
         if hit:
+            slots.lock(c)
+            free = slots.places(c).get("free")
             c.execute("update users set active=true, email_verified_at=now() where id=%s", (hit["user_id"],))
+            if free and not free["left"]:
+                c.execute("update tenants set slot='none' where id=(select tenant_id from users where id=%s)", (hit["user_id"],))
     if not hit:
         raise ApiError(400, *BAD_CODE)
     return {"ok": True, **_own_store(hit["user_id"])}

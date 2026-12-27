@@ -10,7 +10,8 @@ from .errors import ApiError
 PAPER_READ = "paper matched from a photo"  # Match my paper (src/api/chain.py) is a photo read too; its audit line is what is counted
 KL = "at time zone 'Asia/Kuala_Lumpur'"
 MONTH = f"date_trunc('month', now() {KL}) {KL}"
-LABEL = {"ai": "AI messages", "photos": "photo reads"}
+LABEL = {"ai": "AI messages", "photos": "photo reads", "tools": "AI tool lookups"}
+TOOLS_TIMES = 2  # lookups by the AI tools people connect themselves (Claude, ChatGPT; src/api/mcp.py): that AI does the thinking, we only search. Repeated in web/src/Pricing.tsx
 
 
 def close_month(cap: int, saved: int, bought: int, used: int) -> tuple[int, int]:
@@ -63,20 +64,21 @@ def _meter(conn, tid, s: dict, plan: dict | None, meter: str) -> dict:
     if meter == "photos":
         return _photos(conn, tid, plan and plan["photos_month"])
     cap = plan and plan["ai_month"]
-    return {"used": conn.execute(f"select count(*) n from ai_calls where tenant_id=%s and at >= {MONTH}", (tid,)).fetchone()["n"],
-            "limit": None if cap is None else cap + s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1]}
+    cap = None if cap is None else cap + s.get("addons", {}).get("ai", 0) * lic.ADDONS["ai"][1]
+    return {"used": conn.execute(f"select count(*) n from ai_calls where tenant_id=%s and (kind='mcp')=%s and at >= {MONTH}", (tid, meter == "tools")).fetchone()["n"],
+            "limit": cap * TOOLS_TIMES if cap and meter == "tools" else cap}
 
 
 def usage(conn, tid) -> dict:
-    """{plan, limited, resets_at, ai: {used, limit}, photos: {used, limit, monthly, saved, bought}}; limit is None when nothing limits this business."""
+    """{plan, limited, resets_at, ai: {used, limit}, tools: {used, limit}, photos: {used, limit, monthly, saved, bought}}; limit is None when nothing limits this business."""
     s, plan = _plan(conn, tid)
     resets = conn.execute(f"select (({MONTH}) + interval '1 month') t").fetchone()["t"]
     return {"plan": (s.get("custom") or {}).get("name") or s["plan"], "limited": plan is not None, "resets_at": resets.isoformat(),
-            "ai": _meter(conn, tid, s, plan, "ai"), "photos": _meter(conn, tid, s, plan, "photos")}
+            "ai": _meter(conn, tid, s, plan, "ai"), "tools": _meter(conn, tid, s, plan, "tools"), "photos": _meter(conn, tid, s, plan, "photos")}
 
 
 def check(conn, tid, meter: str) -> None:
-    """429 ai_limit when this month's allowance for `meter` ("ai" or "photos") is used up."""
+    """429 ai_limit when this month's allowance for `meter` ("ai", "tools" or "photos") is used up."""
     m = _meter(conn, tid, *_plan(conn, tid), meter)
     if m["limit"] == 0:
         raise ApiError(429, "ai_limit", f"Your plan does not include {LABEL[meter]}.")

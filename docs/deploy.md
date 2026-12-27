@@ -48,6 +48,7 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 | `SIGNUP_OFF` = `1` | Close public sign-up: `POST /api/signup` answers 403 `signup_off`. Invites, password reset and signups already waiting for their code still work |
 | `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` or `APP_PUBLIC_URL` is set |
 | `SECRET_KEY` | optional key for the code HMAC (see above) |
+| `PLAN_SLOTS` = `free:16,starter:16,standard:4,pro:4` | How many businesses each plan takes on this server (`src/slots.py`); a plan left out, or no value, has no limit, and Enterprise never has one. The places left show at checkout. Ours are not counted: `update tenants set slot='internal' where id='...'`. A plan that ended keeps its place 30 days, a bill just made holds one for an hour, and a payment is never refused, so a plan can go one over. `free` counts only with `FREE_TIER=1`. It counts the main database, not separate stores (`STORES_MAX`) |
 | `FREE_TIER` = `1` | LARIS 2.0: an enforced installation's business with no licence runs on the Free plan (1 seat, 20 quotes sent a month) instead of read-only. Unset = today's behaviour |
 | `MYINVOIS_CLIENT_ID`, `MYINVOIS_CLIENT_SECRET` | LARIS 2.0: the intermediary login for LHDN MyInvois. Unset = e-invoice submission answers `einvoice_off`. Each business also saves its TIN under Settings; it stays on LHDN's sandbox until its owner switches to production |
 

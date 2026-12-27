@@ -13,7 +13,9 @@ type Period = 'month' | 'year'
 type PlanKey = 'starter' | 'standard' | 'pro'
 interface Choice { plan: PlanKey; period: Period; addons: Record<string, number> }
 interface Bill extends Choice { no: string; status: 'open' | 'paid'; kind: string; amount_sen: number; url: string; due_at: string; covers_from: string; covers_to: string; paid_at: string | null; refund?: RefundState | null }
+export interface Slots { left: number; of: number }  // places on a plan (src/slots.py)
 export interface BillingData {
+  slots?: Record<string, Slots>
   available: boolean; sandbox: boolean; grace_days: number; prices: Record<Period, Record<PlanKey, number>>
   addons: Record<string, { unit: number; month: number; year: number }>
   subscription: (Choice & { renew: boolean; next: Choice | null; paid_until: string; bills_from: string; next_sen: number }) | null
@@ -145,12 +147,22 @@ function PhotoPacks({ x }: { x: NonNullable<BillingData['photos']> }) {
   )
 }
 
+/** "3 of 16 places left", or that the plan is full. Nothing when the plan has no limit set. */
+export function Places({ s }: { s?: Slots }) {
+  useLang()
+  if (!s) return null
+  return <span className={`block text-sm font-semibold ${s.left ? 'text-accent' : 'text-warn'}`}>{s.left
+    ? t({ en: `${s.left} of ${s.of} places left`, ms: `${s.left} daripada ${s.of} tempat masih ada`, zh: `剩余 ${s.left} / ${s.of} 个名额`, ta: `${s.of} இடங்களில் ${s.left} மீதம்` })
+    : t({ en: `Full: all ${s.of} places are taken`, ms: `Penuh: semua ${s.of} tempat telah diambil`, zh: `已满：${s.of} 个名额均已用完`, ta: `நிரம்பியது: ${s.of} இடங்களும் எடுக்கப்பட்டன` })}</span>
+}
+
 // Get a licence > choose and pay. Shown instead of the request form when this server can take payments.
 export function PlanPicker({ d, first }: { d: BillingData; first?: string }) {
   useLang()
   const sub = d.subscription
   const start = sub?.next ?? sub
-  const [c, setC] = useState<Choice>({ plan: start?.plan ?? (first && first in d.prices.month ? first as PlanKey : 'starter'), period: start?.period ?? 'month', addons: start?.addons ?? {} })
+  const open = (k: string) => d.slots?.[k]?.left !== 0 || k === sub?.plan  // one's own plan stays open to it
+  const [c, setC] = useState<Choice>({ plan: start?.plan ?? (first && first in d.prices.month && open(first) ? first as PlanKey : PLANS.find(p => open(p.key))?.key ?? 'starter'), period: start?.period ?? 'month', addons: start?.addons ?? {} })
   const [q, setQ] = useState<Quote>()
   const [later, setLater] = useState('')
   const [bad, setBad] = useState('')
@@ -181,11 +193,12 @@ export function PlanPicker({ d, first }: { d: BillingData; first?: string }) {
       </fieldset>
       <fieldset><legend className="mb-2 font-semibold">{t(S.plan)}</legend>
         <div className="grid gap-3 md:grid-cols-3">{PLANS.map(p => (
-          <label key={p.key} className={`card flex cursor-pointer items-start gap-3 ${c.plan === p.key ? 'border-accent' : ''}`}>
-            <input type="radio" name="plan" className="mt-1 size-5 shrink-0" checked={c.plan === p.key} onChange={() => setC({ ...c, plan: p.key })} />
+          <label key={p.key} className={`card flex items-start gap-3 ${open(p.key) ? 'cursor-pointer' : 'cursor-not-allowed'} ${c.plan === p.key ? 'border-accent' : ''}`}>
+            <input type="radio" name="plan" className="mt-1 size-5 shrink-0" disabled={!open(p.key)} checked={c.plan === p.key} onChange={() => setC({ ...c, plan: p.key })} />
             <span className="min-w-0"><span className="block font-semibold">{p.name}</span>
               <span className="block tabular-nums">{rm(d.prices[c.period][p.key] * 100)} <span className="text-sm text-muted">{per(c.period)}</span></span>
               <span className="block text-sm text-muted">{t({ en: `${p.seats} users`, ms: `${p.seats} pengguna`, zh: `${p.seats} 位用户`, ta: `${p.seats} பயனர்கள்` })}</span>
+              <Places s={d.slots?.[p.key]} />
               {p.pts.slice(0, 2).map(x => <span key={x.en} className="block text-sm text-muted">{t(x)}</span>)}</span>
           </label>))}</div>
       </fieldset>

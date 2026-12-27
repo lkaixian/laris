@@ -452,3 +452,24 @@ a.sup-row.flex { display: flex; }
 .lp-dev a { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 10px 0; border-top: 1px solid rgb(255 255 255 / .2); color: #fff; font-size: 1.0625rem; font-weight: 600; } .lp-dev li:last-child a { border-bottom: 1px solid rgb(255 255 255 / .2); } .lp-dev a:hover { color: #7fe3ff; } .lp-dev a:focus-visible { outline: 3px solid #7fd8ff; outline-offset: 2px; }
 .lp-dev-code { border: 1px solid rgb(255 255 255 / .18); } .lp-dev-code pre { font-size: .875rem; line-height: 1.5rem; }
 .sc-logo { flex-shrink: 0; } .sc-nav:lang(ta) .sc-link { padding: 0 5px; font-size: .75rem; }  /* the long Tamil names pushed the logo together */
+
+/* the Product menu */
+.sc-prod { position: relative; }
+.sc-prod .sc-link { gap: 4px; border: 0; background: transparent; font-family: inherit; cursor: pointer; }
+.sc-chev { transition: transform .2s; }
+.sc-prod[data-open] .sc-chev { transform: rotate(180deg); }
+.sc-panel { display: none; position: absolute; z-index: 50; top: 100%; left: -12px; padding-top: 14px; }  /* the padding keeps the pointer inside on the way down */
+.sc-prod[data-open] .sc-panel { display: block; animation: sc-drop .18s ease-out; }
+.sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 640px; padding: 12px; border-radius: 24px; background: #fff; box-shadow: 0 30px 60px -24px rgb(0 12 24 / .7), 0 0 0 1px rgb(18 20 23 / .06); }
+.sc-item { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 12px; border-radius: 16px; color: #121417; text-decoration: none; transition: background .2s; }
+.sc-item:hover { background: #e2f2fa; }
+.sc-item b { display: block; font-size: .95rem; font-weight: 600; }
+.sc-item small { display: block; margin-top: 2px; font-size: .82rem; line-height: 1.4; font-weight: 400; color: #4a5560; }
+.sc-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #e2f2fa; color: #0a4aa0; transition: background .2s, color .2s; }
+.sc-item:hover .sc-ico { background: #0a4aa0; color: #fff; }
+.sc-item:focus-visible { outline: 3px solid #0a4aa0; outline-offset: -3px; }
+.sc-group { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgb(18 20 23 / .08); }
+.sc-group p { margin: 0; padding: 8px 12px 4px; font-size: .8rem; font-weight: 600; color: #4a5560; }
+.sc-group .sc-item { padding: 5px 12px; }
+.sc-sheet { max-height: calc(100dvh - 100px); overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) { .sc-panel, .sc-chev { animation: none !important; transition: none !important; } }

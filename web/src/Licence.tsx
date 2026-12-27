@@ -62,7 +62,7 @@ export function Frame({ org, dark, setDark, children, wide }: { org?: string; da
     <div className="min-h-screen">
       <header className="border-b border-soft bg-surface">
         <div className={`mx-auto flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 ${wide ? 'max-w-6xl' : 'max-w-2xl'}`}>
-          <Brand dark={dark} />
+          <a href="#/welcome" aria-label="LARIS"><Brand dark={dark} /></a>
           {org && <span className="min-w-0 flex-1 truncate text-sm font-semibold">{org}</span>}
           {!org && <span className="flex-1" />}
           <ThemeToggle dark={dark} setDark={setDark} compact />

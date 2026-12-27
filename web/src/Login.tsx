@@ -25,7 +25,7 @@ const S = {
   heroHR: { en: 'Open your free account in three steps.', ms: 'Buka akaun percuma anda dalam tiga langkah.', zh: '三步开通免费账户。', ta: 'மூன்று படிகளில் இலவசக் கணக்கைத் திற.' },
   rstat1: { en: 'free plan', ms: 'pelan percuma', zh: '免费套餐', ta: 'இலவசத் திட்டம்' }, rstat2: { en: 'quotes a month', ms: 'sebut harga sebulan', zh: '份报价每月', ta: 'மாதம் மேற்கோள்கள்' }, rstat3: { en: 'seat included', ms: 'tempat disertakan', zh: '个席位', ta: 'இருக்கை' },
   home: { en: 'Back to home', ms: 'Kembali ke laman utama', zh: '返回首页', ta: 'முகப்புக்குத் திரும்பு' },
-  goSignIn: { en: 'LARIS, go to sign in', ms: 'LARIS, pergi ke log masuk', zh: 'LARIS，前往登录', ta: 'LARIS, உள்நுழைவுக்குச் செல்' },
+  goHome: { en: 'LARIS, home page', ms: 'LARIS, laman utama', zh: 'LARIS，主页', ta: 'LARIS, முகப்புப் பக்கம்' },
   title: { en: 'Sign in', ms: 'Log masuk', zh: '登录', ta: 'உள்நுழை' },
   need: { en: 'Enter your email or username and your password.', ms: 'Masukkan e-mel atau nama pengguna dan kata laluan anda.', zh: '请输入您的邮箱或用户名以及密码。', ta: 'உங்கள் மின்னஞ்சல் அல்லது பயனர்பெயரையும் கடவுச்சொல்லையும் உள்ளிடவும்.' },
   fail: { en: 'Could not sign in.', ms: 'Tidak dapat log masuk.', zh: '无法登录。', ta: 'உள்நுழைய முடியவில்லை.' },
@@ -95,7 +95,7 @@ function OwnPage({ dark, children }: { dark: boolean; children: ReactNode }) {
 }
 
 // Full-bleed centred page for sign-in, register, verify and reset: logo, theme toggle, then the card(s). No sidebar.
-// The logo always links to sign-in; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
+// The logo goes to the home page; `onBrand` lets a page intercept the click (e.g. confirm before leaving a half-done sign-up).
 export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }: { mode?: 'login' | 'register'; busy?: boolean; oops?: boolean; dark: boolean; setDark?: (d: boolean) => void; children: ReactNode; onBrand?: (e: { preventDefault: () => void }) => void }) {
   useLang()
   const { robot, watch } = useBuddy(busy, oops)
@@ -105,7 +105,7 @@ export function AuthPage({ dark, children, onBrand, busy, oops, mode = 'login' }
     <main id="content" tabIndex={-1} className={`auth-page auth-${mode}`}>
       <div className="auth-shell">
         <header className="auth-head auth-bar auth-rise" style={rise(0)}>
-          <a href="#/login" aria-label={t(S.goSignIn)} onClick={onBrand}><Brand dark={dark} /></a>
+          <a href="#/welcome" aria-label={t(S.goHome)} onClick={onBrand}><Brand dark={dark} /></a>
           <a href="#/welcome" onClick={onBrand} className="auth-home"><span className="coin"><Icon name="home" className="size-5" /></span><Icon name="left" className="arr" />{t(S.home)}</a>
         </header>
         <section className="auth-hero auth-rise" style={rise(1)} aria-label="LARIS">

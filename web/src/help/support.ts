@@ -476,7 +476,7 @@ export const SUPPORT: Article[] = [
         ['Write down the one-time password, sign in and activate the licence key.', 'Catat kata laluan sekali guna, log masuk dan aktifkan kunci lesen.', '记下一次性密码，登录并激活许可证密钥。'],
         ['Type laris for a menu: status, health check, log, backups, versions and settings.', 'Taip laris untuk menu: status, pemeriksaan kesihatan, log, sandaran, versi dan tetapan.', '输入 laris 打开菜单：状态、健康检查、日志、备份、版本和设置。']),
       h('In a command window', 'Dalam tetingkap arahan', '在命令窗口中'),
-      code([['Get it and run it', 'Dapatkan dan jalankan', '下载并运行'], '# the download page fills in the newest version for you\nV=2026.0.11.ALPHA\ncurl -fLO https://larisniaga.com/download/enterprise/LARIS-Enterprise-$V-linux.run\nsudo bash LARIS-Enterprise-$V-linux.run']),
+      code([['Get it and run it', 'Dapatkan dan jalankan', '下载并运行'], '# the newest version\nV=$(curl -s https://larisniaga.com/download/enterprise/latest.json | cut -d\'"\' -f4)\ncurl -fLO https://larisniaga.com/download/enterprise/LARIS-Enterprise-$V-linux.run\nsudo bash LARIS-Enterprise-$V-linux.run']),
       code([['Afterwards', 'Selepas itu', '之后'], '# a menu\nlaris\n\nlaris status\nlaris doctor']),
     ], ['enterprise-address', 'enterprise-commands', 'enterprise-problems'], 'linux|ubuntu|debian|server|laris.sh|install|vps|docker', 'linux|pelayan|pasang', 'linux|服务器|安装'),
   art('enterprise-address', ['Give your server its own web address', 'Beri pelayan anda alamat web sendiri', '为服务器设置自己的网址'],

@@ -147,6 +147,11 @@ export default function Landing({ dark, setDark }: { dark: boolean; setDark: (d:
   const [lang] = useLang()
   const up = useHealth()
   const signedIn = !!getToken()
+  useEffect(() => {  // #/welcome?at=features: from the Product menu
+    const go = () => { const at = location.hash.split('?at=')[1]; if (at) document.getElementById(at)?.scrollIntoView() }
+    go(); addEventListener('hashchange', go)
+    return () => removeEventListener('hashchange', go)
+  }, [])
   useEffect(() => { document.title = 'LARIS · ' + t(S.eyebrow) }, [lang])
   const sec = 'mx-auto w-full max-w-6xl scroll-mt-24 px-4 py-16 md:py-24'
   return (

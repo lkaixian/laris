@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { getAccount, getToken, logout } from './api'
 import { Brand } from './ui'
 import './landing.css'
 import { OWN } from './own'
 import { Icon } from './icons'
+import type { IconName } from './icons'
 import { LANGS, setLang, t, useLang } from './i18n'
 import type { Text } from './i18n'
 
@@ -15,6 +17,8 @@ const C = {
   open: { en: 'Open LARIS', ms: 'Buka LARIS', zh: '打开 LARIS', ta: 'LARIS ஐத் திற' },
   account: { en: 'Account menu', ms: 'Menu akaun', zh: '账户菜单' },
   pricing: { en: 'Pricing', ms: 'Harga', zh: '价格', ta: 'விலை' },
+  homeL: { en: 'LARIS, home page', ms: 'LARIS, laman utama', zh: 'LARIS，主页', ta: 'LARIS, முகப்புப் பக்கம்' },
+  products: { en: 'Our products', ms: 'Produk kami', zh: '我们的产品', ta: 'எங்கள் தயாரிப்புகள்' },
   langL: { en: 'Language', ms: 'Bahasa', zh: '语言', ta: 'மொழி' },
   foot: { en: 'LARIS by SPARK SURGE', ms: 'LARIS oleh SPARK SURGE', zh: 'LARIS · SPARK SURGE 团队' },
   status: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
@@ -45,7 +49,7 @@ function Account() {
 
 const SOLD = ['#/welcome', '#/pricing', '#/enterprise', '#/developers', 'https://github.com/larisniaga', '/terms', '/data-deletion']  // not on a business's own server; the same list is in src/sitepage.py
 export const kept = (href: string) => !(OWN && SOLD.includes(href))
-// Five places only. The logo goes to the first; Enterprise is on the pricing page; status, privacy, terms and the rest stay in the footer.
+// Five places only. The logo goes to the home page; Product opens the list of products (without a script, its link is the home page); status, privacy, terms and the rest stay in the footer.
 export const SITE_NAV: NavItem[] = [
   { id: 'home', label: { en: 'Product', ms: 'Produk', zh: '产品', ta: 'தயாரிப்பு' }, href: '#/welcome' },
   { id: 'pricing', label: C.pricing, href: '#/pricing' },
@@ -53,6 +57,42 @@ export const SITE_NAV: NavItem[] = [
   { id: 'download', label: { en: 'Downloads', ms: 'Muat turun', zh: '下载', ta: 'பதிவிறக்கு' }, href: '/download' },
   { id: 'support', label: { en: 'Support', ms: 'Sokongan', zh: '支持', ta: 'ஆதரவு' }, href: '#/support' },
 ].filter(x => kept(x.href))
+
+// What the Product button opens. The same list, in English, is PRODUCTS in src/sitepage.py: change both together.
+export const PRODUCTS: { icon: IconName; to: string; name: Text; line: Text }[] = [
+  { icon: 'globe', to: '#/welcome?at=features', name: { en: 'LARIS on the web', ms: 'LARIS di web', zh: 'LARIS 网页版', ta: 'இணையத்தில் LARIS' }, line: { en: 'Quotes, orders, invoices and payments in your browser', ms: 'Sebut harga, pesanan, invois dan bayaran dalam pelayar anda', zh: '在浏览器中处理报价、订单、发票和付款', ta: 'மேற்கோள், ஆர்டர், விலைப்பட்டியல், கட்டணம்: உங்கள் உலாவியில்' } },
+  { icon: 'store', to: '#/support/online-shop', name: { en: 'Online shop', ms: 'Kedai dalam talian', zh: '网上店面', ta: 'ஆன்லைன் கடை' }, line: { en: 'Your products on a page customers can order from', ms: 'Produk anda di halaman tempat pelanggan membuat pesanan', zh: '让客户直接下单的产品页面', ta: 'வாடிக்கையாளர்கள் ஆர்டர் செய்யும் பக்கத்தில் உங்கள் பொருட்கள்' } },
+  { icon: 'monitor', to: '/download', name: { en: 'LARIS Desktop', ms: 'LARIS Desktop', zh: 'LARIS 桌面版', ta: 'LARIS Desktop' }, line: { en: 'The app for Windows and Linux', ms: 'Aplikasi untuk Windows dan Linux', zh: '适用于 Windows 和 Linux 的应用', ta: 'Windows, Linux க்கான செயலி' } },
+  { icon: 'phone', to: '/download/android', name: { en: 'LARIS for Android', ms: 'LARIS untuk Android', zh: 'LARIS 安卓版', ta: 'Android க்கான LARIS' }, line: { en: 'Jobs, deliveries and customers on your phone', ms: 'Kerja, penghantaran dan pelanggan di telefon anda', zh: '在手机上处理工作、送货和客户', ta: 'வேலைகள், விநியோகம், வாடிக்கையாளர்கள்: உங்கள் தொலைபேசியில்' } },
+  { icon: 'server', to: '#/enterprise', name: { en: 'LARIS Enterprise', ms: 'LARIS Enterprise', zh: 'LARIS 企业版', ta: 'LARIS Enterprise' }, line: { en: 'All of LARIS on a server you own', ms: 'Seluruh LARIS pada pelayan milik anda', zh: '在您自己的服务器上运行完整的 LARIS', ta: 'உங்கள் சொந்த சர்வரில் முழு LARIS' } },
+  { icon: 'assistant', to: '#/developers', name: { en: 'AI tools and API', ms: 'Alat AI dan API', zh: 'AI 工具和 API', ta: 'AI கருவிகள், API' }, line: { en: 'Connect Claude, ChatGPT or your own program', ms: 'Sambungkan Claude, ChatGPT atau program anda sendiri', zh: '连接 Claude、ChatGPT 或您自己的程序', ta: 'Claude, ChatGPT அல்லது உங்கள் சொந்த நிரலை இணைக்கவும்' } },
+]
+
+// Six products under one button: opens on hover with a mouse, on a press or Enter otherwise; Escape or leaving it closes it.
+function ProductMenu({ x, on }: { x: NavItem; on: boolean }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="sc-prod" data-open={open || undefined}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true) }} onPointerLeave={e => { if (e.pointerType === 'mouse') setOpen(false) }}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }} onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
+      <button type="button" className="sc-link" aria-expanded={open} aria-controls="sc-products" aria-current={on ? 'true' : undefined}
+        onClick={e => { e.currentTarget.focus(); const mouse = (e.nativeEvent as PointerEvent).pointerType === 'mouse'; setOpen(o => mouse || !o) }}>
+        <span>{t(x.label)}</span><Icon name="down" className="sc-chev size-4" /></button>
+      <div id="sc-products" className="sc-panel"><div className="sc-grid">
+        {PRODUCTS.map(p => (
+          <a key={p.to} href={p.to} className="sc-item" onClick={() => { setOpen(false); goTo(p.to) }}>
+            <span className="sc-ico"><Icon name={p.icon} /></span><span><b>{t(p.name)}</b><small>{t(p.line)}</small></span></a>
+        ))}
+      </div></div>
+    </div>
+  )
+}
+// Pressing a link to the page that is already open changes nothing in the address, so the page is moved here.
+export function goTo(href: string) {
+  if (href !== location.hash) return
+  const at = href.split('?at=')[1]
+  if (at) document.getElementById(at)?.scrollIntoView(); else scrollTo(0, 0)
+}
 
 export function LangSelect() {
   const [lang] = useLang()
@@ -77,13 +117,17 @@ export function SiteHeader({ items, active, onNav }: { dark?: boolean; setDark?:
   return (
     <header className="sc-head">
       <div className="sc-bar">
-        <a href="#/welcome" aria-label="LARIS" className="sc-logo"><Brand dark={false} /></a>
-        <nav aria-label={t(C.sections)} className="sc-nav">{items.map(x => link(x, 'sc-link'))}</nav>
+        <a href="#/welcome" aria-label={t(C.homeL)} className="sc-logo" onClick={() => scrollTo(0, 0)}><Brand dark={false} /></a>
+        <nav aria-label={t(C.sections)} className="sc-nav">{items.map(x => x.id === 'home' ? <ProductMenu key={x.id} x={x} on={active === x.id} /> : link(x, 'sc-link'))}</nav>
         <div className="sc-right"><LangSelect /><Account /></div>
         <details className="sc-menu">
           <summary aria-label={t(C.menu)}><Icon name="menu" className="sc-open size-5" /><Icon name="close" className="sc-shut size-5" /><span>{t(C.menu)}</span></summary>
           <div className="sc-sheet">
-            <nav aria-label={t(C.sections)}>{items.map(x => link(x, 'sc-row', true))}</nav>
+            <nav aria-label={t(C.sections)}>{items.map(x => x.id !== 'home' ? link(x, 'sc-row', true) : (
+              <div key={x.id} className="sc-group"><p>{t(C.products)}</p>
+                {PRODUCTS.map(p => <a key={p.to} href={p.to} className="sc-item" onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); goTo(p.to) }}><span className="sc-ico"><Icon name={p.icon} /></span><b>{t(p.name)}</b></a>)}
+              </div>
+            ))}</nav>
             <div className="sc-sheet-foot"><LangSelect /><Account /></div>
           </div>
         </details>
@@ -111,7 +155,7 @@ export function SiteFooter(_: { dark?: boolean }) {
   return (
     <footer className="sc-foot">
       <div className="sc-foot-in">
-        <a href="#/welcome" aria-label="LARIS" className="sc-logo"><img src="/brand/laris-logo-dark.png" alt="LARIS" width={131} height={28} className="h-7 w-auto" /></a>
+        <a href="#/welcome" aria-label={t(C.homeL)} className="sc-logo" onClick={() => scrollTo(0, 0)}><img src="/brand/laris-logo-dark.png" alt="LARIS" width={131} height={28} className="h-7 w-auto" /></a>
         <nav aria-label="Footer" className="sc-foot-links">
           {FOOT.map(([h, l]) => <a key={h} href={h}>{t(l)}</a>)}
           {!getToken() && <a href="#/login">{t(C.signIn)}</a>}

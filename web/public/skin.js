@@ -5,6 +5,16 @@ try { const l = localStorage.getItem('laris.lite'); if (l === '1' || (l === null
 // Signed in (web/src/api.ts getToken): the way back into LARIS instead of "Sign in", as in web/src/SiteChrome.tsx. The server cannot see the session, so it always writes "Sign in".
 // Not on this tab? Then another open one may be, and shares it (web/src/tabs.ts).
 addEventListener('DOMContentLoaded', () => {
+  // the Product menu, as ProductMenu in web/src/SiteChrome.tsx
+  const box = document.querySelector('.sc-prod'), press = box?.querySelector('button')
+  if (box) {
+    const set = on => { box.toggleAttribute('data-open', on); press.ariaExpanded = String(on) }
+    box.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') set(true) })
+    box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') set(false) })
+    box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) set(false) })
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') set(false) })
+    press.addEventListener('click', e => { press.focus(); set(e.pointerType === 'mouse' || !box.hasAttribute('data-open')) })
+  }
   const show = () => {
     const who = (sessionStorage.getItem('acct') || 'A')[0].toUpperCase()
     for (const a of document.querySelectorAll('a[href="/#/login"]')) {

@@ -342,7 +342,7 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
           <header className="glass-pane z-30 border-b md:sticky md:top-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 md:h-14 md:flex-nowrap md:px-6 md:py-0">
               <button ref={menuBtn} type="button" className="btn size-11 px-0 md:hidden" aria-label={t(SH.open)} aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
-              <span className="shrink-0 md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</span>
+              <a href="#/home" aria-label={t(SH.home)} className="flex min-h-11 shrink-0 items-center md:hidden">{me?.org.white_label ? <OwnBrand name={me.org.name} logo={me.org.logo_url} small /> : <Brand dark={dark} />}</a>
               {me && <><span aria-hidden="true" className="h-8 w-px shrink-0 bg-line max-[400px]:hidden md:hidden" /><div className="min-w-0 flex-1 max-[400px]:hidden md:hidden"><OrgMark org={me.org} /></div></>}
               {!me && <span className="flex-1 md:hidden" />}
               <div className="order-last hidden md:order-none md:block md:max-w-[560px] md:flex-1">
@@ -368,7 +368,7 @@ export function Shell({ me, hash, route, dark, owner, role, onRole, banner, chil
         <Drawer onClose={closeDrawer}>
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-hairline px-3">
             <button type="button" className="btn size-11 px-0" aria-label={t(SH.close)} onClick={closeDrawer}><Icon name="close" /></button>
-            <Brand dark={dark} />
+            <a href="#/home" aria-label={t(SH.home)} className="flex min-h-11 items-center" onClick={() => setDrawer(false)}><Brand dark={dark} /></a>
           </div>
           {me && <div className="border-b border-soft px-3 py-2"><OrgMark org={me.org} /></div>}
           <div className="flex-1 pt-1">{me ? <NavList groups={groups} route={route} idp="dr" onNavigate={href => { setDrawer(false); if (href === location.hash) focusTop() }} /> : <div className="p-3"><Skeleton rows={6} shape="text" /></div>}</div>

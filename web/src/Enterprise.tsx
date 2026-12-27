@@ -161,7 +161,7 @@ export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: bool
   const spec: [Text, 'need' | 'boot' | 'care'][] = [[S.cNeed, 'need'], [S.cBoot, 'boot'], [S.cCare, 'care']]
   return (
     <div className="min-h-screen">
-      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="pricing" />
+      <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="home" />
       <main id="main" tabIndex={-1} className="ent mx-auto outline-none">
         <section className="ent-hero">
           <div className="ent-hero-text">

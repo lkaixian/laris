@@ -8,7 +8,7 @@ export type App = 'web' | 'desktop' | 'android' | 'enterprise' | 'other'
 export type Status = 'open' | 'waiting' | 'closed'
 export interface Ticket {
   id?: string; no: number; app: App; version: string | null; kind: Kind; title: string; reference: string | null; status: Status; created_at: string; updated_at: string
-  email?: string | null; lang?: string; answers_by_email: boolean
+  email?: string | null; lang?: string; answers_by_email: boolean; helped?: boolean | null
   messages: { id: number; author: 'sender' | 'team' | 'note'; body: string; by_mail?: boolean; created_at: string }[]
   files: { id: string; name: string; picture: boolean; size: number; created_at: string }[]
 }

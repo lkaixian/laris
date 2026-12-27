@@ -3,7 +3,7 @@ import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
 import type { ReactNode } from 'react'
 import { ArticleBody } from './Help'
-import { ContactUs } from './ContactUs'
+import { ContactUs, Promised, useDesk } from './ContactUs'
 import { Icon } from './icons'
 import { SiteFooter, SiteHeader, SITE_NAV, kept } from './SiteChrome'
 import { EVERY, TOPICS, findAny, topicOf } from './help/support'
@@ -50,6 +50,7 @@ const S = {
   up: { en: 'LARIS is running', ms: 'LARIS sedang berjalan', zh: 'LARIS 正在运行', ta: 'LARIS இயங்குகிறது' },
   down: { en: 'LARIS is not answering properly now', ms: 'LARIS tidak menjawab dengan betul sekarang', zh: 'LARIS 目前无法正常响应', ta: 'LARIS இப்போது சரியாகப் பதிலளிக்கவில்லை' },
   wait: { en: 'Checking LARIS', ms: 'Menyemak LARIS', zh: '正在检查 LARIS', ta: 'சரிபார்க்கிறது' },  // no longer than `up`: a line that shrinks moves the page
+  tell: { en: 'Email me when something breaks', ms: 'E-mel saya apabila ada gangguan', zh: '出现故障时发邮件通知我', ta: 'ஏதாவது பழுதானால் எனக்கு மின்னஞ்சல் அனுப்பு' },
   see: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态', ta: 'சேவை நிலை' },
   ent: { en: 'What LARIS Enterprise is and how to ask for it', ms: 'Apa itu LARIS Enterprise dan cara memintanya', zh: '了解并申请 LARIS Enterprise', ta: 'LARIS Enterprise என்றால் என்ன, எப்படிக் கேட்பது' },
 } satisfies Record<string, Text>
@@ -119,7 +120,7 @@ const Part = ({ id, h, p, more, lang, children }: { id: string; h: Text; p: Text
 
 // Asks the server itself, so a person can tell at once whether the problem is LARIS or their own connection.
 function Running({ lang }: { lang: Lang }) {
-  const [up, setUp] = useState<boolean | null>(null)
+  const [up, setUp] = useState<boolean | null>(null), mail = useDesk()?.email
   useEffect(() => {
     let on = true
     const stop = new AbortController(), late = setTimeout(() => stop.abort(), 8000)
@@ -131,6 +132,7 @@ function Running({ lang }: { lang: Lang }) {
       <span role="status" className="inline-flex min-h-11 items-center gap-2.5">
         {up !== null && <Icon name={up ? 'check' : 'warn'} className={`size-5 ${up ? 'text-[#5fe0a5]' : 'text-[#ffd36e]'}`} />}{t(up === null ? S.wait : up ? S.up : S.down, lang)}</span>
       <a className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:text-[#7fe3ff]" href="/status">{t(S.see, lang)}</a>
+      {mail && <a className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-[#7fe3ff]" href="/status/notify">{t(S.tell, lang)}</a>}
     </p>
   )
 }
@@ -141,8 +143,9 @@ function Stuck({ subject, lang }: { subject: string; lang: Lang }) {
     <section aria-labelledby="stuck" className="card mt-14 grid gap-x-12 gap-y-6 p-6 md:mt-20 md:p-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <div>
         <h2 id="stuck" className="text-2xl font-bold">{t(S.stuck, lang)}</h2>
-        <p className="mb-5 mt-2 max-w-md text-base text-muted">{t(S.stuckP, lang)}</p>
-        <div className="flex flex-wrap items-start gap-3"><a className="btn btn-primary min-h-11" href="#/report">{t(S.report, lang)}</a><ContactUs subject={subject} className="btn min-h-11" /></div>
+        <p className="mt-2 max-w-md text-base text-muted">{t(S.stuckP, lang)}</p>
+        <Promised className="mt-3 max-w-md text-base font-semibold" />
+        <div className="mt-5 flex flex-wrap items-start gap-3"><a className="btn btn-primary min-h-11" href="#/report">{t(S.report, lang)}</a><ContactUs subject={subject} className="btn min-h-11" /></div>
       </div>
       {send && 'steps' in send && (
         <div>

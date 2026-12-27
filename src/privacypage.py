@@ -87,6 +87,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Catalogue photos</td><td>90 days (the catalogue entry stays)</td></tr>
 <tr><td>Sign-ups that were never verified</td><td>7 days</td></tr>
 <tr><td>An email address left on the download page to hear about the Mac version</td><td>Until we send that one email or you remove it; 7 days if you never confirm it. Used for nothing else.</td></tr>
+<tr><td>An email address left on the status page to hear about outages</td><td>Until you remove it with the link in every such email; 7 days if you never confirm it. Used for nothing else.</td></tr>
 <tr><td>Problem reports you send us, with their files and your e-mail address if you gave one</td><td>12 months after the report is closed. You can delete a report yourself, at any time, from its link.</td></tr>
 <tr><td>Quotes, orders, jobs, deliveries, invoices and payments</td><td>As long as the business needs them for its accounts, warranties and tax duties. Malaysian tax law generally requires business records to be kept for seven years.</td></tr>
 <tr><td>Account data</td><td>While the account is active, then removed or anonymised after closure unless a law requires it to be kept.</td></tr>

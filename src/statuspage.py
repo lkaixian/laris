@@ -6,7 +6,7 @@ import os
 from collections import deque
 from datetime import datetime, timedelta
 
-from . import ai_services, backup_state, db, pipeline, scheduler
+from . import ai_services, backup_state, db, download_notify, mailer, pipeline, scheduler
 from .sitepage import shell
 
 log = logging.getLogger("laris")
@@ -99,6 +99,50 @@ def sample(now: datetime | None = None):
         log.warning("status sample failed (%s)", type(e).__name__)
 
 
+SETTLE = timedelta(minutes=5)  # shorter troubles are on the page only
+MAX_DAY = 10  # new outages told in a day: something that comes and goes must not fill an inbox
+_told = deque(maxlen=MAX_DAY)
+
+
+def tell(now: datetime | None = None) -> int:
+    """Emails the people who asked (and our own team) about an outage of five minutes or more, and again when it is over. Returns how many outages were written about.
+    While the whole server is off nothing can be sent from here: that needs a watcher elsewhere (docs/deploy.md); people then hear about it once it is back.
+    ponytail: marked as told before sending, so a restart halfway loses mails instead of repeating them."""
+    if not download_notify.on():
+        return 0
+    now, out = now or datetime.now(pipeline.MY), []
+    with download_notify._tx() as c:
+        for i in c.execute("""select * from status_incidents where started_at > %s and ((told_at is null and coalesce(resolved_at, %s) - started_at >= %s)
+                              or (told_at is not null and end_told_at is null and resolved_at is not null)) order by started_at for update""", (now - timedelta(days=2), now, SETTLE)).fetchall():
+            if i["told_at"] is None:
+                while _told and now - _told[0] > timedelta(days=1):
+                    _told.popleft()
+                quiet = len(_told) >= MAX_DAY
+                if not quiet:
+                    _told.append(now)
+            else:
+                quiet = False
+            c.execute("update status_incidents set told_at=coalesce(told_at, %s), end_told_at=%s where service=%s and started_at=%s",
+                      (now, now if i["resolved_at"] or quiet else None, i["service"], i["started_at"]))
+            if not quiet:
+                out.append(i)
+        people = c.execute("select id, email from download_notify where topic='status' and confirmed_at is not null order by confirmed_at").fetchall() if out else []
+    team = os.environ.get("LICENSE_ISSUER_EMAIL", "").strip().lower()
+    for i in out:
+        to = [] if i["service"] == "backups" else [(p["email"], download_notify.link(p["id"])) for p in people]  # a late backup stops nobody's work
+        for email, off in to + ([(team, None)] if team and team not in [e for e, _ in to] else []):
+            mailer.send(email, *mailer.status_mail(_what(i), _when(i["started_at"]), _when(i["resolved_at"]) if i["resolved_at"] else None, off), category="status")
+    return len(out)
+
+
+def safe_tell():
+    try:
+        with db.within(None):
+            tell()
+    except Exception as e:
+        log.warning("status: outage emails failed (%s)", type(e).__name__)
+
+
 CSS = """.banner{display:flex;flex-wrap:wrap;gap:.2rem 1rem;justify-content:space-between;align-items:center;padding:1rem 1.2rem;border-radius:12px;color:#fff;font-weight:600;font-size:1.15rem}
 .banner small{font-weight:400;font-size:.85rem}.banner.ok{background:#1f7a4a}.banner.bad{background:#b3382f}.banner.part{background:#8a5a00}
 .card{border:1px solid var(--line);border-radius:18px;background:var(--card);box-shadow:0 6px 18px rgb(22 35 29/.06);padding:.8rem 1rem;margin:.8rem 0}.head,.foot{display:flex;justify-content:space-between;align-items:center;gap:1rem}.head .meta{display:block}
@@ -112,9 +156,12 @@ def _when(t):
     return t.astimezone(pipeline.MY).strftime("%d/%m/%Y %H:%M")
 
 
+def _what(i) -> str:
+    return (ERRORS if i["kind"] == "errors" else DOWN).get(i["service"]) or f"{NAMES.get(i['service'], i['service'])}: problem"
+
+
 def _incident(i):
-    name = NAMES.get(i["service"], i["service"])
-    what = (ERRORS if i["kind"] == "errors" else DOWN).get(i["service"]) or f"{name}: problem"
+    what = _what(i)
     if not i["resolved_at"]:
         return f"<div class='card'><b>{what}</b><br>Since {_when(i['started_at'])}. We are looking into it.</div>"
     mins = max(1, round((i["resolved_at"] - i["started_at"]).total_seconds() / 60))
@@ -162,6 +209,7 @@ def render() -> str:
     body = (f'<h1>LARIS status</h1><div class="banner {"bad" if broken else "part" if slow else "ok"}">'
             f'<span>{"Some services have a problem" if broken else slow[0] if slow else "All services are working"}</span><small>Checked {_when(now)} (Malaysia time)</small></div>{"".join(cards)}'
             '<p class="key"><span><i class="ok"></i>No problems</span><span><i class="part"></i>Short problem</span><span><i class="bad"></i>Outage</span><span><i class="none"></i>No data</span></p>'
+            + ('<p><a class="chip" href="/status/notify">Email me when something breaks</a></p>' if download_notify.on() else "") +
             f'<h2>Current incidents</h2>{"".join(open_now) or "<p>No current incidents.</p>"}'
             f'<h2>Past incidents, 90 days</h2>{"".join(past) or "<p>No incidents recorded.</p>"}'
             f'<p class="meta">This page reloads every minute. It runs on the same server as LARIS: if it does not load, LARIS is down.</p>')

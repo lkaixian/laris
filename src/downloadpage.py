@@ -316,9 +316,9 @@ def enterprise_page(desk: bool) -> str:
     return shell("LARIS Enterprise", body, css=CSS + ".steps{padding-left:1.3rem}.steps li{margin:.7rem 0;padding-left:.3rem}.sum{overflow-wrap:anywhere;font-size:.82rem}.build>div{min-width:0}.build pre code{background:none;padding:0}.build pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0;padding:.75rem;border:1px solid rgba(128,128,128,.4);border-radius:8px;font-size:.85rem}", path="/download")
 
 
-def notice(title: str, html: str) -> str:
+def notice(title: str, html: str, back: tuple[str, str] = ("/download", "Back to downloads")) -> str:
     """The small pages behind the confirm link."""
-    return shell(title, f'<h1>{escape(title)}</h1>{html}<p><a href="/download">Back to downloads</a></p>', css=CSS, head='<meta name="robots" content="noindex">')
+    return shell(title, f'<h1>{escape(title)}</h1>{html}<p><a href="{back[0]}">{back[1]}</a></p>', css=CSS, head='<meta name="robots" content="noindex">')
 
 
 # Pictures of the guides (web/public/help, sizes in web/src/help/pictures.ts), so there is one set to keep up to date.

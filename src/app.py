@@ -423,6 +423,43 @@ def public_status(request: Request):
     return HTMLResponse(statuspage.render(), headers={"Cache-Control": "no-store"})
 
 
+STATUS_BACK = ("/status", "Back to service status")
+
+
+def _status_form(bad: str = "", email: str = "", code: int = 200):
+    if not download_notify.on():
+        raise StarletteHTTPException(404, "Not Found")
+    err = f'<p class="bad" id="email-bad" role="alert">{escape(bad)}</p>' if bad else ""
+    return HTMLResponse(downloadpage.notice("Email me when something breaks", "<p>One email when a part of LARIS has a problem for more than five minutes, and one when it is over. Nothing else.</p>"
+                        f'<form method="post" action="/status/notify"><label for="email">Your email address</label>{err}<div class="ask">'
+                        f'<input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{escape(email[:254])}"{" aria-invalid=true aria-describedby=email-bad" if bad else ""}>'
+                        '<button class="get" type="submit">Tell me</button></div><p class="meta">Every email has a link that takes your address off the list. <a href="/privacy">Privacy policy</a></p></form>', STATUS_BACK),
+                        status_code=code, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/status/notify", response_class=HTMLResponse)
+def status_ask_page(request: Request, sent: str = ""):
+    throttle(f"status:{auth.client_ip(request)}", 60, 60, "Too many requests. Try again in a minute.")
+    if sent:
+        return HTMLResponse(downloadpage.notice("Almost done", "<p>Open the email we just sent and press the button in it. Nothing there after a few minutes? Look in spam.</p>", STATUS_BACK))
+    return _status_form()
+
+
+@app.post("/status/notify", response_class=HTMLResponse)
+def status_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")):
+    """Join the outage list. The answer is the same for a new and a known address."""
+    if not download_notify.on():
+        raise StarletteHTTPException(404, "Not Found")
+    to = download_notify.clean(email)
+    if not to:
+        return _status_form("That does not look like an email address. Check it and try again.", email, 422)
+    if not (hit(f"dl-notify:{auth.client_ip(request)}", 5, 3600) and hit("dl-notify", 200, 86400)):
+        return _status_form("Too many tries. Wait an hour, then try again.", email, 429)
+    if hit(f"st-notify-to:{to}", 2, 86400) and (url := download_notify.subscribe(to, "status")):
+        tasks.add_task(request.app.state.svc.mail, to, *mailer.status_confirm_mail(url), category="status")
+    return RedirectResponse("/status/notify?sent=1", status_code=303)
+
+
 @app.get("/download", response_class=HTMLResponse)
 def public_download(request: Request, os: str = "", sent: str = ""):
     """The one button is for the visitor's own system (from the browser's User-Agent); ?os= shows another one."""
@@ -452,7 +489,11 @@ def download_ask(request: Request, tasks: BackgroundTasks, email: str = Form("")
 def download_ask_link(token: str):
     """Opening the link changes nothing (mail scanners open links): the button does."""
     off = f'<form method="post" action="/download/notify/{escape(token)}/remove"><button class="get" type="submit">Remove my address</button></form>'
-    s = download_notify.state(token)
+    s, st = download_notify.state(token), download_notify.topic(token) == "status"
+    if s and st:
+        yes = f'<form method="post" action="/download/notify/{escape(token)}"><button class="get" type="submit">Yes, tell me</button></form>'
+        return HTMLResponse(downloadpage.notice("Emails about LARIS outages", f"<p>Press the button and we will write when something breaks, and when it is over.</p>{yes}" if s == "waiting"
+                            else f"<p>You are on the list. We write when something breaks, and when it is over.</p>{off}", STATUS_BACK), headers={"Cache-Control": "no-store"})
     if s == "waiting":
         return HTMLResponse(downloadpage.notice("Tell me about the Mac version", "<p>Press the button and we will write once, when LARIS for Mac is ready.</p>"
                             f'<form method="post" action="/download/notify/{escape(token)}"><button class="get" type="submit">Yes, tell me</button></form>'), headers={"Cache-Control": "no-store"})

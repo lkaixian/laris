@@ -352,6 +352,22 @@ def mac_confirm_mail(url: str) -> tuple[str, str, str]:
                  "You got this email because this address was entered on the LARIS download page.")
 
 
+def status_confirm_mail(url: str) -> tuple[str, str, str]:
+    return _mail("Confirm: tell me about LARIS outages", "One more step", "Confirm your address and we will write when something breaks.",
+                 [("p", "Someone asked us to email this address when LARIS has an outage, and again when it is over."), ("button", "Confirm my address", url),
+                  ("note", "If this was not you, ignore this email: the address is deleted after 7 days.")],
+                 "You got this email because this address was entered on the LARIS status page.")
+
+
+def status_mail(what: str, start: str, end: str | None, off: str | None) -> tuple[str, str, str]:
+    """An outage: it has started (no end), or it is over. off = the link that takes this address off the list."""
+    title = f"{'Resolved' if end else 'Problem'}: {what}"
+    return _mail(title, title, "It is over." if end else "We are looking into it.",
+                 [("p", f"From {start} to {end} (Malaysia time). LARIS is working again." if end else f"Since {start} (Malaysia time). We are looking into it, and will write again when it is over."),
+                  ("button", "Open the status page", f"{base_url()}/status"), *([("note", f"No more of these emails: {off}")] if off else [])],
+                 "You got this email because this address is on the outage list of the LARIS status page.")
+
+
 def mac_ready_mail(url: str) -> tuple[str, str, str]:
     return _mail("LARIS for Mac is ready", "LARIS for Mac is ready", "You asked us to tell you.",
                  [("p", "You asked us to tell you when LARIS for Mac is ready. It is on our download page now."), ("button", "Download LARIS for Mac", url),

@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { ApiError, publicApi } from './api'
 import { t, useLang } from './i18n'
 import type { Lang, Text } from './i18n'
-import { ContactUs } from './ContactUs'
+import { ContactUs, Promised, useDesk } from './ContactUs'
 import { ConfirmDialog } from './kit'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
 import { useToast } from './Toast'
@@ -61,6 +61,10 @@ const S = {
   delP: { en: 'Your words, the files and your email address are deleted for you and for us. This cannot be undone.', ms: 'Tulisan, fail dan alamat e-mel anda dipadam untuk anda dan kami. Ini tidak boleh dibatalkan.', zh: '您的文字、文件和邮箱地址将从双方删除，且无法恢复。', ta: 'உங்கள் எழுத்து, கோப்புகள், மின்னஞ்சல் முகவரி அனைத்தும் இருபுறமும் நீக்கப்படும். இதை மீட்க முடியாது.' },
   gone: { en: 'Report deleted', ms: 'Laporan dipadam', zh: '报告已删除', ta: 'அறிக்கை நீக்கப்பட்டது' },
   another: { en: 'Send another report', ms: 'Hantar laporan lain', zh: '发送另一份报告', ta: 'மற்றொரு அறிக்கை அனுப்பு' },
+  help: { en: 'Did our answer help?', ms: 'Adakah jawapan kami membantu?', zh: '我们的答复有帮助吗？', ta: 'எங்கள் பதில் உதவியதா?' },
+  yes: { en: 'Yes', ms: 'Ya', zh: '有', ta: 'ஆம்' }, nope: { en: 'No, I still need help', ms: 'Tidak, saya masih perlukan bantuan', zh: '没有，我仍需要帮助', ta: 'இல்லை, இன்னும் உதவி தேவை' },
+  glad: { en: 'Thank you. You said our answer helped.', ms: 'Terima kasih. Anda kata jawapan kami membantu.', zh: '谢谢。您表示我们的答复有帮助。', ta: 'நன்றி. எங்கள் பதில் உதவியதாகக் கூறினீர்கள்.' },
+  sorry: { en: 'Your report is open again and we have been told. What is still wrong? Write it below.', ms: 'Laporan anda dibuka semula dan kami telah dimaklumkan. Apa yang masih bermasalah? Tulis di bawah.', zh: '您的报告已重新打开，我们已收到通知。还有什么问题？请在下方说明。', ta: 'உங்கள் அறிக்கை மீண்டும் திறக்கப்பட்டது, எங்களுக்குத் தெரிவிக்கப்பட்டது. இன்னும் என்ன பிரச்சினை? கீழே எழுதவும்.' },
   again: { en: 'Try again', ms: 'Cuba lagi', zh: '重试', ta: 'மீண்டும் முயற்சி' },
 } satisfies Record<string, Text>
 
@@ -149,8 +153,7 @@ function Form({ lang }: { lang: Lang }) {
 
 export function ReportPage({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {
   const [lang] = useLang()
-  const [desk, setDesk] = useState<{ here: boolean; url: string }>(), [list, setList] = useState(mine)
-  useEffect(() => { publicApi<{ here: boolean; url: string }>('GET', '/ticket-desk').then(setDesk, () => setDesk({ here: true, url: '' })) }, [])  // no answer: show the form, sending says what is wrong
+  const desk = useDesk(), [list, setList] = useState(mine)
   return (
     <Page title={t(S.h1, lang)} dark={dark} setDark={setDark}>
       <h1 tabIndex={-1} className={H1}>{t(S.h1, lang)}</h1>
@@ -164,7 +167,7 @@ export function ReportPage({ dark, setDark }: { dark: boolean; setDark: (d: bool
         <div className="mt-10 grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <Form lang={lang} />
           <aside className="grid content-start gap-8 border-t border-hairline pt-8 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-            <section><h2 className="text-md font-semibold">{t(S.next, lang)}</h2>
+            <section><h2 className="text-md font-semibold">{t(S.next, lang)}</h2><Promised className="mt-2 text-base" />
               <ul className="mt-3 grid list-disc gap-2.5 pl-5 text-base marker:text-muted">{[S.n1, S.n2, S.n3].map(x => <li key={x.en}>{t(x, lang)}</li>)}</ul></section>
             {list.length > 0 && <section><h2 className="text-md font-semibold">{t(S.mine, lang)}</h2>
               <ul className="mt-2">{list.map(x => <li key={x.id}><a className="link inline-flex min-h-11 items-center gap-2 text-base" href={`#/ticket/${x.id}`}><span className="tabular-nums">{x.no}</span><span className="line-clamp-1">{x.title}</span></a></li>)}</ul>
@@ -210,6 +213,13 @@ export function TicketPage({ id = '', dark, setDark }: { id?: string; dark: bool
         <p className="mt-3 text-md">{t(S[x.status], lang)}</p>
         <p className="mb-8 mt-3"><button type="button" className="btn min-h-11" onClick={() => void navigator.clipboard?.writeText(location.href).then(() => toast(t(S.copied, lang)))}>{t(S.copy, lang)}</button></p>
         <Thread x={x} id={id} who={a => t(a === 'team' ? S.team : S.you, lang)} />
+        {x.messages.some(m => m.author === 'team') && (x.helped !== null || x.status !== 'open') && (
+          <section aria-labelledby="t-help" className="mt-6 rounded-ui bg-tint p-4">
+            <h2 id="t-help" className="text-md font-semibold">{t(S.help, lang)}</h2>
+            {x.helped == null ? <div className="mt-3 flex flex-wrap gap-3">{([[true, S.yes], [false, S.nope]] as const).map(([helped, l]) => (
+              <button key={l.en} type="button" className="btn min-h-11" disabled={busy} onClick={() => void act(async () => setX(await publicApi<Ticket>('POST', `/tickets/${id}/helped`, { helped })))}>{t(l, lang)}</button>))}</div>
+              : <p role="status" className="mt-1 text-base">{t(x.helped ? S.glad : S.sorry, lang)}</p>}
+          </section>)}
         <form onSubmit={send} className="tk-form mt-10 grid gap-3 border-t border-hairline pt-6">
           <label htmlFor="t-add" className="text-md font-semibold">{t(S.add, lang)}</label>
           <textarea id="t-add" className="input w-full py-2 text-base" rows={4} maxLength={5000} value={text} onChange={e => setText(e.target.value)} />

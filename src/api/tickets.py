@@ -5,13 +5,14 @@ a customer's own Enterprise server says where the desk is and sends nothing by i
 import io
 import os
 import re
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, db, download_notify, mailer, pipeline, ticket_mail, two_step_reset
+from .. import auth, db, download_notify, mailer, pipeline, ticket_mail, two_step_reset, worktime
 from ..errors import ApiError
 from .app_auth import Proof, prove
 from .deps import Depends, JR, Ctx, hit, read_ctx, reply, throttle, write_ctx
@@ -26,6 +27,9 @@ SLOW = "Too many messages from this connection. Try again in an hour, or write t
 # Priority support (Pro and the plans above it): the address on the report is a proven one of a business whose plan is running.
 PRIORITY = """exists(select 1 from users u join tenants b on b.id = u.tenant_id where lower(u.email) = lower(t.email) and u.active and u.email_verified_at is not null
               and b.license_plan in ('pro','enterprise','custom') and b.license_expires_at > now())"""
+# since when the sender waits for us: their first message after our last answer
+SINCE = """(select min(m.created_at) from ticket_messages m where m.ticket_id = t.id and m.author = 'sender'
+              and m.id > coalesce((select max(x.id) from ticket_messages x where x.ticket_id = t.id and x.author = 'team'), 0))"""
 App, Kind, Lang = Literal["web", "desktop", "android", "enterprise", "other"], Literal["problem", "question", "idea"], Literal["en", "ms", "zh", "ta"]
 
 
@@ -46,8 +50,13 @@ def _link(tid) -> str:
     return f"{mailer.base_url() or HOME}/#/ticket/{tid}"
 
 
-def _tell_team(tasks: BackgroundTasks, request: Request, no: int, app: str, what: str):
+def first(c, tid) -> bool:
+    return c.execute(f"select {PRIORITY} p from tickets t where t.id=%s", (tid,)).fetchone()["p"]
+
+
+def _tell_team(tasks: BackgroundTasks, request: Request, no: int, app: str, what: str, priority: bool = False):
     """Number and app only: the words stay on the desk."""
+    what = f"Priority support. {what}" if priority else what
     if mailer.enabled() and hit("ticket-team", 40, 86400):
         tasks.add_task(request.app.state.svc.mail, _team(), *mailer.ticket_team_mail(no, app, what, f"{mailer.base_url() or HOME}/#/tickets/{no}"), category="ticket")
 
@@ -91,7 +100,7 @@ def _view(c, t: dict, team: bool = False) -> dict:
     m = c.execute("select id, author, body, by_mail, created_at from ticket_messages where ticket_id=%s and (%s or author <> 'note') order by id", (t["id"], team)).fetchall()
     f = c.execute("select id, name, picture, length(data) size, created_at from ticket_files where ticket_id=%s order by created_at, id", (t["id"],)).fetchall()
     keys = ("no", "app", "version", "kind", "title", "reference", "status", "created_at", "updated_at") + (("id", "email", "lang") if team else ())
-    return {**{k: t[k] for k in keys}, "answers_by_email": bool(t["email"]), "messages": m, "files": f}
+    return {**{k: t[k] for k in keys}, "helped": t["helped"], "answers_by_email": bool(t["email"]), "messages": m, "files": f}
 
 
 def _get(c, tid, lock=False) -> dict:
@@ -111,7 +120,9 @@ def _say(c, t: dict, author: str, text: str, status: str | None, by_mail: bool =
 @r.get("/ticket-desk")
 def desk():
     """Is the desk on this server? A customer's own Enterprise server sends its people to ours."""
-    return {"here": bool(_team()), "url": f"{HOME}/#/report", "email": mailer.enabled()}
+    wa = re.sub(r"\D", "", os.environ.get("SUPPORT_WHATSAPP", ""))
+    return {"here": bool(_team()), "url": f"{HOME}/#/report", "email": mailer.enabled(), "whatsapp": wa if 8 <= len(wa) <= 15 else None,
+            "hours": worktime.SUPPORT, "reply_days": worktime.REPLY_DAYS, "priority_hours": worktime.PRIORITY_HOURS}
 
 
 @r.post("/tickets", status_code=201)
@@ -129,9 +140,10 @@ def create(body: New, request: Request, tasks: BackgroundTasks):
         t = c.execute("insert into tickets(app, version, kind, title, email, reference, lang) values (%s,%s,%s,%s,%s,%s,%s) returning id, no, lang, mail_key",
                       (body.app, body.version or None, body.kind, body.title, email, body.reference or None, body.lang)).fetchone()
         c.execute("insert into ticket_messages(ticket_id, author, body) values (%s,'sender',%s)", (t["id"], body.text))
+        t["priority"] = first(c, t["id"])  # only for the email to that address: the page must not tell a stranger who is on which plan
     if email and mailer.enabled() and hit(f"ticket-to:{email}", 4, 86400):  # nothing typed is echoed: the address is not proven
         tasks.add_task(request.app.state.svc.mail, email, *ticket_mail.mail(t, _link(t["id"])), category="ticket", reply_to=ticket_mail.address())
-    _tell_team(tasks, request, t["no"], body.app, "A new report")
+    _tell_team(tasks, request, t["no"], body.app, "A new report", t["priority"])
     return JR({"id": t["id"], "no": t["no"]}, status_code=201)
 
 
@@ -148,9 +160,31 @@ def add(tid: UUID, body: Words, request: Request, tasks: BackgroundTasks):
     with _tx() as c:
         t = _get(c, tid, lock=True)
         _say(c, t, "sender", body.text, "open")  # also opens a closed one again
-        out = _view(c, _get(c, tid))
-    _tell_team(tasks, request, t["no"], t["app"], "The sender wrote again")
+        out, priority = _view(c, _get(c, tid)), first(c, tid)
+    _tell_team(tasks, request, t["no"], t["app"], "The sender wrote again", priority)
     return JR(out, status_code=201)
+
+
+class Helped(BaseModel, extra="forbid"):
+    helped: bool
+
+
+@r.post("/tickets/{tid}/helped")
+def helped(tid: UUID, body: Helped, request: Request, tasks: BackgroundTasks):
+    """Did our answer help? A no opens the report again and tells the team."""
+    throttle(f"ticket-say:{auth.client_ip(request)}", 30, 3600, SLOW)
+    with _tx() as c:
+        t = _get(c, tid, lock=True)
+        if not c.execute("select 1 from ticket_messages where ticket_id=%s and author='team'", (tid,)).fetchone():
+            raise ApiError(409, "not_answered", "We have not answered this report yet.")
+        again = not body.helped and t["helped"] is not False
+        if again:
+            _say(c, t, "sender", "The answer did not help.", "open")
+        c.execute("update tickets set helped=%s, updated_at=now() where id=%s", (body.helped, tid))
+        out, priority = _view(c, _get(c, tid)), first(c, tid)
+    if again:
+        _tell_team(tasks, request, t["no"], t["app"], "The answer did not help", priority)
+    return JR(out)
 
 
 @r.post("/tickets/{tid}/files", status_code=201)
@@ -233,13 +267,18 @@ def admin_list(status: Literal["open", "waiting", "closed"] = "open", app: App |
     like = "%" + re.sub(r"([%_\\])", r"\\\1", q) + "%"
     with _all_tenants(ctx):
         n = {x["status"]: x["n"] for x in ctx.conn.execute("select status, count(*) n from tickets group by status").fetchall()}
-        rows = ctx.conn.execute(f"""select no, app, version, kind, title, lang, status, email is not null answers_by_email, created_at, updated_at, {PRIORITY} priority from tickets t
+        rows = ctx.conn.execute(f"""select no, app, version, kind, title, lang, status, email is not null answers_by_email, created_at, updated_at, helped, {PRIORITY} priority, {SINCE} since from tickets t
                                    where (status=%s or %s <> '') and (%s::text is null or app=%s) and (%s::bigint is null or no < %s)
                                      and (%s = '' or no::text = %s or title ilike %s or email ilike %s) order by no desc limit 50""",
                                 (status, q, app, app, before, before, q, q, like, like)).fetchall()
+        h = ctx.conn.execute("select count(*) filter (where helped) yes, count(*) filter (where not helped) no from tickets where updated_at > now() - interval '90 days'").fetchone()
+    for x in rows:
+        since = x.pop("since")
+        x["waited"] = worktime.minutes(since, datetime.now(pipeline.MY), worktime.SUPPORT) if since and x["status"] == "open" else None
+        x["late"] = x["waited"] is not None and x["waited"] > worktime.promised(x["priority"])
     if status == "open" and not q:  # ponytail: first within a page of 50, not across pages
-        rows.sort(key=lambda x: not x["priority"])
-    return reply(ctx, {"counts": {k: n.get(k, 0) for k in ("open", "waiting", "closed")}, "rows": rows, "more": len(rows) == 50})
+        rows.sort(key=lambda x: (not x["priority"], not x["late"]))
+    return reply(ctx, {"counts": {k: n.get(k, 0) for k in ("open", "waiting", "closed")}, "rows": rows, "more": len(rows) == 50, "helped": h})
 
 
 @r.get("/admin/tickets/{no}")
@@ -255,6 +294,8 @@ def admin_reply(no: int, body: Answer, request: Request, tasks: BackgroundTasks,
     with _all_tenants(ctx):
         t = _by_no(ctx.conn, no, lock=True)
         _say(ctx.conn, t, "note" if body.note else "team", body.text, None if body.note else "closed" if body.close else "waiting")
+        if not body.note:
+            ctx.conn.execute("update tickets set helped=null where id=%s", (t["id"],))  # a new answer asks again
         out = _view(ctx.conn, _by_no(ctx.conn, no), team=True)
     if not body.note and t["email"] and mailer.enabled():
         tasks.add_task(request.app.state.svc.mail, t["email"], *ticket_mail.mail(t, _link(t["id"]), body.text, body.close), category="ticket", reply_to=ticket_mail.address())

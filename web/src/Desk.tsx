@@ -18,6 +18,9 @@ const S = {
   closed: { en: 'Closed', ms: 'Ditutup', zh: '已关闭', ta: 'மூடியவை' },
   about: { en: 'About', ms: 'Mengenai', zh: '关于', ta: 'எதைப் பற்றி' },
   first: { en: 'Priority support', ms: 'Sokongan keutamaan', zh: '优先支持', ta: 'முன்னுரிமை ஆதரவு' },
+  late: { en: 'Answer now: {0} working hours', ms: 'Jawab sekarang: {0} jam bekerja', zh: '请立即答复：已等 {0} 个工作小时', ta: 'உடனே பதிலளிக்கவும்: {0} வேலை நேரம்' },
+  help: { en: 'Did our answers help? Last 90 days: {0} yes, {1} no.', ms: 'Adakah jawapan kami membantu? 90 hari lepas: {0} ya, {1} tidak.', zh: '答复是否有帮助？近 90 天：{0} 个有，{1} 个没有。', ta: 'பதில்கள் உதவினவா? கடந்த 90 நாட்கள்: {0} ஆம், {1} இல்லை.' },
+  helped: { en: 'Our answer helped', ms: 'Jawapan kami membantu', zh: '答复有帮助', ta: 'பதில் உதவியது' }, not: { en: 'Our answer did not help', ms: 'Jawapan kami tidak membantu', zh: '答复没有帮助', ta: 'பதில் உதவவில்லை' },
   all: { en: 'All apps', ms: 'Semua aplikasi', zh: '所有应用', ta: 'அனைத்துச் செயலிகள்' },
   none: { en: 'Nothing here', ms: 'Tiada apa-apa di sini', zh: '这里没有内容', ta: 'இங்கே எதுவும் இல்லை' },
   older: { en: 'Older ones', ms: 'Yang lebih lama', zh: '更早的', ta: 'பழையவை' }, newest: { en: 'Newest', ms: 'Terbaharu', zh: '最新', ta: 'புதியவை' },
@@ -84,7 +87,7 @@ function LostPhone() {
 function List() {
   const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0), [q, setQ] = useState(''), [find, setFind] = useState('')
   useEffect(() => { const i = setTimeout(() => setFind(q.trim()), 300); return () => clearTimeout(i) }, [q])
-  const s = useFetch<{ counts: Record<Status, number>; more: boolean; rows: (Omit<Ticket, 'messages' | 'files'> & { priority: boolean })[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}${find && `&q=${encodeURIComponent(find)}`}`)
+  const s = useFetch<{ counts: Record<Status, number>; more: boolean; helped?: { yes: number; no: number }; rows: (Omit<Ticket, 'messages' | 'files'> & { priority: boolean; late?: boolean; waited?: number | null })[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}${find && `&q=${encodeURIComponent(find)}`}`)
   if (hidden(s.err)) return <Nothing />
   return (
     <>
@@ -102,14 +105,15 @@ function List() {
           {s.data?.rows.map(x => (
             <li key={x.no} className="border-t border-hairline first:border-t-0">
               <a href={`#/tickets/${x.no}`} className="block px-4 py-3 hover:bg-tint">
-                <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}{x.priority && <span className="badge ml-2">{t(S.first)}</span>}</span>
-                <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}{find && ` · ${t(S[x.status])}`}</span></a>
+                <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}{x.priority && <span className="badge ml-2">{t(S.first)}</span>}{x.late && <span className="chip chip-warn ml-2">{t(S.late).replace('{0}', String(Math.floor((x.waited ?? 0) / 60)))}</span>}</span>
+                <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}{find && ` · ${t(S[x.status])}`}{x.helped != null && ` · ${t(x.helped ? S.helped : S.not)}`}</span></a>
             </li>
           ))}
         </ul>
         <p className="mt-4 flex gap-3">{before > 0 && <button type="button" className="btn min-h-11" onClick={() => setBefore(0)}>{t(S.newest)}</button>}
           {s.data?.more && <button type="button" className="btn min-h-11" onClick={() => setBefore(Math.min(...s.data!.rows.map(x => Number(x.no))))}>{t(S.older)}</button>}</p>
       </Async>
+      {!!s.data?.helped && s.data.helped.yes + s.data.helped.no > 0 && <p className="mt-4 text-sm text-muted">{t(S.help).replace('{0}', String(s.data.helped.yes)).replace('{1}', String(s.data.helped.no))}</p>}
       <LostPhone />
     </>
   )
@@ -142,7 +146,7 @@ function One({ no }: { no: string }) {
   return (
     <>
       <PageHeader back={{ href: '#/tickets', label: t(S.title) }} title={x?.title ?? no}
-        description={x && <span className="[overflow-wrap:anywhere]">{x.no} · {t(S[x.status])} · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`}{x.reference && ` · ${x.reference}`}{x.email && ` · ${x.email}`} · {LANGS.find(l => l[0] === x.lang)?.[1]}</span>} />
+        description={x && <span className="[overflow-wrap:anywhere]">{x.no} · {t(S[x.status])} · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`}{x.reference && ` · ${x.reference}`}{x.email && ` · ${x.email}`} · {LANGS.find(l => l[0] === x.lang)?.[1]}{x.helped != null && ` · ${t(x.helped ? S.helped : S.not)}`}</span>} />
       <Async s={s} rows={4}>
         {x && <div className="card max-w-3xl p-5">
           <Thread x={x} id={x.id!} who={k => t(k === 'team' ? S.team : k === 'note' ? S.note : S.sender)} />

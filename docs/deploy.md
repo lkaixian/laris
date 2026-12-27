@@ -44,6 +44,7 @@ Header-only demo mode (the `X-Role` and `X-User` headers decide who you are, no 
 | `MAILTRAP_INBOX_ID` | Set = **sandbox** (Email Testing: `https://sandbox.api.mailtrap.io/api/send/<inbox>`, nothing is delivered, mails land in that Mailtrap inbox). Unset = **live** sending (`https://send.api.mailtrap.io/api/send`, needs a sender on a domain verified in Mailtrap) |
 | `MAILTRAP_WEBHOOK_SECRET` | optional. In Mailtrap add a sending webhook to `<this site>/webhooks/mail` with the events bounce, reject and suspension, and put its secret here: an order paper or a quote then says when its email did not arrive, and the shop gets an alert |
 | `MAILTRAP_INBOUND_ADDRESS`, `MAILTRAP_INBOUND_ID`, `MAILTRAP_INBOUND_TOKEN` | the LARIS team's server only: a Mailtrap inbound inbox (its address and number, and a token when the sending token may not read it). Replies to a help desk email are then read once a minute and put on the report; an email that belongs to no report becomes a new one (at most 40 a day). Unset = the emails ask people to answer on the page |
+| `SUPPORT_WHATSAPP` | the LARIS team's server only: our support number, digits with country code. Support, Report a problem, Pricing and the front page then show a WhatsApp link. Unset = email only |
 | `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME` | the From address (must be on the verified domain for live sending) and name |
 | `SIGNUP_OFF` = `1` | Close public sign-up: `POST /api/signup` answers 403 `signup_off`. Invites, password reset and signups already waiting for their code still work |
 | `SIGNUP_DEV_ECHO` = `1` | **Local demos only, never on a real deployment.** While email is off, signup/resend/forgot also return the code as `dev_code`. Ignored when `MAILTRAP_API_TOKEN` or `APP_PUBLIC_URL` is set |
@@ -386,6 +387,10 @@ Redeploy the previous version from the Deployments history. **UNVERIFIED:** Repl
 
 `db/privacy.sql` (applied on every start) adds `tenant_privacy` and `breach_incidents` with forced row-level security; a trigger refuses DELETE on `breach_incidents`. The scheduler also empties `rfq_items.image` after 90 days (as for `listings.image`). Raw voice audio is never stored. Owner procedure: `docs/privacy-and-breach-runbook.md`.
 Problem reports to the LARIS team (`src/api/tickets.py`, tables `tickets`, `ticket_messages`, `ticket_files`, system-only) are deleted 12 months after they are closed; a report we answered closes by itself after 60 quiet days. The desk is on only where `LICENSE_ISSUER_EMAIL` is set.
+
+How fast we promise to answer is in one place, `src/worktime.py` (hours, days, the reply time and the priority reply time); the pages, the emails, the desk and the warning all follow it. The team gets one email when three quarters of that time is gone and nobody has answered.
+
+People can ask on `/status` for an email when something breaks. It goes out after five minutes of trouble and again when it is over. These emails leave from this same server: while the whole server, its power or its internet is off, nothing can be sent, and people hear about it once it is back. To be told at once, let a watcher somewhere else look at `/ready` every few minutes.
 
 ## Customer accept links
 

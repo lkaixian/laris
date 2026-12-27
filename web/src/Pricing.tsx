@@ -8,7 +8,7 @@ import type { Text } from './i18n'
 import { buyLink, planMove } from './planMove'
 import type { Per, Region } from './planMove'
 import { SiteFooter, SiteHeader, SITE_NAV } from './SiteChrome'
-import { ContactUs, SALES } from './ContactUs'
+import { ContactUs, Promised, SALES } from './ContactUs'
 
 // Public pricing page (#/pricing). Works signed out.
 // Prices in RM per business, monthly or yearly, for the plan keys the server knows (starter is sold as LARIS Lite; seats in src/license.py).
@@ -241,6 +241,7 @@ export function Pricing({ dark, setDark }: Props) {
         {signedIn && lic && !PLANS.some(p => p.key === cur) && cur !== 'free' && <p role="status" className="card mt-6 text-sm">{cur ? <>{t(S.current)}: <b>{planName(cur, lic.custom)}</b></> : t(S.none)}</p>}
         <PlanTiles per={per} region={region} cur={cur} live={!!lic && !lic.read_only} slots={slots} signedIn={signedIn} />
         <EveryPlan />
+        <Promised className="mt-6 max-w-3xl text-sm" />
         {region === 'my' && <p className="mt-6 text-sm text-muted">{t(S.indicative)}</p>}
         <section aria-labelledby="ent" className="card mt-8 grid gap-4 p-5 md:grid-cols-[1fr_auto] md:p-6">
           <div className="grid gap-2">

@@ -912,3 +912,11 @@ A number can have {} characters at most.	Nombor boleh mempunyai paling banyak {}
 This paper has its own number format. Change it under Settings, Quotes, Numbers.	Dokumen ini mempunyai format nombor sendiri. Ubah di Tetapan, Sebut harga, Nombor.	此单据有自己的编号格式。请在“设置 > 报价 > 编号”中更改。	இந்த ஆவணத்திற்குச் சொந்த எண் வடிவம் உள்ளது. அமைப்புகள், விலைப்பட்டியல்கள், எண்கள் என்பதில் மாற்றவும்.
 no suggested template is waiting for this document type	Tiada cadangan templat menunggu untuk jenis dokumen ini	此类单据没有等待采用的模板建议	இந்த ஆவண வகைக்குக் காத்திருக்கும் வார்ப்புருப் பரிந்துரை இல்லை
 at most 60 suggested templates an hour	paling banyak 60 cadangan templat sejam	每小时最多 60 个模板建议	ஒரு மணி நேரத்தில் அதிகபட்சம் 60 வார்ப்புருப் பரிந்துரைகள்
+at most {} files	paling banyak {} fail	最多 {} 个文件	அதிகபட்சம் {} கோப்புகள்
+at most {} files and 15 MB together	paling banyak {} fail dan 15 MB kesemuanya	最多 {} 个文件，合计不超过 15 MB	அதிகபட்சம் {} கோப்புகள், மொத்தம் 15 MB
+one of the files is over 5 MB	satu daripada fail itu melebihi 5 MB	有一个文件超过 5 MB	ஒரு கோப்பு 5 MB ஐ விடப் பெரியது
+send your website as one .zip file without a password	hantar laman web anda sebagai satu fail .zip tanpa kata laluan	请将网站作为一个没有密码的 .zip 文件上传	உங்கள் இணையதளத்தைக் கடவுச்சொல் இல்லாத ஒரே .zip கோப்பாக அனுப்பவும்
+the zip needs a page named index.html, not inside a deeper folder	zip itu memerlukan halaman bernama index.html, bukan di dalam folder yang lebih dalam	压缩包需要一个名为 index.html 的页面，且不能放在更深的文件夹里	zip இல் index.html என்ற பக்கம் தேவை; அது உள் கோப்புறைக்குள் இருக்கக்கூடாது
+the zip is over 10 MB	zip itu melebihi 10 MB	压缩包超过 10 MB	zip கோப்பு 10 MB ஐ விடப் பெரியது
+This website does not fit in the storage your plan has left.	Laman web ini tidak muat dalam baki storan pelan anda.	此网站超出了您套餐剩余的存储空间。	உங்கள் திட்டத்தில் மீதமுள்ள சேமிப்பிடத்தில் இந்த இணையதளம் அடங்காது.
+upload your website first	muat naik laman web anda dahulu	请先上传您的网站	முதலில் உங்கள் இணையதளத்தைப் பதிவேற்றவும்

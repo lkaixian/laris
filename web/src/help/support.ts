@@ -3,6 +3,7 @@ import type { IconName } from '../icons'
 import { ARTICLES } from './articles.ts'
 import type { Article, Block } from './articles.ts'
 import { WORDS } from '../templateWords.ts'
+import { SHOP_WORDS } from '../shopWords.ts'
 
 /*
   The public Support centre (#/support, Support.tsx): the web app guides plus everything outside the web app: getting an account, the desktop app,
@@ -313,6 +314,24 @@ export const SUPPORT: Article[] = [
       note('Prices are never shown on this page. Customers ask you, by WhatsApp or by the enquiry form if you turned it on.', 'Harga tidak pernah dipaparkan pada halaman ini. Pelanggan bertanya kepada anda melalui WhatsApp, atau borang pertanyaan jika anda menghidupkannya.', '此页面从不显示价格。顾客通过 WhatsApp 向您询问；如果您开启了询价表单，也可以用表单。'),
       p('Changes go public only when you save. Undo takes back one step at a time. If you change the name in your address, old links and printed QR codes stop working.', 'Perubahan hanya dilihat umum selepas anda menyimpan. Buat asal mengembalikan satu langkah pada satu masa. Jika nama dalam alamat ditukar, pautan lama dan kod QR yang dicetak tidak lagi berfungsi.', '只有保存后，更改才会公开。"撤销"每次退回一步。如果更改网址中的名称，旧链接和已印刷的二维码将失效。'),
     ], ['approve-send-export-quote', 'ask-suppliers-and-catalog', 'desktop-first-steps'], 'storefront|online shop|website|web page|catalogue|catalog|qr code|gallery|banner|logo|colours', 'kedai dalam talian|laman web|katalog|kod qr|galeri|warna', '网店|网上店面|网站|目录|二维码|图库|颜色'),
+  art('own-shop-website', ['Use your own website as your shop page', 'Guna laman web anda sendiri sebagai halaman kedai', '用自己的网站作为店面'],
+    ['For a shop that already has web pages, or knows somebody who makes them. Without that, the page builder is easier.', 'Untuk kedai yang sudah ada halaman web, atau kenal seseorang yang membuatnya. Jika tidak, pembina halaman lebih mudah.', '适合已有网页，或有人能制作网页的店铺。否则，用页面编辑器更简单。'], [
+      steps(
+        ['Open Online shop and scroll to “Use your own website instead”. Press Get a starter website: a small working page with your products in it.', 'Buka Kedai dalam talian dan skrol ke “Guna laman web anda sendiri”. Tekan Dapatkan laman web permulaan: satu halaman kecil yang berfungsi dengan produk anda.', '打开“网上店面”，滚动到“改用您自己的网站”。点“下载示例网站”：一个带有您产品的可用小网页。'],
+        ['Change it yourself, or give it to the person or the AI that makes your website. The page Shop website, under Support, For developers, says what is allowed.', 'Ubah sendiri, atau berikan kepada orang atau AI yang membuat laman web anda. Halaman Laman web kedai, di bawah Sokongan, Untuk pembangun, menerangkan apa yang dibenarkan.', '自己修改，或交给为您制作网站的人或 AI。“支持 > 开发者”中的“店面网站”页面说明了允许的内容。'],
+        ['Put the files in one .zip, with index.html at the top, and press Upload .zip. LARIS tells you what to correct.', 'Masukkan fail ke dalam satu .zip, dengan index.html di bahagian atas, dan tekan Muat naik .zip. LARIS memberitahu apa yang perlu dibetulkan.', '将文件打包成一个 .zip，index.html 放在最外层，然后点“上传 .zip”。LARIS 会告诉您需要更正什么。'],
+        ['Press Look at it. Only you have this address. When it is right, press Show it to customers.', 'Tekan Lihat. Hanya anda yang ada alamat ini. Apabila sudah betul, tekan Paparkan kepada pelanggan.', '点“查看”。只有您有这个地址。确认无误后，点“向顾客显示”。']),
+      note('Your address and printed QR codes stay the same. Go back to the LARIS page brings back the page you made in the builder.', 'Alamat anda dan kod QR yang dicetak kekal sama. Kembali ke halaman LARIS memaparkan semula halaman yang anda buat dalam pembina.', '您的网址和已打印的二维码不变。点“改回 LARIS 页面”即可恢复您在编辑器中制作的页面。'),
+      h('What works, and what does not', 'Apa yang boleh dan tidak', '可以和不可以'),
+      table([['What', 'Perkara', '项目'], ['Works', 'Boleh', '可以'], ['Does not', 'Tidak', '不可以']],
+        [['Files', 'Fail', '文件'], ['HTML, CSS, JavaScript, pictures, fonts and PDF', 'HTML, CSS, JavaScript, gambar, fon dan PDF', 'HTML、CSS、JavaScript、图片、字体和 PDF'], ['PHP, WordPress and other programs that run on a server', 'PHP, WordPress dan program lain yang berjalan di pelayan', 'PHP、WordPress 及其他在服务器上运行的程序']],
+        [['From other websites', 'Daripada laman lain', '来自其他网站'], ['Links to them', 'Pautan kepadanya', '指向它们的链接'], ['Fonts, scripts, films and pictures loaded from them', 'Fon, skrip, filem dan gambar yang dimuatkan daripadanya', '从中加载的字体、脚本、影片和图片']],
+        [['Enquiries', 'Pertanyaan', '询价'], ['A link to your LARIS enquiry form, and WhatsApp', 'Pautan ke borang pertanyaan LARIS anda, dan WhatsApp', '指向您的 LARIS 询价表单和 WhatsApp 的链接'], ['A form of your own', 'Borang anda sendiri', '您自己的表单']],
+        [['Size', 'Saiz', '大小'], ['300 files, 15 MB together, in a zip of 10 MB', '300 fail, 15 MB kesemuanya, dalam zip 10 MB', '300 个文件，合计 15 MB，压缩包 10 MB'], ['More than the storage your plan has left', 'Lebih daripada baki storan pelan anda', '超过套餐剩余的存储空间']]),
+      p('These limits protect every shop: your pages stand at the same address as LARIS and as other shops, so a page can never reach a sign-in or another shop.', 'Had ini melindungi setiap kedai: halaman anda berada di alamat yang sama dengan LARIS dan kedai lain, jadi satu halaman tidak boleh mencapai log masuk atau kedai lain.', '这些限制保护每一家店：您的网页与 LARIS 及其他店铺使用同一网址，因此任何页面都无法接触登录信息或其他店铺。'),
+      h('Words LARIS fills in', 'Perkataan yang LARIS isi', 'LARIS 填写的词'),
+      table([['Word', 'Perkataan', '词'], ['What is shown', 'Apa yang dipaparkan', '显示内容']], ...SHOP_WORDS.map(([k, w]): (L3 | string)[] => [`{{${k}}}`, [w.en, w.ms!, w.zh!]])),
+    ], ['online-shop', 'document-templates'], 'own website|upload website|html|css|javascript|php|github pages|zip|hosting|web designer|wordpress', 'laman web sendiri|muat naik laman|html|zip|pereka web', '自己的网站|上传网站|网页|html|zip|网页设计'),
   art('desktop-or-browser', ['What still needs the browser', 'Apa yang masih memerlukan pelayar', '哪些功能仍需使用浏览器'],
     ['The desktop app covers most screens. These are the exceptions.', 'Aplikasi desktop meliputi kebanyakan skrin. Ini pengecualiannya.', '桌面版涵盖大部分页面，以下是例外。'], [
       table([['What', 'Perkara', '功能'], ['Browser', 'Pelayar', '浏览器'], ['Desktop app', 'Aplikasi desktop', '桌面版']],
@@ -723,7 +742,7 @@ export const TOPICS: Topic[] = [
     'sign-in-problems account-and-password your-email profile-picture passkeys scan-qr two-step-sign-in approved-devices lost-phone google-sign-in'),
   topic('quotes', 'quote', { en: 'Quotes, customers and jobs', ms: 'Sebut harga, pelanggan dan kerja', zh: '报价、客户与工作', ta: 'மேற்கோள்கள், வாடிக்கையாளர்கள், வேலைகள்' },
     { en: 'From the first message to the finished job.', ms: 'Daripada mesej pertama hingga kerja siap.', zh: '从第一条消息到完成工作。', ta: 'முதல் செய்தி முதல் முடிந்த வேலை வரை.' },
-    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot talk-to-a-person link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board document-templates paper-numbers get-paid-by-qr take-deposits-billplz invoices-and-myinvois send-to-bukku online-shop'),
+    'approve-send-export-quote how-a-quote-is-priced connect-customer-bot talk-to-a-person link-staff-telegram customise-bot-messages bot-reactions follow-ups-and-tracker jobs-board document-templates paper-numbers get-paid-by-qr take-deposits-billplz invoices-and-myinvois send-to-bukku online-shop own-shop-website'),
   topic('buying', 'contacts', { en: 'Suppliers and buying', ms: 'Pembekal dan pembelian', zh: '供应商与采购', ta: 'விநியோகஸ்தர்களும் கொள்முதலும்' },
     { en: 'Costs, price requests and orders from overseas.', ms: 'Kos, permintaan harga dan pesanan dari luar negara.', zh: '成本、询价与海外订单。', ta: 'செலவுகள், விலைக் கோரிக்கைகள், வெளிநாட்டு ஆர்டர்கள்.' },
     'ask-suppliers-and-catalog stale-costs bills-to-pay orders-from-another-shop buy-overseas'),

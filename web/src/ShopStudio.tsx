@@ -8,6 +8,7 @@ import type { Missing, ShopBlock, ShopColors, ShopItem, ShopLook } from './shopL
 import { ShopView } from './ShopView'
 import type { ShopImg, ShopPageData } from './ShopView'
 import { useToast } from './Toast'
+import { ShopSite } from './ShopSite'
 import { Async, msg, PageHeader, useFetch } from './ui'
 
 // The owner's storefront editor: choose a look, put sections in order, see the real page beside it. Only data is sent; the server checks it again.
@@ -124,7 +125,7 @@ let kept: { business: string; draft: Draft } | null = null  // unsaved work surv
 export default function ShopStudio() {
   useLang()
   const s = useFetch<ShopData>('/shop')
-  return <><PageHeader title={t(S.title)} description={t(S.lead)} /><Async s={s} rows={6}>{s.data && <Studio key={s.data.business} first={s.data} />}</Async></>
+  return <><PageHeader title={t(S.title)} description={t(S.lead)} /><Async s={s} rows={6}>{s.data && <Studio key={s.data.business} first={s.data} />}</Async><ShopSite /></>
 }
 
 type Pane = 'look' | 'content' | 'share' | 'preview'

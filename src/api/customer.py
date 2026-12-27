@@ -892,6 +892,8 @@ def set_in_shop(item_id: UUID, body: InShop, ctx: Ctx = Depends(write_ctx)):
 @r.get("/public/shop/{token}")
 def public_shop(token: str, request: Request):
     with _by_slug(request, "shop_token", token) as (c, t):
+        if c.execute("select 1 from shop_sites where tenant_id=%s and live", (t["id"],)).fetchone():
+            return JR({"site": f"/shop/{token}/"})  # its own website is shown instead; printed QR codes keep the old address
         items = [{k: x[k] for k in ("id", "description", "sizes", "category", "picture")} for x in c.execute(SHOP_ITEMS, (t["id"],))]
         s = c.execute("select shop_page, shop_banner, logo_data_url from tenants where id=%s", (t["id"],)).fetchone()
     page = {**NO_PAGE, **(s["shop_page"] or {})}

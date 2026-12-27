@@ -419,6 +419,7 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     import json
     from src import downloadpage as d
     monkeypatch.setattr(d, "DIR", tmp_path)
+    monkeypatch.setattr(d, "releases", lambda: [])  # GitHub does not answer: what lies on this server is still listed
     get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text  # noqa: E731
     monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
     assert "Get it from larisniaga.com" in get()  # a customer's own server

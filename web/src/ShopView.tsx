@@ -139,7 +139,10 @@ export function ShopPage({ token }: { token: string }) {
   const base = `/public/shop/${encodeURIComponent(token)}`
   const [d, setD] = useState<ShopPageData>()
   const [error, setError] = useState<unknown>()
-  useEffect(() => { publicApi<ShopPageData>('GET', base).then(v => { setD(v); document.title = v.business }, setError) }, [base])
+  useEffect(() => { publicApi<ShopPageData | { site: string }>('GET', base).then(v => {
+    if ('site' in v) return location.replace(v.site)  // the business shows a website of its own at /shop/<name>/
+    setD(v); document.title = v.business
+  }, setError) }, [base])
   if (error instanceof ApiError && error.status === 404) return <LinkMiss shop />
   if (!d) return <main className="mx-auto grid max-w-2xl gap-4 p-4">{error ? <p role="alert">{msg(error)}</p> : <p role="status">{t(S.loading)}</p>}</main>
   return <ShopView d={d} Img={({ kind, id, alt }) => <img src={`/api${base}/${kind === 'item' ? 'image' : 'picture'}/${id}`} alt={alt} loading="lazy" />} />

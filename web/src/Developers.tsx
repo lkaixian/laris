@@ -12,6 +12,7 @@ import { APIS, errorBody, RECIPES, request } from './developers/api'
 import type { Api, Field } from './developers/api'
 import { FIRST, FOUND, JS, LANGUAGES, LISTS, MESSAGE, PRICE_SERVER, PY, RECEIVER, SEARCH } from './developers/code'
 import { WORDS } from './templateWords'
+import { SHOP_WORDS } from './shopWords'
 import { OWN } from './own'
 import type { Language } from './developers/code'
 
@@ -131,6 +132,25 @@ function Connect({ host }: { host: string }) {
 }
 
 // English on purpose: it is what the AI reads.
+const SITE_HTML = `<h1>{{shop.name}}</h1>
+<a href="{{shop.enquiry}}">Send an enquiry</a>
+
+<ul>
+  <!-- products category="Signs" limit="6" -->
+  <li>
+    <img src="{{product.image}}" alt="">
+    <h2>{{product.name}}</h2>
+    <p>{{product.sizes}}</p>
+    <a href="{{product.enquiry}}">Ask about this</a>
+  </li>
+  <!-- /products -->
+</ul>`
+const SITE_JS = `const { shop, products } =
+  await (await fetch('laris/shop.json')).json()
+
+for (const p of products)
+  console.log(p.name, p.category, p.sizes,
+              p.image, p.enquiry)`
 const TEMPLATE_ASK = `Restyle the attached Word file to look like
 the attached picture of my paper.
 
@@ -242,6 +262,8 @@ const MORE: Page[] = [
       <p><a className="btn min-h-11" href="#/api-access">{t(S.open)}</a></p></Part>
     <Part id="own" h={S.own}><p>{t(S.pl3)}</p><p><Go to="ai">{t(S.ai)}</Go></p></Part>
   </>) },
+]
+const LOOKS: Page[] = [
   { id: 'templates', name: S.tpl, lead: S.tplP, body: () => (<>
     <Part id="make" h={S.tplHow} side={<Code name={t(S.tplAsk)}>{TEMPLATE_ASK}</Code>}>
       <ol className="dev-steps">{[S.tpl1, S.tpl2, S.tpl3].map(x => <li key={x.en}>{t(x)}</li>)}</ol>
@@ -250,6 +272,17 @@ const MORE: Page[] = [
     </Part>
     <Part id="rules" h={S.tplRules}><List of={[S.tplR1, S.tplR2, S.tplR3, S.tplR4]} /></Part>
     <Part id="words" h={S.tplWord}><DocTable head={[t(S.tplWord), t(S.tplPrint)]} rows={WORDS.map(([k, what]) => [<C>{`{{${k}}}`}</C>, t(what)])} /></Part>
+  </>) },
+  { id: 'shop-website', name: S.site, lead: S.siteP, body: () => (<>
+    <Part id="make" h={S.siteH}>
+      <ol className="dev-steps">{[S.site1, S.site2, S.site3, S.site4].map(x => <li key={x.en}>{t(x)}</li>)}</ol>
+      <p>{t(S.siteAi)}</p>
+      <p><a className="btn min-h-11" href="#/support/own-shop-website">{t(S.tplGuide)}</a></p>
+    </Part>
+    <Part id="list" h={S.siteList} side={<Code name="index.html">{SITE_HTML}</Code>}><p>{t(S.siteL1)}</p></Part>
+    <Part id="words" h={S.tplWord}><DocTable head={[t(S.tplWord), t(S.tplPrint)]} rows={SHOP_WORDS.map(([k, what]) => [<C>{`{{${k}}}`}</C>, t(what)])} /></Part>
+    <Part id="json" h={S.siteJson} side={<Code name="site.js">{SITE_JS}</Code>}><p>{t(S.siteJ1)}</p></Part>
+    <Part id="rules" h={S.siteRules}><List of={[S.siteR1, S.siteR2, S.siteR3, S.siteR4, S.siteR5]} /></Part>
   </>) },
 ]
 const HELP: Page[] = [
@@ -270,7 +303,7 @@ const HELP: Page[] = [
   </>) },
 ]
 
-const GROUPS: { h?: Text; pages: Page[] }[] = [{ pages: START }, { h: S.gApi, pages: API }, { h: S.gMore, pages: MORE }, { h: S.gHelp, pages: HELP }]
+const GROUPS: { h?: Text; pages: Page[] }[] = [{ pages: START }, { h: S.gApi, pages: API }, { h: S.gMore, pages: MORE }, { h: S.gLook, pages: LOOKS }, { h: S.gHelp, pages: HELP }]
 const PAGES = GROUPS.flatMap(g => g.pages)
 
 export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean; setDark: (d: boolean) => void }) {

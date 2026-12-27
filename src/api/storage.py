@@ -1,4 +1,4 @@
-"""How much of the database this business uses, what its plan allows, and whether the database and its backups are well. Shown only: nothing is refused when it is full."""
+"""How much of the database this business uses, what its plan allows, and whether the database and its backups are well. Only a shop website is refused when it is full (shop_site.py)."""
 import time
 
 from fastapi import APIRouter
@@ -42,6 +42,16 @@ def measure(conn, tid) -> dict:
     return {"rows": rows, "parts": out}
 
 
+def limit(s: dict) -> int | None:
+    """Bytes the plan includes with what was added to it; None = no limit. `s` is license.status."""
+    mb = (lic.limits(s) or {}).get("storage_mb")
+    return (mb + s.get("addons", {}).get("storage", 0) * 1024) * 1024 * 1024 if mb else None
+
+
+def forget(tid) -> None:
+    _SEEN.pop(tid, None)
+
+
 @r.get("/storage")
 def storage(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
@@ -54,8 +64,6 @@ def storage(ctx: Ctx = Depends(read_ctx)):
     ms = round((time.perf_counter() - t) * 1000, 1)
     s = lic.status(ctx.conn, ctx.tenant_id) if lic.configured() else {}
     plan = s.get("plan")
-    mb = (lic.limits(s) or {}).get("storage_mb")
-    mb = mb and mb + s.get("addons", {}).get("storage", 0) * 1024
     b = backup_state.assess()
-    return reply(ctx, {**m, "used": sum(m["parts"].values()), "limit": mb * 1024 * 1024 if mb else None, "plan": plan, "measured_at": int(at),
+    return reply(ctx, {**m, "used": sum(m["parts"].values()), "limit": limit(s), "plan": plan, "measured_at": int(at),
                        "answer_ms": ms, "backup": b and {"level": b["level"], "message": b["message"], **({"places": backup_state.places()} if own.own() else {})}})

@@ -249,7 +249,7 @@ def _builds(version: str, by: dict) -> str:
     phone = (line(f"<b>App (.apk)</b>, {_size(app['size'])}<br>Test version {escape(app['version'])}. {about} <a href=\"/download/android\">How to install it</a>", android_url(app), "Download", "Download: LARIS for Android")
              if app else line(f"<b>Test version</b><br>{about}", "/download/android", "Open", "Open the page of the Android test app"))
     own = line("<b>LARIS Enterprise</b><br>All of LARIS on a computer you own. Needs a licence key from us.", "/download/enterprise", "Open", "Open the page of LARIS Enterprise")
-    group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
+    group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build here right now.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
     return f'<section class="panel" id="builds"><h2>All builds</h2>{group("Windows 10 and 11", win)}{group("Linux", lin)}{group("macOS", mac)}{group("Android", phone)}{"" if own_server() else group("Your own server", own)}{sums}</section>'
 
@@ -271,7 +271,7 @@ def render(rels: list | None = None, os_: str = "other", note: str = "", bad: st
 <section class="panel hero">{f"<h2>LARIS Desktop for {NAMES[os_]}</h2>" if os_ in NAMES else ""}{hero}<p class="meta">By installing it you agree to the <a href="/terms/desktop">licence agreement</a>.</p><p class="meta">On another computer? {others}</p><p class="meta">Also here: <a href="/download/android">LARIS Mobile for Android</a>{"" if own_server() else ', <a href="/download/enterprise">LARIS Enterprise</a>'}</p></section>
 <h2>What you get</h2><p>It starts fast, has keyboard shortcuts (Ctrl+K finds any screen) and light, dark and high contrast themes. It covers most screens of the website, in English, Bahasa Malaysia and Chinese.</p>
 <p>Sign in with the same account as the website. The app tells you when a newer version is here.</p>
-{_builds(m["version"], by) if m else ""}
+{_builds(m["version"] if m else "", by)}
 <p>Something wrong? <a href="/#/report?app=desktop">Report a problem</a>.</p>"""
     return shell("Download LARIS Desktop", body, css=CSS, path="/download")
 

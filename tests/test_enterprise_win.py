@@ -443,7 +443,7 @@ def test_backup_places_have_their_own_times_contents_and_turn(tmp_path, monkeypa
         wb.cli(b, ["add", "folder", "Full", "--path", str(tmp_path)])
     monkeypatch.undo()
     dumps[0], n = 2, dumps
-    monkeypatch.setattr(wb, "dump", lambda pg, out: (n.__setitem__(0, n[0] + 1), out.write_bytes(gzip.compress(b"CREATE TABLE a (b text);\n" + os.urandom(1500))), out)[2])
+    monkeypatch.setattr(wb, "dump", lambda pg, out: (n.__setitem__(0, n[0] + 1), out.write_bytes(gzip.compress(b"CREATE TABLE a (b text);\n-- " + os.urandom(1500).hex().encode())), out)[2])
     assert len(b.load()) == 3
     # what is in a copy: encrypted, and the settings only where they were asked for
     assert not [f for f in [*usb.iterdir(), *nas.iterdir()] if b"CREATE TABLE" in f.read_bytes()] and not list(nas.glob("*.zip*"))

@@ -138,7 +138,7 @@ const NEXT: Text[] = [
 ]
 const Pic = ({ name, alt, crop = '' }: { name: string; alt: string; crop?: string }) => {
   const src = `./shots/enterprise-${name}.webp`
-  return <a href={src} target="_blank" rel="noreferrer" aria-label={`${alt}. ${t(S.larger)}`} className={`ent-pic ${crop}`}><img src={src} alt="" width={1390} height={994} decoding="async" /></a>
+  return <a href={src} target="_blank" rel="noreferrer" aria-label={`${alt}. ${t(S.larger)}`} className={`ent-pic ${crop}`}><img src={src} alt="" width={1388} height={994} decoding="async" /></a>
 }
 
 export function Enterprise({ dark, setDark }: { dark: boolean; setDark: (d: boolean) => void }) {

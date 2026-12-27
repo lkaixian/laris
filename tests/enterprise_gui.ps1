@@ -70,7 +70,7 @@ function Shot([string]$name) {
     if (-not $Shots) { return }
     New-Item -ItemType Directory -Force $Shots | Out-Null
     $Window.UpdateLayout(); $w = $Window.Content
-    $r = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]$w.ActualWidth), ([int]$w.ActualHeight), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+    $r = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($w.ActualWidth * 1.5)), ([int]($w.ActualHeight * 1.5)), 144, 144, ([Windows.Media.PixelFormats]::Pbgra32)
     $v = New-Object Windows.Media.DrawingVisual; $c = $v.RenderOpen(); $rect = New-Object Windows.Rect 0, 0, $w.ActualWidth, $w.ActualHeight
     $brush = New-Object Windows.Media.VisualBrush $w; $brush.ViewboxUnits = 'Absolute'; $brush.Viewbox = $rect  # not the size of a long text inside
     $c.DrawRectangle([Windows.Media.Brushes]::White, $null, $rect); $c.DrawRectangle($brush, $null, $rect); $c.Close(); $r.Render($v)

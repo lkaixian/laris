@@ -325,7 +325,7 @@ def notice(title: str, html: str) -> str:
 SCREENS = '<div class="screens">' + "".join(
     f'<figure><img src="/help/{name}.webp" width="{w}" height="{h}" loading="lazy" alt="{alt}"><figcaption>{text}</figcaption></figure>' for name, w, h, alt, text in (
         ("android-work-2-0", 390, 460, "The app shows a customer's message with buttons to call, open WhatsApp and make a draft quote.", "Answer a customer"),
-        ("android-work-2-2", 390, 400, "The app lists jobs that are late and due today, each with To do, Doing and Done.", "Move jobs along"),
+        ("android-work-2-2", 390, 440, "The app lists jobs that are late and due today, each with To do, Doing and Done.", "Move jobs along"),
         ("android-work-3-1", 390, 620, "The app shows a delivery order with a signature drawn in the box.", "Get a delivery signed"),
         ("android-work-4-2", 390, 470, "The app shows an amount, a reference and the button Record this payment.", "Record a payment"))) + '</div><p class="meta">Pictures show sample data.</p>'
 ANDROID_CSS = """.screens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1.25rem;align-items:start;margin:1.25rem 0 .5rem}.screens figure{margin:0}.screens img{display:block;width:100%;max-width:300px;height:auto;border-radius:14px;border:1px solid rgba(128,128,128,.35)}.screens figcaption{margin-top:.5rem;font-weight:600}

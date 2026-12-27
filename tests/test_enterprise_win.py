@@ -204,6 +204,7 @@ def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monk
             return cls(2026, 12, 25, hour[0])
     win.LOGS.mkdir()
     monkeypatch.setattr(win, "datetime", Now)
+    monkeypatch.setattr(win, "wall", Now.now)
     monkeypatch.setattr(win.subprocess, "Popen", lambda a, **k: ran.append(a[-1]))
     win.look_for_update()
     assert not ran and win.noted()["version"] == "2026.0.9"
@@ -214,10 +215,29 @@ def test_updates_install_themselves_only_when_asked_to_and_once(home, shop, monk
     win.look_for_update()
     win.look_for_update()
     assert ran == ["update"]
+    base = shop["set"]
+    for at, h, runs in (("22:30", 4, False), ("22:30", 23, True), ("22:30", 1, True), ("22:30", 2, False), ("99:99", 3, True)):  # the owner's time, also past midnight
+        shop["set"], hour[0] = base | {"UPDATE_AT": at}, h
+        (win.RUN / "update.json").write_text(json.dumps({k: v for k, v in win.noted().items() if k != "tried"}))
+        ran.clear()
+        win.look_for_update()
+        assert bool(ran) is runs, (at, h)
     shop["set"] = {"AUTO_UPDATE": "1", "LARIS_CLOUD_URL": ""}
     (win.RUN / "update.json").unlink()
     win.look_for_update()
     assert not win.noted()  # offline: nobody is contacted
+
+
+def test_the_owner_chooses_the_time_of_updates(home, monkeypatch, capsys):
+    monkeypatch.setattr(win, "assert_installed", lambda: None)
+    (home / ".env").write_text("A=1\n")
+    assert win.main(["update", "--auto", "3:30"]) == 0
+    said = capsys.readouterr().out
+    assert "at 03:30, by the clock of this computer" in said and "UTC" in said and win.settings()["UPDATE_AT"] == "03:30" and win.settings()["AUTO_UPDATE"] == "1"
+    assert win.main(["update", "--auto", "25:00"]) != 0 and win.settings()["UPDATE_AT"] == "03:30"
+    win.main(["update", "--auto", "off"])
+    assert "AUTO_UPDATE" not in win.settings() and win.update_at() == "03:30"  # kept for the next time
+    assert abs((win.wall() - datetime.now()).total_seconds()) < 5
 
 
 @windows

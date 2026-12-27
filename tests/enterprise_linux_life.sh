@@ -75,7 +75,7 @@ python3 -m http.server 8099 --bind "$GATE" --directory "$T/web" > "$T/web.log" 2
 must "an offline server has no timer" test ! -e /etc/systemd/system/laris-update.timer
 refused "installing by itself on an offline server" laris update --auto on
 laris config set LARIS_CLOUD_URL "http://$GATE:8099"
-laris update --auto on; must "the nightly timer is on" systemctl is-enabled --quiet laris-update.timer; laris update --auto off
+laris update --auto 3:30; must "the timer is on" systemctl is-enabled --quiet laris-update.timer; must "at the time the owner chose" grep -q "OnCalendar=.* 03:30$" /etc/systemd/system/laris-update.timer; laris update --auto off
 sudo systemctl start laris-update.service || { sudo journalctl -u laris-update --no-pager | tail -20; exit 1; }
 must "the nightly look installed nothing" is "$OLD"
 laris status 2>&1 | tee "$T/status"; must "but the owner hears about it" grep -q "Version $NEWER is out" "$T/status"

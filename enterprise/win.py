@@ -980,7 +980,7 @@ def cmd_status(a) -> None:
     mine = version_of(CODE)
     s["update"] = mine if s["finished"] and newer(mine, s["version"]) else ""  # a newer LARIS-Enterprise.exe was opened
     n = noted()
-    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "path": on_path(), "startup": startup() if ENV.exists() else "", "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", ""), "whose": whose()}
+    s |= {"newest": n["version"] if newer(n.get("version") or "0.0", s["version"]) else "", "looked": n.get("at", ""), "auto": settings().get("AUTO_UPDATE") == "1", "auto_at": update_at(), "clock": clock(), "path": on_path(), "startup": startup() if ENV.exists() else "", "anywhere": settings().get("ANYWHERE", ""), "site": settings().get("SITE_DIR", ""), "php": settings().get("SITE_PHP", ""), "whose": whose()}
     if a.json:
         say(json.dumps(s))
         return
@@ -1538,8 +1538,37 @@ def fetch(f: dict) -> Path:
     return exe
 
 
+def wall() -> datetime:
+    """The clock of this computer. From Windows itself: a program that keeps running does not notice by itself that somebody changed the time zone."""
+    if os.name != "nt":
+        return datetime.now()
+    t = (ctypes.c_uint16 * 8)()
+    ctypes.windll.kernel32.GetLocalTime(t)
+    return datetime(t[0], t[1], t[3], t[4], t[5], t[6])
+
+
+def clock() -> str:
+    """This computer's time and its distance to world time, as a person reads it."""
+    z = f"{datetime.now().astimezone():%z}"
+    return f"{wall():%H:%M} (UTC{z[:3]}:{z[3:5]})"
+
+
+def update_at() -> str:
+    s = settings().get("UPDATE_AT", "")
+    return s if AT.fullmatch(s) else "02:00"
+
+
+AT = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+
+
+def update_time(at: str) -> bool:
+    """From the chosen time on, for three hours: long enough for a computer that was off or busy, short enough not to surprise anybody in the day."""
+    now = wall()
+    return (now.hour * 60 + now.minute - int(at[:2]) * 60 - int(at[3:])) % 1440 < 180
+
+
 def look_for_update() -> None:
-    """Once a day, by `serve`: is there a newer version? With AUTO_UPDATE=1 it is installed the same night, between 2 and 5, once: a version that failed is not tried again."""
+    """Once a day, by `serve`: is there a newer version? With AUTO_UPDATE=1 it is installed at the owner's time, by the clock of this computer, once: a version that failed is not tried again."""
     s, n = settings(), noted()
     if not s.get("LARIS_CLOUD_URL"):
         return  # an offline installation contacts nobody by itself
@@ -1548,7 +1577,7 @@ def look_for_update() -> None:
         offered()
         n = noted()
     v = n.get("version") or "0.0"
-    if s.get("AUTO_UPDATE") == "1" and 2 <= datetime.now().hour < 5 and newer(v, current()) and n.get("tried") != v:
+    if s.get("AUTO_UPDATE") == "1" and update_time(update_at()) and newer(v, current()) and n.get("tried") != v:
         (RUN / "update.json").write_text(json.dumps(n | {"tried": v}), encoding="utf-8")
         with open(LOGS / "update.log", "ab") as out:
             subprocess.Popen(python(str(live() / "enterprise" / "win.py"), "update"), cwd=HOME, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=GROUP | HIDE)
@@ -1575,10 +1604,12 @@ def cmd_update(a) -> None:
     """Without a file: the newest version from our site. With one: a signed LARIS-Enterprise-<version>.exe. Opening that file by hand does the same through the window, without the signature check: Windows has already run it then."""
     assert_installed()
     if a.auto:
-        if a.auto not in ("on", "off"):
-            raise Problem("update --auto takes on or off")
-        save({"AUTO_UPDATE": "1" if a.auto == "on" else None})
-        say("New versions are installed by themselves at night, between 2 and 5, when this computer is on. Your data is backed up first." if a.auto == "on" else "New versions are installed only when you say so.")
+        at = "0" + a.auto if re.fullmatch(r"[0-9]:[0-5][0-9]", a.auto) else a.auto
+        if at not in ("on", "off") and not AT.fullmatch(at):
+            raise Problem("update --auto takes on, off, or a time such as 03:30 (24 hours, by the clock of this computer)")
+        save({"AUTO_UPDATE": None if at == "off" else "1"} | ({"UPDATE_AT": at} if AT.fullmatch(at) else {}))
+        say("New versions are installed only when you say so." if at == "off" else
+            f"New versions are installed by themselves at {update_at()}, by the clock of this computer: it is {clock()} here now. When it is off then, up to three hours later, or the next day. Your data is backed up first.")
         return
     if not a.file:
         f = offered()
@@ -1917,7 +1948,7 @@ def parser() -> argparse.ArgumentParser:
     add("restore", cmd_restore, "replace all data with a backup (the data of now is saved first); --list shows them", ("file", maybe), "--list", ("--confirm", opt))
     add("drill", cmd_drill, "prove that the newest encrypted copy can be put back, without touching your data")
     add("update", cmd_update, "install the newest version from our site, or from a file; backs up first, undoes itself if it does not start", ("file", maybe), ("--sig", opt),
-        ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), "--json", ("--auto", {"default": "", "metavar": "on|off", "help": "install new versions by itself at night"}))
+        ("--check", {"action": "store_true", "help": "only say whether there is a newer version"}), "--json", ("--auto", {"default": "", "metavar": "on|off|TIME", "help": "install new versions by itself, at 02:00 or the time you give, by the clock of this computer"}))
     add("switch", cmd_switch, "(used by the window) change to the version this program belongs to")
     add("rollback", cmd_rollback, "roll back to the version from before the last update", ("--with-data", {"action": "store_true", "help": "also put the data back as it was before the update"}))
     add("repair", cmd_repair, "replace damaged program files and put folders, shortcuts and the database right; your data stays", ("file", maybe), ("--sig", opt),

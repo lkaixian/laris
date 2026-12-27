@@ -55,7 +55,7 @@ def test_config_list_and_get_never_show_secrets(box):
 def test_version_order(box):
     assert sh(box, "newer 2.0.9 2.0.10").stdout.strip() == "2.0.10"
     assert sh(box, "newer 2.1.0 2.0.10").stdout.strip() == "2.1.0"
-    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA"]
+    line = ["2.0.0", "2026.0.0.ALPHA", "2026.0.0.BETA", "2026.0.0.RC", "2026.0.0", "2026.0.1.ALPHA", "2026.0.9.ALPHA", "2026.0.10.ALPHA"]
     for a, b in zip(line, line[1:]):
         assert sh(box, f"newer {a} {b}; newer {b} {a}").stdout.split() == [b, b]
 
@@ -205,9 +205,15 @@ def test_the_menu_names_only_commands_that_exist(box):
 ONLINE = r"""echo 2026.0.4.ALPHA > VERSION; env_set LARIS_CLOUD_URL https://site.example; printf 'the new version' > file; SUM=$(sha256sum file | cut -d' ' -f1); SIG='{"sig": "s"}'
 dc() { printf '%s\n' 2026.0.5.ALPHA LARIS-Enterprise-2026.0.5.ALPHA-linux.run 15 "$SUM" "$SIG"; }
 curl() { echo "$*" >> asked; while [ $# -gt 0 ]; do [ "$1" = -o ] && cp file "$2"; shift; done; }
-date() { if [ "$1" = +%H ]; then echo "${HOUR:-03}"; else command date "$@"; fi; }
+date() { if [ "$1" = +%H:%M ]; then echo "${HOUR:-03}:15"; else command date "$@"; fi; }
 eval "real_$(declare -f cmd_update)"; cmd_update() { if [ -n "${1:-}" ] && [ -f "$1" ]; then echo "INSTALL $1"; cat "$1.sig"; else real_cmd_update "$@"; fi; }; YES=1
 """
+
+
+def test_backups_follow_the_clock_of_the_server(box):
+    seen = "docker() { echo \"${LARIS_TZ:-}\"; }; timedatectl() { echo America/New_York; }; "
+    assert sh(box, "touch .env; " + seen + "dc up").stdout.strip() == "America/New_York"
+    assert sh(box, "env_set LARIS_TZ Asia/Tokyo; " + seen + "dc up").stdout.strip() == ""  # their own setting: docker compose reads it from .env
 
 
 def test_an_update_over_the_internet(box):
@@ -226,6 +232,8 @@ def test_the_nightly_look_installs_only_when_the_owner_wants_it(box):
     out = lambda more: sh(box, ONLINE + more).stdout  # noqa: E731
     assert "INSTALL" not in out("cmd_update --night")
     assert "INSTALL" not in out("env_set AUTO_UPDATE 1; HOUR=14; cmd_update --night")
+    assert "INSTALL" not in out("env_set AUTO_UPDATE 1; env_set UPDATE_AT 22:30; cmd_update --night")  # their own time, and it goes on past midnight
+    assert "INSTALL" in out("env_set AUTO_UPDATE 1; env_set UPDATE_AT 22:30; HOUR=00; cmd_update --night; rm .update-tried; env_unset UPDATE_AT")
     assert "INSTALL" in out("env_set AUTO_UPDATE 1; cmd_update --night")
     assert "INSTALL" not in out("env_set AUTO_UPDATE 1; cmd_update --night")  # tried once
     assert out("env_unset LARIS_CLOUD_URL; dc() { echo ASKED; }; cmd_update --night").strip() == ""  # offline: nobody is contacted

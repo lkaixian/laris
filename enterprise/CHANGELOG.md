@@ -1,6 +1,14 @@
 # LARIS Enterprise: what changed
 
-## 2026.0.5.ALPHA
+## 2026.0.10.ALPHA
+
+### Updates when it suits you
+
+- Choose the time new versions install themselves. It is the time on your own server, in your own time zone, and the page shows that clock
+- On Linux: laris update --auto 03:30
+- With Docker, backup times follow the clock of your own server too. They followed Malaysian time
+
+## 2026.0.9.ALPHA
 
 ### Licence
 
@@ -9,30 +17,11 @@
 - The licence check still gets its answer when our address moves
 - A release that carries our public key uses that one, whatever the settings say
 
-### Sign in instead of copying keys
+### Backups
 
-- Setting up starts with Sign in or register: your browser opens our website, you press Allow, and your licence, name and business are filled in here
-- Your password stays in the browser. The window and the page show the same code, so you know it is your own setup
-- No licence yet? It says so, and you ask us for one on the same page. LARIS can be installed all the same
-- On a server without a screen: type laris signin, and open the page on your phone
-- Pasting a key still works, also without internet
+- Putting a backup back no longer stops when something is still connected to the database
 
-### Your own AI services
-
-- A new page, AI services: LARIS Cloud, ILMU, OpenAI, OpenRouter, or AI on your own computer such as Ollama. Anything that works like OpenAI will do
-- As many as you like, in your order. When one fails or has reached your limit, the next one is asked
-- Say which one reads messages, photos and voice notes, how many calls a month at most, and when to warn you
-- A new service is tried before it is saved. The list shows how often each was asked and what went wrong
-- With only an ILMU key, photos are now read too
-- In a command window: laris ai
-
-### Your own Telegram bot and WhatsApp number
-
-- A new page, Telegram, WhatsApp: connect your own bot and your own WhatsApp Business account
-- Telegram now works without a web address and without opening a port
-- One bot is enough: customers write to it, and your people link their own Telegram to it
-- WhatsApp is checked with Meta before it is saved, and the page gives you what Meta asks for
-- Tokens are kept encrypted. In a command window: laris chats
+## 2026.0.8.ALPHA
 
 ### Limits and alerts
 
@@ -59,6 +48,16 @@
 - Lost every approved device? Settings, Approved devices in this window, or laris devices in a command window
 - With LARIS for Windows without Docker, the server's own computer can always sign in at http://127.0.0.1
 
+## 2026.0.7.ALPHA
+
+### Sign in instead of copying keys
+
+- Setting up starts with Sign in or register: your browser opens our website, you press Allow, and your licence, name and business are filled in here
+- Your password stays in the browser. The window and the page show the same code, so you know it is your own setup
+- No licence yet? It says so, and you ask us for one on the same page. LARIS can be installed all the same
+- On a server without a screen: type laris signin, and open the page on your phone
+- Pasting a key still works, also without internet
+
 ### Starts by itself, mends itself
 
 - On Windows you choose: when you sign in, or with the computer before anybody signs in. Then LARIS also keeps running when you sign out
@@ -67,12 +66,24 @@
 - Overview shows what was started again in the last 7 days, when, and why
 - On Linux: laris startup shows it, and sudo laris startup on makes sure LARIS starts with the computer
 
-### Yours, not our website
+### Your own AI services
 
-- An own server opens with its sign-in page and your business's name and logo. Our prices and plans are gone from it
-- Your own home page in front of it: start from a simple one, or use your own files in HTML, CSS, JavaScript, XML or PHP
-- Reach it from anywhere: an address of ours that leads straight to your computer, with no domain and no router settings. It works once we have switched the addresses on
-- No licence yet? Setting up now shows how to reach us
+- A new page, AI services: LARIS Cloud, ILMU, OpenAI, OpenRouter, or AI on your own computer such as Ollama. Anything that works like OpenAI will do
+- As many as you like, in your order. When one fails or has reached your limit, the next one is asked
+- Say which one reads messages, photos and voice notes, how many calls a month at most, and when to warn you
+- A new service is tried before it is saved. The list shows how often each was asked and what went wrong
+- With only an ILMU key, photos are now read too
+- In a command window: laris ai
+
+### Your own Telegram bot and WhatsApp number
+
+- A new page, Telegram, WhatsApp: connect your own bot and your own WhatsApp Business account
+- Telegram now works without a web address and without opening a port
+- One bot is enough: customers write to it, and your people link their own Telegram to it
+- WhatsApp is checked with Meta before it is saved, and the page gives you what Meta asks for
+- Tokens are kept encrypted. In a command window: laris chats
+
+## 2026.0.6.ALPHA
 
 ### Whose LARIS is this
 
@@ -94,6 +105,8 @@
 - A new page, Usage: what LARIS takes on this computer (program, database, backups, logs), what is in the database (photos and files, records, messages, activity log), and what is free
 - Every backup place with its size, its last copy, the next one, and why a copy failed. Database and storage in LARIS shows the places too
 
+## 2026.0.5.ALPHA
+
 ### Linux
 
 - One setup file. It checks itself for damage, asks a few questions and does the rest; the same file also updates
@@ -103,6 +116,15 @@
 - laris update gets the newest version over the internet and checks our signature before it installs anything. A nightly look tells you about a new version; it installs by itself only if you switch that on
 - Move LARIS to another folder with one command. It backs up first and goes back by itself if it does not start there
 - Setting up never writes over other files, and goes on where it stopped
+
+## 2026.0.4.ALPHA
+
+### Yours, not our website
+
+- An own server opens with its sign-in page and your business's name and logo. Our prices and plans are gone from it
+- Your own home page in front of it: start from a simple one, or use your own files in HTML, CSS, JavaScript, XML or PHP
+- Reach it from anywhere: an address of ours that leads straight to your computer, with no domain and no router settings. It works once we have switched the addresses on
+- No licence yet? Setting up now shows how to reach us
 
 ### The window
 

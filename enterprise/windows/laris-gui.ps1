@@ -506,7 +506,9 @@ function Show-Status($j) {
     Show-If $Ui.BtnSiteOn (-not $site); Show-If $Ui.BtnSiteChoose (-not $Docker)
     $Ui.BtnSitePhp.Content = if ($s.php) { 'Stop using PHP' } else { 'Use PHP' }
     foreach ($w in 'Boot', 'Signin', 'Off') { $Ui["RbStart$w"].IsChecked = "$($s.startup)" -eq $w }
-    $Ui.CkAuto.IsChecked = [bool]$s.auto; $Ui.CkPathNow.IsChecked = [bool]$s.path
+    $Ui.CkAuto.IsChecked = [bool]$s.auto; Show-If $Ui.BtnAutoAt ([bool]$s.auto); if ($s.auto_at -and -not $Ui.InAutoAt.IsKeyboardFocused) { $Ui.InAutoAt.Text = $s.auto_at }
+    if ($s.clock) { $Ui.ClockText.Text = "By the clock of this computer, not ours: it is $($s.clock) here now." }
+    $Ui.CkPathNow.IsChecked = [bool]$s.path
     Show-If $Ui.BtnNetInstall ([bool]$s.newest)
     if ($s.newest) { $Ui.NetText.Text = "Version $($s.newest) is out. You run $($s.version)."; $Ui.BtnNetInstall.Content = "_Download and install $($s.newest)" }
     else { $Ui.NetText.Text = "You run $($s.version).$(if ($s.looked) { " Last checked $(([datetime]$s.looked).ToString('d MMM yyyy, HH:mm')): no newer version." })" }
@@ -984,7 +986,9 @@ $Ui.BtnLogs.Add_Click({ Start-Action 'Recent log' @('logs', 'all') @{} $true })
 $Ui.BtnUpdate.Add_Click({ $f = Select-File $(if ($Docker) { 'LARIS update|laris-*.tar.gz' } else { 'LARIS update|LARIS-Enterprise-*.exe' }) 'Choose the update file'; if ($f) { $script:UpdateOffered = $true; Start-Action 'Updating LARIS' @('update', $f) } })
 $Ui.BtnNetCheck.Add_Click({ Show-Log $false; Start-Job2 'Checking for updates' @('update', '--check') @{} { param($j) if ($j.Ok) { Show-If $Ui.JobPanel $false }; Update-Status } })
 $Ui.BtnNetInstall.Add_Click({ if (Ask-YesNo "Download and install version $($Status.newest)?`n`nYour data is backed up first. People cannot use LARIS for about a minute at the end.") { $script:UpdateOffered = $true; Start-Action 'Updating LARIS' @('update') } })
-$Ui.CkAuto.Add_Click({ Start-Action 'Saving your choice' @('update', '--auto', $(if ($Ui.CkAuto.IsChecked) { 'on' } else { 'off' })) })
+function Save-AutoTime { $t = $Ui.InAutoAt.Text.Trim(); if ($t -notmatch '^([01]?[0-9]|2[0-3]):[0-5][0-9]$') { $Ui.CkAuto.IsChecked = $Ui.BtnAutoAt.IsVisible; Say-Wrong 'Use a time from 00:00 to 23:59, for example 03:30.'; return }; Start-Action 'Saving your choice' @('update', '--auto', $t) }
+$Ui.CkAuto.Add_Click({ if ($Ui.CkAuto.IsChecked) { Save-AutoTime } else { Start-Action 'Saving your choice' @('update', '--auto', 'off') } })
+$Ui.BtnAutoAt.Add_Click({ Save-AutoTime })
 $Ui.BtnSecurity.Add_Click({ if (Ask-YesNo 'Install the security update now? LARIS restarts at the end, and people cannot use it for about a minute.') { Start-Action 'Security update' @('security') } })
 $Ui.BtnRollback.Add_Click({
     $a = @('rollback'); $q = "Roll back to version $($Status.previous)?"

@@ -278,8 +278,10 @@
                 <Button x:Name="BtnNetInstall" Style="{StaticResource Main}" Content="_Download and install" Visibility="Collapsed"/>
                 <Button x:Name="BtnNetCheck" Content="Check for _updates"/>
               </WrapPanel>
-              <CheckBox x:Name="CkAuto" Margin="0,6,0,4" Content="_Install new versions by itself at night, between 2 and 5"/>
-              <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="Only while this computer is on. A version that is damaged or not from us is refused."/>
+              <CheckBox x:Name="CkAuto" Margin="0,6,0,4" Content="_Install new versions by itself, once a day at this time"/>
+              <WrapPanel Margin="22,2,0,0"><Label Target="{Binding ElementName=InAutoAt}" Content="_Time, for example 03:30" Margin="0,6,10,0"/><TextBox x:Name="InAutoAt" Text="02:00" MaxLength="5" Width="80" Margin="0,0,8,4"/><Button x:Name="BtnAutoAt" Content="Sa_ve time"/></WrapPanel>
+              <TextBlock x:Name="ClockText" Style="{StaticResource P}" Margin="22,4,0,4" Text="By the clock of this computer."/>
+              <TextBlock Style="{StaticResource Hint}" Margin="22,0,0,8" Text="When this computer is off at that time, up to three hours later, or the next day. A version that is damaged or not from us is refused."/>
             </StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="From a file"/>
             <TextBlock x:Name="UpdateText" Style="{StaticResource P}" Text="Keep the two files we send (.exe and .exe.sig) in the same folder. A file that is damaged or not from us is refused. Security updates of the parts LARIS brings along come the same way."/>

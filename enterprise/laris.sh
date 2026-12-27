@@ -16,7 +16,11 @@ say() { printf '%s\n' "$*"; }
 ok() { printf '%s%s%s\n' "$G" "$*" "$N"; }
 warn() { printf '%s%s%s\n' "$Y" "$*" "$N" >&2; }
 die() { printf '%s%s%s\n' "$R" "$*" "$N" >&2; exit 1; }
-dc() { docker compose "$@"; }
+zone() { local z; z="$(timedatectl show -p Timezone --value 2>/dev/null || true)"; [ -n "$z" ] || z="$(readlink -f /etc/localtime 2>/dev/null | sed -n 's|.*/zoneinfo/||p')"; echo "${z:-UTC}"; }  # the time zone of this server
+dc() {  # backup times follow the clock of this server, unless LARIS_TZ in .env says otherwise
+  if [ -z "${LARIS_TZ:-}" ] && [ -z "$(env_get LARIS_TZ)" ]; then LARIS_TZ="$(zone)"; export LARIS_TZ; fi
+  docker compose "$@"
+}
 installed() { [ -f "$ENVF" ]; }
 path_file() { if [ "$(id -u)" = 0 ]; then echo /usr/local/bin/laris; else echo "$HOME/.local/bin/laris"; fi; }
 ME="$ROOT/enterprise/laris.sh"; if grep -qsF "$ME" /usr/local/bin/laris "$HOME/.local/bin/laris"; then ME=laris; fi  # what people have to type
@@ -776,11 +780,14 @@ put_version() {  # put_version folder: the unpacked, trusted release takes the p
 }
 
 SITE=https://larisniaga.com UNIT=/etc/systemd/system/laris-update
+update_at() { local t; t="$(env_get UPDATE_AT)"; if [[ "$t" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; then echo "$t"; else echo 02:00; fi; }  # the owner's time, by the clock of this server
+clock() { date '+%H:%M (UTC%:z)'; }
+update_time() { local a n; a="$(update_at)"; n="$(date +%H:%M)"; [ $(((10#${n%:*} * 60 + 10#${n#*:} - 10#${a%:*} * 60 - 10#${a#*:} + 1440) % 1440)) -lt 180 ]; }  # for three hours from then on, so a look made up for in the daytime installs nothing
 write_timer() {  # looks for a new version once a day; an offline installation never contacts anybody by itself
   { has_systemd && [ "$(id -u)" = 0 ]; } || return 0
   if [ -z "$(env_get LARIS_CLOUD_URL)" ]; then no_timer; return; fi
   printf '[Unit]\nDescription=LARIS Enterprise: look for a new version\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nEnvironment=HOME=/root LARIS_YES=1\nExecStart=/bin/bash "%s/enterprise/laris.sh" update --night\n' "$ROOT" > "$UNIT.service"
-  printf '[Unit]\nDescription=LARIS Enterprise: look for a new version once a day\n\n[Timer]\nOnCalendar=*-*-* 02:00\nRandomizedDelaySec=2h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' > "$UNIT.timer"
+  printf '[Unit]\nDescription=LARIS Enterprise: look for a new version once a day\n\n[Timer]\nOnCalendar=*-*-* %s\nRandomizedDelaySec=20min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' "$(update_at)" > "$UNIT.timer"
   systemctl daemon-reload && systemctl enable --now laris-update.timer >/dev/null 2>&1 || warn "The daily look for a new version could not be switched on."
 }
 no_timer() { if [ -f "$UNIT.timer" ] && [ "$(id -u)" = 0 ]; then systemctl disable --now laris-update.timer >/dev/null 2>&1 || true; rm -f "$UNIT.timer" "$UNIT.service"; systemctl daemon-reload || true; fi; }
@@ -800,7 +807,7 @@ update_online() {  # update_online check|ask|night
   case "$1" in
     check) return 0 ;;
     night) if [ "$(env_get AUTO_UPDATE)" != 1 ] || [ "$(cat "$ROOT/.update-tried" 2>/dev/null)" = "${o[0]}" ]; then return 0; fi
-      case "$(date +%H)" in 02 | 03 | 04) ;; *) return 0 ;; esac  # a look made up for in the daytime installs nothing
+      update_time || return 0
       echo "${o[0]}" > "$ROOT/.update-tried" ;;  # a version that failed is not tried again by itself
   esac
   [ -n "${o[4]:-}" ] || die "It is not signed for updates over the internet yet. Get the file from $base/download/enterprise and run it."
@@ -825,10 +832,13 @@ cmd_update() {
     --check) how=check; shift ;; --night) how=night; shift ;;
     --auto)
       case "${2:-}" in
-        on) [ -f "$UNIT.timer" ] || write_timer; [ -f "$UNIT.timer" ] || die "This works on a server with systemd that is not set up as offline. Run it with sudo."
-          env_set AUTO_UPDATE 1; ok "New versions are installed by themselves at night, between 2 and 5. Your data is backed up first, and LARIS goes back if a version does not start." ;;
+        on | [0-9]:[0-5][0-9] | [01][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9])
+          { has_systemd && [ "$(id -u)" = 0 ] && [ -n "$(env_get LARIS_CLOUD_URL)" ]; } || die "This works on a server with systemd that is not set up as offline. Run it with sudo."
+          case "$2" in on) ;; ?:*) env_set UPDATE_AT "0$2" ;; *) env_set UPDATE_AT "$2" ;; esac
+          write_timer; [ -f "$UNIT.timer" ] || die "The daily look for a new version could not be set up."
+          env_set AUTO_UPDATE 1; ok "New versions are installed by themselves at $(update_at) or up to 20 minutes later, by the clock of this server: it is $(clock) here now. Your data is backed up first, and LARIS goes back if a version does not start." ;;
         off) env_unset AUTO_UPDATE; ok "New versions are installed only when you say so." ;;
-        *) die "usage: update --auto on | off" ;;
+        *) die "usage: update --auto on | off | a time such as 03:30 (24 hours, by the clock of this server)" ;;
       esac; return ;;
     *) tar="$1"; shift ;;
   esac; done
@@ -994,9 +1004,9 @@ menu_args() {  # menu_args command: asks for what the command needs, one argumen
       case "$a" in Warn*) printf '%s\n' --level WARNING,ERROR ;; Only*) printf '%s\n' --level ERROR ;; esac ;;
     restore) mapfile -t all < <(ls -t backups/*.sql.gz 2>/dev/null | head -9); [ "${#all[@]}" -gt 0 ] || { warn "There is no backup in $ROOT/backups yet."; return 1; }
       pick "Which backup?" "${all[@]}" || return 1 ;;
-    update) a="$(pick "Update LARIS" "Look for a newer version and install it" "Use a file I downloaded" "Install new versions by themselves, at night" "Install only when I say so")" || return 1
+    update) a="$(pick "Update LARIS" "Look for a newer version and install it" "Use a file I downloaded" "Install new versions by themselves, at a time I choose" "Install only when I say so")" || return 1
       case "$a" in
-        Look*) ;; *night) printf -- '--auto\non\n' ;; *so) printf -- '--auto\noff\n' ;;
+        Look*) ;; *choose) read -r -p "At what time? 24 hours, for example 03:30. It is $(clock) on this server (empty for $(update_at)): " a </dev/tty; printf -- '--auto\n%s\n' "${a:-$(update_at)}" ;; *so) printf -- '--auto\noff\n' ;;
         *) read -r -e -p "The file, with its folder (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "${a/#\~/$HOME}" ;;
       esac ;;
     licence) cmd_licence >&2 || true; read -r -p "Another licence key (empty to go back): " a </dev/tty; [ -n "$a" ] || return 1; printf '%s\n' "$a" ;;
@@ -1089,7 +1099,7 @@ ${B}LARIS Enterprise $(version)${N}   $ME <command>      or $ME alone, for a men
    offsite       add storage you own as a backup place; asks for its address and keys (the same as places add s3)
  Versions
    update        get the newest version over the internet and install it: checks our signature, backs up first, undoes itself if it does not start
-                 --check only looks; --auto on installs new versions at night, --auto off does not (that is how it starts); update FILE takes a file you have
+                 --check only looks; --auto 03:30 installs new versions by itself at that time, by this server's clock, --auto off does not (that is how it starts); update FILE takes a file you have
    security      refresh the system parts under LARIS; do it about once a month
    rollback      roll back to the version from before the last update; --with-data puts the data back too
  Mend or remove

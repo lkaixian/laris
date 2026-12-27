@@ -51,8 +51,11 @@ function Assert-Typed([string]$word, [string]$what) {  # -Yes does not skip a de
 }
 
 # ---------------------------------------------------------------- docker
+# Backup times follow the clock of this computer, unless LARIS_TZ in .env says otherwise. Windows has its own names for time zones, so this is the distance to UTC, whose sign is the other way round here.
+# ponytail: the distance of now. After summer time begins or ends it is right again with the next start, update or saved setting
+function Set-Clock { if (-not $env:LARIS_TZ -and -not (Get-Setting 'LARIS_TZ')) { $o = [TimeZoneInfo]::Local.GetUtcOffset([DateTime]::Now); $env:LARIS_TZ = 'OWN{0}{1:00}:{2:00}' -f $(if ($o -lt [TimeSpan]::Zero) { '+' } else { '-' }), [Math]::Abs($o.Hours), [Math]::Abs($o.Minutes) } }
 function Dc { & docker compose @args }
-function DcOk { $ErrorActionPreference = 'Continue'; & docker compose @args | Out-Host; $LASTEXITCODE -eq 0 }
+function DcOk { Set-Clock; $ErrorActionPreference = 'Continue'; & docker compose @args | Out-Host; $LASTEXITCODE -eq 0 }
 function DcQuiet { $ErrorActionPreference = 'Continue'; & docker compose @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerQuiet { $ErrorActionPreference = 'Continue'; & docker @args 2>$null | Out-Null; $LASTEXITCODE -eq 0 }
 function DockerText { $ErrorActionPreference = 'Continue'; (& docker @args 2>$null | Out-String).Trim() }

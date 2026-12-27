@@ -233,6 +233,7 @@ export function TeamView({ owner, meId }: { owner: boolean; meId: string }) {
         <div data-row={r.id} className="ml-auto flex justify-end" data-guide={r.id === shown.find(x => !x.invite)?.id ? 'tm-password' : undefined}>
           <MoreMenu label={<>{t({ en: 'More', ms: 'Lagi', zh: '更多', ta: 'மேலும்' })}<span className="sr-only"> {t({ en: `actions for ${who}`, ms: `tindakan untuk ${who}`, zh: `${who} 的操作`, ta: `${who} க்கான செயல்கள்` })}</span></>  as unknown as string}>
             {m ? <>
+              {r.id === meId && <a data-close className={item} href="#/account">{t({ en: 'Your email and password', ms: 'E-mel dan kata laluan anda', zh: '您的邮箱和密码', ta: 'உங்கள் மின்னஞ்சலும் கடவுச்சொல்லும்' })}</a>}
               {!locked && <button type="button" data-close className={item} onClick={() => setDlg({ k: 'role', r })}>{t({ en: 'Change role', ms: 'Tukar peranan', zh: '更改角色', ta: 'பங்கை மாற்று' })}</button>}
               <button type="button" data-close className={item} onClick={() => setDlg({ k: 'pw', r })}>{t({ en: 'Set a new password', ms: 'Tetapkan kata laluan baharu', zh: '设置新密码', ta: 'புதிய கடவுச்சொல்லை அமை' })}</button>
               <div className="grid gap-0.5 [&_.btn]:w-full [&_.btn]:px-3 [&_.btn]:justify-start [&_.btn]:border-transparent [&_.btn]:bg-transparent [&_.btn]:text-sm [&_.btn]:font-medium"><TelegramLinkControls base={`/users/${m.id}`} who={m.name} linked={!!m.telegram_linked} onChange={s.reload} /></div>
@@ -328,7 +329,7 @@ export function relTime(iso: string | null): string {
   return t({ en: 'just now', ms: 'sebentar tadi', zh: '刚刚', ta: 'இப்போது' })
 }
 
-interface Session { id: string; created_at: string; last_seen_at: string | null; user_agent: string | null; current: boolean }
+interface Session { id: string; created_at: string; last_seen_at: string | null; user_agent: string | null; current: boolean; tabs?: number }
 
 // Own devices. The current one is signed out with the header Sign out button, never by DELETE of its own row.
 function Sessions() {
@@ -341,7 +342,7 @@ function Sessions() {
   const head = useRef<HTMLHeadingElement>(null)
   const go = (fn: () => Promise<void>) => { last.current = fn; a.run(fn) }
   const done = (text: string) => { setConfirm(''); toast(text); s.reload(); head.current?.focus() }
-  const others = (s.data ?? []).filter(x => !x.current).length
+  const others = (s.data ?? []).filter(x => !x.current || (x.tabs ?? 1) > 1).length
   return (
     <section className="card mt-4 max-w-xl" aria-labelledby="dev">
       <h2 id="dev" ref={head} tabIndex={-1} className="text-base font-semibold">{t({ en: 'Devices and sessions', ms: 'Peranti dan sesi', zh: '设备和会话', ta: 'சாதனங்களும் அமர்வுகளும்' })}</h2>
@@ -357,6 +358,7 @@ function Sessions() {
                   {x.current && <span className="badge">{t({ en: 'This device', ms: 'Peranti ini', zh: '此设备', ta: 'இந்த சாதனம்' })}</span>}
                 </p>
                 <p className="mt-1 text-sm text-muted">{t({ en: `Signed in ${relTime(x.created_at)}. Last active ${relTime(x.last_seen_at)}.`, ms: `Log masuk ${relTime(x.created_at)}. Aktif kali terakhir ${relTime(x.last_seen_at)}.`, zh: `登录于${relTime(x.created_at)}。最后活动：${relTime(x.last_seen_at)}。`, ta: `உள்நுழைந்தது: ${relTime(x.created_at)}. கடைசியாகச் செயல்பட்டது: ${relTime(x.last_seen_at)}.` })}</p>
+                {(x.tabs ?? 1) > 1 && <p className="text-sm text-muted">{t({ en: `Signed in in ${x.tabs} tabs of this browser. A closed tab counts until its sign-in runs out.`, ms: `Log masuk dalam ${x.tabs} tab pelayar ini. Tab yang ditutup masih dikira sehingga log masuknya tamat.`, zh: `此浏览器有 ${x.tabs} 个标签页已登录。已关闭的标签页在登录过期前仍会计入。`, ta: `இந்த உலாவியின் ${x.tabs} தாவல்களில் உள்நுழைந்துள்ளீர்கள். மூடிய தாவலும் அதன் உள்நுழைவு முடியும் வரை கணக்கிடப்படும்.` })}</p>}
                 {!x.current && (confirm === x.id ? (
                   <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={t({ en: `Confirm signing out ${name}`, ms: `Sahkan log keluar ${name}`, zh: `确认退出 ${name}`, ta: `${name} இலிருந்து வெளியேறுவதை உறுதிப்படுத்தவும்` })}>
                     <span className="text-sm font-semibold">{t({ en: `Sign out ${name}?`, ms: `Log keluar ${name}?`, zh: `退出 ${name}？`, ta: `${name} இலிருந்து வெளியேறவா?` })}</span>

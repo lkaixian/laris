@@ -189,9 +189,11 @@ def change_password(body: NewPassword, request: Request, ctx: Ctx = Depends(writ
 # ---- own sessions (devices)
 @r.get("/me/sessions")
 def my_sessions(request: Request, ctx: Ctx = Depends(read_ctx)):
+    """One entry for each browser, however many of its tabs are signed in (`tabs`); a program or phone has one sign-in each."""
     return reply(ctx, ctx.conn.execute(
-        """select id, created_at, last_seen_at, user_agent, token_sha256 = %s as current from sessions
-           where user_id=%s and expires_at > now() order by created_at desc""", (_bearer_hash(request), ctx.user_id)).fetchall())
+        """select (array_agg(id order by token_sha256 = %(h)s desc, created_at desc))[1] as id, max(created_at) as created_at, max(last_seen_at) as last_seen_at,
+                  (array_agg(user_agent order by created_at desc))[1] as user_agent, bool_or(token_sha256 = %(h)s) as current, count(*) as tabs
+           from sessions where user_id=%(u)s and expires_at > now() group by coalesce(browser_sha256, id::text) order by 2 desc""", {"h": _bearer_hash(request), "u": ctx.user_id}).fetchall())
 
 
 @r.post("/me/sessions/revoke-others")
@@ -202,7 +204,8 @@ def revoke_other_sessions(request: Request, ctx: Ctx = Depends(write_ctx)):
 
 @r.delete("/me/sessions/{sid}")
 def revoke_session(sid: UUID, ctx: Ctx = Depends(write_ctx)):
-    if not ctx.conn.execute("delete from sessions where id=%s and user_id=%s", (sid, ctx.user_id)).rowcount:
+    if not ctx.conn.execute("""delete from sessions where user_id=%(u)s and (id=%(s)s or browser_sha256 = (select browser_sha256 from sessions where id=%(s)s and user_id=%(u)s))""",
+                            {"s": sid, "u": ctx.user_id}).rowcount:  # every tab of that browser
         raise ApiError(404, "not_found", "session not found")
     return reply(ctx, {"ok": True})
 
@@ -213,7 +216,7 @@ def users(ctx: Ctx = Depends(read_ctx)):
     require_owner(ctx)
     return reply(ctx, ctx.conn.execute(
         USER + """, u.password_hash is not null as has_password,
-                  (select count(*) from sessions s where s.user_id = u.id and s.expires_at > now()) as sessions,
+                  (select count(distinct coalesce(s.browser_sha256, s.id::text)) from sessions s where s.user_id = u.id and s.expires_at > now()) as sessions,
                   coalesce(u.channel_handle, '') ~* '^\\s*(tg|telegram):' as telegram_linked"""
         + FROM + " where u.tenant_id=%s order by u.active desc, u.name", (ctx.tenant_id,)).fetchall())
 

@@ -18,7 +18,7 @@ const S = {
   all: { en: 'Every AI call in your business, last 30 days.', ms: 'Setiap panggilan AI dalam perniagaan anda, 30 hari lepas.', zh: '贵公司所有的 AI 调用，最近 30 天。', ta: 'உங்கள் வணிகத்தின் அனைத்து AI அழைப்புகள், கடந்த 30 நாட்கள்.' },
   own: { en: 'Your own AI calls, last 30 days.', ms: 'Panggilan AI anda sendiri, 30 hari lepas.', zh: '您自己的 AI 调用，最近 30 天。', ta: 'உங்கள் சொந்த AI அழைப்புகள், கடந்த 30 நாட்கள்.' },
   note: { en: 'Only counts and times are kept. Your questions and the answers are not stored.', ms: 'Hanya kiraan dan masa disimpan. Soalan dan jawapan anda tidak disimpan.', zh: '只保留次数和时间。您的问题和答案不会被存储。', ta: 'எண்ணிக்கையும் நேரமும் மட்டுமே வைக்கப்படும். உங்கள் கேள்விகளும் பதில்களும் சேமிக்கப்படாது.' },
-  calls: { en: 'Calls', ms: 'Panggilan', zh: '调用次数', ta: 'அழைப்புகள்' }, failed: { en: 'Failed', ms: 'Gagal', zh: '失败', ta: 'தோல்வி' }, median: { en: 'Typical time', ms: 'Masa biasa', zh: '一般耗时', ta: 'வழக்கமான நேரம்' },
+  ownAi: { en: 'AI in LARIS', ms: 'AI dalam LARIS', zh: 'LARIS 内的 AI', ta: 'LARIS இல் AI' }, tools: { en: 'Lookups by your AI tools', ms: 'Carian oleh alat AI anda', zh: '您的 AI 工具查询', ta: 'உங்கள் AI கருவிகளின் தேடல்கள்' }, failed: { en: 'Failed', ms: 'Gagal', zh: '失败', ta: 'தோல்வி' }, median: { en: 'Typical time', ms: 'Masa biasa', zh: '一般耗时', ta: 'வழக்கமான நேரம்' },
   hidden: { en: 'Values hidden from the AI', ms: 'Nilai disembunyikan daripada AI', zh: '对 AI 隐藏的内容', ta: 'AI இடமிருந்து மறைக்கப்பட்ட மதிப்புகள்' },
   when: { en: 'When', ms: 'Bila', zh: '时间', ta: 'எப்போது' }, what: { en: 'What', ms: 'Apa', zh: '内容', ta: 'என்ன' }, who: { en: 'Who', ms: 'Siapa', zh: '人员', ta: 'யார்' }, result: { en: 'Result', ms: 'Hasil', zh: '结果', ta: 'முடிவு' },
   ok: { en: 'Answered', ms: 'Dijawab', zh: '已回答', ta: 'பதிலளிக்கப்பட்டது' }, bad: { en: 'Failed', ms: 'Gagal', zh: '失败', ta: 'தோல்வி' }, none: { en: 'none', ms: 'tiada', zh: '无', ta: 'எதுவுமில்லை' },
@@ -91,8 +91,8 @@ export function AiActivity() {
       <UsageBars />
       <Async s={s} empty={d?.totals.calls === 0} emptyText={t(S.emptyT, lang)} emptyHint={t(S.emptyH, lang)} rows={3}>
         {d && (<>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {([[S.calls, String(d.totals.calls)], [S.failed, String(d.totals.failed)], [S.median, `${d.totals.median_ms} ms`], [S.hidden, hide(d.totals.masked)]] as const).map(([k, v]) => (
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {([[S.ownAi, String(d.totals.calls - (d.by_kind.mcp ?? 0))], ...(d.by_kind.mcp ? [[S.tools, String(d.by_kind.mcp)] as const] : []), [S.failed, String(d.totals.failed)], [S.median, `${d.totals.median_ms} ms`], [S.hidden, hide(d.totals.masked)]] as const).map(([k, v]) => (
               <div key={k.en} className="rounded-ui bg-tint p-3"><dt className="text-sm text-muted">{t(k, lang)}</dt><dd className="text-md font-semibold">{v}</dd></div>
             ))}
           </dl>

@@ -138,7 +138,7 @@ def proxy_not_trusted(ctx):
 
 def no_owner_email(ctx):
     if not ctx.conn.execute("select 1 from users where role = 'owner' and active and email is not null and email <> '' limit 1").fetchone():
-        return _item("warn", "no_owner_email", "No active owner has an email address, so nobody can recover a lost password.", "Add an email to the owner's account under Team.")
+        return _item("warn", "no_owner_email", "No active owner has an email address, so nobody can recover a lost password.", "Open Account from the menu under your name, then Your email, Add an email.")
 
 
 def privacy_dpo_missing(ctx):

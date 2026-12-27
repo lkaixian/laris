@@ -221,7 +221,7 @@ def test_session_list_revoke_one_and_others(env):
     r = e.c.get("/api/me/sessions", headers={**bearer(a), "User-Agent": "pytest-ua"})
     rows = r.json()
     assert len(rows) == 2 and [x["current"] for x in rows].count(True) == 1
-    assert set(rows[0]) == {"id", "created_at", "last_seen_at", "user_agent", "current"}
+    assert set(rows[0]) == {"id", "created_at", "last_seen_at", "user_agent", "current", "tabs"}
     cur = next(x for x in rows if x["current"])
     assert cur["last_seen_at"] is not None  # stamped by the request above or its predecessors
     other = next(x for x in rows if not x["current"])
@@ -243,6 +243,24 @@ def test_session_list_revoke_one_and_others(env):
     assert out.status_code == 200 and out.json() == {"revoked": 2}
     assert e.c.get("/api/me", headers=bearer(a)).status_code == 200 and e.c.get("/api/me", headers=bearer(b)).status_code == 401
     assert e.c.get("/api/me", headers=bearer(c)).status_code == 200  # someone else's session is untouched
+
+
+def test_one_browser_is_one_entry_however_many_tabs(env):
+    e = env
+    account(e, e.owner, "boss")
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/140.0"}
+    login = lambda **h: e.c.post("/api/login", json={"username": "boss", "password": PW}, headers={**ua, **h}).json()["token"]  # noqa: E731
+    one, two = login(), login()  # the same browser: its cookie comes back
+    e.c.cookies.clear()
+    three = login()  # another computer with the same kind of browser: never hidden behind the first
+    phone = login(**{"User-Agent": "LARIS-Android/2026"})
+    rows = e.c.get("/api/me/sessions", headers=bearer(one)).json()
+    assert sorted((x["tabs"], x["current"]) for x in rows) == [(1, False), (1, False), (2, True)]
+    assert e.c.get("/api/users", headers=bearer(one)).json()[0]["sessions"] == 3
+    rows = e.c.get("/api/me/sessions", headers=bearer(three)).json()
+    pair = next(x for x in rows if x["tabs"] == 2)
+    assert e.c.delete(f"/api/me/sessions/{pair['id']}", headers=bearer(three)).status_code == 200  # every tab of it
+    assert [e.c.get("/api/me", headers=bearer(t)).status_code for t in (one, two, three, phone)] == [401, 401, 200, 200]
 
 
 def test_last_seen_is_throttled_and_sessions_are_capped_and_purged(env):

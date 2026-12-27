@@ -11,15 +11,16 @@ from .deps import HITS, Ctx, throttle
 log = logging.getLogger("laris")
 
 
-def _helper_link(conn, chat, code) -> tuple[str, bool]:
+def _helper_link(conn, chat, code, scope=None) -> tuple[str, bool]:
     try:
         throttle(f"helperlink:{chat}", 5, 3600, "too many tries", HITS)  # wrong guesses only: a success below gives the slot back
     except ApiError:
         return "Too many tries. Please wait an hour, or ask for a new link in the LARIS dashboard.", False
     row = conn.execute("""select c.id, c.user_id, c.tenant_id, u.name uname, t.name tname from telegram_link_codes c
                           join users u on u.id = c.user_id and u.active join tenants t on t.id = c.tenant_id
-                          where c.code_hash = %s and c.used_at is null and c.expires_at > now() for update of c""",
-                       (hashlib.sha256(code.upper().encode()).hexdigest(),)).fetchone()
+                          where c.code_hash = %s and c.used_at is null and c.expires_at > now()
+                            and (%s::uuid is null or c.tenant_id = %s) for update of c""",
+                       (hashlib.sha256(code.upper().encode()).hexdigest(), scope, scope)).fetchone()
     if not row:
         return w.BAD_CODE, False
     HITS[f"helperlink:{chat}"].pop()
@@ -33,17 +34,18 @@ def _helper_link(conn, chat, code) -> tuple[str, bool]:
             "price list. Send /unlink to disconnect."), True
 
 
-def _helper(s, m, token):
-    """One helper-bot message -> [(message, ok)]. Nothing but the link commands and the guide runs for a chat that is not linked."""
+def _helper(s, m, token, scope=None):
+    """One helper-bot message -> [(message, ok)]. Nothing but the link commands and the guide runs for a chat that is not linked.
+    scope: the business whose own bot this is; then only its own people can be linked or unlinked here."""
     m.to, m.external_id = token, f"h:{m.external_id}"
     chat, cmd = m.sender, (m.text or "") if not m.media_kind else ""
     reply, ok = None, True
     with db.tx("staff", "system:helper", tenant=db.ALL_TENANTS) as conn:
-        who = conn.execute(w.STAFF_Q, {"ch": "telegram", "d": "".join(c for c in chat if c.isdigit()), "s": chat, "scope": None}).fetchall()
+        who = conn.execute(w.STAFF_Q, {"ch": "telegram", "d": "".join(c for c in chat if c.isdigit()), "s": chat, "scope": scope}).fetchall()
         if lk := w.LINK_CMD.match(cmd):
-            reply, ok = _helper_link(conn, chat, lk.group(1))
+            reply, ok = _helper_link(conn, chat, lk.group(1), scope)
         elif w.UNLINK_CMD.match(cmd):
-            gone = conn.execute(f"update users set channel_handle = null where active and {w.HANDLE_Q} returning id, tenant_id", {"s": chat}).fetchall()
+            gone = conn.execute(f"update users set channel_handle = null where active and {w.HANDLE_Q} and (%(scope)s::uuid is null or tenant_id = %(scope)s) returning id, tenant_id", {"s": chat, "scope": scope}).fetchall()
             for u in gone:
                 conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:helper','users',%s,'telegram unlinked')",
                              (u["tenant_id"], u["id"]))

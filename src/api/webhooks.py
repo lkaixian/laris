@@ -647,8 +647,12 @@ async def telegram_update(s, upd, kind: str, bot=None, token: str | None = None)
         return await run_in_threadpool(helper_bot._managed_bot, s, upd["managed_bot"], token)
     if not (m := _tg_message(upd)):
         return
-    if kind == "helper" or bot and tgpoll.on() and (LINK_CMD.match(m.text or "") or UNLINK_CMD.match(m.text or "")):  # an own server's one bot links its staff too
+    if kind == "helper":
         return await _tg_run(s, m, token, lambda: helper_bot._helper(s, m, token))
+    if (tgpoll.on() or not tgbots.helper()) and (LINK_CMD.match(m.text or "") or UNLINK_CMD.match(m.text or "")):  # no helper bot: a business's own bot links its staff, and only its staff
+        own, tok = (bot["tenant_id"], token) if bot else (os.environ.get("TELEGRAM_TENANT_ID", "").strip(), os.environ.get("TELEGRAM_BOT_TOKEN", "").strip())
+        if own and tok:
+            return await _tg_run(s, m, tok, lambda: helper_bot._helper(s, m, tok, own))
     if bot:
         m.tenant_id, m.to, m.bot_id = bot["tenant_id"], token, bot["bot_id"]
         m.external_id = f"b{bot['bot_id']}:{m.external_id}"  # another bot's chat with the same person reuses chat and message numbers
@@ -677,8 +681,8 @@ NOT_OWNER = ("We could not connect your new bot. Link your Telegram as the busin
 
 @r.post("/telegram/helper")
 async def tg_helper(request: Request):
-    _tg_check(request, os.environ.get("LARIS_HELPER_WEBHOOK_SECRET", ""))
-    token = os.environ.get("LARIS_HELPER_BOT_TOKEN", "")
+    _tg_check(request, tgbots.helper_secret())
+    token = tgbots.helper()
     if token:
         await telegram_update(request.app.state.svc, await _json(request), "helper", token=token)
     return JR({"ok": True})

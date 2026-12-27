@@ -1,6 +1,7 @@
 """Per-business Telegram bot tokens: encrypted at rest (Fernet, key from SECRET_KEY), decrypted only to call Telegram."""
 import base64
 import hashlib
+import hmac
 import os
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -30,6 +31,28 @@ def token_for(conn, tenant_id) -> str | None:
     """This business's own bot token, or None = use the env bot (TELEGRAM_BOT_TOKEN)."""
     row = conn.execute("select token_enc from tenant_telegram_bots where tenant_id=%s", (tenant_id,)).fetchone()
     return decrypt(row["token_enc"]) if row else None
+
+
+def helper() -> str:
+    """The token of the LARIS helper bot, the one bot of the platform for owners and staff; "" when there is none."""
+    return os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
+
+
+def helper_secret() -> str:
+    """What Telegram sends along with the helper's messages, so that nobody else can. Made from SECRET_KEY when it is not set by hand."""
+    key = os.environ.get("SECRET_KEY", "").strip()
+    return os.environ.get("LARIS_HELPER_WEBHOOK_SECRET", "").strip() or (hmac.new(key.encode(), b"laris-helper-webhook", hashlib.sha256).hexdigest() if key else "")
+
+
+def shared_for(tenant_id) -> str | None:
+    """The server's own bot (TELEGRAM_BOT_TOKEN), for the one business it is set for."""
+    mine = os.environ.get("TELEGRAM_TENANT_ID", "").strip().lower()
+    return os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() or None if mine and mine == str(tenant_id).lower() else None
+
+
+def staff_token(conn, tenant_id) -> str | None:
+    """The bot this business's own people are linked to: the helper, or without one the business's own customer bot."""
+    return helper() or token_for(conn, tenant_id) or shared_for(tenant_id)
 
 
 class Number(str):

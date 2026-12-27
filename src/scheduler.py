@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta
 
 from psycopg.types.json import Jsonb
 
-from . import ai_quota, cloud, db, fx, mailer, pipeline, snapshots, stores
+from . import ai_quota, cloud, db, fx, mailer, pipeline, snapshots, stores, tgbots
 from . import license as lic
 from .templates import load_template
 
@@ -210,7 +210,7 @@ def remind_sst(c, tid) -> int:
 
 def send_briefing(c, tid, svc=None) -> int:
     """The daily briefing to the owner's own Telegram, once a day from BRIEFING_HOUR (default 8, Malaysia time), only when switched on."""
-    now, token = datetime.now(pipeline.MY), os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
+    now, token = datetime.now(pipeline.MY), tgbots.staff_token(c, tid)
     if not token or now.hour < int(os.environ.get("BRIEFING_HOUR", "8")) or lic.status(c, tid)["read_only"]:
         return 0
     if not c.execute("select 1 from tenants where id=%s and daily_briefing and briefing_sent_on is distinct from %s", (tid, now.date())).fetchone():
@@ -395,10 +395,11 @@ def start():
 
     every(run_once, minutes=minutes())
     from . import statuspage  # local: statuspage imports this module
-    from . import download_notify, downloadpage, own, ticket_mail, watch
+    from . import download_notify, downloadpage, own, tghook, ticket_mail, watch
     every(downloadpage.safe_sync, minutes=15, next_run_time=started_at + timedelta(seconds=30))
     every(download_notify.safe_run, minutes=15, next_run_time=started_at + timedelta(minutes=5))
     every(ticket_mail.safe_collect, minutes=1, next_run_time=started_at + timedelta(seconds=45))
+    every(tghook.safe_point, minutes=10, next_run_time=started_at + timedelta(seconds=15))
     if own.own():
         every(watch.safe_look, minutes=1, next_run_time=started_at + timedelta(seconds=20))
     every(statuspage.sample, minutes=1, next_run_time=started_at)

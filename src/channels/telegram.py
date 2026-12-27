@@ -112,10 +112,10 @@ def get_updates(offset=None, timeout=25, *, client=None, token=None, updates=("m
     return r.json()["result"]
 
 
-def set_webhook(url, secret, *, client=None, token=None, updates=("message",)) -> dict:
+def set_webhook(url, secret, *, client=None, token=None, updates=("message",), drop=True) -> dict:
     r = (client or httpx.Client(timeout=20)).post(
         _api("setWebhook", token),
-        json={"url": url, "secret_token": secret, "allowed_updates": list(updates), "drop_pending_updates": True})
+        json={"url": url, "secret_token": secret, "allowed_updates": list(updates), "drop_pending_updates": drop})
     _ok(r, "setWebhook")
     return r.json()
 

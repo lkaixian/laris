@@ -111,9 +111,9 @@ def telegram_not_set(ctx):
 
 
 def telegram_helper_not_set(ctx):
-    if not (_set("LARIS_HELPER_BOT_TOKEN") and _set("LARIS_HELPER_WEBHOOK_SECRET")) and not own.own():  # there the business's own bot does it
-        return _item("info", "telegram_helper_not_set", "The LARIS helper bot is not set up, so owners and staff cannot link their Telegram accounts.",
-                     "Set LARIS_HELPER_BOT_TOKEN and LARIS_HELPER_WEBHOOK_SECRET in Secrets, then register its webhook.")
+    if not tgbots.helper() and not _own_bot(ctx) and not tgbots.shared_for(ctx.tenant_id):  # without a helper the business's own bot does it
+        return _item("info", "telegram_helper_not_set", "Owners and staff cannot link their Telegram accounts yet.",
+                     "Connect your Telegram bot under Channels: your own people are linked through it.")
 
 
 def ocr_missing(ctx):
@@ -245,7 +245,7 @@ def services(ctx, live: bool = False, force: bool = False) -> tuple[list[dict], 
     add("ocr", lambda: "ok" if shutil.which("tesseract") or os.path.isdir(ocr.TESS_DIR) else "off")
     add("email", lambda: "off" if not mailer.enabled() else "warn" if _set("MAILTRAP_INBOX_ID") else "set")
     add("telegram", lambda: "set" if _set("TELEGRAM_BOT_TOKEN") or _own_bot(ctx) else "off")
-    add("telegram_helper", lambda: "set" if _set("LARIS_HELPER_BOT_TOKEN") and _set("LARIS_HELPER_WEBHOOK_SECRET") else "off")
+    add("telegram_helper", lambda: "set" if tgbots.helper() else "off")
     def backups_state():
         st = backup_state.assess()
         return "off" if not st else {"ok": "ok", "warn": "warn", "bad": "down"}[st["level"]]

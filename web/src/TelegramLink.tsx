@@ -7,7 +7,7 @@ import { t, useLang } from './i18n'
 interface Link { url: string; code: string; expires_at: string }
 
 export const linkError = (e: unknown) => e instanceof ApiError && e.code === 'helper_not_configured'
-  ? t({ en: 'The LARIS helper bot is not available on this server yet, so Telegram cannot be linked.', ms: 'Bot pembantu LARIS belum tersedia pada pelayan ini, jadi Telegram tidak dapat dipautkan.', zh: '此服务器上暂时没有 LARIS 助手机器人，因此无法链接 Telegram。', ta: 'இந்தச் சேவையகத்தில் LARIS உதவி bot இன்னும் கிடைக்கவில்லை, எனவே Telegram ஐ இணைக்க முடியாது.' }) : msg(e)
+  ? t({ en: 'Connect your business\'s Telegram bot first: Settings, Channels. You and your staff are linked through it.', ms: 'Sambungkan bot Telegram perniagaan anda dahulu: Tetapan, Saluran. Anda dan kakitangan dipautkan melaluinya.', zh: '请先连接您商家的 Telegram 机器人：设置 > 渠道。您和员工将通过它关联。', ta: 'முதலில் உங்கள் வணிகத்தின் Telegram bot ஐ இணைக்கவும்: அமைப்புகள், சேனல்கள். நீங்களும் ஊழியர்களும் அதன் மூலம் இணைக்கப்படுவீர்கள்.' }) : msg(e)
 
 // Modal with the one-time link. Escape closes, Tab stays inside, focus returns to the button that opened it.
 function LinkDialog({ link, who, onClose }: { link: Link; who: string; onClose: () => void }) {

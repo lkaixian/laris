@@ -23,6 +23,7 @@ class TG:
     """Records (token, method, json) and answers like Telegram. `down` = network failure."""
 
     def __init__(self):
+        self.url = "https://x"
         self.calls, self.down, self.manage, self.mtoken = [], False, True, BOT_B  # manage: the helper's can_manage_bots; mtoken: what getManagedBotToken returns
         self.client = httpx.Client(transport=httpx.MockTransport(self))
 
@@ -34,7 +35,7 @@ class TG:
         if tok.startswith("999999"):
             return httpx.Response(401, json={"ok": False})
         bid = int(tok.split(":")[0])
-        res = {"getMe": {"id": bid, "username": f"bot{bid}", "first_name": "Shop", "can_manage_bots": self.manage}, "getWebhookInfo": {"url": "https://x"},
+        res = {"getMe": {"id": bid, "username": f"bot{bid}", "first_name": "Shop", "can_manage_bots": self.manage}, "getWebhookInfo": {"url": self.url},
                "sendMessage": {"chat": {"id": 1}, "message_id": 1}, "getManagedBotToken": self.mtoken}.get(meth, True)
         return httpx.Response(200, json={"ok": True, "result": res})
 
@@ -256,6 +257,71 @@ def test_link_is_refused_without_a_helper_bot(tge, monkeypatch):
     assert e.c.get("/api/settings/telegram", headers=e.O).json()["helper"] == {"configured": False, "username": None, "link": None}
     assert helper(e, "/start").status_code == 200  # token unset: nothing happens
     assert helper(e, "/start", secret="nope").status_code == 403
+
+
+def test_without_a_helper_the_business_bot_links_its_own_people_only(tge, monkeypatch):
+    e = tge
+    monkeypatch.delenv("LARIS_HELPER_BOT_TOKEN")
+    assert connect(e).status_code == 200 and connect(e, BOT_B, e.AO).status_code == 200
+    mine = newcode(e, e.staff)
+    assert mine["url"].startswith("https://t.me/bot111111?start=link_")
+    hook = {b["url"].rsplit("/", 1)[1]: (t, b["secret_token"]) for t, b in e.tg.of("setWebhook")}
+
+    def write(token, text, chat, mid):
+        key, secret = next((k, s) for k, (t, s) in hook.items() if t == token)
+        upd = {"message": {"message_id": mid, "chat": {"id": chat}, "date": 1700000000, "text": text}}
+        assert e.c.post(f"/webhooks/telegram/b/{key}", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": secret}).status_code == 200
+    write(BOT_B, f"/start link_{mine['code']}", 6100, 1)  # another business's bot links nobody here
+    assert handle(e, e.staff) is None and e.svc.sent[-1][2] == webhooks.BAD_CODE
+    write(BOT_A, f"/start link_{mine['code']}", 6100, 2)
+    assert handle(e, e.staff) == "tg:6100"
+    write(BOT_B, "/unlink", 6100, 3)
+    assert handle(e, e.staff) == "tg:6100"
+    write(BOT_A, "/unlink", 6100, 4)
+    assert handle(e, e.staff) is None
+
+
+def test_the_shared_bot_links_the_people_of_its_business(tge, monkeypatch):
+    e = tge
+    monkeypatch.delenv("LARIS_HELPER_BOT_TOKEN")
+    for k, v in {"TELEGRAM_BOT_TOKEN": BOT_A, "TELEGRAM_WEBHOOK_SECRET": "s", "TELEGRAM_TENANT_ID": e.seed_t}.items():
+        monkeypatch.setenv(k, v)
+    assert e.c.post("/api/me/telegram-link", headers=e.AO).status_code == 409  # not that business's bot
+    code = newcode(e, e.staff)["code"]
+    upd = {"message": {"message_id": 1, "chat": {"id": 6200}, "date": 1700000000, "text": f"/start link_{code}"}}
+    assert e.c.post("/webhooks/telegram", json=upd, headers={"X-Telegram-Bot-Api-Secret-Token": "s"}).status_code == 200
+    assert handle(e, e.staff) == "tg:6200"
+
+
+def test_the_bots_follow_the_server_to_its_new_address(tge, monkeypatch):
+    from src import tghook
+    e = tge
+    monkeypatch.delenv("LARIS_HELPER_WEBHOOK_SECRET")  # then one is made from SECRET_KEY
+    tghook._right.clear()
+    assert connect(e).status_code == 200
+    path = e.tg.of("setWebhook")[0][1]["url"].removeprefix("https://laris.test")
+    e.tg.calls.clear()
+    monkeypatch.setenv("APP_PUBLIC_URL", "https://new.test")
+    e.tg.url = "https://laris.test" + path
+    assert tghook.point(e.svc.http) == 1
+    (tok, b), = e.tg.of("setWebhook")
+    assert tok == BOT_A and b["url"] == "https://new.test" + path and b["drop_pending_updates"] is False
+    e.tg.calls.clear()
+    assert tghook.point(e.svc.http) == 0 and e.tg.calls == []  # known to be right: Telegram is not asked again
+    tghook._right.clear()
+    e.tg.url = "https://elsewhere.test/other"  # taken to another program: left alone
+    assert tghook.point(e.svc.http) == 0
+    tghook._right.clear()
+    e.tg.url = ""  # the platform's own helper gets its first address here, a business's bot does not
+    e.tg.calls.clear()
+    assert tghook.point(e.svc.http) == 1
+    (tok, b), = e.tg.of("setWebhook")
+    assert tok == HELPER and b["url"] == "https://new.test/webhooks/telegram/helper" and "managed_bot" in b["allowed_updates"]
+    assert helper(e, "/start", secret=b["secret_token"]).status_code == 200 and helper(e, "/start", secret="").status_code == 403
+    tghook._right.clear()
+    monkeypatch.setenv("APP_PUBLIC_URL", "http://127.0.0.1:5000")
+    e.tg.calls.clear()
+    assert tghook.point(e.svc.http) == 0 and e.tg.calls == []
 
 
 def test_a_chat_linked_to_someone_else_in_the_business_is_refused(tge):

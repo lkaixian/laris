@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field, field_validator
 
-from .. import auth, db, mailer, opportunity, pipeline
+from .. import auth, db, mailer, opportunity, pipeline, tgbots
 from ..errors import ApiError
 from ..flags import need
 from .cohorts import _admin
@@ -96,7 +96,7 @@ def _alert(c, post: dict, tenant_id) -> None:
     label, where = opportunity.CATEGORIES[post["category"]], opportunity.LOCATIONS[post["location"]]
     for u in c.execute("select email from users where tenant_id=%s and role='owner' and active and email is not null and email_verified_at is not null", (tenant_id,)).fetchall():
         mailer.send(u["email"], *mailer.opp_alert_mail(label, where, post["needed_by"], _link("inbox")))
-    token = os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()  # one Telegram line to an owner who linked the helper bot; no buyer name, email or phone in it
+    token = tgbots.staff_token(c, tenant_id)  # one Telegram line to an owner who linked their Telegram; no buyer name, email or phone in it
     if token:
         from .deps import Services
         from .ops import briefing_chats

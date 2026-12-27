@@ -56,11 +56,12 @@ def _username(tok, request):
 
 
 def _helper(ctx: Ctx, request) -> dict:
-    tok = os.environ.get("LARIS_HELPER_BOT_TOKEN", "").strip()
+    tok = tgbots.helper()
     name = _username(tok, request) if tok else None
-    if not tok and tgpoll.on():  # an own server needs one bot only: the business's own links its staff as well
+    if not tok:  # one bot is enough: the business's own links its staff as well
         row = ctx.conn.execute("select username from tenant_telegram_bots where tenant_id=%s", (ctx.tenant_id,)).fetchone()
-        tok = name = row and row["username"]
+        shared = None if row else tgbots.shared_for(ctx.tenant_id)
+        tok = name = row["username"] if row else _username(shared, request) if shared else None
     return {"configured": bool(tok), "username": name, "link": f"https://t.me/{name}" if name else None}
 
 
@@ -223,7 +224,7 @@ def _link(ctx: Ctx, request, uid) -> dict:
     _member(ctx, uid)
     h = _helper(ctx, request)
     if not h["link"]:
-        raise ApiError(409, "helper_not_configured", "The LARIS helper bot is not set up on this server yet, so Telegram accounts cannot be linked.")
+        raise ApiError(409, "helper_not_configured", "Connect your business's Telegram bot first (Settings, Channels). You and your staff are linked through it.")
     code = "".join(secrets.choice(ALPHABET) for _ in range(8))
     ctx.conn.execute("update telegram_link_codes set used_at=now() where user_id=%s and used_at is null", (uid,))  # the newest code is the only one
     exp = ctx.conn.execute("""insert into telegram_link_codes(tenant_id,user_id,code_hash,expires_at) values (%s,%s,%s, now() + interval '15 minutes')

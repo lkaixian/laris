@@ -8,6 +8,7 @@ import 'accounts.dart';
 import 'api.dart';
 import 'keys.dart';
 import 'main.dart';
+import 'scan.dart';
 
 /// Opens Connect this phone on the website with this phone's key fingerprint. The website answers through the app's own address (Root._link).
 /// Returns what to tell the person when it could not start.
@@ -63,6 +64,12 @@ class _StartPageState extends State<StartPage> {
     if (mounted) setState(() { _busy = false; _error = e ?? ''; });
   }
 
+  Future<void> _scan() async {
+    setState(() { _busy = true; _error = ''; });
+    final e = await scanCode();
+    if (mounted) setState(() { _busy = false; _error = e ?? ''; });
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -93,12 +100,13 @@ class _StartPageState extends State<StartPage> {
                 decoration: InputDecoration(labelText: tr('Address of your LARIS server', 'Alamat pelayan LARIS anda'), hintText: 'https://laris.example.my', border: const OutlineInputBorder()))
           else
             Text(Uri.parse(defaultServer).host, style: t.textTheme.bodySmall),
-          if (error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: t.colorScheme.error)))),
+          if (error.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: t.colorScheme.error))))
+          else if (widget.server != null) Padding(padding: const EdgeInsets.only(top: 14), child: Semantics(liveRegion: true, child: Text(tr('Code scanned. Now press Sign in.', 'Kod telah diimbas. Sekarang tekan Log masuk.')))),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _busy ? null : _go, child: Padding(padding: const EdgeInsets.all(10), child: Text(_busy ? tr('Opening...', 'Membuka...') : tr('Sign in', 'Log masuk')))),
+          FilledButton(onPressed: _busy ? null : _go, child: Padding(padding: const EdgeInsets.all(10), child: Text(_busy ? tr('One moment...', 'Sebentar...') : tr('Sign in', 'Log masuk')))),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: () => PhoneKeys.camera().catchError((_) { if (mounted) setState(() => _error = tr('Open the camera app yourself and point it at the QR code.', 'Buka aplikasi kamera sendiri dan halakan pada kod QR.')); }),
+            onPressed: _busy ? null : _scan,
             icon: const Icon(Icons.qr_code_scanner),
             label: Padding(padding: const EdgeInsets.all(10), child: Text(tr('Scan the QR code on your computer', 'Imbas kod QR pada komputer anda'))),
           ),

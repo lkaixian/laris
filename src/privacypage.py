@@ -74,6 +74,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Mailtrap (United States)</td><td>Send quotes, invoices, reminders and sign-in emails</td><td>Recipient address and message</td></tr>
 <tr><td>Billplz (Malaysia)</td><td>Online payments: LARIS plans, and deposits to a business that connects its own Billplz account</td><td>Name, email or phone number, the amount and what the bill is for; payment details you enter with Billplz or your bank</td></tr>
 <tr><td>Stripe</td><td>Payment links made before we moved to Billplz</td><td>Payment details you enter with Stripe</td></tr>
+<tr><td>Google (LARIS Mobile on Android)</td><td>Deliver alerts to the phone, and open the QR code scanner</td><td>An identifier of the app on that phone and the short text of the alert, which names no customer and no amount. The phone itself reads the QR code; Google gets technical details about the phone and how the scanner worked</td></tr>
 <tr><td>Cloudflare</td><td>Secure network access to this service</td><td>Traffic passing to LARIS, including IP addresses</td></tr>
 <tr><td>The server that runs this service (for larisniaga.com, a server we run in Malaysia)</td><td>Store the database and its backups</td><td>Stored records</td></tr>
 <tr><td>Self-hosted copies of LARIS that use LARIS Cloud AI</td><td>Their AI requests pass through our service to the AI providers above; we count them and do not store the content</td><td>The content being read</td></tr></table>

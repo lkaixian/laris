@@ -411,6 +411,11 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _scan() async {
+    final m = ScaffoldMessenger.of(context), e = await scanCode();
+    if (e != null) m.showSnackBar(SnackBar(content: Text(e)));
+  }
+
   Future<void> _confirmUnpair() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -463,7 +468,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
         actions: [PopupMenuButton<Object>(
           icon: const Icon(Icons.account_circle_outlined),
           tooltip: tr('Accounts', 'Akaun'),
-          onSelected: (x) => switch (x) { Account a when a != widget.account => widget.onUse(a), 'add' => widget.onAdd(), 'unpair' => _confirmUnpair(), _ => null },
+          onSelected: (x) => switch (x) { Account a when a != widget.account => widget.onUse(a), 'scan' => _scan(), 'add' => widget.onAdd(), 'unpair' => _confirmUnpair(), _ => null },
           itemBuilder: (_) => [
             for (final a in widget.all) CheckedPopupMenuItem<Object>(value: a, checked: a == widget.account,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -471,6 +476,7 @@ class _WaitingPageState extends State<WaitingPage> with WidgetsBindingObserver {
                 if (a.subtitle.isNotEmpty) Text(a.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
               ])),
             const PopupMenuDivider(),
+            PopupMenuItem<Object>(value: 'scan', child: Text(tr('Scan a QR code', 'Imbas kod QR'))),
             PopupMenuItem<Object>(value: 'add', child: Text(tr('Add another account', 'Tambah akaun lain'))),
             PopupMenuItem<Object>(value: 'unpair', child: Text(widget.all.length > 1 ? tr('Remove this account', 'Keluarkan akaun ini') : tr('Remove this phone', 'Keluarkan telefon ini'))),
           ],

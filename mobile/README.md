@@ -10,7 +10,9 @@ Signs in to LARIS cloud or a company's own server with the phone's fingerprint. 
 
 ## QR codes
 
-The phone's own camera reads them, so the app needs no camera permission and no scanner library. Each opens `#/scan` on the server that made it, and that page hands it to the app (`my.laris.app://scan`, by package name; without the app, the download page opens).
+In the app, **Scan the QR code on your computer** (first screen) or **Scan a QR code** (account menu) opens the scanner of Google Play services, so the app needs no camera permission. Play services may fetch the scanner the first time. A phone without Play services gets its camera app instead.
+
+The phone's own camera reads them too: each opens `#/scan` on the server that made it, and that page hands it to the app (`my.laris.app://scan`, by package name; without the app, the download page opens).
 
 | QR code | Where | What the app does |
 |---|---|---|

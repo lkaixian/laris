@@ -59,6 +59,7 @@ if (file("google-services.json").exists()) {
 
 dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")  // the QR scanner of Play services: no camera permission
 }
 
 flutter {

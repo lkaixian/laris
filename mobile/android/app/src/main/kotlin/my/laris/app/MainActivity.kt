@@ -22,6 +22,15 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.TakePicture
 import androidx.core.content.FileProvider
 import androidx.core.content.ContextCompat
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -78,6 +87,33 @@ class MainActivity : FlutterFragmentActivity() {
         }.start()
     }
 
+    /**
+     * Google Play services' own QR scanner over LARIS, so LARIS still needs no permission for the camera. Gives the text, or null when the person went back.
+     * The first time on a phone Play services may have to fetch the scanner; it opens when that is done. Error "none": this phone has no Play services.
+     */
+    private fun scanCode(result: MethodChannel.Result) {
+        if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this) != ConnectionResult.SUCCESS) return result.error("none", null, null)
+        val scanner = GmsBarcodeScanning.getClient(this, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build())
+        var answered = false
+        fun once(f: () -> Unit) { if (!answered) { answered = true; f() } }
+        fun open() = once {
+            scanner.startScan().addOnSuccessListener { result.success(it.rawValue ?: "") }.addOnCanceledListener { result.success(null) }
+                .addOnFailureListener { result.error("scanner", it.javaClass.simpleName, null) }
+        }
+        val modules = ModuleInstall.getClient(this)
+        val progress = object : InstallStatusListener {
+            override fun onInstallStatusUpdated(s: com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate) {
+                when (s.installState) {
+                    InstallState.STATE_COMPLETED -> { modules.unregisterListener(this); open() }
+                    InstallState.STATE_FAILED, InstallState.STATE_CANCELED -> { modules.unregisterListener(this); once { result.error("scanner", "install", null) } }
+                }
+            }
+        }
+        modules.installModules(ModuleInstallRequest.newBuilder().addApi(scanner).setListener(progress).build())
+            .addOnSuccessListener { if (it.areModulesAlreadyInstalled()) open() }
+            .addOnFailureListener { once { result.error("scanner", it.javaClass.simpleName, null) } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) take(intent)
         super.onCreate(savedInstanceState)
@@ -123,6 +159,7 @@ class MainActivity : FlutterFragmentActivity() {
                         else gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                     }
                     "takeScan" -> { result.success(scan); scan = null }
+                    "scan" -> scanCode(result)
                     "camera" -> { startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); result.success(null) }
                     "takeLink" -> { result.success(code); code = null }
                     "sign" -> {

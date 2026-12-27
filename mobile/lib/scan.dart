@@ -3,9 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'accounts.dart';
 import 'api.dart';
+import 'keys.dart';
 import 'main.dart';
 
-/// What a QR code of LARIS asked for. The phone's own camera read it and the website's #/scan page handed it over (MainActivity.kt).
+/// What a QR code of LARIS asked for. The scanner in the app read it, or the phone's own camera did and the website's #/scan page handed it over (MainActivity.kt).
 class Scan {
   const Scan(this.server, {this.signIn, this.pair, this.shop});
   final String server;
@@ -15,6 +16,17 @@ class Scan {
   static Scan? read(Map<String, String> m) {
     final server = cleanServer(m['at'] ?? '');
     return server == null ? null : Scan(server, signIn: m['s'], pair: m['p'], shop: m['l']);
+  }
+}
+
+/// Opens the scanner. Returns what to tell the person when no code of LARIS came of it, or null.
+Future<String?> scanCode() async {
+  try {
+    return await PhoneKeys.scan() ? null : tr('That is not a QR code this app can use. Scan the one LARIS shows on the computer.', 'Itu bukan kod QR yang boleh digunakan aplikasi ini. Imbas kod yang LARIS tunjukkan pada komputer.');
+  } on PlatformException catch (e) {
+    if (e.code != 'none') return tr('The scanner could not open. Check your connection and try again.', 'Pengimbas tidak dapat dibuka. Semak sambungan anda dan cuba lagi.');
+    await PhoneKeys.camera().catchError((_) {});
+    return tr('This phone has no scanner for apps. Point its camera app at the QR code and tap the link that shows.', 'Telefon ini tiada pengimbas untuk aplikasi. Halakan aplikasi kamera pada kod QR dan tekan pautan yang muncul.');
   }
 }
 

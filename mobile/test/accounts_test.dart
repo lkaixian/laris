@@ -16,6 +16,7 @@ const cloud = 'https://laris.test', own = 'https://kedai.test';
 
 void main() {
   final asked = <MethodCall>[]; // of the phone's key store
+  String? camera; // the text of the QR code the scanner in the app read
   Map<String, String>? scanned; // what the camera page handed over
   var elsewhere = false, session = false;
   var known = <String>{}; // the devices the servers still have
@@ -25,6 +26,7 @@ void main() {
     asked.clear(); sent.clear(); scanned = null; elsewhere = false; session = false; known = {'d1', 'd2', 'd3'};
     PhoneKeys.firstServer = '';
     TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('laris/keys'), (c) async {
+      if (c.method == 'scan') return camera;
       if (c.method == 'takeScan') { final s = scanned; scanned = null; return s; }
       asked.add(c);
       return c.method == 'sign' ? 'sig' : null;
@@ -127,6 +129,36 @@ void main() {
     expect((url, body['device_id'], body['code'], body['approve']), ('$own/api/app/qr', 'd2', code, true));
     expect((asked.lastWhere((c) => c.method == 'sign').arguments as Map)['approval'], true);
     expect(find.text('Done. The computer is signed in.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the scanner in the app reads the same codes, and nothing else', (tester) async {
+    await open(tester, able());
+    Future<void> scan(String? text) async {
+      camera = text;
+      await tester.tap(find.byIcon(Icons.account_circle_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scan a QR code'));
+      await tester.pumpAndSettle();
+    }
+    await scan(null); // went back
+    expect(find.byType(SnackBar), findsNothing);
+    for (final bad in ['https://evil.test/', '$own/#/scan?s=short', '$own/#/scan?s=$code&x=1', 'https://a@$own/#/scan?s=$code', 'WIFI:S:x;;']) {
+      await scan(bad);
+      expect(find.textContaining('not a QR code this app can use'), findsOneWidget, reason: bad);
+      ScaffoldMessenger.of(tester.element(find.byIcon(Icons.account_circle_outlined))).clearSnackBars();
+      await tester.pumpAndSettle();
+    }
+    await scan('$own/#/scan?s=$code');
+    expect(find.text('Sign in this computer?'), findsOneWidget);
+    expect(sent.last.$1, '$own/api/app/qr');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the code of this LARIS says what to do next', (tester) async {
+    scanned = {'at': cloud};
+    await open(tester, {});
+    expect(find.text('Code scanned. Now press Sign in.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

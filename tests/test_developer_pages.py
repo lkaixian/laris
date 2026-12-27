@@ -57,17 +57,61 @@ def test_the_numbers_and_names_are_the_real_ones():
     assert outbound.MAX_FAILURES == 20 and "[t(S.l6), '20']" in PAGE and "After 20 failures" in TEXT
     for event in ("job.created", "job.done", "payment.recorded", "delivery.signed"):
         assert f"'{event}'" in outbound.EVENTS and f"<C>{event}</C>" in PAGE
-    for x in read_api.r.routes:
-        assert x.path == "/api/v1/openapi.json" or f"<C>{x.path}</C>" in PAGE
-        assert set(re.findall(r"\w+", (re.search(rf"<C>{x.path}</C>.*?(?:, <C>([\w, ]+)</C>\]|, ''\])", PAGE) or [0, ""])[1] or "")) == {q.name for q in x.dependant.query_params} - {"limit", "cursor", "offset"}
     assert f"Up to {ai_commands.MOST} ready-made jobs" in TEXT and "50 records, or up to 200 with limit" in TEXT
-    fields = set(public_api.PriceIn.model_fields) | {"items[]." + f for f in public_api.PriceItem.model_fields}
-    assert all(f"['{f}'," in PAGE for f in fields)
+
+
+def calls(host="") -> list[dict]:
+    """Every call in developers/api.ts, with its samples as a reader copies them."""
+    out = subprocess.run([shutil.which("node"), "--input-type=module", "-e", f"""import {{ APIS, errorBody, request }} from {json.dumps((WEB / 'developers/api.ts').as_uri())}
+console.log(JSON.stringify(APIS.map(a => ({{ ...a, sample: request({json.dumps(host)}, a), errors: a.bad.map(errorBody) }}))))"""], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_each_call_has_a_page_with_its_real_parameters_and_working_samples(tmp_path):
+    routes = {x.path: x for x in [*read_api.r.routes, *public_api.r.routes] if x.path.startswith("/api/v1/") and x.path != "/api/v1/openapi.json"}
+    asked = []
+
+    class Laris(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = self.rfile.read(int(self.headers["Content-Length"])) if self.command == "POST" else b""
+            asked.append((self.command, self.path, self.headers["X-API-Key"], json.loads(body or "null")))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"hello": 1}')
+        do_POST = do_GET
+
+        def log_message(self, *a):
+            pass
+
+    fake = HTTPServer(("127.0.0.1", 0), Laris)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    try:
+        all_ = calls(f"http://127.0.0.1:{fake.server_port}")
+        assert {a["path"] for a in all_} == set(routes)
+        for a in all_:
+            route = routes[a["path"]]
+            assert route.methods == {a["how"]} and [q[0] for q in a.get("query", [])] == [q.name for q in route.dependant.query_params], a["id"]
+            if a.get("body"):
+                assert {f[0] for f in a["body"]} == set(public_api.PriceIn.model_fields) | {"items[]." + f for f in public_api.PriceItem.model_fields}
+            (tmp_path / "a.mjs").write_text(a["sample"]["Node.js"], encoding="utf-8")
+            (tmp_path / "a.py").write_text(a["sample"]["Python"], encoding="utf-8")
+            runs = [[shutil.which("node"), "a.mjs"]] + ([[sys.executable, "a.py"]] if importlib.util.find_spec("requests") else [])
+            query = "&".join(f"{k}={v}" for k, v in a.get("ask", {}).items())
+            for run in runs:
+                asked.clear()
+                out = subprocess.run(run, cwd=tmp_path, env={**os.environ, "LARIS_API_KEY": "lar_test"}, capture_output=True, text=True, timeout=30)
+                assert out.returncode == 0 and "hello" in out.stdout, out.stderr
+                assert asked == [(a["how"], a["path"] + ("?" + query if query else ""), "lar_test", a.get("send"))]
+            assert a["path"] in a["sample"]["curl"] and query in a["sample"]["curl"] and ("-X POST" in a["sample"]["curl"]) == (a["how"] == "POST")
+    finally:
+        fake.shutdown()
 
 
 def test_every_text_is_in_four_languages():
     rows = re.findall(r"\bx\(((?:'(?:[^'\\]|\\.)*'(?:, )?)+)\)", TEXT)
-    assert len(rows) > 150
+    assert len(rows) > 220
     for r in rows:
         four = re.findall(r"'((?:[^'\\]|\\.)*)'", r)
         assert len(four) == 4 and all(four), r[:80]

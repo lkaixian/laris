@@ -8,7 +8,9 @@ import { DocTable } from './DocTable'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 import { S } from './developers/text'
-import { ANSWER, ASK, FIRST, FOUND, JS, LANGUAGES, LISTS, MESSAGE, ORDERS, PRICE_SERVER, PY, RECEIVER, RECIPES, SEARCH } from './developers/code'
+import { APIS, errorBody, RECIPES, request } from './developers/api'
+import type { Api, Field } from './developers/api'
+import { FIRST, FOUND, JS, LANGUAGES, LISTS, MESSAGE, PRICE_SERVER, PY, RECEIVER, SEARCH } from './developers/code'
 import { OWN } from './own'
 import type { Language } from './developers/code'
 
@@ -68,7 +70,7 @@ function SignatureTest() {
 }
 
 type Ctx = { host: string; languages: ReactNode; code: Language; setCode: (l: Language) => void }
-type Page = { id: string; name: Text; lead: Text; body: (c: Ctx) => ReactNode }
+type Page = { id: string; name: Text; lead: Text; how?: Api['how']; under?: string; body: (c: Ctx) => ReactNode }  // under: the group page above it
 const Part = ({ id, h, children, side }: { id: string; h: Text; children: ReactNode; side?: ReactNode }) => (
   <section aria-labelledby={'dev-' + id} className={`dev-part ${side ? 'dev-two' : ''}`}>
     <div className="dev-words"><h2 id={'dev-' + id}>{t(h)}</h2>{children}</div>
@@ -77,7 +79,46 @@ const Part = ({ id, h, children, side }: { id: string; h: Text; children: ReactN
 )
 const List = ({ of }: { of: Text[] }) => <ul>{of.map(x => <li key={x.en}>{t(x)}</li>)}</ul>
 const Fields = ({ rows }: { rows: [string, Text][] }) => <DocTable head={[t(S.field), t(S.what)]} rows={rows.map(([k, v]) => [<C>{k}</C>, t(v)])} />
-const Call = ({ how, path }: { how: 'GET' | 'POST'; path: string }) => <p className="flex flex-wrap items-center gap-3"><span className={how === 'GET' ? 'dev-get' : 'dev-post'}>{how}</span><C>{path}</C></p>
+const How = ({ how }: { how: Api['how'] }) => <span className={how === 'GET' ? 'dev-get' : 'dev-post'}>{how}</span>
+
+// One field a line: name, type, whether it must be there, and what it means.
+const Params = ({ h, rows, tags }: { h: Text; rows: Field[]; tags?: boolean }) => (<>
+  <h3>{t(h)}</h3>
+  <dl className="dev-fields">{rows.map(([name, type, what, need, values]) => (
+    <div key={name}>
+      <dt><C>{name}</C> <span className="text-muted">{type}</span>{tags && need && <span className={need === 'required' ? 'dev-must' : 'text-muted'}>{t(need === 'required' ? S.req : S.opt)}</span>}</dt>
+      <dd>{t(S[what])}{values && <span className="dev-values"><span className="text-muted">{t(S.oneOf)}</span>{values.split(', ').map(v => <C key={v}>{v}</C>)}</span>}</dd>
+    </div>))}</dl>
+</>)
+
+// The page of one call: what it takes on the left, the request and each answer on the right.
+function Endpoint({ a, host, languages, code }: { a: Api } & Ctx) {
+  const [status, setStatus] = useState('200')
+  const bad = a.bad.find(([n]) => String(n) === status)
+  return (
+    <section className="dev-part dev-two" aria-label={t(S[a.name])}>
+      <div className="dev-words">
+        <p className="dev-url"><How how={a.how} /><code><span className="text-muted">{host}</span>{a.path}</code></p>
+        {a.tick && <p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.needTick)}</span></p>}
+        <Params h={S.hdr} tags rows={[['X-API-Key', 'string', 'hKey', 'required']]} />
+        {a.query && <Params h={S.inUrl} tags rows={a.query} />}
+        {a.body && <><Params h={S.inBody} tags rows={a.body} /><p>{t(S.q5)}</p></>}
+        <Params h={S.back} rows={a.back} />
+      </div>
+      <div className="dev-side">
+        <h2 className="dev-h">{t(S.sReq)}</h2>{languages}
+        <Code name={code}>{request(host, a)[code]}</Code>
+        <h2 className="dev-h">{t(S.sRes)}</h2>
+        <Segments label={t(S.sRes)} name="dev-status" of={['200', ...a.bad.map(([n]) => String(n))].map(n => [n, n] as const)} value={status} set={setStatus} />
+        <Code name={bad ? `${bad[0]} ${bad[1]}` : '200 OK'}>{bad ? errorBody(bad) : a.answer}</Code>
+        <p><Go to="errors">{t(S.codes)}</Go></p>
+      </div>
+    </section>
+  )
+}
+const Cards = ({ of }: { of: string[] }) => <ul className="dev-cards">{APIS.filter(a => of.includes(a.id)).map(a => <li key={a.id}><a href={`#/developers/${a.id}`}><How how={a.how} /><span>{t(S[a.name])}</span><Icon name="right" className="ml-auto size-5 shrink-0" /></a></li>)}</ul>
+const call = (id: string, under?: string): Page => { const a = APIS.find(x => x.id === id)!; return { id, under, how: a.how, name: S[a.name], lead: S[a.lead], body: c => <Endpoint key={id} a={a} {...c} /> } }
+const PRICES = ['recipes', 'quote-price'], RECORDS = ['orders', 'papers', 'customers']
 
 const LARIS: [null, string] = [null, 'LARIS']
 const WAYS = (): [string, Text, Text, [IconName | null, string][]][] => [
@@ -97,7 +138,7 @@ const Overview = () => (<>
     <DocTable head={[t(S.way), t(S.gives), t(S.never)]} rows={[[t(S.calls), t(S.g1), t(S.n1)], [t(S.read), t(S.g4), t(S.n4)], [t(S.events), t(S.g2), t(S.n2)], [t(S.ai), t(S.g3), t(S.n3)]]} />
   </Part>
   <Part id="all" h={S.all}>
-    <ul className="dev-index">{PAGES.map(p => <li key={p.id}><a href={`#/developers/${p.id}`}><span className="font-semibold">{t(p.name)}</span><span className="text-muted">{t(p.lead)}</span></a></li>)}</ul>
+    {GROUPS.map((g, i) => <Fragment key={i}>{g.h && <h3>{t(g.h)}</h3>}<ul className="dev-index">{g.pages.filter(p => !p.under).map(p => <li key={p.id}><a href={`#/developers/${p.id}`}><span className="font-semibold">{t(p.name)}</span><span className="text-muted">{t(p.lead)}</span></a></li>)}</ul></Fragment>)}
   </Part>
 </>)
 
@@ -112,7 +153,7 @@ function Connect({ host }: { host: string }) {
   </>)
 }
 
-const PAGES: Page[] = [
+const START: Page[] = [
   { id: 'start', name: S.start, lead: S.startP, body: ({ host, languages, code }) => (<>
     <Part id="key" h={S.getKey} side={<><Code name={t(S.addr)}>{host}</Code><p className="text-sm text-muted">{t(S.addr1)}</p></>}>
       <ol className="dev-steps">{[S.k1, S.k2, S.k3, S.k4].map(k => <li key={k.en}>{t(k)}</li>)}</ol>
@@ -122,36 +163,50 @@ const PAGES: Page[] = [
     <Part id="first" h={S.first} side={<>{languages}<Code name={code}>{FIRST(host)[code]}</Code></>}>
       <p>{t(S.first1)}</p><Code name={t(S.answer)}>{RECIPES}</Code>
     </Part>
+  </>) },
+  { id: 'auth', name: S.auth, lead: S.authP, body: ({ host }) => (<>
+    <Part id="send" h={S.hdr} side={<><Code name="X-API-Key">{`curl ${host}/api/v1/key \\\n  -H "X-API-Key: YOUR_API_KEY"`}</Code><Code name="Authorization">{`curl ${host}/api/v1/key \\\n  -H "Authorization: Bearer YOUR_API_KEY"`}</Code></>}>
+      <p>{t(S.auth1)}</p><p>{t(S.auth2)}</p><p>{t(S.start2)}</p>
+    </Part>
+    <Part id="may" h={S.may}>
+      <DocTable head={[t(S.thePages), t(S.okWhen)]} rows={[[<Go to="prices">{t(S.calls)}</Go>, t(S.always)], ...RECORDS.map(id => { const a = APIS.find(x => x.id === id)!; return [<Go to={id}>{t(S[a.name])}</Go>, t(S.ticked)] })]} />
+      <p>{t(S.may1)}</p>
+    </Part>
     <Part id="care" h={S.care}>
       <DocTable head={[t(S.can), t(S.then)]} rows={[[S.c1, S.t1], [S.c2, S.t2], [S.c3, S.t3], [S.c4, S.t4]].map(r => r.map(x => t(x)))} />
       <p>{t(S.care1)}</p>
     </Part>
   </>) },
-  { id: 'prices', name: S.calls, lead: S.p1, body: ({ host, languages, code }) => (<>
-    <Part id="call" h={S.cPrice} side={<>{languages}<Code name={code}>{ASK(host)[code]}</Code><Code name={t(S.answer)}>{ANSWER}</Code></>}>
-      <Call how="POST" path="/api/v1/quote-price" />
-      <p>{t(S.calls1)}</p>
-      <h3>{t(S.send)}</h3>
-      <Fields rows={[['items', S.q1], ['items[].recipe_key', S.q2], ['items[].qty', S.q3], ['customer', S.q4]]} />
-      <p>{t(S.q5)}</p>
-      <h3>{t(S.back)}</h3>
-      <Fields rows={[['lines', S.a1], ['lines[].unit_price', S.a2], ['lines[].line_total', S.a3], ['total', S.a4], ['currency', S.a8], ['needs_review', S.a5], ['below_margin_floor', S.a6], ['ai_used', S.a7]]} />
+  { id: 'errors', name: S.errs, lead: S.errorsP, body: () => (<>
+    <Part id="shape" h={S.back} side={<Code name="JSON">{'{\n  "error": {\n    "code": "unknown_recipe",\n    "message": "unknown recipe_key: nope",\n    "request_id": "a806a0438d9c",\n    "retryable": false,\n    "unknown": ["nope"]\n  }\n}'}</Code>}>
+      <p>{t(S.shape)}</p>
+      <Fields rows={[['code', S.y1], ['message', S.y2], ['request_id', S.y3], ['retryable', S.y4], ['retry_after', S.y5]]} />
     </Part>
-    <Part id="recipes" h={S.cRecipes} side={<Code name={t(S.answer)}>{RECIPES}</Code>}>
-      <Call how="GET" path="/api/v1/recipes" />
-      <Fields rows={[['recipe_key', S.f1], ['description', S.f2], ['uom', S.f3], ['fixed_rate', S.f4]]} />
-    </Part>
+    <Part id="codes" h={S.codes}><DocTable head={[t(S.code), t(S.mean)]} rows={([['401 bad_key', S.xKey], ['403 not_allowed', S.xNot], ['403 ip_blocked', S.xIp], ['403 not_an_mcp_key', S.xMcp], ['403 ai_consent_required', S.xAi], ['403 paused, expired', S.xOff], ['413 too_large', S.xBig], ['422 unknown_recipe', S.xRec], ['422 invalid_request', S.xBad], ['429 slow_down', S.xSlow], ['5xx', S.x5]] as [string, Text][]).map(([c, m]) => [<C>{c}</C>, t(m)])} /></Part>
+  </>) },
+  { id: 'limits', name: S.lim, lead: S.limsP, body: () => (<>
+    <Part id="limits" h={S.what}><DocTable head={[t(S.limit), t(S.what)]} rows={[[t(S.l1), t(S.l1v)], [t(S.l2), '16 KB'], [t(S.l3), '50'], [t(S.l4), t(S.l4v)], [t(S.l5), t(S.l5v)], [t(S.l6), '20']]} /></Part>
+    <Part id="wait" h={S.over1}><p>{t(S.over2)}</p><List of={[S.over3, S.over4, S.over5]} /></Part>
+  </>) },
+  { id: 'openapi', name: S.oas, lead: S.oasP, body: ({ host }) => (<>
+    <Part id="map" h={S.map} side={<Code name="OpenAPI">{`${host}/api/v1/openapi.json`}</Code>}><p>{t(S.map1)}</p><p><a className="btn min-h-11" href="/api/v1/openapi.json" target="_blank" rel="noreferrer">openapi.json</a></p></Part>
+    <Part id="tools" h={S.oasAi}><p>{t(S.oasAi1)}</p><p><Go to="ai">{t(S.ai)}</Go></p></Part>
+  </>) },
+]
+const API: Page[] = [
+  { id: 'prices', name: S.calls, lead: S.p1, body: () => (<>
+    <Part id="call" h={S.thePages}><p>{t(S.calls1)}</p><Cards of={PRICES} /></Part>
     <Part id="good" h={S.good}><List of={[S.h1, S.h2, S.h3]} /></Part>
   </>) },
-  { id: 'read', name: S.read, lead: S.p4, body: ({ host, languages, code }) => (<>
-    <Part id="lists" h={S.lists} side={<>{languages}<Code name={code}>{LISTS(host)[code]}</Code><Code name={t(S.answer)}>{ORDERS}</Code></>}>
-      <p>{t(S.read1)}</p>
-      <DocTable head={[t(S.lists), t(S.back), t(S.filter)]} rows={[[<C>/api/v1/orders</C>, t(S.rOrd), <C>status, since</C>], [<C>/api/v1/papers</C>, t(S.rPap), <C>kind, order_id, since</C>], [<C>/api/v1/customers</C>, t(S.rCus), <C>q</C>], [<C>/api/v1/key</C>, t(S.rKey), '']]} />
-      <p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.care2)}</span></p>
-    </Part>
-    <Part id="more" h={S.more}><p>{t(S.more1)}</p><p>{t(S.more2)}</p><p><Go to="events">{t(S.events)}</Go></p></Part>
-    <Part id="map" h={S.map} side={<Code name="OpenAPI">{`${host}/api/v1/openapi.json`}</Code>}><p>{t(S.map1)}</p></Part>
+  ...PRICES.map(id => call(id, 'prices')),
+  { id: 'read', name: S.read, lead: S.p4, body: ({ languages, code, host }) => (<>
+    <Part id="lists" h={S.thePages}><p>{t(S.read1)}</p><Cards of={RECORDS} /><p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.care2)}</span></p></Part>
+    <Part id="more" h={S.more} side={<>{languages}<Code name={code}>{LISTS(host)[code]}</Code></>}><p>{t(S.more1)}</p><p>{t(S.more2)}</p><p><Go to="events">{t(S.events)}</Go></p></Part>
   </>) },
+  ...RECORDS.map(id => call(id, 'read')),
+  call('key'),
+]
+const MORE: Page[] = [
   { id: 'events', name: S.events, lead: S.p2, body: ({ code, setCode }) => (<>
     <Part id="list" h={S.ev}>
       <p>{t(S.events1)}</p>
@@ -192,6 +247,8 @@ const PAGES: Page[] = [
       <p><a className="btn min-h-11" href="#/api-access">{t(S.open)}</a></p></Part>
     <Part id="own" h={S.own}><p>{t(S.pl3)}</p><p><Go to="ai">{t(S.ai)}</Go></p></Part>
   </>) },
+]
+const HELP: Page[] = [
   { id: 'examples', name: S.examples, lead: S.examplesP, body: ({ host }) => (<>
     <Part id="website" h={S.e1} side={<Code name="price.mjs">{PRICE_SERVER(host)}</Code>}>
       <Flow nodes={[['home', t(S.nPage)], ['settings', t(S.nSrv)], LARIS]} />
@@ -202,14 +259,6 @@ const PAGES: Page[] = [
       <p>{t(S.e2p)}</p><p>{t(S.e2n)}</p>
     </Part>
   </>) },
-  { id: 'errors', name: S.limits, lead: S.errorsP, body: () => (<>
-    <Part id="shape" h={S.back} side={<Code name="JSON">{'{\n  "error": {\n    "code": "unknown_recipe",\n    "message": "unknown recipe_key: nope",\n    "request_id": "a806a0438d9c",\n    "retryable": false,\n    "unknown": ["nope"]\n  }\n}'}</Code>}>
-      <p>{t(S.shape)}</p>
-      <Fields rows={[['code', S.y1], ['message', S.y2], ['request_id', S.y3], ['retryable', S.y4], ['retry_after', S.y5]]} />
-    </Part>
-    <Part id="codes" h={S.codes}><DocTable head={[t(S.code), t(S.mean)]} rows={([['401 bad_key', S.xKey], ['403 not_allowed', S.xNot], ['403 ip_blocked', S.xIp], ['403 not_an_mcp_key', S.xMcp], ['403 ai_consent_required', S.xAi], ['403 paused, expired', S.xOff], ['413 too_large', S.xBig], ['422 unknown_recipe', S.xRec], ['422 invalid_request', S.xBad], ['429 slow_down', S.xSlow], ['5xx', S.x5]] as [string, Text][]).map(([c, m]) => [<C>{c}</C>, t(m)])} /></Part>
-    <Part id="limits" h={S.lim}><DocTable head={[t(S.limit), t(S.what)]} rows={[[t(S.l1), t(S.l1v)], [t(S.l2), '16 KB'], [t(S.l3), '50'], [t(S.l4), t(S.l4v)], [t(S.l5), t(S.l5v)], [t(S.l6), '20']]} /></Part>
-  </>) },
   { id: 'rely', name: S.rest, lead: S.restP, body: () => (<>
     <Part id="same" h={S.meant}><p>{t(S.rest1)}</p><List of={[S.v1, S.v2, S.v3]} /><p><a className="btn min-h-11" href="#/report">{t(S.ask)}</a></p></Part>
     {!OWN && <Part id="own" h={S.own}><p>{t(S.own1)}</p><p><a className="link" href="#/enterprise">LARIS Enterprise</a></p></Part>}
@@ -217,11 +266,15 @@ const PAGES: Page[] = [
   </>) },
 ]
 
+const GROUPS: { h?: Text; pages: Page[] }[] = [{ pages: START }, { h: S.gApi, pages: API }, { h: S.gMore, pages: MORE }, { h: S.gHelp, pages: HELP }]
+const PAGES = GROUPS.flatMap(g => g.pages)
+
 export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean; setDark: (d: boolean) => void }) {
   const [lang] = useLang()
   const [code, setCode] = useState<Language>('curl')
   const top = useRef<HTMLHeadingElement>(null), came = useRef(false)
-  const n = PAGES.findIndex(p => p.id === arg), page = PAGES[n], after = PAGES[n + 1]
+  const n = PAGES.findIndex(p => p.id === arg), page = PAGES[n], after = PAGES[n + 1], before = PAGES[n - 1]
+  const group = GROUPS.find(g => page && g.pages.includes(page)), above = PAGES.find(p => p.id === page?.under)
   const title = page ? page.name : S.title
   useEffect(() => { document.title = 'LARIS · ' + t(title, lang) }, [title, lang])
   useEffect(() => {  // from one of these pages to another: start at its title
@@ -229,7 +282,9 @@ export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean
     came.current = true
   }, [arg])
   const languages = <Segments label={t(S.lang)} name="dev-lang" of={LANGUAGES.map(l => [l, l] as const)} value={code} set={setCode} />
-  const links = [{ id: '', name: S.over }, ...PAGES].map(p => <a key={p.id} className="sup-link min-h-11" href={'#/developers' + (p.id && '/' + p.id)} aria-current={(page?.id ?? '') === p.id ? 'page' : undefined}>{t(p.name)}</a>)
+  const link = (p: Pick<Page, 'id' | 'name' | 'how' | 'under'>) => (
+    <a key={p.id} className={`sup-link min-h-11 ${p.under ? 'dev-sub' : ''}`} href={'#/developers' + (p.id && '/' + p.id)} aria-current={(page?.id ?? '') === p.id ? 'page' : undefined}>{p.how && <How how={p.how} />}<span>{t(p.name)}</span></a>)
+  const links = GROUPS.map((g, i) => <div key={i} className="dev-group">{g.h && <p>{t(g.h)}</p>}{!i && link({ id: '', name: S.over })}{g.pages.map(link)}</div>)
   return (
     <div className="min-h-screen">
       <SiteHeader dark={dark} setDark={setDark} items={SITE_NAV} active="developers" />
@@ -249,15 +304,17 @@ export function Developers({ arg, dark, setDark }: { arg?: string; dark: boolean
                 <Flow nodes={nodes} /></a></li>))}</ul>
           </nav>
         </div>}
-        <div className="gap-8 xl:grid xl:grid-cols-[13rem_minmax(0,1fr)]">
-          <details key={arg} className="dev-menu xl:hidden"><summary>{t(S.contents)}<Icon name="down" className="size-5 shrink-0" /></summary><nav aria-label={t(S.contents)} className="grid gap-1 sm:grid-cols-2">{links}</nav></details>
-          <nav aria-label={t(S.contents)} className="hidden xl:sticky xl:top-24 xl:grid xl:gap-1 xl:self-start">{links}</nav>
+        <div className="gap-8 xl:grid xl:grid-cols-[15rem_minmax(0,1fr)]">
+          <details key={arg} className="dev-menu xl:hidden"><summary>{t(S.contents)}<Icon name="down" className="size-5 shrink-0" /></summary><nav aria-label={t(S.contents)} className="grid gap-x-4 sm:grid-cols-2">{links}</nav></details>
+          <nav aria-label={t(S.contents)} className="dev-nav hidden xl:block">{links}</nav>
           <div className="ent dev-sheet">
-            {page && <header className="dev-head"><p className="flex items-center gap-2 text-sm"><a className="link inline-flex min-h-11 items-center" href="#/support?at=developers">{t(S.support)}</a><span aria-hidden>/</span><a className="link inline-flex min-h-11 items-center" href="#/developers">{t(S.title)}</a></p>
+            {page && <header className="dev-head"><p className="flex flex-wrap items-center gap-x-2 text-sm"><a className="link inline-flex min-h-11 items-center" href="#/support?at=developers">{t(S.support)}</a><span aria-hidden>/</span><a className="link inline-flex min-h-11 items-center" href="#/developers">{t(S.title)}</a>{group?.h && <><span aria-hidden>/</span>{t(group.h)}</>}{above && <><span aria-hidden>/</span><a className="link inline-flex min-h-11 items-center" href={`#/developers/${above.id}`}>{t(above.name)}</a></>}</p>
               <h1 ref={top} tabIndex={-1} className="mt-2 text-balance text-3xl font-bold leading-tight tracking-tight outline-none md:text-4xl [&:lang(ta)]:text-2xl">{t(page.name)}</h1>
               <p className="mt-3 max-w-2xl text-md text-muted">{t(page.lead)}</p></header>}
             {page ? page.body({ host: location.origin, languages, code, setCode }) : <Overview />}
-            {after && page && <p className="dev-next"><a href={`#/developers/${after.id}`}><span className="text-sm text-muted">{t(S.next)}</span><span className="flex items-center gap-2 text-md font-semibold">{t(after.name)}<Icon name="right" className="size-5" /></span></a></p>}
+            {page && <nav className="dev-next" aria-label={t(S.contents)}>
+              {before && <a href={`#/developers/${before.id}`}><Icon name="left" className="size-5 shrink-0" /><span><span className="block text-sm text-muted">{t(S.prev)}</span><span className="text-md font-semibold">{t(before.name)}</span></span></a>}
+              {after && <a className="dev-after" href={`#/developers/${after.id}`}><span><span className="block text-sm text-muted">{t(S.next)}</span><span className="text-md font-semibold">{t(after.name)}</span></span><Icon name="right" className="size-5 shrink-0" /></a>}</nav>}
           </div>
         </div>
       </main>

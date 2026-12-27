@@ -64,6 +64,22 @@ def test_only_the_admin_sees_the_desk(env, on, admin):
     assert e.c.post(f"{A}/{t['no']}/delete", json={}, headers=admin).status_code == 200
 
 
+def test_priority_support_comes_first(env, on, admin):
+    e = env
+    old = send(e, email="Shop@pro.example")["no"]
+    new = send(e, email="someone@else.example")["no"]
+    rows = lambda: [(x["no"], x["priority"]) for x in e.c.get(A, headers=admin).json()["rows"]]  # noqa: E731
+    assert rows() == [(new, False), (old, False)]
+    e.sql("update users set email='shop@pro.example', email_verified_at=now() where id=%s", (e.owner,))
+    plan = lambda p, days: e.sql("update tenants set license_plan=%s, license_expires_at=now() + %s * interval '1 day' where id=(select tenant_id from users where id=%s)", (p, days, e.owner))  # noqa: E731
+    plan("pro", 30)
+    assert rows() == [(old, True), (new, False)]
+    plan("pro", -1)                                # it ran out
+    assert rows() == [(new, False), (old, False)]
+    plan("standard", 30)
+    assert rows() == [(new, False), (old, False)]
+
+
 def test_files(env, on, admin):
     e = env
     t = send(e)

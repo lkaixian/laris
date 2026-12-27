@@ -14,14 +14,9 @@ r = APIRouter(prefix="/api/license")
 ORDER = ["free", "starter", "standard", "pro", "custom"]
 
 
-def recommend(people: int, quotes: int, income: str | None, needs) -> str:
-    """The smallest plan that fits. The thresholds follow the plan list: seats, the Free quote limit, job board in Standard, suppliers and assistant in Pro."""
-    rank = max(1 if people > 1 or quotes > 20 else 0,
-               3 if people > 10 else 2 if people > 3 else 0,
-               2 if "jobs" in needs or income == "over_3m" else 0,
-               3 if "suppliers" in needs or "assistant" in needs else 0,
-               4 if people > lic.PLANS["pro"]["seats"] else 0)
-    return ORDER[rank]
+def recommend(people: int, quotes: int) -> str:
+    """The smallest plan that fits: seats, and the Free plan's quotes a month. Every plan has every feature, so what they need or earn changes nothing."""
+    return next((k for k in ORDER[:-1] if people <= lic.PLANS[k]["seats"] and quotes <= (lic.PLANS[k]["quotes_month"] or quotes)), "custom")
 
 
 class Answers(BaseModel, extra="forbid"):
@@ -57,7 +52,7 @@ def answer(body: Answers, ctx: Ctx = Depends(write_ctx)):
         raise ApiError(422, "unknown_feature", "No such feature.")
     off = [k for k in features.FEATURES if k not in body.needs]
     ctx.conn.execute("update tenants set features_off=%s where id=%s", (off, ctx.tenant_id))
-    pick = recommend(body.people, body.quotes, body.income, body.needs)
+    pick = recommend(body.people, body.quotes)
     audit(ctx, "tenants", ctx.tenant_id, "plan finder", None, {"recommended": pick, "off": off})
     return _save(ctx, {**body.model_dump(), "recommended": pick, "chosen": pick})
 

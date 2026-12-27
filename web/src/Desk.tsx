@@ -17,6 +17,7 @@ const S = {
   waiting: { en: 'Answered', ms: 'Sudah dijawab', zh: '已答复', ta: 'பதிலளித்தவை' },
   closed: { en: 'Closed', ms: 'Ditutup', zh: '已关闭', ta: 'மூடியவை' },
   about: { en: 'About', ms: 'Mengenai', zh: '关于', ta: 'எதைப் பற்றி' },
+  first: { en: 'Priority support', ms: 'Sokongan keutamaan', zh: '优先支持', ta: 'முன்னுரிமை ஆதரவு' },
   all: { en: 'All apps', ms: 'Semua aplikasi', zh: '所有应用', ta: 'அனைத்துச் செயலிகள்' },
   none: { en: 'Nothing here', ms: 'Tiada apa-apa di sini', zh: '这里没有内容', ta: 'இங்கே எதுவும் இல்லை' },
   older: { en: 'Older ones', ms: 'Yang lebih lama', zh: '更早的', ta: 'பழையவை' }, newest: { en: 'Newest', ms: 'Terbaharu', zh: '最新', ta: 'புதியவை' },
@@ -83,7 +84,7 @@ function LostPhone() {
 function List() {
   const [status, setStatus] = useState<Status>('open'), [app, setApp] = useState<App | ''>(''), [before, setBefore] = useState(0), [q, setQ] = useState(''), [find, setFind] = useState('')
   useEffect(() => { const i = setTimeout(() => setFind(q.trim()), 300); return () => clearTimeout(i) }, [q])
-  const s = useFetch<{ counts: Record<Status, number>; more: boolean; rows: Omit<Ticket, 'messages' | 'files'>[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}${find && `&q=${encodeURIComponent(find)}`}`)
+  const s = useFetch<{ counts: Record<Status, number>; more: boolean; rows: (Omit<Ticket, 'messages' | 'files'> & { priority: boolean })[] }>(`/admin/tickets?status=${status}${app && `&app=${app}`}${before ? `&before=${before}` : ''}${find && `&q=${encodeURIComponent(find)}`}`)
   if (hidden(s.err)) return <Nothing />
   return (
     <>
@@ -101,13 +102,13 @@ function List() {
           {s.data?.rows.map(x => (
             <li key={x.no} className="border-t border-hairline first:border-t-0">
               <a href={`#/tickets/${x.no}`} className="block px-4 py-3 hover:bg-tint">
-                <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}</span>
+                <span className="block font-semibold [overflow-wrap:anywhere]">{x.title}{x.priority && <span className="badge ml-2">{t(S.first)}</span>}</span>
                 <span className="mt-0.5 block text-sm text-muted"><span className="tabular-nums">{x.no}</span> · {nameOf(KINDS, x.kind)} · {nameOf(APPS, x.app)}{x.version && ` ${x.version}`} · {when(x.updated_at)}{find && ` · ${t(S[x.status])}`}</span></a>
             </li>
           ))}
         </ul>
         <p className="mt-4 flex gap-3">{before > 0 && <button type="button" className="btn min-h-11" onClick={() => setBefore(0)}>{t(S.newest)}</button>}
-          {s.data?.more && <button type="button" className="btn min-h-11" onClick={() => setBefore(s.data!.rows.at(-1)!.no)}>{t(S.older)}</button>}</p>
+          {s.data?.more && <button type="button" className="btn min-h-11" onClick={() => setBefore(Math.min(...s.data!.rows.map(x => Number(x.no))))}>{t(S.older)}</button>}</p>
       </Async>
       <LostPhone />
     </>

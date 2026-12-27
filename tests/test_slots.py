@@ -108,6 +108,8 @@ def test_signing_up_when_free_is_full_and_when_everything_is(places):
     assert signup(e, business_name="Slot One", email="one@slots.test").status_code == 202
     assert shown(e)["free"]["left"] == 1                          # an email nobody confirmed takes no place
     assert verify(e, last_code(e), "one@slots.test").status_code == 200
+    s = e.c.get("/api/license", headers={"Authorization": "Bearer " + login(e, "one@slots.test").json()["token"]}).json()
+    assert (s["status"], s["plan"], s["seats"], s["read_only"]) == ("free", "free", 1, False)  # on the Free plan at once, nothing to ask for
     assert shown(e)["free"]["left"] == 0
     assert signup(e, business_name="Slot Two", email="two@slots.test").status_code == 202 and verify(e, last_code(e), "two@slots.test").status_code == 200
     h = {"Authorization": "Bearer " + login(e, "two@slots.test").json()["token"]}

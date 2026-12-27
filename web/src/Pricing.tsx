@@ -18,9 +18,9 @@ type Per = keyof typeof PRICE
 export const S = {
   navPricing: { en: 'Pricing', ms: 'Harga', zh: '价格' },
   h1: { en: 'One price per business, not per quote', ms: 'Satu harga setiap perniagaan, bukan setiap sebut harga', zh: '按企业收费，不按报价次数' },
-  lead: { en: 'Pick the number of seats your team needs. Every plan includes quoting from chat, rules-based pricing, the margin guard and the tracker.', ms: 'Pilih bilangan tempat untuk pasukan anda. Setiap pelan termasuk sebut harga dari sembang, harga berasaskan peraturan, pelindung margin dan penjejak.', zh: '按团队需要的席位数选择。每个套餐都包含聊天报价、规则定价、利润保护和追踪。' },
+  lead: { en: 'Every plan has all the features. You pay for the number of people, higher monthly limits and, on Pro, priority support.', ms: 'Setiap pelan mempunyai semua ciri. Anda membayar untuk bilangan orang, had bulanan yang lebih tinggi dan, pada Pro, sokongan keutamaan.', zh: '每个套餐都包含全部功能。价格差别在于人数、更高的每月额度，以及 Pro 的优先支持。', ta: 'ஒவ்வொரு திட்டத்திலும் எல்லா அம்சங்களும் உள்ளன. ஆட்களின் எண்ணிக்கை, கூடுதல் மாத வரம்புகள், Pro-வில் முன்னுரிமை ஆதரவு ஆகியவற்றுக்கே கட்டணம்.' },
   forever: { en: 'no time limit', ms: 'tiada had masa', zh: '长期免费' }, oneSeat: { en: '1 seat', ms: '1 tempat', zh: '1 个席位' },
-  freeCta: { en: 'Request Free plan', ms: 'Mohon pelan Percuma', zh: '申请免费套餐' }, freeHow: { en: 'Create an account, then send the request. We email your key.', ms: 'Cipta akaun, kemudian hantar permohonan. Kami e-mel kunci anda.', zh: '先创建账户，再提交申请。我们会将密钥发到您的邮箱。' },
+  freeCta: { en: 'Start free', ms: 'Mula percuma', zh: '免费开始', ta: 'இலவசமாகத் தொடங்கு' }, freeHow: { en: 'Every new account starts on this plan.', ms: 'Setiap akaun baharu bermula dengan pelan ini.', zh: '每个新账户都从此套餐开始。', ta: 'ஒவ்வொரு புதிய கணக்கும் இந்தத் திட்டத்தில் தொடங்கும்.' },
   customH: { en: 'Need a custom plan?', ms: 'Perlukan pelan khas?', zh: '需要定制套餐？' },
   indicative: { en: 'Prices in MYR, per business, before SST.', ms: 'Harga dalam MYR, setiap perniagaan, sebelum SST.', zh: '价格为每家企业的马币价格，未含 SST。' },
   month: { en: '/ month', ms: '/ bulan', zh: '/ 月' }, year: { en: '/ year', ms: '/ tahun', zh: '/ 年' },
@@ -35,7 +35,7 @@ export const S = {
   popular: { en: 'Most teams', ms: 'Kebanyakan pasukan', zh: '多数团队之选' },
   none: { en: 'Your business is not on a paid plan yet.', ms: 'Perniagaan anda belum mempunyai pelan berbayar.', zh: '您的企业尚未订阅付费套餐。' },
   more: { en: 'Need more than 25 seats, or several branches? Contact us for a custom plan.', ms: 'Perlukan lebih 25 tempat, atau beberapa cawangan? Hubungi kami untuk pelan khas.', zh: '需要超过 25 个席位或多家分店？联系我们定制套餐。' },
-  upsHint: { en: 'Everything in the plan before it, plus:', ms: 'Semua dalam pelan sebelumnya, ditambah:', zh: '包含上一档的全部功能，另加：' },
+  every: { en: 'In every plan, Free too', ms: 'Dalam setiap pelan, termasuk Percuma', zh: '每个套餐都有，包括免费套餐', ta: 'இலவசம் உட்பட ஒவ்வொரு திட்டத்திலும்' },
   statusH: { en: 'Service status', ms: 'Status perkhidmatan', zh: '服务状态' },
   up: { en: 'Service is up', ms: 'Perkhidmatan aktif', zh: '服务正常' },
   down: { en: 'Service not reachable right now', ms: 'Perkhidmatan tidak dapat dicapai sekarang', zh: '服务暂时无法连接' },
@@ -63,27 +63,39 @@ export const FREE_PTS: Text[] = [
   tools(100),
   kept(10),
   room('100 MB'),
-  { en: 'Quoting from chat with rules pricing', ms: 'Sebut harga dari sembang dengan harga ikut peraturan', zh: '聊天报价与规则定价' },
   { en: 'No card needed', ms: 'Tiada kad diperlukan', zh: '无需银行卡' },
 ]
 
+const NO_LIMIT: Text = { en: 'No limit on quotes sent', ms: 'Tiada had sebut harga dihantar', zh: '发送报价数量不限', ta: 'அனுப்பும் மேற்கோள்களுக்கு வரம்பு இல்லை' }
+const pts = (k: Key, gb: string): Text[] => [aiLine(k), tools(AI_MONTH[k][0]), kept(AI_MONTH[k][1]), room(gb), NO_LIMIT]
+// Only what really differs. No feature is held back by plan; the desk lists Pro first (src/api/tickets.py).
 export const PLANS: { key: Key; name: string; seats: number; pop?: boolean; pts: Text[] }[] = [
-  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: [aiLine('starter'), tools(AI_MONTH.starter[0]), kept(AI_MONTH.starter[1]), room('1 GB'),
-    { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
-    { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
-    { en: 'Quote tracker and follow-ups', ms: 'Penjejak sebut harga dan tindakan susulan', zh: '报价追踪与跟进' },
-    { en: 'PDF, XLSX and CSV export', ms: 'Eksport PDF, XLSX dan CSV', zh: '导出 PDF、XLSX、CSV' }] },
-  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: [aiLine('standard'), tools(AI_MONTH.standard[0]), kept(AI_MONTH.standard[1]), room('3 GB'),
-    { en: 'Roles and permissions per staff member', ms: 'Peranan dan kebenaran bagi setiap staf', zh: '按员工设定角色与权限' },
-    { en: 'Activity log with CSV and PDF download', ms: 'Log aktiviti dengan muat turun CSV dan PDF', zh: '活动记录，可下载 CSV 与 PDF' },
-    { en: 'Job board from accepted quotes', ms: 'Papan kerja daripada sebut harga diterima', zh: '由已接受报价生成工作看板' },
-    { en: 'Catalog photos and price list import', ms: 'Foto katalog dan import senarai harga', zh: '目录照片与价目表导入' }] },
-  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [aiLine('pro'), tools(AI_MONTH.pro[0]), kept(AI_MONTH.pro[1]), room('5 GB'),
-    { en: 'Suppliers: directory, price comparison, contracts', ms: 'Pembekal: direktori, perbandingan harga, kontrak', zh: '供应商：名录、比价、合同' },
-    { en: 'API access for your own systems', ms: 'Akses API untuk sistem anda sendiri', zh: '为您自己的系统开放 API' },
-    { en: 'Ask LARIS assistant', ms: 'Pembantu Tanya LARIS', zh: '问 LARIS 助手' },
-    { en: 'Priority support', ms: 'Sokongan keutamaan', zh: '优先支持' }] },
+  { key: 'starter', name: 'LARIS Lite', seats: 3, pts: pts('starter', '1 GB') },
+  { key: 'standard', name: 'LARIS Standard', seats: 10, pop: true, pts: pts('standard', '3 GB') },
+  { key: 'pro', name: 'LARIS Pro', seats: 25, pts: [...pts('pro', '5 GB'),
+    { en: 'Priority support: we answer you first', ms: 'Sokongan keutamaan: kami menjawab anda dahulu', zh: '优先支持：我们先答复您', ta: 'முன்னுரிமை ஆதரவு: உங்களுக்கு முதலில் பதிலளிப்போம்' }] },
 ]
+const EVERY: Text[] = [
+  { en: 'Quote from Telegram text and voice notes', ms: 'Sebut harga dari teks dan nota suara Telegram', zh: '用 Telegram 文字和语音报价' },
+  { en: 'Rules pricing with your margin floor', ms: 'Harga ikut peraturan dengan lantai margin anda', zh: '规则定价，守住您的最低利润率' },
+  { en: 'Quote tracker and follow-ups', ms: 'Penjejak sebut harga dan tindakan susulan', zh: '报价追踪与跟进' },
+  { en: 'PDF, XLSX and CSV export', ms: 'Eksport PDF, XLSX dan CSV', zh: '导出 PDF、XLSX、CSV' },
+  { en: 'Roles and permissions per staff member', ms: 'Peranan dan kebenaran bagi setiap staf', zh: '按员工设定角色与权限' },
+  { en: 'Activity log with CSV and PDF download', ms: 'Log aktiviti dengan muat turun CSV dan PDF', zh: '活动记录，可下载 CSV 与 PDF' },
+  { en: 'Job board from accepted quotes', ms: 'Papan kerja daripada sebut harga diterima', zh: '由已接受报价生成工作看板' },
+  { en: 'Catalog photos and price list import', ms: 'Foto katalog dan import senarai harga', zh: '目录照片与价目表导入' },
+  { en: 'Suppliers: directory, price comparison, contracts', ms: 'Pembekal: direktori, perbandingan harga, kontrak', zh: '供应商：名录、比价、合同' },
+  { en: 'API access for your own systems', ms: 'Akses API untuk sistem anda sendiri', zh: '为您自己的系统开放 API' },
+  { en: 'Ask LARIS assistant', ms: 'Pembantu Tanya LARIS', zh: '问 LARIS 助手' },
+]
+export function EveryPlan() {
+  return (
+    <section aria-labelledby="every" className="card my-4">
+      <h2 id="every" className="text-lg font-semibold">{t(S.every)}</h2>
+      <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">{EVERY.map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 shrink-0 text-accent" />{t(x)}</li>)}</ul>
+    </section>
+  )
+}
 
 
 // LARIS Enterprise: the customer runs the server, the web page and the backups (docs/ENTERPRISE.md). No price is shown: it is by agreement.
@@ -132,7 +144,7 @@ export function Pricing({ dark, setDark }: Props) {
         {signedIn && lic && curIdx < 0 && <p role="status" className="card mt-6 text-sm">{cur && cur !== 'free' ? <>{t(S.current)}: <b>{planName(cur, lic.custom)}</b></> : t(S.none)}</p>}
         <ul className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <li className={`card relative flex flex-col ${cur === 'free' ? 'picked' : ''}`}>
-            {cur === 'free' && <span className="badge absolute right-4 top-4">{t(S.current)}</span>}
+            {cur === 'free' && <span className="badge absolute -top-3 right-4 bg-surface">{t(S.current)}</span>}
             <h2 className="text-lg font-semibold">LARIS Free</h2>
             <p className="mt-2"><span className="inline-block text-3xl font-bold tabular-nums">RM 0</span> <span className="text-muted">{t(S.forever)}</span></p>
             <p className="mt-1 text-sm font-semibold text-accent">{t(S.oneSeat)}</p>
@@ -151,13 +163,12 @@ export function Pricing({ dark, setDark }: Props) {
             const label = mine ? S.current : !signedIn ? S.start : curIdx < 0 ? S.choose : i > curIdx ? S.upgrade : S.downgrade
             return (
               <li key={p.key} className={`card relative flex flex-col ${mine || (p.pop && curIdx < 0) ? 'picked' : ''}`}>
-                {(mine || (p.pop && curIdx < 0)) && <span className="badge absolute right-4 top-4">{t(mine ? S.current : S.popular)}</span>}
+                {(mine || (p.pop && curIdx < 0)) && <span className="badge absolute -top-3 right-4 bg-surface">{t(mine ? S.current : S.popular)}</span>}
                 <h2 className="text-lg font-semibold">{p.name}</h2>
                 <p className="mt-2"><span key={per} className="price-swap inline-block text-3xl font-bold tabular-nums">RM {PRICE[per][p.key].toLocaleString('en-MY')}</span> <span className="text-muted">{t(per === 'month' ? S.month : S.year)}</span></p>
                 {per === 'year' && <p className="mt-1 text-xs text-accent">{t(S.yearNote)}</p>}
                 <p className="mt-1 text-sm font-semibold text-accent">{t(S.seats(p.seats))}</p>
-                {i > 0 && <p className="mt-4 text-sm text-muted">{t(S.upsHint)}</p>}
-                <ul className={`grid gap-2 text-sm ${i > 0 ? 'mt-2' : 'mt-4'}`}>
+                <ul className="mt-4 grid gap-2 text-sm">
                   {p.pts.map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 text-accent" />{t(x)}</li>)}
                 </ul>
                 <div className="mt-auto pt-6">
@@ -169,6 +180,7 @@ export function Pricing({ dark, setDark }: Props) {
             )
           })}
         </ul>
+        <EveryPlan />
         <p className="mt-6 text-sm text-muted">{t(S.indicative)}</p>
         <section aria-labelledby="ent" className="card mt-8 grid gap-4 p-5 md:grid-cols-[1fr_auto] md:p-6">
           <div className="grid gap-2">

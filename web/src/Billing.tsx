@@ -199,7 +199,7 @@ export function PlanPicker({ d, first }: { d: BillingData; first?: string }) {
               <span className="block tabular-nums">{rm(d.prices[c.period][p.key] * 100)} <span className="text-sm text-muted">{per(c.period)}</span></span>
               <span className="block text-sm text-muted">{t({ en: `${p.seats} users`, ms: `${p.seats} pengguna`, zh: `${p.seats} 位用户`, ta: `${p.seats} பயனர்கள்` })}</span>
               <Places s={d.slots?.[p.key]} />
-              {p.pts.slice(0, 2).map(x => <span key={x.en} className="block text-sm text-muted">{t(x)}</span>)}</span>
+              {p.pts.map(x => <span key={x.en} className="block text-sm text-muted">{t(x)}</span>)}</span>
           </label>))}</div>
       </fieldset>
       {Object.keys(d.addons).length > 0 && <fieldset><legend className="mb-2 font-semibold">{t(S.extras)}</legend>

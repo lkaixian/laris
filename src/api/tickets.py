@@ -23,6 +23,9 @@ HOME = "https://larisniaga.com"
 MAX_FILES, MAX_PICTURE, MAX_FILE, SIDE = 6, 8_000_000, 2_000_000, 1800
 MAX_MESSAGES = 200
 SLOW = "Too many messages from this connection. Try again in an hour, or write to us by email."
+# Priority support (Pro and the plans above it): the address on the report is a proven one of a business whose plan is running.
+PRIORITY = """exists(select 1 from users u join tenants b on b.id = u.tenant_id where lower(u.email) = lower(t.email) and u.active and u.email_verified_at is not null
+              and b.license_plan in ('pro','enterprise','custom') and b.license_expires_at > now())"""
 App, Kind, Lang = Literal["web", "desktop", "android", "enterprise", "other"], Literal["problem", "question", "idea"], Literal["en", "ms", "zh", "ta"]
 
 
@@ -230,10 +233,12 @@ def admin_list(status: Literal["open", "waiting", "closed"] = "open", app: App |
     like = "%" + re.sub(r"([%_\\])", r"\\\1", q) + "%"
     with _all_tenants(ctx):
         n = {x["status"]: x["n"] for x in ctx.conn.execute("select status, count(*) n from tickets group by status").fetchall()}
-        rows = ctx.conn.execute("""select no, app, version, kind, title, lang, status, email is not null answers_by_email, created_at, updated_at from tickets
+        rows = ctx.conn.execute(f"""select no, app, version, kind, title, lang, status, email is not null answers_by_email, created_at, updated_at, {PRIORITY} priority from tickets t
                                    where (status=%s or %s <> '') and (%s::text is null or app=%s) and (%s::bigint is null or no < %s)
                                      and (%s = '' or no::text = %s or title ilike %s or email ilike %s) order by no desc limit 50""",
                                 (status, q, app, app, before, before, q, q, like, like)).fetchall()
+    if status == "open" and not q:  # ponytail: first within a page of 50, not across pages
+        rows.sort(key=lambda x: not x["priority"])
     return reply(ctx, {"counts": {k: n.get(k, 0) for k in ("open", "waiting", "closed")}, "rows": rows, "more": len(rows) == 50})
 
 

@@ -17,8 +17,8 @@ export const PLAN_NAME: Record<Plan, string> = { free: 'LARIS Free', starter: 'L
 const FOR: Record<Plan, Text> = {
   free: { en: 'One person, up to 20 quotes a month', ms: 'Seorang, sehingga 20 sebut harga sebulan', zh: '一人，每月最多 20 份报价' },
   starter: { en: 'A small team of up to 3', ms: 'Pasukan kecil sehingga 3 orang', zh: '最多 3 人的小团队' },
-  standard: { en: 'Up to 10 people, with job board and roles', ms: 'Sehingga 10 orang, dengan papan kerja dan peranan', zh: '最多 10 人，含工作看板与角色' },
-  pro: { en: 'Up to 25 people, with suppliers and the assistant', ms: 'Sehingga 25 orang, dengan pembekal dan pembantu', zh: '最多 25 人，含供应商与助手' },
+  standard: { en: 'A team of up to 10', ms: 'Pasukan sehingga 10 orang', zh: '最多 10 人的团队', ta: '10 பேர் வரையிலான குழு' },
+  pro: { en: 'Up to 25 people, with priority support', ms: 'Sehingga 25 orang, dengan sokongan keutamaan', zh: '最多 25 人，含优先支持', ta: '25 பேர் வரை, முன்னுரிமை ஆதரவுடன்' },
   custom: { en: 'More than 25 people or several branches', ms: 'Lebih 25 orang atau beberapa cawangan', zh: '超过 25 人或多家分店' },
 }
 const price = (p: Plan) => p === 'free' ? 'RM 0' : p === 'custom' ? t({ en: 'Ask us', ms: 'Tanya kami', zh: '请联系我们' }) : `RM ${PRICE.month[p]} ${t({ en: '/ month', ms: '/ bulan', zh: '/ 月' })}`
@@ -36,12 +36,10 @@ const SEATS: Record<Plan, number> = { free: 1, starter: 3, standard: 10, pro: 25
 
 /** What the person told us that this plan does not cover. The same limits as recommend() on the server. */
 function gaps(k: Plan, p: Profile): Text[] {
-  const needs = p.needs ?? [], order = Object.keys(PLAN_NAME).indexOf(k), n = SEATS[k]
+  const n = SEATS[k]
   return [
     (p.people ?? 1) > n && { en: `It covers ${n} ${n === 1 ? 'person' : 'people'}, and you need more.`, ms: `Ia untuk ${n} orang, dan anda perlukan lebih.`, zh: `仅含 ${n} 人，您需要更多。` },
     k === 'free' && (p.quotes ?? 0) > 20 && { en: 'It sends 20 quotes a month, and you send more.', ms: 'Ia menghantar 20 sebut harga sebulan, dan anda menghantar lebih.', zh: '每月只能发送 20 份报价，您发送得更多。' },
-    order < 2 && needs.includes('jobs') && { en: 'The job board starts with LARIS Standard.', ms: 'Papan kerja bermula dengan LARIS Standard.', zh: '工作看板从 LARIS Standard 起提供。' },
-    order < 3 && (needs.includes('suppliers') || needs.includes('assistant')) && { en: 'Suppliers and the assistant come with LARIS Pro.', ms: 'Pembekal dan pembantu disertakan dengan LARIS Pro.', zh: '供应商与助手包含在 LARIS Pro 中。' },
   ].filter(x => !!x)
 }
 
@@ -131,9 +129,10 @@ export function FindPlan({ onReadOnly }: { onReadOnly?: () => void }) {
           {short.length > 0 ? <div className="rounded-ui bg-warn-bg p-3 text-sm text-warn"><p className="font-semibold">{t({ en: 'Smaller than what you told us', ms: 'Lebih kecil daripada yang anda nyatakan', zh: '低于您所说的需求' })}</p><ul className="mt-1 grid gap-1">{short.map(x => <li key={x.en}>{t(x)}</li>)}</ul></div>
             : said.length > 0 && <p className="text-sm"><b>{t({ en: 'Fits your answers:', ms: 'Sesuai dengan jawapan anda:', zh: '符合您的回答：' })}</b> {said.join(', ')}.</p>}
           {chosen === 'custom' ? <p className="text-sm">{t({ en: 'Tell us what you need and we make the plan with you. It can also run on your own server.', ms: 'Beritahu keperluan anda dan kami sediakan pelan bersama anda. Ia juga boleh berjalan di pelayan anda sendiri.', zh: '告诉我们您的需求，我们与您一起定制。也可以运行在您自己的服务器上。' })} <a className="link" href="#/enterprise">LARIS Enterprise</a></p>
-            : <div className="text-sm">{(chosen === 'standard' || chosen === 'pro') && <p className="mb-2 text-muted">{t(S.upsHint)}</p>}
+            : <div className="text-sm"><p className="mb-2 text-muted">{t(S.lead)}</p>
               <ul className="grid gap-2">{(more?.pts ?? FREE_PTS).map(x => <li key={x.en} className="flex items-start gap-2"><Icon name="check" className="mt-0.5 size-4 shrink-0" />{t(x)}</li>)}</ul></div>}
           {chosen === 'custom' ? <ContactUs subject="LARIS custom plan" />
+            : chosen === 'free' && !onReadOnly ? <a className="btn btn-primary min-h-11 w-full" href="#/home">{t({ en: 'Start using LARIS', ms: 'Mula guna LARIS', zh: '开始使用 LARIS', ta: 'LARIS ஐப் பயன்படுத்தத் தொடங்கு' })}</a>
             : <a className="btn btn-primary min-h-11 w-full" href="#/purchase">{chosen === 'free' ? t({ en: 'Request the Free plan', ms: 'Mohon pelan Percuma', zh: '申请免费套餐' }) : t({ en: `Get ${PLAN_NAME[chosen]}`, ms: `Dapatkan ${PLAN_NAME[chosen]}`, zh: `获取 ${PLAN_NAME[chosen]}` })}</a>}
         </section>
       </div>

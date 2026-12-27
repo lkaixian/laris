@@ -224,6 +224,12 @@ def main():
     must("without its keeper LARIS ends too", until(lambda: not ready(), 60))
     subprocess.run(["schtasks", "/run", "/tn", "LARIS Enterprise"])
     must("and the task brings it back", until(ready, 120))
+    for p in procs(" serve"):
+        subprocess.run(["taskkill", "/F", "/PID", str(p)], capture_output=True)
+    subprocess.run(["schtasks", "/delete", "/tn", "LARIS Enterprise", "/f"])  # as after an update from a version that did not have it
+    until(lambda: not ready(), 60)
+    subprocess.Popen(autostart())
+    must("signing in starts LARIS, and that puts a missing task back", until(lambda: ready() and task("LARIS Enterprise"), 120))
     laris("startup", "boot")
     must("it can start with the computer", task("LARIS Enterprise with the computer") and "with the computer" in laris("startup") and until(ready, 120))
     must("and then does not belong to the person who is signed in", ps("(Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -like '*serve --watch*').SessionId") == "0")

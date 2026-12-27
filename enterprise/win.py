@@ -499,6 +499,8 @@ def serve() -> int:
     if time.time() - seen < 600 and seen > boot_time().timestamp():  # not in the morning, after the computer was off (with "fast startup" Windows does not count that as a restart)
         note_restart("LARIS had ended without being stopped (somebody signed out of Windows, or it was ended by force).")
     (RUN / "started").write_text(datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+    if DONE.exists() and not has_task(TASK):
+        autostart(True)  # an update is finished by the old version, and an early one does not know this task
     log, blog, stop = _logger("app"), _logger("backup"), RUN / "stop"
     log.info("%s LARIS %s starts", datetime.now().isoformat(timespec="seconds"), current())
     s = settings()
@@ -1175,7 +1177,7 @@ def cmd_stop(a) -> None:
     step("Stopping LARIS")
     autostart(False)
     stop("owner")
-    say("Stopped. Your data is kept.")
+    say(f"Stopped, also after the computer restarts, until you start it again: Start in the window, or {TOOL} start. Your data is kept.")
 
 
 def cmd_restart(a=None) -> None:

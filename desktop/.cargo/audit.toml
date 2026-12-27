@@ -1,0 +1,8 @@
+# Advisories we looked at and cannot fix yet. Everything not named here still turns the audit red.
+[advisories]
+ignore = [
+  # zbus 5: a message from another program on the same computer can cut ours off from D-Bus. In LARIS Desktop only screen-reader support on Linux uses it
+  # (eframe, accesskit_unix); no data is read or lost. Looked at 2026-12-27: accesskit_unix 0.24.2, the newest, still needs zbus 5; the fix is only in 6.9.
+  # Take this line out when eframe brings an accesskit with zbus 6.9 or newer: cargo tree -i zbus --target all
+  "RUSTSEC-2026-0724",
+]

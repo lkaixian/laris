@@ -1,18 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from './api'
 import type { BotSettingsView } from './api'
+import { OpeningHours } from './OpeningHours'
 import { Hint, msg, useFetch } from './ui'
 import { useToast } from './Toast'
 import { t, useLang } from './i18n'
 import type { Text } from './i18n'
 
 type Form = Omit<BotSettingsView, 'defaults'>
-const DAYS: Text[] = [
-  { en: 'Monday', ms: 'Isnin', zh: '星期一', ta: 'திங்கள்' }, { en: 'Tuesday', ms: 'Selasa', zh: '星期二', ta: 'செவ்வாய்' },
-  { en: 'Wednesday', ms: 'Rabu', zh: '星期三', ta: 'புதன்' }, { en: 'Thursday', ms: 'Khamis', zh: '星期四', ta: 'வியாழன்' },
-  { en: 'Friday', ms: 'Jumaat', zh: '星期五', ta: 'வெள்ளி' }, { en: 'Saturday', ms: 'Sabtu', zh: '星期六', ta: 'சனி' },
-  { en: 'Sunday', ms: 'Ahad', zh: '星期日', ta: 'ஞாயிறு' },
-]
 const LANGS: [Form['language'], Text][] = [['auto', { en: "Detect from the customer's message", ms: 'Kesan daripada mesej pelanggan', zh: '根据客户的消息自动识别', ta: 'வாடிக்கையாளர் செய்தியிலிருந்து கண்டறி' }], ['en', { en: 'English', ms: 'English', zh: 'English', ta: 'English' }], ['ms', { en: 'Bahasa Melayu', ms: 'Bahasa Melayu', zh: 'Bahasa Melayu', ta: 'Bahasa Melayu' }], ['zh', { en: '中文', ms: '中文', zh: '中文', ta: '中文' }], ['ta', { en: 'தமிழ்', ms: 'தமிழ்', zh: 'தமிழ்', ta: 'தமிழ்' }]]
 const DEF: Text = { en: 'Use the default', ms: 'Guna nilai lalai', zh: '使用默认值', ta: 'இயல்புநிலையைப் பயன்படுத்து' }
 const HOURS: Text = { en: 'Opening hours', ms: 'Waktu operasi', zh: '营业时间', ta: 'திறந்திருக்கும் நேரம்' }
@@ -88,17 +83,8 @@ export function BotSettings({ bot = true }: { bot?: boolean }) {
             </>}
             <fieldset className="grid gap-3"><legend className={bot ? 'text-sm font-semibold' : 'sr-only'}>{t(HOURS)}</legend>
               {bot && <Hint id="bs-ah-h">{t(HOURS_P)}</Hint>}
-              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" role="switch" className="size-5" checked={ah.enabled} onChange={e => setAh({ enabled: e.target.checked })} />{t({ en: 'Tell customers when you are closed', ms: 'Balas dengan mesej apabila anda tutup', zh: '休息时自动回复一条消息', ta: 'நீங்கள் மூடியிருக்கும்போது செய்தியுடன் பதிலளி' })}</label>
+              <OpeningHours v={ah} set={setAh} />
               {ah.enabled && <>
-                <div className="flex flex-wrap gap-3">
-                  <label className="grid gap-1 text-sm font-semibold">{t({ en: 'Opening time', ms: 'Waktu buka', zh: '开门时间', ta: 'திறக்கும் நேரம்' })}<input type="time" className="input font-normal" value={ah.open} onChange={e => setAh({ open: e.target.value })} /></label>
-                  <label className="grid gap-1 text-sm font-semibold">{t({ en: 'Closing time', ms: 'Waktu tutup', zh: '关门时间', ta: 'மூடும் நேரம்' })}<input type="time" className="input font-normal" value={ah.close} onChange={e => setAh({ close: e.target.value })} /></label>
-                </div>
-                <fieldset className="flex flex-wrap gap-x-4"><legend className="text-sm font-semibold">{t({ en: 'Open on', ms: 'Buka pada', zh: '营业日', ta: 'திறந்திருக்கும் நாட்கள்' })}</legend>
-                  {DAYS.map((n, i) => (
-                    <label key={i} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5" checked={ah.days.includes(i + 1)}
-                      onChange={e => setAh({ days: e.target.checked ? [...ah.days, i + 1].sort() : ah.days.filter(x => x !== i + 1) })} />{t(n)}</label>))}
-                </fieldset>
                 <div className="grid gap-1">
                   <label htmlFor="bs-ahm" className="text-sm font-semibold">{t({ en: 'Message when closed', ms: 'Mesej apabila tutup', zh: '休息时的消息', ta: 'மூடியிருக்கும்போது செய்தி' })}</label>
                   <textarea id="bs-ahm" className="input w-full py-2 font-normal" rows={2} maxLength={MAX.after_hours} value={ah.message} {...inv('after_hours')} onChange={e => setAh({ message: e.target.value })} />
@@ -115,7 +101,7 @@ export function BotSettings({ bot = true }: { bot?: boolean }) {
               <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t({ en: 'Confirm resetting the bot messages', ms: 'Sahkan penetapan semula mesej bot', zh: '确认重置机器人消息', ta: 'Bot செய்திகளை மீட்டமைப்பதை உறுதிப்படுத்தவும்' })}>
                 <span className="text-sm font-semibold">{t({ en: 'Reset all of these messages to the defaults?', ms: 'Tetapkan semula semua mesej ini kepada nilai lalai?', zh: '把这些消息全部恢复为默认值？', ta: 'இந்த எல்லாச் செய்திகளையும் இயல்புநிலைக்கு மீட்டமைக்கவா?' })}</span>
                 <button type="button" className="btn btn-danger" autoFocus aria-disabled={busy || undefined}
-                  onClick={() => send({ welcome: d.welcome, help: d.help, language: 'auto', quick_replies: [], reactions: true, after_hours: { enabled: false, message: d.after_hours_message, open: '09:00', close: '18:00', days: [1, 2, 3, 4, 5, 6, 7] } }, t({ en: 'Bot messages reset to the defaults.', ms: 'Mesej bot ditetapkan semula kepada nilai lalai.', zh: '机器人消息已恢复为默认值。', ta: 'Bot செய்திகள் இயல்புநிலைக்கு மீட்டமைக்கப்பட்டன.' }))}>{busy ? t({ en: 'Working...', ms: 'Sedang diproses...', zh: '处理中...', ta: 'செயல்படுகிறது...' }) : t({ en: 'Yes, reset', ms: 'Ya, tetapkan semula', zh: '是，重置', ta: 'ஆம், மீட்டமை' })}</button>
+                  onClick={() => send({ welcome: d.welcome, help: d.help, language: 'auto', quick_replies: [], reactions: true, after_hours: { ...f.after_hours, message: d.after_hours_message } }, t({ en: 'Bot messages reset to the defaults.', ms: 'Mesej bot ditetapkan semula kepada nilai lalai.', zh: '机器人消息已恢复为默认值。', ta: 'Bot செய்திகள் இயல்புநிலைக்கு மீட்டமைக்கப்பட்டன.' }))}>{busy ? t({ en: 'Working...', ms: 'Sedang diproses...', zh: '处理中...', ta: 'செயல்படுகிறது...' }) : t({ en: 'Yes, reset', ms: 'Ya, tetapkan semula', zh: '是，重置', ta: 'ஆம், மீட்டமை' })}</button>
                 <button type="button" className="btn" onClick={() => setAsk(false)}>{t({ en: 'Cancel', ms: 'Batal', zh: '取消', ta: 'ரத்து செய்' })}</button>
               </div>
             ) : (
@@ -132,7 +118,7 @@ export function BotSettings({ bot = true }: { bot?: boolean }) {
               {f.quick_replies.some(q => q.trim()) && (
                 <div className="flex flex-wrap gap-2">{f.quick_replies.filter(q => q.trim()).map((q, i) => <span key={i} className="rounded-ui border border-line bg-surface px-3 py-1.5 text-sm font-semibold">{q}</span>)}</div>)}
               <div className="max-w-[90%] whitespace-pre-wrap break-words rounded-ui border border-line bg-surface p-3 text-sm">{f.help || <span className="text-muted">{t(EMPTY)}</span>}</div>
-              {ah.enabled && <p className="break-words text-sm text-muted">{t({ en: `Customers messaging outside ${ah.open}-${ah.close} will also see: ${ah.message}`, ms: `Pelanggan yang menghantar mesej di luar ${ah.open}-${ah.close} juga akan melihat: ${ah.message}`, zh: `在 ${ah.open}-${ah.close} 之外发消息的客户还会看到：${ah.message}`, ta: `${ah.open}-${ah.close} நேரத்திற்கு வெளியே செய்தி அனுப்பும் வாடிக்கையாளர்கள் இதையும் காண்பார்கள்: ${ah.message}` })}</p>}
+              {ah.enabled && <p className="break-words text-sm text-muted">{t({ en: 'While you are closed, customers also see:', ms: 'Semasa anda tutup, pelanggan juga melihat:', zh: '休息时客户还会看到：', ta: 'மூடியிருக்கும்போது வாடிக்கையாளர்கள் இதையும் பார்ப்பார்கள்:' })} {ah.message}</p>}
             </div>
           </aside>}
         </div>)}

@@ -7,6 +7,7 @@ import re
 import secrets
 import time
 import unicodedata
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 from uuid import UUID
@@ -15,9 +16,9 @@ import httpx
 import psycopg
 from fastapi import APIRouter, Request
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 
-from .. import mailer, probe, tgbots, tgpoll
+from .. import mailer, pipeline, probe, tgbots, tgpoll
 from ..channels import telegram
 from ..errors import ApiError
 from . import channel_settings, webhooks
@@ -276,12 +277,30 @@ def _txt(n, lo=0):
 HHMM = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 
 
+class Holiday(BaseModel, extra="forbid"):
+    start: date = Field(alias="from")
+    to: date
+    message: _txt(300) = ""
+
+    @model_validator(mode="after")
+    def order(self):
+        if not self.start <= self.to <= self.start + timedelta(days=366):
+            raise ValueError("the last day must be on or after the first day, and within a year")
+        return self
+
+
 class AfterHoursIn(BaseModel, extra="forbid"):
-    enabled: bool | None = None
+    enabled: bool | None = None  # False = open 24 hours, every day
     message: _txt(300) | None = None
-    open: HHMM | None = None
-    close: HHMM | None = None
-    days: Annotated[list[Annotated[int, Field(ge=1, le=7)]], Field(min_length=1)] | None = None  # ISO weekdays: Monday = 1
+    week: Annotated[list[Annotated[list[Annotated[list[HHMM], Field(min_length=2, max_length=2)]], Field(max_length=3)]], Field(min_length=7, max_length=7)] | None = None  # from Monday; [open, close]
+    holidays: Annotated[list[Holiday], Field(max_length=30)] | None = None
+
+    @field_validator("week")
+    @classmethod
+    def some_day(cls, v):
+        if v is not None and not any(v):
+            raise ValueError("choose at least one open day; for a longer break add a holiday")
+        return v
 
 
 class BotSettingsIn(BaseModel, extra="forbid"):
@@ -309,11 +328,12 @@ def get_bot_settings(ctx: Ctx = Depends(read_ctx)):
 @r.post("/settings/telegram/bot-settings")
 def set_bot_settings(body: BotSettingsIn, ctx: Ctx = Depends(write_ctx)):
     require_owner(ctx)
-    d = body.model_dump(exclude_none=True)
+    d = body.model_dump(exclude_none=True, mode="json", by_alias=True)
     fields = sorted(d)
     cur = webhooks.bot_settings(ctx.conn, ctx.tenant_id)
     ah = {**cur["after_hours"], **d.pop("after_hours", {})}
-    ah["days"] = sorted(set(ah["days"]))
+    today = datetime.now(pipeline.MY).date().isoformat()
+    ah["holidays"] = sorted((h for h in ah["holidays"] if h["to"] >= today), key=lambda h: h["from"])
     new = {**cur, **d, "after_hours": ah}
     for k, x, d0 in (("welcome", new, "welcome"), ("help", new, "help"), ("message", ah, "after")):  # the screen sends our own English text back: keep "the default", so it stays in the customer's language
         x[k] = "" if x[k] == webhooks.T["en"][d0] else x[k]

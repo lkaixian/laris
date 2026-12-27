@@ -239,7 +239,8 @@ let waOn: boolean | null = null
 const tg = { on: null as boolean | null, linked: new Set(['sample-owner']), gets: 0 }
 const BOT_DEFAULTS = { welcome: 'Hi! Thanks for messaging us. Tell us what you need and we will get back to you.', help: 'Send us a message, a photo or a voice note. We will reply as soon as we can.', after_hours_message: 'We are closed right now. We will reply when we open.' }
 const botSettings = { welcome: BOT_DEFAULTS.welcome, help: BOT_DEFAULTS.help, language: 'auto', quick_replies: ['Get a quote', 'Opening hours'], reactions: true,
-  after_hours: { enabled: true, message: BOT_DEFAULTS.after_hours_message, open: '09:00', close: '18:00', days: [1, 2, 3, 4, 5] } }
+  after_hours: { enabled: true, message: BOT_DEFAULTS.after_hours_message, holidays: [{ from: '2027-02-05', to: '2027-02-10', message: '' }],
+    week: [1, 2, 3, 4, 5, 6, 7].map(d => d === 7 ? [] : d === 5 ? [['09:00', '12:30'], ['14:30', '18:00']] : [['09:00', d === 6 ? '13:00' : '18:00']]) } }
 const members = [
   { id: 'sample-owner', name: 'SAMPLE Owner', username: 'owner', role: 'owner', role_id: 'r-owner', role_key: 'owner', role_name: 'Owner', active: true, has_password: true, sessions: 1 },
   { id: 'sample-staff', name: 'SAMPLE Staff', username: 'staff', role: 'staff', role_id: 'r-staff', role_key: 'staff', role_name: 'Staff', active: true, has_password: true, sessions: 0 },

@@ -18,7 +18,7 @@ from ..channels import whatsapp
 from ..quote_send import chat_to
 from ..tabular import sniff
 from ..errors import ApiError
-from .bot_text import bot_settings
+from .bot_text import bot_settings, hours_of
 from .routes import MAX_UPLOAD, read_capped
 from .deps import Depends, Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
@@ -159,7 +159,7 @@ def set_web_form(body: WebForm, request: Request, ctx: Ctx = Depends(write_ctx))
 
 
 # ---- inbox
-LATE_MINUTES = 240  # 4 hours: open hours when the shop has set them (Settings > Channels), else clock hours. ponytail: a target of their own if owners ask
+LATE_MINUTES = 240  # 4 hours in which the shop is open (Settings > Channels). ponytail: a target of their own if owners ask
 # the first answer: marked by hand, a quote sent, or a message out on the enquiry or its quote (least() skips nulls)
 ROWS = """select e.id, e.channel, e.status, e.created_at, e.assigned_to, e.person_at, u.name as assignee, p.contact, p.id as party_id, p.name as customer, p.phone, p.email,
          (select coalesce(m.transcript, m.body) from messages m where m.enquiry_id=e.id and m.direction='in' order by m.created_at, m.id limit 1) as text,
@@ -186,7 +186,7 @@ def inbox(ctx: Ctx = Depends(read_ctx)):
     for m in c.execute("""select enquiry_id, direction, coalesce(transcript, body) as text, created_at from messages
                           where enquiry_id = any(%s) order by created_at, id""", ([x["id"] for x in rows],)).fetchall():
         said.setdefault(m.pop("enquiry_id"), []).append(m)
-    hours = bot_settings(c, ctx.tenant_id)["after_hours"]
+    hours = hours_of(bot_settings(c, ctx.tenant_id))
     for x in rows:
         talk = said.get(x["id"], [])
         first = next((i for i, m in enumerate(talk) if m["direction"] == "in"), -1)
@@ -203,7 +203,7 @@ def inbox(ctx: Ctx = Depends(read_ctx)):
             since, x["responded_at"] = talk[i]["created_at"], None
         end = x["responded_at"] or now
         x["waiting_minutes"] = _minutes(since, end)
-        x["late"] = x["responded_at"] is None and (worktime.minutes(since, end, hours) if hours["enabled"] else x["waiting_minutes"]) >= LATE_MINUTES
+        x["late"] = x["responded_at"] is None and worktime.minutes(since, end, hours) >= LATE_MINUTES
     avg = c.execute("select avg(greatest(0, extract(epoch from (responded_at - created_at)) / 60)) as m from (" + ROWS +
                     "and e.created_at >= now() - interval '30 days') q where responded_at is not null", (ctx.tenant_id,)).fetchone()["m"]
     people = c.execute("select id, name from users where tenant_id=%s and active order by name, id", (ctx.tenant_id,)).fetchall()

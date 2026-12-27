@@ -6,13 +6,14 @@ from datetime import datetime
 
 import pytest
 
-from src import pipeline
+from src import pipeline, worktime
 from src.api import telegram_bots, webhooks
 from support.fixtures import env, pg_url  # noqa: F401
 from test_api import PART
 from test_telegram_bots import BOT_A, BOT_B, HELPER, HSECRET, connect, helper, newcode, tg_b, tge  # noqa: F401
 
 URL = "/api/settings/telegram/bot-settings"
+FRIDAY = [[["08:30", "18:00"]], [], [], [], [["08:30", "12:30"], ["14:30", "18:00"]], [], []]  # Monday, and Friday with a break for prayers
 WED_NIGHT = datetime(2026, 10, 28, 20, 0, tzinfo=pipeline.MY)  # a Wednesday, 20:00 Malaysia
 WED_NOON = datetime(2026, 10, 28, 12, 0, tzinfo=pipeline.MY)
 
@@ -134,26 +135,27 @@ def test_bot_settings_defaults_roundtrip_validation_and_owner_only(tge):
     g = e.c.get(URL, headers=e.O).json()
     d = webhooks.T["en"]
     assert g == {"welcome": d["welcome"], "help": d["help"], "language": "auto", "quick_replies": [],
-                 "after_hours": {"enabled": False, "message": d["after"], "open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5, 6, 7]},
+                 "after_hours": {"enabled": False, "message": d["after"], "week": [[["09:00", "18:00"]]] * 7, "holidays": []},
                  "reactions": True, "defaults": {"welcome": d["welcome"], "help": d["help"], "after_hours_message": d["after"]}}
     r = put(e, {"welcome": "Hi\x00\x07 there", "language": "ms", "quick_replies": [" Price list ", "Opening hours"], "reactions": False,
-                "after_hours": {"enabled": True, "open": "08:30", "days": [5, 1, 1]}})
+                "after_hours": {"enabled": True, "week": FRIDAY}})
     assert r.status_code == 200, r.text
     v = r.json()
     assert v["welcome"] == "Hi there" and v["help"] == d["help"] and v["language"] == "ms" and v["reactions"] is False
     assert v["quick_replies"] == ["Price list", "Opening hours"]
-    assert v["after_hours"] == {"enabled": True, "message": d["after"], "open": "08:30", "close": "18:00", "days": [1, 5]}
+    assert v["after_hours"] == {"enabled": True, "message": d["after"], "week": FRIDAY, "holidays": []}
     assert e.c.get(URL, headers=e.O).json() == v
-    assert put(e, {"after_hours": {"message": "Back at 9"}}).json()["after_hours"]["open"] == "08:30"  # a partial update keeps the rest
+    assert put(e, {"after_hours": {"message": "Back at 9"}}).json()["after_hours"]["week"] == FRIDAY  # a partial update keeps the rest
     assert put(e, {"welcome": ""}).json()["welcome"] == d["welcome"]  # empty = the default
     assert e.sql("select welcome from tenant_bot_settings")[0]["welcome"] is None
     audit = json.dumps(e.sql("select event, after from audit_log where event like 'telegram bot settings%%'"))
     assert "telegram bot settings changed" in audit and "Back at 9" not in audit
     bad = [("welcome", {"welcome": "x" * 601}), ("help", {"help": "x" * 1001}), ("quick_replies", {"quick_replies": list("abcde")}),
            ("quick_replies", {"quick_replies": [""]}), ("quick_replies", {"quick_replies": ["  "]}), ("quick_replies", {"quick_replies": ["x" * 41]}),
-           ("after_hours.message", {"after_hours": {"message": "x" * 301}}), ("after_hours.open", {"after_hours": {"open": "25:00"}}),
-           ("after_hours.close", {"after_hours": {"close": "9:00"}}), ("after_hours.days", {"after_hours": {"days": [0]}}),
-           ("after_hours.days", {"after_hours": {"days": [8]}}), ("after_hours.days", {"after_hours": {"days": []}}),
+           ("after_hours.message", {"after_hours": {"message": "x" * 301}}), ("after_hours.week", {"after_hours": {"week": [[["25:00", "18:00"]]] * 7}}),
+           ("after_hours.week", {"after_hours": {"week": [[["09:00", "9:00"]]] * 7}}), ("after_hours.week", {"after_hours": {"week": [[["09:00"]]] * 7}}),
+           ("after_hours.week", {"after_hours": {"week": [[["09:00", "18:00"]]] * 6}}), ("after_hours.week", {"after_hours": {"week": [[]] * 7}}),
+           ("after_hours.holidays", {"after_hours": {"holidays": [{"from": "2030-02-02", "to": "2030-02-01"}]}}), ("after_hours.holidays", {"after_hours": {"holidays": [{"from": "soon", "to": "2030-02-01"}]}}),
            ("language", {"language": "fr"}), ("defaults", {"defaults": {}}), ("nonsense", {"nonsense": 1}), ("after_hours.nonsense", {"after_hours": {"nonsense": 1}})]
     for field, body in bad:
         r = put(e, body)
@@ -221,7 +223,7 @@ def test_after_hours_note_is_appended_only_outside_hours(tge, monkeypatch):
     e = tge
     e.stock_costs()
     e.ai.payload = {"items": [PART]}
-    put(e, {"language": "en", "after_hours": {"enabled": True, "message": "We are closed, back at 9.", "open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5]}})
+    put(e, {"language": "en", "after_hours": {"enabled": True, "message": "We are closed, back at 9.", "week": worktime.week_of("09:00", "18:00", [1, 2, 3, 4, 5])}})
     key, sec = biz(e)
     for i, (now, late) in enumerate([(WED_NOON, False), (WED_NIGHT, True), (datetime(2026, 10, 31, 12, 0, tzinfo=pipeline.MY), True)]):  # Saturday noon: not a selected day
         monkeypatch.setattr(webhooks, "_now", lambda now=now: now)
@@ -232,7 +234,7 @@ def test_after_hours_note_is_appended_only_outside_hours(tge, monkeypatch):
     monkeypatch.setattr(webhooks, "_now", lambda: WED_NIGHT)
     tg_b(e, key, "10 small parts", sec, mid=9)
     assert "closed" not in e.svc.sent[-1][2]
-    put(e, {"after_hours": {"enabled": True, "message": "", "open": "22:00", "close": "06:00", "days": [3]}})  # overnight window, default message
+    put(e, {"after_hours": {"enabled": True, "message": "", "week": worktime.week_of("22:00", "06:00", [3])}})  # overnight window, default message
     tg_b(e, key, "10 small parts", sec, mid=10)
     assert e.svc.sent[-1][2].endswith(webhooks.T["en"]["after"])  # 20:00 is outside 22:00-06:00
 

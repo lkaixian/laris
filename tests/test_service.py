@@ -16,8 +16,8 @@ from test_telegram_custom import WED_NIGHT, biz, put
 from test_tickets import A, send
 
 at = lambda d, h, m=0: datetime(2026, 10, d, h, m, tzinfo=pipeline.MY)  # noqa: E731  (28 October 2026 is a Wednesday)
-DAY = {"open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5]}
-NIGHT = {"open": "22:00", "close": "06:00", "days": [3]}
+DAY = {"week": worktime.week_of("09:00", "18:00", [1, 2, 3, 4, 5]), "holidays": []}
+NIGHT = {"week": worktime.week_of("22:00", "06:00", [3]), "holidays": []}
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +32,33 @@ def test_open_minutes():
     assert worktime.minutes(at(28, 20), at(29, 8), NIGHT) == 480 and worktime.minutes(at(29, 20), at(30, 8), NIGHT) == 0
     assert worktime.is_open(at(29, 5, 59), NIGHT) and not worktime.is_open(at(29, 6), NIGHT) and not worktime.is_open(at(28, 5), NIGHT)
     assert worktime.is_open(at(28, 9), DAY) and not worktime.is_open(at(28, 18), DAY) and not worktime.is_open(at(31, 12), DAY)
+
+
+def test_breaks_holidays_and_always_open():
+    fri = {"week": [[], [], [], [], [["14:30", "18:00"], ["09:00", "12:30"]], [], []], "holidays": []}
+    assert worktime.minutes(at(30, 0), at(31, 0), fri) == 420 and not worktime.is_open(at(30, 13), fri) and worktime.is_open(at(30, 15), fri)
+    off = {"week": worktime.ALWAYS, "holidays": [{"from": "2026-10-28", "to": "2026-10-29"}]}
+    assert worktime.minutes(at(27, 0), at(31, 0), off) == 2 * 1440 and not worktime.is_open(at(29, 23, 59), off) and worktime.is_open(at(30, 0), off)
+    over = {"week": [[], [["22:00", "06:00"]], [["05:00", "07:00"]], [], [], [], []], "holidays": []}
+    assert worktime.minutes(at(27, 0), at(29, 0), over) == 9 * 60  # the night and the early morning overlap: counted once
+
+
+def test_a_shop_on_holiday(tge, monkeypatch):
+    e, today = tge, datetime.now(pipeline.MY).date()
+    iso = lambda n: (today + timedelta(days=n)).isoformat()  # noqa: E731
+    v = put(e, {"after_hours": {"holidays": [{"from": iso(3), "to": iso(4), "message": "Gone fishing"}, {"from": iso(-9), "to": iso(-8)}, {"from": iso(0), "to": iso(1)}]}}).json()["after_hours"]
+    assert [h["from"] for h in v["holidays"]] == [iso(0), iso(3)] and not v["enabled"]  # old ones go; a shop that is always open can still take a holiday
+    key, sec = biz(e)
+    tg_b(e, key, "/person", sec, mid=1)
+    assert e.svc.sent[-1][2].endswith(webhooks.T["en"]["holiday"].format(to=mailer.day(today + timedelta(days=1), "en")))
+    monkeypatch.setattr(webhooks, "_now", lambda: datetime.now(pipeline.MY) + timedelta(days=3))
+    tg_b(e, key, "human", sec, mid=2)
+    assert e.svc.sent[-1][2].endswith("Gone fishing")
+    monkeypatch.setattr(webhooks, "_now", lambda: datetime.now(pipeline.MY) + timedelta(days=6))
+    tg_b(e, key, "human", sec, mid=3)
+    assert e.svc.sent[-1][2] == webhooks.T["en"]["person"]
+    e.sql("update tenant_bot_settings set after_hours='{\"enabled\":true,\"message\":\"\",\"open\":\"10:00\",\"close\":\"22:00\",\"days\":[6]}'")  # as saved by the old screen
+    assert e.c.get("/api/settings/telegram/bot-settings", headers=e.O).json()["after_hours"]["week"] == worktime.week_of("10:00", "22:00", [6])
 
 
 def test_the_desk_warns_before_the_promise_is_broken(env, on, admin, monkeypatch):
@@ -161,7 +188,7 @@ def test_late_counts_open_hours_and_whatsapp_has_its_24_hours(env, monkeypatch):
     row = lambda: next(x for x in e.c.get("/api/inbox", headers=e.O).json()["enquiries"] if x["id"] == str(eid))  # noqa: E731
     assert row()["late"]
     never = (datetime.now(pipeline.MY) + timedelta(days=3)).isoweekday()   # open only on a day that is not yesterday, today or tomorrow
-    put(e, {"after_hours": {"enabled": True, "days": [never]}})
+    put(e, {"after_hours": {"enabled": True, "week": worktime.week_of("09:00", "18:00", [never])}})
     assert not row()["late"] and row()["waiting_minutes"] >= 300
 
     def closed(*a, **k):

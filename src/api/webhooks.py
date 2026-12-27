@@ -11,7 +11,7 @@ import re
 import secrets
 import time
 from collections import defaultdict, deque
-from datetime import datetime
+from datetime import date, datetime
 from typing import NamedTuple
 
 import psycopg
@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import ai_quota, availability, db, pipeline, push, tgbots, tgpoll, worktime
+from .. import ai_quota, availability, db, mailer, pipeline, push, tgbots, tgpoll, worktime
 from .. import license as lic
 from ..channels import telegram, whatsapp
 from ..errors import ApiError
@@ -28,7 +28,7 @@ from ..tabular import sniff
 from ..templates import load_template
 from ..vision import VisionError
 from . import chat_check, listings, privacy
-from .bot_text import CHECK, HELP, NO_ROW, SORRY, SORRYS, T, VOICE_SORRY, Reply, _lang, bot_settings, dpo_line, notice_text  # noqa: F401  (re-exported)
+from .bot_text import CHECK, HELP, NO_ROW, SORRY, SORRYS, T, VOICE_SORRY, Reply, _lang, bot_settings, dpo_line, hours_of, notice_text  # noqa: F401  (re-exported)
 from .deps import JR, hit, throttle
 
 log = logging.getLogger("laris")
@@ -106,9 +106,13 @@ def _rights(conn, tid, pid, m, cfg, digits):
 
 
 def _closed(cfg, lang) -> str:
-    """The after-hours note to append to a confirmation, or "" (open, or the owner switched it off). A day not ticked counts as closed."""
-    ah = cfg["after_hours"]
-    return "" if not ah["enabled"] or worktime.is_open(_now(), ah) else "\n\n" + (ah["message"] or T[lang]["after"])
+    """The note to append to a confirmation while the shop is closed or on holiday, or "" when it is open."""
+    now, hours = _now(), hours_of(cfg)
+    if worktime.is_open(now, hours):
+        return ""
+    if h := worktime.holiday(now.date(), hours):
+        return "\n\n" + (h.get("message") or T[lang]["holiday"].format(to=mailer.day(date.fromisoformat(h["to"]), lang)))
+    return "\n\n" + (cfg["after_hours"]["message"] or T[lang]["after"])
 
 
 TG_ACK = os.environ.get("TELEGRAM_ACK", "1") != "0"  # "0" switches the Telegram reactions and typing indicator off

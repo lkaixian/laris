@@ -419,9 +419,9 @@ export async function imageUrl(path: string, opts?: ReqOpts): Promise<string> {
 
 export const api = <T,>(method: Method, path: string, body?: unknown, opts?: ReqOpts) => call<T>(method, path, role, body, true, opts)
 
-// ---- Telegram bot settings (GET/POST /settings/telegram/bot-settings). days: ISO weekdays, 1 = Monday ... 7 = Sunday.
+// ---- Telegram bot settings (GET/POST /settings/telegram/bot-settings). after_hours: enabled false = open 24 hours; week = seven days from Monday.
 export interface BotSettingsView {
   welcome: string; help: string; language: 'auto' | 'en' | 'ms' | 'zh' | 'ta'; quick_replies: string[]; reactions: boolean
-  after_hours: { enabled: boolean; message: string; open: string; close: string; days: number[] }
+  after_hours: { enabled: boolean; message: string; week: [open: string, close: string][][]; holidays: { from: string; to: string; message: string }[] }
   defaults: { welcome: string; help: string; after_hours_message: string }
 }

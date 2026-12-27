@@ -2,6 +2,8 @@
 import os
 import re
 
+from .. import worktime
+
 HELP = ("Hi! Send what you need in a message or a voice note, for example \"50 kg PLA, how much?\", and we will send you a quote. To talk to a person, send /person.\n"
         "Staff: forward a supplier PDF or photo to record its prices, or send a product photo with the caption /catalog.")
 SORRY = "Sorry, we could not process that message. Our team will follow up."
@@ -16,6 +18,7 @@ T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
             "clarify": "Sorry, we could not tell what you need or how many. We quote for: {names}. Please reply with the item and quantity. To talk to a person, send /person.",
             "person": "A person on our team will answer you here. To go back to automatic answers, send /start.",
             "after": "We are closed right now. We will reply when we open.",
+            "holiday": "We are closed until {to} and will reply when we are back.",
             "notice": "Privacy notice: to answer your enquiry and prepare your quote we collect your name, your chat number or ID, the messages and voice notes you send, "
                       "and the quotes we prepare for you. Giving us this is voluntary, but we cannot quote without it. Chat text is kept for {days} days; quotes are kept as business records. "
                       "Voice notes are transcribed and the audio is not kept by us. The business and its team can see your data. The services that run our chat, "
@@ -45,6 +48,7 @@ T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
             "clarify": "Maaf, kami tidak pasti apa yang anda perlukan atau berapa banyak. Kami beri sebut harga untuk: {names}. Sila balas dengan item dan kuantiti. Untuk bercakap dengan orang, hantar /person.",
             "person": "Seorang daripada pasukan kami akan membalas anda di sini. Untuk kembali kepada jawapan automatik, hantar /start.",
             "after": "Kami sudah tutup sekarang. Kami akan balas apabila kedai dibuka semula.",
+            "holiday": "Kami tutup hingga {to} dan akan balas apabila kami kembali.",
             "notice": "Notis privasi: untuk menjawab pertanyaan anda dan menyediakan sebut harga, kami mengumpul nama anda, nombor atau ID sembang anda, mesej dan nota suara "
                       "yang anda hantar, serta sebut harga yang kami sediakan untuk anda. Memberi maklumat ini adalah sukarela, tetapi kami tidak dapat memberi sebut harga tanpanya. "
                       "Teks sembang disimpan selama {days} hari; sebut harga disimpan sebagai rekod perniagaan. Nota suara ditranskripsi dan audio tidak disimpan oleh kami. "
@@ -78,6 +82,7 @@ T["zh"] = {**T["en"],
            "clarify": "抱歉，我们不确定您需要什么或要多少。我们可以报价的有：{names}。请回复项目和数量。想和真人沟通，请发送 /person。",
            "person": "我们的团队成员会在这里回复您。如需恢复自动回复，请发送 /start。",
            "after": "我们现在已休息，营业后会尽快回复您。",
+           "holiday": "我们休息至 {to}，回来后会尽快回复您。",
            "ask_profile": "在为您准备报价之前，请回复您的姓名和电话号码，例如：Ah Seng 012-3456789",
            "ask_profile_again": "抱歉，我们没有找到电话号码。请回复您的姓名和电话号码，例如：Ah Seng 012-3456789",
            "profile_ok": "谢谢，{name}。",
@@ -100,6 +105,7 @@ T["ta"] = {**T["en"],
            "clarify": "மன்னிக்கவும், உங்களுக்கு என்ன, எத்தனை தேவை என்று புரியவில்லை. நாங்கள் விலைப்புள்ளி தருபவை: {names}. பொருளும் எண்ணிக்கையும் குறிப்பிட்டு பதிலளியுங்கள். ஒருவருடன் பேச, /person என அனுப்புங்கள்.",
            "person": "எங்கள் குழுவில் ஒருவர் இங்கே உங்களுக்குப் பதிலளிப்பார். தானியங்கி பதில்களுக்குத் திரும்ப /start என அனுப்புங்கள்.",
            "after": "இப்போது நாங்கள் மூடியுள்ளோம். திறந்ததும் பதிலளிப்போம்.",
+           "holiday": "{to} வரை மூடியிருப்போம், திரும்பியதும் பதிலளிப்போம்.",
            "ask_profile": "விலைப்புள்ளி தயாரிக்கும் முன், உங்கள் பெயரையும் தொலைபேசி எண்ணையும் அனுப்புங்கள், எ.கா: Ah Seng 012-3456789",
            "ask_profile_again": "மன்னிக்கவும், தொலைபேசி எண் கிடைக்கவில்லை. உங்கள் பெயரையும் தொலைபேசி எண்ணையும் அனுப்புங்கள், எ.கா: Ah Seng 012-3456789",
            "profile_ok": "நன்றி, {name}.",
@@ -196,7 +202,8 @@ CHECK = {"en": {"button": "Check JS-SEZ readiness",
                 "dropped": "Semakan kesediaan anda yang belum selesai telah dibuang."}}
 SORRYS = {t[k] for t in T.values() for k in ("sorry", "voice")}
 MALAY = {"nak", "ada", "tak", "tidak", "berapa", "tolong", "harga", "boleh", "saya", "kita", "kami", "terima", "kasih", "mahu", "hendak", "tempah", "sila", "untuk"}
-AH = {"enabled": False, "message": "", "open": "09:00", "close": "18:00", "days": [1, 2, 3, 4, 5, 6, 7]}  # days: ISO weekdays, Monday = 1
+# The shop's opening hours. enabled False = open 24 hours, every day; week and holidays: see worktime._spans
+AH = {"enabled": False, "message": "", "week": worktime.week_of("09:00", "18:00", range(1, 8)), "holidays": []}
 NO_ROW = {"welcome": None, "help": None, "language": "auto", "quick_replies": [], "after_hours": AH, "reactions": True}
 
 
@@ -210,7 +217,18 @@ class Reply(str):
 def bot_settings(conn, tid) -> dict:
     """The owner's customisation of the customer bot (tenant_bot_settings); no row = the defaults."""
     row = conn.execute("select welcome, help, language, quick_replies, after_hours, reactions from tenant_bot_settings where tenant_id=%s", (tid,)).fetchone()
-    return {**row, "after_hours": {**AH, **row["after_hours"]}} if row else NO_ROW
+    if not row:
+        return NO_ROW
+    ah = {**AH, **row["after_hours"]}
+    if "open" in ah:  # saved before 28 December 2026: one opening time for all days
+        ah["week"] = worktime.week_of(ah.pop("open"), ah.pop("close", "18:00"), ah.pop("days", range(1, 8)))
+    return {**row, "after_hours": ah}
+
+
+def hours_of(cfg: dict) -> dict:
+    """What worktime counts with: the shop's week, or all day every day, and its holidays."""
+    ah = cfg["after_hours"]
+    return {"week": ah["week"] if ah["enabled"] else worktime.ALWAYS, "holidays": ah["holidays"]}
 
 
 def _lang(cfg, text) -> str:

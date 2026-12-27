@@ -116,8 +116,8 @@ export const PERM_LABEL: Record<string, string> = {
   upload_documents: 'Upload documents', ask_suppliers: 'Request quotes', view_replies_prices: 'See supplier reply prices', manage_followups: 'Send or skip follow-ups',
   manage_contracts: 'Draft supplier contracts', approve_contracts: 'Approve contracts up to a limit',
   export_contacts: 'Export the contact book', export_audit: 'Export the activity log', export_documents: 'Export quotes with costs', manage_catalog: 'Manage the catalog',
-  view_business_report: 'See the business report', set_report_targets: 'Set report targets and cash', view_audit: 'See the activity log', decide_quotes: 'Approve, accept, reject or send quotes',
-  view_revenue: 'See revenue and profit', record_expenses: 'Record running costs',
+  view_business_report: 'See the business report', set_report_targets: 'Set report targets and cash', view_audit: 'See the activity log', approve_quotes: 'Approve, accept, reject and send quotes',
+  view_revenue: 'See revenue and profit', record_expenses: 'Record running costs', promote_to_cost_book: 'Accept supplier prices into the cost book',
 }
 // Permission label (and description) by key in the current language; English and unknown keys show the server's own text. Used by the Roles page and why().
 type L = Omit<Text, 'en'>
@@ -141,14 +141,18 @@ export const PERMS: Record<string, { label: L; description?: L }> = {
   view_audit: { label: { ms: 'Lihat suapan aktiviti', zh: '查看活动动态', ta: 'செயல்பாட்டு ஊட்டத்தைக் காண்' }, description: { ms: 'Suapan audit (entri kos di dalamnya juga memerlukan Lihat kos dan margin).', zh: '审计动态（其中的成本条目还需要“查看成本和利润”）。', ta: 'தணிக்கை ஊட்டம் (அதிலுள்ள செலவு உள்ளீடுகளுக்கு செலவுகளையும் லாபத்தையும் காண் அனுமதியும் தேவை).' } },
   manage_contracts: { label: { ms: 'Draf kontrak pembekal', zh: '起草供应商合同', ta: 'சப்ளையர் ஒப்பந்தங்களை வரை' }, description: { ms: 'Mulakan kontrak daripada sebut harga dan hantar untuk kelulusan. Juga melihat harga dan kontrak pembekal.', zh: '根据报价起草合同并提交审批。也可查看供应商价格和合同。', ta: 'விலைப்புள்ளியிலிருந்து ஒப்பந்தம் தொடங்கி ஒப்புதலுக்கு அனுப்பு. சப்ளையர் விலைகளையும் ஒப்பந்தங்களையும் காணலாம்.' } },
   approve_contracts: { label: { ms: 'Lulus kontrak sehingga had', zh: '在限额内批准合同', ta: 'வரம்பு வரை ஒப்பந்தங்களை அங்கீகரி' }, description: { ms: 'Lulus kontrak yang nilainya tidak melebihi had dalam Tetapan pembekal. Yang lebih besar perlu pemilik.', zh: '批准价值不超过供应商设置中限额的合同。更大的合同需要店主批准。', ta: 'சப்ளையர் அமைப்பில் உள்ள வரம்புக்குள் மதிப்புள்ள ஒப்பந்தங்களை அங்கீகரி. பெரியவற்றுக்கு உரிமையாளர் தேவை.' } },
+  record_payments: { label: { ms: 'Rekod bayaran', zh: '记录付款', ta: 'பணம் பெற்றதைப் பதிவு செய்' }, description: { ms: 'Rekod deposit atau baki, baca slip bayaran, dan lihat bayaran, resit serta baki pesanan.', zh: '记录订金或余款、读取付款凭证，并查看订单的付款、收据和余额。', ta: 'முன்பணம் அல்லது மீதியைப் பதிவு செய்தல், கட்டணச் சீட்டைப் படித்தல், ஆர்டரின் பணம், ரசீது, மீதியைக் காணுதல்.' } },
+  issue_delivery: { label: { ms: 'Keluarkan pesanan penghantaran', zh: '开具送货单', ta: 'டெலிவரி ஆர்டர் வழங்கு' }, description: { ms: 'Cipta dan hantar pesanan penghantaran (tanpa harga, melainkan pemilik menghidupkannya).', zh: '创建并发送送货单（除非店主开启，否则不显示价格）。', ta: 'டெலிவரி ஆர்டரை உருவாக்கி அனுப்புதல் (உரிமையாளர் இயக்கினால் மட்டுமே விலை தெரியும்).' } },
+  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga', zh: '批准、接受、拒绝和发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு' }, description: { ms: 'Buat keputusan tentang sebut harga pelanggan dan hantarnya. Tambah “Lihat kos dan margin” supaya mereka nampak margin sebelum meluluskan.', zh: '决定客户的报价并发送。请同时开启“查看成本和利润”，让对方在批准前看到利润。', ta: 'வாடிக்கையாளரின் மேற்கோளை முடிவு செய்து அனுப்புதல். அங்கீகரிக்கும் முன் லாபத்தைக் காண “செலவுகளையும் லாபத்தையும் காண்” என்பதையும் கொடுங்கள்.' } },
+  issue_proforma: { label: { ms: 'Keluarkan proforma dan tetapkan deposit', zh: '开具形式发票并设定订金', ta: 'ப்ரோஃபார்மா வழங்கி முன்பணத்தை அமை' }, description: { ms: 'Juga perlukan “Rekod bayaran” untuk membuka wang pesanan.', zh: '还需要“记录付款”才能打开订单的款项。', ta: 'ஆர்டரின் பணப் பகுதியைத் திறக்க “பணம் பெற்றதைப் பதிவு செய்” அனுமதியும் தேவை.' } },
+  issue_invoice: { label: { ms: 'Keluarkan invois pesanan', zh: '开具订单发票', ta: 'ஆர்டருக்கான இன்வாய்ஸ் வழங்கு' }, description: { ms: 'Juga perlukan “Rekod bayaran” untuk membuka wang pesanan.', zh: '还需要“记录付款”才能打开订单的款项。', ta: 'ஆர்டரின் பணப் பகுதியைத் திறக்க “பணம் பெற்றதைப் பதிவு செய்” அனுமதியும் தேவை.' } },
+  void_documents: { label: { ms: 'Batalkan dokumen pesanan atau balikkan bayaran', zh: '作废订单单据或冲销付款', ta: 'ஆர்டர் ஆவணத்தை ரத்து செய் அல்லது பணத்தைத் திருப்பு' }, description: { ms: 'Setiap pembatalan perlukan sebab dan kekal dalam log aktiviti.', zh: '每次作废都需要原因，并保留在活动日志中。', ta: 'ஒவ்வொரு ரத்துக்கும் காரணம் தேவை; அது செயல்பாட்டுப் பதிவில் இருக்கும்.' } },
+  promote_to_cost_book: { label: { ms: 'Terima harga pembekal ke dalam buku kos', zh: '把供应商价格收入成本册', ta: 'சப்ளையர் விலையைச் செலவுப் புத்தகத்தில் ஏற்று' }, description: { ms: 'Harga jualan anda dikira daripada harga ini. Juga perlukan “Lihat kos dan margin”.', zh: '您的售价由此计算。还需要“查看成本和利润”。', ta: 'உங்கள் விற்பனை விலை இதிலிருந்து கணக்கிடப்படுகிறது. “செலவுகளையும் லாபத்தையும் காண்” அனுமதியும் தேவை.' } },
+  erase_party: { label: { ms: 'Padam data peribadi pelanggan', zh: '删除客户的个人数据', ta: 'வாடிக்கையாளரின் தனிப்பட்ட தரவை அழி' }, description: { ms: 'Untuk pelanggan yang memintanya. Tidak boleh dibatalkan.', zh: '用于客户提出要求时。无法撤销。', ta: 'கேட்கும் வாடிக்கையாளருக்காக. திரும்பப் பெற முடியாது.' } },
+  decide_field_proposals: { label: { ms: 'Lulus atau abaikan medan tambahan yang dicadangkan', zh: '批准或忽略建议的额外字段', ta: 'பரிந்துரைக்கப்பட்ட கூடுதல் புலங்களை அங்கீகரி அல்லது புறக்கணி' }, description: { ms: 'Lajur baharu yang LARIS jumpa dalam dokumen pembekal.', zh: 'LARIS 在供应商文件中发现的新列。', ta: 'சப்ளையர் ஆவணங்களில் LARIS கண்ட புதிய நெடுவரிசைகள்.' } },
   manage_team: { label: { ms: 'Tambah, edit dan nyahaktifkan orang', zh: '添加、编辑和停用成员', ta: 'நபர்களைச் சேர், திருத்து, செயலிழக்கச் செய்' } },
   manage_roles: { label: { ms: 'Cipta dan edit peranan', zh: '创建和编辑角色', ta: 'பங்குகளை உருவாக்கு, திருத்து' } },
   manage_settings: { label: { ms: 'Tetapan organisasi dan penjenamaan', zh: '组织设置和品牌', ta: 'நிறுவன அமைப்புகளும் பிராண்டிங்கும்' } },
-  approve_quotes: { label: { ms: 'Lulus, terima, tolak dan hantar sebut harga', zh: '批准、接受、拒绝和发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி, அனுப்பு' } },
-  decide_quotes: { label: { ms: 'Lulus, terima, tolak atau hantar sebut harga', zh: '批准、接受、拒绝或发送报价', ta: 'விலைப்புள்ளிகளை அங்கீகரி, ஏற்று, நிராகரி அல்லது அனுப்பு' } },
-  promote_to_cost_book: { label: { ms: 'Terima dokumen pembekal atau balasan tanya pembekal ke dalam buku kos', zh: '把供应商文档或询价回复收入成本册', ta: 'சப்ளையர் ஆவணம் அல்லது விசாரணைப் பதிலை செலவுப் புத்தகத்தில் ஏற்று' } },
-  erase_party: { label: { ms: 'Padam data peribadi pelanggan', zh: '删除客户的个人数据', ta: 'வாடிக்கையாளரின் தனிப்பட்ட தரவை அழி' } },
-  decide_field_proposals: { label: { ms: 'Lulus atau abaikan medan tambahan yang dicadangkan', zh: '批准或忽略建议的额外字段', ta: 'பரிந்துரைக்கப்பட்ட கூடுதல் புலங்களை அங்கீகரி அல்லது புறக்கணி' } },
 }
 export const PERM_GROUPS: Record<string, L> = {
   'Costs and prices': { ms: 'Kos dan harga', zh: '成本和价格', ta: 'செலவுகளும் விலைகளும்' },
@@ -159,6 +163,8 @@ export const PERM_GROUPS: Record<string, L> = {
   Data: { ms: 'Data', zh: '数据', ta: 'தரவு' },
   Catalog: { ms: 'Katalog', zh: '目录', ta: 'பட்டியல்' },
   Reports: { ms: 'Laporan', zh: '报告', ta: 'அறிக்கைகள்' },
+  Orders: { ms: 'Pesanan', zh: '订单', ta: 'ஆர்டர்கள்' },
+  'Owner powers': { ms: 'Kuasa pemilik', zh: '店主权限', ta: 'உரிமையாளர் அதிகாரங்கள்' },
   Activity: { ms: 'Aktiviti', zh: '活动', ta: 'செயல்பாடு' },
 }
 // `en` is the server's text: kept for English and for any key or group not listed above.

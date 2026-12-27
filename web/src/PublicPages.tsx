@@ -16,13 +16,18 @@ const OrderTrack = lazyNamed(() => import('./CustomerOrder'), 'OrderTrack')
 const ShopPage = lazyNamed(() => import('./ShopView'), 'ShopPage')
 const BuyerProfile = lazyNamed(() => import('./Passport').then(m => ({ BuyerProfile: m.default })), 'BuyerProfile')
 
+const LinkMiss = lazyNamed(() => import('./CustomerFrame'), 'LinkMiss')
+
 const PAGES = { q: Accept, d: DeliverySign, s: SupplierPortal, o: OrderTrack, c: CustomerAccount, b: BookingPage, p: BuyerProfile, passport: BuyerProfile, shop: ShopPage, scan: ScanPage, device: DevicePage }
 const part = (hash: string, n: number) => hash.split('/')[n]?.split('?')[0] ?? ''
 export const isPublicPage = (hash: string) => part(hash, 1) in PAGES || ['partner', 'partner-invite'].includes(part(hash, 1))
 
 export function PublicPage({ hash }: { hash: string }) {
   const Page = PAGES[part(hash, 1) as keyof typeof PAGES]
-  return Page ? <Page key={Page === ScanPage ? hash : undefined} token={part(hash, 2)} /> : <PartnerRoute hash={hash} />
+  if (!Page) return <PartnerRoute hash={hash} />
+  const token = part(hash, 2)
+  if (!token && Page !== ScanPage) return <LinkMiss shop={Page === ShopPage} />
+  return <Page key={Page === ScanPage ? hash : token} token={token} />  // another code is another page: nothing of the last one stays
 }
 
 export function PublicRoot() {

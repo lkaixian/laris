@@ -1,6 +1,6 @@
 import { MarkPhoto } from './MarkPhoto'
 import { useEffect, useRef, useState } from 'react'
-import { api, imageUrl } from './api'
+import { api, can, imageUrl, why } from './api'
 import { t, useLang, locale } from './i18n'
 import type { Text } from './i18n'
 import { rm, useFetch, useAction, ActionError, Async, Hint, PageHeader, TableRegion } from './ui'
@@ -182,6 +182,7 @@ function AcceptCell({ rfq, r, onDone }: { rfq: string; r: Reply; onDone: () => v
     a.run(async () => { await api('POST', `/rfq/${rfq}/replies/${r.reply_id}/accept`, { item_key: key.trim() }); setOpen(false); onDone() })
   }
   if (r.status === 'accepted') return <span className="badge">{t({ en: 'Accepted', ms: 'Diterima', zh: '已接受', ta: 'ஏற்கப்பட்டது' })}</span>
+  if (!can('promote_to_cost_book')) return <span className="text-muted">{why('promote_to_cost_book')}</span>
   if (r.status === 'waiting') return <span className="text-muted">{t({ en: 'Nothing to accept yet', ms: 'Belum ada untuk diterima', zh: '暂无可接受的内容', ta: 'ஏற்க இன்னும் எதுவுமில்லை' })}</span>
   return (
     <>

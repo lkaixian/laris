@@ -225,9 +225,15 @@ const CATALOG = [
   { key: 'set_report_targets', label: 'Set report targets and cash', description: 'Change the targets and cash on hand the business report uses.', group: 'Reports', default: false },
   { key: 'view_audit', label: 'See the activity log', description: 'The activity feed.', group: 'Activity', default: true },
   { key: 'record_payments', label: 'Record payments', description: 'Record payments and see what customers owe.', group: 'Orders', default: false },
+  { key: 'approve_quotes', label: 'Approve, accept, reject and send quotes', description: "Decide on a customer's quote and send it. Add See costs and margins, so they see the margin before they approve.", group: 'Owner powers', default: false },
+  { key: 'issue_proforma', label: 'Issue a proforma invoice and set its deposit', description: "Also needs Record payments, to open the order's money.", group: 'Owner powers', default: false },
+  { key: 'issue_invoice', label: 'Issue the invoice for an order', description: "Also needs Record payments, to open the order's money.", group: 'Owner powers', default: false },
+  { key: 'void_documents', label: 'Void an order document or reverse a payment', description: 'Every void and reversal needs a reason and stays in the activity log.', group: 'Owner powers', default: false },
+  { key: 'promote_to_cost_book', label: 'Accept supplier prices into the cost book', description: 'Your selling prices are worked out from these. Also needs See costs and margins.', group: 'Owner powers', default: false },
+  { key: 'erase_party', label: "Erase a customer's personal data", description: 'For a customer who asks for it. It cannot be undone.', group: 'Owner powers', default: false },
+  { key: 'decide_field_proposals', label: 'Approve or ignore proposed extra fields', description: 'New columns that LARIS found in supplier documents.', group: 'Owner powers', default: false },
 ]
-const NON_ASSIGNABLE = [{ key: 'manage_team', label: 'Manage the team' }, { key: 'manage_roles', label: 'Manage roles' }, { key: 'manage_settings', label: 'Manage settings and branding' },
-  { key: 'decide_quotes', label: 'Approve, accept, reject or send quotes' }, { key: 'promote_costs', label: 'Add supplier prices to the cost book' }]
+const NON_ASSIGNABLE = [{ key: 'manage_team', label: 'Manage the team' }, { key: 'manage_roles', label: 'Manage roles' }, { key: 'manage_settings', label: 'Manage settings and branding' }]
 const roles = [
   { id: 'r-owner', key: 'owner', name: 'Owner', class: 'owner', is_system: true, permissions: CATALOG.map(p => p.key) },
   { id: 'r-staff', key: 'staff', name: 'Staff', class: 'staff', is_system: true, permissions: CATALOG.filter(p => p.default).map(p => p.key) },

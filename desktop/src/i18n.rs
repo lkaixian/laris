@@ -375,6 +375,13 @@ const WORDS: &[(&str, &str, &str, &str)] = &[
     ("permissions", "view_audit", "See the activity feed", "Lihat log aktiviti"),
     ("permissions", "record_payments", "Record payments", "Rekod bayaran"),
     ("permissions", "issue_delivery", "Issue delivery orders", "Keluarkan pesanan penghantaran"),
+    ("permissions", "approve_quotes", "Approve, accept, reject and send quotes", "Lulus, terima, tolak dan hantar sebut harga"),
+    ("permissions", "issue_proforma", "Issue a proforma invoice and set its deposit", "Keluarkan proforma dan tetapkan deposit"),
+    ("permissions", "issue_invoice", "Issue the invoice for an order", "Keluarkan invois pesanan"),
+    ("permissions", "void_documents", "Void an order document or reverse a payment", "Batalkan dokumen pesanan atau balikkan bayaran"),
+    ("permissions", "promote_to_cost_book", "Accept supplier prices into the cost book", "Terima harga pembekal ke dalam buku kos"),
+    ("permissions", "erase_party", "Erase a customer's personal data", "Padam data peribadi pelanggan"),
+    ("permissions", "decide_field_proposals", "Approve or ignore proposed extra fields", "Lulus atau abaikan medan tambahan yang dicadangkan"),
 ];
 
 pub fn word(field: &str, v: &str) -> Option<&'static str> {

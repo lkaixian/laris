@@ -13,6 +13,7 @@ Beta. Compared with 2026.3.3.BETA.
 - Let only devices you approved sign in, and approve or refuse them from here
 - Add your own picture on the Account page
 - Use several ways of two-step sign-in at once, choose one when you sign in, and ask everybody in your business for it
+- Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner
 
 ### Quotes and orders
 

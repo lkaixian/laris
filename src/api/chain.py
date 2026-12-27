@@ -141,7 +141,7 @@ class ProformaIn(BaseModel, extra="forbid"):
 def issue_proforma(job_id: UUID, request: Request, body: ProformaIn = ProformaIn(), ctx: Ctx = Depends(write_ctx)):
     """Freeze the order's lines into a proforma. Deposit = pct of the order total, rounded half up to the cent. Owner only; one live proforma per order.
     The proforma then goes to the customer on Telegram, with a payment link for the deposit when the business has connected Billplz."""
-    require_owner(ctx)
+    require_perm(ctx, "issue_proforma")
     d = make_proforma(ctx, job_id, body.deposit_pct)
     from . import deposits  # local: deposits imports this module
     deposits.after_proforma(ctx, svc(request), d)  # never raises: the proforma is issued whatever happens to the message
@@ -176,7 +176,7 @@ class VoidIn(BaseModel, extra="forbid"):
 @r.post("/deal-docs/{doc_id}/void")
 def void_doc(doc_id: UUID, body: VoidIn, ctx: Ctx = Depends(write_ctx)):
     """Void a proforma, delivery order, invoice or credit note (owner). A receipt is voided by reversing its payment; an invoice with money on it needs a credit note."""
-    require_owner(ctx)
+    require_perm(ctx, "void_documents")
     c = ctx.conn
     d = c.execute("select id, job_id, kind, doc_no, status from deal_docs where id=%s and tenant_id=%s for update", (doc_id, ctx.tenant_id)).fetchone()
     if not d:
@@ -217,7 +217,7 @@ def _due(terms: str | None, today: date) -> date | None:
 def issue_invoice(job_id: UUID, body: InvoiceIn = InvoiceIn(), ctx: Ctx = Depends(write_ctx)):
     """Freeze the order's lines into the invoice (owner). Amount due = order total minus the payments received (the deposit shows as already paid);
     a Tax Invoice only when the business is SST-registered. One live invoice per order. Needs a signed delivery order, or override_reason (stored, audited)."""
-    require_owner(ctx)
+    require_perm(ctx, "issue_invoice")
     c = ctx.conn
     j = _job(ctx, job_id, lock=True)
     if c.execute("select 1 from deal_docs where job_id=%s and kind='invoice' and status <> 'void'", (job_id,)).fetchone():
@@ -383,7 +383,7 @@ class ReverseIn(BaseModel, extra="forbid"):
 @r.post("/payments/{pid}/reverse")
 def reverse_payment(pid: UUID, body: ReverseIn, ctx: Ctx = Depends(write_ctx)):
     """Undo a whole payment with a reversing row (owner); the payment's receipt is voided. Payments are never edited or deleted."""
-    require_owner(ctx)
+    require_perm(ctx, "void_documents")
     c = ctx.conn
     p = c.execute("select * from payments where id=%s and tenant_id=%s", (pid, ctx.tenant_id)).fetchone()
     if not p:

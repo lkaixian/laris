@@ -28,7 +28,7 @@ const S = {
   export: { en: 'Export', ms: 'Eksport', zh: '导出', ta: 'ஏற்றுமதி' },
   opening: { en: 'Opening...', ms: 'Membuka...', zh: '正在打开...', ta: 'திறக்கிறது...' },
   openPdf: { en: 'Open PDF in a new tab', ms: 'Buka PDF dalam tab baharu', zh: '在新标签页中打开 PDF', ta: 'PDF ஐ புதிய தாவலில் திற' },
-  ownerOnly: { en: 'Only the owner can send quotes.', ms: 'Hanya pemilik boleh menghantar sebut harga.', zh: '只有所有者可以发送报价。', ta: 'உரிமையாளர் மட்டுமே மேற்கோள்களை அனுப்ப முடியும்.' },
+  ownerOnly: { en: 'You cannot send quotes. The owner chooses who can, under Roles.', ms: 'Anda tidak boleh menghantar sebut harga. Pemilik menentukan siapa yang boleh, di bawah Peranan.', zh: '您不能发送报价。由店主在“角色”中指定谁可以。', ta: 'உங்களால் மேற்கோள்களை அனுப்ப முடியாது. யார் அனுப்பலாம் என்பதை உரிமையாளர் “பங்குகள்” பகுதியில் தேர்வு செய்வார்.' },
   customerLink: { en: 'Customer link', ms: 'Pautan pelanggan', zh: '客户链接', ta: 'வாடிக்கையாளர் இணைப்பு' },
   linkHelp: { en: 'Copy customer link gives you a page where your customer can read this quote and accept it by typing their name. It is a record of agreement, not a certified digital signature.', ms: 'Salin pautan pelanggan memberi anda halaman di mana pelanggan boleh membaca sebut harga ini dan menerimanya dengan menaip nama mereka. Ia rekod persetujuan, bukan tandatangan digital yang diperakui.', zh: '“复制客户链接”会生成一个页面，客户可在其中阅读此报价并输入姓名接受。这是同意的记录，不是经认证的数字签名。', ta: '“வாடிக்கையாளர் இணைப்பை நகலெடு” என்பது, வாடிக்கையாளர் இந்த மேற்கோளைப் படித்து தங்கள் பெயரை உள்ளிட்டு ஏற்கக்கூடிய பக்கத்தை வழங்கும். இது ஒப்புதலின் பதிவு, சான்றளிக்கப்பட்ட டிஜிட்டல் கையொப்பம் அல்ல.' },
   custFiles: { en: 'Customer files', ms: 'Fail pelanggan', zh: '客户文件', ta: 'வாடிக்கையாளர் கோப்புகள்' },
@@ -200,7 +200,7 @@ const EXPORTS: { label: string; format: string; variant: 'customer' | 'internal'
   { label: 'Excel (.xlsx)', format: 'xlsx', variant: 'internal', ext: 'xlsx' }, { label: 'CSV', format: 'csv', variant: 'internal', ext: 'csv' },
 ]
 
-export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id: string; status: string; owner: boolean; onChanged: () => void; send: boolean; setSend: (v: boolean) => void }) {
+export function QuotePanel({ id, status, may, onChanged, send, setSend }: { id: string; status: string; may: boolean; onChanged: () => void; send: boolean; setSend: (v: boolean) => void }) {
   useLang()
   const pv = useFetch<Preview>(`/documents/${id}/preview`)
   const toast = useToast()
@@ -255,15 +255,15 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
         <h2 id="qd" className="text-md font-semibold">{t(S.quoteDoc)}</h2>
         <div className="flex flex-wrap items-center gap-2" onKeyDown={keyClose}>
           {sendable && status !== 'approved' && <button ref={sendBtn} type="button" className="btn" aria-expanded={send} aria-controls="send-box"
-            {...(owner ? { onClick: () => setSend(!send) } : { 'aria-disabled': true as const, title: why('decide_quotes'), 'data-locked': true as const })}>{t(S.sendQuote)}</button>}
-          {sendable && owner && <button type="button" className="btn" aria-disabled={lkBusy || undefined} onClick={copyLink}>{lkBusy ? t(S.making) : t(S.copyLink)}</button>}
+            {...(may ? { onClick: () => setSend(!send) } : { 'aria-disabled': true as const, title: why('approve_quotes'), 'data-locked': true as const })}>{t(S.sendQuote)}</button>}
+          {sendable && may && <button type="button" className="btn" aria-disabled={lkBusy || undefined} onClick={copyLink}>{lkBusy ? t(S.making) : t(S.copyLink)}</button>}
           <button ref={menuBtn} type="button" className="btn" aria-expanded={menu} aria-controls="export-menu" onClick={() => setMenu(v => !v)}>{t(S.export)}<Icon name="down" className="ml-1 size-4" /></button>
           <button type="button" className="btn" aria-disabled={!!pending || undefined} onClick={openPdf}>{pending === 'open' ? t(S.opening) : t(S.openPdf)}</button>
           <button type="button" className="btn" aria-expanded={open} aria-controls="quote-preview" onClick={() => setOpen(v => !v)}>{open ? t(S.hidePrev) : t(S.showPrev)}</button>
         </div>
       </div>
-      {sendable && !owner && <p className="mt-1 text-sm text-muted">{t(S.ownerOnly)}</p>}
-      {sendable && owner && (lk || lkMsg) && (
+      {sendable && !may && <p className="mt-1 text-sm text-muted">{t(S.ownerOnly)}</p>}
+      {sendable && may && (lk || lkMsg) && (
         <div className="card mt-2 max-w-xl">
           {lk && <label className="flex flex-col gap-1 text-sm font-semibold">{t(S.customerLink)}
             <input ref={lkField} readOnly className="input font-normal" value={lk.url} onFocus={e => e.currentTarget.select()} /></label>}
@@ -271,7 +271,7 @@ export function QuotePanel({ id, status, owner, onChanged, send, setSend }: { id
           <p role="status" className="mt-1 text-sm text-warn empty:hidden">{lkMsg}</p>
         </div>
       )}
-      {sendable && owner && <p className="mt-1 text-sm text-muted">{t(S.linkHelp)}</p>}
+      {sendable && may && <p className="mt-1 text-sm text-muted">{t(S.linkHelp)}</p>}
       {menu && (
         <div id="export-menu" className="card mt-2 grid max-w-xl gap-3 shadow-2 sm:grid-cols-2" onKeyDown={keyClose}>
           <div><h3 className="mb-1 text-sm font-semibold">{t(S.custFiles)}</h3><ul className="grid gap-2">{row('customer')}</ul></div>

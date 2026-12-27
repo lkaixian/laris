@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from .. import auth, clock, db, logsetup, mailer, pipeline, push, pricing, quote_doc
 from ..error_words import say
 from ..errors import ApiError
-from .deps import Depends, JR, Ctx, require_owner, throttle, write_ctx
+from .deps import Depends, JR, Ctx, require_perm, throttle, write_ctx
 from .routes import _out_doc
 from . import customer, deposits
 
@@ -49,7 +49,7 @@ def _name(s: str) -> str:
 @r.post("/documents/{doc_id}/accept-link")
 def create_link(doc_id: UUID, ctx: Ctx = Depends(write_ctx)):
     """A fresh link for the customer to review and accept this quote; older unused links for it stop working."""
-    require_owner(ctx)
+    require_perm(ctx, "approve_quotes")
     d = _out_doc(ctx, doc_id, lock=True)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_linkable", f"quote is {d['status']}; a link works while it is approved, sent or read")

@@ -15,7 +15,7 @@ from .. import pipeline, tgbots
 from ..channels import telegram
 from ..channels.telegram import NOT_STARTED
 from ..errors import ApiError
-from .deps import Depends, Ctx, audit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
+from .deps import Depends, Ctx, audit, read_ctx, reply, require_perm, svc, throttle, write_ctx
 from .routes import MAGIC, Transition, read_capped, transition
 
 log = logging.getLogger("laris")
@@ -139,7 +139,7 @@ class Accept(BaseModel, extra="forbid"):
 @r.post("/rfq/{rfq_id}/replies/{reply_id}/accept")
 def accept(rfq_id: UUID, reply_id: UUID, body: Accept, request: Request, ctx: Ctx = Depends(write_ctx)):
     """The owner takes a supplier's price: it becomes an inbound quotation that goes through the usual steps into the cost book."""
-    require_owner(ctx)
+    require_perm(ctx, "promote_to_cost_book")
     c = ctx.conn
     x = c.execute("""select r.id, r.status, r.unit_price, r.min_qty, r.tiers, s.supplier_id, i.description
                      from rfq_replies r join rfq_sends s on s.id=r.send_id join rfq_items i on i.id=s.rfq_item_id

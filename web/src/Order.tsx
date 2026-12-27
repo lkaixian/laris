@@ -72,7 +72,6 @@ const O = {
   total: { en: 'Order total', ms: 'Jumlah pesanan', zh: '订单总额', ta: 'ஆர்டர் மொத்தம்' }, paidL: { en: 'Paid', ms: 'Dibayar', zh: '已付', ta: 'செலுத்தியது' },
   balance: { en: 'Balance', ms: 'Baki', zh: '余额', ta: 'மீதி' }, deposit: { en: 'Deposit', ms: 'Deposit', zh: '订金', ta: 'முன்பணம்' },
   next: { en: 'Next step', ms: 'Langkah seterusnya', zh: '下一步', ta: 'அடுத்த படி' },
-  ownerOnly: { en: 'The owner does this step.', ms: 'Pemilik melakukan langkah ini.', zh: '此步骤由老板完成。', ta: 'இந்தப் படியை உரிமையாளர் செய்வார்.' },
   noPerm: { en: 'You do not have permission for this step. Ask the owner.', ms: 'Anda tiada kebenaran untuk langkah ini. Tanya pemilik.', zh: '您没有此步骤的权限，请询问老板。', ta: 'இந்தப் படிக்கு உங்களுக்கு அனுமதி இல்லை. உரிமையாளரிடம் கேளுங்கள்.' },
   pctL: { en: 'Deposit %', ms: 'Deposit %', zh: '订金 %', ta: 'முன்பண %' },
   pctHint: { en: 'Filled in from the quote. Change it if you agreed something else.', ms: 'Diisi daripada sebut harga. Ubah jika anda bersetuju lain.', zh: '取自报价，如另有约定请修改。', ta: 'மேற்கோளிலிருந்து நிரப்பப்பட்டது. வேறு ஒப்புக்கொண்டிருந்தால் மாற்றவும்.' },
@@ -255,7 +254,7 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
   const title = st === 'paid' ? '' : st === 'awaiting_deposit' ? TT(hasPf ? 'payDep' : 'issuePf') : st === 'awaiting_payment' ? TT('payBal') : st === 'in_production' ? (left ? TT('mkDo') : '') : TT('mkInv')
   let body: ReactNode
   if (st === 'paid') body = <p>{TT('allDone')}</p>
-  else if (st === 'awaiting_deposit' && !hasPf) body = !owner ? <p>{TT('ownerOnly')}</p> : (
+  else if (st === 'awaiting_deposit' && !hasPf) body = !ok('issue_proforma') ? <p>{TT('noPerm')}</p> : (
     <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/proforma`, { deposit_pct: pct.trim() ? Number(pct) : undefined }); return `${TT('pfDone')} ${r.doc_no}` }) }}>
       <label className="grid gap-1 text-sm"><span>{TT('pctL')}</span><input className="input w-28" inputMode="decimal" value={pct} onChange={e => setPct(e.target.value)} /></label>
       <p className="text-sm text-muted">{c.job.quote_deposit_pct ? TT('pctHint') : TT('pctNone')}</p>
@@ -272,7 +271,7 @@ function NextStep({ c, owner, run, busy, onLink }: { c: Chain; owner: boolean; r
   </>
   else if (st === 'in_production') body = !left ? <p>{TT('waitSign')}</p> : !ok('issue_delivery') ? <p>{TT('noPerm')}</p> : <>
     <p className="text-sm text-muted">{TT('doHint')}</p><div><button className="btn btn-primary" disabled={busy} onClick={() => void mkDo()}>{TT('mkDo')}</button></div></>
-  else body = !owner ? <p>{TT('ownerOnly')}</p> : (  // delivered: the owner issues the invoice
+  else body = !ok('issue_invoice') ? <p>{TT('noPerm')}</p> : (  // delivered: the invoice is next
     <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void run(async () => { const r = await api<{ doc_no: string }>('POST', `/jobs/${c.job.id}/invoice`, due ? { due_on: due } : {}); return `${TT('invoice')} ${r.doc_no}` }) }}>
       <label className="grid gap-1 text-sm"><span>{TT('due')}</span><input className="input w-48" type="date" min={today()} value={due} onChange={e => setDue(e.target.value)} /></label>
       <div><button className="btn btn-primary" disabled={busy}>{TT('mkInv')}</button></div>

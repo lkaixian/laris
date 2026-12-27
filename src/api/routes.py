@@ -199,7 +199,7 @@ def _own_phone(ctx: Ctx, doc_id) -> str | None:
 @r.post("/documents/{doc_id}/whatsapp")
 def whatsapp_quote(doc_id: UUID, ctx: Ctx = Depends(write_ctx)):
     """Owner: a ready message with the customer's page, to send from the shop's own WhatsApp: {phone, text}. Nothing is sent and the status stays."""
-    require_owner(ctx)
+    require_perm(ctx, "approve_quotes")
     d = _out_doc(ctx, doc_id)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_sendable", f"quote is {d['status']}; approve it first")
@@ -272,9 +272,12 @@ def move(ctx: Ctx, doc_id: UUID, d: dict, to: str, reason: str | None = None):
 
 @r.post("/documents/{doc_id}/transition")
 def transition(doc_id: UUID, body: Transition, request: Request, ctx: Ctx = Depends(write_ctx)):
-    if not ctx.owner:  # staff-class moves (parsed, reviewed, read ...) are document work; owner-class ones the DB guard refuses a non-owner anyway
+    # staff-class moves (parsed, reviewed, read ...) are document work; the owner-class ones need the power, which the DB guard checks again
+    if not ctx.perms & {"approve_quotes", "promote_to_cost_book"}:
         require_perm(ctx, "upload_documents")
     d = get_doc(ctx, doc_id, lock=True)
+    if ("approve_quotes" if d["direction"] == "out" else "promote_to_cost_book") not in ctx.perms:
+        require_perm(ctx, "upload_documents")
     c, to = ctx.conn, body.to
     if to == d["status"]:  # the DB guard treats same-status as a no-op; we must not re-send / re-stamp
         raise ApiError(409, "conflict", f"document is already {to}")
@@ -301,7 +304,7 @@ class SendQuote(BaseModel, extra="forbid"):
 def send_quote(doc_id: UUID, body: SendQuote, request: Request, ctx: Ctx = Depends(write_ctx)):
     """Owner action: send the customer PDF on one channel. From approved it also moves the quote to sent (only once the send worked);
     from sent / read it is a resend and the status stays."""
-    require_owner(ctx)
+    require_perm(ctx, "approve_quotes")
     d = _out_doc(ctx, doc_id, lock=True)
     if d["status"] not in ("approved", "sent", "read"):
         raise ApiError(409, "not_sendable", f"quote is {d['status']}; approve it first")
@@ -601,7 +604,7 @@ def fields(ctx: Ctx = Depends(read_ctx)):
 
 @r.get("/field-proposals")
 def field_proposals(ctx: Ctx = Depends(read_ctx)):
-    require_owner(ctx)
+    require_perm(ctx, "decide_field_proposals")
     return reply(ctx, ctx.conn.execute(
         "select id, key, sample_values, status from field_proposals where tenant_id=%s order by status, key",
         (ctx.tenant_id,)).fetchall())
@@ -615,7 +618,7 @@ class Decision(BaseModel, extra="forbid"):
 
 @r.post("/field-proposals/{pid}/decide")
 def decide_proposal(pid: UUID, body: Decision, ctx: Ctx = Depends(write_ctx)):
-    require_owner(ctx)
+    require_perm(ctx, "decide_field_proposals")
     c = ctx.conn
     p = c.execute("select * from field_proposals where id=%s and tenant_id=%s for update", (pid, ctx.tenant_id)).fetchone()
     if not p:
@@ -701,7 +704,7 @@ def import_sent(request: Request, file: UploadFile | None = File(None), text: st
 @r.post("/parties/{party_id}/erase")
 def erase_party(party_id: UUID, ctx: Ctx = Depends(write_ctx)):
     """PDPA erasure request for a customer: identity and chat text go, the quote rows stay (financial record)."""
-    require_owner(ctx)
+    require_perm(ctx, "erase_party")
     c = ctx.conn
     p = c.execute("select id, role from parties where id=%s and tenant_id=%s for update", (party_id, ctx.tenant_id)).fetchone()
     if not p:

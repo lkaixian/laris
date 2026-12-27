@@ -3,7 +3,7 @@
 For owners and staff. Matches the app on master at build log row 174. A live, editable copy of this manual is kept as a Claude doc ("LARIS User Manual"); this file is its snapshot in the repository.
 
 - **Who it is for:** owners and staff of a made-to-order shop (signage, printing, 3D printing) using LARIS to quote and track work.
-- **Roles:** the **Owner** can do everything. **Staff** see what their role allows; a button you lack permission for says which permission is missing. Owners create custom roles under **Roles**.
+- **Roles:** the **Owner** can do everything. **Staff** see what their role allows; a button you lack permission for says which permission is missing. Owners create custom roles under **Roles**. **Owner powers** (approving quotes, invoices, voiding, supplier prices, erasing a customer) can be switched on there one by one; the team, the roles and the settings always stay with the owner.
 - **Demo data:** the public demo uses synthetic data only. The demo login is in the README.
 
 ## Chapter 1: System navigation
@@ -87,7 +87,7 @@ A job is the work you owe a customer; the Jobs page shows every job as a card on
 ### 2.1 How a job is created from a quote
 
 1. Open the quote from **Tracker**.
-2. When the customer says yes, select **Record customer accepted** (owner only).
+2. When the customer says yes, select **Record customer accepted** (the owner, or a role the owner allows to approve quotes).
 3. Select **Create job from quote**. The quote moves to **Job created** and a card appears in **To do** on **Jobs**.
 4. If you sent the customer an accept link, the job is created by itself when they type their name and accept.
 

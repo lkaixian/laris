@@ -34,21 +34,34 @@ Code: the catalog is one dict, `src/perms.py` (`CATALOG`, `NON_ASSIGNABLE`, `DEF
 | `record_payments` | Orders | no | Record a deposit or balance payment, read a payment slip, see an order's payments, receipts and balance |
 | `issue_delivery` | Orders | no | Create a delivery order, get its customer sign link, read its PDF (prices stay off unless the owner switched them on). Not the order's money: that needs `record_payments` |
 
-## Owner only, not assignable
+## Owner powers, one switch each
 
-These are refused with 422 `not_assignable` when put in a role, and stay `require_owner` (or the database guard):
+Group `Owner powers` in the catalogue. Off for every role, Staff included, until an owner switches one on for a role. The owner always holds all of them.
 
-| Action | Why |
+| Key | What it opens | Checked by |
+|---|---|---|
+| `approve_quotes` | approve, accept, reject, cancel and send a customer's quote; its customer link and WhatsApp message (`/api/documents/{id}/transition`, `/send`, `/whatsapp`, `/accept-link`) | route and database guard |
+| `promote_to_cost_book` | accept, reject and promote a supplier document, or accept an ask-supplier reply (`/api/rfq/.../accept`) | route and database guard |
+| `issue_proforma`, `issue_invoice` | `POST /api/jobs/{id}/proforma`, `POST /api/jobs/{id}/invoice`; needs `record_payments` too, to open the order's money | route |
+| `void_documents` | `POST /api/deal-docs/{id}/void`, `POST /api/payments/{id}/reverse`; each needs a reason and is audited | route |
+| `erase_party` | erase a customer's personal data | route |
+| `decide_field_proposals` | read and decide proposed fields | route |
+
+The database guard (`documents_transition_guard`, migration 0082) reads the person's own role row through `laris_may(user, tenant, power)`, so the app cannot claim a
+power the owner did not give. `approved_by` must be an owner or a person whose role holds `approve_quotes`.
+
+## Always the owner, not assignable
+
+Refused with 422 `not_assignable`: whoever holds one of these could make themselves an owner, or change where customers pay.
+
+| Action | Where |
 |---|---|
-| manage team (`/api/users`) | account level power |
-| manage roles (`/api/roles`) | account level power |
-| manage settings and branding (`/api/settings`) | account level power |
-| approve, accept, reject, send quotes (`/api/documents/{id}/transition`) | the database guard needs an owner (`approved_by` must be an owner) |
-| promote a supplier document or ask-supplier reply into the cost book (`/api/rfq/.../accept`) | same guard; it moves real cost |
-| erase a customer's personal data | PDPA action |
-| decide field proposals; clear `needs_review` on a quote line | owner decision |
-| issue a proforma (`POST /api/jobs/{id}/proforma`) or the invoice (`POST /api/jobs/{id}/invoice`) | owner; the deposit and the amount due are money terms. An invoice before any signed delivery order, and a delivery order before the deposit is recorded, need the owner's `override_reason` (stored on the document, audited) |
-| void a document, reverse a payment (`POST /api/deal-docs/{id}/void`, `POST /api/payments/{id}/reverse`) | owner; payments are append-only |
+| manage team | `/api/users` |
+| manage roles | `/api/roles` |
+| manage settings and branding | `/api/settings` and everything under it |
+
+Some smaller actions have no switch and stay with the owner: typing a final price on a quote line, discounts over the limit, revisions, credit notes, delivery before the
+deposit, e-invoices, and deciding a customer's privacy request in the queue.
 
 Branding (display name, colour, logo) is readable by every signed-in role in `GET /api/me` `org`, writable by the owner only.
 
@@ -72,12 +85,12 @@ A custom role with **no** permissions is read-only. `tests/test_permissions.py` 
 |---|---|
 | `POST /api/documents/ingest`, `POST /api/documents/manual` | `upload_documents` |
 | `POST /api/documents/{id}/lines/{lid}` | `upload_documents`; sending `unit_price` or `uom` (the unit the price is per) also needs `view_costs` |
-| `POST /api/documents/{id}/transition` | owner-class moves: owner (database guard); any other caller needs `upload_documents` |
+| `POST /api/documents/{id}/transition` | owner-class moves: `approve_quotes` for a customer's quote, `promote_to_cost_book` for a supplier's (checked again by the database guard); any other move needs `upload_documents` |
 | `POST /api/listings`, `PATCH /api/listings/{id}/items/{iid}`, the cut-out routes, `POST /api/catalog/...` (categories, move, accept suggestions) | `manage_catalog` (a `price` in the patch also needs `view_costs`) |
 | `GET /api/reports`, `GET /api/reports/targets` | `view_business_report`, `view_costs` and `view_revenue` |
 | `PUT /api/reports/targets` | the three above and `set_report_targets` |
 | `POST /api/listings/{id}/items/{iid}/ask`, `POST /api/rfq` | `ask_suppliers` |
-| `POST /api/rfq/{id}/replies/{rid}/accept` | owner |
+| `POST /api/rfq/{id}/replies/{rid}/accept` | `promote_to_cost_book` |
 | `POST /api/enquiries/simulate` | `manage_contacts` |
 | `POST /api/jobs` | `manage_contacts` (a job made by hand) |
 | `POST /api/jobs/{id}` | `manage_contacts` (status, due date, assignee, priority, notes) |
@@ -88,15 +101,18 @@ A custom role with **no** permissions is read-only. `tests/test_permissions.py` 
 | `POST /api/jobs/{id}/payments`, `POST /api/payments/propose-from-slip`, `GET /api/jobs/{id}/chain`, `GET /api/chain/receivables` | `record_payments` |
 | `GET /api/deal-docs/{id}/pdf` | `record_payments` (a delivery order also `issue_delivery`) |
 | `POST /api/jobs/{id}/delivery-orders`, `POST /api/deal-docs/{id}/delivery-link` | `issue_delivery` (an `override_reason` on the first is owner only) |
-| `POST /api/jobs/{id}/proforma`, `POST /api/jobs/{id}/invoice`, `POST /api/deal-docs/{id}/void`, `POST /api/payments/{id}/reverse`, `PUT/GET /api/settings/doc-layout/{kind}`, `GET /api/settings/numbers`, `PUT /api/settings/numbers/{kind}`, `GET/POST/DELETE /api/settings/calendar-feed` | owner |
+| `POST /api/jobs/{id}/proforma`, `POST /api/jobs/{id}/invoice` | `issue_proforma`, `issue_invoice` |
+| `POST /api/deal-docs/{id}/void`, `POST /api/payments/{id}/reverse` | `void_documents` |
+| `PUT/GET /api/settings/doc-layout/{kind}`, `GET /api/settings/numbers`, `PUT /api/settings/numbers/{kind}`, `GET/POST/DELETE /api/settings/calendar-feed` | owner |
 | `POST /api/chain`, `POST /api/chain/from-quote/{id}`, `POST /api/chain/{id}/convert`, `POST /api/chain/{id}/transition`, `POST /api/chain/buy/*` | `manage_contacts` (customer PO, sales order, supplier PO only). Moves to `so:cancelled`, `cpo:confirmed` and `spo:sent` are owner only; cancelling an order that has payments is refused (409). These routes never touch money or delivery: proforma, delivery order, invoice, receipt and payments exist only on the routes above, so `record_payments` and `issue_delivery` cannot be bypassed through `/api/chain` |
 | `GET /api/revenue` | `view_revenue` and `view_costs` (403 `permission_required` without both) |
 | `POST /api/expenses` | `record_expenses` |
 | `POST /api/expenses/{id}/void` | owner |
 | `POST /api/contacts` | `manage_contacts`; `role: supplier` also `edit_supplier_contacts` |
 | `POST /api/contacts/{id}` | `manage_contacts`; a supplier's name or number also `edit_supplier_contacts` (403 `owner_only`) |
-| `POST /api/settings`, `POST /api/settings/channels`, `POST /api/settings/whatsapp/connect`, `/signup` and `/disconnect`, `POST /api/field-proposals/{id}/decide`, `POST /api/parties/{id}/erase` | owner |
-| `POST /api/documents/{id}/send` | owner (sending a quote to the customer is an owner action) |
+| `POST /api/settings`, `POST /api/settings/channels`, `POST /api/settings/whatsapp/connect`, `/signup` and `/disconnect` | owner |
+| `POST /api/field-proposals/{id}/decide`, `POST /api/parties/{id}/erase` | `decide_field_proposals`, `erase_party` |
+| `POST /api/documents/{id}/send` | `approve_quotes` |
 | `GET /api/documents/{id}/export?variant=internal` | `export_documents` and `view_costs` (the customer variant and `/preview` need only read access and are scrubbed like `/pdf`) |
 | `POST /api/users`, `POST /api/users/{id}`, `POST/PATCH/DELETE /api/roles...`, `POST /api/invites`, `POST /api/invites/{id}/resend`, `DELETE /api/invites/{id}` | owner |
 | `POST /api/license`, `POST /api/license/request` | owner |

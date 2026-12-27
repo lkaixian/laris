@@ -156,7 +156,7 @@ def test_expired_by_valid_until_and_by_the_clock(e, monkeypatch):
 
 def test_only_open_quotes_and_only_the_owner_make_links(e):
     d = approved(e)
-    assert e.c.post(f"/api/documents/{d}/accept-link", headers=e.S).json()["error"]["code"] == "owner_only"
+    assert e.c.post(f"/api/documents/{d}/accept-link", headers=e.S).json()["error"]["code"] == "permission_required"
     tok = link(e, d)  # approved is fine
     assert get(e, tok).status_code == 404  # but nothing to sign until it is sent
     e.sql("update documents set status='sent' where id=%s", (d,))

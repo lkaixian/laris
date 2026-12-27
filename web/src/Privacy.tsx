@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, download, getRole } from './api'
+import { api, ApiError, can, download, getRole } from './api'
 import { Async, Hint, PageHeader, useFetch, useAction, ActionError } from './ui'
 import { useToast } from './Toast'
 import { relTime } from './Timeline'
@@ -295,23 +295,24 @@ export function PrivacyView() {
   )
 }
 
-// Owner-only buttons on a contact page: download everything held about this person, and (customers only) erase their personal data.
+// On a contact page: the owner downloads everything held about this person; whoever holds that power erases a customer's personal data.
 export function PersonData({ id, name, customer, onDone }: { id: string; name: string; customer: boolean; onDone: () => void }) {
   useLang()
   const [ask, setAsk] = useState(false)
   const [res, setRes] = useState<{ messages_erased: number; replies_erased: number }>()
   const a = useAction()
   const toast = useToast()
-  if (getRole() !== 'owner') return null
+  const owner = getRole() === 'owner', mayErase = customer && can('erase_party')
+  if (!owner && !mayErase) return null
   const file = `data-${name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || 'contact'}.json`
   const get = () => a.run(async () => { await download(`/parties/${id}/export`, file); toast(t({ en: `${file} downloaded.`, ms: `${file} dimuat turun.`, zh: `${file} 已下载。`, ta: `${file} பதிவிறக்கப்பட்டது.` })) })
   const erase = () => a.run(async () => { setRes(await api('POST', `/parties/${id}/erase`)); setAsk(false); toast(t({ en: 'Personal data erased.', ms: 'Data peribadi dipadam.', zh: '个人数据已删除。', ta: 'தனிப்பட்ட தரவு அழிக்கப்பட்டது.' })); onDone() })
   return (
     <section className="card mt-6" aria-labelledby="pd">
-      <h2 id="pd" className="text-lg font-semibold">{t({ en: 'Personal data (owner only)', ms: 'Data peribadi (pemilik sahaja)', zh: '个人数据（仅限所有者）', ta: 'தனிப்பட்ட தரவு (உரிமையாளர் மட்டும்)' })}</h2>
+      <h2 id="pd" className="text-lg font-semibold">{t({ en: 'Personal data', ms: 'Data peribadi', zh: '个人数据', ta: 'தனிப்பட்ட தரவு' })}</h2>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" className="btn" aria-disabled={a.busy || undefined} onClick={get}>{t({ en: "Download this person's data", ms: 'Muat turun data orang ini', zh: '下载此人的数据', ta: 'இவரது தரவைப் பதிவிறக்கு' })}</button>
-        {customer && !ask && <button type="button" className="btn btn-danger" onClick={() => setAsk(true)}>{t({ en: "Erase this person's personal data", ms: 'Padam data peribadi orang ini', zh: '删除此人的个人数据', ta: 'இவரது தனிப்பட்ட தரவை அழி' })}</button>}
+        {owner && <button type="button" className="btn" aria-disabled={a.busy || undefined} onClick={get}>{t({ en: "Download this person's data", ms: 'Muat turun data orang ini', zh: '下载此人的数据', ta: 'இவரது தரவைப் பதிவிறக்கு' })}</button>}
+        {mayErase && !ask && <button type="button" className="btn btn-danger" onClick={() => setAsk(true)}>{t({ en: "Erase this person's personal data", ms: 'Padam data peribadi orang ini', zh: '删除此人的个人数据', ta: 'இவரது தனிப்பட்ட தரவை அழி' })}</button>}
       </div>
       {ask && (
         <div role="group" aria-label={t({ en: 'Confirm erasing personal data', ms: 'Sahkan pemadaman data peribadi', zh: '确认删除个人数据', ta: 'தனிப்பட்ட தரவை அழிப்பதை உறுதிப்படுத்து' })} className="mt-3 grid gap-2 rounded-ui border border-warn p-3 text-sm">

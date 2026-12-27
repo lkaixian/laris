@@ -124,7 +124,7 @@ def test_one_live_proforma_per_order_and_void_frees_it(env):
     first = proforma(e, j, deposit_pct=30).json()
     err(proforma(e, j, deposit_pct=30), 409, "already_issued")
     assert count(e, "deal_docs", "kind='proforma'") == 1
-    err(e.c.post(f"/api/deal-docs/{first['id']}/void", json={"reason": "wrong pct"}, headers=e.S), 403, "owner_only")
+    err(e.c.post(f"/api/deal-docs/{first['id']}/void", json={"reason": "wrong pct"}, headers=e.S), 403, "permission_required")
     assert e.c.post(f"/api/deal-docs/{first['id']}/void", json={"reason": "wrong pct"}, headers=e.O).status_code == 200
     err(e.c.post(f"/api/deal-docs/{first['id']}/void", json={"reason": "wrong pct"}, headers=e.O), 409, "already_void")
     second = proforma(e, j, deposit_pct=20).json()
@@ -135,7 +135,7 @@ def test_one_live_proforma_per_order_and_void_frees_it(env):
 def test_proforma_needs_a_pct_and_an_amount_and_is_owner_only(env):
     e = env
     assert proforma(e, hand_job(e, "200.00")).json()["extra"]["deposit_pct"] == "50"  # nothing agreed: 50%, the default
-    err(proforma(e, hand_job(e), who=e.S, deposit_pct=10), 403, "owner_only")
+    err(proforma(e, hand_job(e), who=e.S, deposit_pct=10), 403, "permission_required")
     assert proforma(e, hand_job(e), deposit_pct=101).status_code == 422
     err(proforma(e, "00000000-0000-0000-0000-000000000000", deposit_pct=10), 404, "not_found")
     j = e.sql("insert into jobs(tenant_id, title) select id, 'no amount' from tenants returning id")[0]["id"]
@@ -232,7 +232,7 @@ def test_reversal_restores_the_balance_voids_the_receipt_and_is_owner_only(env):
     proforma(e, j, deposit_pct=30)
     p = pay(e, j, "300.00", key="dep-key-0001").json()
     url = f"/api/payments/{p['payment']['id']}/reverse"
-    err(e.c.post(url, json={"reason": "bounced"}, headers=e.S), 403, "owner_only")
+    err(e.c.post(url, json={"reason": "bounced"}, headers=e.S), 403, "permission_required")
     assert e.c.post(url, json={"reason": "x"}, headers=e.O).status_code == 422  # a reason of some substance
     r = e.c.post(url, json={"reason": "cheque bounced"}, headers=e.O)
     assert r.status_code == 201, r.text
@@ -324,9 +324,9 @@ def test_record_payments_role_records_but_cannot_issue_reverse_or_void(env):
     r = pay(e, j, "300.00", key="clerk-key-01", who=clerk)
     assert r.status_code == 201 and chain_of(e, j, clerk)["paid"] == "300.00"
     assert pdf_of(e, pf["id"], clerk) and pdf_of(e, r.json()["receipt"]["id"], clerk)
-    err(proforma(e, hand_job(e), who=clerk, deposit_pct=10), 403, "owner_only")
-    err(e.c.post(f"/api/payments/{r.json()['payment']['id']}/reverse", json={"reason": "mine now"}, headers=clerk), 403, "owner_only")
-    err(e.c.post(f"/api/deal-docs/{pf['id']}/void", json={"reason": "mine now"}, headers=clerk), 403, "owner_only")
+    err(proforma(e, hand_job(e), who=clerk, deposit_pct=10), 403, "permission_required")
+    err(e.c.post(f"/api/payments/{r.json()['payment']['id']}/reverse", json={"reason": "mine now"}, headers=clerk), 403, "permission_required")
+    err(e.c.post(f"/api/deal-docs/{pf['id']}/void", json={"reason": "mine now"}, headers=clerk), 403, "permission_required")
     ev = [x for x in e.c.get("/api/audit", headers=e.O).json() if x["event"].startswith("payment of")]
     assert ev and ev[0]["actor"]
 
@@ -336,9 +336,10 @@ def test_the_catalog_lists_the_new_permissions_default_off(env):
     cat = {x["key"]: x for x in e.c.get("/api/roles", headers=e.O).json()["catalog"]}
     assert cat["record_payments"]["default"] is False and cat["issue_delivery"]["default"] is False
     got = e.c.get("/api/roles", headers=e.O).json()
-    assert {"issue_proforma", "issue_invoice", "void_documents"} <= {x["key"] for x in got["non_assignable"]}
+    powers = {"issue_proforma", "issue_invoice", "void_documents"}
+    assert all(cat[k]["default"] is False and cat[k]["group"] == "Owner powers" for k in powers) and not powers & {x["key"] for x in got["non_assignable"]}
     assert "record_payments" not in got["roles"][1]["permissions"]  # default staff cannot touch money
-    err(e.c.post("/api/roles", json={"name": "Boss", "permissions": ["void_documents"]}, headers=e.O), 422, "not_assignable")
+    assert not powers & set(got["roles"][1]["permissions"])  # and default staff holds no owner power
 
 
 def test_an_issue_delivery_role_reads_only_delivery_order_pdfs(env):

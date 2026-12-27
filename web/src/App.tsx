@@ -539,7 +539,7 @@ function AlertsView() {
           ))}
         </ul>
       </Async>
-      <Proposals />
+      {can('decide_field_proposals') && <Proposals />}
     </>
   )
 }

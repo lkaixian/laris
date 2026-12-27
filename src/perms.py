@@ -44,22 +44,30 @@ CATALOG = {
                         "description": "Record a deposit or balance payment, read a payment slip, and see an order's payments, receipts and balance."},
     "issue_delivery": {"label": "Issue delivery orders", "group": "Orders", "default": False,
                        "description": "Create and send a delivery order for an order (prices are off on it unless the owner turns them on)."},
+    # Owner powers: off everywhere until an owner switches one on for a role. The first two are also checked in the database (laris_may, migration 0082).
+    "approve_quotes": {"label": "Approve, accept, reject and send quotes", "group": "Owner powers", "default": False,
+                       "description": "Decide on a customer's quote and send it. Add See costs and margins, so they see the margin before they approve."},
+    "issue_proforma": {"label": "Issue a proforma invoice and set its deposit", "group": "Owner powers", "default": False,
+                       "description": "Also needs Record payments, to open the order's money."},
+    "issue_invoice": {"label": "Issue the invoice for an order", "group": "Owner powers", "default": False,
+                      "description": "Also needs Record payments, to open the order's money."},
+    "void_documents": {"label": "Void an order document or reverse a payment", "group": "Owner powers", "default": False,
+                       "description": "Every void and reversal needs a reason and stays in the activity log."},
+    "promote_to_cost_book": {"label": "Accept supplier prices into the cost book", "group": "Owner powers", "default": False,
+                             "description": "Your selling prices are worked out from these. Also needs See costs and margins."},
+    "erase_party": {"label": "Erase a customer's personal data", "group": "Owner powers", "default": False,
+                    "description": "For a customer who asks for it. It cannot be undone."},
+    "decide_field_proposals": {"label": "Approve or ignore proposed extra fields", "group": "Owner powers", "default": False,
+                               "description": "New columns that LARIS found in supplier documents."},
 }
-# Owner only, never assignable: they lean on the database guard (role class owner) or are account-level powers.
+# Never assignable: whoever holds one of these could make themselves an owner, or change where the money goes.
 NON_ASSIGNABLE = {
     "manage_team": "Add, edit and deactivate people",
     "manage_roles": "Create and edit roles",
     "manage_settings": "Organisation settings and branding",
-    "approve_quotes": "Approve, accept, reject and send quotes",
-    "promote_to_cost_book": "Accept a supplier document or ask-supplier reply into the cost book",
-    "erase_party": "Erase a customer's personal data",
-    "decide_field_proposals": "Approve or ignore proposed extra fields",
-    "issue_proforma": "Issue a proforma invoice and set its deposit",
-    "issue_invoice": "Issue the invoice for an order",
-    "void_documents": "Void an order document or reverse a payment",
 }
 ASSIGNABLE = frozenset(CATALOG)
-ALL = ASSIGNABLE  # the owner role holds every assignable permission (and the owner-only actions by being class owner)
+ALL = ASSIGNABLE  # the owner role holds every one of them (and the owner-only actions by being class owner)
 DEFAULT_STAFF = frozenset(k for k, v in CATALOG.items() if v["default"])
 
 

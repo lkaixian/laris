@@ -2144,3 +2144,11 @@ Could not be reached	未能送达
 Last asked	最近一次邀请
 Number each paper your own way, and carry on from your last number	按自己的方式给每种单据编号，并从上一个号码接着编
 Asked so far	已邀请
+Approve, accept, reject and send quotes	批准、接受、拒绝和发送报价
+Issue a proforma invoice and set its deposit	开具形式发票并设定订金
+Issue the invoice for an order	开具订单发票
+Void an order document or reverse a payment	作废订单单据或冲销付款
+Accept supplier prices into the cost book	把供应商价格收入成本册
+Erase a customer's personal data	删除客户的个人数据
+Approve or ignore proposed extra fields	批准或忽略建议的额外字段
+Give one owner power, such as approving quotes or issuing invoices, to a role without making the person an owner	把单项店主权限（如批准报价或开具发票）授予某个角色，而无需让对方成为店主

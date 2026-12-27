@@ -703,12 +703,13 @@ export function mock(method: string, path: string, role: Role, body: any): unkno
   }
   if (p === '/settings/billplz') { need(); return { configured: false } }  // demo: not connected
   if (p === '/settings/stripe') { need(); return { configured: false, paused: true } }  // demo: not connected
-  if (p.startsWith('/settings/whatsapp')) {  // ?wab=1 connected and heard from, ?wab=new connected, ?wab=local no public address
+  if (p.startsWith('/settings/whatsapp')) {  // ?wab=1 connected and heard from, ?wab=new connected, ?wab=local no public address, ?wab=ours connected through LARIS, ?wab=easy with the button for it
     need()
     if (p.endsWith('/disconnect')) waOn = false
     else if (p.endsWith('/connect')) waOn = true
-    const on = waOn ?? !!Q.get('wab'), local = Q.get('wab') === 'local'
-    return on ? { connected: true, can_receive: !local, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: Q.get('wab') === '1' ? new Date().toISOString() : null, callback: local ? null : 'https://example.com/webhooks/whatsapp/b/sample', verify_token: 'sample-verify-token' } : { connected: false, can_receive: !local }
+    const how = Q.get('wab'), signup = how === 'ours' || how === 'easy', on = waOn ?? !!(how && how !== 'easy'), local = how === 'local'
+    if (on && signup) return { connected: true, ours: true, signup, can_receive: true, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: null }
+    return on ? { connected: true, can_receive: !local, readable: true, phone_number_id: '109876543210', number: '+60 12-345 6789', name: 'SAMPLE Signage Works', heard_at: Q.get('wab') === '1' ? new Date().toISOString() : null, callback: local ? null : 'https://example.com/webhooks/whatsapp/b/sample', verify_token: 'sample-verify-token' } : { connected: false, signup, can_receive: !local }
   }
   if (p === '/settings/channels') {
     need()

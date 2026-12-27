@@ -266,6 +266,11 @@ def google_csp() -> str:
             "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
 
 
+# /whatsapp.html only: Meta's script and its sign-in window (WhatsApp connected through LARIS). Like the Google page it holds no business data and no session.
+META_CSP = ("default-src 'self'; img-src 'self' data: https://*.facebook.com https://*.fbcdn.net; style-src 'self' 'unsafe-inline'; script-src 'self' https://connect.facebook.net"
+            "; connect-src 'self' https://*.facebook.com https://connect.facebook.net; frame-src https://*.facebook.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+
+
 def _https_only(request):
     """On a server whose own address is https, a request the proxy received over plain http is sent to https, or refused when it carries
     something to protect: answering it would teach the sender that the open road works. Direct requests (health checks) have no such header."""
@@ -312,7 +317,10 @@ async def _secure_headers(request, call_next):
     h["X-Frame-Options"] = "DENY"
     if request.url.path == "/google.html":
         h["Content-Security-Policy"] = google_csp()
-        # no Cross-Origin-Opener-Policy here: with one that differs from the app's page the browser cuts window.opener, and the result cannot reach the app
+        # no Cross-Origin-Opener-Policy here, nor below: with one that differs from the app's page the browser cuts window.opener, and the result cannot reach the app
+    elif request.url.path == "/whatsapp.html":
+        h["Content-Security-Policy"] = META_CSP
+        h["Referrer-Policy"] = "strict-origin-when-cross-origin"  # Meta checks which site its window was opened from
     if request.url.path.startswith("/site/"):  # a business's own home page on its own server
         homepage.dress(request.url.path, h)
     if request.url.path.startswith("/api/public/enquire/"):  # the enquiry form is meant to be embedded on the business's own website

@@ -501,8 +501,36 @@ def wa_verify(request: Request):
 @r.post("/whatsapp")
 async def wa_inbound(request: Request):
     payload = await _wa_payload(request, os.environ.get("WHATSAPP_APP_SECRET", ""))
-    await run_in_threadpool(_process, request.app.state.svc, whatsapp.parse_inbound(payload), whatsapp.parse_status(payload))
+    msgs = whatsapp.parse_inbound(payload)
+    if gone := whatsapp.parse_gone(payload):
+        await run_in_threadpool(_gone, gone)
+    if msgs:
+        await run_in_threadpool(_through_us, msgs)
+    await run_in_threadpool(_process, request.app.state.svc, msgs, whatsapp.parse_status(payload))
     return JR({"ok": True})
+
+
+def _through_us(msgs):
+    """Numbers their owners connected through LARIS (src/api/whatsapp_account.py): the message is for that business, and answered with its own token."""
+    with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
+        for a in conn.execute("select tenant_id, phone_number_id from tenant_whatsapp where waba_id is not null and phone_number_id = any(%s)", ([m.to for m in msgs if m.to],)).fetchall():
+            conn.execute("update tenant_whatsapp set heard_at=now() where tenant_id=%s", (a["tenant_id"],))
+            try:
+                number = tgbots.number_for(conn, a["tenant_id"])
+            except Exception as e:  # noqa: BLE001  SECRET_KEY changed: the message is kept, only the answer cannot leave
+                log.warning("whatsapp token cannot be read: %s", type(e).__name__)
+                number = a["phone_number_id"]
+            for m in msgs:
+                if m.to == a["phone_number_id"]:
+                    m.tenant_id, m.to = a["tenant_id"], number
+
+
+def _gone(wabas):
+    """The owner took our app away at Meta, or the account is no more: the token is worth nothing now."""
+    with db.tx("staff", "system:webhook", tenant=db.ALL_TENANTS) as conn:
+        for a in conn.execute("delete from tenant_whatsapp where waba_id = any(%s) returning tenant_id, phone_number_id", (wabas,)).fetchall():
+            conn.execute("update tenants set wa_phone_number_id=null where id=%s and wa_phone_number_id=%s", (a["tenant_id"], a["phone_number_id"]))
+            conn.execute("insert into audit_log(tenant_id,actor,entity,entity_id,event) values (%s,'system:webhook','tenants',%s,'whatsapp account disconnected at Meta')", (a["tenant_id"], a["tenant_id"]))
 
 
 async def _wa_payload(request: Request, secret: str) -> dict:

@@ -67,7 +67,7 @@ def privacy(host: str, lang: str = "en") -> str:
 <tr><td>Access</td><td>You can ask to see and correct your data (section 11).</td></tr></table>"""),
         ("Who we share data with", """<p>Each business's data is kept separate from every other business's. We share personal data only with the following kinds of provider, each used to run a specific part of LARIS and bound by its own terms and privacy commitments:</p>
 <table><tr><th>Provider</th><th>Purpose</th><th>What it sees</th></tr>
-<tr><td>Meta Platforms (WhatsApp Business Platform)</td><td>Receive and send WhatsApp messages</td><td>Your number, name, messages and files on WhatsApp</td></tr>
+<tr><td>Meta Platforms (WhatsApp Business Platform)</td><td>Receive and send WhatsApp messages</td><td>Your number, name, messages and files on WhatsApp. For a business that connects its own number: its WhatsApp Business account, number and display name, and an access key that we keep encrypted and delete when it disconnects. Old chats and contacts are not copied</td></tr>
 <tr><td>Telegram</td><td>Receive and send Telegram messages</td><td>Your Telegram identifier, name, messages and files</td></tr>
 <tr><td>ILMU (Malaysia)</td><td>Turn voice notes into text, read messages, product photos and price lists, and draft replies</td><td>The audio, text or picture being read</td></tr>
 <tr><td>An AI provider the business chooses</td><td>Where an owner connects their own provider to the built-in assistant</td><td>The question asked, after e-mail, phone and identity numbers are masked</td></tr>

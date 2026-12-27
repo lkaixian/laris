@@ -13,14 +13,17 @@ export const googleConfig = (): Promise<GoogleConfig> => (cached ??= publicApi<G
 export class GoogleCancelled extends Error {}
 
 /** Call straight from a click (browsers block a window opened later). Resolves with the ID token; rejects with GoogleCancelled if the window is closed first. */
-export function googleToken(): Promise<string> {
-  const win = window.open('/google.html?mode=token', 'laris-google', 'popup,width=480,height=660')
+export const googleToken = () => smallWindow('/google.html?mode=token', 'laris-google', d => typeof d.token === 'string').then(d => d.token as string)
+
+/** One of our own pages in a small window, and the one message it sends back. */
+export function smallWindow(url: string, name: string, good: (d: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> {
+  const win = window.open(url, name, 'popup,width=520,height=700')
   if (!win) return Promise.reject(new Error('The browser blocked the sign-in window. Allow pop-ups for this site and try again.'))
   return new Promise((resolve, reject) => {
     const done = (fn: () => void) => { clearInterval(watch); removeEventListener('message', on); fn() }
     const on = (e: MessageEvent) => {
-      const d = e.data as { type?: string; token?: unknown }
-      if (e.origin === location.origin && e.source === win && d?.type === 'laris-google' && typeof d.token === 'string') done(() => resolve(d.token as string))
+      const d = e.data as Record<string, unknown> | null
+      if (e.origin === location.origin && e.source === win && d?.type === name && good(d)) done(() => resolve(d))
     }
     const watch = setInterval(() => { if (win.closed) done(() => reject(new GoogleCancelled())) }, 500)
     addEventListener('message', on)

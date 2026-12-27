@@ -44,7 +44,7 @@ export function ChannelsCard() {
     <TelegramCards />
     <WhatsAppCard s={own} />
     {/* the number on our shared WhatsApp account: nothing to choose on an own server, or once the business has its own */}
-    {!OWN && own.data?.connected === false && <section className="card mt-8 max-w-xl" aria-labelledby="ch">
+    {!OWN && own.data?.connected === false && (!own.data.signup || c?.whatsapp_mapped) && <section className="card mt-8 max-w-xl" aria-labelledby="ch">
       <h2 id="ch" className="text-md font-semibold">{t({ en: 'Channels', ms: 'Saluran', zh: '渠道', ta: 'சேனல்கள்' })}</h2>
       <p className="mb-3 text-sm text-muted">{t({ en: 'Tell LARIS which chat number is yours, so customer messages reach your business.', ms: 'Beritahu LARIS nombor sembang mana milik anda, supaya mesej pelanggan sampai kepada perniagaan anda.', zh: '告诉 LARIS 哪个聊天号码是你的，这样客户消息才能送达你的生意。', ta: 'எந்த அரட்டை எண் உங்களுடையது என்று LARIS க்குச் சொல்லுங்கள், அப்போதுதான் வாடிக்கையாளர் செய்திகள் உங்கள் வணிகத்தை அடையும்.' })}</p>
       {s.error ? <div role="alert" className="text-sm text-warn"><p>{s.error}</p><button type="button" className="btn mt-2" onClick={s.reload}>{t({ en: 'Retry loading', ms: 'Cuba muat semula', zh: '重新加载', ta: 'மீண்டும் ஏற்று' })}</button></div>

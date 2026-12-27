@@ -420,7 +420,7 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     from src import downloadpage as d
     monkeypatch.setattr(d, "DIR", tmp_path)
     monkeypatch.setattr(d, "releases", lambda: [])  # GitHub does not answer: what lies on this server is still listed
-    get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text  # noqa: E731
+    get = lambda ua="windows": env.c.get("/download/android", headers={"user-agent": UA[ua]}).text.split("<main", 1)[1]  # noqa: E731  the page itself: the menu has pictures too
     monkeypatch.delenv("LICENSE_ISSUER_EMAIL", raising=False)
     assert "Get it from larisniaga.com" in get()  # a customer's own server
     monkeypatch.setenv("LICENSE_ISSUER_EMAIL", "team@laris.test")

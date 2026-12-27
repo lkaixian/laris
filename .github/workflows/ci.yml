@@ -64,7 +64,11 @@ jobs:
       # the runner image can list a third-party source (for example packages.microsoft.com) that answers 403; that makes `apt-get update` exit 100 even though Ubuntu's own lists are fine. The install below still fails loudly if the package is really missing.
       - run: (sudo apt-get update || echo "apt-get update had errors, going on") && sudo apt-get install -y --no-install-recommends tesseract-ocr
       - run: pip install -r requirements-dev.txt
-      - run: pytest -q -rs tests/test_[${{ matrix.group }}]*.py
+      # The tests keep the date they started with, the database does not: a run that crosses midnight in Malaysia repeats what failed, with the new date. Any other failure stays one.
+      - run: |
+          day() { TZ=MYT-8 date +%F; }
+          started=$(day)
+          pytest -q -rs tests/test_[${{ matrix.group }}]*.py || { [ "$(day)" != "$started" ] && pytest -q -rs --lf tests/test_[${{ matrix.group }}]*.py; }
 
   web:
     runs-on: ubuntu-latest

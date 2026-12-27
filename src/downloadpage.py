@@ -61,6 +61,10 @@ def android() -> dict | None:
         return None
 
 
+def android_url(m: dict) -> str:
+    return f"/download/android/{m['name']}?v={m['sha256'][:12]}"
+
+
 def enterprise() -> dict | None:
     """The LARIS Enterprise setup files on this server: {version, files: [{name, size, sha256}]}. Put there by hand, like the Android app."""
     try:
@@ -202,7 +206,7 @@ def _ask(note: str, bad: str, email: str) -> str:
     err = f'<p class="bad" id="email-bad" role="alert">{escape(bad)}</p>' if bad else ""
     return (f'<form method="post" action="/download/notify"><label for="email">Your email address</label>{err}<div class="ask">'
             f'<input id="email" name="email" type="email" required maxlength="254" autocomplete="email" value="{escape(email)}"{" aria-invalid=true aria-describedby=email-bad" if bad else ""}>'
-            '<button class="get" type="submit">Tell me when it is ready</button></div>'
+            '<button class="get" type="submit">Notify me when it is ready</button></div>'
             '<p class="meta">One email when it is ready, then we delete your address. <a href="/privacy">Privacy policy</a></p></form>')
 
 
@@ -240,8 +244,10 @@ def _builds(version: str, by: dict) -> str:
              if version == "2026.3.0-beta" else "Ubuntu 22.04, Debian 12, Linux Mint 21, Fedora 36, Arch, openSUSE Tumbleweed, or anything newer.")
     win = row("setup", "Installer", "Recommended. Adds LARIS to the Start menu.") + row("portable", "Run without installing", "One file. Good for a quick try or a USB stick.")
     lin = row("linux", "Archive (.tar.gz)", f"{linux} One file for all of them, 64-bit x86.")
-    mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Tell me", "Tell me when the Mac version is ready")
-    phone = line("<b>Test version</b><br>Customers, jobs, deliveries, payment slips and sign-ins. Android 11 or newer.", "/download/android", "Open", "Open the page of the Android test app")
+    mac = row("mac", "Mac", "") or line("<b>Not available yet</b><br>We can write to you once it is.", "/download?os=mac", "Notify me", "Notify me when the Mac version is ready")
+    app, about = android(), "Customers, jobs, deliveries, payment slips and sign-ins. Android 11 or newer."
+    phone = (line(f"<b>App (.apk)</b>, {_size(app['size'])}<br>Test version {escape(app['version'])}. {about} <a href=\"/download/android\">How to install it</a>", android_url(app), "Download", "Download: LARIS for Android")
+             if app else line(f"<b>Test version</b><br>{about}", "/download/android", "Open", "Open the page of the Android test app"))
     own = line("<b>LARIS Enterprise</b><br>All of LARIS on a computer you own. Needs a licence key from us.", "/download/enterprise", "Open", "Open the page of LARIS Enterprise")
     group = lambda name, rows: f"<h3>{name}</h3>{rows or '<p>No build in this version.</p>'}"  # noqa: E731
     sums = f'<p class="meta">To check that a file arrived undamaged, compare it with the <a href="{escape(by["sums"]["url"])}">list of checksums</a>.</p>' if "sums" in by else ""
@@ -333,7 +339,7 @@ def android_page(os_: str, url: str, desk: bool) -> str:
     m = android()
     if m:
         report = f"/#/report?app=android&v={escape(m['version'])}"
-        get = (f'<p><a class="get" href="/download/android/{escape(m["name"])}?v={escape(m["sha256"][:12])}">Download the test app</a></p>'
+        get = (f'<p><a class="get" href="{escape(android_url(m))}">Download the test app</a></p>'
                f'<p class="meta">Version {escape(m["version"])}, {_size(m["size"])}. For Android 11 or newer.</p>')
     elif desk:
         report = "/#/report?app=android"

@@ -334,7 +334,12 @@ async def _request_id(request, call_next):
     logsetup.request_id.set(rid)
     mailer.LANG.set(next((x for x in ("ms", "zh", "ta") if request.headers.get("accept-language", "").lower().startswith(x)), "en"))
     request.state.request_id = rid
-    resp = await call_next(request)
+    try:
+        resp = await call_next(request)
+    except Exception:
+        statuspage.count(request.url.path, 500)
+        raise
+    statuspage.count(request.url.path, resp.status_code)
     resp.headers["X-Request-Id"] = rid
     return resp
 

@@ -223,7 +223,38 @@ def test_public_status_page_says_only_working_or_not(env):
     statuspage.sample(t - timedelta(minutes=30))
     statuspage.sample(t)  # 30 minutes with no sample: recorded as an outage
     r = env.c.get("/status")
-    assert "Application: resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text and "sc-bar" in r.text
+    assert "LARIS could not be reached" in r.text and "Resolved" in r.text and "(30 min)" in r.text and "30 min of problems" in r.text and "90 days ago" in r.text and "sc-bar" in r.text
+
+
+def test_status_page_names_an_elevated_error_rate(env, monkeypatch):
+    from datetime import datetime, timedelta
+    from src import ai_services, pipeline, statuspage
+    monkeypatch.setattr(ai_services, "listed", lambda: [{"text": True}])
+    statuspage._minutes.clear(), statuspage._elevated.clear(), statuspage._now.__setitem__(slice(None), [0, 0])
+    t = datetime.now(pipeline.MY)
+    try:
+        for _ in range(100):
+            statuspage.count("/api/me", 200)
+        for _ in range(4):
+            statuspage.count("/api/me", 500)
+        statuspage.count("/status", 500), statuspage.count("/api/me", 404)  # not the API, and not our fault
+        statuspage.sample(t)
+        assert "All services are working" in env.c.get("/status").text
+        for _ in range(3):
+            statuspage.count("/api/me", 503)
+        tid = env.sql("select id from tenants")[0]["id"]
+        for ok in (True, False, False, False):
+            env.sql("insert into ai_calls(tenant_id, kind, provider, ok, ms) values (%s, 'guide', 'x', %s, 1)", (tid, ok))
+        statuspage.sample(t + timedelta(minutes=1))
+        page = env.c.get("/status").text
+        assert page.count("Elevated error rate on the website and API") == 2 and "Elevated error rate in AI features" in page and "Many errors" in page and "could not be reached" not in page
+        env.sql("delete from ai_calls")
+        for n in range(2, 7):  # five quiet minutes later it is over
+            statuspage.sample(t + timedelta(minutes=n))
+        page = env.c.get("/status").text
+        assert "All services are working" in page and "No current incidents" in page and page.count("Resolved") == 2
+    finally:
+        statuspage._minutes.clear(), statuspage._elevated.clear()
 
 
 def test_two_step_sign_in(env, monkeypatch):
@@ -395,6 +426,7 @@ def test_android_page_offers_only_the_file_put_there(env, tmp_path, monkeypatch)
     (box / "other.apk").write_bytes(b"no")
     (box / "latest.json").write_text(json.dumps({"version": "2026.3.BETA", "name": "LARIS-Android-2026.3.BETA.apk", "size": 10, "sha256": "ab" * 32}))
     assert 'href="/download/android/LARIS-Android-2026.3.BETA.apk?v=abababababab"' in get("phone") and "ab" * 32 in get()
+    assert 'href="/download/android/LARIS-Android-2026.3.BETA.apk?v=abababababab" aria-label="Download: LARIS for Android"' in env.c.get("/download", headers={"user-agent": UA["windows"]}).text
     r = env.c.get("/download/android/LARIS-Android-2026.3.BETA.apk")
     assert r.content == b"PK" * 5 and r.headers["content-type"] == "application/vnd.android.package-archive"
     assert env.c.get("/download/android/other.apk").status_code == 404 and env.c.get("/download/android/latest.json").status_code == 404

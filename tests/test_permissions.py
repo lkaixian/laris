@@ -21,7 +21,7 @@ OPEN = {
     ("POST", "/api/admin/shipping/companies/{cid}/status"), ("POST", "/api/admin/shipping/companies/{cid}/referral"), ("POST", "/api/admin/shipping/applications/{aid}/decide"),
     ("POST", "/api/admin/shipping/import"), ("POST", "/api/admin/shipping/demo"),  # platform admin only: 404 for everyone else, tests/test_shipping_directory.py
     ("POST", "/api/admin/shipping/reviews/{vid}/hide"), ("POST", "/api/public/shipping/reply/{token}"),  # admin only (404) / a company's own reply link: tests/test_shipping_outcomes.py
-    ("POST", "/api/tickets"), ("POST", "/api/tickets/{tid}/messages"), ("POST", "/api/tickets/{tid}/files"), ("POST", "/api/tickets/{tid}/close"), ("POST", "/api/tickets/{tid}/delete"),  # a problem report, no account: its link is the secret, throttled
+    ("POST", "/api/tickets"), ("POST", "/api/tickets/{tid}/messages"), ("POST", "/api/tickets/{tid}/files"), ("POST", "/api/tickets/{tid}/close"), ("POST", "/api/tickets/{tid}/helped"), ("POST", "/api/tickets/{tid}/delete"),  # a problem report, no account: its link is the secret, throttled
     ("POST", "/api/admin/tickets/{no}/reply"), ("POST", "/api/admin/tickets/{no}/status"), ("POST", "/api/admin/tickets/{no}/delete"), ("PUT", "/api/admin/ticket-answers"), ("DELETE", "/api/admin/ticket-answers/{aid}"),  # LARIS team only: 404 for everyone else, both in tests/test_tickets.py
     ("POST", "/api/public/shipping/apply"),  # a shipping company with no account: queued for the admin, throttled, tests/test_shipping_directory.py
     ("POST", "/api/public/shipping/quote/{token}"),  # a company replying through its own hashed link, tests/test_shipping_quotes.py
@@ -129,6 +129,7 @@ REQ = {
     ("PUT", "/api/settings/web-form"): {"json": {"enabled": True}},
     ("POST", "/api/inbox/{eid}"): {"json": {"action": "close"}},
     ("POST", "/api/inbox/{eid}/draft"): {},
+    ("POST", "/api/inbox/{eid}/reply"): {"json": {"text": "Hi"}},
     ("PUT", "/api/settings/price-rules"): {"json": {}},
     ("POST", "/api/enquiries/read"): {"files": {"file": ("a.jpg", JPEG, "image/jpeg")}},
     ("PUT", "/api/print3d/rates"): {"json": {"target_margin_pct": 40, "labour_rate_hour": 20, "design_rate_hour": 60, "min_order_charge": 15}},

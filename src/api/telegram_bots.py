@@ -315,6 +315,8 @@ def set_bot_settings(body: BotSettingsIn, ctx: Ctx = Depends(write_ctx)):
     ah = {**cur["after_hours"], **d.pop("after_hours", {})}
     ah["days"] = sorted(set(ah["days"]))
     new = {**cur, **d, "after_hours": ah}
+    for k, x, d0 in (("welcome", new, "welcome"), ("help", new, "help"), ("message", ah, "after")):  # the screen sends our own English text back: keep "the default", so it stays in the customer's language
+        x[k] = "" if x[k] == webhooks.T["en"][d0] else x[k]
     ctx.conn.execute("""insert into tenant_bot_settings(tenant_id,welcome,help,language,quick_replies,after_hours,reactions) values (%s,%s,%s,%s,%s,%s,%s)
                         on conflict (tenant_id) do update set welcome=excluded.welcome, help=excluded.help, language=excluded.language,
                           quick_replies=excluded.quick_replies, after_hours=excluded.after_hours, reactions=excluded.reactions, updated_at=now()""",

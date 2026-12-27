@@ -24,6 +24,11 @@ const S = {
   waiting: { en: 'Waiting {0}', ms: 'Menunggu {0}', zh: '已等待 {0}', ta: '{0} காத்திருக்கிறது' }, answered: { en: 'Answered after {0}', ms: 'Dijawab selepas {0}', zh: '{0}后回复', ta: '{0} பின் பதில்' },
   avg: { en: 'Average first answer, last 30 days: {0}', ms: 'Purata jawapan pertama, 30 hari lepas: {0}', zh: '近 30 天平均首次回复时间：{0}', ta: '30 நாள் சராசரி முதல் பதில்: {0}' },
   replied: { en: 'I have answered', ms: 'Sudah dijawab', zh: '已回复', ta: 'பதிலளித்தேன்' }, close: { en: 'Close', ms: 'Tutup', zh: '关闭', ta: 'மூடு' },
+  person: { en: 'Wants a person', ms: 'Mahu bercakap dengan orang', zh: '需要人工回复', ta: 'ஒருவரிடம் பேச விரும்புகிறார்' },
+  personP: { en: 'LARIS leaves this chat to you. Close it, or press I have answered, and LARIS answers this customer again.', ms: 'LARIS menyerahkan sembang ini kepada anda. Tutup, atau tekan Sudah dijawab, dan LARIS akan menjawab pelanggan ini semula.', zh: 'LARIS 已把此对话交给您。关闭或点击“已回复”后，LARIS 会重新自动回复这位客户。', ta: 'இந்த உரையாடலை LARIS உங்களிடம் விட்டுள்ளது. மூடினால் அல்லது "பதிலளித்தேன்" என்பதை அழுத்தினால், LARIS மீண்டும் பதிலளிக்கும்.' },
+  you: { en: 'Your shop', ms: 'Kedai anda', zh: '您的店铺', ta: 'உங்கள் கடை' },
+  write: { en: 'Answer in their {0} chat', ms: 'Jawab dalam sembang {0} mereka', zh: '在对方的 {0} 对话中回复', ta: 'அவர்களின் {0} உரையாடலில் பதிலளி' },
+  send: { en: 'Send', ms: 'Hantar', zh: '发送', ta: 'அனுப்பு' }, sent: { en: 'Sent', ms: 'Dihantar', zh: '已发送', ta: 'அனுப்பப்பட்டது' },
   draft: { en: 'Draft a quote', ms: 'Draf sebut harga', zh: '生成报价草稿', ta: 'மேற்கோள் வரைவு' },
   readH: { en: 'Quote from a customer photo or file', ms: 'Sebut harga daripada gambar atau fail pelanggan', zh: '从客户照片或文件生成报价', ta: 'வாடிக்கையாளர் படம் அல்லது கோப்பிலிருந்து' },
   readHint: { en: 'Reads printed text from a photo, PDF or spreadsheet. Handwriting is not read reliably: type those in yourself. Check the text before drafting.', ms: 'Membaca teks bercetak daripada gambar, PDF atau hamparan. Tulisan tangan tidak dibaca dengan tepat: taip sendiri. Semak teks sebelum draf.', zh: '读取照片、PDF 或表格中的印刷文字。手写内容无法可靠识别，请自行输入。生成前请核对文字。', ta: 'அச்சு எழுத்தை மட்டுமே படிக்கும். கையெழுத்து நம்பகமாகப் படிக்கப்படாது. வரைவுக்கு முன் சரிபார்க்கவும்.' },
@@ -42,10 +47,24 @@ const CHANNEL: Record<string, Text> = {
 interface Enquiry {
   id: string; channel: string; status: string; created_at: string; customer: string; phone: string | null; email: string | null; text: string | null
   doc_id: string | null; doc_no: string | null; assigned_to: string | null; responded_at: string | null; waiting_minutes: number; late: boolean
+  with_person?: boolean; can_reply?: boolean; thread?: { direction: 'in' | 'out'; text: string | null; created_at: string }[]
 }
 interface Box { enquiries: Enquiry[]; people: { id: string; name: string }[]; me: string; average_response_minutes_30d: number | null }
 const dur = (m: number) => (m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`)
 const say = (x: Text, v: string) => t(x).replace('{0}', v)
+
+// A person writes back in the customer's own chat.
+function Answer({ x, done }: { x: Enquiry; done: () => void }) {
+  const [text, setText] = useState(''), [busy, setBusy] = useState(false), toast = useToast(), id = `say-${x.id}`
+  const send = () => { setBusy(true); void api('POST', `/inbox/${x.id}/reply`, { text }).then(() => { setText(''); toast(t(S.sent)); done() }).catch(e => toast.error(msg(e))).finally(() => setBusy(false)) }
+  return (
+    <form className="grid gap-1" onSubmit={e => { e.preventDefault(); if (text.trim() && !busy) send() }}>
+      <label htmlFor={id} className="text-sm font-semibold">{say(S.write, t(CHANNEL[x.channel]))}</label>
+      <div className="flex flex-wrap items-end gap-2"><textarea id={id} className="input min-w-0 flex-[1_1_16rem] py-2" rows={2} maxLength={2000} value={text} onChange={e => setText(e.target.value)} />
+        <button className="btn btn-primary min-h-11" disabled={busy || !text.trim()}>{t(S.send)}</button></div>
+    </form>
+  )
+}
 
 export function InboxView() {
   useLang()
@@ -65,11 +84,16 @@ export function InboxView() {
         </p>}
         {rows.length === 0 ? <EmptyState title={t(S.none)} hint={t(S.noneHint)} more={getRole() === 'owner' ? { label: t(S.connect), href: '#/settings/channels' } : undefined} /> : <ul className="grid gap-3">{rows.map(x => (
           <li key={x.id} className="card grid gap-2">
-            <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="badge">{CHANNEL[x.channel] ? t(CHANNEL[x.channel]) : x.channel}</span>
+            <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{x.customer}</span><span className="badge">{CHANNEL[x.channel] ? t(CHANNEL[x.channel]) : x.channel}</span>{x.with_person && <span className="badge">{t(S.person)}</span>}
               <span className={x.late ? 'chip chip-warn' : x.responded_at ? 'chip chip-accepted' : 'chip chip-draft'}>{say(x.responded_at ? S.answered : S.waiting, dur(x.waiting_minutes))}</span>
               <span className="text-sm text-muted">{new Date(x.created_at).toLocaleString(locale())}</span></p>
             {(x.phone || x.email) && <p className="text-sm">{[x.phone, x.email].filter(Boolean).join(' · ')}</p>}
             <p className="whitespace-pre-wrap break-words">{x.text}</p>
+            {!!x.thread?.length && <ol className="grid gap-2">{x.thread.map((m, i) => (
+              <li key={i} className={`rounded-ui border border-hairline px-3 py-2 ${m.direction === 'out' ? 'bg-tint' : ''}`}>
+                <p className="text-sm text-muted">{m.direction === 'out' ? t(S.you) : x.customer} · {new Date(m.created_at).toLocaleString(locale())}</p><p className="whitespace-pre-wrap break-words">{m.text}</p></li>))}</ol>}
+            {x.with_person && <p className="text-sm text-muted">{t(S.personP)}</p>}
+            {x.can_reply && can('manage_contacts') && <Answer x={x} done={s.reload} />}
             <div className="flex flex-wrap items-end gap-2">
               <label className="grid gap-1 text-sm"><span>{t(S.who)}</span>
                 <select className="input" value={x.assigned_to ?? ''} disabled={busy === x.id} onChange={e => go(x.id, () => api('POST', `/inbox/${x.id}`, { assigned_to: e.target.value || null }))}>
@@ -77,7 +101,7 @@ export function InboxView() {
                 </select></label>
               {x.doc_id ? <a className="btn" href={`#/doc/${x.doc_id}`}>{t(S.open)} {x.doc_no}</a>
                 : <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api<{ doc_id: string }>('POST', `/inbox/${x.id}/draft`).then(r => { location.hash = `#/doc/${r.doc_id}` }))}>{t(S.draft)}</button>}
-              {!x.responded_at && <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api('POST', `/inbox/${x.id}`, { action: 'replied' }))}>{t(S.replied)}</button>}
+              {(!x.responded_at || x.with_person) && <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api('POST', `/inbox/${x.id}`, { action: 'replied' }))}>{t(S.replied)}</button>}
               <button type="button" className="btn" disabled={busy === x.id} onClick={() => go(x.id, () => api('POST', `/inbox/${x.id}`, { action: 'close' }))}>{t(S.close)}</button>
             </div>
           </li>))}</ul>}

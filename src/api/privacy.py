@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .. import pipeline, tgbots
 from ..errors import ApiError
+from ..quote_send import chat_to
 from .deps import Depends, Ctx, audit, guarded, read_ctx, reply, require_owner, svc, write_ctx
 from .routes import erase_party
 
@@ -232,9 +233,7 @@ def decide_request(rid: UUID, body: RequestAct, request: Request, ctx: Ctx = Dep
     if body.action == "erase" and q["kind"] != "erase":
         raise ApiError(422, "bad_action", "only an erase request can be erased")
     p = c.execute("select contact, email from parties where id=%s and tenant_id=%s", (q["party_id"], t)).fetchone()
-    to = pipeline.recipient(p, q["channel"]) if p and q["channel"] in ("telegram", "whatsapp") else None  # the contact is gone after the erase
-    if to is None and p and q["channel"] == "telegram" and re.fullmatch(r"-?\d+", p["contact"] or ""):
-        to = p["contact"]  # the chat webhook stores a Telegram customer's bare chat id
+    to = chat_to(p, q["channel"]) if p else None  # read now: the contact is gone after the erase
     if body.action == "erase":
         erase_party(q["party_id"], ctx)
     c.execute("update data_requests set status=%s, decided_at=now(), decided_by=%s where id=%s",

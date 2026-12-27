@@ -70,6 +70,14 @@ def recipient(p: dict, channel: str) -> str | None:
     return c if c and not re.match(r"(?i)(tg|telegram):", c) else None  # a tg: contact is never read as a phone number
 
 
+def chat_to(p: dict, channel: str) -> str | None:
+    """recipient(), and also the bare chat id under which the chat webhook stores a Telegram customer. p needs contact and email."""
+    if channel not in ("telegram", "whatsapp"):
+        return None
+    c = (p["contact"] or "").strip()
+    return recipient(p, channel) or (c if channel == "telegram" and re.fullmatch(r"-?\d+", c) else None)
+
+
 def phone_of(p: dict) -> str | None:
     """The customer's phone number, for a message sent from the shop's own WhatsApp: the number they gave, else the contact when it is one.
     p needs phone, contact and channel (of the enquiry): a bare Telegram chat id is not a phone number."""

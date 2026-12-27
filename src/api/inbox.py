@@ -1,22 +1,28 @@
 """Public web enquiry form (shop QR / iframe) and the enquiry inbox. The public page is plain HTML with no script and no model
 call: it only stores what the visitor typed, for a person to read. Nothing is sent back to the visitor by email or chat."""
 import html
+import logging
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from .. import auth, db, duitnow, mailer, pipeline, push
+from .. import auth, db, duitnow, mailer, pipeline, push, tgbots, worktime
+from ..channels import whatsapp
+from ..quote_send import chat_to
 from ..tabular import sniff
 from ..errors import ApiError
+from .bot_text import bot_settings
 from .routes import MAX_UPLOAD, read_capped
 from .deps import Depends, Ctx, audit, hit, read_ctx, reply, require_owner, require_perm, svc, throttle, write_ctx
 
+log = logging.getLogger("laris")
 r = APIRouter(prefix="/api")
 MAX_FORM = 16_384  # bytes; app.py refuses a bigger body before it is parsed
 TOKEN = re.compile(r"[A-Za-z0-9_-]{16,64}")
@@ -153,9 +159,9 @@ def set_web_form(body: WebForm, request: Request, ctx: Ctx = Depends(write_ctx))
 
 
 # ---- inbox
-LATE_MINUTES = 240  # ponytail: fixed 4 clock hours, nights and weekends included; a per-business target and working hours if owners ask
+LATE_MINUTES = 240  # 4 hours: open hours when the shop has set them (Settings > Channels), else clock hours. ponytail: a target of their own if owners ask
 # the first answer: marked by hand, a quote sent, or a message out on the enquiry or its quote (least() skips nulls)
-ROWS = """select e.id, e.channel, e.status, e.created_at, e.assigned_to, u.name as assignee, p.id as party_id, p.name as customer, p.phone, p.email,
+ROWS = """select e.id, e.channel, e.status, e.created_at, e.assigned_to, e.person_at, u.name as assignee, p.contact, p.id as party_id, p.name as customer, p.phone, p.email,
          (select coalesce(m.transcript, m.body) from messages m where m.enquiry_id=e.id and m.direction='in' order by m.created_at, m.id limit 1) as text,
          d.id as doc_id, d.doc_no,
          least(e.responded_at,
@@ -176,9 +182,28 @@ def inbox(ctx: Ctx = Depends(read_ctx)):
     require_perm(ctx, "manage_contacts")
     c, now = ctx.conn, datetime.now(timezone.utc)
     rows = c.execute(ROWS + "and e.status<>'closed' order by e.created_at desc limit 200", (ctx.tenant_id,)).fetchall()
+    said = {}
+    for m in c.execute("""select enquiry_id, direction, coalesce(transcript, body) as text, created_at from messages
+                          where enquiry_id = any(%s) order by created_at, id""", ([x["id"] for x in rows],)).fetchall():
+        said.setdefault(m.pop("enquiry_id"), []).append(m)
+    hours = bot_settings(c, ctx.tenant_id)["after_hours"]
     for x in rows:
-        x["waiting_minutes"] = _minutes(x["created_at"], x["responded_at"] or now)
-        x["late"] = x["responded_at"] is None and x["waiting_minutes"] >= LATE_MINUTES
+        talk = said.get(x["id"], [])
+        first = next((i for i, m in enumerate(talk) if m["direction"] == "in"), -1)
+        x["thread"] = (talk[:first] + talk[first + 1:] if first >= 0 else talk)[-20:]  # the first message is in `text`
+        x["can_reply"] = chat_to(x, x["channel"]) is not None
+        x.pop("contact")
+        since = x["created_at"]
+        x["with_person"] = x["person_at"] is not None and now - x.pop("person_at") < timedelta(days=1)
+        x.pop("person_at", None)
+        if x["with_person"] and talk and talk[-1]["direction"] == "in" and any(m["direction"] == "out" for m in talk):  # they wrote again after our answer
+            i = len(talk)
+            while talk[i - 1]["direction"] == "in":
+                i -= 1
+            since, x["responded_at"] = talk[i]["created_at"], None
+        end = x["responded_at"] or now
+        x["waiting_minutes"] = _minutes(since, end)
+        x["late"] = x["responded_at"] is None and (worktime.minutes(since, end, hours) if hours["enabled"] else x["waiting_minutes"]) >= LATE_MINUTES
     avg = c.execute("select avg(greatest(0, extract(epoch from (responded_at - created_at)) / 60)) as m from (" + ROWS +
                     "and e.created_at >= now() - interval '30 days') q where responded_at is not null", (ctx.tenant_id,)).fetchone()["m"]
     people = c.execute("select id, name from users where tenant_id=%s and active order by name, id", (ctx.tenant_id,)).fetchall()
@@ -212,9 +237,39 @@ def edit_enquiry(eid: UUID, body: EnquiryEdit, ctx: Ctx = Depends(write_ctx)):
         audit(ctx, "enquiries", eid, "enquiry assigned" if body.assigned_to else "enquiry unassigned", None,
               {"assigned_to": body.assigned_to})
     if body.action:
-        c.execute("update enquiries set " + ("responded_at=coalesce(responded_at, now())" if body.action == "replied" else "status='closed'")
+        c.execute("update enquiries set " + ("responded_at=coalesce(responded_at, now()), person_at=null" if body.action == "replied" else "status='closed'")
                   + " where id=%s", (eid,))
         audit(ctx, "enquiries", eid, "enquiry marked answered" if body.action == "replied" else "enquiry closed")
+    return reply(ctx, {"id": eid})
+
+
+class Say(BaseModel, extra="forbid"):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@r.post("/inbox/{eid}/reply")
+def say(eid: UUID, body: Say, request: Request, ctx: Ctx = Depends(write_ctx)):
+    """A person answers in the customer's own chat (WhatsApp or Telegram). From then on people answer this customer, not the program (webhooks._chat)."""
+    e, c, text = _mine(ctx, eid), ctx.conn, body.text.strip()
+    if not text:
+        raise ApiError(422, "no_text", "Write your answer first.")
+    if e["status"] == "closed":
+        raise ApiError(409, "closed", "this enquiry is closed")
+    to = chat_to(c.execute("select contact, email from parties where id=%s", (e["party_id"],)).fetchone(), e["channel"])
+    if not to:
+        raise ApiError(422, "no_chat", "This customer did not write in a chat. Call them or send an email.")
+    throttle(f"inbox-reply:{ctx.tenant_id}", 60, 600, "Too many messages in 10 minutes. Wait a while.")
+    pn = c.execute("select wa_phone_number_id from tenants where id=%s", (ctx.tenant_id,)).fetchone()["wa_phone_number_id"]
+    try:
+        wid = svc(request).send(e["channel"], to, text, tgbots.via(c, ctx.tenant_id, e["channel"], pn))
+    except Exception as x:
+        if isinstance(x, httpx.HTTPStatusError) and e["channel"] == "whatsapp" and whatsapp.is_outside_window(x):
+            raise ApiError(409, "window_closed", "WhatsApp lets you answer only within 24 hours of the customer's last message. Call them instead.")
+        log.warning("inbox reply not sent on %s: %s", e["channel"], type(x).__name__)
+        raise ApiError(502, "not_sent", "The message was not sent. Try again in a minute.")
+    pipeline._record_message(c, eid, None, "out", e["channel"], text, wid)
+    c.execute("update enquiries set responded_at=coalesce(responded_at, now()), person_at=now() where id=%s", (eid,))
+    audit(ctx, "enquiries", eid, "enquiry answered in chat")
     return reply(ctx, {"id": eid})
 
 
@@ -224,9 +279,9 @@ def draft(eid: UUID, request: Request, ctx: Ctx = Depends(write_ctx)):
     e = _mine(ctx, eid)
     if e["status"] != "new":
         raise ApiError(409, "already_quoted", "this enquiry already has a quote or is closed")
-    m = ctx.conn.execute("""select coalesce(transcript, body) as text from messages where enquiry_id=%s and direction='in'
-                            order by created_at, id limit 1""", (eid,)).fetchone()
-    if not m or not m["text"]:
+    m = ctx.conn.execute("""select left(string_agg(coalesce(transcript, body), E'\\n' order by created_at, id), 4000) as text
+                            from messages where enquiry_id=%s and direction='in'""", (eid,)).fetchone()
+    if not m["text"]:
         raise ApiError(422, "no_text", "this enquiry has no text to read")
     throttle(f"ai:{ctx.tenant_id}", 30, 600, "Too many requests in 10 minutes. Wait a while.")
     res = pipeline.handle_enquiry(ctx.conn, ctx.tenant_id, e["party_id"], e["channel"], m["text"], actor=ctx.user_id,

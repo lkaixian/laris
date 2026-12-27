@@ -2,7 +2,7 @@
 import os
 import re
 
-HELP = ("Hi! Send what you need in a message or a voice note, for example \"50 kg PLA, how much?\", and we will send you a quote.\n"
+HELP = ("Hi! Send what you need in a message or a voice note, for example \"50 kg PLA, how much?\", and we will send you a quote. To talk to a person, send /person.\n"
         "Staff: forward a supplier PDF or photo to record its prices, or send a product photo with the caption /catalog.")
 SORRY = "Sorry, we could not process that message. Our team will follow up."
 VOICE_SORRY = "Sorry, I could not hear that clearly. Please send the voice note again, or type your request."
@@ -13,7 +13,8 @@ T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
             "thanks": "Thanks, we received your enquiry ({doc}). We will send your quote shortly.",
             "ask_info": "Thanks! To quote {items} we still need the size. Please reply with the width, height and unit (mm, cm, m, in or ft), for example 4 x 2 ft.",
             "ask_detail": "Thanks! To quote this we also need: {items}. Please reply with those details.",
-            "clarify": "Sorry, we could not tell what you need or how many. We quote for: {names}. Please reply with the item and quantity.",
+            "clarify": "Sorry, we could not tell what you need or how many. We quote for: {names}. Please reply with the item and quantity. To talk to a person, send /person.",
+            "person": "A person on our team will answer you here. To go back to automatic answers, send /start.",
             "after": "We are closed right now. We will reply when we open.",
             "notice": "Privacy notice: to answer your enquiry and prepare your quote we collect your name, your chat number or ID, the messages and voice notes you send, "
                       "and the quotes we prepare for you. Giving us this is voluntary, but we cannot quote without it. Chat text is kept for {days} days; quotes are kept as business records. "
@@ -32,7 +33,7 @@ T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
             "kept": "The business could not erase your data because it must keep some records.{dpo}",
             "mydata": "A copy of the data we hold about you.",
             "mydata_fail": "Sorry, we could not send your data file. Please try again later or contact the business."},
-     "ms": {"welcome": "Hai! Hantar apa yang anda perlukan dalam mesej atau nota suara, contohnya \"50 kg PLA, berapa harga?\", dan kami akan hantar sebut harga.\n"
+     "ms": {"welcome": "Hai! Hantar apa yang anda perlukan dalam mesej atau nota suara, contohnya \"50 kg PLA, berapa harga?\", dan kami akan hantar sebut harga. Untuk bercakap dengan orang, hantar /person.\n"
                        "Staf: majukan PDF atau gambar pembekal untuk merekod harganya, atau hantar gambar produk dengan kapsyen /catalog.",
             "sorry": "Maaf, kami tidak dapat memproses mesej itu. Pasukan kami akan menghubungi anda.",
             "voice": "Maaf, saya tidak dapat mendengar nota suara itu dengan jelas. Sila hantar semula, atau taip permintaan anda.",
@@ -41,7 +42,8 @@ T = {"en": {"welcome": HELP, "help": HELP, "sorry": SORRY, "voice": VOICE_SORRY,
             "thanks": "Terima kasih, pertanyaan anda ({doc}) telah kami terima. Kami akan hantar sebut harga tidak lama lagi.",
             "ask_info": "Terima kasih! Untuk memberi sebut harga bagi {items}, kami masih perlukan saiz. Sila balas dengan lebar, tinggi dan unit (mm, cm, m, in atau ft), contohnya 4 x 2 ft.",
             "ask_detail": "Terima kasih! Untuk sebut harga ini kami juga perlukan: {items}. Sila balas dengan butiran tersebut.",
-            "clarify": "Maaf, kami tidak pasti apa yang anda perlukan atau berapa banyak. Kami beri sebut harga untuk: {names}. Sila balas dengan item dan kuantiti.",
+            "clarify": "Maaf, kami tidak pasti apa yang anda perlukan atau berapa banyak. Kami beri sebut harga untuk: {names}. Sila balas dengan item dan kuantiti. Untuk bercakap dengan orang, hantar /person.",
+            "person": "Seorang daripada pasukan kami akan membalas anda di sini. Untuk kembali kepada jawapan automatik, hantar /start.",
             "after": "Kami sudah tutup sekarang. Kami akan balas apabila kedai dibuka semula.",
             "notice": "Notis privasi: untuk menjawab pertanyaan anda dan menyediakan sebut harga, kami mengumpul nama anda, nombor atau ID sembang anda, mesej dan nota suara "
                       "yang anda hantar, serta sebut harga yang kami sediakan untuk anda. Memberi maklumat ini adalah sukarela, tetapi kami tidak dapat memberi sebut harga tanpanya. "
@@ -65,7 +67,7 @@ T["ms"]["help"] = T["ms"]["welcome"]
 # Chinese and Tamil: the everyday replies only. The privacy notice, the data-protection contact, the erase refusal and the YES/YA consent prompt stay in
 # English (the notice also goes out in Malay) until a lawyer and a native reader have checked a translation; every other key falls back to English.
 T["zh"] = {**T["en"],
-           "welcome": "您好！请用文字或语音留言告诉我们您需要什么，例如“50 公斤 PLA，多少钱？”，我们会发送报价给您。\n员工：转发供应商的 PDF 或照片以记录价格，或发送产品照片并加上说明 /catalog。",
+           "welcome": "您好！请用文字或语音留言告诉我们您需要什么，例如“50 公斤 PLA，多少钱？”，我们会发送报价给您。想和真人沟通，请发送 /person。\n员工：转发供应商的 PDF 或照片以记录价格，或发送产品照片并加上说明 /catalog。",
            "sorry": "抱歉，我们无法处理这条消息。我们的团队会跟进。",
            "voice": "抱歉，我没能听清这条语音。请重新发送语音，或直接输入您的需求。",
            "noted": "好的，谢谢。我们很快会与您确认 {doc}。",
@@ -73,7 +75,8 @@ T["zh"] = {**T["en"],
            "thanks": "谢谢，我们已收到您的询价（{doc}）。我们很快会发送报价。",
            "ask_info": "谢谢！要为 {items} 报价，我们还需要尺寸。请回复宽度、高度和单位（mm、cm、m、in 或 ft），例如 4 x 2 ft。",
            "ask_detail": "谢谢！要为此报价，我们还需要：{items}。请回复这些信息。",
-           "clarify": "抱歉，我们不确定您需要什么或要多少。我们可以报价的有：{names}。请回复项目和数量。",
+           "clarify": "抱歉，我们不确定您需要什么或要多少。我们可以报价的有：{names}。请回复项目和数量。想和真人沟通，请发送 /person。",
+           "person": "我们的团队成员会在这里回复您。如需恢复自动回复，请发送 /start。",
            "after": "我们现在已休息，营业后会尽快回复您。",
            "ask_profile": "在为您准备报价之前，请回复您的姓名和电话号码，例如：Ah Seng 012-3456789",
            "ask_profile_again": "抱歉，我们没有找到电话号码。请回复您的姓名和电话号码，例如：Ah Seng 012-3456789",
@@ -85,7 +88,7 @@ T["zh"] = {**T["en"],
            "mydata_fail": "抱歉，我们无法发送您的数据文件。请稍后再试，或联系商家。"}
 T["zh"]["help"] = T["zh"]["welcome"]
 T["ta"] = {**T["en"],
-           "welcome": "வணக்கம்! உங்களுக்குத் தேவையானதை செய்தியாகவோ குரல் பதிவாகவோ அனுப்புங்கள், எடுத்துக்காட்டு: \"50 கிலோ PLA, விலை எவ்வளவு?\", நாங்கள் விலைப்புள்ளி அனுப்புவோம்.\n"
+           "welcome": "வணக்கம்! உங்களுக்குத் தேவையானதை செய்தியாகவோ குரல் பதிவாகவோ அனுப்புங்கள், எடுத்துக்காட்டு: \"50 கிலோ PLA, விலை எவ்வளவு?\", நாங்கள் விலைப்புள்ளி அனுப்புவோம். ஒருவருடன் பேச, /person என அனுப்புங்கள்.\n"
                       "ஊழியர்கள்: விலைகளைப் பதிவு செய்ய விநியோகஸ்தரின் PDF அல்லது படத்தை அனுப்புங்கள், அல்லது தயாரிப்புப் படத்தை /catalog என்ற தலைப்புடன் அனுப்புங்கள்.",
            "sorry": "மன்னிக்கவும், அந்தச் செய்தியைச் செயலாக்க முடியவில்லை. எங்கள் குழு உங்களைத் தொடர்புகொள்ளும்.",
            "voice": "மன்னிக்கவும், குரல் பதிவு தெளிவாகக் கேட்கவில்லை. தயவுசெய்து மீண்டும் அனுப்புங்கள் அல்லது உங்கள் கோரிக்கையை எழுதுங்கள்.",
@@ -94,7 +97,8 @@ T["ta"] = {**T["en"],
            "thanks": "நன்றி, உங்கள் விசாரணை ({doc}) எங்களுக்குக் கிடைத்தது. விரைவில் விலைப்புள்ளி அனுப்புவோம்.",
            "ask_info": "நன்றி! {items} க்கு விலைப்புள்ளி தர எங்களுக்கு அளவு தேவை. தயவுசெய்து அகலம், உயரம், அலகு (mm, cm, m, in அல்லது ft) ஆகியவற்றுடன் பதிலளியுங்கள், எ.கா. 4 x 2 ft.",
            "ask_detail": "நன்றி! இதற்கு விலைப்புள்ளி தர எங்களுக்கு இவையும் தேவை: {items}. தயவுசெய்து அந்த விவரங்களைப் பதிலளிக்கவும்.",
-           "clarify": "மன்னிக்கவும், உங்களுக்கு என்ன, எத்தனை தேவை என்று புரியவில்லை. நாங்கள் விலைப்புள்ளி தருபவை: {names}. பொருளும் எண்ணிக்கையும் குறிப்பிட்டு பதிலளியுங்கள்.",
+           "clarify": "மன்னிக்கவும், உங்களுக்கு என்ன, எத்தனை தேவை என்று புரியவில்லை. நாங்கள் விலைப்புள்ளி தருபவை: {names}. பொருளும் எண்ணிக்கையும் குறிப்பிட்டு பதிலளியுங்கள். ஒருவருடன் பேச, /person என அனுப்புங்கள்.",
+           "person": "எங்கள் குழுவில் ஒருவர் இங்கே உங்களுக்குப் பதிலளிப்பார். தானியங்கி பதில்களுக்குத் திரும்ப /start என அனுப்புங்கள்.",
            "after": "இப்போது நாங்கள் மூடியுள்ளோம். திறந்ததும் பதிலளிப்போம்.",
            "ask_profile": "விலைப்புள்ளி தயாரிக்கும் முன், உங்கள் பெயரையும் தொலைபேசி எண்ணையும் அனுப்புங்கள், எ.கா: Ah Seng 012-3456789",
            "ask_profile_again": "மன்னிக்கவும், தொலைபேசி எண் கிடைக்கவில்லை. உங்கள் பெயரையும் தொலைபேசி எண்ணையும் அனுப்புங்கள், எ.கா: Ah Seng 012-3456789",

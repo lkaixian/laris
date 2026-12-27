@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import ai_quota, availability, db, pipeline, push, tgbots, tgpoll
+from .. import ai_quota, availability, db, pipeline, push, tgbots, tgpoll, worktime
 from .. import license as lic
 from ..channels import telegram, whatsapp
 from ..errors import ApiError
@@ -41,6 +41,14 @@ MAX_BODY = 1_000_000  # webhook payloads are a few KB; refuse bulk before hashin
 CATALOG = re.compile(r"\s*/?catalog\b", re.I)
 HELP_CMD = re.compile(r"\s*/(start|help)(@\w+)?\s*$", re.I)
 RIGHTS_CMD = re.compile(r"\s*/(privacy|mydata|forget)(@\w+)?\s*$", re.I)  # a customer's PDPA commands
+# a whole message that only asks for a person; "3 signs, and can I talk to someone?" stays an enquiry
+_ASK = r"(?:(?:i )?(?:want|need|would like) to |(?:can|may) i |let me |please |(?:saya )?(?:nak|mahu|ingin) |boleh(?: saya)? )?"
+PERSON = re.compile(r"\s*(?:/(?:person|human|agent)(?:@\w+)?"
+                    rf"|{_ASK}(?:(?:talk|speak|chat)(?: to| with)|(?:ber)?cakap(?: dengan)?) (?:a |an |the |your )?(?:real |live )?"
+                    r"(?:person|human|someone|staff|agent|orang(?: sebenar)?|manusia|staf|pekerja|wakil)(?: please)?"
+                    r"|human|agent|real person|live agent|customer service|khidmat pelanggan"
+                    r"|(?:我想?要?|请)?(?:转|找|跟|和|接)?(?:人工|真人)(?:客服|服务)?(?:说话|聊|沟通)?|(?:转|找)客服"
+                    r"|(?:மனிதருடன்|மனிதரிடம்|ஊழியருடன்|ஊழியரிடம்|ஒருவருடன்) பேச(?: வேண்டும்)?)\s*[.!?。！？]*\s*$", re.I)
 RIGHTS_LIMIT = 5  # rights commands per (business, sender) per 10 minutes
 CHECK_LIMIT = 40  # JS-SEZ readiness check messages per (business, sender) per 10 minutes: 12 make one check, no model call
 YES = re.compile(r"\s*(yes|y|ya|ok|okay|setuju|agree)[.!]?\s*$", re.I)  # the reply that agrees to the notice when the owner requires it
@@ -99,12 +107,10 @@ def _rights(conn, tid, pid, m, cfg, digits):
 
 def _closed(cfg, lang) -> str:
     """The after-hours note to append to a confirmation, or "" (open, or the owner switched it off). A day not ticked counts as closed."""
-    ah, now = cfg["after_hours"], _now()
-    if not ah["enabled"]:
-        return ""
-    t = now.strftime("%H:%M")
-    inside = ah["open"] <= t < ah["close"] if ah["open"] <= ah["close"] else t >= ah["open"] or t < ah["close"]  # open after close = overnight
-    return "" if inside and now.isoweekday() in ah["days"] else "\n\n" + (ah["message"] or T[lang]["after"])
+    ah = cfg["after_hours"]
+    return "" if not ah["enabled"] or worktime.is_open(_now(), ah) else "\n\n" + (ah["message"] or T[lang]["after"])
+
+
 TG_ACK = os.environ.get("TELEGRAM_ACK", "1") != "0"  # "0" switches the Telegram reactions and typing indicator off
 
 
@@ -228,6 +234,43 @@ def _hold(conn, tid, p, m):
     return pipeline._record_message(conn, enq, None, "in", m.channel, (m.text or f"[{m.media_kind}]")[:2000], m.external_id)
 
 
+def _chat(conn, pid):
+    """The open enquiry in which people, not the program, answer this customer now, or None. It ends when the enquiry is closed or marked as answered,
+    when the customer sends /start, or a day after the last message."""
+    return conn.execute("""select id, status from enquiries where party_id=%s and status<>'closed' and person_at > now() - interval '24 hours'
+                           order by person_at desc limit 1""", (pid,)).fetchone()
+
+
+def _to_person(conn, tid, p, m, words):
+    """A new enquiry that waits for a person: in the inbox, with an alert, and the program stays out of this chat."""
+    eid = conn.execute("insert into enquiries(tenant_id,party_id,channel,status,person_at) values (%s,%s,%s,'new',now()) returning id", (tid, p["id"], m.channel)).fetchone()["id"]
+    pipeline._record_message(conn, eid, None, "in", m.channel, words, m.external_id)
+    push.notify(tid, "enquiry", name=p.get("name") or "")
+
+
+def _person(conn, tid, p, m, chat, cfg):
+    """The customer asks for a person, or is already talking to one: the message goes to the enquiry inbox and no model reads it. -> reply, or None to carry on."""
+    asks = bool(m.text and not m.media_kind and PERSON.match(m.text))
+    if not chat and not asks:
+        return None
+    lang, words = _lang(cfg, m.text), " ".join(x for x in (f"[{m.media_kind}]" if m.media_kind else "", m.text) if x)[:2000]
+    if chat:
+        if chat["status"] == "quoted" and m.text and not m.media_kind and pipeline.classify_reply(m.text) and (hit_ := pipeline.record_reply(conn, p["id"], m.channel, m.text, m.external_id)):
+            return T[lang]["noted"].format(doc=hit_["doc_no"]) + _closed(cfg, lang)
+        conn.execute("update enquiries set person_at=now() where id=%s", (chat["id"],))
+        pipeline._record_message(conn, chat["id"], None, "in", m.channel, words, m.external_id)
+        if hit(f"person:{p['id']}", 1, WINDOW, _HITS):  # one alert in 10 minutes, not one for each line they type
+            push.notify(tid, "enquiry", name=p.get("name") or "")
+    else:  # what the program was still asking about goes along, so the customer need not repeat it
+        was = conn.execute("select coalesce(pending_enquiry, pending_info)->>'text' t from parties where id=%s for update", (p["id"],)).fetchone()["t"]
+        conn.execute("update parties set pending_enquiry=null, pending_info=null, pending_info_at=null where id=%s", (p["id"],))
+        _to_person(conn, tid, p, m, f"{was}\n{words}"[:4000] if was else words)
+    away = _closed(cfg, lang)
+    if asks:
+        return T[lang]["person"] + away
+    return away.strip() if away and hit(f"away:{p['id']}", 1, 12 * 3600, _HITS) else ""  # "" = nothing to send: a person answers
+
+
 def _trace(conn, m, what: str):
     """A message we could not process leaves a durable trace OUTSIDE the failed savepoint: an audit row (no text, no number) and the raw
     message as a new enquiry, so the owner can see that something arrived. Never raises."""
@@ -270,28 +313,37 @@ def _handle(conn, s, m):
     if tid is None:  # fail closed: no reply, no processing, no number or text in the log; 200 so the provider does not retry
         log.warning("inbound from %s dropped: %s", _h(digits), why)
         return None
-    cfg = bot_settings(conn, tid) if m.channel == "telegram" else NO_ROW  # the customisation is for the Telegram bots only; WhatsApp follows the customer's language
+    cfg = bot_settings(conn, tid)
+    if m.channel != "telegram":  # the bot's own words are for Telegram; the opening hours are the shop's, so they count on WhatsApp too
+        cfg = {**NO_ROW, "after_hours": cfg["after_hours"]}
+    args = {"ch": m.channel, "d": digits, "s": m.sender, "scope": tid}  # from here every lookup is this business only
     if m.text and not m.media_kind and (cmd := HELP_CMD.match(m.text)):  # /start and /help: no record, no model call
         start, lang = cmd.group(1).lower() == "start", _lang(cfg, None)
         chat_check.drop(tid, m)  # /start and /help always leave a check
+        if start and (who := conn.execute(PARTY_Q + " limit 1", args).fetchone()):  # back to automatic answers
+            conn.execute("update enquiries set person_at=null where party_id=%s and person_at is not null", (who["id"],))
         out = Reply(cfg["welcome" if start else "help"] or T[lang]["welcome" if start else "help"])
         if start and m.channel == "telegram":  # a tap on a button sends its label as text: no callback handling. The last button starts the readiness check
             out.markup = {"keyboard": [[{"text": q}] for q in cfg["quick_replies"]] + [[{"text": CHECK["ms" if lang == "ms" else "en"]["button"]}]],
                           "resize_keyboard": True, "is_persistent": True}
         return out
-    args = {"ch": m.channel, "d": digits, "s": m.sender, "scope": tid}  # from here every lookup is this business only
     u = conn.execute(STAFF_Q + " limit 1", args).fetchone()
     p = None
     if u:  # our own staff/owner forwarding a supplier document
         actor, p = u["id"], {"id": None, "role": "supplier"}
     else:
         actor, p = None, conn.execute(PARTY_Q + " limit 1", args).fetchone()
+    chat = _chat(conn, p["id"]) if p and p["role"] == "customer" else None
     if p and p["role"] == "supplier":
         if _limited(f"sup:{tid}:{m.channel}:{digits}", SENDER_LIMIT):
             log.warning("inbound from %s rate-limited (supplier/staff)", _h(digits))
             return None
     elif p and p["role"] == "contractor":  # contacts we record, not people who order
         return None
+    elif chat:  # no model reads these, so a longer talk is fine
+        if _limited(f"chat:{tid}:{m.channel}:{digits}", SENDER_LIMIT):
+            log.warning("inbound from %s rate-limited (talking to a person)", _h(digits))
+            return None
     elif _limited(f"chk:{tid}:{digits}", CHECK_LIMIT) if m.channel == "telegram" and chat_check.wants(tid, m) else _limited(digits):
         log.warning("inbound from %s rate-limited", _h(digits))
         return None
@@ -304,6 +356,9 @@ def _handle(conn, s, m):
     if m.channel == "telegram" and m.username and p["role"] == "customer" and p["id"]:
         conn.execute("update parties set tg_username=%s where id=%s and tg_username is distinct from %s", (m.username, p["id"], m.username))
     if p["role"] == "customer" and (out := _rights(conn, tid, p["id"], m, cfg, digits)) is not None:  # never staff or suppliers
+        return out
+    if p["role"] == "customer" and (out := _person(conn, tid, p, m, chat, cfg)) is not None:
+        chat_check.drop(tid, m)
         return out
     if m.channel == "telegram" and (out := chat_check.step(conn, tid, m)) is not None:  # after the consent notice; anyone may run it
         return out
@@ -379,8 +434,9 @@ def _handle(conn, s, m):
     try:
         res = pipeline.handle_enquiry(conn, tid, p["id"], m.channel, text, external_id=ext, ilmu_client=s.ilmu)
     except ApiError as e:
-        if e.code == "ai_limit":
-            return T[lang]["limit"]
+        if e.code == "ai_limit":  # we promise that a person answers, so a person must see it
+            _to_person(conn, tid, p, m, text[:4000])
+            return T[lang]["limit"] + _closed(cfg, lang)
         if e.code == "missing_info" and (pend or {}).get("tries", 0) < INFO_TRIES:
             conn.execute("update parties set pending_info=%s, pending_info_at=now() where id=%s",
                          (Jsonb({"text": text, "ext": ext, "tries": (pend or {}).get("tries", 0) + 1}), p["id"]))

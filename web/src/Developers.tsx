@@ -225,7 +225,9 @@ const MORE: Page[] = [
       <p className="dev-safe"><Icon name="lock" className="mt-0.5 size-5 shrink-0" /><span>{t(S.safe)}</span></p>
     </Part>
     <Part id="tools" h={S.toolsH} side={<><Code name="search">{SEARCH}</Code><Code name={t(S.answer)}>{FOUND}</Code></>}>
-      <DocTable head={[t(S.tool), t(S.send), t(S.back)]} rows={[[<C>search</C>, t(S.z1), t(S.tSearch)], [<C>list_products</C>, t(S.z0), t(S.tList)], [<C>price_items</C>, t(S.z2), t(S.tPrice)], [<C>list_orders</C>, t(S.z3), t(S.tOrders)], [<C>list_businesses</C>, t(S.z0), t(S.tMany)]]} />
+      <DocTable head={[t(S.tool), t(S.send), t(S.back)]} rows={[[<C>search</C>, t(S.z1), t(S.tSearch)], [<C>list_products</C>, t(S.z0), t(S.tList)], [<C>price_items</C>, t(S.z2), t(S.tPrice)], [<C>list_orders</C>, t(S.z3), t(S.tOrders)], [<C>list_businesses</C>, t(S.z0), t(S.tMany)],
+        [<C>get_document_template</C>, <C>kind, start_from</C>, t(S.tGet)], [<C>save_document_template</C>, <C>kind, edits | xml</C>, t(S.tSave)]]} />
+      <p>{t(S.tTick)}</p>
     </Part>
     <Part id="owner" h={S.decide}><DocTable head={[t(S.setting), t(S.what)]} rows={[[S.o1, S.o1p], [S.o2, S.o2p], [S.o3, S.o3p], [S.o4, S.o4p]].map(r => r.map(x => t(x)))} /></Part>
     <Part id="build" h={S.build}><DocTable head={[t(S.setting), t(S.what)]} rows={[[t(S.w1), t(S.w1p)], [t(S.w2), '2025-06-18, 2025-03-26, 2024-11-05'], [t(S.w3), t(S.w3p)], [t(S.w4), <C>/.well-known/oauth-protected-resource/api/mcp</C>], [t(S.w5), t(S.w5p)]]} /></Part>

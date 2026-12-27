@@ -16,6 +16,7 @@ from .. import db, pricing
 from ..errors import ApiError
 from ..pipeline import MAX_ITEMS, MAX_QTY, MY
 from ..templates import load_template
+from .ai_connect import TOOLS, Tool
 from .ai_guide import ai_row
 from .deps import Depends, JR, Ctx, audit, check_ip, guarded, read_ctx, reply, require_owner, throttle, write_ctx
 
@@ -100,7 +101,7 @@ class KeyEdit(BaseModel, extra="forbid"):
     name: str | None = Field(None, min_length=1, max_length=60)
     paused: bool | None = None
     days: Literal[0, 30, 90, 365] | None = None  # from today; 0 = no end date
-    tools: list[Literal["search", "list_products", "price_items", "list_orders"]] | None = Field(None, min_length=1, max_length=4)
+    tools: list[Tool] | None = Field(None, min_length=1, max_length=len(TOOLS))
     reads: list[Read] | None = Field(None, max_length=3)  # keys of the business's own programs only
     sources: list[Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]] | None = Field(None, max_length=5)
     note: str | None = Field(None, max_length=500)

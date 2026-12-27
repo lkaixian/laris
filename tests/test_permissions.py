@@ -162,6 +162,7 @@ REQ = {
     ("PUT", "/api/settings/doc-layout/{kind}"): {"json": {}},
     ("PUT", "/api/settings/doc-templates/{stage}"): {"files": {"file": ("t.docx", b"x", "application/octet-stream")}},
     ("DELETE", "/api/settings/doc-templates/{stage}"): {},
+    ("POST", "/api/settings/doc-templates/{stage}/draft"): {"json": {"use": True}},
     ("POST", "/api/field-proposals/{pid}/decide"): {"json": {"decision": "ignore"}},
     ("POST", "/api/enquiries/simulate"): {"json": {"channel": "web", "text": "x"}},
     ("POST", "/api/documents/ingest"): {"data": {"text": "x"}},

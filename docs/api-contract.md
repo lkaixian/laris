@@ -291,6 +291,8 @@ How the numbers are counted: **Sales** is the value of the orders won in the per
 | `GET /api/customers/{stage}/{id}/file?format=auto\|pdf` | The document as the owner's `.docx` template filled in (`X-Doc-Source: template`) or the standard PDF (`standard`). 404 when the id is not of that stage. |
 | `GET /api/settings/doc-templates` | Owner only. `{stages: [{stage, filename, uploaded_at, size}], fields: [{name, help}]}`. |
 | `PUT /api/settings/doc-templates/{stage}` | Owner only. Multipart `file` (.docx, 2 MB). 201 `{stage, filename, size, uploaded_at, placeholders, unknown, repeats_lines, warnings}`; 422 `bad_template` with a plain reason. Replaces any earlier one. |
+| `GET /api/settings/doc-templates/{stage}/draft` | Owner only. The version an AI tool suggested, as `.docx`. 404 when none waits. The list has it as `draft {made_by, made_at, added[], left_out[], warnings[]}` or null. |
+| `POST /api/settings/doc-templates/{stage}/draft` | Owner only. `{use}`: true takes the suggestion into use, false throws it away. |
 | `DELETE /api/settings/doc-templates/{stage}` | Owner only. Back to the standard layout. 404 when none. |
 | `GET /api/settings/doc-templates/{stage}/starter` | Owner only. A ready-to-edit `.docx` with the placeholders in place. |
 

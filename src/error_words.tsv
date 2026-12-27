@@ -910,3 +910,5 @@ To start again every month, the format needs the month.	Untuk bermula semula set
 A number can have {} characters at most.	Nombor boleh mempunyai paling banyak {} aksara.	编号最多 {} 个字符。	ஒரு எண்ணில் அதிகபட்சம் {} எழுத்துகள் இருக்கலாம்.
 {} is already used. Choose another next number.	{} sudah digunakan. Pilih nombor seterusnya yang lain.	{} 已被使用。请选择另一个下一编号。	{} ஏற்கனவே பயன்படுத்தப்பட்டது. வேறு அடுத்த எண்ணைத் தேர்வுசெய்யவும்.
 This paper has its own number format. Change it under Settings, Quotes, Numbers.	Dokumen ini mempunyai format nombor sendiri. Ubah di Tetapan, Sebut harga, Nombor.	此单据有自己的编号格式。请在“设置 > 报价 > 编号”中更改。	இந்த ஆவணத்திற்குச் சொந்த எண் வடிவம் உள்ளது. அமைப்புகள், விலைப்பட்டியல்கள், எண்கள் என்பதில் மாற்றவும்.
+no suggested template is waiting for this document type	Tiada cadangan templat menunggu untuk jenis dokumen ini	此类单据没有等待采用的模板建议	இந்த ஆவண வகைக்குக் காத்திருக்கும் வார்ப்புருப் பரிந்துரை இல்லை
+at most 60 suggested templates an hour	paling banyak 60 cadangan templat sejam	每小时最多 60 个模板建议	ஒரு மணி நேரத்தில் அதிகபட்சம் 60 வார்ப்புருப் பரிந்துரைகள்

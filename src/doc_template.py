@@ -89,6 +89,11 @@ def _is_line_row(row: str) -> bool:
     return any(TOKEN.search(_para_text(p)) and any(k.startswith("line.") for k in TOKEN.findall(_para_text(p))) for p in PARA.findall(row))
 
 
+def _fields(xml: str) -> str:
+    """What the file's Word fields say (page numbers, links), joined: Word may split one over several runs."""
+    return unescape("".join(re.findall(r"<w:instrText[^>]*>(.*?)</w:instrText>", xml, re.S)) + " ".join(re.findall(r'\bw:instr="([^"]*)"', xml))).upper()
+
+
 def check(data: bytes) -> dict:
     """Validate an upload. -> {placeholders: [...], unknown: [...], repeats_lines: bool}. Raises TemplateError."""
     z = _zip(data)
@@ -104,10 +109,47 @@ def check(data: bytes) -> dict:
         if PART.match(n):
             xml = _read(z, n)
             _safe(xml, "text")
+            if re.search(r"\bDDE(AUTO)?\b|INCLUDETEXT", _fields(xml)):
+                raise TemplateError("the template has a field that opens another program or file; take it out and try again")
             for p in PARA.findall(xml):
                 found.update(TOKEN.findall(_para_text(p)))
             repeats = repeats or any(_is_line_row(r) for r in ROW.findall(xml))
     return {"placeholders": sorted(found), "unknown": sorted(k for k in found if k not in FIELDS), "repeats_lines": repeats}
+
+
+def body(data: bytes) -> str:
+    """The page itself (word/document.xml): the part an AI tool reads and changes. Pictures, fonts and the foot of the page stay in the file."""
+    return _read(_zip(data), "word/document.xml")
+
+
+def with_body(data: bytes, xml: str) -> bytes:
+    """The same file with another page. It may only use the pictures and links that are in the file already."""
+    z = _zip(data)
+    rels = _read(z, "word/_rels/document.xml.rels") if "word/_rels/document.xml.rels" in z.namelist() else ""
+    if set(re.findall(r'\br:[A-Za-z]+="([^"]*)"', xml)) - set(re.findall(r'\bId="([^"]*)"', rels)):
+        raise TemplateError("the page uses a picture or a link that is not in the file")
+    if "INCLUDEPICTURE" in _fields(xml) and "INCLUDEPICTURE" not in _fields(body(data)):
+        raise TemplateError("the page loads a picture from somewhere else")
+    try:
+        new = xml.encode("utf-8")
+    except UnicodeEncodeError:
+        raise TemplateError("the page is not valid text") from None
+    if len(new) > MAX_BYTES:
+        raise TemplateError("the page is too long")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as w:
+        for i in z.infolist():
+            w.writestr(i.filename, new if i.filename == "word/document.xml" else z.read(i))
+    return out.getvalue()
+
+
+def changes(old: bytes, new: bytes) -> dict:
+    """What a person should look at before using `new`: wording that was not there, and the words LARIS filled in that are gone. -> {added, left_out}"""
+    def lines(data):
+        z = _zip(data)
+        return list(dict.fromkeys(t for n in z.namelist() if PART.match(n) for p in PARA.findall(_read(z, n)) if (t := " ".join(_para_text(p).split()))))
+    was, now = lines(old), lines(new)
+    return {"added": [t[:300] for t in now if t not in was][:60], "left_out": sorted(set(TOKEN.findall(" ".join(was))) - set(TOKEN.findall(" ".join(now))))}
 
 
 def _clean(v) -> str:

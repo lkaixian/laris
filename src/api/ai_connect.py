@@ -31,8 +31,8 @@ from .invites import _base
 from .signup import _digest
 
 r = APIRouter()
-TOOLS = ("search", "list_products", "price_items", "list_orders")
-Tool, Source = Literal["search", "list_products", "price_items"], Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]
+TOOLS = ("search", "list_products", "price_items", "list_orders", "document_templates")  # what the owner ticks
+Tool, Source = Literal[TOOLS], Literal["quotes", "contacts", "catalog", "costs", "supplier_docs"]
 assert set(Source.__args__) == set(SOURCES)
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 ACCESS_SECONDS, REFRESH_DAYS, RETRY_SECONDS, MAX_BUSINESSES = 3600, 90, 60, 10
@@ -144,7 +144,7 @@ def _challenge_ok(c: str) -> bool:
 
 # ---- the owner allows it
 class Limits(BaseModel, extra="forbid"):
-    tools: list[Tool] = Field(min_length=1, max_length=4)
+    tools: list[Tool] = Field(min_length=1, max_length=len(TOOLS))
     sources: list[Source] = Field(max_length=5)
     days: Literal[0, 30, 90, 365]  # 0 = until the owner stops it
     note: str = Field("", max_length=500)

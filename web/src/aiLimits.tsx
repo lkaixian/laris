@@ -12,6 +12,7 @@ export const TOOLS: [string, Text][] = [
   ['list_products', x('See which products can be priced', 'Lihat produk yang boleh dinilai harganya', '查看可计价的产品', 'விலை கணக்கிடக்கூடிய பொருட்களைப் பார்')],
   ['price_items', x('Work out selling prices with my price rules', 'Kira harga jualan dengan peraturan harga saya', '用我的定价规则计算售价', 'என் விலை விதிகளைக் கொண்டு விற்பனை விலையைக் கணக்கிடு')],
   ['list_orders', x('See my orders and what is still to pay, without customer names', 'Lihat pesanan saya dan baki belum dibayar, tanpa nama pelanggan', '查看我的订单和未付余额，不含客户姓名', 'என் ஆர்டர்களையும் மீதிக் கட்டணத்தையும் பார்க்க, வாடிக்கையாளர் பெயர்கள் இல்லாமல்')],
+  ['document_templates', x('Suggest a new look for my invoices and other papers', 'Cadangkan rupa baharu untuk invois dan dokumen lain saya', '为我的发票和其他单据建议新样式', 'என் இன்வாய்ஸ் மற்றும் பிற ஆவணங்களுக்குப் புதிய தோற்றத்தைப் பரிந்துரை')],
 ]
 // What a key for the business's own programs may read besides prices (src/api/read_api.py).
 export const READS: [string, Text][] = [

@@ -179,7 +179,7 @@ def test_only_the_owner_manages_templates_and_staff_without_access_see_nothing(e
     e = env
     ids = build_all(e)
     assert upload(e, "invoice", starter(e, "invoice")).status_code == 201
-    for call in (lambda: upload(e, "invoice", starter(e, "invoice"), who=e.S), lambda: e.c.delete("/api/settings/doc-templates/invoice", headers=e.S),
+    for call in (lambda: upload(e, "invoice", starter(e, "invoice"), who=e.S), lambda: e.c.get("/api/settings/doc-templates/invoice/draft", headers=e.S), lambda: e.c.post("/api/settings/doc-templates/invoice/draft", json={"use": True}, headers=e.S), lambda: e.c.delete("/api/settings/doc-templates/invoice", headers=e.S),
                  lambda: e.c.get("/api/settings/doc-templates", headers=e.S), lambda: e.c.get("/api/settings/doc-templates/invoice/starter", headers=e.S)):
         assert call().status_code == 403
     nobody = member(e, role(e, "Nobody", []))

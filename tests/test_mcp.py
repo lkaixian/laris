@@ -50,7 +50,7 @@ def test_protocol_basics_and_a_plain_key_is_refused(env):
     assert j["protocolVersion"] == "2025-03-26" and j["capabilities"] == {"tools": {}, "prompts": {}} and j["serverInfo"]["name"] == "laris"
     assert call(e, k, "initialize", {"protocolVersion": "1999-01-01"}).json()["result"]["protocolVersion"] == "2025-06-18"
     assert call(e, k, "ping").json()["result"] == {}
-    tools = call(e, k, "tools/list").json()["result"]["tools"]
+    tools = [t for t in call(e, k, "tools/list").json()["result"]["tools"] if not t["description"].startswith("NOT SWITCHED ON")]
     assert [t["name"] for t in tools] == ["search", "list_products", "price_items"] and all(t["annotations"]["readOnlyHint"] is True for t in tools)
     assert e.c.post("/api/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers={"Authorization": f"Bearer {k}"}).status_code == 202
     assert call(e, k, "tools/call", {"name": "drop_everything", "arguments": {}}).json()["error"]["code"] == -32602
